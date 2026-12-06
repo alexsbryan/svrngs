@@ -1,55 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // `content_type`: ported from commonwealth-ai shared/crates/host-kit/src/shell/files.rs@c663d4004
 // `FLOOR`'s policy: ported from commonwealth-ai shared/crates/sovereign-contracts/src/egress.rs@c663d4004 (`csp`)
-//! An app the group carries (v1ui-shelf (a); svrn-docs
-//! `rings/current/COMMUNITY_APPS.md` §6-§7, as `V1_UI_BUILD.md` §3.4
-//! narrows it): a folder `apps/<kind>/` holding an `index.html`, in a
-//! synced folder of one group, which already puts its files on every
-//! member's computer by hash. Each computer holding it lends it as its own,
-//! to that group alone ([`Folders::carried`], a [`crate::lend::Source::Carried`] lend), so
-//! it opens while any of them is on; the door answers it here
-//! ([`Folders::open`]), where a port's is carried to its service:
-//!
-//! - a file, `index.html` for a directory's, by the hash the app was
-//!   brought with at its path ([`svrngs_core::Runs`]; canon-pin), never by
-//!   what a member's later change placed there: from the store, else
-//!   fetched from a member's;
-//! - [`ACTS`], the app's route: `GET` its own acts — each whose `kind`
-//!   begins `<kind>/`, the prefix taken off, and each correction of one —
-//!   as `ops`, in the record's order and the shape `/v1/rail/log` gives
-//!   them, voided ones too, so an app's fold reads them as it reads the
-//!   record; with who asks, `you`, and their first key, `you_key`, which
-//!   the fold keeps them by (keys-names), the people in the group now, and
-//!   `spans`, each person's time in it, `{person, joined, left,
-//!   person_key}`, from svrngs-core's membership (canon-spans), null while
-//!   who stands is unsettled (#124); and `page`, the page the group's https
-//!   links print on (`Host::printed_page`), null where none is kept and
-//!   `{unread}` where it cannot be read (give-page-host), and `link`, the
-//!   link a member opens the app by, `<page>#open=<label>`, null and
-//!   `{unread}` as `page` is (MAGNETS_BUILD S7);
-//!   `POST {op}` records an act, and `{corrects, op}` corrects one of its
-//!   own, `op` null to void it, and absent never (#165): the prefix put on its kind
-//!   ([`svrngs_core::grant::app_act`]), signed by this computer as its own
-//!   person, and refused for any other device's, which signs its own and
-//!   carries it (`/carry`, capability-signed).
-//!
-//! - [`SQL`], the app's own database in its group (svrngs-db), opened from
-//!   the `schema.sql` that runs as the person asking: `POST {sql, params}`
-//!   one read, answered `{rows, more}`, with `syncing: true` while another
-//!   computer of the group stands and this copy hasn't synced with one in
-//!   full, or a set faulted here since; `POST {write: [op, ...]}` a write by
-//!   key, answered `{count}`, as this computer's person alone and never as
-//!   an app that reads others' lends; `GET ?q=` the read's rows as an event
-//!   stream, now and again each time they change. A refusal is
-//!   `{refused, words}`, as `apps/magnets/tests/standin.mjs` pins the route.
-//!
-//! The route answers every act each time, from no cursor: a round may
-//! place another computer's act before one already read, and a correction
-//! voids an act read before, so the app asks again and folds them all.
-//! Every answer carries [`FLOOR`], so a carried page loads nothing from
-//! elsewhere (COMMUNITY_APPS §6.2). Upstream's policy, changed: its
-//! connect-src is the page's own origin, `base-uri` none, a form posts and
-//! a frame and a worker load only there.
+//! An app the group carries (COMMUNITY_APPS §6-§7, V1_UI_BUILD §3.4): `apps/<kind>/` in a synced folder, lent by each
+//! holder, served at pinned hashes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -102,10 +55,8 @@ const POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'u
     img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; \
     frame-src 'self'; worker-src 'self'";
 
-/// `POST /v1/programs`, `[groups, word]`: the text of `programs/<word>.txt`
-/// the groups agree on and who wrote it where ([`Folders::agreed`]), both
-/// empty for none; or, 409, why not, a JSON string, so an older svrngs's
-/// plain answer to an ask it can't read is not taken for one.
+/// `POST /v1/programs`: the agreed `programs/<word>.txt` and its writers, empty for none; or 409 with a JSON string, so
+/// an older plain answer isn't one.
 pub(super) async fn terms(State(f): State<Folders>, Json(at): Json<Asked>) -> Response {
     match f.agreed(&at.0, &at.1).await {
         Ok(said) => Json(said).into_response(),
@@ -157,10 +108,8 @@ fn traced(group: &str, refused: Withheld, why: &dyn std::fmt::Display) -> Withhe
     refused
 }
 
-/// What the door asks of a carried app: the key asking, the path asked,
-/// the route that path names, parsed once by the door, and the kernel's
-/// verdict on a write as the app's class, asked by the door on a non-GET of
-/// the record's route, which it refuses there, and of the database's.
+/// What the door asks of a carried app: the asking key, the path, its route parsed once, and the kernel's verdict on a
+/// write as the app's class.
 pub(crate) type Opened<'a> = (&'a str, &'a str, AppRoute, Wrote);
 
 /// Whether the app may write what the group keeps (`app::writes`).
@@ -176,14 +125,11 @@ type Who<'a> = (&'a People, &'a str);
 /// A file of a carried app, none where its files have none, or why not.
 type Held = Result<Option<axum::body::Bytes>, Withheld>;
 
-/// Where a carried app declares the kinds of lend it reads, beside its
-/// `index.html`: each a kind, apart by spaces or lines (DESIGN §3, "Or a
-/// folder the group carries").
+/// Where a carried app declares the lend kinds it reads, beside its `index.html`: kinds apart by spaces or lines
+/// (DESIGN §3).
 pub const READS: &str = "reads.txt";
-/// Where a carried app declares the kinds of lend it sends to, the same way
-/// (svrn-docs `rings/current/CONTRACTS.md` §2, "App side"): apart from
-/// [`READS`], whose every word an older svrngs reads as a kind. Each word
-/// is read too, so a send never needs a kind the open won't show.
+/// Where a carried app declares the lend kinds it sends to (CONTRACTS.md §2), apart from [`READS`], which older svrngs
+/// read whole; each word is read too.
 pub const SENDS: &str = "sends.txt";
 const NOT_PROGRAMS: Withheld = (
     Fault,
@@ -191,19 +137,15 @@ const NOT_PROGRAMS: Withheld = (
     "a word in its reads.txt or sends.txt isn’t a program’s name",
 );
 
-/// The shelf (V1_UI_BUILD §3.4; v1ui-shelf (c)): svrngs's own reference
-/// apps, which ship with it, and nothing else — nothing on it is a
-/// stranger's (COMMUNITY_APPS §6.2). Each its name and its files, as
-/// `src/shelf.txt` lists them and build.rs embeds them.
+/// The shelf (V1_UI_BUILD §3.4): svrngs's own reference apps, shipped with it, nothing a stranger's (COMMUNITY_APPS
+/// §6.2); as src/shelf.txt lists them.
 const SHELF: &[(&str, &[File])] = include!(concat!(env!("OUT_DIR"), "/shelf.rs"));
 
 /// A file an app brings: its name in the app's folder, and its text.
 type File = (&'static str, &'static str);
 
-/// Whether the shelf brings a file named `file` beside the app whose
-/// `index.html` is `page`, as it places that app (`brought`): its own files
-/// and svrngs's look.css, so `svrngs check` counts them present in the
-/// app's source folder too; never for a page the shelf doesn't hold.
+/// Whether the shelf brings `file` beside the app at `page` (its files and look.css), so `svrngs check` counts them
+/// present; never for an unshelved page.
 pub(crate) fn brings(page: &str, file: &str) -> bool {
     let shelved = SHELF
         .iter()
@@ -211,9 +153,8 @@ pub(crate) fn brings(page: &str, file: &str) -> bool {
     shelved.is_some_and(|(_, files)| files.iter().any(|(f, _)| *f == file))
 }
 
-/// The shelf as the pages list it, beside what a group's people lend: each
-/// app by its name, and what it is in its own page's words ([`shelved`]),
-/// so the shelf and the app's cell say the one line its page declares.
+/// The shelf as pages list it: each app's name and its page's own one line ([`shelved`]), so shelf and app cell say the
+/// same.
 pub(crate) fn shelf() -> Value {
     let said = |(name, _): &(&str, &[File])| json!({ "name": name, "words": shelved(name) });
     SHELF.iter().map(said).collect()
@@ -226,11 +167,8 @@ fn shelved(name: &str) -> Option<String> {
     own(files.iter().find(|(f, _)| *f == "index.html")?.1).1
 }
 
-/// What `text` says as plain text, at most `most` characters: the
-/// entities a page writes in words decoded, its spaces made one, and none for empty,
-/// too long, or holding a `<`, a control or a direction override, which
-/// could make one name read as another. Drawn as text, never markup, and
-/// as the app's own words.
+/// `text` as plain text of at most `most` chars, entities decoded, spaces collapsed; none if empty, too long, or with
+/// `<`, a control or bidi override.
 fn plain(text: Option<&str>, most: usize) -> Option<String> {
     let entities = [("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")];
     let text = (entities.iter()).fold(text?.to_string(), |t, (e, c)| t.replace(e, c));
@@ -259,9 +197,8 @@ fn attr<'t>(tag: &'t str, name: &str) -> Option<&'t str> {
     }
 }
 
-/// What an app's page `page` says of itself, as every web page declares
-/// it: its name, its `<title>`, at most 32 characters, and its one line,
-/// its `<meta name="description">`, at most 90, each as [`plain`] reads it.
+/// What an app's page says of itself: its `<title>` (at most 32 chars) and `<meta name="description">` (at most 90),
+/// each as [`plain`] reads it.
 pub(crate) fn own(page: &str) -> (Option<String>, Option<String>) {
     let low = page.to_ascii_lowercase();
     let open = low
@@ -280,9 +217,8 @@ pub(crate) fn own(page: &str) -> (Option<String>, Option<String>) {
 /// shelf's apps by name.
 type Ticks = Json<(String, Vec<String>)>;
 
-/// `POST /shelf`: the shelf's apps a page names brought into its group's
-/// folder on this computer ([`brought`]), from the home page or from a
-/// phone of the group's dialling it (`by`).
+/// `POST /shelf`: the shelf's named apps brought into the group's folder here ([`brought`]), from the home page or a
+/// group phone dialling it (`by`).
 pub(crate) async fn bring(at: State<Asking>, by: Option<Extension<Dialer>>, a: Ticks) -> Response {
     let (State(at), Json((group, apps))) = (at, a);
     let asker = by.map_or(at.host.actor.to_string(), |Extension(d)| d.actor());
@@ -291,10 +227,8 @@ pub(crate) async fn bring(at: State<Asking>, by: Option<Extension<Dialer>>, a: T
     brought.unwrap_or_else(said)
 }
 
-/// Each of `apps` on the shelf brought into `group`'s folder here for
-/// `asker`, who stands in it: a folder `apps/<name>/` of its files, never
-/// over one there already, which the folder then carries to the group as
-/// it carries any file. Each said, and whether it was there already.
+/// Brings each of `apps` into `group`'s folder for `asker`, who stands in it, never over an existing folder; each said,
+/// and whether it was there already.
 fn brought(at: &Asking, group: &str, asker: &str, apps: &[String]) -> Given {
     let stands = at.host.rail.standing(group).is_ok_and(|s| s.names(asker));
     stands.then_some(()).ok_or(NOT_IN)?;
@@ -316,9 +250,8 @@ fn brought(at: &Asking, group: &str, asker: &str, apps: &[String]) -> Given {
     Ok(Json(said).into_response())
 }
 
-/// `group`'s own folder of those this computer keeps in step with it under
-/// `data_dir`: the one its name (`seed`'s) places, never another folder it
-/// shares; none where it keeps none of its own.
+/// `group`'s own folder under `data_dir`, the one its name places, never another it shares; none where it keeps none of
+/// its own.
 fn own_folder(
     data_dir: &Path,
     group: &str,
@@ -331,11 +264,8 @@ fn own_folder(
     Ok(dir.cloned())
 }
 
-/// The card of `kind` whose compose file is `text` put on Give's shelf in
-/// the group `seed` names, in its own folder here ([`own_folder`]), as its
-/// author puts one (`svrngs card`; custody/cards.rs `shelved`): its title,
-/// or why not, in its author's words. The folder then carries it to the
-/// group as it carries any file.
+/// Puts the card of `kind` on Give's shelf in `seed`'s group folder, as `svrngs card` does: its title, or why not in
+/// its author's words.
 pub fn shelve(data_dir: &Path, seed: &Seed, kind: &str, text: &str) -> Result<String, String> {
     let (group, name) = (seed.id(), seed.name());
     let dir = own_folder(data_dir, &group, Some(seed))?;
@@ -363,12 +293,8 @@ type Yes = Json<(String, String)>;
 /// svrngs's answer, or its refusal.
 pub(crate) type Handled = Result<Response, Response>;
 
-/// `POST /runs`: the asker's yes to the version of an app carried in their
-/// group that its files now are (canon-pin (c)), from the home page,
-/// written as this computer's person; or, to a phone of the group's
-/// dialling it (`by`), the act for the phone to sign with its own key and
-/// carry back ([`crate::rail::carry`]): Decide is the person's own devices
-/// alone (capability-signed).
+/// `POST /runs`: the asker's yes to a carried app's current version (canon-pin (c)), written as this person; a phone
+/// gets the act to sign and carry back.
 pub(crate) async fn yes(at: State<Asking>, by: Option<Extension<Dialer>>, a: Yes) -> Handled {
     let (State(at), Json((group, app))) = (at, a);
     let asker = (by.as_ref()).map_or(at.host.actor.to_string(), |Extension(d)| d.actor());
@@ -399,14 +325,8 @@ fn now(placed: &[Placed], kind: &str) -> Files {
     placed.iter().filter(under).map(file).collect()
 }
 
-/// The files of the app `app` that run as `asker`, the person of `people`
-/// whose first key it is: those they last said yes to, else those it was
-/// brought with ([`svrngs_core::Runs::of`]); or its files now, when every
-/// file that differs from those is one a device of theirs placed, and none
-/// is gone (svrn-docs `rings/current/EXTENSION_POINT.md` §7, G5). So an
-/// author's own change runs for them at once, as an agent editing and
-/// retrying needs, and anyone else's change still runs for them only after
-/// their yes: rule 2 is untouched, and so is everyone else's yes.
+/// The app's files that run as `asker`: their last yes, else as brought; or its files now if only their devices changed
+/// them (EXTENSION_POINT §7, G5).
 fn runs_as(read: &super::Layout, (people, key): Who, app: &str) -> Option<Files> {
     let first = people.get(key)?.person_key.as_str();
     let (said, now) = (read.runs.of(app, first)?, now(&read.placed, app));
@@ -444,11 +364,8 @@ fn app_of(placed: &Placed) -> Option<&str> {
 }
 
 impl Folders {
-    /// Every app carried in a group this computer stands in and keeps a
-    /// folder of in step, so holds its files, each once by its group and
-    /// kind, wherever the group's layout places its page, as a lend
-    /// ([`Lend::carried`]). A group whose record cannot be read carries
-    /// nothing here, said at warn.
+    /// Every app carried in a group this computer stands in and holds in step, once per group and kind, as a lend. An
+    /// unreadable record carries none, warned.
     pub(crate) fn carried(&self) -> Vec<Lend> {
         let (me, groups) = (
             &self.host.actor,
@@ -467,13 +384,8 @@ impl Folders {
         found.into_values().collect()
     }
 
-    /// The text of `programs/<word>.txt` that `groups`, by id, agree on
-    /// ([`Self::terms`]), the one reader of a lend's groups' own terms, the
-    /// command's and the home page's; and who wrote it where, said after
-    /// their `accounts:` or `header:` words: ", as Sam wrote in Lab's
-    /// programs/tea.txt" (CONTRACTS §2: those are that person's). Both empty
-    /// for none. Refused, never read as no terms, naming the group: one that
-    /// can't be read, or two whose rows differ, comments aside.
+    /// The `programs/<word>.txt` `groups` agree on and who wrote it (CONTRACTS §2); empty for none. Refused naming the
+    /// group if unreadable or rows differ.
     pub(crate) async fn agreed(&self, groups: &[String], word: &Program) -> Said {
         let held = crate::group::groups(&self.data_dir);
         let names: BTreeMap<_, _> = held
@@ -500,14 +412,8 @@ impl Folders {
         Ok((text, by))
     }
 
-    /// The text of `programs/<word>.txt` in `group` where its record places
-    /// it, and the name of who wrote it, from this computer's store, else fetched from a computer that
-    /// stands in the group, never read from a directory, so half a sync is
-    /// never read as terms (CONTRACTS §2, "Reading a contract"); empty when
-    /// it places none. Refused, never read as no terms, and said with what to
-    /// do: two copies in conflict, a writer who no longer stands in the
-    /// group, bytes not here yet, or terms a group's file can't hold
-    /// ([`crate::share::fits`]).
+    /// `programs/<word>.txt` in `group` and its writer, from the store or a member, never a directory, so half a sync
+    /// isn't terms (CONTRACTS §2).
     async fn terms(&self, group: &str, word: &Program) -> Said {
         let path = format!("programs/{word}.txt");
         let read = self.layout(group).map_err(|e| e.to_string())?;
@@ -534,10 +440,8 @@ impl Folders {
         fits.map_err(|why| format!("{path} can't be used: {why}. Change it, then try again."))
     }
 
-    /// The kinds `lend` reads: a carried app's from its [`READS`] and
-    /// [`SENDS`] ([`Self::words`]), so a version that reads more reads it
-    /// only once its person said yes to it (canon-pin). A declared lend's,
-    /// its own.
+    /// The kinds `lend` reads: a carried app's [`READS`] and [`SENDS`], so a version reading more does so only after
+    /// its person's yes; a declared lend's own.
     pub(crate) async fn reads(&self, lend: &Lend) -> Result<Vec<Program>, Withheld> {
         if !matches!(lend.source, Source::Carried(..)) {
             return Ok(lend.terms.reads.clone());
@@ -547,12 +451,8 @@ impl Folders {
         Ok(kinds)
     }
 
-    /// The kinds a carried `lend` names in its `file`, [`READS`] or
-    /// [`SENDS`], as its files run as this computer's person, never as
-    /// another computer lists them (CONTRACTS §7); none without one, as the
-    /// shelf's apps have, and none for a declared lend; refused, never read
-    /// as fewer, when a word in it is not a kind (ARCH 6). The one reader of
-    /// both.
+    /// The kinds a carried lend names in `file`, as its files run as this person (CONTRACTS §7); none without one;
+    /// refused if a word is not a kind (ARCH 6).
     pub(crate) async fn words(&self, lend: &Lend, file: &str) -> Result<Vec<Program>, Withheld> {
         let Source::Carried(app, group) = &lend.source else {
             return Ok(Vec::new());
@@ -574,12 +474,8 @@ impl Folders {
         kinds.map_err(|e| traced(group, NOT_PROGRAMS, &e))
     }
 
-    /// Each app carried in `groups` whose files now are not those that run
-    /// as the person of the key `asker` there (canon-pin (c)): its group,
-    /// its kind, who changed its files last, by name and first key, and
-    /// when, and its files now,
-    /// which a yes names; `null` when a group's record cannot be read here,
-    /// said at warn, never as nothing changed.
+    /// Each carried app whose files now differ from what runs as `asker` (canon-pin (c)), with who changed it and when;
+    /// `null` for an unreadable record.
     pub(crate) fn changed(&self, groups: &[(String, People)], asker: &str) -> Value {
         let mut out = Vec::new();
         for (group, people) in groups.iter().filter(|(_, p)| p.contains_key(asker)) {
@@ -608,13 +504,8 @@ impl Folders {
         Value::Array(out)
     }
 
-    /// Each carried app of `lent`, a group's lends as a page is given them,
-    /// with what it says of itself, `title` and `about` ([`own`]), from its
-    /// page as it runs as the person of the key `asker` (canon-pin), so the
-    /// words are the version they would open, a page that says no line
-    /// said in the shelf's for an app of its name; and `brought`, who first
-    /// placed its files and when, by first key, which the page names. Each
-    /// app read once, however many computers lend a copy of it.
+    /// Adds to each carried app in `lent` its `title` and `about` from the version that runs as `asker` (canon-pin),
+    /// and `brought`; each app read once.
     pub(crate) async fn said(&self, lent: &mut [Value], groups: &[(String, People)], asker: &str) {
         let mut read: BTreeMap<(String, String), Value> = BTreeMap::new();
         for shown in lent.iter_mut() {
@@ -650,10 +541,8 @@ impl Folders {
         }
     }
 
-    /// What `svrngs check` finds in the app `kind` in a folder of `group`
-    /// here, in words for its card, so a page the policy blanks is told so
-    /// before anyone opens it (svrn-docs `rings/current/EXTENSION_POINT.md`
-    /// §6.3); none when it finds nothing, or no folder here holds its page.
+    /// What `svrngs check` finds in app `kind` here, in words for its card, so a page the policy blanks is said before
+    /// it opens (EXTENSION_POINT §6.3).
     pub(crate) fn checked(&self, group: &str, kind: &str) -> Option<String> {
         let dirs = dirs_of(&self.data_dir, group).unwrap_or_default();
         let mut apps = dirs.iter().map(|d| d.join("apps").join(kind));
@@ -667,10 +556,8 @@ impl Folders {
         (!words.is_empty()).then(|| words.into_iter().collect::<Vec<_>>().join(" "))
     }
 
-    /// `req`, asked at `path` of the app `lend` carried in `group` by the
-    /// key `key` (the door's), the route it names `route`: refused unless
-    /// that key stands in the group, else the route's answer or a file's;
-    /// each under [`FLOOR`].
+    /// Answers `req` at a carried app's path for the door's key: refused unless the key stands in the group, else the
+    /// route's or a file's, under [`FLOOR`].
     pub(crate) async fn open(&self, lend: &Lend, at: Opened<'_>, req: Request) -> Response {
         let (Source::Carried(app, group), (key, path, route, wrote)) = (&lend.source, at) else {
             return said(NOT_ITS_GROUP);
@@ -692,10 +579,8 @@ impl Folders {
         answer
     }
 
-    /// The file at `path` of the app `kind` carried in `group`, `index.html`
-    /// for a directory's, as the app runs as `asker`'s person
-    /// ([`runs_as`]), from this computer's store, else fetched from a
-    /// computer that stands in the group.
+    /// The file at `path` of a carried app (`index.html` for a directory) as it runs as `asker` ([`runs_as`]), from the
+    /// store, else fetched from a member.
     async fn file(&self, group: &str, app: &AppName, path: &str, asker: Who<'_>) -> Given {
         let path = format!("apps/{app}{path}");
         let path = (path.strip_suffix('/')).map_or(path.clone(), |dir| format!("{dir}/index.html"));
@@ -704,9 +589,8 @@ impl Folders {
         Ok(([(header::CONTENT_TYPE, kind)], held.ok_or(NOT_HERE)?).into_response())
     }
 
-    /// The bytes at `path` of the app `kind` carried in `group` as it runs
-    /// as `asker`, the person of `people` whose first key it is ([`runs_as`]);
-    /// none when those files have nothing there.
+    /// The bytes at `path` of a carried app as it runs as `asker` ([`runs_as`]); none when those files have nothing
+    /// there.
     async fn runs_at(&self, group: &str, app: &AppName, path: &str, asker: Who<'_>) -> Held {
         let read = self.layout(group).map_err(|e| traced(group, UNREAD, &e))?;
         let files = runs_as(&read, asker, app.as_str());
@@ -715,11 +599,8 @@ impl Folders {
         self.bytes(group, path, at).await.map(Some)
     }
 
-    /// The bytes at `path` of the app `app` carried in `group` as the
-    /// person whose key `key` is here said yes to them, or as a device of
-    /// theirs placed them; none where neither. Unlike a page's, a file
-    /// brought by someone else runs nothing here until its yes
-    /// (can-e71d529ac3eb), so a kept app's card is read this way.
+    /// The bytes at `path` as `key`'s person said yes to or their device placed; none else. Others' files run nothing
+    /// before a yes (can-e71d529ac3eb).
     pub(crate) async fn yes_at(&self, group: &str, app: &str, path: &str, key: &str) -> Held {
         let read = self.layout(group).map_err(|e| traced(group, UNREAD, &e))?;
         let standings = self.host.rail.standings().unwrap_or_default();
@@ -774,10 +655,8 @@ impl Folders {
             // them, so Give names it in its install line (give-page-host).
             let page = (self.host.printed_page(group)).map(|p| p.map(|p| p.as_str().to_owned()));
             tracing::debug!(target: "folder", group, %app, ?page, "carried: the page the group's links print on, none, or why it cannot be read");
-            // The link a member opens this app by, the group's page opening
-            // its label (svrn-docs MAGNETS_BUILD S7), as an app's own label
-            // is a lend's (`crate::door::LABEL_HEADER`): a page on a computer
-            // is at loopback, so it can't name one a friend can open.
+            // The link a member opens this app by, the group's page opening its label (MAGNETS_BUILD S7): a loopback
+            // page can't name one a friend can open.
             let label = svrngs_core::pass::Label::carried(app.as_str(), group);
             let link = (page.clone()).map(|p| p.map(|p| format!("{p}#open={}", label.as_str())));
             let said = |p: Result<Option<String>, String>| {
@@ -786,9 +665,8 @@ impl Folders {
             let read = json!({ "you": person, "you_key": people[key].person_key, "group": group, "page": said(page), "link": said(link), "people": all, "spans": spans, "ops": ops });
             return Ok(Json(read).into_response());
         }
-        // A write is its person's own device's (capability-signed): this
-        // computer signs only its own person's, and a phone signs its own
-        // and carries it (`/carry`).
+        // A write is its person's own device's (capability-signed): this computer signs only its own person's; a phone
+        // signs its own and carries it (`/carry`).
         let elsewhere = key != self.host.actor;
         tracing::debug!(target: "folder", group, %app, %person, elsewhere, "carried: a write as the person, refused from any device but this computer");
         if elsewhere {
@@ -807,13 +685,8 @@ impl Folders {
 }
 
 impl Folders {
-    /// The app `app`'s database in `group`, opened from the `schema.sql`
-    /// that runs as `who`'s person ([`runs_as`]): their yes, else the
-    /// version it was brought with, which runs as everyone; and made wider
-    /// by it where it adds to the copy here, as every computer takes the
-    /// widest version a member runs (svrn-docs APP_STATE §4, "Its schema");
-    /// or svrngs-db's refusal. Withheld where those files hold no
-    /// `schema.sql`.
+    /// The app's database, opened from the `schema.sql` that runs as `who` and widened where it adds (APP_STATE §4,
+    /// "Its schema"). Withheld with no schema.
     async fn database(
         &self,
         (app, group): (&AppName, &str),
@@ -837,19 +710,8 @@ impl Folders {
         Ok((opened.await).unwrap_or_else(|| Err(Refused::Fault("its task ended".into()))))
     }
 
-    /// Every app database this computer keeps in `group`, as the round
-    /// syncs them: each carried app whose files that run as this computer's
-    /// person hold a `schema.sql`, opened here from it whether or not a page
-    /// opened it, and each already on this disk. The seat's decision
-    /// (svrn-docs APP_STATE Decisions, 2026-11-22): the yes is the consent to
-    /// the app's schema, so every computer whose person said yes keeps the
-    /// app's writes, and a lid closing on one strands none of them while
-    /// another is awake; a computer none of whose people runs a version with
-    /// a schema holds none. Each one kept is then made wider by the version
-    /// each member runs, an author's own change among them ([`runs_as`]),
-    /// so a member's newer version reaches this copy at the next round, and
-    /// a column a draft adds stays for good. None while this computer stands
-    /// in no group here.
+    /// Every app database kept here in `group` for the round: the yes is consent to the schema, so each yes-saying
+    /// computer keeps the writes (APP_STATE).
     pub(crate) async fn kept(&self, group: &str) -> Vec<Arc<Db>> {
         let Ok(Standing::Members(people)) = self.host.rail.standing(group) else {
             return Vec::new();
@@ -872,9 +734,8 @@ impl Folders {
         held.await.unwrap_or_default()
     }
 
-    /// The app `kind`'s database in `group`, for the key `key` of `people`,
-    /// opened from the `schema.sql` that runs as that key's person: a read,
-    /// a write as them, or a subscription (the module docs).
+    /// The app's database for `key` of `people`, opened from the `schema.sql` that runs as that person: a read, a write
+    /// as them, or a subscription.
     async fn sql(&self, app: (&AppName, &str), who: (&People, &str, Wrote), req: Request) -> Given {
         let ((app, group), (people, key, wrote)) = (app, who);
         let asker: Asker = (
@@ -956,11 +817,8 @@ impl Folders {
                 });
                 let wrote = wrote.await;
                 let wrote = wrote.unwrap_or_else(|e| Err(Refused::Fault(e.to_string())));
-                // A write that sealed a set wakes the round, so a member holds
-                // it within the round's own seconds, not its minute, on every
-                // platform (ring_sync.rs, the nudge), and a lid that closes
-                // after strands nothing. A write refused, or one that changed
-                // nothing, sealed none and wakes nothing.
+                // A sealed set wakes the round, so members hold it within seconds on every platform (ring_sync.rs, the
+                // nudge). A refused or empty write wakes nothing.
                 let sealed = wrote.as_ref().ok().and_then(|(_, s)| *s);
                 tracing::debug!(target: "folder", group, %app, sealed = ?sealed.map(|s| s.get()), "carried: a write that sealed a set wakes the round, or none");
                 if sealed.is_some() {
@@ -968,10 +826,8 @@ impl Folders {
                 }
                 wrote.map(|(answer, _)| answer)
             }
-            // A phone's set carried here is counted as a write is, in a
-            // budget of its own beside its prepare's, so no device has this
-            // computer check sets faster than a person writes, and a carry
-            // never spends a write.
+            // A carried phone set is counted like a write, in its own budget, so no device makes this computer check
+            // sets faster than a person writes.
             Ok(svrngs_db::Asked::Carry(set)) => {
                 if let Some(wait) = self.write_refill(&asker, app, "carries") {
                     return Ok(wait);
@@ -986,13 +842,8 @@ impl Folders {
 }
 
 impl Folders {
-    /// `set`, signed by a phone and carried here by it (svrn-docs APP_STATE
-    /// §4, "Phones", step 3): applied as any set a member sends, never
-    /// moving a mark past a gap ([`Db::carry`]), and how it ended told, so
-    /// the phone's worker forgets the set once a computer keeps it, 200, or
-    /// none ever will, 422, and carries it again with its next write after a
-    /// 503: a fault, the phone past its share here, or a phone this
-    /// computer's record doesn't bind yet. One taken wakes the round.
+    /// Applies a phone's carried set (APP_STATE §4, "Phones"), no mark past a gap: 200 kept, 422 never will be, 503
+    /// carry again. One taken wakes the round.
     async fn set_carried(&self, db: Arc<Db>, (group, app): (&str, &AppName), set: Set) -> Response {
         let binds = crate::ring_sync::bound(&self.host.rail, group);
         let took = tokio::task::spawn_blocking(move || db.carry(set, &binds)).await;
@@ -1029,13 +880,8 @@ impl Folders {
         (wait > 0).then(|| (refused, told(429, "limit", words)).into_response())
     }
 
-    /// The seconds before a write of the app `app` in `group` by the person
-    /// whose first key is `person` is in [`SETS_AN_HOUR`]'s budget; none if
-    /// it is now, and then counted, so writes in flight at once can't pass
-    /// it between count and write. Each write is counted as the one set it
-    /// seals at most, never by its ops or rows, so a paste of 300 is one
-    /// (svrn-docs `app-state-diligence/app-fit.md`, N5). Kept in memory, so a
-    /// restart refills it; the acts' refill reads the record (`spent`).
+    /// Seconds until a write is in [`SETS_AN_HOUR`]'s budget, else 0 and counted at once. A write is one set, never its
+    /// rows (app-fit.md N5). Memory only.
     fn refill(&self, asker: &Asker, (kind, per_hour): (&'static str, i64)) -> i64 {
         let now = crate::door::unix_now().unwrap_or(i64::MAX / 2);
         let (mut wait, at) = (0, (now, per_hour));
@@ -1052,27 +898,16 @@ impl Folders {
     }
 }
 
-/// How many change sets an app may seal as one person on this computer at
-/// once, and, one refilling every `3600 / SETS_AN_HOUR` seconds, in an hour:
-/// this number's one home. One every 2 s is xenia's clock for a tap
-/// (`demo/runs/magnets/2026-11-17-xenia-ten/README.md:90`), so a person
-/// tapping that fast for good never waits, and an hour's worth fit at once;
-/// a page writing as fast as it can stops within seconds. The app-state
-/// spike kept no refill (svrn-docs `app-state-spike/README.md:251`), so
-/// this stands until slice E sets it from Magnets' recorded taps and a page
-/// writing for 60 seconds (APP_STATE §4, "What SQL may do").
+/// Change sets an app may seal per person here at once, and per hour: this number's one home. One per 2 s is xenia's
+/// tap clock; stands until slice E.
 pub(crate) const SETS_AN_HOUR: i64 = 1_800;
 
-/// How many reads of an app's database, a read or a subscription opened,
-/// one person may make on this computer at once, and, one refilling every
-/// `3600 / READS_AN_HOUR` seconds, in an hour: this number's one home.
-/// Provisional: twice [`SETS_AN_HOUR`], as a page reads once as it opens and
-/// a subscription brings the rest, until a read loop's recorded run sets it.
+/// Reads of an app's database per person here at once, and per hour: this number's one home. Provisional: twice
+/// [`SETS_AN_HOUR`] until a run sets it.
 pub(crate) const READS_AN_HOUR: i64 = 3_600;
 
-/// How many subscriptions to an app one person keeps open on this computer,
-/// the oldest ended past it: this number's one home. Provisional: a page
-/// keeps one, and a person a few tabs and a phone or two.
+/// Subscriptions to an app one person keeps open here, the oldest ended past it: this number's one home. Provisional: a
+/// page, a few tabs, a phone or two.
 pub(crate) const SUBSCRIPTIONS_MOST: u64 = 8;
 
 /// A refusal of an app's database, as its page reads one: `{refused,
@@ -1082,9 +917,8 @@ fn told(status: u16, refused: &str, words: String) -> Response {
     (status, Json(json!({ "refused": refused, "words": words }))).into_response()
 }
 
-/// `sql` read on `db`, off the runtime's threads, and `syncing: true` beside
-/// its rows while `others`, the group's other computers, stand and this copy
-/// isn't the group's yet, so a page shows no fresh board for one.
+/// Runs `sql` on `db` off the runtime's threads, with `syncing: true` while others stand and this copy isn't the
+/// group's yet, so no fresh board shows.
 async fn read(
     db: &Arc<Db>,
     sql: String,
@@ -1107,12 +941,8 @@ fn refused(r: &Refused) -> Response {
     told(status, name, r.to_string())
 }
 
-/// `q`'s rows on `db` as an event stream, each event one `data:` line of
-/// the read's answer: now, then each time they differ after the database
-/// changes. Refused once, the query is answered as any refusal, in place of
-/// the stream; refused later, or once its asker `stands` no more, the
-/// stream ends, and the page's next ask is told why: a removed device
-/// reaches the group no more (svrn-docs APP_STATE §4, "A removed device").
+/// `q`'s rows as an event stream, now and on each change. A first refusal answers in the stream's place; later, or once
+/// the asker falls, it ends.
 async fn subscribed(
     db: Arc<Db>,
     q: String,
@@ -1157,10 +987,8 @@ async fn subscribed(
     (kind, Body::from_stream(rows)).into_response()
 }
 
-/// The acts of the app `app`'s own part among `ops`, a group's acts as
-/// the wire spells them, each kind without its `<app>/`, and each
-/// correction that voids one: what its carried page reads, and what
-/// custody folds as Give's ([`crate::custody`]).
+/// The app's own acts among `ops`, kinds without `<app>/`, and each correction voiding one: what its page reads and
+/// custody folds as Give's.
 pub(crate) fn own_acts(ops: &[Value], app: &str) -> Vec<Value> {
     let prefix = format!("{app}/");
     let own = |o: &Value| Some((o["payload"]["kind"].as_str()?.strip_prefix(&prefix)?).to_string());
@@ -1178,36 +1006,20 @@ pub(crate) fn own_acts(ops: &[Value], app: &str) -> Vec<Value> {
     ops.collect()
 }
 
-/// Whether the act `id` among `ops`, a group's acts as the wire spells
-/// them, is of the app `kind`'s own part, `<kind>/…`: what an app's
-/// correction may void, at a carried app's route and in a lent app's
-/// answer alike (capability-signed).
+/// Whether act `id` among `ops` is of app `kind`'s own part, `<kind>/…`: what an app's correction may void
+/// (capability-signed).
 pub(crate) fn of_kind(ops: &[Value], kind: &str, id: &Value) -> bool {
     let prefix = format!("{kind}/");
     let own = |o: &Value| (o["payload"]["kind"].as_str()).is_some_and(|k| k.starts_with(&prefix));
     ops.iter().any(|o| &o["id"] == id && own(o))
 }
 
-/// How many entries an app may write as one person at once, and, since one
-/// refills every `3600 / WRITES_AN_HOUR` seconds, in an hour: this number's
-/// one home. Ten times the fastest use on record, 20 in a minute by a
-/// driven browser settling up in Money
-/// (`demo/runs/v1ui/2026-10-15-helper/data/summary.json`). A person's
-/// burst never reaches it; a loop's stops here, since every member keeps
-/// each entry for good (svrn-docs `rings/current/EXTENSION_POINT.md` §7, G1).
+/// Entries an app may write per person at once, and per hour: this number's one home. Ten times the fastest on record;
+/// members keep each for good (G1).
 pub(crate) const WRITES_AN_HOUR: i64 = 200;
 
-/// How many seconds before `more` entries of the app `app` from the key
-/// `key` pass [`WRITES_AN_HOUR`], none if they do now, so one answer's acts
-/// fit whole or none is written: a refill, read
-/// from the record so a restart forgets nothing, walking its person's
-/// entries of that app in time order as GCRA does in integers. An entry
-/// is one under `<app>/` or, since each is kept by every member for good, a
-/// correction that only voids one of those ([`of_kind`] on what it voids).
-/// A stamp ahead of this computer's clock counts as now: `stamp` looks only
-/// at `on_behalf_of` and `/carry` only at the signature and standing
-/// (rail.rs), so a phone's fast clock reaches this walk, and must not lock
-/// its person out.
+/// Seconds before `more` entries pass [`WRITES_AN_HOUR`], so an answer's acts fit whole or none: GCRA over the record.
+/// A future stamp counts as now.
 pub(crate) fn spent(read: &Admission, app: &str, key: &str, more: usize) -> i64 {
     let first = read.membership().person_of(key).map_or(key, |(f, _)| f);
     // An unreadable clock is said at warn (`unix_secs`) and lets the write
@@ -1225,19 +1037,15 @@ pub(crate) fn spent(read: &Admission, app: &str, key: &str, more: usize) -> i64 
     wait
 }
 
-/// The seconds before an entry after `stamps`, in time order, is in budget
-/// at `now`. Entries a program wrote with the token are the person's and
-/// pass no budget, so they can overdraw it; an empty budget is as far as it
-/// goes, or a bulk import would hold the app's page back for days.
+/// Seconds before an entry after `stamps` is in budget at `now`. Token-written entries pass no budget; an empty budget
+/// floors, so imports don't block.
 pub(crate) fn wait_after(stamps: impl Iterator<Item = i64>, now: i64) -> i64 {
     let at = (now, WRITES_AN_HOUR);
     wait_at(stamps.fold(0, |due, ts| due_after(due, ts, at)), at)
 }
 
-/// GCRA's due time after `due` and an entry at `ts`, read at `now`, of a
-/// budget refilling `per_hour` an hour, one every `3600 / per_hour` seconds,
-/// a stamp ahead of `now` counted as now, and an empty budget as far as it
-/// goes ([`wait_after`]).
+/// GCRA's due time after `due` and an entry at `ts`, refilling `per_hour`; a future stamp counts as now, and an empty
+/// budget floors ([`wait_after`]).
 fn due_after(due: i64, ts: i64, (now, per_hour): (i64, i64)) -> i64 {
     let (each, ts) = (3600 / per_hour, ts.min(now));
     (due.max(ts) + each).min(ts + per_hour * each)
@@ -1256,9 +1064,8 @@ pub(crate) fn budget_refused(app: &str, wait: i64) -> Response {
     ([(header::RETRY_AFTER, wait.to_string())], refused).into_response()
 }
 
-/// A line a device signed, taken at [`crate::rail::carry`], past its app's
-/// budget: a phone's own lines reach the record only there. A line this
-/// copy already counts is not new, so never over.
+/// A device-signed line taken at [`crate::rail::carry`] past its app's budget, the only door for a phone's lines. A
+/// line already counted is never over.
 pub(crate) fn line_spent(read: &Admission, line: &Op<SignedOp>) -> Option<Response> {
     let body = serde_json::to_value(line).ok()?;
     let part = |v: &Value| Some(v["kind"].as_str()?.split_once('/')?.0.to_string());
@@ -1274,10 +1081,8 @@ pub(crate) fn line_spent(read: &Admission, line: &Op<SignedOp>) -> Option<Respon
     (wait.filter(|w| *w > 0)).map(|w| budget_refused(&app, w))
 }
 
-/// [`Append`] under the group's write lock, an app's budget counted there
-/// so writes in flight at once cannot pass it between count and commit:
-/// the app, the key, and how many of one answer's acts are still to be
-/// written, this one and those after it ([`spent`]'s `more`).
+/// [`Append`] with an app's budget counted under the group's write lock, so concurrent writes can't pass it: the app,
+/// the key, the acts still to write.
 pub(crate) struct Budgeted<'a>(
     pub(crate) Append,
     pub(crate) &'a AppName,

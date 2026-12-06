@@ -1,37 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Change sets between copies (svrn-docs `rings/current/APP_STATE.md` §4,
-//! "Sealed and signed", "What travels" and the four outcomes): a write's set
-//! sealed and signed in the write's own transaction ([`Db::seal`]); what a
-//! copy asks a member ([`Db::ask`]), what the member sends it
-//! ([`Db::missing`]), and what the copy takes of that ([`Db::ingest`]).
-//!
-//! Forked from the app-state spike's `state.rs` (svrn-docs
-//! `rings/current/app-state-spike/spike.patch`): its `marks` (1052-1062),
-//! `missing` (1091-1127), `ingest` (1129-1169) and `take` (1171-1266), as
-//! `app-state-diligence/b-spike-sync-2026-11-22/` measured them.
-//! - Kept: what is fetched, in (site, seq) order, to a budget; a call's
-//!   order and its one transaction, with a savepoint for each set; apply and
-//!   keep; telling the subscription.
-//! - Rewritten: the spike's highest-taken mark, which split 90,146 of
-//!   100,000 seeds when sets travel one at a time, is now a contiguous mark
-//!   per site. A set above it is counted apart until the gap fills, as W's
-//!   simulator keeps them (`tests/w1/sync.rs`, `Book`). The ask names the
-//!   sets it holds above its marks (`haves`) and its twins, and after a full
-//!   call the copy adopts the member's marks. The spike's stop, which fetched
-//!   a refused set every round, is now the four outcomes ([`Took`]).
-//! - Kept, as the spike's `prune` (1268-1289): a set dropped once none of
-//!   its values stands on this copy ([`Db::prune`]), in the transaction of
-//!   the write or the call that outranked it.
-//! - Dropped: its refusal of a device that doesn't stand now, which split
-//!   copies (the operator's "A) No undoing"); its binding of a site to the
-//!   first device a copy saw claim it, since a site is derived from its
-//!   signer's key and its database's nonce (`svrngs_core::set::site`); and
-//!   its sets as JSON with hex keys, which cost 3.8 times the data they keep.
-//!   A set's changes, and what travels, are postcard's bytes.
-//!
-//! Owned rows are checked at the write and at apply by one function
-//! (`owned.rs`): checked at apply alone, a set the writer's copy took would
-//! be refused on every other copy.
+//! Change sets between copies (APP_STATE.md §4): sealed and signed in the write's transaction, then asked, sent and
+//! ingested. Forked from the spike.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::Ordering::Relaxed;
@@ -78,12 +47,8 @@ impl<const N: usize> FromSql for Hex<N> {
 /// A set's place: its site and its seq.
 pub type Place = (Site, Seq);
 
-/// What a copy holds, as it asks a member: each site's mark, every set of
-/// the site up to it taken here, refused here for good, or vouched for by a
-/// member pulled from in full; the sets counted above a mark, `haves`; and
-/// each set it keeps at a place where it keeps two, `twins`, by signature;
-/// and each device past its share here, `muted`, which no member sends more
-/// of ([`Binds::share`]).
+/// What a copy holds as it asks a member: per-site marks, `haves` above them, `twins` by signature, and `muted` devices
+/// past their share.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ask {
     pub marks: BTreeMap<Site, Seq>,
@@ -92,11 +57,8 @@ pub struct Ask {
     pub muted: BTreeSet<Device>,
 }
 
-/// What a member sends a copy: the sets the copy's ask says it lacks, the
-/// member's own ask, and whether those are all it keeps that the copy lacks,
-/// so the copy may adopt its marks; and whether the member's own copy has
-/// synced, as only a full call from one that has makes a copy synced
-/// (APP_STATE §7, invariant 8).
+/// What a member sends: sets the ask lacks, its own ask, whether that is all, and whether it synced (only then is a
+/// copy synced; APP_STATE §7 inv. 8).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Call {
     pub ask: Ask,
@@ -105,11 +67,8 @@ pub struct Call {
     pub synced: bool,
 }
 
-/// How a set offered to a copy ends (APP_STATE §4, the four outcomes, with
-/// two ways it ends being here already), as a phone that carried it is told:
-/// decided by the set and by what this copy's record binds and has cut, a
-/// phone's by its pass too, never by whether a device stands now, so copies
-/// that take sets in any order end alike ([`Binds`]).
+/// How a set offered to a copy ends (APP_STATE §4): by the set and facts the record only gains, never by who stands
+/// now, so order can't split copies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Took {
@@ -120,11 +79,8 @@ pub enum Took {
     Twin,
     /// Counted here already: passed by.
     Held,
-    /// Its device isn't one this copy's record binds yet, or it names a
-    /// table or column of a schema this copy doesn't hold yet: dropped as if
-    /// it never came, its mark unmoved, so a member sends it again once the
-    /// record here binds it (the record's exchange runs first in a dial), or
-    /// once this copy takes the widest schema (`States::widen`).
+    /// Device not yet bound here, or schema not yet held: dropped as never come, mark unmoved, so it is sent again once
+    /// the record or widest schema lands.
     NotYet,
     /// Refused for good, alike on every copy: counted, never applied.
     Refused,
@@ -139,27 +95,12 @@ pub enum Took {
     Over,
 }
 
-/// The most bytes one row of a copy's ask costs in a call: a twin's place
-/// and signature, a 16-byte site, a seq of up to 9 (postcard's varint of
-/// `i64::MAX`) and a 130-byte signature. A site's mark, a have or a muted
-/// device costs less. `tests/bounds.rs` holds it to postcard's encoding of
-/// the largest of each.
+/// Most bytes one ask row costs in a call: twin's place and signature, 16-byte site, 9-byte seq, 130-byte signature.
+/// `tests/bounds.rs` holds it.
 pub const ROW_MOST: usize = 155;
 
-/// The keys a group's record binds, standing or cut, each with its person's
-/// first key and whether the office has cut it, by a cut whose reach the
-/// record holds whole, as a set's device and the owned rows it changes are
-/// judged by them (APP_STATE §4, "A removed device", "Who may write which
-/// row"; Eudoxia's `db::Record`, `owned.rs`); and the room a call's
-/// ask may fill beside its sets. It holds only what a record can gain, a
-/// binding and a cut, never whether a device stands now, and gives them
-/// only through Eudoxia's rules: so a set's outcome depends only on the set
-/// and on facts the record can only gain, and the order sets arrive in
-/// can't split copies. Whether a device still stands is the door's
-/// question, which refuses a removed device's computer and phone, never
-/// apply's. Every key the record binds has an equal
-/// share of the room ([`Self::share`]), so no one device can fill what every
-/// copy's ask may carry and stall the app's sync for everyone.
+/// Keys the record binds, with person and cut, and the ask's room: only facts a record can gain, so arrival order can't
+/// split copies (APP_STATE §4).
 pub struct Binds {
     keys: BTreeMap<String, (String, bool)>,
     room: usize,
@@ -205,23 +146,16 @@ impl Binds {
     }
 }
 
-/// The most an app's database on one computer holds of its kept sets and
-/// their sites, each bound key's an equal share ([`Binds::size_share`]), so
-/// no one device fills the app for everyone (APP_STATE §7, invariant 9): this
-/// number's one home. Provisional: about 7 times the spike's 8.6 MB a
-/// computer at 25 devices and 10,000 rows (svrn-docs APP_STATE §9, step 2),
-/// until W9's run at that scale sets it.
+/// Most an app's database on one computer holds of kept sets, each key an equal share (APP_STATE §7 inv. 9).
+/// Provisional until W9's run sets it.
 pub const SIZE_MOST: u64 = 64 << 20;
 
-/// What a site costs every copy beside its sets, counted in its device's
-/// share of [`SIZE_MOST`]: its rows of sites, marks and above, about 100
-/// bytes for the database's life (svrn-docs APP_STATE §8, question 10), so a
-/// device minting a nonce a set pays for each.
+/// A site's cost beside its sets, ~100 bytes for the database's life (APP_STATE §8 q10), counted in its device's share,
+/// so each new nonce is paid for.
 const SITE_COST: u64 = 100;
 
-/// What a call may still add to this copy's ask as it is taken, by the
-/// keys the record binds: what each device holds ([`Db::room`]), and the
-/// devices muted here.
+/// What a call may still add to this copy's ask, by bound key: what each device holds ([`Db::room`]) and the devices
+/// muted here.
 struct Room<'b> {
     binds: &'b Binds,
     held: Held,
@@ -233,9 +167,8 @@ struct Room<'b> {
 pub type Held = BTreeMap<Device, (u64, u64)>;
 
 impl Room<'_> {
-    /// Whether a set of `device`'s has room for the `adds` rows it brings,
-    /// and its `bytes`: unmuted, in its share of the ask with one row left
-    /// for its name should it be muted, and in its share of the database.
+    /// Whether `device`'s set fits: unmuted, within its ask share with a row left for its muted name, and within its
+    /// database share.
     fn fits(&self, device: &Device, (adds, bytes): (u64, u64)) -> bool {
         let (held, size) = self.held.get(device).copied().unwrap_or_default();
         let sized = size + bytes <= self.binds.size_share();
@@ -248,26 +181,11 @@ impl Room<'_> {
     }
 }
 
-/// What a connection records as SQLite changes its file, in temporary
-/// tables of its own and by TEMP triggers, so none of it reaches the file
-/// (lib.rs `Db::open` makes them):
-/// - `svrngs_was`, the places each change outranks, for prune, which visits
-///   only the sets at them ([`Db::prune`]): on each app table's clock, before
-///   a row is updated or deleted, its place, and before one is written, the
-///   place of the row it would replace, its key's and column's, so every way
-///   SQLite outranks a cell is recorded, cr-sqlite's merge and a local write
-///   alike; and each set kept whole, as one all of whose changes lost stands
-///   nowhere.
-/// - `svrngs_held`, what each device holds here ([`Db::held`]): counted from
-///   the file as the connection opens, then moved by each site, set counted
-///   above a mark and set kept or dropped, in the transaction that keeps or
-///   drops it, so a write reads one row of it, whatever the copy keeps.
+/// TEMP tables and triggers, outside the file: places each change outranks (`svrngs_was`, for prune) and each device's
+/// holdings (`svrngs_held`).
 pub(crate) fn recorded(tables: &BTreeMap<String, Table>) -> String {
-    // Each row the ask names, by the device of its site: the sites, the
-    // sets counted above a mark, each twin, and each set kept at the site
-    // this file retired as it was made again, which the ask names as twins
-    // too ([`Db::ask`]); and the bytes of the database each holds: its kept
-    // sets, and its sites.
+    // Each ask row by its site's device (sites, sets above a mark, twins, retired-site sets) and the database bytes
+    // each holds (kept sets and sites).
     let asks = "SELECT h.device, count(*) AS n FROM (SELECT site FROM svrngs_sites UNION ALL SELECT site FROM svrngs_above \
         UNION ALL SELECT site FROM svrngs_sets s WHERE EXISTS (SELECT 1 FROM svrngs_sets t WHERE t.site = s.site \
         AND t.seq = s.seq AND t.sig <> s.sig) OR site = (SELECT retired FROM svrngs_db)) AS r \
@@ -285,9 +203,7 @@ pub(crate) fn recorded(tables: &BTreeMap<String, Table>) -> String {
             ON CONFLICT (device) DO UPDATE SET asks = asks + excluded.asks, bytes = bytes + excluded.bytes;"
         )
     };
-    // A set moves its device's rows of the ask as its place's count moves
-    // the twins the ask names: none for the first, two for the second, one
-    // for each after; one for each at the site the file retired.
+    // Twin rows per place: none for the first set, two for the second, one per later set; one each at the retired site.
     let twin = |row: &str, n: &str| {
         format!(
             "CASE WHEN {row}.site = (SELECT retired FROM svrngs_db) THEN 1 ELSE CASE (SELECT count(*) {n} \
@@ -359,9 +275,8 @@ fn count(conn: &Connection, (site, seq): Place) -> rusqlite::Result<()> {
     adopt(conn, (site, 0))
 }
 
-/// `site`'s mark taken to `theirs` where that is higher, then past every
-/// set counted just above it, stopping at the last seq there is; those at
-/// or below it no longer kept apart.
+/// Raises `site`'s mark to `theirs` if higher, then past every set counted just above it; those at or below are no
+/// longer kept apart.
 fn adopt(conn: &Connection, (site, theirs): (Site, i64)) -> rusqlite::Result<()> {
     let mark = conn.query_row("SELECT mark FROM svrngs_marks WHERE site = ?1", [site], |r| r.get(0));
     let mut m: i64 = mark.optional()?.unwrap_or(0).max(theirs);
@@ -380,11 +295,8 @@ fn adopt(conn: &Connection, (site, theirs): (Site, i64)) -> rusqlite::Result<()>
     Ok(())
 }
 
-/// `set`, at `site`, kept as `kept` says and counted, its bytes with it but
-/// for a refusal's; and, `rows` given, merged into `crsql_changes` first as
-/// `site`'s at its seq, where cr-sqlite decides what wins: only rows the
-/// parse made, so nothing it didn't read reaches cr-sqlite. No table holds
-/// a CHECK (`schema.rs`, `limits`), so no merge breaks one.
+/// Keeps and counts `set` as `kept` says; given `rows`, merges first into `crsql_changes` only rows the parse made. No
+/// table holds a CHECK to break.
 fn keep(conn: &Connection, (set, site): (&Set, Site), rows: Option<&Valid>, kept: Kept) -> rusqlite::Result<()> {
     let put = "INSERT INTO crsql_changes (\"table\", pk, cid, val, col_version, db_version, site_id, cl, seq, ts) \
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, '0')";
@@ -393,11 +305,8 @@ fn keep(conn: &Connection, (set, site): (&Set, Site), rows: Option<&Valid>, kept
         let p = params![c.table, c.pk, c.cid, c.val, c.col_version, seq, site, c.cl, c.seq];
         conn.prepare_cached(put)?.execute(p).map(drop)
     })?;
-    // The site's device, by which its share is counted and a muted device's
-    // sets are found; and its home, from whom alone a word for its mark is
-    // trusted: a phone's, as its set names it, else the device's own. Kept
-    // before the set, so the set's device is known as the set is kept, and
-    // its device's totals move with it ([`recorded`]).
+    // The site's device, for shares and mutes, and its home, the only one trusted for its mark (a phone's, else the
+    // device); kept before the set.
     let home = set.phone.as_ref().map_or(&set.head.device, |p| &p.home);
     let sited = "INSERT OR IGNORE INTO svrngs_sites (site, device, home) VALUES (?1, ?2, ?3)";
     conn.execute(sited, params![site, set.head.device, home])?;
@@ -408,21 +317,8 @@ fn keep(conn: &Connection, (set, site): (&Set, Site), rows: Option<&Valid>, kept
 }
 
 impl Db {
-    /// Each set this copy took dropped once none of its values stands here:
-    /// no clock row of any of its tables names its site and seq (svrn-docs
-    /// APP_STATE §4, "What is kept"; the spike's `prune`, spike.patch:1268-1289).
-    /// Sound because nothing is undone: what it drops is outranked by what
-    /// stands (§4, "A removed device", "Why"). Copies may keep different
-    /// sets, so each prunes by its own clocks (§7, invariant 3), and two
-    /// sets at one place stay while either's values stand. Its place stays
-    /// counted, so a copy that never took it is vouched past it by its
-    /// site's own computer, once that copy counts a set above it. A set
-    /// refused holds no value here and is kept as it is. A set stops
-    /// standing only where a cell it holds is outranked, so prune visits
-    /// only the sets at the places the changes since it last ran outranked,
-    /// as SQLite outranked them, and each set kept whole since
-    /// ([`recorded`]): its work follows what a write or a call changes,
-    /// never all a copy keeps. How many it dropped.
+    /// Drops each taken set with no value standing here (APP_STATE §4; §7 inv. 3); sound as nothing is undone. Visits
+    /// only outranked places. Says how many.
     fn prune(&self, conn: &Connection, tables: &BTreeMap<String, Table>) -> rusqlite::Result<usize> {
         let clock = |t: &String| format!("\"{}__crsql_clock\"", t.replace('"', "\"\""));
         let stands = tables.keys().map(|t| {
@@ -461,14 +357,8 @@ impl Db {
         site(&self.group, &self.app, head.device.as_str(), &head.nonce)
     }
 
-    /// Within a write's transaction on `conn`: its `crsql_changes` rows at
-    /// this database's site, sealed as one set at the transaction's version,
-    /// signed by this computer's key, kept and counted; none when it changed
-    /// nothing. Refused, loudly, at a version this site's sets already hold;
-    /// and, in words for the page, where the parse every other copy runs
-    /// would refuse the set, or Eudoxia's rule, by the record `binds`, would
-    /// not take this computer's change to an owned row (`owned.rs`), so the
-    /// writer's copy never takes what no other copy would.
+    /// Seals a write's `crsql_changes` as one signed set; `None` if unchanged. Refused where another copy's parse or
+    /// Eudoxia's owned-row rule would be.
     pub(crate) fn seal(&self, (conn, file): (&Connection, &File), binds: &Binds) -> Result<Option<Seq>, Refused> {
         let seq: Seq = conn
             .query_row("SELECT crsql_peek_next_db_version()", [], |r| r.get(0))
@@ -494,9 +384,8 @@ impl Db {
         let made = fit(made, &file.tables).map_err(Refused::Unkept)?;
         owned::mine(&made, &file.tables, binds, &self.device)?;
         let changes = postcard::to_allocvec(&made.0).expect("changes are written in memory");
-        // In this computer's share of the app's database, as every copy
-        // counts it at apply, so no copy keeps a set the others drop.
-        // Its one row of the totals ([`recorded`]), whatever the copy keeps.
+        // Within this computer's share of the database, as every copy counts at apply, so no copy keeps a set others
+        // drop.
         let mine = "SELECT coalesce(sum(bytes), 0) FROM temp.svrngs_held WHERE device = ?1";
         let mut mine = conn.prepare_cached(mine).map_err(fault)?;
         let size: u64 = mine.query_row([&self.device], |r| r.get(0)).map_err(fault)?;
@@ -562,13 +451,8 @@ impl Db {
         })
     }
 
-    /// What a member whose ask is `theirs` lacks of the sets this copy
-    /// keeps, in (site, seq) order, stopped at `budget` bytes of changes:
-    /// each above the member's mark for its site that it doesn't name among
-    /// its haves, and each at a place where either keeps two that the
-    /// member's ask doesn't name; none refused, nor any of a device the
-    /// member's ask names muted; with this copy's ask, and whether it is all
-    /// of them.
+    /// Sets a member with ask `theirs` lacks, in (site, seq) order up to `budget` bytes, none refused or muted; with
+    /// this copy's ask and whether that is all.
     pub fn missing(&self, theirs: &Ask, budget: usize) -> Result<Call, Refused> {
         let ask = self.ask()?;
         let twins: BTreeSet<&Place> = ask.twins.iter().chain(&theirs.twins).map(|(p, _)| p).collect();
@@ -607,13 +491,8 @@ impl Db {
         })
     }
 
-    /// `call` taken in one transaction: its sets in (device, nonce, seq)
-    /// order, each ending one of the four ways ([`Took`]); then, for a full
-    /// call, the member's mark of each site as far as its word goes
-    /// ([`Self::claimed`]), but for this copy's own site and each site with a
-    /// set that faulted here, failed its signature, or isn't bound or schemed
-    /// here yet. Each set's place and how it ended. `bound` says whether the record binds a
-    /// device's key; `from` is the computer the call came from, where known.
+    /// Takes `call` in one transaction, each set ending one of the four ways ([`Took`]); a full call adopts trusted
+    /// marks, not past faults or unbound sites.
     pub fn ingest(&self, call: &Call, binds: &Binds, from: Option<&Device>) -> Result<Vec<(Place, Took)>, Refused> {
         let mut sets: Vec<&Set> = call.sets.iter().collect();
         sets.sort_by(|a, b| a.head.cmp(&b.head));
@@ -663,11 +542,8 @@ impl Db {
         Ok(out)
     }
 
-    /// A set a phone signed and carried here on its own, the same bytes
-    /// through any computer that keeps the app until one confirms them
-    /// (APP_STATE §4, "Phones", step 3): taken as a call of that one set,
-    /// never full, so it moves no mark past a gap, and ending one of the
-    /// four ways as any set a member sends.
+    /// A set a phone signed, carried by any computer (APP_STATE §4 "Phones" step 3): taken as a one-set, never-full
+    /// call, so no mark moves past a gap.
     pub fn carry(&self, set: Set, binds: &Binds) -> Result<Took, Refused> {
         let call = Call {
             sets: vec![set],
@@ -677,9 +553,8 @@ impl Db {
         Ok(took.first().map_or(Took::Fault, |(_, took)| *took))
     }
 
-    /// What a call may add to this copy's ask, as it begins ([`Room`]): the
-    /// shares the record gives at it kept, by which the ask names the
-    /// devices over them now ([`Self::held`]).
+    /// What a call may add to this copy's ask as it begins: the record's shares kept, by which the ask names devices
+    /// over them ([`Self::held`]).
     fn room<'b>(&self, conn: &Connection, binds: &'b Binds) -> rusqlite::Result<Room<'b>> {
         self.shares[0].store(binds.share(), Relaxed);
         self.shares[1].store(binds.size_share(), Relaxed);
@@ -687,13 +562,8 @@ impl Db {
         Ok(Room { binds, held, muted })
     }
 
-    /// The rows of the ask and the bytes of the database each device holds
-    /// at this copy now, as the totals SQLite keeps say them ([`recorded`]),
-    /// read one row a device, and the devices over either share now, by the
-    /// shares of this copy's last call: no stored mute, so a device's sets
-    /// come again once what it holds here falls (svrn-docs
-    /// `app-state-diligence/invariants-2026-11-22/` §2.1). Over its rows, it
-    /// has none left beside the row that names it.
+    /// Each device's ask rows and bytes here now, and devices over their share; no stored mute, so sets return as
+    /// holdings fall (invariants-2026-11-22 §2.1).
     fn held(&self, conn: &Connection) -> rusqlite::Result<(Held, BTreeSet<Device>)> {
         let each = |r: &Row| Ok((r.get(0)?, (r.get(1)?, r.get(2)?)));
         let all = "SELECT device, asks, bytes FROM temp.svrngs_held";
@@ -710,16 +580,8 @@ impl Db {
         self.held(&self.conn()).map(|(held, _)| held).map_err(fault)
     }
 
-    /// The mark `m` a full call claims for `site`, adopted up to the highest
-    /// seq of the site this copy has counted and no further, so it fills the
-    /// gaps below what this copy holds and passes nothing it hasn't counted;
-    /// and only where the caller is trusted
-    /// for it: the site's home, the computer of its own database or a
-    /// phone's home, which vouches for its sets as it applied them first,
-    /// or a synced caller into a copy not yet synced, as a newcomer trusts
-    /// its source (APP_STATE §4, "What travels"). So no word takes a mark past a
-    /// set this copy would fetch, and none makes an established copy skip a
-    /// set it hasn't fetched yet.
+    /// Mark `m` a full call claims for `site`, adopted no further than this copy's counted sets, and only from a
+    /// trusted caller (APP_STATE §4, What travels).
     fn claimed(
         &self,
         tx: &Transaction,
@@ -743,10 +605,8 @@ impl Db {
         adopt(tx, (site, (m.get() as i64).min(top)))
     }
 
-    /// `set`, at `site`, offered to this copy within the call's transaction
-    /// `tx` (the spike's `take`). Whatever it writes, it writes in a
-    /// savepoint of its own, released only once all of it is written, so a
-    /// set is kept and counted together or not at all.
+    /// Offers `set` to this copy in `tx` (the spike's `take`), in its own savepoint, so it is kept and counted together
+    /// or not at all.
     fn take(
         &self,
         (tx, file): (&mut Transaction, &File),
@@ -757,10 +617,8 @@ impl Db {
         if !self.signed(set) {
             return Ok(Took::NotItsDevice);
         }
-        // One whose device the record here doesn't bind yet is dropped as if
-        // it never came, nothing of it kept or counted. The record's exchange
-        // runs first in every dial, so its key's admission travels ahead of
-        // it, and a call by marks sends it again once that lands here.
+        // An unbound device's set is dropped as never come; the record's exchange runs first in every dial, so it is
+        // sent again once its admission lands.
         if !room.binds.binds(&set.head.device) {
             return Ok(Took::NotYet);
         }
@@ -772,59 +630,42 @@ impl Db {
         let (counted, mark, sited): (bool, u64, bool) = tx.query_row(counted, params![site, set.head.seq], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })?;
-        // A set at this copy's own site above every version it sealed was
-        // sealed by another file of its nonce and key, a copy of this one run
-        // beside it, as only such a file could seal it (svrn-docs
-        // `app-state-diligence/sync-simplify-2026-11-22/`, change 5): set
-        // aside, its mark held, and this file flagged to be made again
-        // (`States::remake`), after which the set is another site's here.
+        // A set at our own site above our last seal came from a copy of this file: set aside, mark held, file flagged
+        // for remake (sync-simplify-2026-11-22/, 5).
         if site == file.site && set.head.seq.get() > mark {
             tracing::warn!(target: "state", group = self.group, app = self.app, seq = set.head.seq.get(), mark, "state: a set at this copy's own site above every version it sealed, so this file was copied from another computer's: it is made again");
             tx.execute("UPDATE svrngs_db SET copied = 1", [])?;
             self.copied.store(true, Relaxed);
             return Ok(Took::Fault);
         }
-        // Counted here with no set kept at its place, it was pruned here,
-        // and passed by: but for one at a place the call names a twin, which
-        // is judged, so a twin reaches a copy that pruned its pair.
+        // Counted with no set kept here, it was pruned and is passed by, unless the call names it a twin, so a twin
+        // reaches a copy that pruned its pair.
         let pruned = counted && sigs.is_empty() && !twins.contains(&(site, set.head.seq));
         if sigs.contains(&set.head.sig) || pruned {
             return Ok(Took::Held);
         }
-        // What it adds to this copy's ask: a site new here, a set counted
-        // above a gap, a set at a place that keeps one, the first making two
-        // rows of it. Past its device's share, it is dropped (below).
+        // Rows it adds to the ask: a new site, a set above a gap, a second set at a place (two rows); past its device's
+        // share it is dropped.
         let device = &set.head.device;
         let adds = u64::from(!sited) + u64::from(set.head.seq.0 > mark + 1) + [0, 2, 1][sigs.len().min(2)];
         let adds = (adds, set.changes.len() as u64 + SITE_COST * u64::from(!sited));
-        // Past its share of what this copy's ask may carry, or of the
-        // database, dropped as if it never came; its device named over in
-        // this copy's ask while what it holds here is past its share, so no
-        // member sends it more, and no more of its sets taken in this call.
-        // Its sets before stand. The seat's decision (svrn-docs APP_STATE
-        // Decisions, 2026-11-22): no one device can fill what every copy's
-        // ask may carry, and so stall the app's sync for everyone.
+        // Past its share, dropped as never come and its device named muted, so no one device stalls everyone's sync
+        // (APP_STATE Decisions, 2026-11-22).
         if !room.fits(device, adds) {
             tracing::warn!(target: "state", group = self.group, app = self.app, %device, share = room.binds.share(), "state: a device past its share of what this copy's ask may carry, or of the database, so its set is dropped, and the device named over in the ask while it holds that much here; its sets before stand");
             room.muted.insert(device.clone());
             return Ok(Took::Over);
         }
-        // Parsed before cr-sqlite sees it. One written under another schema
-        // that names a table or column this copy lacks waits for the widest
-        // schema here (`States::widen`), dropped as one not bound yet is and
-        // sent again by marks once this copy takes it: never refused for
-        // good, as a copy that holds that schema takes it. One under another
-        // schema that names only what this copy holds, a narrower version's,
-        // is judged as any.
+        // Parsed before cr-sqlite. One naming a table or column this copy lacks waits for the widest schema, never
+        // refused for good; a narrower one is judged.
         let judged = parse(&set.changes, &file.tables);
         let lacks = |u: &Unfit| matches!(u, Unfit::NoTable(_) | Unfit::NoColumn(_));
         if set.head.schema != file.schema && judged.as_ref().is_err_and(lacks) {
             return Ok(Took::NotYet);
         }
         let judged = judged.map_err(|_| Kept::Refused);
-        // The owned rows it changes, by Eudoxia's rule (`owned.rs`): one that
-        // waits for the record's cut of a row's person is dropped as one not
-        // bound yet is, and sent again by marks once the Remove lands here.
+        // Owned rows by Eudoxia's rule (`owned.rs`): one waiting on a cut of a row's person is dropped like an unbound
+        // set, resent once the Remove lands.
         let Some(judged) = owned::kept(judged, &file.tables, room.binds, device) else {
             return Ok(Took::NotYet);
         };

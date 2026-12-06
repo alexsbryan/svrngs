@@ -8,14 +8,8 @@ fn ops_of(seed: u8, n: usize) -> Vec<Op<SignedOp>> {
     run(&key(seed), 100, (0..n).map(|_| record("x")))
 }
 
-/// **Golden vectors — frozen 2026-09-23 from this implementation**, and
-/// regenerated 2026-10-03 when an act's id became the whole hash over its
-/// previous act too (svrngs, U2): the fold is unchanged, the ids it folds
-/// are not.
-/// RFC style: generated once, then pinned. Their job is cross-
-/// implementation conformance and refactor-proofing; a reimplementation
-/// of the fold must reproduce these byte-for-byte, which is also what
-/// makes the A3 signing-bytes vectors meaningful.
+/// **Golden vectors**, frozen 2026-09-23, regenerated at U2: a reimplementation of the fold must reproduce them
+/// byte-for-byte.
 #[test]
 fn view_golden_vectors() {
     let actor = crate::actor_of(&key(1));
@@ -59,9 +53,8 @@ fn view_golden_vectors() {
         );
     }
 
-    // The chain reacts to content, not to arrival: two different ops at
-    // one seq fold differently, and the same set folds identically
-    // however it is presented.
+    // The chain reacts to content, not arrival: two ops at one seq fold differently; one set folds identically however
+    // presented.
     let prefix = ops_of(1, 2);
     let left = after(&key(1), &prefix[1], 200, record("left"));
     let right = after(&key(1), &prefix[1], 200, record("right"));
@@ -117,13 +110,8 @@ fn an_unknown_digest_version_is_a_named_refusal() {
     assert_eq!(serde_json::from_value::<Digest>(wire).unwrap(), d);
 }
 
-/// The fixture is the SHAREABLE artifact — the spec-with-vectors a
-/// second implementation checks against without reading a line of Rust
-/// (the conformance proof the golden vectors exist for;
-/// `scripts/view_conformance.py` is the second implementation, written
-/// from the formula above). This test pins the fixture to the reference
-/// so the two cannot drift; regenerate with
-/// `cargo test --lib emit_view_fixture -- --ignored --nocapture`.
+/// Pins the shareable fixture to the reference (`scripts/view_conformance.py` is the second implementation); regenerate
+/// with `emit_view_fixture`.
 #[test]
 fn the_view_fixture_matches_the_reference() {
     let fixture: serde_json::Value =
@@ -149,9 +137,7 @@ fn the_view_fixture_matches_the_reference() {
     }
 }
 
-/// The fixture generator. Prints the JSON to paste into
-/// `fixtures/view_golden.json`; kept so the freeze is reproducible
-/// (RFC style: generated once, then pinned).
+/// Fixture generator: prints the JSON for `fixtures/view_golden.json`, kept so the freeze is reproducible.
 #[test]
 #[ignore = "fixture generator — run with --ignored --nocapture"]
 fn emit_view_fixture() {

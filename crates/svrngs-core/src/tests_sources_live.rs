@@ -1,10 +1,5 @@
-//! A sources-v1 group decided live by its interpreter (EUDOXIA_JUDGE §2a,
-//! R2 swap): every act written through the write side ([`crate::commit`])
-//! and read back through admission, as a computer does, never through
-//! `NativeAuthority`. Founding, an invitation with the joiner's device
-//! consent, a phone, data, a cut, a hand-on with its Accept, a withdrawal,
-//! a holder's fork freezing the office while data and exits still count,
-//! and a recovery out of a hand-on nobody accepted.
+//! A sources-v1 group decided live by its interpreter (EUDOXIA_JUDGE §2a, R2): every act written via [`crate::commit`]
+//! and read back through admission.
 use crate::authority::{AuthorityChange, AuthorityRef, GroupPolicy, OfficeDispute};
 use crate::authority::{PeopleSnapshot, RecoveryChoice};
 use crate::seed::Seed;
@@ -161,10 +156,7 @@ fn authority(change: AuthorityChange) -> Fixture {
     }
 }
 
-/// The consent an older svrngs signed, which covers no device: the
-/// redemption binding its domain, the group, the `Invite`'s id, the person
-/// and the key, each variable field length-prefixed, as `sig.rs`'s
-/// `redemption_message` built it before release 2.
+/// The consent an older svrngs signed, covering no device: `redemption_message` as `sig.rs` built it before release 2.
 fn legacy_consent(joining: &SigningKey, ns: &str, invite: &OpId, person: &str) -> String {
     let mut msg = b"svrngs-redemption-binding:".to_vec();
     crate::field(&mut msg, ns.as_bytes());
@@ -393,13 +385,8 @@ fn a_visit_and_its_hosts_stop_count_in_a_sources_group() {
     assert!(m.visits[&came].stopped.is_some(), "and stops it");
 }
 
-/// **The keeper's say of guests per computer, through the commit**: Ana
-/// keeps the group and says three; Bo's word is refused, nothing written.
-/// Bo's computer then has three guests at once, each visit naming Ana's
-/// setting as it is written, and a fourth is refused before it is written.
-/// Ana lowering it to one refuses Bo's next and ends none of the three.
-/// Plants: the Visit command naming no setting (the third refused under the
-/// default); `SlotsAt` not refused for Bo (watched in Eudoxia's laws).
+/// **The keeper says guests per computer, through the commit**: Bo's word refused; a fourth guest refused before
+/// writing; lowering ends none.
 #[test]
 fn the_keeper_says_how_many_guests_each_computer_has() {
     let g = three();

@@ -1,18 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The phone page's key exchange: ring's rustls provider with the hybrid
-//! group X25519MLKEM768 offered first, in Rust alone, so it builds for a
-//! browser. A computer offers the same group from aws-lc
-//! (svrngs-node guest.rs `crypto_provider`); `tests/interop.rs` holds the
-//! two to each other.
-//!
-//! The wire layout is rustls's own for the group (rustls-0.23.46
-//! src/crypto/aws_lc_rs/pq/mod.rs:14-24, `post_quantum_first: true`): the
-//! dialer's share is its ML-KEM-768 encapsulation key (1184 bytes) then its
-//! X25519 public key (32); the answer is the ML-KEM ciphertext (1088) then
-//! the answerer's X25519 public key (32); the secret is the ML-KEM shared
-//! secret (32) then the X25519 one (32). The X25519 half is ring's, and both
-//! halves draw ring's randomness, which in a browser is
-//! `crypto.getRandomValues`.
+//! The phone page's key exchange: ring's rustls provider offering X25519MLKEM768 first, Rust alone for the browser;
+//! layout as rustls's pq/mod.rs:14-24.
 
 #![deny(unsafe_code)]
 

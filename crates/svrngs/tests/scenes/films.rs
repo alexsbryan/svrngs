@@ -1,26 +1,5 @@
-//! **Films** (demo/a.md): Sam lends his Jellyfin to House as it comes,
-//! `svrngs share <its port> --kind jellyfin`, typing nothing, and makes
-//! Alex and Bo an account each in Jellyfin's own pages, as the line
-//! `share` printed tells him (apps/jellyfin/README.md). Alex and Bo join
-//! by the link Sam's home page makes, each on a computer of their own,
-//! and open Sam's Jellyfin at their own computer's address of it. Each
-//! signs in as themselves and plays a different film, both at once: each
-//! browser receives its own film's stream through its own computer's
-//! address, answered 200 or 206 with a video/* type (person.mjs
-//! `streamed`). That a browser decodes a lent film, and plays again within
-//! 5 s of a seek, is the playback step's
-//! (crates/svrngs-node/tests/browser/playback.rs); Demo A's seek bars
-//! stay with its recorded instrument (check.sh `pair`, trio.mjs).
-//!
-//! Sam's Jellyfin is a scratch one, the films check's
-//! (apps/jellyfin/check/check.sh `jellyfin`), on a port of its own; the
-//! scene is never-ran where Jellyfin is not installed.
-//! The people's browsers are that check's (drive.mjs, person.mjs).
-//!
-//! The invariant it relies on: **a lend carries nothing of its lender's
-//! sign-in** (demo/a.md, "After"): each person is in Jellyfin as
-//! themselves, on a device of their own, and Sam's password is in
-//! nothing either browser received nor in either's svrngs log.
+//! Films (demo/a.md): Sam lends his Jellyfin, two people stream different films at once; a lend carries nothing of its
+//! lender's sign-in.
 
 use std::path::{Path, PathBuf};
 
@@ -160,9 +139,8 @@ pub fn holding(dir: &Path, secret: &[u8]) -> Vec<PathBuf> {
 }
 
 scene!(
-    /// Planted, watched failing: `SCENES_PLANT=films:token`, Sam's own
-    /// Jellyfin token kept as the lend's secret, so the door sends it on
-    /// every request (door.rs `secret_headers`).
+    /// Planted, watched failing: `SCENES_PLANT=films:token`, Sam's own Jellyfin token kept as the lend's secret, sent
+    /// by the door on every request.
     films
 );
 async fn films(engine: Engine) {
@@ -184,9 +162,8 @@ async fn films(engine: Engine) {
         )
         .await;
     if std::env::var("SCENES_PLANT").as_deref() == Ok("films:token") {
-        // The plant: Sam's token kept as the lend's secret, where the door
-        // reads one on each request (lend.rs `secret_dir`), as check.sh
-        // `plant token` keeps one; `share` asks a Jellyfin lender for none.
+        // The plant: Sam's token kept as the lend's secret where the door reads one (lend.rs `secret_dir`), as check.sh
+        // `plant token` does; `share` asks none.
         let kept = sam.home.join(".svrngs/secrets/lends/jellyfin");
         std::fs::create_dir_all(&kept).unwrap();
         let device = r#"MediaBrowser Client="svrngs lend", Device="Sam computer", DeviceId="svrngs-lend-token", Version="1""#;

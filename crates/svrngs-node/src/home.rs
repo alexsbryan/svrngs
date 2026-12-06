@@ -1,64 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The home page (sup-2; DESIGN §3, "The home page"; operator, 2026-10-09):
-//! `http://svrngs.localhost:<port>/`, the person's own page on their
-//! computer, on the record API's listener beside the record and the lends'
-//! origins, routed by its `Host` ([`crate::api`]'s `to_a_lend`) and served
-//! only at its exact host and port. No lend lives there: a label is 62
-//! letters of base32, which `svrngs` never is.
-//!
-//! **It answers only itself** ([`only_itself`]): a read only from its own
-//! origin or a typed address (`Sec-Fetch-Site: same-origin` or `none`), or
-//! a navigation, which no other page can read, save what a link is for,
-//! which dials its issuer and so answers its own origin alone (`asked`); a
-//! write only from its own origin, with its exact `Origin`, so a lend's
-//! page — same-site, never same-origin — can neither read its list nor say
-//! a yes. Every answer
-//! sends `frame-ancestors 'none'`, so no page frames it to borrow a click,
-//! and `default-src 'self'`; its one page, its module and its look are
-//! served from the node, and it runs no app's code. Every answer sends
-//! `Cross-Origin-Opener-Policy: same-origin` too, so no app that opens it,
-//! or that it opens, holds a handle on it or shares its process.
-//!
-//! **What it shows** is what `/v1/groups`, `/v1/lends` and
-//! `/v1/rail/people` answer, from the same functions ([`crate::surface`],
-//! [`crate::rail`]; one decider): the person's groups, the people in each,
-//! what each lends opened at its origin, and whose computer did not answer;
-//! and, at `GET /lent`, what this computer lends, as a member is told it.
-//! **Its only writes are the person's yes and stop** (`POST /choices`), and
-//! **their change to what this computer lends** (`POST /lent`, bash-limit):
-//! how many it lets in at once, a number or everyone, or no longer lent —
-//! written to its declaration, which the door reads at its next request;
-//! **a link to a group** (`POST /link`, start-home), made as `svrngs
-//! link` makes it, in the group's record; **a guest's visit stopped** by
-//! its host (`POST /visits`, guests-pages); **a group's folder opened**
-//! in this computer's file browser (`POST /folder`, start-home); and **a
-//! group made** by the svrngs running here, as `svrngs new` makes one
-//! (`POST /group`, start-group; the node's group.rs `Asking::found`);
-//! **a group joined** from a link someone sent, as `svrngs join` joins
-//! (`POST /join`, once `GET /join?link=` has said what the link is for;
-//! arch-command (c), the node's join.rs), **or a library's link kept**,
-//! pasted in the same box, as `svrngs borrow` keeps it ([`crate::borrow`];
-//! `GET /join` with no link lists them); **the shelf's apps brought**
-//! (`POST /shelf`) and **the person's yes to a carried app's new version**
-//! (`POST /runs`; canon-pin (c)), each in the group's folder or record; and
-//! **a new svrngs fetched** from the page this computer came from, and this
-//! one restarted into it (`GET` and `POST /update`; [`crate::update`]); and
-//! **what runs on this computer lent** (`POST /running`, v1ui-lend (b)),
-//! decided as `svrngs share` decides a lend ([`crate::share`]) from what
-//! `GET /running` offers, every port that answers here and is not lent;
-//! and **a lend opened to this WiFi, or closed** (`POST /v1/room`, the room's
-//! one route, [`crate::room`], which `svrngs room` asks too); **a port
-//! lent opened on this computer while Play is on, or closed** (`POST
-//! /v1/play`, [`crate::play`]); and **an app
-//! opened by its button, which is the person's yes to it reaching their
-//! friends' lends as them** (`POST /reaching`, a form; capability-open),
-//! **or that yes stopped**, each listed under "Security" (`GET
-//! /reaching`; capability-what-acts).
-//! The person's yes and stop are
-//! kept by this computer's door for its own lend, else dialled to the
-//! lender's door on the members' protocol as this computer's key
-//! ([`at_door`]). `GET /choices?lend=` asks that door, when the person
-//! opens the list, what apps use. It asks at `/ask?lend=&app=&back=`.
+//! The home page at `http://svrngs.localhost:<port>/`: answers only itself, shows the person's groups and lends, writes
+//! only their acts (DESIGN §3).
 
 #[cfg(unix)]
 pub(crate) mod keeping;
@@ -104,32 +46,16 @@ const POLICY: &str = "default-src 'self'; frame-ancestors 'none'";
 /// The opener policy's header, which `http` names no constant for.
 const COOP: &str = "cross-origin-opener-policy";
 
-/// What every answer of the home page's carries ([`only_itself`]): its
-/// policy, pinned in scripts/trust_floor.txt, and an opener policy that puts
-/// it in a browsing context group of its own, so a page of another origin
-/// that opens it, or that it opens, holds no handle on it and, in WebKit,
-/// never runs in its process (WebKit 26.4, measured: svrn-docs
-/// rings/current/wasm-guard-spike/data/step6-proc-webkit.json).
+/// What every home page answer carries: its policy, pinned in scripts/trust_floor.txt, and COOP same-origin, so no
+/// other origin holds a handle on it.
 const HEADS: [(&str, &str); 2] = [("content-security-policy", POLICY), (COOP, "same-origin")];
 
-/// When a person joined, as the page says it (home.js `people`) and
-/// `svrngs remove --joined` takes it: this computer's time to the second
-/// with its offset, so the hour a fall-back night repeats reads back to one
-/// instant (ralph/REVIEW_FINDINGS.md #126). chrono's form; the page writes
-/// it by hand.
+/// When a person joined, as the page shows and `svrngs remove --joined` takes it: local time with offset, so a repeated
+/// hour is one instant (#126).
 pub const WHEN: &str = "%Y-%m-%d %H:%M:%S %z";
 
-/// The home page's files, as built in: one table of each one's path, type
-/// and body, its root module; svrngs's words, in the one wording the
-/// group's page loads too (`scripts/build-web.sh` gives it the same file);
-/// its look, svrngs's one look, a file of its own since its policy runs no
-/// inline style, which the group's page is given too; and the tab's icon,
-/// the svrngs mark's small cut, from its one home (docs/brand/). Then each
-/// module the root imports, by name under its directory: a flow's at
-/// `/page/`, the parts both pages draw with at `/ui/`, and the vendored
-/// Preact and htm at `/vendor/` (web/vendor/README.md). A path no name
-/// makes is 404, so nothing beside these files is reached
-/// (tests/home.rs, `the_home_page_s_modules_are_served_each_as_its_file`).
+/// The home page's built-in files: one table of path, type and body, then each imported module by name; any other path
+/// is 404 (tests/home.rs).
 macro_rules! served {
     ($($path:literal $kind:literal $body:literal)* $(; $at:literal $dir:literal [$($name:literal)*])*) => {
         Router::new()$(.route($path, get(|| async { ([(header::CONTENT_TYPE, $kind)], include_str!($body)) })))*
@@ -152,9 +78,8 @@ pub fn address(port: u16) -> String {
     format!("http://{HOST}:{port}/")
 }
 
-/// The home page's routes, and the lends' origins beside them
-/// ([`crate::origin::router`]): which a request names, the API's one
-/// dispatch by host picks ([`crate::api::router`]).
+/// The home page's routes and the lends' origins beside them; the API's one dispatch by host picks between them
+/// ([`crate::api::router`]).
 pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) -> (Router, Router) {
     let page = || async { axum::response::Html(include_str!("home/index.html")) };
     let home = served! {
@@ -243,10 +168,8 @@ async fn only_itself(State(at): State<Asking>, mut req: Request, next: Next) -> 
     (HEADS, answer).into_response()
 }
 
-/// `POST /connection`, the form of "Check the connection": this
-/// computer's fallback asked now ([`crate::node::Host::check_now`]), a round
-/// fired, and This computer, where the button is, its address saying what
-/// happened.
+/// `POST /connection`, "Check the connection": this computer's fallback asked now, a round fired, and This computer's
+/// address saying what happened.
 async fn connection(State(at): State<Asking>) -> Redirect {
     let said = at.host.check_now().await;
     at.door.folders.nudge.notify_one();
@@ -282,12 +205,8 @@ struct Opening {
     sends: Option<String>,
 }
 
-/// `POST /reaching`, a form the open button posts in a tab of its own:
-/// the person's yes to the app reaching others' lends as them, kept
-/// ([`crate::door::choices::own_reaching`]), then the app's own page; or
-/// its Stop, then This computer again, its Security open on the row the
-/// stop changed (`stopped`, home/page/acting.js), the stop held from the
-/// app's next request ([`crate::surface::reaches`]).
+/// `POST /reaching`: the person's yes to the app reaching others' lends as them, then the app's page; or its Stop, held
+/// from the app's next request.
 async fn reaching(State(at): State<Asking>, Form(o): Form<Opening>) -> Response {
     let said = o.said.unwrap_or(Said::Yes);
     // A word no label parses (a tab from before a yes named lends, posting
@@ -320,16 +239,14 @@ struct To {
     at: Option<String>,
 }
 
-/// `GET /to?lend=&at=`: the lend opened from this page at its origin, with
-/// a code for that origin alone, which becomes its session there
-/// ([`crate::session`]; give-session).
+/// `GET /to?lend=&at=`: the lend opened from this page at its origin, with a code for that origin alone that becomes
+/// its session there (give-session).
 async fn to(State(at): State<Asking>, Query(t): Query<To>) -> Redirect {
     Redirect::to(&at.sessions.open(t.lend.as_str(), t.at.as_deref()))
 }
 
-/// `GET /reaching`: what the person said of each app reaching others'
-/// lends as them, and when, for "Security"; nothing on a computer
-/// in no group, which has no person to say it.
+/// `GET /reaching`: what the person said of each app reaching others' lends, and when, for "Security"; nothing on a
+/// computer in no group.
 async fn reached(State(at): State<Asking>) -> Response {
     let answered = match crate::door::choices::reachings(&at.door) {
         Ok(kept) => Json(kept).into_response(),
@@ -347,19 +264,14 @@ fn update_state(state: &str) -> Response {
     Json(serde_json::json!({ "state": state })).into_response()
 }
 
-/// `GET /update`: whether the page this computer came from offers a svrngs
-/// it does not run; `unknown` when that cannot be judged, never `current`;
-/// `held` when the page's release is refused (its signature missing, not a
-/// release key's, or older than the svrngs running), said where the offer
-/// would be; `packaged` when a package updates this one, or it keeps no
-/// page.
+/// `GET /update`: whether a newer svrngs is offered; `unknown` when unjudgeable, never `current`; `held` when its
+/// release is refused; or `packaged`.
 async fn update_check(State(at): State<Asking>) -> Response {
     match crate::update::check(&at.door.data_dir).await {
         Ok(crate::update::Check::Current) => update_state("current"),
         Ok(crate::update::Check::Available) => update_state("available"),
-        // A package updates this svrngs, or no page is kept to update it
-        // from (one built from source; update.rs `page` traces it): the
-        // page offers nothing and has nothing to try again.
+        // A package updates this svrngs, or it keeps no page to update from (built from source): the page offers
+        // nothing and has nothing to retry.
         Ok(crate::update::Check::Packaged(_)) | Err(crate::update::UpdateError::NoPage) => {
             update_state("packaged")
         }
@@ -371,9 +283,8 @@ async fn update_check(State(at): State<Asking>) -> Response {
     }
 }
 
-/// `POST /update`: the page's release put in place, then this node stopped
-/// so the one that starts in its place is the new binary. A refusal keeps
-/// the running one and says why.
+/// `POST /update`: the page's release put in place, then this node stopped so its replacement starts as the new binary;
+/// a refusal keeps it and says why.
 async fn update_apply(State(at): State<Asking>) -> Response {
     match crate::update::apply(&at.door.data_dir).await {
         Ok(crate::update::Outcome::Current) => update_state("current"),
@@ -409,10 +320,8 @@ struct Changing {
     pauses: bool,
 }
 
-/// A closed set (AGENTS 9): let in this many at once, none for everyone in
-/// its groups; the groups it is lent to (LENDING_SCOPE); the account apps
-/// read it through; or lend it no longer. No `Debug`, so a password typed
-/// here can't be traced.
+/// A closed set (AGENTS 9) of lend changes: limit, groups (LENDING_SCOPE), readers' account, or unlent. No `Debug`, so
+/// a typed password is never traced.
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum LendChange {
@@ -445,10 +354,8 @@ enum LendChange {
     /// so its links kept.
     Sends,
     Stop,
-    /// Lend to a group, Stop lending and New link (svrn-docs
-    /// rings/current/LENDING_CLUB_BORROW.md, "What the librarian does"):
-    /// the group's name; the library's, for a link to be made; and whether
-    /// the key listed in the group's name is taken away first ([`borrowing`]).
+    /// Lend to a group, Stop lending and New link (LENDING_CLUB_BORROW.md): the group's name, the library's for a link,
+    /// whether the listed key goes first.
     Borrow(Borrowing),
     /// How many computers holding a group's link may have an answer open
     /// at once, none for no limit ([`lend::Key::at_once`]; B4).
@@ -458,10 +365,8 @@ enum LendChange {
     Mine(Option<lend::Back>),
 }
 
-/// `GET /lent`: what this computer lends, each with how many it lets in at
-/// once and how many use it now, as a member asking is told it, and the
-/// lends that sign people in with svrngs: their secret is never in this
-/// answer (SIGN_IN_WITH_SVRNGS §5, "Turning it on").
+/// `GET /lent`: what this computer lends, each limit and use as a member is told it, and which sign in with svrngs;
+/// never their secret (SIGN_IN §5).
 async fn lent(State(at): State<Asking>) -> Response {
     let lent = crate::door::offered(&at.door, true).await;
     let (lent, all) = match (lent, lend::all(&at.door.data_dir)) {
@@ -503,11 +408,8 @@ async fn lent(State(at): State<Asking>) -> Response {
         tracing::debug!(target: "home", lend = %l.name, read, by, "home: how apps read a lend, by its groups' terms and svrngs's, or why those can't be read");
         readers.extend(read.then(|| (l.name.to_string(), said)));
     }
-    // Each group a lend's keys let in, by its lender's words, with its
-    // limit and its use: how many computers, answers open, seconds since
-    // the last; `null` when the door's count can't be read. Never a key or
-    // a computer (B7). With them, where apps can't send yet, the paths its
-    // lender has not allowed ([`share::unsent`]), each a `sends:` row.
+    // Each group a lend's keys let in, with its limit and use, `null` when unreadable; never a key or a computer (B7);
+    // plus each unallowed `sends:` path.
     let mut borrowing = std::collections::BTreeMap::<_, Vec<_>>::new();
     for l in &all {
         let unsent = share::unsent(l);
@@ -539,9 +441,8 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
     let dir = &at.door.data_dir;
     let to = kind_of(&c.to);
     let done = match c.to {
-        // Its limit, under its lock like every change, so it never restores
-        // an audience another narrowed (LENDING_SCOPE), and asked first,
-        // nothing written, where it would pause sharing (LENDER_HOLD §3.10).
+        // Its limit, under its lock like every change, so it never restores an audience another narrowed
+        // (LENDING_SCOPE); asked first if it would pause sharing.
         LendChange::Limit(limit) => match lend::limit(dir, &c.lend, limit, c.pauses) {
             Ok(lend::Limited::Asks(words)) => {
                 return Ok(Json(serde_json::json!({ "confirm": words })).into_response())
@@ -629,9 +530,8 @@ async fn checked(at: &Asking, lent: &lend::Lend) -> Result<crate::door::bound::B
     })
 }
 
-/// The lend `name` and its groups' terms read now ([`terms_of`]), or the
-/// refusal of a change to it: nothing lent by that name, or why its terms
-/// can't be read.
+/// The lend `name` and its groups' terms read now ([`terms_of`]), or the refusal of a change: nothing lent by that
+/// name, or its terms unreadable.
 async fn lent_with_terms(at: &Asking, name: &LendName) -> Result<(lend::Lend, String), Response> {
     let found = lend::read(&at.door.data_dir, name);
     let Ok(Some(lent)) = found else {
@@ -681,15 +581,8 @@ fn kind_of(change: &LendChange) -> &'static str {
     }
 }
 
-/// `POST /lent`'s Lend to a group, Stop lending and New link for the lend
-/// `name` (svrn-docs rings/current/LENDING_CLUB_BORROW.md, "What the
-/// librarian does"): with `stop`, the key listed in `to`'s name taken
-/// away, counting the answers open under it, which the door's sweep ends
-/// (door.rs `withdrawn`); then, with `from`, a link drawn for `to` at the
-/// relays this computer is reached at now ([`crate::node::Host::made_at`])
-/// and its key listed ([`crate::borrow::lend_to`]). Answered with `to`,
-/// `stop`, the answers stopped, when it stopped one and the door's count was read,
-/// and the link, if made.
+/// `POST /lent`'s Lend to a group, Stop lending and New link for `name`: `stop` takes `to`'s key away; `from` draws a
+/// link and lists its key.
 type Borrowing = (String, Option<String>, bool);
 
 async fn borrowing(at: &Asking, name: &LendName, (to, from, stop): Borrowing) -> Handled {
@@ -735,9 +628,8 @@ async fn borrowing(at: &Asking, name: &LendName, (to, from, stop): Borrowing) ->
     )
 }
 
-/// A selected audience names only groups this computer holds, by stable ID
-/// (LENDING_SCOPE): an unknown ID is refused, never stored, so a misspelt
-/// or foreign group can never become a grant. Empty is allowed (paused).
+/// A selected audience names only groups held here, by stable ID (LENDING_SCOPE): an unknown ID is refused, never
+/// stored or granted. Empty is paused.
 fn chosen(at: &Asking, groups: &[String]) -> Result<(), Response> {
     let held = at.door.rail.namespaces().map_err(|e| {
         tracing::warn!(target: "home", error = %e, "home: refused — the groups held cannot be listed");
@@ -754,10 +646,8 @@ fn chosen(at: &Asking, groups: &[String]) -> Result<(), Response> {
     Err(LendRefusal::Closed.say(StatusCode::BAD_REQUEST, words))
 }
 
-/// `POST /lent` with `to: "sign-in"`: a client id and secret for `name`,
-/// kept in its declaration at 0600, answered with the issuer and the
-/// deviations once (SIGN_IN_WITH_SVRNGS §5 "Turning it on", §8 9). The
-/// page shows them the once; `GET /lent` says only that it signs people in.
+/// `POST /lent` with `to: "sign-in"`: a client id and secret for `name`, kept at 0600 and shown once
+/// (SIGN_IN_WITH_SVRNGS §5, §8 9).
 async fn sign_in(at: &Asking, name: &LendName) -> Handled {
     let dir = &at.door.data_dir;
     let client = crate::oidc::client().map_err(|e| {
@@ -795,9 +685,8 @@ async fn sign_in(at: &Asking, name: &LendName) -> Handled {
     .into_response())
 }
 
-/// `POST /lent` with `to: {"readers": ...}`: the account apps reading `name`
-/// are let in as, signed in to once as `svrngs share --readers` does, and
-/// what it gives kept ([`lend::keep_readers`]); the password nowhere.
+/// `POST /lent` with `to: {"readers": ...}`: the account apps reading `name` act as, signed in once as `share
+/// --readers` does; the password kept nowhere.
 async fn readers(at: &Asking, name: &LendName, account: &str, password: &str) -> Handled {
     let (lent, terms) = lent_with_terms(at, name).await?;
     let (Port(port), Some(how)) = (lent.source.clone(), share::readers_of(&lent.kind, &terms))
@@ -818,10 +707,8 @@ async fn readers(at: &Asking, name: &LendName, account: &str, password: &str) ->
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-/// A port as the page shows it ([`share::listening`]): the kind the table
-/// knows, how that kind signs each person in, the paths svrngs keeps back
-/// of it, by svrngs's terms and `terms`, its groups' own (empty for none),
-/// and its name once lent.
+/// A port as the page shows it: its known kind, how it signs people in, the paths svrngs keeps back by svrngs's and its
+/// groups' terms, and its lent name.
 fn shown(port: NonZeroU16, kind: Option<&Program>, name: Option<&LendName>, terms: &str) -> Value {
     let signs = kind.and_then(|k| share::accounts_of(k, terms));
     let keeps = kind.map(|k| share::kept_of(k, terms));
@@ -837,9 +724,8 @@ fn unread(why: &str, error: &dyn std::fmt::Display) -> Response {
     LendRefusal::fault(why)
 }
 
-/// `GET /running`: what answers on this computer, less svrngs's own
-/// listener and what it lends already, each [`shown`]; and the kinds the
-/// table knows by their name alone, for the person to say.
+/// `GET /running`: what answers on this computer, less svrngs's listener and what it lends, each [`shown`], and the
+/// kinds the table knows by name.
 async fn running(State(at): State<Asking>) -> Response {
     let found = tokio::task::spawn_blocking(share::listening).await;
     let (all, found) = match (lend::all(&at.door.data_dir), found) {
@@ -870,24 +756,19 @@ async fn running(State(at): State<Asking>) -> Response {
     Json(serde_json::json!({ "running": rows, "named": named })).into_response()
 }
 
-/// What the person lends from the page: a port, and for one the table
-/// does not know, its name and what it is in their words, each parsed
-/// apart so each is refused in its own (#161).
+/// What the person lends from the page: a port and, if unknown to the table, its name and description, each parsed
+/// apart so each is refused alone (#161).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ToLend {
     port: NonZeroU16,
     name: Option<String>,
     kind: Option<String>,
-    /// The groups to lend it to, required (SCOPE_PARALLEL.md): an absent
-    /// field is `None` and is refused, never defaulted to all groups; an
-    /// explicit empty list is paused. `Option` distinguishes absent from
-    /// paused, which a plain `Vec` could not.
+    /// The groups to lend it to, required (SCOPE_PARALLEL.md): absent is `None` and refused, never all groups; an
+    /// explicit empty list is paused.
     groups: Option<Vec<String>>,
-    /// The text of its groups' own `programs/<word>.txt` the page's review
-    /// drew ([`lend_one`]), posted back so the lend keeps what its lender
-    /// saw, not the file as it is when they press (CONTRACTS §6.8); none
-    /// before.
+    /// The terms text the page's review drew, posted back so the lend keeps what its lender saw, not the file as it is
+    /// when they press (CONTRACTS §6.8).
     terms: Option<String>,
     /// The process the page showed on the port, and its start, as `svrngs
     /// share --pid <pid>@<start>` takes them (SHARE_BINDING §5.1).
@@ -928,10 +809,8 @@ async fn lend_one(
     let Some(word) = word.filter(|_| known.is_some() || name.is_some()) else {
         return Err(refused(unknown, &port));
     };
-    // The audience is required and explicit (SCOPE_PARALLEL.md): an absent
-    // selection is refused, never defaulted to all groups; every ID is
-    // checked against the groups this computer holds. Pause an existing
-    // share in its audience controls; a new share names its audience.
+    // The audience is required and explicit (SCOPE_PARALLEL.md): absent is refused, never all groups; every ID is
+    // checked against groups held here.
     let groups = groups
         .filter(|g| !g.is_empty())
         .ok_or_else(|| refused("Choose which groups can open this first.", &"no selection"))?;
@@ -952,10 +831,8 @@ async fn lend_one(
         pid: None,
         replace: false,
     };
-    // The terms it keeps: those the page drew, posted back, so a file
-    // changed since changes nothing (CONTRACTS §6.8); else its groups' own,
-    // read now, which the review below draws, with where apps may send by
-    // them, so the press after it is the yes to both.
+    // The terms kept: those the page drew, posted back, so a file changed since changes nothing (CONTRACTS §6.8); else
+    // its groups', read now, for review.
     tracing::debug!(target: "home", %word, drawn = terms.is_some(), "home: the lend keeps the terms the page drew, else its groups' read now");
     let showed =
         |why| format!("The terms this page showed can't be kept: {why}. Look again, then lend it.");
@@ -1019,10 +896,8 @@ async fn lend_one(
             return Err(LendRefusal::closed(reviewed.report_words(&report)));
         }
     }
-    // The review, nothing lent: when and who, and, for the page's Details,
-    // the paths apps may send to and those svrngs keeps back, and its terms'
-    // other rows, by whom (none posted back). Its terms and token posted
-    // back confirm it, the yes to all shown (CONTRACTS §2, §6.8).
+    // The review, nothing lent: when, who, send paths, kept-back paths and other terms rows; terms and token posted
+    // back confirm it (CONTRACTS §2, §6.8).
     let sends: Vec<&str> = lend.terms.sends.iter().map(lend::SendRow::path).collect();
     let listed = |how: &&str| !how.starts_with("keeps:") && !how.starts_with("sends:");
     let rows = share::rows_in(&terms).flatten().map(|r| r.2);
@@ -1032,9 +907,8 @@ async fn lend_one(
     Ok(Json(serde_json::json!({"token": reviewed.token, "said": said, "terms": terms, "review": reviewed.words(), "details": {"sends": sends, "keeps": lend.terms.refused, "rows": rows, "by": by}})).into_response())
 }
 
-/// The terms the groups `lend` is lent to agree on for its program, and
-/// who wrote them where ([`crate::folder::Folders::agreed`]), read now, for
-/// how apps read it; none for a lend to no group.
+/// The terms `lend`'s groups agree on for its program, and who wrote them where, read now
+/// ([`crate::folder::Folders::agreed`]); none for no group.
 async fn terms_of(at: &Asking, lend: &lend::Lend) -> crate::folder::carried::Said {
     let Audience::Selected(groups) = &lend.terms.audience else {
         return Ok(Default::default());
@@ -1042,10 +916,8 @@ async fn terms_of(at: &Asking, lend: &lend::Lend) -> crate::folder::carried::Sai
     at.door.folders.agreed(groups, &lend.kind).await
 }
 
-/// What the person asks a link for: to invite someone to `group`, or,
-/// with `device`, to add a computer or phone of their own, or, with
-/// `visit`, to have a guest for that many seconds (guests-link); and what
-/// `svrngs link` asks with it.
+/// What a link is asked for: inviting someone to `group`, adding one's own `device`, or a guest `visit` of that many
+/// seconds (guests-link).
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Linking {
@@ -1063,12 +935,8 @@ pub struct Linking {
     pub origin: Option<String>,
 }
 
-/// A link made ([`Asking::linked`]): the client's, the https one when the
-/// group has a page, whose device it adds, if it is a device link, and
-/// whether this computer had reached a relay as it made it
-/// ([`crate::node::Host::online`]), so the command says so when it had
-/// not: `None` from a build from before it said. Its fields in the order
-/// the answer has always spelt its keys.
+/// A link made: the client's, the https one if the group has a page, the device it adds, and whether a relay was
+/// reached (`None` from older builds).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LinkMade {
     pub client: String,
@@ -1078,9 +946,8 @@ pub struct LinkMade {
     pub online: Option<bool>,
 }
 
-/// Why no link was made: where the group meets refused, or the origin
-/// asked is none, in their words; or the node's own refusal, whose kind,
-/// `not_in` or `unkept`, the command says in its own words.
+/// Why no link was made: where the group meets refused, or no origin, in their words; or the node's refusal kind,
+/// `not_in` or `unkept`.
 #[derive(Debug)]
 pub enum Unlinked {
     Closed(String),
@@ -1108,11 +975,8 @@ impl IntoResponse for Unlinked {
 pub const LINKS_ROUTE: &str = "/v1/links";
 
 impl Asking {
-    /// A link to the group, as `svrngs link` makes it
-    /// ([`crate::node::Host::link`]), on the origin asked, kept from now on,
-    /// once where it meets is changed as asked and its home relay waited for
-    /// ([`crate::node::Host::online`]); a guest's, `<page>#visit=<token>`,
-    /// so the page tells it from a join link before it asks anything.
+    /// A link to the group, as `svrngs link` makes it, on the asked origin; a guest's is `<page>#visit=<token>`, so the
+    /// page tells it from a join link.
     pub(crate) async fn linked(&self, l: Linking) -> Result<LinkMade, Unlinked> {
         let page = l.origin.as_deref().map(|o| Origin::parse(o).ok_or(o));
         let page = page.transpose().map_err(|o| {
@@ -1154,10 +1018,8 @@ pub(crate) async fn link(State(at): State<Asking>, Json(l): Json<Linking>) -> Re
     at.linked(l).await.map(Json).into_response()
 }
 
-/// `POST /visits`, `[group, visit]`: the host's Stop (guests-pages; GUESTS
-/// §5), a `Correct` of a visit this computer hosts, written as an app's act
-/// is ([`crate::rail::append_act`]), so the fold ends it on every copy;
-/// any other id refused, so a Stop voids nothing else.
+/// `POST /visits`: the host's Stop (GUESTS §5), a `Correct` of a visit hosted here, written as an act so the fold ends
+/// it everywhere; other ids refused.
 async fn stop(State(at): State<Asking>, Json([group, visit]): Json<[String; 2]>) -> Response {
     let hosts = (at.host.rail.register(&group)).map(|r| {
         (r.visits.iter()).any(|(id, g)| id.to_string() == visit && g.host == at.host.actor)
@@ -1186,9 +1048,8 @@ async fn slots(State(at): State<Asking>, Json((group, n)): Json<(String, u8)>) -
     }
 }
 
-/// `POST /group`, `[name, person]`: a group made, as `svrngs new` makes
-/// one ([`Asking::found`]): its name, why its folder was not placed, and
-/// the groups called so already.
+/// `POST /group`, `[name, person]`: a group made as `svrngs new` makes one: its name, why its folder wasn't placed, and
+/// its namesakes.
 async fn found(State(at): State<Asking>, Json([name, person]): Json<[String; 2]>) -> Response {
     let made = at.found(&name, &person);
     tracing::debug!(target: "home", ?made, "home: a group made, or why not");
@@ -1200,9 +1061,8 @@ async fn found(State(at): State<Asking>, Json([name, person]): Json<[String; 2]>
     }
 }
 
-/// A link someone sent, and the name the person goes by in its group;
-/// no link, on `GET /join`, asks for the borrow links kept here. On `POST
-/// /join`, `remove` names the lend whose kept borrow link Remove takes off.
+/// A link someone sent and the name the person goes by in its group; none on `GET /join` lists borrow links; `remove`
+/// names the borrow link to take off.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Joining {
@@ -1231,11 +1091,8 @@ fn not_joined(why: NotJoined) -> Response {
     LendRefusal::Closed.say(StatusCode::CONFLICT, why.to_string())
 }
 
-/// `GET /join?link=`: what a link someone sent is for, asked of the
-/// computer that sent it ([`Host::asked`]), for the page to say on its
-/// button before it joins: the group's name, and the person a link to add
-/// a computer of theirs joins as, else none. A short address adds the
-/// resolved invitation for confirmation. With no link, see [`borrowed`].
+/// `GET /join?link=`: what a link is for, asked of its issuer ([`Host::asked`]): the group's name and, for a device
+/// link, whom it joins as.
 async fn asked(
     State(at): State<Asking>,
     headers: axum::http::HeaderMap,
@@ -1244,9 +1101,8 @@ async fn asked(
     let Some(link) = j.link else {
         return Ok(borrowed(&at));
     };
-    // Asking dials the link's issuer, so only this page's own join box asks
-    // it, by fetch (home/page/join.js `check`); a tab another page sent
-    // here, which the home page's reads answer (`only_itself`), dials no one.
+    // Asking dials the link's issuer, so only this page's own join box asks it, by fetch (home/page/join.js `check`); a
+    // tab another page sent dials no one.
     let ([site, ..], _) = crate::origin::fetch(&headers);
     if site != Some("same-origin") {
         tracing::debug!(target: "home", ?site, "home: refused — what a link is for asked by no page of this one's, so its issuer is not dialled");
@@ -1267,13 +1123,8 @@ async fn asked(
     })
 }
 
-/// `POST /join`: the group a link is for joined by the svrngs running
-/// here, as `svrngs join` joins ([`Host::join`], arch-command (c)), and
-/// its folder placed as a joiner's: its name, whom this computer joined
-/// as, none when it was in already, and why its folder was not placed. A
-/// library's link is kept, as `svrngs borrow` keeps it, nothing asked:
-/// answered with its row ([`row`]). Remove takes a kept one off this
-/// computer, nothing told to its library: answered with those left.
+/// `POST /join`: a group joined as `svrngs join` does and its folder placed; or a library's link kept as `svrngs
+/// borrow` does; or a kept one removed.
 async fn join(State(at): State<Asking>, Json(j): Json<Joining>) -> Result<Response, Response> {
     if let Some(label) = j.remove {
         let removed = crate::borrow::remove(at.host.rail.root(), &label);
@@ -1317,9 +1168,8 @@ fn borrowed(at: &Asking) -> Response {
     }
 }
 
-/// A borrow link kept here, as the page's row says it: the lend's label,
-/// its name, the library's and the group's, as the link names them, and
-/// what is said in place of opening it once its library stopped it.
+/// A borrow link kept here, as the page's row says it: the lend's label and name, the library's and group's, and what
+/// is said once its library stops it.
 fn row(root: &std::path::Path, b: &Borrow) -> Value {
     let stopped = b.stopped(root).then(|| b.said_stopped());
     serde_json::json!([b.label(), b.lend, b.from, b.to, stopped])
@@ -1342,9 +1192,8 @@ struct Naming {
     name: String,
 }
 
-/// `GET /group?name=`: the groups called so already, for the page to say
-/// before a group is made ([`crate::group::namesakes`]); a name that is
-/// not one refused in its words.
+/// `GET /group?name=`: the groups called so already, said before a group is made ([`crate::group::namesakes`]); an
+/// invalid name refused in its words.
 async fn namesakes(State(at): State<Asking>, Query(n): Query<Naming>) -> Response {
     let root = at.host.rail.root();
     match crate::group::Name::parse(&n.name) {
@@ -1362,10 +1211,8 @@ pub fn opened(what: &OsStr) -> Option<&'static str> {
     answer.ok().map(|()| "Windows shell")
 }
 
-/// Whether an opener took `what`. `xdg-open` stays until the browser or file
-/// manager it started closes, so one still running has taken it: it is never
-/// waited for, though a thread reaps it. Its output goes nowhere, so nothing it starts holds a pipe its
-/// caller reads to the end, as install.sh's `$(svrngs open)` does.
+/// Whether an opener took `what`; `xdg-open` stays while what it started runs, so it is never waited on; its output
+/// goes nowhere so no pipe is held open.
 #[cfg(not(windows))]
 pub fn opened(what: &OsStr) -> Option<&'static str> {
     let opener = ["open", "xdg-open"][usize::from(!cfg!(target_os = "macos"))];
@@ -1384,9 +1231,8 @@ pub fn opened(what: &OsStr) -> Option<&'static str> {
     took.then_some(opener)
 }
 
-/// `POST /folder`: the folder `dir` opened, asked as `/v1/folders` is asked
-/// to keep it, and only one `/v1/groups` lists for the group
-/// ([`crate::folder::dirs_of`]), so the page opens nothing else.
+/// `POST /folder`: opens `dir` only if `/v1/groups` lists it for the group ([`crate::folder::dirs_of`]), so the page
+/// opens nothing else.
 async fn open(State(at): State<Asking>, Json(o): Json<crate::folder::FolderAsk>) -> Response {
     let listed =
         crate::folder::dirs_of(&at.door.data_dir, &o.group).is_ok_and(|d| d.contains(&o.dir));
@@ -1418,10 +1264,8 @@ async fn choices(State(at): State<Asking>, Query(Of { lend }): Query<Of>) -> Res
     }
 }
 
-/// `said` of `app` on `lend`, kept by this computer's door for its own
-/// lend, else carried to the lender's: as the person, or with `pass`, the
-/// one this computer signs for an app's page stopping itself at its origin
-/// (`/svrngs-reads/<label>/svrngs-stop`, [`crate::origin`]).
+/// `said` of `app` on `lend`, kept by this door for its own lend, else carried to the lender's; with `pass`, an app's
+/// page stopping itself at its origin.
 pub(crate) async fn say(
     at: &Asking,
     lend: &Label,
@@ -1443,10 +1287,8 @@ pub(crate) async fn say(
     at_door(at, &contact, lend, Some(body), pass).await
 }
 
-/// `/choices/<lend>` at the lender's door, `contact`, dialled as this
-/// computer's key (who serves it is [`crate::origin::serving`]'s, asked once
-/// by the caller; its own lend is not dialled): posting `body`, else asking;
-/// with `pass` for an app's stop. Its answer, svrngs's mark kept.
+/// `/choices/<lend>` at the lender's door `contact`, dialled as this computer's key: posts `body`, else asks; `pass`
+/// for an app's stop.
 async fn at_door(
     at: &Asking,
     contact: &Contact,

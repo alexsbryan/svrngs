@@ -54,11 +54,8 @@ fn the_links_key_is_derived_from_its_secret() {
     assert_ne!(a.key().to_bytes()[..SECRET_LEN], a.secret);
 }
 
-/// A token's relay as it is read, given / when / then (u4-9; crate::relay):
-/// given a token written with its relay dotted or not, when it is decoded,
-/// then its relay is the one WebKit reaches, so a link minted by a computer
-/// of an earlier build, its relay n0's as iroh spells it, opens on an
-/// iPhone. Watched failing with the decode keeping the dot.
+/// A token's relay decodes without the root's dot (u4-9), so an older link with n0's dotted relay opens on an iPhone.
+/// Plant: decode keeps the dot.
 #[test]
 fn a_tokens_relay_is_read_without_the_roots_dot() {
     let rows = [
@@ -124,13 +121,8 @@ fn a_token_with_an_unknown_format_or_cut_short_parses_as_nothing() {
     assert!(Link::parse("not a link").is_none());
 }
 
-/// relay fallbacks: a link carries two of its group's relays, the issuer's
-/// home first, under a format byte of its own, and drops a third; one
-/// relay or none is written as before, so a link of this build opens on
-/// an older one unless it carries two, and every link of an older build
-/// opens here (the tests above). A format byte that says two with one
-/// relay, or one with two, parses as nothing. Planted: `encode` writing
-/// every relay under `Relayed`, and the two-relay token parsed as nothing.
+/// A link carries two group relays, home first, under its own format byte, dropping a third; one or none as before; a
+/// count mismatch parses as nothing.
 #[test]
 fn a_link_carries_two_of_its_groups_relays_home_first() {
     let relays = [

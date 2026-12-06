@@ -1,7 +1,5 @@
-//! Keep: adopting an update (catalog §2.6). A computer kept programs
-//! through the last release's Keeper, then updates to this build, which
-//! keeps them itself: what ran runs on, what was stopped stays stopped,
-//! each shows its row and takes its person's rules.
+//! Keep adopting an update (catalog §2.6): programs the last release's Keeper kept run on or stay stopped under this
+//! build, each with its row and rules.
 
 use serde_json::{json, Value};
 
@@ -40,12 +38,8 @@ fn keepers_card(at: &Computer, name: &str) -> std::path::PathBuf {
         .join("compose.yaml")
 }
 
-/// K-UP-01 — programs the last release kept carry, with nothing started
-/// again: on the last release Ana keeps pad and notes from the home page,
-/// then stops notes. Updated to this build, pad runs on as the same run
-/// and notes stays stopped; each has its row; Keeper's cards are gone;
-/// pad takes cores as it runs; and svrngs started once more changes
-/// nothing.
+/// K-UP-01: what the last release kept carries with nothing restarted: pad runs on as the same run, notes stays
+/// stopped, Keeper's cards gone.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_up_01_programs_the_last_release_kept_carry_with_nothing_started_again() {
     let world = World::new("k_up_01");
@@ -120,13 +114,8 @@ async fn k_up_01_programs_the_last_release_kept_carry_with_nothing_started_again
     assert!(ana.listeners(notes_port).is_empty(), "notes stays stopped");
 }
 
-/// K-UP-03 — a program of images the last release kept moves to svrngs
-/// once and stops and starts after: on the last release Ana keeps the
-/// stand-in's card through Keeper (`svrngs-keeper run --card`, as
-/// its Run did). Updated, it is
-/// started again once, as svrngs runs a program of images, from the same
-/// volume; its row says svrngs runs it; Stop frees its port and Start
-/// brings it back.
+/// K-UP-03: an images program the last release's Keeper kept is restarted once by svrngs from the same volume; Stop
+/// frees its port, Start returns it.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_up_03_a_program_of_images_moves_to_svrngs_once_and_stops_and_starts() {
     let world = World::new("k_up_03");

@@ -12,10 +12,8 @@ fn at(addr: &str) -> SocketAddr {
     addr.parse().unwrap()
 }
 
-/// A `MIB_{TCP,UDP}{,6}TABLE_OWNER_PID` as IP Helper writes it: its count,
-/// then each row's DWORDs little-endian, its addresses and ports in network
-/// order, as the probe read them on Windows Server 2025
-/// (`demo/runs/windows-socket-probe/2026-11-30-runner/`).
+/// A `MIB_{TCP,UDP}{,6}TABLE_OWNER_PID` as IP Helper writes it: count, little-endian DWORDs, addresses and ports in
+/// network order (windows-socket-probe).
 fn table(tcp: bool, rows: &[(SocketAddr, Option<SocketAddr>, u32, u32)]) -> Vec<u8> {
     let mut t = (rows.len() as u32).to_le_bytes().to_vec();
     let port = |a: SocketAddr| [&a.port().to_be_bytes()[..], &[0, 0]].concat();
@@ -61,11 +59,8 @@ fn table(tcp: bool, rows: &[(SocketAddr, Option<SocketAddr>, u32, u32)]) -> Vec<
     t
 }
 
-/// This process's start, read as a share's process is, is whole as a JSON
-/// number, below 2^53: the home page carries it back as one, and a start it
-/// rounded named another process, so the share was refused as stopped.
-/// Red on Windows with its FILETIME as read, 100 ns since 1601, ~1.3e17
-/// (run 46579519201: "svrngs can't share port 8096: that program stopped").
+/// A process's start fits a JSON number below 2^53, as the home page carries it back; Windows's raw FILETIME did not,
+/// refusing shares (run 46579519201).
 #[test]
 fn a_process_s_start_is_whole_as_a_page_s_number() {
     let start = start(std::process::id()).expect("this process's start is read");
@@ -146,10 +141,8 @@ fn a_sid_s_rid_and_toolhelp_s_parents_are_read_where_they_hold_them() {
     );
 }
 
-/// One `inet_diag_msg` as sock_diag answers it, `family` 2 or 10, its
-/// local and remote ports and addresses, cookie, uid and inode, then a
-/// `INET_DIAG_CGROUP_ID` attribute when `cgroup` is given, behind an
-/// attribute svrngs passes over, as the kernel's padding is.
+/// One `inet_diag_msg` as sock_diag answers it, with a `INET_DIAG_CGROUP_ID` attribute when `cgroup` is given, behind
+/// one svrngs skips, as padding is.
 fn message(
     family: u8,
     (local, peer): (SocketAddr, SocketAddr),
@@ -192,15 +185,8 @@ fn netlink(kind: u16, body: &[u8]) -> Vec<u8> {
     m
 }
 
-/// **sock_diag's answer is read where it holds it** (SHARE_BINDING §5.1):
-/// the dump asked is 84 bytes, its filter the local port, going past its
-/// end when the port differs; a listener's cookie (both its words), uid,
-/// inode and cgroup are read, an IPv6 one's address and `IPV6_V6ONLY` too;
-/// a socket with no cgroup attribute reads none; `NLMSG_DONE` ends the
-/// dump, and an error, or a message cut short, refuses it. Planted, each
-/// watched failing: the cookie's high word dropped (`0x100e` for
-/// `0x1_0000_100e`); the attributes read from 68, the inode's offset (no
-/// cgroup read); `INET_DIAG_SKV6ONLY` not read (the IPv6-only one dual).
+/// sock_diag's answer is read where it holds it (SHARE_BINDING §5.1): request, filter, cookie, uid, inode, cgroup,
+/// v6only, end, errors. Plants failed.
 #[test]
 fn sock_diag_s_answer_is_read_where_it_holds_it() {
     let asked = diag::request(10, Raw::Udp, u32::MAX, 34197);
@@ -247,9 +233,8 @@ fn sock_diag_s_answer_is_read_where_it_holds_it() {
     assert!(diag::read(&answer[..40], &mut found).is_err(), "cut short");
 }
 
-/// The `socket_fdinfo` `PROC_PIDFDSOCKETINFO` answered for a TCP socket that
-/// had dialled 127.0.0.1:61125 from 127.0.0.1:61126, and for a UDP socket on
-/// 127.0.0.1:63655 (2026-11-18, a C program), kernel pointers zeroed.
+/// The `socket_fdinfo` captured for a TCP socket dialled on loopback and a UDP one on 127.0.0.1:63655 (2026-11-18, a C
+/// program), kernel pointers zeroed.
 fn record(protocol: &str) -> Vec<u8> {
     let hex = match protocol {
         "tcp" => include_str!("fixtures/socket_fdinfo.tcp.hex"),
@@ -258,18 +243,8 @@ fn record(protocol: &str) -> Vec<u8> {
     hex::decode(hex.trim()).unwrap()
 }
 
-/// **libproc's records are read where they hold it** (LEND_OWNER §5, 2;
-/// SHARE_BINDING §5.1): a captured TCP socket's local and foreign address
-/// and its handle; a UDP socket's, bound and connected to none, and the same
-/// with both `insi_vflag` flags on every address, read as IPv6's and dual;
-/// a socket of neither, none; the `proc_bsdinfo` a process read of itself,
-/// uid 502, its parent and its start in 2026, and a record of another
-/// length, none; a `proc_vnodepathinfo`'s folder. Planted, each watched
-/// failing: the local and foreign addresses' offsets swapped (the ends read
-/// backwards); the uid read at 24, `pbi_gid` (20); the generation count
-/// read at 160, `soi_so`, the handle libproc names a socket by in one read
-/// (another number);
-/// both flags read as IPv4 (the dual socket read as 0.0.0.0, not dual).
+/// libproc's records are read where they hold it (LEND_OWNER §5, 2; SHARE_BINDING §5.1): socket ends, gencnt, dual
+/// flags, bsdinfo, vnode. Plants failed.
 #[test]
 fn libproc_s_records_are_read_where_they_hold_it() {
     assert_eq!(
@@ -322,16 +297,8 @@ fn libproc_s_records_are_read_where_they_hold_it() {
     assert_eq!(record::cwd(&vnode[..100]), None);
 }
 
-/// **This computer answers whose each end of a connection made here is**:
-/// a listener and the socket that dialled it, each end ours, the uid that
-/// owns the folder this test made, which [`mine`] says too. On a Mac also:
-/// a connection its listener accepts after the first missed read, in no
-/// process's files until then, found by the retry; one never accepted is not
-/// this account's. Read as this computer reads them, so it passes on each
-/// only with its reader right; and one accepted 300 ms on. Planted on the
-/// Mac, watched failing: one scan, no look again (the late accept not this
-/// account's); and ACCEPT_WITHIN at 100 ms (accepted 300 ms on, not
-/// this account's).
+/// This computer answers whose each end of a local connection is; on a Mac a late accept is found by the retry. Watched
+/// failing at 100 ms ACCEPT_WITHIN.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 fn this_computer_answers_whose_each_end_of_a_connection_made_here_is() {
@@ -410,26 +377,8 @@ fn this_computer_answers_whose_each_end_of_a_connection_made_here_is() {
     }
 }
 
-/// A Python program, as its first argument says: `tcp` a listener on
-/// 127.0.0.1, `two` the same with a child holding it too, `handoff` the
-/// same with a child that doesn't, to which it hands each connection it
-/// accepts, as Node cluster's primary does, the child writing `!` on it
-/// once the parent has let go; `udp` a UDP socket bound to every address
-/// alone, `reused` one with `SO_REUSEADDR`, `shared` one with
-/// `SO_REUSEPORT`, `beside` one on 127.0.0.1 with
-/// `SO_REUSEADDR` and `SO_REUSEPORT`, as F5 binds beside it on a Mac;
-/// `dual` a UDP socket on every IPv6 address taking IPv4's too, `v6only`
-/// one taking IPv6's alone; `reuseport` a TCP listener with `SO_REUSEPORT`,
-/// and `joins` one that, the first connection it accepts, closes its
-/// listener and prints `took`; `relisten` a listener that, sent `!` on a
-/// connection it accepts, closes its listener and listens again on the
-/// same port; `prefork` a listener a child accepts on, as a prefork server's
-/// workers do; `forked` a listener that forks a child with each connection
-/// it accepts, both holding it, the child writing `!` on it; `passed` one
-/// that hands each, keeping its own, to a process it started and let go of,
-/// so not its descendant, which writes `!` on it; on the port its second
-/// argument names, else any. It prints its port and its child's pid (0 for
-/// none), and keeps each connection it accepts.
+/// A Python test server whose first argument picks the socket shape (listener, fork, handoff, UDP reuse modes, prefork,
+/// ...); second argument the port.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 const SERVE: &str = r#"
 import os, socket, subprocess, sys, time
@@ -646,19 +595,8 @@ fn carried_at(approved: &binding::Approved, port: u16) -> Result<(), binding::He
     binding::check(Some(approved), &read, &took)
 }
 
-/// **A share's port is approved as it answers, and held once it changes**
-/// (SHARE_BINDING §5.1-§5.3, §9), as this computer reads it: a Python
-/// listener is shown as `python3` in this test's folder, approved with its
-/// own pid and start, and a connection to it carried; started again on the
-/// same port, the same command, it is held; with a stale start refused as
-/// stopped; with a sibling's pid, which holds none of its sockets, refused
-/// as another's. A listener its child holds too is approved by its parent's
-/// pid, and a connection the child accepts carried. A UDP socket is
-/// approved and its datagrams carried; one beside it on the same address
-/// (F5) holds them. Planted, each watched failing: the holder check
-/// skipped in `binding::approve` (the sibling's pid approved); on the Fedora
-/// box, the cgroup check skipped in `binding::check` (an accept in another
-/// cgroup carried, uid_tests.rs `a_listener_joined_by_reuseport...`).
+/// A share's port is approved as it answers and held once it changes (SHARE_BINDING §5.1-§5.3, §9): restart, stale
+/// start, sibling pid, child, UDP beside.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 fn a_share_s_port_is_approved_as_it_answers_and_held_once_it_changes() {
@@ -702,9 +640,8 @@ fn a_share_s_port_is_approved_as_it_answers_and_held_once_it_changes() {
     let datagrams = super::tests::approved(Raw::Udp, &udp, Some(udp.pid())).unwrap();
     let (read, took) = super::port(Raw::Udp, udp.1, None).unwrap();
     assert_eq!(binding::check(Some(&datagrams), &read, &took), Ok(()));
-    // A Mac lets a program of this account bind a more specific address
-    // beside a wildcard UDP socket and take its datagrams (F5): it is read,
-    // and holds them.
+    // A Mac lets this account's program bind a more specific address beside a wildcard UDP socket and take its
+    // datagrams (F5): it is read, and holds them.
     #[cfg(target_os = "macos")]
     {
         let beside = Serving::new("beside", Some(udp.1));
@@ -717,13 +654,8 @@ fn a_share_s_port_is_approved_as_it_answers_and_held_once_it_changes() {
     drop(udp);
 }
 
-/// **A connection its approved program hands to a process it started is
-/// carried** (SHARE_BINDING_REVIEWS §7 #1; Node cluster's round-robin): a
-/// listener on 127.0.0.1, approved by its pid, whose child holds no
-/// listener; it hands the door's connection to the child, which says so on
-/// it once its parent has let go, and the check made then finds the child
-/// alone holding it, and carries it. Planted on this Mac, watched failing:
-/// the acceptor alone compared, not its parents (held).
+/// A connection its approved program hands to a process it started is carried (SHARE_BINDING_REVIEWS §7 #1; Node
+/// cluster's round-robin).
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 fn a_connection_handed_to_a_process_its_program_started_is_carried() {
@@ -742,13 +674,8 @@ fn a_connection_handed_to_a_process_its_program_started_is_carried() {
     assert_eq!(checked, Ok(()), "{took:?}");
 }
 
-/// **What took a connection is the one holder every other descends from**
-/// (uid.rs `one_program`), each read with its parents, holder first: one
-/// alone is itself; one with a process it started holding it too, the one;
-/// with one not its descendant, none, as with siblings neither of which is
-/// the other's, or one whose parents can't be read, or none. Planted, each
-/// watched failing: one holder alone taken (the rule before, "with its
-/// fork" none); the first holder taken (the fork's own lineage).
+/// What took a connection is the one holder every other descends from (uid.rs `one_program`); none for siblings,
+/// unreadable parents, or no holder.
 #[test]
 fn what_took_a_connection_is_the_holder_every_other_descends_from() {
     let (server, forked, other) = (vec![2, 1], vec![3, 2, 1], vec![4, 1]);
@@ -761,18 +688,8 @@ fn what_took_a_connection_is_the_holder_every_other_descends_from() {
     assert_eq!(one_program::<u32>(&[]), None, "none");
 }
 
-/// **A connection the approved program and its fork both hold is carried;
-/// one it hands a process not its descendant is not** (uid.rs
-/// `one_program`): a Mac reads every process of this account holding the
-/// door's connection. A server that forks with each connection holds it
-/// beside the fork; a program that starts another between its accept and
-/// its close-on-exec (mio's on a Mac) hands it that one for its life (the
-/// browser suite's door read two holders and refused, 2026-12-04). The
-/// connection is read once the second holder has written on it, so both
-/// hold it; the fork's is carried as its parent's, the handed one's said
-/// unread, as before. Planted, each watched failing: one holder alone taken
-/// (the fork's read "no single program", as the browser suite's was); the
-/// first holder by pid taken (the handed one's carried).
+/// A connection the approved program and its fork both hold is carried; one handed to a non-descendant is not (uid.rs
+/// `one_program`; mio on a Mac).
 #[cfg(target_os = "macos")]
 #[test]
 fn a_connection_the_program_s_fork_holds_too_is_carried_and_another_s_not() {
@@ -803,22 +720,13 @@ fn a_connection_the_program_s_fork_holds_too_is_carried_and_another_s_not() {
     assert_eq!(passed.map(|_| ()), Err(Unread::Failed(unread)));
 }
 
-/// **A listener the approved process makes again on the port is held, and
-/// a prefork worker's accept is carried** (SHARE_BINDING_REVIEWS §9 #1): a
-/// TCP socket is approved by an id that lasts its life, Linux's cookie and
-/// a Mac's generation count, so a program that closes its listener and
-/// listens again on the same port, as Podman's gvproxy does for each new
-/// container, is held once it does; the listener a prefork server's child
-/// accepts on, approved by its parent's pid, carries what the child
-/// accepts. Planted, watched failing on this Mac: a Mac's TCP read not
-/// lasting (the new listener carried, as the same process's).
+/// A relistened TCP socket is held, by an id lasting its life (cookie, gencnt), and a prefork worker's accept is
+/// carried (SHARE_BINDING_REVIEWS §9 #1).
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 fn a_listener_the_approved_process_makes_again_is_held() {
-    // Windows's tables give no socket an id that lasts: its process, by pid
-    // and birth, is the identity (uid.rs, demo/runs/windows-socket-probe/),
-    // so there its new listener is carried as its own, and the prefork half
-    // alone is judged.
+    // Windows's tables give no socket a lasting id: its process by pid and birth is the identity
+    // (windows-socket-probe), so only the prefork half is judged.
     #[cfg(not(windows))]
     relistened();
     let prefork = Serving::new("prefork", None);
@@ -848,12 +756,8 @@ fn relistened() {
     );
 }
 
-/// **A Mac's TCP sockets are read in this boot** (SHARE_BINDING_REVIEWS §9
-/// #1): its generation counts start again when the Mac does, so an approval
-/// names its boot, `kern.bootsessionuuid`'s first 64 bits, as Linux's names
-/// its boot id's; one made in a boot read as another is held. Planted,
-/// watched failing: a boot reader answering one value for every boot (an
-/// approval from another boot carried).
+/// A Mac's TCP sockets are read in this boot (SHARE_BINDING_REVIEWS §9 #1): generation counts restart with the Mac, so
+/// an approval names its boot.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_mac_s_tcp_sockets_are_read_in_this_boot() {
@@ -874,17 +778,8 @@ fn a_mac_s_tcp_sockets_are_read_in_this_boot() {
     assert_eq!(this, boot(&String::from_utf8_lossy(&said.stdout)));
 }
 
-/// **A process that runs a setuid program while a share's port is read is
-/// passed over, and the share is approved and carried** (SHARE_BINDING
-/// §5.1, §5.2): a Python listener is approved by its pid and a connection
-/// to it carried, while a shell of this account's, listed by the approval's
-/// scan, runs `/usr/bin/top`, setuid root, between that listing and the
-/// reading of its files, so libproc refuses them EPERM, as it refused
-/// `/bin/ps` run by the whole check while a scan read (2026-12-04). The
-/// shell is told to run `top` as the scan's listing is traced, and the scan
-/// held there until libproc refuses the shell, so it is read as root's
-/// every time. Planted on this Mac, watched failing: EPERM not passed over
-/// ("this account's programs can't be read").
+/// A process that turns setuid while a share's port is read is passed over, and the share is approved and carried
+/// (SHARE_BINDING §5.1, §5.2).
 #[cfg(target_os = "macos")]
 #[test]
 fn a_process_that_runs_a_setuid_program_while_read_is_passed_over() {
@@ -902,9 +797,8 @@ fn a_process_that_runs_a_setuid_program_while_read_is_passed_over() {
         }
     }
 
-    /// At the first listing of this account's processes, the shell at the
-    /// pid told on its input to run `top`, and the scan held until libproc
-    /// refuses the shell.
+    /// At the first listing of this account's processes, tells the shell at that pid to run `top`, and holds the scan
+    /// until libproc refuses the shell.
     struct RunsTop(ChildStdin, i32, OnceLock<()>);
 
     impl<S: tracing::Subscriber> Layer<S> for RunsTop {
@@ -953,12 +847,8 @@ fn a_process_that_runs_a_setuid_program_while_read_is_passed_over() {
     assert_eq!(now.err(), Some(Some(1)), "the shell runs top now, refused");
 }
 
-/// **A new container behind Podman's forwarder is held** (SHARE_BINDING_REVIEWS
-/// §9 #1): on a Mac what answers on a container's published port is Podman's
-/// gvproxy, one process for every container; a container lent on
-/// `127.0.0.1:P:80` is approved by the listener gvproxy holds for it, so
-/// another container run on P after it is held. Needs Podman's machine and
-/// busybox; the containers it runs are removed.
+/// A new container behind Podman's gvproxy is held (SHARE_BINDING_REVIEWS §9 #1). Needs Podman's machine and busybox;
+/// its containers are removed.
 #[cfg(target_os = "macos")]
 #[test]
 #[ignore = "run by name by scripts/check.sh: podman forwarder, on a Mac with Podman's machine running"]
@@ -1018,11 +908,8 @@ fn a_new_container_behind_podman_s_forwarder_is_held() {
     );
 }
 
-/// **A connected UDP socket is read with the one address it is connected
-/// to** (eudoxia `Socket::peer`), on Linux by sock_diag's `idiag_dst` and
-/// `idiag_dport`, so a server's socket for one of svrngs's flows is known by
-/// it, and one connected to nothing is read so; a Mac's read can't tell.
-/// Planted, watched failing on the Fedora box: `peer` left unread on Linux.
+/// A connected UDP socket is read with the one address it is connected to (eudoxia `Socket::peer`): on Linux by
+/// sock_diag; a Mac's read can't tell.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 fn a_connected_udp_socket_is_read_with_its_peer() {
@@ -1045,14 +932,8 @@ fn a_connected_udp_socket_is_read_with_its_peer() {
     assert_eq!(peer(&far), Some(unconnected), "not connected");
 }
 
-/// **A connected socket names a flow only where its cgroup names its
-/// program, and only of this account** (SHARE_BINDING_REVIEWS §10 A): its
-/// peer is read where svrngs runs in a cgroup v2 of its own and the socket
-/// is this account's, else unread, so a check of a flow holds it; one
-/// connected to nothing there is read so, and a check of a flow beside it is
-/// unjudged. Planted, each watched failing: the cgroup asked of nothing (one
-/// of this account's on a cgroup v1 computer carried); the account asked of
-/// nothing (another account's in the approved cgroup carried).
+/// A connected socket names a flow only in svrngs's own cgroup v2 and only as this account's (SHARE_BINDING_REVIEWS §10
+/// A); otherwise unread, held.
 #[test]
 fn a_connected_socket_names_a_flow_only_as_this_account_s_in_its_own_cgroup() {
     let connected = |uid| diag::Diag {
@@ -1152,13 +1033,8 @@ fn a_connected_socket_names_a_flow_only_as_this_account_s_in_its_own_cgroup() {
     );
 }
 
-/// **A UDP socket on every IPv6 address is reached at 127.0.0.1 when it
-/// takes IPv4's too, and at ::1 when it doesn't** (SHARE_BINDING_REVIEWS §7
-/// #2), as this computer reads it: sock_diag's `INET_DIAG_SKV6ONLY` on
-/// Linux, libproc's `insi_vflag` on a Mac; the dual one's datagrams are
-/// carried. Planted, each watched failing: on this Mac, the approval's
-/// libproc read skipped (the IPv6-only one reached at 127.0.0.1); on the
-/// Fedora box, `INET_DIAG_SKV6ONLY` not read (the same).
+/// An IPv6-any UDP socket is reached at 127.0.0.1 when dual and at ::1 when not (SHARE_BINDING_REVIEWS §7 #2); read by
+/// `SKV6ONLY` or `insi_vflag`.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 fn a_udp_socket_on_every_ipv6_address_is_reached_as_it_takes_ipv4_or_not() {
@@ -1172,16 +1048,8 @@ fn a_udp_socket_on_every_ipv6_address_is_reached_as_it_takes_ipv4_or_not() {
     assert_eq!(approved.at.to_string(), "::1", "IPv6 alone");
 }
 
-/// **On a Mac, a UDP socket on every address that lets others bind beside
-/// it isn't approved** (SHARE_BINDING_REVIEWS §9 #2): another account may
-/// bind beside it there (in_pcb.c:1016-1031), and the Mac's read lists only
-/// this account's sockets, so `share` refuses it, saying to listen on
-/// 127.0.0.1 for svrngs. One on every address alone, and one on 127.0.0.1
-/// with `SO_REUSEPORT`, beside which no other account can bind, are
-/// approved. Planted, each watched failing: the options read at 186, not
-/// 188 (the shared one approved); the address not asked (the one on
-/// 127.0.0.1 refused); `share::approve` not asking (the shared one
-/// approved).
+/// On a Mac an every-address UDP socket with `SO_REUSEPORT` is refused, as another account could bind beside it
+/// (SHARE_BINDING_REVIEWS §9 #2).
 #[cfg(target_os = "macos")]
 #[test]
 fn a_udp_socket_others_may_bind_beside_isn_t_approved_on_a_mac() {
@@ -1235,16 +1103,8 @@ fn scoped(how: &str, port: u16) -> (std::process::Child, std::sync::mpsc::Receiv
     (child, told)
 }
 
-/// **On Linux a listener that joins with `SO_REUSEPORT` is held, and so is a
-/// connection it took before it closed** (SHARE_BINDING §5.2 (a) and (b),
-/// §9): A listens with `SO_REUSEPORT` in a scope of its own and is approved;
-/// B joins in another scope: its listener is read, and a connection is
-/// held by (a). B, having taken a connection, closes its listener: the
-/// door's check of that connection, made after it, finds only A listening,
-/// and holds it by (b), the cgroup B's. The pause between connect and check
-/// is this test's own: it checks once B says it took the connection.
-/// Planted, watched failing on the Fedora box: the cgroup check skipped in
-/// `binding::check` (B's connection carried).
+/// On Linux a listener joining by `SO_REUSEPORT` is held, and so is a connection it took before closing (SHARE_BINDING
+/// §5.2 (a), (b), §9).
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "run by name by scripts/check.sh: keeper e2e, in the gate image"]
@@ -1290,13 +1150,8 @@ fn a_listener_joining_with_reuseport_is_held_and_so_is_its_accept() {
     );
 }
 
-/// **On Linux a server that waits on the first bytes is carried**
-/// (SHARE_BINDING_REVIEWS §6 #5): a listener with `TCP_DEFER_ACCEPT` keeps
-/// the door's connection a request until data comes (tcp_minisocks.c
-/// `tcp_check_req`), listed in SYN-RECV with no cgroup; approved alone on
-/// its port, it is read as the listener's to take ([`Took::Waiting`]) and
-/// carried, and the bytes reach it. Planted, watched failing on the Fedora
-/// box: a request taken for an unread cgroup (held unjudged, as before).
+/// On Linux a `TCP_DEFER_ACCEPT` server is carried (SHARE_BINDING_REVIEWS §6 #5): its pending request is read as the
+/// listener's ([`Took::Waiting`]).
 #[cfg(target_os = "linux")]
 #[test]
 fn a_server_waiting_on_the_first_bytes_is_carried_on_linux() {
@@ -1315,10 +1170,8 @@ fn a_server_waiting_on_the_first_bytes_is_carried_on_linux() {
     dialled.write_all(b"GET").unwrap();
 }
 
-/// A listener on `port` with `SO_REUSEPORT` and `TCP_DEFER_ACCEPT`, run in a
-/// systemd user scope of its own, as its stdin says: `listen`, `shut`
-/// (`shutdown`, which stops it listening and keeps it bound), and `take`
-/// (accept, and say what came first). Each said back once done.
+/// A `SO_REUSEPORT` + `TCP_DEFER_ACCEPT` listener in its own systemd user scope, driven by stdin: `listen`, `shut`
+/// (stays bound), `take`. Each acked.
 #[cfg(target_os = "linux")]
 const CYCLE: &str = r#"
 import socket, sys
@@ -1369,17 +1222,8 @@ fn cycling(port: u16) -> (impl FnMut(&str) -> String, std::process::Child) {
     (tell, child)
 }
 
-/// **On Linux a listener that stopped listening is read, since it may take
-/// the door's waiting connection when it listens again**
-/// (SHARE_BINDING_REVIEWS §6 #5): A and B, `SO_REUSEPORT` and
-/// `TCP_DEFER_ACCEPT`, each in a scope of its own; A approved. A stops
-/// listening, B listens alone, and the door connects: its handshake reaches
-/// B, and waits. B stops listening and A listens again: the check, made
-/// now, reads A listening and B bound, and holds it. Had it carried, B
-/// listening again takes the door's bytes: a request is made a socket by
-/// the listener its handshake reached once that one listens (tcp_ipv4.c
-/// `tcp_v4_rcv`), which this test shows. Planted, watched failing on the
-/// Fedora box: bound sockets left out of the read (the check carried).
+/// On Linux a listener that stopped listening is read, as it may take the door's waiting connection when it listens
+/// again (SHARE_BINDING_REVIEWS §6 #5).
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "run by name by scripts/check.sh: keeper e2e, in the gate image"]
@@ -1417,12 +1261,8 @@ fn a_listener_that_stopped_listening_is_read_since_it_may_listen_again() {
     );
 }
 
-/// **A computer keeps its programs in cgroup v2 when `/proc/self/cgroup`
-/// has a `0::` line, and its kernel lists bound sockets from 6.8**
-/// (SHARE_BINDING_REVIEWS §6 #5, #11b): v2 alone and v1 beside v2 do, v1
-/// alone doesn't; 6.8 and later list them, 6.7 and what can't be read
-/// don't. Planted, each watched failing: any line taken for v2 (v1 alone
-/// judged by its root cgroup); 6.7 taken for one that lists them.
+/// cgroup v2 is a `0::` line in `/proc/self/cgroup`; kernels from 6.8 list bound sockets (SHARE_BINDING_REVIEWS §6 #5,
+/// #11b).
 #[test]
 fn a_computer_s_cgroups_and_kernel_are_read_from_their_files() {
     assert!(super::cgroups_v2(
@@ -1442,14 +1282,8 @@ fn a_computer_s_cgroups_and_kernel_are_read_from_their_files() {
     assert!(!super::lists_bound(""));
 }
 
-/// **On Linux another account's listener is approved by its cookie** (§9,
-/// A3): Python listening as a uid of this account's subordinate range
-/// (/etc/subuid), as `unshare --map-auto` gives it without root: read with
-/// its uid, shown as its account, approved by cookie and cgroup, and a
-/// connection to it carried; approved with another cookie, held. Planted,
-/// watched failing on the Fedora box, at systemd-resolved's listener on
-/// 5355 that it read before: the cookie compare skipped in
-/// `binding::check` (the other cookie carried).
+/// On Linux another account's listener (a /etc/subuid uid) is approved by its cookie and cgroup; with another cookie,
+/// held (§9, A3).
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
@@ -1505,11 +1339,8 @@ fn another_account_s_listener_is_approved_by_its_cookie() {
     );
 }
 
-/// **What the checks of a datagram cost** (SHARE_BINDING §5.2, §10): a UDP
-/// socket alone on a port, read and checked twice per datagram, as the door
-/// does before and after each, at 60 and 200 datagrams a second for five
-/// seconds each: the time each read takes, and the share of a processor
-/// they use. Printed, not asserted: run with `--nocapture`.
+/// What the checks of a datagram cost (SHARE_BINDING §5.2, §10): read time and CPU share at 60 and 200/s. Printed, not
+/// asserted: run with `--nocapture`.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 #[ignore = "an instrument: measures for seconds; run with --nocapture"]
@@ -1551,10 +1382,8 @@ fn stat_message(context: u64, kind: u32, body: &[u8]) -> Vec<u8> {
     .concat()
 }
 
-/// A UDP socket's `SRC_DESC` (10003), `srcref` its reference: a
-/// descriptor of `len` bytes, its local address `at` (a `sockaddr_in`'s or
-/// `sockaddr_in6`'s bytes), the last to use it `pid` with unique id `upid`,
-/// of account `uid`.
+/// A UDP socket's `SRC_DESC` (10003) for `srcref`: `len` bytes, local address `at`, last used by `pid` (unique id
+/// `upid`) of account `uid`.
 fn described(srcref: u64, at: &[u8], (pid, uid, upid): (u32, u32, u64), len: usize) -> Vec<u8> {
     let mut d = vec![0u8; len];
     d[..8].copy_from_slice(&upid.to_ne_bytes());
@@ -1590,15 +1419,8 @@ fn stats_answer(room: u32, records: &[Vec<u8>]) -> Vec<u8> {
         .concat()
 }
 
-/// **ntstat's answer is read where it holds it, and nothing else is taken
-/// for one** (SHARE_BINDING_UDP §4.6; ntstat.h:518-555, :977-1068): each
-/// UDP socket's local address, last process by pid and unique id, and
-/// account; and why it can't be told, so the share holds: no end, an error
-/// answered, a descriptor of another length, a message past its record, an
-/// address of no family, more read than ¾ of the room less 4 KiB, and no
-/// canary, svrngs's own unbound socket, found with its pid, uid and unique
-/// id. Planted, each watched failing: the canary skipped; the length check
-/// skipped; the ¾ bound skipped.
+/// ntstat's answer is read where it holds it, nothing else taken for one (SHARE_BINDING_UDP §4.6; ntstat.h:518-555);
+/// each refusal holds the share.
 #[test]
 fn ntstat_s_answer_is_read_where_it_holds_it() {
     let me = (4242, 502, 77);
@@ -1665,11 +1487,8 @@ fn ntstat_s_answer_is_read_where_it_holds_it() {
     );
 }
 
-/// **A UDP socket is held by the process that last used it while its pid
-/// is still that process** (SHARE_BINDING_UDP §4.6 (4)): the unique id of
-/// the process at that pid now matched to the socket's; another, or none
-/// there, holds nothing, so the share holds. Planted, watched failing: the
-/// unique id not compared (a pid used again taken as the socket's user).
+/// A UDP socket is held by its last user only while its pid's unique id matches (SHARE_BINDING_UDP §4.6 (4)); else
+/// nothing holds it, and the share holds.
 #[test]
 fn a_udp_socket_is_held_by_its_last_user_while_its_pid_is_that_process() {
     let stat = record::Stat {
@@ -1688,11 +1507,8 @@ fn a_udp_socket_is_held_by_its_last_user_while_its_pid_is_that_process() {
     assert_eq!(super::last_user(&stat, None), None, "no process there");
 }
 
-/// **On a Mac a UDP port is read by ntstat, as it is now, whatever keeps its
-/// sockets** (SHARE_BINDING_UDP §4.6): a socket this test binds is read on
-/// its port, at its address, held by this process by its pid and start; a
-/// program's socket bound beside the approved one, kept only in a message
-/// it sent itself and hasn't read, is read too, and holds the share.
+/// On a Mac a UDP port is read by ntstat as it is now (SHARE_BINDING_UDP §4.6), including a socket kept only in an
+/// unread self-sent message.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_mac_udp_port_is_read_by_ntstat_as_it_is_now() {
@@ -1753,23 +1569,8 @@ fn free_port() -> u16 {
     free.local_addr().unwrap().port()
 }
 
-/// **On Linux a unit's program is named that unit, granted with its files'
-/// hash, and renewed after a kill -9 from its subtree read now**
-/// (svrn-docs KEEP_SHARING_ON_RESTART §2): `svrngs-keeper-test-renew`, a
-/// user unit under `~/.config` serving `python3 -m http.server`, is shown
-/// as the unit with its Description, and its approval grants it; the
-/// socket's cgroup id is among the subtree's directory inodes. Killed and
-/// started again by systemd, the old approval holds it, and one made from
-/// the cgroups read now carries the door's connection. A drop-in added
-/// under `~/.config` changes the grant; a transient unit
-/// (`systemd-run --unit`), even with a drop-in of the lender's there, is
-/// named and never granted; a scope's program is named as a program. Each
-/// unit removed after. Run on the host, outside a toolbox, whose user
-/// namespace can't read the unit's `/proc/<pid>/fd`. Planted, each watched
-/// failing on this Fedora 45 box (systemd 262): a cgroup's id read as
-/// anything but its directory's inode, `ino() ^ 1` (the socket's cgroup
-/// not in the subtree); the transient check skipped (the transient unit
-/// granted by its drop-in).
+/// On Linux a unit's program is named that unit, granted with its files' hash, and renewed after kill -9
+/// (KEEP_SHARING_ON_RESTART §2). Run on the host.
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "run by name by scripts/check.sh: keeper e2e, in the gate image"]

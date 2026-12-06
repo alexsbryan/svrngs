@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The service a program runs in (svrn-docs
-//! KEEP_SHARING_ON_RESTART §2): read to name the job on a lend's port
-//! ([`crate::lend::Answer::Job`]), to grant a lend renewal through the
-//! unit's restarts ([`Keep`]), and to renew it ([`now`], door/bound.rs
-//! `renewed`). Read from the OS, never kept but as a grant.
+//! The service a program runs in, read from the OS to name, grant and renew a lend kept through restarts (svrn-docs
+//! KEEP_SHARING_ON_RESTART §2).
 
 #[cfg(any(target_os = "macos", test))]
 pub(crate) mod mac;
@@ -12,20 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-/// What a lend's lender granted when they approved a unit's job: the unit,
-/// and a hash of the files that decide what it runs ([`Place`]): those
-/// under `~/.config` (its unit file, its drop-ins there, its Quadlet
-/// source) and, for a unit generated from such a source, the unit systemd
-/// runs of it, which is where a drop-in of Podman's own changes the
-/// command. The system's own files, which this account cannot write, are
-/// left out, so an update of the distribution asks nothing again; and so
-/// are the lines svrngs-keeper adds for a program's rules ([`Added`]), so
-/// neither does a rule. A unit with a file anywhere else is never
-/// granted. The generated unit costs this: a lend of a Quadlet container
-/// is asked again when an update of Podman words the command it
-/// generates differently. One the last release granted, by its source
-/// alone, is not: that grant is taken once and written as one made now
-/// ([`Now::grants`]).
+/// What a lender granted approving a unit's job: the unit and a hash of the files deciding what it runs, less system
+/// files and Keeper's [`Added`] lines.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Keep {
@@ -39,28 +24,20 @@ impl std::fmt::Display for Keep {
     }
 }
 
-/// A unit as its user manager says now, to renew: its grant as one made
-/// now would be, its files hashed whole, and the cgroups of its subtree,
-/// this boot's ids.
+/// A unit as its user manager says now, to renew: its grant as one made now, its files hashed whole, and its subtree's
+/// cgroups (this boot's ids).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Now {
     pub keep: Keep,
-    /// Its files under `~/.config/` hashed whole, as the last release
-    /// made a grant: [`Added`]'s lines in, and a unit generated from a
-    /// source there left out. On a Mac, where none are, `keep`'s own hash.
+    /// Its `~/.config/` files hashed whole, as the last release granted: [`Added`]'s lines in, generated units out. On
+    /// a Mac, `keep`'s own hash.
     pub whole: String,
     pub scope: Scope,
 }
 
 impl Now {
-    /// Whether `granted` is a grant of this unit as it is now: by what
-    /// runs, as every grant made now is ([`runs`]); or as the last release
-    /// made one ([`Now::whole`]), so that a grant made then, over a unit of
-    /// its person's own that holds one of [`Added`]'s lines or over a
-    /// Quadlet container's source, stands with no approval asked again.
-    /// It stands once: the renewal it lets through writes the grant made
-    /// now in its place (door/bound.rs `renewed`). The one comparison of
-    /// a grant (door/bound.rs `renewed`, `witnesses_job`), traced.
+    /// Whether `granted` covers this unit now: by what runs, or once by the last release's whole-file hash, then
+    /// rewritten as made now. The one comparison.
     pub fn grants(&self, granted: &Keep) -> bool {
         let runs = *granted == self.keep;
         let whole = granted.unit == self.keep.unit && granted.files == self.whole;
@@ -69,18 +46,8 @@ impl Now {
     }
 }
 
-/// A line svrngs-keeper adds to a unit it renders, for a program's rules
-/// (its unit.rs `settings`): a closed set of six settings, each read
-/// whole and from its first column. A grant leaves them out of what it
-/// hashes ([`runs`]), since an approval binds what runs and not how much
-/// of this computer it may take. None of them can change what runs, where
-/// it listens or what it can read: `Slice` moves a unit between slices of
-/// its own user manager; `OomScore` and `OomPolicy` rank it when memory is
-/// short, and stop it whole; `Cores`, `Memory` and `NoSwap` bound its
-/// processor and memory. This set is the door's: any other line Keeper
-/// writes is its person's here, hashed, and asks its lender again. The
-/// two programs do not link, so tests.rs holds Keeper's own render to it:
-/// what Keeper adds for a rule is these lines and no other.
+/// The six settings svrngs-keeper adds for a program's rules, left out of a grant's hash: none changes what runs.
+/// Keeper is held to them in tests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Added {
     /// `Slice=kept.slice`
@@ -115,25 +82,8 @@ impl Added {
     }
 }
 
-/// `body`, a unit file's, as a grant covers it, and the lines left out of
-/// it: each of [`Added`]'s that stands as a setting of its own. systemd
-/// joins a line to the one above it after a trailing backslash, comment
-/// lines between passed over, and a line joined so is part of that
-/// setting, so it is hashed as it stands. One is therefore left out only
-/// where the line before it, if there is one, begins at a letter in its
-/// first column, does not end in a backslash and holds no carriage return
-/// or NUL, at which systemd also ends a line: a setting's own line or its
-/// last, after which nothing is joined. Podman reads a Quadlet file by
-/// its own rules and takes the blanks off a line's end before it looks
-/// for that backslash, so the line before is read without them here too:
-/// where either reader joins, the line is hashed. Lines end at `\n` alone
-/// here, so a line with anything else in it is never one of the six.
-///
-/// And only where no earlier line of the file sets the same key, the
-/// words before its `=`: systemd takes a setting's last line, so one of
-/// the six below a line of its person's own for that key would replace
-/// it. Left out, the six can add a limit or a place to a unit and never
-/// take the place of one written above them; Keeper writes each key once.
+/// `body` as a grant covers it, and the [`Added`] lines left out: standalone settings neither systemd nor Podman joins,
+/// not overriding an earlier key.
 pub fn runs(body: &[u8]) -> (Vec<u8>, Vec<Added>) {
     let (mut kept, mut left, mut whole) = (Vec::with_capacity(body.len()), Vec::new(), true);
     let mut keys = BTreeSet::new();
@@ -152,12 +102,8 @@ pub fn runs(body: &[u8]) -> (Vec<u8>, Vec<Added>) {
     (kept, left)
 }
 
-/// The two hashes of a unit's `files`, each its path and body: as a grant
-/// made now covers them ([`runs`]), and as the last release made one, of
-/// those under `config` whole ([`Now::whole`]). Each file is
-/// `path\0len\0` and its body, the length that of the body as hashed, so
-/// a unit of its person's with none of [`Added`]'s lines hashes the same
-/// both ways, as it always did.
+/// A unit's two hashes: as a grant made now covers its files, and as the last release did, under `config` whole; with
+/// no [`Added`] lines they agree.
 pub fn hashes(files: &[(String, Vec<u8>)], config: &str) -> (String, String) {
     let hashed = |files: &[(String, Vec<u8>)]| {
         let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
@@ -184,9 +130,8 @@ pub fn hashes(files: &[(String, Vec<u8>)], config: &str) -> (String, String) {
 pub enum Place {
     /// Under `~/.config/`: its person's, hashed.
     Yours,
-    /// Under a generator's folder in the user manager's runtime folder,
-    /// for a unit whose source is [`Place::Yours`]: what systemd runs of
-    /// that source, hashed with it.
+    /// Under a generator's folder in the user manager's runtime folder, for a [`Place::Yours`] source: what systemd
+    /// runs of it, hashed with it.
     Generated,
     /// Under `/usr/` or `/etc/`: the system's, which this account cannot
     /// write. Passed over.
@@ -196,11 +141,8 @@ pub enum Place {
     Elsewhere,
 }
 
-/// Where `path` lies, by where it leads ([`led`]); `made` is where a
-/// generator's units are, for a unit that has a source of its person's,
-/// and none for any other, and it and `config` are where they lead too
-/// ([`settings`]). A path that climbs out of a folder (`..`) is under
-/// none of them.
+/// Where `path` lies, by where it leads ([`led`]); `made` counts only for a unit with a source of its person's. A path
+/// climbing out (`..`) is under none.
 fn place(path: &str, config: &str, made: Option<&str>) -> Place {
     let to = led(path);
     let under = |dir: &str| to.starts_with(dir) && !to.contains("/../");
@@ -214,12 +156,8 @@ fn place(path: &str, config: &str, made: Option<&str>) -> Place {
     place
 }
 
-/// Where `path` leads, every link in it followed, as systemd reads it:
-/// a home behind a link (Fedora Silverblue's and Kinoite's `/home`, a
-/// link to `/var/home`) is the same folder by either name, and a file
-/// under `~/.config/` that is a link to somewhere else lies there. A
-/// path that leads nowhere is itself: a file that is gone can't be read,
-/// so its unit is refused all the same ([`now`]).
+/// Where `path` leads, links followed as systemd reads it, so `/home` linked to `/var/home` is one folder; a missing
+/// path is itself and its unit refused.
 fn led(path: &str) -> String {
     let to = std::fs::canonicalize(path);
     to.map_or_else(|_| path.to_owned(), |to| to.display().to_string())
@@ -231,28 +169,8 @@ pub fn settings(home: &str) -> String {
     led(&format!("{home}/.config")) + "/"
 }
 
-/// The files of a unit that a grant hashes, in their order, or why it
-/// can't be granted or renewed. Every file systemd names for it has a
-/// [`Place`], traced: its `SourcePath` and its `FragmentPath`, each the
-/// whole of its line, which is how systemd prints one path, then its
-/// `DropInPaths`. Its person's and what is generated from theirs are
-/// hashed, the system's passed over, and one anywhere else refuses the
-/// unit, as do files its manager has not read since they changed
-/// (`NeedDaemonReload`), since what it says of them is then not what is
-/// on the disk. `said` is what its user manager says of it, `config`
-/// this account's `~/.config/`, and `made` the folder that manager's
-/// generators make units in, which counts only for a unit whose source
-/// is its person's. No file is read here: the text in, the paths out.
-///
-/// `systemctl show` prints a list with a space between items, and an
-/// item that holds a space or a character a shell reads in double
-/// quotes, a backslash before each `"`, `\`, `$` and backquote in it
-/// (systemd's `shell_maybe_quote`): a shell's own quoting, so it is read
-/// by a shell's rules (`shlex`, as svrngs-keeper reads a unit's words),
-/// and a path with a space is one path. `--json` would need no reading
-/// back, and `show` has none. A list that can't be read so refuses the
-/// unit: a quote left open, which systemd writes when a name holds a
-/// line's end, so the list is not all on its line and is not guessed at.
+/// A unit's files a grant hashes, in order, or why not: systemd's paths read by shell rules (`shlex`); a file elsewhere
+/// or `NeedDaemonReload` refuses.
 pub fn files(said: &Said, config: &str, made: Option<&str>) -> Result<Vec<String>, &'static str> {
     let one = |key: &str| said.get(key).cloned().unwrap_or_default();
     if one("NeedDaemonReload") == "yes" {
@@ -282,30 +200,19 @@ pub enum Scope {
 /// A unit read now to renew, or why it can't be.
 pub type Read = Result<Now, &'static str>;
 
-/// What keeps svrngs itself running at login, by the one name each system
-/// knows it by: launchd's label for its agent, and systemd's user unit.
-/// `svrngs restart` asks them by these (svrngs `cli.rs`), a lend kept
-/// through restarts is granted against them (`mac.rs`, plan/run.rs), and
-/// packaging/arch ships the unit by its name; web/install.sh spells both in
-/// shell, and svrngs's tests/install.rs holds the three to these. launchd
-/// knows the agent by its [`label`].
+/// What keeps svrngs running at login, by each system's one name: launchd's agent label and systemd's user unit;
+/// tests/install.rs holds all to these.
 pub const LOGIN_AGENT: &str = "sh.svrnme.svrngs";
 pub const LOGIN_UNIT: &str = "svrngs.service";
 
-/// The launchd label `base` ([`LOGIN_AGENT`], mac.rs `PREFIX` and a name)
-/// is known by here: `SVRNGS_TEST_LABELS`, where a test sets it, before
-/// `base`, else `base`. A test's computers are agents in its person's own
-/// launchd domain, beside their real svrngs and its kept programs, so
-/// each names its own apart (svrngs's tests/acceptance/mac.rs). No person
-/// sets it or is told of it. The one reader in svrngs; svrngs-keeper's
-/// launchd.rs `label` reads it too, linking no svrngs crate.
+/// The launchd label for `base`, prefixed by `SVRNGS_TEST_LABELS` so a test's agents stand apart from real ones; no
+/// person sets it. The one reader here.
 pub fn label(base: &str) -> String {
     std::env::var("SVRNGS_TEST_LABELS").unwrap_or_default() + base
 }
 
-/// The job svrngs keeps the program `name` as here, as its grant names it
-/// ([`Keep::unit`]): its unit under systemd (svrngs-keeper's
-/// `unit::unit_name`), its launch agent's label on a Mac (mac.rs `now`).
+/// The job svrngs keeps program `name` as, as its grant names it: its systemd unit (Keeper's `unit::unit_name`), or
+/// launch agent label on a Mac.
 pub fn kept_as(name: &crate::keep::Name) -> String {
     #[cfg(target_os = "macos")]
     return format!("{}{}", mac::PREFIX, name.as_str());
@@ -313,19 +220,16 @@ pub fn kept_as(name: &crate::keep::Name) -> String {
     svrngs_keeper::unit::unit_name(name)
 }
 
-/// The unit of the user manager of `uid` whose cgroup `path` (a `0::`
-/// line of `/proc/<pid>/cgroup`) lies in: the first that isn't a slice
-/// below `user@<uid>.service`, when it is a service; none for a scope (a
-/// terminal's, an app's), which systemd never starts again.
+/// The `uid` manager's unit holding cgroup `path`: the first non-slice below `user@<uid>.service`, if a service; none
+/// for a scope, never restarted.
 pub fn unit_of(path: &str, uid: u32) -> Option<&str> {
     let (_, below) = path.split_once(&format!("/user@{uid}.service/"))?;
     let unit = below.split('/').find(|c| !c.ends_with(".slice"))?;
     unit.ends_with(".service").then_some(unit)
 }
 
-/// The job process `pid` runs in, when it is a unit of the user manager
-/// of `uid` ([`unit_of`], by its `/proc/<pid>/cgroup`), as its approval
-/// names it: the unit, and its `Description`.
+/// The job process `pid` runs in, when a unit of `uid`'s user manager ([`unit_of`]), as its approval names it: the unit
+/// and its `Description`.
 pub fn of(pid: u32, uid: Option<u32>) -> Option<crate::lend::Answer> {
     let cgroups = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
     let unit = unit_of(cgroups.lines().find_map(|l| l.strip_prefix("0::"))?, uid?)?;
@@ -335,10 +239,8 @@ pub fn of(pid: u32, uid: Option<u32>) -> Option<crate::lend::Answer> {
     Some(crate::lend::Answer::Job { unit, description })
 }
 
-/// `unit` now: the grant an approval of its job makes now, and its
-/// subtree's cgroups; or why it can't be granted or renewed: transient,
-/// with files no grant can be made of ([`files`]) or none of its
-/// lender's, or not running.
+/// `unit` now: the grant an approval makes now and its subtree's cgroups; or why not: transient, files no grant covers
+/// or none its lender's, not running.
 #[cfg(not(target_os = "macos"))]
 pub fn now(unit: &str) -> Read {
     let mut said = show(unit)?;
@@ -360,9 +262,8 @@ pub fn now(unit: &str) -> Read {
     let mut stack = vec![format!("/sys/fs/cgroup{}", cgroup.ok_or("it isn't running")?).into()];
     let mut cgroups = BTreeSet::new();
     while let Some(dir) = stack.pop() {
-        // A cgroup's id is its directory's inode (kernfs), as sock_diag's
-        // `INET_DIAG_CGROUP_ID` names it. Without Unix, no systemctl said a
-        // ControlGroup (`show`), so this is never reached.
+        // A cgroup's id is its directory's inode (kernfs), as sock_diag's `INET_DIAG_CGROUP_ID` names it; never reached
+        // without Unix.
         #[cfg(unix)]
         let id = std::fs::metadata(&dir).map(|m| std::os::unix::fs::MetadataExt::ino(&m));
         #[cfg(not(unix))]

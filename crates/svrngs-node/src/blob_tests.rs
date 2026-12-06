@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A get's silences, asked where no route reaches them (#148): an ask
-//! whose task panicked, and a lapse this computer was given for bytes its
-//! store lost; and a put's bytes through each sweep of the store.
+//! A get's silences no route reaches (#148): a panicked ask, a lapse given for bytes the store lost; and a put's bytes
+//! through each sweep of the store.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
@@ -39,10 +38,8 @@ fn seed_file(dir: &FsPath) -> Result<Option<String>, String> {
     }
 }
 
-/// Ana's and Ben's computers on one wire (docs/CHECKS.md, harness 3), no
-/// endpoint and no socket, in a group `films` Ana founds and Ben is
-/// admitted to: its id. A Blobs get is served by the holder's own provider
-/// over an in-memory pipe ([`crate::node::Wire`]).
+/// Ana's and Ben's computers on one in-memory wire (docs/CHECKS.md, harness 3), in a group `films` Ana founds and Ben
+/// joins: its id.
 async fn ana_and_ben(dirs: [&FsPath; 2]) -> (Node, Node, String) {
     let wire = crate::node::Wire::default();
     let mut nodes = Vec::new();
@@ -53,9 +50,8 @@ async fn ana_and_ben(dirs: [&FsPath; 2]) -> (Node, Node, String) {
     in_films(nodes).await
 }
 
-/// [`ana_and_ben`] over QUIC on loopback, each knowing where the other
-/// listens: for the claim on the connection a fetch rides, which only a
-/// QUIC endpoint keeps.
+/// [`ana_and_ben`] over QUIC on loopback, for the claim on the connection a fetch rides, which only a QUIC endpoint
+/// keeps.
 async fn ana_and_ben_over_quic(dirs: [&FsPath; 2]) -> (Node, Node, String) {
     let relay = RelayConfig {
         relay_urls: Vec::new(),
@@ -120,11 +116,8 @@ async fn in_films(mut nodes: Vec<Node>) -> (Node, Node, String) {
     (nodes.pop().unwrap(), ben, id)
 }
 
-/// **An ask whose task panicked is said, never dropped** (#148 a): Ben's
-/// computer says never held and Cy's ask panics; both are in the replies,
-/// Cy's with why, so the get cannot count every reply as never held with
-/// Cy unheard. Red with the plant the finding names, a failed task dropped
-/// (the `.flatten()` the ask's join had): one reply, Ben's.
+/// An ask whose task panicked is said, never dropped (#148 a), so Cy unheard is not counted as never held. Plant: the
+/// join's `.flatten()`.
 #[tokio::test]
 async fn an_ask_whose_task_panicked_is_said_never_dropped() {
     let never: Spawned = tokio::spawn(async { Ok(Holds::NeverHeld) });
@@ -150,13 +143,8 @@ async fn an_ask_whose_task_panicked_is_said_never_dropped() {
 
 type Spawned = tokio::task::JoinHandle<Result<Holds, String>>;
 
-/// **A lapse this computer was given outlasts a fetch that failed** (#148
-/// b): Ana and Ben each carry a hash for a minute, and neither store holds
-/// its bytes (the store lost what the sweep keeps). Ana's get finds Ben
-/// holding it, the fetch from him fails, and the get is refused
-/// unanswered; Ana still carries the hash, so asked again she says it is
-/// held, never "never held". Red with the plant the finding names, every
-/// failed fetch forgetting the entry: Ana says never held.
+/// A lapse this computer was given outlasts a failed fetch (#148 b): asked again it says held, not "never held". Plant:
+/// a failed fetch forgets the entry.
 #[tokio::test]
 async fn a_lapse_this_computer_was_given_outlasts_a_fetch_that_failed() {
     let dirs = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
@@ -188,13 +176,8 @@ async fn a_lapse_this_computer_was_given_outlasts_a_fetch_that_failed() {
     }
 }
 
-/// **A refused put, and a get that asks the group, are traced** (#149):
-/// Ana puts bytes naming no `keep`, and is refused; then she gets a hash
-/// she carries but her store lacks, and her computer asks the group. A
-/// person reading her trace finds each: the refusal and its words, and the
-/// get asking with her lapse given. Red with the plant the finding names,
-/// the refusal and the branch untraced (`err` and the get as they were):
-/// neither in the trace.
+/// A refused put, and a get that asks the group, are traced with words and lapse (#149). Plant: the refusal and the
+/// branch untraced.
 #[tokio::test]
 async fn a_refused_put_and_a_get_that_asks_the_group_are_traced() {
     let said = Said::default();
@@ -205,9 +188,8 @@ async fn a_refused_put_and_a_get_that_asks_the_group_are_traced() {
         .with_writer(move || writer.clone())
         .finish();
     let _said = tracing::subscriber::set_default(subscriber);
-    // A second dispatcher kept alive: with one, tracing-core 0.1.36
-    // (callsite.rs:545, `has_just_one`) asks only the registering thread's,
-    // so a callsite another test's thread reaches first is cached unheard.
+    // A second dispatcher kept alive: with one, tracing-core 0.1.36 (callsite.rs:545) asks only the registering
+    // thread's, caching others' callsites unheard.
     let _two = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
     let dirs = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
     let (ana, ben, films) = ana_and_ben([dirs[0].path(), dirs[1].path()]).await;
@@ -253,13 +235,8 @@ async fn a_refused_put_and_a_get_that_asks_the_group_are_traced() {
     }
 }
 
-/// **A fetch rides the connection the transport keeps** (#177): Ben puts
-/// two files' bytes, and Ana gets each, so her computer fetches each from
-/// Ben on the blobs protocol. Her transport, which keeps a member's
-/// connection, keeps that one too, by Ben's key and the protocol, and the
-/// second fetch rides it: one rule for both. Red with the plant the finding
-/// names, the fetch deciding its own connection (folder.rs `fetch` at
-/// c43d2cc7): the transport keeps none.
+/// A fetch rides the connection the transport keeps, by key and protocol (#177). Plant: the fetch deciding its own
+/// connection (folder.rs at c43d2cc7).
 #[tokio::test]
 async fn a_fetch_rides_the_connection_the_transport_keeps() {
     let dirs = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
@@ -302,14 +279,8 @@ async fn a_fetch_rides_the_connection_the_transport_keeps() {
     }
 }
 
-/// **The bytes a put answered for are kept by every sweep of the store**,
-/// the one that asked what to keep before the put included: Ana's folders
-/// over a store of their own, whose sweeps' asks this test hands their
-/// keeper, and the keeper's answers back. The first sweep's answer, read
-/// before Ana puts, reaches it once the put has answered; that sweep keeps
-/// the bytes, and so does the next, and her get answers them. Red with the
-/// plant the finding names, the put's tag dropped once it is carried (as at
-/// 15f458cf): the first sweep drops the bytes.
+/// A put's bytes are kept by every sweep, one that asked before the put included. Plant: the put's tag dropped once
+/// carried (as at 15f458cf).
 #[tokio::test]
 async fn a_put_is_kept_by_a_sweep_that_asked_before_it() {
     let dirs = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];

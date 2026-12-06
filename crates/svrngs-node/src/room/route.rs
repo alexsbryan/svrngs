@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The room's one route, [`super::ROUTE`], loopback alone behind the
-//! record's and the home page's checks: the home page's button and
-//! `svrngs room` ask it. It translates: a name to the lends of it offered
-//! now or on already ([`named`]), the network read now to a lend turned on
-//! there, and the owner's answer to JSON or a refusal in its words. The
-//! room decides nothing here; its owner and [`super::serves`] do.
+//! The room's one route, [`super::ROUTE`], loopback only, for the home page and `svrngs room`. It translates; the owner
+//! and [`super::serves`] decide.
 
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -30,10 +26,8 @@ async fn listed(State(at): State<Asking>) -> Response {
     turned(&at, Turn::Read).await
 }
 
-/// `POST /v1/room`: `ask` turned on or off, and the room as it stands then
-/// ([`listed`]). A lend is turned on at the network read now, so one that
-/// cannot be read turns nothing on; a name lent to this computer by nobody
-/// now, and not on already, turns nothing on either.
+/// `POST /v1/room`: turns `ask` on or off at the network read now; an unreadable network or a name nobody lends here
+/// turns nothing on.
 async fn turn(State(at): State<Asking>, Json(ask): Json<RoomAsk>) -> Response {
     let lends = match ask {
         RoomAsk::Off { key, name } => return turned(&at, Turn::Off(key, name)).await,
@@ -55,9 +49,8 @@ async fn turn(State(at): State<Asking>, Json(ask): Json<RoomAsk>) -> Response {
     }
 }
 
-/// `turn` made by the room's owner, and the room as it stands then; why
-/// what is on cannot be read, which serves nothing until a turn writes it
-/// over; or refused when its owner has stopped.
+/// `turn` made by the room's owner, and the room then; why what is on can't be read (serving nothing until a turn
+/// rewrites it); or refused if stopped.
 async fn turned(at: &Asking, turn: Turn) -> Response {
     let room = at.room.turn(turn).await;
     tracing::debug!(target: "room", made = room.is_some(), unread = ?room.as_ref().and_then(|r| r.as_ref().err()), "room: asked of its owner: the room, why it cannot be read, or refused as it has stopped");
@@ -68,10 +61,8 @@ async fn turned(at: &Asking, turn: Turn) -> Response {
     }
 }
 
-/// The lends `names` names, by the lender's key and the lend's name: each
-/// lent to this computer now, its own and the other computers' of its
-/// groups, each asked now, or on already, so one whose lender is away
-/// stays on; or the words of a name none is.
+/// The lends `names` names, by lender key and lend name: each lent here now or already on, so one whose lender is away
+/// stays on; or words for a miss.
 async fn named(at: &Asking, names: &[LendName]) -> Result<Vec<(String, LendName)>, String> {
     let groups = at.host.rail.standings().unwrap_or_default();
     let own = door::offered(&at.door, false).await.unwrap_or_default();

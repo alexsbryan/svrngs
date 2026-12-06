@@ -1,7 +1,5 @@
-//! What copies exchange: a change row as cr-sqlite's `crsql_changes`
-//! carries it, and a change set, one write transaction's rows. Fly's fork is
-//! cited at the svrngs pin, github.com/alexsbryan/cr-sqlite branch `svrngs`
-//! at `c3062b8d`, paths under `core/rs/core/src/`.
+//! What copies exchange: a `crsql_changes` row and a change set. Fly's fork cited at the svrngs pin (`svrngs` branch @
+//! `c3062b8d`), `core/rs/core/src/`.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -18,11 +16,8 @@ impl Site {
         Site([n; 16])
     }
 
-    /// A phone's site at its home, for its signer's store: its person's
-    /// number first, as a computer's site begins with its own, then its
-    /// home's, then which of the phone's stores it is, the rest zero.
-    /// svrngs-db derives a phone's nonce from its home and store (wire.rs
-    /// `nonce`), so its site names its home there as it does here.
+    /// A phone's site at its home for its signer's store: person, home, store, rest zero; it names its home as
+    /// svrngs-db's derived nonce does (wire.rs).
     pub fn phone(person: u8, home: Site, store: u8) -> Site {
         let mut bytes = [0; 16];
         bytes[..3].copy_from_slice(&[person, home.0[0], store]);
@@ -55,13 +50,8 @@ impl Val {
         Val::Text(s.to_owned())
     }
 
-    /// cr-sqlite's order of values, `crsql_compare_sqlite_values`
-    /// (`compare_values.rs:9-45`). Across types it subtracts SQLite's type
-    /// codes the wrong way round (`:13-17`; the codes, sqlite_nostd
-    /// `nostd.rs:221-227`), so NULL < BLOB < TEXT < REAL < INTEGER, which
-    /// is not SQLite's own ORDER BY. Within a type: bytes for TEXT and BLOB,
-    /// numbers for INTEGER and REAL, and two REALs neither below the other
-    /// are equal.
+    /// cr-sqlite's value order (`compare_values.rs:9-45`): across types NULL < BLOB < TEXT < REAL < INTEGER, reversed
+    /// codes, not SQLite's ORDER BY.
     pub fn cmp_crsql(&self, other: &Val) -> Ordering {
         let by_type = self.rank().cmp(&other.rank());
         if by_type != Ordering::Equal {
@@ -121,9 +111,8 @@ pub type SetId = (Site, i64);
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChangeSet {
     changes: Vec<Change>,
-    /// Whether it is signed as its device's, as every copy checks before
-    /// it reads a set (svrngs-db sync.rs `take`): not only for a phone's set
-    /// carried under a pass that doesn't hold (`Replica::prepare`).
+    /// Whether it is signed as its device's, checked by every copy before reading a set (sync.rs `take`), not only for
+    /// a phone's set under a lapsed pass.
     signed: bool,
 }
 
@@ -161,15 +150,12 @@ impl ChangeSet {
 /// A row's place: its table and packed key.
 pub type RowKey = (String, Vec<u8>);
 
-/// A table state: every row that exists, each with its non-key columns that
-/// are not NULL. A column set to NULL and one no change ever reached read
-/// alike, as they do to a page.
+/// A table state: each existing row with its non-NULL non-key columns; a column set NULL and one never written read
+/// alike, as to a page.
 pub type State = BTreeMap<RowKey, BTreeMap<String, Val>>;
 
-/// A key's values packed as cr-sqlite packs them for `crsql_changes.pk`
-/// (`pack_columns.rs:31-86`): their count, then for each a type byte, which
-/// holds in its upper five bits how many bytes the integer or the length
-/// after it takes, then the bytes.
+/// A key packed as cr-sqlite packs `crsql_changes.pk` (`pack_columns.rs:31-86`): count, then per value a type byte (top
+/// five bits: width) and its bytes.
 pub fn pack(key: &[Val]) -> Vec<u8> {
     let mut out = vec![u8::try_from(key.len()).expect("at most 255 key columns")];
     for v in key {

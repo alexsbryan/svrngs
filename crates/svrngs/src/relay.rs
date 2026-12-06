@@ -1,31 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `svrngs relay` (relay-verb; DESIGN §3, "A relay anyone runs"): iroh's
-//! own relay server, iroh-relay 1.4.2, the one the computers that dial it
-//! are built with, so the relay svrngs runs for everyone is the one anyone
-//! runs for themselves (ralph/next/relay/CHARTER.md).
-//!
-//! It is reached at a name, on the ports every iroh dials a relay at
-//! (iroh-relay `defaults.rs`): HTTPS on TCP 443, HTTP on 80, and QUIC
-//! address discovery on UDP 7842. Its certificate is Let's Encrypt's, asked
-//! and renewed by the relay itself (`CertConfig::LetsEncrypt`) and kept
-//! under `<data dir>/relay`. Never HTTPS at a bare address: an address's
-//! certificate needs Let's Encrypt's `shortlived` profile, and
-//! tokio-rustls-acme 0.9.1, iroh-relay's ACME client, orders names alone —
-//! its `Identifier` is `Dns` only and its order names no profile
-//! (`acme.rs:129-130`, `:301-303`); PLAN §2 keeps the row. At an address
-//! it serves plain HTTP alone, [`At::Here`].
-//!
-//! Who it lets through is decided per connection
-//! (`AccessControl::on_connect`): by default a computer or phone standing
-//! in a group this computer holds — the register's one answer,
-//! [`RingRail::standing_anywhere`], read from the record on disk as svrngs
-//! running beside it writes it — and a lend's worker acting for such a
-//! person, or for a guest the lend's door would let in ([`pass_holds`],
-//! [`guest`], self-host): its key stands in no group, and the token it
-//! presents is its pass and the holder's link naming that key, judged as
-//! the lending computer's door judges them; with `--open`,
-//! everyone, each held to the share, [`SHARE_RATE`] with a
-//! [`SHARE_BURST`]. Every decision traces at debug.
+//! `svrngs relay` (DESIGN §3): iroh-relay 1.4.2 at a name with Let's Encrypt, plain HTTP at an address; only group
+//! members and their workers, or all.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::num::NonZeroU32;
@@ -47,22 +22,16 @@ use tokio::task::JoinError;
 use crate::cli::{Refusal, Refused, Unjudged};
 use crate::identity;
 
-/// What an `--open` relay holds each computer or phone to, in bytes a
-/// second: about one megabit. The numbers come from measurement: an AI
-/// answer passes whole (0.057 Mbit/s), a first open fits the burst beside
-/// it (Jellyfin's 2.11 MB brotli, 5.66 MB decoded; CHARTER, "Direction"),
-/// and a film (3.73 Mbit/s) is held once the burst is spent.
+/// An `--open` relay's per-computer rate, bytes a second (~1 Mbit/s), measured: an AI answer passes whole; a film is
+/// held once the burst is spent.
 pub const SHARE_RATE: NonZeroU32 = NonZeroU32::new(125_000).unwrap();
 
-/// The most one may send before [`SHARE_RATE`] holds it: an 8 MiB burst,
-/// which carries a first open whole. The door's number, so the answer a
-/// door refuses over a spent share is the one this burst would not carry.
+/// The most one may send before [`SHARE_RATE`] holds it: 8 MiB, a whole first open. The door's number, so the door
+/// refuses what this burst won't carry.
 pub const SHARE_BURST: NonZeroU32 = NonZeroU32::new(svrngs_node::door::OVER_SHARE).unwrap();
 
-/// What `svrngs relay` logs with no `RUST_LOG` set: warnings, the relay's
-/// own and iroh-relay's, so a host's capped journal keeps what went wrong
-/// and never the debug decisions, which carry keys and addresses
-/// (RELAY_COMMONS design 3, "The host's basics").
+/// `svrngs relay`'s log with no `RUST_LOG`: warnings only, so a capped journal keeps faults, never debug keys and
+/// addresses (RELAY_COMMONS design 3).
 pub const FILTER: &str = "relay=warn,iroh_relay=warn";
 
 /// What `svrngs relay` was asked.
@@ -80,12 +49,8 @@ pub enum At {
     /// `https://<name>/`, its certificate from Let's Encrypt, from its
     /// staging service with `--staging`.
     Name { name: String, staging: bool },
-    /// Plain HTTP at an address of this computer's, no certificate, as
-    /// iroh-relay's `--dev`: what the tests serve, and `--at <address>`, a
-    /// flag `svrngs help` does not list, for a relay on a local network
-    /// with no internet, where Let's Encrypt reaches no name. What crosses
-    /// it is iroh's QUIC, encrypted end to end, as at a name; whom it lets
-    /// through is decided as at a name.
+    /// Plain HTTP at an address, no certificate: for tests and unlisted `--at` on an offline LAN. Still iroh's
+    /// end-to-end QUIC; admission the same.
     Here(SocketAddr),
 }
 
@@ -103,9 +68,8 @@ pub fn name(raw: &str) -> Result<String, String> {
         })
 }
 
-/// Who the relay lets through: everyone, or whoever stands in a group
-/// held under the data dir, read with this computer's key, and a key a
-/// pass of theirs and its holder's link name (self-host).
+/// Who the relay lets through: everyone, or those standing in a group held under the data dir, plus a key a pass and
+/// its holder's link name (self-host).
 #[derive(Debug)]
 struct Admits(Option<(PathBuf, Arc<SigningKey>)>);
 
@@ -116,14 +80,8 @@ impl AccessControl for Admits {
             tracing::debug!(target: "relay", key, "relay: admitted — the relay is open");
             return Access::Allow;
         };
-        // A lend's worker (self-host) dials from a key of its run, which
-        // stands in no group and which the pass's holder names in a link
-        // (web/lend.js `opened`): the pass its person signed and that link
-        // are what a group's own relay admits it by, as the door admits
-        // them for the lends the pass names; then the person stands here,
-        // read as their own key's is, or is a guest here as the lend's door
-        // would let them in ([`guest`]), or not. A token that holds nothing
-        // is refused.
+        // A lend's worker dials from a key in no group: admitted by its person's pass and the holder's link naming it,
+        // as the door would; empty tokens refused.
         let held = match request.auth_token().map(|token| pass_holds(&key, &token)) {
             Some(None) => return Access::Deny { reason: None },
             held => held.flatten(),
@@ -142,12 +100,8 @@ impl AccessControl for Admits {
     }
 }
 
-/// The pass the dialer `key`, presenting `token`, acts by, and the time it
-/// was judged at: the token read as a pass and the link carrying it
-/// ([`presented`]), judged as the door judges the pair (door.rs
-/// `holder_of`), by [`resolve`] — the pass signed by the person it names,
-/// live, and held by `key` or by the holder whose link, live and no wider,
-/// names `key`. `None` for any other token, each branch traced.
+/// The pass `key` acts by via `token`, and when judged: read and judged as the door judges the pair ([`resolve`]).
+/// `None` for any other token, traced.
 fn pass_holds(key: &str, token: &str) -> Option<(Pass, i64)> {
     let (read, clock) = (presented(token), svrngs_node::door::unix_now());
     // Nothing to judge, the trace saying which: no pass and link that
@@ -156,9 +110,8 @@ fn pass_holds(key: &str, token: &str) -> Option<(Pass, i64)> {
         tracing::debug!(target: "relay", key, token_reads = read.is_some(), clock_reads = clock.is_some(), "relay: refused — the token is not a pass, nor a pass and its link, that reads, or this computer's clock cannot be read");
         return None;
     };
-    // The lend asked is the pass's own app: a relay opens no lend, and a
-    // pair the door takes for any lend the pass names it takes for its app
-    // (`resolve`'s `Wider`: a link names the pass's app).
+    // The lend asked is the pass's own app: a relay opens no lend, and a pair the door takes for any lend the pass
+    // names it takes for its app.
     if let Err(why) = resolve(pass, link.as_ref(), key, &pass.app, now, || ()) {
         tracing::debug!(target: "relay", key, person = %pass.person, ?why, "relay: refused — a pass that does not admit this dialer");
         return None;
@@ -166,22 +119,16 @@ fn pass_holds(key: &str, token: &str) -> Option<(Pass, i64)> {
     Some((pass.clone(), now))
 }
 
-/// The guest the person `pass` names is, by a visit held here, for the lend
-/// it opens: the visit's group, the guest and their host, as the lend's
-/// door would let them in at `now`, by its own call (door.rs `as_guest`,
-/// traced there), the lend's declaration unread, since a relay holds none.
+/// The guest `pass`'s person is by a visit held here, as the lend's door would let them in at `now` (door.rs
+/// `as_guest`); a relay holds no declaration.
 fn guest(rail: &RingRail, pass: &Pass, now: i64) -> Option<(String, Person, Option<Person>)> {
     let guest = as_guest(rail, &pass.person, (&pass.app, None), now)?;
     let (group, host, guest) = guest.ok()?;
     Some((group, guest, Some(host)))
 }
 
-/// Whether `key` is let through, by the read of where it — or `person`,
-/// the signer a pass names (self-host) — stands, or visits as a guest
-/// ([`guest`]): the group, the person, and a guest's host. It is made off
-/// the relay's own tasks. A read that failed — it panicked, or was
-/// cancelled — refuses, traced as that, never as the key standing in no
-/// group (#129).
+/// Whether `key` is let through by where it, or a pass's person, stands or visits. A panicked or cancelled read refuses
+/// as that, not as no group (#129).
 fn verdict(
     key: &str,
     person: Option<&str>,
@@ -209,10 +156,8 @@ fn verdict(
     Access::Deny { reason: None }
 }
 
-/// The relay `relay` asks for, serving over the data dir `root`, until the
-/// [`Server`] is shut down. Refused for its groups when this computer is in
-/// none, so it would let nobody through, and when they cannot be read,
-/// said as that, never as none (#128).
+/// The relay `relay` asks for over `root` until shut down. Refused when this computer is in no group, and when groups
+/// can't be read, said so (#128).
 pub async fn spawn(relay: &Relay, root: &Path) -> Result<Server, Refusal> {
     let unread = |e: RailError| {
         tracing::debug!(target: "relay", root = %root.display(), error = %e, "relay: refused — the groups this computer holds cannot be read");
@@ -247,9 +192,8 @@ pub async fn spawn(relay: &Relay, root: &Path) -> Result<Server, Refusal> {
                 acme_config: acme,
                 server_config_builder: builder,
             };
-            // The counters an operator watches, on loopback, where the box
-            // alone reads them: two `--at` relays on one computer (the tests',
-            // a local network's) would collide on the one port.
+            // Metrics on loopback, for the box alone; two `--at` relays on one computer (tests, a local network) would
+            // collide on that one port.
             let metrics = SocketAddr::from((Ipv4Addr::LOCALHOST, DEFAULT_METRICS_PORT));
             (
                 any(DEFAULT_HTTP_PORT),

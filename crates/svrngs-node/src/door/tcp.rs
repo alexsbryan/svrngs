@@ -1,21 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The door's TCP half (give-tcp; svrn-docs rings/current/GIVE.md §6): a
-//! lend of a TCP port ([`Raw::Tcp`]), opened as the UDP half's is
-//! ([`super::udp::serve`]), each connection to it one QUIC bi-stream on the
-//! one connection a member's computer keeps for the lend.
-//!
-//! ```text
-//!   a program ─TCP─▶ the member's listener ═a stream each═▶ the lender ─TCP─▶ 127.0.0.1:<port>
-//! ```
-//!
-//! A stream has flow control of its own, so one connection stalled holds
-//! back no other, and the record's sync is a connection of its own
-//! ([`crate::iroh::Alpn::Member`]). The member writes a newline first on
-//! each stream, since its far side sees a stream only once it is written
-//! to. The lender lets it in by [`admitted`] and answers `ok`, or its
-//! refusal in a person's words, and the two are copied each way until both
-//! have closed: a side's close is its stream's finish, so a half-close
-//! crosses.
+//! The door's TCP half (GIVE.md §6): each TCP connection to a lent port is one QUIC bi-stream on the member's one
+//! connection for that lend.
 
 use iroh::endpoint::{Connection, RecvStream, SendStream};
 use n0_future::task::AbortOnDropHandle;
@@ -41,9 +26,8 @@ pub(super) async fn serve((door, actor, lend, port, conn): Lending<'_>) {
     tracing::debug!(target: "door", actor, lend = %lend.name, "tcp: the member's connection closed, and its streams with it");
 }
 
-/// One program's connection, let in by [`admitted`]: a connection to the
-/// lent port, copied each way with the stream until both have closed; or
-/// why not, in a person's words on the stream.
+/// One program's connection, let in by [`admitted`]: copied each way to the lent port until both close; or why not, in
+/// a person's words on the stream.
 async fn connection(lent: Lending<'_>, mut send: SendStream, mut recv: RecvStream) {
     let (door, actor, lend, port, _) = lent;
     let _ = recv.read_exact(&mut [0; 1]).await;
@@ -73,9 +57,8 @@ async fn connection(lent: Lending<'_>, mut send: SendStream, mut recv: RecvStrea
     tracing::debug!(target: "door", actor, lend = %lend.name, ?copied, "tcp: a connection closed, both its sides, by a failure, or aborted by its lender's lock past its grace");
 }
 
-/// Open the TCP lend `lend` of the computer at `to`, each connection a
-/// program makes to `local` carried on a stream of its own: the member's
-/// half of the door.
+/// Open the TCP lend `lend` at `to`, each connection to `local` carried on its own stream: the member's half of the
+/// door.
 pub async fn carried(
     net: &dyn crate::iroh::Net,
     to: EndpointAddr,
@@ -102,9 +85,8 @@ async fn member(conn: Connection, local: TcpListener, _opened: Opened, tell: Tel
     tracing::debug!(target: "door", "tcp: the lender closed the lend");
 }
 
-/// A program's connection on a stream of its own: the lender's `ok`, then
-/// its bytes each way until both sides have closed; or the lender's words,
-/// told, and the program's connection closed.
+/// A program's connection on its own stream: the lender's `ok`, then bytes each way until both close; or the lender's
+/// words, and the connection closed.
 async fn carry(conn: Connection, mut program: TcpStream, tell: Tell) {
     let opened = async {
         let (mut send, recv) = conn.open_bi().await?;

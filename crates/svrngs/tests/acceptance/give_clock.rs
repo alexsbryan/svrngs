@@ -1,14 +1,5 @@
-//! Give's scenarios that turn on its own minute (catalog §2.8, §2.10,
-//! §2.11, §2.13, §2.14), and its upgrade (§2.6). Give tries a failed
-//! start, move or stop again after RETRY and calls a copy bad only if it
-//! exits within EARLY, each 60 s with no setting (apps/give/fold/src/
-//! plan.rs `RETRY`, `EARLY`). A scenario waits that minute out on the
-//! wall, each wait an event the group or the computer says, under the
-//! hang guard, never a bound on time (can-831cdf60283f): no clock is
-//! moved, since svrngs holds the node to the wall by its own 60 s windows
-//! (a session's proof, a pass between computers). Where a fault is
-//! needed, this computer refuses the write a step makes (computer.rs
-//! `unwritable`), as a full or read-only disk refuses it.
+//! Give scenarios that wait out its own minute (RETRY, EARLY: plan.rs) on the wall clock, never moved, each wait an
+//! event (can-831cdf60283f).
 
 use std::path::PathBuf;
 
@@ -24,9 +15,8 @@ use crate::give_take::taken_over;
 /// Give's EARLY, in seconds: the catalog's, as the plan has it.
 const EARLY: i64 = 60;
 
-/// Once `at`'s page reads a copy of the stand-in that the computer of
-/// `key` said more than EARLY after `since`, by the record's own times:
-/// that computer has looked at it past its first minute.
+/// Once `at`'s page reads a copy the computer of `key` said more than EARLY after `since`, by the record's own times:
+/// it looked past its first minute.
 async fn copied_past_early(at: &Computer, id: &str, key: &str, since: &Value) {
     let since = since.as_i64().expect("a keeping says since when");
     let what = format!("{}'s page reads a copy said past EARLY", at.name);
@@ -53,12 +43,8 @@ fn running_of(at: &Computer, image: &str, app: &str) -> Vec<Value> {
     at.running(image).into_iter().filter(named).collect()
 }
 
-/// G-START-05 — a fresh start that never becomes healthy is not lent, and
-/// is tried again only after RETRY: Cy keeps alpha, and starts beta, which
-/// never answers its health. Beta is stopped, lent nowhere, and every page
-/// reads it kept by Cy, so Bo's reads "Starting on Cy's computer…"; read
-/// right after its failure it has started once, and Cy's computer starts
-/// it again once RETRY has passed.
+/// G-START-05: a fresh start that never turns healthy is stopped, not lent, still read kept by Cy, and tried again only
+/// once RETRY has passed.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_start_05_an_unhealthy_start_is_tried_again_after_retry() {
     let world = World::new("g_start_05");
@@ -112,10 +98,8 @@ async fn g_start_05_an_unhealthy_start_is_tried_again_after_retry() {
     .await;
 }
 
-/// G-TAKE-05 — an app that exits after its first minute is not called a
-/// bad copy: Bo keeps the stand-in from Cy's copy, Bo's computer copies it
-/// past EARLY, then it exits 1; Bo's computer looks again, twice, and says
-/// no `failed` of it, and no page reads it failed.
+/// G-TAKE-05: an app that exits 1 after its first minute (copied past EARLY) is not called a bad copy: no `failed`
+/// said, no page reads it failed.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_take_05_an_exit_after_early_is_not_a_bad_copy() {
     let world = World::new("g_take_05");
@@ -148,10 +132,8 @@ async fn g_take_05_an_exit_after_early_is_not_a_bad_copy() {
     );
 }
 
-/// G-CRASH-01 — an app the group keeps that crashes past its first minute
-/// is started again: Cy's computer copies the stand-in past EARLY, then it
-/// exits 1; it runs on Cy again, from its own state, lent, and Bo opens it
-/// with its first start and the one after.
+/// G-CRASH-01: a kept app that crashes past its first minute runs on Cy again from its own state, lent; Bo opens it
+/// with both starts.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_crash_01_a_crash_past_early_is_started_again() {
     let world = World::new("g_crash_01");
@@ -179,11 +161,8 @@ async fn copies_dir(at: &Computer, id: &str) -> PathBuf {
     dir
 }
 
-/// G-MOVE-07 — a move that fails before it is written leaves the app
-/// running where it was: Cy's computer can't write the move's last copy
-/// as Bo says yes, so it is not taken; Cy runs it on, on the same port,
-/// lent again, its starts kept; nothing says it moved, and Bo runs none.
-/// Once the copy can be written and RETRY has passed, the move completes.
+/// G-MOVE-07: a move whose last copy can't be written leaves the app running where it was, same port, lent, starts
+/// kept; after RETRY the move completes.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_move_07_a_failed_move_runs_on_where_it_was() {
     let world = World::new("g_move_07");
@@ -277,15 +256,8 @@ fn still(at: &Computer, image: &str, running: &Value, what: &str) {
     );
 }
 
-/// G-STOP-03 — a stop that fails names its step, and the same stop
-/// finishes: Cy's person stops the stand-in while Cy's computer can't
-/// write its lends, then while its user manager refuses to stop the app's
-/// job (a group's app stopped has the same file as running, render.rs
-/// `container`, so no write of it fails the stop), then can't write the
-/// copy, Cy's svrngs killed or RETRY passed between each. Each page reads each step
-/// that failed, why, and the stop still pending; nothing is started or
-/// lent again; once the last refusal clears and svrngs is killed again,
-/// the stop finishes as the same stop, said once, with its copy.
+/// G-STOP-03: a failed stop names its failed step on every page, starts or lends nothing again, and once refusals clear
+/// finishes as the same stop.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_stop_03_a_failed_stop_names_its_step_and_finishes() {
     let world = World::new("g_stop_03");
@@ -348,13 +320,8 @@ async fn g_stop_03_a_failed_stop_names_its_step_and_finishes() {
     assert!(read_starts(bo, id, "cy").await.is_none(), "lent nowhere");
 }
 
-/// K-UP-05 — an update adopts what the last release's Give keeps: both
-/// computers on the last release, Bo keeps the stand-in taken over from
-/// Cy, whose copy every page lists as had. Bo's person stops it; Bo's
-/// podman holds the copy's export while Bo's svrngs is stopped, so the
-/// stop is written down with its copy, whole, and not said. Both updated
-/// to this build, Bo's Give says the stop as the same stop, with the same
-/// copy, once; nothing runs, and Cy's had copy is listed still.
+/// K-UP-05: an update adopts what the last release's Give kept: a stop written while svrngs was stopped is said once,
+/// as the same stop, with its copy.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "known failure: this build has no Give program, and its node doesn't yet take up what a release's Give kept, so Bo's stop, written down in ~/.give, is never said"]
 async fn k_up_05_an_update_adopts_what_give_keeps() {

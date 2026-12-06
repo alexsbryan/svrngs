@@ -1,15 +1,10 @@
-//! A page left while it streams lets go of its service (web/tests/left.mjs).
-//! A lender's own page of a lent llama-server, left while it streamed an
-//! endless answer, kept the model decoding until its context filled, 73 s
-//! later, while every door-level leaving freed it in 1-3 s: the leak sits
-//! between the browser and svrngs, in the session worker that answers a
-//! lend's page on a computer (home/session-worker.js `served`).
+//! A page left mid-stream lets go of its service. The leak (a model decoding 73 s on) sat in the session worker
+//! (home/session-worker.js `served`).
 
 use super::*;
 
-/// How long the service's stream may stay open after it started, the page
-/// leaving at its first piece: a hang guard, not the claim. A door frees
-/// its service in 1-3 s; the leak held one 73 s.
+/// How long the service's stream may stay open after the page leaves: a hang guard, not the claim. A door frees in 1-3
+/// s; the leak held one 73 s.
 const GUARD: Duration = Duration::from_secs(30);
 
 /// What the endless service saw of its one stream.
@@ -21,10 +16,8 @@ enum Stream {
     Closed(u64),
 }
 
-/// A service lent as a model is: `/` a page, every other path an endless
-/// answer of server-sent events, a piece each 50 ms, each stream's start
-/// and close said on the channel returned. Closed is seen by a write
-/// failing, never by a read, as a door may close its writing half.
+/// A model-like service: `/` a page, other paths endless SSE every 50 ms, stream start and close reported. Close is
+/// seen by a failed write, never a read.
 async fn endless() -> (
     std::net::SocketAddr,
     tokio::sync::mpsc::UnboundedReceiver<Stream>,
@@ -79,13 +72,8 @@ async fn endless() -> (
 }
 
 in_both_engines!(
-    /// **A page left while it streams lets go of its service.** Ada's
-    /// computer lends `model`, a service whose answer streams forever. Her
-    /// own page of it, under svrngs's session worker, POSTs a question,
-    /// reads the answer's first piece and goes on reading, then the tab
-    /// goes to `about:blank`. The service's connection closes: the page
-    /// gone, nothing is left asking. The browser half stays open until it
-    /// is judged, so its closing frees nothing early.
+    /// A page left mid-stream lets go of its service: the tab goes to `about:blank` and the service's connection
+    /// closes. The half stays open until judged.
     a_page_left_while_it_streams_lets_go_of_its_service
 );
 async fn a_page_left_while_it_streams_lets_go_of_its_service(engine: Engine) {

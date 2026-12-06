@@ -1,19 +1,5 @@
-//! **Money** (apps/expenses; the shelf's first app): Ada makes house and
-//! brings Money from her home page; Bo joins by the link her page makes.
-//! Ada adds the groceries, paid by her; Bo, on his own computer, says he
-//! was in on it, owes half, and says he paid it back, and both are square.
-//! Then a program on Bo's computer tries a correction of Ada's groceries:
-//! the record refuses it as it is written, saying whose entry it is, and
-//! both pages still count the groceries. Ada's own correction of an entry
-//! of hers still counts. Then Ada names Bo in on
-//! dinner while Bo's Money is open: his page, not opened again, asks him;
-//! her line says what he owes once he says he was in on it; and his half
-//! counts once he says "Yes, I was in on dinner".
-//!
-//! The invariant it relies on: **a correction counts only from its
-//! author's person**: house is sources-v1, and its interpreter counts a
-//! `Correct` only from the person whose entry it names (EUDOXIA_JUDGE §2c,
-//! Correct), so the write side refuses another's (`Refused::Uncounted`).
+//! The Money scene (apps/expenses): a correction counts only from its author's person, so another's is refused
+//! (EUDOXIA_JUDGE §2c, `Refused::Uncounted`).
 
 use std::time::Duration;
 
@@ -35,10 +21,7 @@ async fn kept(who: &Person, group: &str, what: &str) {
     );
 }
 
-/// The groceries, split between Ada and Bo, as Bo's page and then Ada's
-/// say it. Bo's home page opens his own computer's copy of Money, listed
-/// first (node.rs `lent`; question.js `once`), so his share is signed by
-/// his computer and is his alone, no other computer's
+/// The groceries split, as Bo's page then Ada's says it; Bo's share is signed by his own computer alone
 /// (demo/runs/authorship/2026-10-24/DESIGN.md §7).
 const BOTH: [&str; 2] = [
     "Ada paid $30.00 for the groceries, split between Ada, Bo.",
@@ -68,9 +51,8 @@ async fn money_at(engine: Engine, who: &Person, group: &str) -> String {
         .as_str()
         .unwrap_or_default()
         .to_string();
-    // Money's page titles itself "Money", then "Money · <you>" once it has
-    // read who asks (apps/expenses/index.js); which the tab says when it is
-    // read is the read's speed, so either is Money opened.
+    // Money's title is "Money" until it reads who asks, then "Money · <you>" (apps/expenses/index.js); either means
+    // Money opened.
     let title = opened["opened"]["title"].as_str().unwrap_or_default();
     assert!(
         title == "Money" || title == format!("Money · {}", who.name),
@@ -100,18 +82,16 @@ async fn held(who: &Person, group: &str, holds: impl Fn(&Value) -> bool) -> Valu
 }
 
 scene!(
-    /// Planted, watched failing: svrngs-core command.rs `Uncounted`'s
-    /// words made the one generic sentence for every refusal, so Bo is not
-    /// told whose entry it is.
+    /// Planted, watched failing: command.rs `Uncounted` given one generic sentence for every refusal, so Bo is not told
+    /// whose entry it is.
     money
 );
 async fn money(engine: Engine) {
     let scene = Scene::new("money", engine).await;
     let (ada, house) = scene.founds("Ada", "house").await;
 
-    // Ada brings Money from her home page: house's, under its "Add an app"
-    // (grouped.js `GroupPlaces`). Ticked first: the shelf's boxes start
-    // unticked (the operator, 2026-10-26).
+    // Ada brings Money from "Add an app" (grouped.js `GroupPlaces`), ticking it first: the shelf's boxes start unticked
+    // (the operator, 2026-10-26).
     let bring = json!([
         [
             "#home section:not([hidden]) summary:has-text('Add an app')",
@@ -222,12 +202,8 @@ async fn money(engine: Engine) {
         "Ada's own correction counts: {seen:#}"
     );
 
-    // Ada names Bo in on dinner (the operator, 2026-10-26; demo/xenia/
-    // findings/split-leaves-out-ana.md) while Bo's Money is open: his page,
-    // not opened again, asks him (the fifth set: Ana never asked, 0 of 6,
-    // demo/xenia/findings/index.md); her page separates who hasn't answered
-    // from confirmed balances. Planted, watched failing: Money's page as
-    // 5c6e3b0d left it, drawn once at load, and "waiting on Bo".
+    // Ada names Bo in on dinner; his open page asks him, unreopened (demo/xenia/findings/index.md). Planted, watched
+    // failing: the page drawn once at load.
     let drawn = tempfile::tempdir().unwrap();
     let ready = drawn.path().join("bo-money-drawn");
     let url = money_at(engine, &bo, &house).await;

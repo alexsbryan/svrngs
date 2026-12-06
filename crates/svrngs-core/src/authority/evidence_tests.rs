@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The interpreter's queries only the laws ask, each traced at debug as
-//! before. The product folds through [`super::interpreted`] alone; these
-//! sat beside it in `evidence.rs`, counted as product, until the economizing
-//! pass before release 1 moved them here unchanged.
+//! The interpreter's queries only the laws ask, moved unchanged from `evidence.rs`; the product folds through
+//! [`super::interpreted`] alone.
 use super::*;
 use crate::authority::GroupPolicy;
 use crate::{ActSet, RingVerifier};

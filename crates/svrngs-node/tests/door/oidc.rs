@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A person's whole sign-in: the front channel on the lend's origin
-//! (SIGN_IN_WITH_SVRNGS §5 "The front channel", §8 1, 6, 7): the app's
-//! server sends the browser to `/.svrngs/oidc/authorize` on the lend's
-//! own address, the door answers a one-time code in a relative `Location`
-//! back to the app's callback, and the code redeems at the provider's
-//! token route for the person the door resolved. The service never sees
-//! the ask. One crossing holds that the door's authorize path answers its
-//! own asker and refuses what the lend would; each rule of the front
-//! channel and the token route is judged on its own, in process
-//! (`src/oidc/tests.rs`). Each step names the test it came from, retired
-//! at its move (docs/seams.tsv).
+//! A person's whole sign-in, the front channel on the lend's origin (SIGN_IN_WITH_SVRNGS §5, §8); each rule is judged
+//! in process (`src/oidc/tests.rs`).
 
 use std::collections::BTreeMap;
 
@@ -135,12 +126,8 @@ fn claims(token: &str) -> Value {
     serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).unwrap()).unwrap()
 }
 
-/// Planted and watched failing when each was its own test: a second
-/// person's key or name in the ask (the door's `Asker` is the code's
-/// person); a removed member answered a code; an absolute `Location`; the
-/// front channel accepting only `http://localhost:<port>`; the door telling
-/// a room's address https; the authorize path carried past a refused path
-/// or an unsaid app; a guest's code naming the host.
+/// Planted, each watched failing as its own test: another person in the ask; a removed member answered; an absolute
+/// `Location`; a refused path passed.
 #[tokio::test]
 async fn a_members_authorize_answers_a_code_the_token_route_redeems() {
     let pair = Pair::on_wire().await;
@@ -203,9 +190,8 @@ async fn a_members_authorize_answers_a_code_the_token_route_redeems() {
     assert_eq!(said["groups"], json!(["member"]));
     assert_eq!(said["nonce"], NONCE, "the nonce is not echoed: {said:#}");
 
-    // the_authorize_path_accepts_the_lends_own_origin_as_the_redirect (oidc.rs:519-566):
-    // a computer's browser at <label>.localhost, a phone's at a page host, read as https;
-    // and a_rooms_address_is_told_http_and_its_origin_passes_authorize (oidc.rs:675-688).
+    // the_authorize_path_accepts_the_lends_own_origin_as_the_redirect (oidc.rs:519-566) and
+    // a_rooms_address_is_told_http_... (oidc.rs:675-688).
     let label = Label::of(pair.a.net().id().as_bytes(), LEND);
     let api = pair.a.api_addr().port();
     for (browser, scheme) in [

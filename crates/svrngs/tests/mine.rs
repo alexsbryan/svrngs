@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `svrngs mine` (svrn-docs rings/current/LENDER_HOLD.md §3.9): its lender
-//! using a lend, read as the command line says it and kept beside its
-//! declaration, its words drawn from what the hold does, never decided
-//! here; and `share --limit` asking first when it would pause sharing.
+//! `svrngs mine` (LENDER_HOLD.md §3.9): a lender using their own lend, words drawn from what the hold does; and `share
+//! --limit` asking before pausing.
 
 use std::num::NonZeroU16;
 use svrngs::cli::{self, Verb};
@@ -15,12 +13,8 @@ fn argv(args: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// **`mine` reads an hour, minutes, until said, or done, and nothing
-/// else**: a span ending in a letter not ASCII is refused, never a panic,
-/// and one too long to be a hold is refused, never wrapped into the past.
-/// Planted, each watched failing: `--for` reading a bare number as
-/// minutes; `5é` split inside its last letter (a panic); `99999999999h`
-/// multiplied unchecked (taken).
+/// `mine` reads an hour, minutes, until, or done, else refuses: no panic on non-ASCII, no wrap on a long span. Plants:
+/// bare minutes, `5é`, overflow.
 #[test]
 fn mine_reads_how_long_or_done() {
     let name = LendName::parse("films").unwrap();
@@ -50,13 +44,8 @@ fn mine_reads_how_long_or_done() {
     }
 }
 
-/// **`mine` keeps the hold, says what it does, and leaves the lend's terms
-/// as they were**: no limit is a pause; four keeps one place; done is
-/// shared again; nothing lent is refused. And `share --limit 1` on a lend
-/// held as one place is refused, asking for `--pause`. Its span is said as
-/// typed, one minute or hour singular. Planted, watched failing: `mine`
-/// saying a pause for a limit of 4 (its words decided here, not by
-/// `Held::of`); "for 1 minutes" (a Mac↔Fedora run, 2026-11-30).
+/// `mine` keeps the hold, says what it does, and leaves the lend's terms; `share --limit 1` on a one-place hold asks
+/// for `--pause`. Plant: "1 minutes".
 #[tokio::test]
 async fn mine_keeps_the_hold_and_says_what_it_does() {
     let root = tempfile::tempdir().unwrap();

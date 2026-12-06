@@ -1,80 +1,5 @@
-//! Who keeps each app: give's one fold (svrn-docs rings/current/GIVE.md §7,
-//! §7a decision 2). The keeper program folds it to know whether to lend an
-//! app; the carried page folds it to say who keeps one, and to offer a
-//! takeover when the keeper is gone (GIVE.md §3 scenes 4 and 5). Two implementations would be two
-//! deciders (AGENTS.md 8), so this one is built twice: linked by the keeper
-//! program, and to plain JavaScript for the page (apps/give/build.sh).
-//!
-//! It reads give's own acts, `give/<kind>` with the prefix taken off, in the
-//! record's order, as `GET /svrngs/acts` gives them to the page and the
-//! keeper program reads them from `/v1/rail/log`:
-//!
-//! - `ready {cannot?, stops?, rules?}`: the computer that wrote it can keep
-//!   apps (it has Podman and the keeper program). Any computer of any
-//!   member may say it (who may keep is the operator's to answer, CHARTER;
-//!   any member until then). Its latest says whether its program stops an
-//!   app with a copy (`stops`), and the rules its fold reads by
-//!   ([`RULES`]), which a program from before either never says.
-//! - `started {app, card, agreed?}`: the writer's computer keeps an app
-//!   nobody keeps, from fresh state.
-//! - `moved {app, card, over, from, sum}`: the computer that keeps it, on
-//!   a yes to an offer, hands it to the computer offered, which starts from
-//!   the snapshot `from` once its copy there sums to `sum`. Every move is a
-//!   person's yes (CHARTER), so a move with none counts nowhere.
-//! - `taken {app, card, over, from, sum, agreed?}`: the writer's computer
-//!   keeps it from the copy `from`, once its copy there sums to `sum`: the
-//!   keeper gone, a copy that did not start, or a copy as a computer had it
-//!   started instead. It is a person's yes, as every takeover is. Once
-//!   the record reads by [`RULES`] 1 (below), `from` is a copy the fold
-//!   lists for the app: standing, as a computer had it, or its last as it
-//!   stopped.
-//! - `copied {app, card, over, from, sum}`: the writer's computer took a
-//!   copy of the app's state, kept by the act `over`, into the group's
-//!   folder at `from`. Over the keeping that stands, it is the keeper's own
-//!   copy, and its answer that it is still there; over any other, it is the
-//!   state a computer had after another took the app over, kept apart as
-//!   that computer had it (`had`), never merged (GIVE.md §3 scene 5), and
-//!   only from the computer that kept it by `over`, once every computer
-//!   that can keep has said its program reads by that rule (`ready`'s
-//!   `rules`): a program from before it folds such a copy as standing, and
-//!   a takeover from it, so until then the fold reads it as it did, and
-//!   every keeper program reads the group's record alike. From there on
-//!   the record reads by it: no later `ready` turns it off.
-//! - `failed {app, over}`: the computer that keeps it says the copy it
-//!   started from did not start, so the copy before it is offered.
-//! - `offered {app, over, to}`: the person whose computer keeps it offers
-//!   it to the computer `to` (GIVE.md §3 scene 3, "Move it to…").
-//! - `accepted {app, offer, agreed?}` and `declined {app, offer}`: the
-//!   person of that computer says yes or no to the offer, a yes with their
-//!   own answer to the card's asks, since a game's terms bind whoever runs
-//!   it. A no leaves everything as it was.
-//! - `stop_asked {app, over}`: the person whose computer keeps it asks it
-//!   stopped with a copy (docs/APP_ACCESS_AND_STOP.md B): the keeping is
-//!   then stop pending, and nothing moves, takes or starts it until its
-//!   computer has stopped it. A waiting offer of it is over.
-//! - `stop_begun`, `stop_failed {step, why}` and `stopped {card, from,
-//!   sum}`, each `{app, over, stop}`: the computer that keeps it, and no
-//!   other, says it began the stop the act `stop` asked, that a step of it
-//!   failed (the stop still pending), or that it is stopped, unlent, and
-//!   its last copy kept at `from`. A stopped app starts again only by a
-//!   `taken` from exactly that copy, a person's explicit act.
-//!
-//! A `moved` is a copy too, the keeper's last. Each of the keeper's copies
-//! stands while it is among that computer's newest [`KEEP`]; one that did
-//! not start never stands again. What a takeover starts from now is `next`:
-//! the newest copy standing, or, once a copy did not start, the newest
-//! before it. Whether the keeper is gone needs a clock, so it is asked
-//! with one: `now`, and [`GONE`].
-//!
-//! Each of `started`, `moved` and `taken` names the keeping it follows,
-//! `over` (none for a start), so two at once stand by admission order: the first follows the
-//! keeping there was, and the later follows one that is gone (`stale`).
-//! `card` is the card's version and `from` the snapshot each starts from.
-//! An act refused is said with why, never dropped (AGENTS.md 1), and each
-//! caller traces it.
-//!
-//! What a computer that keeps apps does about the fold is [`plan::plan`],
-//! beside it, for every computer's keeper alike; the page builds none of it.
+//! Who keeps each app: give's one fold, built twice (keeper program and the page's JavaScript) so there is one decider
+//! (GIVE.md §7, AGENTS.md 8).
 
 pub mod plan;
 
@@ -82,32 +7,20 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-/// How often the computer that keeps an app snapshots its state into the
-/// group's folder, in seconds: minutes apart, as the operator conceded
-/// (CHARTER, "snapshots are minutes apart, plus one at each clean stop").
-/// Five minutes loses at most that much play to a computer that goes away,
-/// and writes twelve copies an hour for the folder to carry, of which
-/// [`KEEP`] stay. Here, beside the fold, because the keeper program takes
-/// its copies this often and the page reads them.
+/// Seconds between the keeper's snapshots of an app into the group's folder: minutes apart, as the operator conceded
+/// (CHARTER).
 pub const EVERY: u64 = 5 * 60;
 
-/// How many of its own snapshots of an app a computer leaves in the
-/// folder: the newest, the one before it for when the newest does not
-/// start (GIVE.md §3 scene 4), and one more for a second failure. Older
-/// ones are removed, so the folder every member holds stays bounded.
+/// How many of its own snapshots of an app a computer leaves in the folder: the newest, one for when it does not start,
+/// one more (GIVE.md §3 scene 4).
 pub const KEEP: usize = 3;
 
-/// How long the computer that keeps an app may go without answering, in
-/// seconds, before the page offers to keep it elsewhere: three of its
-/// copies missed. One missed copy is a computer asleep for a few minutes
-/// or a copy slow to write; three is fifteen minutes of a group's game
-/// gone, and still short of a person giving up on it (GIVE.md §3 scene 4).
+/// Seconds the keeper may go unanswered before the page offers to keep the app elsewhere: three missed copies (GIVE.md
+/// §3 scene 4).
 pub const GONE: u64 = 3 * EVERY;
 
-/// The rules this fold reads by, which a keeper program says in its
-/// `ready`: 1, a copy as a computer had it only from the computer that
-/// kept it so, and a takeover only from a copy listed (`copied`, `taken`,
-/// above).
+/// The rules this fold reads by, said in a keeper's `ready`: 1, a copy as a computer had it only from its keeper, a
+/// takeover only from a listed copy.
 pub const RULES: u64 = 1;
 
 /// How an app came to its keeper.
@@ -192,17 +105,14 @@ pub struct Keeping {
 }
 
 impl Keeping {
-    /// Whether the computer that keeps it has gone [`GONE`] without
-    /// answering, at `now` in seconds: only while it runs, since a stop
-    /// asked or done is no keeper gone, and nothing takes it over.
+    /// Whether the keeper has gone [`GONE`] seconds without answering at `now`; only while running, since a stop asked
+    /// or done is no keeper gone.
     pub fn gone(&self, now: i64) -> bool {
         self.state == State::Running && now.saturating_sub(self.answered) >= GONE as i64
     }
 }
 
-/// Whether a kept app runs for its group, or its person asked it stopped
-/// with a copy (docs/APP_ACCESS_AND_STOP.md B4). No keeping is never kept,
-/// never stopped.
+/// Whether a kept app runs for its group, or its person asked it stopped with a copy (docs/APP_ACCESS_AND_STOP.md B4).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum State {
     Running,
@@ -315,9 +225,8 @@ pub struct Computer {
     pub person: String,
     pub person_key: String,
     pub since: i64,
-    /// Whether its latest `ready` says its program stops an app with a
-    /// copy: a program from before that cannot carry out a stop, so none
-    /// is asked of it, and it starts no stopped app again.
+    /// Whether its latest `ready` says its program stops an app with a copy; an older program is asked no stop and
+    /// starts no stopped app again.
     pub stops: bool,
     /// The [`RULES`] its latest `ready` says its program folds by; none
     /// said, 0.
@@ -647,9 +556,8 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
         let kept = now.map(|k| k.act.clone());
         return Err(refuse(Refusal::Stale { kept, over }));
     }
-    // A stopped app starts again only by a take from its last copy, on a
-    // computer whose program says it stops apps; nothing follows a stop
-    // pending but its computer's word on it.
+    // A stopped app restarts only by a take from its last copy, on a computer whose program stops apps; a stop pending
+    // waits on its computer's word.
     let named = |c: &&Copy| (from.as_ref(), sum.as_ref(), &card) == (Some(&c.from), Some(&c.sum), &c.card);
     match now.map(|k| &k.state) {
         Some(State::Stopped(_, copy)) if how == How::Taken => {
@@ -794,11 +702,8 @@ fn need(payload: &Value, field: &'static str, kind: &str) -> Result<String, Refu
     })
 }
 
-/// An offer of `app`, or an answer to one, folded into its keeping: `act`
-/// being the act's id, kind and time, and `person` its writer's name and
-/// key. Who may write each is a person, not a computer: a page says "your
-/// computer" by its person's key, and a write reaches the record only from
-/// that person's own computer (crates/svrngs-node/src/carried.rs `acts`).
+/// An offer of `app`, or an answer, folded into its keeping. Only a person writes one, from their own computer
+/// (svrngs-node/src/carried.rs `acts`).
 fn offer(
     kept: &mut Kept,
     (act, kind, at): (&str, &str, i64),
@@ -862,9 +767,7 @@ fn offer(
     Ok(())
 }
 
-/// A person's stop of a kept app, folded: `act` being the act's id and
-/// time, `person` its writer's name and key. Only the person whose computer
-/// keeps it asks it, as only they offer it, from any of their devices.
+/// A person's stop of a kept app, folded. Only the person whose computer keeps it asks it, from any of their devices.
 fn stop_asked(
     kept: &mut Kept,
     (act, at): (&str, i64),
@@ -900,10 +803,7 @@ fn stop_asked(
     Ok(())
 }
 
-/// The keeping computer's word on a stop, folded: `stop_begun`,
-/// `stop_failed` or `stopped`, `act` being its id, kind and time, and
-/// `writer` the computer that wrote it. Only that computer says it, of the
-/// keeping that stands and the stop pending, whichever device asked it;
+/// The keeping computer's word on a stop (`stop_begun`, `stop_failed`, `stopped`), folded. Only that computer says it;
 /// one said twice changes nothing.
 fn stop_said(
     kept: &mut Kept,
@@ -976,9 +876,8 @@ fn follows<'a>(apps: &'a mut BTreeMap<String, Keeping>, app: &str, over: String)
 }
 
 impl Kept {
-    /// The copies of `app` that stand: each computer's newest [`KEEP`] of
-    /// its own while it kept it, none that did not start, in the record's
-    /// order. Copies as a computer had it are [`Kept::had`]'s.
+    /// The copies of `app` that stand: each computer's newest [`KEEP`] of its own while it kept it, none that did not
+    /// start; [`Kept::had`] has the rest.
     pub fn standing(&self, app: &str) -> Vec<&Copy> {
         let mut per: BTreeMap<&str, usize> = BTreeMap::new();
         let copies = self.copies.get(app).map_or(&[][..], |c| &c[..]);
@@ -995,9 +894,8 @@ impl Kept {
         out
     }
 
-    /// The copy a takeover of `app` starts from now: the newest standing,
-    /// or, once the copy its keeper started from did not start, the
-    /// newest standing before that one.
+    /// The copy a takeover of `app` starts from: the newest standing, or, once the keeper's starting copy did not
+    /// start, the newest standing before it.
     pub fn next(&self, app: &str) -> Option<&Copy> {
         let keeping = self.apps.get(app)?;
         let standing = self.standing(app);
@@ -1010,9 +908,8 @@ impl Kept {
         standing.into_iter().rfind(before)
     }
 
-    /// The copies of `app` as a computer had it after another took it over,
-    /// in the record's order: every one stands, since nothing is merged and
-    /// nothing is thrown away.
+    /// Copies of `app` as a computer had it after another took it over, in record order: all stand, since nothing is
+    /// merged or thrown away.
     pub fn had(&self, app: &str) -> Vec<&Copy> {
         (self.copies.get(app).into_iter().flatten()).filter(|c| c.had).collect()
     }
@@ -1074,9 +971,8 @@ impl Kept {
     }
 }
 
-/// The JSON boundary both builds answer: `{"ops": [...], "now"?}` in,
-/// `{"ok": kept}` or `{"error": why}` out, `now` the asker's clock in
-/// seconds, without which no keeper is gone.
+/// The JSON boundary of both builds: `{"ops": [...], "now"?}` in, `{"ok": kept}` or `{"error": why}` out; `now` in
+/// seconds, or no keeper is gone.
 pub fn answer(request: &str) -> String {
     let asked: Option<Value> = serde_json::from_str(request).ok();
     let answer = match asked.as_ref().and_then(|a| a["ops"].as_array()) {
@@ -1086,11 +982,8 @@ pub fn answer(request: &str) -> String {
     answer.to_string()
 }
 
-/// The page's way in, for wasm32 alone: every value an i32, so wasm2js has
-/// no i64 to split at the edge, as apps/canon/build/src/lib.rs does it.
-/// `give_input(len)` gives where to write a request's UTF-8 bytes,
-/// `give_call()` answers it and returns the answer's length, and
-/// `give_output()` gives where the answer is (vendor/call.mjs).
+/// The page's way in, wasm32 only: every value an i32, so wasm2js splits no i64; `give_input(len)`, `give_call()`,
+/// `give_output()` (vendor/call.mjs).
 #[cfg(target_arch = "wasm32")]
 mod page {
     use std::cell::RefCell;

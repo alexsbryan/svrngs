@@ -1,9 +1,5 @@
-//! A phone's write to an app's database (svrn-docs
-//! `rings/current/APP_STATE.md` §4, "Phones"; MAGNETS_BUILD S2): prepared
-//! by a computer, which keeps none of it, checked and signed by the phone's
-//! signer, applied as a carried set. At the database itself, with no node
-//! or route; the signer is the page's own, `web/src/set.rs`, compiled here.
-//! Each test names the plant it was watched failing on.
+//! A phone's write (APP_STATE.md §4 "Phones"; MAGNETS_BUILD S2): prepared by a computer keeping none, signed by the
+//! phone's signer, applied as carried.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -75,9 +71,8 @@ thread_local! {
     static STORE: RefCell<Store> = RefCell::new(Store { id: [7; 16], ..Store::default() });
 }
 
-/// What Bo's phone's signer is asked for `ops`, as `answer`, a prepare's,
-/// gave them back, under his open's pass, stamped at 1,000, at the place it
-/// picks: its store, and the seq after the last it signed at that computer.
+/// What Bo's phone's signer is asked for `ops`, per a prepare's `answer`, under his open's pass, stamped 1,000, at the
+/// place it picks.
 fn asked(ops: &Value, answer: &Value) -> set::Asked {
     let text = |f: &str| answer[f].as_str().unwrap().to_owned();
     let (group, app, ops) = ("g".into(), "board".into(), ops.clone());
@@ -96,9 +91,8 @@ fn asked(ops: &Value, answer: &Value) -> set::Asked {
     }
 }
 
-/// The set Bo's phone's signer makes for `asked`, framed by Board's own
-/// page, signed by its open's approver, postcard's bytes in base64, its seq
-/// then the last it signed at that computer; or its words for why not.
+/// The set Bo's phone's signer makes for `asked`, signed by its open's approver, as base64 postcard; or its words for
+/// why not.
 fn signed(asked: &set::Asked) -> Result<String, String> {
     let label = Label::carried("board", "g").to_string();
     let (message, set, _) = set::signed(&label, asked)?.ok_or("no set: it changes nothing")?;
@@ -138,14 +132,8 @@ fn cards(db: &Db) -> Value {
     db.read("SELECT id, title FROM cards ORDER BY id", &[]).unwrap()["rows"].clone()
 }
 
-/// **A computer prepares a phone's write and keeps none of it** (§4,
-/// "Phones", step 1): Ana's computer prepares an update of her card and a
-/// new one, and answers them signed as hers, with the ops, each table's
-/// key in order, the rows changed, and each op's row as it stood before,
-/// and no place, which Bo's phone's signer picks. Her board is as it was,
-/// and her next write takes the version the prepare didn't spend. Plant,
-/// watched failing: the prepare committing its transaction (Ana's board had
-/// the eggs and the jam).
+/// **A computer prepares a phone's write and keeps none of it** (§4 "Phones" step 1), spending no version. Plant: the
+/// prepare committing its transaction.
 #[test]
 fn a_computer_prepares_a_phone_s_write_and_keeps_none_of_it() {
     let (_dir, db) = board(1);
@@ -194,16 +182,8 @@ fn a_computer_prepares_a_phone_s_write_and_keeps_none_of_it() {
     );
 }
 
-/// **Every prepare is signed and checked, one that changes nothing too**
-/// (svrn-docs `app-state-diligence/invariants-2026-11-22/`, change 4): Ana's
-/// computer signs its prepare of a no-op, an update of her card to the title
-/// it has, with no change row, and Bo's phone checks its ops
-/// against the card as it stood and signs no set. A computer whose rows for
-/// an insert came back empty signs that same shape, and the phone refuses
-/// it in words, where before it was answered its count unsigned, no signer
-/// asked, and the write was lost. Plant, watched failing: the signer taking
-/// a prepare with no change row as no set before it checks every effect
-/// (the lost insert said to change nothing).
+/// **Every prepare is signed and checked, a no-op too** (invariants-2026-11-22/ ch. 4): an empty insert is refused, not
+/// lost. Plant: no-op skips checks.
 #[test]
 fn every_prepare_is_signed_and_checked_one_that_changes_nothing_too() {
     let (_dir, ana) = board(1);
@@ -245,14 +225,8 @@ fn every_prepare_is_signed_and_checked_one_that_changes_nothing_too() {
     assert_eq!(refused, Err(words.into()), "every effect missing");
 }
 
-/// **A phone signs only what its page asked** (§4, "Phones", step 2; W3):
-/// a mixed batch, an update, an insert, a delete and a no-op, prepared on
-/// Ana's computer, is signed. Each lie a computer could tell is refused
-/// whole, in words that say why: one effect deliberately missing, the
-/// insert's; a value the page didn't ask; other ops than it sent; a prepare
-/// no computer signed; and a page of another app asking. Plants, each
-/// watched failing: a no-op read with no regard to its row (the missing
-/// insert signed); a column's value left unread (the ham signed).
+/// **A phone signs only what its page asked** (§4 "Phones" step 2; W3): each lie a computer could tell is refused
+/// whole. Plants: no-op or value unread.
 #[test]
 fn a_phone_signs_only_what_its_page_asked() {
     let (_dir, ana) = board(1);
@@ -328,13 +302,8 @@ fn a_phone_signs_only_what_its_page_asked() {
     );
 }
 
-/// **A phone reads a write-form value as the computer that prepared it
-/// does** (svrngs-db form.rs `value`): a BLOB is `{base64}`, its one key.
-/// Ana's computer refuses `{base64, also}` before any prepare, and Bo's
-/// phone refuses a prepare of it her computer signed, as ops it can't read,
-/// though it signs her prepare of the BLOB written as the form writes one.
-/// Plant, watched failing: the phone's own reader, which took any object
-/// with a `base64` key (the prepare of `{base64, also}` signed).
+/// **A phone reads a write-form value as its computer does** (form.rs `value`): a BLOB is `{base64}` alone. Plant: the
+/// phone's own looser reader.
 #[test]
 fn a_phone_reads_a_value_as_its_computer_does() {
     let (_dir, ana) = board(1);
@@ -363,15 +332,8 @@ fn a_phone_reads_a_value_as_its_computer_does() {
     );
 }
 
-/// **A phone's set is applied as carried, never moving a mark past a gap**
-/// (§4, "Phones", step 3; "What travels"): Bo's two cards, each prepared
-/// and applied at Ana's computer, his home there, at seqs 1 and 2. The
-/// second reaches Ben's computer first, which takes it, its card shown, and
-/// counts it above Bo's site's mark, none yet; then the first, and the mark
-/// is 2. The same bytes again, as a retry sends them, are held. Plants,
-/// each watched failing: the carry judging the set by no keys the record
-/// binds (Bo's set waits); a copy reading only its mark for a set it
-/// holds, never its signature (the retry taken again, as a twin of itself).
+/// **A phone's set is applied as carried, never moving a mark past a gap** (§4 "Phones" step 3). Plants: carry ignores
+/// bindings; a retry taken as a twin.
 #[test]
 fn a_phone_s_set_is_applied_as_carried_never_past_a_gap() {
     let ((_a, ana), (_b, ben)) = (board(1), board(2));
@@ -389,16 +351,8 @@ fn a_phone_s_set_is_applied_as_carried_never_past_a_gap() {
     assert_eq!(cards(&ben).as_array().unwrap().len(), 2);
 }
 
-/// **A switch of computers after apply, before the reply, ends with one
-/// set at that seq and the write present** (APP_STATE §11, W3; §4, "A
-/// retry: one seq, one set of bytes"): Bo's set reaches Ana's computer and
-/// is applied, and its answer is lost, so his phone carries the same bytes
-/// through Ben's. Once Ana's and Ben's copies meet, each holds his card,
-/// counts his seq once, and names no twin; and the bytes carried again are
-/// held on both. This holds for an honest phone's signer: a device acting
-/// in bad faith can still show different copies different writes of its
-/// own. Plant, watched failing: a copy reading only its mark for a set it
-/// holds (the retry taken again, as a twin of itself).
+/// **A computer switch after apply, before reply, leaves one set at that seq** (APP_STATE §11 W3), for an honest
+/// signer. Plant: a retry taken as a twin.
 #[test]
 fn a_switch_of_computers_after_apply_ends_with_one_set_at_that_seq() {
     let ((_a, ana), (_b, ben)) = (board(1), board(2));
@@ -446,16 +400,8 @@ fn call(from: &Db, (to, by): (&Db, u8)) {
     to.ingest(&call, &bound(), Some(&device(by))).unwrap();
 }
 
-/// **A phone's site is vouched for by its home** (svrn-docs
-/// `app-state-diligence/sync-simplify-2026-11-22/`, change 4): Bo's phone
-/// writes through Ana's computer, its home there, twice to one card's
-/// title, and Ana's copy drops the first set, outranked, before any round.
-/// Ben's established copy, called by Ana's, is sent the second alone, at
-/// seq 2, and takes Ana's word for the site's mark up to it: the gap
-/// closes on the home's call, nothing kept above it. A set naming a home
-/// its nonce isn't derived from is not its device's. Plant, watched
-/// failing: the word trusted from the site's device alone, as before
-/// change 4 (Ben's mark for Bo's site none, seq 2 kept above it).
+/// **A phone's site is vouched for by its home** (sync-simplify-2026-11-22/ ch. 4), so a pruned gap closes. Plant: the
+/// word trusted from its device only.
 #[test]
 fn a_phone_s_site_is_vouched_for_by_its_home() {
     let ((_a, ana), (_b, ben)) = (root(1), root(2));
@@ -502,18 +448,8 @@ fn a_phone_s_site_is_vouched_for_by_its_home() {
     );
 }
 
-/// **A phone's signer picks each place, so none is left unfilled and none
-/// signed twice** (svrn-docs `app-state-diligence/invariants-2026-11-22/`,
-/// change 5): Ana's computer, Bo's home, prepares three cards and hands no
-/// place. His signer signs the third, then the first, at seqs 1 and 2, and
-/// both are taken, where a place handed at prepare told the earlier one
-/// "write it again". The second's page closes before its signer sees it,
-/// and leaves nothing: Ana's copy counts Bo's site to 2, nothing above it,
-/// where a handed place left a have there for good. His signer's store
-/// cleared, its count with it, his next card is signed at seq 1 of a site
-/// of its own, and taken, no twin. Plant, watched failing: wire.rs `nonce`
-/// derived from the home alone (the cleared store's first set at Bo's old
-/// site, a twin of the third card's).
+/// **A phone's signer picks each place: none left unfilled, none signed twice** (invariants ch. 5). Plant: wire.rs
+/// `nonce` from the home alone (a twin).
 #[test]
 fn a_phone_s_signer_picks_each_place_so_none_is_left_unfilled_or_signed_twice() {
     let (_dir, ana) = board(1);
@@ -550,13 +486,8 @@ fn a_phone_s_signer_picks_each_place_so_none_is_left_unfilled_or_signed_twice() 
     assert_eq!(cards(&ana).as_array().unwrap().len(), 3);
 }
 
-/// **A phone's prepare refuses an owned row the record doesn't give its
-/// person, as a write does** (APP_STATE §4, "Who may write which row"):
-/// Bo's phone's claim on Ana's row is refused at Ana's computer before
-/// anything is signed, naming the table, and his claim on his own is
-/// prepared, signed and taken, as every copy judges it again at apply.
-/// Plant, watched failing: the prepare judging no owned row (Bo's claim on
-/// Ana's row prepared).
+/// **A phone's prepare refuses an owned row not its person's, as a write does** (APP_STATE §4), before signing. Plant:
+/// the prepare judging no owned row.
 #[test]
 fn a_phone_s_prepare_refuses_another_s_owned_row() {
     let (_dir, ana) = board(1);
@@ -568,18 +499,8 @@ fn a_phone_s_prepare_refuses_another_s_owned_row() {
     assert_eq!(carry(&ana, &set), Took::Taken, "his own row, taken at apply");
 }
 
-/// **A phone's set holds only under its open's pass** (the operator's B′,
-/// 2026-11-22; svrn-docs HOLDER_APPROVAL §2, rule 4): its pass must be
-/// signed by the set's device, open this app's carried label in this group,
-/// name the approver that signs the set, and lapse no sooner than the set's
-/// stamp. Bo's signer refuses a pass his phone didn't sign, a pass of
-/// another app and a stamp past its lapse, each in words for him; a set
-/// signed by his phone's own key, not the approver its pass names, is not
-/// his device's at Ana's copy; the set as his open's approver signs it is
-/// taken. Plants, each watched failing in wire.rs `Phoned::signer`: the
-/// pass's own signature unread (the forged pass signed); its app unread
-/// (another app's signed); its lapse unread (the late stamp signed); the
-/// set's signer read as its device (the device-signed set taken).
+/// **A phone's set holds only under its open's pass** (HOLDER_APPROVAL §2 rule 4). Plants in `Phoned::signer`: pass
+/// signature, app, lapse, signer unread.
 #[test]
 fn a_phone_s_set_holds_only_under_its_open_s_pass() {
     let (_dir, ana) = board(1);
@@ -632,16 +553,8 @@ fn a_phone_s_set_holds_only_under_its_open_s_pass() {
     assert_eq!(carry(&ana, &signed(&asked(&ops, &answer)).unwrap()), Took::Taken);
 }
 
-/// **A phone signs a write as its ops leave the rows, in their order**
-/// (W1's phones found the phone refusing these, one honest write in five):
-/// an update of a row that isn't there, which changes nothing; an insert
-/// and an update of one new row; a delete and an insert of one row; and
-/// two updates of one cell. Each is prepared at Ana's computer, signed, and
-/// taken, the cards as the ops leave them. Plants, each watched failing in
-/// web/src/set.rs: an update read as making the row it names (`net`; the
-/// write refused as a left-out change); the effects left unchecked (the
-/// mixed batch's missing insert signed, in
-/// `a_phone_signs_only_what_its_page_asked`).
+/// **A phone signs a write as its ops leave the rows, in order** (W1: 1 in 5 honest writes refused). Plants
+/// (web/src/set.rs): update as insert; no check.
 #[test]
 fn a_phone_signs_a_write_as_its_ops_leave_the_rows() {
     let (_dir, ana) = board(1);
@@ -668,9 +581,8 @@ fn a_phone_signs_a_write_as_its_ops_leave_the_rows() {
     );
 }
 
-/// `answer`, a prepare by Ana's computer, its text and change rows rewritten
-/// by `lie` and signed again as hers: what a computer acting in bad faith
-/// between a phone and its group answers.
+/// `answer` with its text and change rows rewritten by `lie` and re-signed as Ana's: a bad-faith computer between a
+/// phone and its group.
 fn forged(answer: &Value, lie: &dyn Fn(&mut Value, &mut Vec<change::Change>)) -> Value {
     let mut text: Value = serde_json::from_str(answer["prepared"].as_str().unwrap()).unwrap();
     let mut rows: Vec<change::Change> =
@@ -685,17 +597,8 @@ fn forged(answer: &Value, lie: &dyn Fn(&mut Value, &mut Vec<change::Change>)) ->
     json!({ "prepared": text, "by": answer["by"], "sig": sig })
 }
 
-/// **Every effect a phone signs follows from its own ops** (svrn-docs
-/// `app-state-diligence/security-review-2026-11-23/`, H1): each change row
-/// it signs is one the ops make. Bo's phone updates a
-/// shared card and his own claim through Ana's computer, and each answer
-/// that would sign another effect is refused: the row said not to stand
-/// and its delete in place of the update; a column the op doesn't name, at
-/// a value the row is said to hold; the named column at a causal length
-/// that deletes its row; and a version past what a phone signs, which
-/// would leave the cell no room. The honest prepares are signed and taken.
-/// Plants, each watched failing: the review's P1 and P2, each signed and
-/// taken, the card deleted and `col` frozen at 2^53.
+/// **Every effect a phone signs follows from its own ops** (security-review-2026-11-23/, H1). Plants: the review's P1
+/// and P2, signed and taken.
 #[test]
 fn every_effect_a_phone_signs_follows_from_its_own_ops() {
     let (_dir, ana) = board(1);

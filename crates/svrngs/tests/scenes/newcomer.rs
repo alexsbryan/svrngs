@@ -1,26 +1,5 @@
-//! **A newcomer pastes the address he was sent, then plays on the port his
-//! program expects** (V1.17.0, by the home pages in a real browser): Bo's
-//! svrngs is in no group. Ana sends him the short address her invitation
-//! has at the place that hands out short addresses; Bo pastes it into his
-//! home page, which shows the invitation, House, before he joins. Ana lends
-//! a TCP program's port to House. Bo types the port his own program
-//! expects in **Local port (optional)** and presses **Play**: his row says
-//! to connect there, and his program is answered by Ana's. Then he tries a
-//! port another program on his computer holds, and the row says so; once
-//! that program quits, Play opens there by itself.
-//!
-//! The invariants it relies on: a short address is only resolved at the
-//! resolver this computer names (svrngs-node publication.rs `resolve`), and
-//! what is joined is the invitation the page showed (join.js `join`); a
-//! fixed port is bound for Play, or said to be held, never swapped for
-//! another (play.rs `opened`, `Open::Taken`).
-//!
-//! The place that hands out short addresses is a stand-in on 127.0.0.1,
-//! named in Bo's data dir as `join-resolver` names one; it answers one
-//! address with Ana's invitation, as the release's resolver answers.
-//!
-//! The changelog's pictures are its shots (newcomer-pictures.sh): `join-*`
-//! Bo pasting the address, `port-*` Bo playing on his port.
+//! Newcomer scene: a short address resolves only at this computer's resolver (publication.rs `resolve`); a Play port is
+//! bound or said held.
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
@@ -93,9 +72,8 @@ async fn opens(bo: &Person, name: &str) -> Value {
 }
 
 scene!(
-    /// Plant, not yet watched: play.rs `opened` answering a port held by
-    /// another program as `Open::Unopened` in place of `Open::Taken`, so
-    /// the row never says another program holds it.
+    /// Plant, not yet watched: play.rs `opened` answering a held port `Open::Unopened` for `Open::Taken`, so the row
+    /// never says another program holds it.
     newcomer
 );
 async fn newcomer(engine: Engine) {

@@ -1,6 +1,5 @@
-//! The film's seeks judged (browser/load.rs `seeks_judged`), moved from the
-//! browser target. No host measurement, media, browser or relay is required
-//! to judge these explicit observations.
+//! The film's seeks judged (browser/load.rs `seeks_judged`): explicit observations, needing no host measurement, media,
+//! browser or relay.
 #[path = "browser/load.rs"]
 #[allow(dead_code)]
 mod load;

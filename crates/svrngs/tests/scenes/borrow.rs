@@ -1,36 +1,5 @@
-//! **A library lends its model to two groups it is not in** (demo/
-//! lending-club.md, "The borrower's side"): the acceptance scene of the
-//! borrow branch, by the home pages in a real browser. Lin's computer is
-//! Elm Street Library's. She lends llama-server from her home page, then
-//! lends it to Film Club and to Waller Block, a link each. Mei, in Film
-//! Club, and Eli, in Waller Block, each paste their group's link into the
-//! box on their own home page, open the model and type. While both answers
-//! stream, Lin stops Film Club: Mei's answer ends inside 2 s and Eli's goes
-//! on. Kim, a stranger, pastes a link that names the library and its lend
-//! but carries no secret it made, and gets nothing. Mei's computer, asked
-//! again after the stop, and Film Club's link pasted again, say who
-//! stopped it. Eli opens a page the model does not have, and Lin's row
-//! says how much the clubs used it: requests, the one that failed, and MB
-//! each way (svrngs-node door/usage.rs).
-//!
-//! The invariant it relies on: **the link is the key**
-//! (`svrngs_node::borrow`): the library lists the key a link's secret
-//! derives on one lend, a member's computer signs its passes with it, and
-//! the library's door judges each pass, and each open answer every sweep,
-//! by that key's entry still listed.
-//!
-//! Each bar has one verdict: passed; failed, with the assertion that
-//! failed (a wait that ran out past the hang guard among them);
-//! could-not-judge, a bar after one that did not pass; never-ran,
-//! the model or llama-server not where `crate::model::here` finds them,
-//! said with what is missing and how to get it. The scene prints
-//! `BORROW_SCENE=passed` only when every bar passed.
-//!
-//! The model is Qwen2.5-0.5B-Instruct Q4_K_M under llama-server, each
-//! where `crate::model::here` finds it, as door borrow::chat runs it: the
-//! gate image has both (scripts/gate/Containerfile). It runs two slots, so both
-//! groups' answers stream at once, and ignores the end of its answer, so
-//! an answer stops only when it is cut: the fixture's, not a product's.
+//! A library lends its model to two groups it is not in (demo/lending-club.md): the borrow acceptance scene in a real
+//! browser; the link is the key.
 
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
@@ -54,25 +23,20 @@ const WALLER: &str = "Waller Block";
 /// The most an open answer may run on once its group's link is stopped
 /// (LENDING_CLUB_BORROW.md B5: within about a second).
 const TWO: Duration = Duration::from_secs(2);
-/// How many times a streaming answer's page changes, read every 100 ms
-/// (borrow.mjs `cut`), to say it streams: before Stop, each answer; after
-/// it, Eli's past Mei's last, so hers ended while his went on.
+/// How many page changes, read every 100 ms (borrow.mjs `cut`), show an answer streams; after Stop, Eli's past Mei's
+/// last show hers ended, his went on.
 const CHANGES: usize = 10;
 /// How many of a page's last reads before Stop are looked at for a change,
 /// to say its answer still streams as Lin presses (100 ms apart).
 const STILL: usize = 5;
 const PROMPT: &str = "Describe a day at a small neighborhood library, from opening to closing.";
 
-/// The one error llama-server's own chat page raises, and the scene lets
-/// pass: the page starts its Workbox service worker (`sw.js`), which svrngs
-/// runs as a worker of the page's (svrngs-node home/session.js
-/// `registered`), whose global names no `FetchEvent`. The page and its
-/// chat go on (L2 reads the answer streaming after it).
+/// The one error llama-server's chat page raises, let pass: its Workbox `sw.js` runs as a page worker whose global has
+/// no `FetchEvent`; the chat goes on.
 const WORKBOX: &str = "ReferenceError: FetchEvent is not defined";
 
-/// How a bar ended (AGENTS 6), for this scene's bars and the hold's
-/// (hold.rs): never-ran, with what is missing, is the hold's film night's
-/// alone, where Jellyfin is not installed.
+/// How a bar ended (AGENTS 6) for this scene and hold.rs; never-ran, with what's missing, is the hold's film night's
+/// alone (Jellyfin not installed).
 pub(crate) enum Verdict {
     Passed,
     Failed(String),
@@ -183,9 +147,8 @@ fn stopped() -> String {
     format!("The library this link names, “{LIBRARY}”, does not take it for “{FILM}”: it was stopped, or never lent. Ask them for a new link.")
 }
 
-/// L1. Lin lends llama-server from her home page, then to Film Club and
-/// to Waller Block, a link each; the page says what they can and cannot
-/// do before anything is lent to them.
+/// L1. Lin lends llama-server, then to Film Club and Waller Block, a link each; the page says what they can and can't
+/// do before lending.
 async fn lends(c: &mut Cast) {
     let port = c.port;
     let at = format!("llama-server, at localhost:{port}");
@@ -249,10 +212,8 @@ async fn lends(c: &mut Cast) {
     c.links = (film, waller);
 }
 
-/// L2. Mei and Eli each paste their group's link into their home page's
-/// box, nothing asked, open the model and type; Lin's row says each group
-/// uses it from one computer, never whose; neither member's page names the
-/// other group.
+/// L2. Mei and Eli paste their group's link, open the model and type; Lin's row shows each group's use from one
+/// computer, never whose.
 async fn pastes(c: &mut Cast) {
     let (film, waller) = c.links.clone();
     // The changelog's captions (borrow.mjs `shot`), the member's story.
@@ -346,10 +307,8 @@ fn last_after(changed: &[(i64, i64)], from: i64) -> Option<i64> {
     changed.iter().rev().map(|c| c.0).find(|&t| t > from)
 }
 
-/// L3. With both answers streaming, Lin stops Film Club from her home
-/// page, asked once: Mei's answer ends while Eli's goes on, how soon a
-/// reading against [`TWO`], and Lin's row says what stopped and who is
-/// unaffected.
+/// L3. With both answers streaming, Lin stops Film Club: Mei's answer ends while Eli's goes on, how soon a reading
+/// against [`TWO`]; Lin's row says so.
 async fn stops(c: &mut Cast) {
     let stop = format!("details:has(> summary[aria-label=\"Stop lending to {FILM}\"])");
     let ask = json!([{ "unfold": stop }, { "shot": "lin-ask", "say": "Lin stops lending to Film Club, and is asked once.", "at": stop }]);
@@ -408,17 +367,11 @@ async fn stops(c: &mut Cast) {
             "{who}'s answer still streams as Lin presses Stop: its last {STILL} reads before it {last:?}"
         );
     }
-    // Mei's answer ended BY THE STOP: the door on Lin's computer cut a use
-    // of the lend (door.rs `withdrawn`, "so it is cut"), waited for in its
-    // log inside the hang guard; an answer the model ended by itself leaves
-    // no such line. And it ended while Eli's went on: past Mei's last
-    // change, Eli's changed CHANGES times while hers did not (the driver
-    // read until it did, or the hang guard). Counts and states, no clock:
-    // how soon after the press it ended is a reading against B5's bar.
+    // Mei's answer ended by the stop (door.rs `withdrawn` logged a cut) while Eli's changed CHANGES times more: counts
+    // and states, no clock.
     let mut cuts = door_cuts(&c.lin, from);
-    // Each opening spends some 85 of the page's proofs, and the home page
-    // takes 4,096 an origin a minute (session.rs `PER_ORIGIN`): read every
-    // 2 s, so the guard never refuses the page itself.
+    // Each opening spends some 85 page proofs and the home page allows 4,096 per origin a minute (session.rs
+    // `PER_ORIGIN`): read every 2 s, never refused.
     for _ in 0..crate::people::tries(Duration::from_secs(2)) {
         if !cuts.is_empty() {
             break;
@@ -445,9 +398,8 @@ async fn stops(c: &mut Cast) {
     crate::timing::timing("film-club-answer-ended", ended, Some(TWO));
 }
 
-/// The door's cuts of a use of [`LEND`] in `lin`'s log past `from`: each
-/// line door.rs `withdrawn` traces as it cuts one (target `door`, at
-/// debug, as people.rs `TRACED` keeps it).
+/// The door's cuts of a use of [`LEND`] in `lin`'s log past `from`: each line door.rs `withdrawn` traces (target
+/// `door`, debug, kept by `TRACED`).
 fn door_cuts(lin: &Person, from: u64) -> Vec<String> {
     let log = std::fs::read(lin.log()).unwrap_or_default();
     let past = log
@@ -460,9 +412,8 @@ fn door_cuts(lin: &Person, from: u64) -> Vec<String> {
         .collect()
 }
 
-/// L4. Kim, in no group, pastes a link naming the library, its lend and
-/// Film Club, but whose secret the library never made: her page says the
-/// library does not take it, and nothing of the model reaches her.
+/// L4. Kim, in no group, pastes a link whose secret the library never made: her page says the library won't take it;
+/// nothing of the model reaches her.
 async fn stranger(c: &mut Cast) {
     let film = svrngs_node::borrow::Borrow::parse(&c.links.0).expect("Film Club's link");
     let mut forged = film.clone();
@@ -538,10 +489,7 @@ async fn after_the_stop(c: &mut Cast) {
     eprintln!("L5: Film Club's link pasted again: said below the box and on its row");
 }
 
-/// The number written `back` words before `word` (or its plural, as one
-/// is said "1 error") in `line`, as the usage line says each count
-/// (lent-row.js `activityDetail`): "12 requests, 1 error or unanswered;
-/// 0.01 MB received, 2.34 MB sent."
+/// The number `back` words before `word` (or its plural) in `line`, as lent-row.js `activityDetail` writes each count.
 fn count_before(line: &str, word: &str, back: usize) -> Option<f64> {
     let words: Vec<&str> = line.split_whitespace().collect();
     let at = words.iter().position(|w| {
@@ -551,11 +499,8 @@ fn count_before(line: &str, word: &str, back: usize) -> Option<f64> {
     words.get(at.checked_sub(back)?)?.parse().ok()
 }
 
-/// L6. Eli opens a page the model does not have, which it answers 404;
-/// Lin's row then says how much the clubs used it: their requests, that
-/// one among those that failed, and MB each way. The line is read as the
-/// page opens, and the door writes it as each request ends, so the page
-/// is opened again until it counts Eli's 404, inside the hang guard.
+/// L6. Eli opens a page the model lacks (404); Lin's row then counts requests, that failure, and MB each way, reopened
+/// until it counts Eli's 404.
 async fn usage(c: &mut Cast) {
     let done = steps(&mut c.browsers, "eli", json!([{ "see": "textarea" }])).await;
     let at = done
@@ -579,9 +524,8 @@ async fn usage(c: &mut Cast) {
     .await;
     let detail = "p:has-text(\"Shared HTTP activity since\")";
     let mut line = String::new();
-    // Each opening spends some 85 of the page's proofs, and the home page
-    // takes 4,096 an origin a minute (session.rs `PER_ORIGIN`): read every
-    // 2 s, so the guard never refuses the page itself.
+    // Each opening spends some 85 page proofs and the home page allows 4,096 per origin a minute (session.rs
+    // `PER_ORIGIN`): read every 2 s, never refused.
     for _ in 0..crate::people::tries(Duration::from_secs(2)) {
         let done = steps(
             &mut c.browsers,
@@ -661,9 +605,8 @@ pub(crate) async fn llama(
         .map_err(|e| format!("llama-server did not start: {e}"))?;
     let health = format!("http://127.0.0.1:{port}/health");
     let http = reqwest::Client::builder().no_proxy().build().unwrap();
-    // Each opening spends some 85 of the page's proofs, and the home page
-    // takes 4,096 an origin a minute (session.rs `PER_ORIGIN`): read every
-    // 2 s, so the guard never refuses the page itself.
+    // Each opening spends some 85 page proofs and the home page allows 4,096 per origin a minute (session.rs
+    // `PER_ORIGIN`): read every 2 s, never refused.
     for _ in 0..crate::people::tries(Duration::from_secs(2)) {
         if http
             .get(&health)
@@ -682,9 +625,8 @@ pub(crate) async fn llama(
 }
 
 scene!(
-    /// Planted, watched failing: the stop not reaching the door, the
-    /// sweep's arm for a listed key's use answering it still listed
-    /// (svrngs-node door.rs `withdrawn`): L3 fails, Mei's answer going on.
+    /// Planted, watched failing: the stop not reaching the door, a listed key's use answered as still listed (door.rs
+    /// `withdrawn`): Mei's answer goes on.
     borrow
 );
 async fn borrow(engine: Engine) {

@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A lender using their own lend (DESIGN §3, "Yours first"): "I'm using it
-//! now", kept beside the lend's declaration, never in it, so holding it
-//! back and being done cannot lose its groups, keys or limit. Its end is
-//! the lender's, picked at the moment ([`Back`]); once it passes the lend
-//! reads as shared again, with nothing to undo, as the door reads this at
-//! each request against the clock ([`mine`]). What a hold does to everyone
-//! else is decided once, here, from the lend's limit ([`Held::of`]).
-//! svrn-docs rings/current/LENDER_HOLD.md is its design.
-//!
-//! ```text
-//!   <data dir>/mine/<lend>.json   {"from":1764529200,"back":{"at":1764532800}}  or  …"back":"done"}
-//! ```
+//! A lender using their own lend (DESIGN §3, "Yours first"; LENDER_HOLD.md): a hold kept beside the declaration, ending
+//! when the lender says.
 
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
@@ -30,9 +20,8 @@ pub enum Back {
     Done,
 }
 
-/// A lender's hold, as kept: when it began, which its grace runs from and
-/// a new end never moves, and when it is back. A field it does not know is
-/// refused, never read as shared (ARCH 6).
+/// A lender's hold, as kept: when it began (its grace runs from it; a new end never moves it) and when it is back. An
+/// unknown field is refused (ARCH 6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mine {
@@ -63,26 +52,23 @@ impl Held {
     }
 }
 
-/// A hold as a list tells it ([`Offered::mine`](super::Offered)): when it
-/// is back, `null` when that can't be read, which the door takes as a lock,
-/// and what it does to others. Never when it began.
+/// A hold as a list tells it: when it is back (`null` when unreadable, which the door takes as a lock) and what it does
+/// to others; never when it began.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Using {
     pub back: Option<Back>,
     pub held: Held,
 }
 
-/// What its lender is asked before setting the lend `name`'s limit to
-/// `limit` (LENDER_HOLD §3.10), as it reads now: before a command's plan,
-/// whose write asks again under the lock ([`super::publish`]).
+/// What its lender is asked before setting the lend's limit (LENDER_HOLD §3.10), read now; the write asks again under
+/// the lock ([`super::publish`]).
 pub fn pauses(data_dir: &Path, name: &LendName, limit: Option<NonZeroU16>) -> Option<&'static str> {
     let had = super::read(data_dir, name).ok()??.terms.limit;
     turns(data_dir, name, had, limit)
 }
 
-/// Words when a limit from `had` to `limit` would turn the place the lend
-/// `name`'s lender keeps while using it into a pause for everyone else;
-/// none when it wouldn't, the other way round included, which just applies.
+/// Words when the new limit would turn the lender's kept place into a pause for everyone else; none otherwise, the
+/// other way round included.
 pub(super) fn turns(
     data_dir: &Path,
     name: &LendName,
@@ -104,10 +90,8 @@ pub enum Limited {
     Asks(&'static str),
 }
 
-/// The lend `name`'s limit set to `limit` under its lock, the question
-/// [`turns`] asks read inside the same change as the write, so both see
-/// one state (LENDER_HOLD §3.10): asked, nothing written, unless its
-/// lender has said yes (`pauses`).
+/// Sets the lend's limit under its lock, asking [`turns`] in the same change so both see one state (LENDER_HOLD §3.10);
+/// nothing written without a yes.
 #[track_caller]
 pub fn limit(
     data_dir: &Path,
@@ -132,9 +116,8 @@ pub fn mine_path(data_dir: &Path, name: &LendName) -> PathBuf {
     data_dir.join("mine").join(format!("{name}.json"))
 }
 
-/// The lend `name`'s hold while its lender is using it at `now`, in Unix
-/// seconds: none when they are not, or the end they picked has passed.
-/// With no clock (`None`), an end at a time is taken as not yet passed.
+/// The lend's hold at `now` (Unix seconds): none when not held or its end has passed. With no clock (`None`), an end at
+/// a time counts as not yet passed.
 pub fn mine(data_dir: &Path, name: &LendName, now: Option<i64>) -> Result<Option<Mine>, LendError> {
     let path = mine_path(data_dir, name);
     let text = match std::fs::read_to_string(&path) {
@@ -152,11 +135,8 @@ pub fn mine(data_dir: &Path, name: &LendName, now: Option<i64>) -> Result<Option
     Ok(Some(kept).filter(|_| !passed))
 }
 
-/// Keep that the lend `name`'s lender is using it until `back`, from `now`
-/// or from when a hold still kept began; or, with none, that they are done.
-/// Under its lock like every change, and nothing of its declaration read
-/// or written. `false` when this computer lends nothing by that name; an
-/// end at or before `now` refused, which would read as shared at once.
+/// Keeps the lender's hold until `back`, or ends it with none; under the lock. `false` when no lend has that name; an
+/// end at or before `now` is refused.
 pub fn keep_mine(
     data_dir: &Path,
     name: &LendName,
@@ -187,9 +167,8 @@ pub fn keep_mine(
     Ok(true)
 }
 
-/// When `gone`, its lender done with the lend `name`, or a hold left from
-/// a lend of that name before ([`super::declare`], `changed`): none kept,
-/// its lock held by the caller.
+/// When `gone` (lender done, or a hold left from an earlier lend of that name), forgets the kept hold; the caller holds
+/// its lock.
 pub(super) fn forget_if(data_dir: &Path, name: &LendName, gone: bool) -> Result<(), LendError> {
     let path = mine_path(data_dir, name);
     if !gone {

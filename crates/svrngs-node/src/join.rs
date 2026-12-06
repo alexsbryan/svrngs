@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Joining a group by its link, in one place for `svrngs join` and the
-//! home page (arch-command (a)). Moved from the command, behaviour kept:
-//! [`Host::join`] was svrngs's cli.rs `join_group`, and [`key`] and
-//! [`addr`] its issuer.rs, which iroh dials and the core cannot name. The
-//! command keeps what is its own: the wait for a relay, and its words.
-//! A computer whose svrngs runs from login joins through it too: the
-//! command asks the running one at [`JOINS_ROUTE`] (join-while-running),
-//! as it asks `room` and `leave`; and makes a group through it, at
-//! [`group::NEW_ROUTE`].
+//! Joining a group by its link, in one place for `svrngs join` and the home page (arch-command (a)); the command keeps
+//! the relay wait and its words.
 
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -50,9 +43,8 @@ pub enum Entered {
     AlreadyIn(Seed),
 }
 
-/// Why a join did not let this computer in, in the home page's words
-/// (arch-command (c)); the command says each in its own (cli.rs `Refusal`),
-/// told it as [`Outcome::Not`].
+/// Why a join did not let this computer in, in the home page's words (arch-command (c)); the command says each in its
+/// own, told as [`Outcome::Not`].
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum NotJoined {
@@ -75,13 +67,8 @@ pub enum NotJoined {
 }
 
 impl Host {
-    /// What `link` is for, asked of its issuer, proving the link's key: its
-    /// answer, and the seed answered, believed only when it hashes to the
-    /// group named (`group::answered`). The home page says it before it
-    /// joins. The link's relays are the dial's alone (iroh reaches a relay
-    /// its endpoint does not hold, iroh-1.0.2
-    /// socket/transports/relay/actor.rs `active_relay_handle`): asking holds none of them, so what a link is
-    /// for leaves where this computer meets as it was; [`Self::join`] does.
+    /// What `link` is for, asked of its issuer, the seed believed only if it hashes to the named group; asking holds no
+    /// link relay, so meeting is unchanged.
     pub async fn asked(&self, link: &Link) -> Result<(Asked, Seed), NotJoined> {
         tracing::debug!(target: "join", relays = ?link.token.relays, "join: asking what a link is for, through its relays for this dial alone");
         let request = AskRequest::sign(&link.token.key(), self.rail.signer());
@@ -112,14 +99,8 @@ impl Host {
         Ok((asked, seed))
     }
 
-    /// What `link` is for ([`Self::asked`]); redeem it there as `person`,
-    /// signing with this computer's key; keep the group's seed once let in, and the
-    /// origin of an https link; sync once from the issuer, whom this
-    /// computer's copy of the register may not know yet (PLAN §4, U2).
-    /// Nothing is written until the issuer has let this computer in, so a
-    /// refused link leaves nothing behind. Only a join meets at the link's
-    /// relays, before it asks, as `new --relay` does at its own
-    /// ([`Self::meet_at`]): the group kept forgets them for its record's.
+    /// Redeem `link` as `person`; nothing is written until the issuer lets this computer in, so a refused link leaves
+    /// nothing (PLAN §4, U2).
     pub async fn join(&self, link: &Link, person: &Name) -> Result<Entered, NotJoined> {
         let key = self.rail.signer();
         let (issuer, link_key) = (addr(&link.token), link.token.key());
@@ -157,10 +138,8 @@ impl Host {
             tracing::debug!(target: "join", group = %id, "join: a client's link, so no origin is kept");
         }
         let synced = self.sync_with(&id, &issuer).await;
-        // Where the group meets, from the record the sync brought, decided
-        // now: until then this computer knew only the link's relays, and
-        // its next round is a minute away (the run's take 2, relay
-        // fallbacks).
+        // Where the group meets, from the record the sync brought, decided now: till then only the link's relays were
+        // known, and the next round is a minute off.
         self.refresh();
         self.decide(None).await;
         match &synced.stop {
@@ -201,9 +180,8 @@ fn not_let_in(e: RedeemError, group: Option<&Name>) -> NotJoined {
     }
 }
 
-/// Where the command asks a join of the svrngs running here, as it asks
-/// `room`, `leave` and a folder (join-while-running): `POST /v1/joins`,
-/// served behind the record's checks ([`crate::api::router`]).
+/// Where the command asks a join of the svrngs running here (join-while-running): `POST /v1/joins`, behind the record's
+/// checks ([`crate::api::router`]).
 pub const JOINS_ROUTE: &str = "/v1/joins";
 
 /// What the command asks: the whole link, and the person it joins as.
@@ -213,11 +191,8 @@ pub struct JoinAsk {
     pub person: String,
 }
 
-/// What came of a join the svrngs running here was asked, for the command
-/// to say in its own words (cli.rs `Said`, `Refusal`): let in, or the
-/// group held already, with the seed as `seed.json` holds it, whom this
-/// computer joined as, and where its folder was placed or why not — or
-/// why nobody was let in, tagged as each of those is.
+/// What came of a join here, for the command to say (cli.rs `Said`, `Refusal`): in, or held already, with seed, person
+/// and folder; or why not, tagged.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum Outcome {
@@ -273,10 +248,8 @@ fn not_taken(status: StatusCode, kind: &str, error: String) -> Response {
     crate::api::refuse(status, kind, error)
 }
 
-/// `POST /v1/joins`: the group the link names joined by the svrngs running
-/// here, as the home page joins it ([`Host::join`]) — nothing written
-/// until the link's issuer has let this computer in — and its folder
-/// placed as a joiner's is ([`crate::folder::Folders::place`]).
+/// `POST /v1/joins`: the link's group joined here as the home page does, nothing written until its issuer lets this
+/// computer in; its folder placed.
 async fn joined_here(State(at): State<Asking>, Json(asked): Json<JoinAsk>) -> Handled {
     let link = crate::borrow::joining(&asked.link).map_err(|why| {
         let why = why.unwrap_or("That is not a whole link: paste all of it, to its end.".into());

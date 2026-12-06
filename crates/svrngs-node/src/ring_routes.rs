@@ -1,32 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rails/src/ring_routes.rs@e1a43bcd2
 // `err`: ported from commonwealth-ai commonwealth/crates/commonwealth-rails/src/rail.rs@e1a43bcd2
-//! The ring's peer routes on `cwth/http/0` (phase-b pb-rails-parity):
-//! `POST /internal/ring/sync`, `POST /internal/ring/same` (svrngs: the
-//! idle check, asked before each post of an exchange that gives nothing), `POST /internal/ring/live` and
-//! `GET /internal/ring/checkpoint/{ns}` — what the daemon's
-//! `routes_internal::{ring_sync, ring_live, ring_checkpoint}` answer today, so
-//! the flip turns nothing off. (svrngs: the sync route came over in U1 and
-//! the live route in U3; the checkpoint route waits, PLAN §4 and §2.)
-//!
-//! Upstream mounted them on the internal listener beside gossip and join,
-//! under the standing `/internal/ring` prefix the endpoint registers for
-//! MEMBERS (`origins::stand_own`): a dialer the roster does not name never
-//! reached them. In svrngs [`router`] is an `axum::Router` its caller serves.
-//! What a member may then read is each ring's own question —
-//! the sync route (and, svrngs u3-3, the live route) asks the ring's
-//! register whether the dialer's key stands in it ([`RingRail::standing`], the one answer the sender also asks), the
-//! key the acceptor ([`crate::iroh::spawn_acceptor`]) puts on every request it
-//! serves as a [`Dialer`] extension. No header names the asker. (svrngs:
-//! upstream asked whether the ring's seed named the key,
-//! `ring_sync::roster_names`; a ring this node does not hold is refused in
-//! the same words, before anything is opened, so the answer never says which
-//! rings a node holds — PLAN §4, U1.) A request
-//! with no [`Dialer`] did not come on an iroh stream, and is refused: the
-//! route is served only there. (Upstream read the key from an
-//! `X-Mesh-Pubkey` header its acceptor stamped, and served a request with
-//! none as a process on its machine; svrngs has no loopback listener for
-//! such a process to reach, PLAN §4, U1's inventory.)
+//! The ring's peer routes (sync, same, live): served only on an iroh stream, each asking the register whether the
+//! [`Dialer`]'s key stands (PLAN §4, U1).
 
 use std::sync::Arc;
 
@@ -46,19 +22,16 @@ use crate::register::{Member, Standing};
 use crate::ring_sync::answer;
 use crate::{ops_missing_from_within, Op, RailAct, RingRail, SignedOp};
 
-// rail.rs's refusal body, forked with the route (PLAN §4, U1's inventory);
-// each one traced, so a refusal its route does not trace still leaves one
-// (#149).
+// rail.rs's refusal body, forked with the route (PLAN §4, U1); each traced, so a refusal its route doesn't trace still
+// leaves one (#149).
 pub(crate) fn err(status: StatusCode, msg: impl Into<String>) -> Response {
     let msg = msg.into();
     tracing::debug!(target: "rails", %status, msg, "refused");
     (status, Json(serde_json::json!({ "error": msg }))).into_response()
 }
 
-/// What the ring routes read: the journals and the live lane's buffer.
-/// (Upstream's also held the origin registry, whose registrations named the
-/// live namespaces; it did not come over.) And the round's nudge, which a
-/// push landing its asker's own relay wakes (relay-in-record).
+/// What the ring routes read: the journals, the live lane's buffer, and the round's nudge, which a push landing its
+/// asker's relay wakes.
 #[derive(Clone)]
 pub struct RingInbound {
     pub rail: Arc<RingRail>,
@@ -68,9 +41,8 @@ pub struct RingInbound {
     pub states: Arc<svrngs_db::States>,
 }
 
-/// The sync and live routes, as a router (upstream's was a `RouteBundle`
-/// for the internal listener). The sync route takes the peer-wire body
-/// limit, because its exchange budget is half of it.
+/// The sync and live routes as a router; the sync route takes the peer-wire body limit, since its exchange budget is
+/// half of it.
 pub fn router(state: RingInbound) -> axum::Router {
     axum::Router::new()
         .route(
@@ -86,9 +58,8 @@ pub fn router(state: RingInbound) -> axum::Router {
         .with_state(state)
 }
 
-/// The asker's key and its row of the register, to serve it; or why it may
-/// not have this namespace. Asked by the sync route and (svrngs, u3-3) the
-/// live route, named by `route` in the trace.
+/// The asker's key and its register row, to serve it; or why it may not have this namespace. Asked by the sync and live
+/// routes, named by `route`.
 pub(crate) fn standing_asker(
     rail: &RingRail,
     dialer: Option<Extension<Dialer>>,
@@ -133,14 +104,8 @@ pub(crate) fn standing_asker(
     Err(refusal)
 }
 
-/// What a cut is told with (#179, #211), the one selection both the at-once
-/// tell (`removal.rs` `told`) and [`told_cut`] make: of `ops`, what a
-/// computer lacks, `by`'s acts through its highest `Remove`, so a leave goes
-/// with the signing key's own, which svrngs-core's `Leave` writes last, and
-/// every `HandOn`, how the fold reads a keeper the seed did not name
-/// (membership.rs `HandOn`, #184). One budget of them, by actor and seq, so a
-/// cut never lands ahead of the acts it covers (DESIGN §6). `None` where it
-/// lacks no `Remove` by `by`, which each caller traces.
+/// What a cut is told with (#179, #211): of `ops`, what a computer lacks of `by`'s acts through its last `Remove`, and
+/// every `HandOn`, in one budget.
 pub fn told_with(mut ops: Vec<Op<SignedOp>>, by: &str, ns: &str) -> Option<Vec<Op<SignedOp>>> {
     let cut = |op: &&Op<SignedOp>| op.actor == by && matches!(op.kind.act, RailAct::Remove { .. });
     let seq = ops.iter().filter(cut).map(|op| op.kind.seq).max()?;
@@ -152,13 +117,8 @@ pub fn told_with(mut ops: Vec<Op<SignedOp>>, by: &str, ns: &str) -> Option<Vec<O
     Some(ops)
 }
 
-/// To an asker that does not stand in the group, a `Remove` naming it which
-/// its digest says it lacks, told with what it covers ([`told_with`]), and
-/// nothing else; none of the asker's are taken. So a computer off as its
-/// cut landed, by a leave or a removal, reads itself out once it asks,
-/// never shown the group while every lender refuses it. The digest answered
-/// is the asker's own, so it sends nothing back. `None` where it lacks no
-/// `Remove` naming it, or what it lacks cannot be read here, said at warn.
+/// To an asker not standing in the group, only the `Remove` naming it, with what it covers, so a computer off at its
+/// cut reads itself out once it asks.
 fn told_cut(rail: &RingRail, req: &RingSyncRequest, asker: Option<&str>) -> Option<Response> {
     let (ns, digest, asker) = (req.namespace.clone(), req.digest.clone(), asker?);
     let lacks = rail.ops_missing_from_within(&ns, &digest, crate::NO_BUDGET);
@@ -210,10 +170,8 @@ pub async fn ring_sync(
         payload_bytes = bytes.len(),
         "ring sync: exchange"
     );
-    // A newcomer says where it is reached in its join's second exchange,
-    // after the redemption's wake has told the others of it: wake the round
-    // again, so they hear its relay now, not at their next interval
-    // (demo/runs/relay-in-record/2026-10-12/, take 2: 57 s).
+    // A newcomer says its relay in its join's second exchange, after the redemption's wake; wake the round again so
+    // others hear it now, not next interval.
     let own_relay = |op: &&crate::Op<crate::SignedOp>| {
         Some(&op.actor) == asker.as_ref() && matches!(op.kind.act, crate::RailAct::Relay { .. })
     };
@@ -240,12 +198,8 @@ pub async fn ring_sync(
         .into_response())
 }
 
-/// `POST /internal/ring/same`: whether this node holds the verified lines
-/// the asker's hash names (`ring_sync.rs` `same`). Standing is asked
-/// first, as the sync route asks it, and a refusal is the sync route's 403
-/// and its words, before anything is compared: an asker cut from the group
-/// learns nothing here, and the exchange its caller then runs tells it its
-/// cut ([`told_cut`]).
+/// `POST /internal/ring/same`: whether this node holds the lines the asker's hash names; standing is asked first, so a
+/// cut asker learns nothing here.
 pub async fn ring_same(
     State(state): State<RingInbound>,
     dialer: Option<Extension<Dialer>>,
@@ -262,18 +216,8 @@ pub async fn ring_same(
     Ok(Json(RingSameResponse { same }).into_response())
 }
 
-/// `POST /internal/ring/state`: a member's call for one app's database in a
-/// group, taken, and answered with this copy's call of what the member lacks
-/// (the app-state spike's `answer`, svrn-docs
-/// `rings/current/app-state-spike/spike.patch:1410-1455`); only to a dialer
-/// standing in the group, as the record's sync is, so a removed device's
-/// computer is refused. Of the body, the group and app alone are read before
-/// the dialer is found standing, and the call after. A database this
-/// computer doesn't hold is 404: it is opened by its plain name
-/// (`svrngs_db::Name`), only where its file is on this disk, never by a path
-/// the wire names, and no other database of the group is opened for it. The call is taken off the runtime's
-/// threads, as the page's reads are; a refusal answers its short name alone,
-/// and its words are said here, at debug.
+/// `POST /internal/ring/state`: one app database's call, only to a standing dialer; opened by plain name on this disk
+/// only, else 404 (APP_STATE spike).
 pub async fn ring_state(
     State(state): State<RingInbound>,
     dialer: Option<Extension<Dialer>>,
@@ -313,12 +257,8 @@ pub async fn ring_state(
         .into_response())
 }
 
-/// `POST /internal/ring/live` — buffer one peer's ephemeral payload under the
-/// namespace its envelope names. An oversize payload is refused against the
-/// one cap the push door keeps; then a dialer not standing in that group,
-/// or a group this node does not hold, is REFUSED as the sync route
-/// refuses one (svrngs, u3-3; upstream refused a namespace no live
-/// registration held, the daemon's rule).
+/// `POST /internal/ring/live`: buffers a peer's payload; oversize is refused against the push door's cap, then a
+/// non-standing dialer or unheld group.
 pub async fn ring_live(
     State(state): State<RingInbound>,
     dialer: Option<Extension<Dialer>>,
@@ -343,13 +283,8 @@ pub async fn ring_live(
             ),
         ));
     }
-    // svrngs: the dialer must stand in the group its envelope names, the
-    // sync route's one question (`standing_asker`), where upstream asked
-    // whether a live registration held the namespace and let any member
-    // its acceptor admitted fill any ring's buffer. A group this node does
-    // not hold is refused in the same words.
-    // onair-live: and the key it dialled with is kept with the payload,
-    // with its person's first key, so a drain says who spoke (ON_AIR §4.3).
+    // The dialer must stand in the group its envelope names; its key and person's first key are kept with the payload
+    // so a drain says who spoke.
     let (key, member) = standing_asker(&state.rail, dialer, "live", &namespace)
         .map_err(|refusal| err(StatusCode::FORBIDDEN, refusal))?;
     let bytes = payload.len();

@@ -1,23 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What a `schema.sql` may make (svrn-docs `rings/current/APP_STATE.md`, the
-//! pitch's first and fourth places, and §4, "Its schema"; MAGNETS_BUILD S5):
-//! one decider, for `svrngs check` ([`check`]) and for a database made from
-//! it (`Db::open`), so the two never disagree ([`made`]). SQLite runs the
-//! file under the schema's authorizer, which lets it only declare: make
-//! tables and indexes, write no row and call no function (`schema_rule`,
-//! which SQLite asks of a CHECK's, an index's, a WHERE's and a DEFAULT's
-//! functions as each is made; `tests/schema.rs` holds it); cr-sqlite's
-//! `crsql_as_crr` decides each table's shape, and its six refusals are said
-//! by their text, which `tests/schema.rs` pins, so a fork that rewords one
-//! fails there; svrngs's own limits are read from SQLite's pragmas and its
-//! program for a row's insert ([`limits`]): a table with a rowid, of plain
-//! columns, a type, NOT NULL, the key, STRICT and a DEFAULT of one value,
-//! with no CHECK; an index of columns, with no expression and no WHERE. So
-//! no expression of a schema runs on any copy, for a row it writes or
-//! takes, and what a copy holds is what SQLite's pragmas say of it, which a
-//! later version is compared by ([`follows`]). No statement is parsed here:
-//! a DEFAULT's words, as SQLite keeps them, are read as one value or not
-//! ([`literal`]).
+//! What a `schema.sql` may make (APP_STATE.md §4; MAGNETS_BUILD S5): one decider for `svrngs check` and `Db::open`; no
+//! schema expression runs on a copy.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc;
@@ -29,9 +12,8 @@ use crate::form::{Table, quoted};
 use crate::sync::rows;
 use crate::{Open, Refused, fault, internal, parse, schema_rule, tables_of};
 
-/// Why a `schema.sql` makes no database, a closed set (AGENTS 9): what
-/// stopped it, why, and the fix (svrn-docs `magnets-spikes/README.md`, S5,
-/// the words drafted there).
+/// Why a `schema.sql` makes no database, a closed set (AGENTS 9): what stopped it, why, and the fix
+/// (`magnets-spikes/README.md`, S5).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unmade {
     #[error(
@@ -108,10 +90,8 @@ pub enum Unmade {
 /// A refusal of the table it is given.
 type Said = fn(String) -> Unmade;
 
-/// cr-sqlite's six refusals of a table, by the words its text holds
-/// (`vendor/cr-sqlite/core/rs/core/src/tableinfo.rs:1044-1106`). A real
-/// AUTOINCREMENT never reaches it: the authorizer refuses the
-/// `sqlite_sequence` SQLite makes for it first.
+/// cr-sqlite's six table refusals by their text (`tableinfo.rs:1044-1106`); AUTOINCREMENT never reaches it, refused
+/// first via `sqlite_sequence`.
 const SHAPES: [(&str, Said); 6] = [
     ("no primary key or primary key is nullable", Unmade::NoKey),
     ("composite primary key part of which is nullable", Unmade::PartKey),
@@ -121,12 +101,8 @@ const SHAPES: [(&str, Said); 6] = [
     ("auto-increment", Unmade::Word),
 ];
 
-/// `schema` made on `conn`, which cr-sqlite is loaded on and holds none of
-/// the app's tables yet: applied under the schema's authorizer, the first
-/// statement it refuses said; each table it made a CRR; then held to
-/// svrngs's limits. Its tables, or the first refusal. `crsql_as_crr` answers
-/// a refusal with a bare ROLLBACK (`vendor/cr-sqlite/core/rs/core/src/lib.rs:783`),
-/// so a caller's transaction may have ended as it returns.
+/// `schema` made on a fresh cr-sqlite `conn`: applied under its authorizer, tables made CRRs, limits held. A refusal
+/// may end the caller's transaction.
 pub(crate) fn made(conn: &mut Connection, schema: &str) -> Result<BTreeMap<String, Table>, Refused> {
     let (said, heard) = mpsc::channel();
     let ruled = move |ctx: AuthContext<'_>| {
@@ -169,26 +145,8 @@ pub(crate) fn made(conn: &mut Connection, schema: &str) -> Result<BTreeMap<Strin
     Ok(tables)
 }
 
-/// svrngs's own limits on the table `t`, which cr-sqlite takes (MAGNETS_BUILD
-/// S5; APP_STATE §4, "Who may write which row"): its key compared as BINARY,
-/// since cr-sqlite keys a row by its bytes and a NOCASE key folds two of them
-/// into one row on each copy, so copies never agree (`pragma_index_xinfo`
-/// names a key's collation); and `person_key`, by which Eudoxia's rule reads
-/// whose a row is, comparing its type and bytes, TEXT first in the key of a
-/// STRICT table, so a column of that name never promises a check it isn't;
-/// and a table with a rowid, none of its columns GENERATED, as a copy made
-/// wider reads the rows it holds by their place in the table (`widen`);
-/// and no expression of it that a copy works out for a row: no CHECK,
-/// which SQLite's program for a row's insert halts on as
-/// `SQLITE_CONSTRAINT_CHECK`, a CHECK of no function included; no index
-/// of an expression (`pragma_index_xinfo`'s cid below 0), whose entry
-/// can be many times its row, or with a WHERE; and each DEFAULT one value
-/// ([`literal`]) no longer than a value a copy keeps ([`crate::VALUE_MOST`]),
-/// as cr-sqlite writes a DEFAULT's words into its own statements
-/// (`vendor/cr-sqlite/core/rs/core/src/backfill.rs:226-228`) and a merge
-/// fills it into the row it makes again (`changes_vtab_write.rs`,
-/// `clear_earlier_life`); and each file column TEXT, as it holds a file's
-/// name (`parse.rs`, `names_a_file`).
+/// svrngs's own limits on table `t` (MAGNETS_BUILD S5; APP_STATE §4): BINARY key, typed `person_key`, rowid, no CHECK
+/// or expression, literal DEFAULTs.
 fn limits(conn: &Connection, t: &str) -> Result<(), Refused> {
     let plain = "SELECT CASE WHEN l.wr THEN 'the table is WITHOUT ROWID' ELSE \
         (SELECT c.name || ' is GENERATED' FROM pragma_table_xinfo(?1) c WHERE c.hidden > 1) END FROM pragma_table_list(?1) l";
@@ -237,10 +195,8 @@ fn limits(conn: &Connection, t: &str) -> Result<(), Refused> {
 /// A column as SQLite keeps its declaration: its name, type and DEFAULT.
 type Declared = (String, String, Option<String>);
 
-/// Whether `words`, a DEFAULT as SQLite keeps it (`pragma_table_xinfo`'s
-/// `dflt_value`, the text between its parentheses where it had them), is
-/// one value as written: a number, signed or not, a 'string', its quotes
-/// doubled inside it, x'…' bytes, or NULL. Anything else is an expression.
+/// Whether a DEFAULT's words (`dflt_value`) are one value as written: a number, a 'string', x'…' bytes or NULL.
+/// Anything else is an expression.
 fn literal(words: &str) -> bool {
     let quoted = |w: &str| {
         let inside = w.strip_prefix('\'').and_then(|w| w.strip_suffix('\''));
@@ -251,19 +207,8 @@ fn literal(words: &str) -> bool {
     number || quoted(words) || words.strip_prefix(['x', 'X']).is_some_and(quoted) || words.eq_ignore_ascii_case("null")
 }
 
-/// Each column of the app's tables, `table.column`, as `pragma_table_xinfo`
-/// and `pragma_table_list` give it: what an earlier version's must keep, its
-/// declared type, NOT NULL, place in the key and place in the table, as a
-/// copy made wider adds a column after the last (`widen`), its DEFAULT,
-/// whether it is GENERATED, and whether its table is STRICT or WITHOUT
-/// ROWID, a copy made before those were refused included; and whether one
-/// added must not be there, as NOT NULL, with a DEFAULT or in the key. And
-/// each table's key as SQLite orders it, `the primary key of <table>`: the
-/// index SQLite makes for the key or a UNIQUE (`pragma_index_list`'s origin
-/// other than `c`), which has no text, each key column's name, order and
-/// collation, and none where an INTEGER key is the rowid. So a key declared
-/// DESC, or an INTEGER key made the rowid or no longer it, which leaves the
-/// rows a copy holds read in another order or place, is a change, either way.
+/// Each app column (`table.column`) and each table's key order, as the pragmas give them: what a later version must
+/// keep, read by [`follows`].
 type Columns = BTreeMap<String, (String, bool)>;
 
 fn columns(conn: &Connection) -> Result<Columns, Refused> {
@@ -285,12 +230,8 @@ fn columns(conn: &Connection) -> Result<Columns, Refused> {
         .collect())
 }
 
-/// `schema`, a `schema.sql`, as `svrngs check` reads it: each table it
-/// makes, whether it is owned ([`Table::owned`]) and its file columns
-/// (`parse.rs`, `names_a_file`), or the first refusal,
-/// made on a scratch database as a database is made from it ([`made`]);
-/// and, where it follows `was`, an earlier version's, refused unless it only
-/// adds to it ([`follows`]).
+/// `schema` as `svrngs check` reads it: each table, whether owned, its file columns, made on a scratch database;
+/// refused unless it only adds to `was`.
 pub fn check(schema: &str, was: Option<&str>) -> Result<Vec<(String, bool, Vec<String>)>, Refused> {
     let (_, now, tables) = scratch(schema)?;
     let earlier = |r: Refused| Refused::Schema(Unmade::Follows(r.to_string()));
@@ -300,22 +241,8 @@ pub fn check(schema: &str, was: Option<&str>) -> Result<Vec<(String, bool, Vec<S
     Ok(tables.iter().map(each).collect())
 }
 
-/// Whether `now` only adds to `was` (APP_STATE §4, "It only adds"), each a
-/// schema's columns and texts: the one decider for `svrngs check`, a version
-/// held against a copy and a copy made wider. Each column of `was` kept as
-/// [`Columns`] reads it, and each table's key as SQLite orders it, both
-/// ways; each index of `was` that `now` has kept with its text and its
-/// columns' collations, as an index a copy holds is ordered by them, which
-/// with the key's is every index a copy holds, as cr-sqlite takes no other
-/// UNIQUE ([`made`]); and each column `now` adds to a table of `was` one that can be
-/// NULL, with no DEFAULT and outside the key, so a page on the earlier
-/// version still writes its rows, and no copy rebuilds a table's clocks as
-/// its own, as a changed key does (cr-sqlite `alter.rs:42-71`,
-/// `backfill.rs:100-113`). So a wider version's table text, which a copy made
-/// wider takes (`widen`), declares each column the copy holds as it holds
-/// it, and the closed set ([`limits`]) leaves nothing that stores a row
-/// otherwise. Corrosion's rules are the reference
-/// (`corro-types/src/schema.rs:433-558`).
+/// Whether `now` only adds to `was` (APP_STATE §4 "It only adds"): nullable, default-free, non-key columns only; per
+/// Corrosion's `schema.rs:433-558`.
 fn follows((was, held): &Shape, (now, texts): &Shape) -> Result<(), Refused> {
     let tables: BTreeSet<_> = was.keys().filter_map(|c| c.split_once('.').map(|(t, _)| t)).collect();
     let in_was = |c: &String| c.split_once('.').is_some_and(|(t, _)| tables.contains(t));
@@ -361,12 +288,8 @@ fn scratch(schema: &str) -> Result<(Open, Shape, BTreeMap<String, Table>), Refus
     Ok((open, shape, tables))
 }
 
-/// Whether `schema` adds to what `conn`, a database, holds, held to it by
-/// the one decider ([`follows`]) either way: one that adds only adds to it,
-/// and one that adds nothing, an older version's, is one the database only
-/// adds to. Refused otherwise, as two versions that each add to a third,
-/// which no copy made from either matches, or one that changes a column
-/// and adds nothing, which `svrngs check` refuses alike.
+/// Whether `schema` adds to what `conn` holds, by [`follows`] either way; an older version adding nothing passes. Else
+/// refused, as `svrngs check` does.
 pub(crate) fn adds(conn: &Connection, schema: &str) -> Result<bool, Refused> {
     let (wider, had) = (scratch(schema)?.1, (columns(conn)?, texts(conn)?));
     let more = (wider.0.keys()).any(|c| !had.0.contains_key(c)) || wider.1.keys().any(|n| !had.1.contains_key(n));
@@ -378,19 +301,8 @@ pub(crate) fn adds(conn: &Connection, schema: &str) -> Result<bool, Refused> {
     .map(|()| more)
 }
 
-/// `schema`, a wider version's, made on `conn`, a restored copy of a
-/// database (`States::widen`), where it only adds to it ([`follows`]): each
-/// column it adds to a table here added after the last, then the table's
-/// text made `schema`'s, so it compares, sorts and checks as on a copy made
-/// from `schema`, within cr-sqlite's bracket, so its triggers take the
-/// column; each table it adds made, and a CRR, then each index. Held after
-/// to `schema`'s text, table for table and index for index, and its
-/// columns, then `ANALYZE`d, `schema`'s hash the copy's. The text is
-/// written under `writable_schema`, as no statement of SQLite's makes a
-/// table's text a fresh copy's: `ALTER TABLE … ADD COLUMN` writes `, ` and
-/// the column's own text after the last, so a table written over lines
-/// ends unlike its fresh copy; what [`follows`] compared first is what lets
-/// it be written.
+/// Widens a restored copy to `schema` where it only adds, so it matches a fresh copy; text written under
+/// `writable_schema`, as ADD COLUMN's text differs.
 pub(crate) fn widen(conn: &Connection, schema: &str) -> Result<(), Refused> {
     let (scratch, wider, _) = scratch(schema)?;
     let ours = (columns(conn)?, texts(conn)?);

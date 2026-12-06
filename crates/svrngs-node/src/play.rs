@@ -1,32 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Play (give-play; svrn-docs rings/current/GIVE.md §3 scene 2, §6): a port
-//! another computer of the group lends ([`Raw`]), opened on this computer
-//! at `127.0.0.1:<port>` while its person has Play on, so a program here
-//! connects to it as to the lent port: the member's half of the door
-//! ([`udp::carried`], [`tcp::carried`]). A person can choose the port their
-//! program expects. Otherwise Play uses the lend's usual port ([`port_of`]).
-//!
-//! **One owner** ([`spawn`]), on the room's model ([`crate::room::owner`]):
-//! which Plays are on is kept in [`PLAY_FILE`] by the room's store, so they
-//! open again as svrngs starts. Each is open only while this computer's
-//! person and its lender stand in a group held here together, read again
-//! every [`crate::room::owner::LOOK_EVERY`]; one its lender's computer
-//! closed, or did not answer, is opened again at the next look. Turned at
-//! [`ROUTE`] by the home page's Play and Stop, its row's and "What acts as
-//! you"'s alike.
-//!
-//! **What it lets in** (svrn-docs WHAT_CAN_ACT_AS_YOU §4; the trust floor's
-//! Play lines): a raw port carries no token, so any program on this
-//! computer reaches the lend as this person while Play is on, which the
-//! home page says beside its Stop. Nothing listens while it is off.
-//!
-//! **A lend at an address** (an app on a port, a model among them) opens
-//! nowhere new: while Play is on, its address on this computer,
-//! `http://<label>.localhost:<port>/`, lets in a program of this account
-//! with no key, as [`shown`] decides it for
-//! `crate::origin`'s `lent`, the lender's terms and the door's rules as
-//! for any asker. Off, the address is as it was: a browser's session or
-//! the token.
+//! Play (GIVE.md §3, §6): a lent port opened on `127.0.0.1` while Play is on; it carries no token, so any program here
+//! acts as this person.
 
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
@@ -55,9 +29,8 @@ pub const ROUTE: &str = "/v1/play";
 /// The file in the data dir that keeps which lends have Play on.
 pub const PLAY_FILE: &str = "play.json";
 
-/// A lend with Play on, as [`PLAY_FILE`] keeps it: the lender's key, the
-/// lend's name, and how its bytes travel, as its lender lent it: a raw
-/// port's way, or none for a lend at an address.
+/// A lend with Play on, as [`PLAY_FILE`] keeps it: the lender's key, the lend's name, and its raw port's way, or none
+/// for a lend at an address.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct On {
     key: String,
@@ -67,9 +40,8 @@ pub(crate) struct On {
     local_port: Option<NonZeroU16>,
 }
 
-/// What has Play on, as Play's owner last looked ([`play`]): where
-/// [`shown`] reads whether Play is open at a lend's address, and only
-/// Play's owner writes.
+/// What has Play on, as Play's owner last looked: where [`shown`] reads whether Play is open at an address; only Play's
+/// owner writes it.
 pub(crate) type Played = tokio::sync::watch::Sender<Vec<Playing>>;
 
 /// Where a lend with Play on is now: a closed set (AGENTS 9).
@@ -105,11 +77,8 @@ impl Open {
     }
 }
 
-/// A lend with Play on, as [`ROUTE`] answers it: whose it is, `None` for a
-/// key no group held here names now; the lender's key; its name; where a
-/// program connects, `127.0.0.1:<port>` for a raw port and the lend's
-/// address here for one at an address (`crate::origin::origin`); where it
-/// is open or why not; and that in a person's words ([`Open::said`]).
+/// A lend with Play on, as [`ROUTE`] answers it: whose it is (`None` if no held group names the key), its name, where a
+/// program connects, and its state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Playing {
     pub person: Option<Person>,
@@ -146,10 +115,8 @@ type Opened = BTreeMap<Label, ((u16, Raw), udp::Carried, Option<String>)>;
 /// Play's owner's handle ([`spawn`]), held by the node's routers.
 pub(crate) type Plays = kept::Owner<Turn, Playing>;
 
-/// Play's one owner, for as long as the node runs: the lends with Play on,
-/// read from [`PLAY_FILE`] as it starts and written there at each turn,
-/// each opened as [`play`] decides every
-/// [`crate::room::owner::LOOK_EVERY`] and at each ask.
+/// Play's one owner for the node's life: lends with Play on, read from [`PLAY_FILE`] at start, written at each turn,
+/// opened each look and each ask.
 pub(crate) fn spawn(at: Asking, asked: kept::Asks<Turn, Playing>) -> AbortOnDropHandle<()> {
     let (file, mut open) = (at.door.data_dir.join(PLAY_FILE), Opened::new());
     let played = async move |on: &[On]| play(&at, on, &mut open).await;
@@ -157,11 +124,8 @@ pub(crate) fn spawn(at: Asking, asked: kept::Asks<Turn, Playing>) -> AbortOnDrop
     AbortOnDropHandle::new(tokio::spawn(kept::run(file, asked, id, played)))
 }
 
-/// Each lend `on` open or not: open while this computer's person and its
-/// lender stand in a group held here together, its carrying kept while it
-/// runs and opened anew once it has ended; every other in `open` dropped,
-/// which closes its port; and what has Play on, as it stands, told to
-/// [`Played`] too.
+/// Opens each lend `on` while this person and its lender share a held group; closes every other in `open`, and tells
+/// [`Played`] what stands.
 async fn play(at: &Asking, on: &[On], open: &mut Opened) -> Vec<Playing> {
     let (mut was, mut plays) = (std::mem::take(open), Vec::new());
     for o in on {
@@ -202,10 +166,8 @@ async fn play(at: &Asking, on: &[On], open: &mut Opened) -> Vec<Playing> {
     plays
 }
 
-/// The lend `o` opened at `port` on 127.0.0.1, UDP or TCP as it is lent,
-/// carried to its lender's computer: [`Open::At`], kept in `open`; or why
-/// not. A lend at an address opens nothing here: its address lets a
-/// program in ([`shown`]).
+/// Opens lend `o` at `port` on 127.0.0.1 (UDP or TCP, as lent), carried to its lender: [`Open::At`], or why not. An
+/// address lend opens nothing here.
 async fn opened(at: &Asking, o: &On, (label, port): (Label, u16), open: &mut Opened) -> Open {
     let local = (Ipv4Addr::LOCALHOST, port);
     let to = (at.host.contact(&o.key)).and_then(|c| at.host.transport.endpoint_addr_for(&c));
@@ -251,11 +213,8 @@ async fn listed(State(at): State<Asking>) -> Response {
     turned(&at, Turn::Read).await
 }
 
-/// `POST /v1/play`: `ask` turned, and what has Play on then ([`listed`]).
-/// A lend is turned on only as its lender's computer lends it to this one
-/// now, a port or at an address: how its bytes travel is asked of that
-/// computer, never taken from the page. A carried app, the group's page
-/// and no program's, is not Play's.
+/// `POST /v1/play`: turns `ask`; how bytes travel is asked of the lender's computer, never taken from the page. A
+/// carried app is not Play's.
 async fn turn(State(at): State<Asking>, Json(ask): Json<PlayAsk>) -> Response {
     let (key, name, local_port) = match ask {
         PlayAsk::Off { key, name } => return turned(&at, Turn::Off(key, name)).await,
@@ -299,22 +258,14 @@ pub(crate) enum Unplayed {
     /// Whose program it is can't be read: why.
     #[error("Play lets in programs of your own account on this computer, and which account this came from can’t be read here: {0}")]
     Unread(&'static str),
-    /// It asked what svrngs answers at the lend's address in the lend's
-    /// place (`crate::surface::AppRoute`), or by a read's address: the
-    /// lends its page reads, whose read addresses outlive Play, its stop,
-    /// its opener, its reads through svrngs.
+    /// It asked what svrngs answers at the lend's address in the lend's place (`crate::surface::AppRoute`), or by a
+    /// read's address.
     #[error("Play lets a program on this computer use the lend itself, and this asked svrngs’s own address there, which answers only your browser, or a program asking as you through apps/client/svrngs.mjs")]
     Svrngs,
 }
 
-/// The headers a program's client sends a key in, as each one's own client
-/// sends it (read 2026-11-21): `Authorization`, OpenAI's and Anthropic's
-/// and most; `x-api-key`, as Anthropic's pages spell a request;
-/// `api-key`, Azure OpenAI's; `x-goog-api-key`, Google's. Taken off a
-/// request Play lets in, unread, in any case, as a header's name is one;
-/// and where svrngs refuses its own token, at any address
-/// (`crate::api::Bearer`). A key in its address or a cookie is not one
-/// svrngs can tell from the rest.
+/// Headers clients send API keys in (`authorization`, `x-api-key`, `api-key`, `x-goog-api-key`; read 2026-11-21),
+/// stripped from requests Play lets in.
 pub(crate) const KEYS: [&str; 4] = ["authorization", "x-api-key", "api-key", "x-goog-api-key"];
 
 /// Whether the socket a program asked from, as `owner`, is of this
@@ -329,16 +280,8 @@ fn ours(owner: Owner, me: Option<u32>) -> Result<(), Unplayed> {
     }
 }
 
-/// What `req` at the lend `l`'s address shows by Play: [`Shown::Played`],
-/// each header of [`KEYS`] taken off unread, since a program that insists
-/// on a key sends any text, where Play opened it and `req` is a program's
-/// of this account ([`ours`]), its socket's owner read as an open's is
-/// (`crate::session::Sessions::whose`); it reaches the lend itself alone
-/// (`crate::origin`'s `lent`, [`Unplayed::Svrngs`]). [`Shown::Neither`], as
-/// before Play, where Play is off, or where `req` is a page's, as the
-/// record API tells one (`crate::api::page_of`: an `Origin` or a
-/// `Sec-Fetch-Site`, which a program's own HTTP client doesn't send). Or
-/// refused, saying why.
+/// Whether Play lets `req` in at lend `l`'s address: a program of this account gets in, keys stripped; a page's request
+/// (by `Origin`) is shown neither.
 pub(crate) async fn shown(at: &Asking, l: &Label, req: &mut Request) -> Result<Shown, Response> {
     let address = crate::origin::origin(l, at.host.api_port);
     let on = (at.played.borrow().iter()).any(|p| p.at == address && matches!(p.open, Open::At(_)));
@@ -355,9 +298,8 @@ pub(crate) async fn shown(at: &Asking, l: &Label, req: &mut Request) -> Result<S
     Ok(Shown::Played)
 }
 
-/// `turn` made by Play's owner, and what has Play on then; why that cannot
-/// be read, which opens nothing until a turn writes it over; or refused
-/// when its owner has stopped.
+/// `turn` made by Play's owner, and what has Play on then; or why that can't be read (opening nothing until a turn
+/// rewrites it), or refused if stopped.
 async fn turned(at: &Asking, turn: Turn) -> Response {
     let plays = at.plays.turn(turn).await;
     tracing::debug!(target: "play", made = plays.is_some(), unread = ?plays.as_ref().and_then(|p| p.as_ref().err()), "play: asked of its owner: what has Play on, why it cannot be read, or refused as it has stopped");

@@ -1,9 +1,5 @@
-//! A keeper changes where a group meets, and only a keeper may (relay
-//! change; relay fallbacks), on the wire: meet.rs's claims whose decision
-//! is `made::link_to`'s, `Host::meet`'s and the record's fold, its relays
-//! named and never dialled, and `link --relay` asked of the svrngs running
-//! here through `cli::Here` (docs/seams.tsv). What stays in meet.rs: a
-//! join with every relay down, and a relay lost.
+//! A keeper changes where a group meets, and only a keeper may, on the wire, relays never dialled (docs/seams.tsv); a
+//! relay lost stays in meet.rs.
 
 use crate::made;
 use svrngs::cli::{self, MeetAt, Verb};
@@ -45,9 +41,8 @@ fn acts(node: &Node, group: &str) -> usize {
         .count()
 }
 
-/// `link` takes `--relay`, and a keeper changes the group's own relays to
-/// exactly what it names; the link it mints carries them, and a member who
-/// is not the keeper is refused without writing an act.
+/// A keeper's `link --relay` sets the group's relays to exactly those named, carried by the link; a non-keeper is
+/// refused, writing no act.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_keeper_changes_where_the_group_meets_and_a_member_may_not() {
     let wire = Wire::default();
@@ -180,15 +175,8 @@ async fn a_member_folds_the_new_relay_from_the_old_one() {
     assert_eq!(meets(&alex, &seed.id()), vec![new.to_string()]);
 }
 
-/// **`link --relay` while svrngs runs asks it** (KEEP_GOING_AT_HOME 28): the
-/// command as a person types it, beside a svrngs holding the data dir's
-/// lock and serving the group's record, asked through `cli::Here` of its
-/// routes. Sam's asks his: where house meets changes and the link printed
-/// carries it. Alex's, not the keeper's, is refused in the keeper rule's
-/// words, exit 1, and writes nothing. Watched failing on two plants: the
-/// busy arm's `link` dropped, so the lock's refusal stands (cli.rs
-/// `answer`), and its refusal's words read from no field, so it reads as
-/// an older build (cli.rs `link_running`).
+/// `link --relay` asks the running svrngs (KEEP_GOING_AT_HOME 28); a non-keeper is refused, exit 1. Planted: the busy
+/// arm's `link` dropped.
 #[tokio::test]
 async fn link_relay_asks_the_svrngs_running_here() {
     let wire = Wire::default();

@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What a joiner signs with a link's key (DESIGN §6, "A link admits each
-//! person once"): the [`AskRequest`] that asks the issuer what the link is
-//! for, the issuer's answer to it ([`Asked`], here since u4-5, so a page
-//! reads it as the command does), and the [`RedeemRequest`] that presents
-//! the redemption. Moved from
-//! `svrngs-node`'s `redeem.rs` (u4-2; DESIGN §3, "Joining", call 5), so the command
-//! and a browser's page sign them, and the issuer's node checks them, with
-//! one body: keys and text in, bytes and hex out. The routes that answer
-//! them, and every check that reads a journal, stay the node's.
+//! What a joiner signs with a link's key (DESIGN §6): ask, answer and redeem, one body for command and browser page;
+//! journal checks stay the node's.
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -126,11 +119,8 @@ impl RedeemRequest {
         req
     }
 
-    /// The bytes the link's key signs: `DOMAIN || group || invite[32] ||
-    /// person || key || cosig || device || link`, every variable field
-    /// preceded by its `u32` big-endian length. Public so a test can sign a
-    /// request naming a person no `Person` holds, as a hand-built client
-    /// could.
+    /// The bytes the link's key signs, each variable field after a `u32` big-endian length. Public so a test can sign
+    /// for a person no `Person` holds.
     pub fn message(&self) -> Vec<u8> {
         let mut msg = crate::sig::REQUEST_DOMAIN.to_vec();
         field(&mut msg, self.group.as_bytes());

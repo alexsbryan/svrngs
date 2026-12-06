@@ -1,14 +1,5 @@
-//! Join by link, U2's bar (PLAN §4), on the wire: join_by_link.rs's
-//! claims whose decision is `made::join_group`'s, `made::link_to`'s or the
-//! issuer's routes, asked in this process (docs/seams.tsv). Sam makes a
-//! group and sends one link; Alex, Bo and Cy each open it and are let in
-//! once, and each copy syncs Sam's record. A closed link, a lapsed one, a
-//! forged one and an open one's key on a request its secret did not sign
-//! are refused in one sentence that names no group; a stranger on the
-//! members' protocol is refused at Sam's acceptor; nothing the command
-//! prints uses a word DESIGN §1 keeps from people; `svrngs join` asks the
-//! svrngs running here through `cli::Here`, and an older build's 404 is
-//! said to be one.
+//! Join by link, U2's bar (PLAN §4), on the wire: a link lets each joiner in once; closed, lapsed, forged or missigned
+//! ones are refused naming no group.
 
 use crate::made;
 use std::collections::BTreeSet;
@@ -409,13 +400,8 @@ async fn three_people_open_one_link_and_each_is_let_in_once() {
     }
 }
 
-/// **A person's name is parsed at Sam's computer too** (u2-9;
-/// REVIEW_FINDINGS #23). A redemption naming an empty person, 10 KB or a
-/// terminal's escape codes, its request signed by the link's key and its
-/// consent by the joiner's, as a hand-built client could sign them, is
-/// refused with why the name is not one, naming no group, and Sam's record
-/// is byte for byte what it was. Zoë Ann, a name with a space and an
-/// accent, is let in, and Sam's record names her so.
+/// A person's name is parsed at Sam's computer too (REVIEW_FINDINGS #23): a bad one is refused, naming no group, and
+/// the record is unchanged.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_name_that_is_not_one_is_refused_and_nothing_is_written() {
     let wire = Wire::default();
@@ -475,11 +461,8 @@ async fn a_name_that_is_not_one_is_refused_and_nothing_is_written() {
             if person.as_str() == "Zoë Ann" && *key == actor_of(&zoe.key))));
 }
 
-/// **A name binds once where a stranger gives one** (bash-person; the
-/// charter's "The name"). Sam founds house; a second computer joining Sam's
-/// link as `sam` is refused, told who goes by it and how to join under
-/// another name, exit 1, and Sam's record is byte for byte what it was; the
-/// same computer joining as `Hal` is let in.
+/// A name binds once (the charter's "The name"): joining as a name someone goes by is refused with how to join under
+/// another, exit 1, record unchanged.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_name_someone_in_the_group_goes_by_is_refused_with_how_to_join() {
     let wire = Wire::default();
@@ -519,11 +502,8 @@ async fn a_name_someone_in_the_group_goes_by_is_refused_with_how_to_join() {
     assert!(stands(&sam.node, &group, &hal.key));
 }
 
-/// **Another computer of Sam's joins as Sam, by a link Sam's computer makes
-/// for Sam's devices** (bash-devices (d); `svrngs link house --device`):
-/// asked no name — the name the command would give, `whoever`, is not the
-/// one it joins as — it is let in as Sam, prints so, and stands in Sam's
-/// register as Sam's own person.
+/// A link for Sam's devices (`svrngs link house --device`) lets another computer in as Sam, whatever name the command
+/// would give.
 #[tokio::test]
 async fn another_computer_of_sams_joins_as_sam_by_a_link_for_sams_devices() {
     let wire = Wire::default();
@@ -552,13 +532,8 @@ async fn another_computer_of_sams_joins_as_sam_by_a_link_for_sams_devices() {
     );
 }
 
-/// **A browser redeeming a link for Sam's devices stands as Sam**
-/// (join_page.rs, bash-devices (d)): a phone's request, naming a browser
-/// and whatever name, redeems the link Sam's computer made for Sam's
-/// devices; Sam's record holds one `Admit` of its key naming a browser,
-/// and Sam's register names that key Sam, by Sam's first key. The page
-/// asking no name, and saying whose it adds the phone as:
-/// web/tests/pages/enter.test.mjs.
+/// A browser redeeming a link for Sam's devices stands as Sam: one `Admit` naming a browser, by Sam's first key
+/// (join_page.rs; page: enter.test.mjs).
 #[tokio::test]
 async fn a_browser_redeeming_a_link_for_sams_devices_stands_as_sam() {
     let wire = Wire::default();
@@ -597,13 +572,8 @@ async fn a_browser_redeeming_a_link_for_sams_devices_stands_as_sam() {
     );
 }
 
-/// The redeem route writes what the request names (u4-1; DESIGN §3
-/// "Joining", call 2): Pia's request names a browser, and Sam's record holds
-/// one `Admit` of Pia's key naming a browser, at line version 4, and Sam's
-/// register answers that the key stands as a browser's; Quin's names a
-/// computer, and the `Admit` of Quin's key names a computer at version 3.
-/// Watched failing with the route writing a computer whatever the request
-/// named.
+/// The redeem route writes the device kind the request names (DESIGN §3 "Joining", call 2). Watched failing with it
+/// writing a computer whatever named.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_redeem_route_writes_the_device_the_request_names() {
     let wire = Wire::default();
@@ -657,21 +627,12 @@ async fn the_redeem_route_writes_the_device_the_request_names() {
     }
 }
 
-/// How soon a newcomer's computer lists what the group's other computers
-/// lend once let in (bash-first-minute (b)). The split
-/// (`demo/runs/first-minute/2026-10-12/README.md`): the join took 0.7 s,
-/// listing took under 0.1 s once Ana's computer held the `Admit`, and the
-/// rest, 56 s, was waiting for Sam's round at its 60 s period. On the wire
-/// and a held clock (tokio's, paused: it moves only when every task waits),
-/// five seconds is an order, not a rate: the listing comes before any timed
-/// round could, whatever the host's load.
+/// How soon a newcomer lists the group's lends; on a paused clock 5 s is an order, not a rate
+/// (demo/runs/first-minute/2026-10-12/README.md).
 const HEARD_WITHIN: Duration = Duration::from_secs(5);
 
-/// A newcomer is heard by the group at once (bash-first-minute (b); Demo
-/// C's dry run, finding 8): Ana is in Sam's group and lends one thing;
-/// Alex is let in by Sam's computer, and Alex's computer lists Ana's lend,
-/// asked of Ana's computer, within [`HEARD_WITHIN`] — every round's period
-/// left at its 60 s. Watched failing with the redeem route waking no round.
+/// A newcomer is heard by the group at once, before any 60 s timed round (Demo C dry run, finding 8). Watched failing:
+/// the redeem route woke no round.
 #[tokio::test(start_paused = true)]
 async fn a_newcomer_lists_what_every_computer_lends_within_seconds() {
     let wire = Wire::default();
@@ -713,11 +674,8 @@ async fn a_newcomer_lists_what_every_computer_lends_within_seconds() {
     }
 }
 
-/// A member's later link opens the page the founder's did (u2-7): Sam
-/// makes house on x.example; Alex, let in by its https link, keeps that
-/// origin, and the link Alex prints with no `--origin` is on x.example
-/// too. Cy, let in by the client's link to the same group, keeps none, and
-/// prints the client's link alone.
+/// A member's later link opens the page the founder's did (u2-7): let in by an https link, a member keeps its origin;
+/// by the client's link, none.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_member_prints_links_on_the_page_the_founders_opened() {
     let wire = Wire::default();
@@ -745,10 +703,8 @@ async fn a_member_prints_links_on_the_page_the_founders_opened() {
     assert_eq!(cys.https, None, "{cys}");
 }
 
-/// A computer run without address lookup puts its relay in its link,
-/// without the root's dot the operator wrote (u4-9), and a joiner with
-/// lookup off is let in by it. The relay named is not run: the wire
-/// carries the join.
+/// A computer without address lookup puts its relay in its link, without the root's dot, and a joiner with lookup off
+/// is let in by it (u4-9).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_link_from_a_computer_without_lookup_carries_its_relay() {
     let wire = Wire::default();
@@ -785,14 +741,8 @@ async fn a_link_from_a_computer_without_lookup_carries_its_relay() {
     assert!(stands(&sam.node, &seed.id(), &alex.key));
 }
 
-/// **A computer the group cut is told so by the issuer, never that its
-/// link was refused** (groups-leave-others (d), #181). Hal joins house and
-/// Sam's computer cuts him. Hal's key, on a computer whose copy of house
-/// cannot be read (a roster that is no JSON), opens Sam's next link: the
-/// join traces that whether it was cut cannot be read here, Sam's computer
-/// traces its refusal as the cut, and Hal is told he is no longer in house
-/// on this computer, never that the link was refused. Red at f53e06f6: the
-/// link refused, and neither trace.
+/// A computer the group cut is told so by the issuer, never that its link was refused (#181). Red at f53e06f6: the link
+/// refused, and neither trace.
 #[tokio::test]
 async fn a_computer_the_group_cut_is_told_so_by_the_issuer() {
     let wire = Wire::default();
@@ -843,14 +793,8 @@ async fn ask_to_join(node: &Node, body: serde_json::Value) -> (u16, serde_json::
     (status.as_u16(), said)
 }
 
-/// **A svrngs running here answers a join asked of its record API**
-/// (join-while-running): the route `room` and `share` ask, `POST
-/// /v1/joins`, takes a whole link and a person's name and answers what
-/// happened, in a shape the command words for a person. A link cut short
-/// is refused 400 naming why, and a name someone in the group goes by is
-/// answered `name_taken` with who holds it and the group, neither writing
-/// anything. Planted, watched failing: the record answered 404, for no
-/// such route was served.
+/// A running svrngs answers `POST /v1/joins` with what happened; a cut-short link is 400, a taken name `name_taken`,
+/// neither writing. Planted: 404.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_running_svrngs_answers_a_join_asked_of_its_record_api() {
     let wire = Wire::default();
@@ -895,17 +839,8 @@ async fn a_running_svrngs_answers_a_join_asked_of_its_record_api() {
     assert_eq!(said["kind"], "no_name", "{said}");
 }
 
-/// **`svrngs join`, with svrngs running here, joins the group through it**
-/// (join-while-running; DESIGN §3 "Joining"): Alex's computer is in
-/// house and its svrngs holds the data dir's lock, as one runs that starts
-/// at login; Alex then joins Sam's party from a terminal: the join asks
-/// the svrngs running here, as `room` and `share` do, says "You're in
-/// party, as Alex." with party's folder placed where Alex's svrngs places
-/// folders, is not refused as "already running", and starts nothing (it
-/// returns, never "Leave this running"). The svrngs running keeps both
-/// groups. Watched failing on two plants: the busy arm's join dropped, so
-/// the lock's refusal stands (cli.rs `answer`), and the folder's line
-/// unsaid (cli.rs `join_running`).
+/// `svrngs join` with svrngs running joins through it, placing the folder and starting nothing (DESIGN §3). Planted:
+/// busy arm's join dropped.
 #[tokio::test]
 async fn join_asks_the_svrngs_running_here_for_another_group() {
     let wire = Wire::default();
@@ -948,9 +883,7 @@ async fn join_asks_the_svrngs_running_here_for_another_group() {
     assert!(held.contains(&party.id().as_str()), "{groups}");
 }
 
-/// The svrngs of a build from before `/v1/joins`, as the command reaches
-/// it (cli.rs `Here`): it answers every ask 404 with nothing, as a router
-/// without the route does.
+/// A svrngs from before `/v1/joins`, as the command reaches it (cli.rs `Here`): it answers every ask 404 with nothing.
 struct Older(tempfile::TempDir);
 
 impl cli::Here for Older {
@@ -984,12 +917,8 @@ impl cli::Here for Older {
     }
 }
 
-/// **A join the svrngs running here did not answer says it is too old**
-/// (join-while-running): svrngs holds the data dir and answers no
-/// `/v1/joins`, a build from before the route, and `svrngs join` gives the
-/// way on. Watched failing on two plants: the fallback at `Refused::Busy`,
-/// the refusal this was until an operator hit it (cli.rs `answer`), and
-/// `Refused::Older`'s words without `svrngs restart` (cli.rs).
+/// A join an older running svrngs did not answer says it is too old and gives `svrngs restart`. Planted: the fallback
+/// at `Refused::Busy`.
 #[tokio::test]
 async fn a_join_an_older_svrngs_did_not_answer_says_it_is_too_old() {
     let older = Older(tempfile::tempdir().unwrap());

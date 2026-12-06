@@ -155,12 +155,8 @@ fn a_change_sets_what_it_names_and_none_puts_it_back() {
     );
 }
 
-/// What a program can be held to follows how it runs: everything under
-/// systemd and in a pod on Linux; nothing run directly on a Mac, said with
-/// what its person can do; cores and memory, not who is first, in a pod
-/// inside Podman's machine. What `can` says of each way is what a change
-/// is taken or refused by: for every way and every rule, a change of that
-/// rule alone is taken exactly when `can` holds it.
+/// What a program can be held to follows how it runs; for every way and rule, a change of that rule alone is taken
+/// exactly when `can` holds it.
 #[test]
 fn what_can_be_set_follows_how_the_program_runs() {
     use Rule::*;

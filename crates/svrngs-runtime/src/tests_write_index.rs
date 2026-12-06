@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rail/src/tests_write_index.rs@e1a43bcd2
-//! The write index (pc-rails-journal-linear): a batch continues the actor's
-//! counter, and a write reads only what the log gained since the last one.
-//! A sibling of `tests.rs` so that file stays under the size ceiling.
+//! The write index (pc-rails-journal-linear): a batch continues the actor's counter, and a write reads only what the
+//! log gained since the last one.
 
 use crate::*;
 
@@ -45,12 +44,8 @@ fn a_batch_append_continues_the_counter_contiguously() {
     assert_eq!(wire_ops(&f).len(), 5);
 }
 
-/// **A write reads what the log gained since the last one, not the whole log**
-/// (pc-rails-journal-linear): re-reading it per write made the kv drain cost
-/// rows x log lines a tick. Shown by overwriting a folded line in place —
-/// same length, same file — which a whole re-read would see as malformed and
-/// hand its seq out again. Lines another writer appended, and a file
-/// renamed over the log, are still seen.
+/// **A write reads what the log gained since the last one, not the whole log** (pc-rails-journal-linear), shown by
+/// overwriting a folded line in place.
 #[test]
 fn a_write_reads_only_what_the_log_gained_since_the_last_one() {
     use std::io::{Seek, SeekFrom, Write};
@@ -91,10 +86,8 @@ fn a_write_reads_only_what_the_log_gained_since_the_last_one() {
         4
     );
 
-    // A file renamed over the log, as a restore would; this handle starts
-    // again from the top. On a fresh log, so nothing overwritten above is in
-    // it. (svrngs: upstream's was the other handle's compaction, which went
-    // in arch-seal.)
+    // A file renamed over the log, as a restore would: this handle starts again from the top. On a fresh log, so
+    // nothing overwritten above is in it.
     let fresh = tempfile::tempdir().unwrap();
     let a = open(fresh.path());
     for _ in 0..4 {
@@ -115,13 +108,8 @@ fn a_write_reads_only_what_the_log_gained_since_the_last_one() {
     );
 }
 
-/// **The digest is caught up from the tail, as the write index is**
-/// (ceiling-2): after each change below, one handle's digest and its offer
-/// to a peer in step are what the file read whole gives (svrngs-core
-/// `digest`, `ops_missing_from_within`) — through its own appends, lines
-/// another handle appended, a shorter log renamed over it, and an act past a
-/// hole, its actor absent from the digest, which
-/// an equal digest does not cover, so the offer reads the log and sends it.
+/// **The digest is caught up from the tail, as the write index is** (ceiling-2): digest and offer match the whole
+/// file's after each change.
 #[test]
 fn the_digest_is_caught_up_from_the_tail_and_restarts_on_a_replaced_log() {
     let dir = tempfile::tempdir().unwrap();
@@ -156,14 +144,8 @@ fn the_digest_is_caught_up_from_the_tail_and_restarts_on_a_replaced_log() {
     assert_eq!(sent, [past_a_hole], "sent, though the digests are equal");
 }
 
-/// **Each signature is checked once, as its line enters** (ceiling-3): the
-/// offer to a peer not in step judges what is held by the signatures passed
-/// as their lines came in, not by checking them all again. A tampered act
-/// (alex's own line, its words changed under his signature) and a replayed
-/// one (alex's act signed in another group) are held, as every line pushed
-/// is, and still count for nothing: the offer is the one the file read whole
-/// gives under [`Ed25519Verifier`], the act the peer lacks and nothing of
-/// alex's window, which a tampered act believed would make look forked.
+/// **Each signature is checked once, as its line enters** (ceiling-3): tampered or replayed acts are held but count for
+/// nothing in the offer.
 #[test]
 fn a_tampered_or_replayed_act_is_still_refused_once_signatures_are_kept() {
     let dir = tempfile::tempdir().unwrap();

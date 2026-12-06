@@ -1,17 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Every relay URL this computer makes or reads, without the DNS root's
-//! trailing dot (u4-9; svrngs-core's [`svrngs_core::relay`] says why: WebKit
-//! refuses TLS to a host so spelled, and iroh spells n0's relays so).
-//! Each enters through one of these: n0's relays as iroh lists them
-//! ([`n0_relays`]), a relay this computer is told — the operator's, a
-//! contact's, a dial string's ([`parse`]) — and an address iroh's lookup
-//! answers ([`DotlessLookup`]). A link's relay is read dotless by
-//! svrngs-core's token. This computer's own relay is one of n0's or the
-//! operator's, so the address it advertises is dotless too. The page
-//! compiles this same file (`web/src/lib.rs`, by `#[path]`), so a phone
-//! reads a relay as this computer does, and asks n0 for none
-//! (relay-default); it uses only iroh, n0-future and svrngs-core, which
-//! both builds have.
+//! Every relay URL this computer makes or reads, without the DNS root's trailing dot, since WebKit refuses TLS to such
+//! a host ([`svrngs_core::relay`]).
 
 use iroh::address_lookup::{
     AddressLookup, AddressLookupBuilder, AddressLookupBuilderError, EndpointData, EndpointInfo,
@@ -32,10 +21,8 @@ pub fn parse(raw: &str) -> Result<RelayUrl, svrngs_core::relay::ParseError> {
     svrngs_core::relay::parse(raw).map(RelayUrl::from)
 }
 
-/// n0's relays, each as iroh configures it, dotless: the relays a computer
-/// with n0's services uses, in place of iroh's own spelling
-/// (`iroh-1.0.2/src/defaults.rs:27-33`). iroh's choice of production or
-/// staging relays is kept (`iroh::endpoint::default_relay_mode`).
+/// n0's relays as iroh configures them, but dotless (`iroh-1.0.2/src/defaults.rs:27-33`); iroh's choice of production
+/// or staging is kept.
 pub fn n0_relays() -> RelayMap {
     dotless_map(&iroh::endpoint::default_relay_mode().relay_map())
 }
@@ -52,9 +39,8 @@ pub fn dotless_map(map: &RelayMap) -> RelayMap {
         .collect()
 }
 
-/// An address lookup, built as `B` builds it, whose answers' relays are
-/// dotless. What it publishes passes through unchanged: this computer's
-/// own relay is dotless already.
+/// An address lookup built as `B` builds it, whose answers' relays are dotless; what it publishes passes unchanged, as
+/// this computer's relay is dotless.
 #[derive(Debug)]
 pub struct DotlessLookup<B>(pub B);
 

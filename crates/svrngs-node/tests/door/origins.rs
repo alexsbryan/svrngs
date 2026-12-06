@@ -1,16 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // `picky_origin`: ported from commonwealth-ai commonwealth/crates/commonwealth-rails/tests/two_daemons.rs@e1a43bcd2
 // `byte_at`, `parse_range`, `serve_http`: ported from commonwealth-ai commonwealth/crates/commonwealth-transport/examples/media_bridge_bench.rs@e1a43bcd2
-//! The services the door's tests lend: upstream's two fixtures (PLAN §4,
-//! U3's inventory, its fixture row), and two of the door's own.
-//!
-//! Edits to upstream's: `picky_origin` (two_daemons.rs:208-255) kept but for
-//! `use` lines and the header it judges, a parameter here; the Range origin
-//! (media_bridge_bench.rs:93-100, 211-325) loses its pacing (`Pacing`, the
-//! stall and the rate), its 256 KiB `CHUNK` kept, and serves one file from a
-//! listener on 127.0.0.1:0 this file binds (`range_origin`), where upstream's
-//! `origin` read its port and file from flags, and keeps each request head
-//! it reads (`kept_range_origin`, u4-6).
+//! The services the door's tests lend: upstream's two fixtures (PLAN §4, U3's inventory) and two of the door's own;
+//! edits to upstream's said per item.
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -28,30 +20,20 @@ use tokio::net::{TcpListener, TcpStream};
 #[path = "../common/timing.rs"]
 mod timing;
 
-/// Read/write granularity. 256 KiB is large enough that the syscall rate
-/// is not the ceiling and small enough that a stall is still visible as a
-/// gap between arrivals rather than smeared inside one read.
+/// Read/write granularity: large enough that syscalls are not the ceiling, small enough that a stall shows as a gap
+/// between arrivals, not in one read.
 const CHUNK: usize = 256 * 1024;
 
-/// Byte at absolute offset `i`. Position-dependent so ANY range can be
-/// verified without holding the file, and so a splice that reorders,
-/// duplicates or drops a window is caught at the first wrong byte rather
-/// than only in a whole-file digest.
+/// Byte at absolute offset `i`: position-dependent, so any range verifies without the file, and a reorder, duplicate or
+/// drop fails at the first byte.
 pub fn byte_at(i: u64) -> u8 {
     (i.wrapping_mul(6_364_136_223_846_793_005)
         .wrapping_add(1_442_695_040_888_963_407)
         >> 33) as u8
 }
 
-/// An origin that authenticates its OWN clients, like Jellyfin does. Answers
-/// 200 only when `X-Emby-Token` carries exactly `token`, 401 otherwise —
-/// including when the header is absent, and including when it appears twice
-/// with the wrong value first.
-///
-/// It is the JUDGE of this test. A permissive origin would return 200 whether
-/// or not the header arrived, which is exactly the blunt predicate the first
-/// draft of this campaign shipped with.
-/// (svrngs: the header it judges is `header`, lowercase.)
+/// An origin that authenticates its own clients, like Jellyfin: 200 only when `header` carries exactly `token`, else
+/// 401. The JUDGE of this test.
 pub async fn picky_origin(header: &'static str, token: &'static str) -> std::net::SocketAddr {
     let mut listener = Listener::bind().await;
     let addr = match listener.local_addr() {
@@ -121,10 +103,8 @@ pub async fn kept_range_origin(
     (addr, heads)
 }
 
-/// Parse `Range: bytes=a-b` / `bytes=a-` / `bytes=-n` into an inclusive
-/// byte range. `None` for an absent header; `Err` for one that is present
-/// and unsatisfiable — those are different answers and the caller must
-/// distinguish them (416 vs 200).
+/// Parse `Range: bytes=a-b|a-|-n` into an inclusive range: `None` when absent, `Err` when unsatisfiable; the caller
+/// must tell them apart (200 vs 416).
 fn parse_range(h: &str, total: u64) -> Option<Result<(u64, u64), ()>> {
     let spec = h.strip_prefix("bytes=")?.trim();
     let (a, b) = spec.split_once('-')?;
@@ -229,10 +209,8 @@ async fn serve_http(
     Ok(())
 }
 
-/// The door's own: an origin that keeps every request head it is sent, for
-/// the test to read, and answers 200 `ok` — echoing any `authorization` it
-/// received in `x-seen-authorization`, as a careless service might, so every
-/// test through it watches the door keep a secret from going back.
+/// The door's own: keeps every request head and answers 200 `ok`, echoing `authorization` as a careless service might,
+/// so the door must keep it back.
 pub async fn head_origin() -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
     let mut listener = Listener::bind().await;
     let addr = listener.local_addr().unwrap();
@@ -274,10 +252,8 @@ pub async fn answer_head(mut sock: impl Conn, kept: Arc<Mutex<Vec<String>>>) {
     let _ = sock.shutdown().await;
 }
 
-/// The door's own (mnp-1): an origin that refuses everything 403 as an
-/// app does, with a JSON body and svrngs's own header forged on it
-/// (`x-svrngs-refused: pass`), which the door must drop: the lend's word
-/// is the lend's.
+/// The door's own (mnp-1): refuses everything 403 as an app does, forging `x-svrngs-refused: pass`, which the door must
+/// drop: the lend's word is its own.
 pub async fn refusing_origin() -> SocketAddr {
     let mut listener = Listener::bind().await;
     let addr = listener.local_addr().unwrap();
@@ -308,9 +284,8 @@ pub async fn upload_origin() -> (SocketAddr, tokio::sync::oneshot::Receiver<()>)
     let addr = listener.local_addr().unwrap();
     let (first, first_rx) = tokio::sync::oneshot::channel();
     tokio::spawn(async move {
-        // The upload is the first connection that sends a head: one that
-        // sends nothing is its lender asking whether it runs (door.rs
-        // `answering`), and the next is taken.
+        // The upload is the first connection sending a head: one sending nothing is its lender asking whether it runs
+        // (door.rs `answering`).
         let (mut sock, head) = loop {
             let Ok((mut sock, _)) = listener.accept().await else {
                 return;
@@ -361,10 +336,8 @@ pub async fn upload_origin() -> (SocketAddr, tokio::sync::oneshot::Receiver<()>)
     (addr, first_rx)
 }
 
-/// The door's own (u3-6): an origin that keeps every request head, and
-/// answers a path under `/stream` with a chunk every 50 ms for as long as
-/// someone reads it, as a player's stream is fed; `/silent` with nothing,
-/// its head never sent; and any other path with 200 `ok` at once.
+/// The door's own (u3-6): keeps every head; `/stream` paths get a chunk every 50 ms while read, `/silent` nothing, any
+/// other path 200 `ok` at once.
 pub async fn streaming_origin() -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
     let mut listener = Listener::bind().await;
     let addr = listener.local_addr().unwrap();
@@ -492,11 +465,8 @@ pub async fn read_head(sock: &mut (impl AsyncReadExt + Unpin)) -> Option<String>
     Some(String::from_utf8_lossy(&head).into_owned())
 }
 
-/// The door's own (u5-2): an origin that switches a request asking
-/// `Upgrade: websocket` to the raw connection and echoes every byte it
-/// reads after, as a WebSocket echo does below its frames; any other
-/// request is answered 426 naming the upgrade it wants. It keeps each
-/// request head.
+/// The door's own (u5-2): `Upgrade: websocket` switches to raw and echoes every byte; any other request is 426 naming
+/// the upgrade. Keeps each head.
 pub async fn upgrade_origin() -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
     let mut listener = Listener::bind().await;
     let addr = listener.local_addr().unwrap();
@@ -528,13 +498,8 @@ pub async fn upgrade_origin() -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
     (addr, heads)
 }
 
-/// The door's own (u5-2): an origin that answers only a request whose
-/// `Host` is its own, `localhost:<its port>`, as an app guarding against
-/// DNS rebinding does, and answers it with an absolute redirect built
-/// from that `Host`, to `/landed?x=1`; at `/away` to `//evil.example/cb`
-/// and at `/away-back` to `/\evil.example/cb`, which a browser would read
-/// as another host's were the door to make them paths. Any other `Host` is
-/// refused 403 naming it.
+/// The door's own (u5-2): answers only its own `Host`, as a DNS-rebinding guard does, with absolute redirects incl.
+/// off-host ones; else 403 naming it.
 pub async fn host_origin() -> SocketAddr {
     let mut listener = Listener::bind().await;
     let addr = listener.local_addr().unwrap();
@@ -576,13 +541,8 @@ pub async fn answer_host(mut sock: impl Conn, own: String) {
     let _ = sock.write_all(answer.as_bytes()).await;
 }
 
-/// The door's own (club-origin): an origin that keeps every request head,
-/// as [`head_origin`] does, and answers a path under `/stream` with numbered
-/// chunks, `chunk 1\n`, `chunk 2\n`, …, each sent only when the test
-/// releases it ([`Stream::release`]). Nothing is sent on a timer and the
-/// answer never ends of itself, so a test holds a stream open with output
-/// still to give, and an end it reads is a cut, never the service done. Any
-/// other path is answered 200 `ok` at once.
+/// The door's own (club-origin): `/stream` chunks sent only on [`Stream::release`], never ending of itself, so an end
+/// read is a cut, not the service.
 pub async fn released_origin() -> Released {
     let mut listener = Listener::bind().await;
     let addr = listener.local_addr().unwrap();

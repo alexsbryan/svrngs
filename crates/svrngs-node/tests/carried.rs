@@ -1,12 +1,5 @@
-//! An app the group carries (v1ui-shelf (a); svrn-docs
-//! `rings/current/V1_UI_BUILD.md` §3.4, §7; `COMMUNITY_APPS.md` §6-§7): a
-//! folder in the group's synced folder, served at its own origin by each
-//! computer that holds it, from the store; its route, reading only the
-//! app's own acts and writing only as the person; the floor's headers on
-//! every answer. Ana, Ben and Cy in one group, three nodes in one process
-//! on one wire (common/on_wire.rs; docs/CHECKS.md, harness 3), no
-//! endpoint, as `folders.rs` stands them up; a lent service still listens
-//! on a loopback port, as a person's does, and the door dials it there.
+//! An app the group carries (v1ui-shelf (a); V1_UI_BUILD §3.4, §7; COMMUNITY_APPS §6-§7): served from the store at its
+//! own origin by each holder.
 // What only the Unix-only tests here use is unused on Windows (issue #6).
 #![cfg_attr(
     windows,
@@ -110,10 +103,8 @@ async fn at(node: &Node, origin: &str, method: &str, path: &str, body: Option<Va
     ask.send().await.unwrap()
 }
 
-/// The ops of an app's route's answer that a fold counts, each `[by, op]`:
-/// not voided, and stating something. `by` as the apps read it
-/// (`apps/expenses/expenses.js`): `on_behalf_of` when the op names one,
-/// else its `person`.
+/// The ops of a route's answer that a fold counts, each `[by, op]`; `by` is `on_behalf_of` when named, else `person`
+/// (apps/expenses/expenses.js).
 fn live(read: &Value) -> Vec<Value> {
     let ops = read["ops"].as_array().expect("the route answers its ops");
     let counted = ops
@@ -155,14 +146,8 @@ fn floor(answer: &Answer) -> Result<(), String> {
     Ok(())
 }
 
-/// **An app Ana's computer carried opens and writes on Cy's with Ana's
-/// stopped** (V1_UI_BUILD §7, 3.4's first bar, the computer's half): Ana
-/// writes Money into the group's folder; it reaches Cy's; Ana's computer
-/// stops. Cy's home page lists Money once, at Cy's own origin (found 4),
-/// its page and script come from Cy's store with the floor's headers, and
-/// an expense written there is Cy's, read back by the route. Planted: a
-/// carried app served only by whoever brought it — the carried apps read
-/// from the entries this computer wrote — and Cy lists no Money.
+/// **An app Ana's computer carried opens and writes on Cy's with Ana's stopped** (V1_UI_BUILD §7, 3.4). Planted: served
+/// only by who brought it.
 #[tokio::test]
 async fn an_app_one_computer_carried_opens_and_writes_on_another_with_it_stopped() {
     let (nodes, _dirs) = computers().await;
@@ -238,19 +223,8 @@ async fn an_app_one_computer_carried_opens_and_writes_on_another_with_it_stopped
     }
 }
 
-/// **A carried app opens one lend of its group and no more** (the node's
-/// half of browser::opens::a_carried_app_opens_one_lend_of_its_group_and_no_more;
-/// docs/APP_ACCESS_AND_STOP.md A4, §5; surface.rs `to`). Probe, carried in
-/// house on Ana's computer, asks at its own origin whether Ben's notes
-/// open, Ben's `hidden`, lent to another group alone, and Cy's notes, Cy
-/// removed by Ana: the first opens, 204, told nothing more; neither other
-/// is lent there, 404. Asked as its tab follows the link, Ben's notes are
-/// sent on to their plain origin, 303, no code, capability or proof in the
-/// address. That the notes, reading films, still wait for Ana's yes there
-/// is surface.rs a_yes_names_lends_so_a_new_one_waits_for_the_next_open.
-/// Planted: the lend found by its name alone (`l.key == to.lender`
-/// dropped), and Cy's notes open; the opener sending the tab on with a
-/// code (`at.sessions.open`), and the address carries one.
+/// **A carried app opens one lend of its group and no more** (APP_ACCESS_AND_STOP A4, §5). Planted: the lend found by
+/// name alone; a code in the address.
 #[tokio::test]
 async fn a_carried_app_opens_one_lend_of_its_group_and_no_more() {
     let (nodes, dirs) = computers().await;
@@ -336,16 +310,8 @@ async fn a_carried_app_opens_one_lend_of_its_group_and_no_more() {
     }
 }
 
-/// **An app reads only its own acts and writes only as the person, from
-/// its route** (V1_UI_BUILD §7, 3.4's second bar; COMMUNITY_APPS §6.2,
-/// §7 found 6): Money and Events carried on Cy's computer. Events reads
-/// none of Money's acts; an act it writes naming another person, or
-/// another app's kind, is still its own and Cy's; it may not correct
-/// Money's act, and Money may. Planted: the stamp read from the
-/// request's body — Events' act is Ben's. A correction with no `op` is
-/// no act, never a void, and a write past an act's most is told so, not
-/// that it is no JSON (#165). Planted: HEAD before #165's fix, which voided
-/// Money's act on `{corrects}` alone.
+/// **An app reads only its own acts and writes only as the person** (V1_UI_BUILD §7; COMMUNITY_APPS §6.2). Planted: the
+/// stamp read from the body; #165.
 #[tokio::test]
 async fn an_app_reads_only_its_own_acts_and_writes_only_as_the_person() {
     let (nodes, _dirs) = computers().await;
@@ -473,11 +439,7 @@ async fn an_app_reads_only_its_own_acts_and_writes_only_as_the_person() {
     }
 }
 
-/// **A carried app is its own group's alone, and its name carries the
-/// group** (COMMUNITY_APPS §7, found 2 and 3): Ana's computer carries a
-/// Money in each of two groups, Ben in one and Cy in the other. Ana's
-/// lists one Money in each, at two origins; Ben's computer is told only
-/// his group's, and its door lets Ben into his alone.
+/// **A carried app is its own group's alone, and its name carries the group** (COMMUNITY_APPS §7, found 2 and 3).
 #[tokio::test]
 async fn a_carried_app_is_its_own_group_s_alone() {
     let (nodes, _dirs) = computers().await;
@@ -539,13 +501,8 @@ async fn a_carried_app_is_its_own_group_s_alone() {
     }
 }
 
-/// **A file the store holds but cannot read is said so, not as not held
-/// yet** (#163): Ana carries an app with a 100 KiB file, which her store
-/// keeps outside its database, and it opens; then its data is cut to
-/// nothing under the store. The file is refused 500, `fault`, as unread
-/// from this computer's store, never 503 "does not hold it yet", which is
-/// a computer that has not been reached. Planted: HEAD before #163's fix,
-/// which said every failed read as not held yet.
+/// **A file the store holds but cannot read is said so, not as not held yet** (#163): 500 `fault`, never 503. Planted:
+/// HEAD before #163's fix.
 #[tokio::test]
 async fn a_file_the_store_cannot_read_is_said_so_never_as_not_held_yet() {
     let (nodes, dirs) = computers().await;
@@ -596,11 +553,8 @@ async fn a_file_the_store_cannot_read_is_said_so_never_as_not_held_yet() {
     ana.net().close().await;
 }
 
-/// **Bringing from the shelf traces why it could not write** (#164): Ana's
-/// folder of the group made unwritable, her home page brings Money; it is
-/// refused 500 in the page's words, and the trace names the write's own
-/// error, which the page is not told. Planted: HEAD before #164's fix,
-/// whose trace said the status alone.
+/// **Bringing from the shelf traces why it could not write** (#164): the trace names the write's error. Planted: HEAD
+/// before #164's fix.
 #[cfg(unix)]
 #[tokio::test]
 async fn bringing_from_the_shelf_traces_why_it_could_not_write() {
@@ -644,12 +598,8 @@ async fn bringing_from_the_shelf_traces_why_it_could_not_write() {
     ana.net().close().await;
 }
 
-/// **An app brought from the shelf lands in the group's own folder**
-/// (docs/guide/folders.md, "The apps you bring from your home page live
-/// here too, under `apps/`"): Ana keeps `house`'s folder and shares
-/// another, `drop`, in it; Money brought lands in `house/apps/`, never in
-/// `drop/`. Planted: the app written into the group's first folder by
-/// name, `drop`.
+/// **An app brought from the shelf lands in the group's own folder** (docs/guide/folders.md). Planted: written into the
+/// group's first folder by name.
 #[tokio::test]
 async fn an_app_brought_lands_in_the_group_s_own_folder() {
     let (nodes, _dirs) = computers().await;
@@ -681,10 +631,8 @@ async fn an_app_brought_lands_in_the_group_s_own_folder() {
     ana.net().close().await;
 }
 
-/// **A group's own folder placed apart takes what is brought** (group.rs
-/// `apart`): where `house` was taken, Ana's folder of the group is
-/// `house-<id8>`; Money brought lands there. Planted: the folder matched
-/// by its directory's name alone, which refused it 409.
+/// **A group's own folder placed apart takes what is brought** (group.rs `apart`). Planted: the folder matched by its
+/// directory name, refused 409.
 #[tokio::test]
 async fn an_app_brought_lands_in_the_group_s_own_folder_placed_apart() {
     let (nodes, _dirs) = computers().await;
@@ -714,10 +662,8 @@ async fn an_app_brought_lands_in_the_group_s_own_folder_placed_apart() {
     ana.net().close().await;
 }
 
-/// **A folder under apps/ no lend can be named by is traced as left out**
-/// (#167): Ana's folder holds Money and `apps/no kind!/`, whose name is no
-/// kind; Money is carried, and the trace names the other as left out.
-/// Planted: HEAD before #167's fix, which dropped it untraced.
+/// **A folder under apps/ no lend can be named by is traced as left out** (#167). Planted: HEAD before #167's fix,
+/// which dropped it untraced.
 #[tokio::test]
 async fn a_folder_under_apps_no_lend_can_be_named_by_is_traced_as_left_out() {
     let (said, _heard) = heard("folder=debug");
@@ -748,14 +694,8 @@ async fn a_folder_under_apps_no_lend_can_be_named_by_is_traced_as_left_out() {
     ana.net().close().await;
 }
 
-/// **A carried app runs as it was brought after a member changes its
-/// files** (canon-pin; svrn-docs `rings/current/WHAT_RUNS_AS_YOU.md` §2,
-/// §3): Ana brings Money into the group's folder and it reaches Ben's and
-/// Cy's; Ben replaces its `app.js` in his folder, and his change reaches
-/// Ana's and Cy's. Each of their computers still serves Money's `app.js`
-/// as Ana brought it. Red at HEAD (canon-pin (a)): a carried app's file is
-/// served by the hash the group's layout places now (carried.rs `file`),
-/// so every member's browser runs Ben's script at once, writing as them.
+/// **A carried app runs as it was brought after a member changes its files** (canon-pin; WHAT_RUNS_AS_YOU §2, §3): else
+/// everyone runs the change as them.
 #[tokio::test]
 async fn a_carried_app_runs_as_it_was_brought_after_a_member_changes_it() {
     let (nodes, _dirs) = computers().await;
@@ -809,13 +749,8 @@ async fn a_carried_app_runs_as_it_was_brought_after_a_member_changes_it() {
     }
 }
 
-/// **Give's cards wait for a lending person's own yes.** A computer keeps
-/// a group's apps only by cards its person said yes to or placed, never as
-/// brought (custody/cards.rs, can-e71d529ac3eb), so the home page asks them.
-/// Ana brings Give with its cards. Ben, not lending, is asked nothing;
-/// lending, he is asked until he says yes. Ana, lending, placed them, and
-/// is asked nothing. Planted, watched failing: carried.rs `unsaid` reading
-/// Ben's own placing alone, and Ben is still asked after his yes.
+/// **Give's cards wait for a lending person's own yes** (custody/cards.rs). Planted: carried.rs `unsaid` reading Ben's
+/// own placing alone.
 #[cfg(unix)]
 #[tokio::test]
 async fn give_s_cards_wait_for_a_lending_person_s_own_yes() {
@@ -885,16 +820,8 @@ async fn served(node: &Node, group: &str, seed: u8) -> (String, bool) {
     (js, changed)
 }
 
-/// **An author's own change runs for them at once, and anyone else's still
-/// waits on their yes** (svrn-docs `rings/current/EXTENSION_POINT.md` §7,
-/// G5: an agent editing and retrying can't stop for a click each time).
-/// Ana brings Money; Ben replaces its `app.js`. Ben's computer serves Ben
-/// his own `app.js`, and lists no new version for him to open, while Ana's
-/// still serves her Money as brought and lists Ben's change. Then Cy changes
-/// its `index.html`: Ben's own `app.js` no longer runs for him alone, since
-/// a change of Cy's would run with it, so he is served Money as brought and
-/// asked again. Planted, watched failing: `runs_as` as `Runs::of` alone, and
-/// Ben is served Money as Ana brought it.
+/// **An author's own change runs for them at once, anyone else's waits on their yes** (EXTENSION_POINT §7, G5).
+/// Planted: `runs_as` as `Runs::of` alone.
 #[tokio::test]
 async fn an_author_s_own_change_runs_for_them_and_anyone_else_s_waits_on_their_yes() {
     let (nodes, _dirs) = computers().await;
@@ -948,12 +875,8 @@ async fn an_author_s_own_change_runs_for_them_and_anyone_else_s_waits_on_their_y
     }
 }
 
-/// **A computer that never held an app as it was brought fetches it**
-/// (canon-pin (b)): Ana brings Money and Ben changes its script before Cy
-/// keeps a folder of the group, so Cy's folder and store take Ben's
-/// version alone. Cy's computer serves Money's script as Ana brought it,
-/// fetched from a member's. Planted: no fetch — 503, "does not hold it
-/// yet", for as long as Cy's computer is on.
+/// **A computer that never held an app as it was brought fetches it** (canon-pin (b)). Planted: no fetch, 503 "does not
+/// hold it yet" for good.
 #[tokio::test]
 async fn a_computer_that_never_held_an_app_as_brought_fetches_it() {
     let (nodes, _dirs) = computers().await;
@@ -1000,18 +923,8 @@ async fn a_computer_that_never_held_an_app_as_brought_fetches_it() {
     }
 }
 
-/// **A house's history, asked** (canon-spans (a)): Ana founds a group, Ben
-/// joins, Cy joins and then leaves, and Ana's computer is asked
-/// `svrngs/acts` for Money. It answers each person's time in the group,
-/// Cy's with when Cy left, so a house's rules count a past decision with
-/// whoever stood then; `people` stays today's names, so Money is
-/// untouched. Each time is read against Ana's register, never this host's
-/// clock: a commit is timed after every act it holds (svrngs-core
-/// command.rs `commit`), so may run ahead of it. Red at ce3396d8: the
-/// answer had today's names alone. Planted (canon-spans (b)): `left` read
-/// as none for everyone, and Cy reads as standing still. Each stretch names
-/// its person's first key, `person_key`, which Money and Events tell two
-/// of one name apart by; red without it, and planted: the name as the key.
+/// **A house's history, asked** (canon-spans): each person's time in the group, read against the register, never the
+/// host's clock; keyed by `person_key`.
 #[tokio::test]
 async fn an_app_is_told_each_person_s_time_in_the_group() {
     use svrngs_node::removal::{LeaveAsk, Outcome, LEAVES_ROUTE};
@@ -1120,16 +1033,8 @@ async fn an_app_is_told_each_person_s_time_in_the_group() {
     }
 }
 
-/// **A line a device signed is carried unchanged, and only one its signer
-/// stands to sign** (capability-signed; `demo/runs/authorship/2026-10-24/
-/// DESIGN.md` §3, "The computer's part"): Ben's phone carries lines to
-/// Ana's computer by `/carry`. A line a stranger's key signed, and Ben's
-/// line with another act put under his signature, are each refused,
-/// `not_signed`, "This entry was not signed by anyone in …", and Ana's copy
-/// holds neither. Kept: Ben's own line is stored as he signed it, its
-/// bytes, its actor and its person his, and counts, and Ana's computer
-/// writes no line of its own for it. Planted: the signature's check left
-/// out — the tampered line is stored.
+/// **A line a device signed is carried unchanged, and only one its signer stands to sign** (capability-signed).
+/// Planted: the signature check left out.
 #[tokio::test]
 async fn a_line_is_carried_only_signed_by_someone_in_the_group() {
     let (nodes, _dirs) = computers().await;
@@ -1222,17 +1127,8 @@ async fn a_line_is_carried_only_signed_by_someone_in_the_group() {
     );
 }
 
-/// **A phone's act in an app is signed on the phone, and any computer
-/// carries it as that phone's person's** (capability-signed; `demo/runs/
-/// authorship/2026-10-24/DESIGN.md` §3, §4): the holder Ben's phone keeps
-/// for Money, its pass on each line, carries a line to Ana's computer by
-/// `/carry` on the holders' protocol, which any key may speak. Kept: the
-/// line is stored unchanged and counts, its actor the holder and its person
-/// Ben, once the approver Ben's pass names approved its exact content
-/// (HOLDER_APPROVAL §3.D). Refused, `not_signed`, and not held: a holder
-/// line under a pass a stranger signed, and one under Ben's pass with its
-/// person rewritten to Ana's key; `not_approved`: Ben's line its approver
-/// never approved.
+/// **A phone's act in an app is signed on the phone; any computer carries it as its person's** (capability-signed;
+/// HOLDER_APPROVAL §3.D).
 #[tokio::test]
 async fn a_phone_s_line_is_carried_and_counts_as_its_person() {
     use svrngs_core::pass::{Label, Pass};
@@ -1285,11 +1181,8 @@ async fn a_phone_s_line_is_carried_and_counts_as_its_person() {
     let own = line(approved);
     let said: Value = carry(&own).await.unwrap().json().await.unwrap();
     assert_eq!(said["counted"], true, "{said}");
-    // Its answer lost, the phone carries the same bytes with its next entry
-    // (web/lend.js `carried`): the same one line, counted (KEEP_GOING_AT_HOME
-    // 19), read from the file, since the fold counts a line once anyway.
-    // Planted, watched failing: `ingest_all` taking every line it is handed,
-    // and the file held two.
+    // Its answer lost, the phone carries the same bytes again (web/lend.js `carried`); the fold counts a line once.
+    // Planted: `ingest_all` taking every line.
     let said: Value = carry(&own).await.unwrap().json().await.unwrap();
     assert_eq!(said["counted"], true, "{said}");
     let journal = ana
@@ -1312,20 +1205,8 @@ async fn a_phone_s_line_is_carried_and_counts_as_its_person() {
     );
 }
 
-/// **A member's home page opens this computer's own copy, and another
-/// computer never writes as them** (capability-signed; DESIGN.md §7 beside
-/// `demo/runs/authorship/2026-10-24/`, the case the scenes found, c7452b2c):
-/// Ana carries Money and it reaches Cy's computer, both on. Cy's list names
-/// both copies at one origin (svrngs-core `Label::carried`), Cy's own
-/// first, so Money's origin on Cy's computer is served by Cy's copy
-/// (origin.rs `serving`), whose acts Cy's computer signs. Refused: a write
-/// from Cy's computer reaching Ana's door, which Ana's computer would sign
-/// `on_behalf_of` Cy: 403, "Open Money from your home page to write in
-/// it.", and nothing written; Ana's copy still answers Cy's reads. A page
-/// kept at Ana's copy's label from before wire version 6 is told Money's
-/// address moved, 410, never "nothing is lent". Kept: Cy's write is Cy's.
-/// Planted: the list sorted by person alone, as before, and Ana's copy is
-/// first; the old label answered 404.
+/// **A member's home page opens this computer's own copy, and another computer never writes as them**
+/// (capability-signed, c7452b2c; origin.rs `serving`).
 #[tokio::test]
 async fn a_member_writes_on_their_own_computer_s_copy_alone() {
     let (nodes, _dirs) = computers().await;
@@ -1412,15 +1293,8 @@ async fn a_member_writes_on_their_own_computer_s_copy_alone() {
     assert_eq!(op["actor"], cys.as_str(), "{op:#}");
 }
 
-/// **A phone's write in an app is the phone's own: the computer it reaches
-/// writes nothing as its person** (capability-signed; `demo/runs/
-/// authorship/2026-10-24/DESIGN.md` §3, §5): Bo stands in house from a
-/// phone, and Bo's holder, under Bo's pass for Money, posts an expense to
-/// Money's route on Ana's computer, as a phone's worker did before it
-/// signed its own lines. Refused, 403, and nothing written: Ana's computer
-/// would sign it `on_behalf_of` Bo, which no copy can tell from a forgery;
-/// Bo's phone signs its own and carries it (`/carry`). Kept: the holder's
-/// read of the route.
+/// **A phone's write in an app is the phone's own: the computer it reaches writes nothing as its person**
+/// (capability-signed): 403; the phone signs.
 #[tokio::test]
 async fn a_computer_writes_nothing_as_a_phone_s_person() {
     use svrngs_core::pass::{Label, Pass};
@@ -1494,13 +1368,8 @@ async fn a_computer_writes_nothing_as_a_phone_s_person() {
     assert_eq!(live(&read), Vec::<Value>::new(), "nothing written as bo");
 }
 
-/// **An app is told the link a member opens it by** (svrn-docs
-/// MAGNETS_BUILD S7): a carried page doesn't know its group's ordinary link,
-/// and on a computer its own address is loopback, so `svrngs/acts` gives
-/// `link`, the group's page opening the app's label, `<page>#open=<label>`,
-/// as a phone's group page opens a lend (`web/app.js`); none while no page
-/// is kept. Plant, watched failing: the link built on the page's own origin,
-/// and it names the loopback address.
+/// **An app is told the link a member opens it by** (MAGNETS_BUILD S7): `<page>#open=<label>`. Planted: built on the
+/// page's own loopback origin.
 #[tokio::test]
 async fn an_app_is_told_the_link_a_member_opens_it_by() {
     let (nodes, _dirs) = computers().await;
@@ -1547,14 +1416,8 @@ async fn an_app_is_told_the_link_a_member_opens_it_by() {
     }
 }
 
-/// **An app is told the page its group's https links print on**
-/// (give-page-host (a)): Give's install line names the page this
-/// computer's svrngs came from, not always ours, so the carried route says
-/// beside its group the page `link` prints on: none while neither the group
-/// nor the computer keeps one; this computer's once install.sh has kept it;
-/// the group's own once a link names one (`link --origin`). Red at
-/// 47d46706: the route answered no `page`. Planted: the computer's page
-/// alone, never the group's — the third read is the computer's.
+/// **An app is told the page its group's https links print on** (give-page-host (a)): the group's own, else this
+/// computer's. Planted: computer's alone.
 #[tokio::test]
 async fn an_app_is_told_the_page_its_group_s_links_print_on() {
     use svrngs_core::link::Origin;
@@ -1611,16 +1474,11 @@ async fn an_app_is_told_the_page_its_group_s_links_print_on() {
     }
 }
 
-/// The most entries an app may write as one person in an hour: the
-/// budget's number (`carried.rs` `WRITES_AN_HOUR`), said here apart so a
-/// change to it is a change a test sees.
+/// The budget's number (`carried.rs` `WRITES_AN_HOUR`), said here apart so a change to it is a change a test sees.
 const WRITES_AN_HOUR: usize = 200;
 
-/// A folder app's writes as fast as the computer takes them for up to
-/// `secs` seconds, from eight loops at once as a page's unawaited `fetch`
-/// loop is, each stopping at its first refusal when `stops`: how many were
-/// written, how many refused, and the last refused answer's status, header
-/// and body.
+/// A folder app's writes for up to `secs` s from eight loops at once, each stopping at its first refusal when `stops`:
+/// written, refused, last refusal.
 async fn writing_loop(
     node: &Node,
     origin: &str,
@@ -1732,15 +1590,8 @@ fn at_most(elapsed: Duration) -> usize {
     WRITES_AN_HOUR + elapsed.as_secs() as usize / 18 + 1
 }
 
-/// **A folder app writing as fast as it can stops at its budget, and every
-/// member's copy holds no more** (svrn-docs EXTENSION_POINT §6.1, here
-/// short of 60 s since the budget is met first; the run of the whole 60 s,
-/// [`a_folder_app_for_sixty_seconds`], is by hand): eight loops at once,
-/// each stopped at its first refusal: refused `limit` at 429, its words
-/// naming the limit, and Ben's copy holds exactly the budget of entries.
-/// Another app of the person's is untouched, so a budget is per app and a
-/// read goes on. Planted: `Budgeted::decide`'s check off, and the loop is
-/// never told no.
+/// **A folder app writing as fast as it can stops at its budget** (EXTENSION_POINT §6.1): 429 `limit`, per app.
+/// Planted: `Budgeted::decide`'s check off.
 #[tokio::test]
 async fn a_folder_app_writing_as_fast_as_it_can_stops_at_its_budget() {
     let (nodes, _dirs, group, looped, other) = looping(41).await;
@@ -1789,15 +1640,8 @@ async fn a_folder_app_writing_as_fast_as_it_can_stops_at_its_budget() {
     }
 }
 
-/// **A phone's line is held to its app's budget** (svrn-docs
-/// EXTENSION_POINT §6.1's twin for a phone, `/carry`): Ben's phone-signed
-/// lines of Money, a chain of `WRITES_AN_HOUR`: its prefix replicated in
-/// one batch, its last carried and taken, the next refused `limit` and not
-/// held. Kept: a line Ana's copy already counts,
-/// carried again, is taken again. A line that only voids is held to the
-/// same budget, the app found from what it corrects. Planted:
-/// `line_spent`'s check off, and the extra line is taken, 200; its
-/// `of_corrected` off, and the void is, 200.
+/// **A phone's line is held to its app's budget** (EXTENSION_POINT §6.1, `/carry`), voids too. Planted: `line_spent`'s
+/// check off; `of_corrected` off.
 #[tokio::test]
 async fn a_phone_s_line_past_the_app_s_budget_is_refused() {
     let (nodes, _dirs) = computers().await;
@@ -1889,12 +1733,8 @@ async fn a_phone_s_line_past_the_app_s_budget_is_refused() {
     }
 }
 
-/// **A loop voiding one of its own entries stops at the budget as well**
-/// (EXTENSION_POINT §7, G1): each void is an entry every member keeps. One
-/// record and then voids of that same record, the core taking each (a void
-/// of a voided entry is admitted, voiding nothing more): refused `limit` at
-/// the record's budget, 429. Planted: `spent` counting only entries that
-/// state something, and the loop is never told no.
+/// **A loop voiding one of its own entries stops at the budget as well** (EXTENSION_POINT §7, G1): each void is kept by
+/// every member. Planted: `spent`.
 #[tokio::test]
 async fn a_loop_voiding_its_own_entry_stops_at_the_budget() {
     let (nodes, _dirs, _group, looped, _) = looping(44).await;
@@ -1931,17 +1771,8 @@ async fn a_loop_voiding_its_own_entry_stops_at_the_budget() {
     }
 }
 
-/// **A burst to the limit is told its wait, and a write after it is taken.**
-/// A phone's lines, stamped directly and their prefix replicated in one
-/// batch: the budget at once, then the next
-/// refused `limit` with a `Retry-After`; after waiting that long a new line
-/// is taken and the one after it waits again, so the refill is one entry
-/// and proved, not assumed. A line stamped far ahead of this computer's
-/// clock does not lock its person out: neither `stamp` nor `/carry` refuses
-/// one, so `spent` clamps it. Planted: the walk's `max(ts)` taken out and
-/// the wait read from the count alone, so a burst never recovers: the
-/// write after the wait is refused. The clamp `ts.min(now)` taken out: the
-/// line after the far-stamped one is refused.
+/// **A burst to the limit is told its wait, and a write after it is taken;** a far-future stamp is clamped. Planted:
+/// `max(ts)` out; `ts.min(now)` out.
 #[tokio::test]
 async fn a_burst_is_told_its_wait_and_a_write_after_it_is_taken() {
     let (nodes, _dirs) = computers().await;
@@ -2029,13 +1860,8 @@ async fn a_burst_is_told_its_wait_and_a_write_after_it_is_taken() {
     }
 }
 
-/// EXTENSION_POINT §6.1 itself, by hand, 60 s by default: a folder app
-/// writes as fast as it can, and Ben's copy holds no more than the budget
-/// (`SVRNGS_WRITE_LOOP_SECS`). Before the budget a 60-second run wrote
-/// 624 entries and Ben held all 624 (`git log`, this test's commit).
-///
-/// `SVRNGS_WRITE_LOOP_SECS=60 cargo test -p svrngs-node --test carried
-/// a_folder_app_for_sixty_seconds -- --ignored --nocapture`
+/// EXTENSION_POINT §6.1 by hand (`SVRNGS_WRITE_LOOP_SECS`, default 60): Ben's copy holds no more than the budget.
+/// Before it, 624 of 624 (this commit).
 #[tokio::test]
 #[ignore = "beside `a_folder_app_writing_as_fast_as_it_can_stops_at_its_budget`, which the gate runs: the 60-second run of §6.1"]
 async fn a_folder_app_for_sixty_seconds() {
@@ -2070,9 +1896,8 @@ async fn a_folder_app_for_sixty_seconds() {
 /// A port a service answers at on the wire; none is bound.
 const PORT: u16 = 9001;
 
-/// A lent service on `ben`'s computer at [`PORT`], answered in this
-/// process (on_wire.rs `serve`, harness 2), that counts each request it is
-/// asked and answers each with JSON: its port, and the count.
+/// A lent service on `ben`'s computer at [`PORT`], answered in this process (on_wire.rs `serve`, harness 2), counting
+/// requests, answering port and count.
 fn counting(ben: &Node) -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     use std::sync::atomic::Ordering::Relaxed;
     let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -2104,9 +1929,8 @@ fn keeping_at(ben: &Node) -> (u16, keeping::Kept) {
     (PORT, asked)
 }
 
-/// Ben lends `films` to a [`counting`] service; Ana's computer carries
-/// `Reader`, whose reads.txt names films, and Ana's yes names Ben's films:
-/// the nodes, Reader's origin, the films' label and the service's count.
+/// Ben lends `films` to a [`counting`] service; Ana carries `Reader`, whose yes names them: the nodes, Reader's origin,
+/// films' label and the count.
 async fn reading(
     salt: u8,
 ) -> (
@@ -2162,10 +1986,8 @@ async fn reading(
     (nodes, dirs, origin, label, asked)
 }
 
-/// `secs` seconds of eight loops at once, as a page's unawaited `fetch`
-/// loop is, each reading `label` through `origin`'s `/svrngs-lend/`: how
-/// many were answered 2xx, how many refused, and the last refusal's status,
-/// word, body and `Retry-After`, each stopping at its first when `stops`.
+/// `secs` s of eight loops at once, each reading `label` through `origin`'s `/svrngs-lend/`, each stopping at its first
+/// refusal when `stops`.
 async fn reading_loop(
     node: &Node,
     origin: &str,
@@ -2225,23 +2047,14 @@ fn read_at_most(elapsed: Duration) -> usize {
     READS_A_MINUTE + READS_A_MINUTE * (elapsed.as_secs() as usize + 1) / 60
 }
 
-/// **A folder app reading a lend as fast as it can stops at the rate, and
-/// the service is asked no more** (svrn-docs EXTENSION_POINT §6.2, short
-/// of 60 s; the whole 60 s, [`a_folder_app_reading_for_sixty_seconds`], is
-/// by hand): eight loops at once through Reader's own `/svrngs-lend/`,
-/// until refused `limit` at 429 with `Retry-After` and words saying why
-/// and what to change. Ana opening Ben's films herself, at their own
-/// origin with the token, is not an app's read and goes on. Planted: the
-/// door's check in `lend_for` off, and the loop runs its whole 20 s
-/// unrefused; `Retry-After` left out of origin.rs `inert`, and the page is
-/// not told when.
+/// **A folder app reading a lend as fast as it can stops at the rate** (EXTENSION_POINT §6.2): 429 `limit`. Planted:
+/// `lend_for` off; `Retry-After` out.
 #[tokio::test]
 async fn a_folder_app_reading_as_fast_as_it_can_stops_at_the_rate() {
     use std::sync::atomic::Ordering::Relaxed;
     let (nodes, _dirs, origin, label, asked) = reading(45).await;
-    // The door's clock is the runtime's (door.rs `now`): paused once the
-    // lend is read, it moves only when every task waits, so the rate's
-    // refill is no race with the loops (seam C).
+    // The door's clock is the runtime's (door.rs `now`): paused, it moves only when every task waits, so the refill
+    // does not race the loops (seam C).
     tokio::time::pause();
     let started = tokio::time::Instant::now();
     let (read, _, last) = reading_loop(&nodes[0], &origin, &label, 20, true).await;
@@ -2283,14 +2096,8 @@ async fn a_folder_app_reading_as_fast_as_it_can_stops_at_the_rate() {
     }
 }
 
-/// EXTENSION_POINT §6.2 itself, by hand, 60 s by default: a folder app
-/// reads a lend as fast as it can, and the lent service is asked no more
-/// than the rate (`SVRNGS_WRITE_LOOP_SECS`). Before the rate a 60-second
-/// run read 24,824 times and the service was asked all 24,824 (`git log`,
-/// this test's commit).
-///
-/// `SVRNGS_WRITE_LOOP_SECS=60 cargo test -p svrngs-node --test carried
-/// a_folder_app_reading_for_sixty_seconds -- --ignored --nocapture`
+/// EXTENSION_POINT §6.2 by hand (`SVRNGS_WRITE_LOOP_SECS`, default 60): the service is asked no more than the rate.
+/// Before it, 24,824 of 24,824.
 #[tokio::test]
 #[ignore = "beside `a_folder_app_reading_as_fast_as_it_can_stops_at_the_rate`, which the gate runs: the 60-second run of §6.2"]
 async fn a_folder_app_reading_for_sixty_seconds() {
@@ -2313,12 +2120,8 @@ async fn a_folder_app_reading_for_sixty_seconds() {
     }
 }
 
-/// Ben lends `embed`, a [`keeping_at`] service, its lend's `sends:` row
-/// `POST /v1/embeddings` (as `share` keeps it on Ben's yes, CONTRACTS §2);
-/// Ana's computer carries `Sender`, whose sends.txt names embed and which
-/// reads nothing else. Ana's yes, as her last open from the home page said
-/// it: `yes`, its JSON. The nodes, Sender's origin, embed's label, what
-/// the service was asked, and the group.
+/// Ben lends `embed` (a [`keeping_at`] service, `sends:` `POST /v1/embeddings`, CONTRACTS §2); Ana carries `Sender`,
+/// sending to embed alone, on `yes`.
 async fn sending(
     salt: u8,
     yes: impl Fn(&str) -> Value,
@@ -2386,9 +2189,8 @@ async fn opened(ana: &Node, group: &str) -> Value {
     reading[0].clone()
 }
 
-/// `body` sent by `method` to `path` of the lend `label`, from the carried
-/// app at `origin` on `node`, as its page's `fetch` sends it: its status,
-/// its refusal's word, its body.
+/// `body` sent by `method` to `path` of lend `label`, from the carried app at `origin` on `node`, as its page's
+/// `fetch`: status, refusal word, body.
 async fn sent(
     node: &Node,
     origin: &str,
@@ -2417,20 +2219,8 @@ fn texts(said: &str) -> Option<(&'static str, Vec<u8>)> {
     Some(("application/json; charset=utf-8", body.into_bytes()))
 }
 
-/// **A carried app sends one method to one exact path, and nothing else
-/// reaches the service** (svrn-docs `rings/current/CONTRACTS.md` §6.4,
-/// §6.5): Ana said yes to Sender sending to Ben's embed, and her home
-/// page's open shows its row, ticked. Its `POST /v1/embeddings` of JSON
-/// reaches the service as Ana's computer built it (the body whole, typed
-/// `application/json`, none of the page's headers but Accept) and its JSON
-/// answer comes back. Each of `/V1/embeddings`, `/v1//embeddings`,
-/// `/v1/%65mbeddings`, `/v1/embeddings/`, `/v1/embeddings?x=1`, a PUT, a
-/// body not JSON, and one past 1 MiB is refused, the service never asked;
-/// so is a send whose answer is a page with a script in it (§6.5, `inert`).
-/// Planted, each watched failing: the door's `Asked::Send` arm matching
-/// `RefusedPath::covers`'s spelling (the five reach the service); `inert`
-/// skipped for a send (the script reaches the page); `to_bytes` unbounded
-/// (the 1 MiB + 1 body reaches the service).
+/// **A carried app sends one method to one exact path, and nothing else reaches the service** (CONTRACTS §6.4, §6.5).
+/// Planted: path spelling; `inert`.
 #[tokio::test]
 async fn a_carried_app_sends_one_method_to_one_exact_path() {
     let yes = |label: &str| json!({ "said": "yes", "at": 1, "lends": [label], "sends": [label] });
@@ -2493,12 +2283,8 @@ async fn a_carried_app_sends_one_method_to_one_exact_path() {
     }
 }
 
-/// **A yes to reading never covers a send** (CONTRACTS §6.6): Ana's yes
-/// names Ben's embed to read and not to send to, so the open shows its row
-/// unticked; Sender's GET of embed goes, its POST on the row's own path is
-/// refused `unasked`, with what to do, the service never asked. A yes kept
-/// from before sends, with no `sends` at all, is the same. Planted, watched
-/// failing: origin.rs `reach`'s check off (the POST reaches the service).
+/// **A yes to reading never covers a send** (CONTRACTS §6.6): the POST is refused `unasked`, as is an old yes with no
+/// `sends`. Planted: `reach` off.
 #[tokio::test]
 async fn a_yes_to_reading_never_covers_a_send() {
     let yes = |label: &str| json!({ "said": "yes", "at": 1, "lends": [label] });
@@ -2546,22 +2332,8 @@ async fn a_yes_to_reading_never_covers_a_send() {
     }
 }
 
-/// **A carried Taste sends** (svrn-docs `rings/current/EXTENSION_POINT.md`
-/// §10 row 13): Ben lends a real llama-server with `--embeddings`, its
-/// lend decided from the terms svrngs ships (`share::lend_of`, its sends
-/// rows) and kept, as his yes keeps it; Ana's computer carries apps/taste
-/// as `Taste`, whose sends.txt names llama-server. Her open shows the
-/// sends under Ben's llama-server; with her yes ticking them, a run of 64
-/// films, as Taste's page sends one, goes through Taste's own origin and
-/// comes back as 64 lists of numbers. The model is the one
-/// `common/model.rs` finds, pooled to one list a film (`--pooling mean`);
-/// never-ran, said with what was missing and how to get it, where
-/// llama-server or the model is not on this computer. Planted, watched
-/// failing in the gate image: the door asking every send as a write
-/// (door.rs `asked`).
-///
-/// `cargo test -p svrngs-node --test carried a_carried_taste_sends --
-/// --ignored --nocapture`
+/// **A carried Taste sends** (EXTENSION_POINT §10 row 13): a real llama-server; never-ran, said, without it or the
+/// model. Planted: door.rs `asked`.
 #[tokio::test]
 #[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
 async fn a_carried_taste_sends() {
@@ -2736,9 +2508,8 @@ async fn found_group(ana: &Node, ben: &Node, cy: &Node) -> String {
     group
 }
 
-/// `person` standing in `group` on `ana`'s computer from a phone, the key
-/// `seed` signs as, a browser's device redeeming a link Ana made, as
-/// a_computer_writes_nothing_as_a_phone_s_person stands Bo.
+/// `person` standing in `group` on `ana`'s computer from a phone, signing with `seed`, its browser device redeeming a
+/// link Ana made.
 fn from_a_phone(ana: &Node, group: &str, person: &str, seed: u8) {
     use svrngs_node::{Device, Person, Redemption};
     let append = |act| {
@@ -2779,15 +2550,8 @@ async fn on_home(node: &Node, path: &str, body: &Value) -> Answer {
         .unwrap()
 }
 
-/// **A folder app the policy blanks is told so in its open, before anyone
-/// opens it** (svrn-docs `rings/current/EXTENSION_POINT.md` §6.3; §7, G3):
-/// Blank, carried in the group's folder, has a script written in its page
-/// and a font from fonts.googleapis.com. Ana's computer lists it with
-/// `check`, both in the words `svrngs check` prints (check.rs
-/// `Refused::words`), which the home page's open draws after what the app
-/// does (home/question.js `agreed`); Money, of its own files, with none.
-/// Planted, each watched failing: surface.rs `lends` sending no `check`;
-/// carried.rs `checked` reading an app's folder under the wrong name.
+/// **A folder app the policy blanks is told so in its open, before anyone opens it** (EXTENSION_POINT §6.3, §7 G3).
+/// Planted: no `check`; wrong name.
 #[tokio::test]
 async fn a_carried_app_the_policy_blanks_is_listed_with_why() {
     let (nodes, _dirs) = computers().await;
@@ -2826,14 +2590,8 @@ async fn a_carried_app_the_policy_blanks_is_listed_with_why() {
     ana.net().close().await;
 }
 
-/// **A carried app says its own name and line, and who brought it** (a
-/// group's page): Ana brings Money, whose page names no line, so the
-/// shelf's is said (the test after this one), and Fridge,
-/// whose page names itself and says what it is. Ana's computer lists each
-/// with what its page says, as the version that runs as her, and who first
-/// placed it and when, by her first key, which the page names "you".
-/// Planted, watched failing: surface.rs `lends` asking no app what it says
-/// of itself (who last changed it is svrngs-core's `synced` test).
+/// **A carried app says its own name and line, and who brought it.** Planted: surface.rs `lends` asking no app what it
+/// says of itself.
 #[tokio::test]
 async fn a_carried_app_says_its_own_name_and_line_and_who_brought_it() {
     let (nodes, _dirs) = computers().await;
@@ -2890,12 +2648,8 @@ async fn a_carried_app_says_its_own_name_and_line_and_who_brought_it() {
     ana.net().close().await;
 }
 
-/// **An app carried since before pages said their own line keeps its
-/// line** (an update from v1.14.0): Money as that release placed it, a
-/// page with a title and no `<meta name="description">`, is listed with the
-/// line the shelf's Money says now, with nothing done by anyone; an app the
-/// shelf does not hold, saying no line, is listed with none. Planted,
-/// watched failing: carried.rs `said` reading the group's own page alone.
+/// **An app carried since before pages said their own line keeps its line** (update from v1.14.0). Planted: `said`
+/// reading the group's own page alone.
 #[tokio::test]
 async fn an_app_carried_since_before_pages_said_their_line_keeps_the_shelf_s() {
     let (nodes, _dirs) = computers().await;
@@ -2929,19 +2683,8 @@ async fn an_app_carried_since_before_pages_said_their_line_keeps_the_shelf_s() {
     ana.net().close().await;
 }
 
-/// **A yes runs an app's new version for its person alone, said from a
-/// computer or a phone** (canon-pin (c); svrn-docs
-/// `rings/current/WHAT_RUNS_AS_YOU.md` §3): Ana brings Money, Ben changes
-/// its `app.js`. Ana's computer serves Ana Money as brought, and Bo, in the
-/// group from a phone, through his holder under his pass, the same. Ana's
-/// yes, from her home page (`POST /runs`, as home/page/acts.js posts it):
-/// Money runs as Ben changed it for her, and no longer lists a change for
-/// her; for Bo still as brought. Bo's yes, from his phone: the computer
-/// names the act at `/runs` on the members' protocol, the phone signs it
-/// as its own line and carries it (`/carry`, web/page/acts.js `running`),
-/// and Money runs as Ben changed it for Bo. Planted, watched failing:
-/// carried.rs `runs_as` serving every person the files now (Ana runs Ben's
-/// before her yes).
+/// **A yes runs an app's new version for its person alone, from a computer or a phone** (canon-pin (c);
+/// WHAT_RUNS_AS_YOU §3). Planted: `runs_as`.
 #[tokio::test]
 async fn a_yes_runs_the_new_version_for_its_person_alone_from_a_computer_or_a_phone() {
     use svrngs_core::pass::{Label, Pass};
@@ -3058,14 +2801,8 @@ async fn a_yes_runs_the_new_version_for_its_person_alone_from_a_computer_or_a_ph
     }
 }
 
-/// **A phone brings from the shelf through the computer it reaches**
-/// (v1ui-shelf (c); web/page/shelf.js `bring`, dial.js `through`): Bo,
-/// in the group from a phone, posts `[group, ["Money", "Events"]]` to
-/// `/shelf` on the members' protocol, as his key; both land in the
-/// group's own folder on Ana's computer, each said not there already, and
-/// her computer lists each as the group's. Again, each is said there
-/// already, and nothing is written over. Planted, watched failing: the
-/// members' router without `/shelf` (node.rs `people_router`), 404.
+/// **A phone brings from the shelf through the computer it reaches** (v1ui-shelf (c)); nothing is written over.
+/// Planted: no `/shelf` route, 404.
 #[tokio::test]
 async fn a_phone_brings_from_the_shelf_through_the_computer_it_reaches() {
     let (nodes, _dirs) = computers().await;
@@ -3127,9 +2864,8 @@ async fn a_phone_brings_from_the_shelf_through_the_computer_it_reaches() {
     ana.net().close().await;
 }
 
-/// `form` posted to `node`'s home page at `/reaching`, as the open's
-/// button posts it in a tab of its own (home/page/reach.js `Reach`): sent
-/// on, to the app or back to the page.
+/// `form` posted to `node`'s home page at `/reaching`, as the open's button posts it in a tab of its own
+/// (home/page/reach.js `Reach`).
 async fn reaching(node: &Node, form: String) {
     let home = format!("svrngs.localhost:{}", node.api_addr().port());
     let answer = http()
@@ -3151,16 +2887,8 @@ async fn reaching(node: &Node, form: String) {
     );
 }
 
-/// **The home page's Open, its send ticked, is the yes to that send**
-/// (svrn-docs `rings/current/CONTRACTS.md` §6.6, §7): Sender, carried on
-/// Ana's computer, names Ben's embed in its sends.txt, and Ana has said
-/// nothing of it. Its POST to embed's row is refused `unasked`, the
-/// service never asked, and its open shows the send unticked. Ana's Open
-/// posts `/reaching` as the home page's form does (home/page/reach.js
-/// `Reach`), naming embed to read and to send to: the open shows the send
-/// ticked, and Sender's POST reaches the service, its answer back. A form
-/// naming embed to read alone keeps no send. Planted, watched failing:
-/// home.rs `reaching` dropping the form's `sends` (the open unticked).
+/// **The home page's Open, its send ticked, is the yes to that send** (CONTRACTS §6.6, §7). Planted: home.rs `reaching`
+/// dropping the form's `sends`.
 #[tokio::test]
 async fn the_home_page_s_open_with_its_send_ticked_is_the_yes_to_the_send() {
     let (nodes, dirs, origin, label, asked, group) = sending(63, |_| json!({})).await;
@@ -3208,15 +2936,8 @@ async fn the_home_page_s_open_with_its_send_ticked_is_the_yes_to_the_send() {
     }
 }
 
-/// **A carried page is told each lend it reads at its own origin**
-/// (DESIGN §3, "Lent apps", call 6; surface.rs `reads`): Sender, carried
-/// on Ana's computer, its yes naming Ben's embed, asks `/svrngs-reads` at
-/// its origin and is told embed by kind, name and lender, its address
-/// under its own origin's `/svrngs-lend/<label>/`, and `to`, svrngs's
-/// opener of Ben's own page, `/svrngs-to?lender=<Ben's key>&lend=embed`,
-/// no capability in either; a POST at that address plus the row's path
-/// reaches the service (as apps/taste/index.js sends). Planted, watched
-/// failing: `reads` giving a carried page no `to`.
+/// **A carried page is told each lend it reads at its own origin** (DESIGN §3 call 6; surface.rs `reads`), no
+/// capability in it. Planted: no `to`.
 #[tokio::test]
 async fn a_carried_page_is_told_each_lend_it_reads_at_its_own_origin() {
     let yes = |label: &str| json!({ "said": "yes", "at": 1, "lends": [label], "sends": [label] });
@@ -3311,22 +3032,8 @@ async fn next_event(body: &mut axum::body::Body) -> Value {
         .expect("an event of the subscription, inside the hang guard")
 }
 
-/// **An app keeps its own database at its own origin** (svrn-docs
-/// `rings/current/APP_STATE.md` §4, "What a page can do"; invariants 1 and
-/// 10): Board, carried on Ana's computer in a group of one, writes cards by
-/// key, `{count}`, and reads them by SQL; a write sent as SQL is refused
-/// naming the write form; its subscription has the rows now and again
-/// after a write; its writes add no line to the group's record; an app with
-/// no schema.sql keeps no database; and once Ana's yes lets Board read
-/// others' lends, its write is refused and its reads still answered; and
-/// alone in its group, its copy is never said to be syncing.
-/// A write past the most the route reads is refused as the route's own,
-/// `too-large`, saying to send it in parts.
-/// Plants, each watched failing: the route also writing through the
-/// record's `append_act` (the record gains its lines); the route reading
-/// none of the door's verdict (the reader's write answered 200); no word
-/// to the subscription of a write (no event within 10 s); the body's limit
-/// said as an act's (413 `{error, kind}`, no `refused`).
+/// **An app keeps its own database at its own origin** (APP_STATE §4; invariants 1 and 10), apart from the group's
+/// record; each plant watched failing.
 #[tokio::test]
 async fn an_app_keeps_its_own_database_at_its_origin() {
     let (nodes, dirs) = computers().await;
@@ -3454,13 +3161,8 @@ async fn an_app_keeps_its_own_database_at_its_origin() {
     }
 }
 
-/// **A page writes only its own person's rows of an owned table**
-/// (svrn-docs APP_STATE §4, "Who may write which row"; invariant 13): Votes,
-/// a table whose key begins with `person_key`, takes Ana's vote under the
-/// `you_key` `svrngs/acts` gives her page, and refuses one under another
-/// key, `not-yours`, in words that say what to write instead. The route
-/// judges it by the group's record. Plant, watched failing: the route
-/// passing a record that binds no key, and Ana's own vote is refused.
+/// **A page writes only its own person's rows of an owned table** (APP_STATE §4; invariant 13): `not-yours`. Plant: a
+/// record binding no key.
 #[tokio::test]
 async fn a_page_writes_only_its_own_person_s_rows() {
     let (nodes, _dirs) = computers().await;
@@ -3507,17 +3209,8 @@ async fn a_page_writes_only_its_own_person_s_rows() {
     }
 }
 
-/// **A write to an app's database is its own computer's alone**, as an
-/// act is (capability-signed; DESIGN §6, "An entry's author is its
-/// signer"): Ben's write reaching Ana's door is refused, saying where to
-/// write, and his read is answered. A phone's own is prepared here and
-/// signed on the phone (`a_phone_s_write_is_prepared_by_a_computer_and_carried_back_signed`).
-/// **And the copy made as the app is
-/// carried is the root, synced from the start** (APP_STATE §7, invariant
-/// 8): Ana carried Board, so her copy says nothing syncing, to her or to
-/// Ben, though another computer stands in the group. Plants, each watched
-/// failing: the route's `elsewhere` taken out (Ben's write answered 200);
-/// the carry step making no root (both reads said syncing).
+/// **A write to an app's database is its own computer's alone** (DESIGN §6), and the carry's copy is the root, synced
+/// (APP_STATE §7, invariant 8).
 #[tokio::test]
 async fn a_write_to_an_app_s_database_is_its_own_computer_s_alone() {
     let (nodes, _dirs) = computers().await;
@@ -3584,15 +3277,8 @@ async fn board_on(node: &Node, group: &str) -> String {
     panic!("Board is never listed");
 }
 
-/// **An app's database syncs between the group's computers** (svrn-docs
-/// `rings/current/APP_STATE.md` §4, "What travels"; invariant 8): Board,
-/// carried on Ana's computer, reaches Ben's folder, and each computer keeps
-/// its own copy, Ben's from his round, synced there with Ana's. Ana writes a
-/// card. A round later Ben's copy has her card and is said syncing no more;
-/// his card reaches hers the same way. (A copy said syncing until it first
-/// syncs in full is the next test's.) Plants, each watched
-/// failing: the round leaving the databases out (Ben never has Ana's card);
-/// a copy's first full sync never kept (Ben's still said syncing).
+/// **An app's database syncs between the group's computers** (APP_STATE §4, "What travels"; invariant 8). Plants:
+/// databases left out; first sync unkept.
 #[tokio::test]
 async fn an_app_s_database_syncs_between_the_group_s_computers() {
     let (nodes, _dirs) = computers().await;
@@ -3666,14 +3352,8 @@ async fn an_app_s_database_syncs_between_the_group_s_computers() {
 /// (`carried.rs` `SETS_AN_HOUR`), said here apart so a change to it fails here.
 const SETS_AN_HOUR: usize = 1_800;
 
-/// **An app's writes to its database are counted in sets** (svrn-docs
-/// `rings/current/APP_STATE.md` §4, "What SQL may do": "a write refill per
-/// person that counts change sets"): Ana's Board pastes 300 cards in one
-/// write, one set, then eight loops write a card each at a time as fast as
-/// they can until refused. Every write taken, the paste's one among them,
-/// is within an hour's budget and the refill since; each loop is refused
-/// 429 `limit`, its words naming the rate, with `Retry-After`. Plant,
-/// watched failing: the refill counting nothing (no loop is refused).
+/// **An app's writes to its database are counted in sets** (APP_STATE §4, "What SQL may do"): 429 `limit` with
+/// `Retry-After`. Plant: no refill.
 #[tokio::test]
 async fn an_app_s_writes_to_its_database_are_counted_in_sets() {
     let (nodes, _dirs) = computers().await;
@@ -3740,14 +3420,8 @@ async fn an_app_s_writes_to_its_database_are_counted_in_sets() {
     }
 }
 
-/// **A phone's carried sets are counted as its writes are** (svrn-docs
-/// `app-state-diligence/security-review-2026-11-23/`, L4): Bo's phone
-/// carries one set to Ana's computer from eight loops at once, as fast as
-/// they can, until refused. Every carry taken or held is within an hour's
-/// sets and the refill since, and each loop is refused 429 `limit`, its
-/// words naming the rate; a prepare after is still answered, its budget
-/// its own. Plant, watched failing: `{carry}` passing no refill (no loop
-/// is refused).
+/// **A phone's carried sets are counted as its writes are** (security-review-2026-11-23, L4): 429 `limit`. Plant:
+/// `{carry}` passing no refill.
 #[tokio::test]
 async fn a_phone_s_carried_sets_are_counted_as_its_writes_are() {
     let (nodes, _dirs) = computers().await;
@@ -3810,14 +3484,8 @@ async fn a_phone_s_carried_sets_are_counted_as_its_writes_are() {
     }
 }
 
-/// **A write that seals a set wakes the round** (the seat's decision,
-/// 2026-11-22: a lid closed within the round's minute stranded a move, on
-/// every platform): Ben's copy keeps Board, synced, and no round is asked
-/// after Ana writes a card, but Ben's copy has it. Each computer's own
-/// round comes once a day (`on_wire::relayed`'s `every`), so only a round
-/// the write woke carries it inside the hang guard (common/timing.rs); how
-/// soon is a reading. Plant, watched failing: the route's nudge taken out
-/// (Ben's copy lacks the card).
+/// **A write that seals a set wakes the round** (seat's decision 2026-11-22: a lid closed in the round's minute
+/// stranded a move). Plant: no nudge.
 #[tokio::test]
 async fn a_write_that_seals_a_set_wakes_the_round() {
     const A_DAY: Duration = Duration::from_secs(86_400);
@@ -3876,14 +3544,8 @@ async fn a_write_that_seals_a_set_wakes_the_round() {
     }
 }
 
-/// **Leaving a group closes its app databases and keeps their files,** as
-/// leaving keeps the group's other files: held here, none of it live
-/// (removal.rs `leave`). Ben's computer keeps Board's database from its
-/// round, open with its WAL beside it. Ben leaves, and after his next round
-/// the database is closed, its WAL folded in and gone as SQLite's last
-/// connection closes, and its file is still on his disk. Plant, watched
-/// failing: the round leaving a left group's databases open (Ben's WAL
-/// still there).
+/// **Leaving a group closes its app databases and keeps their files** (removal.rs `leave`). Plant: the round leaving a
+/// left group's databases open.
 #[tokio::test]
 async fn leaving_a_group_closes_its_app_databases_and_keeps_their_files() {
     use svrngs_node::removal::{LeaveAsk, Outcome, LEAVES_ROUTE};
@@ -3930,17 +3592,8 @@ async fn leaving_a_group_closes_its_app_databases_and_keeps_their_files() {
     }
 }
 
-/// **Every computer whose person said yes to an app keeps its database,
-/// a page opened there or not** (svrn-docs `rings/current/APP_STATE.md`,
-/// Decisions, 2026-11-22): the yes is the consent to its schema. Ana brings
-/// Board without a schema; Ben says yes to it as it is. Ana adds its
-/// `schema.sql`, which runs as everyone who never said yes, Ana and Cy, and
-/// as Ben only after a yes to it. Ana writes a card, and a round later Cy's
-/// computer has it, though Cy never opened Board, while Ben's holds no copy.
-/// Ana's lid closes, and Ben says yes: his computer keeps a copy at once,
-/// said syncing while no synced copy answers it (invariant 8), and Cy's
-/// round brings it Ana's card. Plant, watched failing: the round opening no
-/// database for a yes (Cy's first read is a fresh copy, syncing, no card).
+/// **Every computer whose person said yes to an app keeps its database, opened there or not** (APP_STATE Decisions
+/// 2026-11-22): the yes consents to it.
 #[tokio::test]
 async fn every_computer_whose_person_said_yes_keeps_the_app_s_database() {
     let (nodes, dirs) = computers().await;
@@ -4070,18 +3723,8 @@ async fn as_phone(node: &Node, origin: &str, phone: u8, holder: u8) -> (String, 
     )
 }
 
-/// **A phone reads and subscribes through any computer that keeps the
-/// app, and a removed device's phone through none** (svrn-docs
-/// `rings/current/APP_STATE.md` §4, "Phones" and "A removed device";
-/// MAGNETS_BUILD §3, slice C): Board carried on Ana's computer reaches
-/// Ben's, which keeps a copy of its own. Bo's phone, under its pass for
-/// Ben's lend of Board, reads Ana's card through Ben's computer, and its
-/// subscription there is pushed her next card once Ben's copy takes it.
-/// Ana removes Bo's phone; once each computer's record holds that, its open
-/// subscription ends as the database next changes, and neither computer
-/// answers its read or a new subscription, each saying why. Plant, watched
-/// failing: the stream reading none of its asker's standing (the removed
-/// phone is pushed Ana's card written after the removal).
+/// **A phone reads and subscribes through any computer keeping the app, a removed device's through none** (APP_STATE
+/// §4). Plant: standing unread.
 #[tokio::test]
 async fn a_phone_reads_through_any_computer_that_keeps_the_app_and_a_removed_one_through_none() {
     use http_body_util::BodyExt;
@@ -4217,11 +3860,8 @@ async fn a_phone_reads_through_any_computer_that_keeps_the_app_and_a_removed_one
     }
 }
 
-/// The set Bo's phone's signer (`web/src/set.rs`, compiled here) makes for
-/// `ops` in `group` as `prepared`, a prepare's answer, gave them back,
-/// under a pass Bo's phone signed naming its open's approver, `signing(10)`,
-/// which signs it at seq 1 of its store, the first place its signer picks
-/// there, as `{carry}` holds it.
+/// The set Bo's phone's signer (`web/src/set.rs`) makes for `ops` in `group` from `prepared`, under a pass naming
+/// `signing(10)`, at seq 1.
 fn carried(group: &str, ops: &Value, prepared: &Value) -> Value {
     let text = |f: &str| prepared[f].as_str().unwrap().to_owned();
     let (group, app, ops) = (group.to_owned(), "Board".to_owned(), ops.clone());
@@ -4261,18 +3901,8 @@ fn carried(group: &str, ops: &Value, prepared: &Value) -> Value {
 #[rustfmt::skip]
 mod set;
 
-/// **A phone's write is prepared by a computer and carried back signed as
-/// the phone's own** (svrn-docs `rings/current/APP_STATE.md` §4, "Phones"):
-/// Bo's phone, under its pass for Board on Ana's computer, has a card
-/// prepared there, signed by Ana's computer; its signer signs the set as
-/// its own and it carries it, and Ana's copy takes it, the card shown; the
-/// same bytes again are held. A write that changes nothing is prepared
-/// and signed too, for the phone's signer to check. A set whose signature isn't its device's is
-/// refused as not its device's, and
-/// bytes that are no set are refused saying what a carry is; neither
-/// reaches the copy. Bo's phone's write sent as a write is refused, as it
-/// signs its own. Plant, watched failing: the route answering a carry as
-/// no database here (404 for the forged set's 422).
+/// **A phone's write is prepared by a computer and carried back signed as the phone's own** (APP_STATE §4, "Phones");
+/// forged sets are refused.
 #[tokio::test]
 async fn a_phone_s_write_is_prepared_by_a_computer_and_carried_back_signed() {
     let (nodes, _dirs) = computers().await;
@@ -4364,17 +3994,8 @@ async fn a_phone_s_write_is_prepared_by_a_computer_and_carried_back_signed() {
     }
 }
 
-/// **Every computer takes the widest version a member runs, an author's
-/// draft among them** (svrn-docs `rings/current/APP_STATE.md` §4, "Every
-/// computer takes the widest"; W5; the seat's decision 4 for slice E):
-/// Board, carried on Ana's computer with one table, reaches Ben's, and Ana
-/// writes a card. Ana adds a note to its schema.sql, her own change, which
-/// runs for her at once. Her page's next ask makes her copy wider, her card
-/// kept, its note NULL, and she writes a note. Ben's person runs the
-/// version he had, yet his copy is made wider at his round by the version
-/// Ana runs, and takes her note. Plant, watched failing: the round making
-/// a copy wider by this computer's own person's version alone (Ben's copy
-/// never has a note).
+/// **Every computer takes the widest version a member runs, an author's draft among them** (APP_STATE §4; W5). Plant:
+/// own person's version alone.
 #[tokio::test]
 async fn every_computer_takes_the_widest_version_a_member_runs() {
     let (nodes, _dirs) = computers().await;
@@ -4437,28 +4058,16 @@ async fn every_computer_takes_the_widest_version_a_member_runs() {
     }
 }
 
-/// The reads a person may make of an app's database at once, and the
-/// subscriptions they keep open of it (`carried.rs` `READS_AN_HOUR`,
-/// `SUBSCRIPTIONS_MOST`), said here apart so a change to either fails here.
+/// `carried.rs` `READS_AN_HOUR` and `SUBSCRIPTIONS_MOST`, said here apart so a change to either fails here.
 const READS_AN_HOUR: usize = 3_600;
 const SUBSCRIPTIONS_MOST: usize = 8;
 
-/// **A person's subscriptions to an app and their reads of its database are
-/// bounded** (svrn-docs `rings/current/APP_STATE.md` §4, "What SQL may do";
-/// invariant 9's plants, "a page opening 500 subscriptions" and "a read
-/// loop"): Ana's Board opens nine subscriptions. Her first ends as the ninth
-/// opens, the oldest past the most, and her second is still pushed her
-/// next card. Then eight loops read as fast as they can until refused:
-/// every read taken, the subscriptions' among them, is within an hour's
-/// reads and the refill since, and each loop is refused 429 `limit`, its
-/// words naming the rate, with `Retry-After`. Plants, each watched failing:
-/// the oldest subscription never ended (the first still open); no read
-/// refill (a loop never refused).
+/// **A person's subscriptions to an app and reads of its database are bounded** (APP_STATE §4; invariant 9). Plants:
+/// oldest never ended; no refill.
 #[tokio::test]
 async fn a_person_s_subscriptions_and_reads_are_bounded() {
-    // Each phase said with its time on stderr, past libtest's capture: on
-    // Windows this test once ran past its suites step's 30 minutes, saying
-    // nothing (run 46627990209), where Linux takes 2 s.
+    // Each phase said with its time on stderr, past libtest's capture: on Windows this test once ran silent past 30
+    // minutes (run 46627990209).
     common::traced();
     let began = std::time::Instant::now();
     let said = |what: &str| {
@@ -4536,9 +4145,8 @@ async fn a_person_s_subscriptions_and_reads_are_bounded() {
             "{said}"
         );
     }
-    // Each node's close said too: on Windows the test once held past its
-    // suite's 10 minutes after "every loop refused" (run 46742608901), its
-    // subscriptions' streams still open as the nodes close.
+    // Each node's close said too: on Windows the test once held past 10 minutes after "every loop refused", its streams
+    // still open (run 46742608901).
     said("judged; closing the nodes");
     for (i, node) in nodes.iter().enumerate() {
         node.net().close().await;
@@ -4577,12 +4185,8 @@ fn killed_write(run: usize, n: usize) -> Value {
     json!({ "write": cards.collect::<Vec<_>>() })
 }
 
-/// Not a check: Ana's computer in a process of its own, which the test
-/// below starts and kills. Over `KILLED_DIR`, on a wire of its own, it
-/// writes Board's cards one write after another as a page does, and says
-/// `acked <n>` on stdout as write `n` is answered 200, before it sends the
-/// next; for any other answer it says `refused <n>` and the answer, and
-/// stops. Without `KILLED_DIR`, nothing.
+/// Not a check: Ana's computer in its own process, writing cards over `KILLED_DIR` and saying `acked <n>` per 200;
+/// without `KILLED_DIR`, nothing.
 #[tokio::test]
 #[ignore = "a process of its own: Ana's computer, which the kill loop below starts and kills"]
 async fn writing_until_killed() {
@@ -4603,25 +4207,8 @@ async fn writing_until_killed() {
     }
 }
 
-/// **A write answered 200 is kept through `kill -9`, and reaches another
-/// computer** (svrn-docs `rings/current/APP_STATE.md` §11, W2, "Nothing
-/// acknowledged is lost"): Ana and Ben keep Board, synced. Then Ana's
-/// computer runs in a process of its own ([`writing_until_killed`]),
-/// writing cards one write after another as a page does, and is killed by
-/// SIGKILL [`KILLS`] times, each at a point drawn from [`KILLED_SEED`]:
-/// after 1 to 12 writes are answered, and up to 2 ms more, so the kill lands
-/// anywhere in a write, its commit among them. Each time she starts again
-/// over her data dir. Then, started here: every card of every write
-/// answered 200 is in her copy, with its title; any other is of the one
-/// write each run had in flight, whole or not there at all; she writes on.
-/// At the next rounds Ben's copy holds exactly hers, and only sets travel,
-/// so each write's set was kept with it. On a wire in each process, no
-/// socket: a child process killed is not a seam (docs/CHECKS.md, "Seam
-/// migration ledger"), so wherever a kill lands, the verdict is the same.
-/// Plants, each watched failing: the route answering 200 before the write
-/// commits (a card of an answered write missing); the set kept in a
-/// transaction of its own after the write's commits (Ben's copy lacks a
-/// card Ana's holds).
+/// **A write answered 200 is kept through `kill -9`, and reaches another computer** (APP_STATE §11, W2); a killed child
+/// process is not a seam.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_write_answered_is_kept_through_kill_9_and_reaches_another_computer() {
@@ -4782,23 +4369,8 @@ async fn a_write_answered_is_kept_through_kill_9_and_reaches_another_computer() 
     }
 }
 
-/// **A member's version whose schema.sql runs an expression or makes rows
-/// is refused on every computer, and each keeps working on the version it
-/// holds** (svrn-docs `rings/current/APP_STATE.md` §4, "Its schema": one
-/// decider, svrngs-db's, for every copy): Board, carried on Ana's computer,
-/// reaches Ben's, and Ana writes a card. Ana changes Board's schema.sql, her
-/// own change, which runs for her at once: first a version whose new table
-/// has a DEFAULT that calls randomblob, then one that inserts a row. Each
-/// time her page's read is refused `schema`, 422, in words naming
-/// schema.sql; Ben's round refuses to make his copy wider by it, said at
-/// debug, and his copy works on as it was: a card he writes is read back
-/// with the columns it had, and reaches Ana's copy. Once she puts the
-/// version back, her page reads every card, no row schema.sql made and no
-/// column it added, as Ben's does. Plants, each watched failing: the node's
-/// call site taking a member's version without asking svrngs-db
-/// (`Folders::database` not calling `States::widen`: Ana's read answered
-/// 200); svrngs-db's schema rule letting every function and insert through
-/// (Ana's copy made wider by her version, her read answered 200).
+/// **A member's schema.sql that runs an expression or makes rows is refused on every computer; each keeps its version**
+/// (APP_STATE §4, "Its schema").
 #[tokio::test]
 async fn a_member_s_version_that_runs_an_expression_or_makes_rows_is_refused_everywhere() {
     use std::collections::BTreeSet;
@@ -4874,10 +4446,8 @@ async fn a_member_s_version_that_runs_an_expression_or_makes_rows_is_refused_eve
             "{words}"
         );
 
-        // Ben judges a version only once his folder holds it, and the folder
-        // syncs by rounds, so wait on those two events, the version arrived
-        // and its own refusal said, not on a count of rounds or of lines.
-        // Waited inside the hang guard (common/timing.rs).
+        // Ben judges a version only once his folder holds it, so wait on those two events, not on a count of rounds or
+        // lines; inside the hang guard.
         let wanted = ["randomblob", "Insert"][n];
         let theirs = at_ben.join("apps/Board/schema.sql");
         let deadline = tokio::time::Instant::now() + timing::HANG_GUARD;
@@ -4943,13 +4513,8 @@ async fn a_member_s_version_that_runs_an_expression_or_makes_rows_is_refused_eve
     }
 }
 
-/// **A value far past any bound is refused at write, and nothing of it
-/// kept** (svrn-docs `rings/current/APP_STATE.md` §4, "What SQL may do";
-/// W4): Board's page writes one card whose title is 8 MiB. It is refused,
-/// named and in words, and Board holds no card. Today the route's own cap
-/// on what it reads refuses it, `too-large`, before svrngs-db's parse would
-/// (`Unfit::Long`); either holds. Plant, watched failing: the route reading
-/// any body and the parse taking any value (the card kept, 200).
+/// **A value far past any bound is refused at write, nothing kept** (APP_STATE §4; W4): `too-large` now, or svrngs-db's
+/// `Unfit::Long`; either holds.
 #[tokio::test]
 async fn a_value_far_past_any_bound_is_refused_at_write() {
     let (nodes, _dirs) = computers().await;

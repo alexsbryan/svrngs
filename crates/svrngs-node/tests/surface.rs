@@ -1,12 +1,5 @@
-//! What an app asks beside the record (DESIGN §3; the u5-1 row): the groups
-//! this computer holds, and what a group's people lend, on the record's
-//! loopback listener, whose address the node writes to its data dir.
-//! Alex founds a group and lets Sam in; both lend. Two nodes in one
-//! process on one wire (common/on_wire.rs; docs/CHECKS.md, harness 3), no
-//! endpoint and no socket, each API asked of its routes. The listener
-//! itself, and the file naming it, is asked of two nodes over QUIC, each
-//! listening on 127.0.0.1 alone (#33's fix: ralph/REVIEW_FINDINGS.md), Sam
-//! reached by seeded addresses.
+//! What an app asks beside the record (DESIGN §3; u5-1): the groups held and the people's lends, on the loopback
+//! listener; mostly on one wire.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
@@ -89,10 +82,8 @@ fn declare(dir: &std::path::Path, group: &str, name: &str, port: u16, kind: &str
     .unwrap();
 }
 
-/// `path` asked of `node`'s API at the origin of the lend `at`, by a
-/// program on loopback, with the token; from the page at `from`'s origin,
-/// with its browser's fetch headers and independent read capability,
-/// when one is named (give-session). Its status and JSON body.
+/// `path` asked of `node`'s API at lend `at`'s origin, by a loopback program with the token, or from page `from` with
+/// its fetch headers and cap.
 async fn at_origin(
     node: &Node,
     at: &svrngs_core::pass::Label,
@@ -135,9 +126,8 @@ async fn at_origin(
     (status, serde_json::from_slice(&body).unwrap())
 }
 
-/// `body`'s reads with each address's capability taken off, once it is
-/// seen there: a read's address is its origin under `/svrngs-as/<cap>/`
-/// (give-session; tests/session.rs holds the cap itself).
+/// `body`'s reads with each address's capability removed: a read's address is its origin under `/svrngs-as/<cap>/`
+/// (give-session).
 fn uncapped(mut body: serde_json::Value) -> serde_json::Value {
     for read in body["lends"].as_array_mut().into_iter().flatten() {
         let address = read["address"].as_str().unwrap_or_default();
@@ -207,9 +197,8 @@ impl House {
                 .id
                 .clone()
         });
-        // Sam's admission in Sam's own record too, synced from Alex as a
-        // computer that joined holds it: a record that does not name Sam
-        // lends nothing through the group (door.rs `lends`, `stands_here`).
+        // Sam's admission in Sam's own record too, as a joined computer holds it: a record not naming Sam lends nothing
+        // through the group (door.rs).
         let mut at = alex.net().addr();
         if quic {
             for socket in loopback_sockets(alex.endpoint()) {
@@ -285,13 +274,8 @@ fn listed(body: &serde_json::Value) -> Vec<Listed> {
         .collect()
 }
 
-/// **An app asks what the group's people lend** (the u5-1 row): Alex's
-/// `/v1/lends` lists Sam's lend with Sam's person and key and the upload
-/// Sam declares, and Alex's own, its upload `null` since Alex declares
-/// none; then, Sam's computer gone, Sam is named as not answering and
-/// Sam's lend is not listed. Planted: this computer's own lend left out
-/// (Alex's missing); the last answer kept for a computer that does not
-/// answer (Sam's lend listed stale).
+/// **An app asks what the group's people lend** (u5-1): its own lends included; a lender not answering is named so, its
+/// lends never listed stale.
 #[tokio::test]
 async fn an_app_asks_what_the_group_s_people_lend_its_own_included_and_none_stale() {
     let house = House::new().await;
@@ -368,12 +352,8 @@ async fn an_app_asks_what_the_group_s_people_lend_its_own_included_and_none_stal
     house.close().await;
 }
 
-/// **A lend whose program is not running is said so before anyone opens
-/// it** (lend.rs `Offered::answering`, door.rs `answering`): Alex lends a
-/// port something listens on, Sam one nothing does, and Alex's `/v1/lends`
-/// says Alex's `answering: true` and Sam's, asked of Sam's computer,
-/// `false`. Planted: every port said answering (Sam's true); the field
-/// left off the wire (both absent).
+/// **A lend whose program is not running is said so before anyone opens it** (lend.rs `Offered::answering`):
+/// `answering` true or false.
 #[tokio::test]
 async fn a_lend_whose_program_is_not_running_is_said_so() {
     let house = House::new().await;
@@ -405,18 +385,8 @@ async fn a_lend_whose_program_is_not_running_is_said_so() {
     house.close().await;
 }
 
-/// **What each of many groups lends, asked at once, is what each answers
-/// alone** (surface.rs `lends_each`): Alex in house, with Sam, and in attic,
-/// alone; Alex lends telly to house and lamp to attic, Sam films to house.
-/// `/v1/lends/each` for both, and a group Alex does not hold, answers each
-/// group's id with what `/v1/lends?namespace=` answers it, the group not
-/// held with that route's refusal: attic lists no lend of Sam's and names
-/// no computer of Sam's, though Sam's computer was asked for house, and
-/// once Sam's computer is gone, house names it unanswered and attic does
-/// not. Planted, each red: each group's lends judged by every group's
-/// audience, not its own (house listed attic's lamp); each group answered
-/// from every computer asked, not those standing in it (attic named Sam's
-/// computer unanswered).
+/// **What each of many groups lends, asked at once, is what each answers alone** (surface.rs `lends_each`): each judged
+/// by its own audience.
 #[tokio::test]
 async fn what_each_group_lends_asked_at_once_is_what_each_answers_alone() {
     let house = House::new().await;
@@ -479,12 +449,8 @@ async fn what_each_group_lends_asked_at_once_is_what_each_answers_alone() {
     house.close().await;
 }
 
-/// **An app finds the API by itself** (the u5-1 row): the data dir's `api`
-/// file names the loopback address the listener bound, a nonzero port, and
-/// an app asking `/v1/groups` there is answered by this computer, its key
-/// beside the groups. Planted: the file not written. Over QUIC: the file is
-/// written where the listener binds, and the app asks there; the row's
-/// exact shape is `an_app_asks_the_groups_this_computer_holds_on_the_wire`'s.
+/// **An app finds the API by itself** (u5-1): the data dir's `api` file names the bound loopback address, where
+/// `/v1/groups` is answered.
 #[tokio::test]
 async fn an_app_finds_the_api_and_asks_the_groups_this_computer_holds() {
     let house = House::over_quic().await;
@@ -503,14 +469,8 @@ async fn an_app_finds_the_api_and_asks_the_groups_this_computer_holds() {
     house.close().await;
 }
 
-/// **The API answers on ::1 too, at its one port** (DESIGN §7, "On a
-/// computer"): a Mac and Linux name `<label>.localhost` ::1 first to
-/// getaddrinfo, in Python and Node, so a program given a lend's address
-/// asks there first, and one that asks the first alone reaches nothing
-/// else. Asked at 127.0.0.1 and at [::1], each at the port the `api` file
-/// names, the one router answers both: the record asked as you, and a
-/// page's `Origin` refused (api.rs `not_from_a_page`). Planted, watched
-/// failing: nothing listening on ::1, the ask refused its connection.
+/// **The API answers on ::1 too, at its one port** (DESIGN §7): macOS and Linux resolve `<label>.localhost` to ::1
+/// first, and some ask only that.
 #[tokio::test]
 async fn the_api_answers_on_both_loopbacks_at_its_one_port() {
     let house = House::over_quic().await;
@@ -538,19 +498,8 @@ async fn the_api_answers_on_both_loopbacks_at_its_one_port() {
     house.close().await;
 }
 
-/// **An app asks which groups this computer holds, on the wire**: the
-/// exact row of `an_app_finds_the_api_and_asks_the_groups_this_computer_holds`,
-/// asked of Alex's routes in this process (common/on_wire.rs), no endpoint
-/// and no socket: the group's id and name, who made it and since when,
-/// Alex as this computer's person, not removed and nobody removed or asked
-/// to be, not left, keeping the order of removals, nobody visiting, two
-/// slots, no folder, nothing waiting, no fallback, offered Move; beside
-/// the groups this computer's key, no share of our relay spent
-/// (share-refusal), and, once its first round has ended, no exchange
-/// answered, Alex's computer being alone. The api file naming the listener
-/// stays that test's. Planted: `keeps` never true (Alex's computer said not
-/// to keep the order, nor offered Move); the key beside the groups left
-/// out; `answered` left out.
+/// **An app asks which groups this computer holds, on the wire**: the exact row of `/v1/groups` for a lone computer,
+/// plus its key and share.
 #[tokio::test]
 async fn an_app_asks_the_groups_this_computer_holds_on_the_wire() {
     let house = House::new().await;
@@ -584,15 +533,8 @@ fn made_by_alex(body: &serde_json::Value) -> serde_json::Value {
     serde_json::json!({ "name": "house", "maker": null, "since": made["since"] })
 }
 
-/// **A register that cannot be read is said as itself** (REVIEW_FINDINGS
-/// #123): with Alex's copy of the group's seed unreadable, `/v1/groups`
-/// answers `removed: null`, never "not removed", and `removals: null`,
-/// never none (v1-keeper-office (b)), and `left` and `keeps` null beside
-/// them (groups-leave), and `visiting` null, never nobody (guests-pages),
-/// and how many each computer can have visiting null, never the default,
-/// so the home page can say
-/// this computer could not read who is in the group. Red at 09e1484,
-/// which read it `removed: false`.
+/// **A register that cannot be read is said as itself** (#123): `/v1/groups` answers null for removed, removals, left,
+/// keeps and visiting.
 #[cfg(unix)]
 #[tokio::test]
 async fn an_unreadable_register_is_not_read_as_not_removed() {
@@ -620,11 +562,8 @@ async fn an_unreadable_register_is_not_read_as_not_removed() {
     house.close().await;
 }
 
-/// **A caller off loopback is refused on both** (the u5-1 row): the new
-/// routes stand behind the record API's one check, asked of the routes the
-/// node serves, so a caller at a network address is refused 403
-/// `not_loopback` and one on loopback is answered. Planted: the routes
-/// merged after the check, so it does not cover them.
+/// **A caller off loopback is refused on both** (u5-1): the new routes stand behind the record API's one check, 403
+/// `not_loopback`.
 #[tokio::test]
 async fn a_caller_off_loopback_is_refused_the_groups_and_the_lends() {
     let house = House::new().await;
@@ -653,13 +592,8 @@ async fn a_caller_off_loopback_is_refused_the_groups_and_the_lends() {
     house.close().await;
 }
 
-/// **A lent page asks, at its own origin, the lends it reads** (mnp-2):
-/// Alex lends a page, `night`, reading kind `media`, and a `telly` of it;
-/// Sam a `films`. At `night`'s origin on Alex's computer, `/svrngs-reads`
-/// answers `telly` and `films`, each with its kind, name, lender's person
-/// and its origin on this computer under a capability ([`uncapped`]),
-/// never `night` itself; then, Sam's computer gone, `telly` alone and Sam
-/// named as not answering. Planted: the unanswered answered none.
+/// **A lent page asks, at its own origin, the lends it reads** (mnp-2): `/svrngs-reads` lists them by kind, never
+/// itself; the unanswered are named.
 #[tokio::test]
 async fn a_lent_page_asks_at_its_own_origin_the_lends_it_reads() {
     let mut house = House::new().await;
@@ -722,8 +656,7 @@ async fn says_yes(node: &Node, app: &str, reads: &[&str], left: &[&str]) -> u16 
     says(node, form).await
 }
 
-/// `form` posted to `POST /reaching` as the home page's form posts it: a
-/// yes ([`says_yes`]), or `said=stop`, the Stop under "Security"
+/// `form` posted to `POST /reaching` as the home page posts it: a yes ([`says_yes`]), or `said=stop`, the Stop
 /// (home/page/reach.js `Reach`).
 async fn says(node: &Node, form: String) -> u16 {
     let own = format!("svrngs.localhost:{}", node.api_addr().port());
@@ -740,19 +673,8 @@ async fn says(node: &Node, form: String) -> u16 {
     answer.status().as_u16()
 }
 
-/// **A yes names lends** (CAPABILITY_CONNECTIONS §6 bar 7; §2 "A grant's
-/// scope is explicit"). Sam lends a page, `reel`, reading `media`, and a
-/// `films`; Alex lends a `telly`, and unticks it on his open. At Alex's
-/// computer: `/svrngs-reads` lists only what the yes names, and says of a
-/// lend it doesn't name, with no address, that it is new; a new lend of
-/// Sam's, `more`, is unread until Alex's next open, while `films` keeps
-/// working; the unticked `telly` is refused, unnamed and not said new, and
-/// stays so through the next open; and a yes from before this, naming
-/// kinds, covers nothing. Planted: `Choice::names` answering true for
-/// every yes (surface.rs `reaches`), the `new`-lend reach is let through;
-/// `reads` listing every lend read (surface.rs `reads`), the new lend is
-/// addressed; the unticked lends' `left` dropped from the next open
-/// (choices.rs `own_reaching`), telly comes back ticked and said new.
+/// **A yes names lends** (CAPABILITY_CONNECTIONS §6 bar 7, §2): a new lend waits for the next open; an unticked one
+/// stays refused.
 #[tokio::test]
 async fn a_yes_names_lends_so_a_new_one_waits_for_the_next_open() {
     let house = House::new().await;
@@ -916,18 +838,8 @@ async fn a_yes_names_lends_so_a_new_one_waits_for_the_next_open() {
     house.close().await;
 }
 
-/// **A Stop on the home page holds from the app's next request**
-/// (capability-what-acts; WHAT_CAN_ACT_AS_YOU §9; the node's half of
-/// browser::acts::the_home_page_says_what_acts_as_you_and_its_stop_holds,
-/// whose drawing is web/tests/pages/opens.test.mjs's). Sam lends
-/// `notes`, reading `films`, and `films`. Alex's open names films: the
-/// notes reach them at the address their page holds, and never at the
-/// films' plain origin, a fetch carrying no capability. Alex's Stop, posted
-/// as the home page's form posts it, goes back to the home page, and from
-/// the notes' next request the address held before it is refused,
-/// `unasked`, in words Alex can act on. Planted, each watched failing:
-/// door/choices.rs `own_reaching` answering a Stop and keeping nothing;
-/// a Stop kept as the yes it stops (`Choice::names` without `said`).
+/// **A Stop on the home page holds from the app's next request** (WHAT_CAN_ACT_AS_YOU §9): the held address is then
+/// refused `unasked`.
 #[tokio::test]
 async fn a_stop_on_the_home_page_holds_from_the_app_s_next_request() {
     let house = House::new().await;
@@ -1001,17 +913,8 @@ async fn a_stop_on_the_home_page_holds_from_the_app_s_next_request() {
     house.close().await;
 }
 
-/// **A visit is listed on every computer of the group, and its host's Stop
-/// ends it on each** (guests-pages (a), (b); GUESTS §3.2, §5 "The pages",
-/// §7 bar 7; the node's half of browser::guests's two pages tests, whose
-/// drawing is web/tests/pages/opens.test.mjs's). Alex hosts Sam until 40
-/// hours from now, written as Alex's `/visit` writes it; Sam's computer
-/// syncs Alex's record. Each `/v1/groups` lists Sam visiting, Alex's guest,
-/// until then, Alex's as Alex's own. Alex's Stop, posted as the home page
-/// posts it (`POST /visits`), is in Alex's record, and Alex's list is
-/// empty; Sam's computer syncs, and its list is empty too. Planted: the
-/// fold's live visits read without the Stop (rail.rs `visiting`), and
-/// both still list Sam.
+/// **A visit is listed on every computer of the group, and its host's Stop ends it on each** (GUESTS §3.2, §5, §7 bar
+/// 7).
 #[tokio::test]
 async fn a_visit_is_listed_on_every_computer_and_its_host_s_stop_ends_it_on_each() {
     let house = House::new().await;
@@ -1140,17 +1043,8 @@ async fn a_visit_is_listed_on_every_computer_and_its_host_s_stop_ends_it_on_each
     house.close().await;
 }
 
-/// **A lent page is not held by a computer that never answers**
-/// (asleep-1-none-held (b); `demo/runs/mnp/2026-10-09/README.md`, "What no
-/// prediction named" 2): as `a_lent_page_asks_at_its_own_origin_the_lends_it_reads`,
-/// with Cy let in too and Cy's computer asleep. `/svrngs-reads` at `night`'s
-/// origin answers `telly` and Sam's `films` within
-/// [`svrngs_node::node::ANSWER_WITHIN`] and a second, Cy named as not
-/// answering, never dropped. Planted: every lender's ask awaited to its own
-/// end (node.rs `lends_in` before this row), which held the answer to the
-/// asleep dial's timeout. On a held clock (tokio's, paused), the bound is an
-/// order: Cy's dial waits [`svrngs_node::dial::DIAL_WITHIN`] on the wire
-/// (`Wire::asleep`), and the reads answer at `ANSWER_WITHIN`, before it.
+/// **A lent page is not held by a computer that never answers** (asleep-1-none-held (b)): reads answer within
+/// `ANSWER_WITHIN`, the asleep named.
 #[tokio::test(start_paused = true)]
 async fn a_lent_page_is_not_held_by_a_computer_that_never_answers() {
     let house = House::new().await;
@@ -1217,15 +1111,8 @@ async fn a_lent_page_is_not_held_by_a_computer_that_never_answers() {
     house.close().await;
 }
 
-/// **A silent lender is could-not-judge, on both paths** (onair-economize
-/// (a)): one decider of what a lent page reads, and one reading of a lender
-/// whose computer did not say what it lends. Alex lends a page, `night`,
-/// reading `media`, and a `telly`; Sam a page, `reel`, reading `media`, and
-/// a `films`. Sam's computer gone, at Alex's: `/svrngs-reads` at `reel`'s
-/// origin, `night`'s fetch at Sam's `films` and `reel`'s fetch at Alex's
-/// `telly` are each refused `away`, 502 — never "nothing is lent here", nor
-/// "this page does not read that". Red at a20ed46: the reads answered 404
-/// `unlent` for `reel`, as if Sam had answered that it is not lent.
+/// **A silent lender is could-not-judge, on both paths** (onair-economize (a)): refused `away`, 502, never unlent nor
+/// not-read.
 #[tokio::test]
 async fn a_silent_lender_is_could_not_judge_on_the_page_s_reads_and_at_the_origin() {
     let mut house = House::new().await;
@@ -1295,9 +1182,8 @@ async fn a_silent_lender_is_could_not_judge_on_the_page_s_reads_and_at_the_origi
     house.close().await;
 }
 
-/// One HTTP/1.1 exchange on the connection `on` holds: `head` sent, ending
-/// its headers, with `body`; the answer's status, headers and body, read by
-/// its length, the connection kept for the next.
+/// One HTTP/1.1 exchange on `on`: `head` sent with `body`; the answer's status, headers and body read by its length,
+/// the connection kept.
 fn exchanged(
     on: &mut std::io::BufReader<std::net::TcpStream>,
     head: &str,
@@ -1326,18 +1212,8 @@ fn exchanged(
     (status, headers, String::from_utf8(said).unwrap())
 }
 
-/// **svrngs proves it holds the token on its API, and each request on that
-/// connection after is routed by its own `Host`**, as svrngs's command,
-/// Give and the Omarchy plugin ask it (api.rs `proved`, `to_a_lend`): on
-/// 127.0.0.1 and ::1, `POST /v1/proof` with no token, `Host` the address
-/// asked and `Content-Type: application/json`, is answered
-/// `application/json` with the proof made for this connection's ends as
-/// the asker reads them, its peer printed as it is (`127.0.0.1:<port>`,
-/// never `[::ffff:127.0.0.1]:<port>`), and a nonce; the connection stays
-/// open; the record is then asked on it with the code for that nonce and
-/// those ends, as the Omarchy plugin and apps/client/svrngs.mjs make it,
-/// and a lend's address too, `Host: <label>.localhost:<port>`, which its
-/// origin answers, not the record. Its sockets block, so the node serves on the runtime's others.
+/// **svrngs proves it holds the token, and each later request on that connection is routed by its own `Host`** (api.rs
+/// `proved`, `to_a_lend`).
 #[tokio::test(flavor = "multi_thread")]
 async fn svrngs_proves_itself_and_routes_each_request_on_that_connection_by_its_host() {
     let dir = tempfile::tempdir().unwrap();
@@ -1393,22 +1269,8 @@ async fn svrngs_proves_itself_and_routes_each_request_on_that_connection_by_its_
     node.net().close().await;
 }
 
-/// **svrngs takes its token from no program, at its API, its home page or
-/// a lend's address, on either loopback, and logs none of it, nor any code**
-/// ("Never send the key", V1.13.3; the never-send-the-key review's gate):
-/// on a node's real socket, at 127.0.0.1 and ::1, its token sent as a key
-/// in each way a program may send one (`common::keyed`: `Authorization`
-/// with its scheme in any case or none, more whitespace, words after it;
-/// `X-Api-Key`, `Api-Key`, `X-Goog-Api-Key`) is refused 401 with words
-/// that say what to use instead, leading to Play at a lend's address, on
-/// the record, the proof's route, sign-in's, the home page's and a lend's
-/// page and their public bootstrap alike; a code asked as you on each
-/// loopback is answered; and nothing the node traces at debug, every
-/// target's, holds the token or a code. Planted, watched failing: 96ea3da7
-/// answered the token at the record 200 and took it at a lend's address on
-/// to the lend (404 "nothing is lent here by that name"); the token read
-/// as `Authorization: Bearer <token>` alone, 126 of these 140 rows not
-/// refused so; and a lend's words naming `svrngs ask`.
+/// **svrngs takes its token from no program, on either loopback, and logs none of it, nor any code** (Never send the
+/// key, V1.13.3): 401 with words.
 #[tokio::test]
 async fn svrngs_takes_its_token_from_no_program_and_logs_none_of_it() {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};

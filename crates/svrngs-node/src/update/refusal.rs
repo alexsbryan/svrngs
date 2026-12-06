@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What `svrngs update` says when it stops, and whether that is a refusal
-//! or could-not-judge: update.rs's, moved whole to a file of its own, so a
-//! change to these words or verdicts is a change to this file and not to
-//! the updater's.
+//! What `svrngs update` says when it stops, and whether it is a refusal or could-not-judge: its own file, so changing
+//! words or verdicts touches only it.
 
 use super::signed;
 

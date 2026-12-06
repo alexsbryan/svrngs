@@ -24,15 +24,8 @@ fn let_in(rail: &RingRail, joining: u8, person: &str) {
     );
 }
 
-/// **The register is caught up from the tail** (ceiling-4): who stands, as
-/// [`RingRail::standing`] answers from the journal's kept fold, is at every
-/// step the standing [`standing_in`] folds from the file read whole and the
-/// seed on disk, and it is folded again when any act arrived, since the
-/// interpreter reads them all (G2), or the seed changed: own commits,
-/// another handle's appends from the tail, a new seed, a shorter log
-/// renamed over the path, and a tampered `Admit` ingested (held, and still
-/// nobody's standing). The failing inputs are a fold that is not voided by
-/// an act arriving, and one that ignores the seed.
+/// **The register is caught up from the tail** (ceiling-4): the kept fold equals the whole file's, refolded when any
+/// act arrives or the seed changes.
 #[test]
 fn the_kept_register_is_the_whole_files_and_folds_again_when_membership_moves() {
     use crate::oplog::Oplog;
@@ -114,12 +107,8 @@ fn the_kept_register_is_the_whole_files_and_folds_again_when_membership_moves() 
     assert_eq!(step("a tampered Admit ingested"), 2, "eve stands nowhere");
 }
 
-/// A device standing in two groups a lend reaches as two different people
-/// is refused, not resolved to whichever group lists first, so an allowed
-/// request is never attributed to another account (LENDING_SCOPE §"One
-/// policy"); one person in both resolves through the first eligible group,
-/// and a group the lend does not reach never vouches. The failing input is
-/// the first-match `find_map`, which answers `house`'s alex for key 2.
+/// A device two eligible groups name as different people is refused, never resolved by list order (LENDING_SCOPE §One
+/// policy); one person resolves.
 #[test]
 fn a_device_two_eligible_groups_name_as_different_people_stands_in_neither() {
     use std::sync::Arc;

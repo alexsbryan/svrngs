@@ -1,28 +1,5 @@
-//! **Give, scene 1** (give-app-keep; svrn-docs rings/current/GIVE.md §3
-//! scene 1, §7a), with the stand-in card ([`standin`]): Cy and Bo share
-//! Elm. Cy brings Give to Elm from the shelf on Cy's home page and puts
-//! the stand-in's card on Give's shelf, `svrngs card`. Each turns on Lend
-//! from this computer and says yes to Give's shelf. On Give's page, Cy
-//! presses **Start it for the group** on the stand-in's row, which then
-//! reads "kept by your computer"; Bo's reads "kept by Cy’s computer". Cy's
-//! computer starts the app and lends it, and Bo opens it through his own
-//! svrngs, its page showing the one start it has had.
-//!
-//! Give is svrngs's own: an app on its shelf, whose apps each computer's
-//! node keeps (crates/svrngs-node/src/custody). Each person runs svrngs as
-//! a person's install runs it (people.rs `Scene::keeps_apps`): on Linux a
-//! computer of their own, its own systemd user manager and Podman; on a Mac
-//! svrngs beside the person's own launchd and Podman's machine, what it
-//! keeps named after labels of its own and removed as the scene ends.
-//! Where neither can be had, the scene is never-ran with why.
-//!
-//! The invariant it relies on: **an app is lent only by the computer the
-//! group's record names to keep it** (apps/give/fold, the one fold the page
-//! and the node both run), so every member reaches the one copy there is.
-//!
-//! What it shares with Give's scenes 3 to 5 (give_move.rs, give_gone.rs)
-//! is here: the stand-in's card, Give brought and turned on, and the steps
-//! pressed on its page.
+//! Give scene 1 (GIVE.md §3, §7a): Cy starts the stand-in for Elm and Bo opens it; an app is lent only by the computer
+//! the record names to keep it.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -35,15 +12,12 @@ use crate::people::{Browsers, Person, Scene};
 /// The stand-in's name on Give's shelf: its card's folder.
 pub(crate) const APP: &str = "standin";
 
-/// Where the gate image keeps its stand-in image's reference, digest and
-/// all (scripts/gate/Containerfile), which every computer's Podman there
-/// reads with no pull.
+/// The gate image's stand-in image reference, digest included (scripts/gate/Containerfile), which every computer's
+/// Podman reads with no pull.
 const STANDIN_REF: &str = "/usr/lib/svrngs-gate/standin.ref";
 
-/// The stand-in's card for this host, in a folder of its name in the
-/// scene's place: in the gate, its stand-in image, as acceptance's cards
-/// pin it (acceptance/give.rs `card_text`), so no computer pulls; else
-/// apps/give/tests/standin's, busybox's.
+/// The stand-in's card for this host: in the gate its pinned image (give.rs `card_text`), so nothing pulls; else
+/// busybox's (apps/give/tests/standin).
 pub(crate) fn standin(scene: &Scene) -> PathBuf {
     let dir = scene.scratch("cards").join(APP);
     std::fs::create_dir_all(&dir).unwrap();
@@ -81,16 +55,14 @@ x-svrngs:
     )
 }
 
-/// Why no app can be kept in `scene`, or none: each of its people's
-/// computers keeps a group's apps (people.rs `Scene::keeps_apps`), and
-/// Podman answers here.
+/// Why no app can be kept in `scene`, or none: every person's computer keeps a group's apps (people.rs
+/// `Scene::keeps_apps`) and Podman answers.
 pub(crate) fn unkeeping(scene: &mut Scene) -> Option<String> {
     scene.keeps_apps().err().or_else(no_podman)
 }
 
-/// `who` brings Give to `group` (its id `id`) from the shelf on their home
-/// page (carried.rs `bring`), and puts the card in `card` on Give's shelf
-/// there as its author does, `svrngs card <card> --group <group>`.
+/// `who` brings Give to `group` from their home page's shelf (carried.rs `bring`) and puts `card` on Give's shelf with
+/// `svrngs card <card> --group`.
 pub(crate) async fn brings(scene: &Scene, who: &Person, id: &str, group: &str, card: &Path) {
     who.folder(id).await;
     who.on_home_page("/shelf", &json!([id, ["give"]])).await;
@@ -103,11 +75,8 @@ pub(crate) async fn brings(scene: &Scene, who: &Person, id: &str, group: &str, c
     );
 }
 
-/// Give turned on on `who`'s computer, as its person turns it on
-/// (acceptance's computer.rs `lends_from_here`): Lend from this computer on
-/// their home page (can-02ce7fa3e4e7), then their yes to Give's shelf in
-/// `group` once their folder carries the card in `card` and they list Give
-/// as carried (can-e71d529ac3eb).
+/// Give turned on for `who`, as acceptance's `lends_from_here`: Lend from this computer (can-02ce7fa3e4e7), then yes to
+/// Give's shelf (can-e71d529ac3eb).
 pub(crate) async fn keeps(who: &Person, group: &str, card: &Path) {
     who.on_home_page("/run/lending", &json!(true)).await;
     let text = std::fs::read_to_string(card.join("compose.yaml")).unwrap();
@@ -140,10 +109,8 @@ pub(crate) async fn keeps(who: &Person, group: &str, card: &Path) {
     who.on_home_page("/runs", &json!([group, "give"])).await;
 }
 
-/// Whether the stand-in runs on `who`'s computer now, as its person's
-/// Podman says: its program named as svrngs names it there (custody/run.rs
-/// `name`, `give-<app>` after the computer's labels), its containers by
-/// that name's label (keep/render.rs `LABEL`).
+/// Whether the stand-in runs on `who`'s computer, by Podman: containers labelled for `give-<app>` after the computer's
+/// labels (custody/run.rs `name`).
 pub(crate) fn runs(who: &Person) -> bool {
     let label = format!("label=svrngs.keep={}give-{APP}", who.labels);
     let filter = [
@@ -196,9 +163,8 @@ pub(crate) async fn computer_of(who: &Person, group: &str) -> String {
         .expect("the person's computer is in the group")
 }
 
-/// Where `who`'s browser opens their own computer's copy of Give, as their
-/// home page lists it: a write is signed by the computer the page is open
-/// on (crates/svrngs-node/src/carried.rs `acts`), so Cy starts it there.
+/// Where `who`'s browser opens their computer's Give: a write is signed by the computer the page is open on (carried.rs
+/// `acts`), so Cy starts it there.
 pub(crate) async fn give_at(who: &Person, group: &str) -> String {
     let key = computer_of(who, group).await;
     for _ in 0..crate::people::tries(Duration::from_millis(500)) {
@@ -220,10 +186,8 @@ pub(crate) async fn give_at(who: &Person, group: &str) -> String {
 }
 
 scene!(
-    /// Planted, to be watched failing on the node: a computer starts what
-    /// the record names another to keep (apps/give/fold/src/plan.rs `plan`,
-    /// its `k.keeper == me` dropped), and Bo's computer, which keeps
-    /// nothing, runs and lends the stand-in too.
+    /// Planted, to watch fail on the node: plan.rs `plan` without `k.keeper == me`, so Bo's computer, keeping nothing,
+    /// runs and lends the stand-in too.
     give
 );
 /// Why Podman can't run an app here, or none when it answers.
@@ -243,9 +207,8 @@ pub(crate) fn no_podman() -> Option<String> {
     }
 }
 
-/// Elm made by `founder`, `member` joined by its link, Give brought by the
-/// founder with the stand-in's card on its shelf, and turned on on both
-/// computers: the two, and Elm's id.
+/// Elm made by `founder`, `member` joined by link, Give brought with the stand-in's card and turned on on both: the two
+/// people and Elm's id.
 pub(crate) async fn elm(scene: &Scene, founder: &str, member: &str) -> (Person, Person, String) {
     let (first, elm) = scene.founds(founder, "Elm").await;
     let second = scene.joins(member, &first.invites(&elm).await, "Elm").await;

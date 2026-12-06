@@ -1,6 +1,5 @@
-//! Share as it meets Keep and Give (catalog §2.7): what a lender approves
-//! is what svrngs runs, a lend shows its holder only to its lender, and
-//! Keep's routes answer the home page alone.
+//! Share meets Keep and Give (catalog §2.7): a lender approves what svrngs runs, a holder shows to its lender alone,
+//! Keep answers the home page alone.
 
 use serde_json::json;
 
@@ -8,10 +7,8 @@ use crate::computer::{until, World};
 use crate::give::{elm, lines, opened, starts, APP};
 use crate::keep::{lent_row, row, words};
 
-/// SH-02 — the page's "keep: true" for a lend whose program svrngs does not
-/// run is refused, in words, and the lend's approval is as it was: Ana's
-/// pad, lent while she ran it by hand and run by hand again, held, its
-/// new run approved as kept with the token the page shows.
+/// SH-02: the page's "keep: true" for a lend whose program svrngs doesn't run is refused in words, and the lend's
+/// approval is as it was.
 #[tokio::test(flavor = "multi_thread")]
 async fn sh_02_keep_true_without_a_kept_program_is_refused() {
     let world = World::new("sh_02");
@@ -37,8 +34,7 @@ async fn sh_02_keep_true_without_a_kept_program_is_refused() {
         ])
         .await;
     assert_eq!(shared.code, 0, "{shared:?}");
-    // Her copy started again by hand: the lend held, the program that
-    // answers now not the one she approved, and the page's row offers its
+    // Her copy restarted by hand: the lend holds, but what answers is not what she approved, so her row offers its
     // token to approve it (home.rs `/lent`).
     own.stop();
     let own = ana.by_hand(&[program.to_str().unwrap(), &port.to_string()], &folder);
@@ -109,9 +105,8 @@ async fn sh_12_keep_it_running_is_not_offered_for_a_given_app() {
     );
 }
 
-/// SH-16 — Keep's routes answer only the home page's own session: Keep it
-/// running, a row's button and its rules, each sent from another origin
-/// and with no origin and no proof, are refused, and nothing is kept.
+/// SH-16: Keep's routes answer only the home page's own session: sent from another origin, or none, without proof, each
+/// is refused and nothing is kept.
 #[tokio::test(flavor = "multi_thread")]
 async fn sh_16_keeps_routes_answer_only_the_home_page() {
     let world = World::new("sh_16");

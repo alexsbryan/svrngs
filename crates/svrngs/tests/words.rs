@@ -1,8 +1,5 @@
-//! **Every refusal and answer the command prints is pinned, word for word**
-//! (AGENTS 6; DESIGN §1): what a person reads is the contract, so a change
-//! to it is a change here, in the same commit. Each enum is matched with no
-//! wildcard, so a new variant fails this file's build until its words are
-//! written here too.
+//! Every refusal and answer the command prints, pinned word for word (AGENTS 6; DESIGN §1); enums match with no
+//! wildcard, so new variants fail the build.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -214,10 +211,8 @@ fn literals(file: &str) -> Vec<Vec<char>> {
     all
 }
 
-/// Whether some text reads as both `quoted`, where `…` stands for any
-/// words, and the start of `literal`, where `'\0'` does: with at least
-/// two in three of the quote's letters the literal's own, so a literal
-/// that is mostly blanks, as `"{0}: {1}"`, reads as nothing.
+/// Whether text reads as `quoted` (`…` any words) and the start of `literal` (`'\0'` any): at least 2 in 3 of the
+/// quote's letters the literal's own.
 fn reads_as(quoted: &[char], literal: &[char]) -> bool {
     let letters = quoted.iter().filter(|c| **c != '…').count();
     let mut memo = std::collections::HashMap::new();
@@ -258,11 +253,8 @@ fn most(
     best
 }
 
-/// **What the troubleshooting guide quotes svrngs saying, svrngs says**
-/// (AGENTS 3): each ``**`svrngs: …`**`` there reads as the start of a
-/// refusal in the command, the install line or the node, `…` and an
-/// example's name standing where the words are filled in. A person finds
-/// their words in the guide only while they are the same.
+/// What the troubleshooting guide quotes svrngs saying, svrngs says (AGENTS 3): each quoted line reads as the start of
+/// a refusal in the source.
 #[test]
 fn the_troubleshooting_guide_quotes_what_svrngs_says() {
     let files = [
@@ -340,21 +332,16 @@ fn argv(args: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// Each verb the command takes, as typed first: the help says each, as
-/// `  svrngs <verb>` at the start of a line. `guide`, `check` and `help`
-/// the help's opening paragraph says instead.
+/// Each verb the command takes, as typed first; the help says each as ` svrngs <verb>` at a line's start, but `guide`,
+/// `check`, `help` in its opening.
 const VERBS: [&str; 24] = [
     "new", "join", "link", "keep", "rules", "run", "share", "approve", "unshare", "mine", "trust",
     "borrow", "open", "ask", "card", "update", "version", "restart", "room", "remove", "handover",
     "accept", "leave", "relay",
 ];
 
-/// **The help says every verb, and every flag it says its verb takes**
-/// (DESIGN §1, rule 2): each verb the command takes has its entry, each
-/// entry's verb is one the command takes, and each `--flag` an entry's
-/// line names is read by that verb, never refused as unknown or as
-/// another verb's. A flag left out of the parser, or a verb out of the
-/// help, is a person told of what isn't there, or never told of what is.
+/// The help says every verb, and each `--flag` it names is read by its verb (DESIGN §1, rule 2), never refused as
+/// unknown or another verb's.
 #[test]
 fn the_help_says_every_verb_and_each_flag_it_names_is_its_verbs() {
     let help = svrngs::cli::USAGE;
@@ -418,10 +405,8 @@ fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
 
-/// **A wrong argument is said with the help after it, and exits 1; `version`
-/// says this build and exits 0; no place for data exits 3, saying where to
-/// set one** (cli.rs's module docs, "Exit codes"; main.rs): as the binary
-/// prints them, on stderr where refused.
+/// A wrong argument prints the help and exits 1; `version` exits 0; no place for data exits 3 saying where to set one
+/// (cli.rs module docs, "Exit codes").
 #[test]
 fn the_command_exits_and_says_as_its_help_promises() {
     let home = tempfile::tempdir().unwrap();
@@ -446,9 +431,8 @@ fn the_command_exits_and_says_as_its_help_promises() {
     assert_eq!(text(&homeless.stderr), said);
 }
 
-/// **`svrngs update` on a computer that never ran the install line says so,
-/// with the step, and exits 3** (help.txt, `update`): no page is kept in
-/// its data dir, so there is nowhere to update from.
+/// `svrngs update` where the install line never ran keeps no page, so it says to run it and exits 3 (help.txt,
+/// `update`).
 #[test]
 fn update_with_no_page_says_to_run_the_install_line_and_exits_3() {
     let (home, dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -458,13 +442,8 @@ fn update_with_no_page_says_to_run_the_install_line_and_exits_3() {
     assert_eq!(text(&out.stderr), said);
 }
 
-/// **`svrngs update` says what it did, and restarts only onto a new svrngs**
-/// (cli.rs `updated`; INTERFACE §9 item 1): the release already in place
-/// says so, a package's words are said as the package wrote them, and a new
-/// svrngs put in place says nothing itself, as the arm then execs its
-/// `restart`, which says it runs. Each outcome's own arm, so one the
-/// updater adds fails this file's build until it is decided here. Read with
-/// no download (tests/update.rs and upgrade/main.rs run the download).
+/// `svrngs update` says what it did and restarts only onto a new svrngs (cli.rs `updated`; INTERFACE §9 item 1); each
+/// outcome has its own arm.
 #[test]
 fn update_says_what_it_did_and_restarts_only_onto_a_new_svrngs() {
     use svrngs_node::update::Outcome;
@@ -483,9 +462,8 @@ fn update_says_what_it_did_and_restarts_only_onto_a_new_svrngs() {
     }
 }
 
-/// What `remove`/`handover` and `leave`/`accept` say of each outcome the
-/// node answers, Bo in house: each outcome's own arm, so one the node
-/// adds fails this file's build until its words are written here.
+/// What `remove`/`handover` and `leave`/`accept` say of each node outcome, Bo in house; one arm each, so a new outcome
+/// fails the build until worded.
 fn outcome_words(o: &O) -> (&'static str, &'static str) {
     const UNCHANGED: &str = "house cannot be changed on this computer (RUST_LOG=debug says why)\n";
     const NO_LONGER: &str = "You are no longer in house.\n";
@@ -510,9 +488,7 @@ fn outcome_words(o: &O) -> (&'static str, &'static str) {
     }
 }
 
-/// **Each outcome of a removal, a handover, a leave or an accept is said in
-/// its own words** (help.txt, `remove` to `leave`): the node answers what
-/// happened, and the command says it to the person who asked.
+/// Each outcome of a removal, handover, leave or accept is said in its own words (help.txt, `remove` to `leave`).
 #[test]
 fn every_outcome_of_remove_and_leave_says_its_own_words() {
     let outcomes = [
@@ -559,10 +535,8 @@ fn every_outcome_of_remove_and_leave_says_its_own_words() {
     assert!(unsaid.is_empty(), "{}", unsaid.join("\n"));
 }
 
-/// **What is typed wrong on the main path is said, with what to type**
-/// (cli.rs's module docs: "an error string for a wrong argument, never a
-/// guess"): each verb a person types first, `new`, `join`, `link` and
-/// `share`, missing what it wants or given what isn't its, word for word.
+/// The main-path verbs `new`, `join`, `link` and `share` refuse a wrong argument with what to type, word for word
+/// (cli.rs module docs: never a guess).
 #[test]
 fn the_main_path_verbs_refuse_a_wrong_argument_in_their_own_words() {
     let wrong = [
@@ -594,10 +568,7 @@ fn the_main_path_verbs_refuse_a_wrong_argument_in_their_own_words() {
     assert!(unsaid.is_empty(), "{}", unsaid.join("\n"));
 }
 
-/// **What `new`, `link`, `join`, `unshare` and `trust` say once they have
-/// done it, word for word** (help.txt): the link's day, that a new link
-/// stops the last one letting anyone in, a device link's warning, and who
-/// can now use a lend.
+/// What `new`, `link`, `join`, `unshare` and `trust` say once done, word for word (help.txt).
 #[test]
 fn the_main_path_verbs_say_what_they_did_in_their_own_words() {
     let key = ed25519_dalek::SigningKey::from_bytes(&[7; 32]).verifying_key();
@@ -644,11 +615,8 @@ fn the_main_path_verbs_say_what_they_did_in_their_own_words() {
     assert!(unsaid.is_empty(), "{}", unsaid.join("\n"));
 }
 
-/// **The install line refuses what it can't use, before it fetches or
-/// installs anything, saying what to paste** (web/install.sh; the
-/// troubleshooting guide): a line missing its page, a `--relay` with no
-/// name, an `--at` that is no group's place on the home page. Run as the
-/// page serves it, with nothing but the system's own programs.
+/// The install line refuses what it can't use before fetching or installing anything, saying what to paste
+/// (web/install.sh; the troubleshooting guide).
 #[test]
 fn the_install_line_refuses_a_line_it_cannot_use_in_its_words() {
     let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/install.sh");

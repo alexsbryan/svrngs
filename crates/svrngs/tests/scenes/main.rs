@@ -1,12 +1,5 @@
-//! The demo scenes, played (capability-scenes; the operator, 2026-10-23:
-//! "Part of what keeps the platform accountable is that it keeps
-//! supporting these use cases with hi fidelity"): each scene of `demo/`
-//! end to end, every person a `svrngs` of this build with a `HOME` of
-//! their own ([`people`]), in the scene's group, through the real door,
-//! relay and record, in Playwright's Chromium and in its WebKit as an
-//! iPhone. Each scene says, in its own words, what each person sees, and
-//! the one invariant it relies on. `scripts/check.sh` runs this binary
-//! in its "scenes" step, each scene's verdict on its own line.
+//! The demo scenes played end to end (capability-scenes; operator, 2026-10-23), each person a real svrngs in a real
+//! browser, in check.sh's "scenes" step.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "../../../svrngs-node/tests/browser/harness.rs"]
@@ -47,12 +40,8 @@ mod linux;
 )]
 mod os;
 
-/// A scene played once, in its place, `target/scenes/<scene>-chromium`,
-/// by the name the gate's "scenes" step reads its tests by: each person in the engine their device is, a
-/// computer's browser Chromium and a phone WebKit as an iPhone
-/// (`Browsers::driven`, each person's engine). Until 2026-10-25 a scene was
-/// played a second time with every computer in WebKit too; the operator:
-/// each page in the engine it stands for, "we can't be so maximalist here".
+/// A scene played once in `target/scenes/<scene>-chromium`: each person in their device's engine, computers Chromium
+/// and phones WebKit as an iPhone.
 macro_rules! scene {
     ($(#[$doc:meta])* $test:ident) => {
         $(#[$doc])*
@@ -132,21 +121,8 @@ fn svrngs_here() {
     as_main::main()
 }
 
-/// The scenes' svrngs (people.rs `program`): a program named `svrngs` that
-/// runs [`svrngs_here`] at this binary's build relay, made once
-/// (as_main.rs `installed_at`). A script, so the relay is named whatever
-/// environment a scene clears, a computer's user manager keeps the same
-/// svrngs (people.rs `Scene::keeps_apps`), and HolyArrs's driver runs it
-/// off the `PATH` or by its path. Then libtest's two lines, which
-/// it prints before svrngs's own.
-///
-/// The build relay is the browser harness's (harness.rs `relay`), on
-/// 127.0.0.1 behind its TLS front, not as_main.rs's plain one: a link
-/// carries its issuer's home relay first (svrngs-core relay.rs `carried`),
-/// and a phone's page over TLS reaches a relay over TLS alone. At
-/// as_main.rs `build_relay`, every phone that joined failed ("A TLS error
-/// caused the secure connection to fail", creator.rs:155, events.rs:134),
-/// as their computers' home relay had been n0's until then.
+/// The scenes' `svrngs` script at the harness's TLS relay, not as_main.rs's plain one: a phone's page over TLS reaches
+/// only a TLS relay.
 fn svrngs() -> (std::path::PathBuf, &'static [&'static str]) {
     static MADE: std::sync::OnceLock<(tempfile::TempDir, std::path::PathBuf)> =
         std::sync::OnceLock::new();
@@ -158,10 +134,8 @@ fn svrngs() -> (std::path::PathBuf, &'static [&'static str]) {
     (svrngs.clone(), &as_main::HEADER)
 }
 
-/// Where every person's svrngs meets as its build's relay, whichever build
-/// it runs ([`svrngs`]; mixed.rs's last release): the browser harness's
-/// relay, started once on a runtime of its own and kept until the binary
-/// ends.
+/// Where every person's svrngs meets as its build's relay, whichever build: the browser harness's relay, started once
+/// on its own runtime and kept.
 fn build_relay() -> &'static str {
     static AT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     AT.get_or_init(|| {

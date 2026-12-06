@@ -1,16 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rail-core/src/tests.rs@e1a43bcd2
-//! Convergence correctness, settled offline.
-//!
-//! Each of these is one of the failure modes the design was reviewed against.
-//! The names say which interleaving loses an act, because a test called
-//! `test_admit_2` teaches the next reader nothing about why the rule exists.
-//!
-//! **Nothing here knows what an expense is.** These tests used to be about
-//! money, and half of them were really about delivery wearing a money
-//! costume. The money half now lives in the reference app, in JS, where an
-//! app author can read it. What is left is the part every ring app on this
-//! rail inherits whether it wants to or not.
+//! Convergence correctness, settled offline: each test is a failure mode the design was reviewed against. Nothing here
+//! knows what an expense is.
 
 use crate::*;
 
@@ -18,18 +9,8 @@ use crate::tests_support::*;
 
 // ── the property the whole design exists to have ─────────────
 
-/// Every permutation of the same ops must produce the identical admission —
-/// the act order AND the gap report. Nineteen laptops gossip in nineteen
-/// orders; if this fails, two housemates read different answers off the same
-/// journal and the plan says ship nothing.
-///
-/// Exhaustive over 6 ops (720 orderings) rather than randomised, so a failure
-/// is reproducible and the coverage is a fact rather than a sample.
-///
-/// This used to be asserted over balances, which made the strongest property
-/// in the system contingent on one tenant's arithmetic. Asserting it over the
-/// admission is both stronger and true for every app that will ever sit on
-/// this rail.
+/// Every permutation of one op set gives the identical admission, acts and gaps; exhaustive over 6 ops (720 orders) so
+/// a failure is reproducible.
 #[test]
 fn the_admission_is_a_function_of_the_op_set_not_of_arrival_order() {
     let groceries = signed(&key(1), 100, 0, record("groceries"));
@@ -95,10 +76,8 @@ fn permutations(n: usize) -> Vec<Vec<usize>> {
     out
 }
 
-/// Two byte-identical acts in the same second by the same actor must stay two
-/// acts. [`Op::new`] hashes `(prefix, ts, actor, body)` and documents the
-/// collision as by-design; `seq` is in [`act_id`]'s input, which is what
-/// separates them.
+/// Two byte-identical acts in one second by one actor stay two: [`Op::new`]'s hash collides by design, and `seq` in
+/// [`act_id`]'s input separates them.
 #[test]
 fn two_identical_acts_in_the_same_second_are_two_acts() {
     let a = signed(&key(1), 100, 0, record("coffee"));
@@ -111,9 +90,8 @@ fn two_identical_acts_in_the_same_second_are_two_acts() {
 
 // ── correction ───────────────────────────────────────────────
 
-/// **The reason the void set is built from every correction at once.** A
-/// correction that arrives before its target must still void it, or two nodes
-/// disagree purely on delivery order.
+/// **The void set is built from every correction at once**, so a correction arriving before its target still voids it,
+/// whatever the delivery order.
 #[test]
 fn a_correction_that_arrives_first_still_voids_its_target() {
     let target = signed(&key(1), 100, 0, record("wrong"));
@@ -150,18 +128,8 @@ fn a_correction_stamped_in_the_past_still_corrects() {
     assert_eq!(applied(&f), vec!["right"]);
 }
 
-/// **One actor's own acts inside one second fold in the order it wrote them.**
-///
-/// `ts_unix` is second resolution, so a burst from one node is one timestamp;
-/// before the `seq` term the tie fell to the content-derived id, which is
-/// arbitrary with respect to causality. Failing input: three acts at one
-/// timestamp whose ids do not sort in seq order — which is what happened on
-/// the work plane on 2026-09-09 (`Submit`, `Lease`, `Complete` in one second,
-/// folded lease-first, both later acts reported unreadable, and the unit ran
-/// twice).
-///
-/// Ordering by seq costs nothing in determinism: it is on the wire, and
-/// `SequenceFork` already refuses two ops sharing one.
+/// **One actor's acts inside one second fold in seq order**: `ts_unix` is seconds, and the id tie-break ran a unit
+/// twice on 2026-09-09.
 #[test]
 fn one_actors_acts_inside_one_second_fold_in_seq_order() {
     let mut ops = vec![signed(&key(1), 700, 0, record("first"))];
@@ -169,8 +137,7 @@ fn one_actors_acts_inside_one_second_fold_in_seq_order() {
         let next = after(&key(1), ops.last().unwrap(), 700, record(what));
         ops.push(next);
     }
-    // The precondition that makes this a gate rather than a coincidence: the
-    // ids do NOT already sort in seq order, so the old comparator produced a
+    // Precondition that makes this a gate: the ids do NOT already sort in seq order, so the old comparator gave a
     // different answer.
     let by_id: Vec<String> = {
         let mut v: Vec<_> = ops.iter().collect();
@@ -200,10 +167,8 @@ fn one_actors_acts_inside_one_second_fold_in_seq_order() {
     );
 }
 
-/// **A correction never resurrects.** Correcting a correction cancels ITS
-/// replacement and leaves the original voided; to bring an act back, write it
-/// again. That is what keeps the void set one commutative scan instead of a
-/// liveness walk whose answer depends on arrival order.
+/// **A correction never resurrects**: correcting a correction leaves the original voided, keeping the void set one
+/// commutative scan; rewrite to restore.
 #[test]
 fn correcting_a_correction_does_not_resurrect_the_original() {
     let original = signed(&key(1), 100, 0, record("original"));
@@ -264,15 +229,8 @@ fn a_voided_op_is_still_visible_but_is_never_applied() {
 
 // ── lines this build cannot read ─────────────────────────────
 
-/// **Every gap kind has a named verdict.** One classification table (ARCH
-/// §10.6), split by coverage: can this gap hide acts that belong in the
-/// fold? A refused act CAN — it may be real data the fold turned away (the
-/// pinned "an unverifiable op makes this a subset"). A tampered id cannot
-/// ("this changes no outcome" — the act folds under its derived id), a
-/// dangling citation cannot (it is the ask, not a hole), and since U7 a fork
-/// cannot: both branches fold, so nothing at the seq is lost. The A2
-/// pre-registration's parenthetical grouped fork and tamper with dangling,
-/// which is where fork now sits.
+/// **Every gap kind has a named verdict** (ARCH §10.6), by whether it can hide acts: a refused act can; tampered id,
+/// dangling citation and fork cannot.
 #[test]
 fn every_gap_class_is_classified() {
     let actor = actor_of(&key(1));
@@ -347,14 +305,8 @@ fn every_gap_class_is_classified() {
     }
 }
 
-/// **Leg 4 — the lost laptop.** A replacement key admitted under the same
-/// person, with the old key removed through its last seq, leaves every past
-/// act admitted — the red-team's retroactivity hole answered by record-bound
-/// resolution: the binding an act resolves through is IN the record, so key
-/// churn cannot re-flip the past. The companion teeth keep it off the
-/// vacuous pass: the new key counts under the old person's name, and the old
-/// key's post-cut write does not count. Watched red first against the fold
-/// where Admit/Remove are inert (re-resolution then falls back to the file).
+/// **Leg 4, the lost laptop**: a replacement key leaves every past act admitted, since resolution binds in the record.
+/// Red against inert Admit/Remove.
 #[test]
 fn a_replacement_key_leaves_every_past_act_admitted() {
     let old = signed(&key(4), 100, 0, record("old-key-writes"));
@@ -427,11 +379,8 @@ fn a_replacement_key_leaves_every_past_act_admitted() {
     );
 }
 
-/// **One renderer, and it must survive a name.** Gap sentences shorten ids
-/// and actors for humans; a byte slice panics on a char boundary and takes
-/// the log route down with it (ROOT_CAUSE_FIXES B1). The char-safe renderers
-/// in `lib.rs` are the only spelling (ARCH §10.6) — multi-byte input is the
-/// bar because ASCII passes either way.
+/// **One renderer, and it survives a name**: byte slicing panics on a char boundary (ROOT_CAUSE_FIXES B1); `lib.rs`
+/// renderers are the only spelling.
 #[test]
 fn a_gap_renders_multi_byte_names_without_panicking() {
     let wide_actor = "日本語のキー";
@@ -478,9 +427,8 @@ fn a_gap_renders_multi_byte_names_without_panicking() {
     }
 }
 
-/// **An un-upgraded node must say its answer covers a subset.** A
-/// newer-format line it cannot read becomes a gap; admitting the rest and
-/// reporting it bare is the §18.3 failure.
+/// **An un-upgraded node says its answer covers a subset**: a newer-format line it cannot read is a gap, not a bare
+/// omission (§18.3).
 #[test]
 fn a_line_from_a_newer_build_is_a_gap_not_an_invisible_omission() {
     let ops = vec![signed(&key(1), 100, 0, record("readable"))];
@@ -515,9 +463,7 @@ fn a_line_from_a_newer_build_is_a_gap_not_an_invisible_omission() {
 
 // ── admission ────────────────────────────────────────────────
 
-/// The op admission checks is the one nobody else could have written. Flip a
-/// byte of the body after signing and the signature is what catches it — not
-/// `actor`, which the writer supplies.
+/// A body byte flipped after signing is caught by the signature, not by `actor`, which the writer supplies.
 #[test]
 fn a_tampered_body_fails_its_signature_and_is_not_admitted() {
     let mut op = signed(&key(1), 100, 0, record("small"));
@@ -531,9 +477,7 @@ fn a_tampered_body_fails_its_signature_and_is_not_admitted() {
         "{:?}",
         f.gaps()
     );
-    // Rewriting the body also breaks the content-derived id, so both facts
-    // are reported. Neither is enough on its own: the id mismatch says the
-    // line was edited, the signature says it was not edited by its author.
+    // Both facts are reported: the id mismatch says the line was edited, the signature says not by its author.
     assert!(
         f.gaps()
             .iter()
@@ -553,10 +497,8 @@ fn a_perfectly_signed_op_from_a_stranger_is_refused() {
     assert!(matches!(f.gaps(), [RailGap::UnknownSigner { .. }]));
 }
 
-/// A signed op lifted out of one namespace and replayed into another must
-/// fail. The namespace is in the id the signature covers (svrngs, U2), so
-/// here the act derives another id — named beside the refusal — and the
-/// signature over the id its author derived does not verify over it.
+/// An op replayed into another namespace fails: the namespace is in the signed id (svrngs, U2), so the derived id
+/// differs and the signature fails.
 #[test]
 fn an_op_signed_for_another_namespace_cannot_be_replayed_here() {
     let op = signed_in("tool-lending", &key(1), 100, 0, record("x"));
@@ -572,10 +514,8 @@ fn an_op_signed_for_another_namespace_cannot_be_replayed_here() {
     );
 }
 
-/// The id on the line is advisory; admission uses the one the content
-/// derives. A rewritten id therefore cannot make an op impersonate another
-/// op's correction target — and it is still reported, because a peer doing it
-/// is worth seeing.
+/// The line's id is advisory; admission uses the derived one, so a rewritten id cannot impersonate a correction target.
+/// It is still reported.
 #[test]
 fn a_rewritten_id_changes_no_outcome_and_is_still_reported() {
     let mut op = signed(&key(1), 100, 0, record("x"));
@@ -590,10 +530,8 @@ fn a_rewritten_id_changes_no_outcome_and_is_still_reported() {
     }));
 }
 
-/// **Each act names its author's act at seq − 1** (svrngs, U2; DESIGN §6).
-/// An act whose `prev` is not the id of the act this copy holds there —
-/// another branch's, none above seq 0, any at seq 0 — is a gap and is not
-/// admitted. A parent not held is not judged: its absence is the hole.
+/// **Each act names its author's act at seq − 1** (svrngs, U2; DESIGN §6): a mismatched `prev` is a gap, not admitted;
+/// a parent not held is not judged.
 #[test]
 fn an_act_whose_previous_act_is_not_its_authors_at_seq_minus_one_is_a_gap() {
     let alex = actor_of(&key(1));
@@ -650,12 +588,8 @@ fn an_act_whose_previous_act_is_not_its_authors_at_seq_minus_one_is_a_gap() {
     assert_eq!(applied(&f), vec!["b"]);
 }
 
-/// **An act far past its signer's chain costs what is held, not the seq it
-/// claims** (#187). A parent not held is not judged (above), so a bound
-/// signer's act at a seq a million past its seq 0 is admitted, and the
-/// missing seqs between are one hole: one gap, from 1 to the seq below it.
-/// And so at `u64::MAX`, where a gap a missing seq never returned. Red at
-/// 71be570f (#187): 999,999 gaps for the first, in 0.17 s.
+/// **An act far past its signer's chain is one hole** (#187): missing seqs make one gap, also at `u64::MAX`. Red at
+/// 71be570f: 999,999 gaps.
 #[test]
 fn an_act_far_past_its_chain_is_one_hole() {
     let first = signed(&key(1), 100, 0, record("first"));
@@ -696,12 +630,8 @@ fn a_hole_in_an_actors_sequence_is_reported() {
     );
 }
 
-/// One actor, one sequence number, two different ops: either equivocation or
-/// a counter lost across a restart. Choosing one would be inventing an
-/// answer, and since U7 neither is excluded: forks void nothing (DESIGN §6),
-/// so both count and the fork is named beside a complete answer. The name
-/// is the rule before U7, kept so u7-removal's check follows every test by
-/// name.
+/// One actor, one seq, two ops: since U7 forks void nothing (DESIGN §6), so both count and the fork is named. The test
+/// name predates U7, kept on purpose.
 #[test]
 fn one_sequence_number_used_twice_excludes_both_ops() {
     let a = signed(&key(1), 100, 0, record("a"));
@@ -779,9 +709,7 @@ pub(crate) fn permute(v: &mut Vec<usize>, k: usize, f: &mut impl FnMut(&[usize])
 
 // ── what the rail refuses to know ────────────────────────────
 
-/// The rail carries an act it cannot read. An app payload that is nonsense to
-/// its own app is not the rail's business — the whole point of the cut is
-/// that this file has no opinion about it.
+/// The rail admits an act it cannot read: a payload nonsensical to its app is not the rail's business.
 #[test]
 fn an_act_the_rail_cannot_interpret_is_still_admitted() {
     let weird = Payload::new(serde_json::json!({
@@ -803,9 +731,8 @@ fn an_act_the_rail_cannot_interpret_is_still_admitted() {
     assert_eq!(f.ops()[0].person, p("alex"), "and it says who wrote it");
 }
 
-/// **The canonical-payload property, end to end.** Two spellings of one act
-/// sign the same bytes and derive the same id, so a client library that
-/// serialises its keys in a different order does not fork the ring.
+/// **Canonical payload, end to end**: two key orders of one act sign the same bytes and derive the same id, so client
+/// serialisers cannot fork the ring.
 #[test]
 fn payload_key_order_does_not_change_the_id_or_the_signature() {
     let one: Payload = serde_json::from_str(r#"{"b":1,"a":2}"#).unwrap();
@@ -817,10 +744,8 @@ fn payload_key_order_does_not_change_the_id_or_the_signature() {
     assert!(admitted(&[a]).is_complete());
 }
 
-/// **A refusal reaching a housemate must be a sentence.** The append door
-/// returned a raw serde dump at a person before the gap renderer existed, and
-/// making the payload opaque puts a second serializer between the app and the
-/// refusal — so the property gets a test rather than a promise.
+/// **A refusal reaching a housemate is a sentence**, not a raw serde dump; an opaque payload adds a second serializer,
+/// so this is tested.
 #[test]
 fn a_refused_act_comes_back_as_a_sentence_not_a_serde_dump() {
     let float = serde_json::json!({ "op": "record", "payload": { "amount": 3.5 } });
@@ -842,9 +767,8 @@ fn a_refused_act_comes_back_as_a_sentence_not_a_serde_dump() {
     assert!(RailAct::from_json(good).is_ok());
 }
 
-/// Every gap the rail can emit renders as a sentence. An unhandled variant
-/// reaching a housemate as a serde dump is what this renderer exists to stop —
-/// and the append door returned exactly that until it was written.
+/// Every gap the rail can emit renders as a sentence; an unhandled variant reaching a housemate as a serde dump is what
+/// the renderer stops.
 #[test]
 fn every_gap_renders_as_a_sentence() {
     let id = stray_id(0x01);
@@ -904,10 +828,8 @@ fn every_gap_renders_as_a_sentence() {
     }
 }
 
-/// **A person's name has one rule** (svrngs, u2-9; REVIEW_FINDINGS #23):
-/// trimmed, 1..=64 bytes, no control characters. A typed name is trimmed; a
-/// kept one, deserialised, must already be trimmed, since trimming it would
-/// change bytes its signature covers.
+/// **A person's name has one rule** (u2-9; REVIEW_FINDINGS #23): trimmed, 1..=64 bytes, no control chars; a kept name
+/// is already trimmed (signed bytes).
 #[test]
 fn a_person_is_made_only_from_a_name() {
     assert_eq!(Person::parse("  Zoë Ann ").unwrap().as_str(), "Zoë Ann");
@@ -930,14 +852,8 @@ fn a_person_is_made_only_from_a_name() {
 
 // ── the roster's bytes ───────────────────────────────────────
 
-/// **A roster reads as it always did, with or without upstream's `vouches`.**
-/// svrngs never wrote that field (it was `skip_serializing_if` empty) and it
-/// went with `introduce.rs` in core-0; a file that carried it must still
-/// parse to the same members, and a roster serializes to exactly the bytes a
-/// deployed `roster.json` holds. Watched failing first with
-/// `#[serde(deny_unknown_fields)]` on [`Roster`]: the second parse refused.
-/// (Moved from upstream's `tests_introduce.rs`, its warrant half deleted with
-/// the warrant.)
+/// **A roster reads the same with or without upstream's `vouches`**, and serializes to a deployed `roster.json`'s
+/// bytes. Red with deny_unknown_fields.
 #[test]
 fn a_roster_written_with_or_without_vouches_reads_as_its_members() {
     let before = r#"{
@@ -965,23 +881,15 @@ fn a_roster_written_with_or_without_vouches_reads_as_its_members() {
     assert_eq!(serde_json::to_string_pretty(&vouched).unwrap(), before);
 }
 
-/// The one rendering every surface that shows an op id to a person uses.
-/// (Upstream's `tests_introduce.rs` held it with `short_stamp`'s, which went
-/// with the warrant, core-0.)
+/// The one rendering every surface uses to show a person an op id.
 #[test]
 fn an_op_id_reads_short_enough_to_say() {
     assert_eq!(short_id("ring-0123456789abcdef"), "ring-0123456…");
     assert_eq!(short_id("short"), "short");
 }
 
-/// **Who wrote an act is told by key, beside the name** (capability-keys;
-/// svrn-docs `rings/current/WHAT_CAN_ACT_AS_YOU.md` §7.4): alex lets two
-/// people in as dee, each by hand, and each writes a record; bo writes one
-/// from his phone, a second key of his seed row. Each act on the wire names
-/// its writer's first key, `person_key`: the two dees' differ though both
-/// say dee, and bo's phone's is his computer's, so an app keeps two
-/// people's entries apart and one person's devices together. Red at HEAD:
-/// an act named only the name.
+/// **Who wrote an act is told by key, beside the name** (WHAT_CAN_ACT_AS_YOU.md §7.4): two dees differ, one person's
+/// devices match. Red: name only.
 #[test]
 fn each_act_names_its_writer_s_first_key_beside_their_name() {
     // Two people let in as dee by alex's link, each a person of their own.

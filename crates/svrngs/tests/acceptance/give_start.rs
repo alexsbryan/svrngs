@@ -1,6 +1,5 @@
-//! Give: set up and start for the group (catalog §2.8): a computer whose
-//! Give can keep says so, and Start it for the group runs the app on one
-//! computer, lent to the group, every member reading who keeps it.
+//! Give set up and start (catalog §2.8): a computer whose Give can keep says so; Start runs the app on one computer,
+//! lent, all reading who keeps it.
 
 use serde_json::json;
 
@@ -10,10 +9,8 @@ use crate::give::{
     offered, opened, presses, ready, runs, starts, starts_of, view, write, APP, GIVE,
 };
 
-/// G-SET-01 — a computer whose Give can keep says so, once: one `ready`
-/// from each computer in the record, both counted among the computers
-/// that can keep, and the stand-in kept by nobody, so each page offers
-/// Start it for the group.
+/// G-SET-01: a computer whose Give can keep says so once: one `ready` each, both counted able to keep, the stand-in
+/// unkept, each page offering Start.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_set_01_a_computer_that_can_keep_says_so_once() {
     let world = World::new("g_set_01");
@@ -39,9 +36,8 @@ async fn g_set_01_a_computer_that_can_keep_says_so_once() {
     }
 }
 
-/// G-SET-02 — a computer without Give says nothing it can't do: Bo, with
-/// no Give turned on, writes no `ready`, so no page counts it among the
-/// computers that can keep.
+/// G-SET-02: a computer without Give says nothing it can't do: Bo writes no `ready`, so no page counts it as able to
+/// keep.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_set_02_a_computer_without_give_is_not_counted() {
     let world = World::new("g_set_02");
@@ -61,10 +57,8 @@ async fn g_set_02_a_computer_without_give_is_not_counted() {
     }
 }
 
-/// G-START-01 — Start it for the group: Cy's computer runs the stand-in,
-/// one copy, published on loopback alone, and lends it to Elm; Cy's page
-/// reads it kept by Cy's computer and Bo's by the same; Bo opens it and
-/// reads its one start; Bo's computer runs and lends nothing of it.
+/// G-START-01: Cy's computer runs one copy of the stand-in on loopback alone, lent to Elm; both pages read it kept by
+/// Cy; Bo opens it and runs none.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_start_01_start_it_for_the_group() {
     let world = World::new("g_start_01");
@@ -98,9 +92,8 @@ async fn g_start_01_start_it_for_the_group() {
     assert_eq!(lenders, [json!("cy")], "one copy, lent by Cy: {lends}");
 }
 
-/// G-START-03 — a second start of a kept app is refused, and the first
-/// stands: Bo's Start it for the group over Cy's keeping counts nowhere,
-/// said refused, and Cy keeps it, Bo running none.
+/// G-START-03: a second start of a kept app is refused and the first stands: Bo's start counts nowhere, said refused;
+/// Cy keeps it, Bo runs none.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_start_03_a_second_start_is_refused() {
     let world = World::new("g_start_03");
@@ -130,9 +123,8 @@ async fn g_start_03_a_second_start_is_refused() {
     assert_eq!(runs(bo, &elm.image), 0, "Bo runs none");
 }
 
-/// G-START-04 — a start from a computer that never said it can keep is
-/// refused: Bo, without Give, writes Start it for the group, the page says
-/// it refused, nobody keeps it, and nothing runs anywhere.
+/// G-START-04: a start from a computer that never said it can keep is refused: the page says so, nobody keeps it,
+/// nothing runs.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_start_04_a_start_from_a_computer_that_cannot_keep_is_refused() {
     let world = World::new("g_start_04");
@@ -161,12 +153,8 @@ async fn g_start_04_a_start_from_a_computer_that_cannot_keep_is_refused() {
     );
 }
 
-/// G-START-06 — a keeper whose card differs from the page's says so to its
-/// group: Bo brings Give with the stand-in's card A on its shelf, and Cy
-/// lends from this computer, its yes to that shelf (can-e71d529ac3eb).
-/// Cy's person starts the stand-in by its card B, a version Cy's computer
-/// has never had. Cy's computer says in the group that it can't run that
-/// version, why and what to do, and runs nothing.
+/// G-START-06: a keeper asked for a card version it never had (can-e71d529ac3eb) says in the group it can't run it, why
+/// and what to do, and runs nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_start_06_a_keeper_whose_card_differs_says_so() {
     let world = World::new("g_start_06");
@@ -213,9 +201,8 @@ async fn g_start_06_a_keeper_whose_card_differs_says_so() {
     assert_eq!(cy.give_said(&said), 1, "said to Cy once, with what to do");
 }
 
-/// G-START-08 — a slow start holds back no other app: Cy keeps alpha, and
-/// starts beta, whose health stays Starting; Cy's person stops alpha, and
-/// alpha is stopped with its copy while beta still starts.
+/// G-START-08: a slow start holds back no other app: alpha is stopped with its copy while beta's health is still
+/// Starting.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_start_08_a_slow_start_holds_back_no_other_app() {
     let world = World::new("g_start_08");
@@ -239,9 +226,8 @@ async fn g_start_08_a_slow_start_holds_back_no_other_app() {
     })
     .await;
     starts_of(&cy, &id, "beta").await;
-    // Beta's container runs, its health Starting, before alpha's stop is
-    // asked: asked sooner, Give's round stopped alpha before it began
-    // beta (the first run of this scenario passed so, proving nothing).
+    // Wait for beta's container before asking alpha's stop: asked sooner, Give's round stopped alpha before beginning
+    // beta, proving nothing.
     until("beta's container runs on Cy beside alpha's", || async {
         (runs(&cy, &image) == 2).then_some(())
     })

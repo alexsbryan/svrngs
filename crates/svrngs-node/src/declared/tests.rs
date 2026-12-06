@@ -12,10 +12,8 @@ fn round_trips_a_declaration_and_trims() {
     );
 }
 
-/// Trimming is for the trailing newline an editor adds, not for the
-/// credential's own shape. Jellyfin 12 wants `MediaBrowser Token="<key>"`
-/// in one header value, so an inner space and two quotes have to survive
-/// the store or the declaration is unusable on every current Jellyfin.
+/// Trimming is for an editor's trailing newline only: Jellyfin 12 wants `MediaBrowser Token="<key>"`, so inner spaces
+/// and quotes must survive the store.
 #[test]
 fn a_value_with_inner_spaces_and_quotes_survives_the_store() {
     let dir = tempfile::tempdir().unwrap();
@@ -90,9 +88,8 @@ fn the_declaration_file_is_owner_only() {
     assert_eq!(mode & 0o777, 0o600);
 }
 
-/// svrngs: the directory is owner-only too, and so is a file that was
-/// already there with wider modes. The failing input: a secret written
-/// over a hand-dropped 0644 file, left 0644.
+/// The directory is owner-only too, and so is a file already there with wider modes. Failing input: a secret over a
+/// hand-dropped 0644 file, left 0644.
 #[cfg(unix)]
 #[test]
 fn the_declaration_dir_and_a_rewritten_file_are_owner_only() {

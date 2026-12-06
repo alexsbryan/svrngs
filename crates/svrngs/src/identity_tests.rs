@@ -12,9 +12,8 @@ fn load_or_generate_round_trips() {
     assert!(dir.path().join(NODE_KEY_FILE).exists());
 }
 
-/// **The failing input** (ARCH 6): upstream kept a fresh key it could
-/// not write and ran as it, so the next run was someone else. A data
-/// dir this process may not write to cannot hold the key, so it refuses.
+/// **The failing input** (ARCH 6): upstream ran as an unsaved fresh key, so the next run was someone else. A data dir
+/// it can't write refuses.
 #[cfg(unix)]
 #[test]
 fn a_key_that_cannot_be_saved_refuses() {
@@ -45,10 +44,8 @@ fn key_file_is_owner_only() {
     assert_eq!(mode & 0o777, 0o600);
 }
 
-/// **The failing input** (ARCH 6): upstream's fallback answered an
-/// unreadable key with a fresh one, so the computer silently became
-/// someone new. A key file too short to be a key, and one this process
-/// may not read, each refuse, naming the file, and leave it as it was.
+/// **The failing input** (ARCH 6): a too-short or unreadable key file each refuses, naming the file, and leaves it as
+/// it was; never a fresh key.
 #[test]
 fn an_unreadable_key_refuses_naming_its_file_and_writes_no_new_key() {
     let dir = tempfile::tempdir().unwrap();

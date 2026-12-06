@@ -1,28 +1,5 @@
-//! The acceptance suite of Keep and Give (svrn-docs rings/current/
-//! HOSTING_AND_GIVE_BOUNDARY.md, "The acceptance suite"; each scenario
-//! named by its id in keeper-give-economize/acceptance-catalog.md). It is
-//! written once, against what outlives the rewrite of Keep and Give into
-//! one controller inside svrngs, so the same scenarios judge today's code
-//! and the rewrite's.
-//!
-//! A scenario drives only what a person drives: the `svrngs` command, the
-//! home page's routes as the page calls them, the carried page's
-//! `svrngs/acts`, the group's record and its synced folder. It reads only
-//! what a person or their group sees (words, rows, acts, copies, what
-//! answers on a port) and what the person's own tools say of their
-//! computer (`systemctl --user show`, `ss --cgroup`, `podman ps`). It finds
-//! the job holding a port, never a job by its name, and never asserts which
-//! commands ran. It never drives `svrngs-keeper` or `give` itself: Give is
-//! turned on, and brought to a group, only through the catalog's adapter
-//! seam (computer.rs `give_on`, `give_brought`), which the rewrite changes.
-//!
-//! The computers are real ([`computer`]): each its own systemd user manager,
-//! D-Bus, cgroup, home and Podman storage, svrngs kept running in it as a
-//! person's login keeps it, in the gate image (scripts/gate). No simulator.
-//! A wait guards a hang only (can-831cdf60283f): nothing passes or fails on
-//! a time load can move. Where today's code fails a scenario, the scenario
-//! says what is right and is marked a known failure (docs/CHECKS.md, "A
-//! known failure").
+//! Keep and Give acceptance suite, by catalog id, judging today's code and the rewrite alike on real computers, only as
+//! a person drives and sees them.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 

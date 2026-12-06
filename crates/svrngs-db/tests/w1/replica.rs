@@ -1,11 +1,5 @@
-//! A copy of an app's database as the simulator reaches it (`Replica`), and
-//! the one copy there is so far, `ModelCopy`: cr-sqlite's clock tables, its
-//! local writes and its merge, as read from Fly's fork at the pin `change.rs`
-//! names (paths under `core/rs/core/src/`). It merges a change at a time, in
-//! the order sets arrive, as the engine does, so it is a second decider for
-//! the reference to judge, not the reference again. svrngs-db goes behind the
-//! same trait when it is built. It is built with a rule for a set above a
-//! missing re-add (`rule.rs`), by default N, the one the fork's engine keeps.
+//! A copy as the simulator reaches it (`Replica`), and `ModelCopy`: cr-sqlite's merge read from Fly's fork, a second
+//! decider for the reference to judge.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,9 +15,8 @@ pub type Marks = BTreeMap<Site, i64>;
 /// A copy of one app's database on one device.
 pub trait Replica {
     fn site(&self) -> Site;
-    /// Runs one write, the write form's ops in one transaction (APP_STATE
-    /// §4, "What a page can do"), and returns the set it sealed, or none when
-    /// it changed nothing.
+    /// Runs one write's ops in one transaction (APP_STATE §4) and returns the set it sealed, or none when it changed
+    /// nothing.
     fn write(&mut self, ops: &[Op]) -> Option<ChangeSet>;
     /// Takes a set a member delivered. A set taken twice changes nothing.
     fn take(&mut self, set: &ChangeSet);
@@ -35,8 +28,7 @@ pub trait Replica {
     fn standing(&self) -> BTreeSet<SetId>;
     /// Every row of every table.
     fn state(&self) -> State;
-    /// The record removed a device. Its computer reaches the group no more,
-    /// which the simulator holds to, and a copy undoes nothing it merged
+    /// The record removed a device: its computer reaches the group no more, and a copy undoes nothing it merged
     /// (APP_STATE §4, "A removed device").
     fn removed(&mut self, site: Site);
     /// The sets taken and not applied, under a rule that holds them
@@ -54,15 +46,13 @@ pub trait Replica {
     fn adopt(&mut self, _marks: &Marks) -> bool {
         false
     }
-    /// Whether the sync's bookkeeping hands this copy each set it takes
-    /// (`take`); not for a copy that keeps its own marks, svrngs-db's, which
-    /// takes each call whole (`called`).
+    /// Whether the sync's bookkeeping hands this copy each set (`take`); false for a copy keeping its own marks,
+    /// svrngs-db's, which takes calls whole.
     fn takes_sets(&self) -> bool {
         true
     }
-    /// A call taken whole by a copy that keeps its own marks, and the copy
-    /// held to what the reference's bookkeeping made of it, `out`, and to the
-    /// book it left, `book` (`db.rs`).
+    /// A call taken whole by a copy keeping its own marks, held to the reference bookkeeping's result `out` and the
+    /// book it left (`db.rs`).
     fn called(&mut self, _call: &Call, _out: &Ingested, _book: &Book) {}
     /// What the reference's bookkeeping sends `to` from this copy, `call`, to
     /// which a copy that keeps its own marks is held.
@@ -71,23 +61,15 @@ pub trait Replica {
         Self: Sized,
     {
     }
-    /// Phone `phone`'s write, `ops`, prepared at this copy, its home for it,
-    /// keeping none of it, then signed by the phone under its open's pass:
-    /// the set the phone carries, or none where it changes nothing; or the
-    /// signer's words, where it refuses to sign. Where `lapsed`, its stamp
-    /// is past its pass's lapse, and its approver signs it so, so the pass
-    /// doesn't hold (`ChangeSet::lapsed`); where `cleared`, the phone's
-    /// signer's store is cleared first, its count with it. Only svrngs-db's
-    /// copies prepare one.
+    /// A phone's write prepared at its home copy and signed under its pass: the set, none if no change, or the signer's
+    /// refusal. `how` is (lapsed, cleared).
     fn prepare(&mut self, _phone: u8, _ops: &[Op], _how: (bool, bool)) -> Result<Option<ChangeSet>, String> {
         panic!("only svrngs-db's copies prepare a phone's write")
     }
 }
 
-/// A table of an app's schema: its name, its non-key columns in schema
-/// order, the order cr-sqlite clocks an insert's columns in
-/// (`local_writes/mod.rs`, `mark_locally_inserted`), and each column's
-/// DEFAULT where it has one.
+/// A table of an app's schema: non-key columns in schema order, the order cr-sqlite clocks an insert's columns in, and
+/// each column's DEFAULT.
 #[derive(Clone, Copy, Debug)]
 pub struct Table {
     pub name: &'static str,
@@ -118,13 +100,8 @@ impl Table {
 /// One op of a write, its row named by key (APP_STATE §4, "The write form").
 #[derive(Clone, Debug)]
 pub enum Op {
-    /// Makes the row with `row`'s columns and the rest at their DEFAULT, NULL
-    /// where there is none, as plain SQL does; on a key that has a row, sets
-    /// `on_conflict`'s columns of it to `row`'s values. svrngs's write form
-    /// binds NULL in every column an insert doesn't name (`src/form.rs`), so
-    /// every insert here of a table with a DEFAULT names each column. The
-    /// write form sets every column it names (`Op::insert`); S1's upsert set
-    /// only `a` (magnets-spikes `code/src/bin/s1.rs:137`).
+    /// Makes the row, unnamed columns at DEFAULT; on conflict sets `on_conflict`'s columns. The write form binds NULL
+    /// to unnamed columns, so name each one.
     Insert {
         table: &'static str,
         key: Vec<Val>,
@@ -166,9 +143,8 @@ pub enum Plant {
     /// A resurrect leaves the columns' clocks as they were, where cr-sqlite
     /// zeroes them (`tableinfo.rs:440-454`).
     KeepClocksOnResurrect,
-    /// The withdrawn fence: a removal drops the device's kept sets, rebuilds
-    /// from the rest and refuses its sets after (APP_STATE §4, "A removed
-    /// device", the review's case).
+    /// The withdrawn fence: a removal drops the device's kept sets, rebuilds from the rest and refuses its later sets
+    /// (APP_STATE §4, the review's case).
     UndoRemoved,
 }
 
@@ -213,10 +189,8 @@ pub struct ModelCopy {
     held: BTreeMap<SetId, ChangeSet>,
     /// Under P, the marks it applies by. A copy's own writes count in its own.
     marks: Marks,
-    /// How often a column change brought back a row standing here at a
-    /// shorter causal length while a value of its earlier life stood in
-    /// another column: question 9's moment, where today's rule keeps that
-    /// value and N clears it.
+    /// Count of question 9's moment: a column change revived a standing row while an earlier life's value stood in
+    /// another column (today's keeps, N clears).
     earlier: usize,
 }
 
@@ -265,9 +239,8 @@ impl ModelCopy {
         Table::named(self.tables, table).cols
     }
 
-    /// The key's row as SQLite makes it (`Table::fresh`): by a local insert
-    /// of some of its columns, by the merge's insert of one
-    /// (`tableinfo.rs:802-822`), or from its key alone (`:391-406`).
+    /// The key's row as SQLite makes it (`Table::fresh`): by a local insert, by the merge's insert of one column
+    /// (`tableinfo.rs:802-822`), or from its key.
     fn fresh(&self, table: &str) -> BTreeMap<String, Val> {
         Table::named(self.tables, table).fresh()
     }
@@ -332,9 +305,8 @@ impl ModelCopy {
                     let set: Vec<_> = row.iter().filter(|(c, _)| on_conflict.contains(c)).cloned().collect();
                     return self.update(&key, &set, &mut next);
                 }
-                // after_insert.rs:37-72. A key with a sentinel was deleted, so
-                // its sentinel moves to the next odd length
-                // (tableinfo.rs:655-679); a fresh key gets no sentinel.
+                // after_insert.rs:37-72: a deleted key's sentinel moves to the next odd length (tableinfo.rs:655-679);
+                // a fresh key gets no sentinel.
                 if let Some(s) = self.clocks.get_mut(&key).and_then(|c| c.get_mut(SENTINEL)) {
                     let cv = s.cv + if s.cv % 2 == 0 { 1 } else { 2 };
                     *s = Clock { cv, ..next(me) };
@@ -396,9 +368,7 @@ impl ModelCopy {
         changed
     }
 
-    /// The rows of this site's write at `dbv`, in `seq` order, as S1 and the
-    /// spike read a set inside its transaction (`crsql_changes` where
-    /// `db_version` is the write's and the site is this one).
+    /// The rows of this site's write at `dbv`, in `seq` order, as S1 and the spike read a set inside its transaction.
     fn own(&self, dbv: i64) -> Vec<Change> {
         let mut rows: Vec<Change> = self
             .clock_rows()
@@ -448,10 +418,8 @@ impl ModelCopy {
         }
         let exists = local_cl != 0;
         let longer = c.cl > local_cl;
-        // :620-645: a column change at a longer length brings the row back
-        // first, its sentinel at that length. Over a row standing here, at an
-        // odd length, today's engine keeps its earlier life's values
-        // (resurrect, below), and N clears them first.
+        // :620-645: a column change at a longer length revives the row first. Over a standing row, today's engine keeps
+        // earlier values; N clears them first.
         if longer && (exists || c.cl > 1) {
             if local_cl % 2 == 1 {
                 let carried = self
@@ -460,12 +428,8 @@ impl ModelCopy {
                     .is_some_and(|row| row.iter().any(|(cid, v)| *cid != c.cid && *v != Val::Null));
                 self.earlier += usize::from(carried);
                 if self.rule == Rule::NewLifeEmpty {
-                    // N, the fork's patch (:621-625, clear_earlier_life at
-                    // :744-803): the row as a copy that never held it makes
-                    // it, from its key alone. Its base row is deleted and its
-                    // columns' clocks dropped, as merge_delete leaves a
-                    // deleted row (:316-339, :354-363), and the sentinel is
-                    // left for the resurrect to set.
+                    // N, the fork's patch (:621-625, :744-803): the row made from its key alone, base row deleted,
+                    // column clocks dropped; resurrect sets the sentinel.
                     self.rows.remove(&key);
                     if let Some(clocks) = self.clocks.get_mut(&key) {
                         clocks.retain(|cid, _| cid == SENTINEL);
@@ -493,10 +457,8 @@ impl ModelCopy {
         self.clocks.entry(key).or_default().insert(c.cid.clone(), Clock::of(c));
     }
 
-    /// merge_sentinel_only_insert (:229-289): the key's row made if it has
-    /// none, each column at its default (tableinfo.rs:391-406), its columns'
-    /// clocks zeroed with their values kept (tableinfo.rs:440-454), and the
-    /// sentinel set.
+    /// merge_sentinel_only_insert (:229-289): the row made if absent with defaults, its column clocks zeroed with
+    /// values kept, and the sentinel set.
     fn resurrect(&mut self, key: &RowKey, sentinel: Clock) {
         let fresh = self.fresh(&key.0);
         self.rows.entry(key.clone()).or_insert(fresh);
@@ -511,9 +473,8 @@ impl ModelCopy {
         clocks.insert(SENTINEL.to_string(), sentinel);
     }
 
-    /// did_cid_win (:29-122) at one causal length: no clock here, the most
-    /// edits, the larger value, then with merge-equal-values the larger site
-    /// (did_site_id_win, :124-167).
+    /// did_cid_win (:29-122) at one causal length: no clock here, the most edits, the larger value, then with
+    /// merge-equal-values the larger site.
     fn wins(&self, key: &RowKey, c: &Change) -> bool {
         let Some(held) = self.clocks.get(key).and_then(|m| m.get(&c.cid)) else {
             return true;
@@ -560,9 +521,8 @@ impl ModelCopy {
     fn admits(&self, set: &ChangeSet) -> bool {
         match self.rule {
             Rule::Today | Rule::NewLifeEmpty => true,
-            // H: each column change past length 1 finds its row here at that
-            // length or a longer one, which outranks it, or finds its row's
-            // row-level change at that length in the set.
+            // H: each column change past length 1 finds its row here at that length or longer, or its row's row-level
+            // change at that length in the set.
             Rule::WaitForLife => set.changes().iter().all(|c| {
                 let here = self.local_cl(&(c.table.clone(), c.pk.clone()));
                 let own = set

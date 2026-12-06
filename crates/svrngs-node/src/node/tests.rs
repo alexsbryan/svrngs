@@ -5,9 +5,8 @@ use axum::http::Request;
 use serde_json::json;
 use svrngs_core::tests_support::let_in;
 
-/// What [`write_fixture`] gives a test: the state its routers ask, its
-/// record API's routes, its group's seed, its data dir, and the wire it is
-/// on, where a guest asks it.
+/// What [`write_fixture`] gives a test: the routers' state, its record API's routes, its group's seed, its data dir and
+/// the wire a guest asks it on.
 type Fixture = (
     Asking,
     axum::Router,
@@ -16,9 +15,8 @@ type Fixture = (
     Wire,
 );
 
-/// Keep the real startup wiring, but stop background work so a stored wake
-/// permit can be inspected without a round consuming it. On a wire of its
-/// own (docs/CHECKS.md, harness 3): no endpoint and no socket.
+/// Real startup wiring with background work stopped, so a stored wake permit can be inspected unconsumed; on its own
+/// wire (CHECKS.md, harness 3).
 async fn write_fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let key = SigningKey::from_bytes(&[91; 32]);
@@ -139,10 +137,8 @@ async fn journal_changes_wake_folders_and_sync_but_no_ops_and_refusals_do_not() 
     assert!(takes_wake(&at));
 }
 
-/// A guest's visit redeemed: asked of the node on `wire` by the guest's
-/// key on the redeem protocol, so the node's own acceptor admits it and
-/// its redeem router answers, the guest's `Dialer` inserted as the
-/// acceptor inserts it.
+/// A guest's visit redeemed through the node's own acceptor and redeem router on `wire`, the guest's `Dialer` inserted
+/// as the acceptor does.
 async fn visiting(at: &Asking, wire: &Wire, group: &str) -> String {
     let page = crate::link::Origin::parse("https://house.example").unwrap();
     let link = at.host.link(group, false, Some(&page), Some(3600)).unwrap();
@@ -248,9 +244,8 @@ async fn settled(rounds: &mut tokio::sync::watch::Receiver<crate::ring_sync::Pro
     .expect("journal notifications kept sync running after convergence")
 }
 
-/// On a held clock (tokio's, paused: it moves only when every task waits),
-/// [`settled`]'s 200 ms of no round is every task idle, an order and no
-/// rate, and the 5 s bars are hangs ended.
+/// On tokio's paused clock, [`settled`]'s 200 ms of no round means every task idle (an order, not a rate), and the 5 s
+/// bars catch hangs.
 #[tokio::test(start_paused = true)]
 async fn a_write_reaches_a_peer_without_the_timer_and_both_rounds_settle() {
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -329,14 +324,8 @@ async fn a_write_reaches_a_peer_without_the_timer_and_both_rounds_settle() {
     bo.net().close().await;
 }
 
-/// **A computer running an older svrngs is named so, never read field by
-/// field** (arch-version (b); AUDIT §2.5). Its answer of what it lends
-/// carries no version, as every build before arch-version's did, so it is
-/// `Older`, though its lends would read. One carrying this build's version,
-/// or a later one, is read; one at 1 to 3, before the holders' flag day
-/// (version 4, HOLDER_APPROVAL), is older too; one carrying it whose lends are
-/// not lends is refused, as before. Planted, watched failing: the version check taken
-/// out of `answered`, which read the versionless answer as lends.
+/// A computer on an older svrngs is named so, never read field by field (AUDIT §2.5): no version, or 1 to 3 (before
+/// HOLDER_APPROVAL's 4), is older.
 #[test]
 fn a_computer_answering_an_older_version_is_named_older() {
     let lend = || {
@@ -383,12 +372,8 @@ fn a_computer_answering_an_older_version_is_named_older() {
     assert!(matches!(answered("cy", b"not json"), Answered::Refused));
 }
 
-/// The relayed direction of the scope fence (LENDING_SCOPE §"Updates,
-/// migration and mixed versions"): a computer still on 4 answers its lends
-/// unscoped, every one to every group; this computer names it older and
-/// lists none of them on, so `/people/lends` never relays an old broad
-/// grant. A 5 answer whose lend names no `groups` is read but listed to
-/// nobody. Planted: VERSION left at 4, which read the 4 answer as lends.
+/// A computer still on 4 answers lends unscoped, so it is named older and none relayed; a 5 lend naming no `groups` is
+/// listed to nobody (LENDING_SCOPE).
 #[test]
 fn an_unscoped_answer_from_a_computer_on_4_is_relayed_to_nobody() {
     let shelf = serde_json::json!({
@@ -413,14 +398,8 @@ fn an_unscoped_answer_from_a_computer_on_4_is_relayed_to_nobody() {
     );
 }
 
-/// Whom the acceptor serves, by key and protocol, over the register alone:
-/// a member on every protocol; a guest's visit key on the pass holders'
-/// protocol, where the door asks its pass, and on none that syncs, reads
-/// people or fetches blobs; a key the keeper cut on none, though the
-/// register still names it removed, which turns the members' protocol into
-/// the routes that tell it so (tests/door at 5e20d0b3, guests.rs:304-354, main.rs:1773-1797).
-/// Planted, watched failing: `admit_dialer` admitting a key with a visit
-/// held here on every protocol.
+/// Whom the acceptor serves, by key and protocol: a member on all; a guest's visit key on the pass holders' only; a cut
+/// key on none but its telling.
 #[test]
 fn a_visit_key_and_a_removed_key_are_served_no_member_s_protocol() {
     let dir = tempfile::tempdir().unwrap();
@@ -465,14 +444,8 @@ fn a_visit_key_and_a_removed_key_are_served_no_member_s_protocol() {
     assert!(rail.removed_anywhere(&actor_of(&key(9))).is_none());
 }
 
-/// **A group made here meets where its keeper says, never where a round's
-/// cut over read it half kept** (demo/runs/flakes/2026-11-12, row 201):
-/// `keep_group` seeds the rail, then commits its keeper's `MeetsAt`; a
-/// round's `cut_over` between the two read no `MeetsAt` and wrote the empty
-/// one a founder files, over the keeper's. Here the round comes at that
-/// point, `meeting` held as `keep_group` holds it, and writes nothing.
-/// Planted, watched red: `cut_over` not taking `meeting`, so it wrote
-/// `MeetsAt({})` into the half-kept group.
+/// A group made here meets where its keeper says, never where a round's cut over read it half kept
+/// (demo/runs/flakes/2026-11-12, row 201).
 #[tokio::test]
 async fn a_round_never_cuts_over_a_group_half_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -506,14 +479,8 @@ async fn a_round_never_cuts_over_a_group_half_kept() {
     assert_eq!(meets(host), Some(own), "the keeper's MeetsAt stands");
 }
 
-/// **A home that passes through another relay and comes back is not said**
-/// (relay moves; svrn-docs `rings/current/INCREMENTAL_FOLD.md` §7): one
-/// computer's record held 594 `Relay` lines in 23 days, its home leaving
-/// usw1 for one round and coming back. Here Sam's home is A, then B for one
-/// ask and back to A, ten times, then B for two asks running: the group
-/// holds two of Sam's `Relay` lines, A's and B's, where saying each move
-/// wrote 22. Planted, watched red: a move said at the first ask that finds
-/// it (`moved` always false), as before.
+/// A home that leaves for one ask and comes back is not said; one held two asks running is (INCREMENTAL_FOLD.md §7: 594
+/// lines in 23 days).
 #[tokio::test]
 async fn a_home_that_flips_and_comes_back_is_said_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -563,17 +530,8 @@ async fn a_home_that_flips_and_comes_back_is_said_once() {
     assert_eq!((lines(), named()), (2, Some(b)), "A, then B");
 }
 
-/// **The relay's report spends the share, and it stays spent while this
-/// computer holds the build's relay** (share-refusal; RELAY_COMMONS design
-/// 3, "The signal"; the operator, 2026-11-18: a spent share stays spent
-/// for the life of the connection, 2dc7ebe4): the count of connections the
-/// relay reported rate limited rises while this computer holds the build's
-/// relay, so the door refuses large answers over it; a minute with nothing
-/// large refused clears nothing, and the share is not spent once the
-/// connection to the build's relay ends — the tier moved to the group's
-/// own. Planted, watched red: a minute after the report clearing the share,
-/// where it stayed spent past it; and the build's relay leaving the held
-/// set spending nothing, where the share stayed spent.
+/// The relay's report spends the share, and it stays spent while the build's relay is held; it is unspent once that
+/// connection ends (RELAY_COMMONS 3).
 #[tokio::test(start_paused = true)]
 async fn the_relay_s_report_spends_the_share_for_the_life_of_the_connection() {
     let (_dir, wire, node, build, _own) = sharing(98, Relaying::Up).await;
@@ -617,13 +575,8 @@ async fn the_relay_s_report_spends_the_share_for_the_life_of_the_connection() {
     );
 }
 
-/// **A report while this computer does not hold the build's relay says
-/// nothing of the share** (share-refusal): with the build's relay down and
-/// a group's own answering, the endpoint holds the group's own alone, and
-/// the relay's count rising does not spend the share — the door refuses
-/// nothing over a group's own relay. Planted, watched red: the count read
-/// whatever this computer holds, where the report spends the share while
-/// the endpoint holds the group's own.
+/// A rate-limit report while this computer does not hold the build's relay spends nothing: the door refuses nothing
+/// over a group's own relay.
 #[tokio::test(start_paused = true)]
 async fn a_report_while_this_computer_holds_no_build_relay_spends_nothing() {
     let (_dir, wire, node, build, own) = sharing(99, Relaying::Down).await;

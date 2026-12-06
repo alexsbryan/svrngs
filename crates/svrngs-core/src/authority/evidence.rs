@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Native evidence for Eudoxia's community interpreter. This file says what
-//! verified original lines are, in the profile's terms; the interpreter alone
-//! decides what they establish, and [`interpreted`] projects that once into
-//! the [`Membership`] every consumer reads. svrngs's own checks stay here:
-//! line signatures, key well-formedness, and the joiner's consent.
+//! Native evidence for Eudoxia's interpreter, which alone decides what lines establish; [`interpreted`] projects it
+//! once into [`Membership`].
 use super::SourceOffice;
 use super::{AuthorityRef, Judged, Lines};
 use super::{SourceFailure, SourceFault, SourceMember};
@@ -154,9 +151,8 @@ fn statement(namespace: &str, op: &Op<SignedOp>) -> Statement<Native> {
         stands_as: op.stands_as().into(),
         prev: op.kind.prev.clone(),
         at: op.ts_unix,
-        // A line parsed here is one this build reads: its version is the one
-        // its content derives (`line_version`). The `v` it states is outside
-        // its id and its signature, so it decides nothing.
+        // A line parsed here is one this build reads: its version is what its content derives (`line_version`); the
+        // stated `v` is unsigned, so decides nothing.
         readable: true,
         delegated: op.kind.on_behalf_of.is_some(),
         act,
@@ -181,12 +177,8 @@ impl<'a> NativeAuthority<'a> {
     fn graph(&self) -> Community<'_, Native> {
         Community::new(&self.roots.model, &self.evidence)
     }
-    /// The one projection of one fold of the facts: every binding, who
-    /// stands, the office beside a keeper it names only while held, each key
-    /// out by the Remove that took it, the statements that count, each visit
-    /// that counts with its Stop; then what svrngs carries over the counted
-    /// acts in the rail's order (relays, where the group meets) and the void
-    /// set.
+    /// The one projection of one fold of the facts into [`Membership`]: bindings, standing, offices, removals, counted
+    /// statements and visits, relays, voids.
     fn membership(&self, lines: &Lines<'_>) -> Membership {
         let facts = self.graph().facts();
         let counts = |(id, verdict): &(&OpId, &Judged<()>)| {
@@ -284,10 +276,8 @@ impl<'a> NativeAuthority<'a> {
     }
 }
 
-/// A group's membership by its interpreter (EUDOXIA_JUDGE §2a): its facts
-/// over the lines admission verified, chained and granted, from the seed's
-/// roots, folded once and projected once. Roots that cannot be given stand
-/// nobody up, said at warn: never another decider in their place.
+/// A group's membership by its interpreter (EUDOXIA_JUDGE §2a), folded and projected once. Roots that can't be given
+/// stand nobody, said at warn.
 pub(crate) fn interpreted(
     lines: &Lines<'_>,
     forged: BTreeSet<OpId>,

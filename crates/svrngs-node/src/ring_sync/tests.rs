@@ -1,17 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rails/src/ring_sync/tests.rs@e1a43bcd2
-//! The ring round and its peer route (pb-mesh-exit-transport; director
-//! phase-b-81 (5)). Every exchange with a member is asked in this process,
-//! `in_process.rs` (docs/CHECKS.md, harness 4); what follows here needs no
-//! member at all.
-//!
-//! The successors of the daemon's ring tests (`ring_sync_loop_tests`,
-//! `rail_e2e/ceiling`, `ring_sync_by_roster`, `ring_append_nudges_sync`,
-//! `ring_return_syncs`), which drove this same loop when it ran in the
-//! daemon: the round and the route are cw-rails' since pb-rails-parity, and
-//! the daemon's copies retired with the flip. (svrngs: their responders were
-//! served by the acceptor on a hermetic endpoint until 2026-11-13; the
-//! route is asked by `oneshot` now, with the dialer the acceptor inserts.)
+//! The ring round and its peer route; exchanges with a member are in `in_process.rs` (CHECKS.md, harness 4), and these
+//! tests need no member at all.
 
 use std::sync::Arc;
 
@@ -29,9 +19,7 @@ use crate::ring_routes::{router, RingInbound};
 
 pub(super) const NS: &str = "house-expenses";
 
-/// The fixture the ceiling table is quoted against: a 594-byte serialised
-/// body, ~990 B/op on the wire (svrngs, U2: ~873 upstream, before the id
-/// became 64 hex and the line named its previous act).
+/// The fixture the ceiling table is quoted against: a 594-byte serialised body, ~990 B/op on the wire.
 const FIXTURE_BODY_BYTES: usize = 594;
 
 pub(super) fn body_of_size(target: usize) -> Payload {
@@ -46,9 +34,8 @@ pub(super) fn body_of_size(target: usize) -> Payload {
     }
 }
 
-/// One op signed for its own `(namespace, ts, seq)`, so its id is distinct,
-/// naming `prev` (svrngs, U2). A signature binds the namespace, so an op
-/// signed for one ring is a gap on any other.
+/// One op signed for its own `(namespace, ts, seq)`, naming `prev`; the signature binds the namespace, so an op signed
+/// for one ring is a gap on another.
 fn signed_after(
     ns: &str,
     key: &SigningKey,
@@ -65,9 +52,8 @@ fn after(key: &SigningKey, prev: &Op<SignedOp>, act: RailAct) -> Op<SignedOp> {
     signed_after(NS, key, prev.kind.seq + 1, Some(prev.id.clone()), act)
 }
 
-/// Group [`NS`] as the runtime offers it to an adapter, spelled as the journal
-/// these tests were written against: every call is the runtime's public port,
-/// and `read` is the journal file itself.
+/// Group [`NS`] as the runtime offers it to an adapter: every call is the runtime's public port, and `read` is the
+/// journal file itself.
 struct Journal(Arc<RingRail>);
 
 impl Journal {
@@ -140,9 +126,8 @@ pub(super) fn solo_roster(key: &SigningKey) -> Roster {
     Roster::new(m)
 }
 
-/// A rail signing as `key` holding `n` signed ops on [`NS`], rostered to
-/// `key`. `n = 0` is a node that has never seen this ring's ops — the
-/// bootstrap case, which can only ever be TOLD.
+/// A rail signing as `key`, holding `n` ops on [`NS`], rostered to `key`. `n = 0` is a node that never saw this ring:
+/// the bootstrap case, only ever told.
 fn node(dir: &std::path::Path, key: &SigningKey, n: usize) -> (Arc<RingRail>, Journal) {
     let rail = Arc::new(RingRail::new(dir, Arc::new(key.clone())));
     rail.set_seed(NS, &solo_roster(key)).unwrap();
@@ -164,10 +149,8 @@ pub(super) fn ring_router(rail: Arc<RingRail>) -> axum::Router {
     })
 }
 
-/// The budget binds: a 10,000-op journal does not fit one chunk, so the
-/// convergence test above is evidence about the LOOP. Also pins the
-/// per-op cost the ceiling table assumes, and that a chunk fits the limit it
-/// was budgeted against.
+/// A 10,000-op journal doesn't fit one chunk, so convergence tests the loop; also pins the per-op cost and that a chunk
+/// fits the limit it's budgeted to.
 #[tokio::test]
 async fn ten_thousand_ops_do_not_fit_one_chunk() {
     let key = SigningKey::from_bytes(&[1u8; 32]);
@@ -200,13 +183,8 @@ async fn ten_thousand_ops_do_not_fit_one_chunk() {
     );
 }
 
-/// **The answer from the kept digest is the whole log's, byte for byte**
-/// (ceiling-2). This node answers, through `answer` as the route does, a
-/// peer two acts ahead and then a peer in step, and each response, with its
-/// `more`, is set beside the one built from the journal file read whole —
-/// what `answer` sent when the digest and the offer were folded from the
-/// whole log (svrngs-core `digest`, `ops_missing_from_within`). Two of the
-/// four are answered unread, the peer's digest ours.
+/// The answer from the kept digest is the whole log's, byte for byte (ceiling-2), compared with one built from the
+/// journal file read whole.
 #[test]
 fn the_answer_from_the_kept_digest_is_the_whole_logs_byte_for_byte() {
     let key = SigningKey::from_bytes(&[1u8; 32]);
@@ -270,14 +248,8 @@ fn no_states() -> Arc<svrngs_db::States> {
     ))
 }
 
-/// **The record an app database judges by reads a real removal**
-/// (`bound`; svrngs-db `owned.rs`, Eudoxia's `db::Record`): in a group of
-/// Ada, its keeper, Bo and Cy, each key is bound to its own person and none
-/// is cut; once Ada removes Cy, Cy's key is still bound to Cy, now cut by
-/// the office, and Bo's and Ada's are not. So Eudoxia's rule waits on Bo's
-/// delete of Cy's owned row before the removal, and takes it after, and
-/// refuses Bo's change to it either way. Plant, watched failing: `bound`
-/// reading no cut as the office's (Cy's key read as uncut after it).
+/// The record an app database judges by reads a real removal (`bound`; Eudoxia's `db::Record`): a removed key stays
+/// bound to its person, now cut.
 #[test]
 fn bound_reads_the_office_s_cut_from_the_group_s_register() {
     use eudoxia_community::db::{self, Change, Key, Lacks, Record, Type, Verdict};

@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A holder's line: what the pass on it lets its signer write as the person
-//! who signed the pass (capability-signed; demo/runs/authorship/2026-10-24/
-//! DESIGN.md §3, §4). A phone signs its own acts in an app it opened with
-//! that app's holder, and any computer carries the line unchanged: it counts
-//! as the phone's person, only in that app's own part of the record, only
-//! before the pass lapses, and never as a decision.
-//!
-//! Each test's kept half, a holder's write in its app counting as its
-//! person, is red where no fold resolves a holder (an `UnknownSigner`); its
-//! refused half turns red under a plant that takes the pass's word for more
-//! than it grants.
+//! A holder's line counts as its pass's signer only in that app, before the pass lapses, never as a decision
+//! (authorship/2026-10-24 DESIGN.md §3, §4).
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -51,10 +42,8 @@ fn act(kind: &str, what: &str) -> RailAct {
     RailAct::Record { payload }
 }
 
-/// `act`, signed by `holder` at `seq` after `prev`, carrying `pass` as its
-/// approver approved this exact entry by its own time, where the pass lets
-/// it: a group counts no holder's entry but an approved one (release 2;
-/// every group starts cut over). One it does not approve carries `pass`.
+/// `act` signed by `holder` after `prev`, carrying `pass` as its approver approved it; groups count only approved
+/// holder entries (release 2).
 fn held(
     holder: u8,
     pass: &Pass,
@@ -113,9 +102,8 @@ fn mine(what: &str, person: &str) -> (String, String) {
     (what.into(), person.into())
 }
 
-/// **A phone's write counts as its person, whoever carries it.** Bo's phone
-/// signs Money's acts with its holder; the line is the same bytes on every
-/// computer, so every copy folds it as bo's, its actor still the holder.
+/// **A phone's write counts as its person, whoever carries it**: the line's bytes are the same everywhere, so every
+/// copy folds it as bo's.
 #[test]
 fn a_phone_s_write_counts_as_its_person_whoever_carries_it() {
     let bo = pass(2, "money", 2_000);
@@ -168,11 +156,8 @@ fn a_holder_writes_only_its_own_app_s_part() {
     assert_eq!(whose(&a), vec![mine("dinner", "bo")], "{:?}", a.gaps());
 }
 
-/// **The group's one label for an app writes its kind, as a copy's did.**
-/// A pass since wire version 6 names `Label::carried(kind, group)`; lines
-/// before it named one computer's copy, and both fold as bo's, the new one
-/// still its kind's alone. Planted, watched failing: `carries` reading only
-/// the new label, and the dinner before it no longer counts.
+/// **The group's one app label writes its kind, as a copy's did** (wire v6): old and new labels both fold as bo's.
+/// Planted: `carries` reads only the new.
 #[test]
 fn the_group_s_one_label_writes_its_kind_as_a_copy_s_did() {
     let new = approvable(2, Label::carried("money", NS), 2_000);
@@ -247,9 +232,8 @@ fn a_lapsed_pass_writes_nothing() {
     assert_eq!(whose(&a), vec![mine("dinner", "bo")], "{:?}", a.gaps());
 }
 
-/// **A pass is its signer's word, for its holder alone.** A pass whose
-/// person was rewritten after signing, one naming another holder, and one
-/// signed by a key that stands nowhere each write nothing.
+/// **A pass is its signer's word, for its holder alone**: a rewritten person, another holder, or a signer standing
+/// nowhere writes nothing.
 #[test]
 fn a_pass_is_its_signer_s_word_for_its_holder_alone() {
     let bo = pass(2, "money", 2_000);
@@ -311,10 +295,8 @@ fn a_holder_corrects_only_its_own_app_s_part() {
     );
 }
 
-/// **A cut covers its person's holders.** The keeper's cut of bo names the
-/// newest acts it held of bo's key and of bo's holder; the holder's acts it
-/// covers count, and one it does not, written after it or backdated before
-/// it, counts nowhere.
+/// **A cut covers its person's holders**: holder acts it covers count; one written after it or backdated before it
+/// counts nowhere.
 #[test]
 fn a_cut_covers_its_person_s_holders() {
     let bo = pass(2, "money", 2_000);
@@ -357,14 +339,8 @@ fn a_cut_covers_its_person_s_holders() {
 /// The approver a group's page mints for one open (HOLDER_APPROVAL §3.D).
 const APPROVER: u8 = 8;
 
-/// **An app's entry counts only as its approver approved it, exactly.**
-/// Bo's page names an approver in the pass; the signer approves one entry
-/// by its own clock while the pass is live. The approval survives a late
-/// delivery, never makes a reach pass, has one spelling, and binds the
-/// entry's content: a changed entry, an unapproved one, one approved by
-/// another key or by the person in the approver's place, and approval asked
-/// after the pass lapsed, count nowhere; so does the broad entry no approver
-/// approved, as every group starts cut over (release 2).
+/// **An app's entry counts only as its approver approved it, exactly**: survives late delivery; changed, unapproved or
+/// post-lapse entries count nowhere.
 #[test]
 fn exact_approval_survives_delivery_delay_but_cannot_be_forged_after_expiry() {
     let lends = (app("money"), vec![]);
@@ -432,9 +408,8 @@ fn exact_approval_survives_delivery_delay_but_cannot_be_forged_after_expiry() {
     assert_eq!(whose(&a), whose(&reversed));
 }
 
-/// Authentication and exact-content binding precede consulting a correction's
-/// missing target. Target-dependent diagnostics must not replace a grant's failed
-/// authentication or exact-content binding.
+/// Authentication and exact-content binding are checked before a correction's missing target, so target diagnostics
+/// never hide a failed grant.
 #[test]
 fn an_unheld_correction_does_not_hide_an_invalid_or_wrong_content_grant() {
     use crate::grant::Why;

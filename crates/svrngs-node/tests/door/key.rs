@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A lend opened by a key its lender lists (DESIGN §3, "A lend opens only
-//! to who its lender listed"): a pass that key signed, naming the lend as
-//! its own app, opens it to the pass's holder, carried as nobody. A's
-//! `shelf` lists Film Club's key and Waller Block's beside its group, the
-//! house, and keeps a secret of its own; bo (key 2) stands in the house,
-//! and a third entry lists bo's key too, so one signer is both a member and
-//! a listed key. Nora, Mei and Kim stand in no group held here.
-//!
-//! The rules a listed key's pass is judged by are Eudoxia's
-//! (`lend::vouch`, judged there rule by rule); here, that the door states
-//! them truly, chooses the entry of the key that signed, and carries what
-//! it lets in with none of the lender's credential and no person.
+//! A lend opened by a key its lender lists (DESIGN §3): the door states Eudoxia's rules truly, picks the signer's
+//! entry, carries no credential or person.
 
 use super::live::{cut, ends_within, opened};
 use super::{actor_of, ask, header_values, origins, pass, signing, unix_now, World, NS, SECRET};
@@ -31,9 +21,8 @@ const ELI: u8 = 22;
 /// Bo's key in the house, listed by the shelf as well.
 const BO: u8 = 2;
 
-/// A, lending the streaming origin as `shelf` to the house and to the
-/// keys of Film Club, Waller Block and bo, with its secret: the origin's
-/// heads, and the shelf's label.
+/// A lending the streaming origin as `shelf` to the house and to Film Club's, Waller Block's and bo's keys, with its
+/// secret: the heads, the label.
 async fn lending_by_key() -> (World, std::sync::Arc<std::sync::Mutex<Vec<String>>>, Label) {
     let world = World::new(|_| {}).await;
     let (origin, heads) = origins::streaming_origin().await;
@@ -160,9 +149,8 @@ async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
         told[3]
     );
 
-    // A listed key's pass uses the lend as its group does: a write no
-    // `sends:` row names, a send with a query and an upgrade each reach
-    // the service, as nobody.
+    // A listed key's pass uses the lend as its group does: an unlisted write, a send with a query and an upgrade each
+    // reach the service, as nobody.
     let mei_s = pass_for(FILM, MEI, &label, 60);
     let upgrade = format!("{mei_s}Connection: Upgrade\r\nUpgrade: websocket\r\n");
     let let_in = [
@@ -361,15 +349,8 @@ async fn a_group_s_request_is_carried_as_before_and_a_listed_member_s_pass_as_no
     world.a.net().close().await;
 }
 
-/// A listed key's pass bounds when a request may start, not how long its
-/// answer lasts. Mei's answer under Film Club's key, opened with a pass
-/// that lapses in 2 s, still carries 5 s on; a new ask with that pass is
-/// refused, lapsed; and the answer ends within 2 s of Film Club's key
-/// being taken away, as `svrngs unshare --key` and Stop lending do.
-///
-/// Planted, each watched failing: the watch given the pass's time, so the
-/// answer ended at the lapse; the watch answering "still let in" for a
-/// listed key, so the answer outlived its key.
+/// A listed key's pass bounds when a request may start, not how long its answer lasts; the answer ends within 2 s of
+/// its key's removal. Planted: two.
 #[tokio::test]
 async fn open_past_its_pass_s_end_and_cut_when_its_key_is_taken_away() {
     let (world, _, label) = lending_by_key().await;
@@ -430,16 +411,8 @@ pub(super) async fn carries(sock: &mut tokio::net::TcpStream, text: &str, line: 
     super::timing::timing("carried", began.elapsed(), Some(line));
 }
 
-/// I6, C3's door half. Mei's answer under Film Club's key and Eli's under
-/// Waller Block's are open on an origin that sends a chunk only when
-/// released, so it always has output to give and an end read is a cut.
-/// Film Club's key is taken away as `svrngs unshare --key` does and added
-/// again as `svrngs trust` does, both inside one sweep: from the removal's
-/// return on a monotonic clock, Mei's answer ends within 2 s, and Eli's
-/// already-open answer carries a chunk released after the cut.
-///
-/// Planted, each watched failing: the arm answering "still let in"; the
-/// watch comparing the key alone, not the entry.
+/// I6, C3's door half: the answer ends within 2 s of its key's removal, not revived when re-added. Planted: "still let
+/// in"; the key alone compared.
 #[tokio::test]
 async fn cut_when_its_key_is_taken_away_and_not_revived_when_added_again() {
     let (heard, _heard) = super::common::heard("door=debug");
@@ -529,16 +502,8 @@ async fn cut_when_its_key_is_taken_away_and_not_revived_when_added_again() {
 /// Ron's key, in the house and listed by the lend as his ring's.
 const RON: u8 = 14;
 
-/// I8, removal wins on the key path. The lend lists Film Club's, Waller
-/// Block's and Ron's keys; Ron and Mei stand in the house, which A holds.
-/// Nora's answer under Ron's key, Mei's under Film Club's and Eli's under
-/// Waller Block's are open. The house removes Ron and Mei: within the next
-/// sweep the answer Ron signed for and the one Mei holds end, Eli's carries
-/// on, and a new ask by Ron's pass or Mei's is refused while Film Club's
-/// key still opens the lend to Nora.
-///
-/// Planted, watched failing: the removal fact not stated, at admission and
-/// in the watch.
+/// I8, removal wins on the key path: a removed signer or holder is cut and refused; other keys still open it. Planted:
+/// the removal fact not stated.
 #[tokio::test]
 async fn removed_signer_or_holder_by_a_group_held_here_is_refused_on_the_key_path() {
     let (heard, _heard) = super::common::heard("door=debug");
@@ -654,15 +619,8 @@ async fn silent_origin() -> (
     (port, heads, closed)
 }
 
-/// I5 and I6 before the service's head: a use is watched from admission,
-/// not from the head. Mei's ask under Film Club's key reaches a service
-/// that never answers it. Her pass lapsing ends nothing: the ask, begun in
-/// time, still waits two seconds past the pass's end. Film Club's key is
-/// taken away, and her ask is refused 403, how soon after the removal's
-/// return a `TIMING` reading against the sweep and two seconds of slack,
-/// and the door drops its connection to the service.
-///
-/// Planted, watched failing: `forward` awaiting the service's head alone.
+/// I5 and I6 before the service's head: a use is watched from admission; a key's removal ends it, a pass's lapse not.
+/// Planted: `forward` on the head.
 #[tokio::test]
 async fn ended_before_the_service_s_head_when_its_key_is_taken_away_not_when_its_pass_lapses() {
     let bound = Duration::from_secs(3);

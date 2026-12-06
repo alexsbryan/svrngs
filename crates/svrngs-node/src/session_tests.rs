@@ -84,12 +84,8 @@ async fn a_control_plane_body_must_match_its_proved_digest() {
     );
 }
 
-/// **One busy origin cannot spend another's window.** Each origin keeps
-/// its own nonces, so one that shows [`PER_ORIGIN`] proofs in a minute is
-/// refused its next while another's first is taken; a replay is refused
-/// in its own origin only; a stale stamp's nonce is dropped, freeing its
-/// room; and no more than [`ORIGINS`] origins hold nonces at once. Watched
-/// failing on the one store all origins shared (4,096 nonces in all).
+/// One busy origin cannot spend another's window: nonces per origin, a replay refused in its own origin only, at most
+/// [`ORIGINS`] origins at once.
 #[test]
 fn one_busy_origin_cannot_spend_anothers_window() {
     let nonces = Nonces::default();
@@ -136,11 +132,8 @@ fn proof_for(s: &Sessions, method: &str, path: &str, nonce: char) -> String {
     format!("{now}.{nonce}.{tag}")
 }
 
-/// **A redirect's onward request is proved once, where and how the answer
-/// says** (`Onwards`): by GET after a 303 to a POST, by the same method after
-/// a 307, at an own-origin absolute address as at its path; never at a
-/// redirect to another origin, and never twice. Red before `Onwards`: every
-/// onward request `Neither`, as the conformance canary's `fetch('redirect')` was 401.
+/// A redirect's onward request is proved once, where and how the answer says; never to another origin, never twice. Red
+/// before `Onwards`.
 #[test]
 fn a_redirect_s_next_onward_is_proved_once_where_and_how_the_answer_says() {
     let dir = tempfile::tempdir().unwrap();
@@ -189,21 +182,15 @@ fn a_redirect_s_next_onward_is_proved_once_where_and_how_the_answer_says() {
     }
 }
 
-/// The home page's address, as the command and install.sh say it and the
-/// page says it at its foot from the origin it was opened at
-/// (web/tests/pages/home.test.mjs, 'the page says its own address at its
-/// foot'): this host, the port it started on, and `/`.
+/// The home page's address: this host, the port it started on, and `/`, as web/tests/pages/home.test.mjs has the page
+/// say it.
 #[test]
 fn the_home_page_s_address_is_its_host_at_its_port() {
     assert_eq!(crate::home::address(4321), "http://svrngs.localhost:4321/");
 }
 
-/// A browser svrngs never opened is refused in the person's words: 401,
-/// never kept or told where it came from, "Open svrngs from your
-/// computer", the opener named as this platform names it, and why (the
-/// words browser::navigations' cold bookmark and browser::opens' fresh
-/// browser were shown at the home page and at a lend's origin; which
-/// navigation lands on it stays theirs).
+/// A browser svrngs never opened gets 401, "Open svrngs from your computer", the platform's opener named and why;
+/// nothing kept or told.
 #[tokio::test]
 async fn a_browser_never_opened_is_told_to_open_svrngs_from_its_computer() {
     let dir = tempfile::tempdir().unwrap();
@@ -233,17 +220,8 @@ async fn a_browser_never_opened_is_told_to_open_svrngs_from_its_computer() {
     }
 }
 
-/// **No MAC the token keys can be another's** (the 1.13.3 proof review,
-/// finding 11; NEVER_SEND_THE_KEY point 7): the token keys a browser's key
-/// at an origin, `browser/<name>/<port>`, and a read's capability,
-/// `<app>/<read>`, each holding a `/`; and svrngs's proof, `svrngs proof
-/// v1\n<challenge>\n<client>\n<server>`, which any program here may ask
-/// for, and a program's code, `svrngs ask v1\n<nonce>\n<client>\n<server>`,
-/// hold none, each hex and its two ends however a `SocketAddr` prints, and
-/// differ in their first line. Each is pinned to its message, so no proof
-/// is a code, a key or a capability, nor a code any of them. Planted,
-/// watched failing: a `/` in the proof's version; the proof's first line in
-/// the code's.
+/// No MAC the token keys can be another's (1.13.3 proof review, finding 11): each is pinned to its message, so no proof
+/// is a code, key or capability.
 #[test]
 fn no_mac_the_token_keys_can_be_another_s() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,27 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The one test that meets a relay on the internet (docs/CHECKS.md, seam
-//! R): the shipped `svrngs`, whose main passes `cli::reach(cli::SHIPPED)`
-//! (src/main.rs), is met at svrngs's relay, `relay.svrnme.sh`, by a second
-//! computer. Every other test's svrngs meets at a relay on 127.0.0.1
-//! (common/as_main.rs), so that relay is judged here alone, in check.sh's
-//! `internet` step; `tests/shipped.rs` pins what `reach(SHIPPED)` is, and
-//! n0's behind it, with no socket.
-//!
-//! The gate judges this commit's code, and whether the relay is up is not
-//! a property of the code: before any svrngs runs it is asked by iroh alone
-//! ([`ours_answers`]), its name resolved and connected to, and an endpoint
-//! of iroh's own with it as its one relay given a home there. When it does
-//! not answer, the claim cannot be judged: why is written to
-//! `target/could-not-judge/internet.step` (tests/common/unjudged.rs in
-//! svrngs-node, every test binary's one way), which check.sh says as the
-//! step's verdict, never a pass and never a failure. When a svrngs fails
-//! and the relay is then asked again and does not answer, the same.
-//! Otherwise a failure is ours, and fails. The relay's silence is a failure
-//! where it is owed: `scripts/release.sh` refuses to publish a build
-//! at svrngs's while it does not answer (DESIGN §7).
-//!
-//! A test target of its own, `test = false` (crates/svrngs/Cargo.toml), so
-//! a plain `cargo test` meets no relay off this host.
+//! The one test meeting an internet relay (docs/CHECKS.md, seam R): a silent relay is could-not-judge, never pass or
+//! fail; `test = false` keeps it out.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
@@ -36,24 +15,17 @@ use tokio::process::{Child, Command};
 /// from `cli::DEFAULT_RELAY`.
 const OURS: &str = "relay.svrnme.sh";
 
-/// How long the relay may take to resolve, and then to take a connection,
-/// and iroh's own endpoint to be met there: past them the relay is said
-/// silent, so the step is could-not-judge, never failed (the network's,
-/// not ours). With [`SAM`], [`BO`] and the relay asked twice, the test
-/// ends in under 300 s whatever the relay does.
+/// Bounds for the relay to resolve, connect and meet iroh's own endpoint; past them it is silent, could-not-judge. The
+/// test ends under 300 s regardless.
 const ASKED: Duration = Duration::from_secs(5);
 const MET: Duration = Duration::from_secs(20);
-/// How long Sam's `svrngs new` may take to print its link (it waits
-/// `ONLINE_WAIT`, 10 s, for a home relay first), and Bo's join to end:
-/// each a failure once the relay answers, so each the hang guard
-/// (common/timing.rs), which load does not reach.
+/// Bounds for Sam's `svrngs new` link (it waits `ONLINE_WAIT`, 10 s, first) and Bo's join: the hang guard
+/// (common/timing.rs), since a miss is a failure.
 const SAM: Duration = timing::HANG_GUARD;
 const BO: Duration = timing::HANG_GUARD;
 
-/// Whether svrngs's relay answers, asked by iroh and the host alone, no
-/// svrngs code in play: its name resolved and connected to on 443, and an
-/// endpoint with it as iroh's one relay online there within [`MET`]. `Err`
-/// says what did not answer.
+/// Whether svrngs's relay answers iroh and the host alone, no svrngs code: resolved, connected on 443, online within
+/// [`MET`]. `Err` says what didn't.
 async fn ours_answers() -> Result<(), String> {
     let resolved = tokio::time::timeout(ASKED, tokio::net::lookup_host((OURS, 443)));
     let addr = match resolved.await {
@@ -87,9 +59,8 @@ use unjudged::unjudged;
 #[path = "../../svrngs-node/tests/common/timing.rs"]
 mod timing;
 
-/// The shipped `svrngs <args>` in `home`, as a person's terminal runs it:
-/// nothing of this computer's environment but its `PATH`, every decision
-/// of the command's and the relays' traced to `home/svrngs.log`.
+/// The shipped `svrngs <args>` in `home` with only this computer's `PATH`, every decision of the command and relays
+/// traced to `home/svrngs.log`.
 fn shipped(home: &Path, user: &str, args: &[&str]) -> Command {
     std::fs::create_dir_all(home).unwrap();
     let log = std::fs::File::create(home.join("svrngs.log")).unwrap();
@@ -111,10 +82,8 @@ fn shipped(home: &Path, user: &str, args: &[&str]) -> Command {
     c
 }
 
-/// The link Sam's `svrngs new` prints, as printed and read, within
-/// `within`. What it prints after is drained, so it never writes to a
-/// closed pipe: on the first run of this test it did, and died of it, and
-/// Bo was told Sam's computer "cannot be reached".
+/// The link Sam's `svrngs new` prints, within `within`; later output is drained so it never writes to a closed pipe,
+/// which once killed it.
 type Printed = (String, svrngs_node::link::Link);
 async fn link_of(sam: &mut Child, within: Duration) -> Result<Printed, String> {
     let out = sam.stdout.take().unwrap();
@@ -144,11 +113,8 @@ async fn link_of(sam: &mut Child, within: Duration) -> Result<Printed, String> {
     }
 }
 
-/// Sam makes a group with the shipped svrngs, met at the build's relay
-/// alone (no `--relay`), and Bo's computer, knowing nothing but Sam's link,
-/// joins by it: Bo's shipped svrngs reaches Sam's through svrngs's relay,
-/// since nothing else tells it where Sam is (no relay of the group's, no
-/// address lookup, no local discovery in svrngs).
+/// Sam makes a group met at the build's relay alone; Bo, knowing only the link, joins through svrngs's relay, since
+/// nothing else says where Sam is.
 async fn met_at_ours(dir: &Path) -> Result<(), String> {
     let ours = format!("https://{OURS}/");
     let sam_home = dir.join("sam");
@@ -160,9 +126,8 @@ async fn met_at_ours(dir: &Path) -> Result<(), String> {
     let link = link_of(&mut sam, SAM).await;
     let traced = std::fs::read_to_string(&sam_log).unwrap_or_default();
     let (raw, link) = link.map_err(|why| format!("{why}; its log is {}", sam_log.display()))?;
-    // Sam's computer waited for a home relay as it made the group (group.rs
-    // `Asking::made`, `Host::online`), and was met at one, as the command's
-    // trace of the answer says (cli.rs `new_running`).
+    // Sam's computer waited for a home relay as it made the group (group.rs `Asking::made`, `Host::online`), and was
+    // met at one (cli.rs `new_running`).
     let made = "new — made by the svrngs running here, which had reached a relay or not";
     let waited = traced.lines().find(|l| l.contains(made));
     if !waited.is_some_and(|l| l.contains("online=true")) {
@@ -212,14 +177,8 @@ async fn met_at_ours(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// **The shipped svrngs is met at svrngs's relay**: Sam's computer, with
-/// the build's relays as the shipped binary has them, is met at a home at
-/// `relay.svrnme.sh`, and Bo's computer, knowing only Sam's link, joins by
-/// it. Judged only once that relay answers iroh alone ([`ours_answers`]);
-/// a failure with the relay gone silent since is could-not-judge, said
-/// with both reasons. Planted (named in its commit): `cli::DEFAULT_RELAY`
-/// naming another relay fails it here, ours answering; and with no network
-/// but loopback (`unshare -rn`), could-not-judge.
+/// The shipped svrngs is met at `relay.svrnme.sh` and Bo joins by link; judged only once the relay answers iroh alone.
+/// Plant: `cli::DEFAULT_RELAY`.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_shipped_svrngs_is_met_at_svrngs_s_relay_by_a_second_computer() {
     if let Err(why) = ours_answers().await {

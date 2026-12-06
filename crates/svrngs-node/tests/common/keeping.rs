@@ -17,10 +17,8 @@ pub fn embedding(text: &str) -> (&'static str, String) {
     }
 }
 
-/// A lent service's answer on one connection, a pipe's end on the wire
-/// (common/on_wire.rs `serve`): the request kept in `kept`, whole as it
-/// came (its head, then as much body as its length says), and answered 200
-/// with `answer`'s type and body, given the request.
+/// A lent service's answer on one connection (on_wire.rs `serve`): the request kept whole in `kept`, answered 200 with
+/// `answer`'s type and body.
 pub async fn keep_one(
     mut sock: impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
     kept: Kept,

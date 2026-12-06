@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `svrngs` as a person runs it, but meeting where the test says: the test
-//! binary run again as [`main`], which is src/main.rs's `main` but for the
-//! build's relays, one on 127.0.0.1 ([`build_relay`]) in place of
-//! `reach(SHIPPED)`'s (docs/CHECKS.md, harness 8). The shipped binary
-//! meets svrngs's relay on the internet, n0's behind it, so a test that
-//! spawned it leaned on a service off this host; `tests/shipped.rs` pins
-//! what `reach(SHIPPED)` is. Each binary that includes this file names [`main`] in an
-//! ignored test called [`NAME`]. (Allowed dead: each binary uses a part.)
+//! `svrngs` as a person runs it, meeting at a relay on 127.0.0.1 so no test leans on n0 (docs/CHECKS.md, harness 8);
+//! the test binary re-run as [`main`].
 
 #![allow(dead_code)]
 
@@ -27,10 +21,8 @@ const BUILD: &str = "SVRNGS_TEST_BUILD_RELAY";
 /// test's own lines follow it, and nothing after, since [`main`] exits.
 pub const HEADER: [&str; 2] = ["", "running 1 test"];
 
-/// The build's relay for this test binary: a plain-HTTP relay on
-/// 127.0.0.1, as `svrngs relay --at` serves one, started on first use on
-/// a runtime of its own and kept until the binary ends, so every svrngs a
-/// test starts meets there and none at n0.
+/// This test binary's relay: plain HTTP on 127.0.0.1 as `svrngs relay --at` serves, started on first use and kept, so
+/// every svrngs meets there, not n0.
 pub fn build_relay() -> &'static str {
     static AT: OnceLock<String> = OnceLock::new();
     AT.get_or_init(|| {
@@ -61,24 +53,20 @@ pub fn svrngs() -> Command {
     c
 }
 
-/// A program named `svrngs` in `dir` that is [`svrngs`], for a test whose
-/// svrngs is placed and started by a script with an environment of its
-/// own (install.sh, a stub launchd): the relay and this binary written in.
+/// A `svrngs` in `dir` that is [`svrngs`], relay and binary written in, for scripts that place and start it
+/// (install.sh, a stub launchd).
 pub fn installed(dir: &Path) -> PathBuf {
     installed_at(dir, build_relay())
 }
 
-/// [`installed`], meeting at `relay` in place of [`build_relay`]: the
-/// scenes' is the browser harness's relay, behind its TLS front, so a
-/// phone's page can reach a computer's home relay there (scenes/main.rs).
+/// [`installed`] meeting at `relay`: the scenes use the browser harness's relay behind its TLS front, so a phone's page
+/// can reach it (scenes/main.rs).
 pub fn installed_at(dir: &Path, relay: &str) -> PathBuf {
     installed_from(dir, &std::env::current_exe().unwrap(), relay)
 }
 
-/// [`installed_at`], of `exe` in place of this binary: a test binary of
-/// another build that names its own [`main`] in an ignored [`NAME`], as
-/// v1.13.3's do, whose copy of this file is this one but for this function
-/// (scenes/mixed.rs, the last release).
+/// [`installed_at`] of `exe`: another build's test binary naming its own [`main`] in an ignored [`NAME`], as v1.13.3's
+/// do (scenes/mixed.rs).
 pub fn installed_from(dir: &Path, exe: &Path, relay: &str) -> PathBuf {
     // Windows runs a batch file where Unix runs a shell script.
     if cfg!(windows) {
@@ -95,10 +83,8 @@ pub fn installed_from(dir: &Path, exe: &Path, relay: &str) -> PathBuf {
         "#!/bin/sh\n{BUILD}='{relay}' exec '{}' --exact --ignored --nocapture --quiet {NAME} -- \"$@\"\n",
         exe.display()
     );
-    // Written beside it, then put in place by `install`, so this process
-    // never holds the program open for writing: a child another test thread
-    // forks meanwhile would inherit that handle until it execs, and Linux
-    // refuses to run a file open for writing ("Text file busy").
+    // Written beside it, then moved in by `install`: a child forked meanwhile would inherit a write handle, and Linux
+    // won't run it ("Text file busy").
     let source = dir.join("svrngs.in");
     std::fs::write(&source, script).unwrap();
     let put = std::process::Command::new("install")
@@ -121,10 +107,8 @@ pub fn past_header(out: &mut impl BufRead) {
     }
 }
 
-/// src/main.rs's `main`, line for line but for the build's relays, the
-/// arguments after `--`, and an exit in place of a return, so libtest
-/// says nothing after svrngs; and svrngs, where it starts svrngs itself
-/// (cli.rs `restart`), starts this binary as [`installed`] runs it.
+/// src/main.rs's `main` but for the build's relays, args after `--`, and an exit (so libtest says nothing after); a
+/// restart starts this binary.
 pub fn main() -> ! {
     let before = std::env::args().skip(1).take_while(|a| a != "--");
     let _ = cli::STARTS_AS.set(before.chain(["--".into()]).collect());

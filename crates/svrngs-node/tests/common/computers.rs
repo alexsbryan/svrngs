@@ -1,8 +1,5 @@
-//! Ana's, Ben's and Cy's computers in one process, no relay, each reached
-//! by the addresses seeded in the others' lookup: one copy, where
-//! folders.rs and carried.rs each wrote it out (REVIEW-audit-v1ui-auto-2).
-//! Only those two load it (`#[path]`); both meet their computers on a wire
-//! (on_wire.rs) but folders.rs's Q test, which starts them here.
+//! Ana's, Ben's and Cy's computers in one process, no relay, met by seeded addresses: one copy, for folders.rs and
+//! carried.rs (REVIEW-audit-v1ui-auto-2).
 
 use std::path::Path;
 use std::time::Duration;

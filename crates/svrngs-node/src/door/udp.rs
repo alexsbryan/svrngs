@@ -1,31 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The door's UDP half (give-udp; svrn-docs rings/current/GIVE.md §6): a
-//! lend of a UDP port ([`Raw::Udp`]), carried as QUIC datagrams on
-//! [`Alpn::Port`], one connection for one member's use of one lend.
-//!
-//! ```text
-//!   a program ─UDP─▶ the member's socket ═datagrams═▶ the lender ─UDP─▶ 127.0.0.1:<port>
-//!   on 127.0.0.1     a flow per program's port          a socket per flow, on 127.0.0.1:0
-//! ```
-//!
-//! **The opening.** The member opens one bi-stream and writes the lend's
-//! name on a line. The lender answers `ok`, or its refusal in a person's
-//! words, and keeps the stream to tell a flow it refuses: `<flow> <words>`,
-//! a line each.
-//!
-//! **The frame** (its layout this row's, ralph/next/give/CHARTER.md
-//! "Decide"): the flow, u32; the packet's number, u32; the fragment's index
-//! and the packet's count of them, u8 each; then the fragment. A packet
-//! larger than `max_datagram_size` less [`HEAD`] is cut, and the far side
-//! passes it on once every fragment has come. A fragment lost loses its
-//! packet alone, as IP fragmentation would, so a program sees the loss it
-//! was built for.
-//!
-//! **A flow** is the lender's task for one program on the member's
-//! computer: let in by its person's standing and the lend's limit, it holds
-//! a socket to the lent port and its person's use of the lend, and closes
-//! once idle past [`IDLE`] either way, traced. A flow refused is asked again
-//! once as long has passed.
+//! The door's UDP half (GIVE.md §6): a lent UDP port carried as QUIC datagrams on [`Alpn::Port`], one connection per
+//! member per lend.
 
 use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -50,19 +25,13 @@ pub(crate) const HEAD: usize = 10;
 /// How long a flow with no packet either way stays open: a program that
 /// sends nothing for a minute has gone, or will open its flow again.
 pub(crate) const IDLE: Duration = Duration::from_secs(60);
-/// How long after a flow opens its server may still be making its socket for
-/// it, bound and not yet connected (`Took::Flow`'s `new`): some 6 times the
-/// longest gap between rootless Podman's pasta binding a flow's socket and
-/// connecting it, 156 ms in a release run on the Fedora box (2026-11-20).
-/// Past it, a socket connected to nothing in the approved cgroup is
-/// another's, as the approved program made again is.
+/// How long after a flow opens its server may still be making its socket: 6x pasta's longest bind-to-connect gap. Past
+/// it, a lone socket is another's.
 pub(crate) const AWAITED: Duration = Duration::from_secs(1);
 /// How long a packet's fragments wait for the rest: past it, one was lost.
 pub(crate) const WHOLE_WITHIN: Duration = Duration::from_secs(2);
-/// How often each side looks for what is past its time, and the door
-/// whether each open answer's asker is still let in ([`super::withdrawn`]):
-/// what Stop lending waits for, 0.97 s measured for an answer (DESIGN §3,
-/// `tests/door/live.rs`).
+/// How often each side looks for what is past its time, and the door re-asks each open answer's admission: what Stop
+/// lending waits for (DESIGN §3).
 pub(super) const SWEEP: Duration = Duration::from_secs(1);
 /// The largest UDP packet, the bound of what a socket reads.
 const LARGEST: usize = 65_535;
@@ -135,14 +104,8 @@ fn carry(conn: &Connection, flow: u32, number: &mut u32, packet: &[u8]) {
 /// Each flow's task, by the packets it is sent, or when it was refused.
 type Flows = BTreeMap<u32, Result<mpsc::Sender<Vec<u8>>, Instant>>;
 
-/// The lender's half: `conn`, its dialer admitted by standing in a group
-/// held here (node.rs `admit_dialer`), opening one raw lend, its line the
-/// way it travels and its name, `UDP <name>` or `TCP <name>`; a TCP lend's
-/// connections are [`super::tcp`]'s. The lender closes it once the dialer
-/// no longer [`stands`], asked each [`SWEEP`] ([`swept`]), whatever it
-/// carries then (give-cut). A hold closes no connection: a new use is
-/// refused by [`admitted`] in the hold's words, and one carried is cut by
-/// itself ([`super::tcp`], past the lock's grace).
+/// The lender's half of one raw lend: closed once the dialer no longer [`stands`], asked each [`SWEEP`]; a hold closes
+/// nothing, it refuses new uses.
 pub(crate) async fn serve(door: Door, conn: Connection) {
     let actor = key_actor(&conn.remote_id());
     let Ok((mut send, recv)) = conn.accept_bi().await else {
@@ -175,11 +138,8 @@ pub(crate) async fn serve(door: Door, conn: Connection) {
     }
 }
 
-/// Whether `actor` stands in a group the lend `lend` reaches, the lend
-/// neither withdrawn nor unreadable, as [`admitted`] asks it: the live
-/// declaration re-read each time, so a narrowing closes an open raw
-/// connection rather than letting it run on (LENDING_SCOPE §"Raw admission
-/// and current-scope sweep").
+/// Whether `actor` stands in a group `lend` reaches, the declaration re-read each time so a narrowing closes an open
+/// raw connection (LENDING_SCOPE).
 pub(super) fn stands(door: &Door, actor: &str, lend: &Lend) -> bool {
     live(door, lend).is_ok_and(|live| member_for(&door.rail, &live, actor).is_some())
 }
@@ -230,11 +190,8 @@ async fn carrying(lent: Lending<'_>, raw: Option<Raw>, mut send: SendStream) {
 /// and the member's connection.
 pub(super) type Lending<'a> = (&'a Door, &'a str, &'a Lend, NonZeroU16, &'a Connection);
 
-/// A flow's first packet, let in by [`admitted`] and its port checked
-/// ([`Flow`]): a socket on 127.0.0.1:0 connected to the lent port alone, in
-/// a task of its own, checked before and after each packet it sends, and
-/// why what answers can't be judged yet where it can't; or why not, in a
-/// person's words.
+/// A flow's first packet, admitted and its port checked: a socket on 127.0.0.1:0 connected to the lent port alone, in
+/// its own task; or why not, in words.
 async fn opened(lent: &Lending<'_>, flow: u32) -> Result<(Opening, Option<String>), String> {
     let (door, actor, lend, port, conn) = *lent;
     let held = admitted(lent, &format!("udp: flow {flow}")).await?;
@@ -250,10 +207,8 @@ async fn opened(lent: &Lending<'_>, flow: u32) -> Result<(Opening, Option<String
     let socket = Flow::open(socket.map_err(unreached)?, to).await;
     let socket = socket.map_err(unreached)?;
     let judged = (door.folders.host.transport.as_ref(), &*door.data_dir, &live);
-    // What answers can't be judged now, as while a server makes another
-    // flow's socket: the flow opens all the same, carrying nothing until a
-    // check judges it ([`stays`]), so its next packet isn't refused for a
-    // minute, and its friend is told why once.
+    // Answers that can't be judged now, as while a server makes another flow's socket: the flow opens anyway, carrying
+    // nothing until judged ([`stays`]).
     let unjudged = match socket.check(judged).await {
         Err(unsent) if stays(unsent) => Some(said(door, lend, unsent)),
         checked => checked
@@ -270,14 +225,8 @@ async fn opened(lent: &Lending<'_>, flow: u32) -> Result<(Opening, Option<String
 /// What a flow is sent its packets by.
 type Opening = mpsc::Sender<Vec<u8>>;
 
-/// One use of a raw lend, `what` in the traces, let in by the dialer's
-/// standing in a group the lend is lent to *now* and the lend's limit,
-/// which counts people, not flows or connections: that person's use, held
-/// (none for one not counted); or why not, in a person's words.
-///
-/// The declaration is re-read here, not the `Lend` captured when the lend
-/// was opened, so an audience narrowed since takes effect on each new use
-/// (LENDING_SCOPE §"Raw admission and current-scope sweep").
+/// A raw lend's use, let in by the dialer's group standing *now* and the lend's per-person limit; the declaration
+/// re-read each use (LENDING_SCOPE).
 pub(super) async fn admitted(lent: &Lending<'_>, what: &str) -> Result<Option<InFlight>, String> {
     let (door, actor, lend, _, conn) = *lent;
     let live = live(door, lend)?;
@@ -306,10 +255,8 @@ pub(super) async fn admitted(lent: &Lending<'_>, what: &str) -> Result<Option<In
     }
 }
 
-/// A raw lend as its declaration says now, which [`Lend::reaches`] asks:
-/// re-read, not the one captured at open. An unreadable or missing
-/// declaration reaches nothing — a withdrawal or a broken read fails
-/// closed, never open (ARCH 6).
+/// A raw lend as its declaration says now, re-read, not captured at open; an unreadable or missing one reaches nothing:
+/// fails closed (ARCH 6).
 pub(super) fn live(door: &Door, lend: &Lend) -> Result<Lend, String> {
     match crate::lend::read(&door.data_dir, &lend.name) {
         Ok(Some(live)) => Ok(live),
@@ -324,9 +271,8 @@ pub(super) fn live(door: &Door, lend: &Lend) -> Result<Lend, String> {
     }
 }
 
-/// `lend`'s TCP port, as its declaration says now ([`live`]), connected and
-/// checked ([`super::bound::bound`]); or what its user is told while it
-/// isn't there or is held ([`said`]).
+/// `lend`'s TCP port as its declaration says now, connected and checked ([`super::bound::bound`]); or what its user is
+/// told while absent or held.
 pub(super) async fn bound_live(door: &Door, lend: &Lend) -> Result<Bound, String> {
     let live = live(door, lend)?;
     let judged = (door.folders.host.transport.as_ref(), &*door.data_dir, &live);
@@ -349,15 +295,8 @@ fn said(door: &Door, lend: &Lend, unsent: Unsent) -> String {
     }
 }
 
-/// One flow: its packets to the lent port, each checked just before and
-/// just after it is sent ([`Flow::send`]), and the port's answers, each
-/// checked before it is carried ([`Flow::recv`]), to the member, until idle
-/// past [`IDLE`], its connection closes, or a check fails, which ends it:
-/// its next packet opens it again, refused while its lend is held, and
-/// something not approved seen holds it until its lender approves again
-/// ([`super::bound::decided`]). Its lend is read again each [`SWEEP`], so a
-/// hold another flow or the lender's list kept stops it too, as does a lend
-/// gone or unreadable. `held`, its person's use of the lend, ends with it.
+/// One flow: packets checked before and after send, answers before carry; ends idle past [`IDLE`], on close or a failed
+/// check; re-read each [`SWEEP`].
 async fn flowing(
     (door, lend): (Door, Lend),
     mut socket: Flow,
@@ -401,12 +340,8 @@ async fn flowing(
     tracing::debug!(target: "door", flow, idle = past(last, IDLE, now()), counted = held.is_some(), "udp: a flow closed, idle past its expiry, its connection gone, its port held, or its lender's lock past its grace");
 }
 
-/// Whether a flow whose check refused a batch, or an answer, `unsent`, stays
-/// open: where what answers can't be judged now, as while a server binds a
-/// socket for another flow and has yet to connect it, nothing of that batch
-/// is carried, either way, and the flow keeps its socket and its address,
-/// so a game sees the same friend, checking again on the next. Anything
-/// else ends it.
+/// Whether a flow whose check refused `unsent` stays open: only when answers can't be judged yet, keeping its socket
+/// and address. Anything else ends it.
 pub(crate) fn stays(unsent: Unsent) -> bool {
     unsent == Unsent::Held(crate::lend::Hold::Unjudged)
 }
@@ -423,18 +358,16 @@ pub enum Unopened {
     Refused(String),
 }
 
-/// A member's use of a raw lend, held until dropped: the lender's words
-/// for each flow or connection it refused, and the task carrying every
-/// program's packets or connections.
+/// A member's use of a raw lend, held until dropped: the lender's words for each refused flow or connection, and the
+/// task carrying the program's traffic.
 pub type Carried = (mpsc::UnboundedReceiver<String>, AbortOnDropHandle<()>);
 
 /// The opening's stream, kept open: the lender's words come on it.
 pub(super) type Opened = (SendStream, Lines<BufReader<RecvStream>>);
 pub(super) type Tell = mpsc::UnboundedSender<String>;
 
-/// Open the UDP lend `lend` of the computer at `to`, its flows those of
-/// the programs on 127.0.0.1 sending to `local`, each by its port: the
-/// member's half of the door.
+/// Open the UDP lend `lend` at `to`, each flow a 127.0.0.1 program sending to `local`, by its port: the member's half
+/// of the door.
 pub async fn carried(
     net: &dyn crate::iroh::Net,
     to: EndpointAddr,

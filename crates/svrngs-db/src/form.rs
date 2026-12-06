@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The write form (svrn-docs `rings/current/APP_STATE.md` §4, "The write
-//! form"): a page's write is a list of ops, each naming its row by key, and
-//! never SQL. Each op is made one statement from the names
-//! `pragma_table_info` gives its table, with every value bound, so a name
-//! the table lacks never reaches SQLite, and no write runs a condition or
-//! computes a value that would hold only on the copy that ran it (svrn-docs
-//! `app-state-diligence/app-fit.md`, N2). Pure: the tables in, the
-//! statements out, or why not in words that name the form.
+//! The write form (APP_STATE.md §4): ops by key, never SQL, each made one bound statement from `pragma_table_info`, so
+//! no copy-local condition runs (N2).
 
 use std::collections::BTreeMap;
 use std::convert::identity;
@@ -24,10 +18,8 @@ pub const FORM: &str = "A write goes as {write: [op, ...]}, each op one of \
     or {delete: <table>, key: {<every key column>: <value>}}, \
     each value null, a number, a string or {base64: \"...\"}.";
 
-/// A table as `pragma_table_info` names it: its columns, its key's in the
-/// key's order, those that are NOT NULL, and each one's kind, by which the
-/// parse holds a value written there (`parse.rs`, [`Kind`]), as whether the
-/// table is STRICT does.
+/// A table as `pragma_table_info` names it: columns, key columns in order, NOT NULL ones, and each column's [`Kind`]
+/// the parse holds values to.
 #[derive(Debug, Default, Clone)]
 pub struct Table {
     pub columns: Vec<String>,

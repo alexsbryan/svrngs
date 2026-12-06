@@ -1,29 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Removal, as this computer's person asks it (U7; DESIGN §6 "Removal has
-//! one decider"; PLAN §3, 2026-10-09: removing someone stays in the command).
-//! `svrngs remove` and `svrngs handover` ask the node running here, the one
-//! process that writes this computer's acts, as `share --folder` does
-//! ([`crate::folder`]): `POST /v1/removals` commits svrngs-core's
-//! [`Removal`], `POST /v1/handovers` its [`HandOnTo`], and each answers
-//! what happened as an [`Outcome`] the command words for a person. The
-//! fold decides whether a removal is the cut or an ask; this module only
-//! carries it.
-//!
-//! Each removal or hand-on written wakes the round, as a folder's write
-//! does, so every computer of the group holds it now rather than at the
-//! next round, up to a minute on (demo/runs/u7/2026-10-11, take 1).
-//!
-//! A cut is told to the removed person's computers once, as it lands, which
-//! their node takes since this computer stands in their copy of the
-//! register; a leave to the leaver's own others (#179), and by the round to
-//! every other computer of the group. Each is told the cut with what it
-//! covers (#211): asked its digest, the acts its answer carries never taken,
-//! then sent the signer's acts through the cut and the hand-ons it lacks
-//! (#184), the selection `ring_routes.rs` `told_with` makes, until its
-//! digest covers the cut. A cut computer that is off as it lands is told by
-//! the first computer it asks to sync the group, by that selection, and
-//! nothing after (`ring_routes.rs`, `told_cut`); every lender's door refuses
-//! it all the same.
+//! Removal as this computer's person asks it (U7; DESIGN §6): the node commits svrngs-core's [`Removal`] or
+//! [`HandOnTo`]; the fold decides cut or ask.
 
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -98,10 +75,8 @@ pub enum Outcome {
     LeftVacant,
     /// Nobody of that name is in the group.
     NotInGroup,
-    /// The ask names no one person — more than one in the group goes by
-    /// the name (bash-devices), or none of them joined when it says — so
-    /// nothing is written: when each of them joined, which names one
-    /// (bash-same-name).
+    /// The ask names no one person (several share the name, or none joined when it says), so nothing is written;
+    /// answered with when each joined.
     Which { joined: Vec<Joined> },
     /// The person decides removals, so is not removed: they hand that on
     /// first.
@@ -110,9 +85,8 @@ pub enum Outcome {
     Own,
     /// Only `decides` hands deciding on.
     NotDecider { decides: Option<Person> },
-    /// Only whoever decides removals hands deciding on, and who that is
-    /// could not be read here: said at warn, never as a group nobody
-    /// decides (ralph/REVIEW_FINDINGS.md #123).
+    /// Only the removals decider hands deciding on, and who that is couldn't be read: said at warn, never as a group
+    /// nobody decides (REVIEW_FINDINGS #123).
     NotDeciderUnread,
     /// This computer is not in the group.
     NotIn,
@@ -165,21 +139,15 @@ async fn remove(State(at): State<Asking>, Json(asked): Json<RemovalAsk>) -> Outc
     cut(at, &asked.group, &Removal { person, joined }).await
 }
 
-/// This computer's person leaves (groups-leave): svrngs-core's [`Leave`].
-/// From then on this computer holds the group and nobody stands in it here
-/// ([`crate::register::Standing::Left`]): no round, no sync, no lend
-/// reaching it. Nothing on this computer's disk is deleted.
+/// This computer's person leaves (svrngs-core's [`Leave`]): the group stays held but nobody stands in it here; no
+/// round, sync or lend. Nothing deleted.
 async fn leave(State(at): State<Asking>, Json(asked): Json<LeaveAsk>) -> Outcome {
     let me = Leave(at.host.actor.clone());
     cut(at, &asked.group, &me).await
 }
 
-/// `command`, a removal or a leave, written in `group`, and what happened.
-/// A cut is told once, with what it covers ([`tell`]), to the computers
-/// that would not hear of it by the round: a removal's to the removed person's, a leave's to
-/// every other computer, the leaver's own others too (#179), since the
-/// leaver's round no longer reaches the group (the operator, 2026-10-14:
-/// "Record only").
+/// Writes `command` (a removal or leave) in `group`; the cut is told once, with what it covers ([`tell`]), to computers
+/// the round wouldn't reach (#179).
 async fn cut<C: Command<Refusal = RemovalRefusal>>(
     at: Asking,
     group: &str,
@@ -227,10 +195,7 @@ async fn cut<C: Command<Refusal = RemovalRefusal>>(
             decides: decides(&after),
         };
     }
-    // The computers it cut, told now, each with the relay the record named
-    // before the cut (relay-in-record): for a leave, the leaver's others.
-    // The rest hear it by the round: the keeper's exchange, or for a leave,
-    // which leaves this computer standing for nobody, its round's telling
+    // The computers cut are told now, each at the relay named before the cut; the rest hear by the round, a leave's
     // until each has answered (#190).
     let computers = (before.members.into_iter())
         .filter(|(k, m)| m.device == Device::Computer && *k != at.host.actor && cut.contains(k))
@@ -247,10 +212,8 @@ async fn cut<C: Command<Refusal = RemovalRefusal>>(
     }
 }
 
-/// Tell each of `computers` the cut this computer signed, with what it
-/// covers ([`told`]), all at once; traced, and the computers that answered —
-/// hold it, or refused it — returned, so the round tells a leave again only
-/// to the rest (#190).
+/// Tells each of `computers` the signed cut with what it covers ([`told`]), all at once; returns those that answered,
+/// so the round retells only the rest.
 pub(crate) async fn tell(
     host: &Host,
     group: &str,
@@ -274,13 +237,8 @@ pub(crate) async fn tell(
     answered.into_iter().flatten().collect()
 }
 
-/// The computer at `to` told the cut this computer signed in `group` with
-/// what it covers (#211): asked its digest first, the acts each answer
-/// carries never taken, so the leaver's computer takes nothing more of the
-/// group; then sent what it lacks of the cut's chain, one budget at a time
-/// (`ring_routes.rs` `told_with`), until its digest covers the cut. How it
-/// ended once it does, or it refuses; else why not, its digest not moving
-/// among them, so a chain past the budget is never taken for told.
+/// Tells the computer at `to` the cut and what it covers (#211), one budget at a time until its digest covers it,
+/// taking none of its acts.
 async fn told(host: &Host, group: &str, to: To<'_>) -> Result<&'static str, String> {
     let (mut ops, mut theirs) = (Vec::new(), None);
     loop {
@@ -326,9 +284,8 @@ async fn hand_over(State(at): State<Asking>, Json(asked): Json<RemovalAsk>) -> O
     handing(&at, group, &HandOnTo { person, joined }, written)
 }
 
-/// This computer takes the order of removals a hand-on left waiting: its
-/// person's own yes to a hand-on to it, or its taking back its own
-/// (svrngs-core's [`Take`]). Asked only by this computer's person.
+/// This computer takes the order of removals a hand-on left waiting (svrngs-core's [`Take`]): its own yes, or its
+/// taking back its own. Person-only.
 async fn take(State(at): State<Asking>, Json(asked): Json<LeaveAsk>) -> Outcome {
     let me = Take(at.host.actor.clone());
     handing(&at, &asked.group, &me, |_| Outcome::Taken)

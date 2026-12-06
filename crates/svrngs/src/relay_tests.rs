@@ -21,11 +21,8 @@ impl std::io::Write for Kept {
     }
 }
 
-/// **A read that failed is refused as that** (ralph/REVIEW_FINDINGS.md
-/// #129): the read of where a key stands panics, and the relay refuses the
-/// key, traced as the record not read, never as the key standing in no
-/// group; a read that finds it in none is refused as that. Planted: the
-/// failed read taken as `None`, as before.
+/// **A read that failed is refused as that** (#129): a panicking read refuses the key, traced as the record not read,
+/// never as standing in no group.
 #[tokio::test]
 async fn a_read_that_panicked_is_refused_as_that_never_as_no_group() {
     let kept = tracing_subscriber::fmt()
@@ -62,11 +59,8 @@ async fn a_read_that_panicked_is_refused_as_that_never_as_no_group() {
     );
 }
 
-/// **The relay logs at warn with no `RUST_LOG`** (relay-share;
-/// RELAY_COMMONS design 3, "The host's basics"): the filter main.rs falls
-/// back to for the verb lets through an event on the relay's own target
-/// and on iroh-relay's at warn, and not one at debug. Planted: the filter
-/// left at `error`, where the warning is dropped.
+/// **The relay logs at warn with no `RUST_LOG`** (relay-share; RELAY_COMMONS design 3): its fallback filter passes the
+/// relay's and iroh-relay's warnings.
 #[test]
 fn the_relay_logs_at_warn_with_no_rust_log() {
     let kept = tracing_subscriber::fmt()

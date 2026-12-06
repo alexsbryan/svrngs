@@ -1,17 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A group's seed and its id (PLAN §4, U2's inventory, the
-//! `valid_namespace` row). A group's id was a name the caller typed, so two
-//! groups called House on one computer were one directory. Now the id is
-//! the hash of the seed — the founder's key, the name the founder goes by,
-//! the group's name and 16 random bytes drawn at `new` — so two groups
-//! called House are two ids, and a seed a link's issuer answers proves
-//! the id it names ([`answered`]). The group's name is what a person reads; the id is the directory
-//! its record lives in on every computer that holds it.
-//!
-//! Moved from the command's `group.rs` (u4-5; DESIGN §3, call 5), so a
-//! browser's page believes the seed an issuer answers with the command's
-//! body. Drawing a seed's salt and keeping the seed on disk stay the
-//! command's: the core draws nothing and opens no file.
+//! A group's seed and id: the hash of founder key, name, group name and salt, so same-named groups differ and an
+//! issuer's seed proves its id. No I/O.
 
 use alloc::string::{String, ToString};
 use alloc::vec;
@@ -50,10 +39,8 @@ impl Seed {
         self.roster().older()
     }
 
-    /// The group's id: the whole BLAKE3 hash, 64 lowercase hex, of
-    /// `DOMAIN || name || founder || key || salt`, every variable field
-    /// preceded by its `u32` big-endian length. It names the group's
-    /// directory, as a namespace (`svrngs_node`'s `valid_namespace`).
+    /// The group's id: whole BLAKE3, 64 lowercase hex, of `DOMAIN || name || founder || key || salt`, length-prefixed.
+    /// It names the group's directory.
     pub fn id(&self) -> String {
         let mut input = match self.policy {
             None => crate::sig::GROUP_ID_DOMAIN,

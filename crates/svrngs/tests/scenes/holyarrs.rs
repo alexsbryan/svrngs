@@ -1,11 +1,5 @@
-//! demo/holyarrs.md: Bo asks Ana for a missing film, Ana approves, stock
-//! HolyArrs imports a real local download, Movie Night finds it and Bo
-//! presses Play: H5 is the film's stream received through Bo's lend, by
-//! its worker on a phone (scene.mjs, person.mjs `streamed`). That a browser
-//! decodes a lent film, and plays again within 5 s of a seek, is the
-//! playback step's (crates/svrngs-node/tests/browser/playback.rs).
-//! Metadata, Torznab and the tracker are explicit fixtures; the applications,
-//! two torrent peers, group, door and browser are real.
+//! demo/holyarrs.md: Bo asks for a film, Ana approves, it imports and Bo plays; H5 is the stream through Bo's lend.
+//! Fixtures: metadata, Torznab, tracker.
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};

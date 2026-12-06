@@ -1,8 +1,5 @@
-//! `svrngs remove` and `svrngs handover` on the wire: remove.rs's claims
-//! whose decision is the running svrngs's removal router and the command's
-//! words for its answer, asked by `cli::answer` of a node's routes in this
-//! process (cli.rs `Here`, docs/seams.tsv). Nothing listens; what stays in
-//! remove.rs is the verbs' parse and their words.
+//! `svrngs remove` and `handover` on the wire: the running svrngs's removal router and the command's words (cli.rs
+//! `Here`; docs/seams.tsv).
 
 use crate::made;
 use svrngs::cli::{self, Refusal, Refused, RemoveKind, Unjudged, Verb};
@@ -25,9 +22,8 @@ fn let_bo_in(sam: &Computer, seed: &Seed, bo: &SigningKey) {
     let_in(sam, seed, bo, |redeem| Box::new(redeem.clone()));
 }
 
-/// As [`let_bo_in`], the `Admit` written as `admit` makes it of the asked
-/// redemption: a second Bo's by hand, past the name a link refuses, as two
-/// members' computers letting two Bos in at once would write.
+/// As [`let_bo_in`], with the `Admit` made by `admit`: a second Bo by hand, past the name a link refuses, as two
+/// computers admitting at once would write.
 fn let_in<C: svrngs_core::Command + 'static>(
     sam: &Computer,
     seed: &Seed,
@@ -56,13 +52,8 @@ fn argv(rest: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// **The command asks svrngs running here, and the fold decides** (U7
-/// (e)). Sam makes trip and lets Bo in; Sam's `remove` of somebody not in
-/// trip is refused by name, of Sam is refused as Sam decides, and of Bo is
-/// the cut — Bo stands no more; with no svrngs running, the ask is a
-/// precondition absent, exit 3. Watched failing on two plants: the removal
-/// router's `Outcome::NotIn` answered as success (removal.rs), and `said`'s
-/// `_ if ok` arm dropped so a cut is refused (cli.rs).
+/// `remove` asks the running svrngs and the fold decides (U7 (e)); with none running it is a precondition absent, exit
+/// 3. Planted: `NotIn` as success.
 #[tokio::test]
 async fn the_keepers_remove_is_the_cut() {
     let wire = Wire::default();
@@ -122,15 +113,8 @@ fn ways(words: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// **The keeper removes one of two people of one name** (bash-same-name
-/// (a)). Sam lets two people into trip as Bo, a second apart, each by
-/// hand, as a member's hand or a race at two computers gives them. Sam's
-/// `remove Bo` and `handover Bo` are refused — svrngs never guesses which
-/// Bo — in words that name, between backticks, what to add to the command
-/// to name one; following the first, one Bo is out and the other stands,
-/// and following the second, the other is out. Watched failing on two
-/// plants: the removal router answering two Bos as nobody of the name
-/// (removal.rs `cut`), and `said`'s `_ if ok` arm dropped (cli.rs).
+/// With two people named Bo, `remove Bo` and `handover Bo` are refused, never guessing, saying what to add to name one
+/// (bash-same-name (a)).
 #[tokio::test]
 async fn the_keeper_removes_one_of_two_people_of_one_name() {
     let wire = Wire::default();

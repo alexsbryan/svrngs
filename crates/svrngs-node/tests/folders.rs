@@ -1,11 +1,5 @@
-//! A folder synced both ways (sy-1, the mesh-Dropbox spike; PLAN §2):
-//! Ana, Ben and Cy in one group, each change reaching the others' disks,
-//! and the bytes served to members alone. Three nodes in one process on
-//! one wire (common/on_wire.rs; docs/CHECKS.md, harness 3), no endpoint,
-//! no socket. Q's contained test is the first here, over QUIC on
-//! loopback, each node reached by the addresses seeded in the others'
-//! lookup. A holder whose bytes and pauses a test scripts (`Held`) is a
-//! key on the wire (`Wire::holder`), answering on in-memory pipes.
+//! A folder synced both ways (sy-1; PLAN §2): each member's change reaches the others' disks, bytes served to members
+//! alone; on one wire but the Q test.
 // What only the Unix-only tests here use is unused on Windows (issue #6).
 #![cfg_attr(
     windows,
@@ -143,11 +137,8 @@ fn contents(dir: &Path) -> std::collections::BTreeSet<Vec<u8>> {
     files.filter_map(|e| std::fs::read(e.path()).ok()).collect()
 }
 
-/// **A change by any member reaches another's directory**: Ana and Ben
-/// each sync a directory; a file Ana writes appears in Ben's, byte for
-/// byte; Ben's edit of it appears in Ana's; Ben's delete of it takes it
-/// from Ana's. Red with the node's apply taken out (nothing reaches Ben).
-/// Over QUIC: the Q seam's contained test (docs/CHECKS.md).
+/// **A change by any member reaches another's directory**: write, edit, delete. Red with the node's apply out. Over
+/// QUIC: the Q seam's test (CHECKS.md).
 #[tokio::test]
 async fn a_change_by_any_member_reaches_another_s_directory() {
     let group = Group::over_quic().await;
@@ -180,13 +171,8 @@ async fn a_change_by_any_member_reaches_another_s_directory() {
     group.close().await;
 }
 
-/// **A synced file is served by a member who did not write it, and to no
-/// one outside the group**: Ana writes, Ben's directory takes it; Cy asks
-/// Ben's provider for its hash and is given it, verified; a node standing
-/// in no group held at Ben's is closed at the accept. Red with the provider
-/// asking only this computer's own shared folders (Ben refuses Cy); and
-/// with the gate admitting any dialer (sy-1's `open-gate`), Dee then
-/// refused by the provider alone, which asks who stands too (syp-4 a).
+/// **A synced file is served by a member who did not write it, and to no one outside the group.** Red: provider asking
+/// own folders only; an open gate.
 #[tokio::test]
 async fn a_synced_file_is_served_by_a_member_who_did_not_write_it_and_to_no_one_outside() {
     let group = Group::new().await;
@@ -216,10 +202,8 @@ async fn a_synced_file_is_served_by_a_member_who_did_not_write_it_and_to_no_one_
     group.close().await;
 }
 
-/// **A link in a synced directory is not followed**: Ana's directory holds
-/// a link to a file beside it and a file of its own; the file reaches Ben,
-/// the link's target never does. Red with the walk following links (sy-1's
-/// `follow-links`, group folders' B7): the target reaches Ben as `link.bin`.
+/// **A link in a synced directory is not followed** (group folders' B7). Red with the walk following links: the target
+/// reaches Ben as `link.bin`.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_link_in_a_synced_directory_is_not_followed() {
@@ -249,13 +233,8 @@ async fn a_link_in_a_synced_directory_is_not_followed() {
     group.close().await;
 }
 
-/// **An idle directory wakes no step of its own**: Ana syncs an empty
-/// directory and nothing changes in it for 3 s; her loop takes the walk at
-/// its start and few more, never one per gather. Red with every OS event
-/// waking a step: the step's own open of the directory is an event
-/// (notify 8.2.0 watches inotify's `OPEN`, src/inotify.rs:427), and the
-/// phone-home run's lender stepped each 51 ms, nothing in its folder
-/// (demo/runs/phone-home/2026-11-20/README.md, "What it found" 3).
+/// **An idle directory wakes no step of its own:** the step's own open is an inotify event (notify 8.2.0);
+/// demo/runs/phone-home/2026-11-20, finding 3.
 #[tokio::test]
 async fn an_idle_directory_wakes_no_step_of_its_own() {
     let (said, _heard) = heard("folder=debug");
@@ -279,12 +258,8 @@ async fn an_idle_directory_wakes_no_step_of_its_own() {
     group.close().await;
 }
 
-/// **A hash no synced folder places is refused**: Ana writes a file and
-/// deletes it, the delete reaching Ben, and Cy, a member, asks her
-/// provider for it and is refused. Red with the provider serving any hash
-/// its store holds (`unchecked`, group folders' B7) only while her store
-/// holds the version, which since syp-4 (b) it drops at the delete;
-/// `a_synced_folder_is_one_group_s` refuses a hash the store keeps.
+/// **A hash no synced folder places is refused**, though the store may hold it. Red with the provider serving any held
+/// hash (`unchecked`, B7).
 #[tokio::test]
 async fn a_hash_no_synced_folder_places_is_refused_though_the_store_holds_it() {
     let group = Group::new().await;
@@ -315,12 +290,8 @@ async fn a_hash_no_synced_folder_places_is_refused_though_the_store_holds_it() {
     group.close().await;
 }
 
-/// **A hash the record stopped placing is refused at the next get**
-/// (perf-2 c): Cy gets Ana's file from her provider; then an act of Ana's
-/// deleting it is planted in her record, past her directory, and Cy's next
-/// get of the same hash, at once, is refused by the record, though her
-/// store may still hold it. Red with the layout kept past a moved record
-/// (the digest's check out): a layout read before her act answers.
+/// **A hash the record stopped placing is refused at the next get** (perf-2 c), held or not. Red with the layout kept
+/// past a moved record.
 #[tokio::test]
 async fn a_hash_the_record_stopped_placing_is_refused_at_the_next_get() {
     use svrngs_core::{Change, SyncPath};
@@ -384,13 +355,8 @@ async fn a_hash_the_record_stopped_placing_is_refused_at_the_next_get() {
     );
 }
 
-/// **A step's act names its changes in the walk's order** (perf-2 e): 24
-/// files in Ana's directory before she shares it, the first the walk meets
-/// the largest, 8 MB, and each after smaller, down to 1 KiB; her one act
-/// names them in the order the directory lists them (the walk's, for a
-/// directory of files alone). Red with the files taken at once answered
-/// as each import finished (`buffered_unordered`): the 8 MB file named
-/// after files met after it.
+/// **A step's act names its changes in the walk's order** (perf-2 e). Red with `buffered_unordered`: the 8 MB file
+/// named after files met after it.
 #[tokio::test]
 async fn a_step_s_act_names_its_changes_in_the_walk_s_order() {
     let (dir, ra) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -430,13 +396,8 @@ async fn a_step_s_act_names_its_changes_in_the_walk_s_order() {
     assert_eq!(named, walked, "the act's order is the walk's");
 }
 
-/// **A save by rename is synced, and a directory moved whole** (perf-2 f):
-/// Ana's file reaches Ben; she saves it again as editors do, writing a new
-/// file beside it and renaming it over the old, and Ben holds the new
-/// bytes; then a directory of two files moved into her directory whole
-/// reaches Ben's, and moved out whole leaves it. Red with the OS's renames
-/// not looked at (events of kind `Modify(Name)` dropped): the save never
-/// reaches Ben.
+/// **A save by rename is synced, and a directory moved whole** (perf-2 f). Red with `Modify(Name)` events dropped: the
+/// save never reaches Ben.
 #[tokio::test]
 async fn a_save_by_rename_is_synced_and_a_directory_moved_whole() {
     let group = Group::new().await;
@@ -483,20 +444,12 @@ async fn a_save_by_rename_is_synced_and_a_directory_moved_whole() {
     group.close().await;
 }
 
-/// **A file written as the step takes it is sent as it was taken, and the
-/// next edit still reaches a member**: Ana rewrites a file whole, 100 MiB in
-/// one write, so the step its truncate wakes stats it mid-write and takes it
-/// after; Ben holds it, then Ana's small edit of it. Red with the file taken
-/// as its stat before the take said (perf-2 h, the targets' pass): in
-/// release, an act said 0 bytes of a 100 MiB hash, Ben's file never matched
-/// what he held, and Ana's edit after it never reached him; in debug, the
-/// store's import panics on a file that grew past its own stat, and the
-/// rewrite reaches no one.
+/// **A file written as the step takes it is sent as taken, and the next edit still arrives** (perf-2 h). Red with the
+/// file taken as its earlier stat.
 #[tokio::test]
 async fn a_file_written_as_it_is_taken_is_sent_as_taken_and_the_next_edit_arrives() {
-    // Each phase said with its time: on Windows the rewrite missed the
-    // wait's 30 rounds in a full run (run 46579519201), and alone took
-    // 18.7 s and 34.3 s (focus runs 46594231467, 46594235693).
+    // Each phase said with its time: on Windows the rewrite missed 30 rounds in a full run (run 46579519201), and alone
+    // took 18.7 s and 34.3 s.
     common::traced();
     let began = std::time::Instant::now();
     let said = |what: &str| eprintln!("folders: {:.1?} {what}", began.elapsed());
@@ -540,12 +493,8 @@ async fn a_file_written_as_it_is_taken_is_sent_as_taken_and_the_next_edit_arrive
     group.close().await;
 }
 
-/// **A holder asleep is waited on for a bound, then the next asked**: Ana
-/// writes, Ben's directory takes it, Ana's node goes away; Cy, syncing
-/// after, asks Ana first, as the writer, and holds the file from Ben, how
-/// soon a `TIMING` reading. Red with the holder waited on without
-/// [`svrngs_node::node::ANSWER_WITHIN`] (`unbounded`, group folders' B6):
-/// Cy waits on Ana, and holds nothing.
+/// **A holder asleep is waited on for a bound, then the next asked** (B6). Red without
+/// [`svrngs_node::node::ANSWER_WITHIN`]: Cy waits on Ana forever.
 #[tokio::test]
 async fn a_holder_asleep_is_waited_on_for_a_bound_then_the_next_asked() {
     let group = Group::new().await;
@@ -580,10 +529,8 @@ async fn a_holder_asleep_is_waited_on_for_a_bound_then_the_next_asked() {
     }
 }
 
-/// **Both sides of a conflict are kept**: Ana and Ben each edit a file both
-/// hold, each from the version they last held; every directory then holds
-/// both edits, one under the file's name and the other beside it. Red with
-/// a path's first head alone placed (sy-1's `later-wins`): one edit lost.
+/// **Both sides of a conflict are kept**: one under the file's name, one beside it. Red with a path's first head alone
+/// placed (sy-1's `later-wins`).
 #[tokio::test]
 async fn both_sides_of_a_conflict_are_kept() {
     let group = Group::new().await;
@@ -629,15 +576,8 @@ fn names(dir: &Path) -> std::collections::BTreeSet<String> {
         .collect()
 }
 
-/// **A synced folder is one group's**: Ana stands in `films` with Ben and
-/// in `house` with Cy, and syncs a directory `Shared` in each. Her file in
-/// `films`'s reaches Ben's and neither Cy's nor her own `house` directory;
-/// Cy's in `house`'s reaches her `house` directory and not her `films` one;
-/// Cy, a member of `house` alone, asks Ana's provider for her `films` file
-/// and is refused, while Ben is given it. Red with the per-group rule out
-/// (the act written, the layout read and the provider asked across every
-/// group held here, as sy-1 did): Cy is given the bytes, and each file
-/// reaches both of Ana's directories.
+/// **A synced folder is one group's**: files reach only that group's members and directories. Red with the per-group
+/// rule out, as sy-1 had it.
 #[tokio::test]
 async fn a_synced_folder_is_one_group_s() {
     let group = Group::computers().await;
@@ -687,12 +627,8 @@ async fn a_synced_folder_is_one_group_s() {
     group.close().await;
 }
 
-/// **A group whose record cannot be read is said so, never read as
-/// none**: Ana's file reaches Ben's directory; then Ben's journal of the
-/// group cannot be read, and his steps stop by the group's name, the file
-/// left on his disk. Red with the record read as placing nothing when it
-/// cannot be read (`admission(ns).ok()`, #119): Ben's apply deletes it,
-/// "the record placing nothing there".
+/// **A group whose record cannot be read is said so, never read as none**; steps stop, files stay. Red:
+/// `admission(ns).ok()` (#119) deleted the file.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_group_whose_record_cannot_be_read_is_said_so_never_read_as_none() {
@@ -731,21 +667,16 @@ async fn a_group_whose_record_cannot_be_read_is_said_so_never_read_as_none() {
 
 // ── A store keeps what the layout places (syp-4 b) ────────────────────
 
-/// The bytes `node`'s store holds of `hash` on disk: its data file's
-/// length, or none. A file past 16 KiB is never inlined in the store's
-/// database (iroh-blobs 0.103 `InlineOptions::default`).
+/// The bytes `node`'s store holds of `hash` on disk, or none. A file past 16 KiB is never inlined in the database
+/// (iroh-blobs 0.103 `InlineOptions`).
 fn stored(node: &Node, hash: &[u8; 32]) -> Option<u64> {
     let name = format!("{}.data", iroh_blobs::Hash::from_bytes(*hash).to_hex());
     let at = node.rail().root().join("blobs/data").join(name);
     std::fs::metadata(at).ok().map(|m| m.len())
 }
 
-/// **A store keeps what the layout places, and no more**: Ana writes a
-/// file and edits it, and each version reaches Ben; then neither store
-/// holds the first version, and each holds the edit's, in bytes. Ana's
-/// earlier edit met by Ben's, both kept as heads, stays in both stores.
-/// Red with nothing dropped (sy-1: every version copied and kept): the
-/// first version's bytes in both stores.
+/// **A store keeps what the layout places, and no more**; conflicting heads both stay. Red with nothing dropped (sy-1):
+/// the first version still stored.
 #[tokio::test]
 async fn a_store_keeps_what_the_layout_places_and_no_more() {
     let group = Group::new().await;
@@ -817,12 +748,8 @@ async fn a_store_keeps_what_the_layout_places_and_no_more() {
 
 // ── A path under the folder, parsed (syp-4 c) ─────────────────────────
 
-/// **A member's act naming a path outside the folder is refused at
-/// admission**: Ben's file reaches Ana's directory; then an act of Ben's,
-/// signed by his key, naming those bytes at `../outside` reaches Ana's
-/// record. Her record reads it as a malformed line naming the path, and
-/// nothing is written beside her directory. Red with the parse taking any
-/// text: Ana writes Ben's bytes at `../outside`, beside her directory.
+/// **A member's act naming a path outside the folder is refused at admission** as a malformed line. Red with the parse
+/// taking any text: `../outside`.
 #[tokio::test]
 async fn a_member_s_act_naming_a_path_outside_the_folder_is_refused_at_admission() {
     use svrngs_core::tests_support::after_in;
@@ -892,13 +819,8 @@ async fn a_member_s_act_naming_a_path_outside_the_folder_is_refused_at_admission
 
 // ── What a node keeps of its syncing (syp-4 e) ────────────────────────
 
-/// **A kept state that cannot be read is refused, never read as empty**:
-/// two files reach both Ana's and Ben's directories; then Ben's kept state
-/// for the folder cannot be parsed, and his node stops syncing that
-/// directory, by its name, rather than send every file again with no base.
-/// No directory holds a conflict. Red with the kept state read as empty
-/// when it cannot be read (sy-1): every file of Ben's sent again with no
-/// base, and every directory holds each beside itself as a conflict.
+/// **A kept state that cannot be read is refused, never read as empty**; that directory stops syncing. Red (sy-1):
+/// every file resent and conflicted.
 #[tokio::test]
 async fn a_kept_state_that_cannot_be_read_is_refused_never_read_as_empty() {
     let group = Group::new().await;
@@ -953,12 +875,8 @@ async fn a_kept_state_that_cannot_be_read_is_refused_never_read_as_empty() {
     group.close().await;
 }
 
-/// **One directory keeps one group's folder, with one loop** (syp-4 e;
-/// #121): asked again for the directory it syncs, Ana's node answers as
-/// before and starts nothing more; asked for a second directory named
-/// `Shared` in the same group, or for the same directory in another, it
-/// refuses by the directory's name. Red with every ask taken (sy-1: a loop
-/// each, two over one kept state).
+/// **One directory keeps one group's folder, with one loop** (syp-4 e; #121): a second ask is refused by name. Red with
+/// every ask taken (sy-1).
 #[tokio::test]
 async fn one_directory_keeps_one_group_s_folder() {
     let group = Group::computers().await;
@@ -986,13 +904,8 @@ async fn one_directory_keeps_one_group_s_folder() {
     group.close().await;
 }
 
-/// **A group's folder placed beside another's is still everyone's**
-/// (#138's place): Ana's `films` folder is at `~/svrngs/films`, so on a
-/// computer where that place is taken — here Ben's, one home for both,
-/// given to each as its place (`Node::placing_in`) —
-/// Ben's goes beside it, its id's start after its name; a file Ana puts in
-/// hers reaches his. Planted: the folder named by its directory's last name
-/// alone (`films-<id8>`), which no member's `films` lines up with.
+/// **A group's folder placed beside another's is still everyone's** (#138): `films-<id8>`. Planted: the folder named by
+/// its directory's name alone.
 #[tokio::test]
 async fn a_group_s_folder_placed_beside_another_s_syncs_with_everyone_s() {
     let home = tempfile::tempdir().unwrap();
@@ -1043,13 +956,8 @@ async fn waiting(node: &Node) -> serde_json::Value {
     groups["groups"][0]["waiting"].clone()
 }
 
-/// Ana's computer in a group with Ben's key admitted, on this test's wire
-/// (common/on_wire.rs), no endpoint and no socket: Ben's key a holder that is this test's script
-/// (`Wire::holder`), answering each get with `wire` in `pieces` parts
-/// `pause` apart, its first `silent` gets with nothing; Ana's fetch reads
-/// it through the same pipes a node's provider answers on, verified by her
-/// own store. What it claims is the folder's: what Ana's directory and
-/// `/v1/groups` say of a holder that answers so.
+/// Ana's computer with Ben's key a holder this test scripts (`Wire::holder`): `wire` in `pieces` parts `pause` apart,
+/// its first `silent` gets unanswered.
 struct Held {
     ana: Node,
     shared: std::path::PathBuf,
@@ -1141,13 +1049,8 @@ impl Held {
     }
 }
 
-/// **A file only on a computer that is off is said, and goes when it
-/// arrives, on the wire** (`docs/LESSONS_FROM_BITTORRENT.md` step 5): the
-/// only holder, Ben's scripted key ([`Held`]), stays silent through two
-/// gets, so the record places a file no member gives; the status names its
-/// writer with one file, and is empty once the file is on disk. Planted: `waiting`
-/// never recorded in the step (synced.rs `step`); the tally counting
-/// `Unfetched::NotWritten` in `NoHolder`'s place (synced.rs `apply`).
+/// **A file only on a computer that is off is said, and goes when it arrives** (LESSONS_FROM_BITTORRENT step 5).
+/// Planted: `waiting` unrecorded; tally.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_file_only_on_a_computer_that_is_off_is_said_on_the_wire() {
@@ -1189,13 +1092,8 @@ async fn a_file_only_on_a_computer_that_is_off_is_said_on_the_wire() {
     held.close().await;
 }
 
-/// **A file a disk would not take is never said to be waiting on a
-/// person, on the wire** (step 5's plant): Ben's scripted key ([`Held`])
-/// answers, and `Shared` is read-only, so the store holds the file and the
-/// directory does not. The status stays empty, and the file lands once the
-/// directory can be written. Planted: a write failure
-/// answered as `Unfetched::NoHolder` (synced.rs `fetch_placed`); every
-/// unwritten file tallied as waiting on its writer (synced.rs `apply`).
+/// **A file a disk would not take is never said to be waiting on a person** (step 5's plant). Planted: a write failure
+/// as `NoHolder`; all tallied.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_file_a_disk_would_not_take_is_never_waiting_on_a_person_on_the_wire() {
@@ -1234,13 +1132,8 @@ async fn a_file_a_disk_would_not_take_is_never_waiting_on_a_person_on_the_wire()
     held.close().await;
 }
 
-/// **A holder that sends a flipped byte is refused by name, on the wire**:
-/// Ana's record places a file her store lacks, and Ben's scripted key
-/// ([`Held`]), the group's other member, answers her fetch with the file's
-/// encoding one byte flipped. Ana's fetch refuses it naming Ben and the
-/// mismatch, waited for inside the hang guard (common/timing.rs), and her
-/// directory never holds the file. Planted: the get's error not said in the refusal (folder.rs
-/// `fetch`); the holder not named in it (folder.rs `hold`).
+/// **A holder that sends a flipped byte is refused by name**, in the hang guard. Planted: the get's error not said
+/// (folder.rs `fetch`); holder unnamed.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_holder_that_sends_a_flipped_byte_is_refused_by_name_on_the_wire() {
@@ -1279,12 +1172,8 @@ async fn a_holder_that_sends_a_flipped_byte_is_refused_by_name_on_the_wire() {
     );
 }
 
-/// **A holder slower than the bound to its last byte still answers, on
-/// the wire** (perf-2 a): Ben's scripted key ([`Held`]) sends a file of
-/// 200,000 bytes in four parts 1.5 s apart, 4.5 s to its last byte, each
-/// part within [`svrngs_node::node::ANSWER_WITHIN`] of the last; Ana's
-/// directory holds the file, byte for byte. Planted: the bound on the whole fetch, not renewed
-/// by a part (folder.rs `fetch`); `ANSWER_WITHIN` under a part's pause.
+/// **A holder slower than the bound to its last byte still answers** (perf-2 a): each part renews `ANSWER_WITHIN`.
+/// Planted: the bound on the whole fetch.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_holder_slower_than_the_bound_to_its_last_byte_still_answers_on_the_wire() {
@@ -1308,13 +1197,8 @@ async fn a_holder_slower_than_the_bound_to_its_last_byte_still_answers_on_the_wi
     );
 }
 
-/// **A file no member gave is asked again, with nothing to wake it, on the
-/// wire** (syp-6 a): Ben's scripted key ([`Held`]) leaves Ana's first get
-/// unanswered, so her step writes nothing, and answers the next; Ana's
-/// directory holds the file, with no OS event under it, no act
-/// and no restart (syp-5's S3). Planted: the retry out (synced.rs, the step's `retry`); its first wait,
-/// `RETRY_FIRST`, past the hang guard (common/timing.rs), the test's
-/// wait: load only makes the file later.
+/// **A file no member gave is asked again, with nothing to wake it** (syp-6 a; syp-5 S3). Planted: the retry out;
+/// `RETRY_FIRST` past the hang guard.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_file_no_member_gave_is_asked_again_with_nothing_to_wake_it_on_the_wire() {
@@ -1338,13 +1222,8 @@ async fn a_file_no_member_gave_is_asked_again_with_nothing_to_wake_it_on_the_wir
     );
 }
 
-/// **A removed member gets nothing new from the folder, and keeps what
-/// they had** (U7 (e); DESIGN §6; demo/c.md, "Removed"). Ana, Ben and Cy
-/// sync the folder; a file Ana writes reaches Cy. Ana removes Cy as
-/// `svrngs remove` asks (`/v1/removals`); a file Ana writes after reaches
-/// Ben and never Cy, Cy's ask of Ben's provider for it is refused, and the
-/// first file stays on Cy's disk: removal sends nothing back. Red with the
-/// cut leaving Cy standing (membership.rs, the cut's `live.remove` out).
+/// **A removed member gets nothing new from the folder, and keeps what they had** (U7 (e); DESIGN §6). Red with the
+/// cut's `live.remove` out.
 #[tokio::test]
 async fn a_removed_member_gets_nothing_new_from_the_folder_and_keeps_what_they_had() {
     let group = Group::new().await;
@@ -1424,15 +1303,8 @@ async fn get_blob(node: &Node, group: &str, hash: &str) -> (u16, Option<String>,
     )
 }
 
-/// **Bytes an app put are held by a member who asks, and carried to the
-/// next** (ON_AIR §4.1 and §7, "4.1, carried"): Ana puts 50 kB in `films`;
-/// Ben asks its hash and holds it from her, his answer naming her; then
-/// Ana's computer stops, and Cy holds it from Ben, his answer naming Ben.
-/// Red with Ben's provider serving no hash an app placed (the plant "Bo not
-/// serving"): Cy is told no holder answered, each named, never empty
-/// bytes. And a hash only Ana's stopped computer holds is said unanswered
-/// to Cy, Ana named, never "never held" because the one who answered, Ben,
-/// never held it (REVIEW-audit-onair-auto-2).
+/// **Bytes an app put are held by a member who asks, and carried to the next** (ON_AIR §4.1, §7); unanswered is not
+/// unheld (REVIEW-audit-onair-auto-2).
 #[tokio::test]
 async fn bytes_an_app_put_are_held_by_a_member_who_asks_and_carried_to_the_next() {
     let group = Group::new().await;
@@ -1480,11 +1352,8 @@ async fn bytes_an_app_put_are_held_by_a_member_who_asks_and_carried_to_the_next(
     }
 }
 
-/// **Bytes an app put lapse from every store, and are said lapsed**
-/// (ON_AIR §7, "4.1, lapses"): Ana puts 50 kB kept 3 s and Ben holds it;
-/// then neither store holds it, and Ana, Ben and Cy, who never held it,
-/// each say it lapsed; a hash nobody put is said never held, apart from
-/// it. Red with `keep` ignored: the bytes still in both stores.
+/// **Bytes an app put lapse from every store, and are said lapsed** (ON_AIR §7); a hash nobody put is said never held.
+/// Red with `keep` ignored.
 #[tokio::test]
 async fn bytes_an_app_put_lapse_from_every_store_and_are_said_lapsed() {
     let group = Group::new().await;
@@ -1519,12 +1388,8 @@ async fn bytes_an_app_put_lapse_from_every_store_and_are_said_lapsed() {
     group.close().await;
 }
 
-/// **Bytes an app put in one group are refused to a member of another**
-/// (ON_AIR §7, "4.1, scoped"), as folders refuse them: Ana stands in
-/// `films` with Ben and in `house` with Cy, and puts 50 kB in `films`; her
-/// provider serves Ben and refuses Cy, and Cy's own computer refuses his
-/// ask in `films`, a group it is not in. Red with the provider's group
-/// check out: Ana serves Cy.
+/// **Bytes an app put in one group are refused to a member of another** (ON_AIR §7, "4.1, scoped"). Red with the
+/// provider's group check out.
 #[tokio::test]
 async fn bytes_an_app_put_in_one_group_are_refused_to_a_member_of_another() {
     let group = Group::computers().await;
@@ -1547,19 +1412,8 @@ async fn bytes_an_app_put_in_one_group_are_refused_to_a_member_of_another() {
 
 // ── Leaving the group (groups-leave (b)) ──────────────────────────────
 
-/// **A leave stops the group reaching them, and keeps what they hold**
-/// (groups-leave (b); svrn-docs `rings/current/LEAVING.md` §5, bars 1 and
-/// 2, Ben for Ana there, since Ana keeps this group). Ben syncs a folder
-/// with Ana and leaves, asked as `svrngs leave films` asks. Within 30 s,
-/// with no round run, Ana's and Cy's computers hold him out and Ana's
-/// refuses him a file she served him before; Ana's next file reaches Cy's
-/// copy of the record, and neither Ben's copy nor his folder; Ben's
-/// computer serves Ana nothing and its round dials nobody; what his folder
-/// gave him stays on his disk, and his copy of the record, read, says he
-/// left. Red with a computer whose own key is cut still holding the group
-/// live (runtime register.rs `standing`, no `Standing::Left`): Ben's
-/// computer served Ana a.bin. Planted with the leave deleting its
-/// folders (removal.rs `leave`, `dirs_of`'s each removed): a.bin is gone.
+/// **A leave stops the group reaching them, and keeps what they hold** (groups-leave (b); LEAVING §5 bars 1, 2). Red:
+/// no `Standing::Left`.
 #[tokio::test]
 async fn a_leave_stops_the_group_reaching_them_and_keeps_what_they_hold() {
     use svrngs_node::removal::{LeaveAsk, Outcome, LEAVES_ROUTE};
@@ -1702,18 +1556,8 @@ async fn answers(group: &Group, node: &Node, word: &str, status: u16, text: &str
     false
 }
 
-/// **A group's own terms are read through its record, and refused, never
-/// read as none, when they can't be trusted** (CONTRACTS §2, "Reading a
-/// contract"). With no file, Ana's computer answers no terms. Ben writes
-/// `programs/notes.txt`; Ana's computer answers its text, fetched by the
-/// hash her record places, though nothing of hers was synced to a
-/// directory. A file outside the closed set is refused, its line named.
-/// Ana and Ben each write `programs/kokoro.txt` at once: two copies in
-/// conflict, refused. Cy writes `programs/pad.txt` and is removed: a file
-/// whose writer no longer stands is refused. Planted, each watched failing:
-/// `terms` taking the first copy at the path however many there are (the
-/// conflict read as `/b`'s terms); and its writer's standing unasked (Cy's
-/// file read as terms after Cy was removed).
+/// **A group's own terms are read through its record, and refused, never read as none, when untrusted** (CONTRACTS §2).
+/// Planted: first copy; standing.
 #[tokio::test]
 async fn a_group_s_programs_file_is_read_through_its_record_or_refused() {
     let group = Group::new().await;
@@ -1786,15 +1630,8 @@ async fn a_group_s_programs_file_is_read_through_its_record_or_refused() {
     group.close().await;
 }
 
-/// **A group's programs file whose bytes aren't here yet is refused as
-/// still being fetched, never read as no terms** (CONTRACTS §2, "Reading a
-/// contract": "a file still being fetched"). Ben writes
-/// `programs/late.txt`, and Ana's record places it; then Ben's computer
-/// stops before Ana's has its bytes, and Cy's, syncing no directory, never
-/// held them. Ana's computer refuses the file, 409, saying it is still
-/// being fetched and to try again in a moment. Planted, watched failing:
-/// bytes the store can't give read as an empty file, and Ana's computer
-/// answers 200 with no terms.
+/// **A programs file whose bytes aren't here yet is refused as still being fetched, 409, never read as no terms**
+/// (CONTRACTS §2). Planted: read as empty.
 #[tokio::test]
 async fn a_programs_file_not_here_yet_is_refused_as_still_being_fetched() {
     let group = Group::new().await;
@@ -1858,19 +1695,8 @@ async fn on_the_page(
     (answer.status().as_u16(), answer.json().await.unwrap())
 }
 
-/// **The home page's lend keeps its groups' own terms, the ones it drew**
-/// (CONTRACTS §2, "The lend is the yes", "The terms kept are the terms
-/// shown"; §6.8; EXTENSION_POINT §10 row 12, gap 6). Ben writes
-/// `programs/notes.txt`, keeping `/admin`, in films. On Ana's home page the
-/// first press to lend notes to films reviews it with those terms, `/admin`
-/// among what it keeps back, and lends nothing; confirming the review,
-/// posting the text drawn, lends notes keeping `/admin`. Ben changes the
-/// file to keep `/other`; confirming a separate review of the text drawn
-/// before keeps `/admin`, not `/other`. Text no file may hold is refused,
-/// saying so. Planted, each watched failing: the lend made with `""` for its
-/// terms (it keeps only what ships, no `/admin`); the posted text set aside
-/// for the groups' file read at the press (the lend keeps `/other`); the
-/// review drawing no `keeps`.
+/// **The home page's lend keeps its groups' own terms as drawn** (CONTRACTS §2, §6.8; EXTENSION_POINT §10 row 12, gap
+/// 6). Three plants watched failing.
 #[tokio::test]
 async fn the_home_page_s_lend_keeps_its_group_s_terms_as_drawn() {
     let group = Group::new().await;
@@ -1949,16 +1775,8 @@ async fn the_home_page_s_lend_keeps_its_group_s_terms_as_drawn() {
     group.close().await;
 }
 
-/// **How apps read a lend from the page follows its groups' own terms, or
-/// says why they can't be read** (CONTRACTS §2, `readers:`; gap 6, `/lent`).
-/// Ben's `programs/notes.txt` says notes takes a key in `x-notes-key`; Ana's
-/// lend of notes to films is then listed by her home page as read with a
-/// key, said as Ben wrote it in films; once Ben writes a row no file may
-/// hold, the lend says why in its place, and what to do. Before the yes,
-/// the review gives those rows and who wrote them for the page's Details
-/// (CONTRACTS §2, "The terms kept are the terms shown"). Planted, each
-/// watched failing: `/lent` reading svrngs's terms alone (notes takes no
-/// key); the review drawing no `rows`.
+/// **How apps read a lend follows its groups' own terms, or says why they can't be read** (CONTRACTS §2 `readers:`; gap
+/// 6). Planted: svrngs's alone.
 #[tokio::test]
 async fn the_home_page_says_how_apps_read_a_lend_by_its_group_s_terms() {
     let group = Group::new().await;
@@ -2017,14 +1835,8 @@ async fn the_home_page_says_how_apps_read_a_lend_by_its_group_s_terms() {
     group.close().await;
 }
 
-/// **The home page shows where apps would send before it keeps a send**
-/// (svrn-docs `rings/current/CONTRACTS.md` §2, "The lend is the yes"):
-/// llama-server's shipped terms let apps send to `POST /v1/embeddings` and
-/// `POST /v1/chat/completions`, so the first Lend of it lends nothing and
-/// its review draws those paths, with no group's file at all, and what
-/// svrngs keeps back. Confirming the review keeps the rows. Planted, each watched failing: `lend_one` drawing only a
-/// group's own file (the first press lends it, the send kept unshown); the
-/// review drawing no `sends`.
+/// **The home page shows where apps would send before it keeps a send** (CONTRACTS §2, "The lend is the yes"). Planted:
+/// group file alone; no `sends`.
 #[tokio::test]
 async fn the_home_page_says_where_apps_send_before_it_keeps_a_send() {
     let group = Group::new().await;

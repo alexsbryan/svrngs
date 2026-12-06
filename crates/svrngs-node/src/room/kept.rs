@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The room's store: which lends are on, in [`super::ROOM_FILE`] in the data
-//! dir, by the lender's key and the lend's name with the network each was
-//! turned on at, so the room opens again as svrngs starts, of whatever a
-//! store keeps so. Written whole, through a file renamed into place
-//! ([`crate::declared::write_whole`]). And what both of a store's owners
-//! are told by, the room's ([`super::owner`]) and Play's ([`crate::play`]).
+//! The room's store: lends on, in [`super::ROOM_FILE`] with each one's network, so the room reopens at start; written
+//! whole via rename. Play shares it.
 
 use std::path::PathBuf;
 
@@ -72,11 +68,8 @@ impl<T, A> Owner<T, A> {
     }
 }
 
-/// A store's owner, for as long as a handle is left: the lends on, read
-/// from `file` as it starts; at each tick of [`LOOK_EVERY`], each `serve`d;
-/// at an ask, its turn made and written to `file`, then served, and its
-/// asker answered with what stands, or why it cannot be read. A turn, not
-/// a read, writes over what is on: one that could not be read too.
+/// A store's owner while a handle is left: serves the lends on each [`LOOK_EVERY`], and at an ask makes, writes and
+/// serves its turn. Only a turn writes.
 pub(crate) async fn run<A, On: Clone + Serialize + DeserializeOwned>(
     file: PathBuf,
     mut asked: Asks<Turn<On>, A>,

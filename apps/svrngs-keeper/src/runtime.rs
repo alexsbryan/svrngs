@@ -1,16 +1,5 @@
-//! The runtime: one card's app on one computer, in rootless podman. It
-//! says whether the app is healthy, snapshots its state into a directory,
-//! restores it from one, and removes it. It knows no group and names no
-//! svrngs type (GIVE.md §7a, decision 1), so it changes when podman does
-//! and is tested without a group. What starts and stops an app is svrngs's
-//! controller (svrngs-node keep/render.rs: a Quadlet container, or on a Mac
-//! a launch agent's `podman run`).
-//!
-//! Each service is a container `<name>-<service>`, and each named volume
-//! `<name>-<volume>`, its door published on this computer's loopback alone.
-//! A pod of the app's name is one Keeper or Give made before the
-//! controller: it is paused while a snapshot copies, and unpaused and
-//! removed with the app.
+//! One card's app in rootless podman: health, snapshot, restore, remove. No group or svrngs type (GIVE.md §7a, decision
+//! 1); svrngs starts and stops it.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -47,9 +36,8 @@ pub enum RunError {
     },
 }
 
-/// The name an app runs under: its pod, and the prefix of its containers
-/// and volumes. Tests use `svrngs-test-*`. Ordered, so a map of what one
-/// computer keeps holds each name once (svrngs-node keep.rs `Intent`).
+/// The name an app runs under: its pod and the prefix of its containers and volumes (tests use `svrngs-test-*`).
+/// Ordered, so a keep map holds each once.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Name(String);
 
@@ -82,10 +70,8 @@ pub enum Made {
     Plain,
 }
 
-/// A snapshot on disk: `<dir>/<volume>.tar` for each state volume,
-/// `<dir>/<volume>.root`, its own folder's owner and mode, `<dir>/card`,
-/// the version of the card that wrote it ([`Card::version`]), and
-/// `<dir>/compose.yaml`, that card's bytes ([`Card::text`]).
+/// A snapshot on disk: `<volume>.tar` per state volume, `<volume>.root` (owner, mode), `card` ([`Card::version`]),
+/// `compose.yaml` ([`Card::text`]).
 #[derive(Debug, Clone)]
 pub struct Snapshot {
     pub dir: PathBuf,
@@ -128,9 +114,8 @@ impl<'a> App<'a> {
         format!("{}-{volume}", self.name.0)
     }
 
-    /// Whether each service is running and, where it has a healthcheck,
-    /// passing it now. A service with no healthcheck, in its card or its
-    /// image, is healthy while it runs.
+    /// Whether each service runs and passes its healthcheck now; one with no healthcheck, in its card or its image, is
+    /// healthy while it runs.
     pub fn health(&self) -> Result<Health, RunError> {
         for s in &self.card.services {
             let c = self.container(s);
@@ -173,14 +158,8 @@ impl<'a> App<'a> {
         Ok(Health::Healthy)
     }
 
-    /// Snapshot the state volumes into a new directory under `into`, named
-    /// by `stamp` when it is taken (the wall clock's milliseconds,
-    /// [`stamp`], or a test's): the app paused, each volume copied inside
-    /// podman's storage (a reflink where the filesystem has one), the app
-    /// unpaused, then each copy written out as `<volume>.tar`. The
-    /// directory appears whole or not at all. An app with no pod, stopped,
-    /// or gone with a computer that lost power, has nothing writing its
-    /// volumes, so they are copied with no pause.
+    /// Snapshots state volumes into a new dir under `into`, named by `stamp`; a running pod is paused only while podman
+    /// copies. The dir is whole or absent.
     #[expect(clippy::disallowed_methods, reason = "a snapshot times its pause")]
     pub fn snapshot_at(&self, into: &Path, stamp: fn() -> u128) -> Result<Snapshot, RunError> {
         let shell = rootless(self.podman)?;
@@ -237,9 +216,8 @@ impl<'a> App<'a> {
             .run(&["volume", "inspect", "--format", "{{.Mountpoint}}", volume])?)
     }
 
-    /// The owner and mode of a volume's own folder, `uid:gid:mode`, which
-    /// `podman volume export` leaves out of its tar: an app that runs as a
-    /// user of its own writes there only if they come back with the state.
+    /// A volume folder's `uid:gid:mode`, which `podman volume export` omits from its tar: an app running as its own
+    /// user writes there only if restored.
     fn root_of(&self, shell: &[&str], volume: &str) -> Result<String, RunError> {
         let mount = self.mountpoint(volume)?;
         let args: Vec<&str> = shell
@@ -272,17 +250,8 @@ impl<'a> App<'a> {
         unreachable!("the plain copy returns")
     }
 
-    /// The app unpaused, if a snapshot's pause was left by a keeper program
-    /// killed inside it: podman's `pod stop` leaves a paused container
-    /// paused, exit 0, and `pod rm` refuses it ("container state
-    /// improper", podman 6.0.1).
-    ///
-    /// Killed inside `pod pause` itself, it leaves some containers paused
-    /// and the pod's own running, and the pod reads "Degraded", so each
-    /// paused container is asked for and unpaused, whatever the pod's
-    /// state says. Real podman is held to both in tests/runtime.rs
-    /// `the_stand_in_keeps_its_state_across_a_restore`; this, over
-    /// tests/fake, in `a_paused_app_is_unpaused_then_removed`.
+    /// Unpauses containers a killed snapshot left paused, whatever the pod's state: `pod stop` keeps them paused, `pod
+    /// rm` refuses (podman 6.0.1).
     fn unpause(&self, target: &str) -> Result<(), RunError> {
         let pod = format!("pod={target}");
         let args = [
@@ -303,9 +272,8 @@ impl<'a> App<'a> {
         Ok(())
     }
 
-    /// Replace each state volume with the snapshot's, its own folder's
-    /// owner and mode included. The app is stopped. A snapshot another
-    /// version of the card wrote is refused before any volume is touched.
+    /// Replace each state volume with the snapshot's, folder owner and mode included; the app is stopped. Another card
+    /// version's snapshot is refused first.
     pub fn restore(&self, snapshot: &Path) -> Result<(), RunError> {
         let at = snapshot.join("card");
         let wrote = std::fs::read_to_string(&at).map_err(|e| file(&at, e))?;
@@ -357,10 +325,8 @@ impl<'a> App<'a> {
     pub fn remove(&self) -> Result<(), RunError> {
         let name = self.name.as_str();
         if self.podman.answers(&["pod", "exists", name])? {
-            // Stopped, then removed: `pod rm --force` of a running pod exited
-            // 125 here on netavark's teardown ("nft" did not return
-            // successfully) and left the pod, where stop then rm went
-            // cleanly (podman 6.0.1 on a Mac, 2026-10-26).
+            // Stop then rm: `pod rm --force` on a running pod exited 125 in netavark teardown and left the pod (podman
+            // 6.0.1, Mac, 2026-10-26).
             self.unpause(name)?;
             self.podman.run(&["pod", "stop", "--time", "0", name])?;
             self.podman.run(&["pod", "rm", name])?;
@@ -386,10 +352,8 @@ pub fn free_port(transport: Transport) -> std::io::Result<u16> {
     }
 }
 
-/// How a command runs as podman does in its storage, where the volumes
-/// are: `podman unshare` here, or inside podman's machine on a Mac. Podman
-/// as root is refused: the one judge of it, for a start, a snapshot, a
-/// restore, Give's `ready` and Keeper's service alike.
+/// How a command runs in podman's storage: `podman unshare`, or inside the Mac machine. Podman as root is refused: the
+/// one judge for every caller.
 pub fn rootless(podman: &Podman) -> Result<Vec<&'static str>, RunError> {
     let info = podman.run(&[
         "info",
@@ -423,10 +387,8 @@ pub fn stamp() -> u128 {
 /// its sum covers.
 pub const CARD: &str = "compose.yaml";
 
-/// What a snapshot's files sum to: each file's name, length and bytes, in
-/// name order, hashed (blake3, hex). A move names it, so the computer it
-/// goes to starts from exactly that snapshot and never from a copy the
-/// group's folder is still carrying.
+/// A snapshot's sum: each file's name, length and bytes in name order, blake3 hex. A move names it, so the receiver
+/// starts from exactly that snapshot.
 pub fn sum(snapshot: &Path) -> Result<String, RunError> {
     let mut files: Vec<PathBuf> = (std::fs::read_dir(snapshot).map_err(|e| file(snapshot, e))?)
         .flatten()

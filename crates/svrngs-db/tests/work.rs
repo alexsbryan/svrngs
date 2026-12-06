@@ -1,13 +1,5 @@
-//! A change's work follows what it changes (svrn-docs
-//! `rings/current/APP_STATE.md` §4, "What is kept"; §7, invariants 3 and
-//! 9), never all a copy keeps, as svrngs-db says it at debug, never by the
-//! clock, so each bound holds on any computer:
-//! - prune, `visited`: a kept set stops standing only where a cell it holds
-//!   is outranked, so prune visits the sets that stood on the cells a write
-//!   or a take outranks, and the sets it keeps;
-//! - the seal's read of what its computer holds, `read`, in the steps
-//!   SQLite took for it: one row of the totals SQLite keeps as each set is
-//!   kept or dropped (`sync.rs`, `recorded`).
+//! A change's work follows what it changes, never all a copy keeps (APP_STATE §4, §7 inv. 3, 9), counted in visits and
+//! SQLite steps, never by the clock.
 
 use std::sync::{Arc, LazyLock};
 
@@ -88,11 +80,8 @@ static BINDS: LazyLock<Binds> = LazyLock::new(|| {
     Binds::new(keys.map(|k| (k.clone(), k, false)), 4 << 20)
 });
 
-/// The rows a write changed, as it answers them, once its prune visited
-/// at most its set and the sets that stood on the cells of those rows, and
-/// its seal read what its computer holds in the steps each write's after the
-/// first did: the first finds no row of its computer's yet. `reads` holds
-/// each write's steps.
+/// Runs a write, asserting its prune visited at most its set and those on its rows' cells, and its seal read as few
+/// steps as the second write's did.
 fn write(db: &Db, ops: Value, (heard, reads): (&Heard, &mut Vec<i64>)) -> (u64, u64) {
     let rows = db.write(&ops, &BINDS).unwrap().0["count"].as_u64().unwrap();
     let ((visited, dropped), read) = heard.one();
@@ -120,9 +109,8 @@ fn moved(n: u64, to: u64) -> Value {
     json!({ "update": "magnets", "key": { "id": format!("m{n:05}") }, "set": { "position": to } })
 }
 
-/// What `to` takes of what `from`, computer `n`, keeps and it lacks, in one
-/// call: at most each set it takes and the sets that stood on the cells of
-/// `rows`.
+/// What `to` takes of what computer `n` keeps and it lacks, in one call: at most each set it takes and the sets that
+/// stood on the cells of `rows`.
 fn take((from, n): (&Db, u8), to: &Db, (rows, heard): (u64, &Heard)) -> (u64, u64) {
     let call = from.missing(&to.ask().unwrap(), usize::MAX).unwrap();
     let by = Device::parse(&svrngs_core::actor_of(&key(n))).unwrap();
@@ -137,22 +125,8 @@ fn take((from, n): (&Db, u8), to: &Db, (rows, heard): (u64, &Heard)) -> (u64, u6
     (visited, dropped)
 }
 
-/// **A change's work follows what it changes, at 10,000 rows** (svrn-docs
-/// `app-state-diligence/prune-cost-2026-11-23/`): Ana writes W9's 10,000
-/// magnets, a set each. Each write's prune visits at most its own set and
-/// the sets standing on the cells it changes, and its seal reads what Ana's
-/// computer holds in the steps the second write's did, the first finding
-/// no row of hers yet. At 10,000, a magnet
-/// moved visits its set and the insert it outranks, and drops the insert,
-/// whose one cell was its position: cr-sqlite keeps a cell of the row's own
-/// only once it is deleted (`after_insert.rs`). Moved again, the same for
-/// the first move; five moved at once, six visited and five dropped; one
-/// taken off drops the set that wrote it. Ben takes all of hers in one
-/// call, which visits each set it keeps. He moves one and takes one off,
-/// and Ana's take of his two sets visits four of her 10,000 and drops the
-/// two inserts they outranked. Plants, each watched failing: the prune that
-/// visited every kept set (`visited` 4 at Ana's fourth write); the seal's
-/// read of every kept set's bytes, `Db::held`'s count before its totals.
+/// A change's work follows what it changes at 10,000 rows (prune-cost-2026-11-23). Plants: prune visiting every kept
+/// set; a seal reading every set.
 #[test]
 fn a_change_s_work_follows_what_it_changes_at_ten_thousand_rows() {
     let heard = Heard::default();

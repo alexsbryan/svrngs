@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! #211 through three computers in one process (no relay, peers by seeded
-//! address, as `tests/removal.rs` reaches them). Each computer's round is a
-//! day apart (`Node::start_every`), so only a wake or a round the test asks
-//! moves anything: no sleep decides what a copy holds, only polls for what
-//! a wake already sent.
-//!
-//! Not in the crate: `demo/runs/leave/2026-10-21/repro.sh node` copies it
-//! into `crates/svrngs-node/tests/`, runs it, and removes it.
-//!
-//! - `a_leave_reaches_every_copy_with_the_acts_it_covers` asserts what a
-//!   fix must make true, and is red at HEAD.
-//! - the other two assert what HEAD does, and pass.
+//! #211 through three computers in one process, rounds a day apart; one test is red at HEAD, two pass. Run by
+//! demo/runs/leave/2026-10-21/repro.sh node.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
@@ -154,14 +144,8 @@ async fn says(name: &str, node: &Node) -> Vec<String> {
     entries
 }
 
-/// **A leave reaches every copy with the acts it covers** — what a fix must
-/// make true; red at HEAD. Kim's first entry reaches everyone by a round;
-/// her last is written with no round, and she leaves. Her leave reaches
-/// Ana's and Bo's copies by her round's telling, the `Remove` alone
-/// (removal.rs `tell`; ring_sync.rs `leave_told`), and nothing after it
-/// carries her last entry: her round tells only the leave, nobody dials a
-/// key cut (ring_sync.rs, `standing.names`), and the sync route takes none
-/// of a cut asker's acts (ring_routes.rs `told_cut`).
+/// A leave reaches every copy with the acts it covers; red at HEAD, as its telling carries the `Remove` alone and
+/// nobody dials a cut key (ring_sync.rs).
 #[tokio::test]
 async fn a_leave_reaches_every_copy_with_the_acts_it_covers() {
     let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
@@ -180,9 +164,8 @@ async fn a_leave_reaches_every_copy_with_the_acts_it_covers() {
     assert_eq!(bos, kims, "Bo's copy agrees with Kim's");
 }
 
-/// **It heals when a copy that stands holds the act** (HEAD; passes). Bo's
-/// copy took Kim's last entry before her leave; Ana's did not. Ana's next
-/// round with Bo carries it (sync.rs: author-blind), so Ana's copy agrees.
+/// It heals when a standing copy holds the act (HEAD; passes): Ana's next round with Bo carries it (sync.rs:
+/// author-blind).
 #[tokio::test]
 async fn a_leave_heals_where_a_standing_copy_holds_its_last_act() {
     let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
@@ -202,11 +185,8 @@ async fn a_leave_heals_where_a_standing_copy_holds_its_last_act() {
     assert_eq!(says("Kim", &kim).await, ["kim-paid", "kim-last"]);
 }
 
-/// **A keeper's removal carries what it names** (HEAD; passes). Ana keeps
-/// Oak and holds Kim's entry `kim-seen`; Bo's copy does not; `kim-unseen`
-/// reached nobody. Ana removes Kim: her round's exchange gives Bo the cut
-/// and what it names together, and `kim-unseen`, above what the cut names,
-/// counts nowhere on any copy, Kim's included. The copies agree.
+/// A keeper's removal carries what it names (HEAD; passes): one exchange gives Bo the cut and its act; an act above it
+/// counts nowhere, on every copy.
 #[tokio::test]
 async fn a_keepers_removal_reaches_every_copy_with_what_it_names() {
     let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());

@@ -1,9 +1,5 @@
-//! What a `schema.sql` may make, as `svrngs check` reads it and as a
-//! database is made from it (`src/schema.rs`; svrn-docs APP_STATE, the
-//! pitch's first and fourth places; MAGNETS_BUILD S5): each refusal in its
-//! words, with its fix, pinned by a piece of those words; and the one
-//! decider, the same words where a database is opened. Each names the plant
-//! it was watched failing on.
+//! What a `schema.sql` may make, by `svrngs check` and at open (`src/schema.rs`; MAGNETS_BUILD S5): each refusal pinned
+//! by its words, with its plant.
 
 use svrngs_db::{Refused, SigningKey, States, check};
 
@@ -15,11 +11,8 @@ fn refused(schema: &str) -> String {
     }
 }
 
-/// **cr-sqlite's six refusals, each said with its fix**, by its own text
-/// (`vendor/cr-sqlite/core/rs/core/src/tableinfo.rs:1044-1106`): none falls
-/// to the words for a text svrngs doesn't know. Plant, watched failing:
-/// `SHAPES` without its UNIQUE row, and the unique column and index are
-/// said as "svrngs has no words for why yet".
+/// **cr-sqlite's six refusals, each said with its fix** (`tableinfo.rs:1044-1106`). Plant: `SHAPES` without its UNIQUE
+/// row ("no words for why yet").
 #[test]
 fn cr_sqlite_s_six_refusals_are_each_said_with_their_fix() {
     let six = [
@@ -64,12 +57,8 @@ fn cr_sqlite_s_six_refusals_are_each_said_with_their_fix() {
     }
 }
 
-/// **What the schema's authorizer refuses is said, with its fix**: an
-/// AUTOINCREMENT, by the `sqlite_sequence` SQLite makes for it; any other
-/// statement but a table or an index, a name the database keeps for itself
-/// and a transaction among them, by what it asked; and SQL SQLite can't run,
-/// in SQLite's words, as any SQL it can't run is said. Plant, watched failing: the check's authorizer saying
-/// nothing as it refuses, and each is said as SQLite's "not authorized".
+/// **What the schema's authorizer refuses is said, with its fix**; SQL SQLite can't run, in SQLite's words. Plant: a
+/// silent authorizer (not authorized).
 #[test]
 fn what_the_schema_s_authorizer_refuses_is_said_with_its_fix() {
     let cards = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT);\n";
@@ -111,22 +100,16 @@ fn what_the_schema_s_authorizer_refuses_is_said_with_its_fix() {
     );
 }
 
-/// **An index is made**: SQLite asks the authorizer for a `REINDEX` of an
-/// index as it makes it, so a rule that refused it would refuse every
-/// `CREATE INDEX` (svrn-docs `magnets-spikes/README.md`, S5). Plant, watched
-/// failing: `schema_rule` without its `Reindex` arm, and the index is
-/// refused as "asks SQLite for Reindex".
+/// **An index is made**: SQLite asks for a `REINDEX` as it makes one (magnets-spikes/README.md S5). Plant:
+/// `schema_rule` without its `Reindex` arm.
 #[test]
 fn an_index_is_made() {
     let schema = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, col TEXT);\nCREATE INDEX cards_col ON cards (col);";
     assert_eq!(check(schema, None), Ok(vec![("cards".into(), false, vec![])]));
 }
 
-/// **A key compared as anything but BINARY is refused**: cr-sqlite keys a
-/// row by its bytes and SQLite's NOCASE key folds 'Cat' and 'cat' into one
-/// row, so copies diverge without a word (S5), a key of one column and one
-/// named apart alike. Plant, watched failing: `limits` without its
-/// collation query, and both are taken.
+/// **A key compared as anything but BINARY is refused**: NOCASE folds 'Cat' and 'cat', so copies diverge silently (S5).
+/// Plant: no collation query.
 #[test]
 fn a_key_compared_as_anything_but_binary_is_refused() {
     for schema in [
@@ -147,13 +130,8 @@ fn a_key_compared_as_anything_but_binary_is_refused() {
     );
 }
 
-/// **An owned table's person_key is TEXT, under BINARY, first in the key of
-/// a STRICT table** (APP_STATE §4, "Who may write which row"), and a column
-/// of that name anywhere else is refused, as it would promise a check it
-/// doesn't get; a table that keeps all of it is named owned. Plant, watched
-/// failing: `limits` with each of its three person_key arms and its
-/// collation query off, and each of the five is taken, so none is refused
-/// but by its own.
+/// **An owned table's person_key is TEXT, BINARY, first in a STRICT key** (APP_STATE §4); elsewhere refused. Plant:
+/// each person_key arm off.
 #[test]
 fn an_owned_table_s_person_key_is_text_first_in_a_strict_key() {
     let votes = |cols: &str, key: &str, strict: &str| {
@@ -194,18 +172,8 @@ fn an_owned_table_s_person_key_is_text_first_in_a_strict_key() {
     );
 }
 
-/// **A schema that follows another only adds to it** (APP_STATE §4, "It
-/// only adds"; invariant 14): a new table, a column that can be NULL with
-/// no DEFAULT, and a new index are taken, the table written over lines as
-/// Saturday's are; a column dropped, retyped, made NOT NULL, given another
-/// DEFAULT, moved into the key or moved in the table, as a new column
-/// before it moves it, a table renamed or made STRICT, an index rewritten or
-/// its column compared otherwise, and a column added as NOT NULL, with a
-/// DEFAULT or in the key, are each refused, naming the column or index.
-/// Plants, watched failing: `check` not calling `follows`, and the first is
-/// taken; `columns` without the DEFAULT and STRICT and `texts` without an
-/// index's collations (the changed DEFAULT taken), and `columns` without
-/// STRICT alone (the STRICT table taken).
+/// **A schema that follows another only adds to it** (APP_STATE §4; invariant 14), refusals naming the column or index.
+/// Plants: no `follows`; checks off.
 #[test]
 fn a_schema_that_follows_another_only_adds_to_it() {
     let was = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT);";
@@ -281,10 +249,8 @@ fn a_schema_that_follows_another_only_adds_to_it() {
     }
 }
 
-/// **One decider: a database is made by the check's rule**, so a schema the
-/// check refuses opens no database, refused in the same words. Plant,
-/// watched failing: `limits`' collation query off, and the NOCASE key
-/// opens.
+/// **One decider: a database is made by the check's rule**, refused in the same words. Plant: `limits`' collation query
+/// off (NOCASE key opens).
 #[test]
 fn a_database_is_refused_in_the_check_s_words() {
     let dir = tempfile::tempdir().unwrap();
@@ -295,12 +261,8 @@ fn a_database_is_refused_in_the_check_s_words() {
     assert!(opened.is_some_and(|r| r.said() == (422, "schema")));
 }
 
-/// **What svrngs can't keep alike is refused wherever a schema is read**
-/// (the closed set, `limits`): a table WITHOUT ROWID, and a column
-/// GENERATED, stored or not, each in words that say what to write instead,
-/// by the check alone, by the check of a version that follows another, and
-/// where a database is made. Plant, watched failing: `limits` without its
-/// rowid and GENERATED arm, and each is taken.
+/// **What svrngs can't keep alike is refused wherever a schema is read**: WITHOUT ROWID, GENERATED. Plant: `limits`
+/// without its rowid and GENERATED arm.
 #[test]
 fn what_svrngs_can_t_keep_alike_is_refused_wherever_a_schema_is_read() {
     let was = "CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL, a TEXT, b TEXT);";
@@ -333,9 +295,8 @@ fn what_svrngs_can_t_keep_alike_is_refused_wherever_a_schema_is_read() {
     }
 }
 
-/// An index of `v` concatenated with itself `leaves` times, a balanced tree
-/// of `||`, which calls no function: each row's entry is the row times
-/// `leaves` (the delta review's D2, 16,384 leaves in 82 KB of schema.sql).
+/// An index of `v` concatenated `leaves` times, a balanced `||` tree calling no function: each entry is the row times
+/// `leaves` (delta review D2).
 fn concatenated(leaves: usize) -> String {
     let mut terms = vec!["v".to_string(); leaves];
     while terms.len() > 1 {
@@ -346,23 +307,8 @@ fn concatenated(leaves: usize) -> String {
     format!("CREATE INDEX t_v ON t {};", terms[0])
 }
 
-/// **schema.sql only declares, and no expression of it ever runs**
-/// (APP_STATE §4, "Its schema"): it writes no row, as the review's P7 tried
-/// with `zeroblob` of 300 MB a row; it calls no function, in a CHECK, an
-/// index, an index's WHERE or a DEFAULT, `CURRENT_TIMESTAMP` among them;
-/// a table holds no CHECK, a function's or not; an index orders columns,
-/// with no expression and no WHERE, the delta review's D2 (an index of
-/// `||` making each row's entry 16,384 times the row) and N1 (`'now'` and
-/// `abs` in an index) among them; and each DEFAULT is one value, as
-/// written, of at most `ANSWER_MOST` bytes. Each is refused in words that
-/// say what to write instead, by the check and where a version is held
-/// against a copy. Columns of a type, NOT NULL, the key, STRICT, a DEFAULT
-/// of a number, signed or not, a string, a blob or NULL, and an index of
-/// columns, each in its order and collation, are taken. Plants, watched
-/// failing: `schema_rule` letting schema.sql write the app's tables (P7
-/// refused only for its `zeroblob`); the code before this commit (the D2
-/// index, the CHECKs, the WHERE, `abs` and `datetime` and the DEFAULT
-/// expressions taken).
+/// **schema.sql only declares; no expression of it ever runs** (APP_STATE §4; review P7; delta D2, N1). Plants: writes
+/// allowed; code before this commit.
 #[test]
 fn schema_sql_only_declares() {
     let t = "CREATE TABLE t (id TEXT PRIMARY KEY NOT NULL, v TEXT, n INTEGER);\n";
@@ -453,13 +399,8 @@ fn schema_sql_only_declares() {
     assert_eq!(check(declared, None), Ok(vec![("t".into(), false, vec![])]));
 }
 
-/// **A file column is TEXT, and the check names each one** (svrn-docs
-/// `rings/current/APP_FILES.md` §4, "A file column"): a column named
-/// `file`, or ending in `_file`, in any case, holds a file's name, so one
-/// declared otherwise, or with no type, is refused with its fix; each one
-/// declared TEXT is taken and named beside its table, and `profile`, which
-/// ends in `file` but not `_file`, is no file column. Plant, watched
-/// failing: the code before this commit (`photo_FILE INTEGER` taken).
+/// **A file column is TEXT, and the check names each one** (APP_FILES.md §4); `profile` is not one. Plant: code before
+/// this commit (photo_FILE INTEGER).
 #[test]
 fn a_file_column_is_text_and_the_check_names_each_one() {
     for schema in [

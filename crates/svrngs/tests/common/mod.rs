@@ -1,6 +1,5 @@
-//! What the command's tests start alike, written once (ralph/REVIEW_FINDINGS.md
-//! #31): included by each test binary that starts Sam's computer, beside
-//! the browser harness it reaches the relay through.
+//! What the command's tests start alike, written once (REVIEW_FINDINGS.md #31), for each binary starting Sam's computer
+//! beside the browser harness.
 
 use iroh_relay::server::Server;
 use svrngs::group;

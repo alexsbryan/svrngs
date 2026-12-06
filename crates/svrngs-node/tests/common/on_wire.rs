@@ -1,9 +1,5 @@
-//! Computers met on one [`Wire`] in this process (docs/CHECKS.md, harness
-//! 3): no endpoint, no relay, no socket. Each node's record API is asked
-//! of its routes by `oneshot`, as a program on its computer asks it at
-//! `http://<its address>`: [`http`] stands in for that client, so a test
-//! keeps its requests as it wrote them and reaches no port. That the API
-//! is served on its port at all stays record_api.rs's and the CLI's.
+//! Computers met on one [`Wire`] in this process (docs/CHECKS.md, harness 3): no endpoint, relay or socket; routes
+//! asked by `oneshot` via [`http`].
 #![allow(dead_code, reason = "each test binary that loads this asks some of it")]
 
 use std::cell::RefCell;
@@ -20,9 +16,8 @@ use svrngs_node::SigningKey;
 use tower::ServiceExt;
 
 thread_local! {
-    /// Each started node's routes and token by the address its API names,
-    /// and the wire they meet on: one test's, since each `#[tokio::test]`
-    /// runs on a thread of its own.
+    /// Each started node's routes and token by its API's address, and their wire: one test's, since each
+    /// `#[tokio::test]` runs on its own thread.
     static APIS: RefCell<HashMap<SocketAddr, (PublicKey, axum::Router, String)>> = RefCell::default();
     static WIRE: Wire = Wire::default();
     /// Each started node's key whose API listens on a socket, over QUIC.
@@ -57,9 +52,8 @@ pub async fn on(wire: &Wire, key: SigningKey, dir: &Path, seeds: SeedText) -> No
     node
 }
 
-/// common/mod.rs `proved` with `node` asked in-process: the origin key
-/// the home page (`lend` none) or `lend`'s origin enrolls, as `opened_at`
-/// enrolls it, and the lines `prove` signs with it.
+/// common/mod.rs `proved` with `node` asked in-process: the origin key the home page or `lend`'s origin enrolls, and
+/// the lines `prove` signs with it.
 pub async fn proved(
     node: &Node,
     lend: Option<&str>,
@@ -85,9 +79,8 @@ pub async fn proved(
     headers
 }
 
-/// common/mod.rs `prove` with `node` asked in-process: the boot challenge
-/// read of its routes at `host`, then the lines common/mod.rs `signed`
-/// signs with `key`.
+/// common/mod.rs `prove` with `node` asked in-process: the boot challenge read at `host`, then the lines `signed` signs
+/// with `key`.
 async fn signed(
     node: &Node,
     key: &[u8],
@@ -104,9 +97,8 @@ async fn signed(
     crate::common::signed(key, (method, host, path), body, navigate, &epoch)
 }
 
-/// common/mod.rs `Browser` with its node asked in-process: the same read
-/// capability and token, each origin's key enrolled once by [`opened`],
-/// each request's lines signed by [`signed`].
+/// common/mod.rs `Browser` with its node asked in-process: each origin's key enrolled once by [`opened`], each request
+/// signed by [`signed`].
 pub struct Browser<'a> {
     node: &'a Node,
     of: crate::common::Browser<'a>,
@@ -206,9 +198,8 @@ async fn opened(node: &Node, lend: Option<&str>) -> Vec<u8> {
         .unwrap()
 }
 
-/// `node`'s service at `port`, answered in this process ([`Wire::listen`],
-/// harness 2): each connection its door opens there handed to `answer`, as
-/// a listener's accepted socket is; no port is bound.
+/// `node`'s service at `port`, answered in this process ([`Wire::listen`], harness 2): each connection its door opens
+/// handed to `answer`; no port bound.
 pub fn serve<F, Fut>(node: &Node, port: u16, answer: F)
 where
     F: Fn(tokio::io::DuplexStream) -> Fut + Send + 'static,
@@ -222,9 +213,8 @@ where
     });
 }
 
-/// `node`'s service at `port` on this test's wire a real socket there, each
-/// connection its door opens piped to one to 127.0.0.1:`port`: a stand-in a
-/// test runs on a real listener.
+/// `node`'s service at `port` on this test's wire, each connection piped to a real socket at 127.0.0.1:`port`: for a
+/// stand-in on a real listener.
 pub fn forward(node: &Node, port: u16) {
     serve(node, port, move |mut conn| async move {
         let to = tokio::net::TcpStream::connect(("127.0.0.1", port)).await;
@@ -234,9 +224,8 @@ pub fn forward(node: &Node, port: u16) {
     });
 }
 
-/// The raw HTTP/1 request `text` asked of the routes at `api`, as a
-/// program's socket sends it: the answer's head, its status line and a
-/// line per header up to the blank line, and its body whole.
+/// The raw HTTP/1 request `text` asked of the routes at `api`, as a program's socket sends it: the answer's head and
+/// its whole body.
 pub async fn raw(api: SocketAddr, text: &str) -> (String, String) {
     let answer = asked_raw(api, text)
         .send()
@@ -286,9 +275,8 @@ pub fn relay(url: &str, now: svrngs_node::node::Relaying) {
     WIRE.with(|w| w.relay(&url.parse().unwrap(), now));
 }
 
-/// `key`'s computer over `dir` on this test's wire, met at the build's
-/// relay `build` and the relays `asked`, its round every `every`
-/// ([`Node::on_wire_relayed`]), its API asked by [`http`].
+/// `key`'s computer over `dir` on this test's wire, met at relays `build` and `asked`, its round every `every`
+/// ([`Node::on_wire_relayed`]).
 pub async fn relayed(
     key: SigningKey,
     dir: &Path,
@@ -460,9 +448,8 @@ pub fn served(node: &Node) {
     }
 }
 
-/// An address [`http`] asks `to`'s routes at on `alpn` as `key` dials it,
-/// as common/mod.rs `bridge_as` splices a port to a QUIC stream: the
-/// request decided by `to`'s acceptor, as any dialer's, then its router's.
+/// An address [`http`] asks `to`'s routes at on `alpn` as `key`, as common/mod.rs `bridge_as` does: decided by `to`'s
+/// acceptor, then its router.
 pub async fn bridge_as(key: &SigningKey, to: &Node, alpn: Alpn) -> Bridge {
     BRIDGES.with(|b| {
         let mut b = b.borrow_mut();
@@ -531,10 +518,8 @@ impl Asked {
             body: Vec::new(),
         }
     }
-    /// Asked as a program on its computer asks svrngs as its person,
-    /// never with the token: [`svrngs_node::node::AS_YOU`] in its
-    /// `Authorization`, which [`Asked::sent`] puts the code for its
-    /// connection in place of.
+    /// Asked as a program on its computer asks as its person, never with the token: [`svrngs_node::node::AS_YOU`] in
+    /// `Authorization` ([`Asked::sent`]).
     pub fn asked_as_you(self) -> Self {
         self.header("authorization", svrngs_node::node::AS_YOU_VALUE)
     }
@@ -571,13 +556,8 @@ impl Asked {
         let body = serde_json::to_vec(value).unwrap();
         self.header("content-type", "application/json").body(body)
     }
-    /// Asked of the node's routes, from a program on its computer, on a
-    /// connection of its own (`svrngs_node::api::Line`), and as you where
-    /// it says [`svrngs_node::node::AS_YOU`]: svrngs proved on that
-    /// connection first, then asked with the code for it
-    /// ([`svrngs_node::node::as_you`]). Or, at a [`bridge_as`] address, of
-    /// the computer it reaches, as its key. Refused at the acceptor, it is
-    /// the error a closed connection is.
+    /// Asked of the node's routes on a connection of its own, proving first at [`svrngs_node::node::AS_YOU`]; refused
+    /// at the acceptor, a closed connection.
     pub async fn send(self) -> Result<Answer, Unsent> {
         let (head, body) = self.sent().await?.into_parts();
         let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
@@ -602,10 +582,8 @@ impl Asked {
         }
         let routes = APIS.with(|a| a.borrow().get(&self.at).cloned());
         let (key, routes, token) = routes.unwrap_or_else(|| panic!("no node's API at {}", self.at));
-        // A node over QUIC reads whose its caller is from this computer's
-        // sockets (svrngs-node uid.rs): it is asked from one of this
-        // process's, connected to its API, held until it answers. One on the
-        // wire is asked from port 50000, which `Wire::owns` speaks for.
+        // A node over QUIC reads its caller from this computer's sockets (svrngs-node uid.rs); one on the wire is asked
+        // from port 50000, which `Wire::owns`.
         let over_quic = QUIC.with(|q| q.borrow().contains(&key));
         let held =
             over_quic.then(|| std::net::TcpStream::connect(self.at).expect("its API listens"));
@@ -630,10 +608,8 @@ impl Asked {
     }
 }
 
-/// `request` asked of `node`'s routes from `caller`, on a connection of its
-/// own, as you where it says [`svrngs_node::node::AS_YOU`], as
-/// [`Asked::sent`] asks: for a test that builds its request, and names its
-/// caller, off loopback among them, where even the proof is refused.
+/// `request` asked of `node`'s routes from `caller`, as [`Asked::sent`] asks: for a test naming its caller, off
+/// loopback too, where the proof is refused.
 pub async fn sent(
     node: &Node,
     mut request: axum::extract::Request,

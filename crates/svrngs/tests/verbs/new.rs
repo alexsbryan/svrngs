@@ -1,9 +1,5 @@
-//! `svrngs new` and `svrngs link` (PLAN §4, U2) on the wire: new.rs's
-//! claims whose decision is `made::new_group`'s, `made::link_to`'s or
-//! `cli::running`'s (docs/seams.tsv). A group made, its seed written beside
-//! its record, an `Invite` appended through its door, and a short link
-//! printed whose key the `Invite` names (u2-8). What stays in new.rs: a
-//! page's host asked whether it serves the page at every name, a listener.
+//! `svrngs new` and `svrngs link` (PLAN §4, U2) on the wire: a group made, an `Invite` appended, a short link printed
+//! naming its key (u2-8).
 
 use crate::made;
 use svrngs::cli::{self, Printed, Refusal, Refused};
@@ -50,10 +46,8 @@ fn invites(node: &Node, id: &str) -> Vec<(String, i64, OpId)> {
         .collect()
 }
 
-/// `new` twice with one name makes two groups with two ids: each its own
-/// seed and record, each founded by this computer as Sam, each with one
-/// `Invite` naming its link's key for a day; each link is the client's
-/// alone, dialling this computer, and at most 90 characters.
+/// `new` twice with one name makes two groups with two ids, each with one day-long `Invite`; each link is the client's,
+/// at most 90 characters.
 #[tokio::test]
 async fn new_twice_with_one_name_makes_two_groups_with_two_ids() {
     let wire = Wire::default();
@@ -113,16 +107,8 @@ async fn new_twice_with_one_name_makes_two_groups_with_two_ids() {
     assert!(held.iter().all(|s| s.name().as_str() == "house"));
 }
 
-/// **A link made the moment a new group shows lets its joiner in**
-/// (capability-scenes-found (e)): an issuer's newer `Invite` closes their
-/// last (`membership`, "their one open link"), so `new`'s first link,
-/// minted after the group was kept, closed one the home page made in
-/// between, and its joiner was refused "this link lets nobody new in"
-/// (capability-pass-key-4's Grapevine scene). Here the home page's link is
-/// asked with no pause from the instant the group is held, as `new` runs,
-/// for a run of groups: each time, the last link this computer made, the
-/// one its record holds open, is the home page's. Kept: `new`'s own first
-/// link is in the record, for a group nobody pressed Invite in.
+/// The home page's link made the instant a new group shows is the open one, as a newer `Invite` closes its issuer's
+/// last (`membership`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_link_made_as_soon_as_a_new_group_shows_is_the_open_one() {
     let wire = Wire::default();
@@ -167,9 +153,8 @@ async fn a_link_made_as_soon_as_a_new_group_shows_is_the_open_one() {
     });
 }
 
-/// `link` appends a new `Invite` to the group its name names, in any case,
-/// and prints a link to it; two groups of one name are told apart by the start of
-/// their id, and a name no group has is refused.
+/// `link` appends a new `Invite` to the group named, in any case; same-named groups are told apart by id prefix; an
+/// unknown name is refused.
 #[tokio::test]
 async fn link_mints_a_new_link_to_the_group_it_names() {
     let wire = Wire::default();
@@ -206,11 +191,8 @@ async fn link_mints_a_new_link_to_the_group_it_names() {
     assert_eq!(picked, other);
 }
 
-/// The page an https link opens on is the group's (u2-7), and nothing
-/// depends on one (u2-8): `new --origin` keeps it, so `link` with no flag
-/// prints the client's link and the https one there; `link --origin`
-/// changes it from then on; a group made with no `--origin` prints the
-/// client's link alone, and so does a group whose kept origin is gone.
+/// The https link's page is the group's (u2-7), never required (u2-8): `new --origin` keeps it, `link --origin` changes
+/// it; with none, the client's link.
 #[tokio::test]
 async fn a_group_keeps_the_origin_its_links_print_on() {
     let wire = Wire::default();
@@ -264,11 +246,8 @@ async fn a_group_keeps_the_origin_its_links_print_on() {
     assert_eq!(invites(node, &work.id()).len(), 2);
 }
 
-/// **The bare command prints where apps reach the record** (u3-2): a
-/// loopback address, `http://127.0.0.1:<port>`, the one the node's API is
-/// served at, and its routes answer the record's doors — here a group this
-/// computer does not hold, refused by kind. That the API is served on its
-/// port is record_api.rs's.
+/// The bare command prints the record API's loopback address, `http://127.0.0.1:<port>`, whose routes answer the
+/// record's doors (u3-2).
 #[tokio::test]
 async fn the_bare_command_prints_where_apps_reach_the_record() {
     let wire = Wire::default();
@@ -291,20 +270,8 @@ async fn the_bare_command_prints_where_apps_reach_the_record() {
     assert_eq!(body["kind"], "not_held");
 }
 
-/// **`svrngs new` while svrngs runs asks it to make the group**
-/// (new-while-running): the installer runs svrngs at every login, and
-/// `new` refused every installed person "svrngs is already running on
-/// this computer (… is held); stop it, then run this again" (cli.rs
-/// `Refused::Busy`), though `svrngs help` and the guide teach it. Sam's
-/// svrngs holds the data dir's lock and serves its record; `svrngs new
-/// house --as Sam --relay <url>`, asked through `cli::Here` of its routes,
-/// says "Made house, with you as Sam.", a link that dials Sam's computer
-/// and carries the relay, and house's folder where Sam's svrngs places
-/// folders; it starts nothing (never "Leave this running"). The running
-/// svrngs holds house, met at that relay, with the one `Invite` the link
-/// names; a second `new house` says the first is there already; a page
-/// asked with `--origin` is kept; the branch is traced. Watched failing on the code before it: the lock's
-/// refusal, "svrngs is already running on this computer".
+/// `svrngs new` with svrngs running asks it to make the group, starting nothing (new-while-running). Watched failing
+/// before: "svrngs is already running".
 #[tokio::test]
 async fn new_asks_the_svrngs_running_here_to_make_the_group() {
     let (heard, _heard) = crate::node_common::heard("cli=debug,group=debug");
@@ -389,16 +356,8 @@ async fn new_asks_the_svrngs_running_here_to_make_the_group() {
     }
 }
 
-/// **`svrngs new` through the svrngs running here says when it has
-/// reached no relay** (new-while-running): a `new` that starts svrngs
-/// waits for a home relay and, reaching none, says "after 10 s, this
-/// computer has not yet reached the server your groups find it through"
-/// (cli.rs `wait_online`); asked of the svrngs running here, it said
-/// nothing of it. Sam's svrngs meets at the build's relay, down on the
-/// wire, so it is not online (`Host::online`, its wait on a paused clock):
-/// the group is made all the same, the route's answer says `online:
-/// false`, and the command says so, as `wait_online` does, traced.
-/// Watched failing on 005420b9: the answer had no `online`.
+/// `svrngs new` through a running svrngs says when it reached no relay, as `wait_online` does; the group is made
+/// anyway. Watched failing on 005420b9.
 #[tokio::test(start_paused = true)]
 async fn new_through_a_running_svrngs_that_reached_no_relay_says_so() {
     let (heard, _heard) = crate::node_common::heard("cli=debug");

@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! cr-sqlite, built from its source for the target and linked into
-//! svrngs-db as one object whose only global symbol is the shim SQLite calls
-//! as it opens each connection ([`SHIM`]; `shim.c`, `/.cargo/config.toml`), so no Rust in
-//! svrngs calls cr-sqlite. Its source is the submodule `vendor/cr-sqlite`,
-//! the fork's `svrngs` branch (svrn-docs `rings/current/APP_STATE.md` §8 q8),
-//! built as `app-state-diligence/b1-targets.md`, "What B1's `build.rs` must
-//! do", has it, for the release's four targets (scripts/build-release.sh),
-//! x86_64 Linux's gnu, the gate's (scripts/gate/Containerfile), and x86_64
-//! Windows's msvc (issue #6, [`private`]). Any other target stops the
-//! build, saying so. The build asks no network: a
-//! fresh checkout or worktree runs what [`fetch`] says once.
+//! Builds cr-sqlite from `vendor/cr-sqlite` into one object whose only global is the shim SQLite calls ([`SHIM`]);
+//! other targets stop. No network.
 
 use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -22,11 +13,8 @@ const SHIM: &str = "svrngs_crsqlite";
 /// cr-sqlite's source, from this crate's directory.
 const SOURCE: &str = "../../vendor/cr-sqlite/core";
 
-/// What a fresh checkout or worktree runs once, so this build needs no
-/// network: the submodule, then a fetch of the copy of the bundle's manifest
-/// this build writes in OUT_DIR (below), which has a workspace of its own,
-/// so it fetches in a worktree inside another checkout too, where the
-/// submodule's own manifest is taken for a stray of that checkout's.
+/// What a fresh checkout runs once so the build needs no network: the submodule, then a fetch of the OUT_DIR manifest
+/// copy, its own workspace.
 fn fetch() -> String {
     let out = std::env::var("OUT_DIR").unwrap_or_default();
     format!(
@@ -56,9 +44,8 @@ fn main() {
     // Mach-O's names carry a leading underscore.
     let shim = format!("{}{SHIM}", if matches!(format, Format::MachO(_)) { "_" } else { "" });
     let sha = run(Command::new("git").arg("-C").arg(&core).args(["rev-parse", "HEAD"]));
-    // The bundle's manifest, copied with an empty `[workspace]` of its own,
-    // its paths to its crates made whole: a checkout's worktree sits inside
-    // the checkout's workspace, which cargo else takes it for a stray of.
+    // The bundle's manifest copied with an empty `[workspace]` and whole paths, else cargo takes it for a stray of the
+    // enclosing checkout's workspace.
     let (rs, copied) = (core.join("rs"), out.join("bundle_static"));
     std::fs::create_dir_all(copied.join("src")).expect("OUT_DIR is written");
     for file in ["Cargo.lock", "src/lib.rs"] {
@@ -128,21 +115,13 @@ fn main() {
             (objects, vec![bundle])
         }
     };
-    // A missed localization links without a word and dies at run, the
-    // bundle's allocator and panic handler shared with svrngs's
-    // (b1-targets.md, failure 4): so any other global stops the build.
+    // A missed localization links silently and dies at run, allocator and panic handler shared with svrngs's
+    // (b1-targets.md, failure 4): other globals stop.
     let all = [linked.as_slice(), &bundle].concat();
     let public: BTreeSet<_> = globals(&all).into_iter().filter(|s| !s.starts_with(PRIVATE)).collect();
     assert_eq!(public, BTreeSet::from([shim]), "one global, the shim");
-    // Archived by the target's archiver, which cargo-zigbuild names, as
-    // Apple's writes an ELF archive no index (b1-targets.md, failure 3); and
-    // linked whole, as nothing in Rust names the shim: only SQLite does.
-    // Named by its objects' hash, so rustc's command for svrngs-db changes
-    // whenever the object does: sccache keys a crate on that command and
-    // hashes a static library only of the plain kind `static`, never one
-    // linked whole (sccache 0.15.0, src/compiler/rust.rs:1099-1102), so a
-    // fork bump got back the library linked with the engine before it.
-    // DefaultHasher::new is the same hash on every run of one toolchain.
+    // Target archiver (Apple's ELF archive has no index), linked whole; named by object hash so sccache cannot return a
+    // stale library (rust.rs:1099-1102).
     let mut hash = DefaultHasher::new();
     for file in &all {
         std::fs::read(file).expect("the object is read").hash(&mut hash);
@@ -153,9 +132,8 @@ fn main() {
         .compile(&format!("crsqlite_svrngs_{:016x}", hash.finish()));
 }
 
-/// How a target's objects become ones whose only global is the shim: a
-/// Mac's by Apple's linker for its arch, which localizes as it links; ELF's,
-/// on any host, linked and localized after; COFF's renamed ([`private`]).
+/// How a target's objects come to export only the shim: Mach-O localized by Apple's linker, ELF linked then localized,
+/// COFF renamed ([`private`]).
 enum Format {
     MachO(&'static str),
     Elf,
@@ -166,15 +144,8 @@ enum Format {
 /// the shim: no name outside them has it.
 const PRIVATE: &str = "svrngs_crsql_private_";
 
-/// COFF has no partial link (`ld -r`) to make the C files and the bundle one
-/// object to localize, so each global they define but the shim takes
-/// [`PRIVATE`] in every one of them alike: their references still meet
-/// their own definitions, the bundle's allocator and panic handler among
-/// them, and none can meet svrngs's. What they leave undefined, SQLite's API
-/// and the C runtime's, keeps its name. crsqlite.c also asks, on _WIN32,
-/// that a DLL export its entry (`__declspec(dllexport)`), a linker directive
-/// no rename reaches: the C files' directives go, once each is shown to be
-/// only that export or a C runtime library the final link names anyway.
+/// COFF has no `ld -r`, so every global but the shim is renamed [`PRIVATE`] in each object alike; undefined symbols
+/// keep names; dllexport directives go.
 fn private(objects: &[PathBuf], bundle: &Path, shim: &str, objcopy: &Path) {
     use object::{Object as _, ObjectSection as _};
     for object in objects {

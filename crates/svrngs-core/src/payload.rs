@@ -1,54 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rail-core/src/payload.rs@e1a43bcd2
-//! [`Payload`] — the app's own bytes, in the one spelling every node signs.
-//!
-//! # Why the rail needs a type here at all
-//!
-//! The rail does not read inside a payload. It carries it, signs it, orders
-//! it and hands it back. So the obvious move is `serde_json::Value` and no
-//! type — and that move has a defect that would not surface for months.
-//!
-//! A signature covers *bytes*. `Value` does not have bytes; it has a
-//! serializer, and which bytes that serializer emits for a given value
-//! depends on a Cargo feature — `serde_json/preserve_order`, which is ON in
-//! this workspace (something in the dependency graph enables it) and which
-//! any crate added later can turn off. With it, an object round-trips in
-//! insertion order; without it, in sorted order. Flip that feature and every
-//! signature in every ring on the mesh stops verifying at once, and the
-//! symptom is not "the feature changed", it is a journal that has become all
-//! [`BadSignature`](crate::RailGap::BadSignature).
-//!
-//! A typed body did not have this problem: serde writes struct fields in
-//! declaration order regardless. Making the body opaque is what introduces
-//! it, so the fix belongs here, in the type that makes the body opaque.
-//!
-//! **So a `Payload` is canonical by construction.** Objects are rebuilt with
-//! their keys in sorted order, recursively, on the way in — including on
-//! deserialization, so a line read off the journal and a body read off the
-//! wire are canonical too, not just the ones this node authored. The
-//! serializer's choice stops mattering, because for a canonical value both
-//! choices emit the same bytes.
-//!
-//! # No floating-point numbers, and that is a real restriction
-//!
-//! Sorting keys fixes objects. Numbers have the same problem one level
-//! deeper: `1e2`, `100.0` and `100` are one value with three spellings, and
-//! which one comes back out is `serde_json`'s formatting choice rather than
-//! anything the data says. Integers have exactly one spelling. Floats do not.
-//!
-//! On a rail whose entire purpose is that nineteen laptops derive identical
-//! bytes from identical facts — for years, across library upgrades — that is
-//! not a risk worth carrying for the convenience of writing `3.5`. So a
-//! payload may not contain one, and the refusal says what to write instead:
-//! pick a unit and use an integer (cents, grams, micro-degrees, milliseconds).
-//! The reference expense app is denominated in cents for exactly this reason.
-//!
-//! # What is NOT checked here
-//!
-//! Anything about what the payload *means*. A payload that is well-formed and
-//! canonical but says something absurd — a negative amount, a borrower who is
-//! not in the house — is the app's to judge, in the app's vocabulary. The
-//! rail has no opinion and cannot have one; see [`crate::admit`].
+//! [`Payload`]: an app's opaque bytes, canonical by construction (sorted keys, no floats), so signatures survive serde
+//! features; meaning is the app's.
 
 use alloc::string::String;
 use alloc::string::ToString;
@@ -56,20 +9,12 @@ use alloc::vec::Vec;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-/// The largest canonical payload the rail will carry.
-///
-/// A journal line is an *act* — "bo paid for beer", "alex borrowed the
-/// drill". At 64 KiB it has stopped being an act and become a file, and the
-/// rail is the wrong place to put a file: every op on this journal is
-/// replicated to every peer in the ring, forever, and re-read on every fold.
+/// The largest canonical payload carried: past 64 KiB an act is a file, and every op replicates to every peer forever
+/// and is re-read on every fold.
 pub const MAX_PAYLOAD_BYTES: usize = 64 * 1024;
 
-/// One app-authored act, canonical and opaque.
-///
-/// Construct with [`Payload::new`], which refuses what cannot have a stable
-/// canonical form. Deserialization applies the same rules, so a `Payload` in
-/// hand — from a journal line, from a peer, from this node's own door — is
-/// always one whose bytes every node agrees on.
+/// One app-authored act, canonical and opaque. [`Payload::new`] refuses what has no stable canonical form;
+/// deserialising applies the same rules.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
 pub struct Payload(Value);
@@ -127,10 +72,8 @@ fn canonicalize(value: Value) -> Result<Value, PayloadError> {
         Value::Object(map) => {
             let mut entries: Vec<(String, Value)> = map.into_iter().collect();
             entries.sort_by(|(a, _), (b, _)| a.cmp(b));
-            // Inserted in sorted order so that a `Map` backed by an IndexMap
-            // (`preserve_order`, which is on here) iterates in the same order
-            // as one backed by a BTreeMap. That equivalence is the whole
-            // point — see the module docs.
+            // Inserted sorted so an IndexMap-backed `Map` (`preserve_order`, on here) iterates as a BTreeMap one does;
+            // that equivalence is the point (module docs).
             let out = entries
                 .into_iter()
                 .map(|(k, v)| canonicalize(v).map(|v| (k, v)));
@@ -146,14 +89,8 @@ fn canonicalize(value: Value) -> Result<Value, PayloadError> {
     })
 }
 
-/// Deserialization runs the same rules as [`Payload::new`], on purpose.
-///
-/// A journal line whose payload is not canonical would re-serialize to bytes
-/// other than the ones its signature covers, and would be reported as a bad
-/// signature rather than as what it is. Canonicalizing here means a line
-/// written by a correct peer always verifies, and a line that cannot be
-/// canonicalized at all is a [`MalformedLine`](crate::RailGap::MalformedLine)
-/// — which is exactly what it is.
+/// Deserialising canonicalizes too: a correct peer's line always verifies; one that can't be is a
+/// [`MalformedLine`](crate::RailGap::MalformedLine).
 impl<'de> Deserialize<'de> for Payload {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let value = Value::deserialize(d)?;

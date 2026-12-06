@@ -1,23 +1,5 @@
-//! **Ports, played** (give-play-scene; svrn-docs rings/current/GIVE.md §3
-//! scene 2, §6; the people runs are demo/factorio.md and
-//! demo/minecraft.md): Ana runs a UDP program and lends its port, `svrngs
-//! share <port> --udp --name walkie`; Bo runs a TCP program and lends
-//! his, `svrngs share <port> --tcp --name board`. Each, on their own
-//! computer's home page, presses Play on the other's row, which says
-//! "Connect to 127.0.0.1:<port>." and copies it; a program there sends to
-//! that address, and the bytes cross to the other's computer and come
-//! back. Then Bo presses Stop under "On your network", and nothing
-//! listens at his address.
-//!
-//! The stand-ins are echo programs, a few lines each, standing for the
-//! two games the people runs play: a UDP one for Factorio, a TCP one for
-//! Minecraft Java. Quality on a relayed path is judged by play, in those
-//! runs, never here (GIVE.md §6).
-//!
-//! The invariant it relies on: **a port lent opens on a member's computer
-//! only while Play is on** (play.rs): a raw port carries no token, so
-//! anything on that computer reaches the lend as its person while it is
-//! open, and nothing does once it is off.
+//! Ports, played (GIVE.md §3 scene 2, §6): a lent port opens on a member's computer only while Play is on (play.rs),
+//! since a raw port carries no token.
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
@@ -143,10 +125,8 @@ pub(crate) async fn tcp_asks(to: SocketAddr, said: &[u8]) -> Option<Vec<u8>> {
 }
 
 scene!(
-    /// Planted, watched failing: a hand edit, play.rs `opened` dropping
-    /// the carrying it made (`Ok(carried) => drop(carried)`), which
-    /// unbinds the listener while the row still says where to connect;
-    /// reverted after.
+    /// Planted, watched failing: play.rs `opened` dropping its carrying, unbinding the listener while the row still
+    /// says where to connect (hand edit).
     ports
 );
 async fn ports(engine: Engine) {

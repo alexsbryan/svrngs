@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `svrngs` — the binary. Everything it does is in the library beside it,
-//! so the tests exercise the same code this runs (the shape of upstream's
-//! `commonwealth/crates/commonwealth-rails/src/main.rs` at `e1a43bcd2`).
+//! `svrngs`, the binary: everything is in the library beside it, so the tests exercise the code this runs.
 
 #![deny(unsafe_code)]
 
@@ -9,11 +7,8 @@ use std::process::ExitCode;
 
 use svrngs::cli;
 
-// Linux's release is musl as zig builds it (scripts/build-release.sh), and
-// that malloc kept about 20 KiB of each read of what a 25-computer group
-// lends, 90 KiB at one read a second, and gave none back: 67 to 682 MiB in
-// a minute of reads. glibc, rustc's own musl and macOS kept under 0.2 KiB a
-// read, and zig's musl under mimalloc none (demo/runs/leak/2026-10-17/).
+// zig's musl malloc (Linux release) kept ~20 KiB per lends read and never returned it; mimalloc keeps none
+// (demo/runs/leak/2026-10-17/).
 #[cfg(target_env = "musl")]
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -30,11 +25,8 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    // `error` by default: what a person reads is the command's own words,
-    // and a trace may use any (DESIGN §1). RUST_LOG=debug shows every
-    // decision (ARCH 1). The relay is a daemon behind a capped journal, so
-    // it keeps warnings and never the debug decisions' keys and addresses
-    // (relay::FILTER; RELAY_COMMONS design 3, "The host's basics").
+    // `error` by default: a person reads the command's own words (DESIGN §1); RUST_LOG=debug shows every decision. The
+    // relay keeps warnings (relay::FILTER).
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {

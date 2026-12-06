@@ -14,13 +14,8 @@ fn said(files: &[(&str, &str)]) -> Vec<(String, Refused)> {
         .collect()
 }
 
-/// **What an assistant writes first is found, by file and line** (svrn-docs
-/// `rings/current/EXTENSION_POINT.md` §5, "Inline script or a CDN link,
-/// what assistants write first"; §7, G3): a font and a style sheet from
-/// elsewhere, a script from a CDN, a tag laid out over lines as a formatter
-/// lays it, a script written in the page, a handler and a `javascript:`
-/// address, each said in the words the operator approved. Planted, watched
-/// failing: `inline` never set, and the script on line 11 is not said.
+/// What an assistant writes first is found by file and line (EXTENSION_POINT §5, §7 G3), in the approved words. Plant:
+/// `inline` never set.
 #[test]
 fn what_an_assistant_writes_first_is_found_by_file_and_line() {
     let page = r#"<!doctype html>
@@ -75,13 +70,7 @@ fn what_an_assistant_writes_first_is_found_by_file_and_line() {
     );
 }
 
-/// **A page of its own files is told nothing**: its script and style sheet
-/// beside it, a font of its own, an inline style, an image written into
-/// the page or named by a style sheet beside it, JSON data in a script
-/// tag, a link out, a page opened elsewhere, a module imported from beside
-/// it, and a fetch of its own address. Planted, watched failing:
-/// every `<script>` read as written inside the page, and `index.html:3` is
-/// said.
+/// A page of its own files is told nothing. Plant: every `<script>` read as inline, and `index.html:3` is said.
 #[test]
 fn a_page_of_its_own_files_is_told_nothing() {
     let page = r#"<!doctype html><title>ok</title>
@@ -98,12 +87,8 @@ fn a_page_of_its_own_files_is_told_nothing() {
     assert_eq!(said(&files), []);
 }
 
-/// **The style sheets and scripts beside it are read too**: a style sheet
-/// importing a font and a style sheet from elsewhere, a style written in
-/// the page naming a font elsewhere, and a script importing a module from
-/// a CDN, each by its own file and line; and a folder with no `index.html`
-/// is none, never nothing found. Planted, watched failing: the files beside
-/// the page never read, and only `index.html:2` is said.
+/// Style sheets and scripts beside the page are read too; no `index.html` is none, never nothing found. Plant: the
+/// files beside it never read.
 #[test]
 fn the_style_sheets_and_scripts_beside_it_are_read_too() {
     let page = "<!doctype html>\n<style>@font-face { src: url(https://fonts.gstatic.com/s/inter.woff2) }</style>\n";
@@ -136,15 +121,8 @@ fn the_style_sheets_and_scripts_beside_it_are_read_too() {
     assert_eq!(check(none.path()), None);
 }
 
-/// **An image or data from another server is found too** (svrn-docs
-/// `rings/current/EXTENSION_POINT.md` §5, "Not said: an image or a `fetch`
-/// to another server"): an `<img>` and an icon from elsewhere, a style's
-/// `url(…)` naming an image there, written in the page or beside it, and a
-/// script's `fetch`, `XMLHttpRequest`, `WebSocket` and `EventSource` at an
-/// address written out, each by file and line in the words approved for
-/// the rest, a font's `url(…)` still a font. Planted, watched failing:
-/// `fetched` never set, and every one of them is said as a font, a script
-/// or a style sheet, or not at all.
+/// An image or data from another server is found too, by file and line (EXTENSION_POINT §5); a font's `url(…)` stays a
+/// font. Plant: `fetched` never set.
 #[test]
 fn an_image_or_data_from_another_server_is_found_too() {
     let page = "<!doctype html>\n<link rel=icon href=https://cdn.example.org/i.png>\n<img src=\"https://pics.example.org/cat.jpg\" alt=\"\">\n<style>body { background: url(https://pics.example.org/bg.png) }</style>\n";
@@ -179,13 +157,8 @@ fn an_image_or_data_from_another_server_is_found_too() {
     );
 }
 
-/// **A file the page loads that isn't there is said, by file and line**
-/// (docs/guide/build.md, "Rules for a folder app": `svrngs check` says what
-/// would leave a page blank): a script and a style sheet `index.html`
-/// names, missing from the folder, each with its fix; the same page with
-/// them saved is told nothing, a name's query and `./` read past, a `data:`
-/// image, a link out and a `data-src` left alone. Planted, watched failing:
-/// `missing` never chained into what is said, and the page passes.
+/// A file the page loads that isn't there is said by file and line with its fix (docs/guide/build.md). Plant: `missing`
+/// never chained; the page passed.
 #[test]
 fn a_file_the_page_loads_that_isn_t_there_is_said() {
     let page = r#"<!doctype html><title>Board</title>
@@ -212,13 +185,8 @@ fn a_file_the_page_loads_that_isn_t_there_is_said() {
     assert_eq!(said(&saved), []);
 }
 
-/// **What the shelf brings beside one of its apps counts as there** (the
-/// shelf's own list, carried.rs `SHELF`): Money's source folder, its
-/// index.html and the files beside it but svrngs's look.css, which the
-/// shelf brings as it places Money, is told nothing; the same page saved
-/// as another app's, the shelf holding no such page, is told look.css is
-/// missing. Planted, watched failing: `brings` read for no page, and
-/// Money's own source folder is refused for look.css.
+/// What the shelf brings beside its app (look.css) counts as there, never for a page it doesn't hold. Plant: `brings`
+/// read for no page.
 #[test]
 fn what_the_shelf_brings_beside_its_app_counts_as_there() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,8 +1,5 @@
-//! A carried app's reads at its own origin, on the wire: the node's half
-//! of browser::opens::a_carried_app_reads_the_lends_it_declares_at_its_own_origin,
-//! its computers on one `Wire` (common/on_wire.rs), the app's page asked as
-//! carried.rs `sent` asks it, each lent service answered in this process
-//! (on_wire.rs `serve`, CHECKS.md harness 2): no socket.
+//! A carried app's reads at its own origin, on the wire: the node's half of browser::opens' test; services answered
+//! in-process (CHECKS.md harness 2).
 
 use std::path::Path;
 use std::time::Duration;
@@ -17,11 +14,8 @@ use super::on_wire::{http, serve, start};
 
 type Heads = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
 
-/// Ben's films as a reading app meets them, at `port` on `node`, answered
-/// in this process (on_wire.rs `serve`, harness 2): each request's head
-/// kept, and answered with its `authorization` echoed in a header of its
-/// own, the lend's cookie set and the app's storage cleared, as JSON, or
-/// as a script at a path ending `.js` (browser/opens.rs `echoing`).
+/// Ben's films as a reading app meets them (browser/opens.rs `echoing`): echoing `authorization`, setting a cookie,
+/// clearing storage, as JSON or script.
 fn echoing(node: &Node, port: u16) -> Heads {
     let heads = Heads::default();
     let kept = heads.clone();
@@ -109,20 +103,8 @@ async fn read(
     (status, word, named, answer.text().await.unwrap_or_default())
 }
 
-/// **A carried app reads the lends it declares, at its own origin, on its
-/// person's yes, and nothing it is answered holds a secret** (the operator,
-/// 2026-11-08; COMMUNITY_APPS §6.2): Probe, carried in house on Ana's
-/// computer, declares `films`. Ben lends films, kept with a readers'
-/// account, and notes; Ana lends films to another group alone. On Ana's
-/// yes naming Ben's films, Probe's GET there is answered 200 as the
-/// readers' account, the page's own header not carried; its answer holds
-/// only cache-control, a sandbox policy, the type and nosniff, never the
-/// echoed account, the lend's cookie or its clearing of storage; a script
-/// there is refused `closed`; Ben's notes, a kind it does not declare, and
-/// Ana's films of the other group are `closed`, never asked. Before the
-/// yes and after its Stop, `unasked`, is surface.rs's
-/// (a_yes_names_lends_so_a_new_one_waits_for_the_next_open,
-/// a_stop_on_the_home_page_holds_from_the_app_s_next_request).
+/// **A carried app reads the lends it declares, on its person's yes, and nothing it is answered holds a secret**
+/// (operator 2026-11-08; COMMUNITY_APPS).
 #[tokio::test]
 async fn a_carried_app_reads_the_lends_it_declares_and_holds_no_secret() {
     let dirs: Vec<_> = (0..2).map(|_| tempfile::tempdir().unwrap()).collect();

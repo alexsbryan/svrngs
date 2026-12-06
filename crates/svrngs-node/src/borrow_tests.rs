@@ -65,11 +65,8 @@ fn a_borrow_link_or_a_guests_given_to_join_is_told_what_it_is() {
     assert_eq!(joining("svrngs://join/cut"), Err(None));
 }
 
-/// A link's two names are read as a person's name is anywhere here
-/// (svrngs_core::Name: at most 64 bytes, no control character), and hold
-/// no character that hides text or turns it around, which could make one
-/// name read as another. Planted: `said` as it was, something with no
-/// control character, took all four.
+/// A link's names are read as names (svrngs_core::Name) and hide or reverse no text. Plant: `said` as it was, any text
+/// without a control, took all four.
 #[test]
 fn a_links_names_are_names_and_hide_nothing() {
     let link = film_club().encode();
@@ -88,10 +85,8 @@ fn a_links_names_are_names_and_hide_nothing() {
     assert!(said(&"L".repeat(64)) && said("Elm Street Library"));
 }
 
-/// A link kept for a lend that does not read back is said, never taken
-/// for no link: none kept is none, and a file there that is not the
-/// link for that lend is a fault. Planted: `kept` as it was, which
-/// answered none for both.
+/// A kept link that does not read back is a fault, never taken for no link. Plant: `kept` as it was, which answered
+/// none for both.
 #[test]
 fn a_kept_link_that_does_not_read_back_is_said() {
     let (root, made) = (tempfile::tempdir().unwrap(), film_club());

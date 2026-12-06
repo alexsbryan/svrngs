@@ -1,10 +1,5 @@
-//! Magnets' read on svrngs-db, as its route runs it (`Db::read`, the page's
-//! own `BOARD` from apps/magnets/board.js), at its pack's 16 magnets and at
-//! W9's 10,000 rows: each read's time, best, median and slowest of 1,000,
-//! against `QUERY_MOST`, and its answer's bytes against `ANSWER_MOST`; and
-//! a tap's write, median of 200. Run as a test of svrngs-db, copied to
-//! crates/svrngs-db/tests/ for the run and taken out after:
-//! `cargo test -p svrngs-db --test measure -- --nocapture`.
+//! Magnets' read on svrngs-db at 16 and 10,000 rows against `QUERY_MOST` and `ANSWER_MOST`; run copied into
+//! crates/svrngs-db/tests/ (`--test measure`).
 use std::time::Instant;
 
 use serde_json::json;

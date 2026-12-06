@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What a fold costs (capability-signed's check: "verification's cost per
-//! fold measured before and after"; `demo/runs/authorship/2026-10-24/
-//! DESIGN.md` §15). An instrument, not a check: `#[ignore]`d, so
-//! `scripts/check.sh` runs it never. One group of `PEOPLE` people, each
-//! writing `EACH` records, folded `ROUNDS` times; each prints one JSON line,
-//! the lines folded and the median fold's milliseconds. Before: each
-//! person's computer signs its own. After: each person's phone's holder
-//! signs, its pass on every line, verified once per distinct pass.
-//!
-//! Run: `cargo test --release -p svrngs-core --test cost -- --ignored --nocapture`.
+//! What a fold costs, before and after holder signing (authorship/2026-10-24 DESIGN.md §15). An `#[ignore]`d
+//! instrument, not a check.
 
 // An instrument times a fold: the clock is what it reads.
 #![allow(clippy::disallowed_methods)]

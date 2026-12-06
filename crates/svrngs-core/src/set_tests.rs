@@ -9,10 +9,8 @@ fn checks(at: &At<'_>, changes: &[u8; 32], sig: &str) -> bool {
     verify_hex(at.device, &at.message(changes), sig)
 }
 
-/// A set's signature checks for that set alone: another group, app,
-/// device, database, seq, schema or change fails it. Plant: the message
-/// leaving out the nonce (a set lifted into another database of the same
-/// device checks).
+/// A set's signature checks for that set alone: any other group, app, device, database, seq, schema or change fails.
+/// Plant: message without the nonce.
 #[test]
 fn a_set_s_signature_checks_for_that_set_alone() {
     let (k, other) = (key(1), key(2));
@@ -56,10 +54,8 @@ fn a_set_s_signature_checks_for_that_set_alone() {
     );
 }
 
-/// A site is its database's: one device's two databases, two devices', and
-/// two apps' or groups' with one nonce, each have their own, and each is
-/// derived alike everywhere. Plant: the site of the device alone (a
-/// database made again under its key keeps its old site).
+/// A site is its database's own: per device, database, app and group, derived alike everywhere. Plant: the device's
+/// site alone (remakes collide).
 #[test]
 fn a_site_is_its_database_s_own() {
     let (a, b) = (actor_of(&key(1)), actor_of(&key(2)));

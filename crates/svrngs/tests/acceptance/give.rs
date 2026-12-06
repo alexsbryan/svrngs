@@ -1,17 +1,5 @@
-//! Give: what each Give scenario does alike (catalog §2.8, its cast). One
-//! group, Elm: Cy makes it and Bo joins, each on a Linux computer of their
-//! own. Cy brings Give to Elm with the stand-in's card on its shelf, and
-//! Give is turned on where a scenario says. The card is the gate's stand-in
-//! image (scripts/gate/README.md, "A computer in the gate"): HTTP on 8080,
-//! one state volume holding `starts`, a line each start, and `saved`,
-//! written as SIGTERM stops it.
-//!
-//! A person's decision is written as Give's page writes it, to the
-//! carried page's own `svrngs/acts` on their own computer, signed there as
-//! that computer's person (apps/give/page/index.js `write`); what the page
-//! reads is its one fold over the same route at the page's clock
-//! ([`view`]). An app is opened as a member opens it, through their own
-//! svrngs, and its `starts` read there: a state carried is its lines kept.
+//! What every Give scenario shares (catalog §2.8): group Elm, Cy and Bo on Linux, and the gate's stand-in image as the
+//! card (scripts/gate/README.md).
 
 use std::path::{Path, PathBuf};
 
@@ -19,10 +7,8 @@ use serde_json::{json, Value};
 
 use crate::computer::{until, Computer, Give, Release, World};
 
-/// Which Give the scenarios run against: svrngs's own, its node keeping
-/// what a group gives it (crates/svrngs-node/src/custody); a release's
-/// computer runs that release's program until it is updated
-/// (computer.rs `give_of`).
+/// Which Give the scenarios run against: svrngs's own node (svrngs-node custody); a release's computer runs its own
+/// until updated (`give_of`).
 pub(crate) const GIVE: Give = Give::Node;
 
 /// The app's name on Give's shelf: its card's folder (give's `Shelf`).
@@ -40,14 +26,8 @@ pub(crate) fn image() -> Result<String, String> {
         .map_err(|e| format!("no stand-in image reference at {STANDIN_REF} ({e}): rebuild svrngs-gate from scripts/gate/Containerfile"))
 }
 
-/// Whether podman here can make a pod, as Give makes one for each app
-/// (runtime.rs `start`, `podman pod create`); or why not. A pod's infra
-/// container runs podman's pause image, which podman 4.9 builds from
-/// catatonit, a package podman only recommends: without it every start
-/// failed, "building local pause image: finding pause binary: exec:
-/// \"catatonit\": executable file not found in $PATH" (the first run of
-/// g_start_01 in an image that installed podman with no recommends, as
-/// scripts/gate/Containerfile does).
+/// Whether podman can make a pod, as Give does per app; or why not. The pause image needs catatonit, which podman only
+/// recommends (g_start_01).
 fn pods() -> Result<(), String> {
     let found = ["/usr/libexec/podman/catatonit", "/usr/bin/catatonit"]
         .iter()
@@ -57,9 +37,8 @@ fn pods() -> Result<(), String> {
     })
 }
 
-/// The stand-in's card, as its compose.yaml: `args` its own (standin.sh's
-/// head comment), its state the volume `data`, and `health` how often its
-/// health is asked, and how many times before it is called unhealthy.
+/// The stand-in's card as compose.yaml: its own `args` (standin.sh), state in volume `data`, `health` as (interval,
+/// retries before unhealthy).
 pub(crate) fn card_text(image: &str, args: &[&str], health: (u32, u32)) -> String {
     let args: Vec<String> = ["--port", "8080", "--dir", "/data", "--save"]
         .iter()
@@ -108,18 +87,14 @@ pub(crate) struct Elm {
     pub image: String,
 }
 
-/// Elm made by Cy and joined by Bo, Give brought to it from Cy's computer
-/// with the stand-in's card (its `text`, else the plain one), and Give
-/// turned on on each computer `on` names; or none, the scenario said
-/// never-ran or could-not-judge.
+/// Elm made by Cy, joined by Bo, Give brought from Cy's with the stand-in's card and turned on where `on` says; none if
+/// the scenario said it can't run.
 pub(crate) async fn elm_with(world: &World, on: &[&str], text: Option<String>) -> Option<Elm> {
     elm_of(world, on, text, &[], None).await
 }
 
-/// [`elm_with`], both computers running `release`'s svrngs and Give
-/// where one is named ([`World::computer_of`]), and the podman each of
-/// `held` names runs through what the scenario holds, asked of it before
-/// Give is turned on there (computer.rs `give_faults`).
+/// [`elm_with`] on `release`'s svrngs and Give where named, each of `held`'s podman faulted before Give is turned on
+/// there (computer.rs `give_faults`).
 pub(crate) async fn elm_of(
     world: &World,
     on: &[&str],
@@ -144,9 +119,8 @@ pub(crate) async fn elm_of(
     Some(Elm { cy, bo, id, image })
 }
 
-/// The stand-in `at` runs of `image` crashed, as an app ends on a fault of
-/// its own: SIGUSR1 to it, which it exits 1 on (scripts/gate/standin.sh),
-/// by the person's podman; once their podman says it runs no more.
+/// The stand-in of `image` on `at` crashed by SIGUSR1, which it exits 1 on (scripts/gate/standin.sh); returns once
+/// podman says it no longer runs.
 pub(crate) async fn crashes(at: &Computer, image: &str) {
     let running = at.running(image);
     assert_eq!(
@@ -212,9 +186,8 @@ pub(crate) async fn elm(world: &World) -> Option<Elm> {
     elm_with(world, &["cy", "bo"], None).await
 }
 
-/// Where `at`'s browser opens its own computer's Give in the group `id`,
-/// as its home page lists it: a write is signed by the computer the page
-/// is open on (crates/svrngs-node/src/carried.rs `acts`).
+/// Where `at`'s browser opens its own Give in group `id`: a write is signed by the computer the page is open on
+/// (svrngs-node carried.rs `acts`).
 pub(crate) async fn page(at: &Computer, id: &str) -> String {
     let key = at.key().await;
     until(&format!("{} lists its own Give", at.name), || async {
@@ -234,9 +207,8 @@ pub(crate) async fn acts(at: &Computer, id: &str) -> Value {
     serde_json::from_str(&body).unwrap()
 }
 
-/// What `at`'s Give page says, at the page's clock `now` in seconds, or
-/// none: Give's one fold over what it reads (give_fold `answer`, the
-/// decision index.js renders in words).
+/// What `at`'s Give page says at the page clock `now` (seconds), or none: Give's one fold over what it reads (give_fold
+/// `answer`).
 pub(crate) async fn view(at: &Computer, id: &str, now: Option<i64>) -> Value {
     let read = acts(at, id).await;
     let asked = json!({ "ops": read["ops"], "now": now });

@@ -21,13 +21,8 @@ fn files(dir: &Path) -> Vec<String> {
     found
 }
 
-/// **A file is written whole or not at all**: the bytes go to a new file
-/// that takes the old one's name, so a reader that had the old file open
-/// reads every byte of it and none of the new, a reader after reads the
-/// new, the file is its person's alone, and nothing is left beside it. A
-/// write that cannot be made leaves the file before as it was. Planted,
-/// watched failing: the bytes written into the file in place (the reader
-/// of the old file read the new one's).
+/// **A file is written whole or not at all**: an old reader sees only old bytes, a later one the new; private, nothing
+/// left. Plant: an in-place write.
 #[test]
 fn a_file_is_written_whole_or_not_at_all() {
     use std::io::Read;

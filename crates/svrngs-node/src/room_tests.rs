@@ -1,8 +1,5 @@
-//! The room door's decisions, over planted inputs (the u6-1 row): the
-//! address picked from an interface list a node built on loopback alone
-//! cannot show, and the request let in or refused, by its caller and by
-//! the address it asks for. The listeners themselves
-//! are judged in `tests/room.rs`.
+//! The room door's decisions over planted inputs: the address picked from an interface list, and requests let in or
+//! refused by caller and address.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
@@ -32,14 +29,8 @@ const EVERY: [&str; 7] = [
     "fe80::1",
 ];
 
-/// **The private LAN's address, or none.** With the route leaving by the
-/// home network, that address, never tailscale's though it is listed first,
-/// nor the bridge's, though it is private too; with the route unknown and
-/// the bridge beside the LAN, absence, never a guess; with the bridge gone,
-/// the one private address; with no private address at all, absence.
-/// Planted, each watched failing: tailscale picked first (`is_shared`
-/// accepted beside `is_private`), and the first private listed taken over
-/// the route's.
+/// The private LAN's address, or none: the route's own, never tailscale's or a bridge's; with the route unknown beside
+/// a bridge, absence, never a guess.
 #[test]
 fn picks_the_private_lan_address_or_none() {
     let every = ips(&EVERY);
@@ -110,11 +101,8 @@ async fn answered_to(caller: Option<&str>, mut request: Request<axum::body::Body
     routes.oneshot(request).await.unwrap().status()
 }
 
-/// **A request from off this network is refused** (the u6-1 row): a
-/// public caller, a tailscale one, loopback and one whose address is
-/// unknown are refused 403; one on the home network is let in. Planted,
-/// watched failing: an off-network source let in (the check answering
-/// every caller).
+/// A request from off this network is refused 403 (public, tailscale, loopback or unknown caller); one on the home
+/// network is let in.
 #[tokio::test]
 async fn a_caller_off_this_network_is_refused() {
     for off in ["203.0.113.9:5000", "100.101.12.7:5000", "127.0.0.1:5000"] {
@@ -127,15 +115,8 @@ async fn a_caller_off_this_network_is_refused() {
     assert_eq!(home, StatusCode::OK);
 }
 
-/// **A request not addressed to the room by its address is refused**,
-/// though its caller is on this network: one whose `Host` is a name, at
-/// the room's port or none, the room's address at another port, another
-/// private address, or no `Host` at all, is refused 403 before any lend
-/// is reached; one whose `Host` is the address the room is bound at, the
-/// one it says to type (`Served::said`), is let in, and so is one naming
-/// that address in its target alone, as HTTP/2 does. Planted, watched
-/// failing on 096fd6a6f: the door judging the caller's address alone,
-/// which let `Host: evil.example:40123` in.
+/// A request not addressed to the room by its bound address is refused 403 though its caller is on this network; a
+/// `Host` name never passes.
 #[tokio::test]
 async fn a_request_not_addressed_to_the_room_is_refused() {
     let home = Some("192.168.1.9:5000");
@@ -157,15 +138,8 @@ async fn a_request_not_addressed_to_the_room_is_refused() {
     assert_eq!(answered_to(home, target.unwrap()).await, StatusCode::OK);
 }
 
-/// **Served only on the network it was turned on at, and one read** (the
-/// operator: kept across restarts, on the home network alone). Turned on
-/// at home's router: on home's, with an address, served there at its port;
-/// on a café's router, though this computer has the same address there,
-/// not served, `Elsewhere`; with the network unread, not served, `Unread`
-/// (AGENTS 6: never a guess); at home with no private address,
-/// `NoAddress`. Each said in a person's words, the one wording the page
-/// and the command say. Planted, each watched failing: the network not
-/// compared (`now != kept` dropped), and an unread one read as home's.
+/// Served only on the network it was turned on at: elsewhere with the same address, `Elsewhere`; unread, `Unread`
+/// (AGENTS 6: never a guess).
 #[test]
 fn served_only_on_the_network_it_was_turned_on_at() {
     let home = Network(HardwareAddress::parse("e4:f4:c6:0a:5e:a1").unwrap());
@@ -205,12 +179,8 @@ fn served_only_on_the_network_it_was_turned_on_at() {
     );
 }
 
-/// **The room door consents to no entry.** Its one check is of the
-/// caller's address and the one it asks for, which prove no person, so a lend's answer there naming entries
-/// to write as this computer's person is refused, of every kind, and says
-/// so (`origin::Unconsented::NetworkOnly`). Planted, watched failing: the
-/// room's value set to `Appending::Granted`, what `origin::reach` assumed
-/// when a door named none.
+/// The room door consents to no entry: its address check proves no person, so a lend's answer naming entries to write
+/// is refused, every kind.
 #[test]
 fn the_room_door_consents_to_no_entry() {
     use crate::origin::{Appending, Unconsented};

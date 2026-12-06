@@ -1,28 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A lend (DESIGN §3): a service on this computer, on a localhost port, that
-//! its person lends to every group the computer holds, kept as data — a
-//! declaration file the member door reads on every request, so a running
-//! node sees a lend declared or withdrawn with no restart. `svrngs share`
-//! writes it through [`publish`], and `svrngs unshare` takes it back
-//! through [`withdraw`], whether or not svrngs is running (u3-5), turning
-//! it off for the room first ([`crate::room::withdraw`]). Or an
-//! app's folder the group carries, found where the group's folder places it
-//! and never declared ([`Source::Carried`], v1ui-shelf (a)).
-//!
-//! ```text
-//!   <data dir>/lends/<lend>.json                       what the door may do
-//!   <data dir>/choices/<lend>.json                     each person's yes and stop
-//!   <data dir>/secrets/lends/<lend>/<header>   0600    the lender's secret
-//!   <data dir>/mine/<lend>.json                        its lender using it ([`mine`])
-//! ```
-//!
-//! The declaration holds the port, the kind, how many people may use it at
-//! once if its lender names a number, the paths the door refuses and, when its lender states one, the
-//! upload it may use (u3-6); the secret is apart, in
-//! [`crate::declared`]'s store, so the file a person may show someone
-//! carries none of it. Neither enters the record: what a computer lends is
-//! asked of it, never stored (DESIGN §3, "Lends are asked, not stored"), and
-//! [`Offered`] is its answer.
+//! A lend (DESIGN §3): a localhost service lent to every group this computer holds, a declaration file the door rereads
+//! on each request.
 
 use std::num::{NonZeroU16, NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
@@ -42,30 +20,19 @@ mod tests_support;
 #[cfg(any(test, feature = "test-support"))]
 pub use tests_support::declare;
 
-/// A lend's name: the file its declaration is kept in, and the path segment
-/// a member's request names it by (`/lend/<name>/…`). ASCII letters, digits,
-/// `-` and `_`, 1..=64 bytes — upstream's rule for an app's name
-/// (`commonwealth-transport/src/iroh_identity_forward.rs:153`,
-/// `valid_app_name`), so a name cannot express a path, an encoded slash or a
-/// stray byte, and one that could is refused, never repaired.
+/// A lend's name, its file and `/lend/<name>/` segment: ASCII letters, digits, `-`, `_`, 1..=64 bytes (upstream
+/// `valid_app_name`); refused, not repaired.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct LendName(String);
 
-/// Which program a lend is, for the apps that read the list of what members
-/// lend (DESIGN §3, "an opaque kind the app interprets"): a name of the same
-/// rule as [`LendName`]'s, which svrngs carries and never reads. Open: every
-/// Jellyfin shares the word, and it is the same word in a `reads.txt`, so
-/// it owns nothing. On the wire and in a lend's file it is the field `kind`.
+/// Which program a lend is, for apps reading the list (DESIGN §3): an opaque name svrngs carries, never reads, and owns
+/// nothing by. On the wire: `kind`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Program(String);
 
-/// Which app: the name of its folder under `apps/`, exclusive in its group,
-/// and of the part of the permanent record its entries go under,
-/// `<name>/…`. Not [`Program`], whose word anyone may lend under, so that
-/// a program's word never writes a part by accident; not
-/// [`svrngs_core::app::App`] either, the lowercase name an app signs under.
+/// Which app: its folder under `apps/` and its part of the record, `<name>/…`.
 ///
 /// ```
 /// use svrngs_node::lend::AppName;
@@ -73,7 +40,7 @@ pub struct Program(String);
 /// assert_eq!(money.act(br#"{"op":{"kind":"note"}}"#).unwrap()["payload"]["kind"], "Money/note");
 /// ```
 ///
-/// A lend's word is a [`Program`], and a program does not write a part:
+/// A [`Program`] never writes a part:
 ///
 /// ```compile_fail
 /// use svrngs_node::lend::{AppName, Program};
@@ -83,11 +50,8 @@ pub struct Program(String);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppName(String);
 
-/// Text held whole once `$fits` says it fits, parsed once, each refused by
-/// its own name: [`LendName`], [`Program`] and [`AppName`], a declared
-/// header's rule's name, the same bytes and bound — both become a file name
-/// under the data dir and a token on the wire — [`SendRow`] and
-/// [`DropHeader`].
+/// Text held whole once `$fits` says it fits, parsed once, each refused by its own name; names become file names and
+/// wire tokens alike.
 macro_rules! header_named {
     ($($name:ident: $fits:path, $refused:ident, $not:literal);+) => {$(
         impl $name {
@@ -124,14 +88,8 @@ header_named!(
 );
 
 impl AppName {
-    /// A lent app, by the word it is lent under, as the owner of
-    /// `<word>/…` in the group whose folders are `runs`; none when a folder
-    /// there has that name. A lent app writing its own entries holds an
-    /// [`AppName`] and not a [`Program`], because it writes a part as a
-    /// folder's app does; and this is the one way from a word to an owner
-    /// of a part, since a word is anyone's until a group's own record says
-    /// no folder claims it, and that word came over the wire, so it is
-    /// asked each time.
+    /// A lent app by its word, owner of `<word>/…` in the group whose folders are `runs`; none if a folder has that
+    /// name. Asked each time: words come wired.
     pub(crate) fn of_lent(word: &Program, runs: &svrngs_core::Runs) -> Option<Self> {
         (!runs.brought.contains_key(word.as_str())).then(|| Self(word.0.clone()))
     }
@@ -159,14 +117,8 @@ impl RefusedPath {
         }
     }
 
-    /// Whether `path` — a request's path, before its query — is this path or
-    /// under it, as `route_by_prefix` matches a prefix (upstream's `covers`,
-    /// `iroh_routed_forward.rs:304`): `/admin` covers `/admin` and
-    /// `/admin/x`, never `/administer`. svrngs compares both sides
-    /// percent-decoded, ASCII-case-blind and with repeated slashes as one,
-    /// where upstream compared bytes: the services behind a lend read
-    /// `/Admin`, `/%41dmin` and `//admin` as `/admin`, and a refusal a
-    /// client could dodge by spelling is not one.
+    /// Whether `path` is this path or under it (`/admin` covers `/admin/x`, not `/administer`): decoded, case-blind,
+    /// slashes merged, so no spelling dodges.
     pub fn covers(&self, path: &str) -> bool {
         let prefix = comparable(&self.0);
         let path = comparable(path);
@@ -201,13 +153,8 @@ fn comparable(path: &str) -> String {
     out.into_iter().collect()
 }
 
-/// A `sends:` row a lend accepts (svrn-docs `rings/current/CONTRACTS.md`
-/// §2, §7): one method that writes and one exact path, `POST /v1/embeddings`,
-/// another app on its person's own computer may send to. Its path is
-/// `/`-led segments of `[A-Za-z0-9._~-]`, none empty, `.` or `..`, so no
-/// row holds an encoding; it is compared byte for byte ([`Self::is`]), never
-/// as [`RefusedPath::covers`] compares, since a decoder would widen an exact
-/// allow. Parsed where a programs file is read and again as a lend's file is.
+/// A `sends:` row (CONTRACTS.md §2, §7): one writing method, one exact path with no encodings, compared byte for byte;
+/// a decoder would widen the allow.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct SendRow(String);
@@ -238,14 +185,8 @@ impl SendRow {
     }
 }
 
-/// A header a lend's `drops:` row takes off every request to it, whoever
-/// asks (CONTRACTS §2): one a service would act on to do what its lender
-/// keeps back, such as llama-server's `x-conversation-id`. Its name in lower
-/// case, as a request's headers are compared, and never one svrngs sets or
-/// relies on: the door's `x-svrngs-` headers, the pass and the link among
-/// them, a hop-by-hop one, `host`, `cookie` or `content-length`, the one
-/// list a header its lender adds is held to ([`crate::share::key_header_fits`]).
-/// Parsed where a programs file is read and again as a lend's file is.
+/// A header a lend's `drops:` row strips from every request (CONTRACTS §2); lower case, never one svrngs sets or relies
+/// on (`share::key_header_fits`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct DropHeader(String);
@@ -259,9 +200,8 @@ impl DropHeader {
     }
 }
 
-/// The upload a lend's lender says it may use, in bits a second: stated,
-/// never measured (DESIGN §3, "The upload is declared"), so the share the
-/// door tells each request is a declared figure and says so.
+/// The upload a lend's lender says it may use, bits a second: declared, never measured (DESIGN §3), so the share told
+/// each request says it is declared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Upload(NonZeroU64);
@@ -286,21 +226,17 @@ impl std::fmt::Display for Upload {
     }
 }
 
-/// Where a lend's answers come from (v1ui-shelf (a); COMMUNITY_APPS §3,
-/// "Port or folder"): a program on this computer, which goes with its
-/// lender, or an app's folder the group carries, which stays with the
-/// group.
+/// Where a lend's answers come from (COMMUNITY_APPS §3): a program here, going with its lender, or an app folder the
+/// group carries, staying with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
     /// The service's port on 127.0.0.1.
     Port(NonZeroU16),
-    /// `apps/<name>/` in a synced folder of the group whose id is the
-    /// `String`, served by each computer holding it, from its store
-    /// ([`crate::folder::Folders::carried`]): lent to that group alone.
+    /// `apps/<name>/` in a synced folder of the group with that id, served by each computer holding it from its store:
+    /// lent to that group alone.
     Carried(AppName, String),
-    /// A port on 127.0.0.1 carried as its own bytes, not a page's
-    /// (give-udp, give-tcp; `svrngs share <port> --udp` or `--tcp`): the
-    /// door's [`crate::alpn::Alpn::Port`], never its HTTP.
+    /// A port on 127.0.0.1 carried as raw bytes (`svrngs share <port> --udp` or `--tcp`): the door's
+    /// [`crate::alpn::Alpn::Port`], never its HTTP.
     Raw(Raw, NonZeroU16),
 }
 
@@ -323,21 +259,17 @@ impl Raw {
     }
 }
 
-/// Which groups a declared lend is lent to (LENDING_SCOPE §"Policy and
-/// representation"): the explicit stable group IDs its lender chose, or the
-/// legacy declaration that named none. A closed type (AGENTS 9) so a
-/// selection is never confused with its absence.
+/// Which groups a lend is lent to (LENDING_SCOPE): chosen stable group IDs, or a legacy declaration naming none. Closed
+/// (AGENTS 9): none isn't a choice.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(from = "Option<Vec<String>>", into = "Option<Vec<String>>")]
 pub enum Audience {
-    /// A declaration that predates selection, or one never stamped: no
-    /// group is reached, and the person must choose. Never all groups
-    /// (ARCH 6): an old broad declaration is paused, not inherited.
+    /// A declaration from before selection, or never stamped: reaches no group until the person chooses. Never all
+    /// groups (ARCH 6): old broad ones pause.
     #[default]
     Legacy,
-    /// The groups the lender explicitly chose, by their stable IDs. Empty,
-    /// with no key in [`Terms::keys`], is paused; a carried app's own group
-    /// is separate and never stored here ([`Source::Carried`]).
+    /// The groups the lender chose, by stable ID. Empty with no key in [`Terms::keys`] is paused; a carried app's own
+    /// group is never stored here.
     Selected(Vec<String>),
 }
 
@@ -370,9 +302,8 @@ impl Audience {
     }
 }
 
-/// A key as a pass names its signer: 64 lowercase hex, parsed as it is
-/// read, so a key's entry is found by exact text and one typed in another
-/// spelling is refused, never listed to match nothing.
+/// A key as a pass names its signer: 64 lowercase hex, parsed on read, so entries match by exact text and another
+/// spelling is refused, not unmatched.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Signer(String);
@@ -383,13 +314,8 @@ impl Signer {
     }
 }
 
-/// A key its lender trusts to open a lend (DESIGN §3, "A lend opens only
-/// to who its lender listed"): whoever holds a pass it signed for this
-/// lend, ending no later than `longest` seconds from now. `since` is the
-/// lend's revision when the key was added, stamped by [`trust`] in the
-/// change that adds it and never typed, so a key taken away and added
-/// again is another entry, and a use let in under the first is not let in
-/// under the second.
+/// A key trusted to open a lend (DESIGN §3): passes it signed, ending within `longest` s; `since`, set by [`trust`],
+/// makes a re-added key a new entry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Key {
@@ -398,9 +324,8 @@ pub struct Key {
     pub name: String,
     pub longest: NonZeroU32,
     since: u64,
-    /// How many computers holding its passes may have an answer open at
-    /// once (B4): none unless its lender set it, and absent from the file
-    /// then, so an entry without it reads and writes as before.
+    /// How many computers holding its passes may have an answer open at once (B4): none unless its lender set it, and
+    /// then absent from the file, as before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at_once: Option<NonZeroU16>,
 }
@@ -421,37 +346,21 @@ pub struct Lend {
     pub terms: Terms,
 }
 
-/// The terms a lend is lent on, as its lender declared them: which groups
-/// it is lent to, how many people may use it at once, what the door
-/// refuses of it, the upload its lender declares, if any, and the rest.
-/// None of them, for a carried app's own ([`Lend::carried`]). As its
-/// declaration keeps them, beside its [`Head`]: a field it does not know is
-/// refused, not ignored, since a misspelt `refused` read as no refusals
-/// would open what the lender closed (ARCH 6). A limit absent is none —
-/// everyone at once, never a number nobody chose — and an upload absent is
-/// none declared.
+/// A lend's terms as its lender declared them; an unknown field is refused, never ignored (ARCH 6). An absent limit
+/// means everyone; absent upload, none.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Terms {
-    /// The groups its lender explicitly chose (LENDING_SCOPE), by their
-    /// stable IDs. A carried app's audience is its own group
-    /// ([`Source::Carried`]), never this. Absent is a legacy declaration
-    /// that named none: paused, needing selection, never all groups (ARCH
-    /// 6). `deny_unknown_fields` makes an old binary refuse a scoped file
-    /// rather than share it globally on downgrade: written always, `null`
-    /// for legacy, so every file this build writes is refused by an old one.
+    /// The groups its lender chose, by stable ID (LENDING_SCOPE); absent is legacy, paused, never all (ARCH 6). Always
+    /// written, so old binaries refuse it.
     #[serde(default, rename = "groups")]
     pub audience: Audience,
-    /// The keys its lender trusts, beside its groups ([`Key`]): none
-    /// written when there are none, so such a file is byte for byte what
-    /// an svrngs from before keys writes, and one that holds a key is
-    /// refused by it (`deny_unknown_fields`), lent to nobody. Added only by
-    /// [`trust`], and kept through a declaration published again.
+    /// The keys its lender trusts: none written when empty, so the file matches older builds, which refuse one holding
+    /// a key. Added only by [`trust`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keys: Vec<Key>,
-    /// How many people may use it at once (DESIGN §3, "Too many at once"):
-    /// none when its lender names no number, and then everyone in its
-    /// selected groups (bash-limit; the operator, 2026-10-12).
+    /// How many people may use it at once (DESIGN §3, "Too many at once"): none when its lender names no number, then
+    /// all its selected groups (bash-limit).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<NonZeroU16>,
     /// Each read as [`RefusedPath::parse`] reads it ([`read`]).
@@ -465,64 +374,40 @@ pub struct Terms {
         skip_serializing_if = "Option::is_none"
     )]
     pub upload: Option<Upload>,
-    /// The kinds of lend its pages read (u5-2, `svrngs share --reads`):
-    /// a phone's page passes whoever opens it to the group's lends of each
-    /// kind too, as that person (DESIGN §3, "Lent apps", call 6). A carried
-    /// app's are its reads.txt's, read as each person runs it
-    /// ([`crate::folder::Folders::reads`]), and none here.
+    /// The lend kinds its pages read (u5-2, `share --reads`): a phone's page passes its opener to the group's lends of
+    /// each, as that person (DESIGN §3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reads: Vec<Program>,
-    /// Its sign-in with svrngs when it says so (SIGN_IN_WITH_SVRNGS §5,
-    /// "Turning it on"): the client id and secret its lender copies into
-    /// the app's own settings form. This is the one place the provider
-    /// reads them. Read as [`SignInWithSvrngs::checked`] reads it.
+    /// Its sign-in with svrngs, when on (SIGN_IN_WITH_SVRNGS §5): the client id and secret its lender copies into the
+    /// app; the provider's one source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in_with_svrngs: Option<SignInWithSvrngs>,
-    /// What an app receives of it, in its lender's words (sup-2, `svrngs
-    /// share --ask`): a lend that asks lets an app in only on its person's
-    /// yes ([`crate::door::choices`]). svrngs carries the words to every
-    /// list and never reads them.
+    /// What an app receives of it, in its lender's words (`share --ask`): a lend that asks lets an app in only on its
+    /// person's yes. svrngs never reads them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asks: Option<String>,
-    /// Its `sends:` rows, its lender's yes to its terms' (CONTRACTS §2, "The
-    /// lend is the yes"): where a carried app may send to it, as its person
-    /// says ([`crate::door::admit`]). None for a carried app's own. Each
-    /// parsed as it is read ([`SendRow`]); an svrngs from before sends
-    /// refuses a file that holds one, never reading it as a lend that
-    /// sends nothing.
+    /// Its `sends:` rows, its lender's yes (CONTRACTS §2): where a carried app may send to it; none for a carried app's
+    /// own. Older svrngs refuses the file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sends: Vec<SendRow>,
-    /// Its `drops:` headers from its groups' own terms, copied as it is
-    /// lent (the lend is the yes); the shipped table's are read as each
-    /// request is ([`crate::share::dropped_of`]). Each parsed as it is read
-    /// ([`DropHeader`]); an svrngs from before drops refuses a file that
-    /// holds one, never reading it as a lend that drops nothing.
+    /// Its `drops:` headers from its groups' terms, copied as lent; the shipped table's are read per request. Older
+    /// svrngs refuses a file holding one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drops: Vec<DropHeader>,
-    /// What its lender approved on its port (svrn-docs SHARE_BINDING §5.1):
-    /// the door carries a connection only to that ([`crate::door::bound`]).
-    /// None for a carried app, which svrngs serves itself, and for one lent
-    /// before this, which is held until its lender approves what runs. An
-    /// svrngs from before approvals refuses a file that holds one, so a
-    /// downgrade lends nothing unbound.
+    /// What its lender approved on its port (SHARE_BINDING §5.1), the door's only target. None for a carried app or a
+    /// pre-approval lend, held till approved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approved: Option<Approved>,
-    /// The unit its lender approved, renewed through the unit's restarts
-    /// (svrn-docs KEEP_SHARING_ON_RESTART §2, door/bound.rs `renewed`):
-    /// none when what they approved runs in no unit of theirs, or they
-    /// asked to choose again after each. An svrngs from before refuses it.
+    /// The unit its lender approved, renewed through its restarts (KEEP_SHARING_ON_RESTART §2); none when no unit of
+    /// theirs runs it, or they choose each time
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep: Option<crate::job::Keep>,
-    /// When it was first lent, in Unix seconds, which a group's page says
-    /// ("Lent on 3 Oct"): written with a new lend and kept through each
-    /// change ([`changed`]), so one lent before this says none, never
-    /// today. An svrngs from before refuses it.
+    /// When first lent, Unix seconds, for a group's page ("Lent on 3 Oct"): kept through changes, so an older lend says
+    /// none, not today. Old svrngs refuses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<i64>,
-    /// Its lender's choice that it is for programs, such as a chat app, not
-    /// for a tab (`POST /lent`): what it can do, never its kind's name, so
-    /// its cell on a group's page leads with Play and the address it
-    /// copies. An svrngs from before refuses it.
+    /// Its lender's choice that it is for programs, not a tab: what it can do, never its kind, so its cell leads with
+    /// Play. Older svrngs refuses it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub for_programs: bool,
     /// A disk snapshot for renewal, absent in a draft or during a concurrent edit.
@@ -530,10 +415,8 @@ pub struct Terms {
     pub revision: Option<u64>,
 }
 
-/// What a declaration says beside a lend's [`Terms`]: the port it is
-/// answered on, `raw` absent for a page's, as every declaration before
-/// give-udp is; and what it is, refused when absent, never taken as a
-/// default nobody declared. First in the file, as it always was.
+/// What a declaration says beside [`Terms`]: its port, `raw` absent for a page's; and what it is, refused when absent,
+/// never defaulted. First in file.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Head {
@@ -543,17 +426,12 @@ struct Head {
     kind: Program,
 }
 
-/// What V1.12.0 to V1.12.2 kept of the program a lend was lent from, by
-/// these keys of its declaration: never read, so a lend from then reads as
-/// one with nothing approved, held until its lender approves (SHARE_BINDING
-/// §5.5); and kept as it was when the file is written again, so V1.12.2,
-/// started again, finds its own and records nothing (SHARE_BINDING_REVIEWS
-/// §6 #9).
+/// What V1.12.0-V1.12.2 kept of a lend's program: never read, so such a lend is held until approved (SHARE_BINDING
+/// §5.5), and kept as it was on rewrite.
 const BEFORE: [&str; 3] = ["owner", "sandbox", "command"];
 
-/// A declaration as it is written: its [`Head`], then its [`Terms`], then
-/// the keys it kept from before approvals ([`BEFORE`]), each key where it
-/// always was.
+/// A declaration as written: its [`Head`], its [`Terms`], then the keys kept from before approvals ([`BEFORE`]), each
+/// key where it always was.
 #[derive(Serialize)]
 struct Declared<'a> {
     #[serde(flatten)]
@@ -565,10 +443,8 @@ struct Declared<'a> {
 }
 
 impl Lend {
-    /// This lend's label on the computer whose key is `lender`: a carried
-    /// app's the group's one ([`Label::carried`]), whichever computer
-    /// carries it; a declared lend's its lender's. The one decider of a
-    /// lend's label, its [`Offered`]'s too.
+    /// This lend's label on `lender`'s computer: a carried app's is its group's one, whoever carries it; a declared
+    /// lend's, its lender's. The one decider.
     pub fn label(&self, lender: &[u8; 32]) -> Label {
         let carried = match &self.source {
             Source::Carried(app, group) => Some((app.as_str(), group.as_str())),
@@ -586,11 +462,8 @@ impl Lend {
         }
     }
 
-    /// The app `kind` carried in `group`: its name the kind's and the
-    /// group id's first 16 letters, so a computer in two groups carrying an
-    /// app of one name gives each a label of its own (COMMUNITY_APPS §7,
-    /// found 2); `None` for a folder's name that is not a kind's, traced
-    /// as left out (#167).
+    /// The app `kind` carried in `group`, its label unique per group (COMMUNITY_APPS §7); `None` for a folder name
+    /// that's no kind, traced as left out (#167).
     pub fn carried(kind: &str, group: &str) -> Option<Self> {
         let name = svrngs_core::pass::carried_name(kind, group);
         let (Ok(name), Ok(app)) = (LendName::parse(&name), AppName::parse(kind)) else {
@@ -602,10 +475,8 @@ impl Lend {
             // Listed under its own name: what a reader of it names.
             kind: Program(app.0.clone()),
             source: Source::Carried(app, group.into()),
-            // A carried app's reach is its own group, by `Source::Carried`;
-            // this audience is never consulted for one. Its reads are read
-            // from its files as each person runs them, which a lookup reads
-            // none of ([`crate::folder::Folders::reads`]).
+            // A carried app's reach is its own group, by `Source::Carried`; this audience is never consulted. Its reads
+            // come from its files as each person runs it.
             terms: Terms {
                 audience: Audience::Selected(Vec::new()),
                 ..Terms::default()
@@ -636,10 +507,8 @@ impl Lend {
     }
 }
 
-/// The characters a sign-in client's id and secret may be made of
-/// (SIGN_IN_WITH_SVRNGS §5a, "Make the client id and secret from
-/// `[A-Za-z0-9-._~]` only, because clients disagree on encoding Basic
-/// credentials"): RFC 3986's unreserved set, and no others.
+/// The characters a sign-in client's id and secret may use (SIGN_IN_WITH_SVRNGS §5a): RFC 3986 unreserved only, as
+/// clients encode Basic differently.
 pub fn client_alphabet(raw: &str) -> bool {
     !raw.is_empty() && raw.bytes().all(unreserved)
 }
@@ -650,11 +519,8 @@ fn unreserved(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b"-._~".contains(&b)
 }
 
-/// A lend's OpenID Connect client, as its lender's declaration keeps it
-/// (SIGN_IN_WITH_SVRNGS §5 "Turning it on", §8 9): the id and secret the
-/// lender copies into the app's form. A client with no secret asks as a
-/// public client. A field it does not know is refused, as the declaration
-/// refuses one.
+/// A lend's OpenID Connect client as declared (SIGN_IN_WITH_SVRNGS §5): id and secret for the app's form; no secret is
+/// a public client. Unknowns refused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SignInWithSvrngs {
@@ -664,9 +530,8 @@ pub struct SignInWithSvrngs {
 }
 
 impl SignInWithSvrngs {
-    /// The client, when its id and secret are made from
-    /// [`client_alphabet`]'s characters: a declaration hand-edited to
-    /// another spelling is refused, never repaired.
+    /// The client, when its id and secret use only [`client_alphabet`]: a declaration hand-edited to another spelling
+    /// is refused, never repaired.
     pub fn checked(self) -> Result<Self, LendError> {
         let ok = client_alphabet(&self.client_id)
             && self.client_secret.as_deref().is_none_or(client_alphabet);
@@ -679,10 +544,8 @@ impl SignInWithSvrngs {
     }
 }
 
-/// A lend as its lender's computer answers a member who asks what it
-/// lends: its public part, and how many people use it now (DESIGN §3, "the
-/// services the group's members lend"). Parsed on the asker's side, so a
-/// name that is not one never becomes an address.
+/// A lend as its lender's computer answers a member asking what it lends: its public part and users now (DESIGN §3).
+/// Parsed by the asker, never trusted.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Offered {
     pub name: LendName,
@@ -694,10 +557,8 @@ pub struct Offered {
     /// The people the door counts on it now (`door::limit`): a request in
     /// flight, or one within its window.
     pub using: u32,
-    /// The upload its lender declares (u5-1), so an app knows a lend's
-    /// share before the door counts anyone on it. On the wire as
-    /// `upload_bps`, `null` when none is declared, and required on read:
-    /// an answer that leaves it out is not one, never read as none.
+    /// The upload its lender declares (u5-1), wire `upload_bps`, `null` for none; required on read: an answer omitting
+    /// it is no answer, never read as none.
     #[serde(rename = "upload_bps", deserialize_with = "Option::deserialize")]
     pub upload: Option<Upload>,
     /// The kinds of lend it reads (u5-2).
@@ -706,26 +567,20 @@ pub struct Offered {
     /// absent when it asks nobody.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub asks: Option<String>,
-    /// The group that carries it, when its group's folder does (v1ui-shelf
-    /// (a)): lent to that group alone, and one copy of it shown, whichever
+    /// The group that carries it, when its group's folder does: lent to that group alone, one copy shown whichever
     /// computer answers. Absent for a port's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
-    /// The groups this lend is lent to, by stable ID (LENDING_SCOPE): the
-    /// audience a list discloses. `null` is a legacy declaration that needs
-    /// selection; `[]` is paused. An absent field reads as `null`, from an
-    /// answer that names no audience, and is listed to nobody — never taken
-    /// as all groups (`Offered::listed`).
+    /// Its groups by stable ID (LENDING_SCOPE): `null` legacy, needing selection; `[]` paused; absent reads as `null`,
+    /// listed to nobody, never all groups.
     #[serde(default, deserialize_with = "Option::deserialize")]
     pub groups: Option<Vec<String>>,
-    /// How its bytes travel when it is a port's own, not a page's
-    /// (give-play): what the home page offers Play for. Absent for a page,
-    /// and from a computer whose svrngs lends no port.
+    /// How its bytes travel when it is a port's own, not a page's (give-play): what the home page offers Play for.
+    /// Absent for a page and older svrngs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw: Option<Raw>,
-    /// Its `sends:` rows ([`Lend::sends`]), so a person's computer shows
-    /// where an app would send before they say yes. Absent for none, and
-    /// passed over by an svrngs from before sends.
+    /// Its `sends:` rows, so a person's computer shows where an app would send before they say yes. Absent for none;
+    /// older svrngs passes over it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sends: Vec<SendRow>,
     /// When it was first lent ([`Terms::since`]), absent where its lender's
@@ -735,54 +590,36 @@ pub struct Offered {
     /// Its lender's choice that it is for programs ([`Terms::for_programs`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub for_programs: bool,
-    /// Whether its service took a connection on its lender's computer as it
-    /// listed it (`door::offered`): `false` is a lend whose program is not
-    /// running, so a friend is told before opening it, not by a 502. Absent
-    /// for a carried app, which svrngs serves itself, for a UDP port, and
-    /// from an svrngs from before this, which said nothing.
+    /// Whether its service took a connection as it was listed: `false` means its program isn't running, told before
+    /// opening, not by a 502. Absent if unread.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answering: Option<bool>,
-    /// Why nobody can open it (SHARE_BINDING §5.2, §5.5), its lender's own
-    /// list says: absent when nothing holds it. A member is told
-    /// [`Offered::closed`] in its place.
+    /// Why nobody can open it (SHARE_BINDING §5.2, §5.5), in its lender's own list; absent when nothing holds it.
+    /// Members get [`Offered::closed`] instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<Hold>,
-    /// Why nobody can open it, and when its lender's door first judged it
-    /// so, in every list, a member's too: absent when nothing holds it. A field of its own, not `held`,
-    /// which an svrngs from before `changed` (V1.14.0) reads, and fails a
-    /// whole list on a hold it doesn't know.
+    /// Why nobody can open it and when first judged so, in every list; absent if not held. Not `held`, which older
+    /// svrngs (V1.14.0) fails a whole list on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed: Option<Closed>,
-    /// The release of svrngs its lender's computer runs, as `svrngs
-    /// version` says it; absent from an svrngs from before this. Never
-    /// `version`: a member's [`crate::node::Lending`] flattens this beside
-    /// its own `version`, the protocol a page dials by, and two keys of one
-    /// name in one object leave a page reading the last.
+    /// The svrngs release its lender runs, as `svrngs version` says; never `version`, which [`crate::node::Lending`]
+    /// flattens beside its protocol `version`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release: Option<String>,
-    /// What answers on its port now, as its lender approves it
-    /// (SHARE_BINDING §5.4): in its lender's own list alone, never a
-    /// member's; absent where it isn't read, and where it couldn't be
-    /// ([`Offered::unread`]), so `[]` is nothing answering.
+    /// What answers on its port now, for approval (SHARE_BINDING §5.4): in its lender's own list only; absent where
+    /// unread or unreadable, so `[]` is nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<Vec<Answer>>,
-    /// Why what answers on its port couldn't be read, when it couldn't, on
-    /// a held lend in its lender's own list: a closed set
-    /// ([`crate::uid::Unread`]), so a couldn't-read is said as one, with its
-    /// reason, never as nothing answering. Its lender's own computer alone
-    /// writes it, so it is never read from another's answer.
+    /// Why what answers on its port couldn't be read, a closed set ([`crate::uid::Unread`]), never said as nothing;
+    /// written only by its lender's computer.
     #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub unread: Option<crate::uid::Unread>,
-    /// An opaque name for what `answers` shows, which approving it sends
-    /// back, so what changed since is refused, not approved unseen
-    /// ([`crate::share::token`]); given only where approving it would be
-    /// taken ([`crate::share::approve`]), so a page offers Keep sharing it
-    /// by this alone.
+    /// An opaque name for what `answers` shows, sent back on approval so later changes are refused, not approved
+    /// unseen; given only where approval is taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
-    /// Its lender's words for each key it trusts ([`Terms::keys`]), so its
-    /// row says who can open it: in its lender's own list alone, never a
-    /// member's, and absent for none.
+    /// Its lender's words for each key it trusts, so its row says who can open it: in its lender's own list only, never
+    /// a member's; absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trusts: Vec<String>,
     /// Its lender using it themselves ([`Using`]), absent when they aren't:
@@ -800,10 +637,8 @@ pub struct Offered {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Closed {
     pub held: Hold,
-    /// When its lender's door first judged it held so, as that computer
-    /// kept it ([`crate::events`]): the door judges a lend as it is listed
-    /// or asked, so this can be long after it became so, never before.
-    /// `null` where it kept none.
+    /// When its lender's door first judged it held ([`crate::events`]): judged only when listed or asked, so maybe
+    /// later, never earlier. `null` if none kept.
     pub first_judged: Option<i64>,
 }
 
@@ -821,9 +656,8 @@ pub enum Hold {
     Changed,
 }
 
-/// What holds a lend's port, as read to show its lender, never compared
-/// (SHARE_BINDING §5.1, I5): a process of svrngs's account, or another
-/// account, whose programs are that account's to read.
+/// What holds a lend's port, read to show its lender, never compared (SHARE_BINDING §5.1, I5): a process of svrngs's
+/// account, or another account.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Answer {
@@ -870,10 +704,8 @@ impl std::fmt::Display for Answer {
 }
 
 impl Offered {
-    /// This lend's label as listed by the computer whose key is `lender`,
-    /// 64 hex, at `version` ([`Lend::label`]): a carried app's at a computer
-    /// below 6 its copy's own, as that computer serves it
-    /// ([`crate::version::carried_once`]); `None` for a key that is not one.
+    /// This lend's label as `lender` lists it at `version`; a carried app's below 6 is its copy's own
+    /// (`version::carried_once`); `None` for a bad key.
     pub(crate) fn label(&self, lender: &str, version: u32) -> Option<Label> {
         let key: [u8; 32] = hex::decode(lender).ok()?.try_into().ok()?;
         let once = crate::version::carried_once(Some(version));
@@ -882,14 +714,8 @@ impl Offered {
         Some(Label::lent(&key, self.name.as_str(), carried))
     }
 
-    /// Whether this lend is listed to an asker the groups `stands` answers
-    /// yes to (LENDING_SCOPE §"Enforcement and disclosure"): a carried app
-    /// only in its own group (COMMUNITY_APPS §7, found 3), a declared lend
-    /// only through a group it is actually lent to. A legacy declaration
-    /// (`groups` null) and a paused one (`[]`) are never listed; the
-    /// audience is never widened to every shared group. Its `groups` keep
-    /// only those `stands` answers yes to: the rest of its audience is
-    /// never told to the asker.
+    /// Whether this lend is listed to an asker whose groups `stands` admits (LENDING_SCOPE): legacy and paused never
+    /// are; `groups` pared to those shared.
     pub(crate) fn listed(&mut self, stands: impl Fn(&str) -> bool) -> bool {
         if let Some(ids) = &mut self.groups {
             ids.retain(|id| stands(id));
@@ -973,10 +799,8 @@ pub fn secret_dir(data_dir: &Path, name: &LendName) -> PathBuf {
     data_dir.join("secrets").join("lends").join(name.as_str())
 }
 
-/// Where the lend `name` keeps what another app reading it is let in as:
-/// the lender's account for the group, sent only on that app's GET or HEAD
-/// (`crate::door`'s carry), never on a person's own use of it. Inside the
-/// lend's secret, so declaring the lend again or unsharing it ends it too.
+/// Where lend `name` keeps the account other apps read it as, sent only on their GET or HEAD; inside its secret, so
+/// unsharing ends it.
 pub fn readers_dir(data_dir: &Path, name: &LendName) -> PathBuf {
     secret_dir(data_dir, name).join("readers")
 }
@@ -991,10 +815,8 @@ pub fn keep_readers(data_dir: &Path, name: &LendName, pair: (&str, &str)) -> Res
     keep(data_dir, name, readers_dir(data_dir, name), pair)
 }
 
-/// Keep `(header, value)` in `path`, held as every change to the lend
-/// `name` is: [`readers_dir`]'s, or [`secret_dir`]'s for a header the lend's
-/// door adds to each request, in place of one of that name, the others left
-/// as they are; an empty value stops adding it.
+/// Keep `(header, value)` in `path`, under the lend's lock: readers', or a secret header the door adds in place of one
+/// so named; an empty value stops it.
 pub(crate) fn keep(
     data_dir: &Path,
     name: &LendName,
@@ -1072,16 +894,8 @@ fn parse(
     Ok((head, serde_json::from_value(file.into())?, before))
 }
 
-/// Lend each declaration from before groups, [`Audience::Legacy`] as
-/// [`all`] reads it (no `groups` key, or the `"groups": null` a first 5
-/// left), to `groups`, those this computer stands in now, under its lock
-/// before it lends anything: it opens for the people it opened for, a
-/// snapshot, so a group joined later is never added and its lender can pare
-/// it down (LENDING_SCOPE §"Updates, migration and mixed versions"). No
-/// group to name leaves `null`, read as needing selection. Either way an
-/// svrngs before 5 refuses the file (`deny_unknown_fields`) rather than
-/// lend it to every group. One that cannot be written is traced and left
-/// legacy, which no group reaches.
+/// Lends each legacy declaration to `groups` held now, under its lock: a snapshot, never later groups (LENDING_SCOPE);
+/// none to name leaves `null`.
 pub fn stamp(data_dir: &Path, groups: &[String]) {
     let listed = all(data_dir).inspect_err(|e| tracing::warn!(target: "lend", error = %e, "lend: refused — the declarations cannot be listed, so none is stamped; each stays as it is, lent to no group"));
     for read in listed.into_iter().flatten() {
@@ -1104,10 +918,8 @@ pub fn stamp(data_dir: &Path, groups: &[String]) {
     }
 }
 
-/// Every lend this computer declares, by name: each declaration read as
-/// [`read`] reads one. A file under `lends/` whose name is not a lend's is
-/// not one, and is passed over at debug; an entry the listing can't read is
-/// passed over at warn.
+/// Every lend this computer declares, by name: a file under `lends/` not named as a lend is passed over at debug, an
+/// unreadable entry at warn.
 pub fn all(data_dir: &Path) -> Result<Vec<Result<Lend, LendError>>, LendError> {
     let dir = lends_dir(data_dir);
     let entries = match std::fs::read_dir(&dir) {
@@ -1158,12 +970,8 @@ pub enum Credentials<'a> {
     Replace(Option<Header<'a>>),
 }
 
-/// Change the lend `name` in place: read it, let `edit` rewrite it, write it
-/// whole — the whole read/modify/write held under one per-lend lock, so a
-/// change never loses another's (LENDING_SCOPE). `false` when this computer
-/// lends nothing by that name; an error when it cannot be read or written,
-/// or the lock is held. Its write kept with the code that asked for it
-/// (`#[track_caller]`, [`write`]).
+/// Change lend `name` in place, read-modify-write under one per-lend lock so no change is lost (LENDING_SCOPE). `false`
+/// if none by that name; busy errs.
 #[track_caller]
 pub fn mutate(
     data_dir: &Path,
@@ -1179,10 +987,8 @@ pub fn mutate(
     .map(|rev| rev.is_some())
 }
 
-/// Publish the complete declaration at the reviewed revision. The existing
-/// credential and choice files are outside this change. A limit that would
-/// pause sharing while its lender uses it is refused under the lock without
-/// their yes, `pauses` (LENDER_HOLD §3.10).
+/// Publish the whole declaration at the reviewed revision, credentials and choices aside; a limit pausing the lender's
+/// use needs `pauses` (LENDER_HOLD).
 #[track_caller]
 pub(crate) fn publish(
     dir: &Path,
@@ -1205,9 +1011,8 @@ pub(crate) fn publish(
     .ok_or(LendError::Pauses)
 }
 
-/// What [`trust`] found, judged inside the change that adds the key, so
-/// two at once never list one key twice, nor two keys by one name, so a
-/// key is taken away by its name without a guess.
+/// What [`trust`] found, judged inside the change adding the key, so concurrent adds never list a key twice or two keys
+/// by one name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trusting {
     Added,
@@ -1219,11 +1024,8 @@ pub enum Trusting {
     NotAPage,
 }
 
-/// Add `key` to the keys the lend `name` trusts, in `words`, for passes
-/// ending no later than [`OWN_PASS_FOR`] from now, the pass a member's
-/// computer signs, so its lender picks no number; stamped with the
-/// revision this change takes ([`Key`]); anything but [`Trusting::Added`]
-/// writes nothing.
+/// Add `key` to lend `name`'s trusted keys, in `words`, for passes ending within [`OWN_PASS_FOR`], stamped with this
+/// revision. Only `Added` writes.
 #[track_caller]
 pub fn trust(
     data_dir: &Path,
@@ -1255,10 +1057,8 @@ pub fn trust(
     Ok(found)
 }
 
-/// The one change of a lend's declaration: at the revision `if_rev`, when
-/// one is asked, its secret kept or replaced. Every function between the
-/// code that asks for a change and [`write`] is `#[track_caller]`, so the
-/// write keeps that code's place.
+/// The one change of a lend's declaration, at revision `if_rev` when asked, its secret kept or replaced;
+/// `#[track_caller]` throughout keeps the asker.
 #[track_caller]
 fn changed(
     dir: &Path,
@@ -1330,11 +1130,8 @@ fn advance(path: &Path, rev: u64) -> Result<u64, LendError> {
     Ok(next)
 }
 
-/// Hold the per-lend lock while a read/modify/write of `name`'s
-/// declaration runs; let it go when the returned [`Locked`] drops. The
-/// standard library's file locks, as `cli::claim` uses them: no new
-/// lock crate (LENDING_SCOPE). A held lock is a visible busy, never a lost
-/// update. A read never creates a lock; absence precedes all versioned writes.
+/// Holds `name`'s lend lock through a read-modify-write until [`Locked`] drops (LENDING_SCOPE): held is a visible busy,
+/// never a lost update.
 fn lock_lend(data_dir: &Path, name: &LendName, writing: bool) -> Result<Option<Locked>, LendError> {
     let path = lock_path(data_dir, name, "lock");
     let file = if writing {
@@ -1370,11 +1167,8 @@ fn lock_lend(data_dir: &Path, name: &LendName, writing: bool) -> Result<Option<L
     }
 }
 
-/// A lend's lock, held until this drops, which unlocks it before the file
-/// closes: a program started while it was held shares the open file until
-/// that program runs, so closing alone left the lock held a moment, and
-/// the next change refused busy (lend/tests.rs
-/// `a_change_let_go_is_never_held_by_a_program_starting_at_the_time`).
+/// A lend's lock, unlocked before its file closes: a program started meanwhile shares the open file, so a close alone
+/// held the lock (lend/tests.rs).
 struct Locked(std::fs::File);
 
 impl Drop for Locked {
@@ -1384,10 +1178,8 @@ impl Drop for Locked {
     }
 }
 
-/// Set the groups the lend `name` is lent to, its other fields kept — its
-/// secret, its sign-in client and its choices (LENDING_SCOPE §"Audience-only
-/// edits retain credentials and choices"). Serialized like every change.
-/// `false` when this computer lends nothing by that name.
+/// Set lend `name`'s groups, keeping its secret, sign-in client and choices (LENDING_SCOPE); serialized like every
+/// change. `false` if none by that name.
 #[track_caller]
 pub fn set_audience(
     data_dir: &Path,
@@ -1401,10 +1193,8 @@ pub fn set_audience(
     })
 }
 
-/// `lend`'s declaration, through a file renamed into place, and kept with
-/// the code that asked for it, its caller's caller's place through every
-/// `#[track_caller]` between, and what became of its approval
-/// ([`crate::events`]).
+/// `lend`'s declaration, via a file renamed into place, kept with its asker's place (`#[track_caller]`) and its
+/// approval's fate ([`crate::events`]).
 #[track_caller]
 fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
     let code = std::panic::Location::caller().to_string();
@@ -1432,9 +1222,8 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
         before: before.unwrap_or_default(),
     };
     let text = serde_json::to_string_pretty(&file).expect("a declaration always serializes");
-    // A declaration holding the client secret is written the way this node
-    // writes a secret: 0600, and whole (SIGN_IN_WITH_SVRNGS §5, "Turning it
-    // on"). One with none keeps the ordinary whole write.
+    // A declaration holding the client secret is written as this node writes secrets: 0600 and whole
+    // (SIGN_IN_WITH_SVRNGS §5); else the usual whole write.
     let write = if lend.terms.sign_in_with_svrngs.is_some() {
         crate::declared::write_secret(&path, text.as_bytes())
     } else {
@@ -1455,14 +1244,8 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
     Ok(())
 }
 
-/// Take back the lend `name`: its declaration, then its choices, then its
-/// secret, then that its lender is using it, so a lend shared again asks
-/// again. `false`
-/// when this computer lends nothing by that name. Held under its lock like
-/// every change ([`mutate`]), so a change read before it cannot write the
-/// lend back; busy while another holds it; kept as taken back
-/// ([`crate::events`]). svrngs takes a lend back through
-/// [`crate::room::withdraw`], which turns it off for the room first.
+/// Take back lend `name`: declaration, choices, secret, its lender's use, under its lock so no stale change revives it.
+/// `false` if none by that name.
 pub fn withdraw(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
     let _held = lock_lend(data_dir, name, true)?;
     let slot = lock_path(data_dir, name, "rev");

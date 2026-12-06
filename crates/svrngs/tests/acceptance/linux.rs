@@ -1,10 +1,5 @@
-//! A Linux computer: a private D-Bus and `systemd --user` of its own, in a
-//! cgroup of its own named as logind names a person's (`user@<uid>.service`,
-//! which job.rs `unit_of` reads), handed every controller the gate's cgroup
-//! has, with a home, runtime dir and so Podman storage of its own: what
-//! crates/svrngs-node/tests/keeper_gate.py `user_manager` starts for each
-//! case, in Rust, one per computer. Read only through the person's own
-//! tools: `systemctl --user`, `ss`, `podman`.
+//! A Linux computer: its own D-Bus, `systemd --user`, cgroup (`user@<uid>.service`), home and Podman storage, as
+//! keeper_gate.py `user_manager` starts.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -14,11 +9,8 @@ use std::time::{Duration, Instant};
 use crate::os::{Job, Listener, Os, Tell, Unready};
 use crate::timing::HANG_GUARD;
 
-/// What every computer's processes trace, at debug where svrngs decides
-/// what it keeps and lends (plan, home, door, uid), and keeps for a group
-/// (custody), how Podman answers what it is asked (svrngs_keeper), and
-/// what its user manager says of a job a lend is kept to (job), and what
-/// the controller does and why (keep).
+/// What every computer's processes trace: debug where svrngs decides what to keep and lend, keeps for a group, asks
+/// Podman, reads jobs, and controls.
 const TRACED: &str =
     "info,plan=debug,home=debug,door=debug,uid=debug,cli=debug,custody=debug,svrngs_keeper=debug,job=debug,keep=debug,transport=warn";
 
@@ -50,9 +42,8 @@ impl Linux {
             std::process::id(),
             home.file_name().unwrap().to_string_lossy()
         );
-        // Short, under /tmp, not the home: a socket's path holds 108 bytes,
-        // and dbus-daemon refused a bus in the worktree's home ("Socket
-        // name too long", the first run's manager.log).
+        // Short, under /tmp, not the home: a socket path holds 108 bytes, and dbus-daemon refused one in the worktree's
+        // home ("Socket name too long").
         let runtime = Path::new("/tmp").join(&name);
         std::fs::create_dir_all(&runtime).unwrap();
         crate::os::set_mode(&runtime, 0o700);
@@ -71,18 +62,15 @@ impl Linux {
             ),
             ("LANG", "C.UTF-8".into()),
             ("NO_COLOR", "1".into()),
-            // Each node's runtime would start a worker a core, and the
-            // gate's 32 cores times a scenario's computers ran out of tasks
-            // (the verbs suite in a toolbox, 2026-11-17).
+            // Each node's runtime would start a worker per core; 32 cores times a scenario's computers ran out of tasks
+            // (verbs suite in a toolbox, 2026-11-17).
             ("TOKIO_WORKER_THREADS", "4".into()),
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))
         .chain(
-            // Its podman's images under its home, beside the gate's one
-            // read-only store, which holds the stand-in (scripts/gate/
-            // README.md, "A computer in the gate"), as keeper_gate.py:107
-            // names it.
+            // Podman's images under its home, beside the gate's one read-only store holding the stand-in
+            // (scripts/gate/README.md; keeper_gate.py:107).
             Path::new(STORAGE)
                 .is_file()
                 .then(|| ("CONTAINERS_STORAGE_CONF".to_string(), STORAGE.to_string())),
@@ -126,10 +114,8 @@ impl Linux {
                 .open(self.home.join("manager.log"))
                 .unwrap()
         };
-        // Each of the computer's own programs starts in its home, as a
-        // login's would, so nothing it writes by a relative name lands in
-        // the checkout: one did, an empty `oom` there (keeper_gate.py,
-        // Fedora gate, 2026-12-05).
+        // Each program starts in the computer's home, as a login's would, so nothing written by a relative name lands
+        // in the checkout (an `oom` once did).
         let bus = Command::new("dbus-daemon")
             .current_dir(&self.home)
             .args(["--session", "--nofork"])
@@ -209,16 +195,8 @@ impl Linux {
         self.empty_cgroups();
     }
 
-    /// Its person's containers ended at once, as the end of its manager
-    /// ends them on a Linux login, where Podman makes their cgroups through
-    /// systemd inside `user@<uid>.service`. Here Podman makes them itself
-    /// (the gate's containers.d says cgroupfs), outside the computer's
-    /// cgroup: under systemd, podman 4.9 looks for a pod's slice only
-    /// below `/user.slice/user-<uid>.slice/user@<uid>.service`, where no
-    /// computer of the gate's is, so it made each pod's slice again as it
-    /// started the pod's first container, and systemd refused it, "Unit
-    /// kept-libpod_pod_….slice was already loaded or has a fragment file":
-    /// no pod ever started (the first whole run of give_start, give_crash).
+    /// End the person's containers, as a manager's end does at logout: podman here uses cgroupfs outside the computer's
+    /// cgroup; under systemd no pod started.
     fn pods_down(&self) {
         let _ = Command::new("podman")
             .current_dir(&self.home)
@@ -230,10 +208,8 @@ impl Linux {
             .status();
     }
 
-    /// Every cgroup below the computer's own removed, once nothing is left
-    /// in them: a manager started again in the old `user@<uid>.service`,
-    /// which still enabled controllers for its children, could not move in
-    /// (the first run's manager.log, "cgroup.procs: I/O error").
+    /// Remove every empty cgroup below the computer's: a manager restarted in the old `user@<uid>.service` could not
+    /// move in ("cgroup.procs: I/O error").
     fn empty_cgroups(&self) {
         let began = Instant::now();
         let populated = || {
@@ -404,17 +380,8 @@ impl Os for Linux {
         env: &[(&str, String)],
         log: &Path,
     ) -> Result<(), String> {
-        // As web/install.sh `keep` writes Give's (its run, hold and
-        // Restart=on-failure), with its words where a scenario's reader
-        // finds them. KillMode=process stands in for podman's own scopes:
-        // on a computer, podman's systemd cgroup manager puts each
-        // container's conmon in a scope of its own, outside the unit that
-        // ran podman; here (cgroupfs, [`Linux::pods_down`]) conmon stays in
-        // give.service, so the unit's end killed it, and with it the pod
-        // Give keeps: a killed Give, started again, found its stand-in
-        // exited 0 a second before (conmon's cgroup
-        // `.../app.slice/give.service`, the stand-in's its own, in the
-        // first runs of g_stop_03).
+        // As web/install.sh `keep` writes Give's unit. KillMode=process: with cgroupfs conmon stays in give.service,
+        // and the unit's end would kill Give's pod.
         let env: String = env
             .iter()
             .map(|(k, v)| format!("Environment={k}={v}\n"))
@@ -440,9 +407,8 @@ impl Os for Linux {
     }
 
     fn cut_power(&mut self) {
-        // Every process of the computer's ended at once, with no signal
-        // it can answer: the kernel's own kill of the cgroup, its manager
-        // among them, then its D-Bus and its containers ([`pods_down`]).
+        // End every process of the computer at once, with no signal to answer: the kernel's cgroup kill, its manager
+        // included, then D-Bus and containers.
         let _ = std::fs::write(self.top.join("cgroup.kill"), "1");
         if let Some(mut manager) = self.manager.take() {
             let _ = manager.kill();

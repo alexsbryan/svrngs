@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Each family of the door's refusals, decided before the lend's service
-//! is asked: one crossing, A's door on one wire (common/on_wire.rs), its
-//! services answered there (harness 2), holding that `lend_for`,
-//! `holder_of`, `choices::check`, the acceptor and the listing routes ask
-//! the decisions `src/door/tests.rs`, `src/door/choices/tests.rs`,
-//! `src/door/limit/tests.rs`, `src/lend/tests.rs` and `src/node/tests.rs`
-//! judge on their own, and answer by them. Each step names the test it came
-//! from, retired at its move (docs/seams.tsv).
+//! Each family of the door's refusals, decided before the lend's service is asked, by decisions judged in their own
+//! unit tests; see docs/seams.tsv.
 
 use super::*;
 use svrngs_core::alpn::Alpn;
@@ -142,19 +136,8 @@ fn share_in(reply: &str) -> Vec<&str> {
     header_values(reply.split("\r\n\r\n").next().unwrap(), SHARE_HEADER)
 }
 
-/// Planted, each watched failing when its test was its own: the service
-/// asked a refused path; the refusal header off; the door taking a pass for
-/// any lend, reading no link, taking any link that reads; an upgrade let
-/// through as a read; the method left unchecked (another app's POST let in
-/// as readers); a member's pass read whoever signed it; `admit`'s sends
-/// true for any app; the dialer resolved through any group held here; the
-/// lender answering an unmarked list; the audience asked alone, never
-/// whether the lender stands there; `stamp` writing `null`; a lend reaching
-/// every group its lender stands in; the guest's key put in `Standing`; a
-/// stop not kept and a pass's yes accepted; choices kept per key; the share
-/// divided by requests; the door counting each device's key; unreadable
-/// declarations answered as lending nothing; the pass's removed check out
-/// and a removed dialer closed like a stranger.
+/// Planted, each watched failing as its own test: twenty plants of the door's refusals, from a refused path asked to a
+/// removed dialer closed as stranger.
 #[tokio::test]
 async fn each_refusal_is_decided_before_the_service_is_asked() {
     let (said, _heard) = common::heard("node=debug");
@@ -408,9 +391,8 @@ async fn each_refusal_is_decided_before_the_service_is_asked() {
     .await;
     refused(&reply, 403, "closed", "Apps can only read ada’s");
 
-    // a_pass_s_app_is_told_and_a_client_s_own_stripped (main.rs:1572-1631): a
-    // pass from before the app had a field of its own; a member's own pass
-    // naming another lend, or signed by another key.
+    // a_pass_s_app_is_told_and_a_client_s_own_stripped (main.rs:1572-1631): an old pass with no app field; a member's
+    // pass for another lend or signer.
     let mut old_pass = serde_json::to_value(svrngs_core::pass::Pass::sign(
         &signing(2),
         &actor_of(&signing(19)),
@@ -494,12 +476,8 @@ async fn each_refusal_is_decided_before_the_service_is_asked() {
     world.lend("shelf", shelf_json.clone());
     assert_eq!(asked(), before, "a refused write or pass reached shelf");
 
-    // Scope (docs/LENDING_SCOPE.md): a_member_of_no_group_it_is_lent_to_neither_lists_nor_reaches_it
-    // (scope.rs:60-70), a_pass_signed_by_a_member_of_no_group_it_is_lent_to_opens_nothing
-    // (scope.rs:141-148), a_group_the_lender_no_longer_stands_in_reaches_nothing
-    // (scope.rs:346-348), a_list_asked_without_this_builds_scope_marker_is_refused
-    // (scope.rs:157-163), joining_a_third_group_leaves_the_declaration_and_reaches_nothing
-    // (scope.rs:367-378).
+    // Scope (docs/LENDING_SCOPE.md): five tests from scope.rs (60-70, 141-148, 346-348, 157-163, 367-378): a lend
+    // reaches only groups it is lent to.
     let (scoped, scoped_heads) = origins::head_origin().await;
     world.lend("yardonly", lent(scoped.port(), &["yard"]));
     world.lend("bosonly", lent(scoped.port(), &["bos"]));
@@ -574,9 +552,8 @@ async fn each_refusal_is_decided_before_the_service_is_asked() {
         "the service was asked"
     );
 
-    // A guest: sam_opens_no_lend_of_bos_nor_one_kim_did_not_open (guests.rs:197-205),
-    // and sams_visit_key_syncs_nothing_and_reads_no_person_presence_or_record
-    // (guests.rs:330-354).
+    // A guest: sam_opens_no_lend_of_bos_nor_one_kim_did_not_open (guests.rs:197-205) and
+    // sams_visit_key_syncs_nothing_... (guests.rs:330-354).
     let (films, films_heads) = origins::head_origin().await;
     world.lend("films", lent(films.port(), &[NS]));
     world.visit(&["shelf"]);
@@ -883,23 +860,8 @@ async fn each_refusal_is_decided_before_the_service_is_asked() {
     world.a.net().close().await;
 }
 
-/// **A lend's port is carried only to what its lender approved**
-/// (SHARE_BINDING §5.2, §5.5; SHARE_BINDING_REVIEWS §7 #1): ada approved
-/// shelf's socket. A read that fails, bo's request is answered 502, `away`,
-/// in words that say so, and the next read carries; another socket read on
-/// its port, answered 502 in words that say so and what to wait for, and
-/// the service never hears a byte; her approved socket back alone, carried,
-/// since each TCP connection is judged alone, and carried again once she
-/// approves again. A lend from V1.12.2, its program kept as then, is held
-/// until she approves, in words that say so, and nothing is recorded from
-/// its traffic. A member's listing says why a lend is held, when ada's
-/// door first judged it so, and ada's release (`closed`, `release`), and nothing only its lender reads:
-/// what answers, its token, keys, holds. Planted, each watched failing: the
-/// held connection carried anyway (200, the service asked); the old
-/// `Record` arm put back (the V1.12.2 lend carried, and its approval
-/// recorded); a TCP share held in its file (the approved socket back alone
-/// refused); `held` sent to a member (`held.filter(|_| lender)` dropped);
-/// `closed` given no `first_judged` (the kept verdict's time not read back).
+/// **A lend's port is carried only to what its lender approved** (SHARE_BINDING §5.2, §5.5; its REVIEWS §7 #1): each
+/// TCP connection judged alone.
 #[tokio::test]
 async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
     answer_at_a();
@@ -1012,12 +974,8 @@ async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
     assert_eq!(serde_json::json!(read), lends["lends"]);
 }
 
-/// **A UDP lend with nothing on its port is listed as its requests judge
-/// it, away, never open**: ada's radio, approved, nothing bound on its
-/// port; bo lists ada's lends, and ada's events.jsonl keeps its verdict
-/// `away`, as `bound::judged` says, not `open` because no connection was
-/// tried. Planted, watched failing: `answering` taking every judgment but
-/// a hold as open (the kept verdict `open`).
+/// **A UDP lend with nothing on its port is listed away, never open** (`bound::judged`). Planted: `answering` taking
+/// every non-hold judgment as open.
 #[tokio::test]
 async fn a_udp_lend_with_nothing_on_its_port_is_listed_away() {
     let world = World::on_wire(|dir| {
@@ -1060,17 +1018,8 @@ fn in_unit(id: u64, cgroup: u64) -> svrngs_node::iroh::PortRead {
     Ok((read, svrngs_node::binding::Took::Cgroup(cgroup)))
 }
 
-/// **A lend kept to a unit is carried after the unit restarts, and another
-/// program gets nothing** (svrn-docs KEEP_SHARING_ON_RESTART §2, §4): ada
-/// kept coder to its unit, approved in cgroup 4, and plain to nothing.
-/// Coder's unit crashed (cgroup 5): bo's request is renewed and carried, the
-/// service heard it, and the unit read once, for the cgroup that took it.
-/// Another unit on the port (cgroup 9): 502 in the words of a program ada
-/// didn't choose, the service hears nothing. Its unit back with its files
-/// changed (cgroup 10): 502, what runs it changed, nothing heard. Plain, on
-/// the same port: held, and no unit read for it. Planted, watched
-/// failing: the renewal skipped in `bound::judged` (the crash's request
-/// answered 502).
+/// **A lend kept to a unit is carried after the unit restarts; another program gets nothing** (KEEP_SHARING_ON_RESTART
+/// §2, §4). Planted: no renewal.
 #[tokio::test]
 async fn a_kept_lend_is_carried_after_its_unit_restarts_and_another_gets_nothing() {
     use svrngs_node::job::{Keep, Now};

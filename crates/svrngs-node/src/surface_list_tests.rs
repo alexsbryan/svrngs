@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! scripts/surface.txt, the one list of what an app asks of svrngs (svrn-docs
-//! `rings/current/EXTENSION_POINT.md` §6.5, §8 "One list"), held to the code
-//! and to the guide's reference, [`GUIDE`] as the binary holds it, each way.
+//! Holds scripts/surface.txt, the one list of what an app asks of svrngs (EXTENSION_POINT.md §6.5, §8 "One list"), to
+//! the code and the guide, each way.
 
 use std::collections::BTreeSet;
 
@@ -94,13 +93,8 @@ fn reference(header: &str, column: usize) -> BTreeSet<String> {
         .collect()
 }
 
-/// **The list is the code's, and the code's is the list** (§6.5): each
-/// route parses to the variant the list spells it as, and every variant
-/// but the app's own files is listed; each limit is the number the code
-/// holds, said as the code's numbers say it; each refusal word is one
-/// `LendRefusal` says, and every one is listed. Planted, watched failing:
-/// `refused ended` taken out of the list; `refused nope` put in; the route
-/// `/svrngs-to` taken out; WRITES_AN_HOUR made 300.
+/// The list is the code's, and the code's is the list (§6.5): routes, limits and refusal words agree both ways. Watched
+/// failing on planted edits to each.
 #[test]
 fn the_list_is_the_code_s_and_the_code_s_is_the_list() {
     let films = Label::of(&[2; 32], "films");
@@ -139,12 +133,8 @@ fn the_list_is_the_code_s_and_the_code_s_is_the_list() {
     );
 }
 
-/// **The guide's reference is the list, and the list is the reference's**
-/// (§6.5, §8 "One page"): the routes its calls name, the most its limits
-/// say, and the words its refusals table gives, each the list's and no
-/// more, in the guide the binary prints. Planted, watched failing: the
-/// `pass` row taken out of the guide's table; a call `GET svrngs-more`
-/// put in it; the 64 KiB row said as 64 KB.
+/// The guide's reference is the list, and the list the reference's (§6.5, §8): calls, limits and refusal words, no
+/// more. Watched failing on plants.
 #[test]
 fn the_guide_s_reference_is_the_list_and_the_list_is_the_reference_s() {
     let calls = reference("Call", 0).into_iter().filter_map(|c| {

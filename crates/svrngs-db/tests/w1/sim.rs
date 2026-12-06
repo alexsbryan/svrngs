@@ -1,28 +1,5 @@
-//! The seeded simulator of deliveries (APP_STATE §11, W1), grown from S1's
-//! harness (`s1.rs`): N copies write in the write form, all three ops, on a
-//! shared table and on one shaped as an owned one, while sets are sent,
-//! relayed by any copy that keeps them, reordered in flight, duplicated,
-//! dropped and held by partitions, and a device may be removed while members
-//! still relay its sets. Then the copies still standing meet in full, and
-//! `judge` holds each to W1, under a rule for a set above a missing re-add
-//! (`rule.rs`). A seed names a run under one rule: where a rule changes what
-//! a copy keeps, the draws part from another rule's run of the same seed.
-//!
-//! Its sync, as above, is the base: every set that arrives is taken, and the
-//! meet sends each copy what it hasn't taken. Its variants (`sync.rs`) keep
-//! marks, send by them, and take by them, as APP_STATE §4 says and as the
-//! spike did; under one, the meet is calls by marks, and after it the
-//! standing copies sync ten rounds more, each set sent again counted. A seed
-//! names a run under one sync as under one rule.
-//!
-//! On svrngs-db's copies, a run has one or two phones too (`Shape::phoned`),
-//! which hold no copy: each writes through a computer, its home, which
-//! prepares the set, and carries it to a computer itself, and from there it
-//! travels as any set does (`Sim::phone`). A run with none draws as before.
-//!
-//! Not yet, and each lands with what it needs: a copy crashed mid-apply and
-//! two schema versions adopted at different times (they need svrngs-db's own
-//! storage and schema).
+//! The seeded simulator of deliveries (APP_STATE §11, W1): copies write while sets are relayed, reordered, lost and
+//! partitioned, then meet and are judged
 
 use std::collections::BTreeSet;
 
@@ -33,15 +10,8 @@ use crate::replica::{Op, Replica, Table};
 use crate::rule::Rule;
 use crate::sync::{Book, Call, Carry, Ingested, Sync, Variant};
 
-/// The simulator's schema, as SQL. `votes` is owned (APP_STATE §4, "Who may
-/// write which row"), and each device writes it only under its own person's
-/// key, as an honest one does. `x` has no type, so SQLite converts no value
-/// put in it (its affinity is BLOB), and it takes every kind of value; every
-/// other column takes only its own type, its text never a number's. `tiles`
-/// has a NOT NULL column with a DEFAULT, which cr-sqlite allows only so
-/// (`tableinfo.rs:1117-1130`). The simulator writes only `magnets` and
-/// `votes`, so a seed's run is as it was before `tiles`; the case of column
-/// defaults writes `tiles` (`cases.rs`).
+/// The simulator's schema. `votes` is owned (APP_STATE §4); untyped `x` takes any value; `tiles`' NOT NULL column needs
+/// a DEFAULT (tableinfo.rs:1117).
 pub const SCHEMA: &str = "
     CREATE TABLE magnets (id TEXT PRIMARY KEY NOT NULL, pos INTEGER, word TEXT, x);
     CREATE TABLE votes (person_key TEXT NOT NULL, item INTEGER NOT NULL,
@@ -49,9 +19,8 @@ pub const SCHEMA: &str = "
     CREATE TABLE tiles (id TEXT PRIMARY KEY NOT NULL, pos INTEGER,
       size INTEGER NOT NULL DEFAULT 3) STRICT;";
 
-/// `SCHEMA`'s tables as the model copy reads them, each with its non-key
-/// columns in schema order and their defaults. The live copy holds these to
-/// what the engine reads from `SCHEMA` (`live.rs`, `LiveCopy::new`).
+/// `SCHEMA`'s tables as the model copy reads them; the live copy holds these to what the engine reads from `SCHEMA`
+/// (`LiveCopy::new`).
 pub const TABLES: &[Table] = &[
     Table {
         name: "magnets",
@@ -99,9 +68,8 @@ impl Shape {
     }
 }
 
-/// Phone `p` writes as device `PHONE + p`, past every computer's number, so
-/// its person is `person-100` and on (`sync::person`), and its site begins
-/// with 101 and on (`Site::phone`).
+/// Phone `p` writes as device `PHONE + p`, past every computer's number: person `person-100` and on, site from 101 on
+/// (`Site::phone`).
 pub const PHONE: u8 = 100;
 
 /// What a run did, said with a failure.
@@ -121,9 +89,8 @@ struct Counts {
     marked: usize,
     refused: usize,
     stopped: usize,
-    /// Phone sets carried, those carried again through another computer,
-    /// and those carried under a pass that doesn't hold; writes the phone's
-    /// signer refused to sign; and the times its store was cleared.
+    /// Phone sets carried, carried again through another computer, carried under a lapsed pass; writes the signer
+    /// refused; times its store was cleared.
     phoned: usize,
     retried: usize,
     lapsed: usize,
@@ -180,9 +147,8 @@ pub struct Verdict {
     pub resent_gone: usize,
     /// Sets taken in those rounds, which the meet should have left none of.
     pub late: usize,
-    /// What the run's phones did: sets carried, and of those, carried under
-    /// a pass that doesn't hold; the times a signer's store was cleared; and
-    /// each write their signer refused to sign, said.
+    /// What the run's phones did: sets carried, those under a lapsed pass, signer store clears, and each write the
+    /// signer refused, said.
     pub phoned: usize,
     pub lapsed: usize,
     pub cleared: usize,
@@ -198,9 +164,8 @@ pub struct Sim<R> {
     copies: Vec<R>,
     /// Every set any device sealed, a phone's that its home prepared too.
     written: Vec<ChangeSet>,
-    /// The phones, which write through a computer; the sets they carried
-    /// under a pass that doesn't hold, which no copy may count; and each
-    /// write their signer refused to sign, said with its words.
+    /// The phones, which write through a computer; their sets under a lapsed pass, which no copy may count; and each
+    /// refused write with its words.
     phones: u8,
     lapsed: Vec<ChangeSet>,
     declined: Vec<String>,
@@ -362,9 +327,8 @@ impl<R: Replica> Sim<R> {
         (0..self.copies.len()).filter(|c| !self.removed.contains(c)).collect()
     }
 
-    /// Each step a write, a send, a delivery, a partition or a removal; in a
-    /// run with phones, one in five a phone's write before those are drawn,
-    /// so a run with none draws as it did before phones.
+    /// Each step a write, send, delivery, partition or removal; with phones, one in five a phone's write drawn first,
+    /// so a phoneless run draws as before.
     pub fn run(&mut self, steps: usize) {
         for _ in 0..steps {
             if self.phones > 0 && self.rng.chance(20) {
@@ -397,20 +361,8 @@ impl<R: Replica> Sim<R> {
         }
     }
 
-    /// A phone writes one to three ops through a standing computer it picks,
-    /// its home for that write, which prepares them and keeps none of it
-    /// (svrngs-db `Db::prepare`); the phone signs the set under its open's
-    /// pass and carries it, the same bytes, to its home or one time in four
-    /// to another computer, as a retry through another computer does, and
-    /// one time in ten carries it again through one more, its answer lost
-    /// (APP_STATE §4, "Phones"). One set in twenty-five it carries instead
-    /// with its stamp past its pass's lapse, re-signed by its approver, which
-    /// every copy drops as signed by no device's and none may count. One
-    /// write in twenty, its signer's store is cleared first, as Safari may
-    /// clear a site's data, so its count goes with it and it signs at a site
-    /// of its own. Where the signer refuses to sign, the write is said and
-    /// goes no further, and no place is spent. A phone reaches a computer
-    /// itself, so a partition holds none of its carries.
+    /// A phone writes through a home computer and carries the signed set, sometimes retried, lapsed or after a store
+    /// clear (APP_STATE §4, "Phones").
     fn phone(&mut self) {
         let standing = self.standing();
         let p = self.rng.pick(usize::from(self.phones)) as u8;
@@ -451,10 +403,8 @@ impl<R: Replica> Sim<R> {
         }
     }
 
-    /// A copy sends about half the sets it keeps, its own and others', to
-    /// another, some twice; or under `Carry::Calls`, one call, sometimes
-    /// twice. A removed device's computer neither sends nor is sent to: the
-    /// members' sync refuses it.
+    /// A copy sends about half the sets it keeps to another, some twice, or under `Carry::Calls` one call. A removed
+    /// device's computer is refused both ways.
     fn send(&mut self) {
         let n = self.copies.len();
         let (from, to) = (self.rng.pick(n), self.rng.pick(n));
@@ -487,9 +437,8 @@ impl<R: Replica> Sim<R> {
         }
     }
 
-    /// Any set in flight arrives, so they arrive in any order; one across a
-    /// partition waits, and one in ten is lost. Under `Carry::Calls`, so does
-    /// a call, whole.
+    /// Any set in flight arrives, so in any order; one across a partition waits, one in ten is lost. Under
+    /// `Carry::Calls`, a whole call does the same.
     fn deliver(&mut self) {
         if let Some((_, Carry::Calls)) = self.synced {
             if self.calls.is_empty() {
@@ -539,9 +488,8 @@ impl<R: Replica> Sim<R> {
         self.counts.partitions += 1;
     }
 
-    /// At most once a run, while three or more stand, the record removes a
-    /// device, and every copy is told. Its computer is cut off from then on;
-    /// what members keep of its sets they still relay.
+    /// At most once a run, with three or more standing, the record removes a device. Its computer is cut off; members
+    /// still relay its sets they keep.
     fn remove(&mut self) {
         let standing = self.standing();
         if !self.removed.is_empty() || standing.len() < 3 || !self.rng.chance(25) {
@@ -558,13 +506,8 @@ impl<R: Replica> Sim<R> {
         self.counts.removed += 1;
     }
 
-    /// The full meet: the partition heals, what is in flight between
-    /// standing copies arrives in any order, then each sends each the sets it
-    /// keeps that the other hasn't taken, some twice, until none is left.
-    /// Having taken every set one keeps, the other adopts its marks, where a
-    /// rule counts them; the meet goes on while a mark rises. Under a variant,
-    /// what is in flight arrives, then each calls each by its marks, until no
-    /// book changes.
+    /// The full meet: the partition heals, in-flight sets arrive, copies exchange what the other lacks until none is
+    /// left; under a variant, calls by marks.
     pub fn meet(&mut self) {
         self.sides = None;
         if let Some((sync, _)) = self.synced {
@@ -694,9 +637,8 @@ impl<R: Replica> Sim<R> {
         format!("; copy {c} lacks {}", each.join(", "))
     }
 
-    /// W1 after a full meet, by its class, and under a variant what its sync
-    /// did (`Verdict`): `judge`'s checks in `judge`'s order, then invariant
-    /// 11's count and ten rounds more between the standing copies.
+    /// W1 after a full meet, by class, and under a variant what its sync did: `judge`'s checks in order, then invariant
+    /// 11's count and ten rounds more.
     pub fn verdict(&mut self, rule: Rule, make: &dyn Fn(Site) -> R) -> Verdict {
         let mut v = Verdict {
             phoned: self.counts.phoned,
@@ -824,11 +766,8 @@ impl<R: Replica> Sim<R> {
         format!("{:?}", self.counts)
     }
 
-    /// W1 after a full meet: each standing copy's data is the reference's
-    /// under `rule` over every admissible set, those some standing copy wrote
-    /// or took; its kept sets cover its own clock rows (invariant 3); and a
-    /// newcomer synced from it, its marks adopted, its sets in any order and
-    /// one twice, ends equal to it.
+    /// W1 after a full meet: each standing copy equals the reference under `rule`, its sets cover its clock rows (inv.
+    /// 3), and a newcomer from it equals it.
     pub fn judge(&mut self, rule: Rule, make: &dyn Fn(Site) -> R) -> Result<(), String> {
         match self.verdict(rule, make).failure {
             Some((class, e)) => Err(format!("{}: {e}", class.name())),

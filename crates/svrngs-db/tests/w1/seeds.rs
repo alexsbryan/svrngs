@@ -1,6 +1,5 @@
-//! W1's seeds: fixed ones the gate runs, each run met in full and judged
-//! (`sim::one`), with the plants they catch; and the soak, which the gate
-//! doesn't run.
+//! W1's seeds: fixed ones the gate runs, each met in full and judged (`sim::one`), with the plants they catch; and the
+//! soak, which the gate doesn't run.
 
 use crate::change::Site;
 use crate::replica::{ModelCopy, Plant};
@@ -43,9 +42,8 @@ fn the_gate_s_seeds_catch_clocks_kept_on_resurrect() {
     assert!(e.contains("is not the reference's"), "{e}");
 }
 
-/// The soak: `W1_SEEDS` as `<first>..<end>`, else the 100,000 runs APP_STATE
-/// §11 names for the Fedora box, recorded in `demo/runs/`. Run
-/// `cargo test --release -p svrngs-db --test w1 -- --ignored soak --nocapture`.
+/// The soak: `W1_SEEDS` as `<first>..<end>`, else the 100,000 runs APP_STATE §11 names, recorded in `demo/runs/`. Run
+/// with --release --ignored soak.
 #[test]
 #[ignore = "beside `every_copy_ends_on_the_reference_on_the_gate_s_seeds`, which the gate runs: its soak, 100,000 runs"]
 fn soak() {

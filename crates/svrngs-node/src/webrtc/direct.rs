@@ -1,22 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Direct connections, on a network the lender enabled (webrtc-network;
-//! RELAY_COMMONS design 4; the operator's UDP decision, 2026-11-19): the
-//! home page turns them on or off for the network this computer is on now
-//! ([`ROUTE`]), kept whole in [`DIRECT_FILE`] by the network's own name —
-//! its router's hardware address ([`Network`]), as the room keeps the
-//! network a lend was turned on at — and an offer is answered only on one
-//! of them, at the private address [`crate::network::pick`] gives
-//! ([`binds_at`]). Elsewhere nothing is bound and the phone stays on the
-//! relay.
-//!
-//! The guard is recognition, not a firewall (the operator's decision): it
-//! keeps a socket from being opened by accident on a café's router that
-//! hands out the same private address, and nothing here says it keeps the
-//! port "on this Wi-Fi".
-//!
-//! Its parts: [`binds_at`], the offer's pure decision; [`setting`], what
-//! the home page is told, in a person's words; and [`router`], the home
-//! page's one route, mounted beside the room's.
+//! Direct connections only on networks the lender enabled, known by router hardware address (RELAY_COMMONS design 4).
+//! Recognition, not a firewall.
 
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
@@ -38,18 +22,16 @@ pub const DIRECT_FILE: &str = "direct.json";
 /// network: the one route ([`router`]).
 pub const ROUTE: &str = "/v1/direct";
 
-/// What the home page says of the setting, on or off, beside its state
-/// (#25: a setting's name and its state, not a sentence for each). Off, a
-/// phone here stays on the relay ([`binds_at`]), as one anywhere else does.
+/// The setting's name the home page shows beside its state (#25). Off, a phone here stays on the relay ([`binds_at`]),
+/// as one anywhere else does.
 const NAMED: &str = "Phones on your WiFi connect directly";
 
 /// What it says, and what an offer is refused with, while the network this
 /// computer is on cannot be read.
 const UNREAD: &str = "This computer cannot tell which WiFi it is on, so direct connections cannot be turned on here.";
 
-/// The networks direct connections are on for in `file`, or why it cannot
-/// be read: none before the first, and one unread said, never read as none
-/// (each offer is refused until a turn writes it over).
+/// Networks direct connections are on for in `file`, or why it can't be read: none before the first; an unread file is
+/// said, never read as none.
 pub(crate) fn kept(file: &Path) -> Result<Vec<Network>, String> {
     crate::declared::read_json(file).map(Option::unwrap_or_default)
 }
@@ -68,10 +50,8 @@ pub(crate) fn turned(file: &Path, network: Network, on: bool) -> Vec<Network> {
     kept
 }
 
-/// Where an offer is answered, and on which network: the private address
-/// [`crate::network::pick`] gives, on a network `file` holds enabled; else
-/// why nothing is bound. Pure but for `file`, judged with values
-/// (`webrtc/tests.rs`).
+/// Where an offer is answered and on which network: [`crate::network::pick`]'s private address on an enabled network;
+/// else why not. Pure but for `file`.
 pub fn binds_at(file: &Path, here: &Here) -> Result<(Network, Ipv4Addr), String> {
     let enabled =
         kept(file).map_err(|why| format!("cannot read the direct connections setting ({why})"))?;
@@ -85,10 +65,8 @@ pub fn binds_at(file: &Path, here: &Here) -> Result<(Network, Ipv4Addr), String>
     decided
 }
 
-/// What the home page is told at [`ROUTE`] and after a turn: whether
-/// direct connections are on for the network this computer is on now,
-/// whether a press can turn them there ([`turn`] refuses while the network
-/// cannot be read), and that in a person's words.
+/// What the home page is told: whether direct connections are on for this network and whether a press can turn them
+/// (not while unreadable), in words.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Setting {
     pub on: bool,
@@ -134,9 +112,8 @@ struct Asking {
     on: bool,
 }
 
-/// `POST /v1/direct`: the setting turned for the network read now, and the
-/// setting as it stands then ([`listed`]). A network that cannot be read
-/// turns nothing on, and is refused.
+/// `POST /v1/direct`: turns the setting for the network read now and answers the setting ([`listed`]). An unreadable
+/// network is refused, nothing on.
 async fn turn(State(file): State<PathBuf>, Json(ask): Json<Asking>) -> Response {
     let here = crate::network::now().await;
     let Ok(network) = here.network else {

@@ -1,18 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A relay's URL as every browser reaches it (u4-9; DESIGN §8, risk 5).
-//!
-//! iroh spells each of n0's relays with the DNS root's trailing dot,
-//! `https://use1-1.relay.n0.iroh.link./` (`iroh-1.0.2/src/defaults.rs:27-33`,
-//! made into URLs at `:48`), so that a resolver never tries the host's
-//! search domains first (iroh PR #3487). WebKit, every iOS browser's engine,
-//! refuses TLS to any host so spelled, and reaches the same host without
-//! the dot (`ralph/REVIEW_FINDINGS.md` #52; iroh issue #4519). So every
-//! relay URL the command, the node and the page make or read passes
-//! through [`dotless`] where it enters: n0's relays as iroh lists them, a
-//! link's relay as its token is read ([`crate::link::Token::decode`]), a
-//! relay a computer is told, and an address iroh's lookup answers. A
-//! computer's own relay comes from the first of those, so the address it
-//! advertises is dotless too. Pure: a URL in, a URL out.
+//! A relay URL as every browser reaches it (u4-9; DESIGN §8): WebKit refuses n0's root-dotted hosts (REVIEW_FINDINGS
+//! #52), so all pass [`dotless`].
 
 use alloc::collections::BTreeSet;
 use alloc::string::String;
@@ -21,11 +9,8 @@ use alloc::vec::Vec;
 use url::Host;
 pub use url::{ParseError, Url};
 
-/// A relay as written — a link's, one the record names
-/// ([`crate::RailAct::Relay`]), one a person or a peer tells a computer —
-/// read dotless; its [`ParseError`], said, when it is no URL. The one
-/// reading of a relay a person or a peer wrote: svrngs-node's
-/// `relay::parse` wraps it as iroh's `RelayUrl` (#131).
+/// A relay as written (link, record or told), read dotless, or its [`ParseError`]: the one reading; svrngs-node's
+/// `relay::parse` wraps it (#131).
 pub fn parse(raw: &str) -> Result<Url, ParseError> {
     let parsed = raw.parse::<Url>().map(dotless);
     if let Err(e) = &parsed {
@@ -57,16 +42,7 @@ pub fn dotless(mut url: Url) -> Url {
     url
 }
 
-/// Where a group meets (relay fallbacks; svrn-docs
-/// `rings/current/GROUP_RELAYS.md` §7, the invariant the operator agreed
-/// 2026-11-02, as tiers; n0-emergency, RELAY_COMMONS 1): three tiers, the
-/// relays its keeper names in its record ([`crate::Membership::meets_at`]),
-/// the build's, which the record never names (svrngs's `cli::SHIPPED`), and
-/// n0's public relays, the emergency the build names behind ours. Each tier
-/// a set, so no order within it; the one order is between them, decided by
-/// [`Meeting::decide`]. Made only by [`Meeting::of`], which always carries
-/// the build's tier, so a group with no fallback is not written: its parts
-/// are private.
+/// Where a group meets (GROUP_RELAYS.md §7): its keeper's relays, the build's, then n0's, ordered by [`Meeting::decide`].
 ///
 /// ```compile_fail
 /// // A meeting by hand, its tiers left to `of`, does not compile.
@@ -84,16 +60,14 @@ pub struct Meeting {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tier {
-    /// Its groups' own relays alone: an own HTTPS relay comes before the
-    /// build's while it answers, and the build's fallback is not answering
-    /// otherwise, so this computer is reached the way its groups meet.
+    /// Its groups' own relays alone: an own HTTPS relay precedes the build's while it answers, and otherwise the
+    /// build's fallback is not answering.
     Own,
     /// The build's fallback alone: it answers, so a browser holding only
     /// the published page's policy reaches this computer through it.
     Fallback,
-    /// n0's public relays alone: neither the build's fallback nor a group's
-    /// own answers, so this computer is reached the emergency way behind
-    /// ours (RELAY_COMMONS 2: "below ours and below a group's own").
+    /// n0's public relays alone: neither the build's nor a group's own answers, so this is the emergency below ours
+    /// (RELAY_COMMONS 2).
     Emergency,
     /// The build's too: no group it holds names one of its own.
     Unowned,
@@ -114,12 +88,8 @@ pub enum Answer {
 }
 
 impl Meeting {
-    /// The one function: the group's `own` relays as one tier, the `build`'s
-    /// as the second, the `emergency` behind it as the third, each read
-    /// dotless; a relay of the build's or of the emergency is never the
-    /// group's own, as a link from a computer homed there carries one
-    /// (demo/runs/relay-fallbacks/2026-11-02, take 1; n0-emergency: a link
-    /// minted before the operator's switch).
+    /// The meeting: own, build and emergency tiers, read dotless; a build or emergency relay is never a group's own
+    /// (demo/runs/relay-fallbacks/2026-11-02).
     pub fn of(own: impl IntoIterator<Item = Url>, build: &[Url], emergency: &[Url]) -> Self {
         let build: BTreeSet<Url> = build.iter().cloned().map(dotless).collect();
         let emergency: BTreeSet<Url> = emergency.iter().cloned().map(dotless).collect();
@@ -137,9 +107,7 @@ impl Meeting {
         meeting
     }
 
-    /// Every relay of the group's own tier and the build's, once: where a
-    /// member is dialled. The emergency is held only while neither answers,
-    /// and a member met there is dialled at the relay its record names.
+    /// Every own and build relay, once: where a member is dialled. The emergency is held only while neither answers.
     pub fn relays(&self) -> impl Iterator<Item = &Url> {
         self.own.union(&self.build)
     }
@@ -149,10 +117,8 @@ impl Meeting {
         &self.own
     }
 
-    /// The own tier's relays a page may take: those served over HTTPS, since
-    /// a browser refuses a plain-HTTP relay from an https page (DESIGN §3,
-    /// "A relay anyone runs"; self-host). These come before the build's;
-    /// a plain-HTTP own relay stays behind it.
+    /// Own-tier relays a page may take: HTTPS only, as an https page refuses plain HTTP (DESIGN §3); these precede the
+    /// build's, plain-HTTP ones follow.
     pub fn own_https(&self) -> BTreeSet<Url> {
         let over_https = |r: &&Url| r.scheme() == "https";
         self.own.iter().filter(over_https).cloned().collect()
@@ -172,19 +138,8 @@ impl Meeting {
         self
     }
 
-    /// The one decision (§7; n0-emergency; self-host): the tier a computer
-    /// meets its groups at, and the relays its endpoint holds for it, given
-    /// which of ours `answers`. A group's own HTTPS relay comes before the
-    /// build's, since a page may take it; a plain-HTTP one stays behind the
-    /// build's, since a page cannot. So: the own HTTPS relays alone while
-    /// they answer; else the build's alone while it answers; else the own
-    /// relays alone, when a group names any, so a group that names a
-    /// plain-HTTP relay is still held when the build's does not answer;
-    /// else, while neither answers, n0's, the emergency behind ours —
-    /// nothing standing behind a build that names no relay of its own (the
-    /// audit, RELAY_COMMONS 2: n0's is "below ours and below a group's
-    /// own"); and the build's whatever answers only when no group it holds
-    /// names one.
+    /// The one decision (§7; n0-emergency; self-host): tier and endpoint relays from which `answers`: own HTTPS, then
+    /// build, then own, then n0's emergency.
     pub fn decide(&self, answers: Answer) -> (Tier, BTreeSet<Url>) {
         let browsable = self.own_https();
         let first = answers == Answer::First;
@@ -214,11 +169,8 @@ impl Meeting {
         (tier, held)
     }
 
-    /// The at most two relays a link carries: `home`, the issuer's, first
-    /// when it is the meeting's, else the group's own first, else the
-    /// build's; and beside it the build's first, whatever the tier at
-    /// minting, so an https page always has the public fallback to take
-    /// (review F2), or the group's own first when the first is the build's.
+    /// A link's at most two relays: the issuer's home if met there, else own then build; beside it the build's first,
+    /// so https pages keep a fallback (F2).
     pub fn carried(&self, home: Option<&Url>) -> Vec<Url> {
         let home = home.filter(|h| self.relays().any(|r| r == *h));
         let first = home.or(self.own.first()).or(self.build.first());

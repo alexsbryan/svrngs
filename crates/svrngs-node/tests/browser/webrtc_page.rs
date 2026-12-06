@@ -1,18 +1,10 @@
-//! The page's direct path (webrtc-page; RELAY_COMMONS design 4): a lend's
-//! film arrives whole over the window's channel — `webrtc*`, the relay
-//! beside it as backup — and the plant, the window withholding the
-//! datagrams, keeps the same film relayed. The socket the computer opens
-//! for the offer is webrtc-network's, so the lender's network must be
-//! enabled here, as the home page turns it on; a host whose network cannot
-//! be read is could-not-judge, said so.
+//! The page's direct path (webrtc-page; RELAY_COMMONS design 4); the lender's network must be enabled, else
+//! could-not-judge, said so.
 
 use super::*;
 
-/// Direct connections on for the network this host is on, as the home
-/// page's control writes them (webrtc-network `direct.json`): the offer is
-/// answered only on an enabled network, so without this every run would be
-/// the plant. `false`, could-not-judge, on a host whose network cannot be
-/// read, or in an engine with no `RTCPeerConnection`: the test returns.
+/// Direct on for this host's network (webrtc-network `direct.json`); `false`, could-not-judge, with no readable network
+/// or no `RTCPeerConnection`.
 #[track_caller]
 #[must_use]
 fn direct_on(dir: &Path, engine: Engine) -> bool {
@@ -38,12 +30,8 @@ fn direct_on(dir: &Path, engine: Engine) -> bool {
     true
 }
 
-/// A node lending a page and a film, as `playback.rs` lends them, with
-/// direct connections on: the phone holding bo's key opens it, and the
-/// film's part is fetched through its worker. The node is returned with
-/// them: the drive runs after, and a node dropped here would be off
-/// before the phone dials it (the first run of this test failed that way,
-/// "the computer that sent your link did not answer").
+/// A node lending a page and a film, as `playback.rs` does, with direct on; the node is returned so it stays on until
+/// the phone dials it.
 async fn lent_film(
     dir: &Path,
     relay: &Server,
@@ -54,13 +42,8 @@ async fn lent_film(
     let mp4 = dir.join("title.mp4");
     let size = film(&mp4);
     let (film_origin, _film_heads) = origins::kept_range_origin(mp4.clone(), size).await;
-    // `preload="none"`: WebKit's `<video>` otherwise asks the whole film in
-    // one request, and the worker streams all of it through the same event
-    // loop while the direct path is being set up — WebKit's runs of this
-    // test then stalled the data connection ("page goes direct" but the
-    // fetch's body never arrived, the peer idling out) until the film's own
-    // fetch, below, was judged; the film's fetch is this test's subject,
-    // and playing it is the playback step's (playback.rs).
+    // `preload="none"`: else WebKit asks the whole film at once and stalls the data connection while the direct path is
+    // set up; playing is playback.rs's.
     let html = "<!doctype html><title>a page</title>\
                 <video src=\"title.mp4\" playsinline preload=\"none\"></video>";
     let page = one_origin(page_origin(html).await, film_origin).await;
@@ -69,16 +52,8 @@ async fn lent_film(
 }
 
 in_both_engines!(
-    /// **A lend's film arrives whole on `webrtc*`, with the relay as
-    /// backup** (webrtc-page; RELAY_COMMONS design 4): the phone opens
-    /// ada's page and waits for the worker's trace to say the direct path
-    /// came up (the window's channel carried a fresh data endpoint's wire,
-    /// and the connection's selected path is `webrtc` with the relay
-    /// beside it); then the film's part, fetched through the worker, must
-    /// arrive whole — its SHA-256 equal to the file's — over that
-    /// connection. Planted: the window withholding the datagrams (the test
-    /// after this) keeps the same film on the relay, and the trace says no
-    /// direct path.
+    /// **A lend's film arrives whole on `webrtc*`, with the relay as backup** (RELAY_COMMONS design 4). Planted: the
+    /// window withholding datagrams.
     a_lends_film_rides_the_windows_channel
 );
 async fn a_lends_film_rides_the_windows_channel(engine: Engine) {
@@ -126,10 +101,8 @@ async fn a_lends_film_rides_the_windows_channel(engine: Engine) {
         webrtc_selected(&goes_direct_paths(trace)),
         "the data connection's selected path must be webrtc:\n{shown:#}"
     );
-    // Each handshake of the data endpoint's settled on the hybrid key
-    // exchange: `dial webrtc`, whose hello had the window's channel alone
-    // to cross, and `dial both`. Planted: a node whose endpoint has ring's
-    // provider (guest.rs as it was), and each line says `Some(X25519)`.
+    // Each data-endpoint handshake settled on the hybrid key exchange. Planted: an endpoint with ring's provider, and
+    // each line says `Some(X25519)`.
     let kx: Vec<&str> = trace
         .lines()
         .filter(|line| line.contains("LAYER tls/kx: dial "))
@@ -145,14 +118,8 @@ async fn a_lends_film_rides_the_windows_channel(engine: Engine) {
 }
 
 in_both_engines!(
-    /// **The channel closed mid-film completes over the relay**
-    /// (webrtc-page; RELAY_COMMONS design 4): the film's part rides
-    /// `webrtc*` (the worker waits for that selection, `Direct::go`), and
-    /// the window closes the channel once `__svrngsCloseWebrtc` datagrams
-    /// have come through it — a count of the wire's own, so the close
-    /// lands mid-film however far the page's reading runs behind; the
-    /// test witnesses the channel actually closing, the lender giving up
-    /// its custom path, and the exact range arriving with the relay left.
+    /// **The channel closed mid-film completes over the relay** (RELAY_COMMONS design 4): the close counts the wire's
+    /// datagrams, so it lands mid-film.
     the_channel_closed_mid_film_completes_over_the_relay
 );
 async fn the_channel_closed_mid_film_completes_over_the_relay(engine: Engine) {
@@ -179,11 +146,8 @@ async fn the_channel_closed_mid_film_completes_over_the_relay(engine: Engine) {
             "key": hex::encode(bo.to_bytes()),
             "token": token(&signing(me), &relay),
             "open": "page",
-            // 6 MiB, a fifth of the film, with the window closing the
-            // channel once 2000 datagrams have come through it: the
-            // wire's own count, so the close lands mid-film (about
-            // 2.5 MiB in) however far the page's reading runs behind,
-            // leaving bytes that the relay must carry.
+            // 6 MiB, a fifth of the film; closing after 2000 datagrams (the wire's own count) lands mid-film, about 2.5
+            // MiB in, leaving bytes for the relay.
             "close": {
                 "path": "title.mp4",
                 "range": format!("bytes=0-{}", 6 * MIB - 1),
@@ -251,15 +215,8 @@ async fn the_channel_closed_mid_film_completes_over_the_relay(engine: Engine) {
 }
 
 in_both_engines!(
-    /// **The page announcing itself after the channel closed goes direct
-    /// again** (webrtc-page; demo/runs/phone-home/2026-11-20, "What it
-    /// found" 1): the film's part rides `webrtc*` and the window closes the
-    /// channel mid-film, as the test before this one does; once the part
-    /// has arrived over the relay, the page is reloaded, so the shim
-    /// announces itself again, and a second attempt must go direct, its
-    /// selected path `webrtc`, and the film's part arrive whole. Planted:
-    /// the worker answering every announce with the attempt it holds
-    /// (`directs.has`), the phone's finding, and no second attempt came.
+    /// **The page announcing itself after the channel closed goes direct again** (demo/runs/phone-home/2026-11-20).
+    /// Planted: `directs.has` reusing it.
     the_page_announcing_itself_after_the_channel_closed_goes_direct_again
 );
 async fn the_page_announcing_itself_after_the_channel_closed_goes_direct_again(engine: Engine) {
@@ -330,12 +287,8 @@ async fn the_page_announcing_itself_after_the_channel_closed_goes_direct_again(e
 }
 
 in_both_engines!(
-    /// **The window withholding datagrams keeps it relayed** (webrtc-page;
-    /// the spike's Q4 plant): the same lend with `__svrngsNoWebrtc` set,
-    /// so the shim passes no datagram between the channel and the worker —
-    /// the data endpoint's dial never completes. The film must still
-    /// arrive whole, over the relay, and the trace must say no direct path
-    /// came up.
+    /// **The window withholding datagrams keeps it relayed** (the spike's Q4 plant): with `__svrngsNoWebrtc` the film
+    /// still arrives whole, over the relay.
     the_window_withholding_datagrams_keeps_it_relayed
 );
 async fn the_window_withholding_datagrams_keeps_it_relayed(engine: Engine) {
@@ -384,18 +337,8 @@ async fn the_window_withholding_datagrams_keeps_it_relayed(engine: Engine) {
 }
 
 in_webkit!(
-    /// **A direct path's data endpoint presents the pass and the holder's
-    /// link naming its key at its relays** (lend-guests; RELAY_COMMONS
-    /// design 4), as the run's own endpoint does, so a group's own relay
-    /// admits it, the key standing in no group: the phone opens ada's page
-    /// with the direct path, and every connection the data endpoint's key —
-    /// as its trace names it — made to the relay presented a token that
-    /// reads as the pass and a link (svrngs-core's `presented`), which the
-    /// call a group's own relay makes of it takes from that key:
-    /// `authority::resolve` for the pass's own app (crates/svrngs/src/relay.rs
-    /// `pass_holds`; that relay's admission of such a token is
-    /// crates/svrngs/tests/relay.rs's to show). Planted, watched red: the data
-    /// endpoint bound presenting no token, as before.
+    /// **A direct path's data endpoint presents its pass and link at its relays** (RELAY_COMMONS design 4). Planted:
+    /// the endpoint bound with no token.
     a_direct_paths_data_endpoint_presents_its_pass_and_link_at_its_relays
 );
 async fn a_direct_paths_data_endpoint_presents_its_pass_and_link_at_its_relays(engine: Engine) {
@@ -452,10 +395,8 @@ async fn a_direct_paths_data_endpoint_presents_its_pass_and_link_at_its_relays(e
     drop(ada);
 }
 
-/// The paths the trace's first `goes direct` line holds, as JSON
-/// (`Direct::paths`): serde_json orders an object's keys, so `kind` and
-/// `selected` are not adjacent, and a path is read rather than matched as
-/// text (the first runs of these tests failed on that).
+/// The paths in the trace's first `goes direct` line, as JSON (`Direct::paths`): serde_json orders keys, so a path is
+/// parsed, not matched as text.
 fn goes_direct_paths(trace: &str) -> Value {
     goes_direct_lines(trace)
         .into_iter()

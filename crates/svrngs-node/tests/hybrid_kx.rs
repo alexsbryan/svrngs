@@ -1,10 +1,5 @@
-//! Which key exchange group two endpoints settle on: two in one process on
-//! 127.0.0.1, no relay and no lookup, each built with the provider named, and
-//! the group read off each end's connection (`svrngs_node::dial::kx_group`).
-//! An upgraded endpoint is the product's (`guest::crypto_provider`); one not
-//! yet upgraded is ring's, as every endpoint was; the page's is svrngs-kx's.
-//! The plant is the end that takes only the hybrid: it refuses a ring end,
-//! so a handshake that names the hybrid did not fall back unseen.
+//! Which key exchange group two endpoints settle on (`svrngs_node::dial::kx_group`); the plant, a hybrid-only end,
+//! refuses ring, so no silent fallback.
 
 mod common;
 #[path = "common/timing.rs"]
@@ -48,10 +43,8 @@ async fn endpoint(seed: u8, provider: Arc<CryptoProvider>) -> Endpoint {
         .expect("hermetic endpoint bind")
 }
 
-/// An endpoint of `dialer`'s dials one of `answerer`'s: the group each end's
-/// connection settled on, the dialer's first, or the first refusal either
-/// end made. A refusal ends it at once, whichever end makes it, so no
-/// verdict here waits on a clock; the hang guard only fails.
+/// `dialer`'s endpoint dials `answerer`'s: the group each end settled on, or the first refusal; a refusal ends it at
+/// once, so the hang guard only fails.
 async fn settled(
     dialer: Arc<CryptoProvider>,
     answerer: Arc<CryptoProvider>,
@@ -98,9 +91,8 @@ async fn the_pages_provider_dialing_an_upgraded_endpoint_settles_on_the_hybrid()
     assert_eq!(settled(page, ring()).await, CLASSICAL);
 }
 
-/// The plant: the negotiation is real. With no group in common there is no
-/// connection, whichever end dials, and the refusal says so; the same end
-/// does reach an upgraded one, on the hybrid.
+/// The plant: the negotiation is real. With no group in common there is no connection either way, said; the same end
+/// reaches an upgraded one, hybrid.
 #[tokio::test]
 async fn an_end_that_takes_only_the_hybrid_refuses_a_ring_end() {
     for (dialer, answerer) in [(only_hybrid(), ring()), (ring(), only_hybrid())] {
@@ -112,10 +104,8 @@ async fn an_end_that_takes_only_the_hybrid_refuses_a_ring_end() {
     assert_eq!(settled(crypto_provider(), only_hybrid()).await, HYBRID);
 }
 
-/// The product's own path: two endpoints as the node builds them
-/// (`build_relayed_endpoint`), its accept loop and its transport's dial, and
-/// the group in each one's debug line. Planted: an endpoint built with
-/// ring's provider (guest.rs as it was) says `kx=Some(X25519)` in both.
+/// The product's path (`build_relayed_endpoint`): each end's debug line names the hybrid. Planted: ring's provider
+/// (guest.rs as it was), `Some(X25519)`.
 #[tokio::test]
 async fn the_nodes_endpoints_trace_the_hybrid_at_both_ends() {
     let (said, _heard) = common::heard("transport=debug");

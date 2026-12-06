@@ -1,8 +1,5 @@
-//! Where a group meets, across real relays: a join with every relay down
-//! ends bounded and leaves nothing running, a computer whose public relay
-//! is gone joins at home. A keeper's change, a member's fold and `link
-//! --relay` asked of the svrngs running here are verbs/meet.rs's, on the
-//! wire (docs/seams.tsv).
+//! Where a group meets, across real relays: every relay down ends bounded, a gone public relay still joins at home; the
+//! rest is verbs/meet.rs's.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "common/made.rs"]
@@ -63,16 +60,8 @@ async fn stalled() -> (svrngs_core::relay::Url, Arc<AtomicUsize>) {
     (url.parse().unwrap(), count)
 }
 
-/// **Every relay down, the attempt ends bounded and nothing is left
-/// running** (KEEP_GOING_AT_HOME "every attempt failing without leaving
-/// anything running"; the native half of `join_page.rs`'s
-/// `every_route_down_fails_bounded_and_closes_the_endpoint`): the build's
-/// relay and both a link names take a connection and never answer. The
-/// join refuses in the command's words, waited for inside the hang guard
-/// (common/timing.rs), how soon a reading against `BOUND`, the same 30 s
-/// the browser's is held to, plus the 10 s `ONLINE_WAIT` the command spends
-/// first; the endpoint closes as `start` closes it; and with the node
-/// dropped, past one `ASKED_EVERY`, no relay is dialled again.
+/// Every relay down, a join refuses in the command's words within `BOUND` plus `ONLINE_WAIT`, closes its endpoint, and
+/// dials nothing after.
 #[tokio::test(flavor = "multi_thread")]
 async fn every_relay_down_a_join_ends_bounded_and_leaves_nothing_running() {
     const BOUND: Duration = Duration::from_secs(40);
@@ -135,13 +124,8 @@ async fn every_relay_down_a_join_ends_bounded_and_leaves_nothing_running() {
     );
 }
 
-/// **A computer with the program joins at home with the internet out**
-/// (KEEP_GOING_AT_HOME 3, 1): Sam's group meets at the home relay and his
-/// build's public relay is gone, so he has moved. Pia's program knows only
-/// the same gone public relay, and her link names both. She is in, as
-/// `svrngs join` joins, within the bound the refusal is held to. A planted
-/// bad input, kept as the control: the same link naming the public relay
-/// alone, as an old invitation does, leaves the issuer away.
+/// With the public relay gone, a link naming the home relay too still joins (KEEP_GOING_AT_HOME 3, 1); the control,
+/// public relay alone, fails.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_program_joins_at_home_with_the_public_relay_gone() {
     const BOUND: Duration = Duration::from_secs(40);

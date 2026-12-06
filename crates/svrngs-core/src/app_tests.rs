@@ -30,9 +30,8 @@ fn an_apps_name_is_parsed_once_in_a_closed_form() {
     }
 }
 
-/// A signature an app was given checks for that app, those bytes and that
-/// key only — `notes` over `sx` is not `note` over `ssx`, which signs the
-/// same bytes without the `:` that ends an app's name.
+/// An app's signature checks for that app, those bytes and that key only: `notes` over `sx` is not `note` over `ssx`,
+/// since `:` ends the name.
 #[test]
 fn an_apps_signature_checks_for_that_app_and_those_bytes_only() {
     let (k, notes) = (key(1), app("notes"));
@@ -50,10 +49,8 @@ fn an_apps_signature_checks_for_that_app_and_those_bytes_only() {
     );
 }
 
-/// An app's signature fails as an act's, a link's request or ask, a
-/// redemption's, a pass's or a label's, though the app is named after the
-/// domain and its bytes are the rest of a message under it: without its own
-/// domain, `svrngs-pass` signing `rest` would sign `svrngs-pass:` || rest.
+/// An app's signature fails as an act's, a link's, a redemption's, a pass's or a label's: without its own domain, app
+/// `svrngs-pass` could sign as a pass.
 #[test]
 fn an_apps_signature_is_no_act_link_pass_or_label() {
     let k = key(1);
@@ -90,9 +87,8 @@ fn an_acts_signature_is_no_apps() {
 const KEY_1: &str = "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c";
 const SIG_812: &str = "6296480dc80a73a3f3872dac92fb777835e837829b20c7f818ab7ea922abdf401452e404d04f7a39cf613161bdb80a89ba55bfc43700b0a678f63b5c4110440f";
 
-/// The vector a checker in another language reproduces, frozen from this
-/// implementation: key(1) signs `line 812` for `notes`. `apps/on-air/
-/// laws.test.mjs` checks the same three with the page's own code.
+/// A frozen vector for another language's checker: key(1) signs `line 812` for `notes`; apps/on-air/laws.test.mjs
+/// checks the same with the page's code.
 #[test]
 fn a_frozen_vector_for_a_stranger() {
     let (k, notes) = (key(1), app("notes"));

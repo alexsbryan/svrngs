@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The register's commands: minting an invite, and redeeming one; removing
-//! a person, and handing the group's keeping on to one, each named as the
-//! fold names them, by name and, of two people of one name, by when they
-//! joined ([`crate::Membership::one_named`]).
+//! The register's commands: invite, redeem, remove, hand on, naming people as the fold does, by name and join time
+//! ([`crate::Membership::one_named`]).
 
 use alloc::collections::BTreeSet;
 use alloc::string::{String, ToString};
@@ -14,11 +12,8 @@ use core::convert::Infallible;
 
 use crate::{Admission, Device, Joined, Office, OpId, Person, RailAct, Redemption};
 
-/// The issuer's node asked to admit `key` as `person` through its `Invite`.
-/// Decided at the issuer's write, where a link holder's name arrives, and
-/// not in the fold, where a rule of "first in the rail's order binds" would
-/// let any member's computer evict a person by a backdated `Admit` under
-/// their name (ralph/next/bash/CHARTER.md, "The name").
+/// The issuer's node asked to admit `key` as `person` via its Invite; decided at write, not in the fold, so no
+/// backdated Admit evicts a name (CHARTER).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Redeem {
     pub invite: OpId,
@@ -41,9 +36,8 @@ pub enum RedeemRefusal {
     OtherLink,
     /// The group's interpreter would not count the `Admit`.
     Uncounted,
-    /// A standing person goes by the name, in some case: a name binds once
-    /// where a stranger gives one (bash-person), so a link lets no one in
-    /// as someone already in. Who holds it, as they are named.
+    /// A standing person has the name, in some case: a name binds once (bash-person), so no link admits anyone as
+    /// someone already in. Holds who has it.
     NameTaken(Person),
     /// The key was cut here, left or removed, and a cut key never stands
     /// again (groups-leave): nobody is let back in quietly.
@@ -104,9 +98,8 @@ impl Command for Redeem {
     }
 }
 
-/// A member mints a link: an `Invite` naming the link's key until `until`;
-/// a device link when it names the person, by their first key, whose device
-/// it adds — the minting key's own person, or the fold counts it nowhere.
+/// A member mints a link: an Invite of the link's key until `until`; a device link names its person by first key, who
+/// must be the minter's own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MintInvite {
     pub key: String,
@@ -126,10 +119,8 @@ impl Command for MintInvite {
     }
 }
 
-/// A host's computer writes the visit a guest's link made (guests-link),
-/// naming the keeper's guest setting it holds: the interpreter, never this,
-/// decides whether it is one, and the commit writes none it would not count
-/// (`command.rs`, `Refused::Uncounted`).
+/// A host computer writes a guest link's visit (guests-link) under its keeper's guest setting; the interpreter decides,
+/// and no uncounted one is written.
 impl Command for crate::Visit {
     type Refusal = Infallible;
 
@@ -143,10 +134,8 @@ impl Command for crate::Visit {
     }
 }
 
-/// The keeper says each computer may have `0` guests at once: written only
-/// when the record says otherwise, and counted only as the keeper's, so
-/// anyone else's is refused [`HandOnRefusal::NotKeeper`] and nothing is
-/// written.
+/// The keeper sets per-computer guests to `0`: written only on a change, counted only as the keeper's; anyone else is
+/// refused NotKeeper, writing nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SlotsAt(pub u8);
 
@@ -169,12 +158,8 @@ impl Command for SlotsAt {
     }
 }
 
-/// A member asks that `person` leave the group (U7; DESIGN §6 "Removal has
-/// one decider"): a `Remove` of each key standing as the one person of that
-/// name who joined `joined`, when it is asked, every device of theirs,
-/// naming each key's newest acts this node holds. From the keeper it is the
-/// cut; from anyone else an ask, which the keeper sequences by asking the
-/// same.
+/// A member asks `person` leave (U7; DESIGN §6): a Remove of each of their keys, naming its newest held acts. The
+/// keeper's is the cut; another's, an ask.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Removal {
     pub person: Person,
@@ -187,9 +172,8 @@ pub struct Removal {
 pub enum RemovalRefusal {
     /// No key stands as that person.
     NotInGroup,
-    /// The ask names no one person: more than one stands under the name
-    /// (bash-devices), or none of them joined when it says
-    /// (bash-same-name). When each of them joined, which names one.
+    /// The ask names no one person: several stand under the name, or none joined when said (bash-same-name). Holds when
+    /// each joined, which names one.
     Which(Vec<Joined>),
     /// The person keeps the group, and the keeper cannot be removed: they
     /// hand it on first.
@@ -230,11 +214,8 @@ impl Command for Removal {
     }
 }
 
-/// The person the key stands as leaves the group (groups-leave; DESIGN
-/// §6, "Leaving a group"): a `Remove` of every key standing as them, each
-/// naming its newest acts, this key's own last, since its cut covers its
-/// acts only through the `Remove` of it. The interpreter decides it; one it
-/// does not count is refused `Keeps`.
+/// The key's person leaves (groups-leave; DESIGN §6): a Remove of each of their keys, this key's last, since its cut
+/// needs its own Remove. Else `Keeps`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Leave(pub String);
 
@@ -326,10 +307,8 @@ impl Command for HandOnTo {
     }
 }
 
-/// This computer, `0`, takes the office a hand-on left waiting (
-/// EUDOXIA_JUDGE §2c): its person's own yes, an `Accept` naming a hand-on
-/// to it; or, for the holder that wrote the hand-on, taking it back, a
-/// `HandOn` to its own key. The interpreter decides either.
+/// This computer takes the office a hand-on left waiting (EUDOXIA_JUDGE §2c): its person's Accept, or its writer's
+/// HandOn back; the interpreter decides.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Take(pub String);
 
@@ -357,9 +336,8 @@ impl Command for Take {
     }
 }
 
-/// This computer, `key`, is reached through `url`, or through no relay
-/// (relay-in-record): written only when the record says otherwise, so a
-/// round that asks each time writes once per move.
+/// This computer, `key`, is reached via `url` or no relay (relay-in-record): written only on a change, so a round
+/// asking each time writes once per move.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RelayAt {
     pub key: String,
@@ -379,10 +357,8 @@ impl Command for RelayAt {
     }
 }
 
-/// The keeper says the group meets at these relays (relay fallbacks;
-/// svrn-docs `rings/current/GROUP_RELAYS.md` §7): written only when the
-/// record says otherwise, and counted only as the keeper's, so anyone
-/// else's is refused [`HandOnRefusal::NotKeeper`] and nothing is written.
+/// The keeper says the group meets at these relays (GROUP_RELAYS.md §7): written only on a change; anyone else's is
+/// refused NotKeeper, writing nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MeetsAt(pub BTreeSet<crate::relay::Url>);
 

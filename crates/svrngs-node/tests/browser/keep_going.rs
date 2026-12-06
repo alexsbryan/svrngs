@@ -1,6 +1,5 @@
-//! A phone keeps going when the internet goes out at home (svrn-docs
-//! rings/current/KEEP_GOING_AT_HOME.md): what it saved while everything
-//! answered is what it reopens on (web/tests/reopen.mjs).
+//! A phone keeps going when the internet goes out at home (KEEP_GOING_AT_HOME.md): what it saved while everything
+//! answered is what it reopens on.
 
 use super::*;
 
@@ -36,14 +35,8 @@ async fn reopened<F: std::future::Future<Output = ()> + Send + 'static>(
 }
 
 in_webkit!(
-    /// **A phone learns the group's relay with no new invitation**
-    /// (KEEP_GOING_AT_HOME 4). Bo's link names only the public relay; the
-    /// keeper has since said the group meets at the home relay. Opened once
-    /// while the public relay answers, the phone keeps the home one on its
-    /// group; the public relay goes and ada's computer moves; the browser
-    /// reopened reaches the group through the relay no link names. Planted,
-    /// watched failing: `/people/lends` naming no `meets`, so nothing is
-    /// kept and the reopen ends in no relay answering.
+    /// A phone learns the group's relay with no new invitation (KEEP_GOING_AT_HOME 4). Planted: `/people/lends` naming
+    /// no `meets`; the reopen reaches none.
     a_phone_learns_the_group_s_relay_with_no_new_invitation
 );
 async fn a_phone_learns_the_group_s_relay_with_no_new_invitation(engine: Engine) {
@@ -76,9 +69,8 @@ async fn a_phone_learns_the_group_s_relay_with_no_new_invitation(engine: Engine)
     })
     .await;
     eprintln!("{seen:#}");
-    // What it keeps of the reply's `meets` is enter.test.mjs's ('the relays
-    // a reply names are kept, ...'); here, that the relay it learned is one
-    // its endpoint reaches the group through.
+    // What it keeps of `meets` is enter.test.mjs's; here, that the learned relay is one its endpoint reaches the group
+    // through.
     assert!(
         seen["again"]["kind"].as_str().unwrap().contains("good"),
         "the reopened phone reached the group through the relay it learned: {seen:#}"
@@ -95,23 +87,11 @@ fn pieces(saved: &Value) -> Vec<String> {
     files.map(|f| f.as_str().unwrap().to_string()).collect()
 }
 
-// Chromium's, where the page's other tests are WebKit's: WebKit in a context
-// with a profile, as Playwright 1.59 runs it on macOS, keeps nothing in the
-// Cache API, `put` and `addAll` resolving and `keys()` answering none (probed
-// 2026-11-06; its contexts without a profile keep them), so a browser closed
-// and opened again is Chromium's here and a real iPhone's in the real run.
+// Chromium here: Playwright 1.59's WebKit with a profile on macOS keeps nothing in the Cache API (probed 2026-11-06),
+// so reopen tests can't run there.
 in_chromium!(
-    /// **A phone reopens the group and its app with the public site gone**
-    /// (KEEP_GOING_AT_HOME 10, 13). Opened once while everything answered,
-    /// the browser is fully closed, the page's public site and the public
-    /// relay both go, and ada's computer moves to the home relay. The
-    /// reopened page reaches the group, the app reopens at its address on
-    /// its pass, and from the group's list on a new one, which the phone
-    /// signs itself. Every saved piece answers; each taken out in turn stops
-    /// answering, which is the check the spec demands. Planted, watched
-    /// failing: the shell left to the network, as lend.js was. The readiness
-    /// check (29) names the app until it has been opened; planted, watched
-    /// failing: the signer marking nothing.
+    /// A phone reopens the group and its app with the public site gone (KEEP_GOING_AT_HOME 10, 13); each saved piece
+    /// removed stops it. Planted: shell unsaved
     a_phone_reopens_the_group_and_its_app_with_the_public_site_gone
 );
 async fn a_phone_reopens_the_group_and_its_app_with_the_public_site_gone(engine: Engine) {
@@ -179,12 +159,8 @@ async fn a_phone_reopens_the_group_and_its_app_with_the_public_site_gone(engine:
 }
 
 in_chromium!(
-    /// **A new release replaces a lend's saved pages** (KEEP_GOING_AT_HOME
-    /// 10; the discipline of web/sw.js). Opened at one build, then a new
-    /// build is deployed: the page moves to it, and the app opened from it
-    /// runs the new worker, whose cache is the new build's alone. Planted,
-    /// watched failing: `activate` keeping every cache, and a worker
-    /// answering a newer build's request with its own copy.
+    /// A new release replaces a lend's saved pages (KEEP_GOING_AT_HOME 10; web/sw.js). Planted: `activate` keeping
+    /// every cache; an old worker answering.
     a_new_release_replaces_a_lend_s_saved_pages
 );
 async fn a_new_release_replaces_a_lend_s_saved_pages(engine: Engine) {
@@ -267,21 +243,8 @@ async fn told(dir: &Path, file: &str) -> String {
 }
 
 in_chromium!(
-    /// **The phone keeps going through the home relay, and back**
-    /// (KEEP_GOING_AT_HOME 11, 14; "How we'll know" steps 5 and 7): Bo's
-    /// phone opened Money once, carried in house on Ada's computer, and
-    /// its browser closed. The public relay and the page's site go; Ada's
-    /// computer moves home. The phone, its browser opened again on what it
-    /// saved, writes in Money, and the line is on Ada's record, carried by
-    /// the home relay, the phone's only way (a page has no direct path).
-    /// The public relay comes back at its address; Ada's computer goes
-    /// back; the page left open is the same page, never loaded again, and
-    /// writes once more. Chromium's, as the reopen test is, for WebKit's
-    /// saved profile. The computers' half, a file each way and a member
-    /// off through the outage catching up with the same group, people and
-    /// keys, is relay_fallback.rs's and folders.rs's. Planted, each
-    /// watched failing: `/people/lends` naming no `meets`, so the reopened
-    /// phone reaches nobody; the app's page reloaded on the way back.
+    /// The phone keeps going through the home relay and back (KEEP_GOING_AT_HOME 11, 14): writes in Money offline, then
+    /// again, unreloaded, once it's back.
     the_house_keeps_going_through_the_home_relay_and_comes_back
 );
 async fn the_house_keeps_going_through_the_home_relay_and_comes_back(engine: Engine) {
@@ -351,16 +314,8 @@ async fn the_house_keeps_going_through_the_home_relay_and_comes_back(engine: Eng
 }
 
 in_chromium!(
-    /// **A phone with the page saved joins at home with the internet out**
-    /// (KEEP_GOING_AT_HOME 3, 1): Pia opened the group's page once, in no
-    /// group, and her browser closed. The public relay and the page's site
-    /// go, and ada's computer moves to the home relay. Her invitation names
-    /// both ways in: opened on the saved page she gives her name and is in
-    /// the group, seen on ada's record. A planted bad input, kept as the
-    /// control: the same link naming the public relay alone, on the same
-    /// saved page, ends in the page's words and no one let in. Chromium's,
-    /// as the reopen test is. A page saved means opened once: nothing here
-    /// says a phone that never opened it can join (spec, "not promising").
+    /// A phone with the page saved joins at home with the internet out (KEEP_GOING_AT_HOME 3, 1); control: a link
+    /// naming only the public relay lets none in.
     a_phone_with_the_page_saved_joins_at_home_with_the_internet_out
 );
 async fn a_phone_with_the_page_saved_joins_at_home_with_the_internet_out(engine: Engine) {

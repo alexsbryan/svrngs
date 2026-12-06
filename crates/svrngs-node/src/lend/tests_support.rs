@@ -1,18 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What only a test asks of a lend, behind `test-support` as
-//! node/tests_support.rs is: a declaration written as given, its `since`
-//! and keys too, where the product publishes one at a reviewed revision
-//! ([`super::publish`]). No path of the product reaches it.
+//! Test-only lend helpers behind `test-support`: a declaration written as given, where the product publishes at a
+//! reviewed revision ([`super::publish`]).
 
 use super::*;
 
-/// Declare `lend` on this computer, with `secret` — a header and its value
-/// — as what the door adds to each request it carries to the service, or
-/// none. The secret is written first, into [`crate::declared`]'s store,
-/// then the declaration, through a file renamed into place, so the door
-/// never reads half of one, nor a new one before its secret. A lend
-/// declared again replaces the last, its secret too: none given removes
-/// the one kept.
+/// Declares `lend` with an optional `secret` header; the secret is written first, then the declaration via rename, so
+/// the door never reads half of one.
 pub fn declare(
     data_dir: &Path,
     lend: &Lend,

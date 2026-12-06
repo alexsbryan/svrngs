@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A signature for an app (DESIGN §3, "What an app gets"; svrn-docs
-//! `rings/current/ON_AIR.md` §4.2; onair-sign). New: upstream signed only
-//! its own acts and bindings. An app on a computer has the computer's own
-//! key — the one that signs its acts — sign bytes it chose, under a domain
-//! of their own: `"svrngs-app:" || app || ":" || bytes`. Whoever holds the
-//! key, the app's name and the bytes checks it with Ed25519 alone, outside
-//! the group too. The app's name is a closed form without `:`, so the `:`
-//! after it ends it, and no two (app, bytes) sign the same message; the
-//! domain begins no other ([`crate::sig`]'s home of domains), so an app's
-//! signature is never an act's, a link's, a pass's or a consent, nor any of
-//! those an app's. Pure: the key is an argument.
+//! An app's signature by its computer's key over `"svrngs-app:" || app || ":" || bytes` (DESIGN §3; ON_AIR.md §4.2),
+//! checked by Ed25519 alone.
 
 use alloc::string::String;
 use alloc::vec::Vec;

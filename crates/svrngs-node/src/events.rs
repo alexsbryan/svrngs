@@ -1,21 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What this computer keeps of its lends' story, so why one stopped opening
-//! can be told after the fact with no debug trace kept: each start and its
-//! release, each write of a lend's declaration, the code that asked for
-//! it and which svrngs, each lend taken back, each change in what
-//! the door decides for a lend of its own, and each change in what a
-//! friend's lend answered it. One line of JSON
-//! each, with its Unix time, in [`FILE`] in the data directory, each line
-//! whole in itself, naming its lend or label, so it is read as it is
-//! (`~/.svrngs/events.jsonl`). Kept on a best effort: a line that can't be
-//! written is said at warn, and never fails the write or the request it
-//! tells of.
-//!
-//! ```text
-//!   <data dir>/events.jsonl     the newest, up to MOST bytes
-//!   <data dir>/events.1.jsonl   the one before it, which the next takes the place of
-//!   <data dir>/events.lock      locked by each writer, never renamed
-//! ```
+//! This computer's log of its lends, one JSON line each in [`FILE`], so why a lend stopped opening can be told later.
+//! Best effort: never fails a write.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -29,9 +14,8 @@ use crate::lend::{Hold, LendName};
 /// The newest events, and the file before it: the one home of their paths.
 pub const FILE: &str = "events.jsonl";
 const OLD: &str = "events.1.jsonl";
-/// What every writer locks before it opens [`FILE`]: never renamed, so a
-/// writer appends to the [`FILE`] at its path, never one made [`OLD`]
-/// while it waited, which it would make [`OLD`] again, dropping the old.
+/// What every writer locks before opening [`FILE`]: never renamed, so a writer never appends to a file made [`OLD`]
+/// while it waited.
 const LOCK: &str = "events.lock";
 
 /// How large [`FILE`] grows before it becomes [`OLD`], the one before it
@@ -45,10 +29,8 @@ pub enum Event {
     /// The node started, and which svrngs, so two on one computer are told
     /// apart; the data directory is the one this file is in.
     Start(Svrngs),
-    /// A lend's declaration written: by which code, as `file:line:col` of
-    /// the call that asked for it (`lend::write`, through `#[track_caller]`),
-    /// and which svrngs, a command's own process or the node's, what became
-    /// of its approval.
+    /// A lend's declaration written: by which code (`file:line:col` via `#[track_caller]`), which svrngs, and what
+    /// became of its approval.
     LendWritten {
         lend: LendName,
         code: String,
@@ -56,9 +38,8 @@ pub enum Event {
         svrngs: Svrngs,
         approved: Change,
     },
-    /// A lend taken back, its declaration removed, and which svrngs: taken
-    /// back through an async fn, which `#[track_caller]` does not carry
-    /// through, so no code is named.
+    /// A lend taken back and which svrngs: no code is named, since `#[track_caller]` does not carry through an async
+    /// fn.
     LendWithdrawn {
         lend: LendName,
         #[serde(flatten)]
@@ -66,10 +47,8 @@ pub enum Event {
     },
     /// What the door decides for a lend of this computer's own, as it changes.
     Verdict { lend: LendName, state: Opens },
-    /// What a friend's lend, asked by its label, answered this computer, as
-    /// it changes: the friend by their name, where a group or borrow link
-    /// here names them, and their computer's key; the lend by its name,
-    /// where a list or link here said it, and its label.
+    /// What a friend's lend, asked by its label, answered this computer, as it changes: the friend's name and computer
+    /// key, the lend's name and label.
     Borrowed {
         lender: Option<String>,
         key: String,
@@ -135,9 +114,8 @@ pub enum Opens {
     Away,
 }
 
-/// What a friend's lend answered: opened, refused by its door and the
-/// kind it said, or its computer not reached. Why its door held it, that
-/// computer keeps ([`Event::Verdict`]) and its list says.
+/// What a friend's lend answered: opened, refused with its kind, or its computer not reached. Why it was held, that
+/// computer keeps.
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Got {
@@ -155,10 +133,8 @@ struct Kept<'a> {
     event: &'a Event,
 }
 
-/// `event` kept in `dir` at this time; [`FILE`] made [`OLD`] first when it
-/// would grow past [`MOST`]. Each writer, in any process, holds [`LOCK`]
-/// as it opens, measures and writes [`FILE`], so it never writes to, nor
-/// measures, a file another made [`OLD`] meanwhile.
+/// `event` kept in `dir`; [`FILE`] made [`OLD`] past [`MOST`]. Each writer holds [`LOCK`] to open, measure and write,
+/// so none writes to an [`OLD`].
 pub fn keep(dir: &Path, event: &Event) {
     let at = crate::door::unix_now();
     written(dir, &Kept { at, event });
@@ -189,9 +165,8 @@ fn written(dir: &Path, kept: &Kept) {
     }
 }
 
-/// The last state kept of each lend, read from what is kept as it starts,
-/// so a [`Event::Verdict`] or [`Event::Borrowed`] is kept once, as it
-/// changes, never for each request; each with the time it became so.
+/// The last state kept of each lend, read back at start, so a verdict or borrow is kept once as it changes, never per
+/// request; each with its time.
 #[derive(Default)]
 pub(crate) struct Last(BTreeMap<String, (serde_json::Value, Option<i64>)>);
 
@@ -230,10 +205,8 @@ impl Last {
         }
     }
 
-    /// When the door first judged `lend`, its own, held as it is now, by
-    /// its last verdict kept: the door judges a lend only as it is listed
-    /// or asked, so this can be long after it became so. None while it is
-    /// not held, or where no time was kept.
+    /// When the door first judged its own `lend` held as now, by the last verdict kept; may lag, as lends are judged
+    /// only when listed or asked.
     pub(crate) fn first_judged_held(&self, lend: &LendName) -> Option<i64> {
         let verdict = serde_json::json!({ "event": "verdict", "lend": lend });
         let (state, at) = self.0.get(&whose(&verdict)?)?;

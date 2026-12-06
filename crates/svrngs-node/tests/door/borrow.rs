@@ -1,39 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A borrow link (svrn-docs rings/current/LENDING_CLUB_BORROW.md, B9): the
-//! library makes a link for one group and one lend
-//! (`svrngs_node::borrow::lend_to`), and a pass its key signs opens that
-//! lend and nothing else the library lends. A lends `model` and `shelf`,
-//! each to no group; Nora stands in no group held here.
-//!
-//! The reach (B2, B3): a member's computer keeps the pasted link
-//! (`borrow::keep`) and opens the lend at its own origin, each pass signed
-//! by the link's key, on one connection kept to the library.
-//!
-//! The stop (B5, B6): the library takes a link's key away as `svrngs
-//! unshare --key` does, its door cutting what is open under it as club
-//! built, and the member's computer says who stopped lending it to whom,
-//! from the names the link carries, and asks the library no more.
-//!
-//! The limit (B4): a key's entry may hold its group to so many computers
-//! with an answer open at once, and the member's computer past it is told
-//! so in the library's name and the group's, and asks nothing again itself.
-//!
-//! The key (B1): drawn as its link is made, one for each borrow, never the
-//! library's computer's or person's.
-//!
-//! No new listener, route or protocol (B8) is a property of the change, held
-//! by the gate rather than a run here: scripts/trust_check.py holds every
-//! listener and page policy to scripts/trust_floor.txt, the reach rides
-//! `Alpn::Lend`, a closed set in svrngs-core, and surface_list_tests.rs holds
-//! every app route to scripts/surface.txt.
-//!
-//! The chat (new 5): llama-server lent under its shipped terms, nothing
-//! typed, serves its own chat page through a borrowed lend, and `/slots`
-//! and the model-loading routes kept back.
-//!
-//! Use, fully: a link's holder uses the lend as a member of its group does,
-//! every method and path but what its lender keeps back from everyone, and
-//! the door's own fixed refusals; Jellyfin's sign-in among them.
+//! A borrow link (LENDING_CLUB_BORROW.md, B1-B9): the library's link for one group and one lend, whose key's passes
+//! open that lend and nothing else.
 
 use super::common::{as_you_in, heard, loopback_sockets, Browser};
 use super::key::carries;
@@ -57,12 +24,8 @@ fn pass_for(by: &ed25519_dalek::SigningKey, label: &Label) -> String {
     format!("x-svrngs-pass: {}\r\n", pass.encode())
 }
 
-/// **A link opens the one lend it was made for (B9).** Film Club's link
-/// for `model` lists its key on `model` alone, in Film Club's name: its
-/// pass opens `model` to Nora, and its pass for `shelf` is refused there,
-/// the service never asked. The link reads back to its label and both
-/// names, and no trace of the making carries the link or its secret.
-/// Planted, watched failing: the key listed on `shelf` as well.
+/// **A link opens the one lend it was made for (B9);** no trace carries the link or its secret. Planted: the key listed
+/// on `shelf` as well.
 #[tokio::test]
 async fn link_opens_the_one_lend_it_was_made_for() {
     let (heard, _heard) = super::common::heard("borrow=debug,lend=debug,door=debug");
@@ -139,11 +102,8 @@ async fn link_opens_the_one_lend_it_was_made_for() {
     }
 }
 
-/// **A link's key is made for its one borrow (B1).** Film Club's links for
-/// `model` and for `shelf` are two links, each with a key of its own, and
-/// neither is the library's computer's key or its person's: each is drawn
-/// as its link is made. Planted, watched failing: `invite::draw` keeping
-/// its secret all zeroes, so both links carry one key.
+/// **A link's key is made for its one borrow (B1):** drawn as its link is made, never the computer's or person's.
+/// Planted: `invite::draw` all zeroes.
 #[tokio::test]
 async fn a_links_key_is_made_for_its_one_borrow() {
     let world = World::new(|_| {}).await;
@@ -269,15 +229,8 @@ fn untold(made: &Borrow, heard: &super::common::Said, extra: &str) {
     }
 }
 
-/// **A member's computer opens a borrowed lend with the link (B2, B3).**
-/// B, in no group with A, keeps Film Club's link, readable by its person
-/// alone; keeping it again changes nothing. At B's origin a read, the
-/// declared send and a write no `sends:` row names each reach the service,
-/// told the link's key and no person and no secret; a label nothing was
-/// borrowed as is 404. Every request went on one connection to A. No
-/// trace carries the link. Planted, watched failing: the origin signing
-/// with the computer's own key (403); the door before links used a lend
-/// fully, the write refused (403).
+/// **A member's computer opens a borrowed lend with the link (B2, B3),** as nobody, on one connection. Planted: the
+/// computer's own key signing (403).
 #[cfg(unix)]
 #[tokio::test]
 async fn reach_opens_a_borrowed_lend_as_nobody_on_one_connection() {
@@ -365,11 +318,8 @@ async fn reach_lets_in_every_computer_that_keeps_the_link() {
     }
 }
 
-/// **The link first, when the library is in a group here too.** Bo's
-/// computer (key 2) stands in `trip` with A, and `model` is open to trip
-/// as well as to Film Club's key: with the link kept, Bo's requests go as
-/// nobody, under the link's key (B3); without it, as Bo, by the group.
-/// No line of trip's record carries the link.
+/// **The link first, when the library is in a group here too:** with it, requests go as nobody under the link's key
+/// (B3); without it, as Bo by the group.
 #[tokio::test]
 async fn reach_by_the_link_first_when_the_library_is_in_a_group_here() {
     let (heard, _heard) = heard("debug");
@@ -448,17 +398,8 @@ fn asked_unlisted(heard: &super::common::Said) -> usize {
         .count()
 }
 
-/// **A stop, said on the borrower's side (B5, B6).** B keeps Film Club's
-/// link and C Waller Block's, and each streams `model` at its own
-/// origin. The library takes Film Club's key away as `svrngs unshare
-/// --key` does: from that on a monotonic clock, B's open answer ends
-/// within 2 s, and C's goes on. B's next open is refused in the library's
-/// name and the group's; the one after, and one after the same link is
-/// pasted again, ask the library nothing. D, pasting the stopped link
-/// after, is told the same. A new link for Film Club, pasted on B, takes
-/// the stopped one's place and opens `model` under its new key.
-/// Planted, watched failing: B asking the library again after the
-/// refusal.
+/// **A stop, said on the borrower's side (B5, B6):** in the library's and group's names, asking no more; a new link
+/// opens it. Planted: B asking again.
 #[tokio::test]
 async fn stopped_says_who_stopped_it_asks_no_more_and_a_new_link_opens_it() {
     let (heard, _heard) = heard("debug");
@@ -567,13 +508,8 @@ async fn stopped_says_who_stopped_it_asks_no_more_and_a_new_link_opens_it() {
     untold(&film, &heard, &body);
 }
 
-/// **A clock a few seconds ahead is not a stop.** A pass the link's key
-/// signs on a member's computer whose clock reads 5 seconds ahead of the
-/// library's, for as long as a borrowed pass lasts
-/// (`origin::BORROWED_PASS_FOR`), opens the lend: a borrowed pass ends a
-/// minute short of what the library accepts. Planted, watched failing: a
-/// borrowed pass lasting a second short (`OWN_PASS_FOR - 1`), refused as
-/// one that outlasts.
+/// **A clock a few seconds ahead is not a stop:** a borrowed pass ends a minute short of what the library accepts.
+/// Planted: `OWN_PASS_FOR - 1`.
 #[tokio::test]
 async fn stopped_is_not_said_of_a_clock_a_few_seconds_ahead() {
     let (world, _heads, made) = library(&[]).await;
@@ -587,16 +523,8 @@ async fn stopped_is_not_said_of_a_clock_a_few_seconds_ahead() {
     assert_eq!(reply.status, 200, "a clock 5 s ahead: {}", reply.text);
 }
 
-/// **A listed key's pass refused is not a stop (B5, B6).** The library
-/// accepts Film Club's passes for 3 seconds less than a borrowed pass
-/// lasts: what it sees of a member's clock more than a minute ahead. B's
-/// open is refused with a kind of its own (`unvouched`), never the
-/// `pass` an unlisted key gets; B is told in the link's names what
-/// happened and to check its clock, and nothing is marked. Once the
-/// library accepts what it accepted before, B's next open goes through.
-/// Planted, watched failing: every `pass`-like refusal taken as a stop
-/// (this row's start, where the door answered `pass` and B was told
-/// "stopped lending" for good).
+/// **A listed key's pass refused is not a stop (B5, B6):** `unvouched`, never `pass`; B is told to check its clock.
+/// Planted: `pass`-like refusals a stop.
 #[tokio::test]
 async fn stopped_is_not_marked_on_a_listed_keys_pass_refused() {
     let (world, heads, made) = library(&[]).await;
@@ -634,13 +562,8 @@ async fn stopped_is_not_marked_on_a_listed_keys_pass_refused() {
     );
 }
 
-/// **A stopped link gives way to the group (the review's finding 2).**
-/// Bo's computer stands in `trip` with A, which lends `model` to trip.
-/// Someone in trip posts a link naming A and `model` whose key A lists
-/// nowhere, and Bo keeps it: its first open is refused, and the link
-/// marked stopped. From then on Bo's opens go by the group, as Bo, since
-/// A is a contact here. Planted, watched failing: a stopped link kept
-/// first whoever its computer is.
+/// **A stopped link gives way to the group (the review's finding 2):** Bo's opens go by the group. Planted: a stopped
+/// link kept first regardless.
 #[tokio::test]
 async fn stopped_link_gives_way_to_a_group_its_computer_stands_in() {
     let (world, heads, _made) = library(&["trip"]).await;
@@ -690,13 +613,8 @@ async fn stopped_link_gives_way_to_a_group_its_computer_stands_in() {
     );
 }
 
-/// **A key's limit counts computers (B4).** Film Club's key is held to 1
-/// computer at once, Waller Block's to none. While B streams `model` under
-/// Film Club's link, B's own second request goes through, and C, holding
-/// the same link, is refused as busy in the library's name and the
-/// group's; once B's answer closes, C is let in. Under Waller Block's link,
-/// D and E have answers open together. Planted, watched failing: requests
-/// counted, not computers (B's own second request refused under 1).
+/// **A key's limit counts computers (B4):** C is refused as busy while B streams; B's own second request goes. Planted:
+/// requests counted, not computers.
 #[tokio::test]
 async fn limit_counts_computers_with_an_answer_open_under_the_key() {
     let (heard, _heard) = heard("debug");
@@ -747,11 +665,8 @@ async fn limit_counts_computers_with_an_answer_open_under_the_key() {
     let words = "Everyone Elm Street Library lets Film Club have at once is using model. Try again in a moment.";
     assert!(body.contains(words), "C is told: {body}");
 
-    // B's answer closes: its reader goes, and the chunks after find it
-    // gone (a write to a socket its reader closed fails only after the
-    // first, which the peer's reset answers).
-    // Let in is the claim, inside the hang guard; how soon a reading
-    // against 2 s (common/timing.rs).
+    // A write to a socket its reader closed fails only after the first, which the peer's reset answers. Let in is the
+    // claim; how soon, a reading vs 2 s.
     drop(on_b);
     let began = std::time::Instant::now();
     let head = loop {
@@ -780,10 +695,8 @@ async fn limit_counts_computers_with_an_answer_open_under_the_key() {
     untold(&film, &heard, &body);
 }
 
-/// A lends llama-server at `port` as `share --program llama-server` lends
-/// it on its lender's yes to apps sending: the paths kept back and the
-/// sends its shipped terms say (`programs/llama-server.txt`), nothing typed;
-/// and Film Club's link for it.
+/// A lends llama-server at `port` as `share --program llama-server` does, on its shipped terms
+/// (`programs/llama-server.txt`); and Film Club's link.
 fn lent_as_shipped(world: &World, port: u16) -> Borrow {
     let kind = lend::Program::parse("llama-server").unwrap();
     let body = serde_json::json!({ "port": port, "kind": "llama-server", "groups": [],
@@ -795,9 +708,8 @@ fn lent_as_shipped(world: &World, port: u16) -> Borrow {
     lend_to(dir, at, &model, film, library).unwrap().unwrap()
 }
 
-/// `method path` of the lend `label` at `on`'s origin, as a program with
-/// the token, with `extra` headers and `body`: the answer's head and its
-/// body's bytes, read to its end or for `wait`.
+/// `method path` of the lend `label` at `on`'s origin, as a program with the token, with `extra` headers and `body`:
+/// the answer's head and body bytes.
 async fn sent(
     on: &Node,
     label: &Label,
@@ -858,15 +770,8 @@ const CHAT_HEADERS: &str = "Content-Type: application/json\r\nX-Conversation-Id:
 /// A question the model answers in a few tokens.
 const CHAT: &str = r#"{"messages":[{"role":"user","content":"Say hi in three words."}],"stream":true,"max_tokens":16}"#;
 
-/// **llama-server's chat is a send its shipped terms declare (new 5).** A
-/// lends llama-server as `share --program llama-server` does, nothing typed,
-/// and B keeps Film Club's link: at B's origin the chat page's own requests,
-/// `GET /props`, `GET /v1/models` and `POST /v1/chat/completions`, reach the
-/// service; `/slots`, `/models/load` and `/v1/chat/completions/control` stay
-/// kept back, refused before the service is asked, in the words a member is
-/// told. Planted, watched failing: the terms as they were, with no chat
-/// send (the chat is refused as a write); the door before links used a
-/// lend fully, a kept path told "to read and to send to, nothing else".
+/// **llama-server's chat is a send its shipped terms declare (new 5);** `/slots` and model loading kept back. Planted:
+/// the old terms; the pre-link door.
 #[tokio::test]
 async fn chat_is_a_send_the_shipped_terms_declare() {
     let world = World::new(|_| {}).await;
@@ -906,16 +811,8 @@ async fn chat_is_a_send_the_shipped_terms_declare() {
     );
 }
 
-/// **A lend from before chat was a send answers a link's chat, and its
-/// lender allows apps to send in place.** A lends llama-server as v1.14.0
-/// lent it, apps sending to its embeddings alone, and makes Film Club's
-/// link on the home page: the group's line says where apps can't send yet.
-/// At B's origin the chat and any other write reach the service: a link
-/// uses the lend as its group does, `sends:` rows or none. `POST /lent`
-/// `"sends"`, its lender's yes for apps, adds the sends its shipped terms
-/// say, the link's key left as listed, and the line says no more of it.
-/// Planted, watched failing: the door before links used a lend fully, the
-/// chat refused (403, "can only be read here so far").
+/// **A lend from before chat was a send answers a link's chat, and its lender allows apps to send in place** (`POST
+/// /lent` `"sends"`). Planted: old door.
 #[tokio::test]
 async fn a_lend_from_before_chat_was_a_send_answers_a_link_and_allows_apps_in_place() {
     let world = World::new(|_| {}).await;
@@ -960,19 +857,16 @@ async fn a_lend_from_before_chat_was_a_send_answers_a_link_and_allows_apps_in_pl
     assert!(head.starts_with("HTTP/1.1 200"), "the chat: {head}\n{body}");
 }
 
-/// Jellyfin's own sign-in: its client named in `X-Emby-Authorization`, the
-/// account's name and password in the body. Jellyfin reads its client from
-/// either that or `Authorization`; this test's transport asks as a program
-/// does, whose `Authorization` is svrngs's own, so it names the other.
+/// Jellyfin's own sign-in: its client in `X-Emby-Authorization`, since this transport's `Authorization` is svrngs's
+/// own; Jellyfin reads either.
 const JELLYFIN_SIGN_IN: &str = "Content-Type: application/json\r\nX-Emby-Authorization: MediaBrowser Client=\"Jellyfin Web\", Device=\"Firefox\", DeviceId=\"mei-1\", Version=\"10.10.0\"\r\n";
 
 /// The web page's own: its client and, once signed in, its token, in
 /// `Authorization`, as Jellyfin Web 10.10 sends each request.
 const JELLYFIN_PAGE_AUTH: &str = "MediaBrowser Client=\"Jellyfin Web\", Device=\"Firefox\", DeviceId=\"mei-1\", Version=\"10.10.0\", Token=\"mei-session-1\"";
 
-/// `method path` of the lend `label` at `on`'s origin as a page there sends
-/// it, with the session svrngs opened at that origin and `extra` headers
-/// and `body`: the answer's head.
+/// `method path` of the lend `label` at `on`'s origin as a page there sends it, with the session svrngs opened there,
+/// `extra` and `body`: the head.
 async fn as_page(
     on: &Node,
     label: &Label,
@@ -1000,15 +894,8 @@ async fn as_page(
         .map_or(got.clone(), |(h, _)| h.to_string())
 }
 
-/// **A browser on a link signs in to Jellyfin, its own `Authorization` as
-/// sent.** A lends Jellyfin as shipped, keeping an account for apps that
-/// read it, and B keeps Film Club's link. At the lend's origin on B, the
-/// page's `POST /Users/AuthenticateByName` and then `GET /Users/Me`, each
-/// with Jellyfin Web's `Authorization: MediaBrowser Client=…, Token=…`,
-/// reach the service with that header exactly as sent, one value, and
-/// none of the lender's: not its readers' account. Planted, watched
-/// failing: the door before links used a lend fully, the sign-in refused
-/// (403 closed), the service never asked.
+/// **A browser on a link signs in to Jellyfin, its own `Authorization` as sent,** none of the lender's. Planted: the
+/// pre-link door refusing it (403).
 #[tokio::test]
 async fn a_browser_on_a_link_signs_in_to_jellyfin_its_header_as_sent() {
     let world = World::new(|_| {}).await;
@@ -1054,14 +941,8 @@ async fn a_browser_on_a_link_signs_in_to_jellyfin_its_header_as_sent() {
     }
 }
 
-/// **A link signs in to Jellyfin with an account its lender made.** A
-/// lends Jellyfin as `share --program jellyfin` does, nothing typed, and B
-/// keeps Film Club's link. At B's origin Jellyfin's sign-in, `POST
-/// /Users/AuthenticateByName`, reaches the service with the client's own
-/// header, as sent, and no person told; so does what its pages
-/// send once signed in, `POST /Sessions/Playing`. Planted, watched failing:
-/// the door before links used a lend fully, the sign-in refused (403, "to
-/// read and to send to, nothing else"), the service never asked.
+/// **A link signs in to Jellyfin with an account its lender made,** its client's header as sent. Planted: the pre-link
+/// door refusing the sign-in (403).
 #[tokio::test]
 async fn a_link_signs_in_to_jellyfin_with_an_account_its_lender_made() {
     let world = World::new(|_| {}).await;
@@ -1121,9 +1002,8 @@ async fn llama_with_its_page(
     let http = reqwest::Client::new();
     let mut last_exit = String::new();
     for attempt in 1..=3 {
-        // The socket cannot be passed to llama-server. A caller can take this
-        // ephemeral port between our bind(0) and its bind; the gate saw that
-        // at 50737. Retry only if the child exits, with a fresh port each time.
+        // The socket cannot be passed to llama-server, and another may take the port between binds (seen at 50737):
+        // retry only if the child exits, fresh port.
         let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = free.local_addr().unwrap().port();
         drop(free);
@@ -1181,21 +1061,8 @@ fn gunzipped(gz: &[u8]) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
-/// **llama-server's own chat page through a borrowed lend, on the real
-/// model (new 5; the trial's Q5).** Qwen2.5-0.5B-Instruct Q4_K_M under
-/// llama-server, each where `crate::model::here` finds it, its page on, lent as `share
-/// --program llama-server` lends it, nothing typed; B keeps Film Club's
-/// link. At B's origin, what the page asks: `GET /` in gzip, the bundle it
-/// names, `/props` and `/v1/models` are 200; `GET /slots` is 403, which the
-/// page reads as every slot idle (`programs/llama-server.txt`); and the
-/// page's chat request streams back events the model made, counted, never
-/// read for their words. Never-ran, said with what was missing and how to
-/// get it ([`crate::unjudged::never_ran`]), where the model or llama-server
-/// is not here, and check.sh fails on it. Planted, watched failing: the
-/// terms as they were (the chat is refused); the model's file moved away
-/// (never-ran naming it, check.sh's `tests` step said never-ran).
-///
-/// `cargo test -p svrngs-node --test door borrow::chat -- --nocapture`
+/// **llama-server's own chat page through a borrowed lend, on the real model (new 5; Q5);** never-ran without model or
+/// server. Planted: the old terms.
 #[tokio::test]
 async fn chat_on_the_real_model_through_a_borrowed_lend() {
     let up = match crate::model::here() {
@@ -1265,15 +1132,8 @@ async fn chat_on_the_real_model_through_a_borrowed_lend() {
     eprintln!("BORROW_CHAT=passed");
 }
 
-/// **A chat reaches llama-server without its conversation's name, its
-/// lender's own too** (`programs/llama-server.txt`, `drops:`): lent as
-/// shipped, the chat page's request through Film Club's link reaches the
-/// service with no `x-conversation-id`, and so does the same request at the
-/// lend's origin on A, carried as its lender's own person (`Who::Own`, said
-/// in the origin's trace), whose `/v1/stream` is kept back too, so the
-/// header would only keep its Stop from ending the answer. Planted, each
-/// watched failing: the row out of the table (both carry it); the door
-/// sparing its lender's own person (A's carries it).
+/// **A chat reaches llama-server without its conversation's name, its lender's own too** (`programs/llama-server.txt`
+/// `drops:`). Planted: the row out.
 #[tokio::test]
 async fn a_chat_reaches_llama_server_without_its_conversation_id_its_lenders_own_too() {
     let (heard, _heard) = heard("origin=debug");
@@ -1301,13 +1161,8 @@ async fn a_chat_reaches_llama_server_without_its_conversation_id_its_lenders_own
     );
 }
 
-/// **A group's drop is taken off every request, as the table's** (`drops:`
-/// in a group's own `programs/<word>.txt`, copied into the lend as it is
-/// lent): A lends `notes`, a word svrngs ships no terms for, its group's
-/// file dropping `x-session`; the request through Film Club's link and the
-/// lender's own at the lend's origin each reach the service without it,
-/// another header kept. Planted, watched failing: the door reading the
-/// table's drops alone (both carry it).
+/// **A group's drop is taken off every request, as the table's** (`drops:` in `programs/<word>.txt`). Planted: the door
+/// reading the table's drops alone.
 #[tokio::test]
 async fn a_group_s_drop_is_taken_off_every_request() {
     let world = World::new(|_| {}).await;
@@ -1357,27 +1212,12 @@ async fn logged(log: &std::path::Path, said: &[&str]) -> String {
     seen.unwrap_or_else(|_| panic!("llama-server's log said none of {said:?}: {}", read()))
 }
 
-/// A question llama-server's model answers at length, streamed as the chat
-/// page asks: `ignore_eos` and 2,000 tokens, so it ends at that limit unless
-/// it is stopped, never at the model's choice (a run without them saw the
-/// model stop after 38 tokens, by itself, 0.2 s past the hold).
+/// A long streamed answer: `ignore_eos` and 2,000 tokens, so it ends at the limit unless stopped (without them the
+/// model stopped by itself at 38 tokens).
 const LONG: &str = r#"{"messages":[{"role":"user","content":"Count from 1 to 3000, one number per line, nothing else."}],"stream":true,"ignore_eos":true,"max_tokens":2000}"#;
 
-/// **A hold's cut frees llama-server from a friend's chat** (the operator,
-/// 2026-11-30; `programs/llama-server.txt`, `drops:`). The real model
-/// under llama-server, its page on, lent as shipped; B keeps Film Club's
-/// link and sends the chat page's request, `X-Conversation-Id` and all,
-/// asking for a long answer. Once the model is decoding it, A's lender
-/// holds the lend, begun past its grace, and the door cuts the answer and
-/// closes its connection to the service. llama-server must say `stop:
-/// cancel task` (state, waited for inside the hang guard), never decode on
-/// to the answer's end, which it does with the header carried. How long
-/// the cancel took after the hold is a `TIMING` reading. Never-ran where
-/// the model or llama-server is not here, as `borrow::chat`. Planted,
-/// watched failing: the `drops:` row out of the table (the log says `stop
-/// processing` with no cancel).
-///
-/// `cargo test -p svrngs-node --test door borrow::cut -- --nocapture`
+/// **A hold's cut frees llama-server from a friend's chat** (operator 2026-11-30; `drops:`): it must log `stop: cancel
+/// task`. Planted: `drops:` row out.
 #[tokio::test]
 async fn cut_by_a_hold_a_friends_chat_frees_llama_server() {
     let log = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("borrow-cut-llama.log");
@@ -1467,18 +1307,8 @@ async fn paged(on: &Node, route: &str, body: Option<&str>) -> (u16, serde_json::
     )
 }
 
-/// **The librarian's row, by the home page's own route (svrn-docs
-/// LENDING_CLUB_BORROW.md, "What the librarian does" 1 to 4; B4, B7).**
-/// Film Club's link and Waller Block's are made by `POST /lent`, carrying
-/// the library's name and the group's; B keeps the first and C the
-/// second, and each streams `model`. `GET /lent` gives each group's line:
-/// one computer, its answer open, and never a computer's key or address.
-/// A limit set on Film Club's line is kept and leaves B's answer open.
-/// Stop lending for Film Club answers that one answer was stopped; B's
-/// answer ends within 2 s and C's goes on. New link for Waller Block
-/// stops its first link and answers a fresh one. Planted, watched
-/// failing: a key's entry matched whole by the door's sweep (the limit
-/// set cuts B's answer).
+/// **The librarian's row, by the home page's route** (LENDING_CLUB_BORROW, librarian 1-4; B4, B7); no key or address
+/// shown. Planted: entry matched whole.
 #[tokio::test]
 async fn the_home_page_lends_stops_and_counts_each_group() {
     let world = World::new(|_| {}).await;
@@ -1599,17 +1429,8 @@ async fn the_home_page_lends_stops_and_counts_each_group() {
     assert_eq!(names, [("Waller Block", actor_of(&fresh.token.key()))]);
 }
 
-/// **The borrower's box, by the home page's own route (svrn-docs
-/// LENDING_CLUB_BORROW.md, "What the borrower does" 2 and 4; B2, B7).**
-/// B, in no group, has nothing kept: `GET /join` with no link lists none.
-/// Film Club's link pasted, `POST /join` keeps it, nothing asked, and
-/// answers its row: the lend's label, its name, the library's and the
-/// group's, nothing stopped; `GET /join` lists it, and it opens at B's
-/// origin. No row carries the link, its key or B's key. A link cut short
-/// is refused as one, not as a join with no name, and never echoed. Once
-/// the library takes the key away, B's next open marks it stopped, and the
-/// row, listed or pasted again, says so in the link's names. Planted,
-/// watched failing: the row's stopped words left out (`None` always).
+/// **The borrower's box, by the home page's route** (LENDING_CLUB_BORROW; B2, B7): no row carries the link or a key.
+/// Planted: the stopped words left out.
 #[tokio::test]
 async fn the_home_page_keeps_a_pasted_link_and_lists_it() {
     let (world, _heads, film) = library(&[]).await;
@@ -1681,10 +1502,8 @@ async fn the_home_page_keeps_a_pasted_link_and_lists_it() {
     assert_eq!(paged(&b, "/join", Some(&pasted)).await, (200, stopped));
 }
 
-/// Remove on the home page takes a kept link off this computer: the list
-/// no longer carries it, the lend no longer opens from here, and the same
-/// link pasted again is kept as before. A stopped link's mark goes with
-/// it, so pasting it again is a fresh paste, judged by its library anew.
+/// Remove on the home page takes a kept link off this computer, its stopped mark too, so pasting it again is fresh,
+/// judged by its library anew.
 #[tokio::test]
 async fn the_home_page_removes_a_kept_link_and_its_stopped_mark() {
     let (world, _heads, film) = library(&[]).await;
@@ -1757,15 +1576,8 @@ async fn the_home_page_removes_a_kept_link_and_its_stopped_mark() {
     assert_eq!(row[4], serde_json::Value::Null, "a fresh paste: {row:#}");
 }
 
-/// **Film night: a borrow link waits out its library's hold, and the same
-/// link plays after** (svrn-docs rings/current/LENDER_HOLD.md §3.8, §6).
-/// The library's `model` stands in for a film, each segment a request of
-/// its own as a player fetches it (`/videos/1/segN.ts`). B's club, on its
-/// saved link, fetches two; the library's lender says I'm using it, and
-/// the next is refused `using` in words saying the link still works, the
-/// link not marked stopped; once they are done, the same link fetches the
-/// next, nothing pasted again. Planted, watched failing: origin.rs marking
-/// a link stopped on `using` as it does on `pass`.
+/// **Film night: a borrow link waits out its library's hold, then plays** (LENDER_HOLD §3.8, §6): `using` never marks
+/// it stopped. Planted: origin.rs.
 #[tokio::test]
 async fn a_film_night_pauses_and_the_same_link_plays_after() {
     let (world, _heads, made) = library(&[]).await;

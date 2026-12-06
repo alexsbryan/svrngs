@@ -46,9 +46,8 @@ fn until(control: &Control, done: impl Fn(&Report) -> bool) -> Report {
     panic!("not within the hang guard: {:?}", control.report());
 }
 
-/// A program asked for where the slice is not yet written: the slice and
-/// its unit written and read in one round, and started in the round that
-/// follows it, from the one intent; then stopped by its person, and kept so.
+/// A program asked for before its slice exists: slice and unit written and read in one round, started in the next, from
+/// one intent; a stop holds.
 #[test]
 fn one_intent_brings_a_program_up_through_the_slice_and_a_stop_holds() {
     let dir = tempfile::tempdir().unwrap();
@@ -74,10 +73,8 @@ fn one_intent_brings_a_program_up_through_the_slice_and_a_stop_holds() {
     assert_eq!(report.intent.get(&a), Some(&native(Want::Stopped)));
 }
 
-/// Started over a program that runs and a slice nobody wrote, as an update
-/// from a release whose Keeper kept it leaves them (K-UP-01, from v1.18.0):
-/// the first report already says it runs, the slice written and read,
-/// with no message and no tick before it.
+/// Started over a running program and an unwritten slice, as an update from Keeper leaves them (K-UP-01): the first
+/// report already says it runs.
 #[test]
 fn a_start_brings_what_it_finds_to_its_intent_before_its_first_report() {
     let dir = tempfile::tempdir().unwrap();
@@ -122,9 +119,8 @@ impl Os for Refusing {
     }
 }
 
-/// An effect that failed is tried again at the next tick though the loop
-/// is asked for its report more often than it ticks, as custody asks it
-/// each round: the tick is the clock's, never a quiet inbox's.
+/// A failed effect is retried at the next tick however often reports are asked, as custody asks each round: the tick is
+/// the clock's, not a quiet inbox's.
 #[test]
 fn a_failed_effect_is_tried_again_at_the_tick_however_often_it_is_asked() {
     let dir = tempfile::tempdir().unwrap();

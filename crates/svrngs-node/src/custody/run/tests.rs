@@ -5,12 +5,8 @@ use svrngs_keeper::runtime;
 
 use super::{name, take_copy, Unstarted};
 
-/// A test's computers name each app's program apart, by the labels it
-/// gives each (job.rs `label`), so two on one Mac never run one container
-/// or share its volumes; with none, the program is `give-<app>`. Each
-/// labelled name is read in a process of its own, started with the labels
-/// set as a computer's svrngs is, so no other test reads them. Planted,
-/// watched failing: `name` without `job::label`.
+/// A test's computers name an app's program apart by their labels, else `give-<app>`; each read in its own process.
+/// Plant: `name` without `job::label`.
 #[test]
 fn a_test_s_computers_name_an_app_s_program_apart() {
     const LABELS: &str = "SVRNGS_TEST_LABELS";
@@ -55,10 +51,8 @@ fn take_notes(folder: &Path, from: &str, at: &Path, sum: &str) -> Result<PathBuf
     take_copy("notes", (folder, from), at, (sum, "1.0.0"), "act")
 }
 
-/// A start from a copy restores the bytes it summed and checked, taken
-/// out of the group's folder first, so a change there after the check
-/// reaches nothing restored. Planted, watched failing: `take_copy`
-/// answering the folder's own path, as a start restored before.
+/// A start restores the bytes it summed and checked, taken out of the group's folder first. Plant: `take_copy`
+/// answering the folder's own path.
 #[test]
 fn a_start_restores_the_copy_it_checked() {
     let tmp = tempfile::tempdir().unwrap();
@@ -75,10 +69,8 @@ fn a_start_restores_the_copy_it_checked() {
     assert_eq!(runtime::sum(&path).unwrap(), sum);
 }
 
-/// A copy an act names by anything but names inside the group's folder,
-/// a root, `..` or nothing, is refused before it is read, and the group
-/// told so its people can choose again. Planted, watched failing: the
-/// check of `from`'s parts removed.
+/// A copy named outside the group's folder (a root, `..`, nothing) is refused before it is read, and the group told.
+/// Plant: the check of `from` removed.
 #[test]
 fn a_copy_named_outside_the_group_s_folder_is_refused() {
     let tmp = tempfile::tempdir().unwrap();

@@ -1,22 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The front channel: the path on a lend's own origin where the app's
-//! server sends the person to sign in (SIGN_IN_WITH_SVRNGS §5 "The front
-//! channel").
-//!
-//! **The door answers it**, after the asker is known and before the lend's
-//! path refusals and the limit, and never carries it to the service. It
-//! checks the stock ask — `response_type=code`, the declaration's client,
-//! a redirect on the app's own address (`http://localhost:<port>`, or the
-//! door's other own hosts) or on the lend's own origin (the browser's
-//! `scheme://host`, which the door tells the app as
-//! `X-Forwarded-Host`/`-Proto`), read as a [`LendPath`] so none a browser
-//! would read as another host's passes, `openid` in the scope, and PKCE
-//! S256 when a challenge is sent — refusing each in a person's words and at
-//! debug. It mints a one-time code for the person [`crate::door`] resolved
-//! (a guest as a guest), bound to the client, the redirect, the challenge
-//! and the nonce, and answers a relative `Location` back to the app's
-//! callback, so each viewer's browser resolves it on its own address for
-//! the lend.
+//! The front channel on a lend's origin where an app sends the person to sign in (SIGN_IN_WITH_SVRNGS §5); the door
+//! answers it, never the service.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;

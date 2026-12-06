@@ -1,13 +1,4 @@
-//! Where the command as shipped meets its groups: at svrngs's own relay
-//! with no address lookup, and at n0's public relays only while ours does
-//! not answer, the emergency behind it (the operator's switch; PLAN §2,
-//! §3; n0-emergency; DESIGN §3, "Where a computer meets its groups"). No
-//! socket: the build's relays as `reach(SHIPPED)` makes them, and a
-//! computer built with them moved on one wire as ours goes silent and
-//! comes back. svrngs's relay is the test's own spelling, apart from
-//! `cli::DEFAULT_RELAY`. A group that keeps its own relay is
-//! `tests/default_relay.rs`'s, a binary apart. Planted: `cli::SHIPPED`
-//! left at `MeetAt::N0`.
+//! Where the shipped command meets its groups: svrngs's relay, n0's only while ours is silent (PLAN §2-3; DESIGN §3).
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 use std::time::Duration;
@@ -46,11 +37,8 @@ async fn homed(node: &Node, want: &RelayUrl) {
     panic!("not homed at {want} within {by:?}");
 }
 
-/// **The command as shipped meets at n0's only while ours does not
-/// answer**: Sam's computer, built with `reach(SHIPPED)`, keeps a group
-/// that names no relay of its own. While svrngs's relay answers he is
-/// homed there and holds none of n0's; with it silent, at n0's; with it
-/// back, at ours again, n0's out of his endpoint.
+/// Built with `reach(SHIPPED)`, Sam is homed at svrngs's relay while it answers, at n0's while it is silent, and back
+/// at ours once it returns.
 #[tokio::test(start_paused = true)]
 async fn the_command_as_shipped_meets_at_n0_s_only_while_ours_does_not_answer() {
     let wire = Wire::default();

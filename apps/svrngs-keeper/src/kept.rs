@@ -1,8 +1,5 @@
-//! Where Keeper kept a card, its rules and its unit's seal, read by
-//! svrngs when it takes over what Keeper kept:
-//! `<data>/svrngs-keeper/<name>/compose.yaml`, `rules.json` and
-//! `unit.hash`. Every file here can hold the command, and a command can
-//! hold a key, so each is its person's alone ([`private`]).
+//! Where Keeper kept a card, its rules and unit seal, read when svrngs takes over (`<data>/svrngs-keeper/<name>/`);
+//! each may hold a key: [`private`].
 
 use std::path::{Path, PathBuf};
 
@@ -59,9 +56,8 @@ impl Places {
         }
     }
 
-    /// For whoever runs this, from their environment: where the command
-    /// keeps its cards, and where a pod started by anything that links
-    /// this library (Give, for a group) finds the same folders.
+    /// Places for whoever runs this, from their environment: where the command keeps its cards, and where a pod started
+    /// via this library (Give) finds them.
     pub fn here() -> Result<Places, KeptError> {
         let home = std::env::var_os("HOME").map(PathBuf::from).ok_or(KeptError::NoHome)?;
         let var = |k: &str| std::env::var(k).ok();
@@ -94,14 +90,8 @@ impl Places {
     }
 }
 
-/// Write `bytes` at `path` for its owner alone, whole or not at all: they
-/// go to a new file beside it, made 0600 so no other account ever reads
-/// what it holds, which is on the disk before it takes `path`'s name. So
-/// whoever reads `path`, and whenever this stops, finds every byte of
-/// the file before or every byte of this one, never some of each and
-/// never an empty file. The new file's name holds this process's id, so
-/// two commands writing one path never share it; one a stopped command
-/// left under that name is not this write's, and goes first.
+/// Write `bytes` at `path` 0600, whole or not at all: via a pid-named new file, on disk before it takes the name; a
+/// stale one under that name goes first.
 #[cfg(unix)]
 pub fn private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
@@ -149,16 +139,12 @@ pub fn private(_path: &Path, _bytes: &[u8]) -> std::io::Result<()> {
 /// The file a program's rules are kept in ([`Places::rules_path`]).
 const RULES: &str = "rules.json";
 
-/// The file of the seal on a unit Keeper wrote, beside its card: the
-/// names of the texts that unit may hold and be Keeper's own
-/// ([`saved_unit`]), a line each. One name, but while the unit is being
-/// changed ([`sealed`]).
+/// The seal on a unit Keeper wrote: names of texts it may hold and be Keeper's ([`saved_unit`]), a line each; one name
+/// except mid-change ([`sealed`]).
 pub const SEAL: &str = "unit.hash";
 
-/// The rules of the program or pod named `name`. No file is the defaults:
-/// nothing was set. A file that is there and cannot be read, or says a
-/// word that is no rule, is a refusal, never the defaults: its person set
-/// something, and a guess could give the program more than they did.
+/// The rules of program or pod `name`. No file is the defaults; an unreadable file or unknown word is refused, never
+/// defaulted, lest a guess give more.
 pub fn rules_of(places: &Places, name: &Name) -> Result<Rules, KeptError> {
     let path = places.rules_path(name);
     let read = match regular_text(&path) {

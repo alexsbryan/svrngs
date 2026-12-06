@@ -1,24 +1,5 @@
-//! **Two releases read each other's lends** (docs/CHECKS.md, "The
-//! canonical group gate"), the gate's first slice. Ana's and Cy's
-//! computers form House, Ana's on this build and Cy's on the last release,
-//! then the other way round; Ana lends notes, a plain web page that sends
-//! back what is posted to it. Each computer's list of House's lends is read
-//! three ways: as that computer reads it (its own `/v1/lends`); as a page
-//! of each release reads it (that release's own web/page/hand.js
-//! `holderOf`, in Node, page.mjs); and by a reader that refuses any object
-//! holding one key twice. Then each computer opens notes at its origin, as
-//! a program on it does, and gets its exact bytes and its echo back.
-//!
-//! Why both ways: a lend whose lender's release was named `version`, beside
-//! the `version` a member's lend carries for the page (node.rs `Lending`),
-//! made one object with two keys. A page read the last of them and took
-//! every lend for an older svrngs's. An svrngs reading the lender's list
-//! skips a field it doesn't know, so a gate of computers alone passed it.
-//!
-//! The last release is the one before this commit, as gate.sh finds it and
-//! names it in `CANONICAL_LAST_RELEASE`; its svrngs is its own test binary,
-//! as the mixed scene runs one ([`crate::mixed::last_release`]). Every
-//! answer read is kept in the round's place, beside each computer's log.
+//! Two releases read each other's lends (docs/CHECKS.md, "The canonical group gate"), read by svrngs, each release's
+//! page and a duplicate-key check.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -107,9 +88,8 @@ async fn both_ways() {
     }
 }
 
-/// Each release's web/page/hand.js, by name: this build's from the tree,
-/// the last release's from its tag, both read by page.mjs before a round,
-/// so a release whose page cannot be read is said never-ran, not failed.
+/// Each release's web/page/hand.js, this build's from the tree and the last's from its tag; a page that can't be read
+/// makes the round never-ran.
 fn pages(scene: &Scene, tag: &str) -> Option<Vec<(String, PathBuf)>> {
     let shown = std::process::Command::new("git")
         .current_dir(repo())
@@ -162,10 +142,8 @@ fn page(hand: &Path, list: &Path) -> Result<Vec<Value>, String> {
         .map_err(|e| format!("{e}: {printed}"))
 }
 
-/// Notes, a plain web page on Ana's computer that answers a GET with
-/// [`NOTES`] and a POST with its own body, lent to House as `svrngs share
-/// <port> --kind notes --name notes --group House` lends it: the program,
-/// killed on drop.
+/// Notes, a page on Ana's computer answering GET with [`NOTES`] and echoing POST, lent to House by `svrngs share`: the
+/// program, killed on drop.
 async fn notes(scene: &Scene, ana: &Person) -> tokio::process::Child {
     let app = "const [notes] = process.argv.slice(1); \
         const s = require('node:http').createServer((q, r) => { const got = []; \
@@ -191,10 +169,8 @@ async fn notes(scene: &Scene, ana: &Person) -> tokio::process::Child {
     served
 }
 
-/// `who`'s computer's list of `group`'s lends, once it lists Ana's notes
-/// and names no computer that did not say what it lends, within the hang
-/// guard: the list, and where its bytes are kept. Every answer is read by
-/// [`repeated`] first: one key twice fails the round at once.
+/// `who`'s list of `group`'s lends once it lists Ana's notes, and where its bytes are kept; [`repeated`] fails the
+/// round on any key twice.
 async fn listed(scene: &Scene, who: &Person, group: &str, build: &str) -> (Value, PathBuf) {
     let path = format!("/v1/lends?namespace={group}");
     let kept = scene.scratch(&format!("{}-lends.json", who.name.to_lowercase()));

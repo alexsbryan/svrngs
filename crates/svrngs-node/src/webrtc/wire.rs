@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from svrn-docs rings/current/webrtc-transport-spike/carrier/src/lib.rs@0753e2d
 // (Apache-2.0/MIT: the WebRTC spikes are ours, CHARTER "Reuse")
-//! iroh's custom transport over any datagram wire, keyed by the peer's
-//! iroh key (the transport spike's README, "Borrowed, not depended on").
-//! The ideas are mbe24/iroh-webrtc-transport@229c5fd15aec's `adapter.rs`;
-//! the code is ours. A wire is two things: a queue of datagrams that
-//! arrive, each with the key it came from, and a function that sends one to
-//! a key. Both halves know nothing of iroh, and this file knows nothing of
-//! WebRTC.
+//! iroh's custom transport over any datagram wire, keyed by the peer's iroh key; ideas from
+//! mbe24/iroh-webrtc-transport, code ours. No WebRTC here.
 
 use std::io;
 use std::sync::Arc;

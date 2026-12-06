@@ -1,22 +1,5 @@
-//! The people of a scene: each a `svrngs` of this build, or of another
-//! where a scene says so ([`Scene::runs`]), run as the demos' drivers run
-//! one (demo/runs/c/dry-2026-10-12-rerun/run.py, `env`), with a `HOME` and so a data dir of its own and nothing else of
-//! this computer's environment but its `PATH`; the scene's group made by
-//! `svrngs new --relay` at the relay on 127.0.0.1 and joined by `svrngs
-//! join` at the link the founder's home page makes, so every act goes
-//! through the real door, relay and record. Each svrngs is src/main.rs's
-//! but for the build's relays ([`program`]): it meets at the scene's relay
-//! and at one more on 127.0.0.1, never one off this host, whose reach is
-//! check.sh's `internet` step alone (docs/CHECKS.md, seam R). What each person sees is read
-//! in a browser, through `drive` (tests/browser/drive.rs).
-//!
-//! A scene whose people keep a group's apps ([`Scene::keeps_apps`]) runs
-//! each as a person's install runs svrngs (canon can-cb8ef1a8dca1): on
-//! Linux a computer of their own, its own systemd user manager and Podman,
-//! booted as the acceptance suite boots one (acceptance/linux.rs); on a Mac
-//! svrngs beside the person's own launchd and Podman's machine, naming
-//! what it keeps after labels of its own (svrngs-node job.rs `label`), and
-//! all of it removed as the person's computer is dropped.
+//! A scene's people: each a real `svrngs` with its own HOME, at a relay on 127.0.0.1, never one off this host
+//! (docs/CHECKS.md, seam R).
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -30,9 +13,8 @@ use tokio::process::{Child, Command};
 
 use crate::harness::{browsers, relay, relay_url, repo, site, Engine};
 
-/// The traces each person's svrngs keeps in `svrngs.log` in its `HOME`:
-/// the door's, the record's, the folder's and an app's database's
-/// decisions, and whose a lent program's socket was read as, at debug.
+/// The traces each person's svrngs keeps in `svrngs.log` in its HOME: door, record, folder and app-database decisions
+/// at debug.
 const TRACED: &str =
     "info,door=debug,uid=debug,origin=debug,folder=debug,state=debug,home=debug,removal=debug,svrngs_node::ring_sync=debug,custody=debug,keep=debug,transport=warn";
 
@@ -45,13 +27,8 @@ fn traced() -> String {
     }
 }
 
-/// How long a scene waits on a driver process (a node script, a check's
-/// shell) before it says the driver hung: for a hung process alone,
-/// never a claim. Each driver stops at the first state it did not reach
-/// within the hang guard and says which (common/timing.rs), so a run
-/// that is not hung is a sum of waits each inside the guard; the longest,
-/// night.mjs's evening through person.mjs and tv.mjs, makes under twenty
-/// in a row (counted 2026-11-30), so thirty guards cannot undercut one.
+/// How long a driver may run before it is said hung, never a claim; the longest makes under 20 guarded waits
+/// (2026-11-30), so 30 guards suffice.
 pub const DRIVER_HUNG: Duration = Duration::from_secs(crate::timing::HANG_GUARD.as_secs() * 30);
 
 /// `run` to its end, its output; or, past [`DRIVER_HUNG`], killed, and the
@@ -105,16 +82,14 @@ pub async fn ended(what: &str, mut run: Command) -> std::process::Output {
     }
 }
 
-/// How many reads `every` apart a scene's wait makes before it says what
-/// it did not see: enough to fill the hang guard (common/timing.rs), so
-/// load only makes a read later, never the wait shorter.
+/// Reads `every` apart enough to fill the hang guard (common/timing.rs), so load only makes a read later, never the
+/// wait shorter.
 pub fn tries(every: Duration) -> u32 {
     (crate::timing::HANG_GUARD.as_millis() / every.as_millis()) as u32
 }
 
-/// A scene's place: its relay on 127.0.0.1 and its people's homes, under
-/// `target/scenes/` (scratch stays under `target/`), kept after a failure
-/// so each person's `svrngs.log` can be read.
+/// A scene's place: its relay on 127.0.0.1 and its people's homes under `target/scenes/`, kept after a failure so each
+/// `svrngs.log` can be read.
 pub struct Scene {
     pub relay: Server,
     dir: PathBuf,
@@ -134,14 +109,8 @@ pub struct Scene {
 /// Variables a program is given, by name.
 type Env = Vec<(String, String)>;
 
-/// How many scenes this process has made ([`Scene::nth`]).
-/// `dir` gone, an earlier run's people and all they kept with it, or the
-/// scene fails here: never run over what an earlier run left. A Linux
-/// person's podman (vfs) keeps an image's root at 0555 under their home,
-/// which no one may empty until it is made writable, as acceptance's
-/// computer.rs `writable` found; ignored, the removal left Bo's stand-in
-/// volume, and give_gone read an earlier run's start in Bo's copy (the
-/// gate container, 2026-12-05: Bo's starts 21:35:25 and 22:08:30).
+/// `dir` gone with all an earlier run left, or the scene fails. Podman (vfs) keeps image roots at 0555, so dirs are
+/// made writable first.
 fn emptied(dir: &Path) {
     #[cfg(unix)]
     {
@@ -176,11 +145,8 @@ impl Scene {
         let dir = repo().join(format!("target/scenes/{name}-{}", engine.as_str()));
         emptied(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        // Its people's homes with no `..` in them, as acceptance's are
-        // (computer.rs `repo`): under the repo's `crates/svrngs/../..`, a
-        // Linux person's user manager refused `systemctl --user enable` of
-        // svrngs.service in their home, "Unit file …/default.target.wants/
-        // svrngs.service does not exist" (the gate container, 2026-12-05).
+        // Homes with no `..` in their path, as acceptance's (computer.rs `repo`): through `..`, `systemctl --user
+        // enable` of svrngs.service failed (2026-12-05).
         let dir = dir.canonicalize().unwrap();
         Scene {
             relay: relay().await,
@@ -192,9 +158,8 @@ impl Scene {
         }
     }
 
-    /// Each of its people's computers keeps a group's apps from now on, as
-    /// a person's install keeps them (the module's head); or why none can
-    /// here, for the scene to say never-ran.
+    /// Each person's computer keeps a group's apps from now on, as an install does; or why none can here, for the scene
+    /// to say never-ran.
     pub fn keeps_apps(&mut self) -> Result<(), String> {
         self.keeping = Some(keeping()?);
         Ok(())
@@ -207,9 +172,8 @@ impl Scene {
         env.push((key.into(), value.into()));
     }
 
-    /// `name`'s computer runs `build` as `svrngs` from its next start on, as
-    /// an install of another release puts one in place; [`program`] again
-    /// with none, as an upgrade to this build does.
+    /// `name`'s computer runs `build` as `svrngs` from its next start, as another release's install does; `None`
+    /// returns it to [`program`].
     pub fn runs(&self, name: &str, build: Option<PathBuf>) {
         let mut builds = self.builds.lock().unwrap();
         match build {
@@ -295,10 +259,8 @@ impl Scene {
         said
     }
 
-    /// The page, built from this commit (harness.rs `site`) and served on
-    /// `localhost` by web/tests/serve.mjs, as the Events run served it
-    /// (demo/runs/events/2026-10-14/run.py): where a phone joins and opens
-    /// what its group lends. Its address, and the server, killed on drop.
+    /// The page built from this commit (harness.rs `site`), served on `localhost` by web/tests/serve.mjs, where a phone
+    /// joins; killed on drop.
     pub async fn page(&self) -> (String, Child) {
         let mut served = Command::new("node")
             .arg(repo().join("web/tests/serve.mjs"))
@@ -353,9 +315,8 @@ impl Scene {
         said
     }
 
-    /// `svrngs <args>` in `name`'s home, returned once its API answers. In
-    /// a scene whose people keep apps, on Linux, its computer booted first,
-    /// svrngs kept running there, and `args` then run beside it.
+    /// `svrngs <args>` in `name`'s home, returned once its API answers. Where people keep apps on Linux, its computer
+    /// boots first, `args` beside it.
     pub async fn start(&self, name: &str, args: &[&str]) -> Person {
         let home = self.dir.join(name.to_lowercase());
         std::fs::create_dir_all(&home).unwrap();
@@ -387,10 +348,8 @@ impl Scene {
         person
     }
 
-    /// `name`'s computer booted, its person logged in, and svrngs kept
-    /// running there as their login keeps it (acceptance's linux.rs), at
-    /// this scene's traces and its [`Scene::sets`]; then `svrngs <args>`
-    /// beside it, as acceptance's `founds` and `joins` run them.
+    /// `name`'s computer booted and logged in, svrngs kept running as login keeps it (acceptance's linux.rs); then
+    /// `svrngs <args>` beside it.
     #[cfg(target_os = "linux")]
     async fn computer(
         &self,
@@ -425,9 +384,8 @@ impl Scene {
     }
 }
 
-/// What a person's svrngs is given where it keeps a group's apps
-/// ([`Scene::keeps_apps`]), or why none can be kept here: on Linux
-/// nothing, its computer its own.
+/// What a person's svrngs is given where it keeps a group's apps, or why none can be kept here; on Linux nothing, its
+/// computer its own.
 #[cfg(target_os = "linux")]
 fn keeping() -> Result<Env, String> {
     match crate::linux::unready() {
@@ -438,10 +396,7 @@ fn keeping() -> Result<Env, String> {
     }
 }
 
-/// [`keeping`] on a Mac. Its svrngs has its scene's HOME, where Podman
-/// finds no machine (target/scenes/give-chromium/cy-give/keep.log,
-/// 2026-10-26: "unable to connect to Podman socket"), so it is named the
-/// machine's socket, which Podman reads first (svrngs-node keep/os.rs
+/// [`keeping`] on a Mac: in a scene's HOME Podman finds no machine, so svrngs is given the machine's socket (keep/os.rs
 /// `podman_runs`).
 #[cfg(target_os = "macos")]
 fn keeping() -> Result<Env, String> {
@@ -464,12 +419,8 @@ fn keeping() -> Result<Env, String> {
     Ok(vec![("CONTAINER_HOST".into(), format!("unix://{socket}"))])
 }
 
-/// Podman's own config and data, where its machine is known, reached from
-/// a scene's `home` as from its person's: `podman machine ssh`, which a
-/// copy of an app's state runs in (svrngs-keeper runtime.rs `rootless`),
-/// reads the machine from them alone, and in a scene's HOME found none
-/// (target/scenes/give_gone-chromium/bo/svrngs.log, 2026-12-05: "VM does
-/// not exist"). Linked, never copied, so the machine stays this person's.
+/// Links Podman's config and data from the person's real home into `home`: `podman machine ssh` finds the machine only
+/// there. Linked, never copied.
 fn machine_in(home: &Path) {
     let Some(mine) = std::env::var_os("HOME").map(PathBuf::from) else {
         return;
@@ -589,13 +540,8 @@ impl Person {
     }
 }
 
-/// The program a scene runs as `svrngs`, and the lines it prints before
-/// svrngs's own. A consumer rehearsal pins the shipped product by
-/// `SCENES_BINARY`, which prints nothing first: Cargo's test and ordinary
-/// profiles otherwise replace the same target/debug executable. Else the
-/// binary's own (`crate::svrngs`): in the scenes, this test binary run as
-/// src/main.rs's `main` at a relay on 127.0.0.1 (scenes/main.rs), so no
-/// person's svrngs meets n0 (bdd3bd51 did so for the CLI's tests).
+/// The program run as `svrngs`, and the lines it prints first: `SCENES_BINARY` pins a shipped build; else this test
+/// binary at a local relay.
 pub fn program() -> (PathBuf, &'static [&'static str]) {
     match std::env::var_os("SCENES_BINARY") {
         Some(pinned) => (pinned.into(), &[]),
@@ -701,9 +647,8 @@ impl Person {
         format!("http://{}/", self.page)
     }
 
-    /// The page of the group `id` on the home page, where its things, its
-    /// people, its shelf and leaving it are (grouped.js `address`): the
-    /// overview at [`Person::home_page`] shows each group as a card alone.
+    /// The group `id`'s page: its things, people, shelf and leaving (grouped.js `address`); [`Person::home_page`] shows
+    /// each group only as a card.
     pub fn group_page(&self, id: &str) -> String {
         format!("http://{}/?group={id}", self.page)
     }
@@ -731,9 +676,8 @@ impl Person {
         }
     }
 
-    /// Its computer powered on after [`Person::cut_power`], its person
-    /// logged in, and svrngs answering again: what starts at login started,
-    /// on a Mac svrngs alone, as its kept programs wait to be asked.
+    /// Its computer powered on after [`Person::cut_power`], its person logged in, svrngs answering; what starts at
+    /// login started (on a Mac, svrngs alone).
     pub async fn boots(&mut self) {
         match &mut self.runs {
             Runs::Process(child) => {
@@ -769,10 +713,8 @@ impl Person {
         .expect("its svrngs runs")
     }
 
-    /// Its computer's lid closed, its svrngs stopped where it stands as a
-    /// sleeping computer's is (`kill -STOP`), answering nothing and asking
-    /// nothing; or opened again, going on from there (`kill -CONT`), its
-    /// timers due as the time it slept passed.
+    /// Lid closed: svrngs stopped in place (`kill -STOP`), answering and asking nothing; opened (`kill -CONT`), its
+    /// timers due for the time slept.
     pub fn lid(&self, closed: bool) {
         let pid = self.pid().to_string();
         let signal = if closed { "-STOP" } else { "-CONT" };
@@ -872,13 +814,8 @@ impl Person {
         serde_json::from_slice(&got).unwrap_or(Value::Null)
     }
 
-    /// `POST <path>` of `body` at the lend whose origin here is `origin`, as
-    /// that lend's own page sends it: its `Host`, and the browser's word that
-    /// it came from that origin, which no page's script can set (origin.rs
-    /// `fetch` and `app_of`), and that host's session, as its browser holds
-    /// it once opened (give-session). What a scene writes before a person
-    /// arrives, as Money's page would have written it. The xenia worlds'
-    /// alone (tests/xenia/main.rs), so unused in the scenes' binary.
+    /// `POST <path>` of `body` at the lend at `origin`, as its own page sends it: Host, Origin and session (origin.rs
+    /// `fetch`). Only the xenia worlds use it.
     #[allow(dead_code)]
     pub async fn on_lend(&self, origin: &str, path: &str, body: &Value) -> Value {
         let origin = origin.trim_end_matches('/');
@@ -992,9 +929,8 @@ impl Drop for Person {
     }
 }
 
-/// What a person's svrngs warned of, its last [`SAID`] warnings and
-/// errors, printed as its scene fails, with where its whole log is: a
-/// failure says what each computer saw, not only what the page did not.
+/// A person's svrngs's last [`SAID`] warnings and errors, and where its log is, printed as its scene fails: a failure
+/// says what each computer saw.
 fn said_on_failure(name: &str, log: &Path) {
     const SAID: usize = 20;
     let text = std::fs::read_to_string(log).unwrap_or_default();
@@ -1011,10 +947,8 @@ fn said_on_failure(name: &str, log: &Path) {
     );
 }
 
-/// What a Mac's svrngs kept under `labels` (none: nothing), gone: its
-/// launchd agents booted out and its containers removed, and with
-/// `volumes` their volumes too, as its person's computer is dropped. A
-/// power cut keeps them, as a disk does.
+/// What a Mac's svrngs kept under `labels` (empty: nothing) removed: agents booted out, containers and, with `volumes`,
+/// volumes. A power cut keeps them.
 fn unkept(labels: &str, volumes: bool) {
     if labels.is_empty() {
         return;
@@ -1051,12 +985,8 @@ pub async fn sees(engine: Engine, script: &str, args: Value) -> Value {
 }
 
 impl Browsers {
-    /// Each address of a computer's in `command` that `who`'s browser was
-    /// not opened at yet, opened first by that computer's svrngs: an
-    /// address with a code for its host and path, as `svrngs open` and the
-    /// home page's links give one (give-session). Its session is kept
-    /// after, as a bookmark opens it. A poll, which loads its address
-    /// again and again, is preceded by a step going there by the open.
+    /// Each address in `command` that `who`'s browser has not opened, opened first by its computer's svrngs
+    /// (give-session); a poll gets a step there first.
     fn open_first(&mut self, who: &str, command: &mut Value) {
         match command {
             Value::Array(steps) => {
@@ -1098,9 +1028,8 @@ impl Browsers {
     }
 }
 
-/// `url`, an address on a computer a scene started, opened by its svrngs:
-/// its host, and an address with a code for that host at `url`'s path, as
-/// `svrngs open` and the home page's links give one (give-session).
+/// `url`, on a computer a scene started, as its svrngs opens it: its host, and an address with a code for that host at
+/// `url`'s path (give-session).
 pub fn open_of(url: &str) -> Option<(String, String)> {
     let rest = url.strip_prefix("http://")?;
     let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
@@ -1110,12 +1039,8 @@ pub fn open_of(url: &str) -> Option<(String, String)> {
     Some((host.to_string(), open))
 }
 
-/// Each page [`Scene::page`] serves, by port. `svrngs new --origin` checks
-/// the page at `http://localhost:<port>/`, a name every name under which
-/// this computer answers, and a browser reaches the same server at the
-/// tests' page host over TLS (web/tests/page.mjs `PAGE_HOST`), where the
-/// group's signer works, so each address of it a person is handed is told
-/// to their browser at that host ([`Browsers::tell`]).
+/// Each page [`Scene::page`] serves, by port; an address of one handed to a person is told to their browser at the TLS
+/// page host (page.mjs `PAGE_HOST`).
 static PAGES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 /// `said` with each page [`Scene::page`] serves at the address a browser
@@ -1128,9 +1053,8 @@ pub fn at_page_host(mut said: String) -> String {
     said
 }
 
-/// Each person's browser, kept for the whole scene so what a phone keeps
-/// stays: the recorded Events run's driver,
-/// demo/runs/events/2026-10-14/people.mjs, one JSON command a line.
+/// Each person's browser, kept for the whole scene so what a phone keeps stays; driven by
+/// demo/runs/events/2026-10-14/people.mjs, a JSON command a line.
 pub struct Browsers {
     run: Child,
     said: tokio::io::Lines<tokio::io::BufReader<tokio::process::ChildStdout>>,
@@ -1139,16 +1063,14 @@ pub struct Browsers {
 }
 
 impl Browsers {
-    /// people.mjs started, and each of `people` given a browser: a
-    /// computer's Chromium, a phone's WebKit as an iPhone, or every one in
-    /// `engine` when the scene is played in WebKit.
+    /// people.mjs started, each of `people` given a browser: Chromium for a computer, WebKit as an iPhone for a phone,
+    /// or all `engine` when played in WebKit.
     pub async fn open(engine: Engine, people: &[(&str, Engine)]) -> Browsers {
         Browsers::driven("demo/runs/events/2026-10-14/people.mjs", engine, people).await
     }
 
-    /// As [`Browsers::open`], with the recorded run's driver at `driver`
-    /// in place of Events': House rules' (demo/runs/canon/2026-10-17-house/
-    /// people.mjs) presses `steps` where Events' presses one button.
+    /// As [`Browsers::open`], with the driver at `driver`: House rules' (demo/runs/canon/2026-10-17-house/people.mjs)
+    /// presses `steps`, not one button.
     pub async fn driven(driver: &str, engine: Engine, people: &[(&str, Engine)]) -> Browsers {
         // The doc run's people.mjs imports Playwright by `PLAYWRIGHT`, the
         // others by their path to web/tests/page.mjs.

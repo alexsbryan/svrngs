@@ -1,8 +1,5 @@
-//! The pages' own tests (ralph/next/page/CHARTER.md, "What is settled" 6):
-//! what the pages do that the page queue made them do, each read again,
-//! answered beside its button, or refused by name, in scripts/check.sh's
-//! "pages" step. One module a feature. Each was watched red on the pages
-//! before the queue, then green.
+//! The pages' own tests (ralph/next/page/CHARTER.md, "What is settled" 6), one module per feature, in
+//! scripts/check.sh's "pages" step; each watched red.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "../../../svrngs-node/tests/browser/harness.rs"]
@@ -19,14 +16,11 @@ mod timing;
 mod open;
 // page-acts: the record's acts, its changes and uses, and the ask.
 mod acts;
-// page-home-rooms, page-join, page-shelf, page-index and page-members have
-// no test here: each of their claims is a law of either page with no
-// browser (web/tests/pages/home.test.mjs, again.test.mjs).
+// page-home-rooms, -join, -shelf, -index and -members have no test here: their claims are browserless laws
+// (web/tests/pages/*.test.mjs).
 
-/// `who`, holding the key drawn from `seed`, let into group `id` on `node`
-/// by a link `node` mints, consenting as the group's seed asks: a group
-/// `svrngs_node::group::draw` makes is sources-v1, and counts no `Admit`
-/// but one under an invitation.
+/// `who` (key from `seed`) let into group `id` on `node` by a link it mints: a `draw` group is sources-v1 and counts
+/// only an `Admit` under an invitation.
 fn admit(node: &svrngs_node::node::Node, id: &str, who: &str, seed: u8) {
     use svrngs_node::{actor_of, Device, SigningKey};
     let rail = node.rail();

@@ -1,28 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A directory kept in step with its folder in one group, synced both ways
-//! (sy-1, the mesh-Dropbox spike; syp-4; PLAN §2). Each time the OS says
-//! files under it changed (perf-2 f), the group's record takes an act
-//! (perf-2 d), at its start and each ten minutes, when it is walked
-//! whole, and again, a second and doubling to fifteen, while a file the
-//! layout places is not written (syp-6 a): each new or changed file
-//! copied into the store and one act written in the group of the changes,
-//! each naming the entry it replaces ([`svrngs_core::SyncFolder`]); then
-//! the group's layout ([`svrngs_core::Admission::layout`]) is written into
-//! the directory — what it lacks fetched whole, verified, from a member
-//! standing in the group, the writer first, and what it no longer places
-//! deleted — never touching a
-//! file changed on disk since it was last taken. A file is copied, not
-//! referenced as a shared folder's is, since the store must keep a version
-//! the directory has since overwritten: a conflict's other side. What was
-//! last taken or written at each path, and from which entry, is kept in the
-//! data dir, read at a loop's first step and written when it changes, so
-//! an edit made while the node was stopped is sent with its base, found by
-//! the walk at its start; a kept state that cannot be read stops its directory's steps, said
-//! by its name, never read as nothing held (syp-4 e). The directories it
-//! syncs are kept in the data dir too, so a restart resumes each unasked,
-//! one loop each. A step whose group's record, or who stands in it, cannot
-//! be read stops before it sends or deletes anything, said by the group's
-//! name.
+//! A directory kept in step both ways with its folder in one group (sy-1; syp-4; PLAN §2); never touches a file changed
+//! on disk since it was last taken.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -65,29 +43,20 @@ const TAKE_AT_ONCE: usize = 8;
 /// joining 10,000 files waited each behind the last (perf-2 g).
 const FETCH_AT_ONCE: usize = 8;
 
-/// How often a watched directory is walked whole, for what the OS's events
-/// did not say (perf-2 f): beside its start and every time the OS says it
-/// dropped some. A directory the OS cannot watch is walked each second, as
-/// every directory was before.
+/// How often a watched directory is walked whole, for what the OS's events missed (perf-2 f); a directory the OS cannot
+/// watch is walked each second.
 const SWEEP_EVERY: Duration = Duration::from_secs(600);
 
 /// How long a step waits after the OS's first event, so a burst of writes
 /// is one step and one act.
 const GATHER_FOR: Duration = Duration::from_millis(50);
 
-/// How soon a step that left a file the layout places unwritten, no member
-/// having given it, is woken again, doubling at each such step up to
-/// [`RETRY_UP_TO`] (syp-6 a): with no OS event or act to wake it, the next
-/// was the sweep, 600 s on, and syp-5's S3 conflict was never fetched
-/// (`demo/runs/syp/2026-10-10/rerun/README.md` §6, item 4).
+/// First retry for a step that left a placed file unwritten, doubling to [`RETRY_UP_TO`] (syp-6 a); without it, nothing
+/// woke it before the 600 s sweep.
 const RETRY_FIRST: Duration = Duration::from_secs(1);
 
-/// The longest wait between two asks of a file not written: iroh drops a
-/// dead process's path within its 15 s path idle timeout
-/// (iroh-1.0.2/src/socket.rs:117; at 15.6-17.6 s in syp-5's
-/// `run-s3-2/ana.log:443`, `:448`), so a member killed and started again is
-/// dialled within one wait of that, where a longer one only delays a
-/// holder iroh can already reach.
+/// The longest wait between asks for an unwritten file: iroh drops a dead path within its 15 s idle timeout (iroh-1.0.2
+/// socket.rs:117); more only delays.
 const RETRY_UP_TO: Duration = Duration::from_secs(15);
 
 /// What a step looks at on disk.
@@ -108,15 +77,12 @@ fn under(rel: &SyncPath, scope: &str) -> bool {
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-/// The directories this computer syncs, each by its group and folder, one
-/// directory each, so one loop owns a directory and its kept state (#121);
-/// or why the list kept cannot be read, so no ask writes over it.
+/// Dirs synced here by group and folder, one loop owning each and its kept state (#121); or why the kept list cannot be
+/// read, so nothing overwrites it.
 pub(super) type Syncing = Result<BTreeMap<(String, String), PathBuf>, (PathBuf, String)>;
 
-/// The folder `dir` keeps in `group`, the one rule for which folder of
-/// everyone's a directory lines up with: its name, less what
-/// [`crate::group::apart`] puts after the name of a group's folder whose
-/// place was taken, so that folder is everyone's and not one of its own.
+/// The folder `dir` keeps in `group`: its name less [`crate::group::apart`]'s suffix, so it lines up with everyone's
+/// folder, not one of its own.
 pub(super) fn folder_of(dir: &Path, group: &str) -> String {
     let name = dir.file_name().unwrap_or_default().to_string_lossy();
     let placed = name.strip_suffix(&crate::group::apart(group));
@@ -137,8 +103,7 @@ pub(super) fn syncing_in(data_dir: &Path) -> Syncing {
     Ok(kept)
 }
 
-/// `bytes` at `path` whole or not at all ([`crate::declared::write_whole`]):
-/// a stop mid-write leaves the last whole one, never a torn file the next
+/// Writes `bytes` at `path` whole or not at all: a stop mid-write leaves the last whole one, never a torn file the next
 /// start would refuse.
 fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), FolderError> {
     crate::declared::write_whole(path, bytes).map_err(|(at, e)| FolderError::Read(at, e))
@@ -157,14 +122,8 @@ fn io(path: &Path) -> impl Fn(std::io::Error) -> FolderError + '_ {
 }
 
 impl Folders {
-    /// The app's database made in `group`, synced from the start, from the
-    /// `schema.sql` this step takes at `rel`, by its `hash` in the store,
-    /// where the record has never placed that schema (`Runs::brought`): this
-    /// computer carries the app's database first, so its copy is the root
-    /// every other copy is synced from (svrn-docs APP_STATE §7, invariant
-    /// 8). Made before the act that places it, so no page can open an
-    /// unsynced copy first. One that can't be made is said at warn, and the
-    /// app's copies say syncing until one is.
+    /// Makes the app's database in `group` from its `schema.sql` before the act placing it, as the root every copy
+    /// syncs from (APP_STATE §7, invariant 8).
     async fn root(&self, group: &str, read: &super::Layout, (rel, hash): (&SyncPath, ContentHash)) {
         let parts: Vec<&str> = rel.as_str().split('/').collect();
         let ["apps", app, svrngs_db::SCHEMA] = parts[..] else {
@@ -192,11 +151,8 @@ impl Folders {
         }
     }
 
-    /// Keep `dir` in step with the folder of its name in `group`, once a
-    /// second while the node runs and after each start; its name, or why
-    /// not: this computer does not stand in the group, the directories it
-    /// syncs cannot be read, or the folder or the directory is synced
-    /// already elsewhere. Asked again as it is, it is answered as it is.
+    /// Keeps `dir` in step with its namesake folder in `group`; its name, or why not: group not stood in, sync list
+    /// unreadable, or either already synced.
     pub fn both_ways(&self, dir: PathBuf, group: String) -> Result<String, FolderError> {
         let folder = folder_of(&dir, &group);
         let standing = self.host.rail.standing(&group);
@@ -258,14 +214,8 @@ impl Folders {
         }
     }
 
-    /// `dir` stepped when the OS says a file under it changed, at once when
-    /// its group's record takes an act, after [`RETRY_FIRST`] and longer
-    /// while a file the layout places is not written, and walked whole at
-    /// its start and each [`SWEEP_EVERY`]: its one loop, holding its kept
-    /// state. A step
-    /// each second walked every file, 1,952 ms of each at 100,000 files,
-    /// and its wait was 958 ms of a change's 1,182 at another member
-    /// (perf-1's README §9 T1, T5; perf-2 d, f).
+    /// `dir`'s one loop: stepped on OS events, group acts and retries, walked whole at start and each [`SWEEP_EVERY`];
+    /// per-second walks cost (perf-1 §9).
     #[expect(
         clippy::disallowed_methods,
         reason = "the loop is an adapter: it reads the clock for when the next sweep is due"
@@ -280,10 +230,8 @@ impl Folders {
             // leaves the channel open and the sweep its only waker.
             let (tx, mut events) = mpsc::unbounded_channel();
             let told = tx.clone();
-            // An open changes no file, and a step opens its directory, which
-            // notify 8.2.0 says (inotify's `OPEN`, src/inotify.rs:427): each
-            // woke the next, an idle directory stepped each 51 ms
-            // (demo/runs/phone-home/2026-11-20/README.md, "What it found" 3).
+            // An open changes no file, but notify 8.2.0 reports inotify's `OPEN` and a step opens its directory, so
+            // each woke the next (phone-home/2026-11-20, 3).
             let opened = |e: &notify::Event| e.kind.is_access() && e.kind != Access(Close(AccessMode::Write));
             let watching = notify::recommended_watcher(move |e: notify::Result<notify::Event>| match e {
                 Ok(e) if opened(&e) => tracing::trace!(target: "folder", paths = ?e.paths, "synced: not woken by an open"),
@@ -368,10 +316,8 @@ impl Folders {
         }));
     }
 
-    /// Whose files no member gave in `group`'s folders here, each writer's
-    /// person (`None` for a key the register does not name) with how many,
-    /// as each folder's last step found: for `/v1/groups` (surface.rs).
-    /// `None`, said by the caller's register read, when it cannot be read.
+    /// Writers whose files no member gave in `group`'s folders here, with counts, as last found, for `/v1/groups`;
+    /// `None` when the register can't be read.
     pub(crate) fn waiting_in(&self, group: &str) -> Option<Vec<(Option<Person>, usize)>> {
         let register = self.host.rail.register(group).ok()?;
         let all = self.waiting.borrow();
@@ -448,10 +394,8 @@ impl Folders {
         let (holders, placed) = (self.holders(group)?, self.layout(group)?);
         tracing::debug!(target: "folder", folder, placed = placed.placed.len(), holders = holders.len(), ms = ms(t0), "synced: the layout read");
         let kept = self.data_dir.join(format!("synced-{group}-{folder}.json"));
-        // Read at the loop's first step, then held here and written when it
-        // changes (perf-2 f). Nothing kept is nothing held; a kept state that
-        // cannot be read is never read as that, or every file would go again
-        // with no base, so each step asks again until it can be read.
+        // Kept state read once, then held and written on change (perf-2 f); unreadable is never read as nothing held,
+        // or every file would resend without a base.
         let held = match held {
             Some(held) => held,
             None => held.insert(
@@ -563,10 +507,8 @@ impl Folders {
             }
         }
         let (write_ms, t) = (ms(t), Instant::now());
-        // Read again past this step's own act, which places what it took.
-        // Should the record turn unreadable between the two reads, the kept
-        // state stays as it was, and the next step sends the same change
-        // again: a second head of this computer's, kept beside, never lost.
+        // Re-read past this step's own act; if the record turns unreadable between, the kept state stays and the next
+        // step resends: a second head, never lost.
         let placed = match sent {
             0 => placed,
             _ => self.layout(group)?,
@@ -583,10 +525,8 @@ impl Folders {
         self.waiting
             .send_modify(|m| drop(m.insert((group.into(), folder.into()), waiting)));
         let (apply_ms, t) = (ms(t), Instant::now());
-        // What this step took or fetched made durable before the kept state
-        // names it: the store commits its writes in batches up to 500 ms
-        // apart (iroh-blobs 0.103 `BatchOptions`), and a node stopped
-        // between lost a fetched file's bytes (syp-4 d, tests/kept.rs).
+        // Durable before the kept state names it: the store batches commits up to 500 ms apart (iroh-blobs 0.103
+        // `BatchOptions`); a stop lost bytes (syp-4).
         if !hold.is_empty() {
             let synced = self.store.sync_db().await;
             synced.map_err(|e| FolderError::Store(dir.into(), e.to_string()))?;
@@ -603,13 +543,8 @@ impl Folders {
         wrote.map(|()| unwritten)
     }
 
-    /// The layout written into `dir`, what `held` says updated. A file just
-    /// `taken` and sent is held as its entry, wherever the record places
-    /// that entry: beside, when it met another edit, and the record's
-    /// choice is then written at its path. What it fetched, held from the
-    /// store's sweep for the step to drop once the kept state names it, how
-    /// many files it placed here it could not write, and which of those no
-    /// member gave, by their writer.
+    /// Writes the layout into `dir`, updating `held`: what it fetched, kept from the sweep until named; placed files
+    /// left unwritten; whose no member gave.
     async fn apply(
         &self,
         dir: &Path,
@@ -643,9 +578,8 @@ impl Folders {
                 tracing::debug!(target: "folder", folder, path = %rel, "synced: not deleted, the record placing nothing there — the disk changed since it was last held");
             }
         }
-        // This computer's entries by path and hash, each file taken found by
-        // key: a scan of every entry for each was 95.3 s of 100,000 files'
-        // first step (perf-1's README §9; perf-2 b).
+        // This computer's entries by path and hash, each taken file found by key: a scan per file was 95.3 s of 100,000
+        // files' first step (perf-1 §9; perf-2 b).
         let mut mine: BTreeMap<(&SyncPath, ContentHash), &Placed> = BTreeMap::new();
         for &q in placed.iter().filter(|q| q.entry.key == self.host.actor) {
             mine.entry((&q.entry.path, q.hash)).or_insert(q);
@@ -721,11 +655,8 @@ impl Folders {
         (hold, unwritten, waiting)
     }
 
-    /// Blob `hash` as one export of the store, `size` bytes and one past, so
-    /// a longer blob is told: not iroh-blobs' `BlobReader`, which starts an
-    /// export again whenever its stream pauses, so on Windows a 100 MiB file
-    /// took 29 s to copy out (focus run 46601295961, `copy_ms=29045`).
-    /// Fused: a reader may ask past the end, which its generator panics on.
+    /// Blob `hash` as one store export of `size` + 1 bytes, to tell a longer blob; not `BlobReader`, which re-exports
+    /// on each pause (slow on Windows). Fused.
     fn exported(&self, hash: Hash, size: u64) -> impl tokio::io::AsyncRead + Unpin {
         let all = 0..size.saturating_add(1);
         let items = self.store.blobs().export_ranges(hash, all).stream().fuse();
@@ -736,9 +667,8 @@ impl Folders {
         })))
     }
 
-    /// `p`'s version fetched from a member standing in the group, its
-    /// writer first, and written at `at`; held from the store's sweep by
-    /// the tag it answers with, or why not, said ([`Unfetched`]).
+    /// Fetches `p`'s version from a member in the group, writer first, and writes it at `at`; held from the sweep by
+    /// its tag, or why not ([`Unfetched`]).
     #[expect(
         clippy::disallowed_methods,
         reason = "times each fetch and each export for their traces (perf-1); no decision reads it"

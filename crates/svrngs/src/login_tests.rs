@@ -1,21 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! login.rs's own claims, each over a folder of its own: no `$HOME`, no
-//! launchd or systemd. [`entry`] is asked here only where an entry's file
-//! is, so on Linux it never asks systemd for a package's unit.
+//! login.rs's claims, each in its own folder: no `$HOME`, launchd or systemd; [`entry`] is asked only where an entry
+//! file is, so systemd is never asked.
 
 use super::*;
 
-/// **Only an installed svrngs keeps itself at login, only where nothing
-/// keeps another, and an entry whose program is gone is written again only
-/// by this install**: every triple of how svrngs was installed, whether the
-/// person's PATH names it `svrngs`, and what keeps it. An older entry is
-/// put in today's form by any installed svrngs, for the program it runs; a
-/// gone one is written again by a package's svrngs or the line's on the
-/// PATH, never by a build run by its own path over the line's data dir, as
-/// a developer's checkout is. Planted, watched failing: `step` writing over
-/// `Entry::Elsewhere`, an entry for another data dir; `step` rewriting a
-/// gone entry for the line's svrngs by its own path, which named a
-/// developer's build where a deleted one was.
+/// **Only an installed svrngs keeps itself at login, only where nothing keeps another; a gone entry is rewritten only
+/// by this install**: every triple.
 #[test]
 fn only_an_installed_svrngs_with_no_entry_writes_one() {
     use Installed::{Line, Package};
@@ -48,11 +38,8 @@ fn only_an_installed_svrngs_with_no_entry_writes_one() {
     assert_eq!(step(Some(Line), false, &gone), Step::ByHand);
 }
 
-/// **How svrngs was installed is read from its marker, else the pasted
-/// line's record, else it was not** (`Installed::of`): a package's marker
-/// beside the program wins over a record in the data dir, as on a computer
-/// that moved from the line to a package. Planted, watched failing: `of`
-/// answering `Line` with no record, which kept a build run by hand.
+/// **How svrngs was installed is read from its marker, else the pasted line's record, else it was not**
+/// (`Installed::of`): a package marker wins.
 #[test]
 fn installed_is_a_package_s_marker_else_the_line_s_record() {
     let (prefix, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -67,13 +54,8 @@ fn installed_is_a_package_s_marker_else_the_line_s_record() {
     assert_eq!(Installed::of(&exe, root.path()), Some(Installed::Package));
 }
 
-/// **A login entry names svrngs as the PATH has it** (`stable`): over a
-/// package manager's layout, `<prefix>/bin/svrngs` a link to one version's
-/// file, the entry names the link, which the manager moves to each new
-/// version; a folder earlier on the PATH whose `svrngs` is another program,
-/// and one that is not a whole path, are passed over; with no PATH name
-/// for it, the program's own file. Planted, watched failing: `stable`
-/// taking the first `svrngs` there is, which named the other program.
+/// **A login entry names svrngs as the PATH has it** (`stable`): a package manager's link, skipping other programs
+/// named svrngs and non-absolute dirs.
 // A package manager's link is a Unix symlink; Windows keeps no login entry.
 #[cfg(unix)]
 #[test]
@@ -95,15 +77,8 @@ fn an_entry_names_the_path_s_link_to_this_program_not_one_version_s_file() {
     assert_eq!(stable(&own, &elsewhere), own, "no PATH name for it");
 }
 
-/// **An entry the pasted line wrote is read as svrngs's own** (`entry`):
-/// what web/install.sh wrote before svrngs kept itself, as computers that
-/// ran it still have it, reads as keeping svrngs over the data dir it
-/// names, and over no other; one that names none keeps it over `~/.svrngs`;
-/// and one svrngs cannot read is another's, never none, so it is never
-/// written over. (What svrngs writes reading back as its own is
-/// tests/install.rs's, where `keep` runs in a home of its own.) Planted,
-/// watched failing: `entry` reading the data dir by `SVRNGS_DATA`, which
-/// took the line's entry for one over `~/.svrngs`.
+/// **An entry the pasted line wrote is read as svrngs's own** (`entry`) over the data dir it names, else `~/.svrngs`;
+/// an unreadable one is another's.
 #[test]
 fn an_entry_the_line_wrote_reads_as_keeping_its_data_dir() {
     let home = tempfile::tempdir().unwrap();
@@ -140,16 +115,8 @@ fn an_entry_the_line_wrote_reads_as_keeping_its_data_dir() {
     assert_eq!(entry(home.path(), &root), Entry::Elsewhere, "unread");
 }
 
-/// **An entry whose program is gone is not svrngs's to start, and one in
-/// the older form is told apart** (`entry`): over this data dir, the
-/// program read where each form runs it, last after today's `/bin/sh -c`
-/// line ([`keep`]'s own entry), first in the older form (the entry left on
-/// a Mac on 2026-12-05, naming a deleted development build, which launchd
-/// held as `spawn scheduled` and on whose `kickstart` `svrngs open` waited
-/// with no end); on Linux, ExecStart's first word. Here while the program
-/// is there, Older in the older form, Gone once it is not. Planted, watched
-/// failing: `entry` reading the program as the first argument always, which
-/// read today's entry with its program gone as `/bin/sh`, there.
+/// **An entry whose program is gone is not svrngs's to start, and one in the older form is told apart** (`entry`):
+/// Here, Older, or Gone.
 // Windows keeps no login entry.
 #[cfg(unix)]
 #[test]
@@ -179,15 +146,8 @@ fn an_entry_whose_program_is_gone_is_told_apart() {
     }
 }
 
-/// **What launchd or systemd says of the entry ends a start's wait only
-/// once its svrngs has stopped** (`stopped`): on macOS what `launchctl
-/// print` says of an agent, as launchd said it on macOS 27.2 of one
-/// running, one loaded and yet to run, one that exited, one it will try
-/// again, and one it does not have; on Linux what `systemctl is-active`
-/// says. Planted, watched failing: an agent yet to run taken for stopped
-/// (no `(never exited)`), which ended the wait on a svrngs just loaded;
-/// a unit between its restarts taken for stopped, which ended it on one
-/// systemd was starting again.
+/// **What launchd or systemd says ends a start's wait only once its svrngs has stopped** (`stopped`): not yet-to-run,
+/// not between restarts.
 #[test]
 fn an_entry_s_svrngs_has_stopped_only_when_what_keeps_it_says_so() {
     let agent = |lines: &[&str]| {

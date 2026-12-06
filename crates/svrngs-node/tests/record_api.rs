@@ -1,12 +1,5 @@
-//! The record over loopback (DESIGN §3; PLAN §4, U3's inventory, the u3-2 and
-//! u3-3 rows): an app on a member's computer appends to its group, reads the
-//! log and the people, and pushes and drains the live lane, on a listener
-//! bound to 127.0.0.1, and nothing else reaches it.
-//! Nodes in one process on one wire (common/on_wire.rs; docs/CHECKS.md,
-//! harness 3), no endpoint and no socket, each API asked of its routes as
-//! a program on its computer asks it. The listener's guard and the token
-//! beside its file are asked with no socket; the listener itself, the port
-//! it binds and the file naming it, is surface.rs's, over a real one.
+//! The record API over loopback (DESIGN §3; PLAN §4, u3-2, u3-3): apps append, read, push and drain on 127.0.0.1 alone;
+//! nodes on one wire, no socket.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
@@ -23,9 +16,8 @@ use svrngs_node::{actor_of, Person, Roster, SigningKey};
 
 const NS: &str = "house";
 
-/// The round's own interval in the woken-round test: past the hang guard
-/// (common/timing.rs) B is watched under, so only a round the append itself
-/// woke can carry the act inside it.
+/// Past the hang guard (common/timing.rs) B is watched under, so only a round the append itself woke can carry the act
+/// inside it.
 const A_DAY: Duration = Duration::from_secs(86_400);
 
 fn signing(seed: u8) -> SigningKey {
@@ -87,16 +79,8 @@ fn holds(node: &Node, ns: &str, id: &str) -> bool {
         .any(|o| o.id.to_string() == id)
 }
 
-/// **The API is asked for on loopback alone, decided before any bind**:
-/// `api::check_loopback` (api.rs:265) over literal addresses refuses each
-/// that is not loopback, naming it, and takes IPv4's and IPv6's loopback,
-/// `::ffff:127.0.0.1` among them; a node on a wire asked to listen on
-/// `0.0.0.0:0` refuses to start by those words and writes no `api` file,
-/// since the guard runs before the listener (api.rs `bind`). No socket:
-/// the address is refused before one is opened. The trust floor's gate
-/// for "the record API binds loopback alone". Planted: the guard on
-/// `is_loopback` uncanonical (the mapped address refused); the guard
-/// taking an unspecified address (`0.0.0.0` served).
+/// **The API binds loopback alone, decided before any bind** (`check_loopback`): non-loopback is refused by name,
+/// `::ffff:127.0.0.1` taken, no api file.
 #[tokio::test]
 async fn a_listener_not_on_loopback_is_refused_by_name() {
     use svrngs_node::api::check_loopback;
@@ -139,15 +123,8 @@ async fn a_listener_not_on_loopback_is_refused_by_name() {
     assert!(!dir.path().join("api").exists(), "no listener named");
 }
 
-/// **An app's append goes at once** (the u3-2 row): A founds the group and
-/// admits B; an app on A's computer appends a record to A's group over
-/// loopback; the round, woken by the append and nothing else, carries it to
-/// B — the test neither sleeps for an interval nor runs a round. Each
-/// node's own round comes once a day ([`A_DAY`]), past the hang guard B is
-/// watched under, so no timed round stands in for the woken one, whatever
-/// the host's load; how soon is a reading (common/timing.rs). The failing
-/// input: the nudge the node builds dropped, as it was before u3-2 (B does
-/// not see the act inside the hang guard).
+/// **An app's append goes at once** (u3-2): the round woken by the append alone carries it to B; each node's own round
+/// is a day off, past the hang guard.
 #[tokio::test]
 async fn an_app_appends_on_loopback_and_the_woken_round_carries_it_to_b() {
     assert!(timing::HANG_GUARD < A_DAY);
@@ -156,9 +133,8 @@ async fn an_app_appends_on_loopback_and_the_woken_round_carries_it_to_b() {
     let build = "http://127.0.0.1:1/";
     let a = on_wire::relayed(signing(1), da.path(), build, &[], A_DAY).await;
     let b = on_wire::relayed(signing(2), db.path(), build, &[], A_DAY).await;
-    // On this one-thread runtime, a yield runs every ready task once: each
-    // node's start round finds no group and returns before any await, and
-    // its loop then waits on the day or the nudge.
+    // On a one-thread runtime a yield runs each ready task once: each start round finds no group and returns, then
+    // waits on the day or the nudge.
     tokio::task::yield_now().await;
     hold(&a, NS, 1);
     admit(&a, "bo", 2);
@@ -195,11 +171,8 @@ async fn an_app_appends_on_loopback_and_the_woken_round_carries_it_to_b() {
     }
 }
 
-/// **A group this computer does not hold is refused** (the u3-2 row): an
-/// app's append naming one is answered 404 `not_held`, nothing is opened on
-/// disk, and the group A does hold is untouched. The failing input: the
-/// register's gate skipped in `journal_of` (crates/svrngs-node/src/rail.rs),
-/// which the unit test there watched fail.
+/// **A group this computer does not hold is refused** (u3-2): 404 `not_held`, nothing opened on disk, the held group
+/// untouched; gate in `journal_of`.
 #[tokio::test]
 async fn an_append_naming_a_group_not_held_is_refused() {
     let da = tempfile::tempdir().unwrap();
@@ -226,12 +199,8 @@ async fn an_append_naming_a_group_not_held_is_refused() {
     a.net().close().await;
 }
 
-/// **The people come from the register, with their keys** (the u3-2 row;
-/// DESIGN §3): A founds the group as ada and admits B as bo; the people
-/// door on A's loopback lists both, each with its key's hex, so an app
-/// needs no second source. The failing input: the people read from the
-/// seed alone, which the unit test in crates/svrngs-node/src/rail/tests.rs
-/// watched fail (bo absent).
+/// **The people come from the register, with their keys** (u3-2; DESIGN §3): both ada and bo listed with key hex, so an
+/// app needs no second source.
 #[tokio::test]
 async fn the_people_read_lists_a_and_b_with_their_keys() {
     let da = tempfile::tempdir().unwrap();
@@ -280,9 +249,8 @@ impl svrngs_node::iroh::Fetch for Nobody {
     }
 }
 
-/// The record API's router over a rail of its own, with no listener: a
-/// request is handed whatever caller address the test names, as the
-/// listener hands every request its own; no member is reached.
+/// The record API's router over its own rail, no listener: each request gets whatever caller address the test names; no
+/// member is reached.
 fn api_alone(dir: &tempfile::TempDir) -> axum::Router {
     let token = svrngs_node::api::kept_token(dir.path()).unwrap();
     svrngs_node::api::router(
@@ -335,12 +303,8 @@ async fn ask_as(
     (status, serde_json::from_slice(&body).unwrap())
 }
 
-/// **A caller not on loopback is refused by name** (the u3-2 row): each
-/// request's caller is asked what the bind is asked (`check_loopback`), so a
-/// caller at a network address is refused 403 `not_loopback`, the refusal
-/// naming its address, and a caller whose address is unknown is refused
-/// too; a caller at 127.0.0.1, or at `::ffff:127.0.0.1`, reaches the door.
-/// The failing input: the loopback check skipped, every caller served.
+/// **A caller not on loopback is refused by name** (u3-2): 403 `not_loopback` naming its address; an unknown address is
+/// refused too.
 #[tokio::test]
 async fn a_caller_not_on_loopback_is_refused_by_name() {
     let dir = tempfile::tempdir().unwrap();
@@ -420,12 +384,8 @@ async fn a_and_b_in(ns: &str, a: &Node, b: &Node) {
     hold(b, ns, 1);
 }
 
-/// **A pushes on loopback and B drains the payload** (the u3-3 row): an app
-/// on A's computer pushes to the group; A offers it over iroh to every key
-/// standing in it but its own — B, admitted by an act, not named in the
-/// seed — and says B took it; an app on B's computer drains it, once.
-/// Nothing is buffered on A. The failing input: the fan-out sent to the
-/// seed's keys instead of the register's (B is not offered it).
+/// **A pushes on loopback and B drains the payload** (u3-3): A offers it to every register key but its own; B drains it
+/// once; A buffers nothing.
 #[tokio::test]
 async fn a_pushes_on_loopback_and_b_drains_the_payload() {
     let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -446,12 +406,8 @@ async fn a_pushes_on_loopback_and_b_drains_the_payload() {
     }
 }
 
-/// **A payload drained names who sent it** (onair-live; ON_AIR §4.3): the
-/// group's seed names ada by key 1 and bo by keys 2 and 6, so bo's first
-/// key is 2; B is bo's second device, key 6. A's payload drained on B names
-/// key 1 and person key 1; B's drained on A names key 6 and bo's first, 2,
-/// as `/v1/rail/people` names them. The failing input: the drain without
-/// its sender (the payload alone, as u3-3 left it).
+/// **A payload drained names who sent it** (onair-live; ON_AIR §4.3): the sender's key and their person's first key, as
+/// `/v1/rail/people` names them.
 #[tokio::test]
 async fn a_payload_drained_names_its_sender_and_their_person() {
     let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -490,10 +446,8 @@ async fn a_payload_drained_names_its_sender_and_their_person() {
     }
 }
 
-/// **A payload over 4096 bytes is refused** (the u3-3 row): A's push door
-/// answers 413 naming the cap and sends nothing, so B drains nothing; one
-/// of exactly 4096 bytes goes. The failing input: the push door's cap
-/// skipped (the payload goes out, and B's live route refuses it in turn).
+/// **A payload over 4096 bytes is refused** (u3-3): 413 naming the cap, nothing sent, B drains nothing; exactly 4096
+/// bytes goes.
 #[tokio::test]
 async fn a_live_payload_over_4096_bytes_is_refused() {
     let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -517,11 +471,8 @@ async fn a_live_payload_over_4096_bytes_is_refused() {
     }
 }
 
-/// **A drain takes only its own group's payloads** (the u3-3 row): A and B
-/// are both in two groups; A pushes one payload to each; B's drain of one
-/// group answers that group's payload alone, and the other's is still there
-/// for its own drain. The failing input: the live route buffering every
-/// payload under one group whatever its envelope names.
+/// **A drain takes only its own group's payloads** (u3-3): B's drain of one group answers its payload alone; the other
+/// group's waits for its own.
 #[tokio::test]
 async fn a_drain_takes_only_its_own_groups_payloads() {
     let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -557,14 +508,8 @@ fn hold_as(node: &Node, ns: &str, founder: u8, name: &str) {
     node.rail().set_seed(ns, &roster).unwrap();
 }
 
-/// **A dialer standing in another group A holds is refused** (the u3-3
-/// row): A holds `house` and `yard`; C stands in `yard` alone, so A's
-/// acceptor admits C. C's own copy of `house`, which C founded, names A, so
-/// C's app pushes to `house` and C offers it to A: A's live route refuses
-/// it 403 as the sync route would, C's answer says A did not take it and
-/// why, and A's app drains nothing from `house`. C's push to `yard` reaches
-/// A. The failing input: the live route's standing check skipped (A
-/// buffers C's payload in a group C is not in).
+/// **A dialer standing in another group A holds is refused** (u3-3): A's live route refuses C's push to a group C is
+/// not in, 403, as sync would.
 #[tokio::test]
 async fn a_dialer_standing_in_another_group_a_holds_is_refused() {
     let (da, dc) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -596,13 +541,8 @@ async fn a_dialer_standing_in_another_group_a_holds_is_refused() {
     }
 }
 
-/// **An app has this computer's key sign bytes for it** (onair-sign (c);
-/// svrn-docs `rings/current/ON_AIR.md` §4.2): `POST /v1/sign?app=notes`
-/// answers the key that signs this computer's acts and a signature that
-/// checks for `notes` over those bytes alone, with the key, the app and the
-/// bytes; a name that is not an app's, or none, is refused 400, saying so;
-/// and a page in a browser is refused 403 before the route, as it is
-/// before the record's.
+/// **An app has this computer's key sign bytes** (onair-sign; ON_AIR.md §4.2): a bad or missing app name is 400; a
+/// browser page is 403 before the route.
 #[tokio::test]
 async fn an_app_has_this_computers_key_sign_its_bytes() {
     let dir = tempfile::tempdir().unwrap();
@@ -663,9 +603,8 @@ const RECORD_ROUTES: [(&str, &str); 18] = [
     ("POST", "/v1/stop"),
 ];
 
-/// `node`'s answer to `method` `path`, with `shown` as its
-/// `Authorization` if any, [`svrngs_node::node::AS_YOU_VALUE`] asking as
-/// you: its status and its JSON, or `null` for a body that is not.
+/// `node`'s answer to `method` `path`, with `shown` as `Authorization` if any, asking as you: its status and JSON, or
+/// `null` for a body that is not JSON.
 async fn asked_with(
     node: &Node,
     method: &str,
@@ -694,20 +633,8 @@ fn token_in(dir: &std::path::Path) -> String {
     std::fs::read_to_string(dir.join("token")).expect("the node keeps a token beside its api file")
 }
 
-/// **A program asks as you, never with the token** (give-token; svrn-docs
-/// GIVE.md §5; "Never send the key", V1.13.3): a container on a Mac
-/// running podman reaches the Mac's `127.0.0.1` through gvproxy, so
-/// loopback is no proof that the person's own program is asking. Every
-/// route of the record refuses a caller on loopback that asks with no
-/// code, or with a Bearer that isn't this computer's token, 401 `unasked`,
-/// and one that shows the token itself, 401 `no_bearer`, each saying how
-/// to ask; the same request asked as you, with the code for its
-/// connection, is answered as before; `svrngs restart`'s ask that svrngs
-/// stop among them. Sign-in's routes keep their own client secret and are
-/// not asked for it. The failing input: the check skipped in
-/// `api::router`, every caller on loopback served; for the token itself,
-/// 96ea3da7, which took it; for another Bearer, one said to be the token;
-/// and the stop route let past `holds_the_token`.
+/// **A program asks as you, never with the token** (give-token; GIVE.md §5): loopback proves nothing (podman's
+/// gvproxy); no code or a Bearer is 401.
 #[tokio::test]
 async fn a_program_not_asking_as_you_is_refused_on_every_record_route() {
     let dir = tempfile::tempdir().unwrap();
@@ -759,14 +686,8 @@ async fn a_program_not_asking_as_you_is_refused_on_every_record_route() {
     node.net().close().await;
 }
 
-/// **The token is the person's alone, beside the `api` file, with no
-/// listener**: a node on a wire keeps its token in its data dir, owner-only
-/// (0600), the same token across a second read; `api::write_address`
-/// (api.rs:139), what a listening node writes where it binds (node.rs
-/// `write_address`), puts the `api` file in that same dir. No socket: the
-/// file and its mode are the claim, and the api file naming a listener is
-/// surface.rs's. Planted: the token written by `std::fs::write` (0644);
-/// the token kept under a directory of its own (not beside the api file).
+/// **The token is the person's alone, beside the `api` file**: owner-only (0600), stable across reads, in the dir
+/// `api::write_address` writes to.
 #[cfg(unix)]
 #[tokio::test]
 async fn the_token_is_owner_only_beside_the_api_file_with_no_listener() {

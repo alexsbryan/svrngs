@@ -1,14 +1,5 @@
-//! The home page’s update (PLAN §1, the update row): the page’s
-//! `SHA256SUMS`, once found signed by a release key no earlier than this
-//! build's own commit or the last signature accepted, whichever is later
-//! (DESIGN §7), is the one decider of its release,
-//! `release` in the data dir the one record of what this computer
-//! installed and when its signature was made, and only a tarball that
-//! matches the page’s sum and unpacks to a regular file replaces the
-//! binary. Each refusal keeps the running bytes. The page is no socket:
-//! its files are read by a `Get` (update.rs `check_by`, `apply_at`), its
-//! release signed by a test's own key, and the product's own `fetch` is
-//! asked only where no request can go.
+//! The home page's update (PLAN §1; DESIGN §7): a signed `SHA256SUMS` decides the release; only a matching regular file
+//! replaces the binary.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
@@ -82,9 +73,8 @@ fn exe(dir: &Path) -> std::path::PathBuf {
     dir.join(PROGRAM)
 }
 
-/// When the tests' releases are signed, unless one says otherwise: after
-/// this build's own commit, as a newer release is, so no test's release
-/// falls under the build's floor as its commits pass any fixed time.
+/// The tests' default release signing time: after this build's commit, so no release falls under the build's floor as
+/// commits pass a fixed time.
 const SIGNED_AT: u32 = BUILT + 1_000;
 
 /// The key the tests' pages sign their releases with, never the release
@@ -148,13 +138,8 @@ fn installed(dir: &Path) {
     std::fs::write(exe(dir), b"the old svrngs").unwrap();
 }
 
-/// **A page's release is checked and its verified bytes replace the
-/// binary, with no socket**: the page's `get/SHA256SUMS`, its signature and
-/// tarball read by a [`Get`] (update.rs `check_by`, `apply_at`); Available,
-/// Updated, the new bytes in place, the release file the tarball's hash and
-/// the signature's time, then Current. Planted: the release file not
-/// written after the rename (`check` then says Available); the tarball's
-/// hash compared to the installed record, not the page's sum (Mismatch).
+/// **A page's release is checked and its verified bytes replace the binary, with no socket** (update.rs `check_by`,
+/// `apply_at`): then Current.
 #[tokio::test]
 async fn a_page_s_release_replaces_the_binary_read_with_no_socket() {
     let dir = tempfile::tempdir().unwrap();
@@ -180,10 +165,8 @@ async fn a_page_s_release_replaces_the_binary_read_with_no_socket() {
     );
 }
 
-/// **A tarball that is not the page's is refused, with no socket**: the
-/// page's sum one digit off; Mismatch, the binary stays, no release file.
-/// Planted: the hash check skipped (update.rs `apply_at`), the bytes put
-/// in place; the sum's first digit not compared.
+/// **A tarball that is not the page's is refused, with no socket**: sum one digit off; Mismatch, the binary stays, no
+/// release file.
 #[tokio::test]
 async fn a_tarball_not_the_page_s_is_refused_read_with_no_socket() {
     let dir = tempfile::tempdir().unwrap();
@@ -201,10 +184,8 @@ async fn a_tarball_not_the_page_s_is_refused_read_with_no_socket() {
     assert!(!dir.path().join(RELEASE_FILE).exists());
 }
 
-/// **A tarball whose svrngs is a symlink is refused, with no socket**:
-/// Refused, the binary stays. Planted: the regular-file check skipped
-/// (update.rs `apply_at`); the link followed (`metadata` for
-/// `symlink_metadata`), its target put in place.
+/// **A tarball whose svrngs is a symlink is refused, with no socket** (update.rs `apply_at`): Refused, the binary
+/// stays.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_tarball_whose_svrngs_is_a_symlink_is_refused_read_with_no_socket() {
@@ -222,9 +203,7 @@ async fn a_tarball_whose_svrngs_is_a_symlink_is_refused_read_with_no_socket() {
     assert_eq!(std::fs::read(exe(dir.path())).unwrap(), b"the old svrngs");
 }
 
-/// **A page with no line for this computer is not judged current, with no
-/// socket**: NotListed. Planted: any tarball's line taken (update.rs
-/// `wanted`); no line read as a sum of zeros.
+/// **A page with no line for this computer is not judged current, with no socket**: NotListed (update.rs `wanted`).
 #[tokio::test]
 async fn a_page_with_no_line_for_this_computer_is_not_current_read_with_no_socket() {
     let dir = tempfile::tempdir().unwrap();
@@ -239,12 +218,8 @@ async fn a_page_with_no_line_for_this_computer_is_not_current_read_with_no_socke
     );
 }
 
-/// **A page that does not answer is not judged current, with no socket**:
-/// [`fetch`] asked where no request can go says it cannot judge, by the
-/// same branch a refused connection takes (update.rs `fetch`, `send`'s
-/// error), and `check` over a page that cannot be asked says that, never
-/// Current. Planted: `send`'s error read as an empty answer; `check`
-/// reading a page it cannot ask as Current.
+/// **A page that does not answer is not judged current, with no socket**: [`fetch`] says it cannot judge, as a refused
+/// connection does; never Current.
 #[tokio::test]
 async fn a_page_that_does_not_answer_is_not_current_with_no_socket() {
     let said = fetch("http://[not-an-address/get/SHA256SUMS", 1024).await;
@@ -274,13 +249,8 @@ fn packaged(dir: &Path, said: &str) -> std::path::PathBuf {
     exe
 }
 
-/// **A svrngs a package updates never replaces itself, and says the
-/// package's words** (update.rs `packaged`, `apply_at`): a page offering a
-/// new release is not asked, the binary stays, no release file is kept;
-/// an `updated-by` that says nothing readable is said as svrngs's own
-/// words. Planted: `updated-by` not looked for (Updated, the bytes
-/// replaced); its first line not read (the default said for the
-/// package's).
+/// **A svrngs a package updates never replaces itself, and says the package's words** (update.rs `packaged`);
+/// unreadable `updated-by`, svrngs's own.
 #[tokio::test]
 async fn a_svrngs_a_package_updates_never_replaces_itself() {
     let dir = tempfile::tempdir().unwrap();
@@ -304,10 +274,8 @@ async fn a_svrngs_a_package_updates_never_replaces_itself() {
     );
 }
 
-/// **A svrngs that cannot write beside itself is refused before any
-/// download** (update.rs `apply_at`): its folder read-only, Refused
-/// naming why, the tarball never asked of the page, the binary kept.
-/// Planted: the write asked only after the download (the tarball asked).
+/// **A svrngs that cannot write beside itself is refused before any download** (update.rs `apply_at`): Refused naming
+/// why, the binary kept.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_svrngs_that_cannot_write_beside_itself_is_refused_before_the_download() {
@@ -351,13 +319,8 @@ fn asked_of<'a>(
     }
 }
 
-/// **A page serving no signature beside its sums offers nothing, and says
-/// why** (update.rs `latest`): `check` and `apply` refuse Unsigned in a
-/// person's words, naming the page, the file and the fix; judged, so the
-/// home page draws it where the offer would be (home.rs `update_check`,
-/// `held`); the tarball never asked, the binary and release file kept.
-/// Planted: the signature's 404 passed on as the page's (Missing, "the page
-/// answered 404 Not Found").
+/// **A page serving no signature beside its sums offers nothing, and says why** (update.rs `latest`): Unsigned, naming
+/// the page, file and fix.
 #[tokio::test]
 async fn an_unsigned_page_offers_nothing_and_says_why() {
     let dir = tempfile::tempdir().unwrap();
@@ -397,11 +360,8 @@ async fn an_unsigned_page_offers_nothing_and_says_why() {
     assert!(!dir.path().join(RELEASE_FILE).exists());
 }
 
-/// **A release signed by another key offers nothing, and says why**: a
-/// page's sums signed by a key the update is not held to, BadSignature
-/// with `verify`'s Key; sums changed after they were signed, Digest; both
-/// judged, the binary kept. Planted: any key accepted in update/signed.rs
-/// `verify` (Updated, the other key's tarball in place).
+/// **A release signed by another key offers nothing, and says why**: BadSignature with Key; sums changed after signing,
+/// Digest; the binary kept.
 #[tokio::test]
 async fn a_release_signed_by_another_key_offers_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -441,11 +401,8 @@ fn updated_at(dir: &Path, created: u32) {
     std::fs::write(dir.join(RELEASE_FILE), kept).unwrap();
 }
 
-/// **A validly signed release older than the last one accepted is
-/// refused**: signed a second before the kept time, `check` and `apply`
-/// refuse Older in a person's words, judged, the binary and the kept time
-/// unchanged; one signed at the kept time itself is offered. Planted: the
-/// floor not compared (Updated, the older release in place).
+/// **A validly signed release older than the last one accepted is refused**: Older, binary and kept time unchanged; one
+/// at the kept time is offered.
 #[tokio::test]
 async fn a_signed_release_older_than_the_last_accepted_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -477,10 +434,8 @@ async fn a_signed_release_older_than_the_last_accepted_is_refused() {
     assert_eq!(checked.unwrap(), Check::Available);
 }
 
-/// **A newer signed release installs and keeps its time**: signed a second
-/// after the kept time, Updated, its bytes in place, `release` its hash and
-/// its signature's time; then Current. Planted: only the hash kept (the
-/// time lost, the release file one line).
+/// **A newer signed release installs and keeps its time**: Updated, `release` holding its hash and its signature's
+/// time; then Current.
 #[tokio::test]
 async fn a_newer_signed_release_installs_and_keeps_its_time() {
     let dir = tempfile::tempdir().unwrap();
@@ -501,14 +456,8 @@ async fn a_newer_signed_release_installs_and_keeps_its_time() {
     assert_eq!(checked.unwrap(), Check::Current);
 }
 
-/// **A fresh install takes no release signed before the svrngs it runs**:
-/// no `release` kept, as `install.sh` leaves it, and a page's release
-/// validly signed a second before [`BUILT`], this build's own commit; `check`
-/// and `apply` refuse Older in a person's words, saying nothing changed,
-/// judged, the binary kept and no `release` written. v1.11.2's own sums,
-/// signed by the release key, are refused alike. One signed at BUILT
-/// itself, as a build's own release is, is offered. Planted: the floor only what `release` keeps (update.rs
-/// `installed`): Available, then Updated, the older release in place.
+/// **A fresh install takes no release signed before the svrngs it runs**: with no `release` kept, [`BUILT`] is the
+/// floor; one at BUILT is offered.
 #[tokio::test]
 async fn a_fresh_install_takes_no_release_signed_before_its_own() {
     let dir = tempfile::tempdir().unwrap();
@@ -549,12 +498,8 @@ async fn a_fresh_install_takes_no_release_signed_before_its_own() {
     assert_eq!(checked.unwrap(), Check::Available);
 }
 
-/// **`release` as `install.sh` writes it, one line, is still read**: its
-/// hash the page's, Current, with no floor kept; a second line that is no time
-/// cannot be judged, never read as none. Planted: the hash read as the
-/// whole file (the hash then read as the time: CouldNotJudge, here and in
-/// each test above that keeps a time); a second line that is no time read
-/// as none (Current).
+/// **`release` as `install.sh` writes it, one line, is still read**; a second line that is no time cannot be judged,
+/// never read as none.
 #[tokio::test]
 async fn install_sh_s_one_line_release_is_still_read() {
     let dir = tempfile::tempdir().unwrap();
@@ -575,22 +520,17 @@ async fn install_sh_s_one_line_release_is_still_read() {
     );
 }
 
-// The signed-update check (update/signed.rs `verify`), against v1.11.2's
-// own `SHA256SUMS` and signature, and against signatures a test makes with
-// a key of its own.
+// The signed-update check (update/signed.rs `verify`), against v1.11.2's own `SHA256SUMS` and signature, and against a
+// test key's signatures.
 
-/// v1.11.2's `SHA256SUMS` and `SHA256SUMS.sig`, as `gh release download
-/// v1.11.2 -R alexsbryan/svrngs -p 'SHA256SUMS*'` gave them: public, and
-/// signed by the release key.
+/// v1.11.2's `SHA256SUMS` and `SHA256SUMS.sig` from `gh release download`: public, and signed by the release key.
 const SUMS: &[u8] = include_bytes!("fixtures/v1.11.2/SHA256SUMS");
 const SIG: &[u8] = include_bytes!("fixtures/v1.11.2/SHA256SUMS.sig");
 /// When v1.11.2's signature was made: `gpg --list-packets`, "created".
 const V1_11_2: u32 = 1_795_043_504;
 
-/// SIG with the byte at `at` changed, after checking it is `was` there
-/// (`gpg --list-packets` and `xxd` on SIG: a header of two bytes; the body's
-/// algorithm at 4 and hash at 5; the creation time at 33 to 36, in the
-/// hashed area; the digest's first two bytes at 77; R from 81).
+/// SIG with byte `at` changed, after checking it is `was` (offsets from `gpg --list-packets`: algorithm 4, hash 5, time
+/// 33-36, digest 77, R 81).
 fn sig_changed(at: usize, was: u8, to: u8) -> Vec<u8> {
     assert_eq!(SIG[at], was, "SIG's byte {at}");
     let mut sig = SIG.to_vec();
@@ -610,11 +550,8 @@ fn sig_with_subpacket(kind: u8, said: &[u8]) -> Vec<u8> {
     framed(body)
 }
 
-/// **v1.11.2's own sums verify against the release key**, as its signature
-/// was made (old format, a length of one byte), and the same packet in the
-/// old format's two-byte length and the new format's. Planted: the trailer's
-/// length counted without the six bytes before the subpackets (Digest, and
-/// every test key's signature refused).
+/// **v1.11.2's own sums verify against the release key**, in the old format's one- and two-byte lengths and the new
+/// format's.
 #[test]
 fn v1_11_2_s_sums_verify_against_the_release_key() {
     let signed = verify(SUMS, SIG, RELEASE_KEYS).unwrap();
@@ -626,9 +563,7 @@ fn v1_11_2_s_sums_verify_against_the_release_key() {
     assert_eq!(verify(SUMS, &new, RELEASE_KEYS), Ok(signed));
 }
 
-/// **The sums with one byte changed are refused**: Digest, the signature's
-/// first two bytes of digest not these sums'. Planted: the digest's prefix
-/// not compared (Key, never Digest).
+/// **The sums with one byte changed are refused**: Digest, the signature's two digest-prefix bytes not these sums'.
 #[test]
 fn the_sums_one_byte_changed_are_refused() {
     let mut sums = SUMS.to_vec();
@@ -636,10 +571,8 @@ fn the_sums_one_byte_changed_are_refused() {
     assert_eq!(verify(&sums, SIG, RELEASE_KEYS), Err(Refusal::Digest));
 }
 
-/// **The signature one byte changed is refused**: in R (Key), in the hashed
-/// area's creation time (Digest), in the digest's prefix (Digest). Planted:
-/// Ed25519 not asked (R changed, Ok); the digest's prefix not compared
-/// (the prefix changed, Ok; the time changed, Key).
+/// **The signature one byte changed is refused**: in R (Key), in the hashed creation time (Digest), in the digest's
+/// prefix (Digest).
 #[test]
 fn the_signature_one_byte_changed_is_refused() {
     let r = sig_changed(81, 0x86, 0x87);
@@ -660,10 +593,8 @@ fn bytes_after_the_signature_are_refused() {
     assert_eq!(verify(SUMS, &twice, RELEASE_KEYS), Err(Refusal::Trailing));
 }
 
-/// **A critical subpacket svrngs does not read is refused**, in v1.11.2's
-/// signature and in one a test key signed whole; the same subpacket not
-/// critical is skipped. Planted: the critical bit not read (v1.11.2's,
-/// Digest).
+/// **A critical subpacket svrngs does not read is refused**, in v1.11.2's signature and a test key's; the same
+/// subpacket not critical is skipped.
 #[test]
 fn a_critical_subpacket_svrngs_does_not_read_is_refused() {
     let real = sig_with_subpacket(0x80 | 99, b"!");
@@ -684,12 +615,8 @@ fn a_critical_subpacket_svrngs_does_not_read_is_refused() {
     assert!(verify(SUMS, &skipped, &[point(&key)]).is_ok());
 }
 
-/// **Another hash, key algorithm, version or kind of signature is
-/// refused**: v1.11.2's with its hash said as SHA-1 or its algorithm as
-/// RSA; a test key's, validly signed but saying RSA, SHA-1, version 3 or a
-/// text signature. SHA-256 by the key verifies. Planted: the algorithm not
-/// read (v1.11.2's RSA, Digest); any hash read as SHA-512 (v1.11.2's
-/// SHA-1, Digest).
+/// **Another hash, key algorithm, version or kind of signature is refused**: only SHA-256 over Ed25519 by the key
+/// verifies.
 #[test]
 fn another_hash_key_algorithm_version_or_kind_is_refused() {
     let sha1 = sig_changed(5, 10, 2);
@@ -710,9 +637,8 @@ fn another_hash_key_algorithm_version_or_kind_is_refused() {
     assert!(shaped(|p| p.hash = 8).is_ok());
 }
 
-/// **Another key's signature is refused against the release key**, and
-/// verifies against its own, alone or as a second entry. Planted: Ed25519
-/// not asked (Ok against the release key; R changed, Ok).
+/// **Another key's signature is refused against the release key**, and verifies against its own, alone or as a second
+/// entry.
 #[test]
 fn another_key_s_signature_is_refused() {
     let key = test_key(7);
@@ -742,10 +668,8 @@ fn a_signature_with_no_time_or_two_is_refused() {
     assert_eq!(verify(SUMS, &two, &[point(&key)]), Err(Refusal::Packet));
 }
 
-/// **Anything but one whole signature packet is refused**: a partial
-/// length, a length left to the end, a public key's tag, nothing, and the
-/// packet cut short. Planted: a partial length read as its part's
-/// (Trailing).
+/// **Anything but one whole signature packet is refused**: a partial length, a length to the end, a public key's tag,
+/// nothing, a cut packet.
 #[test]
 fn anything_but_one_whole_signature_packet_is_refused() {
     let body = &SIG[2..];
@@ -765,11 +689,8 @@ fn anything_but_one_whole_signature_packet_is_refused() {
     );
 }
 
-/// **The pinned key is `svrngs-release-key.asc`'s**: the file's armor, its
-/// base64, then its first packet, a version 4 EdDSA public key on
-/// ed25519 whose point is 0x40 and 32 bytes; the first of RELEASE_KEYS is
-/// those 32. Planted: one byte of update/signed.rs `RELEASE_KEY` off
-/// (this, and v1.11.2's sums refused, Key).
+/// **The pinned key is `svrngs-release-key.asc`'s**: its v4 EdDSA ed25519 point's 32 bytes are the first of
+/// RELEASE_KEYS.
 #[test]
 fn the_pinned_key_is_svrngs_release_key_asc_s() {
     use base64::Engine;
@@ -793,12 +714,8 @@ fn the_pinned_key_is_svrngs_release_key_asc_s() {
     assert_eq!(key.len(), 51);
 }
 
-/// **The key install.sh pins for `ssh-keygen` is the release key**: the
-/// line it writes as its allowed signer, base64 of an SSH public key,
-/// `ssh-ed25519` and one 32-byte point, the first of RELEASE_KEYS. So the
-/// installer's check by the tool a system ships and the update's own check
-/// answer to one key, whose home is `svrngs-release-key.asc` (the test
-/// above). Planted, watched failing: one character of the pinned line off.
+/// **The key install.sh pins for `ssh-keygen` is the release key**, so the installer's check and the update's answer to
+/// one key.
 #[test]
 fn the_key_install_sh_pins_for_ssh_keygen_is_the_release_key() {
     use base64::Engine;

@@ -1,22 +1,5 @@
-//! **The pantry** (apps/pantry; the models story's run, demo/runs/models/
-//! 2026-10-22-run/, bars C1 to C3): Ana lends a model, Sam a tool, Cy a
-//! model of another shape, each a stand-in server on a port of their own
-//! computer, lent as `svrngs share <port> --kind <anything> --name <name>`
-//! (apps/pantry/README.md, "To add something"). Bo, on his own computer,
-//! runs the pantry as it comes. `pantry list` names each lend by what its
-//! protocol answered, nothing registered (C1); `pantry serve` gives one
-//! address, and a streamed chat for `Ana/coder` reaches Ana's model under
-//! its own id (C2); Cy's model, whose shape no pantry test uses, answers
-//! through it too, the pantry's files unchanged (C3).
-//!
-//! The stand-ins are the models story's servers in miniature, a few lines
-//! of node's http each: real weights are the story's run, not the gate's.
-//! No browser takes part.
-//!
-//! The invariant it relies on: **a friend's model hears the person who
-//! asked, named by its lender's door**: Ana's model is told Bo, never the
-//! pantry, nor Ana, nor nobody (README.md, "Write an adapter": "every lend
-//! it reaches is reached as you").
+//! Pantry scene (demo/runs/models/, bars C1 to C3): a friend's model hears the person who asked, named by its lender's
+//! door (apps/pantry/README.md).
 
 use std::process::Stdio;
 
@@ -26,10 +9,8 @@ use tokio::io::AsyncBufReadExt;
 use crate::harness::{repo, Engine};
 use crate::people::{Person, Scene};
 
-/// A stand-in server: `model <id> <whose>` answers OpenAI's `/v1/models`
-/// and `/v1/chat/completions`, streamed when asked, saying which id it
-/// heard and whom its door named; `tool` answers MCP's `initialize` and
-/// `tools/list` over Streamable HTTP. It prints its port.
+/// A stand-in: `model <id> <whose>` answers OpenAI's models and chat, naming id and asker; `tool` answers MCP
+/// initialize and tools/list.
 const STANDIN: &str = r#"
 const [kind, id, whose] = process.argv.slice(1);
 const send = (r, v) => r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(v));
@@ -113,10 +94,8 @@ fn files() -> Vec<Vec<u8>> {
     vec![at("pantry.mjs"), at("mcp.mjs")]
 }
 
-/// What a chat for `model` through the pantry at `at` answered, streamed
-/// when `stream`: the words, joined from its chunks. Sent with `key`, the
-/// pantry's API key, as the interface a person points at it sends it
-/// (apps/pantry/README.md, `pantry-token`).
+/// A chat for `model` through the pantry at `at` (streamed when `stream`), its words joined; sent with `key`, the
+/// pantry's API key.
 async fn chat(at: &str, key: &str, model: &str, stream: bool) -> String {
     let asked = json!({ "model": model, "stream": stream, "messages": [{ "role": "user", "content": "who asks?" }] });
     let got = reqwest::Client::builder().no_proxy().build().unwrap();

@@ -16,22 +16,14 @@ impl<K: Journaled> Oplog<K> {
         self.append_all(std::slice::from_ref(op))
     }
 
-    /// Every op in append order. A missing file is an empty log, not an error.
-    ///
-    /// Drops the skip list from [`Self::read_all_with_skips`]. That is the
-    /// right call for a tenant deriving a *summary* it can restate later
-    /// (governance, reconciliation, the meta-atlas bridge all re-run from the
-    /// whole log). It is the WRONG call for a tenant whose answer is a number
-    /// a person acts on — see the ring ledger, which reads the skips and
-    /// reports them as gaps rather than confidently totalling a subset.
+    /// Every op in append order, skips dropped: fine for a summary rederived later, wrong where a person acts on the
+    /// number. Missing file: empty.
     pub fn read_all(&self) -> Result<Vec<Op<K>>> {
         self.read_all_with_skips().map(|(ops, _)| ops)
     }
 
-    /// Another file with exactly `ops` renamed over the log, as a restore
-    /// from a backup would. (svrngs: upstream's product method, which its
-    /// compaction called; it went with compaction in arch-seal, and only the
-    /// tests of a file replaced from outside still call it.)
+    /// Another file with exactly `ops` renamed over the log, as a restore would; kept only for the tests of a file
+    /// replaced from outside.
     pub fn replace_all(&self, ops: &[Op<K>]) -> Result<()> {
         let tmp = self.path.with_extension("replacing");
         fs::write(&tmp, Self::lines(ops)?).map_err(OplogError::Io)?;
@@ -67,17 +59,8 @@ fn id_is_derived_from_the_act_not_from_position() {
     assert_eq!(a.id.to_string().len(), 64);
 }
 
-/// THE WIRE TEST. `OpId` is content-addressed and **gossiped** — a peer
-/// reads ids minted by a build it does not have, and a `Revert` targets one
-/// by value. So the derivation is a wire format, and this pins it to a
-/// literal rather than to a re-computation, which would agree with any
-/// change it was asked to check.
-///
-/// If this fails, you changed the id derivation. That is a mesh-wide
-/// breaking change and it needs a `Journaled::VERSION` bump and a fleet
-/// rollout, not a new expected value here. (svrngs, U2: re-pinned when
-/// `OpId` became the whole hash, before any journal outside tests
-/// existed.)
+/// THE WIRE TEST: `OpId` derivation is gossiped, so it is pinned to a literal. A failure here needs a
+/// `Journaled::VERSION` bump, not a new value.
 #[test]
 fn the_id_derivation_is_pinned_to_the_wire() {
     let op = Op::new(touch("x"), 100, "human:alex");
@@ -141,9 +124,8 @@ fn a_missing_log_reads_as_empty_not_as_an_error() {
     assert!(log.read_all().unwrap().is_empty());
 }
 
-/// The §18.3 property: a reader that skipped lines can SAY so. Before
-/// `read_all_with_skips` a corrupt log and a clean one were indistinguishable
-/// from the return value.
+/// The §18.3 property: a reader that skipped lines can say so; before `read_all_with_skips`, corrupt and clean logs
+/// returned the same.
 #[test]
 fn the_skipped_lines_are_returned_not_only_logged() {
     let dir = tempfile::tempdir().unwrap();
@@ -168,10 +150,8 @@ fn the_skipped_lines_are_returned_not_only_logged() {
     assert!(clean.read_all_with_skips().unwrap().1.is_empty());
 }
 
-/// `O_APPEND` guarantees one `write(2)` lands whole. Two calls per logical
-/// line did not have that guarantee, so a concurrent writer could split a
-/// line across another's. Pinning the shape, not the race: every byte of a
-/// line — newline included — comes from one buffer.
+/// `O_APPEND` keeps one `write(2)` whole, so every byte of a line, newline included, comes from one buffer. Pins the
+/// shape, not the race.
 #[test]
 fn a_logical_line_including_its_newline_is_written_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -184,12 +164,8 @@ fn a_logical_line_including_its_newline_is_written_once() {
     assert_eq!(log.read_all().unwrap().len(), 2);
 }
 
-/// Leg 5 of `ra-membership-is-order-free`, at the envelope level: a line
-/// this build cannot parse, declaring a version it does not understand, is
-/// skipped as `NewerVersion` — never as `MalformedLine`, never as an
-/// admitted op. These are the lines that matter most: an act whose KIND a
-/// build has never seen fails serde, and the version bump exists to name
-/// it.
+/// Leg 5 of `ra-membership-is-order-free`: an unparseable line declaring a newer version is skipped as `NewerVersion`,
+/// never Malformed or admitted.
 #[test]
 fn a_newer_version_line_this_build_cannot_parse_is_named_newer() {
     let dir = tempfile::tempdir().unwrap();
@@ -211,10 +187,8 @@ fn a_newer_version_line_this_build_cannot_parse_is_named_newer() {
     );
 }
 
-/// A line this build parses is read whatever version it states: `v` names
-/// an absence for a line that does not parse, and decides nothing else. What
-/// a tenant's lines sign judges them afterwards, and the act is written
-/// again at the version it derives.
+/// A line this build parses is read whatever version it states; `v` only names an absence for a line that does not
+/// parse.
 #[test]
 fn a_line_this_build_parses_is_read_whatever_version_it_states() {
     let dir = tempfile::tempdir().unwrap();
@@ -258,9 +232,8 @@ fn append_all_writes_every_op_in_order() {
     assert!(!empty.path().exists());
 }
 
-/// A cursor reads only what was appended after it, leaves a half-written
-/// line for the next read, and starts over when a replace renames a new
-/// file over the log.
+/// A cursor reads only what was appended after it, leaves a half-written line for later, and starts over when a new
+/// file is renamed over the log.
 #[test]
 fn read_since_reads_the_tail_and_restarts_on_a_replace() {
     let dir = tempfile::tempdir().unwrap();
@@ -295,13 +268,8 @@ fn read_since_reads_the_tail_and_restarts_on_a_replace() {
     assert_eq!(again.ops, vec![c]);
 }
 
-/// relay fallbacks, the soft path (the operator, 2026-11-02): a build of
-/// V1.4, which reads up to the holders' line version, names the keeper's
-/// `Meets` a newer line and reads every other act as it did, so it keeps
-/// meeting its group at the relay its group's file keeps. Planted: `Meets`
-/// shipped at `APPROVAL_LINE_VERSION`, and V1.4 read it as Malformed.
-/// `BeforeMeets` stands in for that build's reader: it has no `Meets`, so
-/// the line does not parse there, and its `v` names why.
+/// Relay fallbacks, the soft path (operator, 2026-11-02): a V1.4 build names the keeper's `Meets` a newer line and
+/// reads every other act as before.
 #[test]
 fn a_build_before_the_groups_relays_names_their_act_a_newer_line() {
     use svrngs_core::{sign_act, RailAct, SignedOp, APPROVAL_LINE_VERSION};
@@ -355,11 +323,7 @@ fn a_build_before_the_groups_relays_names_their_act_a_newer_line() {
     );
 }
 
-/// **A torn last line is a gap, not ended, whatever its text, until the next
-/// append ends it** (svrn-docs group-scale/RECHECK_TIER1.md §4): a line
-/// whose newline was lost, which parses, and a fragment, which does not,
-/// both read as line 2 not ended, as the tail leaves them; once an append
-/// ends the line it reads as what it is.
+/// **A torn last line is a gap, not ended, whatever its text, until the next append ends it** (RECHECK_TIER1.md §4).
 #[test]
 fn a_torn_last_line_is_not_ended_until_the_next_append_ends_it() {
     let dir = tempfile::tempdir().unwrap();

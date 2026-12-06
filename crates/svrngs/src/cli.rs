@@ -1,115 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The command surface (DESIGN §5; PLAN §4, U2's inventory, the cli.rs row):
-//! verbs parsed by hand, no framework, in the shape of upstream's
-//! `commonwealth/crates/commonwealth-rails/src/cli.rs` and `main.rs` at
-//! `e1a43bcd2` — an error string for a wrong argument, never a guess; exit
-//! codes 0, 1 and 3; a tokio runtime built by hand (`main.rs` here).
-//!
-//! ```text
-//! svrngs                                   run for every group this computer holds
-//! svrngs new <name> [--as N] [--origin U] [--relay R]...
-//!                                          make a group, print its link, run
-//! svrngs join <link> [--as N] [--no-run]   join a group by its link, run
-//! svrngs link <group> [--origin U]
-//!                                          a new link to a group, print it, run
-//! svrngs share <port> [--group G]... [--name N] [--program P] [--pid I@S] [--replace] [--limit L] [--refuse P]... [--upload M] [--reads P]... [--ask W] [--sign-in-with-svrngs] [--readers] [--udp | --tcp] [--ask-after-restart]
-//!                                          lend a service on this computer
-//! svrngs unshare <name> [--group G]... [--key K]...
-//!                                          stop lending it, or to G or K only
-//! svrngs trust <name> --name G --from L  a link that lends it to the group G, from L
-//! svrngs trust <name> <key> --name W
-//!                                          open it to whoever holds a pass from <key>
-//! svrngs borrow <link>                   keep a library's link to its lend here
-//! svrngs approve <name> [--pid I@S] [--token T] [--ask-after-restart]
-//!                                          say what answers now, and keep lending it
-//!                                          to that on a y, or to what a list showed
-//! svrngs share --folder <dir> --group <group> keep a folder the same on every member's disk,
-//!                                          asked of svrngs running here
-//! svrngs room <name>...                    open lends to this computer's WiFi,
-//!                                          asked of svrngs running here, else run
-//! svrngs remove <name> --group <group> [--joined W]
-//!                                          remove someone from a group, or ask it,
-//!                                          asked of svrngs running here
-//! svrngs handover <name> --group <group> [--joined W]
-//!                                          let someone else decide who is removed,
-//!                                          asked of svrngs running here
-//! svrngs accept <group>                    decide who is removed, handed to you,
-//!                                          asked of svrngs running here
-//! svrngs relay <name> [--open] [--staging] a relay, for the groups this computer is in
-//!                                          or everyone ([`crate::relay`])
-//! svrngs guide                             print the guide to building an app
-//! svrngs check <folder> [<earlier>]        what in an app's page the policy refuses, and
-//!                                          its schema.sql, by the version it follows
-//! svrngs ask <route> [<json>]              svrngs's answer to a route, asked as you
-//! svrngs card <folder> --group <group>     put an app's card on Give's shelf in a group
-//! ```
-//!
-//! `remove` and `handover` ask the node running here, as `share --folder`
-//! does (U7; DESIGN §6 "Removal has one decider"; PLAN §3, 2026-10-09):
-//! `svrngs_node::removal` commits them and answers what happened, worded
-//! here. One person in a group decides who is removed from it — its maker
-//! at first, until they hand that on — and anyone else's `remove` asks
-//! them; the words name them. Of two people of one name, svrngs never
-//! guesses which is meant: it says when each joined, which `--joined`
-//! takes, as the home page lists them (bash-same-name).
-//!
-//! `share` and `unshare` write a lend's declaration and its secret into the
-//! data dir (`svrngs_node::lend`), which the door reads on every request,
-//! so each works whether or not svrngs is running here (u3-5); `unshare`
-//! turns the lend off for the room first, as the home page's Stop does,
-//! asking svrngs running here, else the room's own owner here
-//! (`svrngs_node::room::withdraw`). `share`
-//! then runs, as the other verbs do, unless svrngs already is. The secret
-//! is read from a prompt, never from the command line, where any program on
-//! this computer may read it (`ps`); a service that keeps its own accounts
-//! is lent with none, and its lender told how to make each person one
-//! (u5-4, [`share::accounts_of`]); one that takes each person from the
-//! door's header, none, and its lender told what to set in it
-//! (bash-person (d)). The bare command prints what the people
-//! of this computer's groups lend, asked of their computers as it starts.
-//! If already running, it prints the home address and reminds how to open it.
-//!
-//! `room` turns the lends it names on for the room, served to this
-//! computer's own network as this computer's person by svrngs running
-//! here, which keeps them on across restarts on that network
-//! (`svrngs_node::room`): asked as the home page asks it, of svrngs running
-//! here, else of the svrngs it starts, so the room has one decider. It says
-//! who can open them, and where each is served or why not.
-//!
-//! `new`, `join` and `link` are asked of svrngs running here, the one
-//! writer of this computer's acts ([`asked`]), as `room` is: of the one
-//! running already, and then the command says and leaves, running
-//! nothing; else of the one it starts. Each is its route's
-//! ([`svrngs_node::group::NEW_ROUTE`], [`svrngs_node::join::JOINS_ROUTE`],
-//! [`svrngs_node::home::LINKS_ROUTE`]), so a verb is built once, there.
-//! A `--origin` is checked here first ([`checked_page`]). One that answers
-//! no join — a build from before the route — is told as too old, for
-//! updating and restarting it is the way on from there.
-//!
-//! `new` and `link` always print the client's link, `svrngs://join/<token>`
-//! (u2-8): nothing depends on a hosted page. A group may keep a page
-//! origin, its setting on this computer (`group::write_origin`), and then
-//! its https link is printed beside it: `new --origin` keeps one, `join`
-//! keeps the one its https link was printed on and none from a client's
-//! link, and `link --origin` changes it.
-//!
-//! A group with a page origin opens its apps on a phone at addresses apart
-//! from the page's, which holds each person's key (u5-2; DESIGN §7): each
-//! app at an address of its own under the page's host, which must serve the
-//! page at every name under it. `new` and `link` check it by asking a name
-//! nobody made for the page ([`checked_page`]), refuse a host that does not, saying
-//! what it must do, and print where the apps open.
-//!
-//! What a person reads uses DESIGN §1's words alone: the group's name,
-//! people's names, *link*, *computer*. The detail behind a refusal is
-//! traced at debug, where any word may be used.
-//!
-//! # Exit codes
-//!
-//! `0` it worked · `1` it ran and refused (no such group, not in it, a
-//! wrong argument) · `3` could-not-judge: a precondition of the run is
-//! absent — no data dir, no readable key, no endpoint — so nothing was
-//! attempted and nothing is claimed (ARCH 5).
+//! The command surface (DESIGN §5): verbs parsed by hand; a wrong argument is an error, never a guess; exit codes 0, 1
+//! and 3.
 
 use std::fs::File;
 use std::future::Future;
@@ -160,24 +51,16 @@ pub use crate::refusal::{Refusal, Refused, Unjudged};
 
 pub const USAGE: &str = include_str!("help.txt");
 
-/// Where the record is served to this computer's apps the first time
-/// svrngs starts over a data dir: loopback, any free port, which the bare
-/// command prints (DESIGN §3; the u3-2 row) and the node writes to
-/// `<data dir>/api` (`svrngs_node::api::API_FILE`, u5-1), where an app
-/// svrngs did not start finds it, and every start after listens again
-/// (start-address, [`svrngs_node::api::kept_address`]).
+/// The record's first address over a data dir: loopback, any free port, printed and written to `<data dir>/api`; later
+/// starts reuse it (`kept_address`).
 pub const API: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 0);
 
-/// svrngs's own relay, where a computer meets each group it holds that
-/// keeps none of its own while the build ships [`MeetAt::Svrngs`], with no
-/// address lookup (PLAN §3, the operator, 2026-10-12). It answers before
-/// any build meeting its groups there is published (DESIGN §7,
-/// `scripts/deploy-relay.sh`, `scripts/release.sh`).
+/// svrngs's own relay, for groups keeping none of their own under [`MeetAt::Svrngs`], no address lookup (PLAN §3). It
+/// answers before any build ships.
 pub const DEFAULT_RELAY: &str = "https://relay.svrnme.sh/";
 
-/// Where a computer meets each group it holds that keeps no relay of its
-/// own: the switch the operator flips for production (PLAN §2, §3, the
-/// operator, 2026-10-13).
+/// Where a computer meets each group it holds that keeps no relay of its own: the operator's production switch (PLAN
+/// §2, §3, 2026-10-13).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MeetAt {
     /// n0's relays, its address lookup beside them.
@@ -186,13 +69,8 @@ pub enum MeetAt {
     Svrngs,
 }
 
-/// Where this build meets its groups: svrngs's, the operator's switch
-/// (HUMAN-switch; PLAN §2), once its relay held svrn-docs
-/// `rings/current/relay-load` and a real phone through it
-/// (demo/runs/phone-home/2026-11-20), n0's public relays behind it only
-/// while it does not answer (`svrngs_node::tiers::behind`).
-/// `scripts/release.sh` reads this line, and publishes a build at
-/// svrngs's only while its relay answers (DESIGN §7).
+/// Where this build meets its groups: svrngs's (HUMAN-switch; PLAN §2), n0's only while it does not answer.
+/// `scripts/release.sh` reads this line.
 pub const SHIPPED: MeetAt = MeetAt::Svrngs;
 
 /// What was typed.
@@ -232,18 +110,14 @@ pub enum Verb {
         /// when its keeper changes it; empty leaves it.
         relays: Vec<RelayUrl>,
     },
-    /// No secret: it is read from a prompt (the module docs). Each
-    /// `--group`, a name or the start of an id, as typed: who can open it;
-    /// and `--ask-after-restart` ([`share::kept`]).
-    /// and its lender's yes to a limit that pauses sharing while they use
-    /// it (`--pause`, [`lend::pauses`]).
+    /// No secret: read from a prompt. Each `--group` as typed (who can open it), `--ask-after-restart`
+    /// ([`share::kept`]), and `--pause` ([`lend::pauses`]).
     Share(Share, Vec<String>, bool, bool, bool),
     /// `mine`: its lender using it for so long, until they say (`None`),
     /// or done (`--done`).
     Mine(LendName, Option<Option<ForSpan>>),
-    /// Each `--group` as typed: only those taken from its audience; else
-    /// each `--key`, a key or its name as typed, taken from its keys; with
-    /// neither, it is withdrawn.
+    /// Each `--group` as typed, taken from its audience; else each `--key` (a key or its name), taken from its keys;
+    /// with neither, it is withdrawn.
     Unshare(LendName, Vec<String>, Vec<String>),
     /// `trust`: a key the lend opens to, and its lender's words for it.
     Trust(LendName, lend::Signer, String),
@@ -252,10 +126,8 @@ pub enum Verb {
     LendTo(LendName, String, String),
     /// `borrow`: a borrow link kept on this computer (svrngs_node::borrow).
     Borrow(Box<svrngs_node::borrow::Borrow>),
-    /// `approve`: what answers on the lend's port approved, with `--pid`
-    /// the process its lender chose (svrn-docs SHARE_BINDING §5.4), and
-    /// `--token` what a lend's list showed of it (`Offered::token`), and
-    /// `--ask-after-restart` ([`share::Keeping::Shown`]).
+    /// `approve`: the lend's port approved, `--pid` the lender's chosen process (SHARE_BINDING §5.4), `--token` as
+    /// listed, and `--ask-after-restart`.
     Approve(LendName, Option<share::Pid>, Option<String>, bool),
     /// `share --folder --group`, asked of svrngs running here: the
     /// directory, absolute, and the group as typed.
@@ -265,9 +137,8 @@ pub enum Verb {
     },
     /// The lends named, served to this computer's network.
     Room(Vec<LendName>),
-    /// `remove` or `handover` (U7), asked of svrngs running here: which,
-    /// the person, the group as typed, and of two people of one name, when
-    /// the one meant joined (bash-same-name).
+    /// `remove` or `handover` (U7), asked of svrngs running here: which, the person, the group as typed, and when the
+    /// one meant joined (bash-same-name).
     Remove {
         kind: RemoveKind,
         person: Name,
@@ -301,9 +172,8 @@ pub enum Verb {
     /// `card`: the card in that folder put on Give's shelf in the group,
     /// by its name or the start of its id, as typed.
     Card(PathBuf, String),
-    /// `ask` ("Never send the key", V1.13.3): svrngs's answer to a route,
-    /// the JSON given posted there, else got, asked as the person, so any
-    /// language asks svrngs by running it.
+    /// `ask` (Never send the key, V1.13.3): svrngs's answer to a route, posting the JSON given else a get, asked as the
+    /// person, so any language can ask.
     Ask(String, Option<String>),
 }
 
@@ -368,10 +238,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let mut more = Vec::new();
     let (mut minutes, mut done, mut pause) = (None, false, false);
     while let Some(arg) = it.next() {
-        // Every flag taking a value reads it here, and each refusal of
-        // one is said the one way, `not`: `--relay` and `--joined` only
-        // where they are flags, so elsewhere they stay unknown. The rest
-        // are a pattern the compiler holds, never text split (#147).
+        // Every valued flag is read here and refused one way, `not`; `--relay` and `--joined` only where they are
+        // flags. A pattern, never split text (#147).
         let valued = match arg.as_str() {
             "--relay" => matches!(verb.as_str(), "new" | "link"),
             "--at" => verb == "relay",
@@ -459,9 +327,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             }
             "--open" if verb == "relay" => open = true,
             "--staging" if verb == "relay" => staging = true,
-            // Unlisted in USAGE: plain HTTP, no certificate, for a relay on
-            // a local network with no internet, where Let's Encrypt cannot
-            // reach a name (`relay::At::Here`).
+            // Unlisted in USAGE: plain HTTP, no certificate, for a relay on a local network with no internet, where
+            // Let's Encrypt can't reach a name.
             "--at" if valued => {
                 let what = "an address and port of this computer's, as 10.42.3.20:3340";
                 here = Some(raw.parse::<SocketAddr>().map_err(|_| not(what))?);
@@ -684,9 +551,8 @@ fn lend_name(raw: &str) -> Result<LendName, String> {
         .map_err(|_| format!("`{raw}` is not a name: letters, digits, - and _ only"))
 }
 
-/// What `update` says of what it did ([`update::apply`]), or none once the
-/// new svrngs is in place, which then restarts svrngs onto itself: the one
-/// decider of both, read with no download (tests/words.rs).
+/// What `update` says of what it did, or `None` once the new svrngs is in place and restarts onto itself: the one
+/// decider of both (tests/words.rs).
 pub fn updated(outcome: update::Outcome) -> Option<String> {
     match outcome {
         update::Outcome::Current => Some("This computer has the latest svrngs.\n".into()),
@@ -706,9 +572,8 @@ pub fn data_dir() -> Result<PathBuf, Refusal> {
     Ok(home.join(".svrngs"))
 }
 
-/// `$HOME`, read here alone, at the edge: the data dir is under it, and
-/// the node places each group's folder in its `svrngs` (svrngs-node
-/// folder.rs `places`). None when it is unset or empty.
+/// `$HOME`, read here alone, at the edge: the data dir and group folders live under it (folder.rs `places`). `None`
+/// when unset or empty.
 fn home() -> Option<PathBuf> {
     // Windows sets USERPROFILE, whose ACL is its user's, SYSTEM's and the
     // Administrators' alone, and which `.svrngs` and its secrets inherit.
@@ -731,9 +596,8 @@ pub fn claim(root: &Path) -> Result<File, Refusal> {
 /// As long as a command's look at the lock lasts (`Here::ask`).
 const A_MOMENT: Duration = Duration::from_millis(50);
 
-/// The lock taken, looked at once more after `between` when it is held:
-/// a command looks whether svrngs holds it by taking it a moment, so a
-/// start that finds it held waits that out ([`A_MOMENT`], svrngs's).
+/// The lock taken, retried once after `between` if held: a command peeks by taking it briefly, so a start finding it
+/// held waits that out ([`A_MOMENT`]).
 pub fn claim_file(path: PathBuf, file: File, between: impl FnOnce()) -> Result<File, Refusal> {
     let taken = file.try_lock().or_else(|_| {
         between();
@@ -752,12 +616,8 @@ pub fn claim_file(path: PathBuf, file: File, between: impl FnOnce()) -> Result<F
     }
 }
 
-/// How this computer reaches the network: at the build's relays, where it
-/// meets every group beside the group's own (relay fallbacks; svrn-docs
-/// `rings/current/GROUP_RELAYS.md` §7), which the node joins to them
-/// (svrngs-node group.rs `meeting`). At [`MeetAt::N0`], n0's relays with
-/// n0's lookup; at [`MeetAt::Svrngs`], [`DEFAULT_RELAY`] and no lookup,
-/// n0's only the emergency the node holds while ours does not answer.
+/// How this computer reaches the network (GROUP_RELAYS.md §7): [`MeetAt::N0`] n0's relays and lookup;
+/// [`MeetAt::Svrngs`] [`DEFAULT_RELAY`], no lookup.
 pub fn reach(at: MeetAt) -> RelayConfig {
     let relay_urls = match at {
         MeetAt::N0 => (n0_relays().urls::<Vec<RelayUrl>>().iter())
@@ -773,25 +633,18 @@ pub fn reach(at: MeetAt) -> RelayConfig {
     }
 }
 
-/// The whole program, `Help` apart: claim the data dir, load this
-/// computer's key, start the node, do the verb, and run until Ctrl-C.
-/// `share` declares its lend first, and runs only when svrngs is not
-/// running here already; `unshare` only withdraws one.
+/// The whole program but `Help`: claim the data dir, load the key, start the node, do the verb, run until Ctrl-C;
+/// `share` runs only if none is running.
 pub async fn run(command: Verb, root: PathBuf, relay: &RelayConfig) -> Result<(), Refusal> {
     print!("{}", answer(command, &root, relay).await?);
     Ok(())
 }
 
-/// What [`run`] says of `verb` over the data dir `here` names, each
-/// ask of svrngs running there answered as `here` answers it: so a test
-/// asks a node's routes in this process (docs/CHECKS.md, unit 7).
+/// What [`run`] says of `verb` over `here`'s data dir, each ask answered as `here` answers, so a test asks a node's
+/// routes in-process (CHECKS.md unit 7).
 pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result<String, Refusal> {
-    // The provider a dependency gets when it asks the process for one, as
-    // the certificate's acceptor behind `relay <name>` does
-    // (tokio-rustls-acme-0.9.1 src/acceptor.rs:20): ring's, as it was while
-    // rustls was built with ring alone. Built with aws-lc too (svrngs-node's
-    // Cargo.toml), rustls picks neither and panics there
-    // (rustls-0.23.46 src/crypto/mod.rs:243-257). Kept if one is installed.
+    // Install ring's crypto provider: built with aws-lc too, rustls picks neither and the ACME acceptor panics
+    // (rustls-0.23.46 crypto/mod.rs:243-257).
     let _ = rustls::crypto::ring::default_provider().install_default();
     let root = here.root().to_path_buf();
     let said = match verb {
@@ -1061,13 +914,8 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
     Ok(said)
 }
 
-/// `check`: what in the app at `dir` the policy every app's answer carries
-/// refuses, each by file and line (svrn-docs `rings/current/EXTENSION_POINT.md`
-/// §7, G3), and what svrngs-db refuses of its `schema.sql`, made as a
-/// database is made from it and, where `was` names the folder of the version
-/// it follows, held to only adding to that one's (`svrngs_db::check`); refused
-/// when anything is, so an agent's loop reads it by the exit code. Its
-/// all-clear names each table, owned or shared, and each file column.
+/// `check`: what the app at `dir` breaks of the app policy (EXTENSION_POINT.md §7) and svrngs-db's schema rules, by
+/// file and line; refused if any.
 fn checked(dir: &Path, was: Option<&Path>) -> Result<String, Refusal> {
     let shown = dir.display();
     let none = |d: &Path| {
@@ -1121,9 +969,8 @@ fn checked(dir: &Path, was: Option<&Path>) -> Result<String, Refusal> {
     ))
 }
 
-/// `svrngs card`: the card in `dir`, its compose.yaml, put on Give's shelf
-/// in the group `group` names, in its folder here, which carries it to the
-/// group; named by the folder (svrngs_node::folder::shelve).
+/// `svrngs card`: the card in `dir` (its compose.yaml) put on Give's shelf in `group`'s folder here, which carries it
+/// to the group (`folder::shelve`).
 fn card(root: &Path, dir: &Path, group: &str) -> Result<String, Refusal> {
     let seed = group_named(root, group)?;
     let kind = dir.file_name().unwrap_or_default().to_string_lossy();
@@ -1134,10 +981,8 @@ fn card(root: &Path, dir: &Path, group: &str) -> Result<String, Refusal> {
     Ok(format!("{title} is on Give's shelf in {name}. Each person in {name} keeps it on their computer once they say yes on their home page.\n"))
 }
 
-/// `share --folder --group`, asked of the node running here
-/// (`svrngs_node::folder::FolderAsk`): it alone writes this computer's acts,
-/// the journal's next index being its process's (svrngs-node journal.rs:16-27).
-/// The group is named as `link` names it ([`group::named`]).
+/// `share --folder --group`, asked of the running node: it alone writes this computer's acts, as the journal's next
+/// index is its process's.
 async fn folder(here: &impl Here, dir: PathBuf, reference: &str) -> Result<String, Refusal> {
     let group = group_named(here.root(), reference)?.id();
     let asked = FolderAsk { dir, group };
@@ -1147,10 +992,8 @@ async fn folder(here: &impl Here, dir: PathBuf, reference: &str) -> Result<Strin
         .ok_or(Refused::Folder(text).into())
 }
 
-/// `svrngs room`: the lends `names` names turned on for the room by
-/// svrngs running here, asked as its home page asks it
-/// ([`room::ROUTE`]), and the room as it stands then; else its refusal,
-/// in its words.
+/// `svrngs room`: the lends `names` names turned on for the room by svrngs running here ([`room::ROUTE`]), and the room
+/// then; else its refusal.
 async fn room(here: &impl Here, names: Vec<LendName>) -> Result<Said, Refusal> {
     let answer = here.ask(room::ROUTE, &room::RoomAsk::Names(names)).await?;
     tracing::debug!(target: "cli", ok = answer.0, text = answer.1, "cli: room — svrngs running here answered");
@@ -1178,10 +1021,8 @@ fn answered<T: serde::de::DeserializeOwned>(
     read.ok_or_else(|| serde_json::from_str(text).ok())
 }
 
-/// What svrngs running here answered a removal, hand-on or leave in the
-/// group `seed` names, `text`, said as `said` words it, or the refusal. An
-/// outcome it answered as success is done (removal.rs `Outcome`'s status,
-/// the one list of them); any other is refused.
+/// svrngs's answer to a removal, hand-on or leave in `seed`'s group, worded by `said`; only a success outcome
+/// (removal.rs `Outcome`) is done.
 fn said(
     seed: &Seed,
     (ok, text): (bool, String),
@@ -1199,12 +1040,8 @@ fn said(
     }
 }
 
-/// `svrngs open`: an address with a code that opens the home page once,
-/// as its session there (give-session), asked of svrngs running here and
-/// handed to this computer's opener; shown instead with `print`, for
-/// another browser, or where none opens. Any account can read the
-/// opener's arguments, and the code lets in only a browser this account
-/// runs (svrngs-node session.rs `Sessions::ours`).
+/// `svrngs open`: a one-time home page address with a code (give-session), opened or printed. Any account sees args;
+/// only this account's browser enters.
 async fn open(here: &impl Here, at: Option<&str>, print: bool) -> Result<String, Refusal> {
     let asked = serde_json::json!({ "at": at });
     let (ok, text) = here.ask(OPEN_ROUTE, &asked).await?;
@@ -1234,11 +1071,8 @@ async fn came_up(here: &impl Here, started: Started) -> Result<String, Refusal> 
     Ok(format!("svrngs {} is running.\n", build()))
 }
 
-/// What [`restart`] left starting, for [`up`] to watch: svrngs's login
-/// entry, asked to run it, with what asks launchd or systemd how it is;
-/// this program, started by hand; or a svrngs that was starting already,
-/// which holds the data dir. Task Scheduler can accept a start before
-/// the program has been launched.
+/// What [`restart`] left starting, for [`up`] to watch: the login entry, a hand-started child, or one already starting.
+/// Task Scheduler may accept early.
 enum Started {
     Entry(Command),
     ByHand(std::process::Child),
@@ -1251,16 +1085,8 @@ enum Started {
 /// the one wait here that a clock ends: ten times the slowest start seen.
 const START_CEILING: u32 = 300;
 
-/// What `asked` gives once svrngs, `started` over `root`, answers: waited
-/// for by what `started` is doing, never by a clock alone. While it is
-/// alive and has not answered, the wait goes on, and the person is told so
-/// every five seconds with its log's last line. Once it has stopped,
-/// which the program started by hand says by exiting, its login entry by
-/// what launchd or systemd says of it ([`login::stopped`]) and one that
-/// was starting already by letting go of the data dir, the wait ends at
-/// once with that and the log's last lines. [`START_CEILING`] ends it only
-/// for a svrngs still alive then, saying so. For a Windows start request
-/// Task Scheduler accepted, wait for the new node's proof directly.
+/// What `asked` gives once svrngs answers, waited by what `started` is doing, not a clock; a stop ends it at once.
+/// [`START_CEILING`] bounds a live one.
 async fn up<T>(
     root: &Path,
     mut started: Started,
@@ -1326,19 +1152,12 @@ async fn within<T>(mut tried: impl AsyncFnMut() -> Option<T>) -> Option<T> {
     None
 }
 
-/// How long [`restart`] waits on launchd or systemd to take one ask: past
-/// the longest either takes to stop svrngs before it kills it, systemd's
-/// 90 s (`DefaultTimeoutStopSec`); launchd's `kickstart -k` of a running
-/// agent took 9 s, its 10 s throttle (macOS 27.2). A backstop only: an
-/// entry launchd never starts is never asked to (login.rs `Entry`).
+/// How long [`restart`] waits on launchd or systemd for one ask: past systemd's 90 s `DefaultTimeoutStopSec`. A
+/// backstop only.
 const ASKED_CEILING: Duration = Duration::from_secs(120);
 
-/// `manager` asked `how` for [`restart`], and whether it took it, waited on
-/// for no longer than `ceiling`, the person told at each tick what svrngs
-/// waits on; past it, the command refused with how to see why and let it
-/// go ([`Refused::Unreturned`]). The ask is left as it is: svrngs signals
-/// no program (KEEP_IT_RUNNING_RELEASE N1), and the let-go the refusal
-/// names ends it.
+/// Whether `manager` took `how`, waited up to `ceiling` with ticks; past it, refused with how to see why
+/// ([`Refused::Unreturned`]). Signals nothing (N1).
 async fn ask(manager: &str, how: &[&str], ceiling: Duration) -> Result<bool, Refusal> {
     let asked = format!("{manager} {}", how.join(" "));
     let quiet = std::process::Stdio::null;
@@ -1370,19 +1189,8 @@ pub(crate) const LOG: &str = "svrngs.log";
 /// else starts again, so it starts the one an update puts in its place.
 const BY_HAND: &str = "SVRNGS_BY_HAND";
 
-/// This svrngs, started by hand, become the one an update put in its place
-/// (update.rs `replaced`), by `argv`, this process's own, the path `restart`
-/// started it by, never `current_exe`, which Linux names "(deleted)" once
-/// it is replaced: on unix by exec, the same process, its words where this
-/// one's go, its environment, [`BY_HAND`] and `SVRNGS_DIR` as `restart` set
-/// them, kept. What it holds goes with the old image: Rust's std, mio and
-/// socket2 open every file and socket close-on-exec, the data dir's lock
-/// with them (`claim`), and the programs Keeper keeps are launchd's or
-/// systemd's, not its children (svrngs-node job.rs). Windows has no exec,
-/// so there `svrngs restart` is started apart, which waits for this one to
-/// stop before it starts the new one: the new one started at once would
-/// find this one's lock still held (`claim`). Returns only where it could
-/// not be.
+/// Execs this hand-started svrngs into its replacement by `argv`, never `current_exe` (Linux says deleted); fds close
+/// on exec. Windows: a separate start.
 fn again(argv: &[std::ffi::OsString]) {
     let [program, args @ ..] = argv else { return };
     let mut svrngs = Command::new(program);
@@ -1397,15 +1205,8 @@ fn again(argv: &[std::ffi::OsString]) {
     tracing::warn!(target: "cli", ?tried, "cli: the svrngs an update put in place of this one, started by hand, not started in its place by exec, or started apart on Windows");
 }
 
-/// svrngs over `root` started, or with `stop` restarted, so this works on
-/// any build that is running: by launchd or systemd where it keeps svrngs
-/// at login over `root`, as at logout and login; else this program
-/// started over it apart from this terminal, which may close, its words in
-/// `svrngs.log` there, as the login service keeps them, once the svrngs
-/// running there, if one, has stopped ([`stopped`]). An installed svrngs
-/// that nothing keeps at login keeps itself first, and is started by that
-/// ([`login::step`]): never one launchd or systemd runs, which asks nothing
-/// to start it.
+/// svrngs over `root` started, or with `stop` restarted: via launchd or systemd where it keeps svrngs at login, else
+/// detached by hand once the old stops.
 async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
     // launchd's domain, the data dir's owner's; asked only on a Mac.
     #[cfg(unix)]
@@ -1450,9 +1251,8 @@ async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
     let named = login::named(&exe, &path).is_some();
     let step = login::step(installed, named, &entry);
     let mac = cfg!(target_os = "macos");
-    // launchd lets go of an entry written again, and the svrngs an older
-    // one runs, before the new one loads: until it has, a bootstrap fails
-    // (web/install.sh `stop`).
+    // launchd must let go of a rewritten entry, and the svrngs the old one runs, before the new loads; until then a
+    // bootstrap fails (web/install.sh `stop`).
     if step == Step::Rewrite && mac {
         let out = ask(manager, &["bootout", &gui], ASKED_CEILING).await?;
         let print = async || ask(manager, &["print", &gui], ASKED_CEILING).await.ok();
@@ -1526,9 +1326,8 @@ async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
     let log = log.map_err(stuck)?;
     let said = svrngs.stdout(log.try_clone().map_err(stuck)?).stderr(log);
     let said = said.stdin(std::process::Stdio::null()).env(BY_HAND, "1");
-    // In a group of its own, so the terminal's hangup or Ctrl-C does not
-    // reach it; on Windows with no console either (DETACHED_PROCESS,
-    // CREATE_NEW_PROCESS_GROUP).
+    // In its own process group so the terminal's hangup or Ctrl-C can't reach it; on Windows with no console
+    // (DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP).
     #[cfg(unix)]
     let said = std::os::unix::process::CommandExt::process_group(said, 0);
     #[cfg(windows)]
@@ -1539,12 +1338,8 @@ async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
     started.map(Started::ByHand).map_err(stuck)
 }
 
-/// The svrngs holding `lock` asked, as you, to stop ([`STOP_ROUTE`]), and
-/// waited on, as long as a proof is, until it lets the lock go: svrngs
-/// stops itself, and only the one whose lock and token are `root`'s,
-/// signalling no program (KEEP_IT_RUNNING_RELEASE N1). One too old to be
-/// asked, with no token or no such route, is refused at once with the step
-/// that stops it ([`Refused::Unstopped`]).
+/// Asks the svrngs holding `lock` to stop ([`STOP_ROUTE`]) and waits for the lock: it stops itself, no signal (N1). Too
+/// old: [`Refused::Unstopped`].
 async fn stopped(root: &Path, lock: PathBuf) -> Result<(), Refusal> {
     let (_, asked) = asked_once(root, STOP_ROUTE, Some("{}".into())).await?;
     // Its answer may be cut short as it stops: svrngs away.
@@ -1555,10 +1350,8 @@ async fn stopped(root: &Path, lock: PathBuf) -> Result<(), Refusal> {
         .ok_or_else(|| Refused::Unstopped(lock).into())
 }
 
-/// `body` posted to `route`, or `route` got, of svrngs at the address
-/// `root` names, as the person holding its token ([`svrngs_node::api::asked`]),
-/// once: that address, and svrngs's answer, or why none. A data dir with no
-/// token is one no svrngs that keeps one ran over, so nothing is dialled.
+/// `body` posted to, or `route` got of, svrngs at `root`'s address, once, as the token holder: the address and answer,
+/// or why none. No token: no dial.
 async fn asked_once(
     root: &Path,
     route: &str,
@@ -1574,10 +1367,8 @@ async fn asked_once(
     Ok((api, asked))
 }
 
-/// This program as it starts svrngs over `root`: svrngs's own binary, or
-/// a test's that says how it starts one ([`STARTS_AS`],
-/// tests/common/as_main.rs); any other program svrngs is built into starts
-/// none.
+/// This program as it starts svrngs over `root`: svrngs's binary, or a test's via [`STARTS_AS`]; any other program
+/// svrngs is built into starts none.
 fn program(root: &Path) -> Result<Command, Refusal> {
     let exe = std::env::current_exe().map_err(|e| Refused::Stuck(e.to_string()))?;
     let args = STARTS_AS.get().cloned();
@@ -1591,14 +1382,12 @@ fn program(root: &Path) -> Result<Command, Refusal> {
     ours.then_some(svrngs).ok_or_else(|| not().into())
 }
 
-/// How a program with svrngs built in that isn't svrngs's own binary, a
-/// test's, starts svrngs: its arguments before a verb's, said once as it
-/// starts ([`program`]).
+/// How a non-svrngs binary with svrngs built in (a test's) starts svrngs: its arguments before a verb's, set once at
+/// start ([`program`]).
 pub static STARTS_AS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
 
-/// A data dir as a verb reaches it, and what answers an ask of svrngs
-/// running over it: whether it answered success, and its body. The one
-/// boundary between the command and the process it asks (RUST_ARCH 7).
+/// A data dir as a verb reaches it, and what answers asks of svrngs running there: the one boundary between the command
+/// and that process (RUST_ARCH 7).
 pub trait Here {
     fn root(&self) -> &Path;
     /// `body` posted to `route` as JSON, or `route` got where there is
@@ -1655,9 +1444,8 @@ impl Here for PathBuf {
     fn browse(&self, what: &std::ffi::OsStr) -> bool {
         svrngs_node::home::opened(what).is_some()
     }
-    /// Ask for the lend's password on this terminal, never echoed, and read
-    /// one line from standard input: `None` for an empty line or none. The
-    /// value is never traced, only whether there is one.
+    /// Asks for the lend's password on this terminal, unechoed; `None` for an empty line or none. Only whether there is
+    /// one is traced, never the value.
     fn prompt(&self, name: &LendName, asked: &str, shown: bool) -> Prompted {
         use std::io::{BufRead, IsTerminal, Write};
         let stdin = std::io::stdin();
@@ -1685,19 +1473,15 @@ impl Here for PathBuf {
         tracing::debug!(target: "cli", lend = %name, given = !secret.is_empty(), terminal, "cli: share — the password asked for");
         Ok((!secret.is_empty()).then_some(secret))
     }
-    /// Asked of svrngs at the address it wrote, as the person, only once
-    /// svrngs proves on that connection that it holds the token, with a
-    /// code for that connection alone ([`svrngs_node::api::asked`]):
-    /// anything else there is sent none of the token, nor a code, and the
-    /// person is told what to do.
+    /// Asked of svrngs at its written address, as the person, only once it proves on that connection it holds the
+    /// token; anything else gets no token or code.
     async fn asked(&self, route: &str, body: Option<String>) -> Answered {
         // Where svrngs listens and its token, read for each ask, as a
         // restart writes them; with no token, an older one, if one holds
         // the data dir (below).
         let ask = || asked_once(self, route, body.clone());
-        // A svrngs starting holds the lock before it writes its token, so a
-        // lock held with no token is waited on, as long as a proof is,
-        // before it is taken for a svrngs too old to keep one.
+        // A starting svrngs holds the lock before writing its token, so a lock with no token is waited on, as long as a
+        // proof is, before calling it too old.
         let token = self.join(TOKEN_FILE);
         let busy = |c| matches!(c, Err(Refusal::Refused(Refused::Busy(_))));
         let starting = !token.exists() && busy(claim(self));
@@ -1720,13 +1504,8 @@ impl Here for PathBuf {
         if route == PROGRAMS_ROUTE && another && !tokenless {
             return Err(Refused::Older.into());
         }
-        // Another build of svrngs over this data dir, as an update leaves
-        // one running: one that proved it holds the token, or one holding
-        // the data dir's lock; restarted once onto this one, as `svrngs
-        // restart` restarts it (the operator, 2026-11-21: "Restart
-        // automatically"), and asked again 100 ms apart while it stops and
-        // starts, for as long as its proof is waited for. Nothing else is
-        // restarted for; a lock it can't look at, nothing it can tell.
+        // Another build over this data dir, as an update leaves one: restarted once onto this one (operator,
+        // 2026-11-21) and asked again 100 ms apart.
         let held = theirs.is_some()
             || another
                 && match claim(self).err() {
@@ -1757,9 +1536,8 @@ impl Here for PathBuf {
             }
         }
         tracing::debug!(target: "cli", api, route, ours = build(), ?theirs, starting, tokenless, held, starts, status = ?asked.as_ref().map(|a| a.0), "cli: svrngs of this build answered, or what answers was sent none of the token nor a code, and why");
-        // Nothing there, or no svrngs here that kept a token; another build
-        // still, restarted or not; something else there, refused; or
-        // nothing proved in time, so the person tries again.
+        // Nothing there or no token-keeping svrngs; another build still; something else there, refused; or nothing
+        // proved in time, so try again.
         let (status, text) = asked.map_err(|why| match why {
             Withheld::Away => Refusal::from(Unjudged::NotRunning),
             Withheld::Another(_) if tokenless && !held => Unjudged::NotRunning.into(),
@@ -1783,9 +1561,8 @@ async fn start(
     sharing: Option<Said>,
 ) -> Result<String, Refusal> {
     let key = identity::load_or_generate_node_key(&root)?;
-    // Where the API, the home page and each lend's address here listened
-    // last, so a bookmark and a program's address survive a restart
-    // (start-address, demo/runs/start/2026-10-13/README.md §4).
+    // Where the API, home page and lends listened last, so bookmarks and programs' addresses survive a restart
+    // (demo/runs/start/2026-10-13/README.md §4).
     let api = svrngs_node::api::kept_address(&root)?.unwrap_or(API);
     // The relays `new --relay` or a link names, given the endpoint as it is
     // built, so it does not first wait on the build's (relay fallbacks).
@@ -1818,10 +1595,8 @@ async fn start(
         && update::RESTARTS.set(Box::new(move || again(&argv))).is_ok();
     tracing::debug!(target: "cli", ?becomes, "cli: start — whether this svrngs, started by hand, becomes the one an update puts in its place itself");
     tokio::spawn(update::complete(root.clone()));
-    // What this computer keeps running, brought to what its person asked
-    // by the one controller, its intent and record in the data dir. One
-    // that can't start is said, and the node runs without it: the page
-    // and the command then say it can't keep programs here.
+    // The one controller keeping this computer's programs as asked, state in the data dir. If it can't start, that is
+    // said and the node runs without it.
     #[cfg(unix)]
     match svrngs_node::keep::mine::Keep::start(&root.join("keep")) {
         Ok(keep) => node.keeps(keep),
@@ -1845,13 +1620,8 @@ fn place(origin: &Origin) -> Option<(&str, &str)> {
     Some((scheme, authority))
 }
 
-/// The page `page`, when its host gives each of the group's apps an
-/// address of its own on a phone: a name nobody made under it serves the
-/// page at its root as the page's own address does (u5-10: www.svrnme.sh/g/
-/// resolved every name and served the page at none but its own); refused
-/// when it does not, and not judged when the page's own address does not
-/// give the page (u5-2). No page given, none is checked: `new` and `link`
-/// take one only with `--origin`.
+/// Checks `page`'s host serves the page at an unmade name under it, as phones need (u5-10); unjudged if its own address
+/// fails (u5-2). No page, no check.
 #[expect(
     clippy::disallowed_methods,
     reason = "draws a name nobody made, to ask the page's host for the page there"
@@ -1897,9 +1667,8 @@ pub async fn checked_page(page: Option<Origin>) -> Result<Option<Origin>, Refusa
     let mut nobodys = [0u8; 16];
     getrandom::fill(&mut nobodys).expect("failed to draw a name nobody made");
     let nobody = format!("{}.{authority}", hex::encode(nobodys));
-    // Every name under localhost is this computer (RFC 6761), which
-    // Windows's resolver answers for no name but localhost: so one is asked
-    // of localhost by its Host, as a browser asks it.
+    // Every name under localhost is this computer (RFC 6761), but Windows resolves only localhost itself, so ask
+    // localhost with the name as Host.
     let (host, port) = match authority.split_once(':') {
         Some((host, port)) => (host, format!(":{port}")),
         None => (authority, String::new()),
@@ -1952,10 +1721,8 @@ impl std::fmt::Display for Printed {
     }
 }
 
-/// What `share` says, `said`, once the node it started knows where its API
-/// listens, `api`: a sign-in it made names its issuer, made from that port,
-/// the same string the door and discovery say (SIGN_IN_WITH_SVRNGS §5
-/// "Turning it on").
+/// What `share` says once the node knows its API address `api`: a sign-in names its issuer from that port, as the door
+/// does (SIGN_IN_WITH_SVRNGS §5).
 fn issued(mut said: Said, api: SocketAddr) -> Said {
     if let Said::Shared {
         lend,
@@ -2009,9 +1776,8 @@ pub enum Said {
         api: SocketAddr,
         lends: Lends,
     },
-    /// `share`: `lend` declared, with a secret or none; `accounts`, how it
-    /// signs each person in and what its lender does for that, when the
-    /// table of well-known ports says.
+    /// `share`: `lend` declared, with a secret or none; `accounts`, how it signs each person in and the lender's part,
+    /// when the well-known ports table says.
     Shared {
         lend: Box<Lend>,
         /// Who it is open to ([`open_to`]), as its lender is told it.
@@ -2025,9 +1791,8 @@ pub enum Said {
         client: Option<SignInWithSvrngs>,
         /// The issuer that client names, when it has one.
         issuer: Option<String>,
-        /// Its groups' own terms for its program, as read ([`terms_of`]),
-        /// empty for none, and who wrote them where; none when svrngs was
-        /// not running to read them.
+        /// Its groups' own terms for its program ([`terms_of`]), empty for none, with who wrote them where; `None` when
+        /// svrngs was not running to read them.
         terms: Option<Read>,
     },
     /// `unshare`: no longer lent.
@@ -2328,12 +2093,8 @@ fn joined_of(raw: &str) -> Result<Joined, String> {
         .ok_or_else(|| format!("--joined `{raw}` is not when someone joined: `started`, or a time as svrngs says it, such as \"2026-10-12 14:03:22 -0700\""))
 }
 
-/// The groups a new one, `name`, shares its name with, each with who made
-/// it and since when this computer has held it (#138), in the home page's
-/// words to the letter (question.js `namesakes`, `whose` and `day`; #157,
-/// pinned by tests/home_group.rs): "You’re already in Trip (Sam’s, since
-/// 3 Oct). This is a second group called trip." — the page's apostrophe,
-/// and a day as its number and its month's first three letters.
+/// The groups new group `name` shares its name with, worded exactly as the home page's question.js `namesakes` (#138,
+/// #157; tests/home_group.rs).
 pub fn namesakes_said(beside: &[group::Namesake], name: &str) -> String {
     let at = |t| chrono::DateTime::from_timestamp(t, 0).map(|t| t.with_timezone(&chrono::Local));
     let said = |g: &group::Namesake| {
@@ -2357,13 +2118,8 @@ fn joined_said(joined: &Joined) -> String {
     }
 }
 
-/// Whether `lend`'s lender says yes, y at this terminal, to apps sending to
-/// it where its terms say (svrn-docs `rings/current/CONTRACTS.md` §2, "The
-/// lend is the yes"): with no terminal to answer, no, and said so. The
-/// question opens with what it doesn't govern, since a lender read the
-/// paths alone as all their group could reach (§10, "How a lightly
-/// technical lender reads `sends:` at the yes"): people in the group reach
-/// all but what's kept back, and only another app is held to reading.
+/// Whether the lender answers y at this terminal to apps sending where its terms say (CONTRACTS.md §2, §10); no
+/// terminal means no, said so.
 fn sends_said(here: &impl Here, lend: &Lend) -> Result<bool, Refusal> {
     let paths: Vec<&str> = lend.terms.sends.iter().map(|s| s.path()).collect();
     let (name, at) = (&lend.name, paths.join(" and "));
@@ -2393,9 +2149,8 @@ fn share_review(reviewed: &plan::Plan<'_>, answers: &[Answer]) -> String {
     lines.join("\n")
 }
 
-/// `svrngs share --readers`: the account apps reading `lend` are let in as,
-/// signed in once where the table says how (`share::readers_of`), else
-/// what its Authorization header takes, pasted; then kept.
+/// `svrngs share --readers`: the account `lend`'s reading apps get, signed in once where the table says how, else a
+/// pasted Authorization value; kept.
 async fn share_readers(
     here: &impl Here,
     lend: &Lend,
@@ -2442,13 +2197,8 @@ async fn share_readers(
     Ok(())
 }
 
-/// The terms the groups named `groups` hold for `kind` in their own
-/// `programs/<kind>.txt`, asked of svrngs running here, which reads them
-/// through each group's record and holds them to what a file may say
-/// (folder/carried.rs `Folders::agreed`, CONTRACTS §2); empty for none; and
-/// who wrote them where, as its lender is told it beside their words.
-/// Refused, never read as no terms, in its words. Kept for the life of this
-/// command, as the terms svrngs ships are.
+/// The terms groups `groups` hold for `kind` in `programs/<kind>.txt`, via svrngs running here (`Folders::agreed`,
+/// CONTRACTS §2); refused, never empty.
 async fn terms_of(here: &impl Here, kind: &Program, groups: &[String]) -> Result<Read, Refusal> {
     let named = |name: &String| group_named(here.root(), name).map(|g| g.id());
     let ids: Vec<String> = groups.iter().map(named).collect::<Result<_, _>>()?;
@@ -2468,13 +2218,8 @@ async fn terms_of(here: &impl Here, kind: &Program, groups: &[String]) -> Result
 /// lender is told it after their `accounts:` or `header:` words.
 type Read = (Terms, String);
 
-/// `svrngs approve`: what answers on the port of the lend `name` approved,
-/// with `pid` the process its lender chose, and nothing else of it changed
-/// (svrn-docs SHARE_BINDING §5.4), only as its lender was shown it: by
-/// `token`, what a lend's list showed; else at a terminal, what answers now
-/// said first, approved on a y by that read's token, so what changed before
-/// the y is refused; else refused, nothing approved unseen; with the grant
-/// `keeping` asks of it ([`share::granted`]). What it approved, said.
+/// `svrngs approve`: lend `name`'s port approved only as its lender saw it, by `token` or a y at a terminal; else
+/// nothing approved (SHARE_BINDING §5.4).
 pub fn approve(
     here: &impl Here,
     name: &LendName,
@@ -2507,13 +2252,8 @@ pub fn approve(
     Ok(format!("{name} is kept to {kept} now{again}.\n"))
 }
 
-/// `svrngs keep <port> -- <command>`: the lend on `port` kept running from
-/// the command, in this folder, as the page's Keep it running keeps it (Run,
-/// which shows it here and waits for Enter), then approved as that job: what
-/// answers, which its person wasn't shown, only with the grant of the job
-/// svrngs keeps it as ([`svrngs_node::job::kept_as`], [`Keeping::Kept`]), else
-/// nothing approved.
-/// The `--` is the person's: what follows it is the command, as typed.
+/// `svrngs keep <port> -- <command>`: the lend on `port` kept running from the command, then approved only as that kept
+/// job's grant; else nothing.
 async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, Refusal> {
     let unlent = || Refused::Said(format!("Nothing is lent on port {port} here. {UNLENT}"));
     let lent = lend::all(here.root()).map_err(|e| Refused::Said(e.to_string()))?;
@@ -2542,10 +2282,8 @@ async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, R
 const UNLENT: &str =
     "Lend it first on your home page (`svrngs open`), with Lend an app, then run this again.";
 
-/// `svrngs run <name> --port <port> [--folder <folder>] [--at-boot]`, then
-/// the command after `--`, or as one line with `--command`, or a card of
-/// one service from an image with `--card <compose.yaml>`: kept running by
-/// svrngs here, as the page's Keep it running keeps it ([`kept`]).
+/// `svrngs run <name> --port <port> [--folder] [--at-boot]` with a command after `--`, `--command`, or `--card
+/// <compose.yaml>`: kept running ([`kept`]).
 async fn run_app(here: &impl Here, name: String, args: &[String]) -> Result<String, Refusal> {
     let said = |why: String| Refusal::from(Refused::Said(why));
     let mut parts = args.splitn(2, |w| w == "--");
@@ -2590,12 +2328,8 @@ async fn run_app(here: &impl Here, name: String, args: &[String]) -> Result<Stri
     kept(here, name, port, runs, at_boot).await
 }
 
-/// `runs` kept as `name` on `port` by svrngs running here, its words or
-/// its refusal. A command a terminal's shell split is shown first and kept
-/// only once its person presses Enter, so a line given by mistake (an Up
-/// arrow too many, a `!!`) never runs unseen; with no terminal, nothing is
-/// kept. Then, where this account doesn't start programs before login,
-/// whether to, asked there.
+/// `runs` kept as `name` on `port`. A shell-split command is shown and kept only on Enter, so a mistaken line never
+/// runs unseen; no terminal: not kept.
 async fn kept(
     here: &impl Here,
     name: String,
@@ -2645,10 +2379,8 @@ fn typed(asked: &str) -> Option<String> {
     matches!(read, Ok(n) if n > 0).then(|| line.trim().to_string())
 }
 
-/// `svrngs rules <name> [--first on|off] [--cores <n>|none] [--memory
-/// <size>|none]`: the rules of a program svrngs keeps here, changed as
-/// asked, each word read by svrngs running here; said whole, then what the
-/// change did.
+/// `svrngs rules <name> [--first on|off] [--cores <n>|none] [--memory <size>|none]`: a kept program's rules changed via
+/// svrngs running here; said whole.
 async fn rules(here: &impl Here, name: String, flags: &[String]) -> Result<String, Refusal> {
     let mut rules = plan::Rules::new();
     let mut flags = flags;
@@ -2674,16 +2406,14 @@ async fn rules(here: &impl Here, name: String, flags: &[String]) -> Result<Strin
     Ok(format!("{said}\n{after}"))
 }
 
-/// What answers on a port, as its lender is told it: each program in its
-/// folder, or the account another's runs as, "and" between them. An
-/// approval always has one: `share::approve` refuses a socket shown nothing.
+/// What answers on a port, as its lender is told: each program in its folder, or another's account, joined by "and".
+/// `share::approve` refuses none.
 fn what_answers(answers: &[Answer]) -> String {
     let said: Vec<String> = answers.iter().map(ToString::to_string).collect();
     said.join(" and ")
 }
 
-/// `svrngs unshare`: withdraw the lend `name` from the data dir `here`
-/// names, as the home page's Stop withdraws it ([`withdrawn`]), or take
+/// `svrngs unshare`: withdraw lend `name` from `here`'s data dir, as the home page's Stop does ([`withdrawn`]), or take
 /// `groups` from who can open it.
 pub async fn unshare(
     here: &impl Here,
@@ -2718,9 +2448,8 @@ pub async fn unshare(
     Err(Refused::NotLent { name, lent }.into())
 }
 
-/// `svrngs trust`: `key` added to the keys the lend `name` trusts, in
-/// `words`, committed when this returns ([`lend::trust`], which judges it
-/// in its locked change and sets the longest pass it accepts).
+/// `svrngs trust`: `key` added to lend `name`'s trusted keys in `words`, committed on return ([`lend::trust`] judges it
+/// and sets the longest pass).
 pub fn trust(
     root: &Path,
     name: &LendName,
@@ -2741,9 +2470,8 @@ pub fn trust(
     Ok(Said::Trusted(name.clone(), open, words))
 }
 
-/// `svrngs trust --from`: a link for `to` to borrow the lend `name` from
-/// `from`, this computer, reached at the build's relays
-/// ([`svrngs_node::borrow::lend_to`]), its key listed when this returns.
+/// `svrngs trust --from`: a link for `to` to borrow lend `name` from this computer at the build's relays
+/// ([`svrngs_node::borrow::lend_to`]); key listed.
 pub fn lend_to(
     root: &Path,
     relay: &RelayConfig,
@@ -2751,9 +2479,8 @@ pub fn lend_to(
     to: String,
     from: String,
 ) -> Result<Said, Refusal> {
-    // A group this computer is in is lent to by `share --group`, as the
-    // home page sends its name to the group's box: a link is a secret
-    // for a group its lender is not in, so none is made for one it is.
+    // A group this computer is in is lent to by `share --group`: a link is a secret for a group its lender is not in,
+    // so none is made for one it is.
     let held = group::groups(root);
     let mine = |s: &&Seed| s.name().to_string().eq_ignore_ascii_case(to.trim());
     if let (Some(mine), Ok((lend, port))) = (held.iter().find(mine), share::shared(root, name)) {
@@ -2776,10 +2503,8 @@ pub fn lend_to(
     Ok(Said::Lent(name.clone(), open, to, link))
 }
 
-/// `svrngs unshare <name> --key`: each key `named`, by its key or its
-/// lender's words for it, taken from the keys the lend trusts, committed
-/// when this returns. [`lend::trust`] lists no two keys by one name, so a
-/// name is one key.
+/// `svrngs unshare <name> --key`: each key `named` (key or lender's words) removed from the lend's trusted keys; names
+/// are unique ([`lend::trust`]).
 pub fn untrust(root: &Path, name: &LendName, named: &[String]) -> Result<Said, Refusal> {
     let still = "still trusts every key it did";
     let had = lend::read(root, name).map_err(unkept(name, still))?;
@@ -2824,9 +2549,8 @@ pub fn open_to(root: &Path, lend: &Lend) -> String {
     Some(said).filter(|s| !s.is_empty()).unwrap_or(paused)
 }
 
-/// How long `svrngs mine --for` holds a lend, read once from `1h` or `90m`
-/// (LENDER_HOLD §3.9): whole minutes, from one to a year, so its end is a
-/// time to come, never a span that wraps into the past.
+/// How long `svrngs mine --for` holds a lend, from `1h` or `90m` (LENDER_HOLD §3.9): whole minutes, one to a year, so
+/// its end never wraps into the past.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ForSpan(u32);
 
@@ -2859,10 +2583,8 @@ impl std::fmt::Display for ForSpan {
     }
 }
 
-/// The refusal of a lend this computer does not lend, with what it does.
-/// `svrngs mine`: its lender using `name` for `span`, until they say, or
-/// done (svrn-docs rings/current/LENDER_HOLD.md §3.9), said by what the
-/// hold does now ([`lend::Held::of`]), never decided here.
+/// `svrngs mine`: the lender using `name` for `span`, until they say, or done (LENDER_HOLD.md §3.9), worded by
+/// [`lend::Held::of`], never decided here.
 pub fn mine(
     root: &Path,
     name: &LendName,
@@ -2907,11 +2629,8 @@ fn unkept(name: &LendName, still: &'static str) -> impl Fn(lend::LendError) -> U
     }
 }
 
-/// The lend `name` withdrawn as svrngs withdraws every lend
-/// ([`room::withdraw`]), turned off for the room first: by svrngs running
-/// here, asked at its route as the home page asks it; else, svrngs
-/// stopped, by the room's own owner here, this command holding the data dir
-/// ([`room::withdraw_stopped`]).
+/// Lend `name` withdrawn ([`room::withdraw`]), room off first: by svrngs running here, else by this command holding the
+/// data dir (`withdraw_stopped`).
 async fn withdrawn(
     here: &impl Here,
     name: &LendName,
@@ -2961,10 +2680,8 @@ async fn serve(
     if let Verb::Join { link, person, .. } = &mut command {
         let named = person.take().or_else(user_name);
         *person = Some(named.ok_or(Refused::NoNameToJoin)?);
-        // Its home relay reached before the exchange, so the joiner says it
-        // there and the issuer can dial it back; else not before its first
-        // round (demo/runs/relay-in-record/2026-10-12/: 60 s). Before the ask,
-        // so a relay that does not answer is named before the issuer is dialled.
+        // Reach the home relay before the exchange, so the joiner says it there and the issuer can dial back (else 60
+        // s); a dead relay is named before dialling.
         let carried: Vec<String> = link.token.relays.iter().map(ToString::to_string).collect();
         node.host().meet_at(&link.token.relays).await;
         let online = node.host().online().await;
@@ -3001,9 +2718,8 @@ impl From<NotJoined> for Refusal {
     }
 }
 
-/// `verb` asked of svrngs running over the data dir `here` names, the
-/// one writer of this computer's acts: it makes the group, the link or the
-/// join, or turns the room on, and the command words what it answered.
+/// `verb` asked of svrngs running over `here`'s data dir, the one writer of this computer's acts; the command words
+/// what it answered.
 pub async fn asked(here: &impl Here, verb: Verb, relay: &RelayConfig) -> Result<String, Refusal> {
     let tried = &relay.relay_urls;
     Ok(match verb {
@@ -3028,14 +2744,8 @@ pub async fn asked(here: &impl Here, verb: Verb, relay: &RelayConfig) -> Result<
     })
 }
 
-/// `svrngs join`, of the svrngs running here (join-while-running), or
-/// of the one this command started ([`serve`]): the link asked at the
-/// record's join route — svrngs running is the one writer of this
-/// computer's acts, so it joins and places the group's folder, and the
-/// command says what it answered. A link whose whole text
-/// `Link::parse` here already proved is sent as it was given; the running
-/// svrngs that answers none of it is an older build: [`Refused::Older`],
-/// never the lock's own refusal, which would send someone to stop it.
+/// `svrngs join` via the running svrngs (the one writer) or one [`serve`] started; one answering none of it is older:
+/// [`Refused::Older`], not the lock's.
 async fn join_running(
     here: &impl Here,
     link: &Link,
@@ -3077,11 +2787,8 @@ async fn join_running(
     Ok((seed.id(), format!("{first}{folder}")))
 }
 
-/// The name a group knows its founder or a joiner by when `--as` names
-/// none: the full name of the account `$USER` names, as the system shows it
-/// on its own screens, else `$USER` itself (bash-person (e); the login was
-/// what people read of each other, Demo C's dry run, finding 4). `new` and
-/// `join` print it, so it is never silent.
+/// The name a group knows its founder or joiner by without `--as`: the `$USER` account's full name, else `$USER`
+/// (bash-person (e)); always printed.
 pub fn user_name() -> Option<Name> {
     let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).ok()?;
     let full = full_name(&user);
@@ -3091,10 +2798,8 @@ pub fn user_name() -> Option<Name> {
     taken
 }
 
-/// The full name the system shows for the account `user`, if it shows
-/// one: macOS's (`id -F`), Linux's GECOS up to its first comma
-/// (`getent passwd`), or a Windows local account's `FullName`, which
-/// `Get-LocalUser` reads alike in every language, unlike `net user`.
+/// The account's full name if the system shows one: macOS `id -F`, Linux GECOS to its first comma, Windows
+/// `Get-LocalUser` (language-independent).
 fn full_name(user: &str) -> Option<String> {
     let local = format!(
         "(Get-LocalUser -Name '{}').FullName",
@@ -3114,11 +2819,8 @@ fn full_name(user: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_string())
 }
 
-/// The groups `share` lends to, each `--group` the one [`group_named`]
-/// finds: none named is none, never all groups (LENDING_SCOPE §"User
-/// interface and commands"), and `share` says how to open it. The
-/// declaration keeps the selected order; the review uses the canonical
-/// ID-to-name map.
+/// The groups `share` lends to, each `--group` per [`group_named`]: none named is none, never all (LENDING_SCOPE).
+/// Declaration keeps the selected order.
 pub fn audience_of(
     root: &Path,
     named: &[String],
@@ -3157,12 +2859,8 @@ pub fn group_named(root: &Path, reference: &str) -> Result<Seed, Refusal> {
     }
 }
 
-/// `svrngs new`, of the svrngs running here or started by this command,
-/// the one writer of this computer's acts ([`group::NEW_ROUTE`]): its page
-/// checked here first ([`checked_page`]); that it reached no relay said
-/// where it `tried` any ([`unreached`]). One that answers no group is an older build, said as
-/// [`link_running`] says it; its refusal, why traced, is that the group
-/// can't be kept.
+/// `svrngs new` via the running svrngs, the one writer ([`group::NEW_ROUTE`]): page checked first, an unreached relay
+/// said; no group answered is older.
 async fn new_running(
     here: &impl Here,
     name: Name,
@@ -3196,13 +2894,8 @@ async fn new_running(
     Ok(format!("{}\n{folder}", Said::Made { seed, link, beside }))
 }
 
-/// `svrngs link`, of the svrngs running here or started by this command,
-/// the one writer of this computer's acts
-/// ([`svrngs_node::home::LINKS_ROUTE`]), its page checked here first:
-/// not in the group, or unkept, in the command's words; any other
-/// refusal, a non-keeper's among them, in its own; and that it reached no
-/// relay as [`new_running`] says it. One that answers no link is an older
-/// build, said as [`join_running`] says it.
+/// `svrngs link` via the running svrngs, the one writer ([`LINKS_ROUTE`]): page checked first, refusals in their words;
+/// no link answered is older.
 async fn link_running(
     here: &impl Here,
     group: &str,
@@ -3239,10 +2932,8 @@ async fn link_running(
     Ok(Said::Linked { seed, link, device }.to_string())
 }
 
-/// That this computer has reached no relay, said where it `tried` any,
-/// once [`svrngs_node::node::Host::online`] came to none: here, by a
-/// `join` that started svrngs ([`serve`]), or by the svrngs running here
-/// ([`new_running`], [`link_running`]).
+/// Says this computer reached no relay, where it `tried` any, once [`Host::online`] came to none: by a `join` that
+/// started svrngs, or by `new`/`link`.
 fn unreached(online: bool, tried: &[String]) {
     if !online && !tried.is_empty() {
         tracing::debug!(target: "cli", ?tried, "cli: this computer has reached no relay, and is told so");

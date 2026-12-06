@@ -1,36 +1,5 @@
-//! **Give, scenes 4 and 5: the keeper is gone, then back**
-//! (give-app-scenes; svrn-docs rings/current/GIVE.md §3 scenes 4 and 5),
-//! with the stand-in card (give.rs `standin`): Dee and Bo share Elm, and
-//! each turns Give on, its apps kept by their computer's svrngs. Bo starts
-//! the stand-in for the group, and Dee opens it: its page shows its one
-//! start. Bo's computer copies it to the group, and the copy reaches Dee's.
-//!
-//! Bo's computer loses power: its svrngs and the app stop at once.
-//! Fifteen minutes later Dee's row reads "Stand-in’s computer hasn’t
-//! answered since <time>. You have a copy from <time>. Keep it here?" Dee
-//! presses **Keep it here**, and Dee's computer starts it from that copy:
-//! its page shows Bo's start, and Dee's after it.
-//!
-//! Bo's computer comes back. It starts nothing before it has heard from
-//! Elm (canon can-cb8ef1a8dca1); then it sees that Dee's keeps the app
-//! now, and starts nothing and lends nothing. It keeps the state it had as
-//! "Stand-in as Bo’s computer had it at <time>", which every row lists,
-//! with **Start instead**. Dee presses it: Dee's computer starts from what Bo's had,
-//! and Dee's own state since is listed the same way, "as your computer had
-//! it". Nothing is merged and nothing is thrown away.
-//!
-//! The fifteen minutes are the page's alone: whether the computer that
-//! keeps an app is gone is the fold's answer at the time the page asks with
-//! (apps/give/fold `Keeping::gone`, [`GONE`]), so Dee's page is read with
-//! its clock held that far ahead (the driver's `clock` step), and back at
-//! now once Dee has said yes. svrngs and the record keep this host's time
-//! throughout. The copy GIVE.md §3 scene 4's third step offers when one
-//! doesn't start is played by the acceptance suite (give_take.rs) and
-//! page.test.mjs: here no copy fails.
-//!
-//! The invariant it relies on: **a computer that comes back to an app
-//! another keeps now keeps what it had apart, as a copy anyone may start
-//! instead**, so one copy runs and none is lost.
+//! Give scenes 4 and 5 (GIVE.md §3): a returning keeper keeps its state apart as a copy anyone may start, so one copy
+//! runs and none is lost.
 
 use std::time::Duration;
 
@@ -45,15 +14,12 @@ use crate::people::{Browsers, Person, Scene};
 /// ahead Dee's page reads its clock. The scenes link no part of Give.
 const GONE: u64 = 15 * 60 * 1000;
 
-/// How often Bo's computer copies the stand-in, in seconds (custody/run.rs
-/// `every`, by GIVE_TEST_EVERY): one copy reaches Dee's computer before
-/// Bo's loses power, and no second is begun.
+/// Seconds between Bo's copies of the stand-in (custody/run.rs `every`, by GIVE_TEST_EVERY): one copy reaches Dee
+/// before the power cut, no second begun.
 const EVERY: u64 = 30;
 
-/// The first step for the stand-in that `log`, svrngs's traces, says past
-/// its first `had` bytes: the first its custody took for it since its
-/// computer came back (custody/run.rs, "custody: a step"). Coloured
-/// traces' escapes are taken out first.
+/// The first stand-in step svrngs's traces in `log` say past `had` bytes, its custody's first since the computer came
+/// back; colour escapes stripped.
 async fn first_step(log: &std::path::Path, had: usize) -> String {
     let said = tokio::time::timeout(crate::timing::HANG_GUARD, async {
         let ours = format!("app: \"{APP}\"");
@@ -126,14 +92,8 @@ async fn changed(
 }
 
 scene!(
-    /// Planted, watched failing on Give's program before: the page never
-    /// says a computer stopped answering (apps/give/page/index.js
-    /// `takeover`, `if (!keeping.gone) return false` made `return false`),
-    /// and Dee is never asked. To be watched failing on the node: a
-    /// computer back starts what its record here says it keeps before it
-    /// has heard from the group (apps/give/fold/src/plan.rs `plan`, its
-    /// `Step::Wait` for an unheard group made the `Step::Start`), and Bo's
-    /// first step for the stand-in is a start.
+    /// Planted: the page never saying a computer stopped answering (index.js `takeover`); to watch on the node: a
+    /// returning computer starting before hearing.
     give_gone
 );
 async fn give_gone(engine: Engine) {
@@ -192,10 +152,8 @@ async fn give_gone(engine: Engine) {
     };
     eprintln!("Bo's copy {copy} is whole on Dee's computer");
 
-    // Bo's computer loses power: its browser, svrngs and the app stop at
-    // once. (Give's page left open while its computer's svrngs is down
-    // says nothing of it, and throws "Failed to fetch" each round: a
-    // finding of this scene's first run, for its own row.)
+    // Bo's power is cut: browser, svrngs and app stop at once. (Give's page left open with svrngs down throws "Failed
+    // to fetch" each round: a finding.)
     steps(&mut browsers, "bo", json!([{ "goto": "about:blank" }])).await;
     bo.cut_power().await;
     let said = copies(&dee, &elm).await;
@@ -206,9 +164,8 @@ async fn give_gone(engine: Engine) {
         "the copy Dee is offered is the one that reached Dee's computer"
     );
 
-    // Fifteen minutes later, Dee is asked, and keeps it here. Bo's copy
-    // is in Dee's record already, so the page that reads who keeps it
-    // says, as it reads it, that Bo's computer stopped answering.
+    // Fifteen minutes on, Dee is asked and keeps it here; Bo's copy is already in Dee's record, so the page says Bo's
+    // computer stopped answering.
     let read = steps(
         &mut browsers,
         "dee",
@@ -253,13 +210,8 @@ async fn give_gone(engine: Engine) {
     );
     lenders(&dee, &elm, &["Dee"]).await;
 
-    // Bo's computer comes back: it lends nothing, starts nothing, and keeps
-    // what it had as a copy every row lists. Dee's lid is closed while it
-    // does, and opened once Bo's svrngs has taken its first step for the
-    // stand-in: that step is taken on the record as Bo's computer had it,
-    // Dee's keeping not yet in it, so it is the wait and never a start, by
-    // no clock. Bo's svrngs dials Dee's in the meantime, which waits for it
-    // (dial.rs `DIAL_WITHIN`), and hears from it once it is open.
+    // Bo's computer back lends and starts nothing, keeping its state as a listed copy; Dee's lid stays shut till Bo's
+    // first step, so that step is the wait.
     dee.lid(true);
     let log = bo.log();
     let had = std::fs::read_to_string(&log).unwrap_or_default().len();

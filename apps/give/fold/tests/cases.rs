@@ -1,7 +1,5 @@
-//! The fold's cases, the keeper program's build: every case in cases.json,
-//! asked through the JSON boundary the page's build answers too
-//! (`give_fold::answer`; ../fold.test.mjs runs the same file against the
-//! JavaScript), so the two builds are held to one set of answers.
+//! The fold's cases in cases.json via `give_fold::answer`; ../fold.test.mjs runs the same file on the JavaScript build,
+//! so both builds answer alike.
 
 use serde_json::{Value, json};
 

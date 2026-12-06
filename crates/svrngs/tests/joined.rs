@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! When someone joined, said so it reads back to one instant
-//! (ralph/REVIEW_FINDINGS.md #126): in the hour a fall-back night repeats,
-//! two people of one name let in an hour apart are offered apart, and
-//! `--joined` takes each as offered. A binary of its own: it sets `TZ`
-//! before any clock is read, which no other test of the process may race.
+//! Join times read back to one instant (REVIEW_FINDINGS.md #126), even in a fall-back hour; its own binary since it
+//! sets `TZ` before any clock is read.
 
 use svrngs::cli::{self, RemoveKind, Said, Verb};
 use svrngs::group::Name;
@@ -14,10 +11,8 @@ fn name(s: &str) -> Name {
     Name::parse(s).unwrap()
 }
 
-/// 2026-11-01 01:30 in Los Angeles, twice: 08:30 UTC, still daylight
-/// time, then 09:30 UTC, an hour after the clocks fell back. Planted: the
-/// time written in this computer's zone with no offset, as before #126,
-/// which says both "2026-11-01 01:30:00" and reads neither back.
+/// 2026-11-01 01:30 in Los Angeles twice, an hour apart across fall-back, told apart. Plant: local time with no offset,
+/// as before #126.
 #[test]
 fn two_of_one_name_an_hour_apart_on_a_fall_back_night_are_told_apart() {
     std::env::set_var("TZ", "America/Los_Angeles");

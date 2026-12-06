@@ -1,7 +1,5 @@
-//! What each device holds at a copy, counted from the file as `Db::held`
-//! counted it before SQLite kept its totals (svrngs-db `sync.rs` at
-//! `445eec74`): the reference the totals are held to, read on a second
-//! connection to the copy's file.
+//! Each device's holdings counted from the file as `Db::held` did before SQLite kept totals (`sync.rs`@`445eec74`): the
+//! reference for the totals.
 
 use std::collections::BTreeMap;
 use std::path::Path;

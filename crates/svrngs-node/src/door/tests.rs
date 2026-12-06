@@ -45,10 +45,8 @@ fn values<'a>(h: &'a HeaderMap, name: &str) -> Vec<&'a str> {
         .collect()
 }
 
-/// Upstream's comparison (`compare_name`): the three spellings
-/// `rewrite_head`'s test displaces (iroh_identity_forward.rs:653-662)
-/// compare as the declared name. hyper refuses the second and third before
-/// the door sees them; `tests/door/` watches that.
+/// Upstream's `compare_name`: three spellings (iroh_identity_forward.rs:653-662) compare as the declared name; hyper
+/// refuses two first (`tests/door/`).
 #[test]
 fn a_name_compares_case_padding_and_control_byte_blind() {
     for spelling in ["AUTHORIZATION", "  authorization  ", "Authoriz\u{7f}ation"] {
@@ -56,9 +54,8 @@ fn a_name_compares_case_padding_and_control_byte_blind() {
     }
 }
 
-/// Everything under the prefix goes, whatever follows it, and the door's
-/// own pair is the one left; a secret's name displaces the client's copy.
-/// The failing input: a client's `x-svrngs-person` kept.
+/// Everything under the prefix goes, the door's own pair left; a secret's name displaces the client's copy. Failing
+/// input: a client `x-svrngs-person`.
 #[test]
 fn the_client_s_identity_and_secret_names_are_displaced() {
     let mut h = map(&[
@@ -85,10 +82,8 @@ fn the_client_s_identity_and_secret_names_are_displaced() {
     assert_eq!(values(&h, "cookie"), ["c"]);
 }
 
-/// Two keys are two accounts though their people share a name; an app's
-/// own `ana` is never one of them; what a header-sign-in app may refuse,
-/// or read as a pattern, is left out (moved from the Jellyfin middleware's
-/// `viewer.rs`, bash-person (b)).
+/// Two keys are two accounts though their people share a name; an app's own `ana` is neither (moved from the Jellyfin
+/// middleware's `viewer.rs`).
 #[test]
 fn each_key_names_an_account_of_its_own() {
     let name = |raw: &str, key: &str| user_name(&Person::parse(raw).unwrap(), key);
@@ -163,9 +158,8 @@ fn the_first_segment_names_the_lend_and_the_rest_is_the_service_s() {
     assert_eq!(split_lend("/other"), None);
 }
 
-/// **A clock before 1970 is no time, never 0** (#203): read as 0, every
-/// lapsed pass opened a lend, since `0 >= until` is false. Planted, watched
-/// failing: `unix_secs` reading it as 0, as `unix_now` did at 0d0f4f9b.
+/// A clock before 1970 is no time, never 0 (#203): as 0, every lapsed pass opened a lend. Planted: `unix_secs` reading
+/// it as 0.
 #[test]
 fn a_clock_before_1970_is_no_time() {
     let before = std::time::UNIX_EPOCH - Duration::from_secs(1);
@@ -176,10 +170,8 @@ fn a_clock_before_1970_is_no_time() {
     );
 }
 
-/// A kept local count survives the writer's restart, with an unanswered
-/// request distinguished from an empty ledger. Its counts are an ask's one
-/// event's ([`feed::Ask`]): planted, watched failing, the bytes of the
-/// request's body left off the ended event's count (`in_bytes` 0, not 7).
+/// A kept local count survives the writer's restart, an unanswered request apart from an empty ledger. Planted: the
+/// body's bytes left off the count.
 #[tokio::test]
 async fn shared_http_usage_is_kept_across_restarts() {
     let dir = tempfile::tempdir().unwrap();
@@ -210,11 +202,8 @@ async fn shared_http_usage_is_kept_across_restarts() {
     assert!(unreadable.read().await.is_err(), "a directory is no ledger");
 }
 
-/// **An ask is an error in the kept count unless it was answered under
-/// 400**, as before the count read an ask's event: one that ended with no
-/// answer, and one answered 400 or over, svrngs's own 502 for a service
-/// that did not answer among them. Planted, watched failing: the line at
-/// 500 (a 400 counted as no error); an ask cut counted as none.
+/// An ask is an error in the kept count unless answered under 400, svrngs's own 502 included. Planted: the line at 500;
+/// an ask cut counted as none.
 #[tokio::test]
 async fn an_ask_is_an_error_in_the_count_unless_answered_under_400() {
     let (usage, _ended) = usage::Usage::spawn(None);
@@ -252,12 +241,8 @@ async fn line(heard: &mut Body) -> serde_json::Value {
     serde_json::from_slice(&line).unwrap()
 }
 
-/// **The kept totals count what they counted before the feed**: an ask
-/// the door carried for another computer, and nothing else the feed says.
-/// One it refused before carrying it is said and not counted, and so is
-/// an ask this computer sent to another. Planted, each watched failing: an
-/// ask never begun said to the totals as it ends (`errors` 1, not 0); an
-/// ask this computer sent counted (`requests` 2, not 1).
+/// The kept totals count only asks the door carried for another computer, not refusals or sent asks. Planted: an
+/// unbegun ask counted; a sent ask counted.
 #[tokio::test]
 async fn the_totals_count_only_asks_the_door_carried_for_another_computer() {
     let (usage, _ended) = usage::Usage::spawn(None);
@@ -279,19 +264,8 @@ async fn the_totals_count_only_asks_the_door_carried_for_another_computer() {
     assert_eq!((row.requests, row.errors, read.lends.len()), (1, 0, 1));
 }
 
-/// **An event says who, which lend, when, how much and how it ended, and
-/// never what** (the wire a listener reads at `GET /v1/activity`). Ana's
-/// ask of trees is two lines with one `id` and one `at`: begun, then ended
-/// with its outcome, the bytes this computer received and sent, and how
-/// long. Each line holds exactly the fields named here, so none is a
-/// path, a header or a body; an outcome adds its one detail (a status, the
-/// door's own refusal kind, why a computer was not reached, or nothing);
-/// an ask refused before it was carried is one line, ended; a person the
-/// door does not know is `null`, and their group left out; and an ask this
-/// computer sent counts its answer as what came in. Planted, each watched
-/// failing: a field for the path asked added to `Event` (the fields differ);
-/// a refusal said by its `Debug` name (`"Full"`, not `"full"`); in and out
-/// not turned for an ask this computer sent.
+/// An event says who, which lend, when, how much and how it ended, never what. Planted: a path field; a refusal by its
+/// `Debug` name; in/out unturned.
 #[tokio::test]
 async fn an_event_says_who_which_lend_and_how_it_ended_and_never_what() {
     let (usage, _ended) = usage::Usage::spawn(None);
@@ -374,16 +348,8 @@ async fn an_event_says_who_which_lend_and_how_it_ended_and_never_what() {
     );
 }
 
-/// **A kind is read back from the one spelling it is said in, and from no
-/// other word**: every kind from its `as_str`, as another computer's door
-/// marks its answer, each spelt unlike the rest, so none reads as another;
-/// a word that is no kind, a kind in capitals and no word at all read as
-/// none, never as a guess. The kinds, their spelling and the list read
-/// from are one table (`lend_refusals!`), so a kind cannot be left out of
-/// the reading. Planted, each watched failing: two kinds given one word
-/// in the table (`Using = "away"`: `Using` read back as `Away`); a word
-/// that is no kind read as `Away`; a word read whatever its case (`Using`
-/// read as a kind).
+/// A refusal kind reads back from its one spelling only (`lend_refusals!`). Planted: two kinds given one word; a
+/// non-kind read as `Away`; any case read.
 #[test]
 fn a_refusal_s_kind_is_read_back_from_its_one_spelling_and_no_other_word() {
     for kind in LendRefusal::ALL {
@@ -419,13 +385,8 @@ fn outcome_name(outcome: &feed::Outcome) -> &'static str {
     }
 }
 
-/// **A listener that falls behind is told how many events it missed**,
-/// never handed a gap in silence, and hears on from the oldest still
-/// kept: with as many said as the feed keeps and 14 more before its first
-/// read, its first line is `{"missed":14}` and its next the event after
-/// those. No ask waited for it. Planted, watched failing: the count
-/// swallowed and the next event read in its place (the first line is an
-/// event).
+/// A listener that falls behind is told how many events it missed, never a silent gap, and hears on from the oldest
+/// kept. Planted: the count swallowed.
 #[tokio::test]
 async fn a_listener_that_fell_behind_is_told_how_many_events_it_missed() {
     let (usage, _ended) = usage::Usage::spawn(None);
@@ -438,21 +399,16 @@ async fn a_listener_that_fell_behind_is_told_how_many_events_it_missed() {
     assert_eq!(line(&mut heard).await["id"], 14);
 }
 
-/// **A kept count touches its file no more once its end is dropped**, as
-/// the node drops it (node.rs `Node`'s `_usage`): every count asked before is
-/// written by then, and one asked after, of a handle kept longer, writes
-/// nothing. A test copying a stopped node's data dir found a file of it
-/// gone mid-copy (verbs/leave.rs `held_again`) while this thread, which
-/// outlived the node, still wrote.
+/// A kept count stops touching its file once its end drops, as the node drops it; a thread outliving the node wrote
+/// mid-copy (verbs/leave.rs).
 #[test]
 fn a_kept_count_ends_with_its_end() {
     const ASKED: u64 = 500;
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("usage.sqlite");
     let (usage, ended) = usage::Usage::spawn(Some(dir.path().to_path_buf()));
-    // A request is counted as an ask begins ([`feed::Ask::begun`]), the
-    // count's one feed; each ask is held past the end, so only its
-    // beginning is asked before it.
+    // A request is counted as an ask begins ([`feed::Ask::begun`]), the count's one feed; each ask is held past the
+    // end, so only its beginning is asked.
     let feed = feed::Feed::new(usage);
     let begun = |_| asked_of_you(&feed, "model").begun();
     let asks: Vec<feed::Ask> = (0..ASKED).map(begun).collect();
@@ -487,12 +443,8 @@ fn a_kept_count_ends_with_its_end() {
     );
 }
 
-/// The scheme a lend's service is told is the one the browser used:
-/// plain http where svrngs serves the lend itself — a `*.localhost` origin
-/// on a computer, and an address, as the room serves each lend at
-/// `http://<private address>:<port>/` (room.rs) — and https at a page
-/// host's name, where a phone opens it. Red at dd7721c7: both addresses
-/// were told `https`.
+/// A lend's service is told the browser's scheme: http where svrngs serves the lend (`*.localhost`, room addresses),
+/// https at a page host. Red: dd7721c7.
 #[test]
 fn the_scheme_told_is_the_one_the_browser_used() {
     for (host, scheme) in [
@@ -506,11 +458,8 @@ fn the_scheme_told_is_the_one_the_browser_used() {
     }
 }
 
-/// On port 80 a service's own address names no port, so `Host` and `Origin`
-/// read as a browser's would and a redirect on `http://localhost/` stays on
-/// the lend. Planted, watched failing: `own_address` naming `:80`, and
-/// `LendPath::parse` taking only `http://<host>:<port>`, which sent a visitor
-/// to their own computer. A name that only starts the same is still refused.
+/// On port 80 a service's own address names no port, so a redirect on `http://localhost/` stays on the lend. Planted:
+/// `own_address` naming `:80`.
 #[test]
 fn port_80_names_no_port() {
     let port = |n| NonZeroU16::new(n).unwrap();
@@ -526,14 +475,8 @@ fn port_80_names_no_port() {
     assert!(path("http://localhost/x", 8096).is_err());
 }
 
-/// The rule of [`admit`] (svrn-docs `rings/current/CAPABILITY_CONNECTIONS_PLAN.md`
-/// §2; `CONTRACTS.md` §6.7), row by row: another app's read goes as the
-/// readers' account or bare, and nothing else of its ever reaches the
-/// service; a send on a `sends:` row goes the same way, but only for an app
-/// its group carries and never for a pass's holder: a lent app's send, and
-/// a phone's or a pass and link's, are refused; a person's own and a lend's
-/// own page are untouched. Planted: `sends` in `admit` true for any app
-/// (the lent page's and the holder's sends let in).
+/// The rule of [`admit`] row by row (CAPABILITY_CONNECTIONS_PLAN.md §2; CONTRACTS.md §6.7). Planted: `sends` in `admit`
+/// true for any app.
 #[test]
 fn admit_is_the_rule_for_every_request_naming_another_app() {
     use Asked::{Read, Send, Write};
@@ -575,10 +518,8 @@ fn admit_is_the_rule_for_every_request_naming_another_app() {
     }
 }
 
-// The door's decisions that `tests/door/` once judged only through two
-// nodes, here over explicit inputs: a lend, a head, a rail on a tempdir and
-// the time. What only a crossing shows, that `forward` and `lend_for` apply
-// these to a dialer's request, stays in `tests/door/` (docs/seams.tsv).
+// The door's decisions once judged only via two nodes, here on explicit inputs; what only a crossing shows stays in
+// `tests/door/` (docs/seams.tsv).
 
 fn key(seed: u8) -> crate::SigningKey {
     crate::SigningKey::from_bytes(&[seed; 32])
@@ -651,13 +592,8 @@ fn said(r: &Response) -> (u16, Option<&str>, Option<&str>) {
     (r.status().as_u16(), kind, words)
 }
 
-/// Every header under the prefix the client typed goes, whatever it names,
-/// and a name a credential the door sends fills goes too, its spelling
-/// aside: a forged app, group, pass or link, and a page's own `x-api-key`
-/// where the readers' key is sent (tests/door at 5e20d0b3, main.rs:1431-1435,
-/// 1561-1597, scope.rs:60, main.rs:1167, 1286-1287). Planted, watched
-/// failing: `rewrite_headers` stripping no declared name (the page's own
-/// `x-api-key` kept beside the readers').
+/// A client's forged door headers and the names of credentials the door fills never reach the service. Planted:
+/// `rewrite_headers` stripping none.
 #[test]
 fn a_client_s_forged_door_headers_and_credential_names_never_reach_the_service() {
     let mut h = map(&[
@@ -699,11 +635,8 @@ fn a_client_s_forged_door_headers_and_credential_names_never_reach_the_service()
     );
 }
 
-/// A GET naming a protocol without `Connection: upgrade` is only that GET:
-/// it asks no switch, so the door reads it as a read, and its `Upgrade`
-/// stops at the door; with `Connection: Upgrade` it asks one, which the door
-/// reads as a write (tests/door at 5e20d0b3, main.rs:1365-1394). Planted, watched
-/// failing: `upgrade_of` reading `Upgrade` whatever `Connection` names.
+/// A GET naming a protocol asks a switch, read as a write, only with `Connection: Upgrade`. Planted: `upgrade_of`
+/// ignoring `Connection`.
 #[test]
 fn only_a_connection_naming_upgrade_asks_to_switch_protocols() {
     let mut bare = map(&[("upgrade", "websocket")]);
@@ -714,10 +647,8 @@ fn only_a_connection_naming_upgrade_asks_to_switch_protocols() {
     assert_eq!(upgrade_of(&asked).unwrap(), "websocket");
 }
 
-/// The lend's secret is read from its store at each ask: none declared,
-/// none sent; declared, sent from the next ask, its value verbatim, quotes
-/// and inner space kept (tests/door at 5e20d0b3, main.rs:399, 459-461). Planted, watched
-/// failing: `secret_headers` trimming the value's quotes.
+/// A lend's secret is read from its store at each ask and sent verbatim, quotes and inner space kept. Planted:
+/// `secret_headers` trimming quotes.
 #[test]
 fn a_secret_is_read_from_its_store_at_each_ask_and_sent_verbatim() {
     let dir = tempfile::tempdir().unwrap();
@@ -737,11 +668,8 @@ fn a_secret_is_read_from_its_store_at_each_ask_and_sent_verbatim() {
     assert_eq!(auth.1.as_bytes(), quoted.as_bytes());
 }
 
-/// Each answer svrngs makes in a lend's place is marked its own, by kind,
-/// in the header and the body: a lend not declared, a path refused or one
-/// that steps out, a service not answering, a removal in its words (tests/door at 5e20d0b3, at 5e20d0b3,
-/// main.rs:519-531, 1779-1789). Planted, watched failing: `said` setting no
-/// header.
+/// Each answer svrngs makes in a lend's place is marked its own, by kind, in header and body (tests/door at 5e20d0b3).
+/// Planted: `said` setting no header.
 #[tokio::test]
 async fn svrngs_s_own_answers_are_marked_by_kind_in_header_and_body() {
     for (answer, status, kind) in [
@@ -781,12 +709,8 @@ async fn svrngs_s_own_answers_are_marked_by_kind_in_header_and_body() {
     }
 }
 
-/// A lend that signs people in with svrngs is told the browser's origin as
-/// a proxy's forwarded headers, `http` for a `*.localhost` host or the
-/// room's address and `https` for a page host's name; any other lend is told
-/// none; a value the client typed is displaced either way (tests/door at 5e20d0b3, at 5e20d0b3,
-/// oidc.rs:632-645, 669; main.rs:1712-1720). Planted, watched failing:
-/// `tell_origin` telling every lend, as at 1efa9a2d.
+/// Only a lend that signs in with svrngs is told the browser's origin; a client-typed value is displaced. Planted:
+/// `tell_origin` telling every lend.
 #[test]
 fn only_a_lend_that_signs_in_is_told_the_browser_s_origin() {
     for (host, signs_in, told) in [
@@ -816,11 +740,8 @@ fn only_a_lend_that_signs_in_is_told_the_browser_s_origin() {
     }
 }
 
-/// A request from the lend's own pages is told the service's own address
-/// as its `Origin`, as its `Host` is, so a service that takes a post only
-/// from its own address takes them; any other origin is left as sent
-/// (tests/door at 5e20d0b3, main.rs:1721-1727). Planted, watched failing: `own_origin`
-/// comparing the whole host, port and all, to the label.
+/// A request from the lend's own pages is told the service's own address as `Origin`; others left as sent. Planted:
+/// `own_origin` comparing host and port.
 #[test]
 fn the_lend_s_own_origin_is_told_as_the_service_s_own_address() {
     let lend = port_lend("shelf", &["house"]);
@@ -849,11 +770,8 @@ fn the_lend_s_own_origin_is_told_as_the_service_s_own_address() {
     }
 }
 
-/// A service's redirect to its own address comes back a path on the lend,
-/// its query kept; one a browser reads as another host's, `//` or `/\` after
-/// that address, is no path, so the door leaves it as sent (tests/door at 5e20d0b3, at 5e20d0b3,
-/// main.rs:1646-1651, 1667-1680). Planted, watched failing: `LendPath::parse`
-/// without its `//` and `\` check, as at 3f313267.
+/// A service's redirect to its own address becomes a path on the lend; `//` or `/\` after it is another host's, left as
+/// sent. Planted: no such check.
 #[test]
 fn a_redirect_off_the_lend_s_origin_is_never_made_a_path() {
     let port = NonZeroU16::new(8096).unwrap();
@@ -872,9 +790,8 @@ fn a_redirect_off_the_lend_s_origin_is_never_made_a_path() {
     }
 }
 
-/// The mixed-version fence on what is lent: an ask with no marker, or an
-/// older one, or one that does not read, is not scope-aware; 5 and later are
-/// (tests/door at 5e20d0b3, scope.rs:157-163). Planted, watched failing: 4 read as aware.
+/// The mixed-version fence on what is lent: an ask unmarked, older, or unreadable is not scope-aware; 5 and later are.
+/// Planted: 4 read as aware.
 #[test]
 fn a_list_ask_is_scope_aware_only_marked_at_5_or_later() {
     for (marker, aware) in [
@@ -892,10 +809,8 @@ fn a_list_ask_is_scope_aware_only_marked_at_5_or_later() {
     }
 }
 
-/// **Past the others' limit while its lender keeps a place, the count
-/// agrees with its number** (svrn-docs LENDER_HOLD §3.6): one other, two
-/// others. Planted, watched failing: "1 others" (the scene writer's run,
-/// 2026-11-30).
+/// Past the others' limit while its lender keeps a place, the count agrees with its number (LENDER_HOLD §3.6). Planted:
+/// "1 others".
 #[test]
 fn past_the_others_limit_the_lenders_place_is_said_in_agreement() {
     let shelf = port_lend("shelf", &["house"]);
@@ -911,9 +826,8 @@ fn past_the_others_limit_the_lenders_place_is_said_in_agreement() {
     );
 }
 
-/// A newcomer past the limit is told why, how many, and that the number is
-/// the lender's choice, in a 503 marked `full` with the figures (tests/door at 5e20d0b3, at 5e20d0b3,
-/// limit.rs:186-200). Planted, watched failing: "people" said of one.
+/// A newcomer past the limit is told why, how many, and that the number is the lender's choice, in a 503 marked `full`.
+/// Planted: "people" said of one.
 #[tokio::test]
 async fn a_newcomer_past_the_limit_is_told_the_number_and_whose_it_is() {
     let shelf = port_lend("shelf", &["house"]);
@@ -944,10 +858,8 @@ async fn a_newcomer_past_the_limit_is_told_the_number_and_whose_it_is() {
     );
 }
 
-/// A guest is told as their host's guest, with an account of their own
-/// that no member's can be; a member as themselves (tests/door at 5e20d0b3, at 5e20d0b3,
-/// guests.rs:109-127; oidc.rs:879-884). Planted, watched failing: `told_as`
-/// leaving off `.guest`.
+/// A guest is told as their host's guest, with an account no member's can be; a member as themselves. Planted:
+/// `told_as` leaving off `.guest`.
 #[test]
 fn a_guest_is_told_as_their_host_s_guest_with_an_account_of_their_own() {
     let [sam, kim, bo] = ["Sam", "Kim", "bo"].map(|p| Person::parse(p).unwrap());
@@ -1010,14 +922,8 @@ fn guest_at(rail: &RingRail, me: u8, lend: &Lend, now: i64) -> Result<String, (S
     }
 }
 
-/// A guest is let in only to a lend of their host's own, on a port, that
-/// the visit names, in a group the lend still reaches, and only while the
-/// visit is on: begun, though timed a minute ahead of the door's clock
-/// (#214), and before its time, its host's Stop and its host's leave, each
-/// end said (tests/door at 5e20d0b3, guests.rs:157, 197-205, 257-266; oidc.rs:797-803).
-/// The time is an argument, so no visit is waited out. Planted, watched
-/// failing, one at a time: `guest_of` not asking `stopped`; letting a visit
-/// in at any lend it names, its host's or not (`own` true).
+/// A guest is let in only to their host's lend the visit names, in a reached group, while the visit is on (#214).
+/// Planted: `guest_of` ignoring `stopped`.
 #[test]
 fn a_guest_is_let_in_only_to_their_host_s_named_lend_while_the_visit_is_on() {
     let (_dir, kims) = kims_house();
@@ -1080,11 +986,8 @@ fn a_guest_is_let_in_only_to_their_host_s_named_lend_while_the_visit_is_on() {
     );
 }
 
-/// The withdrawal sweep and a guest's redemption ask [`guest_of`] again at
-/// the door's clock: a live visit's guest is admitted to their host's
-/// named lend, and not once the lend reaches the visit's group no more, nor
-/// a key with no visit here (tests/door at 5e20d0b3, guests.rs:414-422; oidc.rs:797-803).
-/// Planted, watched failing: `guest_admitted` answering true for any visit.
+/// The withdrawal sweep and a guest's redemption ask [`guest_of`] again at the door's clock. Planted: `guest_admitted`
+/// answering true for any visit.
 #[test]
 fn a_guest_is_admitted_again_by_the_one_decision_that_let_them_in() {
     let (_dir, kims) = kims_house();
@@ -1102,15 +1005,8 @@ fn a_guest_is_admitted_again_by_the_one_decision_that_let_them_in() {
     ));
 }
 
-/// A lend reaches a member only through a group it is lent to that both
-/// its lender and the member stand in, whatever else either stands in:
-/// lent to yard alone, bo of the house and trip reaches nothing, and a
-/// third group joined widens nothing; lent to the house and yard, bo
-/// reaches it through the house, and the house alone is the group whose
-/// page the service is told; lent to `bos`, which names bo and not ada,
-/// nobody reaches it (tests/door at 5e20d0b3, scope.rs:60-70, 101-106, 141-148, 346-348,
-/// 367-378). Planted, watched failing, one at a time: `reached` not asking
-/// `stands_here`; `member_for` resolving through any group held here.
+/// A lend reaches a member only through a group it is lent to that both lender and member stand in. Planted: `reached`
+/// not asking `stands_here`.
 #[test]
 fn a_lend_reaches_a_member_only_through_a_group_both_stand_in() {
     let (ada_bo, ada_cy): (People, People) = (
@@ -1168,15 +1064,8 @@ fn a_lend_reaches_a_member_only_through_a_group_both_stand_in() {
     );
 }
 
-/// A service is told, in `x-svrngs-pages`, the page of each group the
-/// device asking stands in that the lend reaches, `none` for one keeping
-/// no page, so an app writes a link into itself that opens on a phone
-/// (events-links (a); browser/main.rs at 58b950a3,
-/// `a_lent_app_writes_a_link_into_itself_that_opens_on_a_phone`, whose
-/// computer was told `dweb=none house=<page>` and bo's phone the house's
-/// alone). Planted, watched failing: a group keeping no page told unread
-/// (`map_or("unread"…)`); every group held told, whoever asks (`stands`
-/// without its `standing`).
+/// A service is told in `x-svrngs-pages` each reached group's page the asking device stands in, `none` for no page, so
+/// app links open on a phone.
 #[test]
 fn a_service_is_told_the_page_of_each_group_its_asker_stands_in() {
     let (ada_bo, ada): (People, People) = (&[("ada", &[1]), ("bo", &[2])], &[("ada", &[1])]);
@@ -1201,11 +1090,8 @@ fn a_service_is_told_the_page_of_each_group_its_asker_stands_in() {
     );
 }
 
-/// One person's two devices are one person to a lend: each device's key
-/// resolves to the person's first key, which the door counts, keeps choices
-/// by and tells as `x-svrngs-key`, so one account (tests/door at 5e20d0b3, at 5e20d0b3,
-/// main.rs:355-358; limit.rs:225-227; choices.rs:224). Planted, watched
-/// failing: `member_for` answering the device's own key as the person's.
+/// One person's two devices are one person to a lend: each key resolves to the person's first key. Planted:
+/// `member_for` answering the device's own key.
 #[test]
 fn one_person_s_two_devices_resolve_to_one_person_key() {
     let (_dir, a) = held(1, &[(HOUSE, &[("ada", &[1]), ("bo", &[2, 6])])]);
@@ -1229,18 +1115,8 @@ fn one_person_s_two_devices_resolve_to_one_person_key() {
     }
 }
 
-/// An app reading a lend past its rate is refused before its person is
-/// counted or its service asked, and told so in words, by whose computer,
-/// with a `Retry-After` (browser::acts::a_phone_s_page_reading_past_the_
-/// rate_is_refused_with_the_words, its door half: a phone's page read cy's
-/// shelf 2,000 times). Ana's app reads shelf: its first READS_A_MINUTE
-/// asks are let in, the next is `TooFast`, holding no use, while a read
-/// with no app, the person's own, is never held to the rate; the
-/// refusal is 429 `limit`, its wait in whole seconds. On a paused clock
-/// (door.rs `now` is the runtime's), so no refill falls between the asks
-/// however slowly a loaded host makes them: the burst is a count. The
-/// refill is judged on a clock passed in, in limit/tests.rs
-/// `an_app_reads_a_burst_at_once_then_one_each_refill`.
+/// An app reading past its rate is refused before counting, in words, with `Retry-After`; a person's own read is never
+/// rate-held. Paused clock: a count.
 #[tokio::test(start_paused = true)]
 async fn an_app_past_its_rate_is_refused_with_the_words_and_when_to_read_again() {
     let shelf = port_lend("shelf", &["house"]);
@@ -1308,13 +1184,8 @@ fn alone(id: u64) -> binding::Read {
     }
 }
 
-/// **What the door writes to a share's port is what its lender approved**
-/// (SHARE_BINDING §5.2): `decided` takes `binding::check`'s answer and holds
-/// the rest. A lend with no approval is held unapproved; one whose port
-/// reads another socket, or whose connection another took, is held as
-/// another's; a port that reads nothing is away; a read that failed, and a
-/// system with no reader, are unjudged; what was approved carries. Planted,
-/// watched failing: a failed read carried as approved (`Err(_) => Ok(())`).
+/// What the door writes to a share's port is what its lender approved (SHARE_BINDING §5.2). Planted: a failed read
+/// carried as approved.
 #[test]
 fn what_the_door_writes_to_a_share_s_port_is_what_its_lender_approved() {
     use crate::uid::Unread;
@@ -1353,20 +1224,8 @@ fn what_the_door_writes_to_a_share_s_port_is_what_its_lender_approved() {
     assert_eq!(decided(&shelf, Err(Unread::NoReader)), held(Hold::Unjudged));
 }
 
-/// **A program not approved, once seen, holds a UDP share in its file until
-/// its lender approves again** (SHARE_BINDING_REVIEWS §6 #3, §7 #1): nothing
-/// there, a failed read, and a socket whose holder can't be read hold
-/// nothing past themselves; another socket seen holds the share, read from
-/// its file again, with the approved socket back alone and for the lender's
-/// own list; an approval made since is never held for what was seen before
-/// it, and carries. A TCP share's connection is judged alone: another
-/// socket seen holds that one, and the approved one back alone carries. On
-/// a Mac, a socket beside the approved one whose last user has exited is
-/// unjudged, and holds nothing past itself. Planted, each watched failing:
-/// `decided` not keeping the hold (the approved socket back alone carried);
-/// `hold` not comparing the approval judged (the approval made since held);
-/// the share's protocol not asked (the TCP share held in its file); a
-/// socket with no holder read taken as another's (the Mac share held).
+/// A program not approved, once seen, holds a UDP share in its file until its lender approves again
+/// (SHARE_BINDING_REVIEWS §6 #3, §7 #1).
 #[test]
 fn a_hold_is_kept_in_the_lend_s_file_until_its_lender_approves_again() {
     use bound::Unsent;
@@ -1441,11 +1300,8 @@ fn a_hold_is_kept_in_the_lend_s_file_until_its_lender_approves_again() {
     );
 }
 
-/// **A hold waits a moment for another change holding the lend's lock**
-/// (SHARE_BINDING_REVIEWS §7 #5): the lend's lock held by another change
-/// for 5 ms, a program not approved seen meanwhile, and the hold is kept in
-/// its file once that change lets go. Planted, watched failing: `hold`
-/// asking once (the hold lost while the lock was held).
+/// A hold waits a moment for another change holding the lend's lock (SHARE_BINDING_REVIEWS §7 #5). Planted: `hold`
+/// asking once.
 #[test]
 fn a_hold_waits_a_moment_for_another_change_holding_the_lend_s_lock() {
     let dir = tempfile::tempdir().unwrap();
@@ -1472,18 +1328,8 @@ fn a_hold_waits_a_moment_for_another_change_holding_the_lend_s_lock() {
     );
 }
 
-/// **Every dial of a share's port goes through its check** (SHARE_BINDING
-/// §5.7, SHARE_BINDING_REVIEWS §6 #12): clippy refuses each way to dial, to
-/// send a datagram to an address, or to build an HTTP client (clippy.toml),
-/// but where an `expect` allows it; each allowance of a disallowed method in
-/// svrngs's product code is named here, by file and reason, the clock's and
-/// randomness's among them. One added fails here until it is named, which
-/// is when it is reviewed; an `allow`, an inner `#![expect]` or `#![allow]`,
-/// and one of the lint's group (`clippy::style`, `clippy::all`) fail here
-/// always. Planted, each watched failing: an unlisted `TcpStream::connect`
-/// in share.rs `tried` (clippy, `-D warnings`); the same under an `expect`
-/// of its own (here); a `#![expect(clippy::disallowed_methods)]` atop
-/// share.rs, and an `#[allow(clippy::style)]` on `tried` (here).
+/// Every dial of a share's port goes through its check (SHARE_BINDING §5.7): each allowed disallowed method in product
+/// code is named here, with why.
 #[test]
 fn every_dial_of_a_share_s_port_goes_through_its_check() {
     let named: &[(&str, &str)] = &[
@@ -1612,10 +1458,8 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
     assert_eq!(found, want, "an allowance of a disallowed method named or gone: name each dial with why it writes nothing to a share's port unchecked");
 }
 
-/// A real UDP service on 127.0.0.1, its share approved as the wire reads
-/// it, and a flow to it that has sent one datagram: the service, where the
-/// flow's answers go, the wire, its computer's key and transport, the share,
-/// the folder its lend is kept in, and the flow.
+/// A real UDP service on 127.0.0.1, its share approved as the wire reads it, and a flow to it that has sent one
+/// datagram.
 #[allow(clippy::type_complexity)]
 async fn a_flow() -> (
     tokio::net::UdpSocket,
@@ -1648,14 +1492,8 @@ async fn a_flow() -> (
     (service, from, (wire, key), shelf, dir, flow)
 }
 
-/// **A server's datagram socket for a flow, made in the approved cgroup, is
-/// carried** (eudoxia 4560910, `Took::Flow`): rootless Podman's pasta answers
-/// each flow on a published UDP port from a socket of its own on that port,
-/// connected to the flow's socket alone. Two flows open on a lend, each such
-/// socket in the approved socket's cgroup, a check of either carries; one in
-/// another cgroup holds it. Planted, each watched failing: `Took::Datagram`
-/// passed for a flow (the server's socket held); only the flow's own address
-/// named (the other flow's socket held).
+/// A server's datagram socket for a flow, made in the approved cgroup, is carried: rootless Podman's pasta answers each
+/// flow from its own socket.
 #[tokio::test]
 async fn a_server_s_socket_for_a_flow_in_the_approved_cgroup_is_carried() {
     let service = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -1711,15 +1549,8 @@ async fn a_server_s_socket_for_a_flow_in_the_approved_cgroup_is_carried() {
     );
 }
 
-/// **A server's socket for a flow svrngs closed is carried until it closes
-/// too, then no longer named** (rootless Podman's pasta keeps its socket for
-/// a flow about a minute past it, measured 2026-11-20): the flow closed and
-/// that socket still connected to its address, the lender's list's check
-/// carries; once a read finds no socket connected to it, the address is no
-/// longer named, and a socket connected to it after is held. Planted, each
-/// watched failing: a closed flow's address dropped at once (the list's
-/// check held with no flow open, as the probe saw); never dropped (the
-/// address still named, the set never shrinking).
+/// A server's socket for a flow svrngs closed is carried until it closes too, then no longer named: pasta keeps it
+/// about a minute past the flow.
 #[tokio::test]
 async fn a_server_s_socket_for_a_closed_flow_is_carried_until_it_closes() {
     let service = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -1779,18 +1610,8 @@ async fn a_server_s_socket_for_a_closed_flow_is_carried_until_it_closes() {
     );
 }
 
-/// **A flow checked while a server is opening a socket for another flow is
-/// unjudged, carries nothing that batch, and keeps its socket** (a release
-/// run's podman-udp case, 2026-11-20): rootless Podman's pasta binds each
-/// flow's socket before it connects it. A first flow's check that reads a
-/// second's socket in that window, connected to nothing, in the approved
-/// cgroup, is unjudged: that batch reaches nothing, the lend isn't held in
-/// its file, and the flow stays open ([`super::udp::stays`]), so its next
-/// batch, once that socket is connected to the second flow, reaches the
-/// program from the same address. One connected to nothing in another
-/// cgroup holds the lend in its file. Planted, each watched failing: an
-/// unjudged check ending the flow (`stays` false); an unjudged hold kept in
-/// the lend's file.
+/// A flow checked while a server opens another flow's socket is unjudged, carries nothing that batch, keeps its socket:
+/// pasta binds before connecting.
 #[tokio::test]
 async fn a_flow_checked_while_another_s_socket_is_made_keeps_its_socket() {
     let service = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -1873,14 +1694,8 @@ async fn a_flow_checked_while_another_s_socket_is_made_keeps_its_socket() {
     assert!(held(), "held in its file");
 }
 
-/// **The approved program made again in its cgroup is another's beside no
-/// flow awaiting its server's socket** (eudoxia `Took::Flow`'s `new`,
-/// [`super::udp::AWAITED`]): a socket connected to nothing in the approved
-/// cgroup beside a flow opened within `AWAITED` is unjudged, perhaps pasta's
-/// for it; past `AWAITED`, and with no flow open, it is the program made
-/// again, another's, and the lend is held in its file; two beside one new
-/// flow, another's. Planted, watched failing: every flow named taken as new
-/// (the program made again beside an old flow unjudged, never held).
+/// The approved program made again in its cgroup is another's beside no flow awaiting its server's socket
+/// ([`super::udp::AWAITED`]).
 #[tokio::test]
 async fn the_program_made_again_in_its_cgroup_is_another_s_beside_no_new_flow() {
     let service = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -1944,12 +1759,8 @@ async fn the_program_made_again_in_its_cgroup_is_another_s_beside_no_new_flow() 
     assert_eq!(listed().await, another, "two beside one new flow");
 }
 
-/// **A UDP share's answers are carried back only through its check**
-/// (SHARE_BINDING §5.2): a datagram the share's port answers a flow is
-/// given once the port's sockets are checked as for one sent; what was
-/// approved, it is given; another socket on the port, the answer is dropped
-/// and the flow told it is held. Planted, watched failing: the check
-/// skipped in `Flow::recv` (the answer given while another is on the port).
+/// A UDP share's answers are carried back only through its check (SHARE_BINDING §5.2). Planted: the check skipped in
+/// `Flow::recv`.
 #[tokio::test]
 async fn a_udp_share_s_answers_come_back_only_through_its_check() {
     let (service, from, (wire, key), shelf, dir, mut flow) = a_flow().await;
@@ -1973,12 +1784,8 @@ async fn a_udp_share_s_answers_come_back_only_through_its_check() {
     );
 }
 
-/// **A UDP answer read while its check is cut short is carried at the next
-/// read** (SHARE_BINDING_REVIEWS §6 #4): a flow's `select!` drops what it
-/// polls when another branch wins, here mid-check, and the answer read off
-/// the socket before it is still given, once checked. Planted, watched
-/// failing: `Flow::recv` keeping the answer in its own future, not the flow
-/// (the second read waits for an answer never sent again).
+/// A UDP answer read while its check is cut short is carried at the next read (SHARE_BINDING_REVIEWS §6 #4): kept in
+/// the flow, not the dropped future.
 #[tokio::test]
 async fn a_udp_answer_read_while_its_check_is_cut_short_is_carried_at_the_next() {
     let (service, from, (wire, key), shelf, dir, mut flow) = a_flow().await;
@@ -1998,13 +1805,8 @@ async fn a_udp_answer_read_while_its_check_is_cut_short_is_carried_at_the_next()
     );
 }
 
-/// **What a UDP flow's checks cost, each way** (SHARE_BINDING §10;
-/// SHARE_BINDING_REVIEWS §6 #4, #12): a flow to a real service on this
-/// computer, read by its own reader, the service answering each datagram,
-/// a member's datagrams asked at 60 and then 120 a second for five seconds
-/// each, through the loop `flowing` runs: how many reached the service and
-/// came back, and this process's processor time. Printed, not asserted: run
-/// in release with `--ignored --nocapture`.
+/// What a UDP flow's checks cost each way (SHARE_BINDING §10). Printed, not asserted: run in release with `--ignored
+/// --nocapture`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "an instrument: measures for ten seconds; run in release with --nocapture"]
 async fn what_a_udp_flow_s_checks_cost_each_way() {
@@ -2078,13 +1880,8 @@ async fn what_a_udp_flow_s_checks_cost_each_way() {
     }
 }
 
-/// **A large answer over the build's relay is refused while its share is
-/// spent; a small one, and any over a direct path or a group's own relay,
-/// is not** (share-refusal; RELAY_COMMONS design 3, "The refusal"): a
-/// range is refused before its service is asked, a body over the door's
-/// own line after it, and the words are the design's in the lender's name.
-/// Planted, watched red: a range taken as small, where a film's range
-/// passes.
+/// A large answer over the build's relay is refused while its share is spent; small ones and direct or group relays are
+/// not (RELAY_COMMONS design 3).
 #[test]
 fn a_large_answer_over_the_build_s_relay_is_refused_while_its_share_is_spent() {
     assert!(over_share(true, true, None), "a range over the spent relay");
@@ -2129,12 +1926,8 @@ fn a_large_answer_over_the_build_s_relay_is_refused_while_its_share_is_spent() {
     assert!(spent_words(None).starts_with("This computer hit its sharing limit"));
 }
 
-/// **What a person is shown is named by a token that changes with it**
-/// (SHARE_BINDING_REVIEWS §6 #6, share.rs `token`): the same sockets read
-/// twice, the same token; another socket, another cgroup, another address,
-/// another boot, or on a Mac the same pid started again, another; a hold
-/// kept since, the same. Planted, watched failing: the token over `at`
-/// alone (another socket, the same token).
+/// What a person is shown is named by a token that changes with it (SHARE_BINDING_REVIEWS §6 #6, share.rs `token`).
+/// Planted: the token over `at` alone.
 #[test]
 fn what_a_person_is_shown_is_named_by_a_token_that_changes_with_it() {
     use eudoxia_community::binding::{approve, Read};
@@ -2221,24 +2014,8 @@ fn a_job_approval_requires_both_its_listeners_and_its_taker() {
     );
 }
 
-/// **A lend kept to a unit is renewed after it restarts, and only then**
-/// (svrn-docs KEEP_SHARING_ON_RESTART §2): coder, kept to its unit,
-/// approved in cgroup 4 in boot 1. Its unit crashed (cgroup 5) and was
-/// restarted in a new boot (cgroup 6, boot 2): each renewed from that read,
-/// the file's approval the new one, its grant the same. Another unit on the
-/// port, a stray socket beside the unit's, and the unit's own socket
-/// answered elsewhere: refused, the file unchanged. Its files changed:
-/// `Changed`. Held: stays held. Stopped (its file gone): stays stopped,
-/// nothing written. No connection's taker read (its lender's list): not
-/// renewed. A renewal that lost the race to an approval made since carries
-/// by that approval only when it covers the read. A unit that can't be
-/// read: refused. Planted, each watched failing: the hold not asked (the
-/// held lend renewed); the files not compared (`Ok(())` for the changed
-/// unit); `Chosen::Cgroups` dropped from the approval (another unit
-/// renewed); a write that isn't a compare-and-set through `lend::mutate`,
-/// a declaration of the renewed lend (renewed over the approval made
-/// since). The renewal skipped in `judged` is watched failing through the
-/// door (tests/door/refusals.rs).
+/// A lend kept to a unit is renewed after it restarts, and only then (KEEP_SHARING_ON_RESTART §2); the door's half is
+/// in tests/door/refusals.rs.
 #[test]
 fn a_lend_kept_to_a_unit_is_renewed_after_it_restarts_and_only_then() {
     use crate::job::{Keep, Now};
@@ -2373,19 +2150,8 @@ fn a_lend_kept_to_a_unit_is_renewed_after_it_restarts_and_only_then() {
     assert_eq!(now().terms.approved, recreated.terms.approved);
 }
 
-/// **A grant is renewed by what runs or as the last release made it, and
-/// by neither it is `Changed`; the last release's is taken once**:
-/// coder's grant was made by the last release (`then`). The unit now
-/// hashes to something else as a grant made now covers it (`runs`), as a
-/// unit of its person's own that holds one of svrngs-keeper's lines does,
-/// or a Quadlet container's, whose generated unit is hashed now. With its
-/// files as they were the grant stands, the lend is renewed, and its grant
-/// is written as one made now: renewed again, it is that grant that
-/// stands. With a file changed, so that neither hash is the grant, it is
-/// held `Changed`, and so is another unit whose files hash to the grant.
-/// Planted, each watched failing: `Now::grants` without its arm for the
-/// last release's grant (the older grant held `Changed`); `renewed`
-/// writing the approval alone (the grant written was still `then`).
+/// A grant is renewed by what runs or as the last release made it, else `Changed`; the last release's grant is taken
+/// once and rewritten as one made now.
 #[test]
 fn a_grant_made_of_a_unit_s_files_whole_still_stands_and_one_matching_neither_is_changed() {
     use crate::job::{Keep, Now, Scope};
@@ -2425,14 +2191,8 @@ fn a_grant_made_of_a_unit_s_files_whole_still_stands_and_one_matching_neither_is
     assert_eq!(bound::renewed(dir.path(), &now, &made, again), Ok(()));
 }
 
-/// **A transient job is never named a unit, so never granted**
-/// (KEEP_SHARING_ON_RESTART §2): a program's cgroup names a unit of this
-/// account's user manager only for a service below `user@<uid>.service`,
-/// the first that isn't a slice; a terminal's scope, another account's
-/// service and the user manager itself name none, and an approval of
-/// anything but one unit's job grants nothing, nor one its lender asked to
-/// choose again after each restart. Planted, watched failing: `unit_of`
-/// not asking for a service (the terminal's scope named).
+/// A transient job is never named a unit, so never granted: only a service below `user@<uid>.service` names one
+/// (KEEP_SHARING_ON_RESTART §2).
 #[test]
 fn a_transient_job_is_never_named_a_unit_so_never_granted() {
     use crate::job::unit_of;
@@ -2495,11 +2255,8 @@ fn a_transient_job_is_never_named_a_unit_so_never_granted() {
     }
 }
 
-/// **An answer cut mid-stream ends in the cut's own words** (svrn-docs
-/// LENDER_HOLD §3.4, §3.6): what `cut` says is the error the asker's body
-/// ends in, so a use cut by its lender's hold carries the hold's words
-/// (`Cut::words`), never a removal's. Planted, watched failing: `cut_by`
-/// ending every cut in "this is no longer lent to you".
+/// An answer cut mid-stream ends in the cut's own words, so a hold's cut carries the hold's words, never a removal's
+/// (LENDER_HOLD §3.4, §3.6).
 #[tokio::test]
 async fn an_answer_cut_mid_stream_ends_in_the_cuts_words() {
     type Frames = Result<hyper::body::Frame<axum::body::Bytes>, std::convert::Infallible>;

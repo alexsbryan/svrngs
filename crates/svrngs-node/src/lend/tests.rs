@@ -45,14 +45,8 @@ fn a_lend_name_cannot_express_a_path() {
     }
 }
 
-/// **A `sends:` row matches one method and one exact path, byte for byte**
-/// (svrn-docs `rings/current/CONTRACTS.md` §6.4): `POST /v1/embeddings`
-/// is `POST` at `/v1/embeddings` and nothing else, a spelling a service
-/// might read as the same path included; and a row is parsed again as a
-/// lend's file is read, so one holding an encoding or a GET is refused
-/// there, never read as a lend that sends nothing. Planted, watched
-/// failing: `is` comparing as `RefusedPath::covers` does (`/V1/embeddings`,
-/// `/v1//embeddings`, `/v1/%65mbeddings`, `/v1/embeddings/` match).
+/// A `sends:` row matches one method and one exact path, byte for byte (CONTRACTS.md §6.4); a row holding an encoding
+/// or a GET is refused on read.
 #[test]
 fn a_send_is_one_method_and_one_exact_path() {
     let row = SendRow::parse("POST /v1/embeddings").unwrap();
@@ -153,9 +147,8 @@ fn lend(name: &str, port: u16) -> Lend {
     }
 }
 
-/// What `declare` writes, `read` and `all` read back, what its lender
-/// approved on its port with it; `withdraw` takes it
-/// back, its secret with it, and says when there was nothing to take.
+/// What `declare` writes, `read` and `all` read back; `withdraw` takes it back with its secret, and says when there was
+/// nothing to take.
 #[test]
 fn a_lend_declared_is_read_back_and_withdrawn_whole() {
     let root = tempfile::tempdir().unwrap();
@@ -205,13 +198,8 @@ fn a_lend_declared_is_read_back_and_withdrawn_whole() {
     );
 }
 
-/// **A lend from V1.12.2 written again keeps what V1.12.2 wrote**
-/// (SHARE_BINDING_REVIEWS §6 #9): its `owner`, `sandbox` and `command` are
-/// never read, so it is held until its lender approves, and come back as
-/// they were when anything else of it changes, so V1.12.2 started again
-/// finds its own and records nothing from traffic. Planted, watched
-/// failing: `write` keeping none of them (the file written again without
-/// `owner`).
+/// A V1.12.2 lend written again keeps its unread `owner`, `sandbox` and `command`, so V1.12.2 restarted finds its own
+/// (SHARE_BINDING_REVIEWS §6 #9).
 #[test]
 fn a_lend_from_v1_12_2_written_again_keeps_what_v1_12_2_wrote() {
     let root = tempfile::tempdir().unwrap();
@@ -233,11 +221,8 @@ fn a_lend_from_v1_12_2_written_again_keeps_what_v1_12_2_wrote() {
     assert_eq!(now["command"]["digest"], serde_json::json!("5f1c"));
 }
 
-/// **A lend says when it was first lent, and keeps it** (a group's page,
-/// "Lent on"): published new, it is lent now; one lent on a day keeps that
-/// day when it is changed and when it is published again; one from before
-/// this, which says none, stays none through a change, never today.
-/// Planted, watched failing: `changed` stamping each write with now.
+/// A lend keeps the day it was first lent through changes and republishing; one from before this says none and stays
+/// none, never today.
 #[test]
 fn a_lend_keeps_when_it_was_first_lent_and_an_old_one_says_none() {
     let root = tempfile::tempdir().unwrap();
@@ -274,10 +259,8 @@ fn a_lend_keeps_when_it_was_first_lent_and_an_old_one_says_none() {
     );
 }
 
-/// A declaration holding a sign-in of the lender's own is refused as a
-/// field this svrngs does not know, never ignored: the hook it named is
-/// gone, and sign-in with svrngs is the door's own (SIGN_IN_WITH_SVRNGS
-/// §5, §8 9). Red at HEAD, where the field was read and kept.
+/// A declaration holding a lender's own sign-in is refused as an unknown field, never ignored: sign-in is the door's
+/// own (SIGN_IN_WITH_SVRNGS §5, §8 9).
 #[test]
 fn an_old_declaration_s_sign_in_is_refused_not_ignored() {
     let root = tempfile::tempdir().unwrap();
@@ -296,9 +279,8 @@ fn an_old_declaration_s_sign_in_is_refused_not_ignored() {
     }
 }
 
-/// A lend's upload is its lender's to state: absent is none declared, never
-/// a default; zero is no upload, refused; one stated reads back in bits a
-/// second, and prints as a speed test states it.
+/// A lend's upload is its lender's to state: absent is none, never a default; zero is refused; a stated one reads back
+/// in bits a second.
 #[test]
 fn an_upload_is_declared_or_absent_never_defaulted() {
     let root = tempfile::tempdir().unwrap();
@@ -335,10 +317,8 @@ fn an_upload_is_declared_or_absent_never_defaulted() {
     );
 }
 
-/// A declaration written before bash-limit is read as it was — its limit
-/// of three still lets in three, and refuses a fourth — and one that names
-/// no limit, which was refused, now lets in everyone at once: the absence
-/// held as itself, never as a number.
+/// A pre-bash-limit declaration reads as it was (a limit of three refuses a fourth); one naming no limit lets everyone
+/// in: absence held, never a number.
 #[test]
 fn a_limit_declared_is_kept_and_one_absent_is_none() {
     use crate::door::limit::{Counts, Verdict};
@@ -367,9 +347,8 @@ fn a_limit_declared_is_kept_and_one_absent_is_none() {
     assert!(matches!(fourth(unnamed), Verdict::In { .. }));
 }
 
-/// A sign-in client is made from the allowed characters, kept in the
-/// declaration at 0600, refused on read when it is not, and never kept
-/// beside a lend's own password (SIGN_IN_WITH_SVRNGS §5 "Turning it on").
+/// A sign-in client uses allowed characters, is kept at 0600 (refused on read otherwise), never beside a lend's own
+/// password (SIGN_IN_WITH_SVRNGS §5).
 #[cfg(unix)]
 #[test]
 fn a_sign_in_client_is_checked_written_owner_only_and_never_both() {
@@ -409,9 +388,7 @@ fn a_sign_in_client_is_checked_written_owner_only_and_never_both() {
     );
 }
 
-/// A declaration that names no groups is legacy, needing selection, never
-/// all groups; a selection is read back and reaches only its IDs. Planted:
-/// a declaration without `groups` read as reaching every group.
+/// A declaration naming no groups is legacy and needs selection, never all groups; a selection reaches only its IDs.
 #[test]
 fn a_lend_with_no_selection_reaches_nothing_and_a_selection_reaches_its_ids() {
     let root = tempfile::tempdir().unwrap();
@@ -443,11 +420,8 @@ fn a_lend_with_no_selection_reaches_nothing_and_a_selection_reaches_its_ids() {
     );
 }
 
-/// An audience-only edit fixes the groups and keeps every other field —
-/// the declared password, the sign-in client, the refused paths; a limit
-/// edit through the same path keeps the audience, so a limit change never
-/// restores a grant another narrowed (LENDING_SCOPE §"Updates"). Planted:
-/// the limit edit rewriting the audience.
+/// An audience edit keeps every other field; a limit edit keeps the audience, so it never restores a grant another
+/// narrowed (LENDING_SCOPE §"Updates").
 #[test]
 fn an_audience_edit_keeps_the_rest_and_a_limit_edit_keeps_the_audience() {
     let root = tempfile::tempdir().unwrap();
@@ -523,9 +497,8 @@ fn offered(groups: Option<Vec<String>>, carried: Option<&str>) -> Offered {
     }
 }
 
-/// What a lend is lent to is disclosed by `listed`: a declared lend only
-/// through a selected ID, a legacy one and a paused one never; a carried
-/// app only in its own group. Planted: a legacy lend listed to everyone.
+/// `listed` discloses a declared lend only through a selected ID, a legacy or paused one never, and a carried app only
+/// in its own group.
 #[test]
 fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
     let house = |g: &str| g == "house";
@@ -541,10 +514,8 @@ fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
     );
     assert!(offered(Some(vec!["house".into()]), Some("house")).listed(house));
     assert!(!offered(Some(vec!["house".into()]), Some("house")).listed(|g| g == "trip"));
-    // A member's lend, the lend flattened beside its own `version`, reads
-    // back each where it was written: the protocol a page dials by, and its
-    // lender's release. That no two of its fields share a name is
-    // `no_two_parts_of_a_flattened_object_share_a_name`'s.
+    // A member's lend, flattened beside its own `version`, reads each back where written; field-name clashes are
+    // another test's.
     let mut lend = offered(Some(vec!["house".into()]), None);
     lend.release = Some("1.18.0".into());
     let lending = crate::node::Lending {
@@ -567,22 +538,14 @@ fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
     assert_eq!(both.groups, Some(vec!["house".into()]), "trip is not told");
 }
 
-/// A member's lend (node.rs `Lending`) flattens an [`Offered`] beside its
-/// own fields, and a lend's file ([`Declared`]) its [`Head`], its
-/// [`Terms`] and the keys it kept ([`BEFORE`]), each into one object. serde
-/// lets two keys of one name into it: a page reads the last, and an svrngs
-/// refuses the whole as a duplicate field (7fcd888c1, a lend's `version`
-/// twice). So no part shares a name with another, held over every field
-/// of each, never one name. Planted, watched failing: `Offered::name`
-/// written as `person`; `Offered::unread` as `key`; `Terms::limit` as
-/// `port`.
+/// Parts flattened into one object share no field name: serde lets duplicates in, and a page reads the last while
+/// svrngs refuses the whole (7fcd888c1).
 #[test]
 fn no_two_parts_of_a_flattened_object_share_a_name() {
     use crate::node::Lending;
     use fields::{disjoint, fields};
-    // serde names no field of a type that flattens, so Lending's own are
-    // named here, tied to it by a pattern with no `..`: a field added to
-    // Lending fails to compile here until it is named in `own` too.
+    // serde names no field of a flattening type, so Lending's are named here; the pattern has no `..`, so a new Lending
+    // field fails to compile until named.
     let _ = |lending: Lending| {
         let Lending {
             person: _,
@@ -617,9 +580,8 @@ fn no_two_parts_of_a_flattened_object_share_a_name() {
     ]);
 }
 
-/// origin/main's `LendFile` (crates/svrngs-node/src/lend.rs:282-306 at
-/// d6d2a120), verbatim but its name: the parser of an svrngs before
-/// selected groups, which a downgrade would run on these files.
+/// origin/main's `LendFile` (lend.rs:282-306 at d6d2a120), verbatim but its name: the pre-groups parser a downgrade
+/// would run on these files.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 #[allow(dead_code)]
@@ -646,14 +608,8 @@ struct OldLendFile {
     asks: Option<String>,
 }
 
-/// A legacy declaration — no `groups` key — on a computer in no group is
-/// stamped `"groups": null` once, its limit and sign-in client kept, still
-/// read as needing selection, and left byte for byte on a second start; the
-/// old parser refuses the stamped file rather than lend it to every group.
-/// In groups, the same file and a `null` are lent to those, once, and a
-/// list, empty or not, is never rewritten. A stamp that cannot be written
-/// leaves the file as it was, legacy and listed to nobody. Planted: no
-/// stamp, the file left for an old binary to lend.
+/// A legacy declaration is stamped `"groups": null` once, so an old parser refuses it rather than lend to every group;
+/// a failed stamp leaves it unlisted.
 #[cfg(unix)]
 #[test]
 fn a_legacy_declaration_is_stamped_once_so_an_old_parser_refuses_it() {
@@ -743,10 +699,8 @@ fn a_legacy_declaration_is_stamped_once_so_an_old_parser_refuses_it() {
     );
 }
 
-/// A withdrawal is serialized with every other change to the lend: one
-/// asked while a change holds its lock is busy, so the change's write can
-/// never bring back a lend just withdrawn. Planted: `withdraw` outside the
-/// lock, which removed the file mid-change and let the change write it back.
+/// A withdrawal is serialized with every other change: asked while a change holds the lock, it is busy, so the change
+/// can't write back a withdrawn lend.
 #[test]
 fn a_withdrawal_while_a_change_holds_the_lend_is_busy_never_undone() {
     let root = tempfile::tempdir().unwrap();
@@ -862,11 +816,8 @@ fn w1_stale_publication_cannot_resurrect_or_overwrite_a_share() {
     assert_ne!(kept.terms.limit, shelf.terms.limit);
 }
 
-/// A re-declaration is serialized with every other change to the lend
-/// (audit F4): a `share --group` narrowing asked while a limit change holds
-/// the lock is busy, so the change's stale write can never undo it, and
-/// once let go the narrowing is taken and kept. Planted: `declare` outside
-/// the lock, which the change's write then undid.
+/// A re-declaration is serialized with other changes (audit F4): a narrowing asked during a limit change is busy, so a
+/// stale write never undoes it.
 #[test]
 fn a_redeclaration_while_a_change_holds_the_lend_is_busy_never_undone() {
     let root = tempfile::tempdir().unwrap();
@@ -902,16 +853,8 @@ fn a_redeclaration_while_a_change_holds_the_lend_is_busy_never_undone() {
     assert_eq!(kept, narrowed.terms.audience, "taken once let go");
 }
 
-/// **A change let go is never held by a program starting at the time**
-/// (the full check's `a_lend_that_asks_keeps_its_lender_s_words`, share.rs,
-/// refused `Keep("taste")` at its `unshare`: `Busy`, WouldBlock, on a lock
-/// file no other change opened). A program started while a change holds
-/// the lock shares its open file until it runs, so the change's close
-/// alone leaves the lock held a moment, and the next change, its own, is
-/// refused busy. Here one thread starts programs while this one
-/// declares and withdraws one lend, each at least 100 times. Planted, watched
-/// failing: the lock let go by its close alone, as before, refused busy
-/// within the first dozen changes.
+/// A program started while a change holds the lock shares its open file, so a lock released by close alone stays held;
+/// the next change must not be busy.
 #[test]
 fn a_change_let_go_is_never_held_by_a_program_starting_at_the_time() {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -952,11 +895,8 @@ fn a_change_let_go_is_never_held_by_a_program_starting_at_the_time() {
     starting.join().unwrap();
 }
 
-/// Declarations that cannot be read are an error, never no lends: a lends
-/// directory that is a file is unreadable, which every route listing lends
-/// answers 500 in words (door.rs `offered`); none at all is lending nothing
-/// (tests/door at 5e20d0b3, main.rs:1023-1037). Planted, watched failing: `all` reading
-/// any error as no directory, `Ok(vec![])`.
+/// Unreadable declarations are an error, never no lends (routes answer 500, door.rs `offered`); no lends directory at
+/// all is lending nothing.
 #[test]
 fn declarations_that_cannot_be_read_are_an_error_never_none() {
     let dir = tempfile::tempdir().unwrap();
@@ -970,12 +910,8 @@ fn signer(byte: char) -> Signer {
     Signer::parse(&byte.to_string().repeat(64)).unwrap()
 }
 
-/// **A file with no key is byte for byte today's; one with a key is
-/// refused by an older build** (I14): the lend `lend` writes, its file
-/// exactly as before keys, then, a key trusted, the same file but for its
-/// `keys`, the one field an svrngs from before keys does not know, which
-/// its `Terms`, refusing a field it does not know as this one does, would
-/// refuse. Planted, watched failing: `keys: []` written when empty.
+/// A file with no key is byte for byte today's; one with a key adds `keys`, which an older build refuses as unknown
+/// (I14).
 #[test]
 fn a_file_with_no_key_is_today_s_and_one_with_a_key_is_refused_by_an_older_build() {
     let root = tempfile::tempdir().unwrap();
@@ -1023,11 +959,8 @@ fn a_file_with_no_key_is_today_s_and_one_with_a_key_is_refused_by_an_older_build
     );
 }
 
-/// **A key's entry is stamped in the change that adds it** (DESIGN §3):
-/// its `since` is the revision that change takes, read back as written; a
-/// key taken away and added again is another entry; published again, the
-/// lend keeps its keys. A key in another spelling is refused, as a word
-/// and in a file. Planted, watched failing: `since` stamped a constant.
+/// A key's entry is stamped with the revision of the change that adds it (DESIGN §3); re-added is a new entry; another
+/// spelling is refused.
 #[test]
 fn a_key_is_stamped_with_the_revision_that_adds_it_and_added_again_is_another_entry() {
     let root = tempfile::tempdir().unwrap();
@@ -1102,15 +1035,8 @@ fn a_key_is_stamped_with_the_revision_that_adds_it_and_added_again_is_another_en
     );
 }
 
-/// **A lend its lender is using keeps everything it is lent on** (DESIGN
-/// §3, "Yours first"; svrn-docs LENDER_HOLD §3.1): held until an hour, a
-/// time or their say, its declaration is byte for byte what it was, the
-/// end passed reads as shared again with nothing written, a new end keeps
-/// when the hold began, done ends it at once, and withdrawing the lend
-/// takes it too. Planted, each watched failing: `mine` keeping an end that
-/// passed ("its end passed"), `keep_mine` taking `from` from now ("a new
-/// end never moves its grace"), and `withdraw` leaving `mine/<lend>.json`
-/// ("withdrawn whole").
+/// A lend its lender is using keeps its declaration intact; a passed end reads as shared again, writing nothing (DESIGN
+/// §3; LENDER_HOLD §3.1).
 #[test]
 fn a_lend_its_lender_is_using_keeps_its_terms_and_comes_back_by_itself() {
     let root = tempfile::tempdir().unwrap();
@@ -1192,11 +1118,8 @@ fn a_lend_its_lender_is_using_keeps_its_terms_and_comes_back_by_itself() {
     );
 }
 
-/// **A hold whose end has passed is refused, never written** (LENDER_HOLD
-/// §3.1): an end at or before now would read as shared at once, its lender
-/// thinking it held; refused in words that say why and what to do, and
-/// nothing kept. Planted, watched failing: `keep_mine` writing any end
-/// (kept, `Ok(true)`).
+/// A hold whose end is at or before now is refused in words, nothing kept: it would read as shared at once while its
+/// lender thinks it held (§3.1).
 #[test]
 fn a_hold_whose_end_has_passed_is_refused() {
     let root = tempfile::tempdir().unwrap();
@@ -1214,13 +1137,8 @@ fn a_hold_whose_end_has_passed_is_refused() {
     assert!(said.contains("passed") && said.contains("later"), "{said}");
 }
 
-/// **A limit that would pause sharing is asked under the lend's lock**
-/// (LENDER_HOLD §3.10): the question reads the limit and the hold inside
-/// the change that writes, so another change holding the lock is waited on
-/// as busy, never answered from a state it may change. Held as one place,
-/// a limit of 1 is asked, nothing written; with its lender's yes, written.
-/// Planted, watched failing: the question asked before the lock (answered
-/// `Asks` while another change held it).
+/// A limit that would pause sharing is asked under the lend's lock, so a change holding it is busy, never answered from
+/// stale state (LENDER_HOLD §3.10).
 #[test]
 fn a_limit_that_would_pause_sharing_is_asked_under_the_lends_lock() {
     let root = tempfile::tempdir().unwrap();
@@ -1254,12 +1172,8 @@ fn a_limit_that_would_pause_sharing_is_asked_under_the_lends_lock() {
     );
 }
 
-/// **A hold belongs to one lifetime of a lend** (LENDER_HOLD §3.1): one
-/// left behind, as by an older svrngs's unshare, is cleared when a
-/// declaration is written where none was, by `declare` or by `changed`
-/// (a publication), and kept through every edit. Planted, each watched
-/// failing: `declare` not clearing ("declared anew"), `changed` not
-/// clearing ("published anew").
+/// A hold belongs to one lifetime of a lend: one left behind is cleared when a declaration is written where none was,
+/// kept through edits (§3.1).
 #[test]
 fn a_hold_left_from_a_lend_before_is_not_the_new_one_s() {
     let root = tempfile::tempdir().unwrap();
@@ -1289,9 +1203,8 @@ fn a_hold_left_from_a_lend_before_is_not_the_new_one_s() {
     assert!(!held(), "published anew");
 }
 
-/// **What a hold does to others is decided by the limit, once**
-/// (LENDER_HOLD §3.3): none or 1 is the lender's alone; more keeps them
-/// one place. Planted, watched failing: `Held::of` giving one place of 1.
+/// What a hold does to others is decided by the limit (LENDER_HOLD §3.3): none or 1 is the lender's alone; more keeps
+/// them one place.
 #[test]
 fn a_hold_is_a_lock_without_a_limit_or_of_one_and_one_place_of_more() {
     let n = |n| NonZeroU16::new(n);
@@ -1306,20 +1219,8 @@ fn a_hold_is_a_lock_without_a_limit_or_of_one_and_one_place_of_more() {
     assert_eq!(serde_json::to_string(&Held::Lock).unwrap(), r#""lock""#);
 }
 
-/// **Each write of a lend's declaration keeps the code that asked for it,
-/// which svrngs and what became of its approval; and a lend taken back is kept so too** (crate::events): every
-/// way into the one writer, `changed`, a test's `declare`, and
-/// `withdraw`, each kept once, in order, with this process's release, pid
-/// and program file; a lend not there to take back keeps nothing. Each
-/// change asked here names this file, each at its own line, through every
-/// `#[track_caller]` between; `declare` and `stamp`, which carry no
-/// caller, name their own. Planted, each watched failing: the approval's
-/// change read from the new declaration alone, `Change::of(None, ..)` in
-/// `write` (Changed read as Added, Dropped as Absent); `#[track_caller]`
-/// dropped from `mutate` (`set_audience`'s, `reapproved`'s and the two
-/// `mutate`s' code read as lend.rs); `withdraw` keeping nothing (the last
-/// event missing); the svrngs left out of a line (`#[serde(skip)]` on
-/// `LendWritten`'s, no pid).
+/// Each write or withdrawal of a lend's declaration is kept once, in order, with its caller's code, release, pid and
+/// approval outcome (crate::events).
 #[test]
 fn each_write_of_a_lend_keeps_its_code_and_what_became_of_its_approval() {
     use crate::events::Change;

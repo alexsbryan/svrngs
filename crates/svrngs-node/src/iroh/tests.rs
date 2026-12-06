@@ -4,9 +4,7 @@ use super::*;
 use crate::guest::crypto_provider;
 use iroh::endpoint::Builder as EndpointBuilder;
 
-/// What a test's subscriber writes, kept to be read: one copy, where
-/// blob_tests.rs, relay_tests.rs and guest/tests.rs each wrote out a sink
-/// (REVIEW-audit-arch-auto-1).
+/// A test subscriber's output, kept to be read: one copy for every test sink (REVIEW-audit-arch-auto-1).
 #[derive(Clone, Default)]
 #[expect(clippy::disallowed_types, reason = "a test's trace sink")]
 pub(crate) struct Said(pub(crate) std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
@@ -21,14 +19,8 @@ impl std::io::Write for Said {
     }
 }
 
-/// Members answered in this process (docs/CHECKS.md, harness 4): each
-/// key's router asked by tower's `oneshot`, the asker's [`Dialer`]
-/// inserted as [`IrohAcceptor`] inserts it, its answer read whole. A key
-/// it serves no router for has no path, as a bare key with no lookup has
-/// none ([`Unsent::NoPath`]). It decides nothing: whatever the router
-/// answers is the answer, so the routes' own refusals are what a test
-/// watches. That a request reaches a member over QUIC at all stays
-/// `tests/accept.rs`'s and `a_request_rides_a_stream_of_the_one_connection_kept_to_the_member`'s.
+/// Members answered in process (docs/CHECKS.md, harness 4) via tower's `oneshot`, the [`Dialer`] inserted; a key with
+/// no router is [`Unsent::NoPath`].
 pub(crate) struct InProcess {
     asker: Dialer,
     routers: std::collections::BTreeMap<[u8; 32], axum::Router>,
@@ -110,10 +102,8 @@ pub(crate) fn loopback_sockets(endpoint: &Endpoint) -> Vec<SocketAddr> {
 
 #[tokio::test]
 async fn build_sovereign_endpoint_binds_without_n0() {
-    // Sovereign mode (n0 severed, no custom relay = direct-addr
-    // only): must still bind a real endpoint. This is the
-    // air-gapped-LAN posture — Minimal preset, relays Disabled, no
-    // n0 DNS. Nothing here should touch the network at all.
+    // Sovereign mode (n0 severed, no custom relay): must still bind a real endpoint, Minimal preset, relays disabled,
+    // no n0 DNS; touches no network.
     let ep = build_relayed_endpoint(
         SecretKey::from_bytes(&[78u8; 32]),
         vec![ALPN.to_vec()],
@@ -139,12 +129,8 @@ fn contact_for(server: &Endpoint, addrs: Vec<SocketAddr>) -> Contact {
     }
 }
 
-/// A bare key — no relay and no address, in the contact or seeded — is
-/// dialled when the endpoint has an address lookup, and the lookup's
-/// answer is where the request lands; with no lookup it is not dialled
-/// (PLAN §4, U1's "A bare key is dialled"). A memory lookup stands in for n0's DNS.
-/// (svrngs, arch-peer (d): asked by a request on the stream, where the
-/// bridge's test read a marker through its loopback port.)
+/// A bare key is dialled when the endpoint has an address lookup, landing where it answers; with none it isn't dialled
+/// (PLAN §4, U1). Memory lookup.
 #[tokio::test]
 async fn a_bare_key_is_dialled_through_the_endpoints_address_lookup() {
     let (member, _) = served(35, true).await;
@@ -188,9 +174,8 @@ pub(crate) fn dialer(key: &crate::SigningKey) -> Dialer {
     Dialer(SecretKey::from_bytes(&key.to_bytes()).public())
 }
 
-/// A router answering `/who` with the key its request came from, served
-/// on a hermetic endpoint that admits a dialer or refuses it as `admits`
-/// says; the endpoint, and how many connections it was asked to admit.
+/// A router answering `/who` with the requester's key, on a hermetic endpoint admitting as `admits` says; returns it
+/// and its admit-ask count.
 async fn served(seed: u8, admits: bool) -> (Endpoint, Arc<std::sync::atomic::AtomicUsize>) {
     use axum::routing::get;
     let router = axum::Router::new().route(
@@ -216,11 +201,8 @@ fn get<B: Default>(path: &str) -> axum::http::Request<B> {
     axum::http::Request::get(path).body(B::default()).unwrap()
 }
 
-/// **A request on the stream** (arch-peer (b)): [`IrohTransport::fetch`]
-/// reaches the member's router as this computer's key, read whole, and a
-/// second request rides a stream of the same connection, so the member is
-/// dialled, and asked to admit, once. Planted: a fresh dial per request
-/// (the kept connection not read), which the member admits twice.
+/// A request rides a stream of the one kept connection, so the member is dialled and asked to admit once. Planted: a
+/// fresh dial per request.
 #[tokio::test]
 async fn a_request_rides_a_stream_of_the_one_connection_kept_to_the_member() {
     let (member, asked) = served(41, true).await;
@@ -244,11 +226,8 @@ async fn a_request_rides_a_stream_of_the_one_connection_kept_to_the_member() {
     );
 }
 
-/// **Not admitted, from the first dial** (arch-peer (b)): a member that
-/// does not know this computer stands in any group it holds closes the
-/// connection as [`NOT_ADMITTED`], and the request is said
-/// [`Unsent::NotAdmitted`], the member dialled once. Planted: the close
-/// reason not read, which says [`Unsent::Failed`].
+/// A member that knows this computer in no group closes as [`NOT_ADMITTED`], said [`Unsent::NotAdmitted`] from the
+/// first dial. Planted: reason not read.
 #[tokio::test]
 async fn a_member_that_does_not_admit_this_computer_is_said_so_from_the_first_dial() {
     let (member, asked) = served(43, false).await;
@@ -263,10 +242,8 @@ async fn a_member_that_does_not_admit_this_computer_is_said_so_from_the_first_di
     );
 }
 
-/// **Asleep within the cap** (arch-peer (b)): a computer that answers no
-/// dial is said not answered within [`crate::dial::DIAL_WITHIN`],
-/// and a bare key with no lookup is [`Unsent::NoPath`], never dialled.
-/// Planted: the dial uncapped, which iroh gives up only after 30 s.
+/// A computer answering no dial is asleep within [`crate::dial::DIAL_WITHIN`]; a bare key with no lookup is
+/// [`Unsent::NoPath`]. Planted: no cap.
 #[tokio::test]
 async fn a_computer_that_answers_no_dial_is_asleep_within_the_cap() {
     let asleep = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
@@ -296,14 +273,8 @@ async fn a_computer_that_answers_no_dial_is_asleep_within_the_cap() {
     assert!(matches!(said, Err(Unsent::NoPath)), "{said:?}");
 }
 
-/// **A whole answer within ten seconds, on a held clock**: [`whole`] over an
-/// answer whose head comes at once and whose body never ends is said to
-/// have no whole answer at [`ANSWERED_WITHIN`], ten seconds after the ask
-/// on tokio's paused clock, the body's wait inside the bound; an answer
-/// that ends is read whole at once. No endpoint: the bound is `whole`'s,
-/// and [`IrohTransport::fetch`] reads every answer through it. Planted:
-/// no bound (the test's own cap runs out at 20 s); the bound on the head
-/// alone (the body waited for as long as it takes).
+/// An answer whose body never ends is no whole answer at [`ANSWERED_WITHIN`], on tokio's paused clock. Planted: no
+/// bound; the bound on the head alone.
 #[tokio::test(start_paused = true)]
 async fn an_answer_whose_body_never_ends_is_slow_at_ten_seconds() {
     let t0 = tokio::time::Instant::now();
@@ -325,10 +296,8 @@ async fn an_answer_whose_body_never_ends_is_slow_at_ten_seconds() {
     );
 }
 
-/// **A member's answer is read no further than a request may be**
-/// ([`crate::peer_wire::MAX_REQUEST_BODY_BYTES`]): an answer of exactly that
-/// many bytes is read whole, one a byte longer is no answer. Plant: no
-/// limit (the longer one read whole).
+/// A member's answer is read no further than a request may be ([`crate::peer_wire::MAX_REQUEST_BODY_BYTES`]): one byte
+/// longer is no answer.
 #[tokio::test]
 async fn an_answer_longer_than_a_request_may_be_is_no_answer() {
     let most = crate::peer_wire::MAX_REQUEST_BODY_BYTES;
@@ -343,11 +312,8 @@ async fn an_answer_longer_than_a_request_may_be_is_no_answer() {
     );
 }
 
-/// **Which connection a request went on, traced** (#178): two requests to
-/// a member, the first said dialled and the second said riding the
-/// connection kept to it, each with its protocol. Red with the plant the
-/// finding names, the kept connection's request untraced (`kept` as at
-/// 5d5cb1f6): no line says which.
+/// Which connection a request went on is traced (#178): dialled, then riding the kept one, each with its protocol. Red
+/// with `kept` untraced (5d5cb1f6).
 #[tokio::test]
 async fn which_connection_a_request_went_on_is_traced() {
     let said = Said::default();
@@ -358,9 +324,8 @@ async fn which_connection_a_request_went_on_is_traced() {
         .with_writer(move || writer.clone())
         .finish();
     let _said = tracing::subscriber::set_default(subscriber);
-    // A second dispatcher kept alive, as blob_tests.rs's trace test keeps
-    // one: tracing-core 0.1.36 (callsite.rs:545) caches a callsite another
-    // test's thread reached first unheard.
+    // A second dispatcher kept alive: tracing-core 0.1.36 (callsite.rs:545) caches a callsite another test's thread
+    // reached first, unheard.
     let _two = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
     let (member, _) = served(49, true).await;
     let transport = IrohTransport::new(hermetic_endpoint(50, vec![]).await);
@@ -392,11 +357,8 @@ async fn which_connection_a_request_went_on_is_traced() {
     );
 }
 
-/// **A request that failed or was late on a kept connection is sent again
-/// on one dialled afresh, and no other** ([`sent_again`], which
-/// [`IrohTransport::fetch`] asks): a computer that restarted, or answers
-/// late on a connection that went quiet, is dialled again once; one that
-/// answered, was asleep, refused this computer or has no path is not.
+/// A request that failed or was late on a kept connection is resent once on a fresh dial, and no other: not answered,
+/// asleep, refused or pathless ones.
 #[test]
 fn a_request_late_or_failed_on_a_kept_connection_is_sent_again() {
     let again = [
@@ -417,11 +379,8 @@ fn a_request_late_or_failed_on_a_kept_connection_is_sent_again() {
     }
 }
 
-/// **A capped dial's handshake given up by its idle timer is asleep, as one
-/// given up by the dial's own timeout is** ([`not_dialled`]): the two are
-/// the same cap (dial.rs `held`), so which fires first does not decide what
-/// a computer that never answered is said to be. An uncapped dial's
-/// timeout, iroh's own, and any other failure are said as they are.
+/// A capped dial's handshake dropped by its idle timer is asleep, as by the dial's timeout: one cap ([`not_dialled`]);
+/// other failures said as they are.
 #[test]
 fn a_handshake_timed_out_at_the_cap_is_asleep() {
     use iroh::endpoint::{ConnectingError, ConnectionError};

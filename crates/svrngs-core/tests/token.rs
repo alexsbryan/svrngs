@@ -24,10 +24,8 @@ fn decoded(part: &str) -> serde_json::Value {
     serde_json::from_slice(&URL_SAFE_NO_PAD.decode(part).unwrap()).unwrap()
 }
 
-/// Given a person's key and name, their account, the lender's issuer, a
-/// client and a time, when the claims make a token, then the header names
-/// ES256 and the key, and the claims are the door's headers and the token's
-/// own fields — no email, and group membership as sent.
+/// The header names ES256 and the key; the claims are the door's headers and the token's own fields: no email, group
+/// membership as sent.
 #[test]
 fn the_claims_are_what_the_door_already_sends() {
     let token = Jwt::new(claims(Group::Member), "a-kid");
@@ -96,9 +94,7 @@ fn the_signature_completes_the_signing_input() {
     assert_eq!(URL_SAFE_NO_PAD.decode(got).unwrap(), signature);
 }
 
-/// A client's nonce is an ID token's own: echoed when sent, and absent
-/// when none was (SIGN_IN_WITH_SVRNGS §5a, "Echo a nonce if one is sent,
-/// and omit it otherwise").
+/// A client's nonce is echoed when sent and absent when not (SIGN_IN_WITH_SVRNGS §5a).
 #[test]
 fn a_nonce_is_echoed_when_sent_and_omitted_otherwise() {
     let mut claims = claims(Group::Member);

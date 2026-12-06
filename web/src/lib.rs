@@ -1,41 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai sovereign/apps/ring-runtime/src/lib.rs@e1a43bcd2
-//! The page's dial — the wasm half of the page a group's link,
-//! `<origin>#<token>`, opens on a phone (DESIGN §3, "Joining").
-//!
-//! A browser cannot open a UDP socket, so it cannot speak iroh natively. This
-//! module IS an iroh endpoint compiled to wasm (relay-only): the page dials a
-//! computer in the group by its key, through a relay, on the members'
-//! protocol the node already accepts, as the person whose key stands in the
-//! group, and speaks HTTP/1.1 over the connection, one bi-stream per
-//! request, by hyper's client (`http.rs`, u4-4). The
-//! relay forwards ciphertext and nothing proxies HTTP — there is no TLS to
-//! terminate and no door to expose (PLAN §4, U4's inventory).
-//!
-//! Proven upstream at these pins: `browser-dial` bd-1 measured every layer
-//! below answering against a live node (commonwealth-ai `ralph/DECISIONS.md`,
-//! browser-dial-2): `HTTP/1.1 200 OK` carrying a real rail row.
-//!
-//! Every layer is emitted to the page's `__trace` hook as it happens, never
-//! only returned at the end — a layer that hangs must still be named, which is
-//! the whole reason the trace exists (ARCH §1, glassbox).
+//! The page's dial: an iroh endpoint in wasm, relay-only, speaking HTTP/1.1 to a group's computer (DESIGN §3; PLAN §4);
+//! every layer traced as it happens.
 
 #![deny(unsafe_code)]
 
 mod http;
 mod join;
-// The node's relay adapter, compiled here too: every relay URL the page
-// makes or reads without the DNS root's dot, which WebKit refuses (u4-9).
-// Formatted by its own crate's rustfmt.toml, not by this one's. Its n0
-// relays and lookup go unused: the page dials none of n0's (relay-default).
+// The node's relay adapter, compiled here too: relay URLs lack the DNS root's dot, which WebKit refuses (u4-9). Its own
+// rustfmt; its n0 relays unused.
 #[path = "../../crates/svrngs-node/src/relay.rs"]
 #[rustfmt::skip]
 #[allow(dead_code)]
 mod relay;
-// How long a dial to a lender's computer waits to be answered, the node's
-// one constant, so a phone and a computer are told an asleep one alike
-// (events-asleep); and the node's one reader of the key exchange group a
-// dial settled on.
+// The node's dial timeout, so a phone and a computer are told an asleep one alike (events-asleep), and its reader of
+// the dial's key exchange group.
 #[path = "../../crates/svrngs-node/src/dial.rs"]
 mod dial;
 // This build's version, and the one check of it, the node's (arch-version);
@@ -69,9 +48,8 @@ fn get(of: &JsValue, what: &str) -> Option<JsValue> {
     js_sys::Reflect::get(of, &JsValue::from_str(what)).ok()
 }
 
-/// iroh's own events for `targets` (tracing-subscriber's `Targets`, as
-/// `iroh::socket=trace`), sent to the page's trace: opt-in, by the page's
-/// `svrngs-iroh` storage key (web/app.js), so a dial's stall is seen.
+/// iroh's own events for `targets` (as `iroh::socket=trace`) sent to the page's trace, opt-in by the `svrngs-iroh`
+/// storage key, so a stall is seen.
 #[wasm_bindgen]
 pub fn trace_iroh(targets: String) -> Result<(), JsError> {
     use tracing_subscriber::layer::SubscriberExt as _;
@@ -117,9 +95,8 @@ macro_rules! t {
     };
 }
 
-/// A browser endpoint bound with the person's key, online at every relay
-/// the page may take, and the token's issuer, whom it dials when no other
-/// computer is named.
+/// A browser endpoint bound with the person's key, online at every relay the page may take, and the token's issuer,
+/// dialled when no computer is named.
 struct Bound {
     ep: iroh::Endpoint,
     issuer: Option<iroh::PublicKey>,
@@ -132,9 +109,8 @@ fn computer(bytes: &[u8; 32]) -> Result<iroh::PublicKey, JsError> {
         .or_else(|e| refuse!("LAYER parse: REFUSED — node id is not a valid public key: {e}"))
 }
 
-/// Whether this page's policy upgrades insecure requests: the tests' page
-/// carries the line; the published page (`web/index.html`, `connect-src
-/// 'self' wss: https:`) has no such line, and a worker no document to read.
+/// Whether this page's policy upgrades insecure requests: the tests' page does; the published page (web/index.html)
+/// does not; a worker has no document.
 fn upgrades_insecure() -> bool {
     let document = get(&js_sys::global(), "document");
     let query = document.as_ref().and_then(|d| get(d, "querySelector"));
@@ -147,11 +123,8 @@ fn upgrades_insecure() -> bool {
         .is_some_and(|c| c.contains("upgrade-insecure-requests"))
 }
 
-/// Whether this page may take `relay`: one over plain HTTP is a route only
-/// a page that is not https itself, or one whose policy upgrades insecure
-/// requests, may reach. The published page's `connect-src 'self' wss:
-/// https:` refuses it, and the mixed content would too, so the route is
-/// never tried there — no blocked request is issued for it.
+/// Whether this page may take `relay`: plain HTTP only from a non-https page or one upgrading insecure requests, so no
+/// blocked request is ever issued.
 fn this_page_takes(relay: &svrngs_core::relay::Url) -> bool {
     let https_page = get(&js_sys::global(), "location")
         .and_then(|l| get(&l, "protocol"))
@@ -160,9 +133,8 @@ fn this_page_takes(relay: &svrngs_core::relay::Url) -> bool {
     relay.scheme() == "https" || !https_page || upgrades_insecure()
 }
 
-/// The ways to a group: the relays its link carries, today's way in, then
-/// `meets`, those its keeper names as the page last read them, each once and
-/// each one this page's policy takes.
+/// The ways to a group: the relays its link carries, then those its keeper names in `meets`, each once and each one
+/// this page's policy takes.
 fn ways_in(link: Vec<svrngs_core::relay::Url>, meets: &[String]) -> Vec<RelayUrl> {
     let named = meets.iter().filter_map(|one| relay::parse(one).ok());
     let mut ways: Vec<RelayUrl> = Vec::new();
@@ -188,13 +160,8 @@ fn handed(relays: &[String]) -> Result<Vec<RelayUrl>, JsError> {
     parsed.map_err(|e| JsError::new(&format!("{relays:?} is not a relay: {e}")))
 }
 
-/// [`bind`] for the group whose link's token is `token`: its issuer, and
-/// every relay it carries this page's policy takes — the public fallback
-/// beside the group's own HTTP relay, where that one is one the page may
-/// reach (a phone binds one endpoint, relay fallbacks) — refused when it
-/// carries none: from a computer that reached no relay, with n0's lookup
-/// or without it (`cli::link_relay`, relay-park (c)), or one naming only
-/// routes the published policy refuses.
+/// [`bind`] for the group of `token`: its issuer and every relay it carries that this page takes; refused when none is
+/// left (relay-park (c)).
 async fn bind_for(key: Vec<u8>, token: &str, meets: &[String]) -> Result<Bound, JsError> {
     let Some(link) = Token::decode(token) else {
         refuse!("LAYER parse: REFUSED — the fragment is not a link's token: {token}")
@@ -208,29 +175,8 @@ async fn bind_for(key: Vec<u8>, token: &str, meets: &[String]) -> Result<Bound, 
     bind(key, Some(issuer), relays, None).await
 }
 
-/// Bind an endpoint as the person whose key is `key` — or a pass's holder —
-/// reaching the network through `relays` alone, and wait until it is online,
-/// or [`dial::LINK_WITHIN`] passes with no relay answering, when the endpoint
-/// is closed and the bind refused. `issuer` is whom it dials when no other
-/// computer is named. It holds no transport config of its own: every dial
-/// from it is [`reach`]'s, which names one per connection, a lender's
-/// held as [`dial::held`] says and the issuer's as iroh holds one, and
-/// iroh takes that in place of the endpoint's (iroh-1.4.2 endpoint.rs:
-/// 1146-1149); a browser is never dialled, so no server config reads it.
-///
-/// `key` is the person's key, the 32 bytes the page's store holds (DESIGN
-/// §3, call 1): iroh signs its handshake with it synchronously, so it is
-/// bytes here, never a WebCrypto key. The relays are the group's link's
-/// token's, the fragment of `<origin>#<token>`, parsed by svrngs-core as
-/// the command parses it (call 5), each the page's policy takes; iroh
-/// chooses among them the fastest that answers, and a dial may be tried at
-/// every one. A lend's worker (self-host) presents `token` — its pass and
-/// the holder's link naming the key it dials from, or the pass alone when
-/// it dials as the holder (svrngs-core's `presenting`) — as the token a
-/// group's own relay admits it by, since the key a lend's worker dials
-/// from stands in no group; the group's page's own endpoint presents none.
-/// No bearer rides a request to a lend: the node knows the person by the
-/// key that dialled, or the pass and link its worker shows.
+/// Binds an endpoint as `key` (32 raw bytes: iroh signs synchronously) through `relays` alone; refused if none answers
+/// within [`dial::LINK_WITHIN`].
 async fn bind(
     key: Vec<u8>,
     issuer: Option<iroh::PublicKey>,
@@ -248,10 +194,8 @@ async fn bind(
         ),
     };
     t!("LAYER key: ok — the key {}", secret.public());
-    // The relays the link carries, or a pass's holder is handed, and no
-    // address lookup: n0's relays and lookup are none of a phone's path
-    // (relay-default), as upstream refused a dial string with no relay
-    // (ring-runtime/src/lib.rs:91-99). Dotless, as WebKit reaches them.
+    // The link's or handed relays, no address lookup: n0's relays and lookup are no part of a phone's path
+    // (relay-default). Dotless, as WebKit reaches them.
     relays.iter().for_each(|relay| t!("LAYER parse: ok — relay {relay}"));
     // The preset's provider is ring's (iroh's `tls-ring`); the page's is
     // ring's with the hybrid key exchange offered first (svrngs-kx).
@@ -285,10 +229,8 @@ async fn bind(
     Ok(Bound { ep, issuer, relays })
 }
 
-/// `relays`, each presented `token` when there is one: a lend's worker's
-/// pass and the holder's link naming the key it dials from, by which a
-/// group's own relay admits that key (self-host); the build's fallback and
-/// n0's ignore it.
+/// `relays`, each presented `token` if any, by which a group's own relay admits a lend worker's key (self-host); the
+/// build's fallback and n0's ignore it.
 fn presented_at(relays: &[RelayUrl], token: Option<String>) -> iroh::RelayMode {
     let map: iroh::RelayMap = relays.iter().cloned().collect();
     iroh::RelayMode::Custom(match token {
@@ -297,18 +239,8 @@ fn presented_at(relays: &[RelayUrl], token: Option<String>) -> iroh::RelayMode {
     })
 }
 
-/// Dial `to`, a computer's key in 64 hex, else the token's issuer, from
-/// `bound` on `alpn`: through `via`, the relay its group names for it
-/// (relay-in-record), when this page may take that one, else every relay
-/// the link carries, all tried at once, so a route that is stalled or
-/// cannot reach the computer does not delay the one that answers. A pass's
-/// holder has no document to judge the page's policy by, so the relay the
-/// page handed it for a lender is taken as handed. A connection carries
-/// the key dialled and is authenticated as that computer's, so a route is
-/// chosen only after reaching it. A dial to a lender is given up when not
-/// answered `within` (events-asleep), a member's to the computer its link
-/// names within [`dial::LINK_WITHIN`] ([`Endpoint::dial_link`]); a
-/// joiner's to it waits as long as iroh does.
+/// Dials `to` (64 hex) or the token's issuer on `alpn`: via the group's named relay if this page takes it, else every
+/// link relay at once, so none stalls.
 async fn reach(
     bound: &Bound,
     to: Option<String>,
@@ -316,10 +248,8 @@ async fn reach(
     alpn: Alpn,
     within: Option<std::time::Duration>,
 ) -> Result<Dialled, JsError> {
-    // The issuer's dial is held as iroh holds one, a lender's as
-    // `dial::held` says, from whichever endpoint: a lender's 4 s of silence
-    // would end the issuer's before its cap did (v1ui-race (a)).
-    // A lender's sending held to `dial::QUEUED` ahead of the page's reading.
+    // The issuer's dial is held as iroh holds one, a lender's as `dial::held` says: a lender's 4 s of silence would end
+    // the issuer's early (v1ui-race (a)).
     let held = to
         .as_ref()
         .map_or_else(Default::default, |_| dial::held(None, Some(dial::QUEUED)));
@@ -334,10 +264,8 @@ async fn reach(
         },
     };
     let named = named(&via)?;
-    // A pass's holder has no document to judge the page's policy by: every
-    // relay it was handed was taken by the page that handed it
-    // ([`relays_of`], `relay_taken`), so the one named for a lender is
-    // taken as handed. A page judges its own.
+    // A pass's holder has no document to judge the page's policy by; its relays were taken by the page that handed them
+    // ([`relays_of`]), so take as handed.
     let mut routes = bound.relays.clone();
     match named {
         Some(relay) if bound.issuer.is_none() || this_page_takes(&relay) => {
@@ -380,9 +308,8 @@ async fn reach(
                     String::from_utf8_lossy(conn.alpn())
                 );
                 t!("LAYER tls/kx: negotiated key exchange = {:?}", dial::kx_group(&conn));
-                // The HTTP rides a bi-stream per request, opened by
-                // `Dialled::fetch`. The tries still in flight are dropped
-                // with the set, so no losing route is left dialling.
+                // HTTP rides a bi-stream per request (`Dialled::fetch`); the tries still in flight drop with the set,
+                // so no losing route is left dialling.
                 return Ok(Dialled { ep: None, conn });
             }
             Ok(Err(e)) => {
@@ -400,13 +327,8 @@ async fn reach(
     }
 }
 
-/// An endpoint a dial owns, closed once the last of what rides it lets
-/// go: the dial, the attempt that made it ([`Direct`]), and each answer
-/// still read off it, which holds its own ([`Dialled::fetch`]).
-/// wasm-bindgen frees an object whose wrapper is collected, and an
-/// endpoint dropped without `close` aborts its connections mid-fetch
-/// (watched 2026-11-19: "Endpoint dropped without calling
-/// `Endpoint::close`" in the trace, the film's fetch then never ending).
+/// An endpoint a dial owns, closed once the last user lets go: dropped without `close`, it aborts its connections
+/// mid-fetch (watched 2026-11-19).
 struct Owned(iroh::Endpoint);
 
 impl Drop for Owned {
@@ -424,18 +346,16 @@ impl Drop for Owned {
 /// the connection, spoken by hyper's HTTP/1 client ([`http`]).
 #[wasm_bindgen]
 pub struct Dialled {
-    /// The endpoint the dial owns, a share of it: one it bound for itself,
-    /// or the data endpoint of a direct path; none when it was dialled
-    /// from an [`Endpoint`], which outlives it.
+    /// The dial's share of its endpoint: one it bound itself, or a direct path's data endpoint; none when dialled from
+    /// an [`Endpoint`], which outlives it.
     ep: Option<std::rc::Rc<Owned>>,
     conn: iroh::endpoint::Connection,
 }
 
 #[wasm_bindgen]
 impl Dialled {
-    /// Ask the computer `method path` with `headers`, an array of `[name,
-    /// value]` sent as named, and `body`, a `ReadableStream` of bytes or
-    /// null: a promise of the page's `Response`, its body streamed.
+    /// Asks the computer `method path` with `headers` (`[name, value]` pairs, as named) and `body` (a byte
+    /// `ReadableStream` or null): a streamed `Response`.
     pub fn fetch(
         &self,
         method: String,
@@ -449,10 +369,8 @@ impl Dialled {
             match http::fetch((conn.clone(), ep), method.clone(), path.clone(), headers, body).await {
                 Ok(response) => Ok(response.into()),
                 Err(e) => {
-                    // Given up while asked, its computer silent for the whole
-                    // idle timeout (`dial::held`): asleep, which the worker
-                    // says without dialling again. One given up before it
-                    // was asked is dialled again.
+                    // Given up while asked, its computer silent for the whole idle timeout (`dial::held`): asleep, said
+                    // with no redial. Given up before asking: redialled.
                     let silent = open && matches!(conn.close_reason(), Some(iroh::endpoint::ConnectionError::TimedOut));
                     let e = if silent { format!("asleep: {e}") } else { e.to_string() };
                     emit(&format!("HTTP: {method} {path} — REFUSED — {e}"));
@@ -462,12 +380,8 @@ impl Dialled {
         })
     }
 
-    /// Ask the computer to switch `path` to another protocol, `headers` an
-    /// array of `[name, value]` naming it (a WebSocket's `Upgrade`, u5-2): a
-    /// promise of `{status, headers, readable, writable}`, the raw bytes of
-    /// the switched stream on the last two once `status` is 101. A service
-    /// worker sees no WebSocket, so the lend's worker speaks its frames over
-    /// these.
+    /// Asks to switch `path` to another protocol (a WebSocket `Upgrade`, u5-2): `{status, headers, readable,
+    /// writable}`, raw bytes once `status` is 101.
     pub fn socket(&self, path: String, headers: js_sys::Array) -> js_sys::Promise {
         let (conn, ep) = (self.conn.clone(), self.ep.clone());
         wasm_bindgen_futures::future_to_promise(async move {
@@ -492,11 +406,8 @@ impl Dialled {
     }
 }
 
-/// Dial the computer that issued `token` on the redeem protocol, the one a
-/// key standing in no group may speak, to ask what the link is for and
-/// redeem it ([`join`]'s bodies), from an endpoint of its own, waiting as
-/// iroh does: the dial's [`Dialled::close`] closes it. (A member dials the
-/// link's computer by [`Endpoint::dial_link`]; #172 took the second way.)
+/// Dials `token`'s issuer on the redeem protocol, which a key in no group may speak, to ask and redeem ([`join`]), from
+/// its own endpoint, closed with it.
 #[wasm_bindgen]
 pub async fn connect_to_join(key: Vec<u8>, token: String) -> Result<Dialled, JsError> {
     let bound = bind_for(key, &token, &[]).await?;
@@ -505,27 +416,16 @@ pub async fn connect_to_join(key: Vec<u8>, token: String) -> Result<Dialled, JsE
     Ok(Dialled { ep, conn })
 }
 
-/// Bind one endpoint as the person whose key is `key`, in the group whose
-/// link's token is `token`, to dial each lender from ([`Endpoint::dial`]):
-/// the service worker's (DESIGN §3, call 3). A relay keeps one endpoint
-/// per key and sets the older aside when another binds
-/// (iroh-relay-1.0.2/src/server/clients.rs:80-92), so the worker holds one
-/// for every lender it reaches, never one per dial.
+/// Binds one endpoint for the service worker to dial every lender from (DESIGN §3, call 3): a relay keeps one endpoint
+/// per key, setting the older aside.
 #[wasm_bindgen]
 pub async fn endpoint(key: Vec<u8>, token: String, meets: Option<Vec<String>>) -> Result<Endpoint, JsError> {
     let bound = bind_for(key, &token, &meets.unwrap_or_default()).await?;
     Ok(Endpoint { bound })
 }
 
-/// Bind one endpoint for a pass's holder, whose key is `key` — this run's,
-/// which `link`, the holder's, names, or with none the holder's own —
-/// reaching the group through `relays` — every relay the group's link
-/// carries that this page's policy takes, its public fallback among them —
-/// refused with none: a lend's origin's worker (u5-2; DESIGN §3, "Lent
-/// apps", call 6). It is handed no group link's token, which would let it
-/// join the group, and `pass` and `link` are presented at the relays it is
-/// handed, since a group's own relay admits the key by them as the door
-/// does, the key standing in no group (self-host).
+/// Binds one endpoint for a pass's holder through `relays`, refused with none (DESIGN §3, call 6); given no group
+/// token, it presents `pass` and `link`.
 #[wasm_bindgen]
 pub async fn holder_endpoint(
     key: Vec<u8>,
@@ -549,10 +449,8 @@ pub fn relay_of(token: String) -> Result<Option<String>, JsError> {
     Ok(link.relays.first().map(|r| RelayUrl::from(r.clone()).to_string()))
 }
 
-/// Every relay a link's `token` carries that this page's policy takes,
-/// dotless, in the order the link carries them: what a pass's holder is
-/// handed in place of the token, so an app does not revert to a route the
-/// page refuses (u5-2; relay fallbacks).
+/// Every relay a link's `token` carries that this page takes, dotless, in order: handed to a pass's holder in place of
+/// the token (u5-2; relay fallbacks).
 #[wasm_bindgen]
 pub fn relays_of(token: String, meets: Option<Vec<String>>) -> Result<Vec<String>, JsError> {
     let link = Token::decode(&token).ok_or_else(|| JsError::new("not a link's token"))?;
@@ -560,9 +458,8 @@ pub fn relays_of(token: String, meets: Option<Vec<String>>) -> Result<Vec<String
     Ok(ways.iter().map(ToString::to_string).collect())
 }
 
-/// Whether this page's policy takes `relay`, a URL: what a page asks
-/// before handing a lend's worker the relay its record names for a lender,
-/// so the worker is never handed one the page refuses (relay fallbacks).
+/// Whether this page's policy takes `relay`, asked before handing a lend's worker its lender's relay, so the worker
+/// never gets one the page refuses.
 #[wasm_bindgen]
 pub fn relay_taken(relay: String) -> bool {
     relay::parse(&relay).is_ok_and(|url| this_page_takes(&url))
@@ -576,9 +473,8 @@ pub fn issuer_of(token: String) -> Result<String, JsError> {
     Ok(hex::encode(link.issuer.as_bytes()))
 }
 
-/// Whether a computer whose answer carries `version`, none when it carries
-/// none, runs an older svrngs than this page: the node's one rule
-/// ([`version::older`]), so a page and a computer judge it alike.
+/// Whether a computer whose answer carries `version` (or none) runs an older svrngs than this page, by the node's one
+/// rule ([`version::older`]).
 #[wasm_bindgen]
 pub fn older(version: Option<u32>) -> bool {
     version::older(version)
@@ -591,18 +487,15 @@ pub fn links(version: Option<u32>) -> bool {
     version::links(version)
 }
 
-/// This build's version, as a discovery ask carries it: the one constant
-/// the page sends in `x-svrngs-version` at the phone's discovery edge
-/// (SCOPE_PARALLEL.md), so a page and a computer agree.
+/// This build's version, which the page sends as `x-svrngs-version` at the phone's discovery edge (SCOPE_PARALLEL.md),
+/// so a page and a computer agree.
 #[wasm_bindgen]
 pub fn current_version() -> u32 {
     version::VERSION
 }
 
-/// The label of the lend `name` of the kind `kind` lent by the computer
-/// whose key is `lender`, 64 hex, in `group` when its group carries it, as
-/// a computer of `version` lists it: one DNS label, its origin's name
-/// (u5-2; svrngs-core's `Label::lent`, the computer's rule too).
+/// The DNS label of lend `name` of kind `kind` by `lender` (64 hex), in `group` when its group carries it, as `version`
+/// lists it (`Label::lent`).
 #[wasm_bindgen]
 pub fn label(
     lender: String,
@@ -617,19 +510,15 @@ pub fn label(
     Ok(Label::lent(&key, &name, carried.map(|g| (kind.as_str(), g))).to_string())
 }
 
-/// Whether `raw` is a lend's label, as svrngs-core reads one
-/// (`Label::parse`): a host whose first name is one is a lend's origin, so
-/// the group's page there is one the lend's worker is not serving
-/// (web/app.js `cold`).
+/// Whether `raw` is a lend's label (`Label::parse`): a host starting with one is a lend's origin, so the group's page
+/// there is not served by the worker.
 #[wasm_bindgen]
 pub fn is_label(raw: String) -> bool {
     Label::parse(&raw).is_some()
 }
 
-/// The label a port's app lent by `lender`, 64 hex, writes the kind
-/// `kind`'s part of `group` under: what its write pass names, so the fold
-/// lets its holder write as its person (svrngs-core's `grant.rs` `carries`;
-/// capability-signed). A carried app's own label already does.
+/// The label under which a port's app lent by `lender` writes `kind`'s part of `group`: what its write pass names
+/// (grant.rs `carries`).
 #[wasm_bindgen]
 pub fn carried_label(lender: String, kind: String, group: String) -> Result<String, JsError> {
     let name = svrngs_core::pass::carried_name(&kind, &group);
@@ -638,10 +527,8 @@ pub fn carried_label(lender: String, kind: String, group: String) -> Result<Stri
         .ok_or_else(|| JsError::new("not a computer's key"))
 }
 
-/// The person whose key is `person` lets the key `holder`, 64 hex, act as
-/// them for the app `app` toward it and the lends `reads` until `until`,
-/// seconds since 1970: the pass, as the door reads it from a request (u5-2,
-/// sup-1; svrngs-core's `Pass`).
+/// The pass: `person` lets `holder` (64 hex) act as them for `app` and the lends `reads` until `until`, Unix seconds
+/// (u5-2, sup-1; svrngs-core `Pass`).
 #[wasm_bindgen]
 pub fn pass(
     person: Vec<u8>,
@@ -669,11 +556,8 @@ fn signing(key: Vec<u8>) -> Result<svrngs_core::SigningKey, JsError> {
     Ok(svrngs_core::SigningKey::from_bytes(&bytes))
 }
 
-/// The bytes the holder of the pass `pass` signs for its link to the key
-/// `to`, 64 hex, and, given its signature `sig`, the link as the door reads
-/// it beside the pass (`x-svrngs-link`; svrngs-core's `authority::resolve`):
-/// each worker run's endpoint key, named by a holder no page can copy
-/// (capability-signed; DESIGN §3).
+/// The bytes a pass's holder signs for its link to `to` (64 hex); given `sig`, the link the door reads as
+/// `x-svrngs-link` (`authority::resolve`).
 #[wasm_bindgen]
 pub fn link(pass: String, to: String, sig: Option<Vec<u8>>) -> Result<Vec<u8>, JsError> {
     let mut link = Pass::decode(&pass).ok_or_else(|| JsError::new("not a pass"))?.link(&to);
@@ -686,10 +570,8 @@ pub fn link(pass: String, to: String, sig: Option<Vec<u8>>) -> Result<Vec<u8>, J
     }
 }
 
-/// The line the key `key` signs for `act`, JSON, in the group `group`, at
-/// `seq` after the line whose id is `prev`, at `ts` seconds since 1970: a
-/// phone's own yes, which any computer carries unchanged (capability-signed;
-/// svrngs-core's `sign_act`, the one place an act is made).
+/// The line `key` signs for `act` in `group` at `seq` after `prev`, at `ts` Unix seconds: a phone's own yes, carried
+/// unchanged (svrngs-core `sign_act`).
 #[wasm_bindgen]
 pub fn sign_line(
     key: Vec<u8>,
@@ -705,10 +587,8 @@ pub fn sign_line(
     Ok(serde_json::to_string(&line)?)
 }
 
-/// [`sign_line`]'s line for the key `actor`, 64 hex, before its signature,
-/// under the pass `grant`, and the bytes its holder signs: a phone's act in
-/// an app it opened, signed by a holder no page can copy (svrngs-core's
-/// `unsigned_act`).
+/// [`sign_line`]'s line for `actor` (64 hex) before its signature, under the pass `grant`, and the bytes its holder
+/// signs (svrngs-core `unsigned_act`).
 #[wasm_bindgen]
 pub fn unsigned_line(
     actor: String,
@@ -725,14 +605,8 @@ pub fn unsigned_line(
     Ok(js_sys::Array::of2(&serde_json::to_string(&line)?.into(), &message))
 }
 
-/// The signer's approval of `line`, the app's entry in `group`, at `now`
-/// by its own clock (web/sign.js; HOLDER_APPROVAL §3.D): the grant with the
-/// entry named, as JSON, and the bytes the approver `approver` signs — the
-/// signer's key never leaves WebCrypto, so it signs them there and puts
-/// the signature in the grant's `approval`. Only while the open's `reach` pass is live
-/// for the line's holder, `grant` the one the line carries and one the open
-/// issued, both naming `approver`, of one lender's app, and the line
-/// stamped within five minutes of `now`.
+/// The signer's approval of `line` and the bytes `approver` signs in WebCrypto (HOLDER_APPROVAL §3.D); only on a live
+/// `reach` pass, line within 5 min.
 #[wasm_bindgen]
 pub fn approve_line(
     approver: String,
@@ -772,12 +646,8 @@ fn unsigned(
     Ok(svrngs_core::unsigned_act(actor, &group, ts as i64, kind))
 }
 
-/// A phone's write to the app at the label `label`, `asked` as JSON (set.rs
-/// `Asked`), checked: `[message, set, place]`, what its open's approver
-/// signs, the set its signature goes in (`set_sealed`) and its place, its
-/// home and seq; `[]` where it changes nothing, checked so, and is
-/// no set; or `[null, words]`, why not, in words for the person
-/// (web/sign.js, which alone holds the approver).
+/// A phone's write to the app at `label`, checked (set.rs `Asked`): `[message, set, place]` to sign, `[]` where it
+/// changes nothing, or `[null, words]`.
 #[wasm_bindgen]
 pub fn set_checked(label: String, asked: String) -> Result<js_sys::Array, JsError> {
     let asked: set::Asked = serde_json::from_str(&asked)?;
@@ -813,33 +683,26 @@ pub struct Endpoint {
 
 #[wasm_bindgen]
 impl Endpoint {
-    /// Dial the computer whose key is `lender`, 64 hex, through `relay`,
-    /// the one its group names, on the members' protocol: a phone dials
-    /// whoever lends a service itself (DESIGN §3, call 4). The dial's
+    /// Dials `lender` (64 hex) through its group's named `relay` on the members' protocol (DESIGN §3, call 4);
     /// [`Dialled::close`] closes only its connection.
     pub async fn dial(&self, lender: String, relay: Option<String>) -> Result<Dialled, JsError> {
         reach(&self.bound, Some(lender), relay, Alpn::Member, Some(dial::DIAL_WITHIN)).await
     }
 
-    /// Dial the computer that made the group's link, on the members'
-    /// protocol, given up when not answered within [`dial::LINK_WITHIN`],
-    /// from this endpoint, so the page dials it and the lenders at once
-    /// from the one endpoint a relay keeps per key (v1ui-race (a)).
+    /// Dials the link's maker on the members' protocol, given up at [`dial::LINK_WITHIN`], from this endpoint, the one
+    /// a relay keeps per key (v1ui-race (a)).
     pub async fn dial_link(&self) -> Result<Dialled, JsError> {
         reach(&self.bound, None, None, Alpn::Member, Some(dial::LINK_WITHIN)).await
     }
 
-    /// Dial the computer whose key is `lender` through `relay`, as
-    /// [`Self::dial`], on the pass holders' protocol, as a pass's holder:
-    /// every request presents the pass (u5-2).
+    /// Dials `lender` through `relay`, as [`Self::dial`], on the pass holders' protocol: every request presents the
+    /// pass (u5-2).
     pub async fn dial_lend(&self, lender: String, relay: Option<String>) -> Result<Dialled, JsError> {
         reach(&self.bound, Some(lender), relay, Alpn::Lend, Some(dial::DIAL_WITHIN)).await
     }
 
-    /// Dial the computer whose key is `lender` through `relay` on the
-    /// WebRTC protocol, as a phone offering a direct path does (webrtc-page;
-    /// `crates/svrngs-node/src/webrtc.rs` `OFFER_ROUTE`): the offer and its
-    /// answer cross on this connection, the pass presented with it.
+    /// Dials `lender` through `relay` on the WebRTC protocol (webrtc.rs `OFFER_ROUTE`): the offer and answer cross on
+    /// this connection, the pass presented.
     pub async fn dial_webrtc(&self, lender: String, relay: Option<String>) -> Result<Dialled, JsError> {
         reach(&self.bound, Some(lender), relay, Alpn::WebRtc, Some(dial::DIAL_WITHIN)).await
     }
@@ -850,17 +713,8 @@ impl Endpoint {
     }
 }
 
-// ── the direct path (webrtc-page; RELAY_COMMONS design 4) ───────────────
-//
-// The lend worker's fresh data endpoint, ported from the spike's `Data`
-// (svrn-docs `rings/current/webrtc-transport-spike/page/src/lib.rs`, the
-// port map): its own key and the wire whose datagrams the lend's window
-// carries — a service worker has no RTCPeerConnection, so the window holds
-// the channel and passes each datagram here over a port. It dials WebRTC
-// alone, then again with the relay beside it, since iroh takes a custom
-// path only on a connection whose first path is not the relay (the spike's
-// Q1); the offer naming this endpoint's key crosses on the run's own dial
-// (`Endpoint::dial_webrtc`).
+// The direct path (webrtc-page; RELAY_COMMONS 4): a fresh data endpoint whose datagrams the window's channel carries;
+// workers lack RTCPeerConnection.
 
 // The wire, the node's file compiled here too (the port map). Formatted
 // by its own crate's rustfmt.toml, not by this one's, as `relay` above is.
@@ -873,17 +727,12 @@ mod wire;
 #[rustfmt::skip]
 mod paths;
 
-/// The wire's receive side: the sender the window's channel's datagrams
-/// go in through, each attempt's own (the director's finding 2, 3d40e17c:
-/// thread-locals here were one per worker, so a second attempt there sent
-/// the first one's datagrams to its own window).
+/// The wire's receive side, one sender per attempt: thread-locals were one per worker, so a second attempt sent the
+/// first's datagrams to its window.
 type Arrived = tokio::sync::mpsc::UnboundedSender<(wire::PeerKey, Vec<u8>)>;
 
-/// A datagram the window's channel brought, from `peer`, into `arrived`.
-/// A free function, not a method: the data endpoint's dial holds its object
-/// borrowed while it waits, and wasm-bindgen refuses every other call on
-/// it meanwhile, so the handshake's own replies would be thrown away (the
-/// spike's README, "A trap on the way"; page/src/lib.rs:210-235).
+/// A free function, not a method: the data endpoint's dial holds its object borrowed, so wasm-bindgen would refuse the
+/// call and drop handshake replies.
 fn data_push(arrived: &Arrived, peer: wire::PeerKey, datagram: js_sys::Uint8Array) {
     let _ = arrived.send((peer, datagram.to_vec()));
 }
@@ -899,15 +748,8 @@ pub struct Direct {
     arrived: Arrived,
 }
 
-/// Bind the data endpoint for the lender whose key is `lender`, 64 hex,
-/// reaching the network through `relays` (the pass's, as the run's
-/// endpoint is), dialling the lender through `relay` when it is named:
-/// every datagram out goes to `out`, and what the window's channel brings
-/// comes in through [`data_push`]. Its key is `key`, made fresh for the
-/// attempt, which `link`, the holder's, names: it presents `pass` and
-/// `link` at its relays, as the run's own endpoint does
-/// ([`holder_endpoint`]), since a group's own relay admits it by them, the
-/// key standing in no group (self-host).
+/// Binds a fresh data endpoint for `lender` through `relays`; datagrams go out to `out`, in by [`data_push`]; it
+/// presents `pass` and `link` (self-host).
 #[wasm_bindgen]
 pub async fn direct_start(
     lender: String,
@@ -925,9 +767,8 @@ pub async fn direct_start(
     })?;
     let named = named(&relay)?;
     let mut parsed = handed(&relays.unwrap_or_default())?;
-    // A pass kept before relay fallbacks names one relay and no `relays`:
-    // the relay named for the lend is the data endpoint's way in then
-    // (web/lend.js `direct`, as `opened` reads them).
+    // A pass kept before relay fallbacks names one relay and no `relays`, so the lend's named relay is the data
+    // endpoint's way in (web/lend.js `direct`).
     if parsed.is_empty() {
         parsed.extend(named.iter().cloned());
     }
@@ -938,10 +779,8 @@ pub async fn direct_start(
     t!("LAYER key: ok — the data endpoint's key {}", secret.public());
     let me = *secret.public().as_bytes();
     let (arrived, arrivals) = tokio::sync::mpsc::unbounded_channel();
-    // The wire's send must be `Send`, which `out` is not: it takes the
-    // datagram into this attempt's own queue, and a task of this thread,
-    // owning `out`, hands each to the window. The task ends when the wire,
-    // and so the endpoint, is dropped.
+    // The wire's send must be `Send` and `out` is not, so datagrams queue to a local task owning `out`; it ends when
+    // the wire, and so the endpoint, drops.
     let (sent, mut sending) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
     wasm_bindgen_futures::spawn_local(async move {
         while let Some(datagram) = sending.recv().await {
@@ -975,16 +814,8 @@ pub async fn direct_start(
 
 #[wasm_bindgen]
 impl Direct {
-    /// The direct attempt, driven here so the worker's JavaScript stays
-    /// thin (webrtc-page): the window is asked over `port` — the worker's
-    /// end of the channel it announced itself on (`{webrtc: 'here'}`,
-    /// shim.js) — for the offer, which is POSTed to the lender through
-    /// `dial` with `headers` (the pass and the link the run's own dials
-    /// present); the answer is handed back; and once the window says the
-    /// channel is open, the data endpoint dials, its channel's datagrams
-    /// from then on going in through [`data_push`]. Answers the data
-    /// connection as a dial the worker's fetches go through, or none when
-    /// the channel never opened.
+    /// Drives the WebRTC offer and answer over `port` and `dial`, then dials the data endpoint once the channel opens
+    /// (webrtc-page); none if it never does.
     pub async fn go(
         &mut self,
         dial: &Dialled,
@@ -1028,14 +859,8 @@ impl Direct {
         each_told(&port, "datagram", move |bytes| {
             data_push(&arrived, peer, js_sys::Uint8Array::new(&bytes))
         });
-        // The two dials of the spike's Q1: WebRTC alone, then again with the
-        // relay beside it, so the relay is backup on a connection whose first
-        // path is not the relay. iroh may establish the second on the relay
-        // alone, the custom address untried (the spike's Q1: dialled with the
-        // relay beside it, iroh picks the relay) — so the first is kept too,
-        // its path the window's channel, and whichever holds the channel
-        // carries the dial: the second when it has it, its relay backup with
-        // it, else the first, whose relay the remote's addresses add.
+        // The spike's Q1 dials: WebRTC alone, then with the relay; iroh may put the second on the relay alone, so both
+        // are kept, and the channel's one carries.
         let (data, peer) = (&self.data.0, self.peer);
         let dial = |at: Vec<iroh::TransportAddr>, what: &'static str| async move {
             let to = iroh::EndpointAddr::from_parts(peer, at);
@@ -1055,13 +880,8 @@ impl Direct {
         }
         let second = dial(at, "dial both").await?;
         self.conn = Some(if on_the_channel(&second, false) { second } else { first });
-        // The direct path is the attempt's point, and iroh may settle the
-        // connection on the relay first (the channel is still opening),
-        // leaving the film there: wait, bounded, for `webrtc` to be the
-        // selected path — the spike's Q1, 100 ms there — for as long as a
-        // silent path lives (`paths::PATH_IDLE`), since one not selected by
-        // then is given up. The relay carries if it never is, said in the
-        // trace.
+        // iroh may settle on the relay while the channel opens, so wait up to `paths::PATH_IDLE` for `webrtc` to be
+        // selected; else the relay carries, traced.
         let by = n0_future::time::Instant::now() + paths::PATH_IDLE;
         while !self.webrtc_selected() && n0_future::time::Instant::now() < by {
             n0_future::time::sleep(std::time::Duration::from_millis(25)).await;
@@ -1083,11 +903,8 @@ impl Direct {
         self.conn.as_ref().is_some_and(|conn| on_the_channel(conn, true))
     }
 
-    /// Whether the direct path stands: the data connection open, and the
-    /// window's channel among its paths. iroh gives up a path silent for
-    /// `paths::PATH_IDLE`, so a channel closed or an ICE disconnected ends
-    /// it, as an attempt that never dialled has none (webrtc-page;
-    /// demo/runs/phone-home/2026-11-20, "What it found" 1).
+    /// Whether the direct path stands: the data connection open with the window's channel among its paths; iroh drops a
+    /// path silent for `paths::PATH_IDLE`.
     pub fn on(&self) -> bool {
         let on = (self.conn.as_ref()).is_some_and(|conn| conn.close_reason().is_none() && on_the_channel(conn, false));
         t!("RUNTIME: the direct path to {} stands: {on}", self.peer.fmt_short());
@@ -1116,17 +933,14 @@ impl Direct {
     }
 }
 
-/// Whether `conn`'s paths hold the custom one (the window's channel), as
-/// [`Direct::paths`] spells it, the selected one when `only_selected`: the
-/// connection the dial is carried by, and whether the channel carries it.
+/// Whether `conn`'s paths hold the window's channel ([`Direct::paths`]), the selected path alone when `only_selected`.
 fn on_the_channel(conn: &iroh::endpoint::Connection, only_selected: bool) -> bool {
     let custom = |addr: &iroh::TransportAddr| matches!(addr, iroh::TransportAddr::Custom(_));
     (conn.paths().iter()).any(|p| (p.is_selected() || !only_selected) && custom(p.remote_addr()))
 }
 
-/// `what`'s value in a message `port` brings, as a promise: the window's
-/// answer to the direct attempt's ask (webrtc-page). Later messages are
-/// let be, and a value the window never sends leaves it waiting.
+/// `what`'s value in a message `port` brings, as a promise (webrtc-page); later messages are let be, and a value never
+/// sent leaves it waiting.
 async fn told(port: &web_sys::MessagePort, what: &str) -> Result<JsValue, JsError> {
     let promise = js_sys::Promise::new(&mut |resolve, _| {
         each_told(port, what, move |value| drop(resolve.call1(&JsValue::NULL, &value)));
@@ -1134,9 +948,8 @@ async fn told(port: &web_sys::MessagePort, what: &str) -> Result<JsValue, JsErro
     wasm_bindgen_futures::JsFuture::from(promise).await.map_err(page)
 }
 
-/// Each value at `what` in a message `port` brings, handed to `each`, in
-/// place of whatever the port handed its messages to before: how the
-/// worker hears the window (webrtc-page).
+/// Hands `each` every value at `what` in messages `port` brings, replacing its earlier handler: how the worker hears
+/// the window (webrtc-page).
 fn each_told(port: &web_sys::MessagePort, what: &str, mut each: impl FnMut(JsValue) + 'static) {
     let what = what.to_owned();
     let closure = Closure::wrap(Box::new(move |event: web_sys::MessageEvent| {

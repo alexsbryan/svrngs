@@ -1,9 +1,5 @@
-//! A navigation into a lend, judged as a fetch is (capability-navigation;
-//! svrn-docs `rings/current/WHAT_CAN_ACT_AS_YOU.md` §3, shortfall 6): a
-//! lend's page that frames another lend, or posts a form into it, asks as
-//! that page, held to what its lender declared it reads and to the yes a
-//! lend that asks needs, as its fetch is. A link the person follows stays
-//! the person going there.
+//! A navigation into a lend is judged as a fetch (WHAT_CAN_ACT_AS_YOU.md §3, shortfall 6): framing or posting into a
+//! lend asks as that page.
 
 use super::*;
 
@@ -52,22 +48,8 @@ fn asked(heads: &KeptHeads) -> Vec<String> {
 }
 
 in_both_engines!(
-    /// **A navigation from another lend's page is judged as its fetch**
-    /// (shortfall 6, `origin.rs`'s `app_of`). Ada's computer lends a page
-    /// reading kind `k`, a shelf of kind `j`, a box of kind `k` that asks
-    /// its person first, to which ada said no yes, and notes of kind `k`.
-    /// Opened by its typed address and moved within itself by a link, the
-    /// page reaches each of the other three by a fetch, a frame and a form
-    /// posted as the whole tab: the fetch is refused, the shelf because the
-    /// page does not read it and the box because ada said no yes, and so are
-    /// the frame and the form, which before this test reached each as the
-    /// person going there; the notes, which the page reads, are reached by
-    /// its fetch and frame, as the page, and by its form never (door.rs
-    /// `admit`: another app only reads). Kept: the typed address, the page moving
-    /// within itself, and a link from the page into each, which the person
-    /// follows as themselves. Planted: `app_of` taking every navigation for
-    /// the lend's own page again, and the frame and the form reach the
-    /// shelf and the box.
+    /// A navigation from another lend's page is judged as its fetch (shortfall 6, `origin.rs` `app_of`). Planted:
+    /// `app_of` taking all as the lend's own page.
     a_navigation_from_another_lend_s_page_is_judged_as_its_fetch
 );
 async fn a_navigation_from_another_lend_s_page_is_judged_as_its_fetch(engine: Engine) {
@@ -161,19 +143,8 @@ async fn a_navigation_from_another_lend_s_page_is_judged_as_its_fetch(engine: En
 }
 
 in_both_engines!(
-    /// **A lend's bookmark opens cold on a computer** (svrn-docs
-    /// `rings/current/IN_THE_BROWSER.md` §4; DESIGN §7, "On a computer";
-    /// `origin.rs`'s `lent`). Ada's browser, which svrngs opened its home
-    /// page in and no lend, goes to the address of her lend `app` at a deep
-    /// path, as a bookmark opens it: the lend's origin, showing no session,
-    /// sends the whole tab to the home page's `/to`, which grants it as the
-    /// home page's own open does, with the home page's session, and it lands
-    /// on the app at that path. Kept: a frame from there of another lend
-    /// opened nowhere is refused there, never sent on to the home page; a
-    /// browser svrngs opened nothing in is refused by the home page, in its
-    /// words. Red on 1b1a4a5d, the lend's origin refusing the bookmark:
-    /// "Open svrngs from your computer". Planted: the hop for any request,
-    /// and the frame is sent on to the home page.
+    /// A lend's bookmark opens cold on a computer via the home page's `/to` (IN_THE_BROWSER.md §4; DESIGN §7). Red on
+    /// 1b1a4a5d. Planted: the hop for all.
     a_lends_bookmark_opens_cold_on_a_computer
 );
 async fn a_lends_bookmark_opens_cold_on_a_computer(engine: Engine) {

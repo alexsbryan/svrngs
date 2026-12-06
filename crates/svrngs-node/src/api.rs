@@ -1,24 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rails/src/api.rs@e1a43bcd2
-//! The loopback routes a shim author touches, and nothing else.
-//!
-//! The ring rail's doors, `/v1/rail/{append,log,live,people}`, in [`crate::rail`];
-//! beside them (svrngs, u5-1) the groups this computer holds and what their
-//! people lend, `/v1/{groups,lends}`, in [`crate::surface`]. The address it
-//! is served on is written to [`API_FILE`] in the data dir.
-//! (svrngs: the mesh, media, publish, origin, membership, store and ledger
-//! doors beside them stay behind; PLAN §4, U3's inventory.)
-//!
-//! **Loopback is not the auth; the token is** (give-token). The bind
-//! refuses any address that is not loopback, and every request to the
-//! record asks with a code the token in [`TOKEN_FILE`] makes for its own
-//! connection ([`ask`], [`holds_the_token`]), never with the token, which
-//! is refused from any program ([`as_whom`]; "Never send the key",
-//! V1.13.3). A container on a Mac running podman reaches the Mac's
-//! `127.0.0.1` (svrn-docs `rings/current/GIVE.md` §5), so loopback alone
-//! let a program meant to be contained write as the person; a program the
-//! person runs reads the token as it could read their key, so it still
-//! acts as them (WHAT_CAN_ACT_AS_YOU §4, kept for their own programs).
+//! The loopback routes a shim author touches: the rail's doors and `/v1/{groups,lends}`. Loopback is not the auth; the
+//! token is (give-token, V1.13.3).
 
 use std::net::{Ipv6Addr, SocketAddr};
 
@@ -35,9 +18,7 @@ use tokio::net::TcpListener;
 use crate::rail::RailApi;
 use crate::share::{self, ANSWERED_WITHIN};
 
-/// Why the API did not start. (Upstream's were two variants of the daemon's
-/// `Refusal`, `lib.rs:122-123`, which did not come over; named here as the
-/// crate names its errors, since `Refusal` is the command's, cli.rs.)
+/// Why the API did not start.
 #[derive(Debug, thiserror::Error)]
 pub enum ApiError {
     #[error("{0} is not a loopback address; the record is this computer's alone")]
@@ -58,9 +39,8 @@ pub enum ApiError {
     NoToken(std::path::PathBuf),
 }
 
-/// The file in the data dir, beside [`API_FILE`] and owner-only (0600),
-/// holding the token a program keys its asks of svrngs with ([`ask`]),
-/// never sending it: made at the first start and kept ([`kept_token`]).
+/// The owner-only (0600) file in the data dir holding the token a program keys its asks with ([`ask`]), never sending
+/// it; made at first start and kept.
 pub const TOKEN_FILE: &str = "token";
 
 /// This computer's token: named for how a program showed it before
@@ -69,14 +49,8 @@ pub const TOKEN_FILE: &str = "token";
 pub struct Bearer(std::sync::Arc<str>);
 
 impl Bearer {
-    /// What `request` asks with, compared in constant time by the sign-in
-    /// provider's `same`: the token itself, sent as a key, refused as
-    /// [`Unasked::Bearer`]: a word of its own anywhere in a header a
-    /// program sends a key in (`crate::play::KEYS`), so with a scheme in
-    /// any case or none, any whitespace, and anything after it; a code,
-    /// `Authorization: Svrngs <code>`, taken only where it is [`ask`]'s for
-    /// the nonce its connection's last proof gave ([`Line`]) and that
-    /// connection's two ends, else refused saying why; or none of these.
+    /// What `request` asks with, compared in constant time: the token itself in a key header (refused,
+    /// [`Unasked::Bearer`]), its connection's code, or none.
     fn asked(&self, request: &Request) -> Option<Result<(), Unasked>> {
         let (same, secret) = (crate::oidc::provider::same, self.secret().as_bytes());
         let headers = request.headers();
@@ -107,10 +81,8 @@ impl Bearer {
     }
 }
 
-/// The token kept in `data_dir`, or, before the first start, a fresh one
-/// written there owner-only, as the sign-in key is kept (`oidc.rs`). A file
-/// that cannot be read, or holds no token svrngs made, is refused, never
-/// replaced: a program that read it would be refused in silence.
+/// The token kept in `data_dir`, or a fresh one written owner-only before first start. An unreadable or foreign file is
+/// refused, never replaced.
 #[expect(clippy::disallowed_methods, reason = "draws the record's token")]
 pub fn kept_token(data_dir: &std::path::Path) -> Result<Bearer, ApiError> {
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -136,19 +108,12 @@ pub fn kept_token(data_dir: &std::path::Path) -> Result<Bearer, ApiError> {
         .ok_or(ApiError::NoToken(path))
 }
 
-/// The file in the data dir naming where the API listens, as a URL and a
-/// newline (`http://127.0.0.1:<port>`), so an app the node did not start
-/// finds it (u5-1), and the command listens there again at its next start
-/// ([`kept_address`]; the first takes any free port, `svrngs::cli::API`).
-/// A node that has stopped leaves it naming a port that refuses, which is
-/// what an app asking it then hears.
+/// The data-dir file naming where the API listens (`http://127.0.0.1:<port>`), for apps the node did not start (u5-1).
+/// A stopped node leaves a dead port.
 pub const API_FILE: &str = "api";
 
-/// Where [`write_address`] last said the API listens in `data_dir`, so it
-/// listens there again (start-address: a bookmark and a program's address
-/// survive a restart, `demo/runs/start/2026-10-13/README.md` §4); `None`
-/// before the first start. A file naming no address is refused, never read
-/// as none, which would move the address in silence.
+/// Where the API last listened, to listen there again after a restart; `None` before first start. A file naming no
+/// address is refused, not read as none.
 pub fn kept_address(data_dir: &std::path::Path) -> Result<Option<SocketAddr>, ApiError> {
     let path = data_dir.join(API_FILE);
     let text = match std::fs::read_to_string(&path) {
@@ -173,20 +138,8 @@ pub fn write_address(data_dir: &std::path::Path, addr: SocketAddr) -> Result<(),
     Ok(())
 }
 
-/// `body` posted to `route` of svrngs at `api`, as [`API_FILE`] names it,
-/// or `route` got where there is none, asked as the person holding
-/// `token` on one connection, and only once svrngs has proved on it that
-/// it holds the token: a fresh challenge asked of `POST /v1/proof`, its
-/// answer checked against this connection's own two ends ([`proven`]),
-/// and then asked with the code made for the nonce that answer gave this
-/// connection ([`ask`]). So the token is sent nowhere, and what can't prove
-/// it holds it is sent no code either: a program holding svrngs's address
-/// while svrngs is down, of any account, in a container or a sandbox or
-/// not, or one carrying the challenge to svrngs on a connection of its
-/// own; else why not. The one way svrngs's command asks svrngs (cli.rs
-/// `Here::ask`, `svrngs ask`). Only a svrngs of this command's [`build`] is
-/// asked, but for [`crate::surface::STOP_ROUTE`], which asks any svrngs
-/// holding the token to stop, so this build can start in its place.
+/// Asks svrngs at `api` as the token's holder, only once it proved on this connection that it holds it ([`proven`]), so
+/// the token is sent nowhere.
 #[expect(
     clippy::disallowed_methods,
     reason = "dial: svrngs's own API, proved before it is asked"
@@ -236,10 +189,8 @@ pub enum Withheld {
     /// Nothing takes a connection there, or answers on it: svrngs isn't
     /// running.
     Away,
-    /// What answers is a svrngs of another [`build`] than this command's:
-    /// the one its proof names, or none from one too old to name it (404,
-    /// or a proof with no nonce or no build); or, at 404, not svrngs at
-    /// all, which only the data dir's lock tells apart (cli.rs `Here`).
+    /// A svrngs of another [`build`]: the one its proof names, or none if too old to name it; at 404 maybe not svrngs,
+    /// which only the data dir's lock tells.
     Another(Option<String>),
     /// Nothing answered the challenge within [`PROVE_WITHIN`].
     Unanswered,
@@ -248,17 +199,14 @@ pub enum Withheld {
     Unproven,
 }
 
-/// Why svrngs answers a program not as its person ([`as_whom`],
-/// [`holds_the_token`]): a closed set (AGENTS 9), each said in words that
-/// say what to do instead.
+/// Why svrngs answers a program not as its person: a closed set (AGENTS 9), each in words that say what to do instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Unasked {
     /// svrngs's token itself, sent as a key ([`Bearer::asked`]).
     #[error("svrngs doesn't take its token from a program any more: ask through `svrngs ask <route>`, or apps/client/svrngs.mjs, as `svrngs guide` shows")]
     Bearer,
-    /// svrngs's token itself at a lend's address, where a program that
-    /// can't ask with a code uses the lend by Play (`crate::play`), and
-    /// svrngs.mjs asks with one; `svrngs ask` asks svrngs's API alone.
+    /// svrngs's token itself at a lend's address, where a program that can't ask with a code uses the lend by Play
+    /// (`crate::play`).
     #[error("svrngs doesn't take its token from a program any more. To use what's lent here from a program, press Play on it on your home page, and give the program any text as its key; or, from JavaScript, ask through apps/client/svrngs.mjs, which asks as you at a lend's address too")]
     BearerAtALend,
     /// More than one `Authorization`, so none of them is taken.
@@ -286,23 +234,12 @@ impl Unasked {
     }
 }
 
-/// How long svrngs's command waits for svrngs's address to take its
-/// connection, and then for svrngs to prove itself on it ([`asked`]): past svrngs's start, which holds
-/// its address well before it takes a connection there (node.rs
-/// `start_on`: the endpoint and the folders between, some 300 ms on a Mac
-/// with its groups, its log said, 2026-11-21), and past a pause of a loaded
-/// computer as long, many times over. Waiting gives nothing away, as
-/// nothing without the token can prove it holds it; and it is waited only
-/// where something took the connection, since nothing listening refuses at
-/// once. As long as a share's port has to take a connection
-/// (`door::bound::CONNECT_WITHIN`) and Give gives each call (apps/give).
+/// How long the command waits for svrngs to take its connection and prove itself: well past a start (~300 ms on a Mac,
+/// 2026-11-21) or a loaded pause.
 pub const PROVE_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// 32 random bytes as 64 lowercase hex characters, made fresh: a client's
-/// challenge for svrngs's proof, for each connection ([`proof`],
-/// [`asked`]), and the nonce svrngs gives that connection with it, which
-/// its code is made for ([`ask`], [`proved`]); parsed, so svrngs refuses
-/// anything else before it proves, and its command any other nonce.
+/// 32 fresh random bytes as 64 lowercase hex: a client's challenge per connection and the nonce svrngs gives with its
+/// proof. Anything else is refused.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(try_from = "String")]
 pub struct Challenge(String);
@@ -326,48 +263,28 @@ impl TryFrom<String> for Challenge {
     }
 }
 
-/// svrngs's proof that it holds `token`, for `challenge` on the connection
-/// from `client` to `server`, each as Rust's `SocketAddr` prints it
-/// (`127.0.0.1:50000`, `[::1]:50001`): HMAC-SHA256 under the token,
-/// trimmed, over `svrngs proof v1\n<challenge>\n<client>\n<server>`, as 64
-/// lowercase hex characters. The one decider of it: `POST /v1/proof` makes
-/// it ([`proved`]) and the command checks it ([`asked`]), held to the
-/// vectors in api_tests.rs. Bound to the connection's two ends, so a proof svrngs
-/// made for another connection, one a relay opened to it, proves nothing
-/// on this one.
+/// svrngs's proof it holds `token`: HMAC-SHA256 over the challenge and the connection's two ends, so a proof for a
+/// relay's connection proves nothing.
 pub fn proof(token: &str, challenge: &Challenge, client: SocketAddr, server: SocketAddr) -> String {
     mac(token, "proof", challenge, (client, server))
 }
 
-/// The code a program asks svrngs with as the person holding `token`, on
-/// the connection from `client` to `server` that svrngs gave `nonce` with
-/// its last proof ([`proved`]), each end as [`proof`] prints it: HMAC-SHA256
-/// under the token, trimmed, over `svrngs ask v1\n<nonce>\n<client>\n<server>`,
-/// as 64 lowercase hex characters, sent as `Authorization: Svrngs <code>`.
-/// The one decider of it, beside the proof's: svrngs checks it
-/// ([`Bearer::asked`]) and the command makes it ([`asked`]), held to the
-/// vectors in api_tests.rs. Useless on any other connection, and on this one after
-/// another proof, which gives it another nonce.
+/// The code a program asks with: HMAC-SHA256 over this connection's nonce and ends, sent as `Authorization: Svrngs
+/// <code>`; void elsewhere or reproved.
 pub fn ask(token: &str, nonce: &Challenge, client: SocketAddr, server: SocketAddr) -> String {
     mac(token, "ask", nonce, (client, server))
 }
 
-/// HMAC-SHA256 under `token`, trimmed, over `svrngs <what> v1\n<fresh>\n<client>\n<server>`,
-/// in lowercase hex: a [`proof`] or an [`ask`]'s code, whose first lines
-/// differ, so neither is the other (session_tests.rs `no_mac_…`).
+/// HMAC-SHA256 under `token`, trimmed, over `svrngs <what> v1\n<fresh>\n<client>\n<server>` in hex; `what` keeps a
+/// proof and a code apart.
 fn mac(token: &str, what: &str, fresh: &Challenge, ends: (SocketAddr, SocketAddr)) -> String {
     let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, token.trim().as_bytes());
     let message = format!("svrngs {what} v1\n{}\n{}\n{}", fresh.0, ends.0, ends.1);
     hex::encode(ring::hmac::sign(&key, message.as_bytes()))
 }
 
-/// What svrngs's `answer` to a challenge says, `wanted` the proof made for
-/// this connection's own ends: proved, and the nonce it gave this
-/// connection; older, with no proof to give (404), or proved with no nonce,
-/// as a svrngs before it stopped taking the token; nothing answering, or
-/// nothing in time; or not svrngs proving itself. A proof naming another
-/// build is taken only with `any`. Compared in constant time (the sign-in
-/// provider's `same`).
+/// What svrngs's answer to a challenge says, compared in constant time to this connection's proof. A proof naming
+/// another build is taken only with `any`.
 fn proven(
     answer: Option<Option<(u16, Vec<u8>)>>,
     wanted: &str,
@@ -387,28 +304,15 @@ fn proven(
     nonce.filter(|_| ours).ok_or(Withheld::Another(theirs))
 }
 
-/// This build, as `svrngs version` says it and `POST /v1/proof` names it
-/// ([`proved`]): its release, and the commit scripts/build-release.sh
-/// built it from, which a build by hand has none of. The command asks
-/// only a svrngs of its own build ([`proven`]), so it never asks, as you,
-/// an older one an update left running.
+/// This build: release and the commit build-release.sh built it from (none by hand). The command asks only its own
+/// build, never an older one running.
 pub fn build() -> String {
     let release = env!("CARGO_PKG_VERSION");
     option_env!("SVRNGS_COMMIT").map_or(release.into(), |c| format!("{release} ({c})"))
 }
 
-/// `POST /v1/proof`, `{"challenge": "<hex>"}`: svrngs's [`proof`] that it
-/// holds the token, for a client's fresh challenge on this connection, and
-/// a nonce drawn fresh for this connection alone, which its asks' code is
-/// made for ([`ask`]), and its [`build`], as `{"proof": "<hex>", "nonce":
-/// "<hex>", "build": "1.13.4 (<commit>)"}`; a later
-/// proof on the connection gives it another in its place ([`Line`]). Asked
-/// with nothing before a client asks anything else ([`asked`]). It tells no
-/// one anything of the token: a keyed proof over a challenge the client
-/// made, bound to the connection's two ends. Refused to a page in a browser
-/// as every route is ([`not_from_a_page`]), and refused 400 a challenge
-/// that isn't one, or a connection whose two ends are unknown, which
-/// [`serve`] tells each request.
+/// `POST /v1/proof`: a keyed proof over the client's challenge and this connection's ends, a fresh nonce for its codes,
+/// and the build. Refused to pages.
 async fn proved(State(token): State<Bearer>, request: Request) -> Response {
     let line = request.extensions().get::<Line>().cloned();
     let server = line.as_ref().and_then(|l| l.server);
@@ -434,12 +338,8 @@ struct Challenged {
     challenge: Challenge,
 }
 
-/// One connection to svrngs's API, as [`serve`] tells each request on it:
-/// the end it reached, svrngs's own, which a proof and a code name as
-/// their server, none where it can't be read, and then nothing is proved;
-/// and the nonce its last proof gave it ([`proved`]), kept for this
-/// connection alone, so a code made for it ([`ask`]) asks nothing on any
-/// other. Dropped with the connection.
+/// One API connection: svrngs's end (none if unreadable, and then nothing is proved) and its last proof's nonce, kept
+/// for it alone. Dropped with it.
 #[derive(Clone)]
 pub struct Line {
     server: Option<SocketAddr>,
@@ -447,37 +347,25 @@ pub struct Line {
 }
 
 impl Line {
-    /// A connection that reached svrngs at `server`, nothing proved on it
-    /// yet: one for each [`serve`] takes, and for each a test makes asking
-    /// routes in this process.
+    /// A connection that reached svrngs at `server`, nothing proved on it yet.
     pub fn new(server: Option<SocketAddr>) -> Self {
         let nonce = tokio::sync::watch::Sender::new(None);
         Self { server, nonce }
     }
 }
 
-/// What [`as_whom`] marks a request asked with its own connection's code:
-/// asked as the person, as the record ([`holds_the_token`]) and a lend's
-/// origin (`crate::session::Sessions::shown`) take it.
+/// Marks a request asked with its own connection's code: asked as the person, as the record and a lend's origin take
+/// it.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AsYou;
 
-/// The routes this API serves: the rail's, and `apps` — the routes an app
-/// asks beside the record ([`crate::surface::router`]) — each asked for
-/// `token` ([`holds_the_token`]); `signin`, which keeps its own client
-/// secret ([`crate::oidc::provider`]); svrngs's proof that it holds the
-/// token, which a program asks before it sends it ([`proved`]); all refused
-/// to a page in a browser
-/// ([`not_from_a_page`]); and, for a request whose `Host` names the home
-/// page or a lend, `pages`: the home page's routes and the lends' origins
-/// ([`crate::origin`], u5-2), which answer no route of the record's. All
-/// behind the one loopback check.
+/// The API's routes: the rail's, `apps`, `signin`, the proof, and by `Host` the home page and lends; all behind the one
+/// loopback check, none to pages.
 pub fn router(api: RailApi, apps: Router, signin: Router, pages: Pages, token: Bearer) -> Router {
     let held = axum::middleware::from_fn(holds_the_token);
     Router::new()
-        // The ring rail's doors (FIVE_PROGRAMS fp-44): durable append and
-        // the log, and the live lane's local buffer half. The bodies mirror
-        // the daemon's `routes_rail` doors.
+        // The ring rail's doors (FIVE_PROGRAMS fp-44): durable append, the log, and the live lane's local buffer half;
+        // bodies mirror the daemon's `routes_rail`.
         .route("/v1/rail/append", post(crate::rail::append))
         .route("/v1/rail/log", get(crate::rail::log))
         .route(
@@ -504,10 +392,8 @@ pub fn router(api: RailApi, apps: Router, signin: Router, pages: Pages, token: B
 /// The home page's routes and the lends' origins ([`crate::home::router`]).
 pub type Pages = (Router, Router);
 
-/// A request whose `Host` is the home page's, `svrngs.localhost`, goes to
-/// the home page (sup-2, [`crate::home`]); one whose `Host` is a lend's,
-/// `<label>.localhost`, to the lend's origin (u5-2); neither, to the
-/// record. The one dispatch by host.
+/// The one dispatch by host: `svrngs.localhost` to the home page (sup-2), `<label>.localhost` to the lend's origin
+/// (u5-2), anything else to the record.
 async fn to_a_lend(State((home, lends)): State<Pages>, request: Request, next: Next) -> Response {
     use tower::ServiceExt;
     let host = request.headers().get(axum::http::header::HOST);
@@ -520,12 +406,7 @@ async fn to_a_lend(State((home, lends)): State<Pages>, request: Request, next: N
     answered
 }
 
-/// The record is served to this computer's apps, never to a page in a
-/// browser (u5-2): a request carrying `Origin` or `Sec-Fetch-Site`, which
-/// a browser sends and an app's own HTTP client does not, is refused 403
-/// before any door runs. So a lent page, at its origin on this same
-/// listener, cannot write the record, nor can any site this computer's
-/// browser opens: loopback alone let both in, since a browser on this
+/// The record is never served to a browser page (u5-2): `Origin` or `Sec-Fetch-Site` gets 403, since a browser on this
 /// computer is a caller on loopback.
 async fn not_from_a_page(request: Request, next: Next) -> Response {
     let Some(page) = page_of(request.headers()) else {
@@ -536,13 +417,8 @@ async fn not_from_a_page(request: Request, next: Next) -> Response {
     refuse(StatusCode::FORBIDDEN, "from_a_page", why)
 }
 
-/// What says a request is a page's in a browser, which a program's own
-/// HTTP client doesn't send: its `Origin`, or its `Sec-Fetch-Site`, which a
-/// browser sends with every request it makes here (Fetch Metadata; this
-/// computer's addresses are potentially trustworthy). Node's `fetch` sends
-/// `Sec-Fetch-Mode` alone, so it is a program's. The one decider, for the
-/// record ([`not_from_a_page`]) and Play at a lend's address
-/// (`crate::play::shown`).
+/// The one decider that a request is a browser page's: its `Origin` or `Sec-Fetch-Site` (Fetch Metadata). Node's
+/// `fetch` sends only `Sec-Fetch-Mode`.
 pub(crate) fn page_of(headers: &axum::http::HeaderMap) -> Option<&axum::http::HeaderValue> {
     let origin = headers.get(axum::http::header::ORIGIN);
     origin.or_else(|| headers.get("sec-fetch-site"))
@@ -555,16 +431,8 @@ pub(crate) fn refuse(status: StatusCode, kind: &str, error: impl ToString) -> Re
     (status, Json(said)).into_response()
 }
 
-/// What a program asks svrngs with, decided once, before any route runs
-/// ([`Bearer::asked`]; "Never send the key", V1.13.3): svrngs's token
-/// itself, at any host, in any header a program sends a key in, however
-/// it is written, and a code not made for this connection's last proof,
-/// are refused 401 saying what to do, so the token's bytes reach no route
-/// and no log, the words at a lend's address leading to Play, which a
-/// program that insists on a key uses with any text as its key, and to
-/// svrngs.mjs; its own connection's code is marked [`AsYou`]; and anything else
-/// goes on as it came, another program's key that Play takes off among it
-/// (`crate::play::shown`).
+/// Decided once before any route (V1.13.3): the token itself or a stale code gets 401, so the token reaches no route or
+/// log; its own code is [`AsYou`].
 async fn as_whom(State(token): State<Bearer>, mut request: Request, next: Next) -> Response {
     let host = request.headers().get(axum::http::header::HOST);
     let lend = !crate::home::named(host) && crate::origin::label_of(host).is_some();
@@ -579,10 +447,8 @@ async fn as_whom(State(token): State<Bearer>, mut request: Request, next: Next) 
     next.run(request).await
 }
 
-/// Serve the record only to a program asking as the person (give-token):
-/// with the code for its own connection ([`as_whom`]). Any other is
-/// refused 401, saying how to ask, before any door runs: a Bearer too,
-/// which isn't svrngs's token, or [`as_whom`] would have refused it so.
+/// Serves the record only to a program asking with its own connection's code (give-token); any other, a Bearer too,
+/// gets 401 saying how to ask.
 async fn holds_the_token(request: Request, next: Next) -> Response {
     let asked = request.extensions().get::<AsYou>().is_some();
     tracing::debug!(target: "rails", asked, path = %request.uri().path(), "api: whether the caller asked as you, with its own connection's code");
@@ -592,12 +458,8 @@ async fn holds_the_token(request: Request, next: Next) -> Response {
     next.run(request).await
 }
 
-/// Serve a request only from a caller on this computer: the bind guard's
-/// one decision ([`check_loopback`]) asked of the caller's address, which
-/// [`serve`] hands every request. A caller elsewhere, or one whose address
-/// is unknown, is refused 403 naming why, before any door runs. (svrngs:
-/// upstream relied on the bind alone; DESIGN §3, "Localhost is the trust
-/// boundary".)
+/// Serves only a caller on this computer ([`check_loopback`]); elsewhere or unknown gets 403 naming why (DESIGN §3,
+/// "Localhost is the trust boundary").
 async fn from_this_computer(request: Request, next: Next) -> Response {
     let refused = |why: &str| refuse(StatusCode::FORBIDDEN, "not_loopback", why);
     let Some(addr) = crate::session::peer(&request) else {
@@ -614,9 +476,8 @@ async fn from_this_computer(request: Request, next: Next) -> Response {
     next.run(request).await
 }
 
-/// The bind guard, as a function so it has a failing input that can be
-/// named without standing an iroh endpoint up. The record is this
-/// computer's alone; served anywhere else, it would be published.
+/// The bind guard, a function so its failing input is nameable without an iroh endpoint. The record is this computer's;
+/// served elsewhere it is published.
 pub fn check_loopback(listen: SocketAddr) -> Result<(), ApiError> {
     // svrngs: canonical first, so `::ffff:127.0.0.1` reads as the loopback
     // it is, where `Ipv6Addr::is_loopback` alone says no.
@@ -624,20 +485,15 @@ pub fn check_loopback(listen: SocketAddr) -> Result<(), ApiError> {
     loopback.then_some(()).ok_or(ApiError::NotLoopback(listen))
 }
 
-/// The API being served, on the address it is bound to. Dropping it stops
-/// each listener. (svrngs: upstream's `serve` answered the task alone, for a
-/// port its config named; the node binds whatever port the command asks,
-/// `0` among them, so the address bound is answered too.)
+/// The API being served, on the address it is bound to (port `0` included). Dropping it stops each listener.
 pub struct Serving {
     /// Where an app on this computer reaches the API.
     pub addr: SocketAddr,
     pub(crate) _tasks: Vec<AbortOnDropHandle<()>>,
 }
 
-/// A listener bound on loopback, not yet served. (svrngs: upstream's
-/// `serve` bound and served in one call; the node binds before its
-/// endpoint, so a refused address leaves no endpoint open, and serves once
-/// the endpoint's transport exists, which the live lane dials through.)
+/// A loopback listener not yet served: bound before the endpoint so a refused address leaves none open; served once the
+/// live lane's transport exists.
 pub struct Bound {
     /// The address asked's, then, for 127.0.0.1's, ::1's at its port.
     listeners: Vec<tokio::net::TcpListener>,
@@ -645,17 +501,8 @@ pub struct Bound {
     pub addr: SocketAddr,
 }
 
-/// Bind. Refuses a non-loopback address by name, and one another program
-/// holds as that. Bound on 127.0.0.1, it binds ::1 at the same port too: a
-/// Mac and Linux both name `<label>.localhost` ::1 first, then 127.0.0.1
-/// (getaddrinfo, in Python and in Node, 2026-11-21), so a program given a
-/// lend's address asks ::1 first, and one that asks the first address
-/// alone reaches nothing else. So ::1 at the port is svrngs's for as long
-/// as it runs, and no other account answers there: another program
-/// holding it is refused as on 127.0.0.1; Linux holds it even while ::1 is
-/// off ([`listening`]), so it is svrngs's as it comes on; and svrngs
-/// starts without it only where this computer has no IPv6 at all
-/// ([`alone`]), on 127.0.0.1 alone, and says so.
+/// Binds loopback; on 127.0.0.1 also ::1 at the same port, as Mac and Linux resolve `<label>.localhost` to ::1 first,
+/// so no other account answers there.
 pub async fn bind(listen: SocketAddr) -> Result<Bound, ApiError> {
     check_loopback(listen)?;
     let mut listeners = vec![listening(listen)?];
@@ -673,22 +520,14 @@ pub async fn bind(listen: SocketAddr) -> Result<Bound, ApiError> {
     Ok(Bound { listeners, addr })
 }
 
-/// Whether svrngs starts on 127.0.0.1 alone, ::1 refused with `e`: only
-/// where this computer has no IPv6 at all, the family refused
-/// (`EAFNOSUPPORT`, Linux's 97 and a Mac's 47, errno.h), so no program here
-/// can listen at ::1 either. Any other refusal stops it starting, ::1 off
-/// on a Mac among them: another account could take ::1 at svrngs's port
-/// once it is on, and answer every `<label>.localhost` first.
+/// Whether to start on 127.0.0.1 alone: only without IPv6 (`EAFNOSUPPORT`, 97 Linux, 47 Mac). Any other ::1 refusal
+/// stops start: another could take it.
 pub(crate) fn alone(e: &std::io::Error) -> bool {
     e.raw_os_error() == Some(if cfg!(target_os = "macos") { 47 } else { 97 })
 }
 
-/// `listen` bound alone, as tokio's `TcpListener::bind` binds one
-/// (`SO_REUSEADDR`, a backlog of 1024), or refused by name. On Linux an
-/// IPv6 address is bound even while this computer has it off
-/// (`IPV6_FREEBIND`, Linux 4.15), as `sysctl net.ipv6.conf.lo.disable_ipv6`
-/// turns ::1 off, so svrngs holds ::1 at its port from the start and no
-/// other account can take it there once it comes on.
+/// Binds `listen` alone, as tokio does, or refuses by name. On Linux binds IPv6 while off (`IPV6_FREEBIND`, 4.15), so
+/// svrngs holds ::1 from the start.
 fn listening(listen: SocketAddr) -> Result<tokio::net::TcpListener, ApiError> {
     let refused = |e: std::io::Error| match e.kind() {
         std::io::ErrorKind::AddrInUse => ApiError::Taken(listen),

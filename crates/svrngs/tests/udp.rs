@@ -1,17 +1,7 @@
 #![allow(clippy::disallowed_methods, reason = "a test dials what it runs")]
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A UDP port is lent (give-udp; svrn-docs rings/current/GIVE.md §6): Sam
-//! runs `svrngs share <port> --udp --kind echo`, and a program on Alex's
-//! computer sends to a socket there and hears the lent port answer, its
-//! packets crossing as QUIC datagrams between two nodes on 127.0.0.1, no
-//! relay. A packet larger than one datagram arrives whole. What is refused,
-//! and why: a key standing in no group Sam's computer holds is closed at
-//! the connection, as on every protocol a member speaks, since a raw port
-//! carries no pass; and a person past the lend's limit is told so, the
-//! limit counting people, so one person's two programs are one; and a
-//! person removed while their program keeps sending is cut by Sam's
-//! computer within seconds, since the member's own computer may not cut
-//! itself (give-cut).
+//! A UDP port is lent (GIVE.md §6) as QUIC datagrams; a stranger key, a person past the limit, or a removed member is
+//! refused or cut (give-cut).
 
 #[path = "common/made.rs"]
 mod made;
@@ -173,10 +163,7 @@ async fn open(
     (carried, addr)
 }
 
-/// A program sending `packet` to `to` until an answer comes, a datagram
-/// being one that may be lost: the answer, or `None` once `within` is spent,
-/// two seconds a try. A claim that it answers waits the hang guard; one
-/// that it does not, [`NOT_CARRIED`].
+/// Sends `packet` to `to` until answered, two seconds a try: the answer, or `None` once `within` is spent.
 async fn asks(
     program: &UdpSocket,
     to: SocketAddr,
@@ -342,12 +329,8 @@ const NOT_CARRIED: Duration = Duration::from_secs(10);
 /// How long each of [`until_window`]'s windows is.
 const WINDOW: Duration = Duration::from_secs(1);
 
-/// One [`WINDOW`] at a time, from `began`, drained by `window`, until it
-/// says what was waited for happened (`Ok`) or the hang guard is spent,
-/// which fails with its last `Err`: a flow cut while another carries on,
-/// judged in one window, never in one guessed long enough. How soon is a
-/// `TIMING` reading `what` against `line` (common/timing.rs): the start of
-/// the window that said so, the latest it can have happened, to a window.
+/// Waits one [`WINDOW`] at a time until `window` says it happened, or fails with its last `Err` at the hang guard; a
+/// `TIMING` reading against `line`.
 async fn until_window(
     began: std::time::Instant,
     what: &str,
@@ -366,10 +349,8 @@ async fn until_window(
     panic!("{what}: not seen within the hang guard: {last}");
 }
 
-/// The line for a cut's reading: the door's sweep, which a flow is cut
-/// within (svrngs-node door/udp.rs `SWEEP`, 1 s), and one [`WINDOW`], what
-/// the reading is resolved to. Read as each window's end, a cut at the
-/// sweep read 2.01 s against this on a quiet host, by construction.
+/// A cut's line: the door's 1 s sweep (door/udp.rs `SWEEP`) plus one [`WINDOW`]; a cut at the sweep reads 2.01 s on a
+/// quiet host, by construction.
 const CUT: Duration = Duration::from_secs(2);
 
 /// A program that sends `packet` to `to` every 100 ms and tells each
@@ -398,14 +379,7 @@ fn drained(told: &mut mpsc::UnboundedReceiver<Vec<u8>>) -> Vec<Vec<u8>> {
     std::iter::from_fn(|| told.try_recv().ok()).collect()
 }
 
-/// **A member no longer standing is cut** (give-cut). Alex and Dee each
-/// have a program that keeps sending to Sam's echo. Sam removes Alex, and
-/// within a few seconds none of Alex's packets reaches the lent port and
-/// nothing comes back to Alex's program; Dee, still standing, is carried
-/// through the same window. Alex's side is the door's own member half, not
-/// Play, so it is Sam's computer that cuts: a removal says nothing new
-/// reaches the person, and a flow that never idles would otherwise run on.
-/// Planted: the lender's sweep that asks standing again, skipped.
+/// A removed member's flow is cut by the lender's computer within seconds (give-cut); a standing one carries on.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_member_no_longer_standing_is_cut() {
     let (sam, them) = house(&[(2, "Alex"), (3, "Dee")]).await;
@@ -444,12 +418,8 @@ async fn a_member_no_longer_standing_is_cut() {
     .await;
 }
 
-/// **A port taken from a group is cut, and no other** (LENDING_SCOPE
-/// §"Enforcement and disclosure" 2). Alex keeps sending to Sam's echo and
-/// to Sam's other, both lent to the house. Sam lends echo to no group
-/// (`[]`): two seconds on, none of Alex's packets reaches echo and none
-/// comes back, while other still carries Alex's. Planted: the sweep asking
-/// the lend as it was opened, not as it is declared now.
+/// A lend taken from a group cuts its flows, and no other lend's (LENDING_SCOPE, Enforcement 2). Planted: the sweep
+/// reading it as opened.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_port_its_group_is_taken_from_is_cut_and_no_other() {
     let (sam, them) = house(&[(2, "Alex")]).await;
@@ -488,12 +458,8 @@ async fn a_port_its_group_is_taken_from_is_cut_and_no_other() {
     .await;
 }
 
-/// **A flow open on a share that is held stops** (SHARE_BINDING_REVIEWS §7
-/// #3). Alex keeps sending to Sam's echo. Sam's share of it is held in its
-/// file, as another flow's check or Sam's own list holds it: within two
-/// seconds none of Alex's packets reaches echo, and none of the flows opened
-/// again carries. Planted, watched failing: the flow's tick not reading its
-/// lend again (Alex's open flow still reaches echo).
+/// A flow on a share held in its file stops within two seconds (SHARE_BINDING_REVIEWS §7 #3). Planted: the flow's tick
+/// not rereading its lend.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_flow_open_on_a_share_that_is_held_stops() {
     let (sam, them) = house(&[(2, "Alex")]).await;
@@ -549,13 +515,8 @@ fn still_open(told: &mut mpsc::UnboundedReceiver<String>) -> bool {
     matches!(told.try_recv(), Err(TryRecvError::Empty))
 }
 
-/// **Held whole, a member's new flow waits, told why** (LENDER_HOLD §3.3-3.4,
-/// door/udp.rs `admitted`): echo, lent with no limit, is Sam's alone while
-/// Sam uses it; Alex's new flow carries nothing and Alex is told what the
-/// raw door says, a member told nothing of a link, at any age of the hold.
-/// Planted, watched failing: a lock counted as no hold (carried), the raw
-/// door's refusal said as `LENDS_NOTHING` (the words), and the hold, begun
-/// past `WINDOW`, closing Alex's connection at the door (`NotAdmitted`).
+/// Held whole, a member's new flow carries nothing, told the raw door's words at any age of the hold (LENDER_HOLD
+/// §3.3-3.4).
 #[tokio::test(flavor = "multi_thread")]
 async fn held_whole_a_members_new_flow_waits_told_why() {
     let (sam, them) = house(&[(2, "Alex")]).await;
@@ -569,14 +530,8 @@ async fn held_whole_a_members_new_flow_waits_told_why() {
     );
 }
 
-/// **Held whole, a flow already open is cut once its grace has passed**
-/// (LENDER_HOLD §3.4, door/udp.rs `flowing`): Alex's program keeps sending;
-/// a hold just begun leaves the flow carried and the lend open through two
-/// sweeps; the hold written as begun 31 s ago, past `WINDOW`, Sam's
-/// computer cuts Alex's flow, and its next packet, a new use, is refused in
-/// the hold's words, the lend still open. Planted, watched failing: the
-/// grace not counted (the young hold cuts), and the sweep not asking the
-/// hold (never cut).
+/// Held whole, an open flow is cut once its grace has passed (LENDER_HOLD §3.4, `flowing`). Planted: the grace not
+/// counted.
 #[tokio::test(flavor = "multi_thread")]
 async fn held_whole_an_open_flow_is_cut_past_its_grace() {
     let (sam, them) = house(&[(2, "Alex")]).await;
@@ -609,10 +564,8 @@ async fn held_whole_an_open_flow_is_cut_past_its_grace() {
     );
 }
 
-/// **Held whole, the lender's own computer is let in** (LENDER_HOLD §3.2):
-/// Sam's other computer, which stands as Sam, is answered while Alex waits.
-/// Planted, watched failing: `lenders_own` asked as no one (Sam's other
-/// computer waits).
+/// Held whole, the lender's own other computer is let in while Alex waits (LENDER_HOLD §3.2). Planted, watched failing:
+/// `lenders_own` asked as no one.
 #[tokio::test(flavor = "multi_thread")]
 async fn held_whole_the_lenders_own_computer_is_let_in() {
     let (sam, them) = house(&[(2, "Alex")]).await;
@@ -628,11 +581,8 @@ async fn held_whole_the_lenders_own_computer_is_let_in() {
     assert_eq!(heard.as_deref(), Some(&b"mine"[..]), "Sam's own is let in");
 }
 
-/// **Held with a limit of 2, Sam keeps one place** (LENDER_HOLD §3.3):
-/// Alex's flow, open before, carries on past the hold's grace; Dee, past the
-/// one place left, is told Sam is using one. Planted, watched failing:
-/// the grace cutting one place too (Alex cut), one place counted as no hold
-/// (Dee carried), and the words not naming who keeps the place.
+/// Held with a limit of 2, Sam keeps one place (LENDER_HOLD §3.3): Alex's open flow carries on; Dee, past it, is told
+/// Sam is using one.
 #[tokio::test(flavor = "multi_thread")]
 async fn held_with_a_limit_of_two_the_lender_keeps_one_place() {
     let (sam, them) = house(&[(2, "Alex"), (3, "Dee")]).await;
@@ -664,10 +614,7 @@ async fn held_with_a_limit_of_two_the_lender_keeps_one_place() {
     );
 }
 
-/// **Once the hold ends, a new flow is let in** (LENDER_HOLD §2.3): Sam done
-/// (`keep_mine(None)`), and an end that has passed, each lets Alex's next
-/// flow in, as nothing has to be undone. Planted, watched failing: done
-/// leaving the hold kept, and an end passed still read as held.
+/// Once the hold ends, by done or a passed end, a new flow is let in, nothing to undo (LENDER_HOLD §2.3).
 #[tokio::test(flavor = "multi_thread")]
 async fn once_the_hold_ends_a_new_flow_is_let_in() {
     let (sam, them) = house(&[(2, "Alex")]).await;
@@ -687,9 +634,8 @@ async fn once_the_hold_ends_a_new_flow_is_let_in() {
 
     hold(&sam, &lend, Some(Back::Done), 0);
     let _ = refused(local, &mut told).await;
-    // Kept from two seconds ago, when its end a second ago was still to
-    // come. One reading of the clock sets both, so a second turning
-    // between two readings can't put the end at or before the start.
+    // Start and end come from one clock reading, so a second turning between two readings cannot put the end at or
+    // before the start.
     let now = unix_now().expect("a clock");
     hold(&sam, &lend, None, 0);
     let back = Some(Back::At(now - 1));
@@ -702,10 +648,7 @@ async fn once_the_hold_ends_a_new_flow_is_let_in() {
     );
 }
 
-/// **A hold that can't be read keeps others out** (LENDER_HOLD §3.1, ARCH 6):
-/// Sam's hold file holds a field it doesn't know, and Alex's new flow is
-/// refused in words saying so, never read as shared. Planted, watched
-/// failing: a hold that can't be read counted as none (carried).
+/// An unreadable hold keeps others out, refused in words saying so, never read as shared (LENDER_HOLD §3.1, ARCH 6).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_hold_that_cant_be_read_keeps_others_out() {
     let (sam, them) = house(&[(2, "Alex")]).await;
@@ -721,13 +664,8 @@ async fn a_hold_that_cant_be_read_keeps_others_out() {
     );
 }
 
-/// A Python program on Sam's computer, as its first argument says: `echo`,
-/// answering each packet with itself on 127.0.0.1, with `SO_REUSEPORT` so
-/// another socket may bind its address beside it, and printing its port;
-/// `orphan`, binding the port its second argument names beside it, sending
-/// once, so it is that socket's last user, then leaving it to a child that
-/// sends nothing and printing the child's pid as it exits. A Mac then reads
-/// that socket's last user as gone, and can't judge it.
+/// A Python program: `echo` answers each packet, with SO_REUSEPORT; `orphan` leaves a socket on that port to a silent
+/// child, which a Mac can't judge.
 #[cfg(target_os = "macos")]
 const BESIDE: &str = r#"
 import os, socket, sys, time
@@ -763,16 +701,8 @@ fn beside(how: &str, port: u16) -> (std::process::Child, u32) {
     (python, said.trim().parse().expect("a number"))
 }
 
-/// **A flow opened while what answers on its port can't be judged opens,
-/// carries nothing then, and carries once it can** (door/udp.rs `opened`):
-/// on Sam's Mac a socket beside echo's on its port whose last user has
-/// exited can't be judged, as a socket a server is still making for another
-/// flow can't on Linux. Alex's program keeps sending: nothing comes back
-/// while that socket is there, Alex is told why once at most, and once it
-/// closes, echo's answers come back on the flow opened first, how soon a
-/// `TIMING` reading.
-/// Planted, watched failing: an unjudged opening refused and remembered for
-/// a minute (no answer within the wait).
+/// An unjudged flow opens, carries nothing, and carries once judged (door/udp.rs `opened`). Planted: an unjudged
+/// opening refused for a minute.
 #[cfg(target_os = "macos")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_flow_opened_while_its_port_is_unjudged_carries_once_it_is() {

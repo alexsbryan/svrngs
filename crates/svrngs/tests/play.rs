@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Play (give-play; svrn-docs rings/current/GIVE.md §3 scene 2, §6): Sam
-//! lends a UDP port and a TCP port, and Alex's computer, asked at
-//! `/v1/play` as the home page's Play and Stop ask it, opens each on
-//! `127.0.0.1` at the lend's own port (`room::port_of`, by its label), so
-//! a program there reaches Sam's as if it ran here. Two nodes in one
-//! process, no relay, each dialled on 127.0.0.1. The port is the same once
-//! Alex's svrngs starts again, so a program's saved address keeps working.
-//! What is refused, and why: while Play is off nothing listens at that
-//! port, since a raw port carries no token and anything on Alex's computer
-//! reaching it reaches Sam's lend as Alex; and once Alex stops standing in
-//! the group, the listener closes, so a person removed keeps no way in.
-//! Each test lends under names of its own, so each one's port is its own.
+//! Play (GIVE.md §3, §6): a lent UDP or TCP port opened on 127.0.0.1 at the lend's stable port; closed while off or
+//! once Alex leaves the group.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
@@ -207,10 +197,8 @@ async fn within<F: std::future::Future<Output = bool>>(mut until: impl FnMut() -
     .is_ok()
 }
 
-/// **Play opens a lent port at its kept address, UDP or TCP as it is
-/// lent**: before Play nothing listens there; pressed, Alex's computer
-/// says where a program connects, and a program's packets and bytes reach
-/// Sam's and come back. Red at HEAD: no `/v1/play`.
+/// Play opens a lent port at its kept address, UDP or TCP as lent: nothing listens before; pressed, a program's packets
+/// reach Sam's and come back.
 #[tokio::test(flavor = "multi_thread")]
 async fn play_opens_a_lent_port_at_its_kept_address_udp_or_tcp() {
     let (sam_dir, alex_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -288,11 +276,8 @@ async fn play_stays_on_at_the_same_port_across_a_restart() {
         within(|| async { nothing_at(to).await && nothing_at(fixed).await }).await,
         "neither port listens while svrngs is off"
     );
-    // Started again from a copy of its data dir, key, record and Plays
-    // alike: a node dropped in this process leaves a blocking task its
-    // runtime waits on, so a start on the same dir hangs here (sampled:
-    // `BlockingPool::shutdown` under `block_in_place`); the command's own
-    // restarts are processes (crates/svrngs/tests/share.rs).
+    // Restart from a copy of the data dir: a node dropped in-process leaves a blocking task, so a start on the same dir
+    // hangs (`BlockingPool::shutdown`).
     let again = tempfile::tempdir().unwrap();
     let copied = std::process::Command::new("cp")
         .arg("-R")
@@ -320,9 +305,8 @@ async fn play_stays_on_at_the_same_port_across_a_restart() {
     );
 }
 
-/// **Stop unbinds it, and nothing listens while it is off**: a raw port
-/// carries no token, so a listener left on would let any program on this
-/// computer reach Sam's lend as Alex. Red at HEAD: no `/v1/play`.
+/// Stop unbinds the port and nothing listens while off: a raw port carries no token, so a stray listener lets any local
+/// program reach Sam's lend as Alex.
 #[tokio::test(flavor = "multi_thread")]
 async fn stop_closes_it_and_nothing_listens_while_it_is_off() {
     let (sam_dir, alex_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -338,12 +322,8 @@ async fn stop_closes_it_and_nothing_listens_while_it_is_off() {
         let (status, off) = play(&alex, turn("off", lend)).await;
         assert_eq!(status, 200, "{off}");
         assert!(!off.to_string().contains(lend), "{lend} is off: {off}");
-        // Stop is answered once Play's owner has dropped the lend's
-        // carrying (crates/svrngs-node/src/play.rs `play`, its `was`),
-        // which asks the runtime to abort the task holding the socket; the
-        // socket closes when a worker runs that abort, after the answer on
-        // a loaded host. So the port is read until it is free, as the
-        // removal's test reads it: a listener left on still fails.
+        // Stop answers before a worker aborts the socket's task on a loaded host, so the port is polled until free; a
+        // listener left on still fails.
         assert!(
             within(|| nothing_at(kept(lend))).await,
             "nothing listens at {lend}'s port once off"
@@ -353,9 +333,8 @@ async fn stop_closes_it_and_nothing_listens_while_it_is_off() {
     assert_eq!(read, json!([]), "no Play on");
 }
 
-/// **A member who stops standing loses the listener**: Sam removes Alex
-/// from house, and Alex's computer closes the port once it learns it, and
-/// says why. Red at HEAD: no `/v1/play`.
+/// A member who stops standing loses the listener: once Alex is removed from house, Alex's computer closes the port and
+/// says why.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_member_who_stops_standing_loses_the_listener() {
     let (sam_dir, alex_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -447,17 +426,8 @@ async fn played_at_an_address(
     (address, heads, [sam, alex], [sam_dir, alex_dir])
 }
 
-/// **A lend's address answers a program here with Play on, on either
-/// loopback**: Sam lends a program at an address; with Play on, a program
-/// on Alex's computer, sending any text as its key, is answered at the
-/// address on 127.0.0.1 and on ::1, the first address a Mac and Linux
-/// give `<label>.localhost`, its socket's owner read by this system's own reader
-/// (libproc on a Mac, sock_diag on Linux); no key reaches Sam's program, in
-/// any header a model's client sends one in (`Authorization`, `X-Api-Key`,
-/// `Api-Key`, `X-Goog-Api-Key`), whatever its case. Planted, watched
-/// failing: the API listening on 127.0.0.1 alone (::1 refused its
-/// connection); Play taking off `Authorization` alone (Sam's program was
-/// sent `X-Api-Key`).
+/// With Play on, a lend's address answers a local program on 127.0.0.1 and ::1, and no key header reaches Sam's.
+/// Plants: v4 only; `Authorization` only.
 #[tokio::test(flavor = "multi_thread")]
 async fn play_lets_a_program_in_at_a_lend_s_address_on_either_loopback() {
     let (address, heads, [_sam, alex], _dirs) = played_at_an_address("chat").await;
@@ -503,16 +473,8 @@ async fn play_lets_a_program_in_at_a_lend_s_address_on_either_loopback() {
     }
 }
 
-/// **Play lets a program reach the lend, and none of svrngs's own
-/// addresses at it**: with Play on, a program here asking the lend's
-/// address for what svrngs answers there in the lend's place — the lends
-/// its page reads (`/svrngs-reads`, whose read addresses outlive Play),
-/// its stop, its opener, its reads through svrngs and by a read's address
-/// — is refused in words that say so, and what does answer there, and Sam's
-/// program is sent nothing; the lend's own path, beside them, answers.
-/// Planted, watched failing: V1.13.3's candidate answered `/svrngs-reads`
-/// 200 with the lends it reads; the words sending a program to the token,
-/// which svrngs no longer takes.
+/// With Play on, a program reaches the lend but none of svrngs's own addresses at it, refused in words; Sam's program
+/// gets nothing. Plant: V1.13.3's.
 #[tokio::test(flavor = "multi_thread")]
 async fn play_reaches_the_lend_and_none_of_svrngs_s_own_addresses_at_it() {
     let (address, heads, [_sam, alex], _dirs) = played_at_an_address("own").await;
@@ -557,10 +519,8 @@ async fn play_reaches_the_lend_and_none_of_svrngs_s_own_addresses_at_it() {
     assert_eq!(models.text().await.unwrap(), "ok", "the lend's own path");
 }
 
-/// **curl and Node reach a lend's address with Play on**, each resolving
-/// `<label>.localhost` as it does on this computer: getaddrinfo names ::1
-/// first on a Mac and on Linux, and curl names both itself. The programs
-/// on PATH, as the gate image has them.
+/// curl and Node reach a lend's `<label>.localhost` with Play on, resolving ::1 first on Mac and Linux; the programs on
+/// PATH, as the gate image has them.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
 async fn curl_and_node_reach_a_lend_s_address_with_play_on() {
@@ -599,11 +559,8 @@ async fn curl_and_node_reach_a_lend_s_address_with_play_on() {
     eprintln!("RESULT: curl and node reached {url}");
 }
 
-/// **Another account's program is refused at a lend's address with Play
-/// on**, on a real socket of another uid: a uid of this account's own
-/// subordinate range (/etc/subuid), as `unshare --map-auto` gives it
-/// without root, read by sock_diag: newuidmap and a range in /etc/subuid,
-/// as the gate image has them (scripts/gate/Containerfile).
+/// Another uid's program (`unshare --map-auto`, /etc/subuid) is refused at a lend's address with Play on, read by
+/// sock_diag (scripts/gate/Containerfile).
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
