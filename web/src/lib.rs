@@ -252,7 +252,7 @@ async fn reach(
     // the issuer's early (v1ui-race (a)).
     let held = to
         .as_ref()
-        .map_or_else(Default::default, |_| dial::held(None, Some(dial::QUEUED)));
+        .map_or_else(Default::default, |_| dial::held(Some(dial::QUEUED)));
     let node_id = match to {
         None => match bound.issuer {
             Some(issuer) => issuer,

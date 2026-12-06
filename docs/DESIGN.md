@@ -3840,8 +3840,10 @@ says so, while it holds work its origin does not have.
    reading, it still read 15-67 MB of it through and the lender sent half
    as much again (demo/runs/closed-range/2026-11-29/). A seek waits for what the lender has sent
    ahead of the page's reading, which over a relay queues below QUIC where
-   no abort reaches it: the page's dials let a lender queue 256 KiB in all
-   (`dial.rs` `QUEUED`), about 2 s at the share. Through a lend, WebKit still reads each short part in serial 64 KiB
+   no abort reaches it: the page's dials let a lender queue 256 KiB on each
+   answer (`dial.rs` `QUEUED`), about 2 s at the share for each answer read
+   on. Never in all: an answer its reader stops reading, a `<video>` whose
+   buffer is full, would hold every other answer on the dial. Through a lend, WebKit still reads each short part in serial 64 KiB
    reads, a round trip each, so its seeks back to back on a phone's link can
    miss 5 s where Chromium's do not.
 5. **Most groups meet at svrngs's relay.** A computer meets a group that

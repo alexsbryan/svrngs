@@ -8,7 +8,6 @@ mod on_wire;
 #[path = "common/timing.rs"]
 mod timing;
 
-use std::future::Future as _;
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
@@ -720,10 +719,9 @@ async fn pressed_on(node: &Node) -> String {
     to.unwrap_or_else(|| panic!("no page to go to: {reply}"))
 }
 
-/// **A seek over the relay's share waits behind no more than the page lets a lender queue**
-/// (demo/runs/phone-home/2026-11-20). Timing is diagnostic.
+/// **A seek over the relay's share waits behind no more than a lender may queue, nor behind an unread answer** (phone-home/2026-11-20).
 async fn a_seek_over_the_share(way: &str, paths: iroh::endpoint::QuicTransportConfig) {
-    let part = svrngs_node::dial::QUEUED as usize / 2;
+    let part = svrngs_node::dial::QUEUED as usize;
     let mut held = RelayServer::new("127.0.0.1:0".parse::<SocketAddr>().unwrap());
     let mut share = ClientRateLimit::new(NonZeroU32::new(125_000).unwrap());
     share.max_burst_bytes = NonZeroU32::new(64 * 1024);
@@ -734,7 +732,7 @@ async fn a_seek_over_the_share(way: &str, paths: iroh::endpoint::QuicTransportCo
     let (finish, held) = tokio::sync::watch::channel(false);
     let label = lent_to_sam(&node, serving_each(part, held).await);
     let dialer = sam_dialer(&url, paths).await;
-    tokio::time::timeout(timing::HANG_GUARD, connection_credit(&url, &dialer))
+    tokio::time::timeout(timing::HANG_GUARD, stream_credit(&url, &dialer))
         .await
         .expect("the credit probe must make progress over the relay");
     let at = EndpointAddr::new(node.endpoint().id()).with_relay_url(url.parse().unwrap());
@@ -767,40 +765,35 @@ async fn a_seek_over_the_share(way: &str, paths: iroh::endpoint::QuicTransportCo
         tokio::join!(started(&mut first), started(&mut second));
         let (_seek, mut seek) = ask("bytes=0-1").await;
         let asked = Instant::now();
-        // Drain just the finite prefixes already offered, to return credit
-        // even if they occupy the whole window. The tails stay gated.
+        // Read alone: both lookaheads hold all the credit they were given,
+        // unread, and the seek is answered beside them.
+        let response = String::from_utf8(seek.read_to_end(4096).await.unwrap()).unwrap();
+        assert!(response.starts_with("HTTP/1.1 206"), "{response:?}");
+        assert_eq!(response.split_once("\r\n\r\n").unwrap().1, "ok");
+        eprintln!("the seek over {way}: both lookaheads started and unread; seek arrived in {} ms", asked.elapsed().as_millis());
         let mut prefix_a = vec![0; part - 1];
         let mut prefix_b = vec![0; part - 1];
-        let (a, b, reply) = tokio::join!(
-            first.read_exact(&mut prefix_a),
-            second.read_exact(&mut prefix_b),
-            seek.read_to_end(4096),
-        );
+        let (a, b) = tokio::join!(first.read_exact(&mut prefix_a), second.read_exact(&mut prefix_b));
         a.unwrap();
         b.unwrap();
         assert_eq!(prefix_a, vec![b'r'; part - 1]);
         assert_eq!(prefix_b, prefix_a);
-        let reply = reply.unwrap();
-        let response = String::from_utf8(reply).unwrap();
-        assert!(response.starts_with("HTTP/1.1 206"), "{response:?}");
-        assert_eq!(response.split_once("\r\n\r\n").unwrap().1, "ok");
-        eprintln!("the seek over {way}: both lookaheads started; seek arrived in {} ms before releasing their tails", asked.elapsed().as_millis());
         finish.send(true).unwrap();
         let (a, b) = tokio::join!(first.read_to_end(1), second.read_to_end(1));
         assert_eq!(a.unwrap(), b"!");
         assert_eq!(b.unwrap(), b"!");
     })
     .await
-    .expect("the seek and lookahead prefixes must arrive before the lookahead tails are released");
+    .expect("the seek must be answered while both lookaheads stay unread, and their prefixes before their tails are released");
     dialer.close().await;
     node.endpoint().close().await;
 }
 
-/// Fill exactly `QUEUED` on two streams without returning any credit. A
-/// third stream must be unwritable until the reader drains the lookahead.
-async fn connection_credit(url: &str, dialer: &iroh::Endpoint) {
+/// Fill exactly `QUEUED` on one stream without returning any credit: it
+/// must take no more, and another stream must take its bytes at once.
+async fn stream_credit(url: &str, dialer: &iroh::Endpoint) {
     const ALPN: &[u8] = b"seek-credit/0";
-    let part = svrngs_node::dial::QUEUED as usize / 2;
+    let part = svrngs_node::dial::QUEUED as usize;
     let lender = build_relayed_endpoint(
         SecretKey::from_bytes(&[11; 32]),
         vec![ALPN.to_vec()],
@@ -810,25 +803,25 @@ async fn connection_credit(url: &str, dialer: &iroh::Endpoint) {
     .unwrap();
     lender.online().await;
     let addr = EndpointAddr::new(lender.id()).with_relay_url(url.parse().unwrap());
-    let (blocked, at_limit) = tokio::sync::oneshot::channel();
+    let (filled, at_limit) = tokio::sync::oneshot::channel();
     let (_server, _client) = tokio::join!(
         async {
             let conn = lender.accept().await.unwrap().await.unwrap();
             let (mut a, _) = conn.accept_bi().await.unwrap();
-            let (mut b, _) = conn.accept_bi().await.unwrap();
             let (mut seek, _) = conn.accept_bi().await.unwrap();
-            let bytes = vec![b'r'; part];
-            a.write_all(&bytes).await.unwrap();
-            b.write_all(&bytes).await.unwrap();
-            let extra = {
-                let mut write = std::pin::pin!(seek.write(b"s"));
-                std::future::poll_fn(|cx| std::task::Poll::Ready(write.as_mut().poll(cx))).await
-            };
-            assert!(extra.is_pending(), "seek write exceeded QUEUED: {extra:?}");
-            blocked.send(()).unwrap();
-            seek.write_all(b"s").await.unwrap();
+            a.write_all(&vec![b'r'; part]).await.unwrap();
+            let more = at_once(a.write(b"r")).await;
+            assert!(
+                more.is_pending(),
+                "a stream took more than QUEUED unread: {more:?}"
+            );
+            let seeking = at_once(seek.write(b"s")).await;
+            assert!(
+                matches!(seeking, std::task::Poll::Ready(Ok(1))),
+                "a seek's stream waited behind another stream's unread bytes: {seeking:?}"
+            );
             seek.finish().unwrap();
-            // The seek can be acknowledged with lookahead bytes still in flight.
+            filled.send(()).unwrap();
             conn
         },
         async {
@@ -839,17 +832,14 @@ async fn connection_credit(url: &str, dialer: &iroh::Endpoint) {
                 send.finish().unwrap();
                 recv
             };
-            let (mut a, mut b, mut seek) = (open().await, open().await, open().await);
+            let (mut a, mut seek) = (open().await, open().await);
             at_limit.await.unwrap();
+            assert_eq!(seek.read_to_end(1).await.unwrap(), b"s");
             let mut bytes = vec![0; part];
             a.read_exact(&mut bytes).await.unwrap();
             assert_eq!(bytes, vec![b'r'; part]);
-            b.read_exact(&mut bytes).await.unwrap();
-            assert_eq!(bytes, vec![b'r'; part]);
-            assert_eq!(seek.read_to_end(1).await.unwrap(), b"s");
             eprintln!(
-                "the seek over QUIC: {} B filled the connection; the next stream waited for credit",
-                2 * part
+                "the seek over QUIC: {part} B filled one stream unread; the next stream took its bytes at once"
             );
             conn
         }
@@ -857,20 +847,26 @@ async fn connection_credit(url: &str, dialer: &iroh::Endpoint) {
     lender.close().await;
 }
 
+/// One poll of `write`: what it gives at once, never waited on.
+async fn at_once<F: std::future::Future>(write: F) -> std::task::Poll<F::Output> {
+    let mut write = std::pin::pin!(write);
+    std::future::poll_fn(|cx| std::task::Poll::Ready(write.as_mut().poll(cx))).await
+}
+
 /// [`a_seek_over_the_share`] over a page's endpoint's dial to a lender
 /// (`dial::held`, web/src/lib.rs `reach`).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_seek_over_the_share_on_a_pages_dial_waits_behind_what_it_lets_be_queued() {
-    let queued = Some(svrngs_node::dial::QUEUED);
-    a_seek_over_the_share("a page's dial", svrngs_node::dial::held(None, queued)).await;
+    let window = Some(svrngs_node::dial::QUEUED);
+    a_seek_over_the_share("a page's dial", svrngs_node::dial::held(window)).await;
 }
 
 /// [`a_seek_over_the_share`] over a page's data endpoint, whose relay is
 /// its direct path's backup (`quick_paths`, web/src/lib.rs `direct_start`).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_seek_over_the_share_on_a_data_endpoint_waits_behind_what_it_lets_be_queued() {
-    let queued = Some(svrngs_node::dial::QUEUED);
-    a_seek_over_the_share("a data endpoint", svrngs_node::webrtc::quick_paths(queued)).await;
+    let window = Some(svrngs_node::dial::QUEUED);
+    a_seek_over_the_share("a data endpoint", svrngs_node::webrtc::quick_paths(window)).await;
 }
 
 /// Sam let in to Ada's group, and the lend `telly`, the service at `port`,
