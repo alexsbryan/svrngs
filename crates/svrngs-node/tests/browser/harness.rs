@@ -216,7 +216,8 @@ static FRONTS: std::sync::Mutex<std::collections::BTreeMap<SocketAddr, SocketAdd
 /// this binary runs, kept in `target/traces/<binary>[-<step>].log`, so a miss in a
 /// full check can be read after (bash-film-load): which ranges reached a
 /// door, and whether the relay dropped a browser's socket; and the
-/// record's, the folders' and the round's, so a line carried to one
+/// borrower's (`origin`), which says whether a lender answered a carried
+/// request; and the record's, the folders' and the round's, so a line carried to one
 /// computer can be followed to the next (js-webkit: a round held 4 s by a
 /// dial nobody answers, demo/runs/webkit-wall/2026-11-03/README.md).
 fn traced() {
@@ -227,7 +228,7 @@ fn traced() {
         let log = std::fs::File::create(trace_log()).unwrap();
         tracing_subscriber::fmt()
             .with_env_filter(tracing_subscriber::EnvFilter::new(
-                "door=debug,uid=debug,carriage=debug,lend=debug,transport=debug,iroh_relay=debug,rails=debug,folder=debug,svrngs_node::ring_sync=debug,webrtc=debug,iroh::_events::path::abandoned=debug,iroh::_events::path::selected=debug",
+                "door=debug,origin=debug,uid=debug,carriage=debug,lend=debug,transport=debug,iroh_relay=debug,rails=debug,folder=debug,svrngs_node::ring_sync=debug,webrtc=debug,iroh::_events::path::abandoned=debug,iroh::_events::path::selected=debug",
             ))
             .with_writer(std::sync::Mutex::new(log))
             .with_ansi(false)

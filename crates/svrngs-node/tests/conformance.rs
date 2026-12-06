@@ -571,17 +571,26 @@ fn ended_for_memory(log: &str) -> Option<&str> {
     })
 }
 
-/// WebKit's lines in `log` that say what it did with its workers and its
-/// memory, to print beside a failure.
+/// WebKit's lines in `log` that say what it did with its workers, its
+/// loads and its memory, to print beside a failure, matched in any case:
+/// WebKit spells one word two ways (`ServiceWorkerFetchTask::didNotHandle`,
+/// `WebSWServerConnection::startFetch: DidNotHandle because …`, which
+/// says why a navigation went past its worker). `didfail` is a load's
+/// error domain and code (`ServiceWorkerFetchTask::didFail`,
+/// `NetworkResourceLoader::didFailLoading`). Not every `startFetch:`: it
+/// is said for each fetch a worker starts, and would push these out of
+/// the last 40.
 fn webkit_said(log: &str) -> String {
     let said = [
         "memory pressure",
-        "contextClosed",
-        "didNotHandle",
-        "cannotHandle",
+        "contextclosed",
+        "didnothandle",
+        "cannothandle",
+        "didfail",
+        "timeouttimerfired",
     ];
     let lines: Vec<&str> = (log.lines())
-        .filter(|l| said.iter().any(|s| l.contains(s)))
+        .filter(|l| said.iter().any(|s| l.to_lowercase().contains(s)))
         .collect();
     lines[lines.len().saturating_sub(40)..].join("\n")
 }
@@ -596,6 +605,73 @@ fn webkit_log(at: &Path) -> Option<tokio::process::Child> {
         .kill_on_drop(true)
         .spawn()
         .ok()
+}
+
+/// Of a lend's requests (web/tests/conformance.mjs `sent`), those its
+/// worker did not answer, and those that failed, with the browser's words
+/// for why (Playwright's `failure().errorText`).
+fn missed(requests: &Value) -> Vec<Value> {
+    let requests = requests.as_array().into_iter().flatten();
+    let missed = |r: &str| r.ends_with("not by the worker") || r.contains(" failed: ");
+    requests
+        .filter(|r| missed(r.as_str().unwrap_or("")))
+        .cloned()
+        .collect()
+}
+
+/// A failed run's evidence, kept where no later run writes: WebKit's log,
+/// what the browser half saw and the nodes' traces so far, copied into
+/// `target/conformance-failed/<unix seconds>-<way>-<engine>/`, which
+/// scripts/check.sh never empties, as it empties `target/conformance/`
+/// each check and the next run writes both over. Answers where.
+fn kept_aside(way: Way, engine: Engine) -> std::path::PathBuf {
+    let (way, engine) = (way.as_str(), engine.as_str());
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let secs = now.map_or(0, |d| d.as_secs());
+    let aside = repo().join(format!("target/conformance-failed/{secs}-{way}-{engine}"));
+    std::fs::create_dir_all(&aside).unwrap();
+    let kept = repo().join("target/conformance");
+    let trace = harness::trace_log();
+    for from in [
+        kept.join(format!("{way}-webkit.log")),
+        kept.join(format!("{way}-{engine}.json")),
+        trace.clone(),
+    ] {
+        // One not written this run (Chromium keeps no WebKit log) is absent.
+        let _ = std::fs::copy(&from, aside.join(from.file_name().unwrap()));
+    }
+    aside
+}
+
+mod kept_beside_a_failure {
+    use super::*;
+    /// Lines as WebKit's `log stream` prints them, in the shape this
+    /// Playwright WebKit (webkit-2272) logs each: what a failed load, a
+    /// fetch its worker never answered, and a navigation sent past its
+    /// worker say.
+    const DID_FAIL: &str = "2026-12-05 17:56:12.101 E  com.apple.WebKit.Networking.Development[62940:5930a1] [com.apple.WebKit:ServiceWorker] 0x10b434150 - [fetchIdentifier=31] ServiceWorkerFetchTask::didFail: (error.domain=NSURLErrorDomain, error.code=-1005)";
+    const LOAD_FAILED: &str = "2026-12-05 17:56:12.102 E  com.apple.WebKit.Networking.Development[62940:5930a1] [com.apple.WebKit:Network] 0x10b4c2000 - [pageProxyID=7, webPageID=8, frameID=9, resourceID=40, isMainResource=0, destination=0, isSynchronous=0] NetworkResourceLoader::didFailLoading: (wasServiceWorkerLoad=1, isTimeout=0, isCancellation=0, isAccessControl=0, errorCode=-1005)";
+    const BYPASSED: &str = "2026-12-05 17:56:14.390 E  com.apple.WebKit.Networking.Development[62940:5930a1] [com.apple.WebKit:ServiceWorker] 0x10b4d0000 - WebSWServerConnection::startFetch: DidNotHandle because worker 7 has some timeouts";
+    const TIMED_OUT: &str = "2026-12-05 17:56:14.391 E  com.apple.WebKit.Networking.Development[62940:5930a1] [com.apple.WebKit:ServiceWorker] 0x10b434150 - [fetchIdentifier=32] ServiceWorkerFetchTask::timeoutTimerFired: (hasServiceWorkerConnection=1)";
+
+    #[test]
+    fn webkit_s_word_on_a_failed_load_is_printed() {
+        for line in [DID_FAIL, LOAD_FAILED, BYPASSED, TIMED_OUT] {
+            assert!(webkit_said(line).contains(line), "dropped: {line}");
+        }
+    }
+
+    #[test]
+    fn a_request_that_failed_is_shown_beside_those_no_worker_answered() {
+        let failed =
+            "2026-12-06T01:56:11.900Z POST http://x.localhost:1/upload failed: Load failed";
+        let unproved =
+            "2026-12-06T01:56:14.401Z POST http://x.localhost:1/guarded 401 not by the worker";
+        let answered =
+            "2026-12-06T01:56:11.800Z GET http://x.localhost:1/big.bin 206 by the worker";
+        let shown = missed(&json!([answered, failed, unproved]));
+        assert_eq!(shown, vec![json!(failed), json!(unproved)]);
+    }
 }
 
 mod ended_for_memory {
@@ -645,17 +721,24 @@ async fn conformance(way: Way, engine: Engine) {
     // A failure is judged on evidence: WebKit's own line that it ended a
     // worker for memory pressure in this run says could-not-judge, quoted;
     // without it, the failure stands, WebKit's lines printed beside it.
+    // Its evidence is kept aside (`kept_aside`) once WebKit's log is read.
     let judged = |why: String| {
         if !webkit {
-            panic!("{why}");
+            panic!(
+                "{why}\nthis run's evidence, kept: {}",
+                kept_aside(way, engine).display()
+            );
         }
         // `log stream` writes as it reads: a second for its last lines.
         std::thread::sleep(Duration::from_secs(1));
         let log = std::fs::read_to_string(&logged).unwrap_or_default();
+        let aside = kept_aside(way, engine);
+        let why = format!("{why}\nthis run's evidence, kept: {}", aside.display());
         match ended_for_memory(&log) {
             Some(line) => unjudged::unjudged(&format!(
-                "conformance {} webkit: WebKit ended a worker for memory pressure: {line}",
-                way.as_str()
+                "conformance {} webkit: WebKit ended a worker for memory pressure: {line} (kept: {})",
+                way.as_str(),
+                aside.display()
             )),
             None => panic!(
                 "{why}\nWebKit's own lines ({}):\n{}",
@@ -678,18 +761,11 @@ async fn conformance(way: Way, engine: Engine) {
         "{} lines",
         ran["logs"].as_array().map_or(0, Vec::len)
     ));
-    // Of each lend's requests, those its worker did not answer; its
-    // memory's samples are in the kept JSON.
+    // Of each lend's requests, those its worker did not answer or that
+    // failed; its memory's samples are in the kept JSON.
     for who in ["sam", "bo"] {
         let lend = &mut shown["lends"][who];
-        let missed: Vec<Value> = lend["requests"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|r| r.as_str().unwrap_or("").ends_with("not by the worker"))
-            .cloned()
-            .collect();
-        lend["requests"] = json!(missed);
+        lend["requests"] = json!(missed(&lend["requests"]));
         lend["memory"] = json!(format!(
             "{} samples",
             lend["memory"].as_array().map_or(0, Vec::len)
