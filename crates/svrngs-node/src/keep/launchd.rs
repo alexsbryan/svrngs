@@ -20,9 +20,7 @@ use svrngs_keeper::podman::Podman;
 use svrngs_keeper::runtime::{rootless, App};
 
 use super::os::{podman_runs, read, tail, write_whole, Os, NO_PODMAN, NO_ROSETTA};
-use super::{
-    Agents, Effect, Host, Intent, Invocation, Kind, Name, Observed, Seen, Source, State, Unit,
-};
+use super::{Agents, Effect, Host, Intent, Invocation, Name, Observed, Seen, Source, State, Unit};
 
 pub struct Launchd {
     agents: Agents,
@@ -280,16 +278,9 @@ impl Os for Launchd {
         }
     }
 
-    /// Keeper kept no program of images on a Mac (its serve-card ran only
-    /// under systemd), so its agent of that name is removed as this
-    /// controller removes its own, and nothing more is there.
-    fn retire(&self, name: &Name) -> Result<(), String> {
-        let kind = Kind::Agent;
-        self.apply(&Effect::Remove {
-            name: name.clone(),
-            kind,
-        })
-    }
+    // No `retire`: Keeper kept no program of images on a Mac (v1.18.0
+    // native_run.rs refuses a card there) and sealed no agent (kept.rs
+    // `sealed`, with a unit only), so adopt.rs retires none here.
 
     /// Keeper's witness on a Mac (host/mac.rs `owns`): every process
     /// holding `port` descends from the agent's own. A container's port is

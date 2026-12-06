@@ -10,7 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use super::*;
-use crate::keep::{plan, record, Applied, Boot, Images, Origin, Program, Record, Rules, Want};
+use crate::keep::{
+    plan, record, Applied, Boot, Images, Kind, Origin, Program, Record, Rules, Want,
+};
 
 /// busybox, by the digest this Mac's Podman pulled (`podman image
 /// inspect`, 2026-12-04), its httpd answering on the door.
