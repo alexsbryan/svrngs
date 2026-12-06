@@ -22,7 +22,7 @@ installer on exactly the file you checked; the link only joins:
 A package checks its download against the key the same way; a PKGBUILD
 names the fingerprint in `validpgpkeys`, as svrngs's own does
 ([`packaging/arch`](packaging/arch/README.md)). The key signs only when the
-person releasing svrngs types its passphrase (`scripts/release.sh sign`).
+person releasing svrngs types its passphrase (`scripts/release.sh publish`).
 Signatures began with V1.11.1, the signed installer with V1.11.2,
 installing a checked archive with V1.12.0, and the SSH signature with
 V1.15.0.
@@ -39,8 +39,8 @@ that built that commit, as
 `SVRNGS_WINDOWS_RUN=<id> scripts/release.sh build <commit>`. The build
 gives the page the versioned download and its SHA-256 checksum, and packs
 the same executable in `svrngs-windows-x86_64.tar.gz` for self-update.
-`scripts/release.sh sign` signs the executable and archive before they go
-to GitHub, and `page` publishes setup only once they are there. Without a
+`scripts/release.sh publish` signs the executable and archive before they go
+to GitHub, and publishes setup on the page only once they are there. Without a
 Windows run, the page offers browser joining on Windows; the unsigned
 `windows-probe` builds are for testers.
 

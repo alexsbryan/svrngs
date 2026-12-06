@@ -233,7 +233,7 @@ page showed; `fragile` (B, Q, R, P, C).
 A commit that changes what a person types or reads of the command says so
 on a line of its message, `Interface: <what changes, for whom>`. The
 commit-msg hook refuses one without it, the `interface` step holds every
-commit since the last release's tag to it, and `scripts/release.sh sign`
+commit since the last release's tag to it, and `scripts/release.sh publish`
 prints the changes and their lines before the passphrase
 (`scripts/interface_check.py --page`). History starts at the commit that
 made the check: what came before is shown on the page, never broken.

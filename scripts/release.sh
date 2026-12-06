@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# release.sh — release svrngs in three commands, typed as they are in the
-# main checkout, each ending with the next one to type:
+# release.sh — release svrngs in two commands, typed as they are in the
+# main checkout:
 #
-#   scripts/release.sh build    builds the release, publishing nothing
-#   scripts/release.sh sign     signs it with the release key's passphrase, then makes the GitHub release
-#   scripts/release.sh page     publishes the signed page
+#   scripts/release.sh build      builds the release, publishing nothing
+#   scripts/release.sh publish    signs it with the release key's passphrase, then publishes it everywhere
+#
+# publish does each step a release takes after its build, in order, and
+# skips each one already done, so a publish that stopped is run again as
+# it is: sign and tag, push the tag, make the GitHub release, publish the
+# page, read the page back, write the Arch package and push it to main
+# (scripts/arch-package.py), then svrngs-omarchy's copy of it, beside this
+# checkout (its packaging/arch/bump), pushed.
 #
 # Before them, in this order (DESIGN §7): the release's RELEASES.md section
 # and the commit that sets its version; that commit pushed; then the whole
@@ -21,9 +27,9 @@
 # from it (scripts/build-release.sh; DESIGN §7): at once for a build that
 # meets its groups at n0's relays, and for one at svrngs's only once that
 # relay answers (scripts/relay-answers.sh) — the switch, `SHIPPED` in the
-# release commit's crates/svrngs/src/cli.rs, read by sign and page. Needs
-# the vercel CLI, logged in to the scope, gpg, gh, and build-release.sh's
-# toolchain.
+# release commit's crates/svrngs/src/cli.rs, read by publish. Needs
+# the vercel CLI, logged in to the scope, gpg, gh, curl, podman (for
+# arch-package.py), and build-release.sh's toolchain.
 #
 # build builds the commit that set Cargo.toml's version, the release's
 # prepare commit, though main has moved on (9be0fcc7 for V1.13.2, with main
@@ -40,15 +46,16 @@
 # GB disk floor), and that commit's own build-web.sh and build-release.sh,
 # under the Mac's one gate lock, since four release targets are a heavy run
 # (/tmp/svrngs-gate.lock, as check.sh takes it). It writes the site, its
-# log and the state sign and page read under the worktree's target/, not a
+# log and the state publish reads under the worktree's target/, not a
 # temporary folder, which macOS empties. The builds' output goes to stderr
 # and the log, so stdout is only the next command.
 #
 # A page is published only with its release's signature beside its sums,
 # since every svrngs updates only from sums the release key signed (DESIGN
-# §7, "A computer updates only from a signed release"). sign refuses a
-# commit not on origin/main, since its tag must name what everyone can
-# fetch, and a tag that exists, since a version is signed once. It gives
+# §7, "A computer updates only from a signed release"). publish refuses
+# a commit not on origin/main, since its tag must name what everyone can
+# fetch, and signs only once: a tag that exists is taken as signed only for
+# this build's commit with its sums' signature good, else refused. It gives
 # each download, SHA256SUMS and install.sh a detached OpenPGP signature
 # (`<file>.sig`, what a PKGBUILD's validpgpkeys checks), gives SHA256SUMS an
 # SSH signature by the same key too (`SHA256SUMS.sshsig`, what install.sh
@@ -56,20 +63,22 @@
 # keeps the release on GitHub with the signatures and the public key. First
 # it shows what changed in the interface since the last tag
 # (scripts/interface_check.py --page), to read before the passphrase. The
-# operator runs it and types the release key's passphrase in gpg's dialog;
+# operator runs publish and types the release key's passphrase in gpg's dialog;
 # no agent signs (RELEASES.md, "Signed releases"). The notes are
 # RELEASES.md's section for the version, as the tagged commit has it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 WORK="$(dirname "$PWD")/svrngs-release"
 STATE="$WORK/target/release.state"
+# Where the page is served, as web/install.sh fetches it.
+PAGE=https://group.svrnme.sh
 say() { echo "release: $*" >&2; }
 stop() { say "$*"; exit 1; }
 version() { git show "$1:Cargo.toml" | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1; }
 # Where the commit's computers meet their groups, the switch (PLAN §2): at
 # n0's relays, chosen until the operator flips it; at svrngs's, whose relay
 # answers before the build is signed for the GitHub release or published
-# (DESIGN §7), so sign and page ask; unread, refused.
+# (DESIGN §7), so publish asks; unread, refused.
 meets() {
   case "$(git show "$COMMIT:crates/svrngs/src/cli.rs" | sed -n 's/^pub const SHIPPED: MeetAt = MeetAt::\(.*\);$/\1/p')" in
     N0) say "$TAG meets its groups at n0's relays, until the switch to svrngs's (PLAN §2)" ;;
@@ -150,14 +159,13 @@ build() {
   fi
   cp web/vercel.json "$SITE/vercel.json"
   printf 'TAG=%q\nCOMMIT=%q\nSITE=%q\nLOG=%q\n' "$TAG" "$COMMIT" "$SITE" "$LOG" >"$STATE"
-  say "$TAG is built from ${COMMIT:0:8} into $SITE, not published yet (its log: $LOG). Next, sign it, typing the release key's passphrase when gpg asks:"
-  echo "  scripts/release.sh sign"
+  say "$TAG is built from ${COMMIT:0:8} into $SITE, not published yet (its log: $LOG). Next, publish it, typing the release key's passphrase when gpg asks:"
+  echo "  scripts/release.sh publish"
 }
 
 sign() {
-  git fetch --quiet origin || stop "origin did not answer, so whether ${COMMIT:0:8} is pushed is unknown. Check the network, then scripts/release.sh sign again"
-  if git rev-parse --quiet --verify "refs/tags/$TAG" >/dev/null; then stop "$TAG is tagged already, so it was signed: a version is signed once. To release again, set the next version in Cargo.toml and RELEASES.md, push it, then scripts/release.sh build"; fi
-  git merge-base --is-ancestor "$COMMIT" origin/main || stop "${COMMIT:0:8} is not on origin/main, so $TAG would name a commit nobody else can fetch. Push it (git push origin main), then scripts/release.sh sign again"
+  git fetch --quiet origin || stop "origin did not answer, so whether ${COMMIT:0:8} is pushed is unknown. Check the network, then scripts/release.sh publish again"
+  git merge-base --is-ancestor "$COMMIT" origin/main || stop "${COMMIT:0:8} is not on origin/main, so $TAG would name a commit nobody else can fetch. Push it (git push origin main), then scripts/release.sh publish again"
   local title=V${TAG#v} get=$SITE/get key notes
   # awk reads RELEASES.md to its end: an early exit would end git show by
   # SIGPIPE, which pipefail counts as a failure.
@@ -165,12 +173,38 @@ sign() {
   # the tag, where GitHub serves it (web/tests/releases.test.mjs).
   notes="$(git show "$COMMIT:RELEASES.md" | awk -v head="## $title," 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' | sed "s#](docs/#](https://github.com/alexsbryan/svrngs/raw/$TAG/docs/#g")"
   [ -n "$notes" ] || stop "RELEASES.md at ${COMMIT:0:8} has no section headed \"## $title,\", which is the release's notes. Add it, push it, then scripts/release.sh build again"
-  # The interface's changes since the last tag and each commit's `Interface:`
-  # line, on stderr since stdout is only the next command, read before signing.
-  python3 scripts/interface_check.py --page "$COMMIT" >&2 || stop "the interface since the last release could not be read, so nothing was signed"
+  # The release key at the commit, the one its signatures are checked against.
+  key=$(git show "$COMMIT:svrngs-release-key.asc" | gpg --show-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')
+  # Bind the installer and both archives to the same signed manifest.
+  local downloads=("$get"/*.tar.gz "$get"/install.sh)
+  [ ! -f "$get/svrngs-windows-x86_64.exe" ] || downloads+=("$get/svrngs-windows-x86_64.exe")
+  local signatures=("${downloads[@]/%/.sig}" "$get"/SHA256SUMS.sig)
+  if git rev-parse --quiet --verify "refs/tags/$TAG" >/dev/null; then
+    # A version is signed once: a tag that exists stands only for this build, signed.
+    [ "$(git rev-parse "$TAG^{commit}")" = "$COMMIT" ] && signed || stop "$TAG is tagged already, but not as this build signed, and a version is signed once. To release again, set the next version in Cargo.toml and RELEASES.md, push it, then scripts/release.sh build"
+    say "$TAG is signed already, as this build"
+  else
+    signs
+  fi
+  # By its full name, so a branch of the same name cannot stand in its way.
+  git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null || git push origin "refs/tags/$TAG"
+  gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --latest --title "$title" --notes "$notes
+
+Signed by the svrngs release key, $key: each file has its \`.sig\`, and \`svrngs-release-key.asc\` is the key." \
+    "${downloads[@]}" "${signatures[@]}" "$get"/SHA256SUMS "$get"/SHA256SUMS.sshsig \
+    "$get"/svrngs-release-key.asc >&2
+  say "$TAG is signed and released on GitHub (gh release download $TAG reads it back)"
+}
+
+# Signs what sign() named with the release key here, the interface since the last tag shown first.
+signs() {
+  local key get=$SITE/get
   # With no such key gpg exits 2, which pipefail would make a silent exit.
   key=$(gpg --list-secret-keys --with-colons "svrngs releases" | awk -F: '/^fpr/ { print $10; exit }') || true
   [ -n "$key" ] || stop "there is no 'svrngs releases' key here to sign with. Make it once: gpg --quick-generate-key 'svrngs releases' ed25519 sign 2y"
+  # The interface's changes since the last tag and each commit's `Interface:`
+  # line, read before signing.
+  python3 scripts/interface_check.py --page "$COMMIT" >&2 || stop "the interface since the last release could not be read, so nothing was signed"
   # The same key signs the sums once more, as an SSH signature, which
   # install.sh checks with ssh-keygen on a system that ships no gpg (a
   # Mac). gpg's agent signs it, so the passphrase is typed in the same
@@ -181,68 +215,100 @@ sign() {
   export SSH_AUTH_SOCK
   gpg --export-ssh-key "$key!" >"$pub"
   grip=$(gpg --list-secret-keys --with-keygrip --with-colons "$key" | awk -F: '/^grp/ { print $10; exit }')
-  ssh-add -L 2>/dev/null | grep -qF "$(cut -d' ' -f2 "$pub")" || stop "gpg's agent does not offer the release key to ssh-keygen, so nothing was signed. Once, type these three lines, then scripts/release.sh sign again:
+  ssh-add -L 2>/dev/null | grep -qF "$(cut -d' ' -f2 "$pub")" || stop "gpg's agent does not offer the release key to ssh-keygen, so nothing was signed. Once, type these three lines, then scripts/release.sh publish again:
   echo enable-ssh-support >>$home/gpg-agent.conf
   echo $grip >>$home/sshcontrol
   gpgconf --kill gpg-agent"
   say "$TAG ($COMMIT) by $key from $get"
   (cd "$get" && shasum -a 256 -c SHA256SUMS) >&2
-  # Bind the installer and both archives to the same signed manifest.
   git show "$COMMIT:web/install.sh" >"$get/install.sh"
-  local downloads=("$get"/*.tar.gz "$get"/install.sh)
-  [ ! -f "$get/svrngs-windows-x86_64.exe" ] || downloads+=("$get/svrngs-windows-x86_64.exe")
   (cd "$get" && shasum -a 256 -- "${downloads[@]##*/}" >SHA256SUMS)
-  local signatures=()
   for file in "${downloads[@]}" "$get"/SHA256SUMS; do
     gpg --yes --local-user "$key" --detach-sign --output "$file.sig" "$file"
     gpg --verify "$file.sig" "$file"
-    signatures+=("$file.sig")
   done
   ssh-keygen -Y sign -f "$pub" -n svrngs-release <"$get/SHA256SUMS" >"$get/SHA256SUMS.sshsig"
   ssh-keygen -Y verify -f <(echo "svrngs-release $(cat "$pub")") -I svrngs-release -n svrngs-release -s "$get/SHA256SUMS.sshsig" <"$get/SHA256SUMS" >&2
   gpg --armor --export "$key" >"$get/svrngs-release-key.asc"
-  git tag --sign --local-user "$key" --message "svrngs $title" "$TAG" "$COMMIT"
-  git push origin "refs/tags/$TAG"
-  gh release create "$TAG" --verify-tag --latest --title "$title" --notes "$notes
+  signed || stop "$key signed $TAG, but it is not the release key at ${COMMIT:0:8} (svrngs-release-key.asc), so nothing was tagged or published: every svrngs would refuse the update"
+  git tag --sign --local-user "$key" --message "svrngs V${TAG#v}" "$TAG" "$COMMIT"
+}
 
-Signed by the svrngs release key, $key: each file has its \`.sig\`, and \`svrngs-release-key.asc\` is the key." \
-    "${downloads[@]}" "${signatures[@]}" "$get"/SHA256SUMS "$get"/SHA256SUMS.sshsig \
-    "$get"/svrngs-release-key.asc >&2
-  say "$TAG is signed and released on GitHub (gh release download $TAG reads it back). Next, publish its page:"
-  echo "  scripts/release.sh page"
+# Whether the site's sums are signed by the release key at the commit, checked by gpg in a keyring
+# of its own that holds only that key, so no key this computer keeps counts, and are the files'.
+signed() {
+  local keyring="$WORK/target/release-keyring"
+  rm -rf "$keyring" && mkdir -m 700 "$keyring"
+  git show "$COMMIT:svrngs-release-key.asc" | gpg --homedir "$keyring" --batch --quiet --import 2>/dev/null
+  gpg --homedir "$keyring" --batch --verify "$SITE/get/SHA256SUMS.sig" "$SITE/get/SHA256SUMS" 2>/dev/null &&
+    (cd "$SITE/get" && shasum -a 256 -c SHA256SUMS) >&2
 }
 
 page() {
-  # The signature, checked by gpg in a keyring of its own that holds only the
-  # release key, so no key this computer keeps counts.
   KEYRING="$(mktemp -d)"
   # And what the Vercel CLI leaves in the site, its link and a token
   # (.env.local) among them, deleted however this ends.
   trap 'rm -rf "$KEYRING" "$SITE/.vercel" "$SITE/.env.local" "$SITE/.gitignore"' EXIT
-  git show "$COMMIT:svrngs-release-key.asc" | gpg --homedir "$KEYRING" --batch --quiet --import 2>/dev/null
-  gpg --homedir "$KEYRING" --batch --verify "$SITE/get/SHA256SUMS.sig" "$SITE/get/SHA256SUMS" 2>/dev/null \
-    || stop "$SITE/get/SHA256SUMS has no valid signature by the release key (svrngs-release-key.asc) beside it, so it is not published: every svrngs would refuse the update. Sign it first: scripts/release.sh sign"
   if [ -f "$SITE/get/svrngs-windows-x86_64.exe" ]; then
-    (cd "$SITE/get" && shasum -a 256 -c SHA256SUMS) >&2
     gh release download "$TAG" --pattern svrngs-windows-x86_64.exe --dir "$KEYRING"
     cmp -s "$SITE/get/svrngs-windows-x86_64.exe" "$KEYRING/svrngs-windows-x86_64.exe" ||
       stop "the public Windows executable does not match what the page offers"
   fi
-  say "$TAG, its sums signed by the release key, to svrngs-page (svrnmesh)"
-  vercel link --yes --project svrngs-page --scope svrnmesh --cwd "$SITE" >/dev/null
-  vercel deploy --prod --yes --scope svrnmesh --cwd "$SITE"
-  say "$TAG's page is published. Next, read it back, then make its Arch package: python3 -I scripts/arch-package.py ${TAG#v}"
+  if served get/SHA256SUMS; then say "$TAG's page is published already"; else
+    say "$TAG, its sums signed by the release key, to svrngs-page (svrnmesh)"
+    vercel link --yes --project svrngs-page --scope svrnmesh --cwd "$SITE" >/dev/null
+    vercel deploy --prod --yes --scope svrnmesh --cwd "$SITE"
+  fi
+  # Read back: what a computer fetches from the page is what was signed. arch-package.py reads GitHub's back.
+  for file in get/SHA256SUMS get/SHA256SUMS.sig install.sh; do
+    served "$file" || stop "$PAGE/$file is not what was signed, so the page is not this release. Publish it again: scripts/release.sh publish"
+  done
+  say "$TAG's page serves what was signed"
+}
+
+# Whether the page serves $1 as the signed site has it (install.sh, at the root, is get/'s).
+served() { curl -fsS "$PAGE/$1" 2>/dev/null | cmp -s - "$SITE/get/${1#get/}"; }
+
+# The Arch package from the signed release, on origin/main, then svrngs-omarchy's copy of it.
+arch() {
+  local version=${TAG#v} omarchy verdict
+  omarchy="$(dirname "$PWD")/svrngs-omarchy"
+  git fetch --quiet origin
+  if git show origin/main:packaging/arch/PKGBUILD | grep -qx "pkgver=$version"; then
+    say "packaging/arch is $version on origin/main already"
+  else
+    [ -z "$(git -C "$WORK" status --porcelain)" ] || stop "$WORK has changes of its own, so the Arch package was not written there. See them with git -C $WORK status, then scripts/release.sh publish again"
+    git -C "$WORK" checkout --quiet --detach origin/main
+    verdict="$(cd "$WORK" && python3 -I scripts/arch-package.py "$version" | tee /dev/stderr | tail -1)" ||
+      stop "the Arch package of $TAG did not verify, as above, so nothing was committed"
+    git -C "$WORK" commit --quiet -m "$TAG: record the signed release and update the Arch package" \
+      -m "scripts/release.sh publish read the page back as signed; python3 -I scripts/arch-package.py $version: $verdict" -- packaging/arch/PKGBUILD
+    git -C "$WORK" push --quiet origin HEAD:main || stop "main moved on origin while the Arch package was written. Run scripts/release.sh publish again"
+  fi
+  [ -d "$omarchy/.git" ] || stop "there is no svrngs-omarchy at $omarchy, so Omarchy's package is not $version. Clone it there, then scripts/release.sh publish again"
+  git -C "$omarchy" fetch --quiet origin
+  if git -C "$omarchy" show origin/main:packaging/arch/svrngs-bin/PKGBUILD | grep -qx "pkgver=$version"; then
+    say "svrngs-omarchy's svrngs-bin is $version on its origin already"
+  else
+    [ "$(git -C "$omarchy" rev-parse HEAD)" = "$(git -C "$omarchy" rev-parse origin/main)" ] && [ -z "$(git -C "$omarchy" status --porcelain -- packaging)" ] ||
+      stop "$omarchy is not its origin/main as it is, so its copy was not made there. Push or set aside its work, then scripts/release.sh publish again"
+    "$omarchy/packaging/arch/bump" "$version" "$PWD" origin/main >&2
+    git -C "$omarchy" add packaging/arch/svrngs-bin
+    git -C "$omarchy" commit --quiet -m "svrngs-bin $version, copied from svrngs $(git rev-parse --short=8 origin/main)"
+    git -C "$omarchy" push --quiet origin HEAD:main
+  fi
+  say "$TAG is out: on GitHub, on its page, and in both Arch packages. git pull brings main's Arch commit here"
 }
 
 case "${1:-}" in
   build) [ $# -le 2 ] || stop "build takes one commit at most: scripts/release.sh build [<commit>]"; shift; build "$@" ;;
   # What build saved, TAG, COMMIT, SITE and LOG, as shell assignments.
-  sign | page) [ $# -eq 1 ] || stop "$1 takes nothing after it: it reads what scripts/release.sh build saved"
+  publish) [ $# -eq 1 ] || stop "publish takes nothing after it: it reads what scripts/release.sh build saved"
     # Bash 3.2 can exit on a missing sourced file before running its fallback.
-    [ -r "$STATE" ] || stop "there is no release built for $1 to read: $STATE is missing or unreadable. Build it first: scripts/release.sh build"
+    [ -r "$STATE" ] || stop "there is no release built to publish: $STATE is missing or unreadable. Build it first: scripts/release.sh build"
     . "$STATE"
-    meets; "$1" ;;
-  *) say "svrngs is released in three steps, typed as they are:"
+    meets; sign; page; arch ;;
+  *) say "svrngs is released in two steps, typed as they are:"
     sed -n 's/^#   \(scripts\/release\.sh .*\)$/  \1/p' "$0" >&2
     exit 2 ;;
 esac

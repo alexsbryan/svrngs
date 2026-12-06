@@ -3733,9 +3733,9 @@ system, the host, the run's start, its exit and each step it did not pass
 (`scripts/verdicts.py`). The gate image's note reaches the Mac by `git fetch
 <its clone> refs/notes/checks:refs/notes/checks-<name>`.
 
-Publishing the binaries with the page is the operator's, in three commands
-typed as they are, each ending with the next, so the page carries its
-release's signature (`scripts/release.sh`):
+Publishing the binaries with the page is the operator's, in two commands
+typed as they are, so the page carries its release's signature
+(`scripts/release.sh`):
 1. `scripts/release.sh build` builds the commit that set Cargo.toml's
    version, though main has moved on (`build <commit>` names another), by
    that commit's own build scripts under the gate lock, in one worktree kept
@@ -3745,16 +3745,21 @@ release's signature (`scripts/release.sh`):
    the other could not judge either, naming what is missing and the command
    that makes it. It refuses a tree with
    changes of its own, deploys nothing, and saves the tag, commit and site
-   the next two read;
-2. `scripts/release.sh sign`, the operator's, refuses a commit not on
-   `origin/main` and a tag that exists, then signs into the site's `get/`,
-   signs the tag and makes the GitHub release;
-3. `scripts/release.sh page` checks `get/SHA256SUMS.sig` against
-   `svrngs-release-key.asc` in a keyring of its own, refuses a site without a
-   valid signature, publishes one with it, and leaves none of the Vercel
-   CLI's files in the site.
+   publish reads;
+2. `scripts/release.sh publish`, the operator's, does every step after,
+   each skipped when it is done already, so a publish that stopped is run
+   again as it is. It refuses a commit not on `origin/main`, signs into the
+   site's `get/` and signs the tag, a version once: a tag that exists stands
+   only for this build's commit with its sums signed. Signed means
+   `get/SHA256SUMS.sig` checks against the commit's
+   `svrngs-release-key.asc` in a keyring of its own; a site signed by any
+   other key is refused before its tag. It then pushes the tag, makes the
+   GitHub release, publishes the page, leaving none of the Vercel CLI's
+   files in the site, and reads it back: the page's sums, their signature
+   and `install.sh` must be what was signed. Last come pacman's packages,
+   below, whose script reads the GitHub release back.
 
-Between build and sign, each release records svrngs-db's tests on each of
+Between build and publish, each release records svrngs-db's tests on each of
 the four targets it ships, since the gate runs on one computer and the
 database runs on all four. They are recorded under `demo/runs/<version>/targets/`,
 each with its command and its verdict: passed, failed, could-not-judge or
@@ -3783,7 +3788,7 @@ mixed_record::mixed_record::chromium`. A scene without its binary is
 never-ran, says which command makes it, and fails the check; so does a
 run in which the two scenes did not both run.
 
-sign and page read the commit's `cli::SHIPPED` (§3, "Where a computer meets
+publish reads the commit's `cli::SHIPPED` (§3, "Where a computer meets
 its groups"): a build at n0's relays they go on with and say so; a build at
 svrngs's they refuse while the relay `DEFAULT_RELAY` names does not answer
 (`scripts/relay-answers.sh`); a switch they cannot read they refuse.
@@ -3793,7 +3798,11 @@ The release's own last step is pacman's package. `scripts/arch-package.py
 key and nothing else, and writes `packaging/arch/PKGBUILD`'s version and
 sums from it. It then checks the result with `makepkg --verifysource` in an
 Arch container, after that check has refused a copy with one sum changed.
-The release's record keeps its verdict.
+publish runs it in the release worktree at `origin/main` and pushes the
+PKGBUILD to main in a commit whose message keeps its verdict. Then
+svrngs-omarchy, the checkout beside this one, takes its copy by its own
+`packaging/arch/bump`, committed and pushed; publish leaves it alone, and
+says so, while it holds work its origin does not have.
 
 ## 8. Risks
 

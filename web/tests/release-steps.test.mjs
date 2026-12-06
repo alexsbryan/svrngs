@@ -1,19 +1,21 @@
-// scripts/release.sh, its three steps typed with nothing after them (DESIGN
+// scripts/release.sh, its two steps typed with nothing after them (DESIGN
 // §7): `build` builds the commit that set Cargo.toml's version, by that
 // commit's own build scripts, in the worktree kept beside the checkout and
-// under the gate lock, and saves what `sign` and `page` read; `sign` signs
-// only a commit on origin/main whose tag does not exist; `page` publishes
-// only a site whose sums the release key signed, and leaves none of the
-// Vercel CLI's files in it.
+// under the gate lock, and saves what `publish` reads; `publish` signs only
+// a commit on origin/main, once, then makes the GitHub release, publishes
+// the page and reads it back, and makes both Arch packages, skipping each
+// step already done, so a publish that stopped is run again as it is.
 //
 // Each test makes a repository of its own, svrngs's files release.sh reads
-// and two build scripts that say whose they are, with an origin of its own.
-// lockf, npm, cargo, curl (a relay answering), vercel and gh are stand-ins
-// on PATH that keep what they were asked, so nothing is built, locked,
-// fetched, published or asked of the internet. gpg is real, its home an empty folder, so no key
-// this computer keeps can sign; the signing test makes a throwaway key
-// there. The signed site is v1.11.2's own sums and signature
-// (crates/svrngs-node/tests/fixtures/).
+// and two build scripts that say whose they are, with an origin of its own,
+// and svrngs-omarchy beside it, its bump a stand-in. lockf, npm, cargo,
+// curl, vercel and gh are stand-ins on PATH that keep what they were asked:
+// vercel keeps the site it deploys, curl serves it back and gh keeps the
+// release it makes, so nothing is built, locked, fetched, published or
+// asked of the internet. scripts/arch-package.py is a stand-in that writes
+// the PKGBUILD's version. gpg is real, its home an empty folder, so no key
+// this computer keeps can sign; the publishing tests make a throwaway key
+// there.
 //
 // Each commit of the fixture is noted as passing the whole check on macOS
 // and on Linux, as scripts/verdicts.py notes it, which build asks for.
@@ -25,9 +27,11 @@
 // a commit with no whole check from macOS and Linux built, or one with a
 // failed step, or a step neither could judge;
 // the tree's own changes not refused; state that is missing not refused; a
-// tag that exists or a commit not on origin/main not refused; an argument
-// after sign taken; the signature's check removed (the unsigned site and
-// the changed one deployed); and the Vercel CLI's files left in the site.
+// tag on another commit or a commit not on origin/main not refused; an
+// argument after publish taken; a site signed by another key tagged; each
+// step done again on a second publish; the page's read-back removed (a
+// changed install.sh passed); svrngs-omarchy's own work not refused; and
+// the Vercel CLI's files left in the site.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -47,7 +51,6 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
 const ROOT = new URL('../..', import.meta.url).pathname;
-const SIGNED = join(ROOT, 'crates/svrngs-node/tests/fixtures/v1.11.2');
 const READ = [
   'scripts/release.sh',
   'scripts/relay-answers.sh',
@@ -66,12 +69,19 @@ const STANDS_IN = {
   lockf: 'shift 2\nexec "$@"',
   npm: '',
   cargo: '',
-  curl: '',
-  // Each argument apart, since the notes are lines of their own.
-  gh: 'printf "%s\\0" "$@" >"$0.args"',
+  // The page, as the vercel stand-in last deployed it; any other address, a relay, answers.
+  curl:
+    'for a in "$@"; do url=$a; done\n' +
+    'case $url in https://group.svrnme.sh/*) cat "${0%/*}/live/${url#https://group.svrnme.sh/}" ;; esac',
+  // Each argument apart, since the notes are lines of their own; the sums
+  // of the release made, which view reads.
+  gh:
+    'case "$1 $2" in\n"release view") [ -e "$0.sums" ] ;;\n' +
+    '*) printf "%s\\0" "$@" >"$0.args"\n  for a in "$@"; do case $a in */SHA256SUMS) cp "$a" "$0.sums" ;; esac; done ;;\nesac',
   vercel:
     'for a in "$@"; do [ "$prev" = --cwd ] && cwd=$a; prev=$a; done\n' +
-    '[ "$1" != link ] || { mkdir -p "$cwd/.vercel"; touch "$cwd/.env.local" "$cwd/.gitignore"; }',
+    '[ "$1" != link ] || { mkdir -p "$cwd/.vercel"; touch "$cwd/.env.local" "$cwd/.gitignore"; }\n' +
+    '[ "$1" != deploy ] || { rm -rf "${0%/*}/live"; cp -R "$cwd" "${0%/*}/live"; }',
 };
 
 // A repository whose commit `prepare` sets version 1.0.0 and whose next,
@@ -107,7 +117,7 @@ function fixture(t) {
     put(
       'scripts/build-web.sh',
       '#!/bin/sh\n[ ! -e apps/example/app.js ] || { echo "an example app reached the build" >&2; exit 1; }\n' +
-        `mkdir -p "$2"\necho ${whose} >"$2/index.html"\n` +
+        `mkdir -p "$2"\necho ${whose} >"$2/index.html"\ncp web/install.sh "$2/install.sh"\n` +
         'if [ -n "$SVRNGS_WINDOWS_RELEASE" ]; then cp "$SVRNGS_WINDOWS_RELEASE" "$2/windows.json"; fi\n',
       0o755,
     );
@@ -127,6 +137,12 @@ function fixture(t) {
   // An example app, which never ships, and a stand-in of the size budget's
   // line naming it among what the release leaves out of the tree it builds.
   put('apps/example/app.js', 'an example\n');
+  put('packaging/arch/PKGBUILD', 'pkgver=0.9.0\n');
+  put(
+    'scripts/arch-package.py',
+    'import json, pathlib, sys\npathlib.Path("packaging/arch/PKGBUILD").write_text(f"pkgver={sys.argv[1]}\\n")\n' +
+      'print(json.dumps({"state": "passed", "pkgver": sys.argv[1]}))\n',
+  );
   put(
     'scripts/lean_check.py',
     'import sys\nassert sys.argv[1:] == ["--unshipped"]\nprint("apps/example/app.js")\n',
@@ -163,11 +179,35 @@ function fixture(t) {
     writeFileSync(join(at, 'bin', name), `#!/bin/sh\necho "${name} $*" >>"${asked}"\n${body}\n`);
     chmodSync(join(at, 'bin', name), 0o755);
   }
+  // svrngs-omarchy beside the checkout, pushed, its bump writing the version
+  // from the svrngs commit it is given.
+  const omarchy = join(at, 'svrngs-omarchy');
+  const og = (...args) =>
+    execFileSync('git', ['-C', omarchy, ...args], { env, encoding: 'utf8' }).trim();
+  mkdirSync(join(omarchy, 'packaging/arch/svrngs-bin'), { recursive: true });
+  writeFileSync(join(omarchy, 'packaging/arch/svrngs-bin/PKGBUILD'), 'pkgver=0.9.0\n');
+  const bump = join(omarchy, 'packaging/arch/bump');
+  writeFileSync(
+    bump,
+    `#!/bin/sh\necho "bump $*" >>"${asked}"\ngit -C "$2" rev-parse --verify "$3" >/dev/null || exit 1\n` +
+      'echo "pkgver=$1" >"${0%/*}/svrngs-bin/PKGBUILD"\n',
+  );
+  chmodSync(bump, 0o755);
+  og('init', '-q', '-b', 'main');
+  og('config', 'user.email', 'release@example.invalid');
+  og('config', 'user.name', 'release test');
+  og('add', '-A');
+  og('commit', '-q', '-m', 'svrngs-bin 0.9.0');
+  execFileSync('git', ['init', '-q', '--bare', join(at, 'omarchy.git')], { env });
+  og('remote', 'add', 'origin', join(at, 'omarchy.git'));
+  og('push', '-q', 'origin', 'main');
   return {
     at,
     repo,
     work,
     git,
+    og,
+    gpg: (...args) => execFileSync('gpg', args, { env, encoding: 'utf8' }),
     put,
     checked,
     prepare,
@@ -190,7 +230,7 @@ test('build builds the commit that set the version, by its own scripts, in the k
   const f = fixture(t);
   const built = f.release('build');
   assert.equal(built.status, 0, built.stderr);
-  assert.equal(built.stdout, '  scripts/release.sh sign\n');
+  assert.equal(built.stdout, '  scripts/release.sh publish\n');
   assert.match(f.state(), new RegExp(`^TAG=v1\\.0\\.0\nCOMMIT=${f.prepare}\nSITE=${f.site}\n`));
   assert.equal(readFileSync(join(f.site, 'index.html'), 'utf8'), 'prepare\n');
   assert.ok(existsSync(join(f.site, 'vercel.json')));
@@ -304,38 +344,38 @@ esac
   execFileSync('shasum', ['-a', '256', '-c', 'SHA256SUMS'], { cwd: get, stdio: 'ignore' });
 });
 
-test('sign and page refuse when nothing is built, and take nothing after them', (t) => {
+test('publish refuses when nothing is built, and takes nothing after it', (t) => {
   const f = fixture(t);
-  for (const step of ['sign', 'page']) {
-    const said = f.release(step);
+  const said = f.release('publish');
+  assert.equal(said.status, 1, said.stderr);
+  assert.match(said.stderr, /there is no release built to publish/);
+  assert.match(said.stderr, /scripts\/release\.sh build/);
+  const more = f.release('publish', 'v1.0.0', f.prepare, f.site);
+  assert.equal(more.status, 1, more.stderr);
+  assert.match(more.stderr, /takes nothing after it/);
+  assert.deepEqual([...said.asked('gh'), ...said.asked('vercel')], []);
+});
+
+test('publish refuses a version tagged on another commit, or tagged and its site unsigned', (t) => {
+  const f = fixture(t);
+  assert.equal(f.release('build').status, 0);
+  for (const at of [f.after, f.prepare]) {
+    f.git('tag', '-f', 'v1.0.0', at);
+    const said = f.release('publish');
     assert.equal(said.status, 1, said.stderr);
-    assert.match(said.stderr, /there is no release built/);
-    assert.match(said.stderr, /scripts\/release\.sh build/);
-    const more = f.release(step, 'v1.0.0', f.prepare, f.site);
-    assert.equal(more.status, 1, more.stderr);
-    assert.match(more.stderr, /takes nothing after it/);
+    assert.match(said.stderr, /v1\.0\.0 is tagged already, but not as this build signed/);
     assert.deepEqual([...said.asked('gh'), ...said.asked('vercel')], []);
+    assert.ok(!existsSync(join(f.site, 'get/SHA256SUMS.sig')));
   }
 });
 
-test('sign refuses a version already tagged', (t) => {
-  const f = fixture(t);
-  assert.equal(f.release('build').status, 0);
-  f.git('tag', 'v1.0.0', f.prepare);
-  const said = f.release('sign');
-  assert.equal(said.status, 1, said.stderr);
-  assert.match(said.stderr, /v1\.0\.0 is tagged already/);
-  assert.deepEqual(said.asked('gh'), []);
-  assert.ok(!existsSync(join(f.site, 'get/SHA256SUMS.sig')));
-});
-
-test('sign refuses a commit not on origin/main, and tags nothing', (t) => {
+test('publish refuses a commit not on origin/main, and tags nothing', (t) => {
   const f = fixture(t);
   f.put('Cargo.toml', '[workspace.package]\nversion = "1.0.1"\n');
   f.git('commit', '-q', '-am', 'prepare V1.0.1, not pushed');
   f.checked(f.git('rev-parse', 'HEAD'));
   assert.equal(f.release('build').status, 0);
-  const said = f.release('sign');
+  const said = f.release('publish');
   assert.equal(said.status, 1, said.stderr);
   assert.match(said.stderr, /is not on origin\/main/);
   assert.match(said.stderr, /git push origin main/);
@@ -347,55 +387,60 @@ test('sign refuses a commit not on origin/main, and tags nothing', (t) => {
 // sets it once (release.sh's refusal says the lines): the key's keygrip in
 // sshcontrol, ssh support on, the agent started again.
 function offersToSsh(f) {
-  const gpg = (...args) => execFileSync('gpg', args, { env: f.env, encoding: 'utf8' });
-  const listed = gpg('--list-secret-keys', '--with-keygrip', '--with-colons', 'svrngs releases');
+  const listed = f.gpg('--list-secret-keys', '--with-keygrip', '--with-colons', 'svrngs releases');
   const grip = listed.split('\n').find((line) => line.startsWith('grp:'));
   writeFileSync(join(f.env.GNUPGHOME, 'sshcontrol'), `${grip.split(':')[9]}\n`);
   writeFileSync(join(f.env.GNUPGHOME, 'gpg-agent.conf'), 'enable-ssh-support\n');
   spawnSync('gpgconf', ['--kill', 'gpg-agent'], { env: f.env });
 }
 
-test('sign signs each download, the sums and the installer, tags the commit and makes the release', (t) => {
-  const f = fixture(t);
-  assert.equal(f.release('build').status, 0);
-  execFileSync(
-    'gpg',
-    [
-      '--batch',
-      '--passphrase',
-      '',
-      '--quick-generate-key',
-      'svrngs releases',
-      'ed25519',
-      'sign',
-      '1d',
-    ],
-    {
-      env: f.env,
-      stdio: 'ignore',
-    },
+// A throwaway release key in the fixture's gpg, offered to ssh-keygen if
+// `ssh`. With `committed`, it is the commit's svrngs-release-key.asc, in a
+// commit of its own, checked and pushed, which is built.
+function keyed(f, { ssh = true, committed = true } = {}) {
+  f.gpg(
+    '--batch',
+    '--passphrase',
+    '',
+    '--quick-generate-key',
+    'svrngs releases',
+    'ed25519',
+    'sign',
+    '1d',
   );
+  if (ssh) offersToSsh(f);
+  if (committed) {
+    f.put('svrngs-release-key.asc', f.gpg('--armor', '--export', 'svrngs releases'));
+    f.git('commit', '-q', '-am', 'the release key');
+    f.git('push', '-q', 'origin', 'main');
+  }
+  f.checked(f.git('rev-parse', 'HEAD'));
+  const built = f.release('build', f.git('rev-parse', 'HEAD'));
+  assert.equal(built.status, 0, built.stderr);
+}
+
+test('publish signs, releases on GitHub, publishes the page and reads it back, then makes both Arch packages, each once', (t) => {
+  const f = fixture(t);
+  keyed(f, { ssh: false });
   const get = join(f.site, 'get');
   // An agent that does not offer the key to ssh-keygen: nothing is signed,
   // and the refusal gives the lines that set it, once.
-  const unset = f.release('sign');
+  const unset = f.release('publish');
   assert.equal(unset.status, 1, unset.stderr);
   assert.match(unset.stderr, /does not offer the release key to ssh-keygen, so nothing was signed/);
   assert.match(unset.stderr, /echo [0-9A-F]{40} >>.*\/sshcontrol\n {2}gpgconf --kill gpg-agent/);
   assert.ok(!existsSync(join(get, 'SHA256SUMS.sig')), 'signed before the agent was asked');
   assert.equal(f.git('tag', '-l'), '');
   offersToSsh(f);
-  const said = f.release('sign');
+
+  const said = f.release('publish');
   assert.equal(said.status, 0, said.stderr);
-  assert.equal(said.stdout, '  scripts/release.sh page\n');
+  assert.equal(said.stdout.includes('scripts/release.sh'), false);
   // What changed in the interface, shown before the passphrase.
   assert.match(said.stderr, /The interface since the first commit, to [0-9a-f]{40}/);
   // The sums' SSH signature, by the same key, as install.sh checks it with
   // ssh-keygen; sums changed after are refused by it.
-  const listed = execFileSync('gpg', ['--list-keys', '--with-colons', 'svrngs releases'], {
-    env: f.env,
-    encoding: 'utf8',
-  });
+  const listed = f.gpg('--list-keys', '--with-colons', 'svrngs releases');
   const fingerprint = listed
     .split('\n')
     .find((line) => line.startsWith('fpr:'))
@@ -418,7 +463,6 @@ test('sign signs each download, the sums and the installer, tags the commit and 
     readFileSync(join(ROOT, 'web/install.sh'), 'utf8'),
   );
   assert.match(readFileSync(join(get, 'SHA256SUMS'), 'utf8'), /^[a-f0-9]{64}  install\.sh$/m);
-  execFileSync('shasum', ['-a', '256', '-c', 'SHA256SUMS'], { cwd: get, stdio: 'ignore' });
   assert.match(f.git('ls-remote', '--tags', 'origin'), /refs\/tags\/v1\.0\.0/);
   const [, ...gh] = readFileSync(join(f.at, 'bin/gh.args'), 'utf8').split('\0').slice(0, -1);
   const notes = gh.splice(gh.indexOf('--notes'), 2)[1];
@@ -442,47 +486,63 @@ test('sign signs each download, the sums and the installer, tags the commit and 
   ];
   files.push('install.sh', 'install.sh.sig', 'svrngs-release-key.asc');
   assert.deepEqual(gh.slice(6).sort(), files.map((n) => join(get, n)).sort());
-});
-
-// The fixture built, its sums replaced by `sums` and, if given, `sig`.
-function built(t, sums, sig) {
-  const f = fixture(t);
-  assert.equal(f.release('build').status, 0);
-  writeFileSync(join(f.site, 'get/SHA256SUMS'), sums);
-  rmSync(join(f.site, 'get/SHA256SUMS.sig'), { force: true });
-  if (sig) writeFileSync(join(f.site, 'get/SHA256SUMS.sig'), sig);
-  return f;
-}
-
-const SUMS = readFileSync(join(SIGNED, 'SHA256SUMS'));
-const SIG = readFileSync(join(SIGNED, 'SHA256SUMS.sig'));
-
-test('page refuses an unsigned site, and deploys nothing', (t) => {
-  const f = built(t, SUMS);
-  const said = f.release('page');
-  assert.equal(said.status, 1, said.stderr);
-  assert.match(said.stderr, /has no valid signature by the release key/);
-  assert.match(said.stderr, /scripts\/release\.sh sign/);
-  assert.deepEqual(said.asked('vercel'), []);
-});
-
-test('page refuses sums changed after they were signed', (t) => {
-  const f = built(t, Buffer.concat([SUMS, Buffer.from('\n')]), SIG);
-  const said = f.release('page');
-  assert.equal(said.status, 1, said.stderr);
-  assert.deepEqual(said.asked('vercel'), []);
-});
-
-test('page deploys a site the release key signed, and leaves none of the Vercel CLI’s files in it', (t) => {
-  const f = built(t, SUMS, SIG);
-  const said = f.release('page');
-  assert.equal(said.status, 0, said.stderr);
+  // The page, published, and none of the Vercel CLI's files left in the site.
   assert.deepEqual(said.asked('vercel'), [
     `vercel link --yes --project svrngs-page --scope svrnmesh --cwd ${f.site}`,
     `vercel deploy --prod --yes --scope svrnmesh --cwd ${f.site}`,
   ]);
   for (const left of ['.vercel', '.env.local', '.gitignore'])
     assert.ok(!existsSync(join(f.site, left)), left);
+  // The Arch package on origin's main, and svrngs-omarchy's copy from it.
+  const main = f.git('rev-parse', 'origin/main');
+  assert.equal(f.git('show', `${main}:packaging/arch/PKGBUILD`), 'pkgver=1.0.0');
+  assert.match(f.git('log', '-1', '--format=%B', main), /^v1\.0\.0: record the signed release/);
+  assert.deepEqual(said.asked('bump'), [`bump 1.0.0 ${f.repo} origin/main`]);
+  f.og('fetch', '-q', 'origin');
+  assert.equal(f.og('show', 'origin/main:packaging/arch/svrngs-bin/PKGBUILD'), 'pkgver=1.0.0');
+  assert.equal(
+    f.og('log', '-1', '--format=%s', 'origin/main'),
+    `svrngs-bin 1.0.0, copied from svrngs ${main.slice(0, 8)}`,
+  );
+
+  // Again: every step is done, so none is done twice.
+  const again = f.release('publish');
+  assert.equal(again.status, 0, again.stderr);
+  assert.deepEqual(again.asked('vercel'), []);
+  assert.deepEqual(again.asked('bump'), []);
+  assert.ok(!again.asked('gh').some((l) => l.startsWith('gh release create')));
+  assert.equal(f.git('rev-parse', 'origin/main'), main);
+  assert.match(again.stderr, /v1\.0\.0 is out/);
+});
+
+test('publish refuses a site signed by a key that is not the release key at its commit, and tags nothing', (t) => {
+  const f = fixture(t);
+  keyed(f, { committed: false });
+  const said = f.release('publish');
+  assert.equal(said.status, 1, said.stderr);
+  assert.match(said.stderr, /it is not the release key at [0-9a-f]{8}/);
+  assert.equal(f.git('tag', '-l'), '');
+  assert.deepEqual([...said.asked('gh'), ...said.asked('vercel')], []);
+});
+
+test('publish refuses a page that serves other than what was signed', (t) => {
+  const f = fixture(t);
+  keyed(f);
+  assert.equal(f.release('publish').status, 0);
+  writeFileSync(join(f.at, 'bin/live/install.sh'), 'echo another\n');
+  const said = f.release('publish');
+  assert.equal(said.status, 1, said.stderr);
+  assert.match(said.stderr, /install\.sh is not what was signed/);
+});
+
+test('publish leaves svrngs-omarchy alone while it has work of its own', (t) => {
+  const f = fixture(t);
+  keyed(f);
+  f.og('commit', '-q', '--allow-empty', '-m', 'unpushed');
+  const said = f.release('publish');
+  assert.equal(said.status, 1, said.stderr);
+  assert.match(said.stderr, /svrngs-omarchy is not its origin\/main as it is/);
+  assert.deepEqual(said.asked('bump'), []);
 });
 
 test('a build never writes the index a hook names in GIT_INDEX_FILE', (t) => {
@@ -500,11 +560,11 @@ test('a build never writes the index a hook names in GIT_INDEX_FILE', (t) => {
   assert.equal(readFileSync(index, 'utf8'), 'the commit being made\n');
 });
 
-test('no step named refuses, naming the three', (t) => {
+test('no step named refuses, naming the two', (t) => {
   const f = fixture(t);
   const said = f.release();
   assert.equal(said.status, 2, said.stderr);
-  for (const step of ['build', 'sign', 'page'])
+  for (const step of ['build', 'publish'])
     assert.match(said.stderr, new RegExp(`  scripts/release\\.sh ${step} `));
   assert.deepEqual(said.asked('vercel'), []);
 });
