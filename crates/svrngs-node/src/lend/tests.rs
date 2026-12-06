@@ -165,6 +165,28 @@ fn lend(name: &str, port: u16) -> Lend {
 /// What `declare` writes, `read` and `all` read back, what its lender
 /// approved on its port with it; `withdraw` takes it
 /// back, its secret with it, and says when there was nothing to take.
+/// **The door's reads never hold a lend's lock against a person's change**:
+/// a UDP lend's door reads it for each datagram it carries, so a read that
+/// took the lock refused its lender's hold (`keep_mine`) and every
+/// `mutate` as Busy while it carried (udp.rs's holds, under traffic).
+/// Read while a change holds the lock, echo is read whole, with its
+/// revision, so the read holds nothing a change could wait on. Planted,
+/// watched failing: `read` taking the revision under the shared lock (read
+/// without its revision, Busy).
+#[test]
+fn a_read_takes_no_lock_so_a_person_s_change_is_never_refused_by_the_door() {
+    let root = tempfile::tempdir().unwrap();
+    let echo = lend("echo", 9000);
+    declare(root.path(), &echo, None).unwrap();
+    let name = echo.name.clone();
+    let _changing = lock_lend(root.path(), &name, true).unwrap();
+    let read = read(root.path(), &name).unwrap().unwrap();
+    assert!(
+        read.terms.revision.is_some(),
+        "read whole while a change runs"
+    );
+}
+
 #[test]
 fn a_lend_declared_is_read_back_and_withdrawn_whole() {
     let root = tempfile::tempdir().unwrap();

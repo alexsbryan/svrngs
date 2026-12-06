@@ -1050,13 +1050,15 @@ pub fn read(data_dir: &Path, name: &LendName) -> Result<Option<Lend>, LendError>
     if seen.as_ref().is_none_or(|l| !renews(&l.terms)) {
         return Ok(seen);
     }
-    // Read the revision first: a later write can only make it stale, never
-    // pair the old declaration with a new revision. Busy does not authorize renewal.
-    match revision(data_dir, name) {
-        Ok(rev) => stored(data_dir, name, Some(rev)),
-        Err(LendError::Busy { .. }) => Ok(seen),
-        Err(e) => Err(e),
-    }
+    // The revision read without the lock, so the door's reads, one for each
+    // datagram a UDP lend carries, never hold it against a person's change
+    // (`mutate`, `keep_mine`). Each is written whole by a rename, and the door
+    // writes only where the lend it read, revision and declaration both, is
+    // the one in its file under the lock (door/bound.rs `written`), so a
+    // revision read mid-change is checked there against what the change
+    // wrote.
+    let rev = revision_at(&lock_path(data_dir, name, "rev"))?;
+    stored(data_dir, name, Some(rev))
 }
 
 fn stored(
