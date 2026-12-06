@@ -22,6 +22,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::de::{DeserializeSeed, Deserializer, Error as _, MapAccess, SeqAccess, Visitor};
@@ -42,6 +43,32 @@ mod lends {
         super::both_ways().await
     }
 
+    /// A round whose computer met at n0's is not judged; one whose
+    /// computers met at the test relay is.
+    #[test]
+    fn a_round_met_at_n0_is_not_judged() {
+        let dir = tempfile::tempdir().unwrap();
+        let (ana, cy) = (dir.path().join("ana.log"), dir.path().join("cy.log"));
+        let line = |to: &str| {
+            format!("2026-12-05T00:00:00Z DEBUG tiers: tiers: this computer meets its groups at another tier now from=Fallback to={to}\n")
+        };
+        std::fs::write(&ana, line("Fallback")).unwrap();
+        std::fs::write(&cy, line("Emergency")).unwrap();
+        let unstarted = dir.path().join("bo.log");
+        assert_eq!(
+            super::at_n0(&[("Ana", ana.clone()), ("Bo", unstarted)]),
+            None
+        );
+        let said = super::at_n0(&[("Ana", ana.clone()), ("Cy", cy)]).expect("not judged");
+        assert!(
+            said.starts_with("Cy's computer met its groups at n0's"),
+            "{said}"
+        );
+        std::fs::write(&ana, "2026-12-05T00:00:00Z INFO svrngs: up\n").unwrap();
+        let said = super::at_n0(&[("Ana", ana)]).expect("not judged");
+        assert!(said.contains("traced no tier"), "{said}");
+    }
+
     /// The strict reader, on what it must refuse and what it must take.
     /// Planted, watched failing: `&& false` after `!seen.insert`, so a key twice
     /// passed.
@@ -59,7 +86,7 @@ async fn both_ways() {
     // Ana on this build, then Ana on the last release; Ana always lends.
     for ana_on_last in [false, true] {
         let round = if ana_on_last { "ana-last" } else { "ana-this" };
-        let scene = Scene::new(&format!("canonical-{round}"), Engine::Chromium).await;
+        let scene = Arc::new(Scene::new(&format!("canonical-{round}"), Engine::Chromium).await);
         let Ok(tag) = std::env::var(LAST) else {
             scene.never_ran(&format!(
                 "{LAST} names no release: `sh crates/svrngs/tests/canonical/gate.sh` finds it and runs this"
@@ -74,37 +101,100 @@ async fn both_ways() {
         };
         let on_last = if ana_on_last { "Ana" } else { "Cy" };
         scene.runs(on_last, Some(last));
-        let build = |who: &str| {
-            let last = who == on_last;
-            if last {
-                tag.clone()
-            } else {
-                "this build".to_string()
-            }
-        };
-        eprintln!(
-            "round {round}: Ana's computer runs {}, Cy's {}",
-            build("Ana"),
-            build("Cy")
-        );
-        let (ana, house) = scene.founds("Ana", "House").await;
-        let cy = scene.joins("Cy", &ana.invites(&house).await, "House").await;
-        let _notes = notes(&scene, &ana).await;
-        for who in [&ana, &cy] {
-            let (list, kept) = listed(&scene, who, &house, &build(&who.name)).await;
-            for (release, hand) in &pages {
-                as_a_page(
-                    release,
-                    hand,
-                    &kept,
-                    &format!("{}'s computer ({})", who.name, build(&who.name)),
-                );
-            }
-            opens(who, &list).await;
+        let played = tokio::spawn(fresh(scene.clone(), round, tag, on_last, pages));
+        if !judged(&scene, &["Ana", "Cy"], played.await) {
+            return;
         }
-        eprintln!("round {round}: each list read three ways, notes opened on both computers");
-        drop((ana, cy));
     }
+}
+
+/// A round of [`both_ways`], in `scene`: Ana founds House, Cy joins, Ana
+/// lends notes, and each computer's list is read three ways and notes
+/// opened on it; `on_last`'s computer runs `tag`, the other this build.
+async fn fresh(
+    scene: Arc<Scene>,
+    round: &str,
+    tag: String,
+    on_last: &str,
+    pages: Vec<(String, PathBuf)>,
+) {
+    let build = |who: &str| match who == on_last {
+        true => tag.clone(),
+        false => "this build".to_string(),
+    };
+    eprintln!(
+        "round {round}: Ana's computer runs {}, Cy's {}",
+        build("Ana"),
+        build("Cy")
+    );
+    let (ana, house) = scene.founds("Ana", "House").await;
+    let cy = scene.joins("Cy", &ana.invites(&house).await, "House").await;
+    let _notes = notes(&scene, &ana).await;
+    for who in [&ana, &cy] {
+        let (list, kept) = listed(&scene, who, &house, &build(&who.name)).await;
+        for (release, hand) in &pages {
+            as_a_page(
+                release,
+                hand,
+                &kept,
+                &format!("{}'s computer ({})", who.name, build(&who.name)),
+            );
+        }
+        opens(who, &list).await;
+    }
+    eprintln!("round {round}: each list read three ways, notes opened on both computers");
+}
+
+/// A round's end, `played`, judged: could-not-judge, said in the scene's
+/// place for gate.sh, when one of `people`'s computers met at n0's relays
+/// ([`at_n0`]), whatever the round said; else its failure carried on.
+/// Whether the next round may run.
+fn judged(scene: &Scene, people: &[&str], played: Result<(), tokio::task::JoinError>) -> bool {
+    let logs: Vec<_> = (people.iter())
+        .map(|name| {
+            (
+                *name,
+                scene.scratch(&name.to_lowercase()).join("svrngs.log"),
+            )
+        })
+        .collect();
+    if let Some(why) = at_n0(&logs) {
+        eprintln!("could not judge: {why}");
+        std::fs::write(scene.scratch("could-not-judge.txt"), why).unwrap();
+        return false;
+    }
+    if let Err(failed) = played {
+        std::panic::resume_unwind(failed.into_panic());
+    }
+    true
+}
+
+/// Why a round can't be judged, by its computers' `logs`: one met its
+/// groups at n0's relays, the emergency tier behind the test relay on
+/// 127.0.0.1 (crates/svrngs-node/src/tiers.rs `behind`), which it takes
+/// when that relay does not answer it, so the round met on the internet,
+/// off this host, or not at all; or a log traces no tier, so that is not
+/// known (people.rs `TRACED`). A log never written is a computer never
+/// started.
+fn at_n0(logs: &[(&str, PathBuf)]) -> Option<String> {
+    for (name, log) in logs {
+        let Ok(said) = std::fs::read_to_string(log) else {
+            continue;
+        };
+        let at = log.display();
+        if !said.contains(" tiers: ") {
+            return Some(format!(
+                "{name}'s computer traced no tier, so whether it met at n0's relays on the internet is not known: tests/scenes/people.rs `TRACED` must hold `tiers=debug`; its log is {at}"
+            ));
+        }
+        let moved = |l: &&str| l.contains("at another tier now") && l.contains("to=Emergency");
+        if let Some(line) = said.lines().find(moved) {
+            return Some(format!(
+                "{name}'s computer met its groups at n0's relays on the internet, behind the test relay on 127.0.0.1, which did not answer it: see that nothing on this computer keeps a program from 127.0.0.1, then run again. Its log, {at}, says: {line}"
+            ));
+        }
+    }
+    None
 }
 
 /// Each release's web/page/hand.js, by name: this build's from the tree,

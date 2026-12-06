@@ -520,8 +520,15 @@ Planted, the gate must fail on it: `#[serde(rename = "version")]` on
   on `PATH`, the last release didn't build (`target/canonical/last-release.log`
   says why), a release's `hand.js` couldn't be read, or no test ran by its
   name. The line says what to do. Exit 1.
-- `could-not-judge`: none yet. Every port here is picked by the system,
-  so nothing on this host can keep a round from being set up.
+- `could-not-judge`: a round met off this host. When the test relay on
+  127.0.0.1 does not answer a computer, it meets its groups at n0's
+  relays on the internet, the emergency tier behind ours
+  (`crates/svrngs-node/src/tiers.rs` `behind`), and whatever that round
+  says is not this host's to judge. Each computer traces its tier
+  (`tiers=debug`, `scenes/people.rs` `TRACED`); a round whose computer
+  moved `to=Emergency`, or traced no tier at all, is said could-not-judge,
+  passed or failed, with that log's line. See that nothing on the
+  computer keeps a program from 127.0.0.1, then run again. Exit 1.
 
 **Reading a failure.** `target/canonical/gate.log` is the transcript:
 which build each computer ran in each round, then the failure. Each
