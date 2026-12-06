@@ -2435,9 +2435,19 @@ fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
     }
     let name = format!("svrngs-arch-update-{}", std::process::id());
     let volume = format!("{}:/w:Z", at.display());
+    // The image's /etc/machine-id is empty, which a computer's install
+    // fills; without one D-Bus's broker exits (sd_id128_get_machine's
+    // ENOPKG, "Package not installed"), and logind, linger and the user's
+    // bus with it, in the gate image's nested Podman. One of its own.
+    let id = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    std::fs::write(at.join("machine-id"), format!("{id:032x}\n")).unwrap();
+    let machine = format!("{}:/etc/machine-id:Z", at.join("machine-id").display());
     let booted = std::process::Command::new("podman")
         .args(["run", "-d", "--name", &name, "--systemd=always"])
-        .args(["--platform", "linux/amd64", "-v", &volume])
+        .args(["--platform", "linux/amd64", "-v", &volume, "-v", &machine])
         .args([
             "docker.io/library/archlinux:latest",
             "/usr/lib/systemd/systemd",
