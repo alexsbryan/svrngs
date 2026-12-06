@@ -236,7 +236,10 @@ pub async fn fetch(
         let chunks = incoming.into_data_stream().map(move |chunk| match (chunk, &ep) {
             (Ok(bytes), _) => Ok(JsValue::from(js_sys::Uint8Array::from(&bytes[..]))),
             (Err(e), _) => {
-                emit(&format!("HTTP: {method} {path} — the body stopped short: {e}"));
+                let (why, stats) = (conn.close_reason(), conn.stats());
+                emit(&format!(
+                    "HTTP: {method} {path} — the body stopped short: {e}; closed {why:?}, {stats:?}"
+                ));
                 Err(JsValue::from(js_sys::Error::new(&e.to_string())))
             }
         });

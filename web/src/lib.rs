@@ -373,7 +373,10 @@ impl Dialled {
                     // with no redial. Given up before asking: redialled.
                     let silent = open && matches!(conn.close_reason(), Some(iroh::endpoint::ConnectionError::TimedOut));
                     let e = if silent { format!("asleep: {e}") } else { e.to_string() };
-                    emit(&format!("HTTP: {method} {path} — REFUSED — {e}"));
+                    emit(&format!(
+                        "HTTP: {method} {path} — REFUSED — {e}; closed {:?}",
+                        conn.close_reason()
+                    ));
                     Err(js_sys::Error::new(&e).into())
                 }
             }
