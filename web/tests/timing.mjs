@@ -8,7 +8,8 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 // How long a test or driver waits for what it claims before it says it did
 // not: a hang guard, far past anything load reaches (the slowest passing
 // waits seen are tens of seconds at a load of 35), never the claim. A
-// law's whole test is cut at the same bound by run.mjs's test timeout.
+// law's whole test is cut at twice it by run.mjs's test timeout, so a
+// stuck wait is named before its test is cut.
 export const HANG_GUARD_MS = 120_000;
 
 const KEPT = new URL('../../target/timings/', import.meta.url);
