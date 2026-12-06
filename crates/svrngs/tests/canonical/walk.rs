@@ -6,6 +6,11 @@
 //! its SHA256SUMS, with fresh stand-ins on the manifest's ports
 //! (stand-in.mjs).
 //!
+//! [`jump`] takes the fixture straight to this build beside the last
+//! release, each way round; [`walk`] takes one copy through every release
+//! since v1.13.3 and on to this build, one computer at a time, as friends
+//! update on different days, a round after each move.
+//!
 //! In every round ([`Canon::round`]), each lender approves what answers on
 //! its lends' ports, as a person does after a restart (`spare` never); then
 //! on every computer, for each group it stands in, its list of lends names
@@ -28,6 +33,9 @@ use crate::people::{Person, Scene};
 
 /// The release that made the fixture, and its folder's name.
 const MADE_BY: &str = "v1.13.3";
+/// Where gate.sh names the releases the walk goes through, oldest first,
+/// [`MADE_BY`] the first.
+const TAGS: &str = "CANONICAL_TAGS";
 /// The computers, in the order the walk moves them.
 const PEOPLE: [&str; 3] = ["Ana", "Bo", "Cy"];
 /// Each group and who stands in it.
@@ -53,6 +61,20 @@ fn the_fixture_is_as_it_was_made() {
 #[ignore = "run on demand by crates/svrngs/tests/canonical/v1.13.3/make.sh, which makes the fixture once"]
 async fn make() {
     made().await
+}
+
+/// **The jump**: the fixture straight to this build, beside the last release.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "run on demand by crates/svrngs/tests/canonical/gate.sh: a release's gate, never the whole check's"]
+async fn jump() {
+    jumped().await
+}
+
+/// **The walk**: the fixture through every release since, to this build.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "run on demand by crates/svrngs/tests/canonical/gate.sh: a release's gate, never the whole check's"]
+async fn walk() {
+    walked().await
 }
 
 /// How a lend's bytes travel, as MANIFEST.tsv says it.
@@ -118,6 +140,14 @@ fn groups_of(who: &str) -> impl Iterator<Item = &'static str> + '_ {
         .into_iter()
         .filter(move |(_, people)| people.contains(&who))
         .map(|(g, _)| g)
+}
+
+/// The stand-ins stopped, and gone once this returns, so the next run
+/// finds their ports free.
+async fn down(up: Vec<tokio::process::Child>) {
+    for mut stand_in in up {
+        let _ = stand_in.kill().await;
+    }
 }
 
 /// One stand-in a lend, on its port, killed on drop; or why the round
@@ -190,6 +220,14 @@ impl Canon {
             }
         }
         self.people.insert(who, started);
+    }
+
+    /// Each computer stopped as a computer shutting down stops it, so the
+    /// next run's finds its ports free.
+    async fn ends(&mut self) {
+        for (_, person) in std::mem::take(&mut self.people) {
+            person.quits().await;
+        }
     }
 
     /// The round, `named`: approvals, then every list read three ways on
@@ -417,6 +455,21 @@ fn runtime(file: &Path) -> bool {
         || file.components().any(|c| c.as_os_str() == "blobs")
 }
 
+/// Each release's svrngs and page, by name, for `tags`: the program its
+/// computers run (mixed.rs `last_release`) and its built page; this
+/// build's page beside them. None, said never-ran, when one is missing.
+fn builds(
+    scene: &Scene,
+    tags: &[String],
+) -> Option<(BTreeMap<String, PathBuf>, BTreeMap<String, PathBuf>)> {
+    let mut exes = BTreeMap::new();
+    for tag in tags {
+        exes.insert(tag.clone(), crate::mixed::last_release(scene, tag)?);
+    }
+    let sites = crate::canonical::pages(scene, tags)?;
+    Some((exes, sites.into_iter().collect()))
+}
+
 /// Why the fixture is not as it was made: a file its SHA256SUMS lists
 /// changed or gone, or one it does not list; none when it is.
 fn changed() -> Option<String> {
@@ -628,4 +681,91 @@ async fn making(scene: Arc<Scene>, lends: Vec<Lend>) {
     for (_, person) in people {
         person.quits().await;
     }
+}
+
+/// The jump, two rounds, each from a new copy of the fixture: round A,
+/// Ana's and Cy's computers on this build and Bo's on the last release;
+/// round B the other way round. So each lend's lender runs each build, and
+/// each lend is opened by a friend on each.
+async fn jumped() {
+    for (round, bo_on_this) in [("a", false), ("b", true)] {
+        let scene =
+            Arc::new(Scene::new(&format!("canonical-jump-{round}"), Engine::Chromium).await);
+        let Ok(last) = std::env::var(crate::canonical::LAST) else {
+            let finds = "`sh crates/svrngs/tests/canonical/gate.sh jump` finds it and runs this";
+            return scene.never_ran(&format!(
+                "{} names no release: {finds}",
+                crate::canonical::LAST
+            ));
+        };
+        let Some((exes, sites)) = builds(&scene, std::slice::from_ref(&last)) else {
+            return;
+        };
+        let Some((lends, up)) = set(&scene, true).await else {
+            return;
+        };
+        let mut canon = Canon::new(scene.clone(), lends, sites);
+        let jumps = tokio::spawn(async move {
+            for who in PEOPLE {
+                match (who == "Bo") == bo_on_this {
+                    true => canon.starts(who, THIS, None).await,
+                    false => canon.starts(who, &last, Some(exes[&last].clone())).await,
+                }
+            }
+            canon.round(&format!("jump-{round}")).await;
+            canon.ends().await;
+        });
+        let judged = crate::canonical::judged(&scene, &PEOPLE, jumps.await);
+        down(up).await;
+        if !judged {
+            return;
+        }
+    }
+}
+
+/// The walk, from one copy of the fixture, its data kept throughout: a
+/// round with every computer on [`MADE_BY`], then, for each release since
+/// and this build last, Ana's computer moves to it and a round runs, then
+/// Bo's and a round, then Cy's and a round.
+async fn walked() {
+    let scene = Arc::new(Scene::new("canonical-walk", Engine::Chromium).await);
+    let tags: Vec<String> = std::env::var(TAGS)
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(String::from)
+        .collect();
+    if tags.first().map(String::as_str) != Some(MADE_BY) {
+        let finds =
+            "`sh crates/svrngs/tests/canonical/gate.sh walk` names them from git and runs this";
+        return scene.never_ran(&format!(
+            "{TAGS} names no releases from {MADE_BY} on ({tags:?}): {finds}"
+        ));
+    }
+    let Some((exes, sites)) = builds(&scene, &tags) else {
+        return;
+    };
+    let Some((lends, up)) = set(&scene, true).await else {
+        return;
+    };
+    let mut canon = Canon::new(scene.clone(), lends, sites);
+    let walks = tokio::spawn(async move {
+        for who in PEOPLE {
+            canon
+                .starts(who, MADE_BY, Some(exes[MADE_BY].clone()))
+                .await;
+        }
+        canon.round(MADE_BY).await;
+        for release in tags[1..].iter().map(String::as_str).chain([THIS]) {
+            for who in PEOPLE {
+                canon.starts(who, release, exes.get(release).cloned()).await;
+                let release = if release == THIS { "this" } else { release };
+                canon
+                    .round(&format!("{}-{release}", who.to_lowercase()))
+                    .await;
+            }
+        }
+        canon.ends().await;
+    });
+    crate::canonical::judged(&scene, &PEOPLE, walks.await);
+    down(up).await;
 }

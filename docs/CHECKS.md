@@ -27,7 +27,7 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 | A program of images kept on a Mac by its agent, in Podman's machine | `mac images` in `scripts/check.sh` | As `podman forwarder`: a Mac with Podman's machine running and busybox; its launch agent has a label of its own and a scratch folder, and is removed as it ends. The named test must pass once. |
 | That a borrowed lend carries a real model's chat | `cargo test -p svrngs-node --test door borrow::chat` (check.sh `tests`) and `cargo test -p svrngs --test scenes borrow::` (check.sh `scenes`) | llama-server and Qwen2.5-0.5B-Instruct Q4_K_M, found by `crates/svrngs-node/tests/common/model.rs` alone; each asserts what the door carried (a status, events counted, a stop), never the model's words; never-ran without them, and the check fails |
 | This build in one group with v1.13.3 and with v1.17.1 | `mixed releases` in `scripts/check.sh` | Each release's own test binary, made by `crates/svrngs/tests/scenes/last-release.sh <tag>`; never-ran without it, and the check fails |
-| That this build and the last release read each other's lends | `sh crates/svrngs/tests/canonical/gate.sh`, on demand before a release; never in `scripts/check.sh` | The last release's own test binary (`last-release.sh`), two computers at a relay on 127.0.0.1, Node for the lend and for each release's page reader; no browser ("The canonical group gate", below) |
+| That this build and the releases before it read each other's lends and open them | `sh crates/svrngs/tests/canonical/gate.sh`, on demand before a release; never in `scripts/check.sh` | Each release's own test binary and page, built from its tag (`last-release.sh`, `canonical/page.sh`), the group v1.13.3 made (`canonical/v1.13.3/`), up to three computers at a relay on 127.0.0.1, Node for the stand-ins and each page reader; no browser ("The canonical group gate", below) |
 | What each ignored test is run by, and every crate built | `python3 scripts/reach.py` (check.sh `reach`) | The tree's files and check.sh's steps alone |
 | That a release's commit passed the whole check on both systems | `python3 scripts/verdicts.py judge <commit>` | The commit's notes under `refs/notes/checks*`, which each whole run of check.sh writes |
 | Every deterministic test a change reaches | `scripts/check.sh --touched` (or `--touched --files <path>...`) | The cheap steps, clippy, and each test `docs/seams.tsv` does not call fragile; no browser, scene, relay or service |
@@ -463,24 +463,42 @@ people sessions separately.
 ### The canonical group gate
 
 `sh crates/svrngs/tests/canonical/gate.sh` checks that this build and the
-last release can share a group without breaking each other's lends. Run
-it before a release. `scripts/check.sh` never runs it.
+releases before it can share a group without breaking each other's lends.
+It is a release's gate: it must pass on every system svrngs ships for
+before that release. `scripts/check.sh` never runs it. It has three parts,
+each a test of the scenes binary, run in this order when none is named:
+
+    sh crates/svrngs/tests/canonical/gate.sh [fresh|jump|walk]...
+
+- `fresh` (`canonical::lends::both_ways`): a new group of two, this
+  build and the last release, each way round. Two rounds.
+- `jump` (`canonical::walk::jump`): the canonical group v1.13.3 made
+  (below), straight to this build beside the last release, each way
+  round. Two rounds.
+- `walk` (`canonical::walk::walk`): one copy of that group through every
+  release since v1.13.3 and on to this build, one computer at a time,
+  since friends update on different days: a round with all three on
+  v1.13.3, then for each later release Ana's computer moves to it and a
+  round runs, then Bo's, then Cy's. Today 22 rounds.
 
 The last release is the tag of the version HEAD^ builds as, its
 `Cargo.toml`'s, found as the acceptance suite finds it
 (`last-release.sh last tag`); a clone without that tag says never-ran and
-`git fetch --tags`, never an older tag it holds. Its svrngs is that tag's own code, built as a test binary by
+`git fetch --tags`, never an older tag it holds. The walk's releases are
+every tag `HEAD^` holds from v1.13.3 on, from `git tag --merged`, never a
+list kept by hand, and they must end at the last release. Each one's
+svrngs is that tag's own code, built as a test binary by
 `crates/svrngs/tests/scenes/last-release.sh <tag>` and meeting at a relay
 on 127.0.0.1, never the signed download. Its page is the tag's own too,
 built by the tag's `scripts/build-web.sh` in
-`crates/svrngs/tests/canonical/page.sh <tag>`. The first run builds both,
-a few minutes for svrngs and under one for the page (45 s for v1.13.3's
-cold); later runs copy them from `~/.cache/svrngs/last-release/` (under
-`$XDG_CACHE_HOME` when that is set).
+`crates/svrngs/tests/canonical/page.sh <tag>`. The first run builds them,
+about 270 s for each svrngs cold and under a minute for its page (45 s
+for v1.13.3's); later runs copy them from `~/.cache/svrngs/last-release/`
+(under `$XDG_CACHE_HOME` when that is set), about 100 MB a release. The
+walk's first run builds six releases; `fresh` and `jump` need the last
+alone.
 
-**What it proves.** The test is `canonical::lends::both_ways` in the
-scenes binary (`crates/svrngs/tests/canonical/lends.rs`). It plays two
-rounds, each in a new group, House. In the first, Ana's computer runs this
+**What `fresh` proves.** It plays two rounds, each in a new group, House. In the first, Ana's computer runs this
 build and Cy's runs the last release; in the second, the other way round.
 Ana lends notes, a plain web page that answers a GET with fixed bytes and
 sends a POST's body back. In each round, for each computer:
@@ -501,13 +519,30 @@ sends a POST's body back. In each round, for each computer:
    does (`apps/client/svrngs.mjs`): a GET gets the exact bytes back, a
    POST its own body.
 
+**What a round of `jump` and `walk` proves** (`walk.rs` `Canon::round`).
+Each lender first approves what answers on its lends' ports, as a person
+does after a restart, by its own build's approve route; `spare` never.
+Then on every computer, for each group it stands in: its list is read as
+in `fresh`, by the strict reader and by the page of every release in the
+round, and must name every lend `MANIFEST.tsv` gives that group and no
+other, with nobody `unanswered`, `unheard`, `refused` or `older`; and
+every lend of another's in that group which it may open is opened by
+`canonical/open.mjs` and must answer as its stand-in does, while `spare`
+must be refused by its kind. In the walk, a round after each move puts
+two neighbouring releases in one group, each lender and each friend in
+turn on each.
+
 Why both readers: a lend whose lender's release was named `version`, beside
 the `version` a member's lend carries for the page (`node.rs` `Lending`),
 put two keys of one name in one object. A page read the last and took
 every lend for an older svrngs's. An svrngs reading the lender's list
 skips a field it doesn't know, so a gate of computers alone passed it.
-Planted, the gate must fail on it: `#[serde(rename = "version")]` on
-`Offered::release` (`crates/svrngs-node/src/lend.rs`).
+Planted, every part must fail on it: `#[serde(rename = "version")]` on
+`Offered::release` (`crates/svrngs-node/src/lend.rs`). A second plant
+breaks one kind of lend, for `jump` and `walk`: the lender's half of a TCP
+lend copying a member's bytes to the lent port and none back
+(`crates/svrngs-node/src/door/tcp.rs` `connection`), so board's echo
+never comes back once Cy's computer runs this build.
 
 **The canonical group.** `crates/svrngs/tests/canonical/v1.13.3/` holds a
 group made once by v1.13.3's own code (its test binary, from
@@ -541,15 +576,18 @@ release is held to, so it is a decision, never a fix.
 
 **Its verdict** is its last line, `canonical gate: <verdict>: <why>`:
 
-- `passed`: both rounds ran and every check held. Exit 0.
-- `failed`: a check broke. The line quotes the first failure: whose
-  computer, on which build, read by which release's page, and where the
-  answer is kept. Exit 1.
-- `never-ran`: git names no release tag before this commit, `node` isn't
-  on `PATH`, the last release's svrngs or page didn't build
-  (`target/canonical/last-release.log` or `page.log` says why), a
-  release's `hand.js` or wasm couldn't be loaded, or no test ran by its
-  name. The line says what to do. Exit 1.
+- `passed`: every part named ran every round and every check held.
+  Exit 0.
+- `failed`: a check broke, a release's computer would not start on the
+  data the one before left, or the fixture is not as it was made. The
+  line names the part and quotes the first failure: whose computer, on
+  which build, read by which release's page or opening whose lend, and
+  where the answer is kept. Exit 1.
+- `never-ran`: git names no release tag before this commit or no
+  v1.13.3, `node` isn't on `PATH`, a release's svrngs or page didn't
+  build (`target/canonical/last-release.log` or `page.log` says why), a
+  release's `hand.js` or wasm couldn't be loaded, the fixture is missing,
+  or no test ran by its name. The line says what to do. Exit 1.
 - `could-not-judge`: a round met off this host. When the test relay on
   127.0.0.1 does not answer a computer, it meets its groups at n0's
   relays on the internet, the emergency tier behind ours
@@ -558,14 +596,22 @@ release is held to, so it is a decision, never a fix.
   (`tiers=debug`, `scenes/people.rs` `TRACED`); a round whose computer
   moved `to=Emergency`, or traced no tier at all, is said could-not-judge,
   passed or failed, with that log's line. See that nothing on the
-  computer keeps a program from 127.0.0.1, then run again. Exit 1.
+  computer keeps a program from 127.0.0.1, then run again. A manifest
+  port (47301 to 47307) another program holds is could-not-judge too,
+  naming the port. Exit 1.
 
-**Reading a failure.** `target/canonical/gate.log` is the transcript:
-which build each computer ran in each round, then the failure. Each
-round's place is under `target/scenes/`, `canonical-ana-this-chromium/`
-and `canonical-ana-last-chromium/` (the scenes' naming; no browser opens):
-`ana-lends.json` and `cy-lends.json` are the last bytes each list answered,
-and `ana/svrngs.log` and `cy/svrngs.log` each computer's debug log. "the
+**Reading a failure.** `target/canonical/<part>.log` is each part's
+transcript: which build each computer ran in each round, each lend opened
+and what it answered (a refusal's words among them), then the failure.
+Each run's place is under `target/scenes/` (the scenes' naming; no
+browser opens): `canonical-ana-this-chromium/` and
+`canonical-ana-last-chromium/` for `fresh`, whose `ana-lends.json` and
+`cy-lends.json` are the last bytes each list answered;
+`canonical-jump-a-chromium/`, `canonical-jump-b-chromium/` and
+`canonical-walk-chromium/`, whose `<round>-<computer>-<group>.json` is
+the last list of that group a computer answered in that round. Each
+computer's debug log is `<computer>/svrngs.log` there, appended to across
+the walk's moves. "the
 key `version` twice in one object" means two fields of one lend are
 written under one name. A page that "takes Ana's notes ... for a lend on
 an older svrngs" would hand the lend's holder as bytes: read what version
