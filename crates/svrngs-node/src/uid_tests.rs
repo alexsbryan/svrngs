@@ -1731,17 +1731,8 @@ fn a_unit_s_program_is_named_granted_and_renewed_after_it_restarts() {
     );
 }
 
-/// **What an approval follows is one program, or one other account, for
-/// every socket, else nothing** (lend.rs `Follows`): two sockets held by
-/// processes running one file as one account, that program; one holder
-/// running another file, or one whose file can't be read, nothing; a socket
-/// none of whose holders can be read, the account it is shown as, and none
-/// where it is shown as no account, with the service its socket's cgroup
-/// lies in, or none; nothing there, nothing. This process
-/// itself, read by this system's reader, is its own executable run as this
-/// account. Planted, each watched failing: only the first holder compared
-/// (`all` skipped: the other file followed); the service left out of
-/// another account's (two services of one account followed as one).
+/// **What an approval follows is one program, or one other account, for every socket, else nothing** (lend.rs
+/// `Follows`). Planted, each.
 #[test]
 fn what_an_approval_follows_is_one_program_or_one_account_for_every_socket() {
     let at = std::net::Ipv4Addr::LOCALHOST.into();
@@ -1841,15 +1832,8 @@ fn what_an_approval_follows_is_one_program_or_one_account_for_every_socket() {
     }
 }
 
-/// **A command line is followed by its arguments, a relative path made
-/// absolute against the folder it was started in** (`command`): `node
-/// server.js` in /app is `node ./server.js` there and `node /app/server.js`
-/// anywhere; `node other.js` is another, and so is `node server.js` in /b,
-/// another file; a flag and a word that names no file are kept as they are.
-/// A `KERN_PROCARGS2` answer reads back its arguments, none where it is cut
-/// short. Planted, each watched failing: the arguments not hashed (`node
-/// other.js` taken for `node server.js`); relative paths not resolved (`node
-/// ./server.js` another).
+/// **A command line is followed by its arguments, a relative path made absolute against the folder it was started in**
+/// (`command`). Planted, each.
 #[test]
 fn a_command_line_is_followed_by_its_arguments_with_relative_paths_made_absolute() {
     let files = ["/app/server.js", "/app/other.js", "/b/server.js"];

@@ -87,11 +87,8 @@ fn a_copy_named_outside_the_group_s_folder_is_refused() {
     }
 }
 
-/// An app kept here whose program waits for Podman, its machine stopped,
-/// has the machine started for it, as Give's program started it; one that
-/// runs, or that its person stopped, or that waits on anything else, never
-/// starts it. Planted, watched failing: `waits_on_machine` without its
-/// status (a running app's round started the machine again).
+/// A kept app waiting on Podman, its machine stopped, has it started, as Give's program did; a running, stopped or
+/// otherwise waiting one never does.
 #[test]
 fn only_a_kept_app_waiting_on_podman_has_its_machine_started() {
     use crate::keep::{Boot, Images, Origin, Program, Rules, Source, Status, Waits, Want};

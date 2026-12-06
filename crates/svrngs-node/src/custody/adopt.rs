@@ -1,28 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What Give's own program (`give keep`, in releases before svrngs kept
-//! Give's apps, 1.18.0 the last) left on this computer, taken up once as
-//! svrngs starts with a controller, so an update asks its person nothing:
-//!
-//! - the program, kept at login, retired first
-//!   ([`crate::keep::os::Os::retire_give`]): stopped as its person's stop
-//!   stops it, so it copies each app it keeps, and taken off what runs at
-//!   login, so it never keeps an app beside custody;
-//! - its files in `~/.give` (its main.rs `give_dir`), moved into custody's
-//!   own, which hold the same lines (run.rs `read_held`, `read_stopping`):
-//!   `<app>.act`, the keeping an app's volumes hold, to `held/<app>`, and
-//!   `<app>.stopping`, a stop written down with the copy taken of it, to
-//!   `stopping/<app>`. Its volumes are named as custody names its
-//!   program's (run.rs `name`), so a start takes them up as its own, and a
-//!   stop written down is carried out as custody's own (run.rs `halt`).
-//!   Its person's yes to the card a keeping names comes with it
-//!   (`yes/<app>`), as Give's program ran that card on their say;
-//! - lending from this computer switched on where the program was kept at
-//!   login, as it lent what it kept (run.rs `lend_from_here`); files left
-//!   by a Give no longer kept are taken up with lending left as it was.
-//!
-//! Level: nothing is taken while Give's program may still run, and a file
-//! goes only once custody holds its lines, so a start interrupted between
-//! takes up the rest at the next. A file custody has its own of is left.
+//! Takes up once what Give's own program (`give keep`, to 1.18.0) left here: the program retired, `~/.give` moved to
+//! custody, lending switched on.
 
 use std::path::{Path, PathBuf};
 
@@ -45,9 +23,8 @@ pub fn place(file: &str) -> Option<(&'static str, &str)> {
     name(app).filter(|_| !app.is_empty()).map(|_| (at, app))
 }
 
-/// Each of Give's files in `give` that reads as one, moved into custody's
-/// folder `to` where custody has none of its own for it; `give` removed
-/// once empty. The apps whose files were moved.
+/// Each of Give's files in `give` moved into custody's folder `to` where custody has none of its own; `give` removed
+/// once empty. Returns the apps moved.
 pub fn take(give: &Path, to: &Path) -> Vec<String> {
     let mut taken = Vec::new();
     for e in std::fs::read_dir(give).into_iter().flatten().flatten() {
@@ -84,10 +61,8 @@ pub fn take(give: &Path, to: &Path) -> Vec<String> {
     taken
 }
 
-/// What Give's program left here taken up, `retired` whether it was here
-/// and is stopped now, or why it could not be, and `give` its files'
-/// folder, where known: lending switched on where it was here. The
-/// apps whose files were taken; none while it may still run.
+/// Takes up what Give's program left, given `retired` and its folder `give`; lending on where it ran. Returns the apps
+/// taken; none while it may run.
 pub fn take_up(
     data_dir: &Path,
     give: Option<&Path>,

@@ -178,9 +178,8 @@ pub fn keepers(os: &dyn Os, places: &Places, dir: &Path, boot: Boot, origin: &Or
     moved
 }
 
-/// Each of `moved`, once svrngs runs it in Keeper's place, read as its job
-/// (job.rs `now`) a tenth of a second apart, `looks` times at most, and its
-/// lends [`carried`] to it; one that never runs is said, its lends left.
+/// Each of `moved`, once svrngs runs it in Keeper's place, read as its job up to `looks` times, and its lends
+/// [`carried`]; one never running is said.
 pub fn carry(data_dir: &Path, moved: Vec<Name>, looks: u32) {
     for name in moved {
         let unit = crate::job::kept_as(&name);
@@ -201,13 +200,8 @@ pub fn carry(data_dir: &Path, moved: Vec<Name>, looks: u32) {
     }
 }
 
-/// Each lend its lender approved to a program Keeper kept, its grant
-/// naming the unit `now` names, granted `now`: the job svrngs runs that
-/// program as since it moved it off Keeper's unit (`keepers`), as svrngs's
-/// own record of the move says, never what holds its port. A compare-and-
-/// set through `lend::mutate`, kept in events.jsonl; every other lend
-/// untouched. The door renews each from its grant at its next judgment
-/// (door/bound.rs `renewed`).
+/// Grants each lend approved to a program Keeper kept the job svrngs now runs it as, by svrngs's own record of the
+/// move, never what holds the port.
 pub fn carried(data_dir: &Path, now: &crate::job::Keep) {
     let lends = crate::lend::all(data_dir).into_iter().flatten().flatten();
     for lend in lends {

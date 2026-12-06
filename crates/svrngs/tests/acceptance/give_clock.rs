@@ -398,15 +398,8 @@ async fn k_up_05_an_update_adopts_what_give_keeps() {
     }
 }
 
-/// K-UP-06 — an update keeps what the last release's Give runs, its state
-/// where it was and its person's yes with it: on the last release Bo, who
-/// never brought Give's shelf, keeps the stand-in, started once, its volume
-/// counting that start. Both updated to this build, Bo's svrngs stops that
-/// Give, takes its keeping as its own and lends from Bo's computer, nothing
-/// asked of Bo, no yes among them: the stand-in runs again from the same
-/// volume, its count two starts, never one (its volume wiped), by the same
-/// act, started once; Give's unit is stopped and gone, with its pod and
-/// `~/.give`; one container runs.
+/// K-UP-06: an update keeps what the last release's Give runs: svrngs stops that Give and takes its keeping, nothing
+/// asked; same volume, same act.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_up_06_an_update_keeps_what_give_runs_with_its_state() {
     let world = World::new("k_up_06");

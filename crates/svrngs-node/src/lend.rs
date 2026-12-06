@@ -402,9 +402,8 @@ pub struct Terms {
     /// theirs runs it. Old svrngs refuses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep: Option<crate::job::Keep>,
-    /// The program its approval follows through that program's restarts,
-    /// read with it (door/bound.rs `adopted`): none where it couldn't be
-    /// told. An svrngs from before refuses it.
+    /// The program its approval follows through restarts (door/bound.rs `adopted`); none where it couldn't be told. An
+    /// svrngs from before refuses it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follows: Option<Follows>,
     /// When first lent, Unix seconds, for a group's page ("Lent on 3 Oct"): kept through changes, so an older lend says
@@ -686,15 +685,8 @@ pub enum Answer {
     },
 }
 
-/// Who answers on a lend's port, as an approval follows it through restarts
-/// ([`crate::uid::follows`]): every socket there held by one executable file,
-/// by its path, run by one account with one command line, by its hash
-/// ([`crate::uid::command`]); or every one another account's, whose
-/// programs this account can't read, by that account and, on Linux, the
-/// systemd service it runs in, by its cgroup path ([`crate::job::service`]),
-/// where it runs in one; or, read and none of those, nothing, so an
-/// approval made before svrngs recorded this is read for it once
-/// (door/bound.rs `followed`). Compared, unlike [`Answer`], and never shown.
+/// Who answers on a lend's port, as an approval follows it: one executable, account and command line, or another
+/// account and its service. Never shown.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase", deny_unknown_fields)]
 pub enum Follows {
@@ -860,24 +852,16 @@ pub(crate) fn keep(
         .map_err(|source| LendError::Unwritable { path, source })
 }
 
-/// The lend `name` as its declaration says, or `None` when this computer
-/// lends nothing by that name; with its revision where the door may approve
-/// it afresh or record what its approval follows (door/bound.rs `renewed`,
-/// `adopted`, `followed`): all but one whose approval follows nothing and
-/// that isn't kept to a unit.
+/// The lend `name` as declared, or `None`; with its revision where the door may approve it afresh or record what it
+/// follows (door/bound.rs `written`).
 pub fn read(data_dir: &Path, name: &LendName) -> Result<Option<Lend>, LendError> {
     let seen = stored(data_dir, name, None)?;
     let renews = |t: &Terms| t.keep.is_some() || t.follows != Some(Follows::Nothing);
     if seen.as_ref().is_none_or(|l| !renews(&l.terms)) {
         return Ok(seen);
     }
-    // The revision read without the lock, so the door's reads, one for each
-    // datagram a UDP lend carries, never hold it against a person's change
-    // (`mutate`, `keep_mine`). Each is written whole by a rename, and the door
-    // writes only where the lend it read, revision and declaration both, is
-    // the one in its file under the lock (door/bound.rs `written`), so a
-    // revision read mid-change is checked there against what the change
-    // wrote.
+    // Revision read without the lock, so the door's per-datagram reads never block a person's change; door/bound.rs
+    // `written` checks it under the lock.
     let rev = revision_at(&lock_path(data_dir, name, "rev"))?;
     stored(data_dir, name, Some(rev))
 }

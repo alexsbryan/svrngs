@@ -36,20 +36,14 @@ pub trait Os: Send + Sync {
         Err("this computer runs no program of images yet".into())
     }
 
-    /// Keeper's own file of `name`'s stop, where an older release parked
-    /// one aside (a Mac's `.stopped` agent), made this controller's file
-    /// of a stopped program before it is read (adopt.rs). Nothing where
-    /// Keeper parked nothing, as under systemd, whose stop is `disable`.
+    /// Keeper's parked stop of `name` (a Mac's `.stopped` agent), made this controller's stop before it is read
+    /// (adopt.rs). Nothing under systemd.
     fn unpark(&self, _: &Name) -> Result<(), String> {
         Ok(())
     }
 
-    /// Give's own program from a release before svrngs kept Give's apps
-    /// (`give keep`, kept at login by `install.sh --give` or Arch's
-    /// svrngs-give-bin): stopped as its person's stop stops it, so it
-    /// copies each app it keeps first, waited for, and taken off what runs
-    /// at login, so it never keeps an app beside this controller nor is
-    /// left naming a program gone (custody/adopt.rs). Whether it was here.
+    /// Retires Give's own pre-custody program: stopped so it copies each app first, and off login so it never runs
+    /// beside this controller. Whether here.
     fn retire_give(&self) -> Result<bool, String> {
         Ok(false)
     }

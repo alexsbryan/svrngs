@@ -18,9 +18,8 @@ async fn i_m_using_it_says_what_it_does_then_holds_and_is_done(engine: Engine) {
     )
     .unwrap();
     let name = svrngs_node::lend::LendName::parse("model").unwrap();
-    // Approved as approvals are now, with what it follows recorded, as the
-    // door records it from what answers (door/bound.rs `followed`), so the
-    // terms compared below are a hold's alone.
+    // Approved as approvals are now, with what it follows recorded (door/bound.rs `followed`), so the terms compared
+    // below are a hold's alone.
     let raw = svrngs_node::lend::Raw::Tcp;
     let answering = svrngs_node::uid::answering(raw, origin.port(), None).unwrap();
     let follows = answering

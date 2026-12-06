@@ -282,12 +282,8 @@ fn a_program_its_person_ran_by_hand_still_starts_only_when_they_start_it() {
     assert!(os.done.is_empty(), "nothing done to it: {:?}", os.done);
 }
 
-/// **A lend approved to a program Keeper kept is granted the job svrngs
-/// runs it as after the move, and no other lend is touched**: pad, its
-/// grant Keeper's unit's files, is granted the same unit's job as it runs
-/// now, which renews it (job.rs `Now::grants`, door/bound.rs `renewed`),
-/// and its write is kept in events.jsonl; tv, kept to another unit, and
-/// radio, kept to none, stay as they were; carried again, nothing changes.
+/// **A lend approved to a program Keeper kept is granted the job svrngs runs it as after the move, and no other lend is
+/// touched**.
 #[test]
 fn a_lend_approved_to_keeper_s_program_is_granted_the_job_svrngs_runs_it_as() {
     use crate::job::{Keep, Now, Scope};

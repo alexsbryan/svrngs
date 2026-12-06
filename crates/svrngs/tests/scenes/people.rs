@@ -713,10 +713,8 @@ impl Person {
         .expect("its svrngs runs")
     }
 
-    /// Its svrngs asked to stop as a computer shutting down asks it
-    /// (SIGTERM), and gone once this returns: killed if it has not ended
-    /// within the hang guard. What a canonical fixture is made by, so its
-    /// data is left as svrngs leaves it (canonical/walk.rs).
+    /// Its svrngs sent SIGTERM as at shutdown, gone once this returns, killed past the hang guard; how a canonical
+    /// fixture is made (canonical/walk.rs).
     pub async fn quits(mut self) {
         let pid = self.pid().to_string();
         let sent = std::process::Command::new("kill")

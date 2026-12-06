@@ -145,12 +145,8 @@ fn podman_s_machine_as_root_runs_no_program_of_images() {
     }
 }
 
-/// A Mac's launch agents as the last release's Keeper left them, made by
-/// that Keeper itself: `KEEPER_TEST_PREVIOUS` names it, as
-/// `crates/svrngs/tests/scenes/last-release.sh v1.18.0 keeper` prints it.
-/// Its labels are its own (`svrngs-keeper-<name>`, v1.18.0 launchd.rs
-/// `label`, which reads no test's prefix), so the programs' names are this
-/// run's alone, and its folders a scratch home's.
+/// A Mac's launch agents made by the last release's Keeper itself (`KEEPER_TEST_PREVIOUS`); its labels are its own, so
+/// names are this run's alone.
 struct Release {
     keeper: std::path::PathBuf,
     home: tempfile::TempDir,
@@ -220,20 +216,8 @@ fn disabled(label: &str) -> bool {
         .any(|l| l.trim() == line)
 }
 
-/// **What the last release's Keeper kept on a Mac carries through the
-/// update** (adopt.rs, [`Launchd::unpark`]): v1.18.0's Keeper runs three
-/// programs and its person stops one, which it parks as
-/// `svrngs-keeper-<name>.stopped`, and a third ends with an error after.
-/// This build adopts them and its loop settles. The running one runs on as
-/// the same process from the same plist, byte for byte, enabled: what a
-/// lend's approval of it reads (job/mac.rs `now`). The stopped one stays
-/// stopped and disabled, so no login starts it, its plist Keeper's own
-/// bytes and no `.stopped` left; Start runs it. The failed one is left to
-/// launchd as Keeper left it, wanted running and not disabled. A second
-/// adoption and loop change nothing. Keeper's cards are gone. Planted,
-/// watched failing: `keepers` not unparking (the `.stopped` left); `unpark`
-/// renaming without disabling (stopped enabled once adopted, so a login
-/// before the loop's first round would start it).
+/// **What the last release's Keeper kept on a Mac carries through the update** ([`Launchd::unpark`]): running, stopped
+/// and failed stay as they were.
 #[test]
 #[ignore = "run by name by scripts/check.sh: mac upgrade, on a Mac, with KEEPER_TEST_PREVIOUS naming v1.18.0's svrngs-keeper; it makes launch agents"]
 fn what_the_last_release_s_keeper_kept_on_a_mac_carries() {

@@ -344,9 +344,8 @@ pub fn asked_jobs(node: &Node) -> Vec<(String, Option<u64>)> {
     WIRE.with(|w| w.asked_jobs(node.net().id()))
 }
 
-/// The computer started as `seed` ([`start`]) reads `read`, where given,
-/// on `port`, and approves `answering` there, from before it starts, as its
-/// start-up judgment of its lends reads them (door.rs `judge_at_start`).
+/// The computer started as `seed` reads `read` on `port` and approves `answering` there from before it starts, as
+/// `judge_at_start` reads them.
 #[allow(
     dead_code,
     reason = "only the binaries that judge a lend as it starts ask it"

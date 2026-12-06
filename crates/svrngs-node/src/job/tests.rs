@@ -616,12 +616,8 @@ fn a_home_behind_a_link_is_its_person_s_by_either_name_and_a_link_out_of_it_is_n
     assert_eq!(files(&theirs, &config, None), Err(OUTSIDE));
 }
 
-/// **The service a cgroup lies in is the deepest one that is no user
-/// manager** (`service`, which an approval of another account's program
-/// follows): a system service's, a user unit's below its manager, a
-/// service's own cgroups below it; none in a scope of a session or of a user
-/// manager's app, nor at the root. Planted, watched failing: the first
-/// service taken (every user unit named its manager).
+/// **The service a cgroup lies in is the deepest one that is no user manager** (`service`): none in a session's or
+/// app's scope, nor at the root.
 #[test]
 fn the_service_a_cgroup_lies_in_is_the_deepest_and_never_a_user_manager() {
     let user = "/user.slice/user-1001.slice/user@1001.service";

@@ -135,23 +135,8 @@ pub(crate) fn renewed(
     renewed
 }
 
-/// What answers on `lend`'s port, `answering`, read just after `read`,
-/// approved by svrngs itself where its lender's approval of it would be
-/// taken ([`crate::share::approve`]), with the program it follows, and no
-/// grant, which only an approval its lender was shown makes:
-/// - approved for nothing, a lend from before approvals, which shared
-///   whatever answered there then: what answers now; nothing there, it is
-///   away until something does;
-/// - held [`Hold::Another`], its approval following a program
-///   ([`crate::lend::Follows`]): only where it isn't held, every socket
-///   there is that program's, the same executable file run by the same
-///   account, or the same other account's, and at the address approved
-///   before; any other program stays held, for its lender to choose.
-///
-/// Either only where the new approval carries `read` itself, and only
-/// while the lend is still the one judged, or carried by the approval made
-/// since ([`written`]). Every branch traced; the write is kept with this
-/// code and what became of its approval ([`crate::events`]).
+/// svrngs's own approval of what answers on `lend`'s port where its lender's would be taken: an unapproved old lend, or
+/// a followed program restarted.
 pub(crate) fn adopted(
     dir: &Path,
     lend: &Lend,
@@ -188,13 +173,8 @@ pub(crate) fn adopted(
     adopted
 }
 
-/// What the approval of `lend`, carried by a connection `took` took, follows
-/// ([`Follows`]), recorded where it was made before svrngs recorded it,
-/// from `answering`, read just after: only where that read carries the
-/// approval too, so it is never taken from a program the approval doesn't
-/// name; where it names nothing to follow, [`Follows::Nothing`], so it is
-/// read once. Written as [`adopted`] writes ([`written`]); the connection is
-/// carried either way.
+/// Records what an approval made before svrngs recorded it follows, only from a read the approval carries; else
+/// [`Follows::Nothing`], so it's read once.
 pub(crate) fn followed(dir: &Path, lend: &Lend, took: &Took, answering: PortAnswer) {
     let approved = lend.terms.approved.as_ref();
     let carries = |a: &&crate::uid::Answering| binding::check(approved, &a.read, took).is_ok();
@@ -209,11 +189,8 @@ pub(crate) fn followed(dir: &Path, lend: &Lend, took: &Took, answering: PortAnsw
     tracing::debug!(target: "door", lend = %lend.name, why, "door: what a carried approval made before svrngs recorded it follows, recorded from what answers now, or why not");
 }
 
-/// `edit` made to `lend`'s terms in its file only while that is still the
-/// lend judged ([`mutated`]), so an approval made since is never written
-/// over: carried when it was, or when the approval made since carries
-/// `now` and `took`; else held `held`; and why, for its caller's trace.
-/// Kept with its caller's code.
+/// `edit` written to `lend`'s terms only while it is still the lend judged ([`mutated`]), so a newer approval is never
+/// written over; else held `held`.
 #[track_caller]
 fn written(
     dir: &Path,

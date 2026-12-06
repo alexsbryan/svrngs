@@ -35,9 +35,7 @@ fn systemctl_show_reads_into_what_the_manager_knows() {
     assert_eq!(known(None), Unit::Unknown);
 }
 
-/// A computer where no release's Give was kept at login has nothing of it
-/// retired, and its manager is not asked. Planted, watched failing: Give
-/// taken as here everywhere (it asked a manager this test has none of).
+/// A computer where no release's Give was kept at login has nothing retired, and its manager is not asked. Planted.
 #[test]
 fn where_no_give_was_kept_at_login_none_is_retired_and_nothing_is_asked() {
     let config = tempfile::tempdir().unwrap();

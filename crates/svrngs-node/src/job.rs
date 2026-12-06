@@ -228,10 +228,8 @@ pub fn unit_of(path: &str, uid: u32) -> Option<&str> {
     unit.ends_with(".service").then_some(unit)
 }
 
-/// The systemd service cgroup `path` lies in, of any manager, by its path:
-/// the deepest component that is a service and no user manager, whose own
-/// units lie below it; none outside one, as in a terminal's or an app's
-/// scope.
+/// The systemd service cgroup `path` lies in: its deepest component that is a service and no user manager; none in a
+/// scope, as a terminal's or an app's.
 pub fn service(path: &str) -> Option<&str> {
     let ends = path.split('/').scan(0, |at, c| {
         *at += c.len() + 1;

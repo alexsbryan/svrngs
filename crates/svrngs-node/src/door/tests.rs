@@ -2205,17 +2205,8 @@ fn node(script: &str) -> Option<crate::lend::Follows> {
     })
 }
 
-/// **A lend from before approvals is approved by svrngs itself for what
-/// answers on its port, and nothing there is away** (the operator,
-/// 2026-12-05): old, lent before approvals, nothing approved. Nothing
-/// answers: away, nothing written. Something answers, and the door's
-/// connection was taken elsewhere (cgroup 9): held unapproved, nothing
-/// written. Then what answers, and took it: approved, carried, and what it
-/// follows written with it, kept as this code's write with its approval
-/// added. An approval its lender made meanwhile is never written over: the
-/// read carried only where theirs covers it. Planted, each watched failing:
-/// nothing answering held unapproved (`NothingListens` taken as any refusal);
-/// the approval carried unwritten (`written`'s edit dropped).
+/// **A lend from before approvals is approved by svrngs itself for what answers on its port, and nothing there is
+/// away** (the operator, 2026-12-05).
 #[test]
 fn a_lend_from_before_approvals_is_approved_by_svrngs_for_what_answers() {
     use bound::Unsent;
@@ -2269,11 +2260,8 @@ fn a_lend_from_before_approvals_is_approved_by_svrngs_for_what_answers() {
     assert_eq!(now().terms.follows, None, "theirs kept");
 }
 
-/// **An approval follows its program's command line, not only its
-/// runtime** (the operator, 2026-12-05): serve, approved as `node server.js`
-/// in /app. `node other.js` on its port: held as another's, nothing
-/// written. `node server.js` started again: approved, carried. Planted,
-/// watched failing: `command` hashing no argument (`node other.js` carried).
+/// **An approval follows its program's command line, not only its runtime** (the operator, 2026-12-05): `node other.js`
+/// held where `server.js` was.
 #[test]
 fn an_approval_follows_its_command_line_so_another_script_on_one_runtime_is_held() {
     use bound::Unsent;
@@ -2294,19 +2282,8 @@ fn an_approval_follows_its_command_line_so_another_script_on_one_runtime_is_held
     assert_eq!(runs(&in_unit(2, 5, 1), "server.js"), Ok(()), "restarted");
 }
 
-/// **An approval follows its program through restarts, and only its
-/// program** (the operator, 2026-12-05): serve, approved in cgroup 4,
-/// following `/usr/bin/serve` run by account 1000. Started again (cgroup
-/// 5): approved afresh from what answers, carried. Then, each refused,
-/// held as another's, nothing written: another executable; the same one
-/// run by another account; one svrngs can't tell; one that answers on ::1
-/// where it was approved on 127.0.0.1; its approval held. A program of
-/// another account, followed as that account and the service it runs in:
-/// the same account in the same service started again carried; another
-/// account, or the same one in another service or in none, not. Planted,
-/// each watched failing: the executable not compared (`/usr/bin/other`
-/// carried); the account not compared (account 1001 carried); the service
-/// not compared (`mail.service` carried).
+/// **An approval follows its program through restarts, and only its program** (the operator, 2026-12-05): same
+/// executable, account, service.
 #[test]
 fn an_approval_follows_its_program_through_restarts_and_only_its_program() {
     use crate::lend::Follows;
@@ -2392,14 +2369,8 @@ fn an_approval_follows_its_program_through_restarts_and_only_its_program() {
     );
 }
 
-/// **An approval made before svrngs recorded what it follows has it
-/// recorded from a read that carries it, and only from one** (the operator,
-/// 2026-12-05): serve, approved in cgroup 4, follows nothing recorded. Read
-/// as another program answering (cgroup 6): nothing written. Read as the
-/// program approved: `/usr/bin/serve` recorded, so its restart (cgroup 5)
-/// is followed. A program nothing can follow: `Nothing`, recorded once, and
-/// its restart stays held. Planted, watched failing: `followed` without its
-/// check (another program's file recorded).
+/// **An approval made before svrngs recorded what it follows has it recorded only from a read that carries it** (the
+/// operator, 2026-12-05).
 #[test]
 fn an_approval_from_before_follows_is_given_what_it_follows_only_from_a_read_it_carries() {
     use crate::lend::Follows;

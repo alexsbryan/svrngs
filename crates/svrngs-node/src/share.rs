@@ -244,9 +244,8 @@ pub fn shared(data_dir: &Path, name: &LendName) -> Result<(Lend, NonZeroU16), Sh
         .ok_or_else(|| ShareRefusal::NotShared(name.clone()))
 }
 
-/// `approved` kept as the lend `name`'s, with the grant `keep` its
-/// approval makes ([`kept`]) and the program it `follows` through restarts
-/// ([`Answering::follows`]), nothing else of it changed (SHARE_BINDING §5.4).
+/// `approved` kept as lend `name`'s, with its grant `keep` ([`kept`]) and the program it `follows`, nothing else
+/// changed (SHARE_BINDING §5.4).
 #[track_caller]
 pub fn reapproved(
     dir: &Path,

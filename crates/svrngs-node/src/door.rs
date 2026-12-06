@@ -648,13 +648,8 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
     Ok(offered.into_iter().flatten().collect())
 }
 
-/// Each lend here whose approval svrngs may make or complete, judged once as
-/// a list judges it ([`answering`], [`bound::judged`]) as svrngs starts,
-/// waited on by nothing: one approved for nothing ([`bound::adopted`]), and
-/// a TCP one approved with nothing recorded of what it follows
-/// ([`bound::followed`]). So each is recorded while the program approved is
-/// still the one running, not at the first request after it starts again.
-/// Said done on `Host::settled`.
+/// Judges once at start each lend svrngs may approve or complete ([`bound::adopted`], [`bound::followed`]), while the
+/// approved program still runs.
 pub(crate) async fn judge_at_start(door: Door) {
     let all = lend::all(&door.data_dir).inspect_err(|e| tracing::debug!(target: "door", error = %e, "door: start — the lends can't be read, so none is judged"));
     let unsettled = |l: &Lend| {

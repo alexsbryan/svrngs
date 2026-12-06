@@ -156,14 +156,8 @@ fn lend(name: &str, port: u16) -> Lend {
     }
 }
 
-/// **The door's reads never hold a lend's lock against a person's change**:
-/// a UDP lend's door reads it for each datagram it carries, so a read that
-/// took the lock refused its lender's hold (`keep_mine`) and every
-/// `mutate` as Busy while it carried (udp.rs's holds, under traffic).
-/// Read while a change holds the lock, echo is read whole, with its
-/// revision, so the read holds nothing a change could wait on. Planted,
-/// watched failing: `read` taking the revision under the shared lock (read
-/// without its revision, Busy).
+/// **The door's reads never hold a lend's lock against a person's change**: a UDP door reads per datagram, and a locked
+/// read refused `mutate` as Busy.
 #[test]
 fn a_read_takes_no_lock_so_a_person_s_change_is_never_refused_by_the_door() {
     let root = tempfile::tempdir().unwrap();

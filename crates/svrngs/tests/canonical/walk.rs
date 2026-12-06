@@ -1,25 +1,5 @@
-//! **The canonical group** (docs/CHECKS.md, "The canonical group gate"):
-//! Ana, Bo and Cy, made once by v1.13.3's own code and frozen in
-//! `canonical/v1.13.3/` ([`make`]). House holds all three, Trip Ana and
-//! Cy, and seven lends of every kind, as its MANIFEST.tsv lists them. A
-//! run starts from a copy of it, never the fixture itself, held first to
-//! its SHA256SUMS, with fresh stand-ins on the manifest's ports
-//! (stand-in.mjs).
-//!
-//! [`jump`] takes the fixture straight to this build beside the last
-//! release, each way round; [`walk`] takes one copy through every release
-//! since v1.13.3 and on to this build, one computer at a time, as friends
-//! update on different days, a round after each move.
-//!
-//! In every round ([`Canon::round`]), each lender approves what answers on
-//! its lends' ports, as a person does after a restart (`spare` never); then
-//! on every computer, for each group it stands in, its list of lends names
-//! every lend of the group, and only those, with every computer heard
-//! from; it holds no key twice; each page of a release in the round reads
-//! it with that release's own wasm and takes no lend for an older svrngs's;
-//! and every lend of another's that it may open opens, as its stand-in
-//! answers (open.mjs), while `spare` is refused by its kind, its words kept
-//! in the transcript.
+//! **The canonical group** (docs/CHECKS.md, "The canonical group gate"): v1.13.3's fixture carried by [`jump`] and
+//! [`walk`] to this build.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -47,9 +27,7 @@ const SPARE_REFUSED: &str = "away";
 /// What this build is called in a round's transcript.
 pub(super) const THIS: &str = "this build";
 
-/// The fixture is as it was made: every file SHA256SUMS lists, and no
-/// other. Planted, watched failing: `board` written `boarD` in
-/// ana/.svrngs/play.json, and a file added to bo/.svrngs/.
+/// The fixture is as it was made: every file SHA256SUMS lists, and no other. Planted.
 #[test]
 fn the_fixture_is_as_it_was_made() {
     assert_eq!(changed(), None, "{}", fixture().display());
@@ -259,10 +237,8 @@ impl Canon {
         eprintln!("round {named}: every list read three ways and every lend opened");
     }
 
-    /// `who`'s list of `group`'s lends, once it names every lend of the
-    /// group and every computer of it was heard from, within the hang
-    /// guard; every answer read by the strict reader first. Where its last
-    /// bytes are kept.
+    /// `who`'s list of `group`'s lends once it names every lend and every computer was heard from, read strictly, in
+    /// the hang guard. Where it's kept.
     async fn listed(&self, round: &str, who: &str, person: &Person, group: &str) -> PathBuf {
         let path = format!("/v1/lends?namespace={}", self.ids[group]);
         let kept = self
@@ -313,9 +289,8 @@ impl Canon {
         )
     }
 
-    /// `who`'s computer opens `lend` as a program on it does (open.mjs):
-    /// at its address in `who`'s list, or, a port, at the address Play
-    /// gave it; `spare` refused by its kind.
+    /// `who`'s computer opens `lend` as a program on it does (open.mjs), at its listed address or Play's port; `spare`
+    /// refused by its kind.
     async fn opens(&self, who: &str, person: &Person, lend: &Lend) {
         let build = &self.on[who];
         let at = match lend.how {
@@ -363,12 +338,8 @@ impl Canon {
     }
 }
 
-/// `lender`'s approval of what answers on `lend`'s port now, as its home
-/// page's Keep sharing it sends, where its own row of the list asks for one:
-/// a door gives a token only where approving would be taken, so a lend
-/// still open after its computer's restart shows none and needs none
-/// (door.rs `lends`, since V1.14.0). Held with no token is a lend its
-/// lender could not open again, and fails.
+/// `lender` approves what answers on `lend`'s port where its row asks: a door gives a token only where approving would
+/// be taken; held with none fails.
 async fn approves(lender: &Person, ids: &BTreeMap<&'static str, String>, lend: &Lend) {
     let path = format!("/v1/lends?namespace={}", ids[lend.group.as_str()]);
     let list = lender.get(&path).await;
@@ -437,9 +408,7 @@ async fn open(who: &Person, lend: &Lend, at: &str) -> Value {
     })
 }
 
-/// `from`'s files copied to `to`, each folder made as a file needs it, as
-/// git checks a tree out: a folder holding none is not made; and none that
-/// `left` leaves out.
+/// `from`'s files copied to `to` as git checks a tree out (no empty folders), leaving out those `left` names.
 fn copy(from: &Path, to: &Path, left: fn(&Path) -> bool) {
     for entry in std::fs::read_dir(from).unwrap_or_else(|e| panic!("{}: {e}", from.display())) {
         let entry = entry.unwrap();
@@ -453,12 +422,8 @@ fn copy(from: &Path, to: &Path, left: fn(&Path) -> bool) {
     }
 }
 
-/// What svrngs makes again each start, or holds of this host alone, so
-/// never frozen: the locks of a run and of each lend, the address and
-/// token it answers programs at, the log the scene keeps, the store of
-/// files, empty in a group that shares none (1 MB of a database, the same
-/// on each computer), and `synced.json`, the host's own paths to each
-/// group's folder, so a run on a copy writes none outside its place.
+/// What svrngs remakes each start or holds of this host alone, so never frozen: locks, its address and token, logs, the
+/// empty file store, `synced.json`.
 fn runtime(file: &Path) -> bool {
     let name = file.file_name().unwrap_or_default().to_string_lossy();
     let runs = ["lock", "api", "token", "svrngs.log", "synced.json"];
@@ -467,9 +432,7 @@ fn runtime(file: &Path) -> bool {
         || file.components().any(|c| c.as_os_str() == "blobs")
 }
 
-/// Each release's svrngs and page, by name, for `tags`: the program its
-/// computers run (mixed.rs `last_release`) and its built page; this
-/// build's page beside them. None, said never-ran, when one is missing.
+/// Each release's svrngs and built page for `tags`, with this build's page; none, said never-ran, when one is missing.
 fn builds(
     scene: &Scene,
     tags: &[String],
@@ -524,10 +487,8 @@ fn files(root: &Path, dir: &Path, into: &mut Vec<String>) {
     }
 }
 
-/// The fixture's lends, its stand-ins up, and each home copied into the
-/// scene's place; or none, said never-ran or could-not-judge. `summed`,
-/// the fixture is first held to its SHA256SUMS, and fails the run where
-/// it changed; make.sh's own round takes it before it is summed.
+/// The fixture's lends, stand-ins up and homes copied into the scene; or none, said never-ran or could-not-judge.
+/// `summed` holds it to SHA256SUMS first.
 async fn set(scene: &Scene, summed: bool) -> Option<(Vec<Lend>, Vec<tokio::process::Child>)> {
     let made = format!("sh crates/svrngs/tests/canonical/{MADE_BY}/make.sh");
     let sums = fixture().join("SHA256SUMS");
@@ -556,12 +517,8 @@ async fn set(scene: &Scene, summed: bool) -> Option<(Vec<Lend>, Vec<tokio::proce
     Some((lends, up))
 }
 
-/// The fixture made by [`MADE_BY`]'s own svrngs, at the scenes' build
-/// relay, written to `canonical/<MADE_BY>/` without what svrngs makes
-/// again each start ([`runtime`]); then taken as a run takes it, copied
-/// as git checks it out into a new place, its computers meeting at another
-/// relay, with new stand-ins, and played a round there, so a fixture that
-/// does not meet again, or misses a lend, is never written whole.
+/// Makes the fixture with [`MADE_BY`]'s svrngs, minus [`runtime`] files, then replays a fresh copy, so one that can't
+/// meet again is never written.
 async fn made() {
     let scene = Arc::new(Scene::new("canonical-make", Engine::Chromium).await);
     let Some(exe) = crate::mixed::last_release(&scene, MADE_BY) else {
@@ -610,10 +567,8 @@ async fn made() {
     drop(up);
 }
 
-/// The making, in `scene`: Ana makes house, Bo and Cy join it by her
-/// links; Ana makes trip and Cy joins it; each lends what MANIFEST.tsv
-/// says; and Play is turned on for each port on the computer it names. Then each computer stops as a
-/// computer shutting down stops it.
+/// The making: Ana makes house and trip, Bo and Cy join by her links, each lends what MANIFEST.tsv says, Play on for
+/// each port; then each shuts down.
 async fn making(scene: Arc<Scene>, lends: Vec<Lend>) {
     let ana = scene.start("Ana", &["new", "house", "--as", "Ana"]).await;
     let house = ana.group_named("house").await;
@@ -695,10 +650,8 @@ async fn making(scene: Arc<Scene>, lends: Vec<Lend>) {
     }
 }
 
-/// The jump, two rounds, each from a new copy of the fixture: round A,
-/// Ana's and Cy's computers on this build and Bo's on the last release;
-/// round B the other way round. So each lend's lender runs each build, and
-/// each lend is opened by a friend on each.
+/// The jump, two rounds from fresh copies: A with Ana and Cy on this build, Bo on the last release; B the other way, so
+/// each lend meets each build.
 async fn jumped() {
     for (round, bo_on_this) in [("a", false), ("b", true)] {
         let scene =
@@ -735,10 +688,8 @@ async fn jumped() {
     }
 }
 
-/// The walk, from one copy of the fixture, its data kept throughout: a
-/// round with every computer on [`MADE_BY`], then, for each release since
-/// and this build last, Ana's computer moves to it and a round runs, then
-/// Bo's and a round, then Cy's and a round.
+/// The walk, one copy kept throughout: a round on [`MADE_BY`], then for each later release and this build, each
+/// computer moves, a round after each.
 async fn walked() {
     let scene = Arc::new(Scene::new("canonical-walk", Engine::Chromium).await);
     let tags: Vec<String> = std::env::var(TAGS)

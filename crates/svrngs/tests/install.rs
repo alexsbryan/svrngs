@@ -2145,32 +2145,12 @@ fn install_sh_and_the_arch_package_name_what_keeps_svrngs_as_svrngs_does() {
     );
 }
 
-/// The commit whose packaging/arch is the last release's pacman packages as
-/// people built them: its release's own commit ("v1.18.0: record the
-/// signed release and update the Arch package"), since the tag's PKGBUILD
-/// still names the release before it (`git show v1.18.0:packaging/arch/PKGBUILD`
-/// says pkgver=1.17.1).
+/// The commit whose packaging/arch built the last release's packages; the tag's PKGBUILD still names 1.17.1 (`git show
+/// v1.18.0:packaging/arch/PKGBUILD`).
 const LAST_ARCH_PACKAGE: &str = "bf17aed76";
 
-/// **An Arch computer on the last release's packages updates to this
-/// build's by the package's own steps, with no step more**
-/// (packaging/arch/README.md, "Update"): in an archlinux container booted
-/// by systemd, under podman, a person builds and installs the last
-/// release's `svrngs-bin` and `svrngs-give-bin` from its signed download
-/// ([`LAST_ARCH_PACKAGE`]), keeps svrngs and Give running at login, and
-/// makes a group; then builds and installs this checkout's packages, their
-/// source this build's svrngs (tests/arch-update.sh), with pacman's own
-/// answers, and runs `svrngs restart`. pacman asks nothing; svrngs runs
-/// throughout, by its user unit, which stays enabled; this build answers
-/// after the restart with the same group and the same keys;
-/// `svrngs-give-bin`, now empty, holds no file, and Give's program and
-/// service and `svrngs-keeper` are gone; nothing in the person's units
-/// points at a file the update took away (the node retires a give.service
-/// left enabled). Plant: svrngs-bin's `conflicts` and `replaces` naming
-/// `svrngs-give-bin` again, which brings back pacman's "Remove
-/// svrngs-give-bin? [y/N]", whose own answer refuses the update; watched on
-/// stand-in packages shaped as these, archlinux:latest under podman,
-/// 2026-12-06.
+/// **An Arch computer on the last release's packages updates to this build's by the package's own steps, with no step
+/// more** (packaging/arch/README.md).
 #[test]
 #[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
 fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
@@ -2226,10 +2206,8 @@ fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
     }
     let name = format!("svrngs-arch-update-{}", std::process::id());
     let volume = format!("{}:/w:Z", at.display());
-    // The image's /etc/machine-id is empty, which a computer's install
-    // fills; without one D-Bus's broker exits (sd_id128_get_machine's
-    // ENOPKG, "Package not installed"), and logind, linger and the user's
-    // bus with it, in the gate image's nested Podman. One of its own.
+    // The image's /etc/machine-id is empty; without one D-Bus's broker exits (ENOPKG), taking logind, linger and the
+    // user's bus with it. One of its own.
     let id = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -2260,10 +2238,8 @@ fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
             .output()
             .unwrap()
     };
-    // systemd makes its bus a moment after `podman run -d` returns, and
-    // `systemctl` asked before then can't reach it: asked again each second
-    // while the container runs, the wait said every ten; one that stopped
-    // says why from its log.
+    // systemd's bus comes up a moment after `podman run -d` returns: asked again each second while the container runs,
+    // said every ten; a stop says why.
     let mut waited = 0;
     let up = loop {
         let up = exec(&["systemctl", "is-system-running", "--wait"]);

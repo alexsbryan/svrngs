@@ -103,11 +103,8 @@ pub fn answering(raw: Raw, port: u16, pid: Option<u32>) -> Result<Answering, Unr
     read
 }
 
-/// What an approval of `read` follows ([`Follows`]): the one executable
-/// file and account, each read by `program`, of every process holding a
-/// socket there; or, where no holder of any can be read, the one other
-/// account `shown` names for each, with the service `unit` says its cgroup
-/// lies in. None where they differ, or one can't be told.
+/// What an approval of `read` follows: the one program of every socket's holders, or the one other account `shown`
+/// names, with its service; else none.
 pub(crate) fn follows(
     read: &Read,
     shown: &[(u64, Answer)],
@@ -131,12 +128,8 @@ pub(crate) fn follows(
     each.all(|f| f == first).then_some(first)
 }
 
-/// A process's command line as an approval follows it ([`Follows`]): each
-/// argument after its executable, one that names a file or folder by a
-/// relative path made absolute against its folder `cwd` (as `exists` says),
-/// so `node server.js` is `node <cwd>/server.js` wherever it was started
-/// from, and `node other.js` is another; hashed, so no argument, a secret
-/// among them, is kept or traced.
+/// A command line as an approval follows it: arguments with relative paths made absolute against `cwd`, hashed so no
+/// argument (maybe a secret) is kept.
 pub(crate) fn command(argv: &[String], cwd: &Path, exists: impl Fn(&Path) -> bool) -> String {
     let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
     for arg in argv.iter().skip(1) {
@@ -152,11 +145,8 @@ pub(crate) fn command(argv: &[String], cwd: &Path, exists: impl Fn(&Path) -> boo
     hex::encode(hash.finish())
 }
 
-/// The executable file process `pid` runs, by its path, the account it runs
-/// as, and its command line ([`command`], `/proc/<pid>/cmdline` and `cwd`):
-/// only where the file at that path, as svrngs sees it, is the one the
-/// process runs (`/proc/<pid>/exe`), so neither a file replaced since nor
-/// one at that path in a sandbox's own view of the files is taken for it.
+/// Process `pid`'s executable, account and command line, only where the file at its path is the one it runs
+/// (`/proc/<pid>/exe`), not a replaced one.
 #[cfg(target_os = "linux")]
 fn program(pid: u32) -> Option<Follows> {
     use std::os::unix::fs::MetadataExt as _;
@@ -198,9 +188,8 @@ fn program(pid: u32) -> Option<Follows> {
     })
 }
 
-/// The systemd service cgroup `id` lies in ([`crate::job::service`]), its
-/// path found under `/sys/fs/cgroup` by its id; none where it lies in none,
-/// or is gone.
+/// The systemd service cgroup `id` lies in ([`crate::job::service`]), found under `/sys/fs/cgroup`; none where it lies
+/// in none or is gone.
 #[cfg(target_os = "linux")]
 fn unit(id: u64) -> Option<String> {
     use crate::job::{cgroups, service};
@@ -1045,9 +1034,8 @@ mod record {
         Some(String::from_utf8_lossy(path).into_owned().into())
     }
 
-    /// A `KERN_PROCARGS2` answer's arguments: its count, a 32-bit word, then
-    /// the executable's path and the NULs after it, then that many
-    /// arguments, each ending in a NUL; none where fewer are there.
+    /// A `KERN_PROCARGS2` answer's arguments: a 32-bit count, the executable path and its NULs, then the NUL-ended
+    /// arguments; none where fewer are there.
     pub(super) fn args(bytes: &[u8]) -> Option<Vec<String>> {
         let count = usize::try_from(word(bytes, 0)?).ok()?;
         let each = bytes.get(4..)?.split(|b| *b == 0).skip(1);

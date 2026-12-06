@@ -32,9 +32,8 @@ async fn k_crash_01_killed_it_comes_back() {
     );
 }
 
-/// `name` kept, verified, then killed while it exits 1 at each start, and
-/// left failed by the OS: the job as then. K-UP-07 leaves one so on the
-/// last release (upgrade.rs).
+/// `name` kept, verified, then killed while it exits 1 at each start, left failed by the OS: the job as then. K-UP-07
+/// uses it (upgrade.rs).
 pub(crate) async fn keeps_crashing(ana: &Computer, name: &str, port: u16) -> Job {
     let (program, folder) = ana.standin(name);
     let broken = folder.join("broken");

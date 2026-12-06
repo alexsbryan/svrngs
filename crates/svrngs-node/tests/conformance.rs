@@ -527,15 +527,8 @@ fn ended_for_memory(log: &str) -> Option<&str> {
     })
 }
 
-/// WebKit's lines in `log` that say what it did with its workers, its
-/// loads and its memory, to print beside a failure, matched in any case:
-/// WebKit spells one word two ways (`ServiceWorkerFetchTask::didNotHandle`,
-/// `WebSWServerConnection::startFetch: DidNotHandle because …`, which
-/// says why a navigation went past its worker). `didfail` is a load's
-/// error domain and code (`ServiceWorkerFetchTask::didFail`,
-/// `NetworkResourceLoader::didFailLoading`). Not every `startFetch:`: it
-/// is said for each fetch a worker starts, and would push these out of
-/// the last 40.
+/// WebKit's worker, load and memory lines in `log`, any case, to print beside a failure; not every `startFetch:`, which
+/// would crowd out the last 40.
 fn webkit_said(log: &str) -> String {
     let said = [
         "memory pressure",
@@ -551,8 +544,7 @@ fn webkit_said(log: &str) -> String {
     lines[lines.len().saturating_sub(40)..].join("\n")
 }
 
-/// A WebKit run's log of WebKit's own lines, `log stream` of its subsystem
-/// into `at`, for as long as the stream is held, with the markers
+/// A WebKit run's log of WebKit's own lines (`log stream` into `at`) while the stream is held, with the markers
 /// [`caught_up`] asks for.
 fn webkit_log(at: &Path) -> Option<tokio::process::Child> {
     tokio::process::Command::new("/usr/bin/log")
@@ -566,9 +558,8 @@ fn webkit_log(at: &Path) -> Option<tokio::process::Child> {
         .ok()
 }
 
-/// Of a lend's requests (web/tests/conformance.mjs `sent`), those its
-/// worker did not answer, and those that failed, with the browser's words
-/// for why (Playwright's `failure().errorText`).
+/// A lend's requests (conformance.mjs `sent`) its worker did not answer, and those that failed, with Playwright's
+/// `failure().errorText`.
 fn missed(requests: &Value) -> Vec<Value> {
     let requests = requests.as_array().into_iter().flatten();
     let missed = |r: &str| r.ends_with("not by the worker") || r.contains(" failed: ");
@@ -578,11 +569,8 @@ fn missed(requests: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// A failed run's evidence, kept where no later run writes: WebKit's log,
-/// what the browser half saw and the nodes' traces so far, copied into
-/// `target/conformance-failed/<unix seconds>-<way>-<engine>/`, which
-/// scripts/check.sh never empties, as it empties `target/conformance/`
-/// each check and the next run writes both over. Answers where.
+/// A failed run's evidence copied to `target/conformance-failed/<secs>-<way>-<engine>/`, which check.sh never empties.
+/// Answers where.
 fn kept_aside(way: Way, engine: Engine) -> std::path::PathBuf {
     let (way, engine) = (way.as_str(), engine.as_str());
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
@@ -604,10 +592,8 @@ fn kept_aside(way: Way, engine: Engine) -> std::path::PathBuf {
 
 mod kept_beside_a_failure {
     use super::*;
-    /// Lines as WebKit's `log stream` prints them, in the shape this
-    /// Playwright WebKit (webkit-2272) logs each: what a failed load, a
-    /// fetch its worker never answered, and a navigation sent past its
-    /// worker say.
+    /// Lines as this Playwright WebKit (webkit-2272) logs them: a failed load, a fetch its worker never answered, and a
+    /// navigation sent past its worker.
     const DID_FAIL: &str = "2026-12-05 17:56:12.101 E  com.apple.WebKit.Networking.Development[62940:5930a1] [com.apple.WebKit:ServiceWorker] 0x10b434150 - [fetchIdentifier=31] ServiceWorkerFetchTask::didFail: (error.domain=NSURLErrorDomain, error.code=-1005)";
     const LOAD_FAILED: &str = "2026-12-05 17:56:12.102 E  com.apple.WebKit.Networking.Development[62940:5930a1] [com.apple.WebKit:Network] 0x10b4c2000 - [pageProxyID=7, webPageID=8, frameID=9, resourceID=40, isMainResource=0, destination=0, isSynchronous=0] NetworkResourceLoader::didFailLoading: (wasServiceWorkerLoad=1, isTimeout=0, isCancellation=0, isAccessControl=0, errorCode=-1005)";
     const BYPASSED: &str = "2026-12-05 17:56:14.390 E  com.apple.WebKit.Networking.Development[62940:5930a1] [com.apple.WebKit:ServiceWorker] 0x10b4d0000 - WebSWServerConnection::startFetch: DidNotHandle because worker 7 has some timeouts";
@@ -638,12 +624,8 @@ mod kept_beside_a_failure {
 /// ([`webkit_log`]).
 const CAUGHT_UP: &str = "svrngs-conformance-caught-up";
 
-/// WebKit's log at `at` once it holds every line logged before now: a
-/// marker of its own is logged by `mark` (`/usr/bin/logger`), and the log
-/// read until the marker is in it, as `log stream` writes each line in the
-/// order it was logged. Not after a set time: a loaded host writes late,
-/// and a WebKit line read too early turns a could-not-judge into a
-/// failure. Bounded by the hang guard, past which why is answered.
+/// WebKit's log at `at` once it holds every line logged before now, read until `mark`'s marker appears, not after a set
+/// time: a loaded host writes late.
 fn caught_up(at: &Path, mark: impl FnOnce(&str)) -> Result<String, String> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     let marker = format!("{CAUGHT_UP}-{}", now.map_or(0, |d| d.as_nanos()));
@@ -682,9 +664,8 @@ fn logged_mark(marker: &str) {
 mod caught_up {
     use super::*;
 
-    /// A stream that writes WebKit's line late, as `log stream` does on a
-    /// loaded host: 1.5 s after the run ends, then the marker it was asked
-    /// for, if any was.
+    /// A stream that writes WebKit's line late, as on a loaded host: 1.5 s after the run ends, then the marker, if one
+    /// was asked for.
     #[test]
     fn a_line_written_late_is_read() {
         let dir = tempfile::tempdir().unwrap();

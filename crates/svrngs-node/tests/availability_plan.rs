@@ -171,11 +171,8 @@ fn p1_every_prefix_replays_and_material_changes_invalidate_the_token() {
     );
 }
 
-/// Every deployment, return and availability drawn as cases.json writes
-/// it: a program started by hand, or another account's, whose lender keeps
-/// sharing it, followed through its restarts and said so (`Plan::follows`).
-/// Planted, watched failing: `Plan::follows` leaving out another account's
-/// (its review "Share this run").
+/// Every deployment, return and availability as cases.json writes it; a program run by hand or another account's is
+/// said followed (`Plan::follows`).
 #[test]
 fn p2_host_product_matches_the_written_plans_and_words() {
     use Return::*;

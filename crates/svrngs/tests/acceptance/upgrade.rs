@@ -52,10 +52,8 @@ async fn k_up_01_programs_the_last_release_kept_carry_with_nothing_started_again
     let (port, notes_port) = (ana.port(), ana.port());
     kept(&ana, "pad", port).await;
     kept(&ana, "notes", notes_port).await;
-    // Each of the release's rules (its running-here.js `Rules`), set from
-    // its page; its own work not first moves pad out of the slice, so the
-    // run held after is the one to carry.
-    // A computer that can't bound a job takes no rules (rules.rs).
+    // Each of the release's rules, set from its page; not-first moves pad out of the slice, so the held run carries. No
+    // rules where a job can't be bound.
     let bounding = ana.cannot_bound().is_none();
     if bounding {
         let ruled = json!({ "first": "off", "cores": "0.5", "memory": "2G" });
@@ -245,18 +243,8 @@ async fn k_up_03_a_program_of_images_moves_to_svrngs_once_and_stops_and_starts()
     assert_ne!(back.run, now.run, "a new run");
 }
 
-/// K-UP-07 — a program the last release left failed, and one its person
-/// ran but not at login, carry as they were: on the last release Ana keeps
-/// pad, which keeps crashing until its manager leaves it failed
-/// (crash.rs `keeps_crashing`), and radio, which she stops for good and
-/// starts again with her own tool, so it runs but starts only when she
-/// starts it (`systemctl --user disable --now`, then `restart`; the
-/// release's Keeper said it "starts only when you start it"). Updated to
-/// this build, once svrngs has taken them on (Keeper's cards gone), and
-/// again once svrngs is started once more: pad is not started, still
-/// failed with the same last run and nothing on its port, its row saying
-/// it keeps stopping and offering Start; radio runs on as the same run and
-/// still does not start at login (keep/adopt.rs `adopted`).
+/// K-UP-07: a program the last release left failed stays failed; one run by hand, not at login, runs on as the same run
+/// (keep/adopt.rs `adopted`).
 #[tokio::test(flavor = "multi_thread")]
 async fn k_up_07_a_failed_program_and_one_run_by_hand_carry_as_they_were() {
     let world = World::new("k_up_07");

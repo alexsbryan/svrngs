@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What Give's own program left in `~/.give`, taken into custody's files
-//! once, and lending switched on where it ran. Planted, each watched
-//! failing: `place` sending `<app>.act` to `stopping/` (the held keeping
-//! read as a stop); `take` with no `!ours` (custody's own held written
-//! over by Give's); `take` leaving Give's file after the move (taken again
-//! at the next start); `take_up` taking while Give's program may still run
-//! (files moved under it); `take_up` switching lending on where Give was
-//! not kept at login (its files alone); `take` writing no `yes/<app>` (the
-//! app waiting for a yes Give's program already had, its pod gone).
+//! What Give's own program left in `~/.give`, taken into custody's files once, and lending switched on where it ran.
+//! Planted, each.
 
 use std::path::Path;
 
@@ -33,11 +26,8 @@ fn each_of_give_s_files_has_one_place_in_custody_s_and_no_other_file_has_one() {
     }
 }
 
-/// Give's held keeping and its stop written down, with its copy, read by
-/// custody as Give wrote them, its person's yes to the keeping's card
-/// carried by its act, from its file alone (Give's stop removed its pod); custody's own held of another app stays
-/// its own, Give's of it left; a file of no app's, and one that names no
-/// act, left. Taken once: a second take finds nothing to take.
+/// Give's held keeping and its stop read by custody as Give wrote them, its yes carried; custody's own and files of no
+/// app left. Taken once.
 #[test]
 fn give_s_files_move_into_custody_s_once_and_custody_s_own_stay() {
     let (home, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -92,10 +82,8 @@ fn give_s_folder_goes_once_all_of_it_is_taken() {
     assert!(!give.exists());
 }
 
-/// Lending is switched on where Give's program was kept at login, and only
-/// there: files a Give no longer kept left are taken up with lending off,
-/// as its person left it. While it may still run, nothing is taken and
-/// lending stays as it was.
+/// Lending is switched on only where Give's program was kept at login; a Give no longer kept leaves lending as it was;
+/// nothing taken while it may run.
 #[test]
 fn lending_is_switched_on_where_give_was_kept_and_nothing_is_taken_while_it_may_run() {
     let ran = |retired: Result<bool, String>, files: bool| {

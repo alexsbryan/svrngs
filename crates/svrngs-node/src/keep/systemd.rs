@@ -243,10 +243,8 @@ impl Os for Systemd {
         }
     }
 
-    /// Give's unit (`give.service`): the file `install.sh --give` wrote,
-    /// or the link `systemctl --user enable give` made to Arch's, which
-    /// its package's update took away. Its stop waits for Give's own
-    /// (`TimeoutStopSec=infinity`), each app it keeps copied first.
+    /// Give's unit (`give.service`), from `install.sh --give` or linked to Arch's; its stop waits for Give
+    /// (`TimeoutStopSec=infinity`) to copy each app.
     fn retire_give(&self) -> Result<bool, String> {
         let files = [
             self.units.join(GIVE),

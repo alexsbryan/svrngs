@@ -54,9 +54,8 @@ mod lends {
         assert!(said.contains("traced no tier"), "{said}");
     }
 
-    /// This build's page reads a list with its own wasm: a lend on a
-    /// computer at wire version 2 or more takes a holder's link, one below
-    /// or naming none is handed the holder as bytes (version.rs `links`).
+    /// This build's page reads a list with its own wasm: a lend at wire version 2+ takes a holder's link, an older one
+    /// its bytes (version.rs `links`).
     #[test]
     fn a_page_reads_by_its_own_wasm() {
         let dir = tempfile::tempdir().unwrap();
@@ -108,9 +107,8 @@ async fn both_ways() {
     }
 }
 
-/// A round of [`both_ways`], in `scene`: Ana founds House, Cy joins, Ana
-/// lends notes, and each computer's list is read three ways and notes
-/// opened on it; `on_last`'s computer runs `tag`, the other this build.
+/// A round of [`both_ways`]: Ana founds House, Cy joins, Ana lends notes; each list read three ways and notes opened;
+/// `on_last`'s computer runs `tag`.
 async fn fresh(
     scene: Arc<Scene>,
     round: &str,
@@ -145,9 +143,7 @@ async fn fresh(
     eprintln!("round {round}: each list read three ways, notes opened on both computers");
 }
 
-/// A round's end, `played`, judged: could-not-judge, said in the scene's
-/// place for gate.sh, when one of `people`'s computers met at n0's relays
-/// ([`at_n0`]), whatever the round said; else its failure carried on.
+/// Judges a round's end: could-not-judge when a computer met at n0's relays ([`at_n0`]), else its failure carried on.
 /// Whether the next round may run.
 fn judged(scene: &Scene, people: &[&str], played: Result<(), tokio::task::JoinError>) -> bool {
     let logs: Vec<_> = (people.iter())
@@ -175,13 +171,8 @@ fn cannot<T>(scene: &Scene, why: &str) -> Option<T> {
     None
 }
 
-/// Why a round can't be judged, by its computers' `logs`: one met its
-/// groups at n0's relays, the emergency tier behind the test relay on
-/// 127.0.0.1 (crates/svrngs-node/src/tiers.rs `behind`), which it takes
-/// when that relay does not answer it, so the round met on the internet,
-/// off this host, or not at all; or a log traces no tier, so that is not
-/// known (people.rs `TRACED`). A log never written is a computer never
-/// started.
+/// Why a round can't be judged from its `logs`: a computer met at n0's relays (tiers.rs `behind`), or a log traces no
+/// tier (people.rs `TRACED`).
 fn at_n0(logs: &[(&str, PathBuf)]) -> Option<String> {
     for (name, log) in logs {
         let Ok(said) = std::fs::read_to_string(log) else {

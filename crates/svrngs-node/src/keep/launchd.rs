@@ -261,17 +261,10 @@ impl Os for Launchd {
         }
     }
 
-    // No `retire`: Keeper kept no program of images on a Mac (v1.18.0
-    // native_run.rs refuses a card there) and sealed no agent (kept.rs
-    // `sealed`, with a unit only), so adopt.rs retires none here.
+    // No `retire`: Keeper kept no program of images on a Mac, nor sealed an agent, so adopt.rs retires none here.
 
-    /// Keeper's stop on a Mac (v1.18.0 launchd.rs `stop`) booted the agent
-    /// out and renamed its plist `<label>.stopped`, which no login loads.
-    /// Here a stop is launchd's `disable` of the plist where it is: so the
-    /// agent is disabled first, then its plist given its name back, Keeper's
-    /// bytes, which an approval reads (job/mac.rs `now`). Stopped across a
-    /// login at every step. Beside a plist, which a login does load, the
-    /// parked file is Keeper's leftover, and goes.
+    /// Keeper's Mac stop renamed a plist `<label>.stopped`; here it's disabled first, then given its name back, so it
+    /// stays stopped across a login.
     fn unpark(&self, name: &Name) -> Result<(), String> {
         let parked = self.folder.join(format!("{}.stopped", self.label(name)));
         let plist = read(&self.plist(name))?.is_some();
@@ -288,10 +281,8 @@ impl Os for Launchd {
         }
     }
 
-    /// Give's agent (`sh.svrnme.give`, `install.sh --give`'s): booted out,
-    /// which returns before launchd lets go (web/install.sh `stop`), so
-    /// waited for while Give copies each app it keeps (`ExitTimeOut` 0),
-    /// said as it goes; then its file gone.
+    /// Give's agent (`sh.svrnme.give`), booted out and waited for while Give copies each app it keeps (bootout returns
+    /// early); then its file removed.
     fn retire_give(&self) -> Result<bool, String> {
         let label = crate::job::label("sh.svrnme.give");
         let (plist, target) = (

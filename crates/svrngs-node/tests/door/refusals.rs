@@ -1029,16 +1029,8 @@ async fn a_udp_lend_with_nothing_on_its_port_is_listed_away() {
     assert_eq!(verdicts, ["away"], "{kept}");
 }
 
-/// **A lend whose approval follows its program is carried after that
-/// program starts again, and another program gets nothing** (the
-/// operator, 2026-12-05): ada approved serve in cgroup 4, following
-/// `/usr/bin/serve` run by account 1000. Started again (cgroup 5): bo's
-/// request is carried, the service heard it, the approval the new socket.
-/// Another executable on the port (cgroup 9), then the same one run by
-/// another account, then the same one and account with another command line
-/// (`other.js`): each 502 in the words of a program ada didn't choose,
-/// the service hearing nothing. Planted, watched failing: `bound::judged`
-/// passing a followed lend's hold by (the restart's request answered 502).
+/// **A lend whose approval follows its program is carried after that program starts again, and another program gets
+/// nothing** (the operator, 2026-12-05).
 #[tokio::test]
 async fn a_followed_lend_is_carried_after_its_program_restarts_and_another_gets_nothing() {
     answer_at_a();
@@ -1121,15 +1113,8 @@ async fn a_followed_lend_is_carried_after_its_program_restarts_and_another_gets_
     world.a.net().close().await;
 }
 
-/// **An approval made before svrngs recorded what it follows follows its
-/// program once a request it carried has recorded it** (the operator,
-/// 2026-12-05): ada approved serve in cgroup 4, with nothing recorded of
-/// what it follows. Started again before any request was carried
-/// (cgroup 5): 502, held, as before. Back as approved (cgroup 4), bo's
-/// request is carried and `/usr/bin/serve` recorded, kept as door/bound.rs's
-/// write. Started again (cgroup 5): bo's request is carried, the service
-/// heard it. Planted, watched failing: `judged` without its arm for a
-/// carried approval (nothing recorded).
+/// **An approval made before svrngs recorded what it follows follows its program once a carried request records it**
+/// (the operator, 2026-12-05).
 #[tokio::test]
 async fn an_approval_from_before_follows_is_carried_through_a_restart_after_one_request() {
     answer_at_a();
@@ -1199,13 +1184,8 @@ async fn an_approval_from_before_follows_is_carried_through_a_restart_after_one_
     world.a.net().close().await;
 }
 
-/// **An approval from before svrngs recorded what it follows has it
-/// recorded as svrngs starts** (the operator, 2026-12-05): ada approved serve
-/// in cgroup 4, nothing recorded of what it follows, and it answers as her
-/// svrngs starts. Once its start's judgment is done, serve follows
-/// `/usr/bin/serve`; started again (cgroup 5) before any request, bo's first
-/// request is carried. Planted, watched failing: `judge_at_start` passing over an
-/// approval with nothing recorded of what it follows (nothing recorded).
+/// **An approval from before svrngs recorded what it follows has it recorded as svrngs starts** (the operator,
+/// 2026-12-05).
 #[tokio::test]
 async fn an_approval_from_before_follows_is_given_it_as_svrngs_starts() {
     answer_at_a();

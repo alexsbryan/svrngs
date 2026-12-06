@@ -91,9 +91,8 @@ pub enum KeepRuns {
 }
 
 impl Plan<'_> {
-    /// Whether the share follows its program through restarts, svrngs
-    /// keeping nothing of it (door/bound.rs `adopted`): one started by hand,
-    /// or another account's, whose lender keeps sharing it.
+    /// Whether the share follows its program through restarts (door/bound.rs `adopted`): one started by hand, or
+    /// another account's.
     pub fn follows(&self) -> bool {
         matches!(self.reason, Some(Reason::ByHand | Reason::OtherAccount(_)))
     }

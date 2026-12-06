@@ -13,19 +13,8 @@ async fn friends_keep_using_their_first_group_across_a_home_update(engine: Engin
 }
 
 in_chromium!(
-    /// **The last release's own `svrngs update`, typed in a Terminal,
-    /// restarts svrngs by its login entry onto this build, and the group,
-    /// its files and Bo's bookmark to Sam's lend work after**: Sam's
-    /// svrngs, the last release's, kept by
-    /// a login entry written as that release's login.rs `keep` wrote it,
-    /// launchctl and systemctl stubbed as the login service
-    /// (web/tests/upgrade-journey.mjs `cli`); its `svrngs update` puts this
-    /// build in place and execs this build's `svrngs restart`, which asks
-    /// the login service, once, to restart svrngs, and says it runs. The
-    /// update is the command's, not the page's, so one engine says it.
-    /// Plant: cli.rs `restart` with `keeps` false, so an entry over this
-    /// data dir is passed over and svrngs is started by hand: the login
-    /// service is never asked to restart it.
+    /// **The last release's own `svrngs update`, typed in a Terminal, restarts svrngs by its login entry onto this
+    /// build, and everything works after**.
     the_last_release_s_own_svrngs_update_restarts_it_by_its_login_entry
 );
 async fn the_last_release_s_own_svrngs_update_restarts_it_by_its_login_entry(engine: Engine) {

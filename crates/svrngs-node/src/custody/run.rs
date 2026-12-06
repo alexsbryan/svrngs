@@ -115,9 +115,8 @@ fn round(at: &Asking, handle: &Handle, memo: &mut Memo) {
     let Some(keep) = at.keep.get() else {
         return tracing::trace!(target: "custody", "custody: no controller runs here, so nothing is kept for a group");
     };
-    // Nothing is done for a group while Give's own program may still run:
-    // a start of an app it keeps, with no keeping of custody's for it,
-    // would remove the volumes that program runs the app from.
+    // Nothing for a group while Give's own program may run: starting an app it keeps would remove the volumes that
+    // program runs it from.
     memo.taken_up = memo.taken_up || take_up(keep, data_dir, &mut memo.told);
     if !memo.taken_up {
         return tracing::debug!(target: "custody", "custody: Give's program from before this release may still run, so nothing is kept for a group yet");
@@ -202,11 +201,8 @@ fn round(at: &Asking, handle: &Handle, memo: &mut Memo) {
     here.lend_kept(&running, memo);
 }
 
-/// What Give's own program left here taken up, before anything else
-/// ([`super::adopt`]): it retired, and the pod it ran each app in whose
-/// files were taken removed where its stop left one, its volumes kept, so
-/// the app runs only as custody's program. Whether it was taken up; where
-/// it could not be retired, why is said once.
+/// Takes up Give's own program's leftovers first ([`super::adopt`]): retired, its pods removed, volumes kept. Whether
+/// taken; a failed retire said once.
 fn take_up(keep: &crate::keep::mine::Keep, data_dir: &Path, told: &mut BTreeSet<String>) -> bool {
     let retired = keep.retire_give();
     match &retired {
@@ -378,9 +374,8 @@ impl Here<'_> {
         running
     }
 
-    /// Podman's machine started for each app kept here that waits on it
-    /// ([`waits_on_machine`]), as Give's program started it: a Mac's
-    /// machine stops with the Mac, and a kept app comes back with it.
+    /// Podman's machine started for each kept app that waits on it ([`waits_on_machine`]), as Give's program did: a
+    /// Mac's machine stops with the Mac.
     fn machine(&self, running: &BTreeMap<String, Running>) {
         for app in running.keys() {
             let Some((name, program)) = self.program(app) else {
@@ -644,9 +639,8 @@ impl Here<'_> {
         })
     }
 
-    /// The shelf's card of `app` the keeping `k` names, where Give's own
-    /// program ran it here on its person's yes before this release: the
-    /// act `yes/<app>` names, written as it was taken up (custody/adopt.rs).
+    /// The shelf card of `app` that keeping `k` names, where Give's own program ran it on its person's yes: the act
+    /// `yes/<app>` names (custody/adopt.rs).
     fn carried(&self, app: &str, k: &Keeping, now: Option<&[u8]>) -> Option<Card> {
         let ran = std::fs::read_to_string(dir(&self.at.door.data_dir).join("yes").join(app));
         let yes = ran.as_deref().is_ok_and(|ran| ran.trim_end() == k.act);
