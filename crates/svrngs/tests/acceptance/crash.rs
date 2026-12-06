@@ -32,23 +32,24 @@ async fn k_crash_01_killed_it_comes_back() {
     );
 }
 
-/// `pad` kept, verified, then killed while it exits 1 at each start, and
-/// left failed by the OS: the job as then.
-async fn keeps_crashing(ana: &Computer, port: u16) -> Job {
-    let (program, folder) = ana.standin("pad");
+/// `name` kept, verified, then killed while it exits 1 at each start, and
+/// left failed by the OS: the job as then. K-UP-07 leaves one so on the
+/// last release (upgrade.rs).
+pub(crate) async fn keeps_crashing(ana: &Computer, name: &str, port: u16) -> Job {
+    let (program, folder) = ana.standin(name);
     let broken = folder.join("broken");
     let command = format!(
         "{} {port} --exit-if {}",
         program.display(),
         broken.display()
     );
-    let answer = keep_it_running(ana, "pad", port, &folder, &command).await;
-    assert_eq!(answer, (200, kept_words("pad")));
-    let was = ana.holder(port).expect("pad holds its port");
+    let answer = keep_it_running(ana, name, port, &folder, &command).await;
+    assert_eq!(answer, (200, kept_words(name)));
+    let was = ana.holder(port).expect("it holds its port");
     std::fs::write(&broken, "").unwrap();
     ana.kill("KILL", was.pid.unwrap());
     // Failed, and no restart to come (that is SubState auto-restart).
-    until("pad left stopped", || async {
+    until("it is left stopped", || async {
         let job = ana.job(&was.name);
         let state = |key: &str| job.said.get(key).map(String::as_str);
         let left = state("ActiveState") == Some("failed") && state("SubState") == Some("failed");
@@ -67,7 +68,7 @@ async fn k_crash_02_world() {
         return;
     };
     let port = ana.port();
-    let left = keeps_crashing(&ana, port).await;
+    let left = keeps_crashing(&ana, "pad", port).await;
     let burst = left
         .said
         .get("StartLimitBurst")
@@ -91,7 +92,7 @@ async fn k_crash_02_words() {
     let Some(ana) = world.computer("ana").await else {
         return;
     };
-    keeps_crashing(&ana, ana.port()).await;
+    keeps_crashing(&ana, "pad", ana.port()).await;
     let row = row(&ana, "pad").await;
     let says = "pad keeps stopping, so it was left stopped. Check it from your terminal, then press Start pad.";
     assert_eq!(row["text"], says, "{row}");

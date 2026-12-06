@@ -18,8 +18,8 @@ if [ "$(uname)" != Linux ]; then
   echo "each computer here is a systemd user manager, Linux's, and a Mac's launchd tier is not built yet: the gate image judges these" >"target/could-not-judge/${SVRNGS_STEP:-acceptance}.step"
   exit 0
 fi
-# The last release's svrngs, Give and Keeper, which K-UP-01, 03 and 05
-# update from, made as the upgrade step makes its (scenes/last-release.sh;
+# The last release's svrngs, Give and Keeper, which K-UP-01, 03, 05 and
+# 07 update from, made as the upgrade step makes its (scenes/last-release.sh;
 # check.sh runs this step after that one, which builds the same tag in the
 # same place).
 SVRNGS_TEST_PREVIOUS=$(sh crates/svrngs/tests/scenes/last-release.sh last) || exit 1
