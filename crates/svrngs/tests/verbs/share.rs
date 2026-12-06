@@ -384,6 +384,9 @@ struct Lender<'a> {
     changed: Option<crate::Answered>,
     /// Whether a person is at the terminal ([`cli::Here::terminal`]).
     terminal: bool,
+    /// What svrngs running here answers a keep (`plan::KEEP_ROUTE`), where
+    /// a test says: kept, so no program is started for it.
+    keeps: Option<&'a str>,
 }
 
 impl<'a> Lender<'a> {
@@ -396,6 +399,7 @@ impl<'a> Lender<'a> {
             answers: None,
             changed: None,
             terminal: false,
+            keeps: None,
         }
     }
 }
@@ -405,7 +409,10 @@ impl cli::Here for Lender<'_> {
         self.running.root()
     }
     async fn asked(&self, route: &str, body: Option<String>) -> cli::Answered {
-        self.running.asked(route, body).await
+        match self.keeps {
+            Some(said) if route == svrngs_node::plan::KEEP_ROUTE => Ok((200, said.into())),
+            _ => self.running.asked(route, body).await,
+        }
     }
     fn answering(
         &self,
@@ -422,6 +429,10 @@ impl cli::Here for Lender<'_> {
     }
     fn terminal(&self) -> bool {
         self.terminal
+    }
+    fn typed(&self, asked: &str) -> Option<String> {
+        self.asked.borrow_mut().push(asked.to_string());
+        Some(self.typed.to_string())
     }
     async fn bound(&self, lend: &svrngs_node::lend::Lend) -> crate::Checked {
         self.running.bound(lend).await
@@ -1028,6 +1039,41 @@ async fn a_share_is_kept_to_the_program_its_lender_chose() {
         (again.name, again.kind, again.terms.audience),
         (lent.name, lent.kind, lent.terms.audience)
     );
+}
+
+/// **`svrngs keep` approves only the program svrngs keeps** (DESIGN.md
+/// "Keep it running": nothing its lender didn't see is approved but with
+/// the grant of the job svrngs keeps it running as; share.rs `granted`, the
+/// one decider): navidrome is lent, then `svrngs keep 4533 -- other`, Enter
+/// pressed, svrngs running here saying it keeps it, while what answers on
+/// the port is `other`, no job svrngs keeps. It is refused, exit 1, in
+/// words, and navidrome stays as it was, approved as lent and kept to
+/// nothing. Planted, watched failing: `svrngs keep` asking
+/// `Keeping::Shown { ask: false }` (other approved).
+#[tokio::test]
+async fn svrngs_keep_approves_only_the_program_svrngs_keeps() {
+    use svrngs_node::lend::{self, LendName};
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let navidrome = LendName::parse("navidrome").unwrap();
+    let mut lender = Lender::of(&sam, "");
+    lender.answers = Some(answering(0x700e, (4321, 77), "navidrome", None));
+    shares(&lender, &["4533", "--group", "Lab"]).await.unwrap();
+    let lent = lend::read(sam.dir.path(), &navidrome).unwrap().unwrap();
+    lender.answers = Some(answering(0x800e, (5000, 90), "other", None));
+    (lender.terminal, lender.keeps) = (true, Some(r#""svrngs runs navidrome now.""#));
+    let keep = cli::parse(["svrngs", "keep", "4533", "--", "other"].map(String::from));
+    let refused = cli::answer(keep.unwrap(), &lender, &no_relay())
+        .await
+        .unwrap_err();
+    let words = "svrngs doesn't run what answers on navidrome's port, so it wasn't approved. Check what answers there, then approve it.";
+    assert_eq!(
+        (refused.to_string().as_str(), refused.exit_code()),
+        (words, 1)
+    );
+    let kept = lend::read(sam.dir.path(), &navidrome).unwrap().unwrap();
+    assert_eq!(kept.terms.approved, lent.terms.approved, "nothing approved");
+    assert_eq!(kept.terms.keep, None, "kept to nothing");
 }
 
 /// **`svrngs approve` shows what answers before it approves** (SHARE_BINDING

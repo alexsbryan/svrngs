@@ -30,6 +30,22 @@ mod common;
 mod model;
 #[path = "../../../svrngs-node/tests/common/timing.rs"]
 mod timing;
+// A person's computer of their own, on Linux, where a scene's people keep
+// a group's apps (people.rs `Scene::keeps_apps`): acceptance's.
+#[cfg(target_os = "linux")]
+#[path = "../acceptance/linux.rs"]
+#[allow(
+    dead_code,
+    reason = "acceptance's whole boundary: a scene boots, keeps svrngs, cuts power and reads a pid"
+)]
+mod linux;
+#[cfg(target_os = "linux")]
+#[path = "../acceptance/os.rs"]
+#[allow(
+    dead_code,
+    reason = "acceptance's whole boundary: a scene boots, keeps svrngs, cuts power and reads a pid"
+)]
+mod os;
 
 /// A scene played once, in its place, `target/scenes/<scene>-chromium`,
 /// by the name the gate's "scenes" step reads its tests by: each person in the engine their device is, a
@@ -119,8 +135,9 @@ fn svrngs_here() {
 /// The scenes' svrngs (people.rs `program`): a program named `svrngs` that
 /// runs [`svrngs_here`] at this binary's build relay, made once
 /// (as_main.rs `installed_at`). A script, so the relay is named whatever
-/// environment a scene clears, and give and HolyArrs's driver run the same
-/// svrngs, off the `PATH` or by its path. Then libtest's two lines, which
+/// environment a scene clears, a computer's user manager keeps the same
+/// svrngs (people.rs `Scene::keeps_apps`), and HolyArrs's driver runs it
+/// off the `PATH` or by its path. Then libtest's two lines, which
 /// it prints before svrngs's own.
 ///
 /// The build relay is the browser harness's (harness.rs `relay`), on

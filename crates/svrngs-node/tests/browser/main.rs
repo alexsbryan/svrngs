@@ -2130,6 +2130,9 @@ async fn run_prefill_waits_for_confirmation_in_webkit() {
     let dir = tempfile::tempdir().unwrap();
     let relay = relay().await;
     let (ada, _) = house(dir.path(), &relay, &signing(7)).await;
+    // What svrngs keeps here, by this node's controller in the gate's
+    // private user manager, as `svrngs` starts it (cli.rs `start`).
+    ada.keeps(svrngs_node::keep::mine::Keep::start(&dir.path().join("keep")).unwrap());
     let held = free_here(20100).await;
     let port = held.local_addr().unwrap().port();
     let executable = dir.path().join("llama-server");
@@ -2206,6 +2209,9 @@ async fn share_then_keep_it_running_in_webkit() {
     let dir = tempfile::tempdir().unwrap();
     let relay = relay().await;
     let (ada, ns) = house(dir.path(), &relay, &signing(7)).await;
+    // What svrngs keeps here, by this node's controller in the gate's
+    // private user manager, as `svrngs` starts it (cli.rs `start`).
+    ada.keeps(svrngs_node::keep::mine::Keep::start(&dir.path().join("keep")).unwrap());
     let free = free_here(20000).await;
     let port = free.local_addr().unwrap().port();
     drop(free);

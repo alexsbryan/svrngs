@@ -782,8 +782,9 @@ test('home can stop a managed app without a group', async () => {
     ...ada({ groups: [] }),
     'GET /run': {
       rows: [
-        { name: 'coder', port: 8101, text: 'Run by svrngs', action: 'stop', button: 'Stop coder' },
+        { name: 'coder', port: 8101, text: 'Run by svrngs', presses: [['stop', 'Stop coder']] },
       ],
+      lending: false,
     },
   });
   assert.deepEqual(page.text('#lent > ul > li'), ['coder · running, not lent Stop coder']);

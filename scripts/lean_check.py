@@ -12,6 +12,8 @@ ROOT = Path(sys.argv[1]) if sys.argv[1:] and not sys.argv[1].startswith("--") el
 FOREIGN = re.compile(r'^name = "(commonwealth-[\w-]+|sovereign-[\w-]+|oicp-[\w-]+|kernel-types|oplog(-types)?|corpus-engine|host-kit|mesh-[\w-]+)"$', re.M)
 UNSAFE_HOMES = {"crates/svrngs-node/src/uid.rs"}
 PLAN_PURE = {"crates/svrngs-node/src/plan.rs", "crates/svrngs-node/src/plan/words.rs"}
+KEEP_PURE = {"crates/svrngs-node/src/keep.rs": "", "crates/svrngs-node/src/keep/render.rs":
+             'include_str!("../../../../apps/svrngs-keeper/src/launchd.plist")'}
 PLAN_IO = re.compile(
     r"\b(?:async|await|SystemTime|Instant|SystemRandom|Command)\b"
     r"|\b(?:fs|io|net|env|process|thread|time|rand|tokio|reqwest|run)\s*(?:::|[,}])"
@@ -19,10 +21,12 @@ PLAN_IO = re.compile(
     r"|\bjob\s*::\s*(?!Keep\b)\w+"
 )
 NODE_COMMAND = {
-    "plan/run.rs": 'Command::new(at.with_file_name(KEEPER))',
     "job.rs": 'Command::new("/usr/bin/systemctl").args(["--user","show","-p",asked,"--",unit])',
     "job/mac.rs": ('Command::new("/bin/launchctl").args(["print",&target])',
                    'Command::new("/bin/launchctl").args(["print-disabled",&domain])'),
+    "keep/systemd.rs": ('Command::new("/usr/bin/systemctl").arg("--user")',
+                        'Command::new("/usr/bin/journalctl")'),
+    "keep/launchd.rs": 'Command::new("/bin/launchctl").args(args)',
     "home.rs": "Command::new(opener);",
     "network.rs": 'Command::new("/usr/sbin/scutil");',
     "update.rs": 'Command::new("tar")',
@@ -34,13 +38,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40544,
+    ".": 40119,
 
-    "js": 11930,
+    "js": 11904,
 
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}
+BUILT_FROM = ("apps/give/cards/",)
 MAKES_RELEASE = ("scripts/release.sh", "scripts/build-web.sh", "scripts/build-release.sh", "scripts/arch-package.py")
 SHIPPED_KINDS = {".html", ".css", ".ps1", ".yaml", ".yml", ".plist", ".service", ".desktop", ".install"}
 SHIPPED_PLACES = ("crates/", "web/", "resolver/", "packaging/")
@@ -152,7 +157,7 @@ def depinfo(record, root):
 def counted(base, kinds=CODE):
     scripts = release_scripts()
     places, bundled = shipped()
-    apps = tuple(p for p in places if p.startswith("apps/"))
+    apps = (*(p for p in places if p.startswith("apps/")), *BUILT_FROM)
     for f in files(base):
         rel = f.relative_to(ROOT).as_posix()
         ships = rel in bundled or rel.startswith((*SHIPPED_PLACES, *apps))
@@ -174,7 +179,7 @@ def code_lines(base, kinds=CODE):
 
 def unshipped():
     scripts, (places, bundled) = release_scripts(), shipped()
-    apps = tuple(p for p in places if p.startswith("apps/"))
+    apps = (*(p for p in places if p.startswith("apps/")), *BUILT_FROM)
     return sorted(rel for f in files(ROOT) if (rel := f.relative_to(ROOT).as_posix()).startswith(("scripts/", "apps/"))
                   and rel not in scripts and rel not in bundled and not rel.startswith(apps))
 
@@ -263,9 +268,9 @@ def main():
             broken.append(f"{rel} is async: the core stays synchronous (RUST_ARCH §2, §4)")
         if rel in PLAN_PURE and (site := PLAN_IO.search(text)):
             broken.append(f"{rel} uses {site[0]}: the share planner is pure; put effects in plan/run.rs (KEEP_IT_RUNNING_RELEASE P4)")
+        if rel in KEEP_PURE and (site := PLAN_IO.search(text.replace(KEEP_PURE[rel], "", 1) if KEEP_PURE[rel] else text)):
+            broken.append(f"{rel} uses {site[0]}: the keep plan is pure; put effects in keep/systemd.rs or keep/launchd.rs")
         if not TEST_FILE.search(rel) and '/tests/' not in rel:
-            if '"svrngs-keeper"' in text and rel != "crates/svrngs-node/src/plan/run.rs":
-                broken.append(f"{rel}: only plan/run.rs may run the keeper (KEEP_IT_RUNNING_RELEASE O3)")
             if (node := rel.removeprefix("crates/svrngs-node/src/")) != rel:
                 code = re.sub(r"\s+", "", text)
                 allowed = NODE_COMMAND.get(node, ())
@@ -279,7 +284,7 @@ def main():
     if core_lib.exists() and "#![cfg_attr(not(test), no_std)]" not in core_lib.read_text():
         broken.append("crates/svrngs-core/src/lib.rs lost #![cfg_attr(not(test), no_std)]: the core is no_std")
     roots = [*(ROOT / "crates").glob("*/src/lib.rs"), *(ROOT / "crates").glob("*/src/main.rs"),
-             ROOT / "web" / "src" / "lib.rs", ROOT / "apps/svrngs-keeper/src/lib.rs", ROOT / "apps/svrngs-keeper/src/main.rs"]
+             ROOT / "web" / "src" / "lib.rs", ROOT / "apps/svrngs-keeper/src/lib.rs"]
     for root in sorted(roots):
         if root.exists() and "#![deny(unsafe_code)]" not in root.read_text():
             broken.append(f"{root.relative_to(ROOT).as_posix()} lost #![deny(unsafe_code)]: every product crate root denies it (DESIGN §5)")

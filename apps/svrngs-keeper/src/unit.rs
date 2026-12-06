@@ -47,8 +47,8 @@ pub const SLICE: &str = "kept.slice";
 /// kept.slice + OOMScoreAdjust=1000, OOMPolicy=kill | first death after 5.3 s | shared program: failed (oom-kill) | the person's own: active (success)
 /// ```
 ///
-/// One home: a unit's `OOMScoreAdjust=` and the `--oom-score-adj` of each
-/// container the runtime starts (runtime.rs `run_args`).
+/// One home: a unit's `OOMScoreAdjust=`, a kept container's unit's too
+/// (svrngs-node keep/render.rs `container`, through [`ruled`]).
 pub const OOM_SCORE: &str = "1000";
 
 /// Every line Keeper adds to a unit for a rule, by its key, each with the
@@ -157,27 +157,22 @@ pub fn ruled(unit: &str, rules: &Rules) -> Option<String> {
     Some(held(above, below, rules))
 }
 
-/// Whether `unit` is a card of images' or a program run directly
-/// ([`under`]); none where it is laid out as neither.
-pub fn runs(unit: &str) -> Option<Under> {
-    Some(under(unit.split_once(SERVICE)?.1))
-}
-
 /// The weight [`SLICE`] has on the processor and the disk: 1, the least
 /// systemd gives. One home: [`SLICE_FILE`] is built from it, and it is the
 /// answer systemd is asked for before anything starts in the slice
-/// (kept.rs `slice_read`). A macro, since `concat!` takes only literals.
+/// ([`SLICE_WEIGHT`]). A macro, since `concat!` takes only literals.
 macro_rules! weight {
     () => {
         "1"
     };
 }
 
-/// What systemd says of [`SLICE`] once it has read [`SLICE_FILE`]
-/// (`systemctl --user show kept.slice -p CPUWeight`). The disk's weight is
-/// not asked: Omarchy 4.5's user manager is delegated `cpu memory pids` and
-/// no `io` (2026-12-03), so `IOWeight=` is ignored there, by design.
-pub const SLICE_WEIGHT: &str = concat!("CPUWeight=", weight!());
+/// What systemd says of [`SLICE`]'s `CPUWeight` once it has read
+/// [`SLICE_FILE`] (svrngs-node keep/systemd.rs `weighted`). The disk's
+/// weight is not asked: Omarchy 4.5's user manager is delegated `cpu
+/// memory pids` and no `io` (2026-12-03), so `IOWeight=` is ignored there,
+/// by design.
+pub const SLICE_WEIGHT: &str = weight!();
 
 /// [`SLICE`]'s file, beside the units. Inside it kept programs share evenly.
 pub const SLICE_FILE: &str = concat!(

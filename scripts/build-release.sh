@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
 # build-release.sh — build what a computer downloads from the group's page
-# (DESIGN §7, "A computer gets svrngs from the group's link"): `svrngs` with
-# its sibling `svrngs-keeper`, and Give's program (`give`, apps/give), which
-# install.sh gets when asked with --give, one tarball each beside one
-# SHA256SUMS, under get/ of the page's site, where install.sh fetches them.
-# Give is built here so it comes from the same page and is checked by the
-# same sums: a coupling of distribution, not of code — it ships when svrngs
-# releases, by svrngs's toolchain and targets, and still links no svrngs
-# crate (apps/give/tests/surface.rs).
+# (DESIGN §7, "A computer gets svrngs from the group's link"): `svrngs`,
+# which keeps programs running itself and keeps what its groups give it,
+# one tarball for each platform beside one SHA256SUMS, under get/ of the
+# page's site, where install.sh fetches them.
 #
 #   scripts/build-release.sh [--out target/web/site] [--only <platform>]
 #
@@ -75,20 +71,19 @@ for t in "${TARGETS[@]}"; do
   [ -z "$ONLY" ] || [ "$platform" = "$ONLY" ] || continue
   echo "build-release: $platform ($triple) by ${build}…"
   # shellcheck disable=SC2086 # $build is a command and its subcommand
-  CARGO_INCREMENTAL=0 $build --release --locked -p svrngs -p svrngs-keeper -p give --target "$triple" || { echo "build-release: $platform did not build" >&2; failed+=("$platform"); continue; }
+  CARGO_INCREMENTAL=0 $build --release --locked -p svrngs --target "$triple" || { echo "build-release: $platform did not build" >&2; failed+=("$platform"); continue; }
   # The ELF header's e_type, its bytes 16 and 17: 3 is DYN, 2 is EXEC.
   if [[ $triple == *-linux-* ]]; then
-    for p in svrngs svrngs-keeper give; do
-      [ "$(od -An -tu2 -j16 -N2 "target/$triple/release/$p" | tr -d ' \n')" = 3 ] || { echo "build-release: $platform's $p is not position-independent (readelf -h says EXEC, not DYN)" >&2; failed+=("$platform"); continue 2; }
-    done
+    [ "$(od -An -tu2 -j16 -N2 "target/$triple/release/svrngs" | tr -d ' \n')" = 3 ] || { echo "build-release: $platform's svrngs is not position-independent (readelf -h says EXEC, not DYN)" >&2; failed+=("$platform"); continue; }
   fi
-  COPYFILE_DISABLE=1 tar --no-xattrs -czf "$GET/svrngs-$platform.tar.gz" -C "target/$triple/release" svrngs svrngs-keeper
-  COPYFILE_DISABLE=1 tar --no-xattrs -czf "$GET/give-$platform.tar.gz" -C "target/$triple/release" give
+  # With svrngs, packaging/svrngs-keeper, which the updaters of v1.14.0 to
+  # v1.18.0 unpack beside it and refuse a release without.
+  COPYFILE_DISABLE=1 tar --no-xattrs -czf "$GET/svrngs-$platform.tar.gz" -C "target/$triple/release" svrngs -C "$PWD/packaging" svrngs-keeper
 done
 if command -v sha256sum >/dev/null; then SHA_CMD="sha256sum"; else SHA_CMD="shasum -a 256"; fi
 # What did build is summed, so a failed platform still leaves the rest checkable.
 if ls "$GET"/svrngs-*.tar.gz >/dev/null 2>&1; then
-  ( cd "$GET" && $SHA_CMD svrngs-*.tar.gz give-*.tar.gz >SHA256SUMS )
+  ( cd "$GET" && $SHA_CMD svrngs-*.tar.gz >SHA256SUMS )
   echo
   echo "built: $GET"
   cat "$GET/SHA256SUMS"

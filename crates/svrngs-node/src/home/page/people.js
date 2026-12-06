@@ -7,10 +7,9 @@
 // goes dark each time the page is in front again; when they could not be
 // read, `null`, which it says as not known now.
 import { html, useEffect, useMachine, useState } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Door } from '../ui/door.js?v=__VERSION__';
 import { Pop } from '../ui/parts.js?v=__VERSION__';
-import { LEAVE } from './leaving.js?v=__VERSION__';
+import { LEAVE, unasked } from './leaving.js?v=__VERSION__';
 import { computers, joinedSaid, label, personOf, removal } from '../question.js?v=__VERSION__';
 /** @import { Lends, PlaceProps } from './group.js?v=__VERSION__' */
 /** @import { PeopleRow, Removal } from '../question.js?v=__VERSION__' */
@@ -47,9 +46,7 @@ const judged = (state) => (state.at.lends === 'unread' ? null : state.lends);
 /** @param {PersonProps} props */
 function Person({ p: person, name, drawn, words, g: group, s: state, me, home, gone }) {
   const place = group.name ?? 'this group';
-  const [asking, send] = useMachine(() =>
-    machine('LEAVE', LEAVE(home), { at: { leave: 'idle' }, said: [], to: 0, name: place }),
-  );
+  const [asking, send] = useMachine('LEAVE', LEAVE(home), unasked(place));
   const whose = (/** @type {string} */ key) => personOf(state.people?.people ?? [], key);
   const id = `person-${group.id}-${person.person_key}`;
   // Removed: the focus goes to the door's heading, People, before their

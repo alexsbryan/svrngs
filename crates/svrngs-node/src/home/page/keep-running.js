@@ -20,7 +20,7 @@
 // runs it under), and else approves nothing, so the page never approves by
 // itself what the person didn't see.
 import { html, useMachine } from '../ui/view.js?v=__VERSION__';
-import { assertNever, go, machine, no } from '../ui/machine.js?v=__VERSION__';
+import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field } from '../ui/parts.js?v=__VERSION__';
 import { Copy } from '../ui/copy.js?v=__VERSION__';
 import { get, post } from './routes.js?v=__VERSION__';
@@ -158,9 +158,7 @@ function Ask({ state, doing, send, lend }) {
  * @param {{ lend: Lend & { sharing?: number }, who: string, home: HOME.PlaceProps['home'] }} props
  */
 export function KeepRunning({ lend, who, home }) {
-  const [state, send] = useMachine(() =>
-    machine('KEEP', KEEP(lend, home), { at: { keep: 'offered' } }),
-  );
+  const [state, send] = useMachine('KEEP', KEEP(lend, home), { at: { keep: 'offered' } });
   const at = state.at.keep;
   if (at === 'started') return html`<p role="status">${state.said}${after(lend)}</p>`;
   if ((lend.sharing ?? 0) === 0) return null;

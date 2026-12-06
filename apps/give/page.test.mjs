@@ -75,10 +75,6 @@ const TYPES = {
 async function serve() {
   const policy = await carriedPolicy();
   const ops = [];
-  // The page the group's https links print on, as svrngs says it beside
-  // the group (carried.rs `acts`, give-page-host): none here unless a test
-  // names one.
-  const said = { page: null };
   // What svrngs opens, `<lender> <lend>` to its answer, and each ask of it.
   const opens = new Map();
   const asked = [];
@@ -106,7 +102,7 @@ async function serve() {
           you,
           you_key: key,
           group: 'elm',
-          page: said.page,
+          page: null,
           people: ['cy', 'bo'],
           spans: null,
           ops,
@@ -150,7 +146,6 @@ async function serve() {
     ops,
     opens,
     asked,
-    said,
     record,
     down,
     up,
@@ -209,21 +204,14 @@ test('a group starts an app from the shelf, and every member reads who keeps it 
     await as('cy', 'ka', 'a1');
     assert.match(
       await row('Minecraft'),
-      /To keep Minecraft on this computer, svrngs needs Podman \(free, one install\) and Give’s program for computers\. Get Podman, then paste this line into a terminal for Give’s program:/,
+      /To keep Minecraft on this computer, svrngs needs Podman \(free, one install\)\. Get Podman, then switch on Lend from this computer on your home page\./,
     );
     assert.equal(
       await page.getByRole('link', { name: 'Get Podman' }).first().getAttribute('href'),
       'https://podman.io/docs/installation',
     );
-    // The one line install.sh takes Give's program by (give-install (b)):
-    // svrngs's own line, with --give (crates/svrngs/tests/install.rs runs
-    // it), from the page svrngs is published at (README.md), as this
-    // computer keeps no page of its own (give-page-host).
-    const line = `curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- 'https://group.svrnme.sh/' --give`;
-    assert.equal(
-      await page.locator('li', { hasText: 'Minecraft' }).locator('code').innerText(),
-      line,
-    );
+    // svrngs keeps Give's apps itself, so no line installs a program.
+    assert.equal(await page.locator('li', { hasText: 'Minecraft' }).locator('code').count(), 0);
     await press('Not now', 'Minecraft');
     assert.doesNotMatch(await text(), /needs Podman/);
     await as('cy', 'ka', 'a1');
@@ -253,7 +241,7 @@ test('a group starts an app from the shelf, and every member reads who keeps it 
       'the other app is still to start',
     );
 
-    // Cy's computer says again, as Give's program does when it changes, that
+    // Cy's computer says again, as its custody does when it changes, that
     // it can't run Stand-in here for want of Rosetta (give-install (c)): the
     // row says what to turn on, and offers no start until it says it can.
     server.record('a1', 'cy', 'ka', { kind: 'ready', cannot: { standin: 'rosetta' } });
@@ -400,7 +388,7 @@ test('a member moves an app to another computer on its person’s yes, and a no 
       'nothing more to offer while it moves',
     );
 
-    // Cy's computer writes the move, as Give's program does.
+    // Cy's computer writes the move, as its custody does.
     server.record('a1', 'cy', 'ka', {
       kind: 'moved',
       app: 'minecraft',
@@ -724,7 +712,7 @@ test('a member keeps an app whose computer stopped answering, and a returning co
       'a computer that answers: nobody is asked',
     );
 
-    // The copy doesn't start on dee's computer, as Give's program says.
+    // The copy doesn't start on dee's computer, as its custody says.
     server.record('c1', 'dee', 'kc', { kind: 'failed', app: 'minecraft', over: t1 });
     await as('dee', 'kc', 'c1');
     assert.match(
@@ -950,69 +938,6 @@ test('a press while svrngs is down says nothing reached the group, and the ask s
       'started once',
     );
     assert.deepEqual(errors, []);
-  } finally {
-    await close();
-    server.stop();
-  }
-});
-
-test('Give’s install line names the page this computer’s group links are on, ours where it keeps none (chromium)', async () => {
-  // give-page-host: a group on a page host of its own gets svrngs and
-  // Give's program from it, so the line names the page svrngs says beside
-  // the group, with the slash install.sh puts after it; none, ours (the
-  // first test), as is no word from a svrngs before this row. One svrngs can't read, or one a terminal would read as
-  // more than an address, gives no line: never ours in its place (AGENTS.md
-  // 6), never a line that runs what the address spells. Red at 47d46706:
-  // the line was ours whatever the page.
-  const server = await serve();
-  const { context, close } = await launch('chromium');
-  try {
-    const page = await context.newPage();
-    const traced = [];
-    page.on('console', (m) => m.type() === 'debug' && traced.push(m.text()));
-    await context.setExtraHTTPHeaders({ 'x-person': 'cy', 'x-key': 'ka', 'x-computer': 'a1' });
-    const open = async (said) => {
-      server.said.page = said;
-      await page.goto(server.at);
-      await page.waitForSelector('li');
-      return page.locator('li', { hasText: 'Minecraft' });
-    };
-    let row = await open('https://links.example.org/our/house');
-    const theirs = 'https://links.example.org/our/house/';
-    assert.equal(
-      await row.locator('code').innerText(),
-      `curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- '${theirs}' --give`,
-    );
-
-    // A svrngs from before give-page-host says no page: ours, as it was.
-    row = await open(undefined);
-    const ours = 'https://group.svrnme.sh/';
-    assert.equal(
-      await row.locator('code').innerText(),
-      `curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- '${ours}' --give`,
-    );
-    assert.ok(
-      traced.some((t) => t.includes('as one before give-page-host')),
-      traced.join('\n'),
-    );
-
-    row = await open({ unread: "not an http(s) address without a '#'" });
-    assert.equal(await row.locator('code').count(), 0, 'no line, never ours in its place');
-    assert.match(
-      await row.innerText(),
-      /Get Podman\. The line for Give’s program can’t be given here just now: this computer can’t read the page your group’s links are on\./,
-    );
-    assert.ok(
-      traced.some(
-        (t) => t.includes('no line for Give’s program') && t.includes('not an http(s) address'),
-      ),
-      traced.join('\n'),
-    );
-
-    row = await open("https://links.example.org/$(touch x)'/");
-    assert.equal(await row.locator('code').count(), 0, 'no line a terminal would run more of');
-    assert.match(await row.innerText(), /The line for Give’s program can’t be given here just now/);
-    assert.doesNotMatch(await page.innerText('main'), NOT_SAID);
   } finally {
     await close();
     server.stop();

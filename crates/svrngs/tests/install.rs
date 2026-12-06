@@ -50,7 +50,11 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// This computer's tarball, as install.sh names it from `uname`.
 fn tarball() -> String {
-    tarball_of("svrngs")
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        other => other,
+    };
+    format!("svrngs-{os}-{}.tar.gz", std::env::consts::ARCH)
 }
 
 // Rehearsals can hold the downloaded payload to the same immutable product
@@ -80,15 +84,6 @@ mod as_main;
 #[ignore = "a process of its own: install.sh's svrngs runs it as svrngs"]
 fn svrngs_here() {
     as_main::main()
-}
-
-/// `program`'s tarball for this computer: svrngs's, or Give's program's.
-fn tarball_of(program: &str) -> String {
-    let os = match std::env::consts::OS {
-        "macos" => "darwin",
-        other => other,
-    };
-    format!("{program}-{os}-{}.tar.gz", std::env::consts::ARCH)
 }
 
 /// A page host: `site`'s files at their paths on 127.0.0.1, 404 else.
@@ -132,10 +127,7 @@ async fn host(site: PathBuf) -> u16 {
 }
 
 /// The site: install.sh at its root, and under get/ this build's svrngs
-/// with a stand-in for its keeper, plus a stand-in for Give, beside
-/// `sums`, or their true SHA256SUMS. The stand-in is a script that says it
-/// ran: install.sh only fetches, checks, places and keeps it, and Give's
-/// own tests run the program itself (apps/give/tests/).
+/// alone in its tarball, beside `sums`, or their true SHA256SUMS.
 fn site(sums: Option<&str>) -> tempfile::TempDir {
     site_of(None, sums)
 }
@@ -177,36 +169,19 @@ fn site_from(svrngs: impl FnOnce(&Path) -> PathBuf, sums: Option<&str>) -> tempf
         std::fs::write(get.join(name), "fixture").unwrap();
     }
     let bin = svrngs(site.path());
-    std::fs::write(site.path().join("svrngs-keeper"), "#!/bin/sh\nexit 0\n").unwrap();
     let made = std::process::Command::new("tar")
         .arg("-czf")
         .arg(get.join(tarball()))
         .arg("-C")
         .arg(bin.parent().unwrap())
         .arg("svrngs")
-        .arg("-C")
-        .arg(site.path())
-        .arg("svrngs-keeper")
-        .status()
-        .unwrap();
-    assert!(made.success());
-    let stand_in = site.path().join("give");
-    std::fs::write(&stand_in, "#!/bin/sh\necho \"give $*\"\n").unwrap();
-    let exec = std::os::unix::fs::PermissionsExt::from_mode(0o755);
-    std::fs::set_permissions(&stand_in, exec).unwrap();
-    let made = std::process::Command::new("tar")
-        .arg("-czf")
-        .arg(get.join(tarball_of("give")))
-        .arg("-C")
-        .arg(site.path())
-        .arg("give")
         .status()
         .unwrap();
     assert!(made.success());
     // Summed as install.sh sums (web/install.sh:92): sha256sum, else
     // shasum, which a Mac has and a Linux computer may not (Fedora's is
     // perl-Digest-SHA's). Both write `<sum>  <file>`.
-    let tarballs = [tarball(), tarball_of("give"), "install.sh".into()];
+    let tarballs = [tarball(), "install.sh".into()];
     let summed = std::process::Command::new("sha256sum")
         .args(&tarballs)
         .current_dir(&get)
@@ -244,7 +219,7 @@ echo "launchctl $*" >>"$HOME/stubs/said"
 case "$1" in
   bootstrap)
     if [ -e "$HOME/stubs/leaving" ]; then echo "Bootstrap failed: 5: Input/output error" >&2; exit 5; fi
-    grep -q '<string>relay</string>\|<string>keep</string>' "$3" && exit 0
+    grep -q '<string>relay</string>' "$3" && exit 0
     run=$(sed -n 's:.*<array><string>\(.*\)</string></array>.*:\1:p' "$3")
     dir=$(sed -n 's:.*<key>SVRNGS_DIR</key><string>\(.*\)</string>.*:\1:p' "$3")
     # An agent svrngs wrote itself is this build's, asked for and never run.
@@ -252,6 +227,7 @@ case "$1" in
     SVRNGS_DIR="$dir" "$run" >>"$dir/svrngs.log" 2>&1 &
     echo $! >"$HOME/stubs/pid" ;;
   bootout)
+    # Give's agent, which an earlier release's line kept: never run here.
     case "$2" in */sh.svrnme.give) exit 0 ;; esac
     [ -f "$HOME/stubs/pid" ] || exit 3
     pid=$(cat "$HOME/stubs/pid"); rm "$HOME/stubs/pid"; kill "$pid"
@@ -714,11 +690,9 @@ fn as_linux(site: &Path) {
     }
     let get = site.join("get");
     let mut summed = vec!["-a".to_string(), "256".into(), "install.sh".into()];
-    for program in ["svrngs", "give"] {
-        let linux = format!("{program}-linux-x86_64.tar.gz");
-        std::fs::copy(get.join(tarball_of(program)), get.join(&linux)).unwrap();
-        summed.extend([tarball_of(program), linux]);
-    }
+    let linux = "svrngs-linux-x86_64.tar.gz".to_string();
+    std::fs::copy(get.join(tarball()), get.join(&linux)).unwrap();
+    summed.extend([tarball(), linux]);
     let sums = std::process::Command::new("shasum")
         .args(&summed)
         .current_dir(&get)
@@ -1143,35 +1117,6 @@ fn install_sh_refuses_a_platform_svrngs_is_not_built_for_before_any_fetch() {
     assert_eq!(fetched, format!("{PAGE}install.sh\n"));
 }
 
-/// **Give's program checked as svrngs is** (give-install (a)): a give
-/// tarball off its sum is refused by name, and nothing is installed,
-/// svrngs included, though svrngs's own tarball matched.
-#[test]
-fn install_sh_refuses_give_off_its_sum_and_installs_nothing() {
-    let site = stand_in_site(None);
-    let sums = std::fs::read_to_string(site.path().join("get/SHA256SUMS")).unwrap();
-    let give = tarball_of("give");
-    let wrong: String = (sums.lines())
-        .map(|l| match l.ends_with(&give) {
-            true => format!("{}  {give}\n", "0".repeat(64)),
-            false => format!("{l}\n"),
-        })
-        .collect();
-    std::fs::write(site.path().join("get/SHA256SUMS"), wrong).unwrap();
-    let home = tempfile::tempdir().unwrap();
-    let out = line(site.path(), PAGE, " --give", home.path(), None, None);
-    let err = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(1), "{err}");
-    let refused = format!("{give} is not the one the release lists, so it was refused");
-    assert!(err.contains(&refused), "{err}");
-    let bin = home.path().join(".local/bin");
-    assert!(!bin.join("give").exists(), "installed anyway");
-    assert!(
-        !bin.join("svrngs").exists(),
-        "svrngs installed beside a refused program"
-    );
-}
-
 /// **A refused open is said at once, not waited out**: where `svrngs open`
 /// refuses (exit 1; here a stand-in for any refusal of svrngs's own), the
 /// line stops with svrngs's own words, never retrying for
@@ -1233,10 +1178,9 @@ fn default_install_takes_the_installer_and_archive_from_the_publisher_manifest()
             assert!(String::from_utf8_lossy(&out.stderr)
                 .contains("not signed by the svrngs release key"));
         }
-        assert_eq!(
-            home.path().join(".local/bin/svrngs-keeper").is_file(),
-            accepted
-        );
+        let bin = home.path().join(".local/bin");
+        assert_eq!(bin.join("svrngs").is_file(), accepted);
+        assert!(!bin.join("svrngs-keeper").exists());
         let fetched = std::fs::read_to_string(home.path().join("stubs/fetched")).unwrap();
         assert!(
             fetched
@@ -1366,8 +1310,10 @@ fn the_line_checks_a_release_with_the_system_s_ssh_keygen_and_no_gpg() {
             refused.is_none(),
             "{pin} {over:?}: {out:?}"
         );
-        let installed = home.path().join(".local/bin/svrngs-keeper").is_file();
+        let installed = home.path().join(".local/bin/svrngs").is_file();
         assert_eq!(installed, refused.is_none(), "{pin} {over:?}");
+        let keeper = home.path().join(".local/bin/svrngs-keeper");
+        assert!(!keeper.exists(), "{pin} {over:?}");
         if let Some(why) = refused {
             assert!(said.contains(why), "{pin} {over:?}: {said}");
         }
@@ -1408,7 +1354,8 @@ fn the_line_checks_with_gpg_where_there_is_no_ssh_keygen_and_refuses_with_neithe
         );
         let said = String::from_utf8_lossy(&out.stderr).into_owned();
         assert_eq!(out.status.success(), gpg, "{out:?}");
-        assert_eq!(home.path().join(".local/bin/svrngs-keeper").is_file(), gpg);
+        assert_eq!(home.path().join(".local/bin/svrngs").is_file(), gpg);
+        assert!(!home.path().join(".local/bin/svrngs-keeper").exists());
         let fetched = std::fs::read_to_string(home.path().join("stubs/fetched")).unwrap();
         assert!(!fetched.contains("sshsig"), "{fetched}");
         assert_eq!(fetched.contains("SHA256SUMS.sig"), gpg, "{fetched}");
@@ -1454,7 +1401,8 @@ fn the_line_checks_with_gpg_where_ssh_keygen_is_too_old_to_verify() {
         );
         let said = String::from_utf8_lossy(&out.stderr).into_owned();
         assert_eq!(out.status.success(), gpg, "{out:?}");
-        assert_eq!(home.path().join(".local/bin/svrngs-keeper").is_file(), gpg);
+        assert_eq!(home.path().join(".local/bin/svrngs").is_file(), gpg);
+        assert!(!home.path().join(".local/bin/svrngs-keeper").exists());
         let fetched = std::fs::read_to_string(home.path().join("stubs/fetched")).unwrap();
         assert!(!fetched.contains("sshsig"), "{fetched}");
         assert_eq!(fetched.contains("SHA256SUMS.sig"), gpg, "{fetched}");
@@ -1467,10 +1415,10 @@ fn the_line_checks_with_gpg_where_ssh_keygen_is_too_old_to_verify() {
 
 /// **A release someone checked is installed as given, and the page only
 /// joins** (svrn-docs MARKETPLACE_REVIEW_SVRNGS.md §1): the page serves
-/// another svrngs and Give's program, with sums that match them, as a page
-/// someone else runs could. With `--archive` and `--give-archive` beside
-/// `--give`, each program installed is the given file's byte for byte, no
-/// file under the page's `get/` is fetched, the release kept is the given
+/// another svrngs, with sums that match it, as a page someone else runs
+/// could. With `--archive`, beside `--give` as an old Give page's line
+/// has it, svrngs installed is the given file's byte for byte, no file
+/// under the page's `get/` is fetched, the release kept is the given
 /// file's sum, and the page is still kept; `--archive` stands before the
 /// link as after it. Without them, the page's and its sum, as before.
 /// Watched failing on install.sh before `--archive`: the flag taken for
@@ -1480,16 +1428,9 @@ fn install_sh_installs_the_archive_it_is_given_and_never_the_page_s() {
     let site = site_of(Some(&format!("{STAND_IN}# the page's\n")), None);
     let given = tempfile::tempdir().unwrap();
     let ours = format!("{STAND_IN}# the release you checked\n");
-    let keeper = "#!/bin/sh\necho 'keeper from checked archive'\n";
-    let archive = checked(
-        given.path(),
-        "svrngs",
-        &[("svrngs", &ours), ("svrngs-keeper", keeper)],
-    );
-    let give = "#!/bin/sh\necho \"checked give $*\"\n";
-    let give_archive = checked(given.path(), "give", &[("give", give)]);
-    let (a, g) = (archive.display(), give_archive.display());
-    let after = format!(" --archive '{a}' --give --give-archive '{g}'");
+    let archive = checked(given.path(), "svrngs", &[("svrngs", &ours)]);
+    let a = archive.display();
+    let after = format!(" --archive '{a}' --give");
     // Before the link, as a caller that checked the release writes it.
     let before = format!(" '{a}' '{PAGE}'");
     for (link, more, gave) in [(PAGE, after.as_str(), true), ("--archive", &before, false)] {
@@ -1501,15 +1442,11 @@ fn install_sh_installs_the_archive_it_is_given_and_never_the_page_s() {
         assert!(out.status.success(), "{more}: {said}{err}");
         let bin = home.path().join(".local/bin");
         assert_eq!(std::fs::read_to_string(bin.join("svrngs")).unwrap(), ours);
-        assert_eq!(
-            std::fs::read_to_string(bin.join("svrngs-keeper")).unwrap(),
-            keeper
-        );
+        assert!(!bin.join("svrngs-keeper").exists(), "{more}: {said}");
         let used = format!("Using svrngs from {a}, the file you gave, in place of the page's.");
         assert!(said.contains(&used), "not said: {used}\n{said}");
-        if gave {
-            assert_eq!(std::fs::read_to_string(bin.join("give")).unwrap(), give);
-        }
+        assert!(!bin.join("give").exists(), "{more}: {said}");
+        assert_eq!(said.contains(LEND_FROM_HERE), gave, "{more}: {said}");
         let fetched = std::fs::read_to_string(home.path().join("stubs/fetched")).unwrap();
         assert_eq!(
             fetched,
@@ -1551,8 +1488,8 @@ fn install_sh_installs_the_archive_it_is_given_and_never_the_page_s() {
 /// An archive the line cannot use is refused before anything is installed
 /// or fetched from the page's `get/`, saying what to give instead: a file
 /// that is not there, `--archive` with no file, a file holding no svrngs,
-/// and `--give-archive` without `--give`, which alone installs Give's
-/// program. Watched failing on install.sh before `--archive`.
+/// and `--give-archive`, whose program svrngs took in. Watched failing on
+/// install.sh before `--archive`.
 #[test]
 fn install_sh_refuses_an_archive_it_cannot_use_and_installs_nothing() {
     let site = stand_in_site(None);
@@ -1560,14 +1497,15 @@ fn install_sh_refuses_an_archive_it_cannot_use_and_installs_nothing() {
     let junk = given.path().join("junk.tar.gz");
     std::fs::write(&junk, "not a tarball").unwrap();
     let give = checked(given.path(), "give", &[("give", "#!/bin/sh\n")]);
-    let missing_keeper = checked(given.path(), "svrngs", &[("svrngs", STAND_IN)]);
+    // A tarball holding another program and no svrngs.
+    let missing_svrngs = checked(given.path(), "svrngs", &[("svrngs-keeper", STAND_IN)]);
     let gone = given.path().join("gone.tar.gz");
     let refusals = [
         (format!(" --archive '{}'", gone.display()), format!("{} is not a file you can read, so nothing was installed: give --archive the release you checked.", gone.display())),
         (" --archive".into(), "--archive wants the file of the release you checked, as svrngs-linux-x86_64.tar.gz is.".into()),
-        (format!(" --archive '{}'", junk.display()), format!("{} must hold each of these programs: svrngs svrngs-keeper. Nothing was installed.", junk.display())),
-        (format!(" --archive '{}'", missing_keeper.display()), format!("{} must hold each of these programs: svrngs svrngs-keeper. Nothing was installed.", missing_keeper.display())),
-        (format!(" --give-archive '{}'", give.display()), "--give-archive is the file of Give's program, which only --give installs: add --give after the link.".into()),
+        (format!(" --archive '{}'", junk.display()), format!("{} must hold svrngs. Nothing was installed.", junk.display())),
+        (format!(" --archive '{}'", missing_svrngs.display()), format!("{} must hold svrngs. Nothing was installed.", missing_svrngs.display())),
+        (format!(" --give --give-archive '{}'", give.display()), "Give is part of svrngs now, so there is no Give archive to install: run the line again without --give-archive and its file.".into()),
     ];
     for (more, words) in refusals {
         let home = tempfile::tempdir().unwrap();
@@ -1733,12 +1671,17 @@ fn install_sh_puts_svrngs_on_the_login_shell_s_path_once() {
     }
 }
 
-/// **Give's program, as an option of the line** (give-install (a)),
-/// install.sh's claim: Give's program only when asked, checked, placed
-/// and kept at login beside svrngs, its agent or unit finding svrngs and
-/// Podman and waited for as it stops; run again, updated, one agent.
+/// What the line says to `--give`, the line an old Give page gives.
+const LEND_FROM_HERE: &str = "Give is part of svrngs now. To keep apps your groups give you, switch on Lend from this computer on your home page.";
+
+/// **An old Give page's line** (`--give`): svrngs keeps Give's apps
+/// itself, so the line installs svrngs as it does without `--give`, fetches
+/// and keeps no other program, and says where on the home page lending is
+/// switched on. Planted, watched failing: install.sh with its Give
+/// download back, `verified "give-$os-$arch.tar.gz"`, failed at "Could
+/// not download give-darwin-aarch64.tar.gz. Nothing was installed."
 #[test]
-fn install_sh_installs_and_keeps_give_beside_svrngs_only_when_asked() {
+fn install_sh_given_give_installs_svrngs_alone_and_says_where_lending_is() {
     let site = stand_in_site(None);
     as_linux(site.path());
     let mac = cfg!(target_os = "macos").then_some(None);
@@ -1752,92 +1695,25 @@ fn install_sh_installs_and_keeps_give_beside_svrngs_only_when_asked() {
                 .join("Library/LaunchAgents/sh.svrnme.give.plist"),
             Some(_) => home.path().join(".config/systemd/user/give.service"),
         };
-        let without = line(site.path(), PAGE, "", home.path(), uname, None);
-        let said = String::from_utf8_lossy(&without.stdout);
-        assert!(without.status.success(), "{uname:?}: {said}");
-        assert!(bin.join("svrngs-keeper").is_file(), "{uname:?}: {said}");
-        assert!(
-            !bin.join("give").exists(),
-            "{uname:?}: Give's program, unasked"
-        );
-        assert!(!agent.exists(), "{uname:?}: Give's program kept, unasked");
-
-        let platform = match uname {
-            None => tarball_of("give"),
-            Some(_) => "give-linux-x86_64.tar.gz".into(),
-        };
-        for (run, done) in [(1, "Installed"), (2, "Updated")] {
-            let with = line(site.path(), PAGE, " --give", home.path(), uname, None);
-            let said = String::from_utf8_lossy(&with.stdout);
-            let err = String::from_utf8_lossy(&with.stderr);
-            assert!(with.status.success(), "{uname:?}, run {run}: {said}{err}");
-            for line in [
-                format!(
-                    "Checked: {platform} is the one the release lists, unchanged on its way here."
-                ),
-                "Updated svrngs in".into(),
-                format!("{done} give in {}.", bin.display()),
-                "give runs now, and whenever you log in".into(),
-            ] {
-                assert!(
-                    said.contains(&line),
-                    "{uname:?}, run {run}, not said: {line}\n{said}"
-                );
-            }
-            assert_eq!(
-                said.contains("Stopped give, to update it."),
-                run == 2,
-                "{uname:?}, run {run}: {said}"
-            );
-            assert!(
-                !said.contains("You're in"),
-                "a page's address joins nothing: {said}"
-            );
+        for more in ["", " --give"] {
+            let out = line(site.path(), PAGE, more, home.path(), uname, None);
+            let said = String::from_utf8_lossy(&out.stdout);
+            let err = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{uname:?} {more}: {said}{err}");
+            assert!(bin.join("svrngs").is_file(), "{uname:?} {more}: {said}");
+            assert!(!bin.join("give").exists(), "{uname:?} {more}: {said}");
+            assert!(!agent.exists(), "{uname:?} {more}: Give kept: {said}");
+            let told = said.contains(LEND_FROM_HERE);
+            assert_eq!(told, !more.is_empty(), "{uname:?} {more}: {said}");
         }
-        let placed = std::fs::read_to_string(bin.join("give")).unwrap();
-        assert!(placed.contains("echo \"give $*\""), "{placed}");
-        let kept = std::fs::read_to_string(&agent).unwrap();
-        let path = format!("{}:/opt/podman/bin:", bin.display());
-        let launched = std::fs::read_to_string(home.path().join("stubs/said")).unwrap();
-        match uname {
-            None => {
-                let run = format!(
-                    "<string>{}/give</string><string>keep</string>",
-                    bin.display()
-                );
-                for line in [
-                    run,
-                    path,
-                    "<key>ExitTimeOut</key><integer>0</integer>".into(),
-                ] {
-                    assert!(kept.contains(&line), "not in the agent: {line}\n{kept}");
-                }
-                let n = launched.matches("bootstrap gui/").count();
-                assert_eq!(n, 2, "give twice, the stand-in never: {launched}");
-            }
-            Some(_) => {
-                let run = format!("ExecStart={}/give keep", bin.display());
-                for line in [
-                    run,
-                    format!("Environment=PATH={path}"),
-                    "TimeoutStopSec=infinity".into(),
-                ] {
-                    assert!(kept.contains(&line), "not in the unit: {line}\n{kept}");
-                }
-                let n = launched.matches("--user enable --now give.service").count();
-                assert_eq!(n, 2, "{launched}");
-            }
-        }
-        let data = home.path().join(".svrngs");
-        assert!(
-            kept.contains(&data.display().to_string()),
-            "the agent names svrngs's data dir: {kept}"
-        );
+        let fetched = std::fs::read_to_string(home.path().join("stubs/fetched")).unwrap();
+        assert!(!fetched.contains("give-"), "{uname:?}: {fetched}");
     }
 }
 
 /// **`--uninstall`** where the link goes takes away what the line put
-/// here — what runs at login, svrngs and Give's program, the opener — and
+/// here — what runs at login, svrngs and, as an earlier release's line
+/// left it, Give's program, the opener — and
 /// keeps the data dir and the profile's PATH line, each said, fetching
 /// nothing past install.sh itself; anything after it is refused before
 /// anything is taken, `--archive` included though it is taken out of the
@@ -1855,7 +1731,7 @@ fn install_sh_uninstalls_what_it_put_here_and_keeps_the_data() {
         let _started = Started(home.path().to_path_buf());
         let h = home.path();
         let zsh = Some("/bin/zsh");
-        let installed = line(site.path(), PAGE, " --give", h, uname, zsh);
+        let installed = line(site.path(), PAGE, "", h, uname, zsh);
         let err = String::from_utf8_lossy(&installed.stderr);
         assert!(installed.status.success(), "{uname:?}: {err}");
         // What svrngs puts here itself, put here for the stand-in.
@@ -1878,10 +1754,21 @@ fn install_sh_uninstalls_what_it_put_here_and_keeps_the_data() {
             ],
             Some(_) => vec![agents.join("svrngs.service"), agents.join("give.service")],
         };
+        // svrngs-keeper and Give's program and its agent, which the line no
+        // longer puts here, as an install by an earlier release left them:
+        // --uninstall still takes them away.
+        let old_keeper = bin.join("svrngs-keeper");
+        assert!(
+            !old_keeper.exists(),
+            "{uname:?}: the line put svrngs-keeper"
+        );
+        for old in [&old_keeper, &bin.join("give"), &kept[1]] {
+            std::fs::write(old, "#!/bin/sh\nexit 0\n").unwrap();
+        }
         let placed: Vec<PathBuf> = (kept.into_iter())
             .chain([
                 bin.join("svrngs"),
-                bin.join("svrngs-keeper"),
+                old_keeper,
                 bin.join("give"),
                 opener.clone(),
             ])
@@ -2443,104 +2330,6 @@ fn an_older_entry_is_put_in_today_s_form_for_the_program_it_runs() {
     );
     let entry = svrngs::login::file(home.path()).display().to_string();
     assert_eq!(said, format!("svrngs runs now, and whenever you log in ({entry}).\nTo open your home page again, open svrngs from your Applications.\n"));
-}
-
-/// **A svrngs started by hand, which nothing keeps at login, becomes the
-/// one put in its place itself** (svrngs-node update.rs `replaced`, cli.rs
-/// `again`): what was left on a Mac on 2026-12-05, a svrngs `svrngs open`
-/// started apart from its terminal, with no login entry, stopped for the
-/// release put in its place (exit 75) and nothing started that one. Here a
-/// package's svrngs (its marker beside it) started by `svrngs restart`,
-/// with no login entry, finds another file where it ran from, as after a
-/// package's update, once the home page asks its Keeper something
-/// (plan/run.rs), the same stop as the home page's Update; by exec the
-/// same process starts again, its data dir's lock let go with the old
-/// image and taken again. Planted, watched failing: cli.rs `start` setting
-/// no `RESTARTS` for a svrngs started by hand, as before, which left none.
-#[cfg(unix)]
-#[tokio::test(flavor = "multi_thread")]
-async fn a_svrngs_started_by_hand_becomes_the_one_put_in_its_place() {
-    let home = tempfile::tempdir().unwrap();
-    let _started = Started(home.path().to_path_buf());
-    let (bin, data) = (home.path().join("pkg/bin"), home.path().join(".svrngs"));
-    let marker = home.path().join("pkg/lib/svrngs/updated-by");
-    for dir in [&bin, marker.parent().unwrap(), &data] {
-        std::fs::create_dir_all(dir).unwrap();
-    }
-    std::fs::write(&marker, "Update svrngs with its package.\n").unwrap();
-    let put = |at: &Path| {
-        let put = std::process::Command::new("install")
-            .args(["-m", "0755"])
-            .arg(std::env::current_exe().unwrap())
-            .arg(at)
-            .status();
-        assert!(put.unwrap().success(), "{}", at.display());
-    };
-    put(&bin.join("svrngs"));
-    let launcher = home.path().join("launcher");
-    std::fs::create_dir_all(&launcher).unwrap();
-    let svrngs = as_main::installed_from(&launcher, &bin.join("svrngs"), as_main::build_relay());
-    let started = tokio::process::Command::new(&svrngs)
-        .arg("restart")
-        .env_clear()
-        .env("HOME", home.path())
-        .env("PATH", "/usr/bin:/bin")
-        .env("RUST_LOG", "error,plan=debug,update=info")
-        .stdin(std::process::Stdio::null())
-        .output()
-        .await
-        .unwrap();
-    assert!(started.status.success(), "{started:?}");
-    let log = data.join("svrngs.log");
-    let logged = || std::fs::read_to_string(&log).unwrap_or_default();
-    let waited = tokio::time::timeout(common::timing::HANG_GUARD, async {
-        // The file it ran from, read once Keeper is first asked at start.
-        while !logged().contains("plan: at start, Keeper asked") {
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    });
-    waited
-        .await
-        .unwrap_or_else(|_| panic!("never asked Keeper: {}", logged()));
-    let old = holding(home.path());
-    assert!(!old.is_empty(), "{}", logged());
-    put(&bin.join("svrngs"));
-
-    // Its Keeper asked by the home page, as you: no Keeper is beside it, and
-    // another file is where it ran from, so it stops for that one.
-    let api = std::fs::read_to_string(data.join("api")).unwrap();
-    let token = std::fs::read_to_string(data.join("token")).unwrap();
-    let at = api.trim().trim_start_matches("http://");
-    let mut stream = tokio::net::TcpStream::connect(at).await.unwrap();
-    let you = svrngs_node::node::as_you_on(&mut stream, token.trim()).await;
-    let host = format!("svrngs.localhost:{}", at.rsplit(':').next().unwrap());
-    let body = r#"["wiki","stop"]"#;
-    let asked = format!("POST /run/action HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n{you}Origin: http://{host}\r\nSec-Fetch-Site: same-origin\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len());
-    stream.write_all(asked.as_bytes()).await.unwrap();
-    let mut said = Vec::new();
-    let _ = stream.read_to_end(&mut said).await;
-    // It becomes the new one, the same process: started again, Keeper asked
-    // again at that start, and the data dir its own again.
-    let again = tokio::time::timeout(common::timing::HANG_GUARD, async {
-        loop {
-            let (log, now) = (logged(), holding(home.path()));
-            let became = log.split("so this one becomes it").nth(1);
-            if became.is_some_and(|after| after.contains("plan: at start, Keeper asked"))
-                && !now.is_empty()
-            {
-                break now;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    });
-    let again = again.await.unwrap_or_else(|_| {
-        panic!(
-            "no svrngs took the data dir after {old} stopped ({}): {}",
-            String::from_utf8_lossy(&said),
-            logged()
-        )
-    });
-    assert_eq!(again, old, "not the same process: {}", logged());
 }
 
 /// **One name each for what keeps svrngs running at login** (svrngs-node

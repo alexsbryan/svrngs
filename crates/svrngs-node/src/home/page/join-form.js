@@ -6,7 +6,6 @@
 // form imports join.js, so join.js cannot import it back
 // (`import/no-cycle`), and the law reads JOIN from join.js.
 import { html, useEffect, useMachine } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field } from '../ui/parts.js?v=__VERSION__';
 import { BORROWED, FIRST, JOIN, lent, who } from './join.js?v=__VERSION__';
 import { once } from '../question.js?v=__VERSION__';
@@ -20,7 +19,7 @@ import { address } from './grouped.js?v=__VERSION__';
 
 /** @param {PlaceProps} props */
 function JoinForm({ home }) {
-  const [state, send] = useMachine(() => machine('JOIN', JOIN(home), FIRST));
+  const [state, send] = useMachine('JOIN', JOIN(home), FIRST);
   /** @param {{ currentTarget: HTMLInputElement }} typing */
   const typed = (typing) =>
     send({ type: 'typed', field: 'person', value: typing.currentTarget.value });
@@ -75,9 +74,7 @@ const cell = (group, told) => {
 
 /** @param {PlaceProps} props */
 function Using({ s: { round, groups, reads, q } }) {
-  const [state, send] = useMachine(() =>
-    machine('BORROWED', BORROWED, { at: { borrowed: 'reading' } }),
-  );
+  const [state, send] = useMachine('BORROWED', BORROWED, { at: { borrowed: 'reading' } });
   useEffect(() => send({ type: 'read' }), [round]);
   const rows = state.rows ?? [];
   // The groups on This computer alone: joining shows a library's links.

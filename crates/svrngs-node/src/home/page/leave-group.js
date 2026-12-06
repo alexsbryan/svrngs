@@ -5,9 +5,8 @@
 // people keeps it next, chosen beside it. The machine is the section's own
 // (ui/view.js `useMachine`), so HOME's step never sees it.
 import { html, useMachine } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
 import { called } from '../question.js?v=__VERSION__';
-import { LEAVE } from './leaving.js?v=__VERSION__';
+import { LEAVE, unasked } from './leaving.js?v=__VERSION__';
 /** @import { Group, Home } from './group.js?v=__VERSION__' */
 /** @import { PeopleRow } from '../question.js?v=__VERSION__' */
 /** @import { Body, On } from './leaving.js?v=__VERSION__' */
@@ -45,9 +44,7 @@ function waiting(offer, name) {
 /** @param {LeaveProps} props */
 export function Leave({ g: group, rows, me, home }) {
   const name = group.name ?? 'this group';
-  const [state, send] = useMachine(() =>
-    machine('LEAVE', LEAVE(home), { at: { leave: 'idle' }, said: [], to: 0, name }),
-  );
+  const [state, send] = useMachine('LEAVE', LEAVE(home), unasked(name));
   const own = rows.find((row) => row.key === me)?.person_key;
   // Each other person once, by a computer of theirs: a phone cannot keep
   // the order.

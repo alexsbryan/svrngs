@@ -34,7 +34,7 @@ svrngs crate and no Give (`tests/surface.rs`).
   computer: a closed set of three, each a type that cannot hold zero or a
   word that is no rule, and what each way of running can be held to.
 - `src/machine.rs`: Podman's machine on a Mac.
-- `src/check.rs`: the author's check of a card (`give check`).
+- `src/check.rs`: the author's check of a card.
 - `src/systemd.rs`: a user unit written, driven and read back, linger
   turned on, and the results the journal keeps of a unit's stops; forked
   from commonwealth-ai host-kit's `service.rs`.
@@ -71,8 +71,14 @@ svrngs crate and no Give (`tests/surface.rs`).
   agent and card removed, and why is said, with its exit status and what
   it last printed. On Linux linger is asked (or `--at-boot` taken, the
   page's yes) before the start and turned on only once it is verified.
-- `src/kept.rs` and `src/main.rs`: the `svrngs-keeper` command;
-  `src/rules_verb.rs` is its `rules`.
+- `src/kept.rs`: where an earlier Keeper kept a card, its rules and its
+  unit's seal, which svrngs reads when it takes over what Keeper kept.
+
+There is no `svrngs-keeper` command now: svrngs keeps a person's programs
+itself (`svrngs run`, `svrngs keep`, `svrngs rules`, and the home page's
+What you lend), by the node's one controller
+(`crates/svrngs-node/src/keep.rs`). What follows of the command is how it
+behaved, which the controller keeps to.
 
 ## The command
 
@@ -265,17 +271,11 @@ for others goes first, so it was left stopped", and "Start it again when
 this computer has room: svrngs-keeper start coder". A program running
 again says it by its count: "3 restarts, the last for memory".
 
-`tests/kept.rs` drives it through a stand-in `systemctl`, `loginctl` and
-`journalctl`;
-`tests/rules.rs` runs the `rules` command itself, with `tests/podman.sh`
-for Podman, and `tests/refresh.rs` the `refresh` command with nothing kept;
-`tests/systemctl.sh` is the user manager a pod's start asks
-(`src/runtime/tests.rs`).
-`tests/host.sh target/debug/svrngs-keeper` proves it on a Linux host with
-linger on, under the real user manager: kill -9 brings it back, `stop`
-stays stopped, `remove` leaves its data, and `keep` twice resets nothing.
-
-`tests/promote.rs` checks the listener parser.
+Its tests now read cards (`tests/card.rs`, `cards.rs`, `native.rs`),
+what a person gives Keep it running (`given.rs`), Podman's machine
+(`machine.rs`), the listener parser (`promote.rs`), that it links no
+svrngs crate (`surface.rs`), and the runtime over tests/fake's Podman and
+once against real Podman (`runtime.rs`).
 
 Give's tests exercise its runtime through Give's names (`../give/tests`).
 The queue that grows it is `ralph/next/keeper/STATE.md`.

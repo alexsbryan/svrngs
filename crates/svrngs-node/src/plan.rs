@@ -3,10 +3,10 @@
 //! See svrn-docs KEEP_IT_RUNNING_RELEASE §3.1. Only the owners can attest the inputs.
 
 pub mod run;
-pub(crate) use words::{Action, Rule, Rules};
 mod words;
-pub(crate) use words::shared_while;
-pub use words::{open_it, Review, RunView, REVIEW_AGAIN};
+pub use words::{open_it, Review, REVIEW_AGAIN};
+pub(crate) use words::{shared_while, RUN_NOT_HERE};
+pub use words::{KeepAsk, KeepRuns, Rule, Rules, KEEP_ROUTE, RULES_ROUTE};
 
 use crate::{
     job::Keep,

@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 # The binaries that build the phone's site (harness.rs `site`).
 SITE = {"browser", "conformance", "join_page", "pages", "scenes"}
-EVERY = {"app laws", "canon's page", "clippy", "doc bundle", "page integration", "phone dialer", "phone tunnel", "podman forwarder", "tests", "typed lint", "types",
+EVERY = {"acceptance", "app laws", "canon's page", "clippy", "doc bundle", "gate image", "mac images", "page integration", "phone dialer", "phone tunnel", "podman forwarder", "tests", "typed lint", "types",
          "upgrade", "web rustfmt and clippy"}
 
 
@@ -47,7 +47,7 @@ class Plans(unittest.TestCase):
 
     def test_core_reaches_its_dependents_and_the_wasm(self):
         steps, tests = plan("crates/svrngs-core/src/pass.rs")
-        self.assertEqual(steps, {"web rustfmt and clippy", "clippy", "tests", "upgrade", "phone tunnel"})
+        self.assertEqual(steps, {"web rustfmt and clippy", "clippy", "tests", "upgrade", "phone tunnel", "acceptance"})
         self.assertTrue(tests.startswith("-p svrngs -p svrngs-core -p svrngs-db -p svrngs-node -p svrngs-runtime --lib --bins --test"))
         self.assertLessEqual(SITE | {"canaries", "scale", "carried"}, binaries(tests))
 
@@ -110,7 +110,7 @@ class Plans(unittest.TestCase):
             with self.subTest(path=path):
                 steps, tests = plan(path)
                 self.assertEqual(steps, EVERY)
-                self.assertTrue(tests.startswith("-p give -p give-fold -p svrngs -p svrngs-core -p svrngs-db -p svrngs-keeper -p svrngs-kx -p svrngs-node -p svrngs-runtime --lib --bins"))
+                self.assertTrue(tests.startswith("-p give-fold -p svrngs -p svrngs-core -p svrngs-db -p svrngs-keeper -p svrngs-kx -p svrngs-node -p svrngs-runtime --lib --bins"))
                 self.assertLessEqual(SITE | {"canaries", "scale", "internet", "cases"}, binaries(tests))
                 self.assertNotIn("xenia", binaries(tests))  # no step of the gate runs it
         self.assertLessEqual(SITE, binaries(plan("web/tests/nothing-names-this.mjs")[1]))

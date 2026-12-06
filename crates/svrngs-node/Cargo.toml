@@ -125,6 +125,21 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # vendored JavaScript one would be counted against the page's budget.
 qrcodegen = "=1.8.0"
 
+# What this computer keeps running (keep.rs), where a service manager of
+# its person's runs it: Keeper's library, whose card, rules and unit render
+# are the one home of a kept program's card, its rules and the text of its
+# unit, so the controller writes the bytes Keeper wrote and a lend kept to
+# one is renewed with nothing asked. Its program is still started by
+# plan/run.rs alone: the controller links the library, never the program.
+# And BLAKE3, Keeper's hash of a unit it wrote (its seal).
+[target.'cfg(unix)'.dependencies]
+svrngs-keeper = { path = "../../apps/svrngs-keeper" }
+blake3 = { workspace = true }
+# Give's one fold (apps/give/fold): who keeps each of a group's apps, read
+# from the group's record by the custody layer (custody.rs), the same bytes
+# Give's page folds by, so a computer and a page never decide apart.
+give-fold = { path = "../../apps/give/fold" }
+
 # libproc's read of this account's sockets (uid.rs `kernel`), svrngs's one
 # `unsafe` function, through the libc the lock already holds.
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -186,9 +201,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # `getrusage`, which std does not offer; libc is already in the lock.
 libc = "0.2"
 # The lines the door leaves out of a grant are held to the lines Keeper's
-# own render adds to a unit (src/job/tests.rs): its library, in tests
-# alone. The product links nothing of Keeper and starts its program
-# (plan/run.rs).
+# own render adds to a unit (src/job/tests.rs): its library, in tests on
+# every system. The product links it only where keep.rs builds, and starts
+# its program from plan/run.rs alone.
 svrngs-keeper = { path = "../../apps/svrngs-keeper" }
 
 # The same instrument on Windows: GetProcessTimes and the peak working set,

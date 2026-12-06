@@ -196,6 +196,13 @@ after it, and it checks that the new schema.sql only adds to that one's.
       in any language can run it instead of reading the token. It exits 1,
       saying why, when svrngs refuses, and 3 when svrngs isn't running.
 
+  svrngs card <folder> --group <group>
+      Put the app whose card is in <folder>, its compose.yaml, on Give's
+      shelf in <group>, in place of the one of its name there. The folder's
+      name is the app's. Bring Give to <group> from your home page first.
+      Each person in the group keeps it on their computer only once they
+      say yes on their home page.
+
   svrngs update
       Get the newest svrngs from the page this computer was installed
       from, if this computer's is not it, and restart svrngs onto it.

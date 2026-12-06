@@ -72,6 +72,11 @@
 //! `card` is the card's version and `from` the snapshot each starts from.
 //! An act refused is said with why, never dropped (AGENTS.md 1), and each
 //! caller traces it.
+//!
+//! What a computer that keeps apps does about the fold is [`plan::plan`],
+//! beside it, for every computer's keeper alike; the page builds none of it.
+
+pub mod plan;
 
 use std::collections::BTreeMap;
 

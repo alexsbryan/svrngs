@@ -58,6 +58,9 @@
 //! ([`at_door`]). `GET /choices?lend=` asks that door, when the person
 //! opens the list, what apps use. It asks at `/ask?lend=&app=&back=`.
 
+#[cfg(unix)]
+pub(crate) mod keeping;
+
 use axum::extract::{rejection::JsonRejection, Query, Request, State};
 use axum::http::header::{self, HeaderValue};
 use axum::http::{Method, StatusCode};
@@ -85,7 +88,7 @@ use crate::lend::Raw;
 use crate::lend::{self, Audience, LendName, Program, Source::Port};
 use crate::node::Asking;
 use crate::origin::Serving;
-use crate::plan::{self, run, Action, Availability, Done};
+use crate::plan::{self, run, Availability, Done};
 use crate::share::{self, Share, ShareRefusal};
 
 /// The home page's host, before its port.
@@ -170,9 +173,6 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
     .route("/lent", get(lent).post(change))
     .route("/running", get(running).post(lend_one))
     .route("/running/confirm", axum::routing::post(lend_one))
-    .route("/run", get(run_rows).post(run_one))
-    .route("/run/action", axum::routing::post(run_action))
-    .route("/run/rules", axum::routing::post(run_rules))
     .route("/link", axum::routing::post(link))
     .route("/connection", axum::routing::post(connection))
     .route("/publication", get(crate::publication::status).post(crate::publication::publish))
@@ -186,6 +186,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
     .route("/group", get(namesakes).post(found))
     .route("/join", get(asked).post(join))
     .with_state(at.clone())
+    .merge(crate::node::keeping(true, &at))
     .route("/v1/rail/people", get(crate::rail::people).with_state(rail))
     .merge(crate::surface::router(at.clone()))
     .merge(crate::removal::router(at.clone()))
@@ -372,7 +373,7 @@ async fn update_check(State(at): State<Asking>) -> Response {
 /// so the one that starts in its place is the new binary. A refusal keeps
 /// the running one and says why.
 async fn update_apply(State(at): State<Asking>) -> Response {
-    match crate::update::apply(&at.door.data_dir, crate::update::Scope::Release).await {
+    match crate::update::apply(&at.door.data_dir).await {
         Ok(crate::update::Outcome::Current) => update_state("current"),
         Ok(crate::update::Outcome::Packaged(_)) => update_state("packaged"),
         Ok(crate::update::Outcome::Updated) => {
@@ -834,59 +835,6 @@ fn unread(why: &str, error: &dyn std::fmt::Display) -> Response {
     LendRefusal::fault(why)
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ToRun {
-    name: LendName,
-    port: NonZeroU16,
-    folder: String,
-    command: String,
-    /// The person's yes to starting it before anyone logs in (Linux).
-    #[serde(default)]
-    boot: bool,
-}
-
-async fn run_one(
-    State(at): State<Asking>,
-    Json(ask): Json<ToRun>,
-) -> Result<Json<String>, Response> {
-    let port = ask.port.to_string();
-    let (folder, command) = (ask.folder.as_str(), ask.command.as_str());
-    let args = ["--port", &port, "--folder", folder, "--command", command];
-    let args = args.into_iter().chain(ask.boot.then_some("--at-boot"));
-    let name = ask.name.as_str();
-    let ran = run::native(&at.door.data_dir, name, plan::RunView::Page, args).await;
-    run_reply(ran.map(|(said, _)| said))
-}
-
-async fn run_action(Json((name, action)): Json<(LendName, Action)>) -> Result<Json<()>, Response> {
-    // The keeper's verb is the action's name, as its button says it.
-    let verb = format!("{action:?}").to_lowercase();
-    let answer = run::keeper(&plan::RunView::Page, [verb.as_str(), name.as_str()]).await;
-    run_reply(answer.map(drop))
-}
-
-/// `POST /run/rules`, `[name, rules]`: the rules to set for a program
-/// svrngs runs, each in its person's own word, handed to the keeper's
-/// `rules` as arguments, a rule's flag then its word. What a word may be
-/// is the keeper's to say: its refusal reaches the page in its words, as
-/// what a change did does.
-async fn run_rules(
-    Json((name, rules)): Json<(LendName, plan::Rules)>,
-) -> Result<Json<String>, Response> {
-    let flag = |(rule, word): (plan::Rule, String)| [format!("--{rule:?}").to_lowercase(), word];
-    let flags: Vec<String> = rules.into_iter().flat_map(flag).collect();
-    run_reply(run::rules(plan::RunView::Page, name.as_str(), &flags).await)
-}
-
-async fn run_rows() -> Result<Json<serde_json::Value>, Response> {
-    run_reply(run::rows().await)
-}
-
-fn run_reply<T>(got: Result<T, String>) -> Result<Json<T>, Response> {
-    got.map(Json).map_err(LendRefusal::closed)
-}
-
 /// `GET /running`: what answers on this computer, less svrngs's own
 /// listener and what it lends already, each [`shown`]; and the kinds the
 /// table knows by their name alone, for the person to say.
@@ -1042,6 +990,7 @@ async fn lend_one(
             availability: Availability::Keep,
         },
         door: run::door_return(Some(std::process::id())),
+        app: None,
         pauses: false,
     };
     let (observed, witness) = intent.observe(|_| wire).map_err(said)?;

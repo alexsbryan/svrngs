@@ -311,9 +311,9 @@ the same way on every computer: the person gives it. First, the line to
 put in front of their own command in the terminal they started it in,
 `svrngs keep <port> --`, whose shell does the quoting, `~`, `$VAR` and the
 folder; `svrngs keep` finds the lend on that port and runs it as the page
-does, then approves what answers only as the job the keeper named in its
-answer, with that job's grant, and otherwise approves nothing and says
-why. Then, for anyone who didn't
+does, then approves what answers only as the job svrngs keeps it as
+(`job::kept_as`), with that job's grant, and otherwise approves nothing and
+says why. Then, for anyone who didn't
 start it in a terminal, Keep it running asks the command and folder, which
 the person types, and off a Mac when it comes back. Start posts
 `/run` with the lend's own name and port; the keeper parses quoting
@@ -331,8 +331,8 @@ approval, with one decider (`share::granted`, its `Keeping` the closed
 set of what an approval asks): one its person was shown — Keep sharing
 it, `svrngs approve` on a y or by a list's token — makes the grant where
 what answers has one; one nobody was shown — Keep it running's, `svrngs
-keep`'s — is taken only with the grant, of the job the keeper named where
-it named one.
+keep`'s — is taken only with the grant, and for `svrngs keep` only of
+the job it kept the lend as.
 The page's Start and Stop controls use only the keeper's observed jobs
 and leave sharing alone.
 A program svrngs keeps running takes what its person isn't using, up to
@@ -529,18 +529,11 @@ the six never takes the place of a line its person wrote above it. A grant the l
 `~/.config` whole (a Quadlet container's source without its generated
 unit), stands while they are as they were (`job::Now::grants`), once: the
 renewal it lets through writes the grant made now in its place, so a lend
-approved before an update is renewed after it with nothing asked. A program
-kept by an older build is brought under those rules when svrngs starts:
-once each start, waiting on nothing, it asks svrngs-keeper to write every
-kept unit again with the lines its rules ask for (`plan/run.rs` `refresh`;
-Keeper's `refresh`), which takes each unit as it was sealed and never
-reads its card, so it changes only those lines, and starts again only a
-program that was running, so its lends are renewed with nothing asked.
-Before Keeper writes a running program a unit only a start takes, by a
-refresh, a rule or a new card, it notes the run systemd says it is
-(`InvocationID`); while that run still runs, the program is not current
-and the rule not already set, so a pass that stopped before the start,
-or a start that failed, is finished by the next (Keeper's `owed`).
+approved before an update is renewed after it with nothing asked. What
+svrngs keeps is written by the node's one controller, which writes a
+program's unit again whenever its rules or its card change and starts it
+again only while it runs (`keep.rs` `plan`), so its lends are renewed with
+nothing asked.
 Where a kept TCP lend's request is held as another's,
 the door reads the unit now (`/usr/bin/systemctl`, never `PATH`) and
 approves afresh from that same read with `Chosen::Cgroups`, its subtree's
@@ -658,9 +651,8 @@ checks the proof against what it makes over its own ends, in constant
 time, and only then asks on that same connection with `Authorization:
 Svrngs <code>`, HMAC-SHA256 under the token over `svrngs ask v1`, the nonce
 and the same ends (`crates/svrngs-node/src/api.rs` `proof`, `ask`,
-`proved`, `asked`; Give's copy in `apps/give/src/record.rs`,
-`apps/client/svrngs.mjs` and the Omarchy helper's, each held to the same
-vectors). svrngs takes a code only on the connection, and after the
+`proved`, `asked`; `apps/client/svrngs.mjs` and the Omarchy helper's,
+each held to the same vectors). svrngs takes a code only on the connection, and after the
 proof, it was made for, at the record and at a lend's address alike, and
 refuses one sent twice (`as_whom`, `Bearer::asked`); with none, every
 record route refuses 401, saying how to ask (`holds_the_token`,
@@ -1003,13 +995,15 @@ the house can change.
 on one member's computer at a time, in rootless Podman from the app's own
 published image, and copies of its state reach every member through the
 group's folder (`apps/give/README.md`; svrn-docs `rings/current/GIVE.md`).
-It is its own package on this surface alone — the record API, `svrngs
-share` and `svrngs unshare`, the synced folder and its own carried page —
-and links no svrngs crate (`apps/give/tests/surface.rs`). Who keeps what is
-Give's fact, not the group's: one fold (`apps/give/fold/`), which its
-program links and its page runs built to JavaScript, as House rules runs
-canon-core. svrngs learns no keeping; it lends what Give's program shares,
-a page or a port. An app is a card, its own `compose.yaml` with an
+svrngs keeps it: a computer whose person switches on **Lend from this
+computer** on their home page keeps its groups' apps by the node's
+custody (`crates/svrngs-node/src/custody`), each card only once that
+person said yes to it, the yes pinned to its bytes, and lends each to the
+one group that keeps it, a page or a port. Give's page is an app carried
+in the group's folder, as any app is. Who keeps what is Give's fact, not
+the group's: one fold (`apps/give/fold/`), which custody links and the
+page runs built to JavaScript, as House rules runs canon-core, and one
+plan over it of what a computer that keeps does. An app is a card, its own `compose.yaml` with an
 `x-svrngs` block of five fields: `title`, `about`, `door`, `state` and
 `asks`. A web app kept now has **Open <its title>** on its card, which opens
 it as the person asking on the computer the current keeping names, by
@@ -1035,8 +1029,8 @@ the computer that kept it, and stands a takeover only from a copy it
 lists, once every computer that can keep in the group
 has said in its `ready` that its Give reads by that rule, so every keeper
 reads the record alike, and from then on, whatever a later `ready` says.
-Any member whose computer has Podman and
-Give's program may keep (the operator, 2026-10-26).
+Any member whose computer has rootless Podman
+and lends from it may keep (the operator, 2026-10-26).
 
 **What runs as you is what your group brought, and each new version is your
 own yes.** Bringing an app pins it: the folder acts that place its files
@@ -3611,42 +3605,32 @@ is signed after its commit, so its own signature passes, and a computer whose
 signed before the svrngs it runs. A missing, foreign or older signature is
 never offered: the home page says, where the offer would be, what stopped,
 why and the fix, and `svrngs update` says the same and exits 1. Pacman
-checks the release key itself (`packaging/arch`). The updater stages both
-executables before replacing either, installs Keeper first, and records the
-release after both replacements. The daemon's Keeper commands require the
-same release build, so an interrupted replacement can be retried without
-run or lifecycle commands crossing the version boundary. A package
-replaces both under a svrngs that runs on: that svrngs, its Keeper not
-answering it and another file where it ran from, stops, and what keeps it
-at login starts the new one (`plan/run.rs` `replaced`). The home page's
-Update stops it the same way. A svrngs that `svrngs restart` or `open`
-started by hand, which nothing else starts again, becomes the new one
-itself (`update.rs` `replaced`, `cli.rs` `again`): on a Mac and Linux by
-exec, the same process and log, its lock and sockets, all close-on-exec,
-let go with the old image and taken again; on Windows, which has no exec,
-started apart as `restart` starts it. One launchd, systemd or Windows's
-sign-in task runs is left to it. The release
-running is never put over itself: when it is the page's and its Keeper is
-missing, as the 1.13.3 updater, which replaced svrngs alone, leaves it,
-the update puts that Keeper in place alone and nothing restarts. svrngs
-does the same each time it starts, with no step from the person, but
-never takes a newer release there (`update.rs` `complete`, `Scope`); a
-page it cannot reach is said and tried at the next start or Update, on
-no timer. `crates/svrngs/tests/upgrade` holds this: the last release's own
-test binary, updated by its own updater from a page signed by a test key
-both builds pin, must end with both programs working after one start.
+checks the release key itself (`packaging/arch`). A release holds svrngs,
+which keeps programs running itself, and beside it, under Keeper's name, a
+file that does nothing (`packaging/svrngs-keeper`): svrngs 1.14.0 to 1.18.0
+put Keeper beside svrngs, and their updater refuses a release without both,
+so a computer still on one of them reaches this release by its own Update.
+svrngs removes what is beside it under that name each time it starts
+(`update.rs` `complete`); what Keeper kept is the controller's by then
+(`keep/adopt.rs`). The home page's Update stops the svrngs running so
+what keeps it at login starts the new one. A svrngs that `svrngs restart`
+or `open` started by hand, which nothing else starts again, becomes the
+new one itself (`update.rs` `replaced`, `cli.rs` `again`): on a Mac and
+Linux by exec, the same process and log, its lock and sockets, all
+close-on-exec, let go with the old image and taken again; on Windows,
+which has no exec, started apart as `restart` starts it. One launchd,
+systemd or Windows's sign-in task runs is left to it.
+`crates/svrngs/tests/upgrade` holds this: the last release's own test
+binary, updated by its own updater from a page signed by a test key both
+builds pin, must end with svrngs alone working after one start.
 
-*A computer that keeps apps* gets Give's program from the same line, with
-`--give` after the link or the page's address. The page host serves it
-beside svrngs, a tarball per platform under `get/` listed in the same
-`SHA256SUMS`, built with svrngs's release (`scripts/build-release.sh`), so
-the two ship together, a coupling of distribution and not of code.
-`install.sh` checks both against the sums before it installs either, puts
-`give` beside `svrngs` and keeps `give keep` running at login, waited for
-as it stops, since it copies each app it keeps to the group then. Give's
-page gives that line, from the page its group's https links are on, ours
-where the computer keeps none, to a computer that cannot keep yet, with
-the one other install it needs, Podman (`apps/give/page/index.js`).
+*A computer that keeps apps* needs nothing more from the line: svrngs
+keeps a group's apps itself once its person switches on **Lend from this
+computer** on their home page. Give's page tells a computer that cannot
+keep yet so, with a link to the one other install it needs, Podman
+(`apps/give/page/index.js`). `--give`, on the line older Give pages gave,
+installs svrngs as the line without it does and says where lending is
+switched on.
 
 A release begins as a commit: its RELEASES.md section and Cargo.toml's
 version, pushed. The whole `scripts/check.sh` then runs on that commit on a

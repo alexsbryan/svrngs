@@ -809,6 +809,58 @@ async fn a_carried_app_runs_as_it_was_brought_after_a_member_changes_it() {
     }
 }
 
+/// **Give's cards wait for a lending person's own yes.** A computer keeps
+/// a group's apps only by cards its person said yes to or placed, never as
+/// brought (custody/cards.rs, can-e71d529ac3eb), so the home page asks them.
+/// Ana brings Give with its cards. Ben, not lending, is asked nothing;
+/// lending, he is asked until he says yes. Ana, lending, placed them, and
+/// is asked nothing. Planted, watched failing: carried.rs `unsaid` reading
+/// Ben's own placing alone, and Ben is still asked after his yes.
+#[cfg(unix)]
+#[tokio::test]
+async fn give_s_cards_wait_for_a_lending_person_s_own_yes() {
+    let (nodes, dirs) = computers().await;
+    let (ana, ben, cy) = (&nodes[0], &nodes[1], &nodes[2]);
+    let group = found("house", 9, ana, &[(ben, 2), (cy, 3)]);
+    for node in [cy, ben, ana] {
+        round(node).await;
+    }
+    let roots: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+    let mut folders = Vec::new();
+    for (node, root) in [ana, ben, cy].into_iter().zip(&roots) {
+        folders.push(synced_in(node, root.path(), &group).await);
+    }
+    let give = folders[0].join("apps/give");
+    std::fs::create_dir_all(&give).unwrap();
+    std::fs::write(
+        give.join("index.html"),
+        "<!doctype html><title>Give</title>",
+    )
+    .unwrap();
+    std::fs::write(give.join("cards.json"), "[]\n").unwrap();
+    let there = |i: usize| folders[i].join("apps/give/cards.json").is_file();
+    assert!(
+        until(&[ana, ben], || there(1)).await,
+        "Give's cards reach Ben's folder"
+    );
+    let asked = async |node: &Node| {
+        let listed = lends(node, &group).await;
+        (listed["changed"].as_array().into_iter().flatten()).any(|c| c["app"] == "give")
+    };
+    assert!(!asked(ben).await, "Ben, not lending, is asked nothing");
+    for dir in &dirs[..2] {
+        svrngs_node::custody::run::lend_from_here(dir.path(), true).unwrap();
+    }
+    assert!(asked(ben).await, "Ben, lending, is asked for his yes");
+    assert!(!asked(ana).await, "Ana placed them, her yes");
+    let said = on_home(ben, "/runs", &json!([group, "give"])).await;
+    assert!(said.status().is_success(), "{:?}", said.text().await);
+    assert!(!asked(ben).await, "Ben said yes");
+    for node in [ana, ben, cy] {
+        node.net().close().await;
+    }
+}
+
 /// What `node`, of the seed `seed`, serves its own person as Money's
 /// script in `group`, and whether it lists Money as changed for them.
 async fn served(node: &Node, group: &str, seed: u8) -> (String, bool) {

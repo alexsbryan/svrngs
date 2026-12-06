@@ -41,6 +41,7 @@
 //! svrngs check <folder> [<earlier>]        what in an app's page the policy refuses, and
 //!                                          its schema.sql, by the version it follows
 //! svrngs ask <route> [<json>]              svrngs's answer to a route, asked as you
+//! svrngs card <folder> --group <group>     put an app's card on Give's shelf in a group
 //! ```
 //!
 //! `remove` and `handover` ask the node running here, as `share --folder`
@@ -126,7 +127,7 @@ use svrngs_node::door::bound::{Bound, Unsent};
 use svrngs_node::folder::{FolderAsk, PROGRAMS_ROUTE};
 use svrngs_node::home::{LinkMade, Linking, LINKS_ROUTE, WHEN};
 use svrngs_node::iroh::{RelayConfig, RelayUrl};
-use svrngs_node::job::{LOGIN_AGENT, LOGIN_UNIT};
+use svrngs_node::job::{self, LOGIN_AGENT, LOGIN_UNIT};
 use svrngs_node::join::{JoinAsk, NotJoined, Outcome as JoinOutcome, JOINS_ROUTE};
 use svrngs_node::lend::Answer;
 use svrngs_node::lend::{
@@ -140,7 +141,7 @@ use svrngs_node::removal::{
 use svrngs_node::room;
 use svrngs_node::surface::STOP_ROUTE;
 use svrngs_node::uid::{Answering, Unread};
-use svrngs_node::update::{self, Scope};
+use svrngs_node::update;
 use svrngs_node::{Joined, Person};
 
 use crate::group::{self, Name, Seed};
@@ -149,7 +150,7 @@ use crate::login::{self, Entry, Installed, Step};
 use crate::relay::{self, Relay};
 use crate::share::{self, Keeping, Share, Terms};
 use svrngs_node::link::{client_link, https_link, Link, Origin};
-use svrngs_node::plan::{self, run, Availability, Done, RunView::Terminal};
+use svrngs_node::plan::{self, run, Availability, Done, KeepAsk, KeepRuns};
 
 #[cfg(windows)]
 #[path = "windows.rs"]
@@ -297,6 +298,9 @@ pub enum Verb {
     /// `check`: what in the app at that folder the policy refuses, and its
     /// `schema.sql`, beside the folder of the version it follows, if named.
     Check(PathBuf, Option<PathBuf>),
+    /// `card`: the card in that folder put on Give's shelf in the group,
+    /// by its name or the start of its id, as typed.
+    Card(PathBuf, String),
     /// `ask` ("Never send the key", V1.13.3): svrngs's answer to a route,
     /// the JSON given posted there, else got, asked as the person, so any
     /// language asks svrngs by running it.
@@ -507,6 +511,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             group,
             joined,
         });
+    }
+    if verb == "card" && folder.is_none() {
+        let usage = "card wants a card's folder, then the group whose shelf it goes on: `svrngs card <folder> --group <group>`";
+        let dir = positional.ok_or(usage)?;
+        return Ok(Verb::Card(dir.into(), group.ok_or(usage)?));
     }
     match (verb.as_str(), folder, group) {
         ("share", Some(_), _) if preview => return Err("--plan reviews a port, not a folder".into()),
@@ -790,6 +799,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         Verb::Version => format!("svrngs {}\n", build()),
         Verb::Guide => svrngs_node::surface::GUIDE.to_string(),
         Verb::Check(dir, was) => checked(&dir, was.as_deref())?,
+        Verb::Card(dir, group) => card(&root, &dir, &group)?,
         Verb::Relay(asked) => relay::run(asked, &root).await.map(|()| String::new())?,
         Verb::Unshare(name, _, keys) if !keys.is_empty() => {
             untrust(&root, &name, &keys)?.to_string()
@@ -823,10 +833,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         }
         // Updated, the new svrngs restarts svrngs onto itself and says
         // so, as `svrngs restart`: this program, read before it is replaced.
-        Verb::Update => match (
-            program(&root),
-            updated(update::apply(&root, Scope::Release).await?),
-        ) {
+        Verb::Update => match (program(&root), updated(update::apply(&root).await?)) {
             (_, Some(said)) => said,
             (new, None) => {
                 let mut new = new?;
@@ -847,15 +854,9 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let started = restart(&root, true).await?;
             came_up(here, started).await?
         }
-        Verb::RunApp(name, args) => {
-            let ran = run::native(&root, &name, Terminal, args.iter().map(String::as_str)).await;
-            ran.map_err(Refused::Said)?.0 + "\n"
-        }
+        Verb::RunApp(name, args) => run_app(here, name, &args).await? + "\n",
         Verb::Keep(port, args) => keep(here, &port, &args).await?,
-        Verb::Rules(name, flags) => {
-            let said = run::rules(Terminal, &name, &flags).await;
-            said.map_err(Refused::Said)? + "\n"
-        }
+        Verb::Rules(name, flags) => rules(here, name, &flags).await? + "\n",
         Verb::Folder { dir, group } => format!("{}\n", folder(here, dir, &group).await?),
         Verb::Remove {
             kind,
@@ -954,6 +955,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 replace: asked.replace,
                 contract: theirs,
                 pauses: pause,
+                app: None,
                 door: if availability == Availability::Keep
                     && login::entry(&home().unwrap_or_default(), &root) == Entry::Here
                 {
@@ -1117,6 +1119,19 @@ fn checked(dir: &Path, was: Option<&Path>) -> Result<String, Refusal> {
         "Nothing in {shown} that apps can't load.{}\n",
         each.unwrap_or_default()
     ))
+}
+
+/// `svrngs card`: the card in `dir`, its compose.yaml, put on Give's shelf
+/// in the group `group` names, in its folder here, which carries it to the
+/// group; named by the folder (svrngs_node::folder::shelve).
+fn card(root: &Path, dir: &Path, group: &str) -> Result<String, Refusal> {
+    let seed = group_named(root, group)?;
+    let kind = dir.file_name().unwrap_or_default().to_string_lossy();
+    let text = std::fs::read_to_string(dir.join("compose.yaml"));
+    let text = text.map_err(|e| Refused::Said(format!("{} holds no compose.yaml it can read ({e}): a card is a folder with its compose.yaml in it", dir.display())))?;
+    let title = svrngs_node::folder::shelve(root, &seed, &kind, &text).map_err(Refused::Said)?;
+    let name = seed.name();
+    Ok(format!("{title} is on Give's shelf in {name}. Each person in {name} keeps it on their computer once they say yes on their home page.\n"))
 }
 
 /// `share --folder --group`, asked of the node running here
@@ -1399,7 +1414,8 @@ async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
     let uid = 0;
     let home = home().unwrap_or_default();
     let (domain, file) = (format!("gui/{uid}"), login::file(&home));
-    let (gui, at) = (format!("{domain}/{LOGIN_AGENT}"), file.to_string_lossy());
+    let (label, at) = (job::label(LOGIN_AGENT), file.to_string_lossy());
+    let gui = format!("{domain}/{label}");
     // The entry loaded, so it runs now and at each login.
     let load: &[&str] = match cfg!(target_os = "macos") {
         true => &["bootstrap", &domain, &at],
@@ -1609,6 +1625,11 @@ pub trait Here {
     fn terminal(&self) -> bool {
         std::io::IsTerminal::is_terminal(&std::io::stdin())
     }
+    /// `asked`, said at this terminal, and the line typed after it
+    /// ([`typed`]), which a test types itself.
+    fn typed(&self, asked: &str) -> Option<String> {
+        typed(asked)
+    }
     /// Whether the program that opens addresses on this computer took `what`:
     /// the one way the command reaches a browser, so a test stands in for it.
     fn browse(&self, what: &std::ffi::OsStr) -> bool;
@@ -1796,15 +1817,18 @@ async fn start(
     let becomes = std::env::var_os(BY_HAND).is_some()
         && update::RESTARTS.set(Box::new(move || again(&argv))).is_ok();
     tracing::debug!(target: "cli", ?becomes, "cli: start — whether this svrngs, started by hand, becomes the one an update puts in its place itself");
-    // The release this svrngs runs, completed beside it if its Keeper is
-    // missing, as V1.13.3's updater leaves it: no restart, no button. Then
-    // what Keeper keeps is brought under its rules (run.rs `refresh`), in
-    // the background: the start waits on neither, and neither can fail it.
-    let dir = root.clone();
-    tokio::spawn(async move {
-        update::complete(dir).await;
-        let _ = run::refresh(std::env::current_exe()).await;
-    });
+    tokio::spawn(update::complete(root.clone()));
+    // What this computer keeps running, brought to what its person asked
+    // by the one controller, its intent and record in the data dir. One
+    // that can't start is said, and the node runs without it: the page
+    // and the command then say it can't keep programs here.
+    #[cfg(unix)]
+    match svrngs_node::keep::mine::Keep::start(&root.join("keep")) {
+        Ok(keep) => node.keeps(keep),
+        Err(why) => {
+            tracing::warn!(target: "cli", why, "cli: what this computer keeps running is not kept: its controller did not start")
+        }
+    }
     let ran = serve(command, &root, &node, relay).await;
     // iroh says at error when an endpoint is dropped open, so it is closed
     // first, on a refusal as on Ctrl-C.
@@ -2487,20 +2511,28 @@ pub fn approve(
 /// the command, in this folder, as the page's Keep it running keeps it (Run,
 /// which shows it here and waits for Enter), then approved as that job: what
 /// answers, which its person wasn't shown, only with the grant of the job
-/// the keeper named keeping it ([`Keeping::Kept`]), else nothing approved.
+/// svrngs keeps it as ([`svrngs_node::job::kept_as`], [`Keeping::Kept`]), else
+/// nothing approved.
 /// The `--` is the person's: what follows it is the command, as typed.
 async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, Refusal> {
     let unlent = || Refused::Said(format!("Nothing is lent on port {port} here. {UNLENT}"));
     let lent = lend::all(here.root()).map_err(|e| Refused::Said(e.to_string()))?;
     let on = |l: Lend| Some((l.port().filter(|p| p.to_string() == port)?, l));
     let (at, lend) = lent.into_iter().flatten().find_map(on).ok_or_else(unlent)?;
-    // Its folder is the one this runs in, which the keeper starts in too.
-    let args = args.strip_prefix(&["--".to_owned()]).unwrap_or(args);
-    let words = ["--port", port, "--"]
-        .into_iter()
-        .chain(args.iter().map(String::as_str));
-    let said = run::native(here.root(), lend.name.as_str(), Terminal, words).await;
-    let (said, unit) = said.map_err(Refused::Said)?;
+    // Its folder is the one this runs in, which it starts in too.
+    let argv = args
+        .strip_prefix(&["--".to_owned()])
+        .unwrap_or(args)
+        .to_vec();
+    let folder = std::path::absolute(".").map_err(|e| Refused::Said(e.to_string()))?;
+    let runs = KeepRuns::Words {
+        argv,
+        folder,
+        argv0: None,
+    };
+    let said = kept(here, lend.name.to_string(), at, runs, false).await?;
+    let named = svrngs_node::keep::Name::new(lend.name.as_str());
+    let unit = svrngs_node::job::kept_as(&named.map_err(|e| Refused::Said(e.to_string()))?);
     let read = here.answering(lend.raw(), at, None);
     let (seen, _) = share::approve((at, lend.raw()), read, None, None)?;
     let token = (None, Some(share::token(&seen)));
@@ -2509,6 +2541,138 @@ async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, R
 }
 const UNLENT: &str =
     "Lend it first on your home page (`svrngs open`), with Lend an app, then run this again.";
+
+/// `svrngs run <name> --port <port> [--folder <folder>] [--at-boot]`, then
+/// the command after `--`, or as one line with `--command`, or a card of
+/// one service from an image with `--card <compose.yaml>`: kept running by
+/// svrngs here, as the page's Keep it running keeps it ([`kept`]).
+async fn run_app(here: &impl Here, name: String, args: &[String]) -> Result<String, Refusal> {
+    let said = |why: String| Refusal::from(Refused::Said(why));
+    let mut parts = args.splitn(2, |w| w == "--");
+    let mut flags = parts.next().unwrap_or_default();
+    let argv = parts.next().filter(|a| !a.is_empty());
+    let (mut port, mut folder, mut line, mut card, mut at_boot) = (None, None, None, None, false);
+    while let [flag, rest @ ..] = flags {
+        flags = match (flag.as_str(), rest) {
+            ("--port", [v, rest @ ..]) if port.is_none() => {
+                let read = v.parse::<NonZeroU16>();
+                port = Some(read.map_err(|_| said("Give a port from 1 to 65535.".into()))?);
+                rest
+            }
+            ("--folder", [v, rest @ ..]) if folder.is_none() => (folder = Some(v), rest).1,
+            ("--command", [v, rest @ ..]) if line.is_none() => (line = Some(v), rest).1,
+            ("--card", [v, rest @ ..]) if card.is_none() => (card = Some(v), rest).1,
+            ("--at-boot", rest) if !at_boot => (at_boot = true, rest).1,
+            _ => return Err(said(format!("unexpected Run option: {flag}"))),
+        };
+    }
+    let port = port.ok_or_else(|| said("Give the port it answers on with --port.".into()))?;
+    let runs = match (argv, line, card) {
+        (Some(argv), None, None) => KeepRuns::Words {
+            argv: argv.to_vec(),
+            folder: std::path::absolute(folder.map_or(".", String::as_str))
+                .map_err(|e| said(e.to_string()))?,
+            argv0: None,
+        },
+        (None, Some(command), None) => KeepRuns::Line {
+            command: command.clone(),
+            folder: folder.cloned().unwrap_or_default(),
+        },
+        (None, None, Some(card)) => KeepRuns::Card {
+            text: std::fs::read_to_string(card).map_err(|e| said(format!("{card}: {e}")))?,
+        },
+        _ => {
+            return Err(said(
+                "Give one command: after --, with --command, or with --card.".into(),
+            ))
+        }
+    };
+    kept(here, name, port, runs, at_boot).await
+}
+
+/// `runs` kept as `name` on `port` by svrngs running here, its words or
+/// its refusal. A command a terminal's shell split is shown first and kept
+/// only once its person presses Enter, so a line given by mistake (an Up
+/// arrow too many, a `!!`) never runs unseen; with no terminal, nothing is
+/// kept. Then, where this account doesn't start programs before login,
+/// whether to, asked there.
+async fn kept(
+    here: &impl Here,
+    name: String,
+    port: NonZeroU16,
+    runs: KeepRuns,
+    mut at_boot: bool,
+) -> Result<String, Refusal> {
+    if let KeepRuns::Words { argv, folder, .. } = &runs {
+        if !here.terminal() {
+            tracing::debug!(target: "cli", name, "cli: run — refused, no terminal to press Enter in");
+            return Err(Refused::Said("svrngs keep asks you to press Enter in a terminal before it keeps anything, and there is no terminal here, so nothing was kept. Run it in a terminal, or use Keep it running on your home page.".into()).into());
+        }
+        let shown = argv.iter().map(String::as_str);
+        let shown =
+            shlex::try_join(shown).unwrap_or_else(|_| "(a command with a NUL in it)".into());
+        let asked = format!("\nsvrngs will keep this running as {name}, answering on port {port}, and start it again after a restart:\n\n    {shown}\n    in {}\n\nPress Enter to keep it, or Ctrl+C to leave everything as it is. ", folder.display());
+        if here.typed(&asked).as_deref() != Some("") {
+            return Err(Refused::Said("Nothing was kept.".into()).into());
+        }
+        #[cfg(unix)]
+        if !at_boot && svrngs_node::keep::mine::asks_at_boot() {
+            let asked = format!("{} [y/N] ", svrngs_node::keep::mine::AT_BOOT_ASK);
+            at_boot = matches!(here.typed(&asked).as_deref(), Some("y" | "Y" | "yes"));
+        }
+    }
+    let asked = KeepAsk {
+        name,
+        port,
+        runs,
+        at_boot,
+    };
+    let answer = here.ask(plan::KEEP_ROUTE, &asked).await?;
+    tracing::debug!(target: "cli", ok = answer.0, text = answer.1, "cli: run — svrngs running here answered");
+    answered(&answer)
+        .map_err(|told| Refused::Said(told.map_or(answer.1.clone(), |t| t.error)).into())
+}
+
+/// `asked`, said at this terminal, and the line typed after it, trimmed;
+/// none where nothing could be read, an end of input included.
+fn typed(asked: &str) -> Option<String> {
+    use std::io::{BufRead, Write};
+    eprint!("{asked}");
+    let _ = std::io::stderr().flush();
+    let mut line = String::new();
+    let read = std::io::stdin().lock().read_line(&mut line);
+    tracing::debug!(target: "cli", ?read, "cli: run — a question at the terminal answered");
+    matches!(read, Ok(n) if n > 0).then(|| line.trim().to_string())
+}
+
+/// `svrngs rules <name> [--first on|off] [--cores <n>|none] [--memory
+/// <size>|none]`: the rules of a program svrngs keeps here, changed as
+/// asked, each word read by svrngs running here; said whole, then what the
+/// change did.
+async fn rules(here: &impl Here, name: String, flags: &[String]) -> Result<String, Refusal> {
+    let mut rules = plan::Rules::new();
+    let mut flags = flags;
+    while let [flag, word, rest @ ..] = flags {
+        let rule = match flag.as_str() {
+            "--first" => plan::Rule::First,
+            "--cores" => plan::Rule::Cores,
+            "--memory" => plan::Rule::Memory,
+            _ => break,
+        };
+        if rules.insert(rule, word.clone()).is_some() {
+            break;
+        }
+        flags = rest;
+    }
+    if let [flag, ..] = flags {
+        return Err(Refused::Said(format!("unexpected rules option: {flag}. Give --first on|off, --cores <n>|none or --memory <size>|none, each once.")).into());
+    }
+    let answer = here.ask(plan::RULES_ROUTE, &(name, rules)).await?;
+    tracing::debug!(target: "cli", ok = answer.0, text = answer.1, "cli: rules — svrngs running here answered");
+    let (said, after): (String, String) = answered(&answer)
+        .map_err(|told| Refused::Said(told.map_or(answer.1.clone(), |t| t.error)))?;
+    Ok(format!("{said}\n{after}"))
+}
 
 /// What answers on a port, as its lender is told it: each program in its
 /// folder, or the account another's runs as, "and" between them. An

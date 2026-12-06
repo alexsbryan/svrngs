@@ -7,7 +7,7 @@
   <key>WorkingDirectory</key>{folder}
   <key>EnvironmentVariables</key><dict><key>PATH</key>{path}</dict>
   <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
+  <key>KeepAlive</key><true/>{exit}
   <key>Nice</key><integer>10</integer>
   <key>StandardOutPath</key>{log}
   <key>StandardErrorPath</key>{log}

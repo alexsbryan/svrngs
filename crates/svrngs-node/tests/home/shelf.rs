@@ -4,8 +4,46 @@
 
 use serde_json::{json, Value};
 
-use super::computers::{found, round};
+use super::computers::{found, round, seed};
 use super::on_wire::{self, http, start};
+use svrngs_node::node::Node;
+
+/// Ana's computer in house, its folder `house` under `dir` kept: the
+/// group's id and the folder.
+async fn kept(dir: &std::path::Path, ana: &Node) -> (String, std::path::PathBuf) {
+    let group = found("house", 9, ana, &[]);
+    round(ana).await;
+    let folder = dir.join("house");
+    std::fs::create_dir(&folder).unwrap();
+    let kept = http()
+        .post(format!("http://{}/v1/folders", ana.api_addr()))
+        .asked_as_you()
+        .json(&json!({ "dir": folder, "group": group }))
+        .send()
+        .await
+        .unwrap();
+    assert!(kept.status().is_success(), "{:?}", kept.text().await);
+    (group, folder)
+}
+
+/// `apps` brought to `group` from Ana's home page's shelf, posted as the
+/// page posts it: its answer.
+async fn bring(ana: &Node, group: &str, apps: &[&str]) -> on_wire::Answer {
+    let home = format!("svrngs.localhost:{}", ana.api_addr().port());
+    let body = json!([group, apps]).to_string();
+    http()
+        .post(format!("http://{}/shelf", ana.api_addr()))
+        .header("host", &home)
+        .headers(on_wire::proved(ana, None, "POST", "/shelf", &body).await)
+        .header("sec-fetch-site", "same-origin")
+        .header("sec-fetch-mode", "cors")
+        .header("origin", format!("http://{home}"))
+        .header("content-type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .unwrap()
+}
 
 /// **Brought from the home page's shelf, Money, Events and House rules land
 /// in house's own folder, each with the look, House rules with canon's
@@ -18,32 +56,8 @@ use super::on_wire::{self, http, start};
 async fn the_shelf_brings_each_app_with_its_look_and_house_rules_with_canon() {
     let dir = tempfile::tempdir().unwrap();
     let ana = start(1, dir.path()).await;
-    let group = found("house", 9, &ana, &[]);
-    round(&ana).await;
-    let folder = dir.path().join("house");
-    std::fs::create_dir(&folder).unwrap();
-    let kept = http()
-        .post(format!("http://{}/v1/folders", ana.api_addr()))
-        .asked_as_you()
-        .json(&json!({ "dir": folder, "group": group }))
-        .send()
-        .await
-        .unwrap();
-    assert!(kept.status().is_success(), "{:?}", kept.text().await);
-    let home = format!("svrngs.localhost:{}", ana.api_addr().port());
-    let body = json!([group, ["Money", "Events", "House-rules"]]).to_string();
-    let answer = http()
-        .post(format!("http://{}/shelf", ana.api_addr()))
-        .header("host", &home)
-        .headers(on_wire::proved(&ana, None, "POST", "/shelf", &body).await)
-        .header("sec-fetch-site", "same-origin")
-        .header("sec-fetch-mode", "cors")
-        .header("origin", format!("http://{home}"))
-        .header("content-type", "application/json")
-        .body(body)
-        .send()
-        .await
-        .unwrap();
+    let (group, folder) = kept(dir.path(), &ana).await;
+    let answer = bring(&ana, &group, &["Money", "Events", "House-rules"]).await;
     assert_eq!(answer.status(), 200, "{}", answer.text().await.unwrap());
     for app in ["Money", "Events", "House-rules"] {
         let look = folder.join("apps").join(app).join("look.css");
@@ -79,5 +93,29 @@ async fn the_shelf_brings_each_app_with_its_look_and_house_rules_with_canon() {
         ["Events", "House-rules", "Money"],
         "each the group's, inside the hang guard"
     );
+    ana.net().close().await;
+}
+
+/// **`svrngs card` puts an author's card on Give's shelf in the group's own
+/// folder here, once Give is brought, and says why not before**
+/// (carried.rs `shelve`): Ana's folder of house kept, Minecraft's card is
+/// refused with the step to bring Give; brought, it lands on
+/// `apps/give/cards.json` as the node's own entry for it.
+#[tokio::test]
+async fn an_author_s_card_goes_on_give_s_shelf_once_give_is_brought() {
+    let dir = tempfile::tempdir().unwrap();
+    let ana = start(1, dir.path()).await;
+    let (group, folder) = kept(dir.path(), &ana).await;
+    let text = include_str!("../../../../apps/give/cards/minecraft/compose.yaml");
+    let house = seed("house", 9);
+    let shelve = || svrngs_node::folder::shelve(dir.path(), &house, "minecraft", text);
+    let unbrought = shelve().unwrap_err();
+    assert!(unbrought.starts_with("Give isn't in house"), "{unbrought}");
+    assert_eq!(bring(&ana, &group, &["give"]).await.status(), 200);
+    assert_eq!(shelve().unwrap(), "Minecraft");
+    let shelf = std::fs::read(folder.join("apps/give/cards.json")).unwrap();
+    let shelf: Vec<Value> = serde_json::from_slice(&shelf).unwrap();
+    let ours = svrngs_node::custody::cards::entry("minecraft", text).unwrap();
+    assert!(shelf.contains(&ours), "{shelf:#?}");
     ana.net().close().await;
 }

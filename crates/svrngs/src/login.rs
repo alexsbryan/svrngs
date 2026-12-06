@@ -119,8 +119,9 @@ pub fn stable(exe: &Path, path: &std::ffi::OsStr) -> PathBuf {
 /// The entry's file under `home`, where launchd reads this account's
 /// agents and systemd its units.
 pub fn file(home: &Path) -> PathBuf {
+    let label = job::label(job::LOGIN_AGENT);
     match cfg!(target_os = "macos") {
-        true => home.join(format!("Library/LaunchAgents/{}.plist", job::LOGIN_AGENT)),
+        true => home.join(format!("Library/LaunchAgents/{label}.plist")),
         false => home.join(".config/systemd/user").join(job::LOGIN_UNIT),
     }
 }
@@ -269,8 +270,9 @@ pub fn keep(home: &Path, root: &Path, program: &Path) -> Result<&'static str, Er
     {
         use std::os::unix::fs::PermissionsExt as _;
         let log = format!("{dir}/{}", crate::cli::LOG);
+        let label = job::label(job::LOGIN_AGENT);
         let login = serde_json::json!({
-            "Label": job::LOGIN_AGENT,
+            "Label": label,
             "ProgramArguments": ["/bin/sh", "-c", WHILE_THERE, run],
             "EnvironmentVariables": { "PATH": paths, DIR: dir },
             "RunAtLoad": true,
@@ -284,9 +286,8 @@ pub fn keep(home: &Path, root: &Path, program: &Path) -> Result<&'static str, Er
         std::fs::create_dir_all(app.join("MacOS"))?;
         std::fs::write(app.join("Info.plist"), "<plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>svrngs</string></dict></plist>\n")?;
         let named = format!(
-            "run=\"{run}\" dir=\"{dir}\" entry=\"{}\" label={}",
-            text(&entry)?,
-            job::LOGIN_AGENT
+            "run=\"{run}\" dir=\"{dir}\" entry=\"{}\" label={label}",
+            text(&entry)?
         );
         std::fs::write(
             &script,

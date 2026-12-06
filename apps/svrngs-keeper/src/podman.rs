@@ -20,8 +20,8 @@ pub enum PodmanError {
 }
 
 /// What runs podman's command line: the program itself, or a test's
-/// stand-in that answers as podman does (apps/give/tests/fake). The one
-/// place a podman command leaves give.
+/// stand-in that answers as podman does (tests/fake). The one place a
+/// podman command leaves the runtime.
 pub trait Runs: std::fmt::Debug + Send + Sync {
     /// `podman <args>`, with `env` added to its environment: its exit
     /// status, its output and its errors, or why it could not be run.

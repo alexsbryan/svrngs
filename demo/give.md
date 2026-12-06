@@ -21,14 +21,10 @@ minutes of play. When the old computer comes back, its later world is
 listed. Nobody opens a terminal for any of it.
 
 **Before the run.** Three computers, **Cy's**, **Bo's** and **Dee's**,
-each with svrngs, Podman and Give's program for computers, and each in
-one group, joined by its link. Until Give's install line lands
-(`ralph/next/give/STATE.md`, give-install), the operator builds the
-program from this commit (`cargo build --release -p give`) and puts it
-beside svrngs on each computer. That step is the operator's, and it is
-not counted. On each computer, `give keep` runs in a terminal of its own,
-left open. Cy brings Give to the group once: `give page <group>`. Each
-player has Factorio 2.1.23. All three screens are recorded.
+each with svrngs and Podman, **Lend from this computer** switched on on
+its home page and its yes said to Give's cards, and each in one group,
+joined by its link. Cy brings Give to the group once, from the home
+page's shelf. Each player has Factorio 2.1.23. All three screens are recorded.
 
 **The steps, as the page has them now.** Nobody is told them.
 
@@ -55,8 +51,8 @@ player has Factorio 2.1.23. All three screens are recorded.
    answered since <time>. You have a copy from <time>. Keep it here?"
    Dee presses **Keep it here**. Cy connects through Play, by the same
    address. Somebody checks that both markers are there.
-8. **The old keeper comes back.** Bo's computer is turned on. svrngs and
-   `give keep` are started again as they were. Every row lists "Factorio as
+8. **The old keeper comes back.** Bo's computer is turned on, and svrngs
+   starts again as it was. Every row lists "Factorio as
    Bo’s computer had it at <time>", with **Start instead**. Nobody presses
    it. Somebody checks that Dee's world is unchanged.
 
@@ -93,13 +89,12 @@ stranger to svrngs, who watches the recording and counts.
 
 **The run is played twice, with two newcomers.**
 
-- **With Podman.** Podman and Give's program are on the newcomer's
-  computer already, and `give keep` runs.
-- **Without.** Neither is installed. The row asks for them once ("To keep
-  Minecraft on this computer, svrngs needs Podman (free, one install) and
-  Give’s program for computers"), and the newcomer follows its links. This
-  half waits for Give's install line (give-install), since until then the
-  program's link leads to a page of build steps.
+- **With Podman.** Podman is on the newcomer's computer already, and
+  **Lend from this computer** is on.
+- **Without.** Podman is not installed, and lending is off. The row asks
+  once ("To keep Minecraft on this computer, svrngs needs Podman (free,
+  one install). Get Podman, then switch on Lend from this computer on
+  your home page."), and the newcomer follows it.
 
 **The steps, as the page has them now.** Nobody is told them.
 
@@ -129,12 +124,11 @@ record adds `"markers"` (each marker as found after the move and after
 the takeover), `"minutes_lost"` and `"terminal_opened"`. A fluency record
 adds `"minutes"`, `"decisions"` and `"questions"` (each as written down).
 The svrngs commit is the one every computer ran. Each person's
-`~/.svrngs/svrngs.log`, and each keeping computer's `give keep` output,
-is kept beside it. A run not played is a record with `"never_ran"` and
+`~/.svrngs/svrngs.log`, which holds what custody said on a keeping
+computer, is kept beside it. A run not played is a record with `"never_ran"` and
 why, never a run left out.
 
 **What this does not test.** A copy that doesn't start: the gate plays it
-against a record of the test's own (`apps/give/tests/keeper.rs`
-`the_keeper_gone_then_back`). Also untested: more than one keeper at
+on real computers (`crates/svrngs/tests/acceptance/give_take.rs`). Also untested: more than one keeper at
 once, a person picking who may keep, and the game's own LAN list. Each
 waits for a group that asks.

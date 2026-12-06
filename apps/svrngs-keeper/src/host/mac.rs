@@ -68,7 +68,8 @@ pub fn busy(port: u16) -> Result<Option<String>, String> {
     }))
 }
 
-fn program(pid: u32) -> Result<String, String> {
+/// The program `pid` runs, by its file's name.
+pub fn program(pid: u32) -> Result<String, String> {
     let text = read("/bin/ps", &["-p", &pid.to_string(), "-o", "comm="], false)?;
     Path::new(text.trim())
         .file_name()

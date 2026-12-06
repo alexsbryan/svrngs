@@ -147,12 +147,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "anyhow"
-version = "1.0.103"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2a4385e2e34eb35d6b3efe798b9eb88096925d87726c0798709bf56d9ed84af3"
-
-[[package]]
 name = "arc-swap"
 version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1592,25 +1586,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2eecf2d5dc9b66b732b97707a0210906b1d30523eb773193ab777c0c84b3e8d5"
 dependencies = [
  "polyval 0.7.3",
-]
-
-[[package]]
-name = "give"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "blake3",
- "getrandom 0.3.4",
- "give-fold",
- "libc",
- "ring",
- "serde_json",
- "serde_yaml",
- "svrngs-keeper",
- "tar",
- "thiserror 2.0.21",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -4782,6 +4757,7 @@ dependencies = [
  "chrono",
  "ed25519-dalek 2.2.0",
  "getrandom 0.3.4",
+ "give-fold",
  "hex",
  "http",
  "iroh",
@@ -4795,6 +4771,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "shlex",
  "svrngs-core",
  "svrngs-db",
  "svrngs-node",
@@ -4850,7 +4827,6 @@ dependencies = [
 name = "svrngs-keeper"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "blake3",
  "serde",
  "serde_json",
@@ -4860,7 +4836,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -4888,6 +4863,7 @@ dependencies = [
  "eudoxia-community",
  "form_urlencoded",
  "getrandom 0.3.4",
+ "give-fold",
  "hex",
  "http-body-util",
  "hyper",
