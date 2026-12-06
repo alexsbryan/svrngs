@@ -1,7 +1,7 @@
 // A cold-start construction proof through Xenia's actual browser transport
 // and reach filter. No native newcomer or preaccepted request account.
 import assert from 'node:assert/strict';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { dirname, resolve } from 'node:path';
@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { proxied } from '../../../web/tests/page.mjs';
 import { svrngs } from '../../client/svrngs.mjs';
 import { seek } from '../../jellyfin/check/person.mjs';
+import { podman } from './podman.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const xenia = process.env.XENIA_ROOT ?? resolve(root, '../xenia');
@@ -320,7 +321,7 @@ try {
     'N5: original invitation reopened the same group; request account and waiting request survived',
   );
   at = 'N5: temporarily unavailable app and retry';
-  execFileSync('podman', ['stop', `${services.pod}-holyarrs`], { timeout: 30_000 });
+  podman(['stop', `${services.pod}-holyarrs`], { timeout: 30_000 });
   await page.reload({ waitUntil: 'domcontentloaded' });
   const unavailable = await page.locator('body').innerText();
   report.unavailable = unavailable;
@@ -329,7 +330,7 @@ try {
     /did not answer|not answering|try again|try opening|could not reach/i,
     'N5: the unavailable app gives a next step',
   );
-  execFileSync('podman', ['start', `${services.pod}-holyarrs`], { timeout: 30_000 });
+  podman(['start', `${services.pod}-holyarrs`], { timeout: 30_000 });
   await wait(
     'N5: host app starts again',
     async () => (await fetch(`${services.at}/api/v1/auth/state`)).status,

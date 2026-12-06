@@ -11,6 +11,8 @@ mod as_main;
 #[path = "../../../svrngs-node/tests/common/mod.rs"]
 #[allow(dead_code)]
 mod common;
+#[path = "../../../svrngs-node/tests/common/podman.rs"]
+mod podman;
 #[path = "../../../svrngs-node/tests/common/timing.rs"]
 mod timing;
 #[path = "../../../svrngs-node/tests/common/unjudged.rs"]

@@ -400,7 +400,7 @@ fn keeping() -> Result<Env, String> {
 /// `podman_runs`).
 #[cfg(target_os = "macos")]
 fn keeping() -> Result<Env, String> {
-    let asked = std::process::Command::new("podman")
+    let asked = crate::podman::podman()
         .args([
             "machine",
             "inspect",
@@ -696,16 +696,12 @@ impl Person {
 
     /// `podman <args>` as its computer's person runs it: what it said.
     pub fn podman(&self, args: &[&str]) -> std::process::Output {
-        let mut podman = std::process::Command::new("podman");
+        let mut podman = crate::podman::podman();
         #[cfg(target_os = "linux")]
         if let Runs::Computer(_) = &self.runs {
             podman.env_clear();
         }
-        let ran = podman
-            .current_dir(&self.home)
-            .args(args)
-            .envs(self.env.iter().cloned())
-            .output();
+        let ran = podman.args(args).envs(self.env.iter().cloned()).output();
         ran.expect("podman runs")
     }
 
@@ -986,28 +982,37 @@ fn unkept(labels: &str, volumes: bool) {
     if labels.is_empty() {
         return;
     }
-    let said = |program: &str, args: &[&str]| {
-        let out = std::process::Command::new(program).args(args).output();
+    let said = |mut program: std::process::Command, args: &[&str]| {
+        let out = program.args(args).output();
         out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
             .unwrap_or_default()
     };
-    let uid = said("id", &["-u"]);
-    let agents = said("launchctl", &["list"]);
+    let uid = said(std::process::Command::new("id"), &["-u"]);
+    let agents = said(std::process::Command::new("launchctl"), &["list"]);
     let ours = agents.lines().filter_map(|l| l.split_whitespace().nth(2));
     for agent in ours.filter(|a| a.contains(labels)) {
         said(
-            "launchctl",
+            std::process::Command::new("launchctl"),
             &["bootout", &format!("gui/{}/{agent}", uid.trim())],
         );
     }
-    let names = said("podman", &["ps", "--all", "--format", "{{.Names}}"]);
+    let names = said(
+        crate::podman::podman(),
+        &["ps", "--all", "--format", "{{.Names}}"],
+    );
     for name in names.lines().filter(|n| n.starts_with(labels)) {
-        said("podman", &["rm", "--force", "--time", "0", name]);
+        said(
+            crate::podman::podman(),
+            &["rm", "--force", "--time", "0", name],
+        );
     }
     if volumes {
-        let names = said("podman", &["volume", "ls", "--format", "{{.Name}}"]);
+        let names = said(
+            crate::podman::podman(),
+            &["volume", "ls", "--format", "{{.Name}}"],
+        );
         for name in names.lines().filter(|n| n.starts_with(labels)) {
-            said("podman", &["volume", "rm", "--force", name]);
+            said(crate::podman::podman(), &["volume", "rm", "--force", name]);
         }
     }
 }

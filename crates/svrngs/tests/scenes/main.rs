@@ -21,6 +21,8 @@ mod common;
 // Where llama-server and the model are, for the scene that runs one.
 #[path = "../../../svrngs-node/tests/common/model.rs"]
 mod model;
+#[path = "../../../svrngs-node/tests/common/podman.rs"]
+mod podman;
 #[path = "../../../svrngs-node/tests/common/timing.rs"]
 mod timing;
 // A person's computer of their own, on Linux, where a scene's people keep

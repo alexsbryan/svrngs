@@ -192,7 +192,7 @@ scene!(
 );
 /// Why Podman can't run an app here, or none when it answers.
 pub(crate) fn no_podman() -> Option<String> {
-    let ready = std::process::Command::new("podman")
+    let ready = crate::podman::podman()
         .args(["info", "--format", "{{.Host.Security.Rootless}}"])
         .output();
     match ready {

@@ -58,7 +58,11 @@ ends (`step` in check.sh): every program a test starts runs in a folder of
 its own. A container's conmon, started in `crates/svrngs`, left an empty
 `oom` there once the gate had counted an OOM, `gate image`'s (Fedora gate,
 2026-12-05).
-Steps run at once, so the file is named and may be a neighbour's.
+Steps run at once, so the file is named and may be a neighbour's. A test
+starts podman only by `crates/svrngs-node/tests/common/podman.rs` or
+`apps/holyarrs/check/podman.mjs`, each in a folder under the temp dir
+(`script laws`, test_lean_check.py `Podman`); svrngs's own podman runs in
+Keep's folder (svrngs-keeper `Podman::at`, `Podman::local`).
 
 On a Mac it exits 0 when every step a Mac can judge passes. It takes
 `.nvmrc`'s Node from nvm when the shell's is another, and says so.

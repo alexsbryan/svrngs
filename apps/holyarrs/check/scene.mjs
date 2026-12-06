@@ -7,6 +7,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { arrived, launch, openGroup } from '../../../web/tests/page.mjs';
 import { leaving } from '../../../web/tests/leaving.mjs';
 import { record, streamed } from '../../jellyfin/check/person.mjs';
+import { podman } from './podman.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const services = JSON.parse(readFileSync(args.state));
@@ -224,7 +225,7 @@ try {
     downloads_before_approval: empty.length,
   });
   if (args.plant === 'holyarrs:no-seed')
-    execFileSync('podman', ['stop', `${services.pod}-seed`], { timeout: 30_000 });
+    podman(['stop', `${services.pod}-seed`], { timeout: 30_000 });
   if (args.plant !== 'holyarrs:no-approval')
     await win
       .getByRole('region', { name: 'What to add' })

@@ -536,12 +536,11 @@ impl Computer {
     /// The containers this computer's podman holds of `image`, running or
     /// not, as `podman ps -a` says each to its person.
     pub fn containers(&self, image: &str) -> Vec<Value> {
-        let out = std::process::Command::new("podman")
+        let out = crate::podman::podman()
             .args(["ps", "-a", "--format", "json", "--filter"])
             .arg(format!("ancestor={image}"))
             .env_clear()
             .envs(self.os.env())
-            .current_dir(&self.home)
             .output()
             .expect("podman runs");
         assert!(
@@ -555,11 +554,10 @@ impl Computer {
 
     /// `podman <args>`, as this computer's person runs it: what it said.
     pub fn podman(&self, args: &[&str]) -> Said {
-        let out = std::process::Command::new("podman")
+        let out = crate::podman::podman()
             .args(args)
             .env_clear()
             .envs(self.os.env())
-            .current_dir(&self.home)
             .output()
             .expect("podman runs");
         Said {

@@ -8,6 +8,8 @@
 #[allow(unused_macros, dead_code)]
 mod harness;
 mod common;
+#[path = "../../svrngs-node/tests/common/podman.rs"]
+mod podman;
 
 #[path = "common/made.rs"]
 mod made;
@@ -2158,9 +2160,7 @@ fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
         unjudged::unjudged("install.rs: an archlinux container runs this build's svrngs, which is Linux x86_64's: the gate image judges it");
         return;
     }
-    let podman = std::process::Command::new("podman")
-        .arg("--version")
-        .output();
+    let podman = podman::podman().arg("--version").output();
     if !podman.is_ok_and(|p| p.status.success()) {
         unjudged::never_ran("install.rs: no podman on PATH to run an archlinux container; the gate image carries it");
         return;
@@ -2199,17 +2199,13 @@ fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
     struct Container(String);
     impl Drop for Container {
         fn drop(&mut self) {
-            let _ = std::process::Command::new("podman")
-                .args(["rm", "-f", &self.0])
-                .output();
+            let _ = podman::podman().args(["rm", "-f", &self.0]).output();
         }
     }
     let name = format!("svrngs-arch-update-{}", std::process::id());
-    // Each in the world: a container's conmon writes `oom` where it was started, and one started here left it in the
-    // checkout (Fedora gate, 2026-12-05).
     let podman = |args: &[&str]| {
-        let mut podman = std::process::Command::new("podman");
-        podman.current_dir(at).args(args);
+        let mut podman = podman::podman();
+        podman.args(args);
         podman
     };
     let volume = format!("{}:/w:Z", at.display());

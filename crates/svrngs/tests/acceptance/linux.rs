@@ -198,8 +198,7 @@ impl Linux {
     /// End the person's containers, as a manager's end does at logout: podman here uses cgroupfs outside the computer's
     /// cgroup; under systemd no pod started.
     fn pods_down(&self) {
-        let _ = Command::new("podman")
-            .current_dir(&self.home)
+        let _ = crate::podman::podman()
             .args(["kill", "--all"])
             .env_clear()
             .envs(self.env.iter().cloned())

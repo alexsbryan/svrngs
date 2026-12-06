@@ -1,6 +1,8 @@
 #![allow(clippy::disallowed_methods, reason = "a test dials what it runs")]
 use super::*;
 
+#[path = "../tests/common/podman.rs"]
+mod podman;
 #[allow(
     clippy::duplicate_mod,
     reason = "the one TIMING home; the other unit tests load it too"
@@ -858,10 +860,8 @@ fn a_new_container_behind_podman_s_forwarder_is_held() {
     drop(free);
     let published = format!("127.0.0.1:{port}:80");
     let run = |name: &str, does: &[&str]| {
-        let _ = std::process::Command::new("podman")
-            .args(["rm", "-f", name])
-            .output();
-        let ran = std::process::Command::new("podman")
+        let _ = podman::podman().args(["rm", "-f", name]).output();
+        let ran = podman::podman()
             .args([
                 "run",
                 "-d",
@@ -882,9 +882,7 @@ fn a_new_container_behind_podman_s_forwarder_is_held() {
         assert!(up.is_some(), "{name} answers on {port}");
     };
     let gone = |name: &str| {
-        let _ = std::process::Command::new("podman")
-            .args(["rm", "-f", name])
-            .output();
+        let _ = podman::podman().args(["rm", "-f", name]).output();
     };
     run("svrngs-uid-test-a", &["httpd", "-f", "-p", "80"]);
     let read = answering(Raw::Tcp, port, None).unwrap();

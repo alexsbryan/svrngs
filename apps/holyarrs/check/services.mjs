@@ -1,19 +1,19 @@
 // The scene's owned pod: stock HolyArrs and two real qBittorrents, a local
 // seed and downloader. Only this pod is removed; its evidence stays on disk.
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as pause } from 'node:timers/promises';
 import { film, release } from './fixture.mjs';
+import { podman as run, podmanSaid } from './podman.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = resolve(process.argv[3]);
 const state = `${dir}/services.json`;
-const podman = (...args) =>
-  execFileSync('podman', args, { encoding: 'utf8', timeout: 120_000 }).trim();
+const podman = (...args) => run(args, { encoding: 'utf8', timeout: 120_000 }).trim();
 const save = (to, value) => writeFileSync(to, JSON.stringify(value, null, 2), { mode: 0o600 });
 const images = {
   holyarrs: 'docker.io/holyarrs/holyarrs:1.0.10',
@@ -303,7 +303,7 @@ try {
     const s = JSON.parse(readFileSync(state));
     for (const name of ['holyarrs', 'download', 'seed', 'fixture']) {
       try {
-        const logs = spawnSync('podman', ['logs', `${s.pod}-${name}`], {
+        const logs = podmanSaid(['logs', `${s.pod}-${name}`], {
           encoding: 'utf8',
           timeout: 10_000,
         });

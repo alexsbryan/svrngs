@@ -1,8 +1,10 @@
 """What the release leaves out of the tree it builds (scripts/lean_check.py
 --unshipped, which release.sh build deletes first) never holds a file the
-release compiles in; and the compiler's record of what it read is refused
-when it is missing or older than a file it names, never read."""
+release compiles in; the compiler's record of what it read is refused
+when it is missing or older than a file it names, never read; and a test
+starts podman only by one of PODMAN_HOMES."""
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -54,6 +56,47 @@ class Record(unittest.TestCase):
             os.utime(read, (later, later))
             with self.assertRaisesRegex(Unjudged, "is older than .*a b.rs, which it names"):
                 depinfo(record, root)
+
+
+# A container's conmon leaves `oom` in the folder podman started in, a test's being in the checkout (Fedora gate,
+# 2026-12-05): a test starts podman by one of these, each in a folder of its own. The product's one podman is
+# svrngs-keeper's `Program`, given its folder by type (apps/svrngs-keeper/src/podman.rs).
+PODMAN_HOMES = {"crates/svrngs-node/tests/common/podman.rs", "apps/holyarrs/check/podman.mjs"}
+PODMAN_START = re.compile(r'\bCommand\s*::\s*new\s*\(\s*"podman"'
+                          r'|\b(?:execFile|execFileSync|spawn|spawnSync|exec|execSync)\s*\(\s*[\'"`]podman\b')
+
+
+def podman_starts(root, rels):
+    for rel in rels:
+        f = root / rel
+        if rel in PODMAN_HOMES or f.suffix not in {".rs", ".js", ".mjs"} or not f.is_file():
+            continue
+        text = f.read_text(errors="replace")
+        for site in PODMAN_START.finditer(text):
+            yield f"{rel}:{text.count(chr(10), 0, site.start()) + 1}: {site[0]}"
+
+
+class Podman(unittest.TestCase):
+    def test_a_test_starts_podman_only_in_a_folder_of_its_own(self):
+        listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "crates", "apps", "web"], cwd=ROOT,
+                                capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertEqual(list(podman_starts(ROOT, listed)), [],
+                         f"start podman by {' or '.join(sorted(PODMAN_HOMES))}: its conmon may leave `oom` where it started")
+
+    def test_each_bare_start_is_found_and_the_homes_are_not(self):
+        bare = {"a.rs": 'let _ = std::process::Command::new( "podman").arg("ps");',
+                "b.rs": 'tokio::process::Command::new("podman")',
+                "c.mjs": "execFileSync('podman', ['start', pod]);",
+                "d.js": "spawn(`podman`, args)",
+                "e.mjs": 'spawnSync("podman", ["logs", name])'}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for rel, text in {**bare, **{home: 'Command::new("podman")' for home in PODMAN_HOMES},
+                              "f.rs": 'Path::new(dir).join("podman")'}.items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(text)
+            found = [s.split(":")[0] for s in podman_starts(root, [*bare, *PODMAN_HOMES, "f.rs"])]
+        self.assertEqual(found, list(bare))
 
 
 if __name__ == "__main__":
