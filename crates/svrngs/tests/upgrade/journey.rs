@@ -11,16 +11,36 @@ in_both_engines!(friends_keep_using_their_first_group_across_a_home_update);
 async fn friends_keep_using_their_first_group_across_a_home_update(engine: Engine) {
     let previous =
         PathBuf::from(std::env::var_os("SVRNGS_TEST_PREVIOUS").expect("run upgrade/gate.sh"));
-    journey(previous, true, engine).await;
+    journey(previous, "update", engine).await;
 }
 
 in_both_engines!(this_build_can_make_join_and_use_a_first_group);
 async fn this_build_can_make_join_and_use_a_first_group(engine: Engine) {
-    journey(std::env::current_exe().unwrap(), false, engine).await;
+    journey(std::env::current_exe().unwrap(), "fresh", engine).await;
 }
 
-async fn journey(previous: PathBuf, update: bool, engine: Engine) {
+in_chromium!(
+    /// **A svrngs started by hand, which nothing starts again, becomes the
+    /// one its home page's Update puts in its place** (svrngs-node update.rs
+    /// `replaced`, cli.rs `again`): Sam's svrngs on this build, started by
+    /// `svrngs restart` with no login entry (cli.rs `BY_HAND`), takes the
+    /// signed release from the home page's Update; the same process, by
+    /// exec, holds the data dir again, and the group, its files and Bo's bookmark to Sam's lend work after, as in
+    /// the journey (web/tests/upgrade-journey.mjs `by-hand`). Planted,
+    /// watched failing: `again` returning without its exec, which left no
+    /// svrngs running.
+    a_svrngs_started_by_hand_becomes_the_one_its_update_puts_in_place
+);
+async fn a_svrngs_started_by_hand_becomes_the_one_its_update_puts_in_place(engine: Engine) {
+    journey(std::env::current_exe().unwrap(), "by-hand", engine).await;
+}
+
+/// `mode`: `fresh` is first use alone; `update` and `by-hand` then take
+/// the home page's Update, Sam's svrngs started by a supervisor that
+/// starts it again on exit 75, or by `svrngs restart`, which nothing does.
+async fn journey(previous: PathBuf, mode: &str, engine: Engine) {
     let world = tempfile::tempdir().unwrap();
+    let update = mode != "fresh";
     let page = if update {
         site(world.path())
     } else {
@@ -49,7 +69,7 @@ async fn journey(previous: PathBuf, update: bool, engine: Engine) {
     browser
         .args(["web/tests/upgrade-journey.mjs", &tarball()])
         .arg(world.path())
-        .arg(if update { "update" } else { "fresh" })
+        .arg(mode)
         .arg(engine.as_str())
         .current_dir(repo())
         .kill_on_drop(true);
