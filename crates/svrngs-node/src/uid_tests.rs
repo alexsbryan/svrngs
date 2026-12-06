@@ -1,6 +1,8 @@
 #![allow(clippy::disallowed_methods, reason = "a test dials what it runs")]
 use super::*;
 
+// Only the Mac test below starts podman, so Linux would see it unused.
+#[cfg(target_os = "macos")]
 #[path = "../tests/common/podman.rs"]
 mod podman;
 #[allow(
