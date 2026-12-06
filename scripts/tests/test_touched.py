@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 # The binaries that build the phone's site (harness.rs `site`).
 SITE = {"browser", "conformance", "join_page", "pages", "scenes"}
-EVERY = {"acceptance", "app laws", "canon's page", "clippy", "doc bundle", "gate image", "mac images", "page integration", "phone dialer", "phone tunnel", "podman forwarder", "tests", "typed lint", "types",
+EVERY = {"acceptance", "app laws", "canon's page", "clippy", "doc bundle", "gate image", "mac images", "mac upgrade", "page integration", "phone dialer", "phone tunnel", "podman forwarder", "tests", "typed lint", "types",
          "upgrade", "web rustfmt and clippy"}
 
 

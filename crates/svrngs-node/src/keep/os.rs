@@ -45,6 +45,14 @@ pub trait Os: Send + Sync {
         Err("this computer runs no program of images yet".into())
     }
 
+    /// Keeper's own file of `name`'s stop, where an older release parked
+    /// one aside (a Mac's `.stopped` agent), made this controller's file
+    /// of a stopped program before it is read (adopt.rs). Nothing where
+    /// Keeper parked nothing, as under systemd, whose stop is `disable`.
+    fn unpark(&self, _: &Name) -> Result<(), String> {
+        Ok(())
+    }
+
     /// How `name`'s last run ended and the last it printed, where the OS
     /// says: for a person told why it was not kept.
     fn ended(&self, name: &Name) -> (Option<String>, Option<String>) {

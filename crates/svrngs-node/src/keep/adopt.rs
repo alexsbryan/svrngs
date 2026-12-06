@@ -17,7 +17,9 @@
 //! unit changes slices only at a start. A program of images ran through
 //! Keeper's own program (`serve-card`), which a release no longer carries:
 //! Keeper's unit is retired ([`Os::retire`]) and the program started as
-//! this controller runs one, from the same volumes, once.
+//! this controller runs one, from the same volumes, once. On a Mac, an
+//! agent Keeper stopped had its plist parked aside, which is first made
+//! this controller's stop ([`Os::unpark`]) so it is read as stopped.
 //!
 //! Level, as the loop is: a name already in the intent is taken no more,
 //! and Keeper's files of it go only once its intent is saved, so a start
@@ -151,6 +153,12 @@ pub fn keepers(os: &dyn Os, places: &Places, dir: &Path, boot: Boot, origin: &Or
             Some(Err(_)) => {}
         }
     }
+    // A Mac's stop Keeper parked aside is read as this controller's stop.
+    found.retain(|name, _| {
+        let unparked = os.unpark(name);
+        tracing::debug!(target: "keep", name = name.as_str(), ?unparked, "keep: Keeper's parked stop, taken up; one that could not be waits for the next start");
+        unparked.is_ok()
+    });
     // Observed as the programs they are, so each is read where it is.
     let asked: Intent = (found.iter())
         .map(|(name, kept)| (name.clone(), kept.program.clone()))

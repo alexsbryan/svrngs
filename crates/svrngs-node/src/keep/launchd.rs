@@ -282,6 +282,29 @@ impl Os for Launchd {
     // native_run.rs refuses a card there) and sealed no agent (kept.rs
     // `sealed`, with a unit only), so adopt.rs retires none here.
 
+    /// Keeper's stop on a Mac (v1.18.0 launchd.rs `stop`) booted the agent
+    /// out and renamed its plist `<label>.stopped`, which no login loads.
+    /// Here a stop is launchd's `disable` of the plist where it is: so the
+    /// agent is disabled first, then its plist given its name back, Keeper's
+    /// bytes, which an approval reads (job/mac.rs `now`). Stopped across a
+    /// login at every step. Beside a plist, which a login does load, the
+    /// parked file is Keeper's leftover, and goes.
+    fn unpark(&self, name: &Name) -> Result<(), String> {
+        let parked = self.folder.join(format!("{}.stopped", self.label(name)));
+        let plist = read(&self.plist(name))?.is_some();
+        let at = read(&parked)?.is_some();
+        tracing::debug!(target: "keep", name = name.as_str(), plist, parked = at, "keep: Keeper's parked agent of a stopped program, taken as this controller's stop");
+        let moved = |e: std::io::Error| format!("{}: {e}", parked.display());
+        match (at, plist) {
+            (false, _) => Ok(()),
+            (true, true) => std::fs::remove_file(&parked).map_err(moved),
+            (true, false) => {
+                self.launchctl(&["disable", &self.target(name)])?;
+                std::fs::rename(&parked, self.plist(name)).map_err(moved)
+            }
+        }
+    }
+
     /// Keeper's witness on a Mac (host/mac.rs `owns`): every process
     /// holding `port` descends from the agent's own. A container's port is
     /// held by Podman's forwarder, gvproxy, for every container alike: so
