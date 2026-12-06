@@ -11,9 +11,10 @@
   },
   "impact": {
     "reuse": "Trust your service {service} to answer after a restart. The share can follow it even if the program at the same path is replaced.",
-    "run": "svrngs won’t restart Coder."
+    "run": "svrngs won’t restart Coder.",
+    "follow": "svrngs won’t restart Coder. Each time the same program starts again on its port, the share follows it."
   },
-  "button": {"reuse": "Share Coder", "run": "Share this run"},
+  "button": {"reuse": "Share Coder", "run": "Share this run", "follow": "Share Coder"},
   "reason": {
     "udp": "this program shares a UDP port",
     "by-hand": "Coder was started by hand",

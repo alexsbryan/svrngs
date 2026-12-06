@@ -1692,12 +1692,14 @@ fn kept(dir: &std::path::Path) -> Vec<(String, String, serde_json::Value)> {
 /// borrower's computer, found by its name, and the lender's door's verdict
 /// as it changes on the lender's** (events.rs): Alex lists the group's
 /// lends, as the home page does, and opens Sam's pad twice; Sam's approval
-/// taken away, Alex is refused twice. Alex's computer keeps one opening
+/// held, Alex is refused twice. Alex's computer keeps one opening
 /// and one refusal, its kind, naming Sam and the pad in its
 /// events.jsonl; Sam's keeps pad open, then
-/// held, unapproved, each once, after what its door judged as Alex listed
-/// it, and the write (kept as it is made, so beside the door's, kept by
-/// its own thread, in either order).
+/// held, another's, each once, after what its door judged as Alex listed
+/// it, and two writes (kept as each is made, so beside the door's verdicts,
+/// kept by their own thread, in either order): the door's, recording what
+/// the approval follows once a request carried it (door/bound.rs
+/// `followed`), and the test's hold.
 /// Planted, each watched failing: the borrower's `got` left out of
 /// `origin::carried` (Alex keeps nothing); the door's verdict left out of
 /// `send_to` (Sam keeps the write alone); the lend's name left out of the
@@ -1707,6 +1709,9 @@ async fn a_friend_s_lend_refused_after_it_opened_is_kept_once_on_each_computer()
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (alex, sam) = wire_pair(alex_dir.path(), sam_dir.path()).await;
     let _heads = served(&sam, TELLY);
+    // Declared once Sam's start judged what was there, so the list records
+    // what pad's approval follows, alone (door.rs `judge_at_start`).
+    sam.settled().await;
     lends(sam_dir.path(), "pad", TELLY, SAMS);
     let label = Label::of(&signing(2).verifying_key().to_bytes(), "pad");
     let host = format!("{label}.localhost:{}", alex.api_addr().port());
@@ -1722,7 +1727,8 @@ async fn a_friend_s_lend_refused_after_it_opened_is_kept_once_on_each_computer()
         assert!(head.starts_with("HTTP/1.1 200"), "{head}");
     }
     let pad = LendName::parse("pad").unwrap();
-    lend::mutate(sam_dir.path(), &pad, |l| l.terms.approved = None).unwrap();
+    let held = |l: &mut lend::Lend| l.terms.approved.as_mut().unwrap().held = true;
+    lend::mutate(sam_dir.path(), &pad, held).unwrap();
     for _ in 0..2 {
         let (head, _) = asked_on(on, &host, get).await;
         assert!(head.starts_with("HTTP/1.1 502"), "{head}");
@@ -1742,7 +1748,7 @@ async fn a_friend_s_lend_refused_after_it_opened_is_kept_once_on_each_computer()
     let found: Vec<_> = lines.filter(|e| e["event"] == "borrowed").collect();
     let whose = |e: &serde_json::Value| e["lender"] == "sam" && e["label"] == label.as_str();
     assert!(found.len() == 2 && found.iter().all(whose), "{found:#?}");
-    let held = serde_json::json!({ "held": "unapproved" });
+    let held = serde_json::json!({ "held": "another" });
     let verdict = |state| ("verdict".to_string(), "pad".to_string(), state);
     let (verdicts, written): (Vec<_>, Vec<_>) =
         (kept(sam_dir.path()).into_iter()).partition(|e| e.0 == "verdict");
@@ -1750,7 +1756,7 @@ async fn a_friend_s_lend_refused_after_it_opened_is_kept_once_on_each_computer()
     assert!(verdicts.ends_with(&changed), "{verdicts:?}");
     assert_eq!(
         written.len(),
-        1,
-        "the write, kept by the test's thread: {written:?}"
+        2,
+        "the door's write and the test's: {written:?}"
     );
 }

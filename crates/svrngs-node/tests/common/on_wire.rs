@@ -356,6 +356,26 @@ pub fn asked_jobs(node: &Node) -> Vec<(String, Option<u64>)> {
     WIRE.with(|w| w.asked_jobs(node.net().id()))
 }
 
+/// The computer started as `seed` ([`start`]) reads `read`, where given,
+/// on `port`, and approves `answering` there, from before it starts, as its
+/// start-up judgment of its lends reads them (door.rs `judge_at_start`).
+#[allow(
+    dead_code,
+    reason = "only the binaries that judge a lend as it starts ask it"
+)]
+pub fn runs_before(
+    seed: u8,
+    port: u16,
+    read: Option<svrngs_node::iroh::PortRead>,
+    answering: svrngs_node::iroh::PortAnswer,
+) {
+    let key = iroh::SecretKey::from_bytes(&[seed; 32]).public();
+    if let Some(read) = read {
+        WIRE.with(|w| w.reads(key, port, read));
+    }
+    WIRE.with(|w| w.answers(key, port, answering));
+}
+
 /// `node`'s computer reads `read` on a port it approves from here on
 /// ([`Wire::answers`]).
 pub fn answers(node: &Node, port: u16, read: svrngs_node::iroh::PortAnswer) {

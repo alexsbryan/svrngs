@@ -49,7 +49,7 @@ pub(crate) type On = SendRequest<String>;
 use crate::door::bound::{Bound, Unsent};
 use crate::job::Keep;
 use crate::lend::{
-    self, Answer, Approved, Audience, DropHeader, Lend, LendError, LendName, Program, Raw,
+    self, Answer, Approved, Audience, DropHeader, Follows, Lend, LendError, LendName, Program, Raw,
     RefusedPath, SendRow, Source, Upload,
 };
 use crate::uid::{Answering, Unread};
@@ -327,14 +327,19 @@ pub fn shared(data_dir: &Path, name: &LendName) -> Result<(Lend, NonZeroU16), Sh
 }
 
 /// `approved` kept as the lend `name`'s, with the grant `keep` its
-/// approval makes ([`kept`]), nothing else of it changed (SHARE_BINDING
-/// §5.4).
+/// approval makes ([`kept`]) and the program it `follows` through restarts
+/// ([`Answering::follows`]), nothing else of it changed (SHARE_BINDING §5.4).
 #[track_caller]
-pub fn reapproved(dir: &Path, name: &LendName, (a, keep): Granted) -> Result<(), ShareRefusal> {
+pub fn reapproved(
+    dir: &Path,
+    name: &LendName,
+    (a, keep): Granted,
+    follows: Option<Follows>,
+) -> Result<(), ShareRefusal> {
     let kept = lend::mutate(dir, name, |l| {
-        (l.terms.approved, l.terms.keep) = (Some(a), keep)
+        (l.terms.approved, l.terms.keep, l.terms.follows) = (Some(a), keep, follows)
     });
-    tracing::debug!(target: "share", lend = %name, ?kept, "share: what answers on its port approved, only its approval and its grant changed");
+    tracing::debug!(target: "share", lend = %name, ?kept, "share: what answers on its port approved, only its approval, its grant and what it follows changed");
     match kept {
         Ok(true) => Ok(()),
         Ok(false) => Err(ShareRefusal::NotShared(name.clone())),
@@ -401,37 +406,34 @@ pub fn approve(
     approved
 }
 
-/// The grant an approval of the lend `lend` makes, unless its lender asks
-/// to choose again after each restart (`ask`; svrn-docs
+/// The grant an approval of the lend `lend` makes (svrn-docs
 /// KEEP_SHARING_ON_RESTART §2): when what `answers` names is one unit's
 /// job (`approve` says each socket's holders once, in order), not transient
 /// and with a file of theirs ([`crate::job::now`]), that unit; else none.
 #[cfg(not(target_os = "macos"))]
-pub fn kept(_: &Lend, (_, answers): Approval, ask: bool) -> Option<Keep> {
+pub fn kept(_: &Lend, (_, answers): Approval) -> Option<Keep> {
     let keep = match answers {
-        [Answer::Job { unit, .. }] if !ask => Some(crate::job::now(unit).map(|now| now.keep)),
+        [Answer::Job { unit, .. }] => Some(crate::job::now(unit).map(|now| now.keep)),
         _ => None,
     };
-    tracing::debug!(target: "share", ?answers, ask, ?keep, "share: the grant an approval makes, one unit's job renewed through its restarts, or none");
+    tracing::debug!(target: "share", ?answers, ?keep, "share: the grant an approval makes, one unit's job renewed through its restarts, or none");
     keep.and_then(Result::ok)
 }
 
-/// A Mac's, where a job's processes answer, never a unit: unless its lender
-/// asks to choose again after each restart (`ask`), the launch agent
+/// A Mac's, where a job's processes answer, never a unit: the launch agent
 /// svrngs-keeper runs the lend under, when every process `approved` holds
 /// is that agent's, decided as Share decides it ([`crate::job::mac::kept`]).
 #[cfg(target_os = "macos")]
-pub fn kept(lend: &Lend, (approved, _): Approval, ask: bool) -> Option<Keep> {
-    crate::job::mac::kept(crate::job::now, lend, approved, !ask)
+pub fn kept(lend: &Lend, (approved, _): Approval) -> Option<Keep> {
+    crate::job::mac::kept(crate::job::now, lend, approved, true)
 }
 
 /// What an approval asks of the grant it makes ([`granted`]).
 #[derive(Debug, PartialEq, Eq)]
 pub enum Keeping<'a> {
     /// What answers was shown to its lender (Keep sharing it, `svrngs
-    /// approve`): [`kept`]'s grant, or none, and none where they choose
-    /// again after each restart (`ask`).
-    Shown { ask: bool },
+    /// approve`): [`kept`]'s grant, or none.
+    Shown,
     /// What answers was not shown to its lender (Keep it running's `"keep":
     /// true`, `svrngs keep`): only the grant of the job svrngs keeps the
     /// lend running as, and of the one the keeper named, where it named one.
@@ -445,10 +447,10 @@ pub enum Keeping<'a> {
 /// nothing approved, so nothing is approved unseen (DESIGN.md, Keep it
 /// running).
 pub fn granted(lend: &Lend, read: Approval, asked: Keeping) -> Result<Option<Keep>, ShareRefusal> {
-    let keep = kept(lend, read, asked == Keeping::Shown { ask: true });
+    let keep = kept(lend, read);
     tracing::debug!(target: "share", lend = %lend.name, ?asked, ?keep, "share: the grant an approval makes; one its lender wasn't shown taken only with the grant of the job svrngs keeps, and of the one the keeper named, else refused");
     match (asked, keep) {
-        (Keeping::Shown { .. }, keep) => Ok(keep),
+        (Keeping::Shown, keep) => Ok(keep),
         (Keeping::Kept(named), Some(k)) if named.is_none_or(|n| k.unit == n) => Ok(Some(k)),
         (Keeping::Kept(_), _) => Err(ShareRefusal::NotKept(lend.name.clone())),
     }

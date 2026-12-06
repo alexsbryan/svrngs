@@ -323,6 +323,39 @@ pub fn unit_of(path: &str, uid: u32) -> Option<&str> {
     unit.ends_with(".service").then_some(unit)
 }
 
+/// The systemd service cgroup `path` lies in, of any manager, by its path:
+/// the deepest component that is a service and no user manager, whose own
+/// units lie below it; none outside one, as in a terminal's or an app's
+/// scope.
+pub fn service(path: &str) -> Option<&str> {
+    let ends = path.split('/').scan(0, |at, c| {
+        *at += c.len() + 1;
+        Some((*at - 1, c))
+    });
+    let unit = |c: &str| c.ends_with(".service") && !c.starts_with("user@");
+    let (end, _) = ends.filter(|(_, c)| unit(c)).last()?;
+    Some(&path[..end])
+}
+
+/// Each cgroup at or below `dir`, by its path and id: its directory's inode
+/// (kernfs), as sock_diag's `INET_DIAG_CGROUP_ID` names it. Without Unix
+/// none: no systemctl says a ControlGroup there (`show`), nor sock_diag a
+/// cgroup.
+pub fn cgroups(dir: std::path::PathBuf) -> impl Iterator<Item = (std::path::PathBuf, u64)> {
+    let mut stack = vec![dir];
+    let each = std::iter::from_fn(move || {
+        let dir = stack.pop()?;
+        let subs = std::fs::read_dir(&dir).into_iter().flatten().flatten();
+        stack.extend(subs.filter_map(|e| e.file_type().ok()?.is_dir().then(|| e.path())));
+        #[cfg(unix)]
+        let id = std::fs::metadata(&dir).map(|m| std::os::unix::fs::MetadataExt::ino(&m));
+        #[cfg(not(unix))]
+        let id = Err::<u64, _>(std::io::ErrorKind::Unsupported);
+        Some((dir, id.ok()))
+    });
+    each.filter_map(|(dir, id)| Some((dir, id?)))
+}
+
 /// The job process `pid` runs in, when it is a unit of the user manager
 /// of `uid` ([`unit_of`], by its `/proc/<pid>/cgroup`), as its approval
 /// names it: the unit, and its `Description`.
@@ -357,24 +390,11 @@ pub fn now(unit: &str) -> Read {
     let unit = unit.to_owned();
     let keep = Keep { unit, files };
     let cgroup = said.remove("ControlGroup").filter(|c| !c.is_empty());
-    let mut stack = vec![format!("/sys/fs/cgroup{}", cgroup.ok_or("it isn't running")?).into()];
-    let mut cgroups = BTreeSet::new();
-    while let Some(dir) = stack.pop() {
-        // A cgroup's id is its directory's inode (kernfs), as sock_diag's
-        // `INET_DIAG_CGROUP_ID` names it. Without Unix, no systemctl said a
-        // ControlGroup (`show`), so this is never reached.
-        #[cfg(unix)]
-        let id = std::fs::metadata(&dir).map(|m| std::os::unix::fs::MetadataExt::ino(&m));
-        #[cfg(not(unix))]
-        let id = Err::<u64, _>(std::io::ErrorKind::Unsupported);
-        cgroups.extend(id);
-        let subs = std::fs::read_dir(&dir).into_iter().flatten().flatten();
-        stack.extend(subs.filter_map(|e| e.file_type().ok()?.is_dir().then(|| e.path())));
-    }
+    let at = format!("/sys/fs/cgroup{}", cgroup.ok_or("it isn't running")?);
     Ok(Now {
         keep,
         whole,
-        scope: Scope::Cgroups(cgroups),
+        scope: Scope::Cgroups(cgroups(at.into()).map(|(_, id)| id).collect()),
     })
 }
 

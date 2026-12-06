@@ -48,6 +48,9 @@ type Read = Result<Answering, Unread>;
 pub struct Witness {
     granted: Granted,
     pub answers: Vec<Answer>,
+    /// What its approval follows through restarts ([`Answering::follows`]),
+    /// kept only where its plan says so ([`super::Plan::follows`]).
+    follows: Option<lend::Follows>,
 }
 
 impl Share<'_> {
@@ -64,11 +67,12 @@ impl Share<'_> {
             Source::Raw(raw, _) => Some(raw),
             _ => None,
         };
-        let (approved, answers) =
-            share::approve((port, lend.raw()), read(self.pid), self.pid, None)?;
+        let read = read(self.pid);
+        let select = self.terms.availability == Availability::Keep && lend.raw() != Raw::Udp;
+        let follows = read.as_ref().ok().and_then(|r| r.follows.clone());
+        let (approved, answers) = share::approve((port, lend.raw()), read, self.pid, None)?;
         let binding =
             serde_json::json!([share::token(&approved), lend.kind, self.contract]).to_string();
-        let select = self.terms.availability == Availability::Keep && lend.raw() != Raw::Udp;
         let (runs, app, keep, pid) = if select {
             deployment(&answers, &approved.cgroups)
         } else {
@@ -103,6 +107,7 @@ impl Share<'_> {
         let witness = Witness {
             granted: (approved, keep),
             answers,
+            follows,
         };
         Ok((events.into_iter().fold(State::default(), step), witness))
     }
@@ -116,10 +121,12 @@ impl Share<'_> {
         {
             return Done::Unverified;
         }
+        let mut lend = self.lend.clone();
+        lend.terms.follows = witness.follows.clone().filter(|_| ready.follows());
         publish(
             self.dir,
             ready,
-            self.lend.clone(),
+            lend,
             witness.granted.clone(),
             (secret, self.pauses),
         )

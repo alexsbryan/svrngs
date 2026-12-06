@@ -36,6 +36,7 @@ fn shelf(upload: Option<u64>) -> Lend {
             drops: Vec::new(),
             approved: None,
             keep: None,
+            follows: None,
             revision: None,
         },
     }

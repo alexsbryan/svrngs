@@ -271,11 +271,12 @@ publishes it with that same executor. The review binds the program and the
 terms shown as well as the audience and listener; it never replaces a
 share that already stands.
 `svrngs share --plan` prints the terminal review; at a
-terminal a yes is required before executing it. `--ask-after-restart`,
-and sharing without a terminal, share only the current run. A listener
-started by hand is shared only while it runs; sharing does not adopt,
-stop or copy it. On Linux, an enabled unit pulled in by the login target
-is evidence for sign-in, not for unattended disk unlock. Running a program
+terminal a yes is required before executing it. Sharing without a
+terminal shares only the current run. A listener
+started by hand, or one another account runs, is shared while it runs,
+and again each time the same program starts again on its port (its
+approval follows it, below); sharing does not adopt, stop or copy it.
+On Linux, an enabled unit pulled in by the login target is evidence for sign-in, not for unattended disk unlock. Running a program
 with svrngs is separate from sharing it: `svrngs run <name> --port <port>
 -- <command>` asks the sibling keeper to start it on Linux or macOS and
 writes no share. Linux also takes `--card <compose.yaml>` for one volume-only
@@ -400,7 +401,8 @@ counted (`door::Who::Own`).
 receives who asks, the lender's credential and what people send, and
 answers as the program. So sharing a port approves what answers there then:
 the share's declaration keeps it as `approved` (`binding::Approved`), and
-nothing else ever adds to it. On Linux that is each socket on the port, by
+only a person's approval, a kept unit's renewal and svrngs's own (below)
+change it. On Linux that is each socket on the port, by
 its cookie, which no later socket gets while the computer runs, and the
 cgroup it was made in, both read by sock_diag, with the boot they belong
 to; a TCP port's sockets are those listening and those bound to it and not
@@ -495,11 +497,61 @@ for a port or program on its own deny list. Nothing answering, no
 reader, a read that failed, and a socket whose program can't be read are
 each refused, and so given none. A port that
 couldn't be read is said so, its reason a closed set (`unread`,
-`uid::Unread`), never as nothing answering (`answers: []`). A program that
-listens anew after it starts again, and a share made before this, wait on
-that approval; a share of a name already shared from another port or
-protocol is refused unless it is given `--replace`; a lend file from
-V1.12.2 written again keeps what V1.12.2 wrote.
+`uid::Unread`), never as nothing answering (`answers: []`). A share of a
+name already shared from another port or protocol is refused unless it is
+given `--replace`; a lend file from V1.12.2 written again keeps what
+V1.12.2 wrote.
+**svrngs keeps a share approved without a step for anyone, where it can
+tell its lender would** (the operator, 2026-12-05: disrupt a person only
+with a known, quick fix). Two cases, each approved through
+`share::approve`, the one decider, from a read of what answers made just
+after the read that held it, only where the new approval carries the
+connection judged, and only over the lend as it was judged
+(`lend::mutate`), so a person's approval made meanwhile is never written
+over (`door::bound::adopted`); each write is kept in `events.jsonl` with
+the code that made it and its approval `added` or `changed`. A share made
+before approvals, which shared whatever answered there, is approved for
+what answers on its port when it is first judged, by a request or a
+list; with nothing there it is away, not held, and the first program to
+answer is approved. And an approval follows its program through
+restarts: each approval records what it follows (`Terms::follows`,
+`uid::follows`), read with it and compared, unlike what is shown: the one
+executable file, by its path, and the account running it, that holds
+every socket on the port (on Linux only where the file at that path is
+the one the process runs, by device and inode, so neither a file
+replaced since nor a sandbox's own file at that path is taken for it);
+or, where every socket is another account's, whose programs this account
+can't read, that account and, on Linux, the systemd service its sockets'
+cgroup lies in (`job::service`: the deepest service that is no user
+manager, found under `/sys/fs/cgroup` by sock_diag's cgroup id), so a
+program of a shared account such as `nobody` follows only its own
+service, and one in no service only another in none. None is recorded where they differ, can't be
+read, or off Linux and macOS. An approval (Keep sharing it, `svrngs
+approve`) records it; a share's review only
+for a program started by hand or another account's whose lender keeps
+sharing it, and its review says so (`Plan::follows`: "Each time the same
+program starts again on its port, the share follows it", its button
+Share <name>); svrngs's own approval records it and makes no grant.
+An approval made before svrngs recorded this has it recorded as svrngs
+starts, and a lend approved for nothing is approved then: each such lend is
+judged once in the background, as a list judges it, waited on by nothing
+(`door.rs` `judge_at_start`), so both are recorded while the program approved is
+still the one running. Missed there, it is recorded from the first TCP
+request or list that carries it: the door reads what answers then and
+records what it follows only where that read carries the approval too,
+or, where nothing can be followed, `Follows::Nothing`, so it is read once
+(`door/bound.rs` `followed`, the same compare-and-set write, kept in
+events.jsonl). Its program's next restart is then followed; one before
+either stays held until its lender shares it again.
+Where a TCP share following a program is held as another's, the door reads what answers
+and approves it afresh only when it is not held, what it follows is the
+same, and it answers at the address approved before; never for UDP, and
+a lend kept to a unit renews as that unit instead. Any other program
+stays held: its lender's line says a program they haven't chosen took
+its port, so svrngs closed it, names what answers now, and offers one
+button, Share this program instead, the approve route above; friends are
+told it is closed for now. svrngs never adds to an approval from traffic
+otherwise.
 **A lend kept to a unit is renewed through its restarts** (svrn-docs
 `rings/current/KEEP_SHARING_ON_RESTART.md` §2). On Linux a holder that runs
 in a service of this account's user manager is handed to the front ends as
@@ -508,7 +560,7 @@ home page uses the job's description or name without the manager's terms
 (`running-look.js`, checked by `vocab_check.py`). Approving one unit's
 job alone, by `svrngs share`, `svrngs approve` or Keep sharing it, grants
 it (`Terms::keep`: the unit and a hash of the files that decide what it
-runs), unless `--ask-after-restart`. Every file systemd names for the unit
+runs). Every file systemd names for the unit
 has one of four places (`job::Place`, decided in `job::files`): its
 person's under `~/.config` is hashed; where the unit is generated from
 such a file, as a Quadlet container's is, the unit the generator made in
@@ -546,7 +598,7 @@ stopped lend stays stopped.
 On macOS, Share and an approval (Keep sharing it, `svrngs approve`) look
 for the keeper's exact label from the lend's name, and grant renewal by
 one check (`job::mac::kept`): the lender keeps sharing it through restarts
-(Share's Keep; an approval without `--ask-after-restart`), it is no UDP
+(Share's Keep, or an approval), it is no UDP
 share, the app's regular plist is registered in the GUI domain, set to
 start at sign-in and not disabled (`job/mac.rs`), and every process the
 approval names, one at least, descends from that agent's current PID and

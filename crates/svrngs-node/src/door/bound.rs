@@ -13,16 +13,18 @@
 //! path that dials unchecked doesn't build: each dial is a disallowed
 //! method, allowed only where door/tests.rs lists it.
 
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::num::NonZeroU16;
 use std::path::Path;
 use std::time::Duration;
 
 use tokio::net::UdpSocket;
 
 use crate::door::Using;
-use crate::iroh::{Duplex, Net, PortRead};
+use crate::iroh::{Duplex, Net, PortAnswer, PortRead};
 use crate::job::{Keep, Now, Scope};
-use crate::lend::{Hold, Lend, LendError, LendName, Raw};
+use crate::lend::{Follows, Hold, Lend, LendError, LendName, Raw, Terms};
+use crate::share::ShareRefusal;
 use crate::uid::{Conn, Unread};
 use eudoxia_community::binding::{self, Approved, Chosen, Held, Read, Took};
 
@@ -80,12 +82,22 @@ pub(crate) async fn bound((net, dir, lend): Judged<'_>) -> Result<Bound, Unsent>
     judged((net, dir, lend), read).await.map(|()| Bound(stream))
 }
 
-/// [`decided`], and a TCP lend its lender kept to a unit renewed where it
-/// is held [`Hold::Another`], with the unit read now ([`Net::job`],
-/// [`renewed`]); never where it is unjudged or away.
+/// [`decided`], and where it is held, approved afresh as its lender's
+/// approval would be: a TCP lend kept to a unit and held [`Hold::Another`],
+/// with the unit read now ([`Net::job`], [`renewed`]); a TCP lend whose
+/// approval follows its program and held so, and a lend approved for
+/// nothing, with what answers read now ([`Net::answering`], [`adopted`]);
+/// never where it is unjudged or away. A TCP lend carried whose approval
+/// was made before svrngs recorded what it follows has that recorded from
+/// what answers now ([`followed`]), so its program's next restart is
+/// followed.
 pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Result<(), Unsent> {
     let checked = decided(dir, lend, read.clone());
-    let keep = lend.terms.keep.as_ref().filter(|_| lend.raw() == Raw::Tcp);
+    let tcp = lend.raw() == Raw::Tcp;
+    let keep = lend.terms.keep.as_ref().filter(|_| tcp);
+    let unread = lend.terms.follows.is_none();
+    let follows = tcp && !unread && lend.terms.follows != Some(Follows::Nothing);
+    let port = lend.port().map_or(0, NonZeroU16::get);
     match (checked, keep, read) {
         (Err(Unsent::Held(Hold::Another)), Some(keep), Ok(read)) => {
             let took = match read.1 {
@@ -94,6 +106,21 @@ pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Resu
             };
             let job = net.job(keep.unit.clone(), took).await;
             renewed(dir, lend, keep, (&read, job))
+        }
+        (Err(Unsent::Held(held)), _, Ok(read))
+            if held == Hold::Unapproved || held == Hold::Another && follows =>
+        {
+            let answering = net.answering(lend.raw(), port, None).await;
+            adopted(dir, lend, &read, answering)
+        }
+        (Ok(()), _, Ok((_, took))) if tcp && unread => {
+            followed(
+                dir,
+                lend,
+                &took,
+                net.answering(lend.raw(), port, None).await,
+            );
+            Ok(())
         }
         (checked, ..) => checked,
     }
@@ -105,10 +132,10 @@ pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Resu
 /// as granted, else [`Hold::Changed`]; only on a connection whose taker was
 /// read; with every socket on its address and what took the connection in
 /// the unit's subtree now, at the address approved before; and only while
-/// its approval is still the one judged, or carried by the one made since.
-/// Its grant is written with it as one made now, so a grant the last
-/// release made is taken once ([`crate::job::Now::grants`]). Every branch
-/// traced.
+/// its approval is still the one judged, or carried by the one made since
+/// ([`written`]). Its grant is written with it as one made now, so a grant
+/// the last release made is taken once ([`crate::job::Now::grants`]). Every
+/// branch traced.
 pub(crate) fn renewed(
     dir: &Path,
     lend: &Lend,
@@ -125,24 +152,117 @@ pub(crate) fn renewed(
         let new = new.ok_or(another("not all the service's, or moved"))?;
         Ok((new, job.keep))
     };
-    let (mut carried, mut kept) = (false, None);
-    let (hold, why) = match fresh() {
-        Err(not) => not,
+    let (renewed, why) = match fresh() {
+        Err((hold, why)) => (Err(Unsent::Held(hold)), why),
         Ok((new, grant)) => {
-            kept = Some(mutated(dir, &lend.name, |l| {
-                let judged = lend.terms.revision.is_some() && &*l == lend;
-                if judged {
-                    (l.terms.approved, l.terms.keep) = (Some(new.clone()), Some(grant.clone()));
-                }
-                carried = judged || binding::check(l.terms.approved.as_ref(), now, took).is_ok();
-            }));
-            (Hold::Another, "written, unless it changed meanwhile")
+            let made = (Some(new), Some(grant));
+            let edit = |t: &mut Terms| (t.approved, t.keep) = made.clone();
+            written(dir, lend, (now, took), Hold::Another, edit)
         }
     };
-    let stands = carried && matches!(kept, Some(Ok(true)));
-    let renewed = stands.then_some(()).ok_or(Unsent::Held(hold));
-    tracing::debug!(target: "door", lend = %lend.name, ?keep, why, ?kept, ?renewed, "door: a kept lend renewed after a restart, or why not");
+    tracing::debug!(target: "door", lend = %lend.name, ?keep, why, ?renewed, "door: a kept lend renewed after a restart, or why not");
     renewed
+}
+
+/// What answers on `lend`'s port, `answering`, read just after `read`,
+/// approved by svrngs itself where its lender's approval of it would be
+/// taken ([`crate::share::approve`]), with the program it follows, and no
+/// grant, which only an approval its lender was shown makes:
+/// - approved for nothing, a lend from before approvals, which shared
+///   whatever answered there then: what answers now; nothing there, it is
+///   away until something does;
+/// - held [`Hold::Another`], its approval following a program
+///   ([`crate::lend::Follows`]): only where it isn't held, every socket
+///   there is that program's, the same executable file run by the same
+///   account, or the same other account's, and at the address approved
+///   before; any other program stays held, for its lender to choose.
+///
+/// Either only where the new approval carries `read` itself, and only
+/// while the lend is still the one judged, or carried by the approval made
+/// since ([`written`]). Every branch traced; the write is kept with this
+/// code and what became of its approval ([`crate::events`]).
+pub(crate) fn adopted(
+    dir: &Path,
+    lend: &Lend,
+    (now, took): &(Read, Took),
+    answering: PortAnswer,
+) -> Result<(), Unsent> {
+    let before = lend.terms.approved.as_ref();
+    let held = before.map_or(Hold::Unapproved, |_| Hold::Another);
+    let follows = answering.as_ref().ok().and_then(|a| a.follows.clone());
+    let fresh = || {
+        let not = |why| (Unsent::Held(held), why);
+        let port = lend.port().ok_or(not("no port"))?;
+        let approving = crate::share::approve((port, lend.raw()), answering, None, None);
+        let (new, _) = approving.map_err(|refused| match refused {
+            ShareRefusal::NothingListens(_) => (Unsent::Away, "nothing answers"),
+            _ => not("what answers isn't what its lender could approve"),
+        })?;
+        let ours = |b: &Approved| !b.held && b.at == new.at && follows.is_some();
+        let same = before.is_none_or(|b| ours(b) && lend.terms.follows == follows);
+        same.then_some(())
+            .ok_or(not("held, moved, or another program"))?;
+        binding::check(Some(&new), now, took).map_err(|_| not("not what was judged"))?;
+        Ok(new)
+    };
+    let (adopted, why) = match fresh() {
+        Err((unsent, why)) => (Err(unsent), why),
+        Ok(new) => {
+            let made = (Some(new), follows.clone());
+            let edit = |t: &mut Terms| (t.approved, t.follows) = made.clone();
+            written(dir, lend, (now, took), held, edit)
+        }
+    };
+    tracing::debug!(target: "door", lend = %lend.name, ?held, ?follows, why, ?adopted, "door: what answers on a lend's port approved by svrngs itself, for a lend from before approvals or the program its approval follows, or why not");
+    adopted
+}
+
+/// What the approval of `lend`, carried by a connection `took` took, follows
+/// ([`Follows`]), recorded where it was made before svrngs recorded it,
+/// from `answering`, read just after: only where that read carries the
+/// approval too, so it is never taken from a program the approval doesn't
+/// name; where it names nothing to follow, [`Follows::Nothing`], so it is
+/// read once. Written as [`adopted`] writes ([`written`]); the connection is
+/// carried either way.
+pub(crate) fn followed(dir: &Path, lend: &Lend, took: &Took, answering: PortAnswer) {
+    let approved = lend.terms.approved.as_ref();
+    let carries = |a: &&crate::uid::Answering| binding::check(approved, &a.read, took).is_ok();
+    let why = match answering.as_ref().ok().filter(carries) {
+        None => "what answers now isn't what it approved, or can't be read",
+        Some(a) => {
+            let follows = a.follows.clone().unwrap_or(Follows::Nothing);
+            let edit = |t: &mut Terms| t.follows = Some(follows.clone());
+            written(dir, lend, (&a.read, took), Hold::Another, edit).1
+        }
+    };
+    tracing::debug!(target: "door", lend = %lend.name, why, "door: what a carried approval made before svrngs recorded it follows, recorded from what answers now, or why not");
+}
+
+/// `edit` made to `lend`'s terms in its file only while that is still the
+/// lend judged ([`mutated`]), so an approval made since is never written
+/// over: carried when it was, or when the approval made since carries
+/// `now` and `took`; else held `held`; and why, for its caller's trace.
+/// Kept with its caller's code.
+#[track_caller]
+fn written(
+    dir: &Path,
+    lend: &Lend,
+    (now, took): (&Read, &Took),
+    held: Hold,
+    edit: impl Fn(&mut Terms),
+) -> (Result<(), Unsent>, &'static str) {
+    let mut carried = false;
+    let kept = mutated(dir, &lend.name, |l| {
+        let judged = lend.terms.revision.is_some() && &*l == lend;
+        if judged {
+            edit(&mut l.terms);
+        }
+        carried = judged || binding::check(l.terms.approved.as_ref(), now, took).is_ok();
+    });
+    tracing::debug!(target: "door", lend = %lend.name, ?kept, carried, "door: an approval svrngs made written, unless the lend changed since it was judged, and whether it carries");
+    let stands = carried && matches!(kept, Ok(true));
+    let why = "written, unless it changed meanwhile";
+    (stands.then_some(()).ok_or(Unsent::Held(held)), why)
 }
 
 pub(super) fn job_approval(job: &Now, read: &Read, took: &Took) -> Option<Approved> {
@@ -208,16 +328,16 @@ pub async fn here(dir: &Path, lend: &Lend) -> Result<Bound, Unsent> {
 }
 
 /// Where `lend`'s TCP service is dialled: its port, at the address its
-/// approval names. One of another kind, or approved for nothing, is
-/// refused, and nothing dialled.
+/// approval names, or, approved for nothing, at 127.0.0.1, where what
+/// answers is approved by svrngs itself ([`adopted`]). One of another kind
+/// is refused, and nothing dialled.
 fn reached(lend: &Lend) -> Result<SocketAddr, Unsent> {
     let port = lend.port().filter(|_| lend.raw() == Raw::Tcp);
     let approved = lend.terms.approved.as_ref();
-    let at = match (port, approved) {
-        (None, _) => Err(Unsent::Away),
-        (_, None) => Err(Unsent::Held(Hold::Unapproved)),
-        (Some(port), Some(a)) => Ok(SocketAddr::new(a.at, port.get())),
-    };
+    let ip = approved.map_or(Ipv4Addr::LOCALHOST.into(), |a| a.at);
+    let at = port
+        .map(|port| SocketAddr::new(ip, port.get()))
+        .ok_or(Unsent::Away);
     tracing::debug!(target: "door", lend = %lend.name, ?at, "door: where a lend's TCP port is dialled, or why it isn't");
     at
 }

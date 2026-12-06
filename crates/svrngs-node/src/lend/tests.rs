@@ -128,6 +128,14 @@ fn a_declaration_is_read_strictly() {
     );
 }
 
+/// A lend as read, its revision left out: one the door may approve afresh
+/// is read with it (`read`), which a declaration never holds.
+fn unrevised(read: Result<Option<Lend>, LendError>) -> Option<Lend> {
+    let mut lend = read.unwrap()?;
+    lend.terms.revision = None;
+    Some(lend)
+}
+
 fn lend(name: &str, port: u16) -> Lend {
     Lend {
         name: LendName::parse(name).unwrap(),
@@ -148,6 +156,7 @@ fn lend(name: &str, port: u16) -> Lend {
             drops: Vec::new(),
             approved: None,
             keep: None,
+            follows: None,
             revision: None,
         },
     }
@@ -176,9 +185,18 @@ fn a_lend_declared_is_read_back_and_withdrawn_whole() {
         at: "::1".parse().unwrap(),
         held: true,
     });
+    // What it follows through restarts; planted, watched failing: `write`
+    // leaving it out (read back as none).
+    shelf.terms.follows = Some(crate::lend::Follows::Program {
+        account: 1000,
+        path: "/usr/bin/serve".into(),
+    });
     declare(root.path(), &shelf, Some(("authorization", "s3cret"))).unwrap();
     declare(root.path(), &lend("pad", 9000), None).unwrap();
-    assert_eq!(read(root.path(), &shelf.name).unwrap(), Some(shelf.clone()));
+    assert_eq!(
+        unrevised(read(root.path(), &shelf.name)),
+        Some(shelf.clone())
+    );
     let names: Vec<String> = all(root.path())
         .unwrap()
         .into_iter()
@@ -382,7 +400,10 @@ fn a_sign_in_client_is_checked_written_owner_only_and_never_both() {
     };
     shelf.terms.sign_in_with_svrngs = Some(client.clone());
     declare(root.path(), &shelf, None).unwrap();
-    assert_eq!(read(root.path(), &shelf.name).unwrap(), Some(shelf.clone()));
+    assert_eq!(
+        unrevised(read(root.path(), &shelf.name)),
+        Some(shelf.clone())
+    );
     let file = lends_dir(root.path()).join("shelf.json");
     assert_eq!(
         std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
@@ -1140,7 +1161,10 @@ fn a_lend_its_lender_is_using_keeps_its_terms_and_comes_back_by_itself() {
         before,
         "its declaration untouched"
     );
-    assert_eq!(read(root.path(), &shelf.name).unwrap(), Some(shelf.clone()));
+    assert_eq!(
+        unrevised(read(root.path(), &shelf.name)),
+        Some(shelf.clone())
+    );
 
     assert!(keep_mine(root.path(), &shelf.name, Some(Back::Done), 950).unwrap());
     let kept = std::fs::read_to_string(mine_path(root.path(), &shelf.name)).unwrap();
@@ -1334,7 +1358,7 @@ fn each_write_of_a_lend_keeps_its_code_and_what_became_of_its_approval() {
     publish(dir, shared, rev, (Credentials::Keep, false)).unwrap();
     let mut other = crate::node::approval();
     other.processes = [(2, 2)].into();
-    crate::share::reapproved(dir, &name, (other, None)).unwrap();
+    crate::share::reapproved(dir, &name, (other, None), None).unwrap();
     set_audience(dir, &name, vec!["g".into()]).unwrap();
     limit(dir, &name, NonZeroU16::new(2), true).unwrap();
     trust(dir, &name, signer('a'), "Film Club".into()).unwrap();

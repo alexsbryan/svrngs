@@ -724,3 +724,33 @@ fn a_home_behind_a_link_is_its_person_s_by_either_name_and_a_link_out_of_it_is_n
     let theirs = said(&[("SourcePath", theirs.to_str().unwrap())]);
     assert_eq!(files(&theirs, &config, None), Err(OUTSIDE));
 }
+
+/// **The service a cgroup lies in is the deepest one that is no user
+/// manager** (`service`, which an approval of another account's program
+/// follows): a system service's, a user unit's below its manager, a
+/// service's own cgroups below it; none in a scope of a session or of a user
+/// manager's app, nor at the root. Planted, watched failing: the first
+/// service taken (every user unit named its manager).
+#[test]
+fn the_service_a_cgroup_lies_in_is_the_deepest_and_never_a_user_manager() {
+    let user = "/user.slice/user-1001.slice/user@1001.service";
+    let web = format!("{user}/app.slice/web.service");
+    let cases = [
+        (
+            "/system.slice/web.service",
+            Some("/system.slice/web.service"),
+        ),
+        (web.as_str(), Some(web.as_str())),
+        (
+            "/system.slice/web.service/payload",
+            Some("/system.slice/web.service"),
+        ),
+        ("/user.slice/user-1001.slice/session-3.scope", None),
+        (&format!("{user}/app.slice/app-term-4.scope"), None),
+        (&format!("{user}/init.scope"), None),
+        ("/", None),
+    ];
+    for (path, unit) in cases {
+        assert_eq!(service(path), unit, "{path}");
+    }
+}

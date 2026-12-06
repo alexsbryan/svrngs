@@ -324,6 +324,7 @@ async fn a_native_peer_carries_a_stream_over_the_wire_and_falls_back_in_four_sec
             drops: Vec::new(),
             approved: None,
             keep: None,
+            follows: None,
             revision: None,
         },
     };

@@ -2100,6 +2100,7 @@ async fn keep_sharing_it_is_offered_only_where_approving_it_would_be_taken() {
         start: None,
         shown,
         beside: false,
+        follows: None,
     };
     let mut theirs = Answering::default();
     theirs.read.unlisted = true;

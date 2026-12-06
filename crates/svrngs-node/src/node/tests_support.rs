@@ -15,6 +15,12 @@ impl Node {
         &self.host.rail
     }
 
+    /// Once the lends judged as it starts have been ([`crate::door::judge_at_start`]).
+    pub async fn settled(&self) {
+        let mut settled = self.host.settled.subscribe();
+        let _ = settled.wait_for(|done| *done).await;
+    }
+
     /// This computer's folders, where `new` and `join` place a group's.
     pub fn folders(&self) -> &crate::folder::Folders {
         &self.asking.door.folders
@@ -1096,6 +1102,7 @@ pub fn answering() -> crate::uid::Answering {
         start: Some(1),
         shown: vec![(1, shown)],
         beside: false,
+        follows: None,
     }
 }
 

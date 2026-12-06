@@ -50,7 +50,7 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::net::{IpAddr, SocketAddr};
 
-use crate::lend::{Answer, Raw};
+use crate::lend::{Answer, Follows, Raw};
 use eudoxia_community::binding::{self, Peer, Process, Read, Took};
 
 /// A connection on this computer, by its two ends as one of its sockets
@@ -106,6 +106,9 @@ pub struct Answering {
     /// account's read can't list it: an approval of it is refused
     /// (`share::approve`).
     pub beside: bool,
+    /// What an approval of this read follows through its program's
+    /// restarts ([`follows`]), none where it can't be told.
+    pub follows: Option<Follows>,
 }
 
 /// A share's port read to approve, as each system's reader gives it: the
@@ -155,14 +158,96 @@ pub fn port(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unr
 /// asked for. Blocking.
 pub fn answering(raw: Raw, port: u16, pid: Option<u32>) -> Result<Answering, Unread> {
     let read = held(raw, port).map(|(read, parents, shown, beside)| Answering {
+        follows: follows(&read, &shown, program, unit),
         read,
         parents,
         start: pid.and_then(start),
         shown,
         beside,
     });
-    tracing::debug!(target: "uid", ?raw, port, ?pid, read = ?read.as_ref().map(|a| (&a.read, &a.shown)), "uid: what answers on a share's port, to approve");
+    tracing::debug!(target: "uid", ?raw, port, ?pid, read = ?read.as_ref().map(|a| (&a.read, &a.shown, &a.follows)), "uid: what answers on a share's port, to approve, and what an approval of it follows");
     read
+}
+
+/// What an approval of `read` follows ([`Follows`]): the one executable
+/// file and account, each read by `program`, of every process holding a
+/// socket there; or, where no holder of any can be read, the one other
+/// account `shown` names for each, with the service `unit` says its cgroup
+/// lies in. None where they differ, or one can't be told.
+pub(crate) fn follows(
+    read: &Read,
+    shown: &[(u64, Answer)],
+    program: impl Fn(u32) -> Option<Follows>,
+    unit: impl Fn(u64) -> Option<String>,
+) -> Option<Follows> {
+    let account = |s: &binding::Socket| match shown.iter().find(|(at, _)| *at == s.id) {
+        Some((_, Answer::Account { account })) => Some(Follows::Account {
+            account: account.clone(),
+            unit: s.cgroup.and_then(&unit),
+        }),
+        _ => None,
+    };
+    let sockets = read.sockets.iter();
+    let each = sockets.flat_map(|s| match s.holders.is_empty() {
+        true => vec![account(s)],
+        false => s.holders.iter().map(|&(pid, _)| program(pid)).collect(),
+    });
+    let mut each = each.collect::<Option<Vec<_>>>()?.into_iter();
+    let first = each.next()?;
+    each.all(|f| f == first).then_some(first)
+}
+
+/// The executable file process `pid` runs, by its path, and the account it
+/// runs as: on Linux only where the file at that path, as svrngs sees it,
+/// is the one the process runs (`/proc/<pid>/exe`), so neither a file
+/// replaced since nor one at that path in a sandbox's own view of the files
+/// is taken for it.
+#[cfg(target_os = "linux")]
+fn program(pid: u32) -> Option<Follows> {
+    use std::os::unix::fs::MetadataExt as _;
+    let exe = format!("/proc/{pid}/exe");
+    let path = std::fs::read_link(&exe).ok()?;
+    let file = |at: &std::path::Path| std::fs::metadata(at).map(|m| (m.dev(), m.ino())).ok();
+    let account = std::fs::metadata(format!("/proc/{pid}")).ok()?.uid();
+    let same = file(exe.as_ref()).is_some_and(|runs| file(&path) == Some(runs));
+    tracing::debug!(target: "uid", pid, ?path, account, same, "uid: the executable a process runs, followed only where the file at its path is the one it runs");
+    same.then_some(Follows::Program { account, path })
+}
+
+/// A Mac's: its `proc_pidpath`, of this account's process, the only kind a
+/// Mac reads.
+#[cfg(target_os = "macos")]
+fn program(pid: u32) -> Option<Follows> {
+    let path = mac::kernel(mac::Ask::Path(i32::try_from(pid).ok()?)).ok()?;
+    let path = String::from_utf8(path).ok()?.into();
+    let account = mine().ok()?;
+    Some(Follows::Program { account, path })
+}
+
+/// The systemd service cgroup `id` lies in ([`crate::job::service`]), its
+/// path found under `/sys/fs/cgroup` by its id; none where it lies in none,
+/// or is gone.
+#[cfg(target_os = "linux")]
+fn unit(id: u64) -> Option<String> {
+    use crate::job::{cgroups, service};
+    let root = std::path::Path::new("/sys/fs/cgroup");
+    let found = cgroups(root.into()).find(|&(_, at)| at == id);
+    let path = found.and_then(|(p, _)| Some(format!("/{}", p.strip_prefix(root).ok()?.display())));
+    let unit = path.as_deref().and_then(service).map(str::to_owned);
+    tracing::debug!(target: "uid", id, ?path, ?unit, "uid: the service a socket's cgroup lies in, which an approval of another account's program follows, or none");
+    unit
+}
+
+/// None off Linux: an approval there follows another account alone.
+#[cfg(not(target_os = "linux"))]
+fn unit(_: u64) -> Option<String> {
+    None
+}
+
+/// None elsewhere: an approval there follows no program.
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn program(_: u32) -> Option<Follows> {
+    None
 }
 
 /// The start of process `pid` now, as `--pid <pid>@<start>` names it:

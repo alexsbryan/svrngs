@@ -1823,7 +1823,7 @@ fn a_unit_s_program_is_named_granted_and_renewed_after_it_restarts() {
         kind: crate::lend::Program::parse("k").unwrap(),
         terms: Default::default(),
     };
-    let keep = crate::share::kept(&lend, (&approved, &answers), false).expect("granted");
+    let keep = crate::share::kept(&lend, (&approved, &answers)).expect("granted");
     assert_eq!(keep.unit, unit);
     let read = now(unit).unwrap();
     assert_eq!(read.keep, keep);
@@ -1902,7 +1902,7 @@ fn a_unit_s_program_is_named_granted_and_renewed_after_it_restarts() {
     );
     // Linux reads the grant from what answers alone (share.rs `kept`).
     assert_eq!(
-        crate::share::kept(&lend, (&approved, &said), false),
+        crate::share::kept(&lend, (&approved, &said)),
         None,
         "a transient unit never granted"
     );
@@ -1928,4 +1928,114 @@ fn a_unit_s_program_is_named_granted_and_renewed_after_it_restarts() {
         "{:?}",
         shown.shown
     );
+}
+
+/// **What an approval follows is one program, or one other account, for
+/// every socket, else nothing** (lend.rs `Follows`): two sockets held by
+/// processes running one file as one account, that program; one holder
+/// running another file, or one whose file can't be read, nothing; a socket
+/// none of whose holders can be read, the account it is shown as, and none
+/// where it is shown as no account, with the service its socket's cgroup
+/// lies in, or none; nothing there, nothing. This process
+/// itself, read by this system's reader, is its own executable run as this
+/// account. Planted, each watched failing: only the first holder compared
+/// (`all` skipped: the other file followed); the service left out of
+/// another account's (two services of one account followed as one).
+#[test]
+fn what_an_approval_follows_is_one_program_or_one_account_for_every_socket() {
+    let at = std::net::Ipv4Addr::LOCALHOST.into();
+    let socket = |id, holders: &[u32]| binding::Socket {
+        id,
+        cgroup: None,
+        holders: holders.iter().map(|&pid| (pid, 1)).collect(),
+        at,
+        dual: false,
+        peer: Peer::Unread,
+    };
+    let read = |sockets| Read {
+        sockets,
+        ..Read::default()
+    };
+    let serve = Follows::Program {
+        account: 1000,
+        path: "/usr/bin/serve".into(),
+    };
+    let program = |pid| match pid {
+        1 | 2 => Some(serve.clone()),
+        3 => Some(Follows::Program {
+            account: 1000,
+            path: "/usr/bin/other".into(),
+        }),
+        _ => None,
+    };
+    let held = read(vec![socket(1, &[1]), socket(2, &[2])]);
+    assert_eq!(follows(&held, &[], program, unit), Some(serve.clone()));
+    let other = read(vec![socket(1, &[1]), socket(2, &[2, 3])]);
+    assert_eq!(follows(&other, &[], program, unit), None, "another file");
+    let unread = read(vec![socket(1, &[1, 4])]);
+    assert_eq!(
+        follows(&unread, &[], program, unit),
+        None,
+        "a holder unread"
+    );
+    let theirs = |cgroup| {
+        let socket = |id| binding::Socket {
+            cgroup,
+            ..socket(id, &[])
+        };
+        read(vec![socket(5), socket(6)])
+    };
+    let shown = ["5", "6"].map(|id| {
+        let account = "65534".into();
+        (id.parse().unwrap(), Answer::Account { account })
+    });
+    let unit = |id| (id < 9).then(|| format!("/system.slice/{id}.service"));
+    let account = |unit: Option<&str>| {
+        let unit = unit.map(str::to_owned);
+        Some(Follows::Account {
+            account: "65534".into(),
+            unit,
+        })
+    };
+    let web = follows(&theirs(Some(7)), &shown, program, unit);
+    assert_eq!(web, account(Some("/system.slice/7.service")));
+    let mail = follows(&theirs(Some(8)), &shown, program, unit);
+    assert_ne!(mail, web, "another service");
+    assert_eq!(
+        follows(&theirs(Some(9)), &shown, program, unit),
+        account(None)
+    );
+    assert_eq!(follows(&theirs(None), &shown, program, unit), account(None));
+    let split = read(vec![
+        theirs(Some(7)).sockets[0].clone(),
+        theirs(Some(8)).sockets[1].clone(),
+    ]);
+    assert_eq!(follows(&split, &shown, program, unit), None, "two services");
+    let none = follows(&theirs(Some(7)), &[], program, unit);
+    assert_eq!(none, None, "shown as no account");
+    assert_eq!(
+        follows(&read(Vec::new()), &[], program, unit),
+        None,
+        "nothing"
+    );
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        let me = program_of_self();
+        let exe = std::env::current_exe().unwrap().canonicalize().unwrap();
+        let account = mine().unwrap();
+        assert_eq!(me, Some(Follows::Program { account, path: exe }));
+    }
+}
+
+/// This process as [`program`] reads it, its path made canonical, as
+/// `current_exe` is compared.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn program_of_self() -> Option<Follows> {
+    match program(std::process::id())? {
+        Follows::Program { account, path } => Some(Follows::Program {
+            account,
+            path: path.canonicalize().ok()?,
+        }),
+        theirs => Some(theirs),
+    }
 }

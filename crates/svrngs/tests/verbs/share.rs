@@ -466,7 +466,7 @@ async fn terminal_review_is_read_only_and_refuses_a_listener_that_changed_after_
     lender.terminal = true;
     lender.answers = Some(answering(11, (4321, 77), "navidrome", None));
     lender.changed = Some(answering(12, (4322, 78), "other", None));
-    let args = ["4533", "--group", "Lab", "--ask-after-restart"];
+    let args = ["4533", "--group", "Lab"];
     let reviewed = shares(&lender, &[&args[..], &["--plan"]].concat())
         .await
         .unwrap();
@@ -489,7 +489,8 @@ async fn terminal_review_is_read_only_and_refuses_a_listener_that_changed_after_
         "{err}"
     );
     assert!(err.to_string().contains("other in ~/dev/other"), "{err}");
-    assert!(lender.asked.borrow()[0].contains("Share this run"));
+    // Started by hand, it is followed through its restarts (`Plan::follows`).
+    assert!(lender.asked.borrow()[0].contains("Share navidrome"));
     assert!(lend::read(sam.dir.path(), &name).unwrap().is_none());
     assert_eq!(lend::revision(sam.dir.path(), &name).unwrap(), 0);
 }
@@ -891,6 +892,7 @@ fn answering(
         start: now,
         shown: vec![(id, shown)],
         beside: false,
+        follows: None,
     })
 }
 

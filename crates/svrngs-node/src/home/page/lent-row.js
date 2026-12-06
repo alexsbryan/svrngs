@@ -30,7 +30,7 @@ import { CHANGE } from './lend-change.js?v=__VERSION__';
 import { GroupChoice, called } from './group-choice.js?v=__VERSION__';
 import { clock, nextAt, notRunning } from '../question.js?v=__VERSION__';
 import { answered } from './running-look.js?v=__VERSION__';
-import { KeepRunning } from './keep-running.js?v=__VERSION__';
+import { KeepRunning, approving } from './keep-running.js?v=__VERSION__';
 import { Borrowing, many } from './lent-borrow.js?v=__VERSION__';
 import { Run } from './running-here.js?v=__VERSION__';
 import { Badge } from '../ui/badge.js?v=__VERSION__';
@@ -186,10 +186,12 @@ function Headers({ name, kept, state, doing, send }) {
 
 // Why nobody can open a held lend (door.rs `answering`, SHARE_BINDING
 // §5.5), said after its line's Closed, so none says closed again; then what
-// answers on its port now, which Keep sharing it approves.
+// answers on its port now, which Keep sharing it approves. A program
+// svrngs can't tell is the one chosen took the port: the same program
+// started again is followed by svrngs itself (door/bound.rs `adopted`).
 const HELD = {
   unapproved: 'Nobody can open it until you approve what answers on its port now.',
-  another: 'Something you didn’t approve was on its port.',
+  another: 'A program you haven’t chosen took its port, so svrngs closed it.',
   unjudged: 'svrngs can’t tell what answers on its port. Start it again.',
   changed: 'What runs it changed since you chose to keep sharing it when it starts again.',
 };
@@ -239,13 +241,13 @@ const why = (lend) =>
 // approving it would be taken (share.rs `approve`), so the page doesn't
 // judge the hold itself. It approves everything the line says answers now,
 // by that token, with the first process shown, if one (lend-change.js
-// `approve`).
+// `approve`). Where another program took the port, it shares that instead.
 /** @param {{ lend: Lend, doing: { state: string }, send: (message: Message) => void }} props */
 function Keep({ lend, doing, send }) {
   if (!lend.token) return null;
   const first = lend.answers?.[0];
   const shown = { token: lend.token, pid: first?.pid, start: first?.start };
-  return html`<${Act} words="Keep sharing it" doing=${doing} on=${{ type: 'approve', shown }} send=${send} />`;
+  return html`<${Act} words=${approving(lend)} doing=${doing} on=${{ type: 'approve', shown }} send=${send} />`;
 }
 
 // How friends' cells lead with a lend that opens in a tab: its name, or,

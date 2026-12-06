@@ -171,6 +171,11 @@ fn p1_every_prefix_replays_and_material_changes_invalidate_the_token() {
     );
 }
 
+/// Every deployment, return and availability drawn as cases.json writes
+/// it: a program started by hand, or another account's, whose lender keeps
+/// sharing it, followed through its restarts and said so (`Plan::follows`).
+/// Planted, watched failing: `Plan::follows` leaving out another account's
+/// (its review "Share this run").
 #[test]
 fn p2_host_product_matches_the_written_plans_and_words() {
     use Return::*;
@@ -229,6 +234,9 @@ fn p2_host_product_matches_the_written_plans_and_words() {
                                             reason
                                         }),
                                     ),
+                                    (_, _, reason @ ("by-hand" | "account"), _) => {
+                                        ("follow", "run", Some(reason))
+                                    }
                                     (_, _, reason, _) => ("run", "run", Some(reason)),
                                 };
                             let context = (raw, kind, app, door, availability);
@@ -255,7 +263,10 @@ fn p2_host_product_matches_the_written_plans_and_words() {
                             assert_eq!(words.button, cases["button"][method], "{context:?}");
                             assert_eq!(words.reason, why.map(|key| format!("svrngs can’t verify that sharing will come back by itself with this setup: {}.", cases["reason"][key].as_str().unwrap())), "{context:?}");
                             match (method, &plan.method) {
-                                ("reuse", Method::Reuse(_)) | ("run", Method::ThisRun) => (),
+                                ("reuse", Method::Reuse(_)) => (),
+                                ("run" | "follow", Method::ThisRun) => {
+                                    assert_eq!(plan.follows(), method == "follow", "{context:?}")
+                                }
                                 _ => panic!("wrong method: {context:?}"),
                             }
                             assert_eq!(plan.if_rev, 13);

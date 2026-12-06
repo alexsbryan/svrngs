@@ -281,9 +281,9 @@ pub struct Node {
     /// ([`crate::room::owner::spawn`]); the watch on where this computer
     /// meets its groups, which says each move ([`Host::moved`]), the ask
     /// of its groups' own relays ([`Host::check`]), and the share's watch
-    /// ([`Host::watch_share`]); and play's one owner
-    /// ([`crate::play::spawn`]).
-    _tasks: [n0_future::task::AbortOnDropHandle<()>; 5],
+    /// ([`Host::watch_share`]); play's one owner ([`crate::play::spawn`]);
+    /// and the judgment of its lends as it starts ([`crate::door::judge_at_start`]).
+    _tasks: [n0_future::task::AbortOnDropHandle<()>; 6],
     /// The rounds that keep its groups' apps here ([`crate::custody::run`]).
     #[cfg(unix)]
     _custody: n0_future::task::AbortOnDropHandle<()>,
@@ -338,6 +338,8 @@ pub struct Host {
     /// What its connection to the build's relay has done, and the door's
     /// refusals over it ([`Share`]; share-refusal).
     pub(crate) share: tokio::sync::watch::Sender<Share>,
+    /// Whether the lends judged as it starts have been ([`crate::door::judge_at_start`]).
+    pub(crate) settled: tokio::sync::watch::Sender<bool>,
     /// The home the last [`Host::say_relay`] was asked to say, which the
     /// next reads to tell a home that stayed from one passing through.
     asked: tokio::sync::watch::Sender<Option<Url>>,
@@ -502,6 +504,7 @@ impl Node {
             emergency: crate::tiers::behind(),
             held: tokio::sync::watch::Sender::new(held),
             share: tokio::sync::watch::Sender::new(Share::default()),
+            settled: tokio::sync::watch::Sender::new(false),
             asked: tokio::sync::watch::Sender::new(None),
             api_port,
             minting: Default::default(),
@@ -570,6 +573,8 @@ impl Node {
             #[cfg(unix)]
             keep: Default::default(),
         };
+        let judging = tokio::spawn(crate::door::judge_at_start(asking.door.clone()));
+        let judging = n0_future::task::AbortOnDropHandle::new(judging);
         let room = crate::room::owner::spawn(asking.clone(), owner);
         let play = crate::play::spawn(asking.clone(), player);
         #[cfg(unix)]
@@ -669,7 +674,7 @@ impl Node {
             routes,
             _acceptor: acceptor,
             _round: round,
-            _tasks: [room, homes, tiers, share, play],
+            _tasks: [room, homes, tiers, share, play, judging],
             #[cfg(unix)]
             _custody: custody,
         })

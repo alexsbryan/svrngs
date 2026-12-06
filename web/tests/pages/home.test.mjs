@@ -1216,10 +1216,13 @@ test('a page under a root has a breadcrumb back up to it, a root none', async ()
 // Keep sharing it approves what its line showed, by the token it was listed
 // with, with the first process's pid and start, at
 // /v1/lends/<name>/approve and nothing else
-// (lend-change.js `approve`; SHARE_BINDING_REVIEWS §6 #6); one listed with
-// no token, whatever holds it, offers no approval. Planted, each watched
-// failing: lent-row.js not reading `answers` (no "Now answering"); the
-// approval posted with no token (`{ pid, start }`).
+// (lend-change.js `approve`; SHARE_BINDING_REVIEWS §6 #6); held because a
+// program not chosen took its port, it says so, and the button is Share
+// this program instead; one listed with no token, whatever holds it,
+// offers no approval. Planted, each watched failing: lent-row.js not
+// reading `answers` (no "Now answering"); the approval posted with no token
+// (`{ pid, start }`); the button's words not read from the hold (Keep
+// sharing it where another program took the port).
 test('a held lend says what answers now, and Keep sharing it approves that', async () => {
   const answers = [
     { pid: 812, start: 1_763_600_000, program: 'python3', folder: '~/dev/garden' },
@@ -1242,10 +1245,12 @@ test('a held lend says what answers now, and Keep sharing it approves that', asy
   );
   await unapproved.press('#lent button', 'Keep sharing it');
   assert.deepEqual(approved, [{ token: '00c0ffee00c0ffee', pid: 812, start: 1_763_600_000 }]);
-  const another = lentWhy(await page('another'));
+  const took = await page('another');
+  assert.ok(took.text('#lent button').includes('Share this program instead'));
+  const another = lentWhy(took);
   assert.ok(
     another.includes(
-      'Something you didn’t approve was on its port. Now answering: python3 in ~/dev/garden and a program of the account _resolve.',
+      'A program you haven’t chosen took its port, so svrngs closed it. Now answering: python3 in ~/dev/garden and a program of the account _resolve.',
     ),
     another,
   );
@@ -1300,7 +1305,7 @@ test('a lend friends can’t open says Closed or Not running first, marked', asy
   const group = 'Group a group whose name this computer cannot read';
   assert.deepEqual(await drawn({ answering: false, held: 'another', answers: [] }), [
     `shelf · Closed · ${group}`,
-    'Something you didn’t approve was on its port. Nothing answers on its port now.',
+    'A program you haven’t chosen took its port, so svrngs closed it. Nothing answers on its port now.',
     ['Closed'],
   ]);
   assert.deepEqual(await drawn({ answering: false }), [

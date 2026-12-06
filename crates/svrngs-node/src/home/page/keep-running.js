@@ -118,12 +118,20 @@ const KEEP = ({ name, sharing: port }, home) => ({
   },
 });
 
+// The words of the one button a held lend's line offers, which approves
+// what answers now: Share this program instead where a program its lender
+// hasn't chosen took its port, else Keep sharing it (lent-row.js `Keep`,
+// and `after`).
+/** @param {Pick<Lend, 'held'>} lend */
+export const approving = (lend) =>
+  lend.held === 'another' ? 'Share this program instead' : 'Keep sharing it';
+
 // What follows what Start said, once it started (which says when it comes
 // back): where it is still held for svrngs's copy (not carried, or the
-// approval refused), Keep sharing it, to press.
+// approval refused), the button to press, in its own words.
 /** @param {Lend & { sharing?: number }} lend */
 const after = (lend) =>
-  (lend.sharing ?? 0) !== 0 && lend.token ? ' Press Keep sharing it so they can open it.' : '';
+  (lend.sharing ?? 0) !== 0 && lend.token ? ` Press ${approving(lend)} so they can open it.` : '';
 
 // When it comes back, off a Mac (whose agents start at login alone): at
 // login unless the person chooses boot, which changes the whole account.

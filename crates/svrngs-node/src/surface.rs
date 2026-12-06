@@ -251,14 +251,16 @@ async fn approve(
     // Half a process is refused, never approved as the token alone.
     let pid = process(asked.pid, asked.start)?;
     let read = (at.host.transport).answering(lend.raw(), port.get(), pid.map(|p| p.pid));
-    let approving = crate::share::approve((port, lend.raw()), read.await, pid, Some(&asked.token));
+    let read = read.await;
+    let follows = read.as_ref().ok().and_then(|r| r.follows.clone());
+    let approving = crate::share::approve((port, lend.raw()), read, pid, Some(&asked.token));
     let (approved, answers) = approving.map_err(refused)?;
     let keeping = match asked.keep {
         true => crate::share::Keeping::Kept(None),
-        false => crate::share::Keeping::Shown { ask: false },
+        false => crate::share::Keeping::Shown,
     };
     let keep = crate::share::granted(&lend, (&approved, &answers), keeping).map_err(refused)?;
-    crate::share::reapproved(dir, &name, (approved, keep)).map_err(refused)?;
+    crate::share::reapproved(dir, &name, (approved, keep), follows).map_err(refused)?;
     Ok(Json(serde_json::json!({ "name": name, "answers": answers })).into_response())
 }
 

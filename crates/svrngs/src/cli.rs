@@ -12,7 +12,7 @@
 //! svrngs join <link> [--as N] [--no-run]   join a group by its link, run
 //! svrngs link <group> [--origin U]
 //!                                          a new link to a group, print it, run
-//! svrngs share <port> [--group G]... [--name N] [--program P] [--pid I@S] [--replace] [--limit L] [--refuse P]... [--upload M] [--reads P]... [--ask W] [--sign-in-with-svrngs] [--readers] [--udp | --tcp] [--ask-after-restart]
+//! svrngs share <port> [--group G]... [--name N] [--program P] [--pid I@S] [--replace] [--limit L] [--refuse P]... [--upload M] [--reads P]... [--ask W] [--sign-in-with-svrngs] [--readers] [--udp | --tcp]
 //!                                          lend a service on this computer
 //! svrngs unshare <name> [--group G]... [--key K]...
 //!                                          stop lending it, or to G or K only
@@ -20,7 +20,7 @@
 //! svrngs trust <name> <key> --name W
 //!                                          open it to whoever holds a pass from <key>
 //! svrngs borrow <link>                   keep a library's link to its lend here
-//! svrngs approve <name> [--pid I@S] [--token T] [--ask-after-restart]
+//! svrngs approve <name> [--pid I@S] [--token T]
 //!                                          say what answers now, and keep lending it
 //!                                          to that on a y, or to what a list showed
 //! svrngs share --folder <dir> --group <group> keep a folder the same on every member's disk,
@@ -234,10 +234,9 @@ pub enum Verb {
     },
     /// No secret: it is read from a prompt (the module docs). Each
     /// `--group`, a name or the start of an id, as typed: who can open it;
-    /// and `--ask-after-restart` ([`share::kept`]).
-    /// and its lender's yes to a limit that pauses sharing while they use
-    /// it (`--pause`, [`lend::pauses`]).
-    Share(Share, Vec<String>, bool, bool, bool),
+    /// `--plan`; and its lender's yes to a limit that pauses sharing while
+    /// they use it (`--pause`, [`lend::pauses`]).
+    Share(Share, Vec<String>, bool, bool),
     /// `mine`: its lender using it for so long, until they say (`None`),
     /// or done (`--done`).
     Mine(LendName, Option<Option<ForSpan>>),
@@ -254,9 +253,8 @@ pub enum Verb {
     Borrow(Box<svrngs_node::borrow::Borrow>),
     /// `approve`: what answers on the lend's port approved, with `--pid`
     /// the process its lender chose (svrn-docs SHARE_BINDING §5.4), and
-    /// `--token` what a lend's list showed of it (`Offered::token`), and
-    /// `--ask-after-restart` ([`share::Keeping::Shown`]).
-    Approve(LendName, Option<share::Pid>, Option<String>, bool),
+    /// `--token` what a lend's list showed of it (`Offered::token`).
+    Approve(LendName, Option<share::Pid>, Option<String>),
     /// `share --folder --group`, asked of svrngs running here: the
     /// directory, absolute, and the group as typed.
     Folder {
@@ -357,7 +355,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let (mut pid, mut token) = (None, None);
     let mut replace = false;
     let mut sign_in = false;
-    let (mut readers, mut ask) = (false, false);
+    let mut readers = false;
     let mut carries = None;
     let mut run = true;
     let mut device = false;
@@ -449,7 +447,6 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--plan" if verb == "share" => preview = true,
             "--sign-in-with-svrngs" if verb == "share" => sign_in = true,
             "--readers" if verb == "share" => readers = true,
-            "--ask-after-restart" if matches!(verb.as_str(), "share" | "approve") => ask = true,
             "--replace" if verb == "share" => replace = true,
             "--udp" | "--tcp" if verb == "share" => {
                 let said = if arg == "--udp" { lend::Raw::Udp } else { lend::Raw::Tcp };
@@ -585,7 +582,6 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                     replace,
                 },
                 groups,
-                ask,
                 preview,
                 pause,
             ))
@@ -628,7 +624,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                 svrngs_node::borrow::Borrow::parse(&raw).ok_or(not)?,
             )))
         }
-        "approve" => Ok(Verb::Approve(lent("approve")?, pid, token, ask)),
+        "approve" => Ok(Verb::Approve(lent("approve")?, pid, token)),
         "room" => {
             let first = positional.ok_or("room wants what to serve: `svrngs room <name>...`")?;
             let names = std::iter::once(first)
@@ -814,9 +810,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let stopped = link.stopped(&root).then(|| link.said_stopped() + "\n");
             stopped.unwrap_or_else(|| Said::Borrowed(link, new).to_string())
         }
-        Verb::Approve(name, pid, token, ask) => {
-            approve(here, &name, (pid, token), Keeping::Shown { ask })?
-        }
+        Verb::Approve(name, pid, token) => approve(here, &name, (pid, token), Keeping::Shown)?,
         Verb::Open(at, print) => open(here, at.as_deref(), print).await?,
         #[cfg(windows)]
         Verb::Setup(setup) => setup.install(&root).await?,
@@ -895,7 +889,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let group = seed.name().clone();
             said(&seed, answer, |outcome| Said::Left { group, outcome })?.to_string()
         }
-        Verb::Share(mut asked, groups, ask, preview, pause) => {
+        Verb::Share(mut asked, groups, preview, pause) => {
             let known = share::well_known_kind(asked.port);
             // A lend already made keeps its groups where none is named,
             // so a forgotten flag closes nothing; a new one has none.
@@ -935,7 +929,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let theirs = terms.as_ref().map_or("", |(t, _)| *t);
             let lend = share::lend_of(&asked, known, theirs)?;
             let terminal = here.terminal();
-            let availability = if ask || !(preview || terminal) {
+            let availability = if !(preview || terminal) {
                 Availability::ThisRun
             } else {
                 Availability::Keep
@@ -2497,12 +2491,14 @@ pub fn approve(
             share::token(&seen)
         }
     };
-    let (approved, answers) = share::approve((port, lend.raw()), read(), pid, Some(&token))?;
+    let read = read();
+    let follows = read.as_ref().ok().and_then(|r| r.follows.clone());
+    let (approved, answers) = share::approve((port, lend.raw()), read, pid, Some(&token))?;
     let keep = share::granted(&lend, (&approved, &answers), keeping)?;
     let again = keep
         .as_ref()
         .map_or("", |_| ", and each time it starts again");
-    share::reapproved(here.root(), name, (approved, keep))?;
+    share::reapproved(here.root(), name, (approved, keep), follows)?;
     let kept = what_answers(&answers);
     Ok(format!("{name} is kept to {kept} now{again}.\n"))
 }

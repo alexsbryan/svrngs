@@ -574,9 +574,10 @@ test('Start with typed fields carries over a Mac job’s process', async () => {
 
 // Where what answers once svrngs's copy does is no job svrngs keeps, the
 // approve route refuses what `keep: true` asks and approves nothing
-// (surface.rs `approve`): the row says why and to press Keep sharing it,
-// beside what answers, as any held lend's does.
-test('Start leaves Keep sharing it to press where what answers is no job svrngs keeps', async () => {
+// (surface.rs `approve`): the row says why and to press its one button,
+// beside what answers, as any held lend's does: held as another program's,
+// Share this program instead (question.js `approving`).
+test('Start leaves the approve button to press where what answers is no job svrngs keeps', async () => {
   const port = 21000;
   const notes = lend('notes', { kind: 'notes' });
   const other = { unit: 'notes-by-hand.service' };
@@ -614,10 +615,10 @@ test('Start leaves Keep sharing it to press where what answers is no job svrngs 
   await at.press('#lent [role=group] button', 'Start');
   const row = at.text('#lent')[0];
   assert.deepEqual(posted, [{ token: 'another', keep: true }]);
-  const said = `svrngs runs notes now. ${unkept} Press Keep sharing it so they can open it.`;
+  const said = `svrngs runs notes now. ${unkept} Press Share this program instead so they can open it.`;
   assert.ok(row.endsWith(said), row);
   assert.ok(row.includes('notes-by-hand'), `what answers is shown: ${row}`);
-  assert.ok(at.text('#lent button').includes('Keep sharing it'), row);
+  assert.ok(at.text('#lent button').includes('Share this program instead'), row);
   assert.deepEqual([at.went, at.unanswered], [[], []]);
 });
 

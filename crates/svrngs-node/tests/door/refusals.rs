@@ -890,20 +890,28 @@ async fn each_refusal_is_decided_before_the_service_is_asked() {
 /// its port, answered 502 in words that say so and what to wait for, and
 /// the service never hears a byte; her approved socket back alone, carried,
 /// since each TCP connection is judged alone, and carried again once she
-/// approves again. A lend from V1.12.2, its program kept as then, is held
-/// until she approves, in words that say so, and nothing is recorded from
-/// its traffic. A member's listing says why a lend is held, when ada's
+/// approves again. A lend from V1.12.2, its program kept as then, while
+/// what answers is not what she could approve (another account's, on a
+/// Mac), is held, in words that say so, and nothing is recorded; once what
+/// answers is, svrngs approves it itself at the next request, which is
+/// carried, and its events.jsonl keeps that write as door/bound.rs's, its
+/// approval added. A member's listing says why a lend is held, when ada's
 /// door first judged it so, and ada's release (`closed`, `release`), and nothing only its lender reads:
 /// what answers, its token, keys, holds. Planted, each watched failing: the
 /// held connection carried anyway (200, the service asked); the old
 /// `Record` arm put back (the V1.12.2 lend carried, and its approval
 /// recorded); a TCP share held in its file (the approved socket back alone
 /// refused); `held` sent to a member (`held.filter(|_| lender)` dropped);
-/// `closed` given no `first_judged` (the kept verdict's time not read back).
+/// `closed` given no `first_judged` (the kept verdict's time not read back);
+/// `adopted` writing nothing (the V1.12.2 lend held unapproved, 502).
 #[tokio::test]
 async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
     answer_at_a();
     let (origin, heads) = origins::head_origin().await;
+    // What answers can't be approved as ada's svrngs starts (door.rs `judge_at_start`).
+    let mut theirs = svrngs_node::uid::Answering::default();
+    theirs.read.unlisted = true;
+    on_wire::runs_before(1, origin.port(), None, Ok(theirs.clone()));
     let declare = |dir: &std::path::Path, name: &str, more: &str| {
         let lends = lend::lends_dir(dir);
         std::fs::create_dir_all(&lends).unwrap();
@@ -921,6 +929,7 @@ async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
         declare(dir, "old", then);
     })
     .await;
+    world.a.settled().await;
     let bo = world.as_key(2, Alpn::Member).await;
     assert_eq!(ask(bo, "GET", "/lend/shelf/whoami", "").await.status, 200);
     let heard = heads.lock().unwrap().len();
@@ -955,8 +964,9 @@ async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
     assert_eq!(back.status, 200, "the approved socket back alone");
     let shelf = LendName::parse("shelf").unwrap();
     let approval = svrngs_node::node::approval();
-    svrngs_node::share::reapproved(world.dir.path(), &shelf, (approval, None)).unwrap();
+    svrngs_node::share::reapproved(world.dir.path(), &shelf, (approval, None), None).unwrap();
     assert_eq!(ask(bo, "GET", "/lend/shelf/whoami", "").await.status, 200);
+    on_wire::answers(&world.a, origin.port(), Ok(theirs));
     let reply = ask(bo, "GET", "/lend/old/whoami", "").await;
     let words = "ada’s old is closed for now: svrngs on ada’s computer has no record of which program it shares. ada can open it again from their home page.";
     refused(&reply, 502, "away", words);
@@ -1010,6 +1020,19 @@ async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
     let read: Vec<svrngs_node::lend::Offered> =
         serde_json::from_value(lends["lends"].clone()).unwrap();
     assert_eq!(serde_json::json!(read), lends["lends"]);
+    on_wire::answers(&world.a, origin.port(), Ok(svrngs_node::node::answering()));
+    let carried = ask(bo, "GET", "/lend/old/whoami", "").await;
+    assert_eq!(carried.status, 200, "approved by svrngs itself");
+    let old = lend::read(world.dir.path(), &LendName::parse("old").unwrap());
+    assert!(old.unwrap().unwrap().terms.approved.is_some());
+    let kept = std::fs::read_to_string(world.dir.path().join(svrngs_node::events::FILE)).unwrap();
+    let written = (kept.lines())
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .find(|e| e["event"] == "lend-written" && e["lend"] == "old")
+        .unwrap_or_else(|| panic!("{kept}"));
+    let code = written["code"].as_str().unwrap();
+    assert!(code.contains("door/bound.rs"), "{written}");
+    assert_eq!(written["approved"], "added", "{written}");
 }
 
 /// **A UDP lend with nothing on its port is listed as its requests judge
@@ -1050,6 +1073,228 @@ async fn a_udp_lend_with_nothing_on_its_port_is_listed_away() {
         .map(|e| e["state"].clone())
         .collect();
     assert_eq!(verdicts, ["away"], "{kept}");
+}
+
+/// **A lend whose approval follows its program is carried after that
+/// program starts again, and another program gets nothing** (the
+/// operator, 2026-12-05): ada approved serve in cgroup 4, following
+/// `/usr/bin/serve` run by account 1000. Started again (cgroup 5): bo's
+/// request is carried, the service heard it, the approval the new socket.
+/// Another executable on the port (cgroup 9), then the same one run by
+/// another account: each 502 in the words of a program ada didn't choose,
+/// the service hearing nothing. Planted, watched failing: `bound::judged`
+/// passing a followed lend's hold by (the restart's request answered 502).
+#[tokio::test]
+async fn a_followed_lend_is_carried_after_its_program_restarts_and_another_gets_nothing() {
+    answer_at_a();
+    let (origin, heads) = origins::head_origin().await;
+    let port = origin.port();
+    let world = World::on_wire(|dir| {
+        let lends = lend::lends_dir(dir);
+        std::fs::create_dir_all(&lends).unwrap();
+        let approved = r#""approved":{"sockets":[1],"cgroups":[4],"at":"127.0.0.1"}"#;
+        let follows = r#""follows":{"program":{"account":1000,"path":"/usr/bin/serve"}}"#;
+        let body =
+            format!(r#"{{"port":{port},"kind":"k","groups":["{NS}"],{approved},{follows}}}"#);
+        std::fs::write(lends.join("serve.json"), body).unwrap();
+    })
+    .await;
+    let bo = world.as_key(2, Alpn::Member).await;
+    let runs = |id: u64, cgroup: u64, (account, path): (u32, &str)| {
+        let read = in_unit(id, cgroup);
+        let (sockets, _) = read.clone().unwrap();
+        let program = "serve".into();
+        let shown = svrngs_node::lend::Answer::Program {
+            pid: 7,
+            start: 7,
+            program,
+            folder: None,
+        };
+        let follows = svrngs_node::lend::Follows::Program {
+            account,
+            path: path.into(),
+        };
+        let answering = svrngs_node::uid::Answering {
+            read: sockets,
+            shown: vec![(id, shown)],
+            follows: Some(follows),
+            ..Default::default()
+        };
+        on_wire::reads(&world.a, port, read);
+        on_wire::answers(&world.a, port, Ok(answering));
+    };
+    runs(1, 4, (1000, "/usr/bin/serve"));
+    assert_eq!(ask(bo, "GET", "/lend/serve/whoami", "").await.status, 200);
+    runs(2, 5, (1000, "/usr/bin/serve"));
+    let heard = heads.lock().unwrap().len();
+    let again = ask(bo, "GET", "/lend/serve/whoami", "").await;
+    assert_eq!(again.status, 200, "started again, followed");
+    assert_eq!(
+        heads.lock().unwrap().len(),
+        heard + 1,
+        "the service heard it"
+    );
+    let serve = lend::read(world.dir.path(), &LendName::parse("serve").unwrap());
+    let approved = serve.unwrap().unwrap().terms.approved.unwrap();
+    assert_eq!(
+        (approved.sockets, approved.cgroups),
+        ([2].into(), [5].into())
+    );
+    let heard = heads.lock().unwrap().len();
+    for other in [(1000, "/usr/bin/other"), (1001, "/usr/bin/serve")] {
+        runs(3, 9, other);
+        let reply = ask(bo, "GET", "/lend/serve/whoami", "").await;
+        refused(
+            &reply,
+            502,
+            "away",
+            "a program ada didn’t choose was on its port",
+        );
+    }
+    assert_eq!(
+        heads.lock().unwrap().len(),
+        heard,
+        "the service heard nothing"
+    );
+    world.a.net().close().await;
+}
+
+/// **An approval made before svrngs recorded what it follows follows its
+/// program once a request it carried has recorded it** (the operator,
+/// 2026-12-05): ada approved serve in cgroup 4, with nothing recorded of
+/// what it follows. Started again before any request was carried
+/// (cgroup 5): 502, held, as before. Back as approved (cgroup 4), bo's
+/// request is carried and `/usr/bin/serve` recorded, kept as door/bound.rs's
+/// write. Started again (cgroup 5): bo's request is carried, the service
+/// heard it. Planted, watched failing: `judged` without its arm for a
+/// carried approval (nothing recorded).
+#[tokio::test]
+async fn an_approval_from_before_follows_is_carried_through_a_restart_after_one_request() {
+    answer_at_a();
+    let (origin, heads) = origins::head_origin().await;
+    let port = origin.port();
+    let world = World::on_wire(|dir| {
+        let lends = lend::lends_dir(dir);
+        std::fs::create_dir_all(&lends).unwrap();
+        let approved = r#""approved":{"sockets":[1],"cgroups":[4],"at":"127.0.0.1"}"#;
+        let body = format!(r#"{{"port":{port},"kind":"k","groups":["{NS}"],{approved}}}"#);
+        std::fs::write(lends.join("serve.json"), body).unwrap();
+    })
+    .await;
+    let bo = world.as_key(2, Alpn::Member).await;
+    let runs = |id: u64, cgroup: u64| {
+        let read = in_unit(id, cgroup);
+        let (sockets, _) = read.clone().unwrap();
+        let shown = svrngs_node::lend::Answer::Program {
+            pid: 7,
+            start: 7,
+            program: "serve".into(),
+            folder: None,
+        };
+        let follows = svrngs_node::lend::Follows::Program {
+            account: 1000,
+            path: "/usr/bin/serve".into(),
+        };
+        let answering = svrngs_node::uid::Answering {
+            read: sockets,
+            shown: vec![(id, shown)],
+            follows: Some(follows),
+            ..Default::default()
+        };
+        on_wire::reads(&world.a, port, read);
+        on_wire::answers(&world.a, port, Ok(answering));
+    };
+    runs(2, 5);
+    let reply = ask(bo, "GET", "/lend/serve/whoami", "").await;
+    refused(
+        &reply,
+        502,
+        "away",
+        "a program ada didn’t choose was on its port",
+    );
+    runs(1, 4);
+    assert_eq!(ask(bo, "GET", "/lend/serve/whoami", "").await.status, 200);
+    let serve = lend::read(world.dir.path(), &LendName::parse("serve").unwrap());
+    let follows = serve.unwrap().unwrap().terms.follows;
+    assert!(follows.is_some(), "recorded");
+    runs(2, 5);
+    let heard = heads.lock().unwrap().len();
+    let again = ask(bo, "GET", "/lend/serve/whoami", "").await;
+    assert_eq!(again.status, 200, "started again, followed");
+    assert_eq!(
+        heads.lock().unwrap().len(),
+        heard + 1,
+        "the service heard it"
+    );
+    let kept = std::fs::read_to_string(world.dir.path().join(svrngs_node::events::FILE)).unwrap();
+    let written = (kept.lines())
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .find(|e| e["event"] == "lend-written" && e["lend"] == "serve")
+        .unwrap_or_else(|| panic!("{kept}"));
+    let code = written["code"].as_str().unwrap();
+    assert!(code.contains("door/bound.rs"), "{written}");
+    world.a.net().close().await;
+}
+
+/// **An approval from before svrngs recorded what it follows has it
+/// recorded as svrngs starts** (the operator, 2026-12-05): ada approved serve
+/// in cgroup 4, nothing recorded of what it follows, and it answers as her
+/// svrngs starts. Once its start's judgment is done, serve follows
+/// `/usr/bin/serve`; started again (cgroup 5) before any request, bo's first
+/// request is carried. Planted, watched failing: `judge_at_start` passing over an
+/// approval with nothing recorded of what it follows (nothing recorded).
+#[tokio::test]
+async fn an_approval_from_before_follows_is_given_it_as_svrngs_starts() {
+    answer_at_a();
+    let (origin, heads) = origins::head_origin().await;
+    let port = origin.port();
+    let (read, answering) = serving(1, 4);
+    on_wire::runs_before(1, port, Some(read), answering);
+    let world = World::on_wire(|dir| {
+        let lends = lend::lends_dir(dir);
+        std::fs::create_dir_all(&lends).unwrap();
+        let approved = r#""approved":{"sockets":[1],"cgroups":[4],"at":"127.0.0.1"}"#;
+        let body = format!(r#"{{"port":{port},"kind":"k","groups":["{NS}"],{approved}}}"#);
+        std::fs::write(lends.join("serve.json"), body).unwrap();
+    })
+    .await;
+    world.a.settled().await;
+    let serve = lend::read(world.dir.path(), &LendName::parse("serve").unwrap());
+    assert!(serve.unwrap().unwrap().terms.follows.is_some(), "recorded");
+    let (read, answering) = serving(2, 5);
+    on_wire::reads(&world.a, port, read);
+    on_wire::answers(&world.a, port, answering);
+    let bo = world.as_key(2, Alpn::Member).await;
+    let reply = ask(bo, "GET", "/lend/serve/whoami", "").await;
+    assert_eq!(
+        reply.status, 200,
+        "started again before any request, followed"
+    );
+    assert_eq!(heads.lock().unwrap().len(), 1, "the service heard it");
+    world.a.net().close().await;
+}
+
+/// `/usr/bin/serve`, run by account 1000, alone on a share's port in
+/// `cgroup` ([`in_unit`]): as the door reads it, and as an approval does.
+fn serving(id: u64, cgroup: u64) -> (svrngs_node::iroh::PortRead, svrngs_node::iroh::PortAnswer) {
+    let read = in_unit(id, cgroup);
+    let shown = svrngs_node::lend::Answer::Program {
+        pid: 7,
+        start: 7,
+        program: "serve".into(),
+        folder: None,
+    };
+    let follows = svrngs_node::lend::Follows::Program {
+        account: 1000,
+        path: "/usr/bin/serve".into(),
+    };
+    let answering = svrngs_node::uid::Answering {
+        read: read.clone().unwrap().0,
+        shown: vec![(id, shown)],
+        follows: Some(follows),
+        ..Default::default()
+    };
+    (read, Ok(answering))
 }
 
 /// The socket `id` alone on a share's port, made in `cgroup`, which took

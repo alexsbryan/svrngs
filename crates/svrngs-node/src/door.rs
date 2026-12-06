@@ -827,6 +827,31 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
     Ok(offered.into_iter().flatten().collect())
 }
 
+/// Each lend here whose approval svrngs may make or complete, judged once as
+/// a list judges it ([`answering`], [`bound::judged`]) as svrngs starts,
+/// waited on by nothing: one approved for nothing ([`bound::adopted`]), and
+/// a TCP one approved with nothing recorded of what it follows
+/// ([`bound::followed`]). So each is recorded while the program approved is
+/// still the one running, not at the first request after it starts again.
+/// Said done on `Host::settled`.
+pub(crate) async fn judge_at_start(door: Door) {
+    let all = lend::all(&door.data_dir).inspect_err(|e| tracing::debug!(target: "door", error = %e, "door: start — the lends can't be read, so none is judged"));
+    let unsettled = |l: &Lend| {
+        let follows = l.raw() == Raw::Tcp && l.terms.follows.is_none();
+        l.port().is_some() && (l.terms.approved.is_none() || follows)
+    };
+    for lend in all
+        .unwrap_or_default()
+        .into_iter()
+        .flatten()
+        .filter(unsettled)
+    {
+        let (took, held) = answering(&door, &lend).await;
+        tracing::debug!(target: "door", lend = %lend.name, ?took, ?held, "door: start — a lend judged once, so svrngs's approval of it, or what its approval follows, is recorded now");
+    }
+    door.folders.host.settled.send_replace(true);
+}
+
 /// How long a lend's port has to take a connection to be said running.
 /// A refused one says so at once; this bounds a port that drops it.
 const ANSWER_WAIT: Duration = Duration::from_millis(300);
@@ -861,7 +886,7 @@ async fn answering(door: &Door, lend: &Lend) -> (Option<bool>, Option<Hold>) {
     let judgment = bound::judged((net, &door.data_dir, lend), read).await;
     let held = match judgment {
         Err(Unsent::Held(held)) => Some(held),
-        _ => approved.is_none().then_some(Hold::Unapproved),
+        _ => None,
     };
     tracing::debug!(target: "door", lend = %lend.name, ?took, ?judgment, ?held, "door: lends — whether a lend's port takes a connection, and whether what is there is what its lender approved");
     // Its verdict is the one its requests are judged by: nothing on a UDP

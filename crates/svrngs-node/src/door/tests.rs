@@ -609,6 +609,7 @@ fn port_lend(name: &str, groups: &[&str]) -> Lend {
             drops: Vec::new(),
             approved: None,
             keep: None,
+            follows: None,
             revision: None,
         },
     }
@@ -1397,7 +1398,7 @@ fn a_hold_is_kept_in_the_lend_s_file_until_its_lender_approves_again() {
         "the approved socket back alone"
     );
     let since = binding::approve(&alone(3), None).unwrap();
-    crate::share::reapproved(dir.path(), &shelf.name, (since, None)).unwrap();
+    crate::share::reapproved(dir.path(), &shelf.name, (since, None), None).unwrap();
     let stale = decided(&shelf, 2);
     assert!(
         stale.is_err(),
@@ -1423,7 +1424,7 @@ fn a_hold_is_kept_in_the_lend_s_file_until_its_lender_approves_again() {
     mac.lasting = false;
     mac.sockets[0].holders = [(5, 5)].into();
     let approved = binding::approve(&mac, None).unwrap();
-    crate::share::reapproved(dir.path(), &shelf.name, (approved, None)).unwrap();
+    crate::share::reapproved(dir.path(), &shelf.name, (approved, None), None).unwrap();
     let mut exited = mac.clone();
     exited.sockets.push(binding::Socket {
         holders: Default::default(),
@@ -2329,7 +2330,7 @@ fn a_lend_kept_to_a_unit_is_renewed_after_it_restarts_and_only_then() {
     );
     assert_eq!(now(), kept);
     let since = binding::approve(&in_unit(9, 11, 2).0, None).unwrap();
-    crate::share::reapproved(dir.path(), &coder.name, (since, Some(keep.clone()))).unwrap();
+    crate::share::reapproved(dir.path(), &coder.name, (since, Some(keep.clone())), None).unwrap();
     let raced = renewed(&kept, &in_unit(10, 12, 2), job("f1", &[12]));
     assert_eq!(
         raced, another,
@@ -2371,6 +2372,254 @@ fn a_lend_kept_to_a_unit_is_renewed_after_it_restarts_and_only_then() {
         "a renewal cannot write over a byte-for-byte redeclaration"
     );
     assert_eq!(now().terms.approved, recreated.terms.approved);
+}
+
+/// What an approval of `read` reads, each socket shown as one program, and
+/// followed as `follows`.
+fn answering_as(
+    read: &(binding::Read, binding::Took),
+    follows: Option<crate::lend::Follows>,
+) -> crate::iroh::PortAnswer {
+    let shown = |s: &binding::Socket| {
+        let program = "serve".into();
+        let (pid, start, folder) = (7, 7, None);
+        (
+            s.id,
+            crate::lend::Answer::Program {
+                pid,
+                start,
+                program,
+                folder,
+            },
+        )
+    };
+    let shown = read.0.sockets.iter().map(shown).collect();
+    let (read, follows) = (read.0.clone(), follows);
+    Ok(crate::uid::Answering {
+        read,
+        shown,
+        follows,
+        ..Default::default()
+    })
+}
+
+/// `/usr/bin/<name>` run by the account `account`, as an approval follows it.
+fn program(account: u32, name: &str) -> Option<crate::lend::Follows> {
+    let path = format!("/usr/bin/{name}").into();
+    Some(crate::lend::Follows::Program { account, path })
+}
+
+/// **A lend from before approvals is approved by svrngs itself for what
+/// answers on its port, and nothing there is away** (the operator,
+/// 2026-12-05): old, lent before approvals, nothing approved. Nothing
+/// answers: away, nothing written. Something answers, and the door's
+/// connection was taken elsewhere (cgroup 9): held unapproved, nothing
+/// written. Then what answers, and took it: approved, carried, and what it
+/// follows written with it, kept as this code's write with its approval
+/// added. An approval its lender made meanwhile is never written over: the
+/// read carried only where theirs covers it. Planted, each watched failing:
+/// nothing answering held unapproved (`NothingListens` taken as any refusal);
+/// the approval carried unwritten (`written`'s edit dropped).
+#[test]
+fn a_lend_from_before_approvals_is_approved_by_svrngs_for_what_answers() {
+    use bound::Unsent;
+    let dir = tempfile::tempdir().unwrap();
+    let mut old = Lend::carried("old", "house").unwrap();
+    old.source = Source::Port(std::num::NonZeroU16::new(9001).unwrap());
+    crate::lend::declare(dir.path(), &old, None).unwrap();
+    let now = || crate::lend::read(dir.path(), &old.name).unwrap().unwrap();
+    let served = program(1000, "serve");
+    let adopted = |lend: &Lend, read: &(binding::Read, binding::Took)| {
+        bound::adopted(dir.path(), lend, read, answering_as(read, served.clone()))
+    };
+    let unapproved = Err(Unsent::Held(Hold::Unapproved));
+    let nothing = binding::Read {
+        sockets: Vec::new(),
+        ..alone(1)
+    };
+    let nothing = (nothing, binding::Took::Datagram);
+    assert_eq!(
+        adopted(&now(), &nothing),
+        Err(Unsent::Away),
+        "nothing answers"
+    );
+    let elsewhere = (alone(1), binding::Took::Cgroup(9));
+    assert_eq!(adopted(&now(), &elsewhere), unapproved, "taken elsewhere");
+    assert_eq!(now().terms.approved, None, "nothing written");
+    let judged = now();
+    assert_eq!(adopted(&judged, &in_unit(1, 4, 1)), Ok(()), "approved");
+    let terms = now().terms;
+    let approved = terms.approved.as_ref().map(|a| (&a.sockets, &a.cgroups));
+    assert_eq!(approved, Some((&[1].into(), &[4].into())));
+    assert_eq!(terms.follows, served, "what it follows written with it");
+    let kept = std::fs::read_to_string(dir.path().join(crate::events::FILE)).unwrap();
+    let written = kept.lines().last().unwrap();
+    assert!(
+        written.contains("door/bound.rs") && written.contains(r#""approved":"added""#),
+        "{written}"
+    );
+    let since = binding::approve(&in_unit(2, 5, 1).0, None).unwrap();
+    crate::share::reapproved(dir.path(), &old.name, (since, None), None).unwrap();
+    assert_eq!(
+        adopted(&judged, &in_unit(3, 6, 1)),
+        unapproved,
+        "not over theirs"
+    );
+    assert_eq!(
+        adopted(&judged, &in_unit(2, 5, 1)),
+        Ok(()),
+        "carried by theirs"
+    );
+    assert_eq!(now().terms.follows, None, "theirs kept");
+}
+
+/// **An approval follows its program through restarts, and only its
+/// program** (the operator, 2026-12-05): serve, approved in cgroup 4,
+/// following `/usr/bin/serve` run by account 1000. Started again (cgroup
+/// 5): approved afresh from what answers, carried. Then, each refused,
+/// held as another's, nothing written: another executable; the same one
+/// run by another account; one svrngs can't tell; one that answers on ::1
+/// where it was approved on 127.0.0.1; its approval held. A program of
+/// another account, followed as that account and the service it runs in:
+/// the same account in the same service started again carried; another
+/// account, or the same one in another service or in none, not. Planted,
+/// each watched failing: the executable not compared (`/usr/bin/other`
+/// carried); the account not compared (account 1001 carried); the service
+/// not compared (`mail.service` carried).
+#[test]
+fn an_approval_follows_its_program_through_restarts_and_only_its_program() {
+    use crate::lend::Follows;
+    use bound::Unsent;
+    let dir = tempfile::tempdir().unwrap();
+    let mut serve = Lend::carried("serve", "house").unwrap();
+    serve.source = Source::Port(std::num::NonZeroU16::new(9001).unwrap());
+    serve.terms.approved = binding::approve(&in_unit(1, 4, 1).0, None).ok();
+    serve.terms.follows = program(1000, "serve");
+    crate::lend::declare(dir.path(), &serve, None).unwrap();
+    let now = || crate::lend::read(dir.path(), &serve.name).unwrap().unwrap();
+    let adopted = |lend: &Lend, read: &(binding::Read, binding::Took), follows| {
+        bound::adopted(dir.path(), lend, read, answering_as(read, follows))
+    };
+    let another = Err(Unsent::Held(Hold::Another));
+    let restarted = in_unit(2, 5, 1);
+    assert_eq!(
+        adopted(&now(), &restarted, program(1000, "serve")),
+        Ok(()),
+        "started again"
+    );
+    let approved = now().terms.approved.unwrap();
+    assert_eq!(
+        (approved.sockets, approved.cgroups),
+        ([2].into(), [5].into())
+    );
+    let judged = now();
+    let other = in_unit(3, 6, 1);
+    assert_eq!(
+        adopted(&judged, &other, program(1000, "other")),
+        another,
+        "another executable"
+    );
+    assert_eq!(
+        adopted(&judged, &other, program(1001, "serve")),
+        another,
+        "another account"
+    );
+    assert_eq!(adopted(&judged, &other, None), another, "can't be told");
+    let mut moved = other.clone();
+    moved.0.sockets[0].at = std::net::Ipv6Addr::LOCALHOST.into();
+    assert_eq!(
+        adopted(&judged, &moved, program(1000, "serve")),
+        another,
+        "elsewhere"
+    );
+    assert_eq!(now(), judged, "nothing written for any refusal");
+    crate::lend::mutate(dir.path(), &serve.name, |l| {
+        l.terms.approved.as_mut().unwrap().held = true;
+    })
+    .unwrap();
+    assert_eq!(
+        adopted(&now(), &other, program(1000, "serve")),
+        another,
+        "held"
+    );
+    let theirs = |account: &str, unit: Option<&str>| {
+        let unit = unit.map(str::to_owned);
+        let account = account.into();
+        Some(Follows::Account { account, unit })
+    };
+    let web = Some("/system.slice/web.service");
+    crate::lend::mutate(dir.path(), &serve.name, |l| {
+        l.terms.approved.as_mut().unwrap().held = false;
+        l.terms.follows = theirs("65534", web);
+    })
+    .unwrap();
+    let others = [
+        (theirs("65533", web), "another account's"),
+        (
+            theirs("65534", Some("/system.slice/mail.service")),
+            "another service",
+        ),
+        (theirs("65534", None), "in no service"),
+    ];
+    for (follows, why) in others {
+        assert_eq!(adopted(&now(), &other, follows), another, "{why}");
+    }
+    assert_eq!(
+        adopted(&now(), &other, theirs("65534", web)),
+        Ok(()),
+        "the same account's, in the same service"
+    );
+}
+
+/// **An approval made before svrngs recorded what it follows has it
+/// recorded from a read that carries it, and only from one** (the operator,
+/// 2026-12-05): serve, approved in cgroup 4, follows nothing recorded. Read
+/// as another program answering (cgroup 6): nothing written. Read as the
+/// program approved: `/usr/bin/serve` recorded, so its restart (cgroup 5)
+/// is followed. A program nothing can follow: `Nothing`, recorded once, and
+/// its restart stays held. Planted, watched failing: `followed` without its
+/// check (another program's file recorded).
+#[test]
+fn an_approval_from_before_follows_is_given_what_it_follows_only_from_a_read_it_carries() {
+    use crate::lend::Follows;
+    use bound::Unsent;
+    let dir = tempfile::tempdir().unwrap();
+    let mut serve = Lend::carried("serve", "house").unwrap();
+    serve.source = Source::Port(std::num::NonZeroU16::new(9001).unwrap());
+    let approved = in_unit(1, 4, 1);
+    serve.terms.approved = binding::approve(&approved.0, None).ok();
+    crate::lend::declare(dir.path(), &serve, None).unwrap();
+    let now = || crate::lend::read(dir.path(), &serve.name).unwrap().unwrap();
+    let followed = |read: &(binding::Read, binding::Took), follows| {
+        bound::followed(dir.path(), &now(), &approved.1, answering_as(read, follows))
+    };
+    followed(&in_unit(3, 6, 1), program(1000, "other"));
+    assert_eq!(now().terms.follows, None, "another program's read");
+    followed(&approved, program(1000, "serve"));
+    assert_eq!(now().terms.follows, program(1000, "serve"));
+    let restarted = bound::adopted(
+        dir.path(),
+        &now(),
+        &in_unit(2, 5, 1),
+        answering_as(&in_unit(2, 5, 1), program(1000, "serve")),
+    );
+    assert_eq!(restarted, Ok(()), "its restart followed");
+    crate::lend::mutate(dir.path(), &serve.name, |l| l.terms.follows = None).unwrap();
+    let approved = in_unit(2, 5, 1);
+    bound::followed(
+        dir.path(),
+        &now(),
+        &approved.1,
+        answering_as(&approved, None),
+    );
+    assert_eq!(
+        now().terms.follows,
+        Some(Follows::Nothing),
+        "nothing to follow"
+    );
+    let again = in_unit(7, 8, 1);
+    let held = bound::adopted(dir.path(), &now(), &again, answering_as(&again, None));
+    assert_eq!(held, Err(Unsent::Held(Hold::Another)));
 }
 
 /// **A grant is renewed by what runs or as the last release made it, and
@@ -2430,13 +2679,11 @@ fn a_grant_made_of_a_unit_s_files_whole_still_stands_and_one_matching_neither_is
 /// account's user manager only for a service below `user@<uid>.service`,
 /// the first that isn't a slice; a terminal's scope, another account's
 /// service and the user manager itself name none, and an approval of
-/// anything but one unit's job grants nothing, nor one its lender asked to
-/// choose again after each restart. Planted, watched failing: `unit_of`
+/// anything but one unit's job grants nothing. Planted, watched failing: `unit_of`
 /// not asking for a service (the terminal's scope named).
 #[test]
 fn a_transient_job_is_never_named_a_unit_so_never_granted() {
     use crate::job::unit_of;
-    use crate::lend::Answer;
     let at = "/user.slice/user-1000.slice/user@1000.service";
     assert_eq!(
         unit_of(&format!("{at}/app.slice/svrngs-keeper-coder.service"), 1000),
@@ -2465,14 +2712,14 @@ fn a_transient_job_is_never_named_a_unit_so_never_granted() {
         None,
         "a system service"
     );
-    let doc = port_lend("doc", &[]);
-    let approved = binding::approve(&alone(1), None).unwrap();
-    let kept = |answers: &[Answer], ask| crate::share::kept(&doc, (&approved, answers), ask);
-    assert_eq!(kept(&[], true), None, "asked after each restart");
     // Linux's grant is read from what answers; a Mac's from the agent it
     // runs under (job/mac/tests.rs).
     #[cfg(not(target_os = "macos"))]
     {
+        use crate::lend::Answer;
+        let doc = port_lend("doc", &[]);
+        let approved = binding::approve(&alone(1), None).unwrap();
+        let kept = |answers: &[Answer]| crate::share::kept(&doc, (&approved, answers));
         let program = Answer::Program {
             pid: 1,
             start: 1,
@@ -2483,15 +2730,10 @@ fn a_transient_job_is_never_named_a_unit_so_never_granted() {
             unit: unit.into(),
             description: None,
         };
-        assert_eq!(kept(&[program.clone()], false), None);
-        assert_eq!(kept(&[job("a.service"), program], false), None);
-        assert_eq!(kept(&[job("a.service"), job("b.service")], false), None);
-        assert_eq!(
-            kept(&[job("a.service")], true),
-            None,
-            "asked after each restart"
-        );
-        assert_eq!(kept(&[], false), None);
+        assert_eq!(kept(&[program.clone()]), None);
+        assert_eq!(kept(&[job("a.service"), program]), None);
+        assert_eq!(kept(&[job("a.service"), job("b.service")]), None);
+        assert_eq!(kept(&[]), None);
     }
 }
 

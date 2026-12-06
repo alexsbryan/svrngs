@@ -502,17 +502,23 @@ pub struct Terms {
     /// What its lender approved on its port (svrn-docs SHARE_BINDING §5.1):
     /// the door carries a connection only to that ([`crate::door::bound`]).
     /// None for a carried app, which svrngs serves itself, and for one lent
-    /// before this, which is held until its lender approves what runs. An
+    /// before this, until svrngs approves what answers first (door/bound.rs
+    /// `adopted`). An
     /// svrngs from before approvals refuses a file that holds one, so a
     /// downgrade lends nothing unbound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approved: Option<Approved>,
     /// The unit its lender approved, renewed through the unit's restarts
     /// (svrn-docs KEEP_SHARING_ON_RESTART §2, door/bound.rs `renewed`):
-    /// none when what they approved runs in no unit of theirs, or they
-    /// asked to choose again after each. An svrngs from before refuses it.
+    /// none when what they approved runs in no unit of theirs. An svrngs
+    /// from before refuses it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep: Option<crate::job::Keep>,
+    /// The program its approval follows through that program's restarts,
+    /// read with it (door/bound.rs `adopted`): none where it couldn't be
+    /// told. An svrngs from before refuses it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<Follows>,
     /// When it was first lent, in Unix seconds, which a group's page says
     /// ("Lent on 3 Oct"): written with a new lend and kept through each
     /// change ([`changed`]), so one lent before this says none, never
@@ -847,6 +853,29 @@ pub enum Answer {
     },
 }
 
+/// Who answers on a lend's port, as an approval follows it through restarts
+/// ([`crate::uid::follows`]): every socket there held by one executable file,
+/// by its path, run by one account; or every one another account's, whose
+/// programs this account can't read, by that account and, on Linux, the
+/// systemd service it runs in, by its cgroup path ([`crate::job::service`]),
+/// where it runs in one; or, read and none of those, nothing, so an
+/// approval made before svrngs recorded this is read for it once
+/// (door/bound.rs `followed`). Compared, unlike [`Answer`], and never shown.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase", deny_unknown_fields)]
+pub enum Follows {
+    Program {
+        account: u32,
+        path: PathBuf,
+    },
+    Account {
+        account: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unit: Option<String>,
+    },
+    Nothing,
+}
+
 impl std::fmt::Display for Answer {
     /// "python3 in ~/dev/garden", "a program of the account _resolve", or
     /// "the service svrngs-keeper-coder.service (coder, kept by svrngs-keeper)".
@@ -1009,10 +1038,14 @@ pub(crate) fn keep(
 }
 
 /// The lend `name` as its declaration says, or `None` when this computer
-/// lends nothing by that name.
+/// lends nothing by that name; with its revision where the door may approve
+/// it afresh or record what its approval follows (door/bound.rs `renewed`,
+/// `adopted`, `followed`): all but one whose approval follows nothing and
+/// that isn't kept to a unit.
 pub fn read(data_dir: &Path, name: &LendName) -> Result<Option<Lend>, LendError> {
     let seen = stored(data_dir, name, None)?;
-    if seen.as_ref().is_none_or(|l| l.terms.keep.is_none()) {
+    let renews = |t: &Terms| t.keep.is_some() || t.follows != Some(Follows::Nothing);
+    if seen.as_ref().is_none_or(|l| !renews(&l.terms)) {
         return Ok(seen);
     }
     // Read the revision first: a later write can only make it stale, never

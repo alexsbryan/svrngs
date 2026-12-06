@@ -95,6 +95,13 @@ pub enum KeepRuns {
 }
 
 impl Plan<'_> {
+    /// Whether the share follows its program through restarts, svrngs
+    /// keeping nothing of it (door/bound.rs `adopted`): one started by hand,
+    /// or another account's, whose lender keeps sharing it.
+    pub fn follows(&self) -> bool {
+        matches!(self.reason, Some(Reason::ByHand | Reason::OtherAccount(_)))
+    }
+
     fn audience(&self) -> String {
         let names: Vec<_> = self.terms.groups.values().map(String::as_str).collect();
         match names.is_empty() {
@@ -139,6 +146,10 @@ impl Plan<'_> {
         let (impact, button) = match self.method {
             Method::Reuse(job) => (
                 format!("Trust your service {job} to answer after a restart. The share can follow it even if the program at the same path is replaced."),
+                format!("Share {name}"),
+            ),
+            Method::ThisRun if self.follows() => (
+                format!("svrngs won’t restart {name}. Each time the same program starts again on its port, the share follows it."),
                 format!("Share {name}"),
             ),
             Method::ThisRun => (

@@ -95,6 +95,7 @@ async fn sam_through_a_relay_on_this_computer() {
             drops: Vec::new(),
             approved: None,
             keep: None,
+            follows: None,
             revision: None,
         },
     };
