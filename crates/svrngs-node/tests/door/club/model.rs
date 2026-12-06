@@ -116,6 +116,15 @@ async fn c1(s: &mut Scene) {
         "C1: Film Club {film:?} spent, Waller Block {waller:?}: each debit in the ring chosen"
     );
 
+    // A slot is said free when its answer's end reaches the allocator, which
+    // can trail Nora's last byte (run 47586216107): wait for both.
+    let ended = |l: &str| l.contains(" free, the answer ended");
+    while s.club.lines().iter().filter(|l| ended(l)).count() < 2 {
+        let at = s.club.lines().len();
+        if s.club.saw(at, ended, SOON).await.is_none() {
+            unjudged!("C1's answers were never said ended: {:#?}", s.club.lines());
+        }
+    }
     let (said, before) = (s.club.lines().len(), predicted(s).await);
     let mut kim = s.dial(KIM).await;
     for (what, pass) in [
