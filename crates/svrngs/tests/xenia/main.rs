@@ -29,6 +29,9 @@ mod common;
 #[path = "../scenes/people.rs"]
 #[allow(dead_code)]
 mod people;
+#[path = "../../../svrngs-node/tests/common/podman.rs"]
+#[allow(dead_code)]
+mod podman;
 
 /// The worlds' svrngs (people.rs `program`): the product this build makes,
 /// n0's reach and all, as a stranger runs it; it prints nothing first.
