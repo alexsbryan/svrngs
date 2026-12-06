@@ -102,4 +102,9 @@ said enabled "$(as_b systemctl --user is-enabled svrngs || true)"
 said version_after "$(as_b svrngs version | head -1)"
 said group_after "$(group)"
 said identity_after "$(sha256sum /home/b/.svrngs/identity | cut -d' ' -f1)"
-said dangling "$(find /home/b/.config/systemd/user -xtype l 2>/dev/null | tr '\n' ' ')"
+# Give's own program is taken up at svrngs's first round for its groups,
+# after it answers (custody/run.rs `take_up`): its login link goes then.
+dangling() { find /home/b/.config/systemd/user -xtype l 2>/dev/null | tr '\n' ' '; }
+none_dangling() { [ -z "$(dangling)" ]; }
+until_ "Give's login link taken away" none_dangling || true
+said dangling "$(dangling)"
