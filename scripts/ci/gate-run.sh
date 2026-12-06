@@ -7,6 +7,9 @@
 # so give's check.rs and four scenes never ran). Its hostname is the
 # runner's kind, not podman's random one, so scoreboard.py and
 # schedule.py read every earlier run on such a runner as this host's.
+# svrngs/ is the user cache last-release.sh keeps each old release's
+# build in, by its tag's commit and the tests' key, which check.yml keeps
+# between runs.
 # Usage: scripts/ci/gate-run.sh <image> <command...>
 set -o pipefail
 image=$1; shift
@@ -15,7 +18,7 @@ image=$1; shift
 # unwritable to gate ("mkdir /home/gate/.local/share/containers/storage:
 # permission denied", run 47577770679).
 cache=$HOME/.cache/svrngs-gate
-mkdir -p "$cache/cargo-registry" "$cache/cargo-git" "$cache/npm" "$cache/containers"
+mkdir -p "$cache/cargo-registry" "$cache/cargo-git" "$cache/npm" "$cache/containers" "$cache/svrngs"
 exec podman run --rm --init --user 0:0 --userns=keep-id:uid=1000,gid=1000 \
   --security-opt label=disable --shm-size=2g --pids-limit=-1 \
   --security-opt unmask=ALL --security-opt seccomp=unconfined \
@@ -26,5 +29,6 @@ exec podman run --rm --init --user 0:0 --userns=keep-id:uid=1000,gid=1000 \
   -v "$cache/cargo-git:/home/gate/.cargo/git" \
   -v "$cache/npm:/home/gate/.npm" \
   -v "$cache/containers:/home/gate/.local/share/containers" \
+  -v "$cache/svrngs:/home/gate/.cache/svrngs" \
   -e BASE -e HEAD_SHA \
   -v "$PWD:/work" "$image" bash -c "npm ci --prefix web --no-audit --no-fund >/dev/null || echo 'note       npm ci --prefix web failed'; git submodule update --init && cargo fetch -q --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml || echo 'note       the cr-sqlite source or its crates did not fetch'; $*"
