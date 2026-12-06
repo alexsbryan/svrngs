@@ -1959,12 +1959,14 @@ fn what_an_approval_follows_is_one_program_or_one_account_for_every_socket() {
     let serve = Follows::Program {
         account: 1000,
         path: "/usr/bin/serve".into(),
+        command: "5f1c".into(),
     };
     let program = |pid| match pid {
         1 | 2 => Some(serve.clone()),
         3 => Some(Follows::Program {
             account: 1000,
             path: "/usr/bin/other".into(),
+            command: "5f1c".into(),
         }),
         _ => None,
     };
@@ -2023,8 +2025,66 @@ fn what_an_approval_follows_is_one_program_or_one_account_for_every_socket() {
         let me = program_of_self();
         let exe = std::env::current_exe().unwrap().canonicalize().unwrap();
         let account = mine().unwrap();
-        assert_eq!(me, Some(Follows::Program { account, path: exe }));
+        let argv: Vec<String> = std::env::args().collect();
+        let cwd = std::env::current_dir().unwrap();
+        let command = command(&argv, &cwd, Path::exists);
+        let path = exe;
+        assert_eq!(
+            me,
+            Some(Follows::Program {
+                account,
+                path,
+                command
+            })
+        );
     }
+}
+
+/// **A command line is followed by its arguments, a relative path made
+/// absolute against the folder it was started in** (`command`): `node
+/// server.js` in /app is `node ./server.js` there and `node /app/server.js`
+/// anywhere; `node other.js` is another, and so is `node server.js` in /b,
+/// another file; a flag and a word that names no file are kept as they are.
+/// A `KERN_PROCARGS2` answer reads back its arguments, none where it is cut
+/// short. Planted, each watched failing: the arguments not hashed (`node
+/// other.js` taken for `node server.js`); relative paths not resolved (`node
+/// ./server.js` another).
+#[test]
+fn a_command_line_is_followed_by_its_arguments_with_relative_paths_made_absolute() {
+    let files = ["/app/server.js", "/app/other.js", "/b/server.js"];
+    let exists = |p: &Path| files.iter().any(|f| Path::new(f) == p);
+    let line = |cwd: &str, args: &[&str]| {
+        let argv: Vec<String> = ["node"].iter().chain(args).map(|a| a.to_string()).collect();
+        command(&argv, Path::new(cwd), exists)
+    };
+    let server = line("/app", &["server.js", "--port", "8080"]);
+    assert_eq!(line("/app", &["./server.js", "--port", "8080"]), server);
+    assert_eq!(line("/tmp", &["/app/server.js", "--port", "8080"]), server);
+    assert_ne!(
+        line("/app", &["other.js", "--port", "8080"]),
+        server,
+        "another script"
+    );
+    assert_ne!(
+        line("/b", &["server.js", "--port", "8080"]),
+        server,
+        "another file"
+    );
+    assert_ne!(
+        line("/app", &["server.js", "--port", "8081"]),
+        server,
+        "another flag"
+    );
+    assert_eq!(
+        line("/app", &["serve"]),
+        line("/b", &["serve"]),
+        "no file named"
+    );
+    let mut answer = 2u32.to_ne_bytes().to_vec();
+    answer.extend(b"/usr/bin/node\0\0\0node\0server.js\0HOME=/app\0");
+    let args = |a: &[u8]| record::args(a);
+    assert_eq!(args(&answer), Some(vec!["node".into(), "server.js".into()]));
+    assert_eq!(args(&answer[..20]), None, "cut short");
 }
 
 /// This process as [`program`] reads it, its path made canonical, as
@@ -2032,9 +2092,14 @@ fn what_an_approval_follows_is_one_program_or_one_account_for_every_socket() {
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn program_of_self() -> Option<Follows> {
     match program(std::process::id())? {
-        Follows::Program { account, path } => Some(Follows::Program {
+        Follows::Program {
+            account,
+            path,
+            command,
+        } => Some(Follows::Program {
             account,
             path: path.canonicalize().ok()?,
+            command,
         }),
         theirs => Some(theirs),
     }

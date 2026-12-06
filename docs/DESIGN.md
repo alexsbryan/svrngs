@@ -516,10 +516,16 @@ list; with nothing there it is away, not held, and the first program to
 answer is approved. And an approval follows its program through
 restarts: each approval records what it follows (`Terms::follows`,
 `uid::follows`), read with it and compared, unlike what is shown: the one
-executable file, by its path, and the account running it, that holds
-every socket on the port (on Linux only where the file at that path is
-the one the process runs, by device and inode, so neither a file
-replaced since nor a sandbox's own file at that path is taken for it);
+executable file, by its path, the account running it, and its command
+line, that holds every socket on the port (on Linux only where the file
+at that path is the one the process runs, by device and inode, so neither
+a file replaced since nor a sandbox's own file at that path is taken for
+it). The command line is each argument after the executable, one naming a
+file or folder by a relative path made absolute against the folder the
+process runs in, hashed so no argument is kept (`uid::command`, read from
+`/proc/<pid>/cmdline` and `cwd` on Linux, `KERN_PROCARGS2` and
+`PROC_PIDVNODEPATHINFO` on a Mac): `node server.js` started again is
+followed, and `node other.js` on the same runtime is another program;
 or, where every socket is another account's, whose programs this account
 can't read, that account and, on Linux, the systemd service its sockets'
 cgroup lies in (`job::service`: the deepest service that is no user

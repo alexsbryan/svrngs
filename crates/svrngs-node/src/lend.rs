@@ -855,7 +855,8 @@ pub enum Answer {
 
 /// Who answers on a lend's port, as an approval follows it through restarts
 /// ([`crate::uid::follows`]): every socket there held by one executable file,
-/// by its path, run by one account; or every one another account's, whose
+/// by its path, run by one account with one command line, by its hash
+/// ([`crate::uid::command`]); or every one another account's, whose
 /// programs this account can't read, by that account and, on Linux, the
 /// systemd service it runs in, by its cgroup path ([`crate::job::service`]),
 /// where it runs in one; or, read and none of those, nothing, so an
@@ -867,6 +868,7 @@ pub enum Follows {
     Program {
         account: u32,
         path: PathBuf,
+        command: String,
     },
     Account {
         account: String,

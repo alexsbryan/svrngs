@@ -190,6 +190,7 @@ fn a_lend_declared_is_read_back_and_withdrawn_whole() {
     shelf.terms.follows = Some(crate::lend::Follows::Program {
         account: 1000,
         path: "/usr/bin/serve".into(),
+        command: "5f1c".into(),
     });
     declare(root.path(), &shelf, Some(("authorization", "s3cret"))).unwrap();
     declare(root.path(), &lend("pad", 9000), None).unwrap();

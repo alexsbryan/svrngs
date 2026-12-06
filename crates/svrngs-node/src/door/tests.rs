@@ -2406,7 +2406,26 @@ fn answering_as(
 /// `/usr/bin/<name>` run by the account `account`, as an approval follows it.
 fn program(account: u32, name: &str) -> Option<crate::lend::Follows> {
     let path = format!("/usr/bin/{name}").into();
-    Some(crate::lend::Follows::Program { account, path })
+    let command = "server.js".into();
+    Some(crate::lend::Follows::Program {
+        account,
+        path,
+        command,
+    })
+}
+
+/// `node <script>` started in /app, as an approval follows it
+/// ([`crate::uid::command`]).
+fn node(script: &str) -> Option<crate::lend::Follows> {
+    let argv = ["node".into(), script.into()];
+    let at = std::path::Path::new("/app");
+    let command = crate::uid::command(&argv, at, |p| p.starts_with(at));
+    let (account, path) = (1000, "/usr/bin/node".into());
+    Some(crate::lend::Follows::Program {
+        account,
+        path,
+        command,
+    })
 }
 
 /// **A lend from before approvals is approved by svrngs itself for what
@@ -2471,6 +2490,31 @@ fn a_lend_from_before_approvals_is_approved_by_svrngs_for_what_answers() {
         "carried by theirs"
     );
     assert_eq!(now().terms.follows, None, "theirs kept");
+}
+
+/// **An approval follows its program's command line, not only its
+/// runtime** (the operator, 2026-12-05): serve, approved as `node server.js`
+/// in /app. `node other.js` on its port: held as another's, nothing
+/// written. `node server.js` started again: approved, carried. Planted,
+/// watched failing: `command` hashing no argument (`node other.js` carried).
+#[test]
+fn an_approval_follows_its_command_line_so_another_script_on_one_runtime_is_held() {
+    use bound::Unsent;
+    let dir = tempfile::tempdir().unwrap();
+    let mut serve = Lend::carried("serve", "house").unwrap();
+    serve.source = Source::Port(std::num::NonZeroU16::new(9001).unwrap());
+    serve.terms.approved = binding::approve(&in_unit(1, 4, 1).0, None).ok();
+    serve.terms.follows = node("server.js");
+    crate::lend::declare(dir.path(), &serve, None).unwrap();
+    let now = || crate::lend::read(dir.path(), &serve.name).unwrap().unwrap();
+    let runs = |read: &(binding::Read, binding::Took), script| {
+        bound::adopted(dir.path(), &now(), read, answering_as(read, node(script)))
+    };
+    let judged = now();
+    let other = runs(&in_unit(3, 6, 1), "other.js");
+    assert_eq!(other, Err(Unsent::Held(Hold::Another)), "another script");
+    assert_eq!(now(), judged, "nothing written");
+    assert_eq!(runs(&in_unit(2, 5, 1), "server.js"), Ok(()), "restarted");
 }
 
 /// **An approval follows its program through restarts, and only its

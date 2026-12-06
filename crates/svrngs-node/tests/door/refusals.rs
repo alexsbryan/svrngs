@@ -1081,7 +1081,8 @@ async fn a_udp_lend_with_nothing_on_its_port_is_listed_away() {
 /// `/usr/bin/serve` run by account 1000. Started again (cgroup 5): bo's
 /// request is carried, the service heard it, the approval the new socket.
 /// Another executable on the port (cgroup 9), then the same one run by
-/// another account: each 502 in the words of a program ada didn't choose,
+/// another account, then the same one and account with another command line
+/// (`other.js`): each 502 in the words of a program ada didn't choose,
 /// the service hearing nothing. Planted, watched failing: `bound::judged`
 /// passing a followed lend's hold by (the restart's request answered 502).
 #[tokio::test]
@@ -1093,14 +1094,14 @@ async fn a_followed_lend_is_carried_after_its_program_restarts_and_another_gets_
         let lends = lend::lends_dir(dir);
         std::fs::create_dir_all(&lends).unwrap();
         let approved = r#""approved":{"sockets":[1],"cgroups":[4],"at":"127.0.0.1"}"#;
-        let follows = r#""follows":{"program":{"account":1000,"path":"/usr/bin/serve"}}"#;
+        let follows = r#""follows":{"program":{"account":1000,"path":"/usr/bin/serve","command":"server.js"}}"#;
         let body =
             format!(r#"{{"port":{port},"kind":"k","groups":["{NS}"],{approved},{follows}}}"#);
         std::fs::write(lends.join("serve.json"), body).unwrap();
     })
     .await;
     let bo = world.as_key(2, Alpn::Member).await;
-    let runs = |id: u64, cgroup: u64, (account, path): (u32, &str)| {
+    let runs = |id: u64, cgroup: u64, (account, path, command): (u32, &str, &str)| {
         let read = in_unit(id, cgroup);
         let (sockets, _) = read.clone().unwrap();
         let program = "serve".into();
@@ -1113,6 +1114,7 @@ async fn a_followed_lend_is_carried_after_its_program_restarts_and_another_gets_
         let follows = svrngs_node::lend::Follows::Program {
             account,
             path: path.into(),
+            command: command.into(),
         };
         let answering = svrngs_node::uid::Answering {
             read: sockets,
@@ -1123,9 +1125,10 @@ async fn a_followed_lend_is_carried_after_its_program_restarts_and_another_gets_
         on_wire::reads(&world.a, port, read);
         on_wire::answers(&world.a, port, Ok(answering));
     };
-    runs(1, 4, (1000, "/usr/bin/serve"));
+    let serve = (1000, "/usr/bin/serve", "server.js");
+    runs(1, 4, serve);
     assert_eq!(ask(bo, "GET", "/lend/serve/whoami", "").await.status, 200);
-    runs(2, 5, (1000, "/usr/bin/serve"));
+    runs(2, 5, serve);
     let heard = heads.lock().unwrap().len();
     let again = ask(bo, "GET", "/lend/serve/whoami", "").await;
     assert_eq!(again.status, 200, "started again, followed");
@@ -1141,7 +1144,12 @@ async fn a_followed_lend_is_carried_after_its_program_restarts_and_another_gets_
         ([2].into(), [5].into())
     );
     let heard = heads.lock().unwrap().len();
-    for other in [(1000, "/usr/bin/other"), (1001, "/usr/bin/serve")] {
+    let others = [
+        (1000, "/usr/bin/other", "server.js"),
+        (1001, "/usr/bin/serve", "server.js"),
+        (1000, "/usr/bin/serve", "other.js"),
+    ];
+    for other in others {
         runs(3, 9, other);
         let reply = ask(bo, "GET", "/lend/serve/whoami", "").await;
         refused(
@@ -1194,6 +1202,7 @@ async fn an_approval_from_before_follows_is_carried_through_a_restart_after_one_
         let follows = svrngs_node::lend::Follows::Program {
             account: 1000,
             path: "/usr/bin/serve".into(),
+            command: "server.js".into(),
         };
         let answering = svrngs_node::uid::Answering {
             read: sockets,
@@ -1287,6 +1296,7 @@ fn serving(id: u64, cgroup: u64) -> (svrngs_node::iroh::PortRead, svrngs_node::i
     let follows = svrngs_node::lend::Follows::Program {
         account: 1000,
         path: "/usr/bin/serve".into(),
+        command: "server.js".into(),
     };
     let answering = svrngs_node::uid::Answering {
         read: read.clone().unwrap().0,

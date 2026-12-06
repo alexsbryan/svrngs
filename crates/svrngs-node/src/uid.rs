@@ -49,6 +49,7 @@ use std::collections::BTreeMap;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::collections::BTreeSet;
 use std::net::{IpAddr, SocketAddr};
+use std::path::Path;
 
 use crate::lend::{Answer, Follows, Raw};
 use eudoxia_community::binding::{self, Peer, Process, Read, Took};
@@ -197,31 +198,71 @@ pub(crate) fn follows(
     each.all(|f| f == first).then_some(first)
 }
 
-/// The executable file process `pid` runs, by its path, and the account it
-/// runs as: on Linux only where the file at that path, as svrngs sees it,
-/// is the one the process runs (`/proc/<pid>/exe`), so neither a file
-/// replaced since nor one at that path in a sandbox's own view of the files
-/// is taken for it.
+/// A process's command line as an approval follows it ([`Follows`]): each
+/// argument after its executable, one that names a file or folder by a
+/// relative path made absolute against its folder `cwd` (as `exists` says),
+/// so `node server.js` is `node <cwd>/server.js` wherever it was started
+/// from, and `node other.js` is another; hashed, so no argument, a secret
+/// among them, is kept or traced.
+pub(crate) fn command(argv: &[String], cwd: &Path, exists: impl Fn(&Path) -> bool) -> String {
+    let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
+    for arg in argv.iter().skip(1) {
+        let at: std::path::PathBuf = cwd.join(arg).components().collect();
+        let relative = !arg.starts_with('-') && Path::new(arg).is_relative() && exists(&at);
+        let arg = if relative {
+            at.display().to_string()
+        } else {
+            arg.clone()
+        };
+        hash.update(format!("{}\0{arg}", arg.len()).as_bytes());
+    }
+    hex::encode(hash.finish())
+}
+
+/// The executable file process `pid` runs, by its path, the account it runs
+/// as, and its command line ([`command`], `/proc/<pid>/cmdline` and `cwd`):
+/// only where the file at that path, as svrngs sees it, is the one the
+/// process runs (`/proc/<pid>/exe`), so neither a file replaced since nor
+/// one at that path in a sandbox's own view of the files is taken for it.
 #[cfg(target_os = "linux")]
 fn program(pid: u32) -> Option<Follows> {
     use std::os::unix::fs::MetadataExt as _;
     let exe = format!("/proc/{pid}/exe");
     let path = std::fs::read_link(&exe).ok()?;
-    let file = |at: &std::path::Path| std::fs::metadata(at).map(|m| (m.dev(), m.ino())).ok();
+    let file = |at: &Path| std::fs::metadata(at).map(|m| (m.dev(), m.ino())).ok();
     let account = std::fs::metadata(format!("/proc/{pid}")).ok()?.uid();
     let same = file(exe.as_ref()).is_some_and(|runs| file(&path) == Some(runs));
-    tracing::debug!(target: "uid", pid, ?path, account, same, "uid: the executable a process runs, followed only where the file at its path is the one it runs");
-    same.then_some(Follows::Program { account, path })
+    let argv = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    let argv: Vec<_> = argv
+        .split(|b| *b == 0)
+        .map(|a| String::from_utf8_lossy(a).into_owned())
+        .collect();
+    let cwd = std::fs::read_link(format!("/proc/{pid}/cwd")).ok()?;
+    let command = command(&argv[..argv.len() - 1], &cwd, Path::exists);
+    tracing::debug!(target: "uid", pid, ?path, account, same, command, "uid: the executable a process runs and its command line's hash, followed only where the file at its path is the one it runs");
+    same.then_some(Follows::Program {
+        account,
+        path,
+        command,
+    })
 }
 
-/// A Mac's: its `proc_pidpath`, of this account's process, the only kind a
-/// Mac reads.
+/// A Mac's: its `proc_pidpath`, its `KERN_PROCARGS2` and folder
+/// ([`command`]), of this account's process, the only kind a Mac reads.
 #[cfg(target_os = "macos")]
 fn program(pid: u32) -> Option<Follows> {
-    let path = mac::kernel(mac::Ask::Path(i32::try_from(pid).ok()?)).ok()?;
+    let pid = i32::try_from(pid).ok()?;
+    let path = mac::kernel(mac::Ask::Path(pid)).ok()?;
     let path = String::from_utf8(path).ok()?.into();
-    let account = mine().ok()?;
-    Some(Follows::Program { account, path })
+    let argv = record::args(&mac::kernel(mac::Ask::Args(pid)).ok()?)?;
+    let cwd = record::cwd(&mac::kernel(mac::Ask::Cwd(pid)).ok()?)?;
+    let (account, command) = (mine().ok()?, command(&argv, &cwd, Path::exists));
+    tracing::debug!(target: "uid", pid, ?path, account, command, "uid: the executable a process runs and its command line's hash");
+    Some(Follows::Program {
+        account,
+        path,
+        command,
+    })
 }
 
 /// The systemd service cgroup `id` lies in ([`crate::job::service`]), its
@@ -1177,6 +1218,21 @@ mod record {
         Some(String::from_utf8_lossy(path).into_owned().into())
     }
 
+    /// A `KERN_PROCARGS2` answer's arguments: its count, a 32-bit word, then
+    /// the executable's path and the NULs after it, then that many
+    /// arguments, each ending in a NUL; none where fewer are there.
+    pub(super) fn args(bytes: &[u8]) -> Option<Vec<String>> {
+        let count = usize::try_from(word(bytes, 0)?).ok()?;
+        let each = bytes.get(4..)?.split(|b| *b == 0).skip(1);
+        let take = |a: &[u8]| String::from_utf8_lossy(a).into_owned();
+        let args: Vec<_> = each
+            .skip_while(|a| a.is_empty())
+            .take(count)
+            .map(take)
+            .collect();
+        (args.len() == count).then_some(args)
+    }
+
     /// The 32-bit word at `at` in `bytes`, in this computer's byte order.
     pub(super) fn word(bytes: &[u8], at: usize) -> Option<u32> {
         Some(u32::from_ne_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
@@ -1616,6 +1672,8 @@ mod sys {
         Bsd(i32),
         /// A process's executable's path: `proc_pidpath`.
         Path(i32),
+        /// A process's arguments and environment: the `KERN_PROCARGS2` sysctl.
+        Args(i32),
         /// This boot's id, a UUID as text: the `kern.bootsessionuuid` sysctl.
         Boot,
         /// A process's `proc_vnodepathinfo`, its folder's path:
@@ -1644,6 +1702,9 @@ mod sys {
     /// `PROC_PIDPATHINFO_MAXSIZE`, the longest path `proc_pidpath` answers.
     #[cfg(target_os = "macos")]
     const PATH_LEN: usize = 4096;
+    /// `kern.argmax`, the most a process's arguments and environment take.
+    #[cfg(target_os = "macos")]
+    const ARGS_LEN: usize = 1 << 20;
 
     /// `ask`'s answer, the bytes the kernel wrote. The one `unsafe` in svrngs:
     /// every product crate denies `unsafe_code`, and `scripts/lean_check.py`
@@ -1990,6 +2051,17 @@ mod sys {
                             0,
                         )
                     };
+                    c_int::try_from(len).ok().filter(|_| read == 0).unwrap_or(0)
+                }
+                Ask::Args(pid) => {
+                    buf = vec![0u8; ARGS_LEN];
+                    let mut len = buf.len();
+                    let mut name = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
+                    let (into, none) = (buf.as_mut_ptr().cast(), std::ptr::null_mut());
+                    // SAFETY: `name` is three words, as passed, and `len` is
+                    // `buf`'s, past which the kernel writes nothing.
+                    let read =
+                        unsafe { libc::sysctl(name.as_mut_ptr(), 3, into, &mut len, none, 0) };
                     c_int::try_from(len).ok().filter(|_| read == 0).unwrap_or(0)
                 }
                 Ask::Path(pid) => {
