@@ -102,7 +102,7 @@ export function Lending({ s, home }) {
     <section id="lent">
       <header><h2>What you lend</h2> ${button}</header>
       <div id="running">
-        <p role="status">${SAID[look.at.running](look, button)}${runs.said}</p>
+        <p role="status">${SAID[look.at.running](look, Boolean(button))}${runs.said}</p>
         ${found.length > 0 && html`<ul>${found}</ul>`}
       </div>
       <${LendHere} on=${runs.lending} home=${home} />

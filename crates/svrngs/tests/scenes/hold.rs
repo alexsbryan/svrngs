@@ -24,10 +24,12 @@ const LIBRARY: &str = "Lin's house";
 const PROMPT: &str = "Describe an evening in a shared house, room by room.";
 /// Selectors for Lin's model's line on This computer, found by its Change link, with I'm using it on it (lent-row.js
 /// `Lent`), and its page (`LendPage`).
-const ROW: &str = "#lent li:has(> a[aria-label=\"Change model\"])";
+const ROW: &str = "#lent li:has(> a[href$=\"lend=model\"])";
 const PAGE: &str = "#lent.lend";
-const HOLD: &str = "#lent li:has(> a[aria-label=\"Change model\"]) > details:has(> summary:text-is(\"I’m using it\"))";
-const CHANGE: &str = "#lent li:has(> a[aria-label=\"Change model\"]) > details:has(> summary:text-is(\"Change end time\"))";
+const HOLD: &str =
+    "#lent li:has(> a[href$=\"lend=model\"]) > details:has(> summary:text-is(\"I’m using it\"))";
+const CHANGE: &str =
+    "#lent li:has(> a[href$=\"lend=model\"]) > details:has(> summary:text-is(\"Change end time\"))";
 /// The door's trace on every sweep (door/mine.rs `past_grace`): it cuts only where the trace says `own=false`,
 /// `held=Lock` and `past=true`.
 const CUT: &str = "a use cut once its lender's lock is past its grace";
@@ -1051,7 +1053,7 @@ async fn film_night(c: &mut Cast) {
     );
     eprintln!("B11: Sam's film streams: {:#}", watching["streamed"]);
 
-    let jrow = "#lent li:has(> a[aria-label=\"Change jellyfin\"])";
+    let jrow = "#lent li:has(> a[href$=\"lend=jellyfin\"])";
     let jhold = format!("{jrow} > details:has(> summary:text-is(\"I’m using it\"))");
     let effect = "Sharing will pause while you use jellyfin.";
     steps(

@@ -26,7 +26,7 @@ import { again, get, post } from './routes.js?v=__VERSION__';
 // Said under the look's button: before a look, what the button is for,
 // where there is one, `way` (the operator, 2026-12-06: nothing said it is
 // how to find what to share); nothing after a look that found something.
-/** @type {Record<State['at']['running'], (s: State, way?: unknown) => string>} */
+/** @type {Record<State['at']['running'], (s: State, way?: boolean) => string>} */
 export const SAID = {
   unlooked: (_, way) => (way ? 'Press Lend an app to discover what you can share.' : ''),
   looking: () => 'Looking for apps on this computer…',

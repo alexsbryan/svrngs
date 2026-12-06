@@ -281,7 +281,7 @@ async fn follows(engine: Engine) {
     let at = bo.lent_by(&house, "Lin", "menu").await;
     let opens = |line: &str| json!([{ "goto": at }, { "wait": exact(line), "within": 60_000 }]);
     let line = open_line("menu", &[HOUSE]);
-    let row = "#lent li:has(> a[aria-label=\"Change menu\"])";
+    let row = "#lent li:has(> a[href$=\"lend=menu\"])";
 
     steps(&mut browsers, "bo", opens("Tonight: lentil soup")).await;
     steps(
