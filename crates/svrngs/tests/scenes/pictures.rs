@@ -1,6 +1,6 @@
 //! V1.19.0's changelog pictures (RELEASES.md): each story a scene, played only by pictures.sh.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::json;
@@ -8,7 +8,7 @@ use tokio::io::AsyncBufReadExt;
 use tokio::process::Child;
 
 use crate::borrow::exact;
-use crate::give::{brings, give_at, keeps, standin, steps, unkeeping, APP};
+use crate::give::{brings, give_at, standin, steps, unkeeping, APP};
 use crate::harness::{relay_url, Engine};
 use crate::people::{Browsers, Person, Scene};
 
@@ -34,12 +34,17 @@ fn free_port() -> u16 {
     probe.local_addr().unwrap().port()
 }
 
-/// `menu.mjs` and `other.mjs` in `dir`: the same program in two files, so one is another script on the same runtime.
-fn programs(dir: &Path) {
-    std::fs::create_dir_all(dir).unwrap();
+/// Where the programs run: a lend's page names the folder of what answers, and a picture shows no one's home folder.
+const PROGRAMS: &str = "/tmp/house";
+
+/// `menu.mjs` and `other.mjs` in [`PROGRAMS`]: the same program in two files, so one is another script on one runtime.
+fn programs() -> PathBuf {
+    let dir = PathBuf::from(PROGRAMS);
+    std::fs::create_dir_all(&dir).unwrap();
     for file in ["menu.mjs", "other.mjs"] {
         std::fs::write(dir.join(file), PROGRAM).unwrap();
     }
+    dir
 }
 
 /// `node <file> <port> <title> <line>` started in `dir`, once it says it listens.
@@ -127,8 +132,7 @@ async fn this_computer(engine: Engine) {
     let bo = scene.joins("Bo", &lin.invites(&house).await, HOUSE).await;
 
     // Lin lends the house menu to both groups, and her notes to House; then her notes program stops.
-    let dir = scene.scratch("programs");
-    programs(&dir);
+    let dir = programs();
     let port = free_port();
     let _menu = serve(&dir, "menu.mjs", port, "Menu", "Tonight: lentil soup").await;
     share(&scene, &lin, port, "menu", &[HOUSE, TRIP]).await;
@@ -153,8 +157,7 @@ async fn this_computer(engine: Engine) {
             { "goto": computer(&lin) },
             { "wait": open_line("menu", &[HOUSE, TRIP]), "within": 60_000 },
             { "wait": exact("notes · Not running"), "within": 60_000 },
-            { "shot": "computer-lends", "say": "Lin’s home page, This computer. What you lend has Lend an app beside its heading, then a line for each lend: menu, lent to House and Trip, and notes, whose program isn’t running.", "at": "#lent" },
-            { "shot": "computer-rest", "say": "Further down: On your network, what she has opened on her WiFi or this computer, and Security, folded.", "at": "#acts" },
+            { "shot": "computer-lends", "say": "Lin’s home page, This computer. What you lend: menu, lent to House and Trip, and notes, whose program isn’t running. Beside it, her groups, her network and Security.", "at": "#acts" },
             { "goto": lend_page(&lin, "menu") },
             { "wait": "Who can open it", "within": 60_000 },
             { "shot": "computer-lend", "say": "Change opens menu’s own page: who can open it, lending it by a link, More settings and Stop lending." },
@@ -184,7 +187,8 @@ async fn lend_from_here(engine: Engine) {
     let titled = text.replace("title: Stand-in", &format!("title: {TITLE}"));
     assert_ne!(text, titled, "the stand-in's card names its title");
     std::fs::write(&compose, titled).unwrap();
-    brings(&scene, &cy, &elm, ELM, &card).await;
+    // Bo puts the app on Give's shelf, so the new version is Cy's to review: her own change already runs as her.
+    brings(&scene, &bo, &elm, ELM, &card).await;
 
     steps(
         &mut browsers,
@@ -204,15 +208,16 @@ async fn lend_from_here(engine: Engine) {
         json!([
             { "goto": format!("{}&review={elm}", computer(&cy)) },
             { "wait": "Open the new version", "within": 60_000 },
-            { "shot": "give-review", "say": "Under Security, New versions to review lists Give in Elm. Cy presses Open the new version to say yes to the apps on Give’s shelf.", "at": "#acts" },
+            { "shot": "give-review", "say": "Bo put an app on Give’s shelf in Elm. Under Security, New versions to review lists Give, and Cy presses Open the new version to say yes to it.", "at": "#acts" },
             { "click": "Open the new version", "until": "opens at its new version for you now" },
         ]),
     )
     .await;
-    keeps(&bo, &elm, &card).await;
 
     let at = give_at(&cy, &elm).await;
     let row = format!("{TITLE} · kept by");
+    // The app's row on Give's page (apps/give/page/index.js `row`), scrolled to for its shot.
+    let shelf_row = format!("li:has(> h2:text-is(\"{TITLE}\"))");
     steps(
         &mut browsers,
         "cy",
@@ -220,7 +225,7 @@ async fn lend_from_here(engine: Engine) {
             { "poll": at, "re": "Start it for the group", "within": 60_000, "every": 2_000 },
             { "click": "Start it for the group", "in": TITLE, "until": exact(&row), "within": 120_000 },
             { "wait": exact(&format!("{TITLE} · kept by your computer")), "within": 120_000 },
-            { "shot": "give-started", "say": format!("On Give’s page in Elm, Cy presses Start it for the group on {TITLE}’s row. The row now says kept by your computer.") },
+            { "shot": "give-started", "say": format!("On Give’s page in Elm, Cy presses Start it for the group on {TITLE}’s row. The row now says kept by your computer."), "at": shelf_row },
         ]),
     )
     .await;
@@ -232,7 +237,7 @@ async fn lend_from_here(engine: Engine) {
         "bo",
         json!([
             { "poll": bos, "re": exact(&format!("{TITLE} · kept by Cy’s computer")), "within": 60_000, "every": 2_000 },
-            { "shot": "give-bo", "say": format!("On Bo’s computer, the same row says {TITLE} · kept by Cy’s computer.") },
+            { "shot": "give-bo", "say": format!("On Bo’s computer, the same row says {TITLE} · kept by Cy’s computer."), "at": shelf_row },
             { "poll": starts, "re": r"\d{2}:\d{2}:\d{2}", "within": 180_000, "every": 2_000 },
             { "shot": "give-opens", "say": "Bo opens it through his own svrngs: the page Cy’s computer keeps, a line for each time it started." },
         ]),
@@ -269,8 +274,7 @@ async fn follows(engine: Engine) {
     let mut browsers = Browsers::driven(DRIVER, engine, &people).await;
     let (lin, house) = scene.founds("Lin", HOUSE).await;
     let bo = scene.joins("Bo", &lin.invites(&house).await, HOUSE).await;
-    let dir = scene.scratch("programs");
-    programs(&dir);
+    let dir = programs();
     let port = free_port();
     let mut menu = serve(&dir, "menu.mjs", port, "Menu", "Tonight: lentil soup").await;
     share(&scene, &lin, port, "menu", &[HOUSE]).await;
@@ -286,7 +290,7 @@ async fn follows(engine: Engine) {
         json!([
             { "goto": computer(&lin) },
             { "wait": line, "within": 60_000 },
-            { "shot": "follows-open", "say": "Lin lends the house menu, a small program she runs from a terminal. Bo has it open.", "at": row },
+            { "shot": "follows-open", "say": "Lin lends the house menu, a small program she runs from a terminal. Bo has opened it.", "at": row },
         ]),
     )
     .await;
