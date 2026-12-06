@@ -149,6 +149,16 @@ jobs:
           restore-keys: |
             board-${{ matrix.tier }}-
             board-
+      # Each old release's build that upgrade and mixed releases run
+      # (last-release.sh), named by its tag's commit and the tests' key, so
+      # one kept is the one built: 537 s cold against 144 s warm there.
+      - id: releases
+        if: matrix.tier != 'fast'
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.cache/svrngs-gate/svrngs/last-release
+          key: releases-${{ github.run_id }}
+          restore-keys: releases-
       - name: check.sh, the ${{ matrix.tier }} tier
         env:
           BASE: ${{ needs.plan.outputs.base }}
@@ -159,6 +169,24 @@ jobs:
         with:
           path: target/scoreboard/runs.tsv
           key: board-${{ matrix.tier }}-${{ github.run_id }}
+      # Kept again only when a release was added: the key names what is in it.
+      - id: built
+        if: always() && matrix.tier != 'fast'
+        run: |
+          d=~/.cache/svrngs-gate/svrngs/last-release
+          [ -d "$d" ] && [ -n "$(ls -A "$d")" ] || exit 0
+          echo "key=releases-$(ls "$d" | sha256sum | cut -c1-16)" >>"$GITHUB_OUTPUT"
+      - if: always() && steps.built.outputs.key != '' && steps.built.outputs.key != steps.releases.outputs.cache-matched-key
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.cache/svrngs-gate/svrngs/last-release
+          key: ${{ steps.built.outputs.key }}
+      # What a build leaves, to size a cache of the crates it compiles.
+      - if: always()
+        run: |
+          { echo "## Disk, the ${{ matrix.tier }} tier"; echo '```'
+            du -sh target target/*/ target/debug/{deps,build,.fingerprint,incremental} target/upgrade/*/ ~/.cache/svrngs-gate/*/ 2>/dev/null
+            echo '```'; } >>"$GITHUB_STEP_SUMMARY"
       - if: always()
         run: |
           mkdir -p target/ci/${{ matrix.tier }} && cp target/check.log target/ci/${{ matrix.tier }}/
