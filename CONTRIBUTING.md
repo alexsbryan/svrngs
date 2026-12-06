@@ -43,7 +43,8 @@ suite on a Linux computer with nothing installed, use the
 a line budget ([`scripts/lean_check.py`](scripts/lean_check.py)).
 
 A pull request runs the same checks on GitHub: the fast and touched tiers
-on every push, the whole check once it is ready for review, and, for a
+on every push, the whole check once it is ready for review and again
+when a maintainer adds the `whole-check` label, and, for a
 change to the home page, pictures of it before and after. One comment on
 the pull request says what came of them and what needs a maintainer's
 yes ([Pull requests](docs/CHECKS.md#pull-requests)).

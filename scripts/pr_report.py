@@ -7,7 +7,9 @@
 #   python3 scripts/pr_report.py --base <sha> --head <sha> [--tier <name>=<dir>]...
 #       [--lean-base <file>] [--lean-head <file>] [--renders <dir>]... > report.md
 # --tier fast|touched|whole=<dir>: that tier's runs.tsv (check.sh's rows) and
-# `exit` (check.sh's exit code). --lean-base/--lean-head: lean_check.py's
+# `exit` (check.sh's exit code). --earlier whole=<sha>:<conclusion>:<url>:
+# a tier not run on this push, as it last ended on this pull request (the
+# workflow reads GitHub's check runs). --lean-base/--lean-head: lean_check.py's
 # stdout on each tree. --renders: a ui-diff out dir (compare.mjs), its
 # summary.md, summary.json, before/ and after/. Changed files are
 # `git diff --name-only <base>...<head>` in this checkout.
@@ -30,6 +32,9 @@ from scoreboard import read as read_runs  # noqa: E402  runs.tsv's columns
 ROOT = Path(__file__).resolve().parent.parent
 TIERS = ("fast", "touched", "whole")
 UNRUN = "not run on this push"
+# How a tier not run on this push comes (check.yml's plan job).
+LABEL = "whole-check"
+ENDED = {"success": "passed", "failure": "failed", "timed_out": "timed out"}
 BAD = ("failed", "never-ran")
 
 
@@ -66,15 +71,33 @@ def tier_verdict(given, steps, code):
     return "passed", ""
 
 
-def verdicts(tiers):
-    """tiers: [(name, given, steps, code)]. The section's markdown."""
+def earlier_said(e):
+    """A tier's last verdict on this pull request: (sha, conclusion, url,
+    commits back or None when unknown). A conclusion not in ENDED is said
+    as GitHub gave it, never as passed."""
+    sha, conclusion, url, back = e
+    where = ("this commit" if back == 0 else "an earlier commit" if back is None
+             else f"{back} commit{'s' * (back != 1)} back")
+    return f"{ENDED.get(conclusion, conclusion)} on [`{sha[:7]}`]({url}), {where}"
+
+
+def unrun_said(name, earlier):
+    e = earlier.get(name)
+    return f"{UNRUN}; {earlier_said(e)}" if e else UNRUN
+
+
+def verdicts(tiers, earlier=None):
+    """tiers: [(name, given, steps, code)]; earlier: {name: (sha,
+    conclusion, url, back)} for a tier not run here. The section's markdown."""
+    earlier = earlier or {}
     out = ["## Verdicts", "", "| tier | verdict | exit | passed | failed | never-ran | could-not-judge |",
            "|---|---|--:|--:|--:|--:|--:|"]
     notes, lists = [], []
     for name, given, steps, code in tiers:
         verdict, why = tier_verdict(given, steps, code)
         if verdict == UNRUN or not steps:
-            out.append(f"| {name} | {verdict} | {'-' if code is None else code} | - | - | - | - |")
+            said = unrun_said(name, earlier) if verdict == UNRUN else verdict
+            out.append(f"| {name} | {said} | {'-' if code is None else code} | - | - | - | - |")
         else:
             n = Counter(r[5] for r in steps)
             out.append(f"| {name} | {verdict} | {'none recorded' if code is None else code} | "
@@ -272,7 +295,7 @@ def renders(scale, summary, markdown):
 
 # --- The report ---------------------------------------------------------------
 
-def headline(tiers, yes, unread_changes, budget_unread, regressions):
+def headline(tiers, yes, unread_changes, budget_unread, regressions, earlier=None):
     """The one line a reviewer reads first: what failed, what needs a yes,
     what could not be judged, else that everything that ran passed."""
     said, failing = [], []
@@ -294,7 +317,14 @@ def headline(tiers, yes, unread_changes, budget_unread, regressions):
     elif yes:
         said.append(f"needs your yes: {', '.join(dict.fromkeys(y.split(': ')[0] for y in yes))}")
     unrun = [n for n, given, _, _ in tiers if not given]
-    tail = f" ({', '.join(unrun)} {UNRUN})" if unrun else ""
+    if earlier is None:
+        tail = f" ({', '.join(unrun)} {UNRUN})" if unrun else ""
+    else:
+        # The whole check runs once a pull request is ready and then when a
+        # maintainer asks for it, so the reviewer reads how old its verdict is.
+        how = (f"the `{LABEL}` label runs it on this one" if any(n in earlier for n in unrun)
+               else f"the `{LABEL}` label runs it")
+        tail = f" ({'; '.join(f'{n} {unrun_said(n, earlier)}' for n in unrun)}; {how})" if unrun else ""
     said = "; ".join(said)
     return f"**{said[:1].upper()}{said[1:]}.**{tail}" if said else f"**Everything passed; nothing needs your yes.**{tail}"
 
@@ -358,8 +388,12 @@ def report(args):
     ui = ["## UI", ""] + (ui or ["No render of the home page on this push.", ""])
 
     budget_unread = bool(lean[0][1] or lean[1][1])
-    lines = [headline(tiers, yes, unread, budget_unread, regressions), ""]
-    lines += verdicts(tiers) + [""]
+    earlier = {}
+    for name, (sha, conclusion, url) in args.earlier.items():
+        back = git("rev-list", "--count", f"{sha}..{resolved['head']}") if resolved["head"] else None
+        earlier[name] = (sha, conclusion, url, int(back) if back and back.strip().isdigit() else None)
+    lines = [headline(tiers, yes, unread, budget_unread, regressions, earlier), ""]
+    lines += verdicts(tiers, earlier) + [""]
     lines += budget(lean[0], lean[1], changes) + [""]
     lines += yes_section(yes, unread) + [""]
     lines += ui
@@ -377,6 +411,7 @@ def parse(argv):
     p.add_argument("--lean-base")
     p.add_argument("--lean-head")
     p.add_argument("--renders", action="append", default=[], metavar="DIR")
+    p.add_argument("--earlier", action="append", default=[], metavar="NAME=SHA:CONCLUSION:URL")
     args = p.parse_args(argv)
     tiers = {}
     for t in args.tier:
@@ -387,6 +422,15 @@ def parse(argv):
             p.error(f"--tier {name} is given twice")
         tiers[name] = d
     args.tier = tiers
+    earlier = {}
+    for e in args.earlier:
+        name, eq, rest = e.partition("=")
+        sha, _, rest = rest.partition(":")
+        conclusion, _, url = rest.partition(":")
+        if not eq or name not in TIERS or not (sha and conclusion and url):
+            p.error(f"--earlier {e}: say <tier>=<sha>:<conclusion>:<url>")
+        earlier[name] = (sha, conclusion, url)
+    args.earlier = earlier
     return args
 
 
