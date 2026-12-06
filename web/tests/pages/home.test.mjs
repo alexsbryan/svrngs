@@ -294,16 +294,19 @@ test('what you can use is each group a cell, linked, with its apps once read', a
   );
 });
 
-// What you lend, empty, says so, and its Lend an app beside its heading
+// What you lend, empty, says what Lend an app beside its heading is for
+// (the operator, 2026-12-06), until it is pressed, and the button
 // looks for what runs here (#25: "a dead end"). No list is drawn empty,
 // as a screen reader still announces one, nor an empty paragraph under
 // What you can use. Planted, watched failing: what-you-lend.js without
-// its "Nothing yet."; its button out of the header; then the page at
+// its hint; its button out of the header; then the page at
 // 578cd95a1, its empty lists of what a look found, of lends, and of
 // borrowed links, and the empty paragraph of a refused Remove.
 test('what you lend, empty, says so beside the way to lend', async () => {
   const page = await home(ada(), '/?view=computer');
   assert.deepEqual(page.text('#lent > header'), ['What you lend Lend an app']);
+  const hint = 'Press Lend an app to discover what you can share.';
+  assert.deepEqual(page.text('#running > p'), [hint]);
   assert.deepEqual(page.text('#lent > p'), ['Nothing yet.']);
   assert.deepEqual([...page.all('#lent ul'), ...page.all('#using ul#borrowed')], []);
   assert.deepEqual(page.all('#using > p'), []);
@@ -1143,24 +1146,31 @@ test('each lend is one line, its settings on its page, and the wide button is th
 // Each lend has a page of its own, as each group has (the operator,
 // 2026-12-05: an opened lend made This computer's left column thousands
 // of pixels tall at scale): on This computer it is one line, its Change a
-// link there, and a lend that waits on its lender says Needs you on it;
+// link there, which reads Needs you, lit, where the lend waits on its
+// lender, and I'm using it shown but not offered where nobody can open it
+// (the operator, 2026-12-06: no act that leads nowhere);
 // its page is its line as the heading, then all its settings, unfolded.
 // A name not lent here says so. Planted, watched failing: lent-row.js
-// drawing Change as a fold on the line (no link, no page).
+// drawing Change as a fold on the line (no link, no page); `Mine`
+// offering its fold on a held lend.
 test('a lend’s Change is a link to its own page, which holds its settings', async () => {
-  const lent = [lend('shelf'), lend('films', { answering: true, held: 'unapproved' })];
+  const lent = [
+    lend('shelf', { holds: 'lock' }),
+    lend('films', { answering: true, held: 'unapproved', holds: 'lock' }),
+  ];
   const page = await home(ada({ lent }), '/?view=computer');
   const links = page.all('#lent > ul > li > a');
   assert.deepEqual(
     links.map((a) => [words(a), a.attributes['aria-label'], a.attributes.href]),
     [
       ['Change', 'Change shelf', '/?view=computer&lend=shelf'],
-      ['Change', 'Change films', '/?view=computer&lend=films'],
+      ['Needs you', 'films needs you', '/?view=computer&lend=films'],
     ],
   );
-  assert.deepEqual(page.all('#lent > ul > li > details'), [], 'no fold on the overview');
-  assert.deepEqual(page.text('#lent > ul > li > strong.lit'), ['Needs you']);
-  assert.ok(page.text('#lent > ul > li')[1].includes('Needs you'));
+  assert.deepEqual(page.text('#lent > ul > li > details > summary'), ['I’m using it']);
+  assert.deepEqual(page.text('#lent > ul > li > a.lit'), ['Needs you']);
+  const [off] = page.all('#lent > ul > li > button');
+  assert.deepEqual([words(off), off.attributes.disabled !== undefined], ['I’m using it', true]);
   const shelf = await home(ada({ lent }), '/?view=computer&lend=shelf');
   const group = 'Group a group whose name this computer cannot read';
   assert.deepEqual(shelf.text('#lent > h1'), [`shelf · ${group} · 0 of 3 using`]);

@@ -3,9 +3,9 @@
 // line of its own (lent-row.js), and the programs svrngs runs that are
 // not lent (running-here.js `useRuns`), each a line too. Beside its
 // heading, once in a group, Lend an app, the look for programs running
-// here (running-look.js RUNNING), each found listed under it
-// (running-here.js `Found`); under it, the box for lending from this
-// computer (running-here.js `LendHere`). It reads as it is drawn and again on each of
+// here (running-look.js RUNNING), what it is for said under it until it is
+// pressed, then each found listed there (running-here.js `SAID`, `Found`);
+// under that, the box for lending from this computer (`LendHere`). It reads as it is drawn and again on each of
 // HOME's rounds (`again`, `visible`), and tells HOME once it is first
 // read, which holds the page's foot until then (lending.js `holds`).
 // Where the address names a lend (grouped.js `lendShown`), it draws that
@@ -26,11 +26,10 @@ import { Found, LendHere, Run, SAID, useRuns } from './running-here.js?v=__VERSI
 
 // Why the lends cannot be read, or, read, that there are none to list.
 /** @param {Lends} state @param {number} listed */
-const said = (state, listed) => {
-  if (state.at.lent === 'unread')
-    return html`<p>This computer cannot read what you lend: ${state.why}</p>`;
-  return state.lent && listed === 0 && html`<p>Nothing yet.</p>`;
-};
+const said = (state, listed) =>
+  state.at.lent === 'unread'
+    ? html`<p>This computer cannot read what you lend: ${state.why}</p>`
+    : state.lent && listed === 0 && html`<p>Nothing yet.</p>`;
 
 // The lend the address names, on its own page (grouped.js `lendShown`):
 // drawn from this read with what `of` gives it; or, read, that this
@@ -102,11 +101,11 @@ export function Lending({ s, home }) {
   return html`
     <section id="lent">
       <header><h2>What you lend</h2> ${button}</header>
-      <${LendHere} on=${runs.lending} home=${home} />
       <div id="running">
-        <p role="status">${SAID[look.at.running](look)}${runs.said}</p>
+        <p role="status">${SAID[look.at.running](look, button)}${runs.said}</p>
         ${found.length > 0 && html`<ul>${found}</ul>`}
       </div>
+      <${LendHere} on=${runs.lending} home=${home} />
       ${said(state, rows.length + idle.length)}
       ${rows.length + idle.length > 0 && html`<ul>${rows}${idle}</ul>`}
     </section>

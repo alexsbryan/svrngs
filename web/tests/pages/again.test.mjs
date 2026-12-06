@@ -299,10 +299,12 @@ test('a lend from what runs here is in the index and in What you lend at once', 
       },
     ),
   });
-  // Before a look and after one that found something, the button beside
-  // What you lend and the lines say it all: no words under it (#25).
+  // Before a look, what the button beside What you lend is for (the
+  // operator, 2026-12-06); after one that found something, the lines say
+  // it all: no words under it (#25).
   assert.deepEqual(at.text('#lent > header button'), ['Lend an app']);
-  assert.deepEqual(at.text('#running > p'), ['']);
+  const hint = 'Press Lend an app to discover what you can share.';
+  assert.deepEqual(at.text('#running > p'), [hint]);
   await at.press('#lent > header button', 'Lend an app');
   assert.deepEqual(at.text('#running > p'), ['']);
   // What it found, one line, its form folded under it until she opens it.

@@ -2,12 +2,13 @@
 // A lend in "What you lend", one line (`line`): its name, Closed or Not
 // running first where friends can't open it, marked, a GROUP badge for
 // each group it is lent to, and how many use it now, of how many it lets
-// in at once when that is limited; Needs you where it waits on its
-// lender (`undone`), lit as what to do is; then Change, a link to its
-// own page (`LendPage`), as each group has one (the operator, 2026-12-05:
+// in at once when that is limited; then Change, a link to its own page
+// (`LendPage`), which reads Needs you, lit as what to do is, where the
+// lend waits on its lender (`undone`), as each group has one (the operator, 2026-12-05:
 // a lend's settings opened in place made This computer thousands of
 // pixels tall at scale, and nothing said whose they were); and I'm using
-// it (`Mine`). Just lent from its found row, whose line still holds the
+// it (`Mine`), shown and not offered where nobody can open the lend (the
+// operator, 2026-12-06: no act that leads nowhere). Just lent from its found row, whose line still holds the
 // focus (running-here.js `Found`), its Change takes the focus: the way to
 // its settings and the offer to keep its program running, and the page
 // is not moved from under the person.
@@ -284,9 +285,11 @@ const holding = ({ back, held }) => {
   return `You’re using one of its ${held.place + 1} places ${until}. Your group can still use the rest.`;
 };
 
-/** @param {{ lend: Lend, state: State, doing: { state: string }, send: (message: Message) => void }} props */
-function Mine({ lend: { name, mine, holds }, state, doing, send }) {
+/** @param {{ lend: Lend, shut: string, state: State, doing: { state: string }, send: (message: Message) => void }} props */
+function Mine({ lend: { name, mine, holds }, shut, state, doing, send }) {
   if (mine === undefined && holds === undefined) return null;
+  // Nobody can open it, so there is no sharing to pause: shown, not offered.
+  if (!mine && shut) return html`<button disabled>I’m using it</button>`;
   const at = state.until ? nextAt(state.until) : 0;
   /** @param {{ at: number } | 'done' | null} back */
   const to = (back) => ({ type: 'change', to: { mine: back } });
@@ -351,12 +354,12 @@ export function Lent({ l: lend, account, groups, home }) {
   useEffect(() => {
     if (document.activeElement?.getAttribute('data-lent') === lend.name) change.current?.focus();
   }, []);
+  const needs = undone(account, lend);
   return html`
     <li>
       ${line(lend, groups)}
-      ${undone(account, lend) && html`<strong class="lit">Needs you</strong>`}
-      <a ref=${change} href=${address('computer', '', lend.name)} aria-label=${`Change ${lend.name}`}>Change</a>
-      <${Mine} lend=${lend} state=${state} doing=${doing} send=${send} />
+      <a ref=${change} class=${needs ? 'lit' : ''} href=${address('computer', '', lend.name)} aria-label=${needs ? `${lend.name} needs you` : `Change ${lend.name}`}>${needs ? 'Needs you' : 'Change'}</a>
+      <${Mine} lend=${lend} shut=${why(lend)} state=${state} doing=${doing} send=${send} />
     </li>
   `;
 }
@@ -376,7 +379,7 @@ export function LendPage({ l: lend, signs, account, headers, groups, home, run, 
     : html`<${Act} words="Sign people in with svrngs" doing=${doing} on=${sign} send=${send} />`;
   return html`
     <h1>${line(lend, groups)}</h1>
-    <${Mine} lend=${lend} state=${state} doing=${doing} send=${send} />
+    <${Mine} lend=${lend} shut=${why(lend)} state=${state} doing=${doing} send=${send} />
     <p hidden=${!why(lend)}>${why(lend)}</p>
     <${Keep} lend=${lend} doing=${doing} send=${send} />
     <div class="parts">
