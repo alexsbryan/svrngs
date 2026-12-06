@@ -205,9 +205,25 @@
       });
       const opened = window.open('realm-page.html');
       const frame = Object.assign(document.createElement('iframe'), { src: 'realm-frame.html' });
-      document.body.append(frame);
       const nested = new Worker('realm-nested.js');
-      await Promise.race([all, new Promise((r) => setTimeout(r, HANG_GUARD_MS))]);
+      // One that never will is said at once, not waited out: a frame that
+      // loaded no page of the lend's, whose probe, a classic script, says
+      // before its frame's load (svrngs's refusal, unreadable under its
+      // sandbox), or a worker whose script never ran. The frame's first,
+      // blank document is not its answer. The page opened is left to the
+      // hang guard: its open goes by svrngs's own pages first.
+      const never = new Promise((done) => {
+        frame.addEventListener('load', () => {
+          const page = frame.contentDocument;
+          if (page?.URL === 'about:blank') return;
+          if (!page?.querySelector('script[src="realm-probe.js"]'))
+            done({ frame: page?.body?.innerText ?? 'the frame is not readable' });
+        });
+        nested.addEventListener('error', () => done({ worker: 'its script did not run' }));
+      });
+      document.body.append(frame);
+      const hung = new Promise((r) => setTimeout(r, HANG_GUARD_MS));
+      const unsaid = await Promise.race([all, never, hung]);
       opened?.close();
       frame.remove();
       nested.terminate();
@@ -215,7 +231,7 @@
       const ok = ['page', 'frame', 'worker'].every(
         (w) => saw[w]?.from === 'lend' && saw[w]?.eval === 'EvalError',
       );
-      return { ok, saw: JSON.stringify(saw) };
+      return { ok, saw: JSON.stringify(unsaid ? { ...saw, never: unsaid } : saw) };
     }),
     // A cookie sign-in: the cookie set, then sent, and read by the page
     // before any reload, as Immich reads its sign-in's.
