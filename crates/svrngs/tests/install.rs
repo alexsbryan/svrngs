@@ -2354,6 +2354,183 @@ fn install_sh_and_the_arch_package_name_what_keeps_svrngs_as_svrngs_does() {
     );
 }
 
+/// The commit whose packaging/arch is the last release's pacman packages as
+/// people built them: its release's own commit ("v1.18.0: record the
+/// signed release and update the Arch package"), since the tag's PKGBUILD
+/// still names the release before it (`git show v1.18.0:packaging/arch/PKGBUILD`
+/// says pkgver=1.17.1).
+const LAST_ARCH_PACKAGE: &str = "bf17aed76";
+
+/// **An Arch computer on the last release's packages updates to this
+/// build's by the package's own steps, with no step more**
+/// (packaging/arch/README.md, "Update"): in an
+/// archlinux container booted by systemd, under podman, a person builds
+/// and installs the last release's `svrngs-bin` and `svrngs-give-bin` from
+/// its signed download ([`LAST_ARCH_PACKAGE`]), keeps svrngs and Give
+/// running at login, and makes a group; then builds and installs this
+/// checkout's package, its source this build's svrngs (tests/arch-update.sh),
+/// and runs `svrngs restart`. svrngs runs throughout, by its user unit,
+/// which stays enabled; this build answers after the restart with the same
+/// group and the same keys; `svrngs-give-bin` is gone with all its files,
+/// and `svrngs-keeper`; nothing in the person's units points at a file the
+/// update took away; and pacman asked nothing its own answers refuse.
+/// Plant, not run here: `replaces` and `svrngs-give-bin` out of
+/// PKGBUILD's `conflicts`, so pacman leaves the old package installed.
+/// Before it was written, pacman's refusal was watched on two stand-in
+/// packages shaped as these are, in archlinux:latest on 2026-12-06:
+/// `pacman -U --noconfirm` of one that conflicts with and replaces an
+/// installed other asks "Remove x-give-bin? [y/N]" and, by its default,
+/// fails with "unresolvable package conflicts detected". So it is a known
+/// failure, run by name with `--ignored` on Linux x86_64 with podman, the
+/// gate image's (docs/CHECKS.md, "A known failure"); its fix's commit
+/// marks it "run by name by scripts/check.sh: linux host, in the gate
+/// image" and names it in that step.
+#[test]
+#[ignore = "known failure: this package conflicts with svrngs-give-bin, and pacman's own answer to removing it is no, so the README's update with no step more (`makepkg -si --noconfirm`) refuses"]
+fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
+    if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        unjudged::unjudged("install.rs: an archlinux container runs this build's svrngs, which is Linux x86_64's: the gate image judges it");
+        return;
+    }
+    let podman = std::process::Command::new("podman")
+        .arg("--version")
+        .output();
+    if !podman.is_ok_and(|p| p.status.success()) {
+        unjudged::never_ran("install.rs: no podman on PATH to run an archlinux container; the gate image carries it");
+        return;
+    }
+    let repo = harness::repo();
+    let world = tempfile::tempdir().unwrap();
+    let at = world.path();
+    let old = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!(
+            "mkdir -p '{0}/old' && git -C '{1}' archive {LAST_ARCH_PACKAGE} packaging/arch | tar -x -C '{0}/old' --strip-components=2",
+            at.display(),
+            repo.display()
+        ))
+        .status()
+        .unwrap();
+    assert!(
+        old.success(),
+        "the last release's packaging/arch from {LAST_ARCH_PACKAGE}"
+    );
+    let new = at.join("new");
+    std::fs::create_dir(&new).unwrap();
+    for file in std::fs::read_dir(repo.join("packaging/arch")).unwrap() {
+        let file = file.unwrap();
+        std::fs::copy(file.path(), new.join(file.file_name())).unwrap();
+    }
+    std::fs::copy(BUILT, at.join("svrngs")).unwrap();
+    std::fs::copy(repo.join("svrngs-release-key.asc"), at.join("key.asc")).unwrap();
+    std::fs::copy(
+        repo.join("crates/svrngs/tests/arch-update.sh"),
+        at.join("arch-update.sh"),
+    )
+    .unwrap();
+
+    // Booted as an Arch computer boots, systemd first; removed at the end.
+    struct Container(String);
+    impl Drop for Container {
+        fn drop(&mut self) {
+            let _ = std::process::Command::new("podman")
+                .args(["rm", "-f", &self.0])
+                .output();
+        }
+    }
+    let name = format!("svrngs-arch-update-{}", std::process::id());
+    let volume = format!("{}:/w:Z", at.display());
+    let booted = std::process::Command::new("podman")
+        .args(["run", "-d", "--name", &name, "--systemd=always"])
+        .args(["--platform", "linux/amd64", "-v", &volume])
+        .args([
+            "docker.io/library/archlinux:latest",
+            "/usr/lib/systemd/systemd",
+        ])
+        .output()
+        .unwrap();
+    let container = Container(name);
+    if !booted.status.success() {
+        unjudged::never_ran(&format!(
+            "install.rs: podman did not start an archlinux container booted by systemd: {}",
+            String::from_utf8_lossy(&booted.stderr).trim()
+        ));
+        return;
+    }
+    let exec = |args: &[&str]| {
+        std::process::Command::new("podman")
+            .args(["exec", &container.0])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let up = exec(&["systemctl", "is-system-running", "--wait"]);
+    let state = String::from_utf8_lossy(&up.stdout).trim().to_string();
+    if !matches!(state.as_str(), "running" | "degraded") {
+        unjudged::never_ran(&format!(
+            "install.rs: the archlinux container's systemd says {state:?}: {up:?}"
+        ));
+        return;
+    }
+    let ran = exec(&["bash", "/w/arch-update.sh"]);
+    let out = String::from_utf8_lossy(&ran.stdout);
+    let err = String::from_utf8_lossy(&ran.stderr);
+    eprintln!("{out}\n{err}");
+    let said: std::collections::BTreeMap<&str, &str> = out
+        .lines()
+        .filter_map(|l| l.strip_prefix("said: ")?.split_once('='))
+        .collect();
+    if let Some(why) = said.get("never-ran") {
+        unjudged::never_ran(&format!("install.rs: {why}"));
+        return;
+    }
+    assert!(ran.status.success(), "the update in the container: {ran:?}");
+    let ours = std::process::Command::new(BUILT)
+        .arg("version")
+        .output()
+        .unwrap();
+    let ours = String::from_utf8_lossy(&ours.stdout);
+    let said = |key: &str| said.get(key).copied().unwrap_or_default();
+    assert_eq!(
+        [
+            said("running_after_update"),
+            said("running"),
+            said("enabled")
+        ],
+        ["active", "active", "enabled"],
+        "svrngs runs throughout, by its user unit, at login still"
+    );
+    assert_eq!(
+        said("version_after"),
+        ours.lines().next().unwrap_or_default(),
+        "this build answers after `svrngs restart`"
+    );
+    assert!(
+        !said("group_before").is_empty(),
+        "the last release made the group"
+    );
+    assert_eq!(
+        [said("group_after"), said("identity_after")],
+        [said("group_before"), said("identity_before")],
+        "the same group and the same keys"
+    );
+    assert_eq!(
+        [said("give_package"), said("left").trim()],
+        ["gone", ""],
+        "svrngs-give-bin and its files, and svrngs-keeper, are gone"
+    );
+    assert_eq!(
+        said("dangling").trim(),
+        "",
+        "a unit of the person's points at a file the update took away"
+    );
+    assert_eq!(
+        said("asked"),
+        "none",
+        "pacman asked, and its own answer refuses"
+    );
+}
+
 /// `svrngs restart` asks what keeps svrngs running to restart it (cli.rs
 /// `restart`), and where nothing does, and no svrngs runs, starts this one
 /// itself, apart from its terminal, and says once it answers as this build
