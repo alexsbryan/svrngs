@@ -2165,6 +2165,10 @@ async fn a_change_while_another_holds_the_lend_is_busy_and_writes_nothing() {
         after, before,
         "nothing is written while another change holds it"
     );
+    // A program spawned meanwhile shares the open file until exec, so the lock is let go as svrngs lets go of its own.
+    #[cfg(unix)]
+    let _inherited = held.try_clone().unwrap();
+    held.unlock().unwrap();
     drop(held);
     let signed = ask(browser, "POST", &home, "/lent", &own, &to(r#""sign-in""#)).await;
     assert_eq!(signed.status, 200, "{}", signed.body);

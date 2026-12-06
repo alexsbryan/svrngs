@@ -1312,7 +1312,10 @@ async fn a_failed_unshare_key_leaves_the_key_and_says_so() {
     let said = traced(&heard);
     assert!(!said.contains("those keys taken away"), "{said}");
     assert!(said.contains("the lend cannot be changed"), "{said}");
-    // Held whole, as a change holds it: neither read nor change, still trusted.
+    // Held whole, as a change holds it: neither read nor change, still trusted. Let go first: a spawn may share its file (the copy).
+    #[cfg(unix)]
+    let _inherited = lock.try_clone().unwrap();
+    lock.unlock().unwrap();
     drop(lock);
     let lock = std::fs::File::open(dir.join("locks/navidrome.lock")).unwrap();
     lock.try_lock().unwrap();
