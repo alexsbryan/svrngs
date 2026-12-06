@@ -619,11 +619,14 @@ fn webkit_said(log: &str) -> String {
 }
 
 /// A WebKit run's log of WebKit's own lines, `log stream` of its subsystem
-/// into `at`, for as long as the stream is held.
+/// into `at`, for as long as the stream is held, with the markers
+/// [`caught_up`] asks for.
 fn webkit_log(at: &Path) -> Option<tokio::process::Child> {
     tokio::process::Command::new("/usr/bin/log")
         .args(["stream", "--style", "compact", "--predicate"])
-        .arg("subsystem == \"com.apple.WebKit\"")
+        .arg(format!(
+            "subsystem == \"com.apple.WebKit\" OR eventMessage CONTAINS \"{CAUGHT_UP}\""
+        ))
         .stdout(std::fs::File::create(at).unwrap())
         .kill_on_drop(true)
         .spawn()
@@ -697,10 +700,82 @@ mod kept_beside_a_failure {
     }
 }
 
+/// What a run's WebKit log is asked to show once it has caught up
+/// ([`caught_up`]): `log stream` takes it with WebKit's lines
+/// ([`webkit_log`]).
+const CAUGHT_UP: &str = "svrngs-conformance-caught-up";
+
+/// WebKit's log at `at` once it holds every line logged before now: a
+/// marker of its own is logged by `mark` (`/usr/bin/logger`), and the log
+/// read until the marker is in it, as `log stream` writes each line in the
+/// order it was logged. Not after a set time: a loaded host writes late,
+/// and a WebKit line read too early turns a could-not-judge into a
+/// failure. Bounded by the hang guard, past which why is answered.
+fn caught_up(at: &Path, mark: impl FnOnce(&str)) -> Result<String, String> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let marker = format!("{CAUGHT_UP}-{}", now.map_or(0, |d| d.as_nanos()));
+    mark(&marker);
+    // `log stream`'s first line names its predicate, the marker's words in it.
+    let marked = |log: &str| {
+        log.lines()
+            .any(|l| l.contains(&marker) && !l.starts_with("Filtering"))
+    };
+    let by = std::time::Instant::now() + timing::HANG_GUARD;
+    loop {
+        let log = std::fs::read_to_string(at).unwrap_or_default();
+        if marked(&log) {
+            return Ok(log);
+        }
+        if std::time::Instant::now() > by {
+            return Err(format!(
+                "WebKit's log at {} never showed its marker {marker} within the hang guard",
+                at.display()
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// `marker` logged where `log stream` reads it.
+fn logged_mark(marker: &str) {
+    let said = std::process::Command::new("/usr/bin/logger")
+        .arg(marker)
+        .status();
+    if !said.as_ref().is_ok_and(|s| s.success()) {
+        eprintln!("logger did not log {marker}: {said:?}");
+    }
+}
+
+mod caught_up {
+    use super::*;
+
+    /// A stream that writes WebKit's line late, as `log stream` does on a
+    /// loaded host: 1.5 s after the run ends, then the marker it was asked
+    /// for, if any was.
+    #[test]
+    fn a_line_written_late_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = dir.path().join("webkit.log");
+        std::fs::write(&at, "Filtering the log data using ...\n").unwrap();
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let file = at.clone();
+        let late = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(1500));
+            let marked = rx.try_recv().map(|m| format!("{m}\n")).unwrap_or_default();
+            let mut log = std::fs::read_to_string(&file).unwrap();
+            log.push_str(&format!("{}\n{marked}", ended_for_memory::ENDED));
+            std::fs::write(&file, log).unwrap();
+        });
+        let log = caught_up(&at, |mark| tx.send(mark.to_string()).unwrap()).unwrap();
+        late.join().unwrap();
+        assert_eq!(ended_for_memory(&log), Some(ended_for_memory::ENDED));
+    }
+}
+
 mod ended_for_memory {
     use super::*;
     /// Lines of the run of 2026-11-30 01:15Z, as `log stream` printed them.
-    const ENDED: &str = "2026-11-30 17:15:31.562 Df com.apple.WebKit.WebContent.Development[40534:44f5e26] [com.apple.WebKit:Process] 0x10c058100 - [sessionID=9223372036854775811] WebProcess::initializeWebProcess: Suspended WebProcess is exiting due to memory pressure";
+    pub(super) const ENDED: &str = "2026-11-30 17:15:31.562 Df com.apple.WebKit.WebContent.Development[40534:44f5e26] [com.apple.WebKit:Process] 0x10c058100 - [sessionID=9223372036854775811] WebProcess::initializeWebProcess: Suspended WebProcess is exiting due to memory pressure";
     const CLOSED: &str = "2026-11-30 17:15:31.562 Df com.apple.WebKit.Networking.Development[40506:44f5cd1] [com.apple.WebKit:ServiceWorker] 0x10b434150 - [fetchIdentifier=549] ServiceWorkerFetchTask::contextClosed: (m_isDone=0, m_wasHandled=0)";
     const WARNED: &str = "2026-11-30 17:15:33.081 Df Messages[1275:297b] [com.apple.WebKit:MemoryPressure] Received memory pressure event: 2, system vm pressure critical: 0";
 
@@ -748,9 +823,10 @@ async fn conformance(way: Way, engine: Engine) {
                 kept_aside(way, engine).display()
             );
         }
-        // `log stream` writes as it reads: a second for its last lines.
-        std::thread::sleep(Duration::from_secs(1));
-        let log = std::fs::read_to_string(&logged).unwrap_or_default();
+        let (log, late) = match caught_up(&logged, logged_mark) {
+            Ok(log) => (log, String::new()),
+            Err(why) => (std::fs::read_to_string(&logged).unwrap_or_default(), why),
+        };
         let aside = kept_aside(way, engine);
         let why = format!("{why}\nthis run's evidence, kept: {}", aside.display());
         match ended_for_memory(&log) {
@@ -759,8 +835,9 @@ async fn conformance(way: Way, engine: Engine) {
                 way.as_str(),
                 aside.display()
             )),
+            // A log that never caught up says so: its evidence may be short.
             None => panic!(
-                "{why}\nWebKit's own lines ({}):\n{}",
+                "{why}\n{late}\nWebKit's own lines ({}):\n{}",
                 logged.display(),
                 webkit_said(&log)
             ),

@@ -244,9 +244,12 @@ try {
       lost(gone);
     }
   });
+  // Each wait here is on its event — the checks there, the page's status
+  // either way, the lend's address — under the one hang guard (timing.mjs),
+  // never a bound of its own a loaded host can pass.
   const ready = () =>
     Promise.race([
-      page.waitForFunction(() => window.conformance, null, { timeout: 60_000 }),
+      page.waitForFunction(() => window.conformance, null, { timeout: HANG_GUARD_MS }),
       new Promise((_, no) => (gone ? no(gone) : (lost = no))),
     ]);
   const out = {};
@@ -255,11 +258,11 @@ try {
     if (phone) {
       await page.goto('about:blank');
       await page.goto(`${pageOrigin}#${args.token}`);
-      await page.waitForSelector('#status.good, #status.bad', { timeout: 90_000 });
+      await page.waitForSelector('#status.good, #status.bad', { timeout: HANG_GUARD_MS });
       const button = page.locator('#lent button', { hasText: lend.button });
       // Wherever the page opens it: the test judges where (`at`).
       const opened = (u) => u.href.includes(lend.label) && !u.pathname.endsWith('open.html');
-      await Promise.all([page.waitForURL(opened, { timeout: 90_000 }), button.click()]);
+      await Promise.all([page.waitForURL(opened, { timeout: HANG_GUARD_MS }), button.click()]);
     } else {
       opened(await page.goto(lend.origin), lend.origin);
     }
