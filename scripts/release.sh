@@ -279,7 +279,6 @@ arch() {
   else
     [ -z "$(git -C "$WORK" status --porcelain)" ] || stop "$WORK has changes of its own, so the Arch package was not written there. See them with git -C $WORK status, then scripts/release.sh publish again"
     git -C "$WORK" checkout --quiet --detach origin/main
-    # Copied to stderr by its descriptor: Linux cannot open /dev/stderr on a socket, as Node's spawn gives (CI's page laws).
     verdict="$(cd "$WORK" && python3 -I scripts/arch-package.py "$version" | tee >(cat >&2) | tail -1)" ||
       stop "the Arch package of $TAG did not verify, as above, so nothing was committed"
     git -C "$WORK" commit --quiet -m "$TAG: record the signed release and update the Arch package" \

@@ -198,7 +198,7 @@ test('authenticated lifecycle, immutable binding, closure and no reopen', async 
   await refused(await publish(q));
   const ended = await (await lookup(first.phrase)).json();
   assert.equal(ended.state, 'ended');
-  assert.match(ended.message, /Open svrngs from Start on Windows/);
+  assert.match(ended.message, /You’re all set: open svrngs the way you usually do/);
   assert.equal(cli('EXISTS', `${stateKey}:secret:${hash(`${owner}:${q.id}`)}`), 0);
   assert.equal(cli('TTL', stateKey), -1);
   const newer = body({ id: 'cd'.repeat(32) });
@@ -434,7 +434,7 @@ test('expiry erases actual secret while reservation permanently refuses reuse', 
   assert.equal(cli('EXISTS', secret), 0);
   const answer = await (await lookup(fixed)).json();
   assert.equal(answer.state, 'ended');
-  assert.match(answer.message, /Open svrngs from Start/);
+  assert.match(answer.message, /open svrngs the way you usually do/);
   await refused(await publish(body({ id: 'ee'.repeat(32) })));
   assert.equal(cli('TTL', stateKey), -1);
 });
