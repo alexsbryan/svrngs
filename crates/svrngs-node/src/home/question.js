@@ -29,6 +29,7 @@
  * @property {number} [using] how many have it open now
  * @property {boolean} [answering] whether its program took a connection as
  *   its lender listed it; absent from an svrngs from before (door.rs)
+ * @property {boolean} [ready] false when its own page answered 503 as its lender listed it (door.rs `ready`)
  * @property {'another' | 'unjudged' | 'unapproved' | 'changed'} [held] why nobody can
  *   open it, in its lender's own `/lent` (door.rs `answering`)
  * @property {import('./page/running-look.js').Answer[]} [answers] what
@@ -621,6 +622,14 @@ export const opens = (lend) =>
  */
 export const notRunning = (lend, words = ' Not running now.') =>
   lend.answering === false ? words : '';
+
+/**
+ * `words` when the lend's own page said it can't serve yet, by answering 503 (door.rs `ready`), else nothing.
+ * @param {Pick<Lend, 'ready'>} lend
+ * @param {string} [words]
+ */
+export const notReady = (lend, words = ' Not ready yet: open it to see why.') =>
+  lend.ready === false ? words : '';
 
 /**
  * A Unix second as this reader's clock says it: "9:00 PM" today, "tomorrow

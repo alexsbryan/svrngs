@@ -385,6 +385,82 @@ async fn a_lend_whose_program_is_not_running_is_said_so() {
     house.close().await;
 }
 
+/// A service answering every request 200 when it carries `authorization`, else 503, as a program short its key does.
+async fn keyed_service() -> u16 {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut head = vec![0; 4096];
+            let read = stream.read(&mut head).await.unwrap_or(0);
+            let keyed = String::from_utf8_lossy(&head[..read])
+                .to_lowercase()
+                .contains("authorization: bearer k");
+            let status = if keyed {
+                "200 OK"
+            } else {
+                "503 Service Unavailable"
+            };
+            let answer =
+                format!("HTTP/1.1 {status}\r\ncontent-length: 5\r\nconnection: close\r\n\r\nsetup");
+            let _ = stream.write_all(answer.as_bytes()).await;
+        }
+    });
+    port
+}
+
+/// **A lend whose page answers 503 is said not ready** (door.rs `ready`): asked with its secret, so a keyed one is
+/// ready; a silent one says neither.
+#[tokio::test]
+async fn a_lend_whose_page_answers_503_is_said_not_ready() {
+    let house = House::new().await;
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let (keyed, unkeyed) = (keyed_service().await, keyed_service().await);
+    let silent_port = silent.local_addr().unwrap().port();
+    lends(house.alex_dir.path(), &house.id, "keyed", keyed, None);
+    let secrets = lend::secret_dir(
+        house.alex_dir.path(),
+        &lend::LendName::parse("keyed").unwrap(),
+    );
+    svrngs_node::declared::write_declared_in(&secrets, "authorization", "Bearer k").unwrap();
+    lends(
+        house.alex_dir.path(),
+        &house.id,
+        "silent",
+        silent_port,
+        None,
+    );
+    lends(house.sam_dir.path(), &house.id, "unkeyed", unkeyed, None);
+    // Each door reaches its service on this test's wire, piped to the real listener.
+    on_wire::forward(&house.alex, keyed);
+    on_wire::forward(&house.alex, silent_port);
+    on_wire::forward(house.sam.as_ref().unwrap(), unkeyed);
+
+    let body = house.lends().await;
+    let mut ready: Vec<_> = (body["lent"].as_array().unwrap().iter())
+        .map(|l| {
+            (
+                l["name"].as_str().unwrap(),
+                l["answering"].clone(),
+                l.get("ready").cloned(),
+            )
+        })
+        .collect();
+    ready.sort_by_key(|(name, ..)| *name);
+    let yes = serde_json::json!(true);
+    assert_eq!(
+        ready,
+        vec![
+            ("keyed", yes.clone(), Some(yes.clone())),
+            ("silent", yes.clone(), None),
+            ("unkeyed", yes, Some(serde_json::json!(false))),
+        ],
+        "{body:#}"
+    );
+    house.close().await;
+}
+
 /// **What each of many groups lends, asked at once, is what each answers alone** (surface.rs `lends_each`): each judged
 /// by its own audience.
 #[tokio::test]

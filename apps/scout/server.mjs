@@ -190,7 +190,11 @@ export async function scout({
     turn();
     if (req.method === 'GET' && files.has(route)) {
       const [type, bytes] = files.get(route);
-      res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' });
+      // With no key the page still draws, as 503 Service Unavailable: what anything asking it reads as not ready.
+      res.writeHead(route === '/' && !keyOf(req) ? 503 : 200, {
+        'content-type': type,
+        'cache-control': 'no-cache',
+      });
       return res.end(bytes);
     }
     if (req.method === 'GET' && route === '/scout.json')

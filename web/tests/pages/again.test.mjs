@@ -1658,6 +1658,20 @@ test('a lend whose program is not running says so on its line', async () => {
   }
 });
 
+// A lend whose own page answered 503 as its lender listed it is said so on
+// its line, from /lends' `ready` (door.rs `ready`): "Not ready yet: open it
+// to see why.", and nothing for one that is ready or does not say.
+test('a lend whose page says it can’t serve yet says so on its line', async () => {
+  const unset = lentHere('shelf', { kind: 'books', answering: true, ready: false });
+  const at = await phone(readOnce(body(), [unset]));
+  const [line] = rows(at.draw());
+  assert.ok(line.includes('Not ready yet: open it to see why.'), line);
+  for (const ready of [true, undefined]) {
+    const up = await phone(readOnce(body(), [lentHere('shelf', { kind: 'books', ready })]));
+    assert.ok(!rows(up.draw())[0].includes('Not ready'), rows(up.draw()).join('\n'));
+  }
+});
+
 // ---- The ask, on the phone (pages/acts.rs) ----
 
 // pages::acts::a_refused_yes_keeps_the_ask_shown: bo's phone at

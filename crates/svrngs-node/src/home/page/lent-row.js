@@ -30,7 +30,7 @@ import { html, useEffect, useMachine, useRef } from '../ui/view.js?v=__VERSION__
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { CHANGE } from './lend-change.js?v=__VERSION__';
 import { GroupChoice, called } from './group-choice.js?v=__VERSION__';
-import { clock, nextAt, notRunning } from '../question.js?v=__VERSION__';
+import { clock, nextAt, notReady, notRunning } from '../question.js?v=__VERSION__';
 import { answered } from './running-look.js?v=__VERSION__';
 import { KeepRunning, approving } from './keep-running.js?v=__VERSION__';
 import { Borrowing, many } from './lent-borrow.js?v=__VERSION__';
@@ -216,7 +216,8 @@ const answering = ({ answers = [], unread }) => {
 // page (`why`).
 /** @param {Lend} lend @param {Choice[]} groups */
 const line = (lend, groups) => {
-  const state = (lend.held && 'Closed') || (why(lend) && 'Not running');
+  const state =
+    (lend.held && 'Closed') || (why(lend) && (lend.ready === false ? 'Not ready' : 'Not running'));
   const using = (lend.limit ?? 0) > 0 ? `${lend.using} of ${lend.limit}` : lend.using;
   return html`<span><strong>${lend.name}</strong>${state && html` · <strong class="bad">${state}</strong>`}${whoOf(lend, groups)}${!state && ` · ${using} using`}</span>`;
 };
@@ -237,7 +238,8 @@ const whoOf = (lend, groups) => {
 const why = (lend) =>
   lend.held
     ? `${HELD[lend.held]} ${answering(lend)}`
-    : notRunning(lend, 'Start it yourself, or have svrngs keep it running, below.');
+    : notRunning(lend, 'Start it yourself, or have svrngs keep it running, below.') ||
+      notReady(lend, 'Its own page says it can’t work yet: open it to see what it needs.');
 
 // Keep sharing it, offered by the token alone: svrngs lists one only where
 // approving it would be taken (share.rs `approve`), so the page doesn't

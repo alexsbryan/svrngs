@@ -42,9 +42,10 @@ its way in, and Scout never has it. A key given this way is the one used
 when both are.
 
 **With no key either way**, Scout says so when it starts, and its page
-says "Not set up yet" with these steps in place of a search box. Your
-group's page still lists it as it lists any lend: svrngs has no way for a
-lent app to say it isn't ready.
+says "Not set up yet" with these steps in place of a search box. That
+page is answered `503 Service Unavailable`, which is all Scout does about
+it: svrngs reads that from any lent program and says "Not ready yet: open
+it to see why" beside it on your group's page.
 
 - `--model` is the model's address, ending where `/chat/completions` goes
   on. `--model-name` picks one when it serves several; a key for it, if it

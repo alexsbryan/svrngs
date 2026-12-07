@@ -1325,6 +1325,12 @@ test('a lend friends can’t open says Closed or Not running first, marked', asy
     ['Not running'],
   ]);
   assert.deepEqual(await drawn({ answering: true }), [`shelf · ${group} · 0 of 3 using`, '', []]);
+  // Running, and its own page answered 503 (door.rs `ready`): Not ready, and where to look.
+  assert.deepEqual(await drawn({ answering: true, ready: false }), [
+    `shelf · Not ready · ${group}`,
+    'Its own page says it can’t work yet: open it to see what it needs.',
+    ['Not ready'],
+  ]);
 });
 
 // A lend not running has svrngs's Start of it on its line, pressed there,

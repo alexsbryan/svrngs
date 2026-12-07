@@ -583,6 +583,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
         let reads = (door.folders.reads(&lend).await).inspect_err(|(.., why)| tracing::warn!(target: "door", lend = %lend.name, why, "door: lends — what it reads cannot be read, so it is left out"));
         let Ok(reads) = reads else { return None };
         let (answering, held) = answering(door, &lend).await;
+        let ready = ready(door, &lend, answering == Some(true) && held.is_none()).await;
         let (answers, token, unread) = match (lender, held, lend.port()) {
             // What answers, or why it couldn't be read, never said as nothing answering; a token only where approving
             // it would be taken, with what it covers.
@@ -633,6 +634,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             since: lend.terms.since,
             for_programs: lend.terms.for_programs,
             answering,
+            ready,
             held: held.filter(|_| lender),
             closed,
             release: Some(crate::api::build()),
@@ -707,6 +709,30 @@ async fn answering(door: &Door, lend: &Lend) -> (Option<bool>, Option<Hold>) {
     };
     judged(door, lend, checked);
     (took, held)
+}
+
+/// A page lend's `GET /`, asked with its secret: `false` on 503. None unless `open` (running, unheld) and answered
+/// within [`ANSWER_WAIT`].
+async fn ready(door: &Door, lend: &Lend, open: bool) -> Option<bool> {
+    let page = open && matches!(lend.source, Source::Port(_));
+    let port = lend.port().filter(|_| page)?;
+    let net = door.folders.host.transport.as_ref();
+    let to = bound::bound((net, &door.data_dir, lend)).await.ok()?;
+    let mut asked = axum::http::Request::get("/");
+    for (name, value) in secret_headers(&lend::secret_dir(&door.data_dir, &lend.name), &lend.name) {
+        asked = asked.header(name, value);
+    }
+    let asking = async {
+        let mut on = crate::share::http_on(to.stream()).await?;
+        crate::share::sent::<0>(&mut on, port.get(), asked, String::new()).await
+    };
+    let answered = tokio::time::timeout(ANSWER_WAIT, asking)
+        .await
+        .ok()
+        .flatten();
+    let status = answered.map(|(status, _)| status);
+    tracing::debug!(target: "door", lend = %lend.name, ?status, "door: lends — a page lend's root asked: 503 is not ready, none unasked or unanswered");
+    status.map(|status| status != 503)
 }
 
 /// What the door decided for `lend`, its own, kept where it changed

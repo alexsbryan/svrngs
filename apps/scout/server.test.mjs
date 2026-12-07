@@ -204,6 +204,18 @@ test('without the door’s key or the lender’s, nothing is searched', async (t
   const told = async (headers) =>
     (await (await fetch(`http://127.0.0.1:${l.port}/scout.json`, { headers })).json()).keyed;
   assert.deepEqual([await told(as('Bo')), await told(noKey)], [true, false]);
+  // And whatever asks its page reads the same in HTTP's own word, the page still drawn.
+  const page = async (headers) => {
+    const r = await fetch(`http://127.0.0.1:${l.port}/`, { headers });
+    return [r.status, (await r.text()).includes('Not set up yet')];
+  };
+  assert.deepEqual(
+    [await page(as('Bo')), await page(noKey)],
+    [
+      [200, true],
+      [503, true],
+    ],
+  );
 });
 
 test('started with a key, it searches with no key from the door, and the door’s wins', async (t) => {
