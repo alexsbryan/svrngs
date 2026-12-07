@@ -130,7 +130,7 @@ test('who asks to join is listed with their code, and Let in lets that key in', 
   const page = await open(
     `${AT}/`,
     ada({
-      'GET /v1/groups': { groups: [{ ...group, asking }], key: ADA },
+      'GET /asks?group=house': asking,
       'POST /asks': (body) => (posted.push(body), 1_791_000_000),
     }),
   );

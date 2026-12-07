@@ -33,6 +33,7 @@ use crate::lend::{self, Audience, LendName, Program, Source::Port};
 use crate::node::Asking;
 use crate::origin::Serving;
 use crate::plan::{self, run, Availability, Done};
+use crate::publication::Request as InGroup;
 use crate::redeem::AskTerms;
 use crate::share::{self, Share, ShareRefusal};
 
@@ -107,7 +108,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
     .route("/publication/close", axum::routing::post(crate::publication::close))
     .route("/visits", axum::routing::post(stop))
     .route("/slots", axum::routing::post(slots))
-    .route("/asks", axum::routing::post(let_in))
+    .route("/asks", get(waiting).post(let_in))
     .route("/asks/terms", get(terms).post(set_terms))
     .route("/folder", axum::routing::post(open))
     .route("/update", get(update_check).post(update_apply))
@@ -1066,6 +1067,21 @@ async fn set_terms(State(at): State<Asking>, Json(terms): Json<AskTerms>) -> Res
             "This computer could not keep it ({e}). Choose again."
         )),
     }
+}
+
+/// `GET /asks?group=`: who asks to join, each key, name and code; the home page's alone (`only_itself`), never an app's.
+async fn waiting(
+    State(at): State<Asking>,
+    Query(InGroup { group, .. }): Query<InGroup>,
+) -> Response {
+    let mut asks = (at.host.asks.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+    crate::redeem::lapse(&mut asks, at.host.rail.root());
+    let waits = asks.iter().filter(|(_, a)| a.req.group == group && !a.yes);
+    let each: Vec<_> = waits
+        .map(|(key, a)| (key.clone(), a.req.person.clone(), crate::redeem::code(key)))
+        .collect();
+    tracing::debug!(target: "home", group, waiting = each.len(), "home: who asks to join, read by the home page");
+    Json(each).into_response()
 }
 
 /// `POST /asks`, `[group, key]`: Let in, an `Invite` of the asker's link's key again for a day (redeem.rs `hold`).

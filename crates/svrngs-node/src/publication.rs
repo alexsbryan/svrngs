@@ -45,7 +45,7 @@ struct Receipt {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Request {
-    group: String,
+    pub(crate) group: String,
     #[serde(default)]
     id: Option<String>,
 }

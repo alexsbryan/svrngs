@@ -302,6 +302,8 @@ export async function open(address, answers, cut = '', tab = new Map()) {
     let recorded = answers[key] ?? EVERY[key];
     if (recorded === undefined && path.startsWith('/v1/lends/each?'))
       recorded = each(answers, path, page.unanswered);
+    // Who asks to join a group (home.rs `waiting`): nobody, unless a law says.
+    if (recorded === undefined && path.startsWith('/asks?')) recorded = [];
     if (recorded === undefined) {
       page.unanswered.push(key);
       recorded = { status: 404, body: { error: `no recorded answer for ${key}` } };

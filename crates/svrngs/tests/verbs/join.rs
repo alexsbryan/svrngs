@@ -836,14 +836,9 @@ async fn joins(
 
 /// Who asks to join `group` on `node`'s home page: each name typed and code.
 async fn asking(node: &Node, group: &str) -> Vec<(String, String)> {
-    let (_, read) = crate::home::paged(node, "GET", "/v1/groups", serde_json::Value::Null).await;
-    let held = read["groups"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|g| g["id"] == group)
-        .unwrap();
-    let each = held["asking"].as_array().unwrap().iter();
+    let path = format!("/asks?group={group}");
+    let (_, read) = crate::home::paged(node, "GET", &path, serde_json::Value::Null).await;
+    let each = read.as_array().unwrap().iter();
     each.map(|a| (a[1].as_str().unwrap().into(), a[2].as_str().unwrap().into()))
         .collect()
 }
@@ -943,7 +938,13 @@ async fn an_ended_link_holds_asks_and_only_its_inviters_let_in_admits_that_key()
     let eves = held(joins(&eve, &link, &group, "Eve").await);
     assert_eq!(
         asking(&sam.node, &group).await,
-        [("Dee".into(), code), ("Eve".into(), eves)]
+        [("Dee".into(), code), ("Eve".into(), eves.clone())]
+    );
+    // Who asks is the home page's alone: an app reading the groups on Sam's computer sees neither name nor code.
+    let (_, groups) = ask(&sam.node, "GET", "/v1/groups", &serde_json::Value::Null).await;
+    assert!(
+        !groups.contains("Eve") && !groups.contains(&eves),
+        "{groups}"
     );
 
     assert_eq!(terms(&sam.node, 7, 2).await, 200);

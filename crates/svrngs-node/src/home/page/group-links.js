@@ -130,19 +130,25 @@ function LinkSaid({ shown, name }) {
 }
 
 // Who asks to join by an ended invitation (redeem.rs `hold`): the name they typed and the code they were shown, to match
-// before Let in (home.rs `let_in`). What a press did is said in place; one let in leaves the list.
+// before Let in (home.rs `let_in`). Read from this page's own /asks, never an app's groups, again as each read of the
+// groups draws the group anew. What a press did is said in place; one let in leaves the list.
 /** @param {{ group: Group }} props */
 function Asks({ group }) {
+  const [asks, read] = useState(/** @type {[key: string, name: string, code: string][]} */ ([]));
   const [answered, answer] = useState(/** @type {Record<string, [string, boolean]>} */ ({}));
+  const path = `/asks?${new URLSearchParams({ group: group.id })}`;
+  useEffect(() => {
+    get(path).then(read, (error) => answer({ '': [error.message, false] }));
+  }, [group]);
   /** @param {string} key @param {string} name */
   const letIn = (key, name) =>
     post('/asks', [group.id, key])
       .then(
-        () => [`${name} is in.`, true],
-        (error) => [error.message, false],
+        () => /** @type {[string, boolean]} */ ([`${name} is in.`, true]),
+        (error) => /** @type {[string, boolean]} */ ([error.message, false]),
       )
       .then((said) => answer((was) => ({ ...was, [key]: said })));
-  const rows = (group.asking ?? [])
+  const rows = asks
     .filter(([key]) => !answered[key]?.[1])
     .map(
       ([key, name, code]) =>
@@ -157,19 +163,16 @@ const CHOICES = { days: [0, 1, 3, 7, 14, 30], at_once: [1, 3, 5, 10, 20] };
 function Asking() {
   const [terms, read] = useState(/** @type {Record<string, number> | null} */ (null));
   const [why, say] = useState('');
+  const failed = (/** @type {Error} */ error) => say(error.message);
   useEffect(() => {
-    get('/asks/terms').then(read, (error) => say(error.message));
+    get('/asks/terms').then(read, failed);
   }, []);
   /** @param {{ field: string, value: string }} chosen */
   const send = ({ field, value }) =>
-    post('/asks/terms', { ...terms, [field]: Number(value) }).then(read, (error) =>
-      say(error.message),
-    );
+    post('/asks/terms', { ...terms, [field]: Number(value) }).then(read, failed);
   /** @param {keyof typeof CHOICES} name @param {string} words */
-  const field = (name, words) => {
-    const options = CHOICES[name].map((choice) => [`${choice}`, `${choice}`]);
-    return html`<${Field} name=${name} words=${words} value=${`${terms?.[name]}`} options=${options} send=${send} />`;
-  };
+  const field = (name, words) =>
+    html`<${Field} name=${name} words=${words} value=${`${terms?.[name]}`} options=${CHOICES[name].map((nn) => [`${nn}`, `${nn}`])} send=${send} />`;
   return html`<p>
     ${terms && field('days', 'On this computer, days people can ask to join after an invitation ends: ')}
     ${terms && field('at_once', ' How many can ask at once: ')}
