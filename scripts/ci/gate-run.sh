@@ -30,5 +30,5 @@ exec podman run --rm --init --user 0:0 --userns=keep-id:uid=1000,gid=1000 \
   -v "$cache/npm:/home/gate/.npm" \
   -v "$cache/containers:/home/gate/.local/share/containers" \
   -v "$cache/svrngs:/home/gate/.cache/svrngs" \
-  -e BASE -e HEAD_SHA \
+  -e BASE -e HEAD_SHA -e SVRNGS_RUN_BEGAN \
   -v "$PWD:/work" "$image" bash -c "npm ci --prefix web --no-audit --no-fund >/dev/null || echo 'note       npm ci --prefix web failed'; git submodule update --init && cargo fetch -q --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml || echo 'note       the cr-sqlite source or its crates did not fetch'; $*"

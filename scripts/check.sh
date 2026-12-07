@@ -110,8 +110,8 @@ trap 'kill -TERM -${running:-} -${watch:-} -${sampler:-} 2>/dev/null; exit 1' IN
 export SVRNGS_RUN_BEGAN=${SVRNGS_RUN_BEGAN:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
 run_began=$SVRNGS_RUN_BEGAN
 [ -n "$one" ] || rm -rf target/timings; mkdir -p target/scoreboard
-# A step the touched tier leaves out (`--touched`, below) is said so, and
-# scripts/touched.py says why: untouched, or folded into `tests`.
+# A step SVRNGS_STEPS leaves out is said so: the touched tier's (`--touched`,
+# below; scripts/touched.py says why), or a CI shard's (scripts/ci/tier.sh).
 planned() { [ -z "${SVRNGS_STEPS+x}" ] || printf '%s\n' "$SVRNGS_STEPS" | grep -qxF "$1"; }
 # Past the cheap steps a step is declared, a line of the queue $queued for
 # scripts/schedule.py, with `alone` (nothing of the gate beside it) and
@@ -122,7 +122,7 @@ alone() { [ -z "${queued:-}" ] || printf 'alone\t%s\n' "$1" >>"$queued"; }
 after() { [ -z "${queued:-}" ] || printf 'after\t%s\t%s\n' "$1" "$2" >>"$queued"; }
 step() {  # step <name> <command...>
   if [ -n "${queued:-}" ]; then
-    if planned "$1"; then { printf 'step'; printf '\t%s' "$@"; echo; } >>"$queued"; else echo "not run    $1: as scripts/touched.py planned, above"; fi
+    if planned "$1"; then { printf 'step'; printf '\t%s' "$@"; echo; } >>"$queued"; else echo "not run    $1: SVRNGS_STEPS leaves it out (scripts/touched.py above, or a CI shard: scripts/ci/tier.sh)"; fi
     return
   fi
   reached "$1" || return

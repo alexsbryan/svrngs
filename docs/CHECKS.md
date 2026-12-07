@@ -422,7 +422,7 @@ commands.
 |---|---|---|
 | Every push | `--fast`, and `lean_check.py` on the base tree too, for the change in each count | 4 min |
 | Every push | `--touched <the fork point>`; a fragile test is could-not-judge, never passed | 20 min, 10 of them the build |
-| Ready for review; a maintainer's `whole-check` label; each push to main | The whole check | 105 min, every step alone |
+| Ready for review; a maintainer's `whole-check` label; each push to main | The whole check, as three jobs at once | 105 min, every step alone; 98 in one job |
 | A change to the home page or what its fixture reads | `web/tests/ui-diff/compare.mjs`, house and large, base against head | under 1 min |
 
 The trial (run 47566441068, 2026-12-05) ran on a standard runner: 4
@@ -439,6 +439,15 @@ branch reading its own and main's, so `schedule.py` packs the slow steps
 by their cost there and `scoreboard.py` warns against that runner's
 percentiles. The trial's whole check had no history and ran each step
 alone.
+
+The whole check runs as three jobs, each on a runner of its own
+(`scripts/ci/tier.sh`'s shards): `browsers`, `computers` (scenes, upgrade
+and acceptance, with HolyArrs's images pulled beside its build) and
+`rest`, which runs every step the other two do not name, so a new step is
+never left out. Each runs check.sh with `SVRNGS_STEPS` naming its steps, and
+all three share one start (`SVRNGS_RUN_BEGAN`, from the plan job), so the
+report reads their rows as one whole tier, whose exit is theirs only when
+all three ended.
 
 The whole check runs once as a pull request becomes ready, not on each
 push after: an hour a push would restart is churn for its author. A

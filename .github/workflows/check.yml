@@ -49,6 +49,7 @@ jobs:
       tiers: ${{ steps.plan.outputs.tiers }}
       ui: ${{ steps.plan.outputs.ui }}
       image: ${{ steps.plan.outputs.image }}
+      began: ${{ steps.plan.outputs.began }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -85,12 +86,16 @@ jobs:
             pull_request/opened) [ "$DRAFT" = true ] || whole=true ;;
           esac
           if [ "$GITHUB_REF" = refs/heads/main ] || [ "$WHOLE" = true ]; then whole=true; fi
-          tiers='["fast","touched"]'
-          [ "$whole" = false ] || tiers='["fast","touched","whole"]'
+          # The whole check as scripts/ci/tier.sh's shards, a job each.
+          tiers='["fast","touched"'
+          [ "$whole" = false ] || tiers+=$(scripts/ci/tier.sh shards | sed 's/.*/,"whole-&"/' | tr -d '\n')
+          tiers+=']'
           # The home page's files, and what its fixture reads (ui-diff/harness.mjs).
           ui=false
           git diff --name-only "$base" "$head" | grep -qE '^(crates/svrngs-node/src/home/|crates/svrngs-node/src/(webrtc/direct|room)\.rs$|web/vendor/|web/tests/ui-diff/|docs/brand/favicon\.svg$)' && ui=true
-          printf 'base=%s\nhead=%s\ntiers=%s\nui=%s\nimage=%s\n' "$base" "$head" "$tiers" "$ui" "$IMAGE" | tee -a "$GITHUB_OUTPUT"
+          # One start for every tier's rows, so the report reads the shards' rows as one run (pr_report.py `latest`).
+          began=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          printf 'base=%s\nhead=%s\ntiers=%s\nui=%s\nimage=%s\nbegan=%s\n' "$base" "$head" "$tiers" "$ui" "$IMAGE" "$began" | tee -a "$GITHUB_OUTPUT"
 
   # Published once per content of scripts/gate/, from this repository's own
   # branches; a fork cannot publish, and its tiers build the image themselves.
@@ -113,7 +118,10 @@ jobs:
           ACTOR: ${{ github.actor }}
         run: |
           echo "$TOKEN" | podman login ghcr.io -u "$ACTOR" --password-stdin
-          if podman manifest inspect "$IMAGE" >/dev/null 2>&1; then echo "$IMAGE is published"; exit 0; fi
+          # skopeo reads podman's login. `podman manifest inspect` failed on
+          # this one-platform image every run, so each built it again: 7 min
+          # (run 47687846233).
+          if skopeo inspect --raw "docker://$IMAGE" >/dev/null; then echo "$IMAGE is published"; exit 0; fi
           podman build -t "$IMAGE" -f scripts/gate/Containerfile scripts/gate
           podman push "$IMAGE"
 
@@ -121,8 +129,8 @@ jobs:
     needs: [plan, image]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.image.result != 'failure' }}
     runs-on: ubuntu-24.04
-    # The whole check took 105 min on the trial runner, each step alone
-    # (docs/CHECKS.md, "Pull requests"); this ends a hang, not a slow run.
+    # The whole check took 105 min on the trial runner, each step alone, and
+    # 98 min in one job (docs/CHECKS.md, "Pull requests"); this ends a hang.
     timeout-minutes: 300
     strategy:
       fail-fast: false
@@ -153,7 +161,7 @@ jobs:
       # (last-release.sh), named by its tag's commit and the tests' key, so
       # one kept is the one built: 537 s cold against 144 s warm there.
       - id: releases
-        if: matrix.tier != 'fast'
+        if: matrix.tier == 'touched' || matrix.tier == 'whole-computers'
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: ~/.cache/svrngs-gate/svrngs/last-release
@@ -163,6 +171,7 @@ jobs:
         env:
           BASE: ${{ needs.plan.outputs.base }}
           HEAD_SHA: ${{ needs.plan.outputs.head }}
+          SVRNGS_RUN_BEGAN: ${{ needs.plan.outputs.began }}
         run: scripts/ci/gate-run.sh "${{ needs.plan.outputs.image }}" scripts/ci/tier.sh ${{ matrix.tier }} 2>&1 | tee target/check.log
       - if: always()
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
@@ -171,7 +180,7 @@ jobs:
           key: board-${{ matrix.tier }}-${{ github.run_id }}
       # Kept again only when a release was added: the key names what is in it.
       - id: built
-        if: always() && matrix.tier != 'fast'
+        if: always() && (matrix.tier == 'touched' || matrix.tier == 'whole-computers')
         run: |
           d=~/.cache/svrngs-gate/svrngs/last-release
           [ -d "$d" ] && [ -n "$(ls -A "$d")" ] || exit 0
@@ -285,14 +294,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          # The whole tier is its shards' rows together. Its exit is theirs
+          # only when every shard's is here, else none: could-not-judge.
+          shards=$(scripts/ci/tier.sh shards)
+          if ls -d ci/tier-whole-* >/dev/null 2>&1; then
+            mkdir -p ci/tier-whole; e=0
+            for s in $shards; do
+              d=ci/tier-whole-$s
+              [ ! -f "$d/runs.tsv" ] || cat "$d/runs.tsv" >>ci/tier-whole/runs.tsv
+              x=$(cat "$d/exit" 2>/dev/null) || { e=missing; continue; }
+              [ "$e" != 0 ] || e=$x
+            done
+            [ "$e" = missing ] || echo "$e" >ci/tier-whole/exit
+          fi
           args=()
           for t in fast touched whole; do [ ! -d "ci/tier-$t" ] || args+=(--tier "$t=ci/tier-$t"); done
           # No whole check on this push: how it last ended on this pull
           # request, newest commit first, from GitHub's check runs.
           if [ ! -d ci/tier-whole ] && [ -n "${PR:-}" ]; then
             for sha in $(gh api --paginate "repos/$REPO/pulls/$PR/commits?per_page=100" --jq '.[].sha' | tac | head -30); do
-              ended=$(gh api "repos/$REPO/commits/$sha/check-runs?check_name=check%20(whole)" \
-                --jq '[.check_runs[] | select(.status == "completed" and .conclusion != "cancelled" and .conclusion != "skipped")][0] | select(.) | "\(.conclusion):\(.html_url)"' || true)
+              # Every shard ended, then the first that did not pass, or the first.
+              ended=$(gh api "repos/$REPO/commits/$sha/check-runs?per_page=100" --jq "[.check_runs[] | select((.name | startswith(\"check (whole-\")) and .status == \"completed\" and .conclusion != \"cancelled\" and .conclusion != \"skipped\")] | select(length == $(echo "$shards" | wc -l)) | (map(select(.conclusion != \"success\"))[0] // .[0]) | \"\(.conclusion):\(.html_url)\"" || true)
               [ -z "$ended" ] || { args+=(--earlier "whole=$sha:$ended"); break; }
             done
           fi
