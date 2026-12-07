@@ -5,8 +5,8 @@
 // heading, once in a group, Lend apps, the look for programs running
 // here (running-look.js RUNNING), the same look as a link in words under it
 // until either is pressed, then each found listed there (running-here.js
-// `SAID`, `Found`);
-// under that, the box for lending from this computer (`LendHere`). It reads as it is drawn and again on each of
+// `SAID`, `Found`); last, apart from the apps lent, the box for lending
+// from this computer (`LendHere`). It reads as it is drawn and again on each of
 // HOME's rounds (`again`, `visible`), and tells HOME once it is first
 // read, which holds the page's foot until then (lending.js `holds`).
 // Where the address names a lend (grouped.js `lendShown`), it draws that
@@ -81,14 +81,15 @@ export function Lending({ s, home }) {
   // A program svrngs runs that no lend names: its Lend looks for it, as
   // a program is lent from what the look finds.
   const looking = { state: look.at.running === 'looking' ? 'busy' : 'idle' };
+  // The look's button, once in a group, by its words: each press of one looks.
+  const way = (/** @type {string} */ words, /** @type {Record<string, string>} */ attrs = {}) =>
+    groups.length > 0 &&
+    html`<${Act} words=${words} aria=${attrs} doing=${looking} on=${{ type: 'look' }} send=${ask} />`;
   const idle = runs.rows
     .filter((row) => !lent.some((lend) => lend.name === row.name))
     .map((row) => {
-      const lend =
-        groups.length > 0 &&
-        html`<${Act} words="Lend" aria=${{ 'aria-label': `Lend ${row.name}` }} doing=${looking} on=${{ type: 'look' }} send=${ask} />`;
       const how = row.presses[0]?.[0] === 'stop' ? 'running' : 'stopped';
-      return html`<li key=${row.name}><${Run} row=${row} runs=${runs} home=${home}>${row.name} · ${how}, not lent ${lend}<//></li>`;
+      return html`<li key=${row.name}><${Run} row=${row} runs=${runs} home=${home}>${row.name} · ${how}, not lent ${way('Lend', { 'aria-label': `Lend ${row.name}` })}<//></li>`;
     });
   const found = (look.at.running === 'looked' ? /** @type {Shown[]} */ (look.found) : []).map(
     (row) =>
@@ -96,9 +97,6 @@ export function Lending({ s, home }) {
   );
   // The programs svrngs runs are listed whether or not the lends are read;
   // a list is drawn only with something in it, as an empty one is announced.
-  const way = (/** @type {string} */ words, /** @type {{ class?: string }} */ attrs = {}) =>
-    groups.length > 0 &&
-    html`<${Act} words=${words} aria=${attrs} doing=${looking} on=${{ type: 'look' }} send=${ask} />`;
   return html`
     <section id="lent">
       <header><h2>What you lend</h2> ${way('Lend apps')}</header>
@@ -106,9 +104,9 @@ export function Lending({ s, home }) {
         <p role="status">${SAID[look.at.running](look, way('Click here to search your machine for apps you can share', { class: 'link' }))}${runs.said}</p>
         ${found.length > 0 && html`<ul>${found}</ul>`}
       </div>
-      <${LendHere} on=${runs.lending} home=${home} />
       ${said(state, rows.length + idle.length)}
       ${rows.length + idle.length > 0 && html`<ul>${rows}${idle}</ul>`}
+      <${LendHere} on=${runs.lending} home=${home} />
     </section>
   `;
 }

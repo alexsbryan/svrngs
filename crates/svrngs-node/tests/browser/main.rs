@@ -2026,7 +2026,7 @@ async fn share_then_keep_it_running_in_webkit() {
                 act(&format!("{row} button"), "Lent to"),
                 // A lend's line is one line; its Change goes to its page,
                 // where the offer is (lent-row.js `LendPage`).
-                [format!("#lent a[aria-label='Change {name}']"), null, null, "Keep it running"],
+                [format!("#lent a[href$='lend={name}']"), null, null, "Keep it running"],
                 act(&format!("{offer} button:has-text('Keep it running')"), "Quit the copy you started"),
                 [format!("{offer} input"), null, "reads"],
                 fill("command", &cmd), fill("folder", site.to_str().unwrap()),
@@ -2196,7 +2196,7 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
                  press(chores.port()), press(chores.port())],
             // The running row answers before HOME's lending reread; an old list matches `#lent h2 ~ *`. With no group
             // seed, the lend's file says who opens it.
-            "after": ["#lent li:has(> a[aria-label='Change chores'])", "chores · Group "],
+            "after": ["#lent li:has(> a[href$='lend=chores'])", "chores · Group "],
             "text": true,
         }),
     )

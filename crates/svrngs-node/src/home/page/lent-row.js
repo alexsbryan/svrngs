@@ -2,9 +2,12 @@
 // A lend in "What you lend", one line (`line`): its name, Closed or Not
 // running first where friends can't open it, marked, a GROUP badge for
 // each group it is lent to, and how many use it now, of how many it lets
-// in at once when that is limited; then Change, a link to its own page
-// (`LendPage`), which reads Needs you, lit as what to do is, where the
-// lend waits on its lender (`undone`), as each group has one (the operator, 2026-12-05:
+// in at once when that is limited; then, not running, svrngs's Start of it
+// where svrngs runs it; then Change, a link to its own page (`LendPage`),
+// which reads Needs you, lit as what to do is, where the lend waits on its
+// lender (`undone`), and How to start it where it is not running and
+// svrngs has no Start for it (the operator, 2026-12-06: Change did not say
+// the way to get it running was behind it), as each group has one (the operator, 2026-12-05:
 // a lend's settings opened in place made This computer thousands of
 // pixels tall at scale, and nothing said whose they were); and I'm using
 // it (`Mine`), shown and not offered where nobody can open the lend (the
@@ -347,18 +350,22 @@ const useChange = (lend, home) => {
   return { state, send, doing: { state: state.at.change === 'changing' ? 'busy' : 'idle' } };
 };
 
-/** @param {Pick<LentProps, 'l' | 'account' | 'groups' | 'home'>} props */
-export function Lent({ l: lend, account, groups, home }) {
+/** @param {Pick<LentProps, 'l' | 'account' | 'groups' | 'home' | 'run' | 'runs'>} props */
+export function Lent({ l: lend, account, groups, home, run, runs }) {
   const { state, send, doing } = useChange(lend, home);
   const change = useRef(/** @type {HTMLAnchorElement | null} */ (null));
   useEffect(() => {
     if (document.activeElement?.getAttribute('data-lent') === lend.name) change.current?.focus();
   }, []);
-  const needs = undone(account, lend);
+  // Not running: svrngs's Start of it here, or the link says where to learn how.
+  const start = run?.presses.find(([press]) => press === 'start');
+  const how = start ? '' : notRunning(lend, 'How to start it');
+  const words = (undone(account, lend) && 'Needs you') || how || 'Change';
   return html`
     <li>
       ${line(lend, groups)}
-      <a ref=${change} class=${needs ? 'lit' : ''} href=${address('computer', '', lend.name)} aria-label=${needs ? `${lend.name} needs you` : `Change ${lend.name}`}>${needs ? 'Needs you' : 'Change'}</a>
+      ${start && html`<button disabled=${runs.busy} onClick=${() => runs.act(lend.name, 'start')}>${start[1]}</button>`}
+      <a ref=${change} class=${words === 'Needs you' ? 'lit' : ''} href=${address('computer', '', lend.name)} aria-label=${`${words}: ${lend.name}`}>${words}</a>
       <${Mine} lend=${lend} shut=${why(lend)} state=${state} doing=${doing} send=${send} />
     </li>
   `;
