@@ -44,6 +44,7 @@ fn svrngs() -> (std::path::PathBuf, &'static [&'static str]) {
 macro_rules! scene {
     ($($registration:tt)*) => {};
 }
+mod agent_lends;
 mod film;
 #[path = "../scenes/films.rs"]
 #[allow(dead_code)]
@@ -442,8 +443,9 @@ fn main() {
         "newcomer" => Box::pin(newcomer_world()),
         "neighbourhood" => Box::pin(neighbourhood::world()),
         "film-newcomer" => Box::pin(film::world()),
+        "agent-lends" => Box::pin(agent_lends::world()),
         _ => {
-            eprintln!("xenia: no world is called {named:?}: together, kim, ana, newcomer, neighbourhood or film-newcomer");
+            eprintln!("xenia: no world is called {named:?}: together, kim, ana, newcomer, neighbourhood, film-newcomer or agent-lends");
             std::process::exit(2)
         }
     };
