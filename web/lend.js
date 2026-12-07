@@ -1556,7 +1556,7 @@ async function answered(fetchEvent, url, where) {
   if (answer) return answer;
   const script = realmScript(fetchEvent);
   const response = await lent(fetchEvent.request, url, where, allowed && !where.read);
-  return untilRead(fetchEvent, script ? preluded(response, script) : response);
+  return untilRead(fetchEvent, script ? await preluded(response, script) : response);
 }
 
 // `response`, its fetch kept waiting until its body ends: WebKit let this
