@@ -785,6 +785,32 @@ async fn a_computer_the_group_cut_is_told_so_by_the_issuer() {
     }
 }
 
+/// An ended link reaches its inviter's computer, refused there as uncounted; the computer refused keeps its key on disk
+/// so it asks again as the same key.
+#[tokio::test]
+async fn an_ended_link_is_refused_by_its_inviter_and_the_joiner_keeps_its_key() {
+    let wire = Wire::default();
+    let (said, _heard) = heard("redeem=debug");
+    let sam = computer(&wire, 1).await;
+    let (_, printed) = sams_house(&sam).await;
+    let link = parsed(&printed, &sam.node);
+    made::link_to(&sam.node, "house", None, false, &[])
+        .await
+        .expect("Sam's next link ends the first");
+    let dir = tempfile::tempdir().unwrap();
+    let key = svrngs::identity::load_or_generate_node_key(dir.path()).unwrap();
+    let dee = Node::on_wire(&wire, dir.path().into(), key.clone(), group::seed_text);
+    let refused = made::join_group(&dee.await.unwrap(), &link, &name("Dee")).await;
+    assert!(
+        matches!(refused, Err(Refusal::Refused(Refused::LinkRefused))),
+        "{refused:?}"
+    );
+    let said = String::from_utf8(said.0.lock().unwrap().clone()).unwrap();
+    assert!(said.contains("Decided(Uncounted)"), "{said}");
+    let again = svrngs::identity::load_or_generate_node_key(dir.path()).unwrap();
+    assert_eq!(again.to_bytes(), key.to_bytes(), "the same key asks again");
+}
+
 /// `POST /v1/joins` of `node`, as the command asks it: the status and
 /// the body.
 async fn ask_to_join(node: &Node, body: serde_json::Value) -> (u16, serde_json::Value) {

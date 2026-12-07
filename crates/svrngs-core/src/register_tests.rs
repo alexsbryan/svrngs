@@ -991,3 +991,71 @@ fn an_act_a_little_ahead_is_still_followed() {
     let ahead = signed(&key(2), now + 70, 0, record("bo's clock, ten seconds on"));
     assert_eq!(joined_over(&[ahead], now), (true, now + 72));
 }
+
+// ── asking after an invitation ends (svrngs-node redeem.rs `asked`) ──
+
+/// **A link superseded by a newer one is refused as uncounted**: the
+/// redemption reaches `confirm`, so the issuer's node can hold it as an ask.
+#[test]
+fn a_superseded_links_redemption_is_refused_as_uncounted() {
+    let (invite, roster) = (invite_by(&issuer(), &link(), 10_000), ring());
+    let store = Memory::holding(&[invite.clone()]);
+    let newer = MintInvite {
+        key: actor_of(&key(5)),
+        until: 10_000,
+        device_of: None,
+    };
+    commit(&store, &newer, &author(&issuer(), &roster, 1_000))
+        .unwrap()
+        .unwrap();
+    let refused = commit(&store, &redeem(&invite), &author(&issuer(), &roster, 1_001));
+    assert_eq!(
+        refused.unwrap(),
+        Err(Refused::Command(RedeemRefusal::Uncounted))
+    );
+    assert!(!stands(&store, &joining()));
+}
+
+/// **A second `Invite` naming an ended link's key opens that link again**:
+/// what letting an asker in writes, redeemed under its own id.
+#[test]
+fn a_second_invite_naming_an_ended_links_key_lets_its_redemption_in() {
+    let (invite, roster) = (invite_by(&issuer(), &link(), 500), ring());
+    let store = Memory::holding(&[invite.clone()]);
+    let signer = issuer();
+    let as_issuer = |now| author(&signer, &roster, now);
+    let ended = commit(&store, &redeem(&invite), &as_issuer(1_000)).unwrap();
+    assert_eq!(ended, Err(Refused::Command(RedeemRefusal::Uncounted)));
+    let again = MintInvite {
+        key: actor_of(&link()),
+        until: 1_000 + 86_400,
+        device_of: None,
+    };
+    let minted = commit(&store, &again, &as_issuer(1_001)).unwrap().unwrap();
+    let redeemed = commit(&store, &redeem(&minted.lines()[0]), &as_issuer(1_002));
+    assert_eq!(redeemed.unwrap().unwrap().lines().len(), 1, "one Admit");
+    assert!(stands(&store, &joining()), "let in under the second Invite");
+}
+
+/// **A member redeeming an ended link is already in**, never refused: the
+/// standing key is weighed before the link's end, and nothing is written.
+#[test]
+fn a_member_redeeming_an_ended_link_is_already_in() {
+    let (open, roster) = (invite_by(&issuer(), &link(), 10_000), ring());
+    let store = Memory::holding(&[open.clone()]);
+    let signer = issuer();
+    let as_issuer = |now| author(&signer, &roster, now);
+    commit(&store, &redeem(&open), &as_issuer(1_000))
+        .unwrap()
+        .unwrap();
+    let newer = MintInvite {
+        key: actor_of(&key(5)),
+        until: 10_000,
+        device_of: None,
+    };
+    commit(&store, &newer, &as_issuer(1_001)).unwrap().unwrap();
+    let held = store.0.borrow().len();
+    let again = commit(&store, &redeem(&open), &as_issuer(1_002)).unwrap();
+    assert!(again.unwrap().is_empty(), "already in: nothing written");
+    assert_eq!(store.0.borrow().len(), held);
+}
