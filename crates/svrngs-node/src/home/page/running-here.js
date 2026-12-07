@@ -51,7 +51,7 @@ export const SAID = {
 // (lend-found.js LEND): pressed, it reviews it, the button then Yes, lend
 // it beside who can use it and when, and the paths under Details. Lent, the
 // row is one line that says to whom, which takes the focus until the lend's
-// own line's Change takes it (lent-row.js `Lent`); refused, it says why.
+// own line's Configure takes it (lent-row.js `Lent`); refused, it says why.
 /** @type {[field: 'name' | 'kind', words: string][]} */
 const FIELDS = [
   ['name', 'Its name: '],

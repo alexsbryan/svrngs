@@ -3,17 +3,14 @@
 // running first where friends can't open it, marked, a GROUP badge for
 // each group it is lent to, and how many use it now, of how many it lets
 // in at once when that is limited; then, not running, svrngs's Start of it
-// where svrngs runs it; then Change, a link to its own page (`LendPage`),
-// which reads Needs you, lit as what to do is, where the lend waits on its
-// lender (`undone`); not running with no Start of svrngs's, the line says
-// to start it on this computer, as svrngs never reads how a program was
-// started (the operator, 2026-12-06: no link that promises a guide there
-// is none of), as each group has one (the operator, 2026-12-05:
+// where svrngs runs it; then Configure, a link to its own page
+// (`LendPage`), which reads Needs you, lit as what to do is, where the
+// lend waits on its lender (`undone`), as each group has one (the operator, 2026-12-05:
 // a lend's settings opened in place made This computer thousands of
 // pixels tall at scale, and nothing said whose they were); and I'm using
 // it (`Mine`), shown and not offered where nobody can open the lend (the
 // operator, 2026-12-06: no act that leads nowhere). Just lent from its found row, whose line still holds the
-// focus (running-here.js `Found`), its Change takes the focus: the way to
+// focus (running-here.js `Found`), its Configure takes the focus: the way to
 // its settings and the offer to keep its program running, and the page
 // is not moved from under the person.
 // Its page: the line as its heading, I'm using it under it, then why
@@ -358,13 +355,13 @@ export function Lent({ l: lend, account, groups, home, run, runs }) {
   useEffect(() => {
     if (document.activeElement?.getAttribute('data-lent') === lend.name) change.current?.focus();
   }, []);
-  // Not running: svrngs's Start of it here, or that its person starts it.
+  // Not running: svrngs's Start of it here, where svrngs runs it.
   const start = run?.presses.find(([press]) => press === 'start');
-  const words = undone(account, lend) ? 'Needs you' : 'Change';
+  const words = undone(account, lend) ? 'Needs you' : 'Configure';
   return html`
     <li>
       ${line(lend, groups)}
-      ${start ? html`<button disabled=${runs.busy} onClick=${() => runs.act(lend.name, 'start')}>${start[1]}</button>` : notRunning(lend, 'Start it on this computer.')}
+      ${start && html`<button disabled=${runs.busy} onClick=${() => runs.act(lend.name, 'start')}>${start[1]}</button>`}
       <a ref=${change} class=${words === 'Needs you' ? 'lit' : ''} href=${address('computer', '', lend.name)} aria-label=${`${words}: ${lend.name}`}>${words}</a>
       <${Mine} lend=${lend} shut=${why(lend)} state=${state} doing=${doing} send=${send} />
     </li>

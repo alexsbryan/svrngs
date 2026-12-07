@@ -22,7 +22,7 @@ const FILM: &str = "Film Club";
 /// How Lin's links name her, as she types it.
 const LIBRARY: &str = "Lin's house";
 const PROMPT: &str = "Describe an evening in a shared house, room by room.";
-/// Selectors for Lin's model's line on This computer, found by its Change link, with I'm using it on it (lent-row.js
+/// Selectors for Lin's model's line on This computer, found by its link, with I'm using it on it (lent-row.js
 /// `Lent`), and its page (`LendPage`).
 const ROW: &str = "#lent li:has(> a[href$=\"lend=model\"])";
 const PAGE: &str = "#lent.lend";

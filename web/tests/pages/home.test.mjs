@@ -1110,7 +1110,7 @@ test('a Remove access under What can act for you is named with the app it stops'
 });
 
 // "What you lend" is a line a lend, its name, a badge for each group it is
-// lent to and how many use it now, then Change (#25), a link to its page,
+// lent to and how many use it now, then Configure (#25), a link to its page,
 // where what is seldom changed is folded again, under More settings; and
 // no button there is stretched: look.css's full-width button is the phone
 // page's index's alone (`tbody#lent`, web/page/lent-index.js), where the
@@ -1146,7 +1146,7 @@ test('each lend is one line, its settings on its page, and the wide button is th
 
 // Each lend has a page of its own, as each group has (the operator,
 // 2026-12-05: an opened lend made This computer's left column thousands
-// of pixels tall at scale): on This computer it is one line, its Change a
+// of pixels tall at scale): on This computer it is one line, its Configure a
 // link there, which reads Needs you, lit, where the lend waits on its
 // lender, and I'm using it shown but not offered where nobody can open it
 // (the operator, 2026-12-06: no act that leads nowhere);
@@ -1154,7 +1154,7 @@ test('each lend is one line, its settings on its page, and the wide button is th
 // A name not lent here says so. Planted, watched failing: lent-row.js
 // drawing Change as a fold on the line (no link, no page); `Mine`
 // offering its fold on a held lend.
-test('a lend’s Change is a link to its own page, which holds its settings', async () => {
+test('a lend’s Configure is a link to its own page, which holds its settings', async () => {
   const lent = [
     lend('shelf', { holds: 'lock' }),
     lend('films', { answering: true, held: 'unapproved', holds: 'lock' }),
@@ -1164,7 +1164,7 @@ test('a lend’s Change is a link to its own page, which holds its settings', as
   assert.deepEqual(
     links.map((a) => [words(a), a.attributes['aria-label'], a.attributes.href]),
     [
-      ['Change', 'Change: shelf', '/?view=computer&lend=shelf'],
+      ['Configure', 'Configure: shelf', '/?view=computer&lend=shelf'],
       ['Needs you', 'Needs you: films', '/?view=computer&lend=films'],
     ],
   );
@@ -1327,13 +1327,11 @@ test('a lend friends can’t open says Closed or Not running first, marked', asy
   assert.deepEqual(await drawn({ answering: true }), [`shelf · ${group} · 0 of 3 using`, '', []]);
 });
 
-// A lend not running says the way to get it running on its line (the
-// operator, 2026-12-06: Change did not say it was behind it): svrngs's
-// Start of it, pressed there, where svrngs runs it; else the line says to
-// start it on this computer, its link Change either way, as its page has
-// no guide to promise. Planted, watched failing: lent-row.js `Lent`
-// drawing neither Start nor the words.
-test('a lend not running offers Start where svrngs runs it, else says to start it', async () => {
+// A lend not running has svrngs's Start of it on its line, pressed there,
+// where svrngs runs it (the operator, 2026-12-06), and no words about
+// starting it where svrngs does not; its link is Configure either way.
+// Planted, watched failing: lent-row.js `Lent` drawing no Start.
+test('a lend not running offers Start on its line where svrngs runs it', async () => {
   const lent = [lend('shelf', { answering: false }), lend('films', { answering: false })];
   const rows = [{ name: 'shelf', text: 'Run by svrngs', presses: [['start', 'Start shelf']] }];
   const answers = { ...ada({ lent }), 'GET /run': { rows, lending: false } };
@@ -1341,13 +1339,10 @@ test('a lend not running offers Start where svrngs runs it, else says to start i
   assert.deepEqual(
     page.all('#lent > ul > li > a').map((a) => [words(a), a.attributes['aria-label']]),
     [
-      ['Change', 'Change: shelf'],
-      ['Change', 'Change: films'],
+      ['Configure', 'Configure: shelf'],
+      ['Configure', 'Configure: films'],
     ],
   );
-  const [shelf, films] = page.text('#lent > ul > li');
-  assert.ok(!shelf.includes('Start it on this computer.'), shelf);
-  assert.ok(films.includes('Not running') && films.includes('Start it on this computer.'), films);
   assert.deepEqual(page.text('#lent > ul > li > button'), ['Start shelf']);
   await page.press('#lent > ul > li > button', 'Start shelf');
   assert.ok(
@@ -1356,11 +1351,11 @@ test('a lend not running offers Start where svrngs runs it, else says to start i
   );
 });
 
-// I'm using it is beside Change, on the lend's line, so it shows on This
+// I'm using it is beside Configure, on the lend's line, so it shows on This
 // computer (lent-row.js `Mine`; LENDER_HOLD §3.7), and while its lender
 // uses it, what they paused and their I'm done. Planted, watched failing:
 // lent-row.js drawing `Mine` inside Change.
-test('a lend its lender is using says so beside its Change, with I’m done', async () => {
+test('a lend its lender is using says so beside its Configure, with I’m done', async () => {
   const using = { back: 'done', held: 'lock' };
   const page = await home(
     ada({ lent: [lend('shelf', { mine: using }), lend('films', { holds: 'lock' })] }),
@@ -1371,7 +1366,7 @@ test('a lend its lender is using says so beside its Change, with I’m done', as
     row.childNodes.filter((child) => !['span', 'strong', undefined].includes(child.localName));
   assert.deepEqual(
     beside(films).map((at) => words(at.querySelector('summary') ?? at)),
-    ['Change', 'I’m using it'],
+    ['Configure', 'I’m using it'],
   );
   assert.deepEqual(
     beside(shelf).map((child) => child.localName),

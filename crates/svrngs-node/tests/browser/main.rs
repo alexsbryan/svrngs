@@ -2024,7 +2024,7 @@ async fn share_then_keep_it_running_in_webkit() {
                 [format!("{row} input[type=checkbox]"), true],
                 act(&format!("{row} button"), "Yes, lend it"),
                 act(&format!("{row} button"), "Lent to"),
-                // A lend's line is one line; its Change goes to its page,
+                // A lend's line is one line; its Configure goes to its page,
                 // where the offer is (lent-row.js `LendPage`).
                 [format!("#lent a[href$='lend={name}']"), null, null, "Keep it running"],
                 act(&format!("{offer} button:has-text('Keep it running')"), "Quit the copy you started"),

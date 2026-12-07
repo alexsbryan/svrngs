@@ -128,7 +128,7 @@ body:not(.screen) #home ul.door > li > small { display: inline; }
 #home ul.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0.35rem; border: 0; }
 #home ul.cells > li { padding: 0.15rem 0.4rem; border: var(--hair); overflow-wrap: anywhere; }
 /* What you lend: Lend apps beside the heading; each lend one line, its
-   Change at its right, a column down the list, a link to the lend's own
+   Configure at its right, a column down the list, a link to the lend's own
    page (lent-row.js `LendPage`), so twelve lends are twelve lines however
    many settings each has (the operator, 2026-12-05). It reads Needs you,
    where the lend waits on its lender, lit, as what to do is. Its I'm using

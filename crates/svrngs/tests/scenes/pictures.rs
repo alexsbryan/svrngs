@@ -160,7 +160,7 @@ async fn this_computer(engine: Engine) {
             { "shot": "computer-lends", "say": "Lin’s home page, This computer. What you lend: menu, lent to House and Trip, and notes, whose program isn’t running. Beside it, her groups, her network and Security.", "at": "#acts" },
             { "goto": lend_page(&lin, "menu") },
             { "wait": "Who can open it", "within": 60_000 },
-            { "shot": "computer-lend", "say": "Change opens menu’s own page: who can open it, lending it by a link, More settings and Stop lending." },
+            { "shot": "computer-lend", "say": "Configure opens menu’s own page: who can open it, lending it by a link, More settings and Stop lending." },
         ]),
     )
     .await;

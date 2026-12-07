@@ -357,7 +357,7 @@ test('a lend from what runs here is in the index and in What you lend at once', 
   assert.ok(focused === change, `the focus at its line’s Change, not ${words(focused)}`);
   assert.ok(at.text('#home .index').join().includes('your notes'), at.text('#home .index').join());
   assert.ok(
-    at.text('#lent > ul > li')[0].startsWith('notes · Group house · 0 usingChange'),
+    at.text('#lent > ul > li')[0].startsWith('notes · Group house · 0 usingConfigure'),
     at.text('#lent > ul > li').join('\n'),
   );
   const lent = first(at, 'LEND: lent');
