@@ -1219,12 +1219,34 @@ alike:**
   right now ("Many people, one library").
 - *svrngs's word told from the lend's*: every answer svrngs makes in a
   lend's place — the door's refusals, the lend's worker's and the
-  computer's — carries `x-svrngs-refused`, naming which (`away`, `pass`,
-  `unvouched` (a key the lend lists signed the pass, still listed, so a
-  borrow link is not marked stopped on it), `closed`, `unlent`, `path`, `full`, `fault`, `unasked`,
-  `stopped`, `removed`, `ended`), and a lend's own answer never does (`door::LendRefusal`). Any
-  of svrngs's refusals to a browser's tab, which asks `Accept: text/html`, is
-  drawn as a page of its words; a program is given the JSON. A lend whose
+  computer's — carries `x-svrngs-refused`, naming which, and a lend's own
+  answer never does (`door::LendRefusal`). The words:
+  - `away`: the lender's computer, or the lend's service on it, did not
+    answer.
+  - `pass`: the pass does not open the lend now; its signer is no listed
+    key, so a borrow link's library stopped it.
+  - `unvouched`: a key the lend lists signed the pass, and the pass itself
+    was refused (its time, its app, a removal); the key is still listed, so
+    a borrow link is not marked stopped on it.
+  - `closed`: not open to this asker, or not from where it asks.
+  - `unlent`: nothing is lent here by that name.
+  - `path`: a path the lend refuses, or that no lend can be asked.
+  - `full`: as many people as the lend's limit are using it.
+  - `fault`: the computer that lends it cannot read its own state.
+  - `unasked`: the lend asks first, and its person has not said yes to the
+    app asking.
+  - `stopped`: the lend asks first, and its person stopped the app asking.
+  - `removed`: the asker was removed from the group.
+  - `ended`: the asker's visit has ended: at its time, by its host's Stop,
+    or as its host left.
+  - `limit`: an app hit its write budget or its read rate on a lend.
+  - `share`: the lender's computer has spent its share of our relay, so a
+    large answer over it waits.
+  - `using`: its lender is using it whole for now.
+
+  Any of svrngs's refusals to a browser's tab, which asks
+  `Accept: text/html`, is drawn as a page of its words; a program is given
+  the JSON. A lend whose
   computer did not answer, `away`, is drawn as its person's window on the
   door, dark (`home/away.html`, which a phone's lend worker shows too,
   naming the lend): that their computer did not answer and so may be off,
