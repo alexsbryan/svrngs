@@ -1,0 +1,16 @@
+{
+  "also": [],
+  "base_url": "https://api.deepinfra.com/v1/openai",
+  "call": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "endpoint": "deepinfra",
+  "features": [
+    "tool_calls",
+    "json_schema",
+    "vision",
+    "think_budget"
+  ],
+  "key": "DEEPINFRA_TOKEN",
+  "model": "deepseek-flash",
+  "reach": "provider",
+  "recorded": "2026-12-07"
+}

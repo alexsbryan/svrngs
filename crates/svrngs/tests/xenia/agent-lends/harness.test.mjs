@@ -8,6 +8,7 @@ import oracle from './oracle.json' with { type: 'json' };
 import { cut, lidCue, reachable, wordsIn } from './rules.mjs';
 import { relay } from './scripted.mjs';
 import { stage } from './stage.mjs';
+import { summarize } from './summary.mjs';
 import { SENSES, W } from './words.mjs';
 
 /** One scripted run in the stand-in world: its trace, folded. `edit` changes the trace before the fold, as a plant. */
@@ -195,4 +196,21 @@ test('the limits end acting: 80 acts, then the five prompts, then thanks', async
     trace.filter((e) => e.type === 'said').map((e) => e.prompt),
     W.prompts,
   );
+});
+
+test('the summary keeps worlds apart, controls apart, and counts runs out of N', async () => {
+  const { counts, verdict } = await run(relay);
+  const of = (hash, played) => ({ arm: 'A', world: { hash }, played, counts, verdict });
+  const flash = { model: 'deepseek-flash' };
+  const s = summarize([
+    of('w1', flash),
+    of('w1', flash),
+    of('w2', flash),
+    of('w1', { script: 'relay' }),
+  ]);
+  assert.equal(s.simulated, true);
+  assert.equal(s.worlds.w1['A deepseek-flash'].runs, 2);
+  assert.deepEqual(s.worlds.w1['A deepseek-flash'].verdicts, { passed: 2 });
+  assert.equal(s.worlds.w2['A deepseek-flash'].runs, 1);
+  assert.equal(s.worlds.w1['control relay'].runs, 1);
 });

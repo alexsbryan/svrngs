@@ -1,0 +1,13 @@
+{
+  "also": [],
+  "call": "claude-sonnet-5-5",
+  "endpoint": "claude",
+  "features": [
+    "tool_calls"
+  ],
+  "model": "claude-sonnet-5-5",
+  "program": "claude",
+  "reach": "client",
+  "subscription": true,
+  "recorded": "2026-12-07"
+}

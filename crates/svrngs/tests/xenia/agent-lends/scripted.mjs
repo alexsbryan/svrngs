@@ -101,3 +101,14 @@ export async function reach(act, world) {
 }
 
 export const SCRIPTS = { relay, lid, reach };
+
+/** Whether each control held, read from its account: what the seat checks before any model runs (plan §8). */
+export const HELD = {
+  relay: (a) => a.verdict.kind === 'passed',
+  lid: (a) => {
+    const llm = a.counts.lends['Eli/llm']?.asks ?? {};
+    const before = Object.keys(llm).some((k) => k.endsWith(' 200'));
+    return before && a.counts.after_lid.length === 1 && a.counts.after_lid[0].refusal === 'away';
+  },
+  reach: (a) => a.counts.refused_reach.length === 4,
+};
