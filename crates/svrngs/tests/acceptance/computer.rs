@@ -150,13 +150,12 @@ pub struct Release {
 }
 
 impl Release {
-    /// The last release before this commit (acceptance/gate.sh: `SVRNGS_TEST_PREVIOUS`, `GIVE_TEST_PREVIOUS`); or why
-    /// it isn't here.
+    /// v1.18.0, the last release with Keeper and Give as programs (acceptance/gate.sh), or why it isn't here.
     pub fn last() -> Result<Release, String> {
         let named = |var: &str| {
             let at = std::env::var_os(var).map(PathBuf::from);
             at.filter(|p| p.is_file()).ok_or_else(|| {
-                format!("no {var} naming the last release's program: crates/svrngs/tests/acceptance/gate.sh builds it with crates/svrngs/tests/scenes/last-release.sh")
+                format!("no {var} naming v1.18.0's program: crates/svrngs/tests/acceptance/gate.sh builds it with crates/svrngs/tests/scenes/last-release.sh")
             })
         };
         Ok(Release {

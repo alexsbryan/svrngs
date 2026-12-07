@@ -1,4 +1,4 @@
-//! Keep adopting an update (catalog §2.6): programs the last release's Keeper kept run on or stay stopped under this
+//! Keep adopting an update (catalog §2.6): programs v1.18.0's Keeper kept run on or stay stopped under this
 //! build, each with its row and rules.
 
 use serde_json::{json, Value};
@@ -6,14 +6,14 @@ use serde_json::{json, Value};
 use crate::computer::{Computer, Job, Release, Tell, World};
 use crate::keep::{kept, row};
 
-/// The last release, with the Keeper its svrngs keeps programs through;
+/// v1.18.0, with the Keeper its svrngs keeps programs through;
 /// or none, said never-ran.
 fn release_with_keeper(scenario: &str) -> Option<Release> {
     match Release::last() {
         Ok(release) if release.keeper.is_some() => Some(release),
         Ok(_) => {
             crate::unjudged::never_ran(&format!(
-                "{scenario}: no KEEPER_TEST_PREVIOUS naming the last release's Keeper: crates/svrngs/tests/acceptance/gate.sh builds it with crates/svrngs/tests/scenes/last-release.sh last keeper"
+                "{scenario}: no KEEPER_TEST_PREVIOUS naming v1.18.0's Keeper: crates/svrngs/tests/acceptance/gate.sh builds it with crates/svrngs/tests/scenes/last-release.sh v1.18.0 keeper"
             ));
             None
         }
@@ -38,7 +38,7 @@ fn keepers_card(at: &Computer, name: &str) -> std::path::PathBuf {
         .join("compose.yaml")
 }
 
-/// K-UP-01: what the last release kept carries with nothing restarted: pad runs on, same run, same rules; notes stays
+/// K-UP-01: what v1.18.0 kept carries with nothing restarted: pad runs on, same run, same rules; notes stays
 /// stopped; Keeper's cards gone.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_up_01_programs_the_last_release_kept_carry_with_nothing_started_again() {
@@ -152,7 +152,7 @@ async fn k_up_01_programs_the_last_release_kept_carry_with_nothing_started_again
     assert!(ana.listeners(notes_port).is_empty(), "notes stays stopped");
 }
 
-/// K-UP-03: an images program the last release's Keeper kept is restarted once by svrngs from the same volume, its
+/// K-UP-03: an images program v1.18.0's Keeper kept is restarted once by svrngs from the same volume, its
 /// approval carried; Stop and Start work.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_up_03_a_program_of_images_moves_to_svrngs_once_and_stops_and_starts() {
