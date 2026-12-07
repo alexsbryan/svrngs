@@ -802,10 +802,10 @@ async fn an_ended_link_reaches_its_inviter_and_the_joiner_keeps_its_key() {
     let key = svrngs::identity::load_or_generate_node_key(dir.path()).unwrap();
     let dee = Node::on_wire(&wire, dir.path().into(), key.clone(), group::seed_text);
     let refused = made::join_group(&dee.await.unwrap(), &link, &name("Dee")).await;
-    assert!(
-        matches!(refused, Err(Refusal::Refused(Refused::LinkRefused))),
-        "{refused:?}"
-    );
+    let Err(Refusal::Refused(Refused::Said(told))) = refused else {
+        panic!("{refused:?}")
+    };
+    assert!(told.contains("Send them this code: "), "{told}");
     let said = String::from_utf8(said.0.lock().unwrap().clone()).unwrap();
     assert!(said.contains("held as an ask; answered 423"), "{said}");
     let again = svrngs::identity::load_or_generate_node_key(dir.path()).unwrap();
@@ -855,6 +855,37 @@ async fn let_in(sam: &Node, group: &str, who: &Computer) -> u16 {
         .await
         .0
         .as_u16()
+}
+
+/// `svrngs join` at an ended link waits, its code said once, and joins by itself once Sam lets it in: nothing to run again.
+#[tokio::test]
+async fn svrngs_join_at_an_ended_link_waits_and_joins_once_let_in() {
+    let wire = Wire::default();
+    let sam = computer(&wire, 1).await;
+    let (seed, printed) = sams_house(&sam).await;
+    let link = parsed(&printed, &sam.node);
+    made::link_to(&sam.node, "house", None, false, &[])
+        .await
+        .expect("Sam's next link ends the first");
+    let dee = computer(&wire, 5).await;
+    let _held = cli::claim(dee.dir.path()).expect("Dee's svrngs holds the data dir");
+    let verb = Verb::Join {
+        link: Box::new(link),
+        person: Some(name("Dee")),
+        run: true,
+    };
+    let (here, relay) = (crate::Running(&dee), no_relay());
+    let waits = cli::answer(verb, &here, &relay);
+    let lets_in = async {
+        // Sam's page lists Dee once Dee's first ask reaches it; then Sam presses Let in.
+        while asking(&sam.node, &seed.id()).await.is_empty() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(let_in(&sam.node, &seed.id(), &dee).await, 200);
+    };
+    let (said, ()) = tokio::join!(waits, lets_in);
+    let said = said.expect("Dee joins once let in");
+    assert!(said.contains("You're in house, as Dee."), "{said}");
 }
 
 /// An ended link's redemption is held as an ask, listed, capped; Let in admits that key alone; a member is in; 0 days

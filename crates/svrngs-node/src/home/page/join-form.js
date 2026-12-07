@@ -24,7 +24,8 @@ function JoinForm({ home }) {
   const typed = (typing) =>
     send({ type: 'typed', field: 'person', value: typing.currentTarget.value });
   const as = who(state) ? ` as ${who(state)}` : '';
-  const doing = { state: state.at.join === 'joining' ? 'busy' : 'idle' };
+  const busy = state.at.join === 'joining' || state.at.join === 'waiting';
+  const doing = { state: busy ? 'busy' : 'idle' };
   const join =
     state.for &&
     html`
@@ -51,7 +52,7 @@ function JoinForm({ home }) {
         </label>
         ${join}
       </p>
-      <p>${state.why}</p>
+      <p role="status">${state.why}</p>
     </section>
   `;
 }

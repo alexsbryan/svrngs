@@ -1115,7 +1115,13 @@ fn link_of(link: &str) -> Result<Link, Response> {
 
 /// Why a link let nobody in, in the page's words ([`NotJoined`]).
 fn not_joined(why: NotJoined) -> Response {
-    LendRefusal::Closed.say(StatusCode::CONFLICT, why.to_string())
+    let asked = matches!(why, NotJoined::Asked { .. });
+    let status = if asked {
+        StatusCode::LOCKED
+    } else {
+        StatusCode::CONFLICT
+    };
+    LendRefusal::Closed.say(status, why.to_string())
 }
 
 /// `GET /join?link=`: what a link is for, asked of its issuer ([`Host::asked`]): the group's name and, for a device

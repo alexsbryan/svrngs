@@ -55,6 +55,7 @@ import { windowsSetup } from './windows-release.js?v=__VERSION__';
  *   | { type: 'typed', field: 'name', value: string }
  *   | { type: 'named' }
  *   | { type: 'taken', why: string }
+ *   | { type: 'waiting', why: string, admit: Extract<Effect, { run: 'admit' }> }
  *   | { type: 'admitted', group: Group }
  *   | { type: 'unjoined', said?: string, why: string }} Message
  */
@@ -63,14 +64,14 @@ import { windowsSetup } from './windows-release.js?v=__VERSION__';
  * The effects its steps answer: the issuer asked which group the link
  * lets into, and the name redeemed there.
  * @typedef {{ run: 'ask', token: string, native?: boolean, failed: string }
- *   | { run: 'admit', token: string, told: string, group: Letting, name: string, failed: string }} Effect
+ *   | { run: 'admit' | 'wait', token: string, told: string, group: Letting, name: string, failed: string }} Effect
  */
 
 // `joining`: the link's token, the groups kept when it was opened, what the
 // address asks, and once asked, its group and the issuer's answer (`told`).
 export const owns = ['joining', 'typed', 'why'];
 export const states = /** @type {const} */ ({
-  join: ['unasked', 'asking', 'naming', 'installing', 'redeeming', 'taken', 'joined'],
+  join: ['unasked', 'asking', 'naming', 'installing', 'redeeming', 'waiting', 'taken', 'joined'],
 });
 /**
  * @param {State} state
@@ -90,6 +91,8 @@ const redeem = (state, joining, name) => {
   return go(state, { join: 'redeeming' }, { joining }, admit);
 };
 const asks = (/** @type {State} */ state) => ['naming', 'taken'].includes(state.at.join);
+// Its name sent, answered yet or held as an ask until its inviter lets it in.
+const sent = (/** @type {State} */ state) => ['redeeming', 'waiting'].includes(state.at.join);
 const guest = (/** @type {State} */ state) => state.at.visit === 'naming';
 /** @type {Takes<State, Message, Effect | Send>} */
 export const takes = {
@@ -132,11 +135,16 @@ export const takes = {
     return redeem(state, joining, group.person ?? name);
   },
   taken: (state, { why }) => {
-    if (state.at.join !== 'redeeming') return no(state, 'no name was sent');
+    if (!sent(state)) return no(state, 'no name was sent');
     return go(state, { join: 'taken' }, { why });
   },
+  // Held as an ask (423): said with its code, the same redemption sent again (`wait`), the same key.
+  waiting: (state, { why, admit }) => {
+    if (!sent(state)) return no(state, 'no name was sent');
+    return go(state, { join: 'waiting' }, { why }, { ...admit, run: 'wait' });
+  },
   admitted: (state, { group }) => {
-    if (state.at.join !== 'redeeming') return no(state, 'no name was sent');
+    if (!sent(state)) return no(state, 'no name was sent');
     // Redeeming, a link is being joined by (`redeem`).
     const { wants } = /** @type {Link} */ (state.joining);
     return go(state, { join: 'joined' }, {}, sending('hold', { group, wants, joined: true }));
@@ -168,6 +176,7 @@ export const heading = {
       naming: [state.joining?.native ? `${group?.inviter} invited you to ${name}` : `Join ${name}`],
       installing: [`Install svrngs to join ${name}`],
       taken: [`Join ${name}`],
+      waiting: [state.why ?? ''],
       redeeming: [redeeming],
     };
     return headings[said(state)];
@@ -236,12 +245,14 @@ async function asking(token, native) {
 /**
  * What a 409 says: someone in the group goes by the name (bash-person), so
  * another is asked, saying whose it is and how to add this phone if it is
- * theirs.
+ * theirs; a 423, its link ended and the join held as an ask, with its code.
  * @param {Letting} group
  * @param {number} status
  * @param {string} text
  */
 const goesBy = (group, status, text) => {
+  if (status === 423)
+    return `This invitation to ${group.name} ended, so the person who sent it has to let you in. Send them this code: ${text}. You’ll join once they do. Keep this page open.`;
   if (status !== 409) return linkRefused(status);
   const name = JSON.parse(text).error;
   return `Someone in ${group.name} already goes by ${name}. If that’s you, open your home page on your computer, press “Add your phone or another computer”, and open that link here. Else join under another name.`;
@@ -280,12 +291,18 @@ async function admitting({ token, told, group, name }) {
   const kept = /** @type {Group} */ ((await store.groups()).find((one) => one.id === group.id));
   return { type: 'admitted', group: kept };
 }
+// How soon a redemption held as an ask is sent again: the page joins a few seconds after its Let in.
+const ASK_AGAIN = 5000;
 /** @type {Io<Effect, PageMessage>} */
 export const io = {
   ask: ({ token, native }) => asking(token, native).catch(unjoined),
-  // A name someone goes by (409) is asked again; any other refusal fails.
+  // A name someone goes by (409) is asked again; one held as an ask (423) waits; any other refusal fails.
   admit: (effect) =>
-    admitting(effect).catch((error) =>
-      error.status === 409 ? { type: 'taken', why: error.said } : unjoined(error),
-    ),
+    admitting(effect).catch((error) => {
+      const admit = { ...effect, run: /** @type {const} */ ('admit') };
+      if (error.status === 423) return { type: 'waiting', why: error.said, admit };
+      return error.status === 409 ? { type: 'taken', why: error.said } : unjoined(error);
+    }),
+  wait: (effect) =>
+    new Promise((resolve) => setTimeout(resolve, ASK_AGAIN)).then(() => io.admit(effect)),
 };

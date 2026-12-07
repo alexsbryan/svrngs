@@ -22,7 +22,8 @@ const read = (response) => response.json().catch(() => ({}));
  * @param {Response} response
  * @param {{ error?: string }} answer
  */
-const refusal = (response, answer) => new Error(answer.error || `answered ${response.status}`);
+export const refusal = (response, answer) =>
+  new Error(answer.error || `answered ${response.status}`);
 
 // `body` posted as JSON to `path`: the response, and its JSON as `read`
 // answers it, whatever its status, for a reader that reads a refusal's

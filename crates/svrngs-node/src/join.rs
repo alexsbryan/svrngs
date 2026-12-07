@@ -60,6 +60,9 @@ pub enum NotJoined {
     /// stands again (groups-leave; DESIGN §6, "Leaving a group").
     #[error("You’re no longer in {group} on this computer, and you can’t join it again from here yet. Join from your phone or another computer instead.")]
     Left { group: Name },
+    /// The link ended, and its computer holds this join as an ask until its person lets it in (redeem.rs `hold`).
+    #[error("This invitation to {group} ended, so the person who sent it has to let you in. Send them this code: {code}. You’ll join once they do.")]
+    Asked { code: String, group: Name },
     /// An older svrngs made the group, so nobody joins it now (svrn-docs
     /// EUDOXIA_JUDGE §2a).
     #[error("{}", svrngs_core::made_older(group.as_str()))]
@@ -162,7 +165,11 @@ impl Host {
 fn not_let_in(e: RedeemError, group: Option<&Name>) -> NotJoined {
     tracing::debug!(target: "join", error = %e, "join: not let in");
     match e {
-        RedeemError::Refused(_) | RedeemError::Asked(_) => NotJoined::LinkRefused,
+        RedeemError::Refused(_) => NotJoined::LinkRefused,
+        RedeemError::Asked(code) => group.map_or(NotJoined::IssuerAway, |g| NotJoined::Asked {
+            code,
+            group: g.clone(),
+        }),
         RedeemError::NameTaken(holder) => match group {
             Some(group) => NotJoined::NameTaken {
                 holder,
