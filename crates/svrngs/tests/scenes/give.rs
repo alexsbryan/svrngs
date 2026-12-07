@@ -75,8 +75,8 @@ pub(crate) async fn brings(scene: &Scene, who: &Person, id: &str, group: &str, c
     );
 }
 
-/// Give turned on for `who`, as acceptance's `lends_from_here`: Lend from this computer (can-02ce7fa3e4e7), then yes to
-/// Give's shelf (can-e71d529ac3eb).
+/// Give turned on for `who`: the home page's box for groups' apps (can-02ce7fa3e4e7), then yes to Give's shelf
+/// (can-e71d529ac3eb).
 pub(crate) async fn keeps(who: &Person, group: &str, card: &Path) {
     who.on_home_page("/run/lending", &json!(true)).await;
     let text = std::fs::read_to_string(card.join("compose.yaml")).unwrap();

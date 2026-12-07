@@ -70,12 +70,12 @@ pub fn dir(data_dir: &Path) -> PathBuf {
     data_dir.join("custody")
 }
 
-/// Whether this computer's person lends from it: "Lend from this computer".
+/// Whether this computer's person lends from it: "Allow your groups to run apps on this computer".
 pub fn lending(data_dir: &Path) -> bool {
     dir(data_dir).join("lending").is_file()
 }
 
-/// "Lend from this computer" turned `on` or off, as its person asked on
+/// "Allow your groups to run apps on this computer" turned `on` or off, as its person asked on
 /// their home page; why where it could not be written.
 pub fn lend_from_here(data_dir: &Path, on: bool) -> Result<(), String> {
     let at = dir(data_dir).join("lending");

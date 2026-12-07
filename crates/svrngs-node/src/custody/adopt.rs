@@ -81,10 +81,10 @@ pub fn take_up(
     tracing::debug!(target: "custody", retired, ?taken, "custody: what Give's program left here, taken up; lending switched on where it was kept at login");
     match retired.then(|| lend_from_here(data_dir, true)) {
         Some(Ok(())) => {
-            tracing::info!(target: "custody", "Lend from this computer is on, as Give kept apps here before this release; svrngs keeps them now.")
+            tracing::info!(target: "custody", "“Allow your groups to run apps on this computer” is on, as Give kept apps here before this release; svrngs keeps them now.")
         }
         Some(Err(why)) => {
-            tracing::warn!(target: "custody", "Lend from this computer could not be switched on for the apps Give kept here: {why}")
+            tracing::warn!(target: "custody", "“Allow your groups to run apps on this computer” could not be switched on for the apps Give kept here: {why}")
         }
         None => {}
     }

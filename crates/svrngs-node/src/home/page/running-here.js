@@ -23,11 +23,13 @@ import { again, get, post } from './routes.js?v=__VERSION__';
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 /** @import * as HOME from './home-reading.js?v=__VERSION__' */
 
-// Said under the look's button: nothing before a look, as the button says
-// what it does, nor after one that found something, whose lines say it.
-/** @type {Record<State['at']['running'], (s: State) => string>} */
+// Said under the look's button: before a look, `way`, the same look as a
+// link whose words say what it does, where there is a button (the operator,
+// 2026-12-06: nothing said it is how to find what to share); nothing after
+// a look that found something.
+/** @type {Record<State['at']['running'], (s: State, way?: Drawn) => Drawn>} */
 export const SAID = {
-  unlooked: () => '',
+  unlooked: (_, way) => way,
   looking: () => 'Looking for apps on this computer…',
   unread: (state) => `You looked, and what runs on this computer cannot be read: ${state.why}`,
   // `state.found` is the look's, which set 'looked' with it.
@@ -49,7 +51,7 @@ export const SAID = {
 // (lend-found.js LEND): pressed, it reviews it, the button then Yes, lend
 // it beside who can use it and when, and the paths under Details. Lent, the
 // row is one line that says to whom, which takes the focus until the lend's
-// own line's Change takes it (lent-row.js `Lent`); refused, it says why.
+// own line's Configure takes it (lent-row.js `Lent`); refused, it says why.
 /** @type {[field: 'name' | 'kind', words: string][]} */
 const FIELDS = [
   ['name', 'Its name: '],
@@ -252,7 +254,7 @@ function Rules({ row: { name, rules = {}, can = [] }, home }) {
  */
 /** @typedef {{ run: 'turn', on: boolean, failed: 'refused' }} Turn */
 
-// Lend from this computer (keeping.rs `lending`): while it is on, the
+// Allow your groups to run apps on this computer (keeping.rs `lending`): while it is on, the
 // person's groups can have this computer keep their apps running, each
 // only after the person's own yes (ui/changes.js, under "changed"). A turn
 // posts the box as ticked to POST /run/lending and has HOME read again,
@@ -308,10 +310,10 @@ export function LendHere({ on, home }) {
   /** @param {Event} press */
   const held = (press) => turning && press.preventDefault();
   return html`<div id="lending"><p>
-      <label><input type="checkbox" checked=${state.on} aria-disabled=${turning ? 'true' : 'false'} aria-describedby="lending-does" onClick=${held} onChange=${turn} /> Lend from this computer</label>
+      <label><input type="checkbox" checked=${state.on} aria-disabled=${turning ? 'true' : 'false'} aria-describedby="lending-does" onClick=${held} onChange=${turn} /> Allow your groups to run apps on this computer</label>
       <span role="status">${state.said}</span>
     </p>
-    <p id="lending-does"><small>Your groups can keep their apps running on this computer. Each app asks you before it starts.</small></p></div>`;
+    <p id="lending-does"><small>Each app asks you before it starts.</small></p></div>`;
 }
 
 // The programs svrngs runs (GET /run's rows), read as it is drawn and on

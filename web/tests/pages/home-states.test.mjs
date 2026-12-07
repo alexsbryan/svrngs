@@ -169,7 +169,7 @@ test('while svrngs updates the line says the page restarts it, then that it is r
 // running-here.js `SAID.looked` without "Start one, then look again."
 test('a look that finds nothing says to start a program and look again', async () => {
   const at = await page(house({ 'GET /running': { running: [], named: [] } }));
-  await at.press('#lent > header button', 'Lend an app');
+  await at.press('#lent > header button', 'Lend apps');
   assert.ok(
     at
       .text('#running p')
@@ -302,7 +302,7 @@ test('a program’s rules are set under its row, and a refusal is said', async (
 test('a look that cannot be read says why, in the node’s words', async () => {
   const why = 'the ports could not be listed';
   const at = await page(house({ 'GET /running': { status: 500, body: { error: why } } }));
-  await at.press('#lent > header button', 'Lend an app');
+  await at.press('#lent > header button', 'Lend apps');
   assert.ok(
     at
       .text('#running p')
@@ -313,14 +313,15 @@ test('a look that cannot be read says why, in the node’s words', async () => {
   );
 });
 
-// Lend from this computer is a box under "What you lend", drawn as
+// Allow your groups to run apps on this computer is a box under "What you
+// lend", a permission in its words (the operator, 2026-12-06), drawn as
 // GET /run's `lending` says, its words tied to it by aria-describedby. A
 // tick posts `true`, an untick `false`; while one is answered the box is
 // said busy and a second tick posts nothing; a refusal is said beside it in
 // the node's words and the box put back as it was. Planted, each watched
 // failing: running-here.js LENDS `refused` keeping `on` as ticked; its
 // `turn` taken while a turn is answered.
-test('Lend from this computer is drawn from GET /run, posts its tick, and a refusal puts it back', async () => {
+test('Allow your groups to run apps on this computer is drawn from GET /run, posts its tick, and a refusal puts it back', async () => {
   const why =
     'Lending from this computer was not turned off: svrngs could not write custody/lending. Check that svrngs can write to its own folder, then try again.';
   const lending = [false];
@@ -333,12 +334,10 @@ test('Lend from this computer is drawn from GET /run, posts its tick, and a refu
     }),
   );
   const box = () => at.all('#lending input[type=checkbox]')[0];
-  assert.deepEqual(at.text('#lending label'), ['Lend from this computer']);
+  assert.deepEqual(at.text('#lending label'), ['Allow your groups to run apps on this computer']);
   assert.equal(box().checked, false, 'off, as GET /run said');
   assert.equal(box().attributes['aria-describedby'], 'lending-does');
-  assert.deepEqual(at.text('#lending-does'), [
-    'Your groups can keep their apps running on this computer. Each app asks you before it starts.',
-  ]);
+  assert.deepEqual(at.text('#lending-does'), ['Each app asks you before it starts.']);
   await at.tick('#lending input');
   assert.deepEqual(posted, [true]);
   assert.equal(box().checked, true);
@@ -360,7 +359,7 @@ test('Lend from this computer is drawn from GET /run, posts its tick, and a refu
 
 // A computer that lends already draws its box ticked. Planted, watched
 // failing: running-here.js `LendHere` without its `read` of `on`.
-test('a computer that lends draws Lend from this computer ticked', async () => {
+test('a computer that lends draws Allow your groups to run apps on this computer ticked', async () => {
   const at = await page(house({ 'GET /run': { rows: [], lending: true } }));
   assert.equal(at.all('#lending input[type=checkbox]')[0].checked, true);
 });

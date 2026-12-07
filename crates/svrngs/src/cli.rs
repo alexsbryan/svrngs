@@ -2278,7 +2278,7 @@ async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, R
     Ok(format!("{said}\n{approved}"))
 }
 const UNLENT: &str =
-    "Lend it first on your home page (`svrngs open`), with Lend an app, then run this again.";
+    "Lend it first on your home page (`svrngs open`), with Lend apps, then run this again.";
 
 /// `svrngs run <name> --port <port> [--folder] [--at-boot]` with a command after `--`, `--command`, or `--card
 /// <compose.yaml>`: kept running ([`kept`]).

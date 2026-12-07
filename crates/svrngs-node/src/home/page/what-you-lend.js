@@ -2,10 +2,11 @@
 // "What you lend": what this computer lends (lent-read.js LENDING), each a
 // line of its own (lent-row.js), and the programs svrngs runs that are
 // not lent (running-here.js `useRuns`), each a line too. Beside its
-// heading, once in a group, Lend an app, the look for programs running
-// here (running-look.js RUNNING), each found listed under it
-// (running-here.js `Found`); under it, the box for lending from this
-// computer (running-here.js `LendHere`). It reads as it is drawn and again on each of
+// heading, once in a group, Lend apps, the look for programs running
+// here (running-look.js RUNNING), the same look as a link in words under it
+// until either is pressed, then each found listed there (running-here.js
+// `SAID`, `Found`); last, apart from the apps lent, the box for lending
+// from this computer (`LendHere`). It reads as it is drawn and again on each of
 // HOME's rounds (`again`, `visible`), and tells HOME once it is first
 // read, which holds the page's foot until then (lending.js `holds`).
 // Where the address names a lend (grouped.js `lendShown`), it draws that
@@ -26,11 +27,10 @@ import { Found, LendHere, Run, SAID, useRuns } from './running-here.js?v=__VERSI
 
 // Why the lends cannot be read, or, read, that there are none to list.
 /** @param {Lends} state @param {number} listed */
-const said = (state, listed) => {
-  if (state.at.lent === 'unread')
-    return html`<p>This computer cannot read what you lend: ${state.why}</p>`;
-  return state.lent && listed === 0 && html`<p>Nothing yet.</p>`;
-};
+const said = (state, listed) =>
+  state.at.lent === 'unread'
+    ? html`<p>This computer cannot read what you lend: ${state.why}</p>`
+    : state.lent && listed === 0 && html`<p>Nothing yet.</p>`;
 
 // The lend the address names, on its own page (grouped.js `lendShown`):
 // drawn from this read with what `of` gives it; or, read, that this
@@ -81,14 +81,15 @@ export function Lending({ s, home }) {
   // A program svrngs runs that no lend names: its Lend looks for it, as
   // a program is lent from what the look finds.
   const looking = { state: look.at.running === 'looking' ? 'busy' : 'idle' };
+  // The look's button, once in a group, by its words: each press of one looks.
+  const way = (/** @type {string} */ words, /** @type {Record<string, string>} */ attrs = {}) =>
+    groups.length > 0 &&
+    html`<${Act} words=${words} aria=${attrs} doing=${looking} on=${{ type: 'look' }} send=${ask} />`;
   const idle = runs.rows
     .filter((row) => !lent.some((lend) => lend.name === row.name))
     .map((row) => {
-      const lend =
-        groups.length > 0 &&
-        html`<${Act} words="Lend" aria=${{ 'aria-label': `Lend ${row.name}` }} doing=${looking} on=${{ type: 'look' }} send=${ask} />`;
       const how = row.presses[0]?.[0] === 'stop' ? 'running' : 'stopped';
-      return html`<li key=${row.name}><${Run} row=${row} runs=${runs} home=${home}>${row.name} · ${how}, not lent ${lend}<//></li>`;
+      return html`<li key=${row.name}><${Run} row=${row} runs=${runs} home=${home}>${row.name} · ${how}, not lent ${way('Lend', { 'aria-label': `Lend ${row.name}` })}<//></li>`;
     });
   const found = (look.at.running === 'looked' ? /** @type {Shown[]} */ (look.found) : []).map(
     (row) =>
@@ -96,19 +97,16 @@ export function Lending({ s, home }) {
   );
   // The programs svrngs runs are listed whether or not the lends are read;
   // a list is drawn only with something in it, as an empty one is announced.
-  const button =
-    groups.length > 0 &&
-    html`<${Act} words="Lend an app" doing=${looking} on=${{ type: 'look' }} send=${ask} />`;
   return html`
     <section id="lent">
-      <header><h2>What you lend</h2> ${button}</header>
-      <${LendHere} on=${runs.lending} home=${home} />
+      <header><h2>What you lend</h2> ${way('Lend apps')}</header>
       <div id="running">
-        <p role="status">${SAID[look.at.running](look)}${runs.said}</p>
+        <p role="status">${SAID[look.at.running](look, way('Click here to search your machine for apps you can share', { class: 'link' }))}${runs.said}</p>
         ${found.length > 0 && html`<ul>${found}</ul>`}
       </div>
       ${said(state, rows.length + idle.length)}
       ${rows.length + idle.length > 0 && html`<ul>${rows}${idle}</ul>`}
+      <${LendHere} on=${runs.lending} home=${home} />
     </section>
   `;
 }

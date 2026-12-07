@@ -3,7 +3,7 @@
 A group keeps an app on one member's computer at a time. It runs in
 rootless Podman, from the app's own published image, and copies of its state
 go to the other members (svrn-docs `rings/current/GIVE.md`). svrngs keeps
-it: a computer whose person switches on **Lend from this computer** on
+it: a computer whose person switches on **Allow your groups to run apps on this computer** on
 their home page keeps its groups' apps by the node's custody
 (`crates/svrngs-node/src/custody`). Give's page is an app carried in the
 group's folder, as any app is.
@@ -52,7 +52,7 @@ the page says to turn it on and nothing starts.
 ## Keeping an app
 
 A computer keeps apps for its groups when it has rootless Podman and its
-person switches on **Lend from this computer** on their home page. Give's
+person switches on **Allow your groups to run apps on this computer** on their home page. Give's
 page says so, with a link to Podman, to a computer that can't keep yet.
 Where Podman runs as root, it keeps nothing and says how to make it
 rootless.

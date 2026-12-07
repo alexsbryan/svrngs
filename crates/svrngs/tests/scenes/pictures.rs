@@ -160,7 +160,7 @@ async fn this_computer(engine: Engine) {
             { "shot": "computer-lends", "say": "Lin’s home page, This computer. What you lend: menu, lent to House and Trip, and notes, whose program isn’t running. Beside it, her groups, her network and Security.", "at": "#acts" },
             { "goto": lend_page(&lin, "menu") },
             { "wait": "Who can open it", "within": 60_000 },
-            { "shot": "computer-lend", "say": "Change opens menu’s own page: who can open it, lending it by a link, More settings and Stop lending." },
+            { "shot": "computer-lend", "say": "Configure opens menu’s own page: who can open it, lending it by a link, More settings and Stop lending." },
         ]),
     )
     .await;
@@ -197,7 +197,7 @@ async fn lend_from_here(engine: Engine) {
             { "goto": computer(&cy) },
             { "see": "#lending input[type=checkbox]" },
             { "check": "#lending input[type=checkbox]" },
-            { "shot": "give-lending", "say": "Cy ticks Lend from this computer. Her groups can keep their apps running on her computer, and each app asks her before it starts.", "at": "#lending" },
+            { "shot": "give-lending", "say": "Cy ticks “Allow your groups to run apps on this computer”. Each app asks her before it starts.", "at": "#lending" },
         ]),
     )
     .await;
@@ -281,7 +281,7 @@ async fn follows(engine: Engine) {
     let at = bo.lent_by(&house, "Lin", "menu").await;
     let opens = |line: &str| json!([{ "goto": at }, { "wait": exact(line), "within": 60_000 }]);
     let line = open_line("menu", &[HOUSE]);
-    let row = "#lent li:has(> a[aria-label=\"Change menu\"])";
+    let row = "#lent li:has(> a[href$=\"lend=menu\"])";
 
     steps(&mut browsers, "bo", opens("Tonight: lentil soup")).await;
     steps(

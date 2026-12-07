@@ -294,20 +294,24 @@ test('what you can use is each group a cell, linked, with its apps once read', a
   );
 });
 
-// What you lend, empty, says so, and its Lend an app beside its heading
+// What you lend, empty, says what Lend apps beside its heading is for
+// (the operator, 2026-12-06), until it is pressed, and the button
 // looks for what runs here (#25: "a dead end"). No list is drawn empty,
 // as a screen reader still announces one, nor an empty paragraph under
 // What you can use. Planted, watched failing: what-you-lend.js without
-// its "Nothing yet."; its button out of the header; then the page at
+// its hint; its button out of the header; then the page at
 // 578cd95a1, its empty lists of what a look found, of lends, and of
 // borrowed links, and the empty paragraph of a refused Remove.
 test('what you lend, empty, says so beside the way to lend', async () => {
   const page = await home(ada(), '/?view=computer');
-  assert.deepEqual(page.text('#lent > header'), ['What you lend Lend an app']);
+  assert.deepEqual(page.text('#lent > header'), ['What you lend Lend apps']);
+  const hint = 'Click here to search your machine for apps you can share';
+  assert.deepEqual(page.text('#running > p'), [hint]);
   assert.deepEqual(page.text('#lent > p'), ['Nothing yet.']);
   assert.deepEqual([...page.all('#lent ul'), ...page.all('#using ul#borrowed')], []);
   assert.deepEqual(page.all('#using > p'), []);
-  await page.press('#lent > header button', 'Lend an app');
+  // The link in words looks, as the button does.
+  await page.press('#running button.link', hint);
   assert.ok(
     page.asked.some(([, path]) => path.startsWith('/running')),
     'looked',
@@ -791,7 +795,7 @@ test('home can stop a managed app without a group', async () => {
     },
   });
   assert.deepEqual(page.text('#lent > ul > li'), ['coder · running, not lent Stop coder']);
-  assert.doesNotMatch(page.text().join('\n'), /Lend an app/);
+  assert.doesNotMatch(page.text().join('\n'), /Lend apps/);
 });
 
 // browser::the_home_page_s_links_say_what_they_open and
@@ -1106,7 +1110,7 @@ test('a Remove access under What can act for you is named with the app it stops'
 });
 
 // "What you lend" is a line a lend, its name, a badge for each group it is
-// lent to and how many use it now, then Change (#25), a link to its page,
+// lent to and how many use it now, then Configure (#25), a link to its page,
 // where what is seldom changed is folded again, under More settings; and
 // no button there is stretched: look.css's full-width button is the phone
 // page's index's alone (`tbody#lent`, web/page/lent-index.js), where the
@@ -1142,25 +1146,32 @@ test('each lend is one line, its settings on its page, and the wide button is th
 
 // Each lend has a page of its own, as each group has (the operator,
 // 2026-12-05: an opened lend made This computer's left column thousands
-// of pixels tall at scale): on This computer it is one line, its Change a
-// link there, and a lend that waits on its lender says Needs you on it;
+// of pixels tall at scale): on This computer it is one line, its Configure a
+// link there, which reads Needs you, lit, where the lend waits on its
+// lender, and I'm using it shown but not offered where nobody can open it
+// (the operator, 2026-12-06: no act that leads nowhere);
 // its page is its line as the heading, then all its settings, unfolded.
 // A name not lent here says so. Planted, watched failing: lent-row.js
-// drawing Change as a fold on the line (no link, no page).
-test('a lend’s Change is a link to its own page, which holds its settings', async () => {
-  const lent = [lend('shelf'), lend('films', { answering: true, held: 'unapproved' })];
+// drawing Change as a fold on the line (no link, no page); `Mine`
+// offering its fold on a held lend.
+test('a lend’s Configure is a link to its own page, which holds its settings', async () => {
+  const lent = [
+    lend('shelf', { holds: 'lock' }),
+    lend('films', { answering: true, held: 'unapproved', holds: 'lock' }),
+  ];
   const page = await home(ada({ lent }), '/?view=computer');
   const links = page.all('#lent > ul > li > a');
   assert.deepEqual(
     links.map((a) => [words(a), a.attributes['aria-label'], a.attributes.href]),
     [
-      ['Change', 'Change shelf', '/?view=computer&lend=shelf'],
-      ['Change', 'Change films', '/?view=computer&lend=films'],
+      ['Configure', 'Configure: shelf', '/?view=computer&lend=shelf'],
+      ['Needs you', 'Needs you: films', '/?view=computer&lend=films'],
     ],
   );
-  assert.deepEqual(page.all('#lent > ul > li > details'), [], 'no fold on the overview');
-  assert.deepEqual(page.text('#lent > ul > li > strong.lit'), ['Needs you']);
-  assert.ok(page.text('#lent > ul > li')[1].includes('Needs you'));
+  assert.deepEqual(page.text('#lent > ul > li > details > summary'), ['I’m using it']);
+  assert.deepEqual(page.text('#lent > ul > li > a.lit'), ['Needs you']);
+  const [off] = page.all('#lent > ul > li > button');
+  assert.deepEqual([words(off), off.attributes.disabled !== undefined], ['I’m using it', true]);
   const shelf = await home(ada({ lent }), '/?view=computer&lend=shelf');
   const group = 'Group a group whose name this computer cannot read';
   assert.deepEqual(shelf.text('#lent > h1'), [`shelf · ${group} · 0 of 3 using`]);
@@ -1310,17 +1321,41 @@ test('a lend friends can’t open says Closed or Not running first, marked', asy
   ]);
   assert.deepEqual(await drawn({ answering: false }), [
     `shelf · Not running · ${group}`,
-    'Start it, and who you chose can open it again.',
+    'Start it yourself, or have svrngs keep it running, below.',
     ['Not running'],
   ]);
   assert.deepEqual(await drawn({ answering: true }), [`shelf · ${group} · 0 of 3 using`, '', []]);
 });
 
-// I'm using it is beside Change, on the lend's line, so it shows on This
+// A lend not running has svrngs's Start of it on its line, pressed there,
+// where svrngs runs it (the operator, 2026-12-06), and no words about
+// starting it where svrngs does not; its link is Configure either way.
+// Planted, watched failing: lent-row.js `Lent` drawing no Start.
+test('a lend not running offers Start on its line where svrngs runs it', async () => {
+  const lent = [lend('shelf', { answering: false }), lend('films', { answering: false })];
+  const rows = [{ name: 'shelf', text: 'Run by svrngs', presses: [['start', 'Start shelf']] }];
+  const answers = { ...ada({ lent }), 'GET /run': { rows, lending: false } };
+  const page = await home({ ...answers, 'POST /run/action': {} }, '/?view=computer');
+  assert.deepEqual(
+    page.all('#lent > ul > li > a').map((a) => [words(a), a.attributes['aria-label']]),
+    [
+      ['Configure', 'Configure: shelf'],
+      ['Configure', 'Configure: films'],
+    ],
+  );
+  assert.deepEqual(page.text('#lent > ul > li > button'), ['Start shelf']);
+  await page.press('#lent > ul > li > button', 'Start shelf');
+  assert.ok(
+    page.asked.some(([, path]) => path === '/run/action'),
+    page.asked.join('\n'),
+  );
+});
+
+// I'm using it is beside Configure, on the lend's line, so it shows on This
 // computer (lent-row.js `Mine`; LENDER_HOLD §3.7), and while its lender
 // uses it, what they paused and their I'm done. Planted, watched failing:
 // lent-row.js drawing `Mine` inside Change.
-test('a lend its lender is using says so beside its Change, with I’m done', async () => {
+test('a lend its lender is using says so beside its Configure, with I’m done', async () => {
   const using = { back: 'done', held: 'lock' };
   const page = await home(
     ada({ lent: [lend('shelf', { mine: using }), lend('films', { holds: 'lock' })] }),
@@ -1331,7 +1366,7 @@ test('a lend its lender is using says so beside its Change, with I’m done', as
     row.childNodes.filter((child) => !['span', 'strong', undefined].includes(child.localName));
   assert.deepEqual(
     beside(films).map((at) => words(at.querySelector('summary') ?? at)),
-    ['Change', 'I’m using it'],
+    ['Configure', 'I’m using it'],
   );
   assert.deepEqual(
     beside(shelf).map((child) => child.localName),

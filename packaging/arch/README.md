@@ -25,7 +25,7 @@ signature is by that key and its checksum is the one the release lists.
 `svrngs open`, or svrngs in your applications menu, opens your home page.
 
 To keep apps your groups give you, install Podman too
-(`sudo pacman -S podman`), then switch on **Lend from this computer** on
+(`sudo pacman -S podman`), then switch on **Allow your groups to run apps on this computer** on
 your home page.
 
 ## What pacman owns

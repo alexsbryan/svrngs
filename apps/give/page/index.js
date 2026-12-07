@@ -79,7 +79,7 @@ function install(why) {
     'p',
     `${why} svrngs needs Podman (free, one install). `,
     link('Get Podman', PODMAN),
-    ', then switch on Lend from this computer on your home page.',
+    ', then tick “Allow your groups to run apps on this computer” on your home page.',
   );
 }
 

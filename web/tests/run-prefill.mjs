@@ -24,7 +24,7 @@ try {
   });
   const page = await context.newPage();
   await page.goto(ask);
-  await page.getByRole('button', { name: 'Lend an app' }).click();
+  await page.getByRole('button', { name: 'Lend apps' }).click();
   // A program found is a line, its port's digits last, its form folded under it.
   const row = page.locator('#running li', { hasText: new RegExp(`localhost:${port}(?!\\d)`) });
   await row.locator('summary').click();
@@ -50,9 +50,9 @@ try {
 
   // Lent, its line's Change takes the focus (lent-row.js `Lent`): pressed,
   // the lend's own page, where the offer is (`LendPage`).
-  const change = page.getByRole('link', { name: 'Change llama-server' });
+  const change = page.getByRole('link', { name: 'Configure: llama-server' });
   await page.waitForFunction(
-    () => document.activeElement?.getAttribute('aria-label') === 'Change llama-server',
+    () => document.activeElement?.getAttribute('aria-label') === 'Configure: llama-server',
   );
   await Promise.all([page.waitForURL(/[?&]lend=llama-server/), change.press('Enter')]);
   const offer = page.locator("#lent [role=group][aria-label='llama-server']");

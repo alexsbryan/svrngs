@@ -17,7 +17,7 @@ Below, Elm Street Library lends its `model` to Film Club and to Waller Block.
 ## Lend to a group (the library)
 
 1. Lend the program first, as [Lend something you run](lend.md) says.
-2. On This computer, under **What you lend**, press **Change** on its line. Under **Lend by link** it says: *"Anyone with the link can use model, on your terms."* Its **?** says more: *"Like a library: say a book club you’re not in wants model. Type Book club below, send them the link, and they use it as you lend it, never your files, your other programs, or who else borrows it. Stop it here any time."*
+2. On This computer, under **What you lend**, press **Configure** on its line. Under **Lend by link** it says: *"Anyone with the link can use model, on your terms."* Its **?** says more: *"Like a library: say a book club you’re not in wants model. Type Book club below, send them the link, and they use it as you lend it, never your files, your other programs, or who else borrows it. Stop it here any time."*
 3. Type **The group’s name:** `Film Club`, and **Your name or your library’s, as they will see it:** `Elm Street Library`. Press **Lend to a group**.
 4. Press **Copy the link** and send it to someone in Film Club, who posts it where the group talks.
 

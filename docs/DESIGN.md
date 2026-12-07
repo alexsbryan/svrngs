@@ -1626,13 +1626,16 @@ presentation screen, handover and leave (`home/page/grouped.js`
 `GroupPlaces`).
 **This computer** is what a person opens it for, in four places, the
 rest a press away or gone (the operator, 2026-12-04, #25). **What you
-lend**, with **Lend an app** beside its heading, which looks for programs
-running here and lists what it finds under it; each lend one line: its
-name, Closed or Not running where friends can't open it, a group badge
-for each group it is lent to and how many use it now, **Needs you**
-where it waits on its lender (`home/page/lent-row.js` `undone`), then
-**Change**, a link to the lend's own page, and beside it **I'm using
-it**; a program svrngs runs that is not lent is a line too, with its
+lend**, with **Lend apps** beside its heading and the same look as a
+link in words under it, which looks for programs running here and lists
+what it finds; each lend one line: its name, Closed or Not running where
+friends can't open it, a group badge for each group it is lent to and
+how many use it now, svrngs's Start of it where it is stopped and svrngs
+runs it, then **Configure**, a link to the lend's own page, which reads
+**Needs you** where it waits on its lender (`home/page/lent-row.js`
+`undone`), and beside it **I'm using it**, shown and not offered where
+nobody can open the lend; under the lends, the permission for groups'
+apps to run here (`running-here.js` `LendHere`); a program svrngs runs that is not lent is a line too, with its
 Lend and Stop (`home/page/what-you-lend.js`). Each lend has a page, as
 each group has (`/?view=computer&lend=<name>`, `home/page/grouped.js`
 `lendShown`), so This computer stays four short lists however many

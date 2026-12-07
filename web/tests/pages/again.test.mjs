@@ -299,11 +299,13 @@ test('a lend from what runs here is in the index and in What you lend at once', 
       },
     ),
   });
-  // Before a look and after one that found something, the button beside
-  // What you lend and the lines say it all: no words under it (#25).
-  assert.deepEqual(at.text('#lent > header button'), ['Lend an app']);
-  assert.deepEqual(at.text('#running > p'), ['']);
-  await at.press('#lent > header button', 'Lend an app');
+  // Before a look, what the button beside What you lend is for (the
+  // operator, 2026-12-06); after one that found something, the lines say
+  // it all: no words under it (#25).
+  assert.deepEqual(at.text('#lent > header button'), ['Lend apps']);
+  const hint = 'Click here to search your machine for apps you can share';
+  assert.deepEqual(at.text('#running > p'), [hint]);
+  await at.press('#lent > header button', 'Lend apps');
   assert.deepEqual(at.text('#running > p'), ['']);
   // What it found, one line, its form folded under it until she opens it.
   const row = `#running li`;
@@ -355,7 +357,7 @@ test('a lend from what runs here is in the index and in What you lend at once', 
   assert.ok(focused === change, `the focus at its line’s Change, not ${words(focused)}`);
   assert.ok(at.text('#home .index').join().includes('your notes'), at.text('#home .index').join());
   assert.ok(
-    at.text('#lent > ul > li')[0].startsWith('notes · Group house · 0 usingChange'),
+    at.text('#lent > ul > li')[0].startsWith('notes · Group house · 0 usingConfigure'),
     at.text('#lent > ul > li').join('\n'),
   );
   const lent = first(at, 'LEND: lent');
@@ -386,7 +388,7 @@ test('a program found that svrngs knows by name has its fields filled, and lendi
       named: ['kokoro', 'llama-server'],
     },
   });
-  await at.press('#lent > header button', 'Lend an app');
+  await at.press('#lent > header button', 'Lend apps');
   assert.deepEqual(at.text('#running li summary'), [
     'llama-server, at localhost:21001',
     'python3, at localhost:21002',

@@ -225,7 +225,7 @@ front of what it refuses.
   After you press **Play**, something on your own computer already uses
   that port, often your own copy of the game's server. Stop it.
 - ***"This computer can’t keep apps yet."***, on Give's page.
-  Keeping a game needs Podman, and **Lend from this computer** switched on
+  Keeping a game needs Podman, and **Allow your groups to run apps on this computer** switched on
   on your home page. The page links **Get Podman**. [Games](games.md).
 - ***"To keep Factorio on this computer, turn on Rosetta in Podman Desktop’s settings, then start Podman again."***
   On a Mac with Apple silicon, do what it says.

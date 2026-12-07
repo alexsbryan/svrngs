@@ -2018,15 +2018,15 @@ async fn share_then_keep_it_running_in_webkit() {
             "at": COMPUTER,
             "all": "#lent",
             "do": [
-                act("#lent > header button:has-text('Lend an app')", &format!("localhost:{port}")),
+                act("#lent > header button:has-text('Lend apps')", &format!("localhost:{port}")),
                 [format!("{row} summary"), null, "opens"],
                 field_on(&row, "name", name), field_on(&row, "kind", "test-http"),
                 [format!("{row} input[type=checkbox]"), true],
                 act(&format!("{row} button"), "Yes, lend it"),
                 act(&format!("{row} button"), "Lent to"),
-                // A lend's line is one line; its Change goes to its page,
+                // A lend's line is one line; its Configure goes to its page,
                 // where the offer is (lent-row.js `LendPage`).
-                [format!("#lent a[aria-label='Change {name}']"), null, null, "Keep it running"],
+                [format!("#lent a[href$='lend={name}']"), null, null, "Keep it running"],
                 act(&format!("{offer} button:has-text('Keep it running')"), "Quit the copy you started"),
                 [format!("{offer} input"), null, "reads"],
                 fill("command", &cmd), fill("folder", site.to_str().unwrap()),
@@ -2181,7 +2181,7 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     let tick = |port: u16| json!([format!("{} input[type=checkbox]", row(port)), true]);
     // Each program found is one line, its form folded under it until opened.
     let open = |port: u16| json!([format!("{} summary", row(port)), null, "opens"]);
-    let look = json!(["#lent > header button:has-text('Lend an app')", null, true]);
+    let look = json!(["#lent > header button:has-text('Lend apps')", null, true]);
     let seen = home_page(
         engine,
         &ada,
@@ -2196,7 +2196,7 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
                  press(chores.port()), press(chores.port())],
             // The running row answers before HOME's lending reread; an old list matches `#lent h2 ~ *`. With no group
             // seed, the lend's file says who opens it.
-            "after": ["#lent li:has(> a[aria-label='Change chores'])", "chores · Group "],
+            "after": ["#lent li:has(> a[href$='lend=chores'])", "chores · Group "],
             "text": true,
         }),
     )
