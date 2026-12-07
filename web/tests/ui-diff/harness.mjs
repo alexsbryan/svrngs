@@ -322,8 +322,10 @@ await ctx.addInitScript(
     // waits until the page has drawn what it asked for (`settled`), not for
     // a time. Each fetch counts, the fixture's and the files passed
     // through; `quiet` is the animation frames since one last started or
-    // was in flight, which the harness sets to 0 before it waits.
-    const asking = { asked: 0, inFlight: 0, quiet: 0 };
+    // was in flight, which the harness sets to 0 before it waits. `groups`:
+    // the page's read of its groups was answered, before which it can show
+    // only index.html's "Reading your groups…".
+    const asking = { asked: 0, inFlight: 0, quiet: 0, groups: false };
     window.uiDiffAsking = asking;
     let seen = 0;
     const frame = () => {
@@ -340,6 +342,7 @@ await ctx.addInitScript(
         return await answer(input, init);
       } finally {
         asking.inFlight--;
+        asking.groups ||= new URL(input.url ?? input, location.href).pathname === '/v1/groups';
       }
     };
     const answer = async (input, init) => {
@@ -458,9 +461,10 @@ await ctx.addInitScript(
 const page = await ctx.newPage();
 page.on('pageerror', (e) => logs.push(`pageerror: ${e}`));
 page.on('console', (m) => m.type() === 'error' && logs.push(m.text()));
-// Settled: the page has asked something since it loaded, nothing it asked
-// is unanswered, and nothing has started for two animation frames, so what
-// the last answer drew is on the page. A page that never settles fails
+// Settled: the page's groups are read, nothing it asked is unanswered, and
+// nothing has started for two animation frames, so what the last answer
+// drew is on the page. "Asked anything" was not enough: run 47749364845's
+// before side measured Join at index.html's placeholder, 0 controls to 5. A page that never settles fails
 // naming the view, after the hang guard (timing.mjs).
 const settled = async (name) => {
   const began = Date.now();
@@ -468,7 +472,7 @@ const settled = async (name) => {
     if (window.uiDiffAsking) window.uiDiffAsking.quiet = 0;
   });
   await page
-    .waitForFunction(() => window.uiDiffAsking?.asked > 0 && window.uiDiffAsking.quiet >= 2, null, {
+    .waitForFunction(() => window.uiDiffAsking?.groups && window.uiDiffAsking.quiet >= 2, null, {
       timeout: HANG_GUARD_MS,
       polling: 'raf',
     })
