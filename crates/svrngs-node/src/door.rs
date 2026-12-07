@@ -648,8 +648,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
     Ok(offered.into_iter().flatten().collect())
 }
 
-/// Judges once at start each lend svrngs may approve or complete ([`bound::adopted`], [`bound::followed`]), while the
-/// approved program still runs.
+/// Judges once at start each lend svrngs may approve or complete ([`bound::adopted`]), before Keep may move its program.
 pub(crate) async fn judge_at_start(door: Door) {
     let all = lend::all(&door.data_dir).inspect_err(|e| tracing::debug!(target: "door", error = %e, "door: start — the lends can't be read, so none is judged"));
     let unsettled = |l: &Lend| {
@@ -665,7 +664,6 @@ pub(crate) async fn judge_at_start(door: Door) {
         let (took, held) = answering(&door, &lend).await;
         tracing::debug!(target: "door", lend = %lend.name, ?took, ?held, "door: start — a lend judged once, so svrngs's approval of it, or what its approval follows, is recorded now");
     }
-    door.folders.host.settled.send_replace(true);
 }
 
 /// How long a lend's port has to take a connection to be said running.

@@ -2,7 +2,8 @@
 // what only a browser does with it. Chromium as a desktop puts a word in by
 // mouse and takes it out, then does it by keyboard, focus left where the
 // keys can go on and drawn where it is; WebKit as an iPhone does it by touch.
-// A computer and a phone on one board see each other's moves, pushed. And
+// A computer and a phone on one board see each other's moves, pushed (to the
+// phone where its WebKit is the Mac's, PHONE_PUSHED). And
 // the page says still syncing, unreachable and a refused move in board.js's
 // words, drawing no fresh fridge meanwhile. The board's order, SQL and words
 // are board.test.mjs's laws. Where SVRNGS_ROUTE names one (its JSON in
@@ -14,7 +15,6 @@
 // skips.
 
 import assert from 'node:assert/strict';
-import http from 'node:http';
 import { test } from 'node:test';
 
 import { launch } from '../../../web/tests/page.mjs';
@@ -88,44 +88,20 @@ const HANDED = () => {
 };
 
 /**
- * Whether the engine of `context` hands a page a streamed write whole once
- * it is sent: a server on 127.0.0.1 streams a short event, then one of 400
- * bytes, and the page reads its body until both are in, for 5 s. Linux's
- * WebKit (Playwright's WPE) gave a page only the first ~124 bytes of each
- * write after the first, the rest only with the next write, so a board read
- * by subscription there draws each push one push late (apps/magnets/index.js
- * never saw the bytes: its `fetch` body's reader was given them so). Where
- * it doesn't, what a page sees pushed can't be judged by timing.
+ * Whether the phone is judged on what it is pushed: only on the Mac's
+ * WebKit, the iPhone's own network stack. Linux's WebKit (Playwright's
+ * WPE) gave a page only the first ~124 bytes of a streamed write after the
+ * first, the rest with the next write, so a board read by subscription
+ * there draws a push one push late, or never if no write follows. Whether
+ * it holds a write back is the host's, not the engine's: with Playwright
+ * 1.59.1 from scripts/gate/Containerfile on both, a probe of it (a 400-byte
+ * write, read for 5 s) said held on every app-laws run on the Fedora box
+ * (its target/could-not-judge/), and whole on every one of GitHub's 4-core
+ * runner, where a run the probe let push to the phone hung at the test's
+ * cut (run 47602076199). A probe that differs by machine decides nothing,
+ * so on Linux the phone opens the board again to read a move, said unjudged.
  */
-async function streamsWhole(context) {
-  const server = http.createServer((req, res) => {
-    if (req.url !== '/stream') return res.writeHead(200, { 'content-type': 'text/html' }).end('');
-    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
-    res.write('data: {}\n\n');
-    setTimeout(() => res.write(`data: ${'x'.repeat(400)}\n\n`), 200);
-  });
-  await new Promise((done) => server.listen(0, '127.0.0.1', done));
-  const page = await context.newPage();
-  try {
-    await page.goto(`http://127.0.0.1:${server.address().port}/`);
-    return await page.evaluate(async () => {
-      const reader = (await fetch('stream')).body.getReader();
-      const late = new Promise((done) => setTimeout(() => done(null), 5_000));
-      let got = 0;
-      while (got < 418) {
-        const read = await Promise.race([reader.read(), late]);
-        if (!read || read.done) break;
-        got += read.value.length;
-      }
-      reader.cancel();
-      return got === 418;
-    });
-  } finally {
-    await page.close();
-    server.closeAllConnections();
-    server.close();
-  }
-}
+const PHONE_PUSHED = process.platform === 'darwin';
 
 /** Every debug line `p` must have traced: each branch a move took. */
 function traced(p, what) {
@@ -306,19 +282,18 @@ test('a computer and a phone on one board each see the other’s moves, new ones
   const standin = await serve();
   const [computer, phone] = [await launch('chromium', OPEN), await launch('webkit', OPEN)];
   try {
-    // What the phone is pushed is judged only where its engine hands a
-    // page what was streamed (`streamsWhole`); elsewhere the phone opens
-    // the board again to see it, and the computer's half is judged always.
-    const whole = await streamsWhole(phone.context);
+    // What the phone is pushed is judged only on the Mac's WebKit
+    // (PHONE_PUSHED); elsewhere the phone opens the board again to see it,
+    // and the computer's half is judged always.
     // Said where the gate reads it (timing.mjs `unjudged`), and to node:test.
-    if (!whole) {
+    if (!PHONE_PUSHED) {
       const why =
-        'moves pushed to the phone, as its engine holds back what was streamed until more comes; the phone read them by opening the board again';
+        'moves pushed to the phone, as Linux’s WebKit holds back what was streamed until more comes on some machines; the phone read them by opening the board again';
       unjudged(why);
       t.diagnostic(`could-not-judge: ${why}`);
     }
     const pushed = async (p, want) => {
-      if (!whole) await p.page.reload();
+      if (!PHONE_PUSHED) await p.page.reload();
       await p.reads(want);
     };
     const a = await open(computer.context, standin.at);
@@ -333,7 +308,7 @@ test('a computer and a phone on one board each see the other’s moves, new ones
     // A word that arrives while someone watches is outlined, said "new";
     // never their own.
     assert.deepEqual(await a.fresh(), ['new invoice'], 'the phone’s word, new to the computer');
-    if (whole) assert.deepEqual(await b.fresh(), [], 'nothing new to the one who moved it');
+    if (PHONE_PUSHED) assert.deepEqual(await b.fresh(), [], 'nothing new to the one who moved it');
     await b.moves('goose', 'Take “goose” out', 'tap');
     await a.reads(['invoice']);
     await pushed(b, ['invoice']);

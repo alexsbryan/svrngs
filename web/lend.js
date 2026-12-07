@@ -1556,7 +1556,21 @@ async function answered(fetchEvent, url, where) {
   if (answer) return answer;
   const script = realmScript(fetchEvent);
   const response = await lent(fetchEvent.request, url, where, allowed && !where.read);
-  return script ? preluded(response, script) : response;
+  return untilRead(fetchEvent, script ? await preluded(response, script) : response);
+}
+
+// `response`, its fetch kept waiting until its body ends: WebKit let this
+// worker sleep once no event waited, a lent body half-read, and its dials
+// fell silent past their 4 s rule (runs 47676979967, 47687846233).
+/**
+ * @param {FetchEvent} fetchEvent
+ * @param {Response} response
+ */
+function untilRead(fetchEvent, response) {
+  if (!response.body) return response;
+  const { readable, writable } = new TransformStream();
+  fetchEvent.waitUntil(response.body.pipeTo(writable).catch(() => {}));
+  return new Response(readable, response);
 }
 
 scope.addEventListener('fetch', (event) => {

@@ -182,13 +182,19 @@ pub enum NodeError {
 pub(crate) type Serve =
     Box<dyn FnOnce(axum::Router) -> Result<crate::api::Serving, crate::api::ApiError> + Send>;
 
+/// This computer's Keep, or why none, started before the node answers anything: no route asks one still starting
+/// (K-CRASH-01).
+#[cfg(unix)]
+pub type KeepStart = Result<crate::keep::mine::Keep, String>;
+#[cfg(not(unix))]
+pub type KeepStart = Result<std::convert::Infallible, String>;
+/// How a node starts its Keep, once its lends are judged ([`Node::start_every`]).
+pub type KeepStarter = Box<dyn FnOnce() -> KeepStart + Send>;
+
 /// A running node. Dropping it stops its round, its accept loop and its
 /// folders, their store shut ([`Stop`]).
 pub struct Node {
     host: Arc<Host>,
-    /// Where its routes find this computer's Keep ([`Node::keeps`]).
-    #[cfg(unix)]
-    keep: Arc<std::sync::OnceLock<crate::keep::mine::Keep>>,
     /// The state its routers ask, kept for what only a test asks
     /// (node/tests_support.rs): each router holds its own.
     #[cfg(any(test, feature = "test-support"))]
@@ -200,9 +206,9 @@ pub struct Node {
     routes: axum::Router,
     _acceptor: IrohAcceptor,
     _round: n0_future::task::AbortOnDropHandle<()>,
-    /// Stopped with the node, in order: the room's owner, the meeting watch, the relays ask, the share's watch, play's
-    /// owner, and judging lends at start.
-    _tasks: [n0_future::task::AbortOnDropHandle<()>; 6],
+    /// Stopped with the node, in order: the room's owner, the meeting watch, the relays ask, the share's watch, and
+    /// play's owner.
+    _tasks: [n0_future::task::AbortOnDropHandle<()>; 5],
     /// The rounds that keep its groups' apps here ([`crate::custody::run`]).
     #[cfg(unix)]
     _custody: n0_future::task::AbortOnDropHandle<()>,
@@ -249,8 +255,6 @@ pub struct Host {
     /// What its connection to the build's relay has done, and the door's
     /// refusals over it ([`Share`]; share-refusal).
     pub(crate) share: tokio::sync::watch::Sender<Share>,
-    /// Whether the lends judged as it starts have been ([`crate::door::judge_at_start`]).
-    pub(crate) settled: tokio::sync::watch::Sender<bool>,
     /// The home the last [`Host::say_relay`] was asked to say, which the
     /// next reads to tell a home that stayed from one passing through.
     asked: tokio::sync::watch::Sender<Option<Url>>,
@@ -283,15 +287,7 @@ pub struct Host {
 }
 
 impl Node {
-    /// This computer's Keep, its controller started by the command, which
-    /// the home page and `svrngs run`, `keep` and `rules` change through.
-    #[cfg(unix)]
-    pub fn keeps(&self, keep: crate::keep::mine::Keep) {
-        let _ = self.keep.set(keep);
-    }
-
-    /// Starts a node over `data_dir`, signing and dialling with `key`, serving the record on loopback `api` (port `0`
-    /// picks one); rounds run every `every`.
+    /// A node over `data_dir`, signing with `key`, serving on loopback `api` (port `0` picks one), rounds every `every`.
     pub async fn start_every(
         (data_dir, places): (PathBuf, Option<PathBuf>),
         key: SigningKey,
@@ -299,7 +295,7 @@ impl Node {
         asked: &[Url],
         seeds: SeedText,
         api: SocketAddr,
-        every: Duration,
+        (every, keep): (Duration, KeepStarter),
     ) -> Result<Self, NodeError> {
         crate::declared::secret_dir(&data_dir).map_err(|source| NodeError::DataDir {
             path: data_dir.clone(),
@@ -354,7 +350,7 @@ impl Node {
             (relay, held),
             seeds,
             (token, port, Box::new(serve) as Serve),
-            every,
+            (every, keep),
             webrtc,
         )
         .await
@@ -373,7 +369,7 @@ impl Node {
         (relay, held): (&RelayConfig, crate::tiers::Held),
         seeds: SeedText,
         (token, api_port, serve): (crate::api::Bearer, u16, Serve),
-        every: Duration,
+        (every, keep): (Duration, KeepStarter),
         webrtc: Arc<crate::webrtc::WebRtc>,
     ) -> Result<Self, NodeError> {
         let direct = data_dir.join(crate::webrtc::direct::DIRECT_FILE);
@@ -397,7 +393,6 @@ impl Node {
             emergency: crate::tiers::behind(),
             held: tokio::sync::watch::Sender::new(held),
             share: tokio::sync::watch::Sender::new(Share::default()),
-            settled: tokio::sync::watch::Sender::new(false),
             asked: tokio::sync::watch::Sender::new(None),
             api_port,
             minting: Default::default(),
@@ -453,6 +448,9 @@ impl Node {
             folders: folders.clone(),
             oidc: oidc.clone(),
         };
+        // Each lend judged while the program it approves still runs, then Keep, which may move Keeper's (K-UP-03).
+        crate::door::judge_at_start(door.clone()).await;
+        let keep = keep();
         let (room, owner) = crate::room::owner::Room::new();
         let (plays, player) = crate::play::Plays::new();
         let asking = Asking {
@@ -465,10 +463,10 @@ impl Node {
             sessions: crate::session::Sessions::new(token.clone(), host.api_port),
             lenders: crate::origin::Lenders::default(),
             #[cfg(unix)]
-            keep: Default::default(),
+            keep: Arc::new(keep),
         };
-        let judging = tokio::spawn(crate::door::judge_at_start(asking.door.clone()));
-        let judging = n0_future::task::AbortOnDropHandle::new(judging);
+        #[cfg(not(unix))]
+        drop(keep);
         let room = crate::room::owner::spawn(asking.clone(), owner);
         let play = crate::play::spawn(asking.clone(), player);
         #[cfg(unix)]
@@ -553,8 +551,6 @@ impl Node {
         ));
         let round = spawn_ring_sync_loop(round_folders, every, nudge, rounds);
         Ok(Self {
-            #[cfg(unix)]
-            keep: asking.keep.clone(),
             _folders: Stop(store, host.clone()),
             _usage: usage,
             host,
@@ -565,7 +561,7 @@ impl Node {
             routes,
             _acceptor: acceptor,
             _round: round,
-            _tasks: [room, homes, tiers, share, play, judging],
+            _tasks: [room, homes, tiers, share, play],
             #[cfg(unix)]
             _custody: custody,
         })
@@ -1013,10 +1009,9 @@ pub(crate) struct Asking {
     pub(crate) sessions: crate::session::Sessions,
     /// Which computers carry each carried app ([`crate::origin::Lenders`]).
     pub(crate) lenders: crate::origin::Lenders,
-    /// What this computer keeps running, once the command started it
-    /// ([`Node::keeps`]); none in a test's node, which keeps nothing.
+    /// What this computer keeps running, or why nothing ([`KeepStart`]).
     #[cfg(unix)]
-    pub(crate) keep: Arc<std::sync::OnceLock<crate::keep::mine::Keep>>,
+    pub(crate) keep: Arc<KeepStart>,
 }
 
 /// Keep's routes, the page's or the command's, where Keep builds.

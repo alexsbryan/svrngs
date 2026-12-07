@@ -6,10 +6,12 @@ import { pathToFileURL } from 'node:url';
 // A stuck wait holds the loop, and node:test without a timeout waits forever
 // (a timer-held law ran to the shell's cut with every other law done,
 // demo/runs/test-audit/2026-11-16): this ends a hang by failing its test by
-// name. 120 s is 60x the slowest law of 2026-11-16 (the pages' twin) and
-// 15x the whole apps step, so it never races real work. No web/tests file
-// is named here: touched.py reads a name in a file's text as an edge.
-const TEST_TIMEOUT_MS = 120_000;
+// name. 240 s is twice the hang guard each wait has (HANG_GUARD_MS in the
+// timing module), so a stuck wait fails first and says which it was: at
+// one bound for both, node cut a hung test with no wait named (run
+// 47602076199, apps/magnets). No web/tests file is named here: touched.py
+// reads a name in a file's text as an edge.
+const TEST_TIMEOUT_MS = 240_000;
 
 const ROOT = new URL('../../', import.meta.url);
 const TIERS = ['unit', 'integration', 'apps'];

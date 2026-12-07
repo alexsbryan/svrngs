@@ -409,11 +409,13 @@ fn another_program_holding_the_address_is_said_and_svrngs_stops() {
     let dir = tempfile::tempdir().unwrap();
     let logs = tempfile::tempdir().unwrap();
     let mut first = Program::start(dir.path(), &logs.path().join("first"), &[]);
-    let home = address_in(&first.until("//svrngs.localhost:"));
+    first.until("//svrngs.localhost:");
     drop(first);
-    let port = home.trim_end_matches('/').rsplit_once(':').unwrap().1;
-    let held = TcpListener::bind(format!("127.0.0.1:{port}"))
-        .unwrap_or_else(|e| panic!("the test cannot hold {port}: {e}"));
+    // An address the test already holds: freed and bound again, its port went to another process (run 47739861221).
+    let held = TcpListener::bind("127.0.0.1:0").unwrap();
+    svrngs_node::api::write_address(dir.path(), held.local_addr().unwrap()).unwrap();
+    let port = held.local_addr().unwrap().port();
+    let home = format!("http://svrngs.localhost:{port}/");
 
     let log = logs.path().join("again");
     let mut again = Program::start(dir.path(), &log, &[]);

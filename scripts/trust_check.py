@@ -37,15 +37,19 @@ def read(file):
     return (ROOT / file).read_text() if (ROOT / file).is_file() else ""
 
 
-# The one string literal after `anchor` in `file`, in either quote (oxfmt
+# The one string literal after `anchor` in `text`, in either quote (oxfmt
 # writes JavaScript's single, .oxfmtrc.json), Rust's line continuations
 # joined, as directives: each name to its tokens, sorted. None when the
-# anchor is not there exactly once.
-def served(file, anchor):
-    text = read(file)
+# anchor is not there exactly once. Pure, so scripts/pr_report.py reads a
+# page's policy on both sides of a change by this one rule.
+def policy(text, anchor):
     literal = text.count(anchor) == 1 and re.match(r'\s*(["\'])((?:(?!\1)[^\\]|\\.)*)\1', text.split(anchor, 1)[1], re.S)
-    policy = literal and re.sub(r"\\\n\s*", "", literal.group(2))
-    return policy and {d.split()[0]: sorted(d.split()[1:]) for d in re.split(r"[;,]", policy) if d.strip()}
+    found = literal and re.sub(r"\\\n\s*", "", literal.group(2))
+    return found and {d.split()[0]: sorted(d.split()[1:]) for d in re.split(r"[;,]", found) if d.strip()}
+
+
+def served(file, anchor):
+    return policy(read(file), anchor)
 
 
 # Rules 1-3, over one policy's directives: 'unsafe-eval' anywhere, and in a
@@ -60,9 +64,12 @@ def widenings(name, d):
     return out
 
 
-def main():
+# The floor's text, read: each page's (file, anchor, pinned directives),
+# each listener's line, each gate's (file, test), and each line written
+# wrong. scripts/pr_report.py reads which files hold a page's policy here.
+def floor(text):
     broken, pages, listens, gates = [], {}, Counter(), []
-    for n, line in enumerate(read(FLOOR).splitlines(), 1):
+    for n, line in enumerate(text.splitlines(), 1):
         body, _, why = (s.strip() for s in line.partition(" | "))
         if line.startswith("  ") and body:
             pages[page][2][body.split()[0]] = sorted(body.split()[1:])
@@ -74,6 +81,22 @@ def main():
             listens.update([body[7:]]) if body.startswith("listen ") else gates.append(body[5:].split())
         elif body and not body.startswith("#"):
             broken.append(f"{FLOOR}:{n}: not a page, a directive, a listener or a gate with its reason")
+    return pages, listens, gates, broken
+
+
+# Product source, where a line binding a socket is a listener.
+def listener(path):
+    return bool(re.match(r"(crates/[\w-]+|web)/src/.*\.rs$", path)) and not TEST_FILE.search(path)
+
+
+# Each line of a listener's `text` that binds a socket, as the floor names
+# one: `<path>: <line>`.
+def binds(path, text):
+    return [f"{path}: {s.strip()}" for s in text.splitlines() if BINDS.search(s) and not s.strip().startswith("//")]
+
+
+def main():
+    pages, listens, gates, broken = floor(read(FLOOR))
     for name, (file, anchor, pinned) in pages.items():
         got = served(file, anchor)
         broken += widenings(name, pinned) + widenings(f"{name} as served", got or {})
@@ -81,8 +104,7 @@ def main():
             f"{name}: {file} serves `{k} {' '.join(got.get(k, ['(absent)']))}`, the floor `{' '.join(pinned.get(k, ['(absent)']))}`"
             for k in sorted(set(got) | set(pinned)) if got.get(k) != pinned.get(k)]
     tracked = git("ls-files", "-co", "--exclude-standard").stdout.split()
-    sites = Counter(f"{f}: {s.strip()}" for f in tracked if re.match(r"(crates/[\w-]+|web)/src/.*\.rs$", f)
-                    and not TEST_FILE.search(f) for s in read(f).splitlines() if BINDS.search(s) and not s.strip().startswith("//"))
+    sites = Counter(s for f in tracked if listener(f) for s in binds(f, read(f)))
     broken += [f"{s}: binds a socket the floor does not name" for s in sites - listens]
     broken += [f"{FLOOR} names `{s}`, which no code holds now" for s in listens - sites]
     broken += [f"{file}: the gate `{test}` is gone or ignored, which widens the floor" for file, test in gates if not (m := re.search(
@@ -102,4 +124,5 @@ def main():
     return 1 if broken else 0
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

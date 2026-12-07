@@ -27,7 +27,10 @@ ulimit -Sn 10240 2>/dev/null || ulimit -Sn "$(ulimit -Hn)"
 # $SECONDS, which does not. Idle sleep only: a closed lid on battery still sleeps.
 [ -n "$one" ] || ! command -v caffeinate >/dev/null || { caffeinate -i -w $$ & echo "note       kept awake while this runs (caffeinate, pid $!)"; }
 failed=0
-[ -n "$one" ] || unset SVRNGS_STEPS SVRNGS_TESTS SVRNGS_RUN  # set only by --touched, below
+[ -n "$one" ] || unset SVRNGS_STEPS SVRNGS_TESTS SVRNGS_RUN  # set only by --touched, below, or --steps
+# `--steps <names>`: those steps alone, a name a line, as a CI shard runs
+# (scripts/ci/tier.sh); an argument, so the environment never shrinks a run.
+[ "${1:-}" != --steps ] || export SVRNGS_STEPS=$2
 # A whole run notes its verdict on its commit as it ends (scripts/verdicts.py
 # `note`; DESIGN §7, "A computer updates only from a signed release"): HEAD
 # as it begins, where no tracked file has changed.
@@ -69,7 +72,15 @@ failed=0
 # `mac upgrade`, new on 2026-12-05: v1.18.0's Keeper built from a cold
 # target/last-release in 27 s on this Mac, and the test ran in 12 s, so
 # the same build as mac images' and 120.
-slowest() { case $1 in tests) echo 307 ;; upgrade | "mixed releases") echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25" | "podman forwarder" | "mac images" | "mac upgrade") echo 120 ;; "linux host") echo 140 ;; *) echo 60 ;; esac; }
+# `acceptance` builds the last release when nothing has, as upgrade does:
+# in the touched tier on GitHub's runner (run 47625878483) it was still
+# building v1.18.0 at 300 s, and took 254 s in the whole tier once upgrade
+# had built it, so upgrade's 480 until a gate's runs set it.
+# `clippy` on a cold build, in the gate image on GitHub's 4-core runner
+# (2026-12-05, trial run 47566441068): 225 s in the touched tier, and still
+# running at the 300 s the whole check gave it, so 240 until a runner's
+# board sets it (docs/CHECKS.md, "Pull requests").
+slowest() { case $1 in clippy) echo 240 ;; tests) echo 307 ;; upgrade | "mixed releases" | acceptance) echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25" | "podman forwarder" | "mac images" | "mac upgrade") echo 120 ;; "linux host") echo 140 ;; *) echo 60 ;; esac; }
 # A step whose test could judge nothing of its claim, its seam silent
 # before any of our code ran (the `internet` step: the relay not answering),
 # writes why to target/could-not-judge/<step>.step, which `step` removes
@@ -102,8 +113,8 @@ trap 'kill -TERM -${running:-} -${watch:-} -${sampler:-} 2>/dev/null; exit 1' IN
 export SVRNGS_RUN_BEGAN=${SVRNGS_RUN_BEGAN:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
 run_began=$SVRNGS_RUN_BEGAN
 [ -n "$one" ] || rm -rf target/timings; mkdir -p target/scoreboard
-# A step the touched tier leaves out (`--touched`, below) is said so, and
-# scripts/touched.py says why: untouched, or folded into `tests`.
+# A step SVRNGS_STEPS leaves out is said so: the touched tier's (`--touched`,
+# below; scripts/touched.py says why), or a CI shard's (scripts/ci/tier.sh).
 planned() { [ -z "${SVRNGS_STEPS+x}" ] || printf '%s\n' "$SVRNGS_STEPS" | grep -qxF "$1"; }
 # Past the cheap steps a step is declared, a line of the queue $queued for
 # scripts/schedule.py, with `alone` (nothing of the gate beside it) and
@@ -114,7 +125,7 @@ alone() { [ -z "${queued:-}" ] || printf 'alone\t%s\n' "$1" >>"$queued"; }
 after() { [ -z "${queued:-}" ] || printf 'after\t%s\t%s\n' "$1" "$2" >>"$queued"; }
 step() {  # step <name> <command...>
   if [ -n "${queued:-}" ]; then
-    if planned "$1"; then { printf 'step'; printf '\t%s' "$@"; echo; } >>"$queued"; else echo "not run    $1: as scripts/touched.py planned, above"; fi
+    if planned "$1"; then { printf 'step'; printf '\t%s' "$@"; echo; } >>"$queued"; else echo "not run    $1: SVRNGS_STEPS leaves it out (scripts/touched.py above, or a CI shard: scripts/ci/tier.sh)"; fi
     return
   fi
   reached "$1" || return
@@ -186,8 +197,8 @@ step "comments" cargo xtask comments
 # The scripts' own laws (scripts/tests: advisories, the touched tier's plans,
 # one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler;
 # what the gate reaches; a whole run's verdict on its commit; what a release
-# leaves out of the tree it builds).
-step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts scripts.tests.test_lean_check
+# leaves out of the tree it builds; a pull request's report).
+step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts scripts.tests.test_lean_check scripts.tests.test_pr_report
 # All of the above takes under a minute, but for lean_check's first run in a
 # checkout: its cargo check of what the release builds into target/lean-check
 # took 53 s cold on an M-series Mac under load, then 0.3 to 4.4 s (2026-12-05).
@@ -356,7 +367,10 @@ step "pages" cargo test --quiet --workspace --test pages
 # about 10 of load from elsewhere; samples past 3 load a core, each 5 s):
 # 12 threads 162 s, peak 140, 29 of 32 samples past; 4, 201 s, peak 66, 28
 # of 40; 2, 319 s, peak 44, 6 of 63; 1, 560 s, peak 21, none.
-step "scenes" cargo test -p svrngs --test scenes -- --test-threads=2 --skip night_played::
+# A scene that never ran makes the step's own verdict never-ran, on its
+# row and its commit's note, not only in the summary below (the trial at
+# 9b6bc532: four scenes never ran, and the step's row said could-not-judge).
+step "scenes" sh -c 'cargo test -p svrngs --test scenes -- --test-threads=2 --skip night_played::; s=$?; mkdir -p target/never-ran; cat target/scenes/*/never-ran.txt >"target/never-ran/$SVRNGS_STEP.step" 2>/dev/null; exit $s'
 ! reached scenes || awk '/^test .* \.\.\. / && $4 !~ /^ignored/ {split($2, n, "::"); k = n[1]; if (!(k in s)) o[++m] = k; e[k] = e[k] (e[k] ? ", " : "") n[3]; if (!(k in s) || $NF != "ok") s[k] = $NF == "ok" ? "passed" : "failed"} FILENAME ~ /never-ran/ {k = FILENAME; sub(/.*scenes\//, "", k); sub(/-[a-z]+\/never-ran.txt$/, "", k); if (!(k in s)) o[++m] = k; s[k] = "never-ran"; w[k] = ": " $0; x = 1} END {for (i = 1; i <= m; i++) printf "%-10s scene %s (%s)%s\n", s[o[i]], o[i], e[o[i]], w[o[i]]; exit x}' /tmp/svrngs-check.$$ $(ls target/scenes/*/never-ran.txt 2>/dev/null) || failed=1
 # The conformance canary (DESIGN §5; u5-2): apps/web-conformance, lent by
 # two computers, opened from a computer and from a phone, each app at an

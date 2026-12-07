@@ -80,7 +80,10 @@ async fn every_relay_down_a_join_ends_bounded_and_leaves_nothing_running() {
         &relays,
         group::seed_text,
         "127.0.0.1:0".parse().unwrap(),
-        svrngs_node::ring_sync::DEFAULT_RING_SYNC_INTERVAL,
+        (
+            svrngs_node::ring_sync::DEFAULT_RING_SYNC_INTERVAL,
+            Node::keeps_nothing(),
+        ),
     )
     .await
     .expect("a computer starts");

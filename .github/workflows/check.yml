@@ -1,0 +1,342 @@
+# scripts/check.sh on GitHub's runners, in the gate image (scripts/gate/),
+# so a pull request's reviewer reads its verdicts before pulling it
+# (docs/CHECKS.md, "Pull requests"). Every push to a pull request runs the
+# fast and touched tiers. The whole check runs once a pull request is ready
+# for review, then again only when a maintainer adds the `whole-check` label,
+# their provisional yes; a push takes the label off (pr-report.yml), so the
+# yes is for the commits they read. One that changes the home page draws it
+# before and after (ui-diff).
+# The report job puts it all in one report, which pr-report.yml posts.
+#
+# A pull request's code runs only here, on GitHub's runners, with a
+# read-only token and no secrets: never on a maintainer's computer.
+name: check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+  push:
+    branches: [main, "ci/**"]
+  workflow_dispatch:
+    inputs:
+      whole:
+        description: "Run the whole check too"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# bash -eo pipefail: a step's pipe fails when check.sh does, not as tee does.
+defaults:
+  run:
+    shell: bash
+
+# A push cancels the run before it, the label's whole check too. Any other
+# label gets a group of its own, so adding it cancels nothing.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'whole-check' && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    if: github.event.action != 'labeled' || github.event.label.name == 'whole-check'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      base: ${{ steps.plan.outputs.base }}
+      head: ${{ steps.plan.outputs.head }}
+      tiers: ${{ steps.plan.outputs.tiers }}
+      ui: ${{ steps.plan.outputs.ui }}
+      image: ${{ steps.plan.outputs.image }}
+      began: ${{ steps.plan.outputs.began }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          BEFORE: ${{ github.event.before }}
+          WHOLE: ${{ inputs.whole }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/svrngs-gate:${{ hashFiles('scripts/gate/**') }}
+        run: |
+          head=$(git rev-parse HEAD)
+          # Where the change begins: the pull request's fork point; a push
+          # to main, what it moved from; a branch of ours, its fork from main.
+          case $EVENT in
+            pull_request) base=$(git merge-base "$PR_BASE" "$head") ;;
+            push) [ "${GITHUB_REF}" = refs/heads/main ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null && base=$BEFORE || base=$(git merge-base origin/main "$head") ;;
+            *) base=$(git merge-base origin/main "$head") ;;
+          esac
+          [ "$base" != "$head" ] || base=$(git rev-parse "$head~1")
+          # The whole check: a pull request as it becomes ready for review,
+          # then on a maintainer's `whole-check` label (the job's `if` lets
+          # no other label through); main as it moves, whose board (below)
+          # every pull request then reads; and on asking (workflow_dispatch).
+          # A push to a ready pull request runs fast and touched alone.
+          whole=false
+          case $EVENT/$ACTION in
+            pull_request/ready_for_review | pull_request/labeled) whole=true ;;
+            pull_request/opened) [ "$DRAFT" = true ] || whole=true ;;
+          esac
+          if [ "$GITHUB_REF" = refs/heads/main ] || [ "$WHOLE" = true ]; then whole=true; fi
+          # The whole check as scripts/ci/tier.sh's shards, a job each.
+          tiers='["fast","touched"'
+          [ "$whole" = false ] || tiers+=$(scripts/ci/tier.sh shards | sed 's/.*/,"whole-&"/' | tr -d '\n')
+          tiers+=']'
+          # The home page's files, and what its fixture reads (ui-diff/harness.mjs).
+          ui=false
+          git diff --name-only "$base" "$head" | grep -qE '^(crates/svrngs-node/src/home/|crates/svrngs-node/src/(webrtc/direct|room)\.rs$|web/vendor/|web/tests/ui-diff/|docs/brand/favicon\.svg$)' && ui=true
+          # One start for every tier's rows, so the report reads the shards' rows as one run (pr_report.py `latest`).
+          began=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          printf 'base=%s\nhead=%s\ntiers=%s\nui=%s\nimage=%s\nbegan=%s\n' "$base" "$head" "$tiers" "$ui" "$IMAGE" "$began" | tee -a "$GITHUB_OUTPUT"
+
+  # Published once per content of scripts/gate/, from this repository's own
+  # branches; a fork cannot publish, and its tiers build the image themselves.
+  image:
+    needs: plan
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.head }}
+      - env:
+          IMAGE: ${{ needs.plan.outputs.image }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$TOKEN" | podman login ghcr.io -u "$ACTOR" --password-stdin
+          # skopeo reads podman's login. `podman manifest inspect` failed on
+          # this one-platform image every run, so each built it again: 7 min
+          # (run 47687846233).
+          if skopeo inspect --raw "docker://$IMAGE" >/dev/null; then echo "$IMAGE is published"; exit 0; fi
+          podman build -t "$IMAGE" -f scripts/gate/Containerfile scripts/gate
+          podman push "$IMAGE"
+
+  check:
+    needs: [plan, image]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.image.result != 'failure' }}
+    runs-on: ubuntu-24.04
+    # The whole check took 105 min on the trial runner, each step alone, and
+    # 98 min in one job (docs/CHECKS.md, "Pull requests"); this ends a hang.
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: ${{ fromJSON(needs.plan.outputs.tiers) }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          submodules: recursive
+          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.head }}
+      - uses: ./.github/actions/gate
+        with:
+          image: ${{ needs.plan.outputs.image }}
+      # One compile cache for every job's Rust, sccache's in GitHub's cache:
+      # five jobs built the same crates from nothing each run, 18 min of the
+      # whole tier's (run 47687846233). gate-run.sh hands it in; its writes
+      # from a pull request stay that pull request's, as every cache's do.
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
+          disable_annotations: true
+      # The board's earlier rows on this kind of runner, so schedule.py packs
+      # the slow steps by their cost and scoreboard.py has percentiles: a
+      # fresh runner has none, and ran each step alone (trial 47566441068).
+      # A branch reads its own and main's (GitHub's cache scope).
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: target/scoreboard/runs.tsv
+          key: board-${{ matrix.tier }}-${{ github.run_id }}
+          restore-keys: |
+            board-${{ matrix.tier }}-
+            board-
+      # Each old release's build that upgrade and mixed releases run
+      # (last-release.sh), named by its tag's commit and the tests' key, so
+      # one kept is the one built: 537 s cold against 144 s warm there.
+      - id: releases
+        if: matrix.tier == 'touched' || matrix.tier == 'whole-computers'
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.cache/svrngs-gate/svrngs/last-release
+          key: releases-${{ github.run_id }}
+          restore-keys: releases-
+      - name: check.sh, the ${{ matrix.tier }} tier
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+          HEAD_SHA: ${{ needs.plan.outputs.head }}
+          SVRNGS_RUN_BEGAN: ${{ needs.plan.outputs.began }}
+        run: scripts/ci/gate-run.sh "${{ needs.plan.outputs.image }}" scripts/ci/tier.sh ${{ matrix.tier }} 2>&1 | tee target/check.log
+      - if: always()
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: target/scoreboard/runs.tsv
+          key: board-${{ matrix.tier }}-${{ github.run_id }}
+      # Kept again only when a release was added: the key names what is in it.
+      - id: built
+        if: always() && (matrix.tier == 'touched' || matrix.tier == 'whole-computers')
+        run: |
+          d=~/.cache/svrngs-gate/svrngs/last-release
+          [ -d "$d" ] && [ -n "$(ls -A "$d")" ] || exit 0
+          echo "key=releases-$(ls "$d" | sha256sum | cut -c1-16)" >>"$GITHUB_OUTPUT"
+      - if: always() && steps.built.outputs.key != '' && steps.built.outputs.key != steps.releases.outputs.cache-matched-key
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.cache/svrngs-gate/svrngs/last-release
+          key: ${{ steps.built.outputs.key }}
+      # What a build leaves, to size a cache of the crates it compiles; a
+      # folder a tier never made is left out (du exits 1 on it, run 47602076199).
+      # One du each: GNU du skips a folder an earlier argument counted, so
+      # run 47625878483 said `target` alone.
+      - if: always()
+        run: |
+          { echo "## Disk, the ${{ matrix.tier }} tier"; echo '```'
+            for d in target target/*/ target/debug/{deps,build,.fingerprint,incremental} target/upgrade/*/ ~/.cache/svrngs-gate/*/; do
+              [ ! -e "$d" ] || du -sh "$d" 2>/dev/null || true
+            done
+            echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          # Where gate-run.sh starts podman, an `oom` is its conmon's: proof of why gate image found one in the checkout.
+          [ ! -e ~/.cache/svrngs-gate/oom ] || echo "conmon wrote $(ls -l --time-style=+%H:%M:%S ~/.cache/svrngs-gate/oom | cut -d' ' -f6-) in podman's folder"
+      - if: always()
+        run: |
+          mkdir -p target/ci/${{ matrix.tier }} && cp target/check.log target/ci/${{ matrix.tier }}/
+          { echo "## check.sh, the ${{ matrix.tier }} tier"; echo '```'; python3 scripts/scoreboard.py 2>&1 | tail -60; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tier-${{ matrix.tier }}
+          path: target/ci/${{ matrix.tier }}/
+          if-no-files-found: warn
+      # A failed step's own logs: the relay, door and lend traces each browser
+      # binary keeps, and each scene's or acceptance computer's svrngs.log and
+      # Give manager.log, never its .svrngs, which holds its keys. Run
+      # 47625878483's WebKit lend and 47636027316's g_crash_02 failed on
+      # GitHub's runner alone, with none kept.
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-${{ matrix.tier }}
+          path: |
+            target/traces/
+            target/scenes/**/*.log
+            target/acceptance/**/svrngs.log
+            target/acceptance/**/manager.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  ui-diff:
+    needs: [plan, image]
+    if: ${{ !cancelled() && needs.plan.outputs.ui == 'true' && needs.image.result != 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.head }}
+      - uses: ./.github/actions/gate
+        with:
+          image: ${{ needs.plan.outputs.image }}
+      - name: The home page, before and after
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+          HEAD_SHA: ${{ needs.plan.outputs.head }}
+        run: scripts/ci/gate-run.sh "${{ needs.plan.outputs.image }}" scripts/ci/tier.sh ui
+      # Words and screens are readings for the reviewer; a control that lost
+      # its name, or shrank under 24 px, fails (docs/CHECKS.md, "Pull requests").
+      - name: No control lost its name or its size
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          bad = [(s, r) for s in ("house", "large") for r in json.load(open(f"target/ui-diff/{s}/summary.json"))["regressions"]]
+          for s, r in bad: print(f"failed     {s}: {r}")
+          sys.exit(1 if bad else 0)
+          PY
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ui-diff
+          path: |
+            target/ui-diff/*/summary.*
+            target/ui-diff/*/index.html
+            target/ui-diff/*/before/*.png
+            target/ui-diff/*/after/*.png
+          if-no-files-found: warn
+
+  report:
+    needs: [plan, check, ui-diff]
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.head }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: ci
+      - name: One report
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+          HEAD_SHA: ${{ needs.plan.outputs.head }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # The whole tier is its shards' rows together. Its exit is theirs
+          # only when every shard's is here, else none: could-not-judge.
+          shards=$(scripts/ci/tier.sh shards)
+          if ls -d ci/tier-whole-* >/dev/null 2>&1; then
+            mkdir -p ci/tier-whole; e=0
+            for s in $shards; do
+              d=ci/tier-whole-$s
+              [ ! -f "$d/runs.tsv" ] || cat "$d/runs.tsv" >>ci/tier-whole/runs.tsv
+              x=$(cat "$d/exit" 2>/dev/null) || { e=missing; continue; }
+              [ "$e" != 0 ] || e=$x
+            done
+            [ "$e" = missing ] || echo "$e" >ci/tier-whole/exit
+          fi
+          args=()
+          for t in fast touched whole; do [ ! -d "ci/tier-$t" ] || args+=(--tier "$t=ci/tier-$t"); done
+          # No whole check on this push: how it last ended on this pull
+          # request, newest commit first, from GitHub's check runs.
+          if [ ! -d ci/tier-whole ] && [ -n "${PR:-}" ]; then
+            for sha in $(gh api --paginate "repos/$REPO/pulls/$PR/commits?per_page=100" --jq '.[].sha' | tac | head -30); do
+              # Every shard ended, then the first that did not pass, or the first.
+              ended=$(gh api "repos/$REPO/commits/$sha/check-runs?per_page=100" --jq "[.check_runs[] | select((.name | startswith(\"check (whole-\")) and .status == \"completed\" and .conclusion != \"cancelled\" and .conclusion != \"skipped\")] | select(length == $(echo "$shards" | wc -l)) | (map(select(.conclusion != \"success\"))[0] // .[0]) | \"\(.conclusion):\(.html_url)\"" || true)
+              [ -z "$ended" ] || { args+=(--earlier "whole=$sha:$ended"); break; }
+            done
+          fi
+          [ ! -f ci/tier-fast/lean-base.txt ] || args+=(--lean-base ci/tier-fast/lean-base.txt)
+          [ ! -f ci/tier-fast/lean-head.txt ] || args+=(--lean-head ci/tier-fast/lean-head.txt)
+          for s in house large; do [ ! -d "ci/ui-diff/$s" ] || args+=(--renders "ci/ui-diff/$s"); done
+          mkdir -p out
+          python3 scripts/pr_report.py --base "$BASE" --head "$HEAD_SHA" "${args[@]}" >out/report.md
+          cat out/report.md >>"$GITHUB_STEP_SUMMARY"
+          echo "${PR:-}" >out/pr; echo "$HEAD_SHA" >out/head
+          [ ! -d ci/ui-diff ] || cp -r ci/ui-diff out/ui
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pr-report
+          path: out/

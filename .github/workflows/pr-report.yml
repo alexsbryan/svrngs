@@ -1,0 +1,120 @@
+# Posts check.yml's report on its pull request, as one comment it keeps
+# up to date, with the home page's before-and-after pictures on the
+# ui-renders branch, one folder per pull request, removed when it closes;
+# and takes the `whole-check` label off a pull request pushed to.
+#
+# This is the only workflow here that can write, so it runs none of a pull
+# request's code: it checks out nothing of it, reads the report as text and
+# the pictures as PNG bytes, and takes the pull request's number from
+# GitHub's record of the run, held to the head the report names.
+name: pr-report
+
+on:
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+  pull_request_target:
+    types: [closed, synchronize]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  post:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+    steps:
+      - name: The report, and which pull request it is
+        id: pr
+        run: |
+          gh run download "$RUN_ID" -R "$REPO" -n pr-report -D in || { echo "no report in run $RUN_ID"; echo "skip=true" >>"$GITHUB_OUTPUT"; exit 0; }
+          [ "$(cat in/head)" = "$HEAD_SHA" ] || { echo "the report names $(head -c 40 in/head), the run $HEAD_SHA"; exit 1; }
+          # The open pull request whose head is this run's: GitHub's record, not the artifact's word.
+          pr=$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq "[.[] | select(.state == \"open\" and .head.sha == \"$HEAD_SHA\") | .number][0] // empty")
+          [ -n "$pr" ] || { echo "no open pull request has $HEAD_SHA as its head now"; echo "skip=true" >>"$GITHUB_OUTPUT"; exit 0; }
+          echo "number=$pr" >>"$GITHUB_OUTPUT"
+      - name: The pictures, on ui-renders
+        if: steps.pr.outputs.skip != 'true'
+        env:
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          base="https://raw.githubusercontent.com/$REPO/ui-renders/pr-$PR/${HEAD_SHA:0:12}"
+          sed "s#](ui/#]($base/#g" in/report.md >report.md
+          [ -d in/ui ] || exit 0
+          git init -q renders && cd renders
+          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$REPO.git"
+          old=$(git fetch -q --depth 1 origin ui-renders 2>/dev/null && git rev-parse FETCH_HEAD) && git checkout -q FETCH_HEAD
+          git rm -rq --ignore-unmatch "pr-$PR"
+          # PNG bytes only, at the paths the report links: <scale>/<before|after>/<view>.png.
+          (cd ../in/ui && find . -type f -name '*.png' -path './*/*/*.png') | while read -r f; do
+            [[ "$f" =~ ^\./(house|large)/(before|after)/[0-9a-z-]+\.png$ ]] || continue
+            [ "$(head -c 8 "../in/ui/$f" | od -An -tx1 | tr -d ' \n')" = 89504e470d0a1a0a ] || continue
+            mkdir -p "pr-$PR/${HEAD_SHA:0:12}/$(dirname "$f")" && cp "../in/ui/$f" "pr-$PR/${HEAD_SHA:0:12}/$f"
+          done
+          git add -A
+          # One commit with no parent: the branch holds only open pull
+          # requests' latest pictures, never every picture ever posted.
+          c=$(git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit-tree "$(git write-tree)" -m "pr-$PR at ${HEAD_SHA:0:12}")
+          git push -q --force-with-lease="refs/heads/ui-renders:${old:-}" origin "$c:refs/heads/ui-renders"
+      - name: One comment, kept up to date
+        if: steps.pr.outputs.skip != 'true'
+        env:
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          mark='<!-- svrngs check report -->'
+          { echo "$mark"; head -c 60000 report.md; [ "$(wc -c <report.md)" -le 60000 ] || echo "*(cut at 60,000 characters: the rest is in [the run]($RUN_URL))*"; echo; echo "[The run]($RUN_URL)"; } >body.md
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$mark\"))) | .id" | head -1)
+          if [ -n "$id" ]; then gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@body.md >/dev/null
+          else gh api "repos/$REPO/issues/$PR/comments" -F body=@body.md >/dev/null; fi
+
+  # A push to a pull request takes the `whole-check` label off: a
+  # maintainer's provisional yes is for the commits they read, and their
+  # label on the new head runs the whole check on it (check.yml).
+  lapse:
+    if: github.event_name == 'pull_request_target' && github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'whole-check')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/whole-check" >/dev/null
+
+  # A closed pull request's pictures go.
+  tidy:
+    if: github.event_name == 'pull_request_target' && github.event.action == 'closed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - run: |
+          git init -q renders && cd renders
+          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$REPO.git"
+          git fetch -q --depth 1 origin ui-renders 2>/dev/null || exit 0
+          old=$(git rev-parse FETCH_HEAD) && git checkout -q FETCH_HEAD
+          [ -d "pr-$PR" ] || exit 0
+          git rm -rq "pr-$PR"
+          c=$(git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit-tree "$(git write-tree)" -m "pr-$PR closed")
+          git push -q --force-with-lease="refs/heads/ui-renders:$old" origin "$c:refs/heads/ui-renders"

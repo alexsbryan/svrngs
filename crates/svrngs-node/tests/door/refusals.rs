@@ -887,7 +887,6 @@ async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
         declare(dir, "old", then);
     })
     .await;
-    world.a.settled().await;
     let bo = world.as_key(2, Alpn::Member).await;
     assert_eq!(ask(bo, "GET", "/lend/shelf/whoami", "").await.status, 200);
     let heard = heads.lock().unwrap().len();
@@ -1120,16 +1119,8 @@ async fn an_approval_from_before_follows_is_carried_through_a_restart_after_one_
     answer_at_a();
     let (origin, heads) = origins::head_origin().await;
     let port = origin.port();
-    let world = World::on_wire(|dir| {
-        let lends = lend::lends_dir(dir);
-        std::fs::create_dir_all(&lends).unwrap();
-        let approved = r#""approved":{"sockets":[1],"cgroups":[4],"at":"127.0.0.1"}"#;
-        let body = format!(r#"{{"port":{port},"kind":"k","groups":["{NS}"],{approved}}}"#);
-        std::fs::write(lends.join("serve.json"), body).unwrap();
-    })
-    .await;
-    let bo = world.as_key(2, Alpn::Member).await;
-    let runs = |id: u64, cgroup: u64| {
+    // The program on the port, its socket in cgroup `cgroup`, and what it answers: one ada approved (1, 4) or not.
+    let program = |id: u64, cgroup: u64| {
         let read = in_unit(id, cgroup);
         let (sockets, _) = read.clone().unwrap();
         let shown = svrngs_node::lend::Answer::Program {
@@ -1149,8 +1140,24 @@ async fn an_approval_from_before_follows_is_carried_through_a_restart_after_one_
             follows: Some(follows),
             ..Default::default()
         };
+        (read, Ok(answering))
+    };
+    // One ada didn't approve runs as A starts, so its judgement records no follows: the first request does.
+    let (read, answer) = program(2, 5);
+    on_wire::runs_before(1, port, Some(read), answer);
+    let world = World::on_wire(|dir| {
+        let lends = lend::lends_dir(dir);
+        std::fs::create_dir_all(&lends).unwrap();
+        let approved = r#""approved":{"sockets":[1],"cgroups":[4],"at":"127.0.0.1"}"#;
+        let body = format!(r#"{{"port":{port},"kind":"k","groups":["{NS}"],{approved}}}"#);
+        std::fs::write(lends.join("serve.json"), body).unwrap();
+    })
+    .await;
+    let bo = world.as_key(2, Alpn::Member).await;
+    let runs = |id: u64, cgroup: u64| {
+        let (read, answer) = program(id, cgroup);
         on_wire::reads(&world.a, port, read);
-        on_wire::answers(&world.a, port, Ok(answering));
+        on_wire::answers(&world.a, port, answer);
     };
     runs(2, 5);
     let reply = ask(bo, "GET", "/lend/serve/whoami", "").await;
@@ -1201,7 +1208,6 @@ async fn an_approval_from_before_follows_is_given_it_as_svrngs_starts() {
         std::fs::write(lends.join("serve.json"), body).unwrap();
     })
     .await;
-    world.a.settled().await;
     let serve = lend::read(world.dir.path(), &LendName::parse("serve").unwrap());
     assert!(serve.unwrap().unwrap().terms.follows.is_some(), "recorded");
     let (read, answering) = serving(2, 5);

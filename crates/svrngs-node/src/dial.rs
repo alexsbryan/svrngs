@@ -10,22 +10,18 @@ pub const DIAL_WITHIN: std::time::Duration = std::time::Duration::from_secs(4);
 /// woken) x3 (reach/2026-10-14).
 pub const LINK_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// Gives a dial up after [`DIAL_WITHIN`] of silence, keep-alive each quarter (iroh's 30 s told a frozen lid too late).
-/// `window`, `queued` cap the queues.
-pub fn held(window: Option<u32>, queued: Option<u32>) -> iroh::endpoint::QuicTransportConfig {
+/// Gives a dial up after [`DIAL_WITHIN`] of silence, keep-alive each quarter; `window` caps each stream's queue, never the connection's.
+pub fn held(window: Option<u32>) -> iroh::endpoint::QuicTransportConfig {
     let idle = iroh::endpoint::VarInt::from_u32(DIAL_WITHIN.as_millis() as u32);
     let held = iroh::endpoint::QuicTransportConfig::builder().max_idle_timeout(Some(idle.into()));
     let held = match window {
         Some(window) => held.stream_receive_window(window.into()),
         None => held,
     };
-    // Unbounded, noq's own `receive_window`, when none is named.
-    let held = held.receive_window(queued.map_or(iroh::endpoint::VarInt::MAX, Into::into));
     held.keep_alive_interval(DIAL_WITHIN / 4).build()
 }
 
-/// Most a lender may send ahead of a page's reading on one connection; relay queues no abort reaches made seeks wait 12
-/// s (phone-home/2026-11-20).
+/// Most a lender may send ahead of a page's reading, per answer: per connection, one unread answer held every other (relay_tiers `stream_credit`).
 pub const QUEUED: u32 = 256 * 1024;
 
 /// The key exchange group a handshake settled on: `X25519MLKEM768` when both offer the hybrid, else `X25519`; `None`

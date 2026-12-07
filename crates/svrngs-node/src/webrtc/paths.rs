@@ -10,15 +10,15 @@ pub const PATH_IDLE: std::time::Duration = std::time::Duration::from_secs(3);
 /// `ms / 3`), so a live path is never idle that long.
 pub const KEEP_ALIVE: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// The path timing a WebRTC endpoint is built with, and the most its sender may queue on a connection when `queued`
-/// names it; none leaves iroh's.
-pub fn quick_paths(queued: Option<u32>) -> iroh::endpoint::QuicTransportConfig {
-    iroh::endpoint::QuicTransportConfig::builder()
+/// The path timing a WebRTC endpoint is built with, and the most its sender may queue on each stream when `window` names it; none leaves iroh's.
+pub fn quick_paths(window: Option<u32>) -> iroh::endpoint::QuicTransportConfig {
+    let paths = iroh::endpoint::QuicTransportConfig::builder()
         .default_path_max_idle_timeout(PATH_IDLE)
-        .default_path_keep_alive_interval(KEEP_ALIVE)
-        // Unbounded, noq's own `receive_window`, when none is named.
-        .receive_window(queued.map_or(iroh::endpoint::VarInt::MAX, Into::into))
-        .build()
+        .default_path_keep_alive_interval(KEEP_ALIVE);
+    match window {
+        Some(window) => paths.stream_receive_window(window.into()).build(),
+        None => paths.build(),
+    }
 }
 
 /// The route an offer and answer cross on `Alpn::WebRtc`, JSON in and out, as the spike's `S` stream was

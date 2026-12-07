@@ -17,7 +17,7 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 | That the shipped binary reaches svrngs's relay | `cargo test -p svrngs --test internet` (check.sh `internet`) | `relay.svrnme.sh` on the internet, the shipped `svrngs` as built; could-not-judge when it does not answer iroh alone |
 | That a browser decodes a lent film | `cargo test --test browser playback:: && cargo test --test conformance seeks_back_to_back:: && cargo test -p svrngs --test scenes night_played::` (check.sh `playback`) | Actual Chromium and WebKit media decoders, and Jellyfin's player on the night scene's TV through a lend's worker; the one place a test waits on playback |
 | That a film's bytes arrive over the relay after its WebRTC channel closes | `cargo test --quiet --workspace --test browser -- --skip playback::` (check.sh `browser`) | Chromium and WebKit: selected WebRTC path, observed channel close, lender trace switching to the relay, and exact range and digest. Time is logged, with a hang guard on the fetch. |
-| That a seek waits behind only bounded lookahead | `cargo test -p svrngs-node --test relay_tiers a_seek_over_the_share` (check.sh `tests`) | Over a rate-limited relay, two unread streams fill the page's QUIC connection credit; the seek stream cannot write until the reader returns credit. Through the real door, both lookaheads start and the seek answers before their gated tails. Both the ordinary page dial and the data endpoint use this check. |
+| That a seek waits behind only bounded lookahead, and never behind an unread answer | `cargo test -p svrngs-node --test relay_tiers a_seek_over_the_share` (check.sh `tests`) | Over a rate-limited relay, one unread stream fills its QUIC credit (`dial::QUEUED`) and takes no more, while another stream writes at once. Through the real door, two lookaheads start and stay unread, and the seek is answered beside them, before their gated tails. Both the ordinary page dial and the data endpoint use this check. |
 | First group, first lend, update and keep using both | `sh crates/svrngs/tests/upgrade/gate.sh` (check.sh `upgrade`) | Fresh profiles on this build; then the previous tagged release updates to this build while a friend stays on the old one. Real home pages, each journey in Chromium and in WebKit as Desktop Safari (journey.rs `in_both_engines!`), two computers at a local relay, signed download, simulated login service; also retains the V1.13.3 CLI-to-Keeper migration |
 | Run, Keep it running, Share and Linux renewal | `keeper e2e` in `scripts/check.sh` | `svrngs-gate` (rebuild from `scripts/gate/Containerfile`), each case in a private systemd user manager with the cgroup's controllers handed on: two real WebKit scenes, a real systemd restart/cgroup test, and two listeners in systemd scopes; what svrngs keeps, its rules among it, is judged by the acceptance suite (`crates/svrngs/tests/acceptance`). Each exact selection must pass once. |
 | What each computer of the acceptance suite stands on | `gate image` in `scripts/check.sh` | `svrngs-gate`, one private systemd user manager as `keeper e2e`'s (scripts/gate/README.md, "A computer in the gate"): a program past its MemoryMax killed, `Result=oom-kill` in the unit and its `UNIT_RESULT` from `journalctl --user`; a unit's CPUWeight, CPUQuota, IOWeight, MemoryMax and OOMScoreAdjust read back from the kernel; the stand-in kept as a unit, its arguments at `/started`, its stop by SIGTERM its own exit 0 with `saved` written; the stand-in run from the shared image store with no pull, the same; the gate's `loginctl` holding linger. |
@@ -31,6 +31,8 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 | That this build and the releases before it read each other's lends and open them | `sh crates/svrngs/tests/canonical/gate.sh`, on demand before a release; never in `scripts/check.sh` | Each release's own test binary and page, built from its tag (`last-release.sh`, `canonical/page.sh`), the group v1.13.3 made (`canonical/v1.13.3/`), up to three computers at a relay on 127.0.0.1, Node for the stand-ins and each page reader; no browser ("The canonical group gate", below) |
 | What each ignored test is run by, and every crate built | `python3 scripts/reach.py` (check.sh `reach`) | The tree's files and check.sh's steps alone |
 | That a release's commit passed the whole check on both systems | `python3 scripts/verdicts.py judge <commit>` | The commit's notes under `refs/notes/checks*`, which each whole run of check.sh writes |
+| The home page before and after a change: what a person reads and handles, and what assistive technology is given | `SCALE=house node web/tests/ui-diff/compare.mjs <before ref> <after ref \| worktree> [out dir]` (or `SCALE=large`; not a step of check.sh) | Playwright's Chromium, each tree's home page served as files on one synthetic fixture (`harness.mjs`), every route answered by it. Writes the pictures side by side (`index.html`), `summary.md` and `summary.json` under `target/ui-diff/<scale>`; `summary.json` lists each view whose controls with no name or under 24 px grew. Exits 0 whatever the counts; nonzero only when a side cannot be drawn, its route words unread included |
+| A pull request's report: each tier's verdicts, the line budget on both sides, what needs the operator's yes, the home page before and after | `python3 scripts/pr_report.py --base <sha> --head <sha> [--tier fast\|touched\|whole=<dir>]... [--lean-base <file>] [--lean-head <file>] [--renders <ui-diff out dir>]... [--earlier whole=<sha>:<conclusion>:<url>]` (CI's; not a step of check.sh; its laws in `script laws`) | Each tier's `runs.tsv` and `exit`, `scripts/lean_check.py`'s output on each tree, compare.mjs's out dirs, and `git diff <base>...<head>`. A tier with no `runs.tsv` is never-ran, one not given is said not run on this push, with how `--earlier` says it last ended; which files hold a policy or a listener is `scripts/trust_check.py`'s. Exits 0 whatever it reports; 2 on bad arguments |
 | Every deterministic test a change reaches | `scripts/check.sh --touched` (or `--touched --files <path>...`) | The cheap steps, clippy, and each test `docs/seams.tsv` does not call fragile; no browser, scene, relay or service |
 | Complete regression gate | `scripts/check.sh` | Every tier, before shipping |
 
@@ -406,6 +408,82 @@ What steps running at once could share, and how each is held:
 - cargo's target directories lock their builds; the upgrade gate builds in
   target/upgrade/, and the old releases are kept by tag (last-release.sh).
 - Playwright starts browsers per test process, each with its own profile.
+
+## Pull requests
+
+A pull request's reviewer reads where it stands before pulling it: every
+push to one runs check.sh on GitHub's runners (`.github/workflows/check.yml`),
+and one comment on it, kept up to date, says what came of it
+(`pr-report.yml`). CI calls check.sh and the scripts beside it, and never
+does a step's work itself, so a contributor runs the same with the same
+commands.
+
+| When | What runs | On the trial runner |
+|---|---|---|
+| Every push | `--fast`, and `lean_check.py` on the base tree too, for the change in each count | 4 min |
+| Every push | `--touched <the fork point>`; a fragile test is could-not-judge, never passed | 20 min, 10 of them the build |
+| Ready for review; a maintainer's `whole-check` label; each push to main | The whole check, as three jobs at once | 105 min, every step alone; 98 in one job |
+| A change to the home page or what its fixture reads | `web/tests/ui-diff/compare.mjs`, house and large, base against head | under 1 min |
+
+The trial (run 47566441068, 2026-12-05) ran on a standard runner: 4
+cores, 16 GB, 145 GB of disk; the whole check's target/ took 51 GB of it.
+Each tier runs in the gate image, as `scripts/gate/README.md` runs it
+(`scripts/ci/gate-run.sh`, its volumes and flags; `scripts/ci/tier.sh`,
+what each tier runs and keeps), on a runner with a user manager whose
+cgroup holds every controller (`.github/actions/gate`). The image is
+published to ghcr.io under the hash of `scripts/gate/`, built once from a
+branch of this repository; a fork's change to `scripts/gate/` builds its
+own in each job. The container's hostname is the runner's kind
+(`github-4-core`), and each tier's board is cached between runs, a
+branch reading its own and main's, so `schedule.py` packs the slow steps
+by their cost there and `scoreboard.py` warns against that runner's
+percentiles. The trial's whole check had no history and ran each step
+alone.
+
+The whole check runs as three jobs, each on a runner of its own
+(`scripts/ci/tier.sh`'s shards): `browsers`, `computers` (scenes, upgrade
+and acceptance, with HolyArrs's images pulled beside its build) and
+`rest`, which runs every step the other two do not name, so a new step is
+never left out. Each runs `check.sh --steps` with its step names, and
+all three share one start (`SVRNGS_RUN_BEGAN`, from the plan job), so the
+report reads their rows as one whole tier, whose exit is theirs only when
+all three ended. Every job's Rust compiles through one sccache, kept in
+GitHub's cache (`scripts/ci/gate-run.sh`), so a crate compiled by one job,
+or by main's last run, is fetched by the rest; each tier's log ends with
+its hits.
+
+The whole check runs once as a pull request becomes ready, not on each
+push after: an hour a push would restart is churn for its author. A
+maintainer adds the `whole-check` label when they would merge it but
+for the final gates, their provisional yes; it runs the whole check on
+that head, and a push takes the label off (`pr-report.yml`), as the yes
+was for the commits they read. Between, the report says how the whole
+check last ended on the pull request, on which commit and how many
+commits back, from GitHub's check runs.
+
+The report (`scripts/pr_report.py`) says, in this order: one line of
+what stands; each tier's verdict and each step not passed; the line
+budget on both trees, and any count past its cap, which only the
+operator raises; what needs the operator's yes (the trust floor or a
+page's served policy or a listener's binds, a cap raised, `docs/DESIGN.md`,
+`.canon/`, a package new to a lockfile); and the home page before and
+after, with the pictures of each view that changed. Words, screens and
+controls are readings for the reviewer and fail nothing; a view where
+controls with no name, or under 24 px, grew fails the ui-diff job, as
+an accessibility fault is one whatever the design.
+
+A pull request's code runs only on GitHub's runners, with a read-only
+token and no secrets, never on a maintainer's computer: the repository
+is public. `pr-report.yml` is the one workflow that writes, and runs
+nothing of a pull request's: it reads the report as text and the
+pictures as PNG bytes at checked paths, takes the pull request's number
+from GitHub's record of the run, and keeps the pictures on the
+`ui-renders` branch, one commit with no parent holding open pull
+requests' latest, a folder removed when its pull request closes.
+
+CI's whole check is Linux's. A release still needs a whole check from a
+Mac too (`verdicts.py judge`): `podman forwarder` and launchd are a
+Mac's, and CI's verdict notes stay on its runner.
 
 ## The release tier
 
