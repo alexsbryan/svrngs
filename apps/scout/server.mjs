@@ -131,6 +131,24 @@ export async function scout({
     }
   };
 
+  // Whether the model's address answers at all, asked at most every ten seconds: a refused or silent one is not ready.
+  let heard = { at: 0, is: Promise.resolve(true) };
+  const hears = () => {
+    if (Date.now() - heard.at < 10_000) return heard.is;
+    const asked = fetch(`${brain}/models`, {
+      headers: { ...(modelKey && { authorization: `Bearer ${modelKey}` }) },
+      signal: AbortSignal.timeout(2000),
+    });
+    heard = {
+      at: Date.now(),
+      is: asked.then(
+        (r) => (r.body?.cancel(), true),
+        () => false,
+      ),
+    };
+    return heard.is;
+  };
+
   // The model, given `wait` to answer: a search page is no use behind a busy model's queue.
   async function think(system, user, gone) {
     const signal = AbortSignal.any([gone, AbortSignal.timeout(wait)]);
@@ -190,8 +208,8 @@ export async function scout({
     turn();
     if (req.method === 'GET' && files.has(route)) {
       const [type, bytes] = files.get(route);
-      // With no key the page still draws, as 503 Service Unavailable: what anything asking it reads as not ready.
-      res.writeHead(route === '/' && !keyOf(req) ? 503 : 200, {
+      // With no key or no model the page still draws, as 503 Service Unavailable: what anything asking reads as not ready.
+      res.writeHead(route === '/' && !(keyOf(req) && (await hears())) ? 503 : 200, {
         'content-type': type,
         'cache-control': 'no-cache',
       });
@@ -205,6 +223,7 @@ export async function scout({
         spent,
         yours: used.get(key)?.searches ?? 0,
         keyed: !!keyOf(req),
+        model: await hears(),
         ended: key ? left(key) : null,
       });
     if (req.method === 'GET' && route === '/kept') {
@@ -258,6 +277,10 @@ export async function scout({
     }
     if (!keyOf(req)) {
       say({ error: 'it has no search key yet, so it can’t search' });
+      return res.end();
+    }
+    if (!(await hears())) {
+      say({ error: 'its model isn’t answering, so it can’t read what a search finds' });
       return res.end();
     }
     if (left(key)) {

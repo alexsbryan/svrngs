@@ -152,6 +152,30 @@ test('a model that chooses nothing leaves the search’s order, said', async (t)
   assert.equal(done.answer, '');
 });
 
+test('a model that isn’t answering is said before anyone asks, and nothing is spent', async (t) => {
+  const gone = http.createServer().listen(0, '127.0.0.1');
+  await new Promise((done) => gone.once('listening', done));
+  const at = `http://127.0.0.1:${gone.address().port}/v1`;
+  await new Promise((done) => gone.close(done));
+  const s = await search(t);
+  const l = await listen({ port: 0, model: at, search: s.url });
+  t.after(() => l.server.close() && l.server.closeAllConnections());
+  const here = `http://127.0.0.1:${l.port}`;
+  const told = await (await fetch(`${here}/scout.json`, { headers: as('Bo') })).json();
+  assert.deepEqual([told.keyed, told.model], [true, false]);
+  const page = await fetch(`${here}/`, { headers: as('Bo') });
+  assert.deepEqual(
+    [page.status, (await page.text()).includes('model isn’t answering')],
+    [503, true],
+  );
+  assert.match((await find(l, 'Bo', 'tallest bridge')).error, /model isn’t answering/);
+  assert.equal(s.seen.length, 0);
+  // With one answering, the same reads as ready.
+  const up = await lend(t);
+  const ready = await fetch(`http://127.0.0.1:${up.port}/scout.json`, { headers: as('Bo') });
+  assert.equal((await ready.json()).model, true);
+});
+
 test('a model slower than its wait leaves the search’s order, said', async (t) => {
   const slow = await service(t, async (asked) => {
     if (asked.url !== '/v1/models') await new Promise((done) => setTimeout(done, 400));

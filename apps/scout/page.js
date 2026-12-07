@@ -36,10 +36,12 @@ async function standing() {
     const r = await fetch('scout.json', { cache: 'no-store' });
     if (!r.ok) throw new Error(`${r.status}`);
     const s = await r.json();
-    // No key: say so before a question is typed, and what its lender does about it.
+    // No key, or no model answering: say so before a question is typed, and what its lender does about it.
+    const ready = s.keyed && s.model;
     $('unkeyed').hidden = s.keyed;
-    $('q').disabled = $('ask').querySelector('button').disabled = !s.keyed;
-    if (!s.keyed) {
+    $('unheard').hidden = !s.keyed || s.model;
+    $('q').disabled = $('ask').querySelector('button').disabled = !ready;
+    if (!ready) {
       $('standing').textContent = '';
       return;
     }

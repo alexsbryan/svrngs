@@ -47,6 +47,11 @@ page is answered `503 Service Unavailable`, which is all Scout does about
 it: svrngs reads that from any lent program and says "Not ready yet: open
 it to see why" beside it on your group's page.
 
+**With no model answering** at `--model`, the same: the page says "Not
+ready" and what to start, answered 503, and no search is spent. Scout
+asks the address at most every ten seconds, so starting the model again
+is enough.
+
 - `--model` is the model's address, ending where `/chat/completions` goes
   on. `--model-name` picks one when it serves several; a key for it, if it
   wants one, is `SCOUT_MODEL_KEY` in the environment.
