@@ -68,6 +68,8 @@ $computers") ;;
     done ;;
   *) echo "no tier $tier" >&2; exit 2 ;;
 esac
+# What the compile cache gave: its hits are crates no job here compiled.
+[ -z "${RUSTC_WRAPPER:-}" ] || "$RUSTC_WRAPPER" --show-stats
 [ ! -f target/scoreboard/runs.tsv ] || cp target/scoreboard/runs.tsv "$out/runs.tsv"
 echo "$e" >"$out/exit"
 exit "$e"

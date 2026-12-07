@@ -146,6 +146,14 @@ jobs:
       - uses: ./.github/actions/gate
         with:
           image: ${{ needs.plan.outputs.image }}
+      # One compile cache for every job's Rust, sccache's in GitHub's cache:
+      # five jobs built the same crates from nothing each run, 18 min of the
+      # whole tier's (run 47687846233). gate-run.sh hands it in; its writes
+      # from a pull request stay that pull request's, as every cache's do.
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
+          disable_annotations: true
       # The board's earlier rows on this kind of runner, so schedule.py packs
       # the slow steps by their cost and scoreboard.py has percentiles: a
       # fresh runner has none, and ran each step alone (trial 47566441068).

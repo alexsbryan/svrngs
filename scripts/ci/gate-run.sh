@@ -18,6 +18,11 @@ image=$1; shift
 # unwritable to gate ("mkdir /home/gate/.local/share/containers/storage:
 # permission denied", run 47577770679).
 cache=$HOME/.cache/svrngs-gate
+# sccache, where check.yml set it up: its build is static (musl), so the
+# runner's copy runs in the container, with GitHub's cache its store.
+wrap=()
+[ -z "${SCCACHE_PATH:-}" ] || wrap=(-v "$SCCACHE_PATH:/usr/local/bin/sccache:ro" -e RUSTC_WRAPPER=/usr/local/bin/sccache
+  -e SCCACHE_GHA_ENABLED=true -e ACTIONS_CACHE_SERVICE_V2 -e ACTIONS_RESULTS_URL -e ACTIONS_RUNTIME_TOKEN)
 mkdir -p "$cache/cargo-registry" "$cache/cargo-git" "$cache/npm" "$cache/containers" "$cache/svrngs"
 exec podman run --rm --init --user 0:0 --userns=keep-id:uid=1000,gid=1000 \
   --security-opt label=disable --shm-size=2g --pids-limit=-1 \
@@ -30,5 +35,5 @@ exec podman run --rm --init --user 0:0 --userns=keep-id:uid=1000,gid=1000 \
   -v "$cache/npm:/home/gate/.npm" \
   -v "$cache/containers:/home/gate/.local/share/containers" \
   -v "$cache/svrngs:/home/gate/.cache/svrngs" \
-  -e BASE -e HEAD_SHA -e SVRNGS_RUN_BEGAN \
+  -e BASE -e HEAD_SHA -e SVRNGS_RUN_BEGAN "${wrap[@]}" \
   -v "$PWD:/work" "$image" bash -c "npm ci --prefix web --no-audit --no-fund >/dev/null || echo 'note       npm ci --prefix web failed'; git submodule update --init && cargo fetch -q --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml || echo 'note       the cr-sqlite source or its crates did not fetch'; $*"

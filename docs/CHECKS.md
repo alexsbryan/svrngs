@@ -447,7 +447,10 @@ and acceptance, with HolyArrs's images pulled beside its build) and
 never left out. Each runs check.sh with `SVRNGS_STEPS` naming its steps, and
 all three share one start (`SVRNGS_RUN_BEGAN`, from the plan job), so the
 report reads their rows as one whole tier, whose exit is theirs only when
-all three ended.
+all three ended. Every job's Rust compiles through one sccache, kept in
+GitHub's cache (`scripts/ci/gate-run.sh`), so a crate compiled by one job,
+or by main's last run, is fetched by the rest; each tier's log ends with
+its hits.
 
 The whole check runs once as a pull request becomes ready, not on each
 push after: an hour a push would restart is churn for its author. A
