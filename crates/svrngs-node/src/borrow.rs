@@ -205,6 +205,14 @@ pub fn joining(raw: &str) -> Result<Link, Option<String>> {
             format!("That link says it lends {lend} to “{to}” from “{from}”.")
         }
         (None, Some(_)) => "That link is for a visit: open it in a browser.".into(),
+        // A short address is looked up by the home page, which says what it opens, or, ended, the groups held here.
+        (None, None)
+            if raw
+                .rsplit_once('/')
+                .is_some_and(|(_, p)| crate::publication::issued_phrase(p.trim())) =>
+        {
+            return Err(Some("That’s a short address. Run `svrngs open` and paste it under “Join a group from a link”.".into()));
+        }
         (None, None) => return Link::parse(raw).ok_or(None),
     };
     tracing::debug!(target: "borrow", why, "borrow: refused — a link of another kind given to join");

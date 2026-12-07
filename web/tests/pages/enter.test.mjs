@@ -587,3 +587,23 @@ test('a link for Sam’s devices adds the phone as Sam’s, asking no name', () 
   );
   assert.deepEqual(parts.heading(read), ['You’re in house, as Sam', 'good']);
 });
+
+// An ended link held as an ask (423, redeem.rs `hold`): the code said as
+// the heading, the same redemption sent again (`wait`), the same key; let
+// in, it is joined as any redemption. That the issuer holds and lets in:
+// verbs/join.rs an_ended_link_holds_asks_and_only_its_inviters_let_in_admits_that_key.
+test('a phone held at an ended link waits with its code, and is in once let in', () => {
+  const asked = through(first, { type: 'join', token: 'ENDED', kept: [], wants: null });
+  const group = { id: 'g4', name: 'house', person: 'Dee' };
+  const sending = parts.step(asked, { type: 'asked', group, told: 'TOLD' });
+  const [admit] = sending.effects;
+  const why = 'This invitation to house ended. Send them this code: 482 913.';
+  const waiting = parts.step(sending.state, { type: 'waiting', why, admit });
+  assert.equal(waiting.refused, undefined);
+  assert.deepEqual(waiting.effects, [{ ...admit, run: 'wait' }]);
+  assert.deepEqual(parts.heading(waiting.state)?.[0], why);
+  const held = { ...house, id: 'g4', person: 'Dee', token: 'ENDED' };
+  const joined = parts.step(waiting.state, { type: 'admitted', group: held });
+  assert.equal(joined.refused, undefined);
+  assert.equal(joined.state.at.join, 'joined');
+});

@@ -141,6 +141,32 @@ close is written. A limit is never shown as an ended or missing invitation,
 never triggers a paid upgrade, and never causes a tight retry loop. The policy
 handles any non-success, so it does not depend on undocumented provider codes.
 
+### Asking after an invitation ends
+
+An ended invitation's long link, the one in a chat or its QR code, still
+reaches the computer that made it. That computer holds the redemption as an
+ask instead of refusing it (`svrngs-node` redeem.rs `hold`), for some days after the
+invitation ended, up to some asks at once: `Setting`, 7 days and 5 by
+default, each chosen on the home page under Invite people (0 days takes
+none). It answers 423 with a code, six digits of the asker's key, for the
+two people to match; the code lets nobody in. A device link and an
+invitation its person closed take no asks, and a member's key is answered
+as in already. The group's section lists who waits; Let in, on that
+computer alone, writes an `Invite` naming the link's key again for a day.
+While a link is opened again so, every other key's redemption is held as
+an ask, so only the person let in joins by it. Asks live in memory: after
+a restart, whoever waits is held again.
+
+The asker waits with nothing to do again: `svrngs join`, the home page's
+Join a group and a phone each say the code and ask again every 5 seconds
+until they are in or refused. Someone already in a group with the sender
+is never held: the home page's check answers them in already with the
+group to open; with the sender's computer off, every group held with them
+is named, none guessed (join.rs `InWith`). The resolver is unchanged, and
+a short address still ends with its day: pasted on the home page then, it
+says so and links the groups held here (home.rs `ended`); `svrngs join`
+sends a short address to the home page.
+
 ### Extend the native arrival
 
 Reuse the existing name form, copy control and installation command. A

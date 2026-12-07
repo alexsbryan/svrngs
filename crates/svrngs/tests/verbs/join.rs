@@ -232,7 +232,8 @@ async fn three_people_open_one_link_and_each_is_let_in_once() {
     said.push(again.to_string());
     assert_eq!(admitted(&sam.node, &group), three, "no second Admit");
 
-    // ── Sam sends a new link: Dee, with the old one, is refused.
+    // ── Sam sends a new link: Dee, with the old one, is refused, Sam's computer taking no asks to join (0 days).
+    assert_eq!(terms(&sam.node, 0, 5).await, 200);
     let (linked, printed2, _) = made::link_to(&sam.node, "house", None, false, &[])
         .await
         .unwrap();
@@ -785,6 +786,207 @@ async fn a_computer_the_group_cut_is_told_so_by_the_issuer() {
     }
 }
 
+/// An ended link reaches its inviter's computer, held there as an ask; the computer asking keeps its key on disk so it
+/// asks again as the same key.
+#[tokio::test]
+async fn an_ended_link_reaches_its_inviter_and_the_joiner_keeps_its_key() {
+    let wire = Wire::default();
+    let (said, _heard) = heard("redeem=debug");
+    let sam = computer(&wire, 1).await;
+    let (_, printed) = sams_house(&sam).await;
+    let link = parsed(&printed, &sam.node);
+    made::link_to(&sam.node, "house", None, false, &[])
+        .await
+        .expect("Sam's next link ends the first");
+    let dir = tempfile::tempdir().unwrap();
+    let key = svrngs::identity::load_or_generate_node_key(dir.path()).unwrap();
+    let dee = Node::on_wire(&wire, dir.path().into(), key.clone(), group::seed_text);
+    let refused = made::join_group(&dee.await.unwrap(), &link, &name("Dee")).await;
+    let Err(Refusal::Refused(Refused::Said(told))) = refused else {
+        panic!("{refused:?}")
+    };
+    assert!(told.contains("Send them this code: "), "{told}");
+    let said = String::from_utf8(said.0.lock().unwrap().clone()).unwrap();
+    assert!(said.contains("held as an ask; answered 423"), "{said}");
+    let again = svrngs::identity::load_or_generate_node_key(dir.path()).unwrap();
+    assert_eq!(again.to_bytes(), key.to_bytes(), "the same key asks again");
+}
+
+/// The issuer's answer to `who` redeeming `link` as `person`, the link asked of first, as a joiner asks it.
+async fn joins(
+    who: &Computer,
+    link: &Link,
+    group: &str,
+    person: &str,
+) -> Result<Redeemed, RedeemError> {
+    let asked = asks(who, link)
+        .await
+        .expect("an ended link is still asked of");
+    let person = Person::parse(person).unwrap();
+    let req = RedeemRequest::sign(
+        &link.token.key(),
+        &who.key,
+        group,
+        &asked.invite,
+        &person,
+        Device::Computer,
+    );
+    redeem(who.node.net(), issuer::addr(&link.token), &req).await
+}
+
+/// Who asks to join `group` on `node`'s home page: each name typed and code.
+async fn asking(node: &Node, group: &str) -> Vec<(String, String)> {
+    let path = format!("/asks?group={group}");
+    let (_, read) = crate::home::paged(node, "GET", &path, serde_json::Value::Null).await;
+    let each = read.as_array().unwrap().iter();
+    each.map(|a| (a[1].as_str().unwrap().into(), a[2].as_str().unwrap().into()))
+        .collect()
+}
+
+/// The asks' terms chosen on Sam's home page (home.rs `set_terms`): the status.
+async fn terms(sam: &Node, days: u8, at_once: u8) -> u16 {
+    let body = serde_json::json!({ "days": days, "at_once": at_once });
+    crate::home::paged(sam, "POST", "/asks/terms", body)
+        .await
+        .0
+        .as_u16()
+}
+
+/// Sam's computer pressing Let in for `who`: the status.
+async fn let_in(sam: &Node, group: &str, who: &Computer) -> u16 {
+    let body = serde_json::json!([group, actor_of(&who.key)]);
+    crate::home::paged(sam, "POST", "/asks", body)
+        .await
+        .0
+        .as_u16()
+}
+
+/// `svrngs join` at an ended link waits, its code said once, and joins by itself once Sam lets it in: nothing to run again.
+#[tokio::test]
+async fn svrngs_join_at_an_ended_link_waits_and_joins_once_let_in() {
+    let wire = Wire::default();
+    let sam = computer(&wire, 1).await;
+    let (seed, printed) = sams_house(&sam).await;
+    let link = parsed(&printed, &sam.node);
+    made::link_to(&sam.node, "house", None, false, &[])
+        .await
+        .expect("Sam's next link ends the first");
+    let dee = computer(&wire, 5).await;
+    let _held = cli::claim(dee.dir.path()).expect("Dee's svrngs holds the data dir");
+    let verb = Verb::Join {
+        link: Box::new(link),
+        person: Some(name("Dee")),
+        run: true,
+    };
+    let (here, relay) = (crate::Running(&dee), no_relay());
+    let waits = cli::answer(verb, &here, &relay);
+    let lets_in = async {
+        // Sam's page lists Dee once Dee's first ask reaches it; then Sam presses Let in.
+        while asking(&sam.node, &seed.id()).await.is_empty() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(let_in(&sam.node, &seed.id(), &dee).await, 200);
+    };
+    let (said, ()) = tokio::join!(waits, lets_in);
+    let said = said.expect("Dee joins once let in");
+    assert!(said.contains("You're in house, as Dee."), "{said}");
+}
+
+/// An ended link's redemption is held as an ask, listed, capped; Let in admits that key alone; a member is in; 0 days
+/// takes none.
+#[tokio::test]
+async fn an_ended_link_holds_asks_and_only_its_inviters_let_in_admits_that_key() {
+    let wire = Wire::default();
+    let sam = computer(&wire, 1).await;
+    let (seed, printed) = sams_house(&sam).await;
+    let group = seed.id();
+    let link = parsed(&printed, &sam.node);
+    let alex = computer(&wire, 2).await;
+    made::join_group(&alex.node, &link, &name("Alex"))
+        .await
+        .expect("Alex is let in");
+    made::link_to(&sam.node, "house", None, false, &[])
+        .await
+        .expect("Sam's next link ends the first");
+    let [dee, eve, fay] = [
+        computer(&wire, 5).await,
+        computer(&wire, 6).await,
+        computer(&wire, 7).await,
+    ];
+
+    assert!(
+        matches!(
+            joins(&alex, &link, &group, "Alex").await,
+            Ok(Redeemed::AlreadyIn)
+        ),
+        "Alex is in already"
+    );
+    let held = |r: Result<Redeemed, RedeemError>| match r {
+        Err(RedeemError::Asked(code)) => code,
+        other => panic!("held as an ask, not {other:?}"),
+    };
+    let code = held(joins(&dee, &link, &group, "Dee").await);
+    assert!(
+        code.len() == 7 && code.chars().all(|c| c.is_ascii_digit() || c == ' '),
+        "{code}"
+    );
+    assert_eq!(
+        held(joins(&dee, &link, &group, "Dee").await),
+        code,
+        "asked again, the same code"
+    );
+    let eves = held(joins(&eve, &link, &group, "Eve").await);
+    assert_eq!(
+        asking(&sam.node, &group).await,
+        [("Dee".into(), code), ("Eve".into(), eves.clone())]
+    );
+    // Who asks is the home page's alone: an app reading the groups on Sam's computer sees neither name nor code.
+    let (_, groups) = ask(&sam.node, "GET", "/v1/groups", &serde_json::Value::Null).await;
+    assert!(
+        !groups.contains("Eve") && !groups.contains(&eves),
+        "{groups}"
+    );
+
+    assert_eq!(terms(&sam.node, 7, 2).await, 200);
+    let full = joins(&fay, &link, &group, "Fay").await;
+    assert!(
+        matches!(&full, Err(RedeemError::Refused(w)) if w.contains(REFUSAL)),
+        "{full:?}"
+    );
+    assert_eq!(
+        let_in(&sam.node, &group, &fay).await,
+        403,
+        "Fay does not wait, so nobody is let in"
+    );
+
+    assert_eq!(let_in(&sam.node, &group, &dee).await, 200);
+    assert!(matches!(
+        joins(&dee, &link, &group, "Dee").await,
+        Ok(Redeemed::Admitted(_))
+    ));
+    assert!(stands(&sam.node, &group, &dee.key));
+    held(joins(&eve, &link, &group, "Eve").await);
+    assert!(
+        !stands(&sam.node, &group, &eve.key),
+        "the link opened again for Dee alone"
+    );
+    assert!(matches!(
+        joins(&alex, &link, &group, "Alex").await,
+        Ok(Redeemed::AlreadyIn)
+    ));
+    assert_eq!(asking(&sam.node, &group).await.len(), 1, "Eve waits");
+
+    assert_eq!(terms(&sam.node, 0, 2).await, 200);
+    assert!(
+        asking(&sam.node, &group).await.is_empty(),
+        "at 0 days nobody asks"
+    );
+    assert!(matches!(
+        joins(&eve, &link, &group, "Eve").await,
+        Err(RedeemError::Refused(_))
+    ));
+}
+
 /// `POST /v1/joins` of `node`, as the command asks it: the status and
 /// the body.
 async fn ask_to_join(node: &Node, body: serde_json::Value) -> (u16, serde_json::Value) {
@@ -946,5 +1148,42 @@ async fn a_join_an_older_svrngs_did_not_answer_says_it_is_too_old() {
     assert!(
         words.contains("svrngs update") && words.contains("svrngs restart"),
         "{words}"
+    );
+}
+
+/// Alex, in house, given Sam's ended link: in already, house to open; Sam off, the groups he shares with Sam named.
+#[tokio::test]
+async fn a_member_given_an_ended_link_is_shown_the_groups_held_with_its_sender_on_or_off() {
+    let wire = Wire::default();
+    let sam = computer(&wire, 1).await;
+    let (seed, printed) = sams_house(&sam).await;
+    let link = parsed(&printed, &sam.node);
+    let alex = computer(&wire, 2).await;
+    made::join_group(&alex.node, &link, &name("Alex"))
+        .await
+        .expect("Alex is let in");
+    made::link_to(&sam.node, "house", None, false, &[])
+        .await
+        .expect("Sam's next link ends the first");
+    let house = (seed.id(), seed.name().clone());
+
+    let check = format!("/join?link={}", crate::home::urlencoding(&printed.client));
+    let (status, said) =
+        crate::home::paged(&alex.node, "GET", &check, serde_json::Value::Null).await;
+    assert_eq!(status.as_u16(), 409, "{said}");
+    assert_eq!(said["error"], "You’re already in house.", "{said}");
+    assert_eq!(said["groups"], serde_json::json!([house]), "{said}");
+
+    sam.node.net().close().await;
+    let off = alex.node.host().join(&link, &name("Alex")).await;
+    let Err(issuer::NotJoined::InWith { person, groups }) = off else {
+        panic!("{off:?}")
+    };
+    assert_eq!((person.as_str(), groups), ("Sam", vec![house]));
+    let dee = computer(&wire, 5).await;
+    let away = dee.node.host().join(&link, &name("Dee")).await;
+    assert!(
+        matches!(away, Err(issuer::NotJoined::IssuerAway)),
+        "{away:?}"
     );
 }

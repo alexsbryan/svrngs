@@ -12,7 +12,7 @@
 // (borrow.rs `PREFIX`) is kept as it is pasted, nothing asked: what it opens
 // is said below, and HOME reads again, so BORROWED lists it.
 import { ask, assertNever, go, late, no, reads } from '../ui/machine.js?v=__VERSION__';
-import { again, get, post } from './routes.js?v=__VERSION__';
+import { again, get, post, refusal, sent } from './routes.js?v=__VERSION__';
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 /** @import * as HOME from './home-reading.js?v=__VERSION__' */
 
@@ -27,12 +27,13 @@ import { again, get, post } from './routes.js?v=__VERSION__';
  * The form's state: where its join is, the link and name typed, what the
  * link is for once asked, and what is said below.
  * @typedef {object} State
- * @property {{ join: 'typing' | 'checking' | 'checked' | 'refused' | 'joining' | 'keeping' }} at
+ * @property {{ join: 'typing' | 'checking' | 'checked' | 'refused' | 'joining' | 'waiting' | 'keeping' }} at
  * @property {Record<string, number>} [asked]
  * @property {string} link
  * @property {string} person
  * @property {For} [for]
  * @property {string} why
+ * @property {[id: string, name: string][]} [held] the groups held here a refusal names, to open (home.rs `opening`)
  */
 
 /**
@@ -41,10 +42,11 @@ import { again, get, post } from './routes.js?v=__VERSION__';
  * not, with why.
  * @typedef {{ type: 'typed', field: 'link' | 'person', value: string }
  *   | { type: 'checked', n: number, for: For, why: string }
- *   | { type: 'refused', n: number, why: string }
+ *   | { type: 'refused', n: number, why: string, groups?: [string, string][] }
  *   | { type: 'kept', row: Borrowed, why: string }
  *   | { type: 'join' }
  *   | { type: 'joined', why: string }
+ *   | { type: 'waiting', link: string, person: string, why: string }
  *   | { type: 'unjoined', why: string }} Message
  */
 
@@ -52,7 +54,7 @@ import { again, get, post } from './routes.js?v=__VERSION__';
  * The effects its step answers: ask `n` of what `link` is for, and the
  * group joined from it.
  * @typedef {{ run: 'check', link: string, n: number, failed: 'refused' }
- *   | { run: 'join', link: string, person: string, failed: 'unjoined' }
+ *   | { run: 'join' | 'wait', link: string, person: string, failed: 'unjoined' }
  *   | { run: 'keep', link: string, failed: 'unjoined' }} Effect
  */
 
@@ -69,32 +71,74 @@ export const lent = ([, lend, from, to]) => `${lend}, lent to “${to}” by “
 
 // The form as the page draws it first, and again once a join is done.
 /** @type {State} */
-export const FIRST = { at: { join: 'typing' }, link: '', person: '', for: undefined, why: '' };
+export const FIRST = {
+  at: { join: 'typing' },
+  link: '',
+  person: '',
+  for: undefined,
+  why: '',
+  held: [],
+};
 
 // Whom the join names: the link's own person, else the name typed.
 /** @param {State} state */
 export const who = (state) => state.for?.[1] ?? state.person.trim();
+
+// How soon a join held as an ask (423, home.rs `not_joined`) is posted again: it joins a few seconds after its Let in.
+const ASK_AGAIN = 5000;
+
+// The join posted: joined, HOME told; held as an ask, said with its code, to post again; else refused.
+/** @param {HOME.PlaceProps['home']} home @returns {(asked: { link: string, person: string }) => Promise<Message>} */
+const joining =
+  (home) =>
+  ({ link, person }) =>
+    sent('/join', { link, person }).then(({ response, answer }) => {
+      if (response.status === 423) {
+        return { type: 'waiting', link, person, why: `${answer.error} Keep this page open.` };
+      }
+      if (!response.ok) throw refusal(response, answer);
+      // The group joined, as whom, `null` when it was in already, and why
+      // its folder could not be made, `null` when it was (home.rs `join`).
+      const [joined, joinedAs, unplaced] = /** @type {[string, string | null, string | null]} */ (
+        answer
+      );
+      home({ type: 'again', q: { joined, person: joinedAs, unplaced } });
+      return { type: 'joined', why: 'said, the groups read again' };
+    });
+
+// Whether Join was pressed and its join is not answered yet, or is held as an ask.
+/** @param {State} state */
+const pressed = (state) => state.at.join === 'joining' || state.at.join === 'waiting';
+
+// A join held as an ask, said, and posted again (`wait`); one answered after its link was typed over is refused.
+/** @param {State} state @param {Extract<Message, { type: 'waiting' }>} message */
+const held = (state, { link, person, why }) => {
+  const wait = /** @satisfies {Effect} */ ({ run: 'wait', link, person, failed: 'unjoined' });
+  if (!pressed(state)) return no(state, 'a held join answered after its link was typed over');
+  return go(state, { join: 'waiting' }, { why }, wait);
+};
 
 /**
  * @param {HOME.PlaceProps['home']} home
  * @returns {Machine<State, Message, Effect>}
  */
 export const JOIN = (home) => ({
-  states: { join: ['typing', 'checking', 'checked', 'refused', 'joining', 'keeping'] },
+  states: { join: ['typing', 'checking', 'checked', 'refused', 'joining', 'waiting', 'keeping'] },
   io: {
-    check: async ({ link, n }) => {
-      const [group, person, invitation = link] = await get(
-        `/join?${new URLSearchParams({ link })}`,
-      );
-      return { type: 'checked', n, for: [group, person, invitation], why: group };
-    },
-    join: ({ link, person }) =>
-      // The group joined, as whom, `null` when it was in already, and why
-      // its folder could not be made, `null` when it was (home.rs `join`).
-      post('/join', { link, person }).then(([joined, joinedAs, unplaced]) => {
-        home({ type: 'again', q: { joined, person: joinedAs, unplaced } });
-        return { type: 'joined', why: 'said, the groups read again' };
-      }),
+    // A refusal naming groups held here (already in, an ended address) keeps them, for the form to link.
+    check: ({ link, n }) =>
+      get(`/join?${new URLSearchParams({ link })}`).then(
+        ([group, person, invitation = link]) => ({
+          type: 'checked',
+          n,
+          for: [group, person, invitation],
+          why: group,
+        }),
+        (error) => ({ type: 'refused', n, why: error.message, groups: error.groups }),
+      ),
+    join: joining(home),
+    wait: (asked) =>
+      new Promise((resolve) => setTimeout(resolve, ASK_AGAIN)).then(() => joining(home)(asked)),
     keep: ({ link }) =>
       post('/join', { link }).then(
         again(home, (row) => ({ type: 'kept', row, why: 'kept, the groups read again' })),
@@ -127,6 +171,7 @@ export const JOIN = (home) => ({
             link: message.value,
             asked,
             for: undefined,
+            held: [],
             why: 'Asking the computer that sent it what it is for…',
           },
           { run: 'check', link: message.value, n: serial, failed: 'refused' },
@@ -135,10 +180,13 @@ export const JOIN = (home) => ({
       case 'checked':
         return go(state, { join: 'checked' }, { for: message.for, why: '' });
       case 'refused':
-        return go(state, { join: 'refused' }, { for: undefined, why: message.why });
+        return go(
+          state,
+          { join: 'refused' },
+          { for: undefined, why: message.why, held: message.groups },
+        );
       case 'join':
-        if (state.at.join === 'joining')
-          return no(state, 'a join is under way, and is answered first');
+        if (pressed(state)) return no(state, 'a join is under way, and is answered first');
         if (!state.for) return no(state, 'no link is asked of yet');
         return go(
           state,
@@ -148,6 +196,8 @@ export const JOIN = (home) => ({
         );
       case 'joined':
         return go(state, FIRST.at, FIRST);
+      case 'waiting':
+        return held(state, message);
       case 'kept': {
         const [, lend, , to, stopped] = message.row;
         const why = `${lent(message.row)} Open it below. Anyone with the link can use ${lend} as “${to}”: pass it only to your group.`;

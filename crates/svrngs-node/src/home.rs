@@ -33,6 +33,8 @@ use crate::lend::{self, Audience, LendName, Program, Source::Port};
 use crate::node::Asking;
 use crate::origin::Serving;
 use crate::plan::{self, run, Availability, Done};
+use crate::publication::Request as InGroup;
+use crate::redeem::AskTerms;
 use crate::share::{self, Share, ShareRefusal};
 
 /// The home page's host, before its port.
@@ -106,6 +108,8 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
     .route("/publication/close", axum::routing::post(crate::publication::close))
     .route("/visits", axum::routing::post(stop))
     .route("/slots", axum::routing::post(slots))
+    .route("/asks", get(waiting).post(let_in))
+    .route("/asks/terms", get(terms).post(set_terms))
     .route("/folder", axum::routing::post(open))
     .route("/update", get(update_check).post(update_apply))
     .route("/shelf", axum::routing::post(crate::folder::bring))
@@ -1048,6 +1052,64 @@ async fn slots(State(at): State<Asking>, Json((group, n)): Json<(String, u8)>) -
     }
 }
 
+/// `GET /asks/terms`: this computer's [`AskTerms`].
+async fn terms(State(at): State<Asking>) -> Response {
+    Json(AskTerms::read(at.host.rail.root())).into_response()
+}
+
+/// `POST /asks/terms`: chosen on the home page, for every invitation of this computer's from now.
+async fn set_terms(State(at): State<Asking>, Json(terms): Json<AskTerms>) -> Response {
+    let kept = terms.keep(at.host.rail.root());
+    tracing::debug!(target: "home", ?terms, ?kept, "home: the asks' terms chosen, or why not kept");
+    match kept {
+        Ok(()) => Json(terms).into_response(),
+        Err(e) => LendRefusal::fault(format!(
+            "This computer could not keep it ({e}). Choose again."
+        )),
+    }
+}
+
+/// `GET /asks?group=`: who asks to join, each key, name and code; the home page's alone (`only_itself`), never an app's.
+async fn waiting(
+    State(at): State<Asking>,
+    Query(InGroup { group, .. }): Query<InGroup>,
+) -> Response {
+    let mut asks = (at.host.asks.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+    crate::redeem::lapse(&mut asks, at.host.rail.root());
+    let waits = asks.iter().filter(|(_, a)| a.req.group == group && !a.yes);
+    let each: Vec<_> = waits
+        .map(|(key, a)| (key.clone(), a.req.person.clone(), crate::redeem::code(key)))
+        .collect();
+    tracing::debug!(target: "home", group, waiting = each.len(), "home: who asks to join, read by the home page");
+    Json(each).into_response()
+}
+
+/// `POST /asks`, `[group, key]`: Let in, an `Invite` of the asker's link's key again for a day (redeem.rs `hold`).
+async fn let_in(State(at): State<Asking>, Json([group, key]): Json<[String; 2]>) -> Response {
+    let _minting = (at.host.minting.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut asks = (at.host.asks.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+    let ask = asks
+        .get_mut(&key)
+        .filter(|a| a.req.group == group && !a.yes);
+    let (Some(ask), Some(now)) = (ask, crate::door::unix_now()) else {
+        tracing::debug!(target: "home", group, key, "home: refused Let in — nobody waits by that key, or no clock");
+        return LendRefusal::closed("Nobody waits by that code now: open the group’s page again.");
+    };
+    let until = now + crate::invite::LINK_LIFE_SECS;
+    let again = crate::MintInvite {
+        key: ask.req.link.clone(),
+        until,
+        device_of: None,
+    };
+    let written = at.host.rail.commit(&group, &again);
+    ask.yes = matches!(written, Ok(Ok(_)));
+    tracing::debug!(target: "home", group, key, ?written, "home: Let in — their link's key invited again, or why not");
+    match ask.yes {
+        true => Json(until).into_response(),
+        false => LendRefusal::fault("This computer could not let them in. Press Let in again."),
+    }
+}
+
 /// `POST /group`, `[name, person]`: a group made as `svrngs new` makes one: its name, why its folder wasn't placed, and
 /// its namesakes.
 async fn found(State(at): State<Asking>, Json([name, person]): Json<[String; 2]>) -> Response {
@@ -1087,8 +1149,30 @@ fn link_of(link: &str) -> Result<Link, Response> {
 }
 
 /// Why a link let nobody in, in the page's words ([`NotJoined`]).
+/// Words with the groups they name, each for the page to link (home/page/join.js `check`).
+fn opening(status: StatusCode, words: &str, groups: &[(String, crate::group::Name)]) -> Response {
+    LendRefusal::Closed.said(
+        status,
+        serde_json::json!({ "error": words, "groups": groups }),
+    )
+}
+
+/// An ended short address: the groups held here, for one of its own to open, and a newcomer told to ask again.
+fn ended(host: &crate::node::Host) -> Response {
+    let held = crate::group::groups(host.rail.root()).into_iter();
+    let groups: Vec<_> = held.map(|s| (s.id(), s.name().clone())).collect();
+    tracing::debug!(target: "home", held = groups.len(), "home: an ended short address, answered with the groups held here");
+    let words = "This invitation ended. Already in its group? Open it below. New to it? Ask whoever invited you for a new link.";
+    opening(StatusCode::GONE, words, &groups)
+}
+
 fn not_joined(why: NotJoined) -> Response {
-    LendRefusal::Closed.say(StatusCode::CONFLICT, why.to_string())
+    let (status, groups) = match &why {
+        NotJoined::Asked { .. } => (StatusCode::LOCKED, &[][..]),
+        NotJoined::InWith { groups, .. } => (StatusCode::CONFLICT, &groups[..]),
+        _ => (StatusCode::CONFLICT, &[][..]),
+    };
+    opening(status, &why.to_string(), groups)
 }
 
 /// `GET /join?link=`: what a link is for, asked of its issuer ([`Host::asked`]): the group's name and, for a device
@@ -1110,11 +1194,24 @@ async fn asked(
             "Your home page asks what a link is for itself: paste the link under “Join a group from a link” there.",
         ));
     }
-    let resolved = crate::publication::resolve(at.host.rail.root(), &link)
-        .await
-        .map_err(|why| LendRefusal::Closed.say(StatusCode::BAD_REQUEST, why))?;
+    let resolved = crate::publication::resolve(at.host.rail.root(), &link).await;
+    let resolved = resolved.map_err(|why| match why {
+        Some(why) => LendRefusal::Closed.say(StatusCode::BAD_REQUEST, why),
+        None => ended(&at.host),
+    })?;
     let checked = link_of(resolved.as_deref().unwrap_or(&link))?;
     let (asked, seed) = at.host.asked(&checked).await.map_err(not_joined)?;
+    if crate::group::groups(at.host.rail.root())
+        .iter()
+        .any(|s| s.id() == seed.id())
+    {
+        tracing::debug!(target: "home", group = %seed.id(), "home: a link to a group held here, answered with it to open");
+        let (words, this) = (
+            format!("You’re already in {}.", seed.name()),
+            [(seed.id(), seed.name().clone())],
+        );
+        return Err(opening(StatusCode::CONFLICT, &words, &this));
+    }
     tracing::debug!(target: "home", group = %seed.id(), person = ?asked.person, "home: what a link is for, asked");
     let name = seed.name().as_str();
     Ok(match resolved {

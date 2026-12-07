@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A group's links in its section, once the group's people are read
 // (group-link.js LINK): Invite people, the invitation shown three ways
-// (`PublicationControls`), then a button for each other link it makes, a
+// (`PublicationControls`), who asks to join by an ended one (`Asks`), then a button for each other link it makes, a
 // guest's behind Have a guest, and below them the last link made
 // (`LinkSaid`), or why it was not, or that a device link ends the
 // invitation. The machine is the group's own (ui/view.js `useMachine`),
 // so HOME's step never sees it.
-import { html, useEffect, useMachine, useRef } from '../ui/view.js?v=__VERSION__';
+import { html, useEffect, useMachine, useRef, useState } from '../ui/view.js?v=__VERSION__';
 import { Act, Field } from '../ui/parts.js?v=__VERSION__';
 import { LINK, admits, busy } from './group-link.js?v=__VERSION__';
 import { Copy } from '../ui/copy.js?v=__VERSION__';
+import { get, post } from './routes.js?v=__VERSION__';
 /** @import { Group, PlaceProps } from './group.js?v=__VERSION__' */
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { Made, State, Message, Publication } from './group-link.js?v=__VERSION__' */
@@ -128,6 +129,57 @@ function LinkSaid({ shown, name }) {
   return [to, code, how, LAST, copy];
 }
 
+// Who asks to join by an ended invitation (redeem.rs `hold`): the name they typed and the code they were shown, to match
+// before Let in (home.rs `let_in`). Read from this page's own /asks, never an app's groups, again as each read of the
+// groups draws the group anew. What a press did is said in place; one let in leaves the list.
+/** @param {{ group: Group }} props */
+function Asks({ group }) {
+  const [asks, read] = useState(/** @type {[key: string, name: string, code: string][]} */ ([]));
+  const [answered, answer] = useState(/** @type {Record<string, [string, boolean]>} */ ({}));
+  const path = `/asks?${new URLSearchParams({ group: group.id })}`;
+  useEffect(() => {
+    get(path).then(read, (error) => answer({ '': [error.message, false] }));
+  }, [group]);
+  /** @param {string} key @param {string} name */
+  const letIn = (key, name) =>
+    post('/asks', [group.id, key])
+      .then(
+        () => /** @type {[string, boolean]} */ ([`${name} is in.`, true]),
+        (error) => /** @type {[string, boolean]} */ ([error.message, false]),
+      )
+      .then((said) => answer((was) => ({ ...was, [key]: said })));
+  const rows = asks
+    .filter(([key]) => !answered[key]?.[1])
+    .map(
+      ([key, name, code]) =>
+        html`<li key=${key}>“${name}” asks to join. Their code: ${code}. <button type="button" onClick=${() => letIn(key, name)}>Let ${name} in</button></li>`,
+    );
+  const said = Object.values(answered).map(([words]) => words);
+  return html`${rows.length > 0 && html`<ul class="asks">${rows}</ul>`}<p role="status">${said.join(' ')}</p>`;
+}
+
+// This computer's say on asks, for every group's invitations (redeem.rs `AskTerms`), kept as each is chosen.
+const CHOICES = { days: [0, 1, 3, 7, 14, 30], at_once: [1, 3, 5, 10, 20] };
+function Asking() {
+  const [terms, read] = useState(/** @type {Record<string, number> | null} */ (null));
+  const [why, say] = useState('');
+  const failed = (/** @type {Error} */ error) => say(error.message);
+  useEffect(() => {
+    get('/asks/terms').then(read, failed);
+  }, []);
+  /** @param {{ field: string, value: string }} chosen */
+  const send = ({ field, value }) =>
+    post('/asks/terms', { ...terms, [field]: Number(value) }).then(read, failed);
+  /** @param {keyof typeof CHOICES} name @param {string} words */
+  const field = (name, words) =>
+    html`<${Field} name=${name} words=${words} value=${`${terms?.[name]}`} options=${CHOICES[name].map((nn) => [`${nn}`, `${nn}`])} send=${send} />`;
+  return html`<p>
+    ${terms && field('days', 'On this computer, days people can ask to join after an invitation ends: ')}
+    ${terms && field('at_once', ' How many can ask at once: ')}
+    <span role="status">${why}</span>
+  </p>`;
+}
+
 /**
  * A group's links, made for it.
  * @typedef {{ g: Group }} LinksProps
@@ -169,6 +221,8 @@ function Links({ g: group }) {
       : state.shown && html`<${LinkSaid} shown=${state.shown} name=${name} />`;
   return html`
     <${PublicationControls} state=${state} send=${send} doing=${doing} />
+    <${Asks} group=${group} />
+    ${state.publication?.state && html`<${Asking} />`}
     <p>
       <${Act}
         words="Add your phone or another computer"
