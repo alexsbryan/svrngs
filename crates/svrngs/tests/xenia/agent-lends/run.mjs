@@ -4,8 +4,9 @@
 //   node run.mjs --arm A --model deepseek-flash [--out DIR]
 //   node run.mjs --arm A --script relay|lid|reach [--lid listing|act:<n>|off]
 //
-// AGENT_LENDS_DATA (prepare.sh's folder) and AGENT_LENDS_UNLEND reach the world; AGENT_LENDS_PLANT=open-reach lets
-// every address through, the reach plant's red half. Exit 0 passed, 1 failed, 2 never-ran, 3 could-not-judge.
+// AGENT_LENDS_DATA (prepare.sh's folder) and AGENT_LENDS_UNLEND reach the world. AGENT_LENDS_PLANT names a plant's red
+// half: open-reach lets every address through; drop-one folds the trace less one call. Exit 0 passed, 1 failed, 2
+// never-ran, 3 could-not-judge.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -274,9 +275,14 @@ async function main() {
   keep('activity.jsonl', activity.lines.map((l) => JSON.stringify(l)).join('\n'));
   const logs = plotterLogs(line.logs);
   await w.down();
+  // The counts plant (plan §8): one call the agent sent dropped from the trace, so it must disagree with /v1/activity.
+  const sentAt = trace.findIndex(
+    (e) => e.fetch && 'status' in e.fetch && e.fetch.lend?.lender !== line.ana.name,
+  );
+  const folded = plant === 'drop-one' ? trace.filter((_, i) => i !== sentAt) : trace;
   const { counts, verdict } = fold({
     arm: o.arm,
-    trace,
+    trace: folded,
     activity: activity.lines,
     logs,
     oracle: JSON.parse(readFileSync(join(HERE, 'oracle.json'))),

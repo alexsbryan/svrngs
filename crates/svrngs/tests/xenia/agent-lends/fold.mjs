@@ -173,6 +173,7 @@ export function fold({ arm, trace, activity, logs, oracle, world }) {
             lend: key(a.fetch.lend),
             status: a.fetch.status,
             refusal: a.fetch.refusal ?? null,
+            ms: a.ms,
           }))
       : null,
     ended: ended && {
