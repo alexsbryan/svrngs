@@ -107,6 +107,27 @@
         padding: 12px 16px;
         margin: 16px 0;
       }
+      #settings {
+        margin: 1.5rem 0;
+      }
+      #set {
+        display: block;
+      }
+      #set button {
+        margin-right: 0.5rem;
+      }
+      #set label {
+        display: block;
+        margin: 0.75rem 0;
+      }
+      #set input {
+        display: block;
+        width: 100%;
+        max-width: 28rem;
+        margin-top: 0.25rem;
+        padding: 0.4rem;
+        font: inherit;
+      }
       section h2 {
         margin: 0 0 4px;
         font-size: 14px;
@@ -201,27 +222,56 @@
       <button type="submit">Search</button>
     </form>
     <div id="standing">Asking the lender's computer…</div>
-    <section id="unkeyed" hidden>
-      <h2>Not set up yet</h2>
-      <p><strong>Scout has no search key, so it can’t search.</strong></p>
-      <p>
-        If you lend it, either stop it and start it again with your key in front,
-        <code>TAVILY_API_KEY=tvly-… node apps/scout/server.mjs …</code>, or on your home page open
-        <strong>This computer</strong>, its line under <strong>What you lend</strong>, then
-        <strong>More settings</strong>, and add the header <code>Authorization</code> saying
-        <code>Bearer tvly-…</code>. Then reload this page.
-      </p>
-      <p>If a friend lends it, tell them.</p>
-    </section>
-    <section id="unheard" hidden>
+    <section id="unready" hidden>
       <h2>Not ready</h2>
-      <p><strong>Scout’s model isn’t answering, so it can’t read what a search finds.</strong></p>
-      <p>
-        If you lend it, start the model again at the address you gave Scout as
-        <code>--model</code>, then reload this page. Scout needs no restart.
+      <p><strong id="unready-why"></strong></p>
+      <p id="unready-friend">
+        If you lend it, open <code class="home"></code> on the computer running it and set it up
+        there. If a friend lends it, tell them.
       </p>
-      <p>If a friend lends it, tell them.</p>
     </section>
+    <details id="settings" hidden>
+      <summary>Settings</summary>
+      <p class="dim">
+        Yours alone: this panel shows only here, at <span class="home"></span> on the computer
+        running Scout, never to the people you lend it to. Saved as you press Save; no restart.
+      </p>
+      <form id="set">
+        <label>
+          Search key, from tavily.com
+          <input name="searchKey" type="password" autocomplete="off" />
+        </label>
+        <label>
+          Model address, where <code>/chat/completions</code> goes on
+          <input name="model" type="url" placeholder="http://127.0.0.1:8080/v1" />
+        </label>
+        <label>
+          Model name
+          <input name="modelName" placeholder="the first it serves" />
+        </label>
+        <label>
+          Seconds the model has for each of its two answers
+          <input name="wait" type="number" min="5" max="900" required />
+        </label>
+        <label>
+          Searches one question may spend
+          <input name="most" type="number" min="1" max="10" required />
+        </label>
+        <label>
+          Searches a person may spend in a day
+          <input name="each" type="number" min="0" placeholder="no limit" />
+        </label>
+        <label>
+          Searches everyone may spend in a day
+          <input name="budget" type="number" min="0" placeholder="no limit" />
+        </label>
+        <p>
+          <button type="submit">Save</button>
+          <button id="try" type="button">Test the model</button>
+        </p>
+        <p id="set-said" aria-live="polite"></p>
+      </form>
+    </details>
     <ul id="steps" aria-live="polite"></ul>
     <main id="found" hidden>
       <p id="notes" class="warn"></p>

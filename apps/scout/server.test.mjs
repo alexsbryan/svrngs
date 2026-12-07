@@ -10,7 +10,7 @@
 // named in the commit that brought these laws.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -100,6 +100,15 @@ async function ask(l, method, path, headers = {}, body) {
     .map((line) => object(line));
   return { status: r.status, lines, done: lines.at(-1)?.done, error: lines.at(-1)?.error };
 }
+// A request with exactly these headers, the ones fetch won't send as given among them: its status.
+const raw = (l, method, path, headers, body) =>
+  new Promise((done, failed) => {
+    const sent = http.request({ port: l.port, host: '127.0.0.1', method, path, headers }, (res) => {
+      res.resume();
+      done(res.statusCode);
+    });
+    sent.on('error', failed).end(body && JSON.stringify(body));
+  });
 const find = (l, who, q, more = {}) => ask(l, 'POST', '/search', as(who), { q, ...more });
 
 test('a question is searched with the lender’s key and nothing of the person', async (t) => {
@@ -164,10 +173,7 @@ test('a model that isn’t answering is said before anyone asks, and nothing is 
   const told = await (await fetch(`${here}/scout.json`, { headers: as('Bo') })).json();
   assert.deepEqual([told.keyed, told.model], [true, false]);
   const page = await fetch(`${here}/`, { headers: as('Bo') });
-  assert.deepEqual(
-    [page.status, (await page.text()).includes('model isn’t answering')],
-    [503, true],
-  );
+  assert.deepEqual([page.status, (await page.text()).includes('id="unready"')], [503, true]);
   assert.match((await find(l, 'Bo', 'tallest bridge')).error, /model isn’t answering/);
   assert.equal(s.seen.length, 0);
   // With one answering, the same reads as ready.
@@ -220,7 +226,11 @@ test('a search that fails is said and costs nothing', async (t) => {
 
 test('without the door’s key or the lender’s, nothing is searched', async (t) => {
   const l = await lend(t);
-  assert.equal((await ask(l, 'POST', '/search', {}, { q: 'x' })).status, 401);
+  // Carried by something that names nobody, it is nobody's: refused.
+  assert.equal(
+    (await ask(l, 'POST', '/search', { 'x-svrngs-person': 'Bo' }, { q: 'x' })).status,
+    401,
+  );
   const { authorization: _, ...noKey } = as('Bo');
   assert.match((await ask(l, 'POST', '/search', noKey, { q: 'x' })).error, /no search key/);
   assert.equal(l.search.seen.length, 0);
@@ -231,7 +241,7 @@ test('without the door’s key or the lender’s, nothing is searched', async (t
   // And whatever asks its page reads the same in HTTP's own word, the page still drawn.
   const page = async (headers) => {
     const r = await fetch(`http://127.0.0.1:${l.port}/`, { headers });
-    return [r.status, (await r.text()).includes('Not set up yet')];
+    return [r.status, (await r.text()).includes('id="unready"')];
   };
   assert.deepEqual(
     [await page(as('Bo')), await page(noKey)],
@@ -321,4 +331,78 @@ test('a widget’s data comes from its service, and its failure is its own', asy
 test('one question is another whatever its case, spaces and last mark', () => {
   assert.equal(same('  Tallest   Bridge?? '), same('tallest bridge'));
   assert.notEqual(same('tallest bridge'), same('tallest bridges'));
+});
+
+test('its lender sets it up on its own page, at its own address, and nobody it is lent to can', async (t) => {
+  const settings = join(mkdtempSync(join(tmpdir(), 'scout-')), 'deep', 'settings.json');
+  const [m, s] = [await model(t, PLAN, CHOICE), await search(t)];
+  // Started with nothing: no key, no model.
+  const l = await listen({ port: 0, search: s.url, searchKey: null, settings });
+  t.after(() => l.server.close() && l.server.closeAllConnections());
+  const here = `http://127.0.0.1:${l.port}`;
+  const told = async (headers = {}) =>
+    await (await fetch(`${here}/scout.json`, { headers })).json();
+  const first = await told();
+  assert.deepEqual(
+    [first.owner, first.keyed, first.model, first.home],
+    [true, false, false, `http://localhost:${l.port}/`],
+  );
+  assert.equal((await told(as('Bo'))).owner, false);
+  // What svrngs carries, a page of another origin, and another site's request are not its lender.
+  const sent = {
+    model: `${m.url}/v1/`,
+    searchKey: ' tvly-mine ',
+    wait: '7',
+    each: '',
+    budget: '5',
+  };
+  for (const headers of [
+    as('Bo'),
+    { origin: 'http://evil.example' },
+    { 'sec-fetch-site': 'cross-site' },
+    { host: 'scout.example' },
+  ]) {
+    assert.equal(await raw(l, 'POST', '/settings', headers, sent), 403);
+    assert.equal(await raw(l, 'GET', '/settings', headers), 403);
+    assert.equal(await raw(l, 'POST', '/settings/try', headers), 403);
+  }
+  assert.equal((await told()).keyed, false);
+  // A setting that isn't one is said by name, and nothing of what came with it is taken.
+  const bad = await ask(l, 'POST', '/settings', {}, { ...sent, most: '0' });
+  assert.deepEqual(
+    [bad.status, bad.lines[0].error.startsWith('Searches one question may spend: ')],
+    [400, true],
+  );
+  assert.equal((await told()).keyed, false);
+  // Its lender's are taken at once, saved for them alone, and the key never comes back.
+  const saved = (await ask(l, 'POST', '/settings', {}, sent)).lines[0];
+  assert.deepEqual(saved, {
+    model: `${m.url}/v1`,
+    modelName: null,
+    searchKey: true,
+    each: null,
+    budget: 5,
+    most: 3,
+    wait: 7,
+  });
+  assert.equal(JSON.parse(readFileSync(settings, 'utf8')).searchKey, 'tvly-mine');
+  assert.equal(statSync(settings).mode & 0o077, 0);
+  const now = await told(as('Bo'));
+  assert.deepEqual([now.keyed, now.model, now.each, now.budget], [true, true, null, 5]);
+  // A key left empty stays.
+  assert.equal((await ask(l, 'POST', '/settings', {}, { searchKey: '' })).lines[0].searchKey, true);
+  // The model is tried from the page, timed; and its lender searches here with nothing in between.
+  const tried = (await ask(l, 'POST', '/settings/try')).lines[0];
+  assert.deepEqual([tried.ok, tried.name, typeof tried.seconds], [true, 'stand-in', 'number']);
+  const { authorization: _, ...friend } = as('Bo');
+  assert.equal((await ask(l, 'POST', '/search', friend, { q: 'x' })).done.searches.length, 1);
+  assert.equal((await ask(l, 'POST', '/search', {}, { q: 'y' })).done.searches.length, 1);
+  assert.equal(s.seen.at(-1).headers.authorization, 'Bearer tvly-mine');
+  // Started again, it is as it was saved, whatever it is started with.
+  const again = await listen({ port: 0, search: s.url, searchKey: null, wait: 99_000, settings });
+  t.after(() => again.server.close() && again.server.closeAllConnections());
+  assert.deepEqual(
+    [again.conf.wait, again.conf.searchKey, again.conf.budget],
+    [7000, 'tvly-mine', 5],
+  );
 });

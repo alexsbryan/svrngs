@@ -31,18 +31,59 @@ const ago = (iso) => {
 let running = null; // the AbortController of the search in flight
 let shown = null; // the result on the page
 
+let lender = false; // whether this is its lender, at its own address
+
+// Its lender's settings, filled from what is saved; open at once when something is missing.
+async function settings(open) {
+  const saved = await (await fetch('settings', { cache: 'no-store' })).json();
+  for (const input of $('set').elements) {
+    if (!input.name) continue;
+    if (input.name !== 'searchKey') input.value = saved[input.name] ?? '';
+    else input.placeholder = saved.searchKey ? 'set: type a new one to change it' : 'tvly-…';
+  }
+  $('settings').hidden = false;
+  $('settings').open = open;
+}
+$('set').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const sent = Object.fromEntries(new FormData($('set')));
+  const r = await fetch('settings', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(sent),
+  });
+  $('set-said').textContent = r.ok ? 'Saved.' : `Not saved: ${(await r.json()).error}.`;
+  $('set').elements.searchKey.value = '';
+  $('settings').hidden = r.ok;
+  await standing();
+  $('settings').open = true;
+});
+$('try').addEventListener('click', async () => {
+  $('set-said').textContent = 'Asking the model for one small answer…';
+  const t = await (await fetch('settings/try', { method: 'POST' })).json();
+  $('set-said').textContent = t.ok
+    ? `${t.name} answered in ${t.seconds} s. A search’s results are much longer to read: give it several times that.`
+    : `No answer after ${t.seconds} s: ${t.why}.`;
+});
+
 async function standing() {
   try {
     const r = await fetch('scout.json', { cache: 'no-store' });
     if (!r.ok) throw new Error(`${r.status}`);
     const s = await r.json();
-    // No key, or no model answering: say so before a question is typed, and what its lender does about it.
-    const ready = s.keyed && s.model;
-    $('unkeyed').hidden = s.keyed;
-    $('unheard').hidden = !s.keyed || s.model;
-    $('q').disabled = $('ask').querySelector('button').disabled = !ready;
-    if (!ready) {
-      $('standing').textContent = '';
+    // Not ready: say why before a question is typed, and where its lender sets it up.
+    const why =
+      (!s.keyed && 'Scout has no search key yet, so it can’t search.') ||
+      (!s.model && 'Scout’s model isn’t answering, so it can’t read what a search finds.');
+    for (const at of document.querySelectorAll('.home')) at.textContent = s.home;
+    $('unready').hidden = !why;
+    $('unready-why').textContent = why || '';
+    $('unready-friend').hidden = s.owner;
+    $('q').disabled = $('ask').querySelector('button').disabled = !!why;
+    if (s.owner && $('settings').hidden) await settings(!!why);
+    lender = s.owner;
+    if (why) {
+      $('standing').textContent = s.owner ? 'Set it up below.' : '';
       return;
     }
     const parts = [];
@@ -197,7 +238,11 @@ function draw(r) {
   $('found').hidden = false;
   const notes = [];
   if (r.out) notes.push(`It stopped early: ${r.out}.`);
-  if (r.uncurated) notes.push(`Nobody chose among these (${r.uncurated}): the search’s own order.`);
+  if (r.uncurated)
+    notes.push(
+      `Nobody chose among these (${r.uncurated}): the search’s own order.` +
+        (lender ? ' Give the model longer, or test it, in Settings below.' : ''),
+    );
   if (r.picks.length + r.rest.length === 0) notes.push('Nothing was found.');
   $('notes').textContent = notes.join(' ');
   const w = r.widget;

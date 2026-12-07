@@ -7,8 +7,8 @@ results worth opening, a short answer that cites them, and a weather, price
 or currency card when the question asks for one. Anything worth keeping,
 you keep for the group.
 
-- **Shape:** lent. A program on your computer, holding the budget; svrngs
-  holds your search key.
+- **Shape:** lent. A program on your computer, holding the budget and
+  your search key, set up on its own page.
 - **Run it:** [below](#run-it), from svrngs's source
   ([run one](../../docs/guide/examples.md#3-run-one)).
 - **How it's made:** [How it works](#how-it-works).
@@ -21,47 +21,55 @@ You need a [Tavily](https://tavily.com) key (its free plan is 1,000
 searches a month) and a model that speaks OpenAI's API on your computer,
 such as llama-server.
 
-1. In a terminal, from svrngs's source, with svrngs running. Leave it open:
+1. In a terminal, from svrngs's source. Leave it open:
    ```
-   TAVILY_API_KEY=tvly-... node apps/scout/server.mjs --port 8091 --model http://127.0.0.1:8080/v1 --each 20 --budget 200 --keep ~/scout-kept.json
+   node apps/scout/server.mjs
    ```
-2. Lend it from your home page: on **This computer**, press **Lend apps**,
+2. Open `http://localhost:8091/` on that computer. The page says what is
+   missing and opens **Settings**: paste your search key, give the
+   model's address (ending where `/chat/completions` goes on), press
+   **Save**. **Test the model** asks it for one small answer and says
+   how long it took. Then search: at that address you are its lender,
+   with nothing in between.
+3. Lend it from your home page: on **This computer**, press **Lend apps**,
    open the line at `localhost:8091`, fill in **Its name:** `scout` and
    **Which program:** `scout`, tick the group, press **Lend it**, then
    **Yes, lend it**. Or `svrngs share 8091 --name scout --program scout
    --group <group>`.
 
-Your key stays on your computer and nobody you lend to receives it.
+**Settings** is yours alone. It shows only at Scout's own address on the
+computer running it, to a request nothing carried there: never to anyone
+you lend it to, whose requests svrngs carries and names. What you save is
+used at once, with no restart, and kept in
+`~/.config/scout/settings.json`, readable by your account only. The key
+is never sent back to a page.
 
-**To keep the key out of your shell**, start Scout without
-`TAVILY_API_KEY` and give it to svrngs instead: on the lend's line under
-**What you lend**, **More settings**, add the header `Authorization`,
-`Bearer <your Tavily key>` (or paste that where `svrngs share` asks for a
-password). svrngs keeps it with the lend and adds it to each request on
-its way in, and Scout never has it. A key given this way is the one used
-when both are.
+| Setting | What it is | Starts at |
+| --- | --- | --- |
+| Search key | your Tavily key | none |
+| Model address, name | where the model answers; the name when it serves several | none; the first it serves |
+| Seconds the model has | for each of its two answers, before Scout goes on without it | 120 |
+| Searches one question may spend | one search is one Tavily credit | 3 |
+| Searches a person, everyone, may spend in a day | empty for no limit | 20, 200 |
 
-**With no key either way**, Scout says so when it starts, and its page
-says "Not set up yet" with these steps in place of a search box. That
-page is answered `503 Service Unavailable`, which is all Scout does about
-it: svrngs reads that from any lent program and says "Not ready yet: open
-it to see why" beside it on your group's page.
+**When it isn't working**, its page says why, to everyone: no search
+key, or a model that isn't answering. Friends are told to tell you; you
+are told to open `http://localhost:8091/`. That page is answered `503
+Service Unavailable`, which is all Scout does about it: svrngs reads that
+from any lent program and says "Not ready yet: open it to see why" beside
+it on your group's page. A model too slow for its seconds leaves the
+results unchosen and says so; at its own address the page then points
+you to Settings.
 
-**With no model answering** at `--model`, the same: the page says "Not
-ready" and what to start, answered 503, and no search is spent. Scout
-asks the address at most every ten seconds, so starting the model again
-is enough.
-
-- `--model` is the model's address, ending where `/chat/completions` goes
-  on. `--model-name` picks one when it serves several; a key for it, if it
-  wants one, is `SCOUT_MODEL_KEY` in the environment.
-- `--each` is the searches one person may spend in a day (20), `--budget`
-  everyone's together (200); `none` for no limit. One search is one Tavily
-  credit.
-- `--most` is the searches one question may spend (3). `--wait` is the
-  seconds the model has for each of its two answers (60).
-- `--keep <file>` is where what the group kept is written. Without it,
-  that lasts until Scout stops.
+Flags say where a setting starts, and a saved one wins: `--model`,
+`--model-name`, `--wait`, `--most`, `--each`, `--budget` (`none` for no
+limit), and `TAVILY_API_KEY` and `SCOUT_MODEL_KEY` in the environment.
+`--port` is its port (8091), `--settings <file>` where settings are
+kept, `--keep <file>` where what the group kept is written (without it,
+that lasts until Scout stops). You can also give the search key to
+svrngs in place of Scout: on the lend's line under **What you lend**,
+**More settings**, the header `Authorization`, `Bearer <your key>`; it is
+then the one used.
 
 Everyone in the group then finds "scout" among what you lend. Each
 question prints a line here: who, and how many searches, never what they
@@ -81,7 +89,7 @@ asked. `svrngs unshare scout` stops lending it.
   Finance's, currencies Frankfurter's: none takes a key. A card's numbers
   come from that service, never from the model. Adding one is an entry
   there, a line in `agent.mjs`'s `WIDGETS` and a drawing in `page.js`.
-- `server.mjs`: the page, the count, and what was kept. A search goes to
+- `server.mjs`: the page, the count, the settings and what was kept. A search goes to
   Tavily with the `authorization` svrngs's door added and the query alone:
   no `x-svrngs-*`, no cookie, nobody's name. Searches are counted per
   person by `x-svrngs-key`, the door's key for them, so two friends of one

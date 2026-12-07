@@ -2,9 +2,15 @@
 // Scout's server: a search page for your group, on your search account and
 // your model.
 //
-//   node apps/scout/server.mjs --port <port> --model <its OpenAI address>
-//     [--model-name <id>] [--search <the search's address>] [--each <n>]
-//     [--budget <n>] [--most <n>] [--wait <seconds>] [--keep <file>]
+//   node apps/scout/server.mjs [--port <port>] [--settings <file>] [--keep <file>]
+//     [--model <its OpenAI address>] [--model-name <id>] [--each <n>]
+//     [--budget <n>] [--most <n>] [--wait <seconds>] [--search <the search's address>]
+//
+// Its search key, model, time limit and budgets are set on its own page, at
+// its own address on this computer (http://localhost:<port>/): whoever asks
+// there, with nothing carried in between, is its lender (`here`). What is
+// saved there is kept in `--settings` and wins over a flag, which only
+// says where a setting starts.
 //
 // An app that runs, and asks svrngs nothing. Its search key comes one of two
 // ways. Started with TAVILY_API_KEY, it has it, and lending its port is all
@@ -25,9 +31,10 @@
 // account's credits (Tavily's basic search, docs.tavily.com "API Credits").
 
 import { randomUUID } from 'node:crypto';
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
-import { resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scout as agent } from './agent.mjs';
 import { AT, show } from './widgets.mjs';
@@ -48,6 +55,46 @@ const day = (now = new Date()) => now.toLocaleDateString('en-CA');
 // What each person asked last, held for them to keep; and how long a question may be.
 const [RECENT, LONGEST] = [20, 500];
 
+// A whole number a setting may be, `from` to `to`; `none` (null) where it may be left empty.
+const whole = (v, from, to, none) => {
+  if (none && (v === null || v === '')) return null;
+  const n = Number(v);
+  if (v === '' || v === null || !Number.isInteger(n) || n < from || n > to)
+    throw new Error(`a whole number from ${from} to ${to}${none ? ', or empty for no limit' : ''}`);
+  return n;
+};
+// Each setting its page may change, read from what was sent or refused in words. A key left empty stays.
+const SETTINGS = {
+  model(v) {
+    if (v === '' || v === null) return null;
+    if (typeof v !== 'string' || !/^https?:\/\/[^\s]+$/.test(v))
+      throw new Error('an address starting http:// or https://');
+    return v.replace(/\/$/, '');
+  },
+  modelName: (v) => (v === '' || v === null ? null : String(v).slice(0, 200)),
+  searchKey: (v, had) => (v === '' ? had : v === null ? null : String(v).trim().slice(0, 400)),
+  wait: (v) => whole(v, 5, 900) * 1000,
+  each: (v) => whole(v, 0, 100_000, true),
+  budget: (v) => whole(v, 0, 100_000, true),
+  most: (v) => whole(v, 1, 10),
+};
+// Each setting as its page labels it, for saying which one was refused.
+const SAID = {
+  model: 'Model address',
+  modelName: 'Model name',
+  searchKey: 'Search key',
+  wait: 'Seconds the model has',
+  each: 'Searches a person may spend in a day',
+  budget: 'Searches everyone may spend in a day',
+  most: 'Searches one question may spend',
+};
+// Whoever asks at this computer's own address, nothing carried in between: its lender. A page elsewhere can't post as them.
+const here = (req) =>
+  !Object.keys(req.headers).some((h) => h.startsWith('x-svrngs-') || h === 'x-forwarded-for') &&
+  /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? '') &&
+  (!req.headers.origin || req.headers.origin === `http://${req.headers.host}`) &&
+  ['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site']);
+
 /**
  * The lend, with no listener: `handle(req, res)` answers each request.
  * `model` is where /chat/completions goes on; `search` takes Tavily's
@@ -56,7 +103,7 @@ const [RECENT, LONGEST] = [20, 500];
  * and `wait` the milliseconds the model has for each of its two answers.
  */
 export async function scout({
-  model,
+  model = null,
   modelName = null,
   modelKey = process.env.SCOUT_MODEL_KEY ?? null,
   searchKey = process.env.TAVILY_API_KEY ?? null,
@@ -64,12 +111,49 @@ export async function scout({
   each = 20,
   budget = 200,
   most = 3,
-  wait = 60_000,
+  wait = 120_000,
   keep = null,
+  settings = null,
   at = AT,
 }) {
-  if (!model) throw new Error("say the model's OpenAI address: --model <url>");
-  const [brain, finder] = [model.replace(/\/$/, ''), search.replace(/\/$/, '')];
+  // What its page may change, starting as it was started and then as `settings` last saved it.
+  const conf = {
+    model: model?.replace(/\/$/, '') ?? null,
+    modelName,
+    searchKey,
+    each,
+    budget,
+    most,
+    wait,
+  };
+  if (settings)
+    try {
+      Object.assign(conf, JSON.parse(readFileSync(settings, 'utf8')));
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw new Error(`${settings} could not be read: ${e.message}`);
+    }
+  // The settings sent, each read by its own rule, saved for the next start: the first that isn't one is said.
+  const set = (sent) => {
+    const next = { ...conf };
+    for (const [name, read] of Object.entries(SETTINGS)) {
+      if (!(name in sent)) continue;
+      try {
+        next[name] = read(sent[name], conf[name]);
+      } catch (e) {
+        throw new Error(`${SAID[name]}: ${e.message}`, { cause: e });
+      }
+    }
+    if (settings) {
+      mkdirSync(dirname(settings), { recursive: true });
+      writeFileSync(`${settings}.new`, JSON.stringify(next), { mode: 0o600 });
+      renameSync(`${settings}.new`, settings);
+    }
+    Object.assign(conf, next);
+    [heard, picked] = [{ at: 0, is: Promise.resolve(true) }, null];
+  };
+  const finder = search.replace(/\/$/, '');
+  // Its own address on this computer, where its lender sets it up: said to whoever finds it not ready.
+  let home = 'its own address';
   const files = new Map(
     [
       ['/', 'page.html', 'text/html'],
@@ -105,14 +189,15 @@ export async function scout({
     used.clear();
   };
   const left = (key) =>
-    each !== null && (used.get(key)?.searches ?? 0) >= each
-      ? `you've used your ${each} searches for today`
-      : budget !== null && spent >= budget
-        ? `the group's ${budget} searches for today are spent`
+    conf.each !== null && (used.get(key)?.searches ?? 0) >= conf.each
+      ? `you've used your ${conf.each} searches for today`
+      : conf.budget !== null && spent >= conf.budget
+        ? `the group's ${conf.budget} searches for today are spent`
         : null;
 
-  // The search's key: the one svrngs's door added to this request, else the one this was started with.
-  const keyOf = (req) => req.headers.authorization ?? (searchKey ? `Bearer ${searchKey}` : null);
+  // The search's key: the one svrngs's door added to this request, else the one set here.
+  const keyOf = (req) =>
+    req.headers.authorization ?? (conf.searchKey ? `Bearer ${conf.searchKey}` : null);
   const json = (res, status, body) => {
     res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify(body));
@@ -133,9 +218,12 @@ export async function scout({
 
   // Whether the model's address answers at all, asked at most every ten seconds: a refused or silent one is not ready.
   let heard = { at: 0, is: Promise.resolve(true) };
+  // The model's name where none is set: the first its address serves, asked once.
+  let picked = null;
   const hears = () => {
+    if (!conf.model) return Promise.resolve(false);
     if (Date.now() - heard.at < 10_000) return heard.is;
-    const asked = fetch(`${brain}/models`, {
+    const asked = fetch(`${conf.model}/models`, {
       headers: { ...(modelKey && { authorization: `Bearer ${modelKey}` }) },
       signal: AbortSignal.timeout(2000),
     });
@@ -151,6 +239,7 @@ export async function scout({
 
   // The model, given `wait` to answer: a search page is no use behind a busy model's queue.
   async function think(system, user, gone) {
+    const [brain, wait] = [conf.model, conf.wait];
     const signal = AbortSignal.any([gone, AbortSignal.timeout(wait)]);
     const slow = (e) => {
       if (e.name !== 'TimeoutError')
@@ -158,7 +247,7 @@ export async function scout({
       throw new Error(`the model took over ${Math.round(wait / 1000)} s`);
     };
     const listed = await fetch(`${brain}/models`, { signal }).catch(slow);
-    modelName ??= (await listed.json().catch(slow)).data?.[0]?.id;
+    picked ??= (await listed.json().catch(slow)).data?.[0]?.id;
     const r = await fetch(`${brain}/chat/completions`, {
       method: 'POST',
       signal,
@@ -167,7 +256,7 @@ export async function scout({
         ...(modelKey && { authorization: `Bearer ${modelKey}` }),
       },
       body: JSON.stringify({
-        model: modelName,
+        model: conf.modelName ?? picked,
         temperature: 0.2,
         max_tokens: 4000,
         response_format: { type: 'json_object' },
@@ -202,10 +291,38 @@ export async function scout({
   }
 
   const handle = async (req, res) => {
-    const [key, name] = [told(req, 'x-svrngs-key'), told(req, 'x-svrngs-person') ?? 'nobody'];
+    const owner = here(req);
+    // Its lender, at its own address, asks as themself: so it can be tried with nothing in between.
+    const key = told(req, 'x-svrngs-key') ?? (owner ? 'here' : null);
+    const name = told(req, 'x-svrngs-person') ?? (owner ? 'its lender' : 'nobody');
     const url = new URL(req.url, 'http://scout');
     const route = url.pathname;
     turn();
+    if (route === '/settings' || route === '/settings/try') {
+      if (!owner) return refuse(res, name, 403, `its settings are at ${home} on its computer`);
+      if (req.method === 'POST' && route === '/settings/try') {
+        // One small answer from the model, timed: what its lender reads to choose its wait.
+        const from = Date.now();
+        const tried = await think(
+          'Reply with the JSON {"ok":true}.',
+          'ok?',
+          AbortSignal.timeout(900_000),
+        )
+          .then(() => ({ ok: true, name: conf.modelName ?? picked }))
+          .catch((e) => ({ ok: false, why: e.message }));
+        return json(res, 200, { ...tried, seconds: Math.round((Date.now() - from) / 100) / 10 });
+      }
+      if (req.method === 'POST') {
+        try {
+          set((await body(req)) ?? {});
+        } catch (e) {
+          return refuse(res, name, 400, e.message);
+        }
+        console.log('scout: its settings were changed on its page');
+      }
+      // The key itself is never sent back: only whether there is one.
+      return json(res, 200, { ...conf, wait: conf.wait / 1000, searchKey: !!conf.searchKey });
+    }
     if (req.method === 'GET' && files.has(route)) {
       const [type, bytes] = files.get(route);
       // With no key or no model the page still draws, as 503 Service Unavailable: what anything asking reads as not ready.
@@ -218,12 +335,14 @@ export async function scout({
     if (req.method === 'GET' && route === '/scout.json')
       return json(res, 200, {
         search: new URL(finder).hostname,
-        each,
-        budget,
+        each: conf.each,
+        budget: conf.budget,
         spent,
         yours: used.get(key)?.searches ?? 0,
         keyed: !!keyOf(req),
         model: await hears(),
+        owner,
+        home,
         ended: key ? left(key) : null,
       });
     if (req.method === 'GET' && route === '/kept') {
@@ -303,7 +422,7 @@ export async function scout({
     try {
       for await (const step of agent({
         question,
-        most,
+        most: conf.most,
         purse,
         today,
         think: (system, user) => think(system, user, gone.signal),
@@ -324,11 +443,17 @@ export async function scout({
     const cost = mine.searches - before;
     console.log(
       `scout: ${name}, ${cost} search${cost === 1 ? '' : 'es'}` +
-        (budget === null ? '' : ` (${spent} of ${budget} today)`),
+        (conf.budget === null ? '' : ` (${spent} of ${conf.budget} today)`),
     );
     res.end();
   };
-  return { handle, used, kept: () => kept };
+  return {
+    handle,
+    used,
+    kept: () => kept,
+    conf,
+    at: (port) => (home = `http://localhost:${port}/`),
+  };
 }
 
 /** The lend listening on this computer's loopback alone: svrngs carries everyone else to it. */
@@ -336,6 +461,7 @@ export async function start({ port, ...options }) {
   const lend = await scout(options);
   const server = http.createServer(lend.handle);
   await new Promise((done, failed) => server.once('error', failed).listen(port, '127.0.0.1', done));
+  lend.at(server.address().port);
   return { ...lend, server, port: server.address().port };
 }
 
@@ -351,25 +477,27 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     return Number(v);
   };
   try {
-    const port = Number(one('--port'));
-    if (!Number.isInteger(port) || port <= 0) throw new Error('say its port: --port <port>');
+    const port = Number(one('--port') ?? 8091);
+    if (!Number.isInteger(port) || port <= 0)
+      throw new Error('its port is a number: --port <port>');
     const lend = await start({
       port,
-      model: one('--model'),
+      settings: one('--settings') ?? resolve(homedir(), '.config/scout/settings.json'),
+      model: one('--model') ?? null,
       modelName: one('--model-name') ?? null,
       search: one('--search') ?? undefined,
       each: count('--each', 20),
       budget: count('--budget', 200),
       most: count('--most', 3) ?? 3,
-      wait: (count('--wait', 60) ?? 60) * 1000,
+      wait: (count('--wait', 120) ?? 120) * 1000,
       keep: one('--keep') ?? null,
     });
-    console.log(`scout: at http://127.0.0.1:${lend.port}/`);
-    if (!process.env.TAVILY_API_KEY)
-      console.log(
-        'scout: started with no search key (TAVILY_API_KEY). Unless its lend adds one as its\n' +
-          '       Authorization header, its page says so and searches nothing.',
-      );
+    console.log(`scout: at http://localhost:${lend.port}/ : open it here to set it up or try it`);
+    for (const [has, what] of [
+      [lend.conf.searchKey, 'search key'],
+      [lend.conf.model, 'model'],
+    ])
+      if (!has) console.log(`scout: no ${what} yet. Its page says so; set one there.`);
     const bye = () => {
       const who = [...lend.used.values()].map((u) => `${u.name} ${u.searches}`).join(', ');
       console.log(`scout: stopped. Searches today: ${who || 'none'}.`);
