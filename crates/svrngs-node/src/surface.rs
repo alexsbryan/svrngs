@@ -21,6 +21,7 @@ use crate::group::Namesake;
 use crate::lend::{Program, SendRow, Source};
 use crate::node::{Asking, Groups, Lending, Unlisted};
 use crate::rail::{namespace_of, refused_as, standing_of, RailQuery};
+use crate::redeem::Ask;
 use crate::ring_routes::err;
 use crate::seed::Seed;
 use crate::share::Pid;
@@ -228,6 +229,9 @@ struct Held {
     /// How many each computer can have visiting at once, the keeper's say or
     /// the default; `null` beside `removed`'s.
     slots: Option<u8>,
+    /// Who asks to join at an ended invitation of this computer's, for its person to let in: each key, name typed and
+    /// code (redeem.rs `hold`).
+    asking: Vec<(String, String, String)>,
     /// Why this computer meets the group the backup way (its relay down or unusable, or n0's emergency relay in use);
     /// `null` when at its own.
     fallback: Option<crate::tiers::Away>,
@@ -305,6 +309,13 @@ async fn groups(State(at): State<Asking>) -> Result<Response, Response> {
                 tracing::warn!(target: "surface", namespace = id, error = %e, "surface: groups — its register is unreadable, so neither this computer's person nor whether it was removed is known");
             }
         }
+        let mut asks = (at.host.asks.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+        crate::redeem::lapse(&mut asks, rail.root());
+        let waits = asks.iter().filter(|(_, a)| a.req.group == id && !a.yes);
+        let ask =
+            |(k, a): (&String, &Ask)| (k.clone(), a.req.person.clone(), crate::redeem::code(k));
+        group.asking = waits.map(ask).collect();
+        drop(asks);
         let folders = crate::folder::dirs_of(&at.door.data_dir, &id)
             .inspect_err(|e| tracing::warn!(target: "surface", namespace = id, error = %e, "surface: groups — where its folders are kept cannot be read"))
             .ok();

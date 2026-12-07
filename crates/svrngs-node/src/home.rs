@@ -106,6 +106,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
     .route("/publication/close", axum::routing::post(crate::publication::close))
     .route("/visits", axum::routing::post(stop))
     .route("/slots", axum::routing::post(slots))
+    .route("/asks", axum::routing::post(let_in))
     .route("/folder", axum::routing::post(open))
     .route("/update", get(update_check).post(update_apply))
     .route("/shelf", axum::routing::post(crate::folder::bring))
@@ -1045,6 +1046,32 @@ async fn slots(State(at): State<Asking>, Json((group, n)): Json<(String, u8)>) -
             tracing::debug!(target: "home", group, why, "home: refused — how many each computer can have visiting stays as it was");
             LendRefusal::closed(why)
         }
+    }
+}
+
+/// `POST /asks`, `[group, key]`: Let in, an `Invite` of the asker's link's key again for a day (redeem.rs `hold`).
+async fn let_in(State(at): State<Asking>, Json([group, key]): Json<[String; 2]>) -> Response {
+    let _minting = (at.host.minting.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut asks = (at.host.asks.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+    let ask = asks
+        .get_mut(&key)
+        .filter(|a| a.req.group == group && !a.yes);
+    let (Some(ask), Some(now)) = (ask, crate::door::unix_now()) else {
+        tracing::debug!(target: "home", group, key, "home: refused Let in — nobody waits by that key, or no clock");
+        return LendRefusal::closed("Nobody waits by that code now: open the group’s page again.");
+    };
+    let until = now + crate::invite::LINK_LIFE_SECS;
+    let again = crate::MintInvite {
+        key: ask.req.link.clone(),
+        until,
+        device_of: None,
+    };
+    let written = at.host.rail.commit(&group, &again);
+    ask.yes = matches!(written, Ok(Ok(_)));
+    tracing::debug!(target: "home", group, key, ?written, "home: Let in — their link's key invited again, or why not");
+    match ask.yes {
+        true => Json(until).into_response(),
+        false => LendRefusal::fault("This computer could not let them in. Press Let in again."),
     }
 }
 

@@ -141,6 +141,22 @@ close is written. A limit is never shown as an ended or missing invitation,
 never triggers a paid upgrade, and never causes a tight retry loop. The policy
 handles any non-success, so it does not depend on undocumented provider codes.
 
+### Asking after an invitation ends
+
+An ended invitation's long link, the one in a chat or its QR code, still
+reaches the computer that made it. That computer holds the redemption as an
+ask instead of refusing it (`svrngs-node` redeem.rs `hold`), for some days after the
+invitation ended (`ask-days` in the data directory, 7 by default; 0 takes
+none), up to some asks at once (`asks-at-once`, 5 by default). It answers a
+code, six digits of the asker's key, for the two people to match; the code
+lets nobody in. A device link and an invitation its person closed take no
+asks, and a member's key is answered as in already. Let in, on that
+computer alone, writes an `Invite` naming the link's key again for a day;
+while a link is opened again so, every other key's redemption is held as an
+ask, so only the person let in joins by it. Asks live in memory: after a
+restart, whoever waits is held again. The resolver is unchanged, and a short
+address still ends with its day.
+
 ### Extend the native arrival
 
 Reuse the existing name form, copy control and installation command. A

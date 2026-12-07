@@ -162,7 +162,7 @@ impl Host {
 fn not_let_in(e: RedeemError, group: Option<&Name>) -> NotJoined {
     tracing::debug!(target: "join", error = %e, "join: not let in");
     match e {
-        RedeemError::Refused(_) => NotJoined::LinkRefused,
+        RedeemError::Refused(_) | RedeemError::Asked(_) => NotJoined::LinkRefused,
         RedeemError::NameTaken(holder) => match group {
             Some(group) => NotJoined::NameTaken {
                 holder,

@@ -97,6 +97,12 @@ impl Receipt {
     }
 }
 
+/// Whether this computer's person pressed Close joining on `link`'s invitation, so nobody asks to join by it (ask.rs).
+pub(crate) fn closed(host: &Host, group: &str, link: &str) -> bool {
+    let receipt = Receipt::read(host, group).ok().flatten();
+    receipt.is_some_and(|r| r.id == link && matches!(r.phase, Phase::Closing | Phase::Closed))
+}
+
 /// `link` as a QR code SVG path for the home page: a unit square per dark module, `size` wide with a quiet zone of
 /// four. None if too long for one.
 fn qr(link: &str) -> Option<serde_json::Value> {

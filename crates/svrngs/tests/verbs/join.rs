@@ -232,7 +232,8 @@ async fn three_people_open_one_link_and_each_is_let_in_once() {
     said.push(again.to_string());
     assert_eq!(admitted(&sam.node, &group), three, "no second Admit");
 
-    // ── Sam sends a new link: Dee, with the old one, is refused.
+    // ── Sam sends a new link: Dee, with the old one, is refused, Sam's computer taking no asks to join (0 days).
+    std::fs::write(sam.node.rail().root().join("ask-days"), "0").unwrap();
     let (linked, printed2, _) = made::link_to(&sam.node, "house", None, false, &[])
         .await
         .unwrap();
@@ -785,10 +786,10 @@ async fn a_computer_the_group_cut_is_told_so_by_the_issuer() {
     }
 }
 
-/// An ended link reaches its inviter's computer, refused there as uncounted; the computer refused keeps its key on disk
-/// so it asks again as the same key.
+/// An ended link reaches its inviter's computer, held there as an ask; the computer asking keeps its key on disk so it
+/// asks again as the same key.
 #[tokio::test]
-async fn an_ended_link_is_refused_by_its_inviter_and_the_joiner_keeps_its_key() {
+async fn an_ended_link_reaches_its_inviter_and_the_joiner_keeps_its_key() {
     let wire = Wire::default();
     let (said, _heard) = heard("redeem=debug");
     let sam = computer(&wire, 1).await;
@@ -806,9 +807,144 @@ async fn an_ended_link_is_refused_by_its_inviter_and_the_joiner_keeps_its_key() 
         "{refused:?}"
     );
     let said = String::from_utf8(said.0.lock().unwrap().clone()).unwrap();
-    assert!(said.contains("Decided(Uncounted)"), "{said}");
+    assert!(said.contains("held as an ask; answered 423"), "{said}");
     let again = svrngs::identity::load_or_generate_node_key(dir.path()).unwrap();
     assert_eq!(again.to_bytes(), key.to_bytes(), "the same key asks again");
+}
+
+/// The issuer's answer to `who` redeeming `link` as `person`, the link asked of first, as a joiner asks it.
+async fn joins(
+    who: &Computer,
+    link: &Link,
+    group: &str,
+    person: &str,
+) -> Result<Redeemed, RedeemError> {
+    let asked = asks(who, link)
+        .await
+        .expect("an ended link is still asked of");
+    let person = Person::parse(person).unwrap();
+    let req = RedeemRequest::sign(
+        &link.token.key(),
+        &who.key,
+        group,
+        &asked.invite,
+        &person,
+        Device::Computer,
+    );
+    redeem(who.node.net(), issuer::addr(&link.token), &req).await
+}
+
+/// Who asks to join `group` on `node`'s home page: each name typed and code.
+async fn asking(node: &Node, group: &str) -> Vec<(String, String)> {
+    let (_, read) = crate::home::paged(node, "GET", "/v1/groups", serde_json::Value::Null).await;
+    let held = read["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["id"] == group)
+        .unwrap();
+    let each = held["asking"].as_array().unwrap().iter();
+    each.map(|a| (a[1].as_str().unwrap().into(), a[2].as_str().unwrap().into()))
+        .collect()
+}
+
+/// Sam's computer pressing Let in for `who`: the status.
+async fn let_in(sam: &Node, group: &str, who: &Computer) -> u16 {
+    let body = serde_json::json!([group, actor_of(&who.key)]);
+    crate::home::paged(sam, "POST", "/asks", body)
+        .await
+        .0
+        .as_u16()
+}
+
+/// An ended link's redemption is held as an ask, listed, capped; Let in admits that key alone; a member is in; 0 days
+/// takes none.
+#[tokio::test]
+async fn an_ended_link_holds_asks_and_only_its_inviters_let_in_admits_that_key() {
+    let wire = Wire::default();
+    let sam = computer(&wire, 1).await;
+    let (seed, printed) = sams_house(&sam).await;
+    let group = seed.id();
+    let link = parsed(&printed, &sam.node);
+    let alex = computer(&wire, 2).await;
+    made::join_group(&alex.node, &link, &name("Alex"))
+        .await
+        .expect("Alex is let in");
+    made::link_to(&sam.node, "house", None, false, &[])
+        .await
+        .expect("Sam's next link ends the first");
+    let [dee, eve, fay] = [
+        computer(&wire, 5).await,
+        computer(&wire, 6).await,
+        computer(&wire, 7).await,
+    ];
+    let root = sam.node.rail().root().to_path_buf();
+
+    assert!(
+        matches!(
+            joins(&alex, &link, &group, "Alex").await,
+            Ok(Redeemed::AlreadyIn)
+        ),
+        "Alex is in already"
+    );
+    let held = |r: Result<Redeemed, RedeemError>| match r {
+        Err(RedeemError::Asked(code)) => code,
+        other => panic!("held as an ask, not {other:?}"),
+    };
+    let code = held(joins(&dee, &link, &group, "Dee").await);
+    assert!(
+        code.len() == 7 && code.chars().all(|c| c.is_ascii_digit() || c == ' '),
+        "{code}"
+    );
+    assert_eq!(
+        held(joins(&dee, &link, &group, "Dee").await),
+        code,
+        "asked again, the same code"
+    );
+    let eves = held(joins(&eve, &link, &group, "Eve").await);
+    assert_eq!(
+        asking(&sam.node, &group).await,
+        [("Dee".into(), code), ("Eve".into(), eves)]
+    );
+
+    std::fs::write(root.join("asks-at-once"), "2").unwrap();
+    let full = joins(&fay, &link, &group, "Fay").await;
+    assert!(
+        matches!(&full, Err(RedeemError::Refused(w)) if w.contains(REFUSAL)),
+        "{full:?}"
+    );
+    assert_eq!(
+        let_in(&sam.node, &group, &fay).await,
+        403,
+        "Fay does not wait, so nobody is let in"
+    );
+
+    assert_eq!(let_in(&sam.node, &group, &dee).await, 200);
+    assert!(matches!(
+        joins(&dee, &link, &group, "Dee").await,
+        Ok(Redeemed::Admitted(_))
+    ));
+    assert!(stands(&sam.node, &group, &dee.key));
+    held(joins(&eve, &link, &group, "Eve").await);
+    assert!(
+        !stands(&sam.node, &group, &eve.key),
+        "the link opened again for Dee alone"
+    );
+    assert!(matches!(
+        joins(&alex, &link, &group, "Alex").await,
+        Ok(Redeemed::AlreadyIn)
+    ));
+    assert_eq!(asking(&sam.node, &group).await.len(), 1, "Eve waits");
+
+    std::fs::write(root.join("ask-days"), "0").unwrap();
+    assert!(
+        asking(&sam.node, &group).await.is_empty(),
+        "at 0 days nobody asks"
+    );
+    assert!(matches!(
+        joins(&eve, &link, &group, "Eve").await,
+        Err(RedeemError::Refused(_))
+    ));
 }
 
 /// `POST /v1/joins` of `node`, as the command asks it: the status and
