@@ -887,7 +887,6 @@ async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
         declare(dir, "old", then);
     })
     .await;
-    world.a.settled().await;
     let bo = world.as_key(2, Alpn::Member).await;
     assert_eq!(ask(bo, "GET", "/lend/shelf/whoami", "").await.status, 200);
     let heard = heads.lock().unwrap().len();
@@ -1201,7 +1200,6 @@ async fn an_approval_from_before_follows_is_given_it_as_svrngs_starts() {
         std::fs::write(lends.join("serve.json"), body).unwrap();
     })
     .await;
-    world.a.settled().await;
     let serve = lend::read(world.dir.path(), &LendName::parse("serve").unwrap());
     assert!(serve.unwrap().unwrap().terms.follows.is_some(), "recorded");
     let (read, answering) = serving(2, 5);

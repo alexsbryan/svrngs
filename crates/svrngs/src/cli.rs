@@ -24,7 +24,7 @@ use svrngs_node::lend::Answer;
 use svrngs_node::lend::{
     self, Audience, Lend, LendName, Program, Raw, RefusedPath, SignInWithSvrngs, Source, Upload,
 };
-use svrngs_node::node::{Lends, Node, NodeError};
+use svrngs_node::node::{KeepStarter, Lends, Node, NodeError};
 use svrngs_node::relay::n0_relays;
 use svrngs_node::removal::{
     LeaveAsk, Outcome, RemovalAsk, ACCEPTS_ROUTE, HANDOVERS_ROUTE, LEAVES_ROUTE, REMOVALS_ROUTE,
@@ -1572,13 +1572,18 @@ async fn start(
     let places = home().map(|h| h.join("svrngs"));
     tracing::debug!(target: "cli", ?places, "cli: where a group's folder is placed, or none with no $HOME");
     let dirs = (root.clone(), places);
-    // Keep, started before the node answers anything (node.rs `KeepStart`); one that can't start is said, and none runs.
+    // Keep, which the node starts before it answers anything (node.rs `KeepStarter`); one that can't start is said.
     #[cfg(unix)]
-    let keep = svrngs_node::keep::mine::Keep::start(&root.join("keep")).inspect_err(|why| {
-        tracing::warn!(target: "cli", why, "cli: what this computer keeps running is not kept: its controller did not start")
-    });
+    let keep: KeepStarter = {
+        let at = root.join("keep");
+        Box::new(move || {
+            svrngs_node::keep::mine::Keep::start(&at).inspect_err(|why| {
+                tracing::warn!(target: "cli", why, "cli: what this computer keeps running is not kept: its controller did not start")
+            })
+        })
+    };
     #[cfg(not(unix))]
-    let keep = Err("no Keep runs on this system".into());
+    let keep: KeepStarter = Box::new(|| Err("no Keep runs on this system".into()));
     let node = Node::start_every(dirs, key.clone(), relay, &asked, seeds, api, (every, keep));
     let node = node.await.map_err(|e: NodeError| {
         tracing::debug!(target: "cli", error = %e, "cli: refused — the node did not start");

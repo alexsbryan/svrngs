@@ -41,10 +41,8 @@ async fn with_keep<T: Send + 'static>(
     let keep = at.keep.clone();
     let done = tokio::task::spawn_blocking(move || match &*keep {
         Ok(keep) => f(keep),
-        Err(why) => {
-            tracing::debug!(target: "keep", why, "keep: refused — no controller here");
-            Err(plan::RUN_NOT_HERE.into())
-        }
+        // Why none is said once, as svrngs starts (cli.rs).
+        Err(_) => Err(plan::RUN_NOT_HERE.into()),
     });
     let done = done.await.unwrap_or_else(|e| Err(e.to_string()));
     done.map(Json).map_err(LendRefusal::closed)

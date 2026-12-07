@@ -13,12 +13,6 @@ impl Node {
         &self.host.rail
     }
 
-    /// Once the lends judged as it starts have been ([`crate::door::judge_at_start`]).
-    pub async fn settled(&self) {
-        let mut settled = self.host.settled.subscribe();
-        let _ = settled.wait_for(|done| *done).await;
-    }
-
     /// This computer's folders, where `new` and `join` place a group's.
     pub fn folders(&self) -> &crate::folder::Folders {
         &self.asking.door.folders
@@ -61,18 +55,23 @@ impl Node {
         seeds: SeedText,
         api: SocketAddr,
     ) -> Result<Self, NodeError> {
-        let none = Err("a test's node keeps nothing".into());
+        let none = Self::keeps_nothing();
         Self::start_keeping(data_dir, key, relay, seeds, api, none).await
     }
 
-    /// [`Node::start`] with `keep` as its Keep from its first answer.
+    /// A [`KeepStarter`] that keeps nothing: a test's node's.
+    pub fn keeps_nothing() -> KeepStarter {
+        Box::new(|| Err("a test's node keeps nothing".into()))
+    }
+
+    /// [`Node::start`], its Keep started by `keep` before its first answer.
     pub async fn start_keeping(
         data_dir: PathBuf,
         key: SigningKey,
         relay: &RelayConfig,
         seeds: SeedText,
         api: SocketAddr,
-        keep: KeepStart,
+        keep: KeepStarter,
     ) -> Result<Self, NodeError> {
         let every = crate::ring_sync::DEFAULT_RING_SYNC_INTERVAL;
         let places = Some(data_dir.join("svrngs"));
@@ -977,7 +976,7 @@ impl Node {
             (relay, held),
             seeds,
             (token, port, unbound),
-            (every, Err("a test's node keeps nothing".into())),
+            (every, Self::keeps_nothing()),
             webrtc,
         )
         .await
@@ -1020,7 +1019,7 @@ impl Node {
             (&relay, held),
             seeds,
             (token, port, serve),
-            (every, Err("a test's node keeps nothing".into())),
+            (every, Self::keeps_nothing()),
             webrtc,
         )
         .await

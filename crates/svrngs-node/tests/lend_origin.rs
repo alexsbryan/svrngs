@@ -1542,9 +1542,7 @@ async fn a_friend_s_lend_refused_after_it_opened_is_kept_once_on_each_computer()
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (alex, sam) = wire_pair(alex_dir.path(), sam_dir.path()).await;
     let _heads = served(&sam, TELLY);
-    // Declared once Sam's start judged what was there, so the list records
-    // what pad's approval follows, alone (door.rs `judge_at_start`).
-    sam.settled().await;
+    // Declared after Sam's start judged what was there, so the list records what pad's approval follows, alone.
     lends(sam_dir.path(), "pad", TELLY, SAMS);
     let label = Label::of(&signing(2).verifying_key().to_bytes(), "pad");
     let host = format!("{label}.localhost:{}", alex.api_addr().port());

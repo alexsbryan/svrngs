@@ -534,7 +534,7 @@ async fn start_node(i: usize, dir: &std::path::Path) -> Node {
         &[],
         |_| Ok(None),
         "127.0.0.1:0".parse().unwrap(),
-        (A_DAY, Err("a test's node keeps nothing".into())),
+        (A_DAY, Node::keeps_nothing()),
     )
     .await
     .expect("a node starts")

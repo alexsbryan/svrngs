@@ -369,7 +369,7 @@ async fn sam_meeting_at(
         "127.0.0.1:0".parse().unwrap(),
         (
             svrngs_node::ring_sync::DEFAULT_RING_SYNC_INTERVAL,
-            Err("a test's node keeps nothing".into()),
+            Node::keeps_nothing(),
         ),
     )
     .await

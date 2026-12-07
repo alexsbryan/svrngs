@@ -60,7 +60,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use svrngs_core::link::Token;
 use svrngs_node::iroh::RelayConfig;
-use svrngs_node::node::{KeepStart, Node};
+use svrngs_node::node::{KeepStarter, Node};
 use svrngs_node::{actor_of, Person, Roster, SigningKey};
 use tokio::io::AsyncWriteExt;
 
@@ -139,23 +139,16 @@ async fn browser_node(
     me: u8,
     seed_text: fn(&Path) -> Result<Option<String>, String>,
 ) -> Node {
-    browser_node_keeping(
-        dir,
-        relay,
-        me,
-        seed_text,
-        Err("a test's node keeps nothing".into()),
-    )
-    .await
+    browser_node_keeping(dir, relay, me, seed_text, Node::keeps_nothing()).await
 }
 
-/// [`browser_node`] with `keep` as its Keep from its first answer, as `svrngs` starts one (cli.rs `start`).
+/// [`browser_node`], its Keep started by `keep` before its first answer, as `svrngs` starts one (cli.rs `start`).
 async fn browser_node_keeping(
     dir: &Path,
     relay: String,
     me: u8,
     seed_text: fn(&Path) -> Result<Option<String>, String>,
-    keep: KeepStart,
+    keep: KeepStarter,
 ) -> Node {
     let node = Node::start_keeping(
         dir.to_path_buf(),
@@ -299,9 +292,11 @@ async fn keep_folder(at: &Node, folder: &Path) {
 /// A [`node`] with a Keep, in the gate's user manager, and a real group: house's seed drawn by ada, `admitted` as bo.
 async fn house(dir: &Path, relay: &Server, admitted: &SigningKey) -> (Node, String) {
     use svrngs_node::group::{draw, Name};
-    let keep = svrngs_node::keep::mine::Keep::start(&dir.join("keep")).unwrap();
+    let at = dir.join("keep");
+    let keep: KeepStarter =
+        Box::new(move || Ok(svrngs_node::keep::mine::Keep::start(&at).unwrap()));
     let seeds = svrngs_node::group::seed_text;
-    let node = browser_node_keeping(dir, relay_url(relay), 1, seeds, Ok(keep)).await;
+    let node = browser_node_keeping(dir, relay_url(relay), 1, seeds, keep).await;
     let ada = Name::parse("ada").unwrap();
     let seed = draw(
         Name::parse("house").unwrap(),
