@@ -53,6 +53,7 @@ function JoinForm({ home }) {
         ${join}
       </p>
       <p role="status">${state.why}</p>
+      ${state.held?.length > 0 && html`<ul>${state.held.map(([id, name]) => html`<li><a href=${address('groups', id)}>Open ${name}</a></li>`)}</ul>`}
     </section>
   `;
 }

@@ -33,6 +33,7 @@ import { again, get, post, refusal, sent } from './routes.js?v=__VERSION__';
  * @property {string} person
  * @property {For} [for]
  * @property {string} why
+ * @property {[id: string, name: string][]} [held] the groups held here a refusal names, to open (home.rs `opening`)
  */
 
 /**
@@ -41,7 +42,7 @@ import { again, get, post, refusal, sent } from './routes.js?v=__VERSION__';
  * not, with why.
  * @typedef {{ type: 'typed', field: 'link' | 'person', value: string }
  *   | { type: 'checked', n: number, for: For, why: string }
- *   | { type: 'refused', n: number, why: string }
+ *   | { type: 'refused', n: number, why: string, groups?: [string, string][] }
  *   | { type: 'kept', row: Borrowed, why: string }
  *   | { type: 'join' }
  *   | { type: 'joined', why: string }
@@ -70,7 +71,14 @@ export const lent = ([, lend, from, to]) => `${lend}, lent to “${to}” by “
 
 // The form as the page draws it first, and again once a join is done.
 /** @type {State} */
-export const FIRST = { at: { join: 'typing' }, link: '', person: '', for: undefined, why: '' };
+export const FIRST = {
+  at: { join: 'typing' },
+  link: '',
+  person: '',
+  for: undefined,
+  why: '',
+  held: [],
+};
 
 // Whom the join names: the link's own person, else the name typed.
 /** @param {State} state */
@@ -111,12 +119,17 @@ const held = (state, { link, person, why }) =>
 export const JOIN = (home) => ({
   states: { join: ['typing', 'checking', 'checked', 'refused', 'joining', 'waiting', 'keeping'] },
   io: {
-    check: async ({ link, n }) => {
-      const [group, person, invitation = link] = await get(
-        `/join?${new URLSearchParams({ link })}`,
-      );
-      return { type: 'checked', n, for: [group, person, invitation], why: group };
-    },
+    // A refusal naming groups held here (already in, an ended address) keeps them, for the form to link.
+    check: ({ link, n }) =>
+      get(`/join?${new URLSearchParams({ link })}`).then(
+        ([group, person, invitation = link]) => ({
+          type: 'checked',
+          n,
+          for: [group, person, invitation],
+          why: group,
+        }),
+        (error) => ({ type: 'refused', n, why: error.message, groups: error.groups }),
+      ),
     join: joining(home),
     wait: (asked) =>
       new Promise((resolve) => setTimeout(resolve, ASK_AGAIN)).then(() => joining(home)(asked)),
@@ -152,6 +165,7 @@ export const JOIN = (home) => ({
             link: message.value,
             asked,
             for: undefined,
+            held: [],
             why: 'Asking the computer that sent it what it is for…',
           },
           { run: 'check', link: message.value, n: serial, failed: 'refused' },
@@ -160,7 +174,11 @@ export const JOIN = (home) => ({
       case 'checked':
         return go(state, { join: 'checked' }, { for: message.for, why: '' });
       case 'refused':
-        return go(state, { join: 'refused' }, { for: undefined, why: message.why });
+        return go(
+          state,
+          { join: 'refused' },
+          { for: undefined, why: message.why, held: message.groups },
+        );
       case 'join':
         if (pressed(state)) return no(state, 'a join is under way, and is answered first');
         if (!state.for) return no(state, 'no link is asked of yet');

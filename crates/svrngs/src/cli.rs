@@ -2712,7 +2712,9 @@ impl From<NotJoined> for Refusal {
             NotJoined::Keep { group } => Unjudged::Keep(group.to_string()).into(),
             NotJoined::Left { group } => Refused::Left(group).into(),
             NotJoined::Older { group } => Refused::MadeOlder(group).into(),
-            why @ NotJoined::Asked { .. } => Refused::Said(why.to_string()).into(),
+            why @ (NotJoined::Asked { .. } | NotJoined::InWith { .. }) => {
+                Refused::Said(why.to_string()).into()
+            }
         }
     }
 }

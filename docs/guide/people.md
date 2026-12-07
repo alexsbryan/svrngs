@@ -27,6 +27,14 @@ ends the invitation before it. Invitations are made on a computer; the
 group's page on a phone has no invite button. How the person joins is in
 [Start](start.md#join-on-a-computer).
 
+An invitation that ended still takes asks for a week. Sam opens it late:
+Sam sees a code, and your group's section shows “Sam” asks to join, with
+the same code. If the codes match, press **Let Sam in**, and Sam joins
+with nothing more to do. Under **Invite people** you choose how many days
+people can ask and how many at once; 0 days turns asking off. Someone
+already in the group who opens an old invitation is told so, with a link
+to the group.
+
 ## Add your phone or another computer
 
 Ana wants House on a phone too. On the home page of Ana's computer, Ana

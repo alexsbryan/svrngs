@@ -340,18 +340,32 @@ pub(crate) struct Ask {
 /// The asks this computer holds, by the asker's key, in memory: a restart forgets them, and whoever waits is held again.
 pub(crate) type Asks = BTreeMap<String, Ask>;
 
-/// Days an ended invitation takes asks (0: none): 7, the operator's (2026-12-06). A file of its name sets another.
-pub(crate) const ASK_DAYS: (&str, u8) = ("ask-days", 7);
+/// This computer's say on asks, for every group's invitations, chosen on its home page (home.rs `set_terms`).
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub(crate) struct AskTerms {
+    /// Days an ended invitation takes asks (0: none): 7, the operator's (2026-12-06).
+    pub days: u8,
+    /// Asks an invitation holds at once: 5, the operator's (2026-12-06).
+    pub at_once: u8,
+}
 
-/// Asks an invitation holds at once: 5, which nobody chose yet. A file of its name in the data directory sets another.
-pub(crate) const ASKS_AT_ONCE: (&str, u8) = ("asks-at-once", 5);
+impl AskTerms {
+    const FILE: &str = "ask-terms";
 
-/// A named default on this computer: its file's number, else the default.
-pub(crate) fn setting(root: &Path, (name, default): (&str, u8)) -> u8 {
-    let kept = crate::group::kept(&root.join(name)).ok().flatten();
-    let set = kept.and_then(|k| k.trim().parse().ok());
-    tracing::debug!(target: "redeem", name, ?set, default, "redeem: a named default, else its file's number");
-    set.unwrap_or(default)
+    /// This computer's: its file's, else the defaults.
+    pub(crate) fn read(root: &Path) -> Self {
+        let kept = crate::group::kept(&root.join(Self::FILE)).ok().flatten();
+        let set = kept.and_then(|k| serde_json::from_str(&k).ok());
+        tracing::debug!(target: "redeem", ?set, "redeem: the asks' terms its file says, else the defaults");
+        set.unwrap_or(Self {
+            days: 7,
+            at_once: 5,
+        })
+    }
+
+    pub(crate) fn keep(self, root: &Path) -> std::io::Result<()> {
+        std::fs::write(root.join(Self::FILE), serde_json::to_vec(&self)?)
+    }
 }
 
 /// Six digits of `key`, in hex, for the asker and the inviter to match: display only, it lets nobody in.
@@ -363,7 +377,7 @@ pub(crate) fn code(key: &str) -> String {
 /// Asks past their days dropped: now and the days in seconds, or `None` when the clock reads before 1970.
 pub(crate) fn lapse(asks: &mut Asks, root: &Path) -> Option<(i64, i64)> {
     let now = crate::door::unix_now()?;
-    let days = i64::from(setting(root, ASK_DAYS)) * 86_400;
+    let days = i64::from(AskTerms::read(root).days) * 86_400;
     asks.retain(|_, a| days > 0 && now < a.ended + days);
     Some((now, days))
 }
@@ -380,7 +394,7 @@ impl Host {
             .map(|(_, i)| i);
         let ended = ended.filter(|i| i.device_of.is_none()).map(|i| i.until);
         let taken = asks.values().filter(|a| a.req.link == req.link).count();
-        let room = taken < usize::from(setting(root, ASKS_AT_ONCE)) || asks.contains_key(&req.key);
+        let room = taken < usize::from(AskTerms::read(root).at_once) || asks.contains_key(&req.key);
         let closed = crate::publication::closed(self, &req.group, &req.link);
         tracing::debug!(target: "redeem", key = %req.key, ?ended, room, closed,
             "redeem: an ended link's redemption held as an ask while it takes asks, else refused as any");

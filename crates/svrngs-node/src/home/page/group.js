@@ -38,6 +38,7 @@ import { Badge } from '../ui/badge.js?v=__VERSION__';
  * @property {'fallback' | 'unanswered' | 'emergency' | null} fallback why it is met the backup way (svrngs-core relay.rs `Tier`), `null` at its own
  * @property {true} [vacates] whether they keep its order of removals and leaving without handing it on leaves nobody keeping it
  * @property {{ to_you: boolean, person: string | null }} [offered] a hand-on of its order of removals waiting on its Accept, to this computer or from it, and who is at its other end
+ * @property {[key: string, name: string, code: string][]} [asking] who asks to join by its ended invitation (redeem.rs `hold`)
  * @property {string} [older] what is said of a group an older svrngs made, which nothing in changes now (svrngs-core `made_older`)
  */
 

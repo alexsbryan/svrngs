@@ -233,7 +233,7 @@ async fn three_people_open_one_link_and_each_is_let_in_once() {
     assert_eq!(admitted(&sam.node, &group), three, "no second Admit");
 
     // ── Sam sends a new link: Dee, with the old one, is refused, Sam's computer taking no asks to join (0 days).
-    std::fs::write(sam.node.rail().root().join("ask-days"), "0").unwrap();
+    assert_eq!(terms(&sam.node, 0, 5).await, 200);
     let (linked, printed2, _) = made::link_to(&sam.node, "house", None, false, &[])
         .await
         .unwrap();
@@ -848,6 +848,15 @@ async fn asking(node: &Node, group: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The asks' terms chosen on Sam's home page (home.rs `set_terms`): the status.
+async fn terms(sam: &Node, days: u8, at_once: u8) -> u16 {
+    let body = serde_json::json!({ "days": days, "at_once": at_once });
+    crate::home::paged(sam, "POST", "/asks/terms", body)
+        .await
+        .0
+        .as_u16()
+}
+
 /// Sam's computer pressing Let in for `who`: the status.
 async fn let_in(sam: &Node, group: &str, who: &Computer) -> u16 {
     let body = serde_json::json!([group, actor_of(&who.key)]);
@@ -909,7 +918,6 @@ async fn an_ended_link_holds_asks_and_only_its_inviters_let_in_admits_that_key()
         computer(&wire, 6).await,
         computer(&wire, 7).await,
     ];
-    let root = sam.node.rail().root().to_path_buf();
 
     assert!(
         matches!(
@@ -938,7 +946,7 @@ async fn an_ended_link_holds_asks_and_only_its_inviters_let_in_admits_that_key()
         [("Dee".into(), code), ("Eve".into(), eves)]
     );
 
-    std::fs::write(root.join("asks-at-once"), "2").unwrap();
+    assert_eq!(terms(&sam.node, 7, 2).await, 200);
     let full = joins(&fay, &link, &group, "Fay").await;
     assert!(
         matches!(&full, Err(RedeemError::Refused(w)) if w.contains(REFUSAL)),
@@ -967,7 +975,7 @@ async fn an_ended_link_holds_asks_and_only_its_inviters_let_in_admits_that_key()
     ));
     assert_eq!(asking(&sam.node, &group).await.len(), 1, "Eve waits");
 
-    std::fs::write(root.join("ask-days"), "0").unwrap();
+    assert_eq!(terms(&sam.node, 0, 2).await, 200);
     assert!(
         asking(&sam.node, &group).await.is_empty(),
         "at 0 days nobody asks"
@@ -1139,5 +1147,42 @@ async fn a_join_an_older_svrngs_did_not_answer_says_it_is_too_old() {
     assert!(
         words.contains("svrngs update") && words.contains("svrngs restart"),
         "{words}"
+    );
+}
+
+/// Alex, in house, given Sam's ended link: in already, house to open; Sam off, the groups he shares with Sam named.
+#[tokio::test]
+async fn a_member_given_an_ended_link_is_shown_the_groups_held_with_its_sender_on_or_off() {
+    let wire = Wire::default();
+    let sam = computer(&wire, 1).await;
+    let (seed, printed) = sams_house(&sam).await;
+    let link = parsed(&printed, &sam.node);
+    let alex = computer(&wire, 2).await;
+    made::join_group(&alex.node, &link, &name("Alex"))
+        .await
+        .expect("Alex is let in");
+    made::link_to(&sam.node, "house", None, false, &[])
+        .await
+        .expect("Sam's next link ends the first");
+    let house = (seed.id(), seed.name().clone());
+
+    let check = format!("/join?link={}", crate::home::urlencoding(&printed.client));
+    let (status, said) =
+        crate::home::paged(&alex.node, "GET", &check, serde_json::Value::Null).await;
+    assert_eq!(status.as_u16(), 409, "{said}");
+    assert_eq!(said["error"], "You’re already in house.", "{said}");
+    assert_eq!(said["groups"], serde_json::json!([house]), "{said}");
+
+    sam.node.net().close().await;
+    let off = alex.node.host().join(&link, &name("Alex")).await;
+    let Err(issuer::NotJoined::InWith { person, groups }) = off else {
+        panic!("{off:?}")
+    };
+    assert_eq!((person.as_str(), groups), ("Sam", vec![house]));
+    let dee = computer(&wire, 5).await;
+    let away = dee.node.host().join(&link, &name("Dee")).await;
+    assert!(
+        matches!(away, Err(issuer::NotJoined::IssuerAway)),
+        "{away:?}"
     );
 }
