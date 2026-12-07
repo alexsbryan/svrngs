@@ -1321,7 +1321,7 @@ test('a lend friends can’t open says Closed or Not running first, marked', asy
   ]);
   assert.deepEqual(await drawn({ answering: false }), [
     `shelf · Not running · ${group}`,
-    'Start it, and who you chose can open it again.',
+    'Start it yourself, or have svrngs keep it running, below.',
     ['Not running'],
   ]);
   assert.deepEqual(await drawn({ answering: true }), [`shelf · ${group} · 0 of 3 using`, '', []]);
@@ -1329,10 +1329,11 @@ test('a lend friends can’t open says Closed or Not running first, marked', asy
 
 // A lend not running says the way to get it running on its line (the
 // operator, 2026-12-06: Change did not say it was behind it): svrngs's
-// Start of it, pressed there, where svrngs runs it, its link still Change;
-// else its link reads How to start it. Planted, watched failing:
-// lent-row.js `Lent` with `words` always 'Change' and no Start drawn.
-test('a lend not running offers Start where svrngs runs it, else how to start it', async () => {
+// Start of it, pressed there, where svrngs runs it; else the line says to
+// start it on this computer, its link Change either way, as its page has
+// no guide to promise. Planted, watched failing: lent-row.js `Lent`
+// drawing neither Start nor the words.
+test('a lend not running offers Start where svrngs runs it, else says to start it', async () => {
   const lent = [lend('shelf', { answering: false }), lend('films', { answering: false })];
   const rows = [{ name: 'shelf', text: 'Run by svrngs', presses: [['start', 'Start shelf']] }];
   const answers = { ...ada({ lent }), 'GET /run': { rows, lending: false } };
@@ -1341,9 +1342,12 @@ test('a lend not running offers Start where svrngs runs it, else how to start it
     page.all('#lent > ul > li > a').map((a) => [words(a), a.attributes['aria-label']]),
     [
       ['Change', 'Change: shelf'],
-      ['How to start it', 'How to start it: films'],
+      ['Change', 'Change: films'],
     ],
   );
+  const [shelf, films] = page.text('#lent > ul > li');
+  assert.ok(!shelf.includes('Start it on this computer.'), shelf);
+  assert.ok(films.includes('Not running') && films.includes('Start it on this computer.'), films);
   assert.deepEqual(page.text('#lent > ul > li > button'), ['Start shelf']);
   await page.press('#lent > ul > li > button', 'Start shelf');
   assert.ok(
