@@ -51,7 +51,7 @@ const missing =
 const unavailable =
   'Joining is temporarily unavailable. Wait at least a minute, then try again, or ask the person who invited you to send the link in a chat or show its QR code, which work without this address. If you have already joined, open svrngs on your computer to continue.';
 const ended =
-  'This invitation has ended. Ask the person who invited you for a new address. If you have already joined, open svrngs on your computer to continue.';
+  'This invitation has ended. Already in the group? Open svrngs from Start on Windows, Applications on a Mac, or your apps menu on Linux. New here? Ask whoever invited you for a new link.';
 const misses = (reason) =>
   `Too many addresses from here didn't match an invitation. Check yours with whoever gave it to you, and try again ${reason === 'miss_day' ? 'tomorrow' : 'in an hour'}, or ask them to send the link in a chat or show its QR code, which work without this address.`;
 
