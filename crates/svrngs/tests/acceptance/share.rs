@@ -80,7 +80,7 @@ async fn sh_04_svrngs_keep_with_no_lend_says_lend_it_first() {
         .await;
     assert_ne!(said.code, 0, "{said:?}");
     let lend_first =
-        "Lend it first on your home page (`svrngs open`), with Lend an app, then run this again.";
+        "Lend it first on your home page (`svrngs open`), with Lend apps, then run this again.";
     assert!(said.text().contains(lend_first), "{said:?}");
     assert_eq!(ana.world(&[port]), before, "nothing kept");
 }

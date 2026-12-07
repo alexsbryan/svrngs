@@ -2,9 +2,10 @@
 // "What you lend": what this computer lends (lent-read.js LENDING), each a
 // line of its own (lent-row.js), and the programs svrngs runs that are
 // not lent (running-here.js `useRuns`), each a line too. Beside its
-// heading, once in a group, Lend an app, the look for programs running
-// here (running-look.js RUNNING), what it is for said under it until it is
-// pressed, then each found listed there (running-here.js `SAID`, `Found`);
+// heading, once in a group, Lend apps, the look for programs running
+// here (running-look.js RUNNING), the same look as a link in words under it
+// until either is pressed, then each found listed there (running-here.js
+// `SAID`, `Found`);
 // under that, the box for lending from this computer (`LendHere`). It reads as it is drawn and again on each of
 // HOME's rounds (`again`, `visible`), and tells HOME once it is first
 // read, which holds the page's foot until then (lending.js `holds`).
@@ -95,14 +96,14 @@ export function Lending({ s, home }) {
   );
   // The programs svrngs runs are listed whether or not the lends are read;
   // a list is drawn only with something in it, as an empty one is announced.
-  const button =
+  const way = (/** @type {string} */ words, /** @type {{ class?: string }} */ attrs = {}) =>
     groups.length > 0 &&
-    html`<${Act} words="Lend an app" doing=${looking} on=${{ type: 'look' }} send=${ask} />`;
+    html`<${Act} words=${words} aria=${attrs} doing=${looking} on=${{ type: 'look' }} send=${ask} />`;
   return html`
     <section id="lent">
-      <header><h2>What you lend</h2> ${button}</header>
+      <header><h2>What you lend</h2> ${way('Lend apps')}</header>
       <div id="running">
-        <p role="status">${SAID[look.at.running](look, Boolean(button))}${runs.said}</p>
+        <p role="status">${SAID[look.at.running](look, way('Click here to search your machine for apps you can share', { class: 'link' }))}${runs.said}</p>
         ${found.length > 0 && html`<ul>${found}</ul>`}
       </div>
       <${LendHere} on=${runs.lending} home=${home} />

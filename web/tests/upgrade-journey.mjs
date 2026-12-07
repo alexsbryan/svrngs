@@ -302,7 +302,7 @@ try {
   await host.getByRole('link', { name: 'This computer', exact: true }).click();
   await host
     .getByRole('button', {
-      name: /^(Look for programs running on this computer|Find apps to share|Lend an app)$/,
+      name: /^(Look for programs running on this computer|Find apps to share|Lend an app|Lend apps)$/,
     })
     .click();
   const row = host.locator('#running details').filter({

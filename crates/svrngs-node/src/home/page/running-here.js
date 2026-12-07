@@ -23,12 +23,13 @@ import { again, get, post } from './routes.js?v=__VERSION__';
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 /** @import * as HOME from './home-reading.js?v=__VERSION__' */
 
-// Said under the look's button: before a look, what the button is for,
-// where there is one, `way` (the operator, 2026-12-06: nothing said it is
-// how to find what to share); nothing after a look that found something.
-/** @type {Record<State['at']['running'], (s: State, way?: boolean) => string>} */
+// Said under the look's button: before a look, `way`, the same look as a
+// link whose words say what it does, where there is a button (the operator,
+// 2026-12-06: nothing said it is how to find what to share); nothing after
+// a look that found something.
+/** @type {Record<State['at']['running'], (s: State, way?: Drawn) => Drawn>} */
 export const SAID = {
-  unlooked: (_, way) => (way ? 'Press Lend an app to discover what you can share.' : ''),
+  unlooked: (_, way) => way,
   looking: () => 'Looking for apps on this computer…',
   unread: (state) => `You looked, and what runs on this computer cannot be read: ${state.why}`,
   // `state.found` is the look's, which set 'looked' with it.

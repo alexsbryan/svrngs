@@ -127,7 +127,7 @@ body:not(.screen) #home ul.door > li > small { display: inline; }
    column they stack one a row rather than break mid-count. */
 #home ul.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0.35rem; border: 0; }
 #home ul.cells > li { padding: 0.15rem 0.4rem; border: var(--hair); overflow-wrap: anywhere; }
-/* What you lend: Lend an app beside the heading; each lend one line, its
+/* What you lend: Lend apps beside the heading; each lend one line, its
    Change at its right, a column down the list, a link to the lend's own
    page (lent-row.js `LendPage`), so twelve lends are twelve lines however
    many settings each has (the operator, 2026-12-05). It reads Needs you,
@@ -138,6 +138,8 @@ body:not(.screen) #home ul.door > li > small { display: inline; }
 #lent > ul > li > a { margin-left: auto; }
 #lent > ul > li > a.lit { padding: 0 0.3rem; }
 #lent > ul > li > details[open] { flex-basis: 100%; }
+/* The look as a link in words, under its button (what-you-lend.js). */
+#running button.link { margin: 0; padding: 0; border: 0; background: none; color: var(--link); font-weight: 400; text-decoration: underline; }
 /* I'm using it where nobody can open the lend: in its place on the line,
    dimmed, with no frame to press (lent-row.js `Mine`). */
 #lent > ul > li > button:disabled { margin: 0; padding: 0; border: 0; background: none; opacity: 0.5; cursor: default; }

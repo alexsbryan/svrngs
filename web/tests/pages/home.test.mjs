@@ -294,7 +294,7 @@ test('what you can use is each group a cell, linked, with its apps once read', a
   );
 });
 
-// What you lend, empty, says what Lend an app beside its heading is for
+// What you lend, empty, says what Lend apps beside its heading is for
 // (the operator, 2026-12-06), until it is pressed, and the button
 // looks for what runs here (#25: "a dead end"). No list is drawn empty,
 // as a screen reader still announces one, nor an empty paragraph under
@@ -304,13 +304,14 @@ test('what you can use is each group a cell, linked, with its apps once read', a
 // borrowed links, and the empty paragraph of a refused Remove.
 test('what you lend, empty, says so beside the way to lend', async () => {
   const page = await home(ada(), '/?view=computer');
-  assert.deepEqual(page.text('#lent > header'), ['What you lend Lend an app']);
-  const hint = 'Press Lend an app to discover what you can share.';
+  assert.deepEqual(page.text('#lent > header'), ['What you lend Lend apps']);
+  const hint = 'Click here to search your machine for apps you can share';
   assert.deepEqual(page.text('#running > p'), [hint]);
   assert.deepEqual(page.text('#lent > p'), ['Nothing yet.']);
   assert.deepEqual([...page.all('#lent ul'), ...page.all('#using ul#borrowed')], []);
   assert.deepEqual(page.all('#using > p'), []);
-  await page.press('#lent > header button', 'Lend an app');
+  // The link in words looks, as the button does.
+  await page.press('#running button.link', hint);
   assert.ok(
     page.asked.some(([, path]) => path.startsWith('/running')),
     'looked',
@@ -794,7 +795,7 @@ test('home can stop a managed app without a group', async () => {
     },
   });
   assert.deepEqual(page.text('#lent > ul > li'), ['coder · running, not lent Stop coder']);
-  assert.doesNotMatch(page.text().join('\n'), /Lend an app/);
+  assert.doesNotMatch(page.text().join('\n'), /Lend apps/);
 });
 
 // browser::the_home_page_s_links_say_what_they_open and

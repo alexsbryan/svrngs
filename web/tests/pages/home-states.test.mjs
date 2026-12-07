@@ -169,7 +169,7 @@ test('while svrngs updates the line says the page restarts it, then that it is r
 // running-here.js `SAID.looked` without "Start one, then look again."
 test('a look that finds nothing says to start a program and look again', async () => {
   const at = await page(house({ 'GET /running': { running: [], named: [] } }));
-  await at.press('#lent > header button', 'Lend an app');
+  await at.press('#lent > header button', 'Lend apps');
   assert.ok(
     at
       .text('#running p')
@@ -302,7 +302,7 @@ test('a program’s rules are set under its row, and a refusal is said', async (
 test('a look that cannot be read says why, in the node’s words', async () => {
   const why = 'the ports could not be listed';
   const at = await page(house({ 'GET /running': { status: 500, body: { error: why } } }));
-  await at.press('#lent > header button', 'Lend an app');
+  await at.press('#lent > header button', 'Lend apps');
   assert.ok(
     at
       .text('#running p')

@@ -2018,7 +2018,7 @@ async fn share_then_keep_it_running_in_webkit() {
             "at": COMPUTER,
             "all": "#lent",
             "do": [
-                act("#lent > header button:has-text('Lend an app')", &format!("localhost:{port}")),
+                act("#lent > header button:has-text('Lend apps')", &format!("localhost:{port}")),
                 [format!("{row} summary"), null, "opens"],
                 field_on(&row, "name", name), field_on(&row, "kind", "test-http"),
                 [format!("{row} input[type=checkbox]"), true],
@@ -2181,7 +2181,7 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     let tick = |port: u16| json!([format!("{} input[type=checkbox]", row(port)), true]);
     // Each program found is one line, its form folded under it until opened.
     let open = |port: u16| json!([format!("{} summary", row(port)), null, "opens"]);
-    let look = json!(["#lent > header button:has-text('Lend an app')", null, true]);
+    let look = json!(["#lent > header button:has-text('Lend apps')", null, true]);
     let seen = home_page(
         engine,
         &ada,
