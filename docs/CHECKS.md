@@ -444,7 +444,7 @@ The whole check runs as three jobs, each on a runner of its own
 (`scripts/ci/tier.sh`'s shards): `browsers`, `computers` (scenes, upgrade
 and acceptance, with HolyArrs's images pulled beside its build) and
 `rest`, which runs every step the other two do not name, so a new step is
-never left out. Each runs check.sh with `SVRNGS_STEPS` naming its steps, and
+never left out. Each runs `check.sh --steps` with its step names, and
 all three share one start (`SVRNGS_RUN_BEGAN`, from the plan job), so the
 report reads their rows as one whole tier, whose exit is theirs only when
 all three ended. Every job's Rust compiles through one sccache, kept in

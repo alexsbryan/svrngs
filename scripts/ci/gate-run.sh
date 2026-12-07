@@ -22,7 +22,8 @@ cache=$HOME/.cache/svrngs-gate
 # runner's copy runs in the container, with GitHub's cache its store.
 wrap=()
 [ -z "${SCCACHE_PATH:-}" ] || wrap=(-v "$SCCACHE_PATH:/usr/local/bin/sccache:ro" -e RUSTC_WRAPPER=/usr/local/bin/sccache
-  -e SCCACHE_GHA_ENABLED=true -e ACTIONS_CACHE_SERVICE_V2 -e ACTIONS_RESULTS_URL -e ACTIONS_RUNTIME_TOKEN)
+  -e SCCACHE_GHA_ENABLED=true -e ACTIONS_CACHE_SERVICE_V2 -e ACTIONS_RESULTS_URL -e ACTIONS_RUNTIME_TOKEN
+  -e SCCACHE_LOG=warn -e SCCACHE_ERROR_LOG=/work/target/sccache.log)
 mkdir -p "$cache/cargo-registry" "$cache/cargo-git" "$cache/npm" "$cache/containers" "$cache/svrngs"
 exec podman run --rm --init --user 0:0 --userns=keep-id:uid=1000,gid=1000 \
   --security-opt label=disable --shm-size=2g --pids-limit=-1 \

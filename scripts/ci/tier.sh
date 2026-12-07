@@ -6,8 +6,9 @@
 # Usage: scripts/ci/tier.sh fast|touched|whole-<shard>|ui, or `shards`
 # The whole check runs as three jobs at once, each on its own runner, as one
 # took 98 min (run 47687846233). Each runs the steps its list names; `rest`
-# runs every other, so a new or renamed step is never left out. check.yml
-# runs each `shards` names; its report joins their rows as the whole tier.
+# runs every other, so a new or renamed step is never left out (check.sh
+# --steps). check.yml runs each `shards` names; its report joins their rows
+# as the whole tier.
 browsers='browser
 playback
 joining in a browser
@@ -45,7 +46,6 @@ case $tier in
 $computers") ;;
       *) echo "no shard $shard" >&2; exit 2 ;;
     esac
-    export SVRNGS_STEPS=$steps
     # Two tests at a time, not one a core: run 47676979967 read loads of 11
     # to 15 on the 4-core runner in browser, scenes and acceptance, and
     # there WebKit's lend workers and Give's controllers fell silent past
@@ -59,7 +59,7 @@ $computers") ;;
     : >"$out/pulls.log"
     [ "$shard" != computers ] || sed -n "/^const images = {/,/^};/s/^  [a-z]*: '\(.*\)',$/\1/p" apps/holyarrs/check/services.mjs |
       { xargs -rn1 podman pull -q >"$out/pulls.log" 2>&1; echo "pulled     HolyArrs's images, exit $? ($SECONDS s in)" >>"$out/pulls.log"; } &
-    scripts/check.sh; e=$?
+    scripts/check.sh --steps "$steps"; e=$?
     wait; cat "$out/pulls.log" ;;
   ui)
     e=0
@@ -69,7 +69,8 @@ $computers") ;;
   *) echo "no tier $tier" >&2; exit 2 ;;
 esac
 # What the compile cache gave: its hits are crates no job here compiled.
-[ -z "${RUSTC_WRAPPER:-}" ] || "$RUSTC_WRAPPER" --show-stats
+# Its errors, each kind once with its count: run 47731187195 wrote none.
+[ -z "${RUSTC_WRAPPER:-}" ] || { "$RUSTC_WRAPPER" --show-stats; sed 's/^\[[^]]*\] *//' target/sccache.log 2>/dev/null | sort | uniq -c | sort -rn | head -15; }
 [ ! -f target/scoreboard/runs.tsv ] || cp target/scoreboard/runs.tsv "$out/runs.tsv"
 echo "$e" >"$out/exit"
 exit "$e"

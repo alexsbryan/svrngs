@@ -27,7 +27,10 @@ ulimit -Sn 10240 2>/dev/null || ulimit -Sn "$(ulimit -Hn)"
 # $SECONDS, which does not. Idle sleep only: a closed lid on battery still sleeps.
 [ -n "$one" ] || ! command -v caffeinate >/dev/null || { caffeinate -i -w $$ & echo "note       kept awake while this runs (caffeinate, pid $!)"; }
 failed=0
-[ -n "$one" ] || unset SVRNGS_STEPS SVRNGS_TESTS SVRNGS_RUN  # set only by --touched, below
+[ -n "$one" ] || unset SVRNGS_STEPS SVRNGS_TESTS SVRNGS_RUN  # set only by --touched, below, or --steps
+# `--steps <names>`: those steps alone, a name a line, as a CI shard runs
+# (scripts/ci/tier.sh); an argument, so the environment never shrinks a run.
+[ "${1:-}" != --steps ] || export SVRNGS_STEPS=$2
 # A whole run notes its verdict on its commit as it ends (scripts/verdicts.py
 # `note`; DESIGN §7, "A computer updates only from a signed release"): HEAD
 # as it begins, where no tracked file has changed.
