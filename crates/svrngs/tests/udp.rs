@@ -549,9 +549,11 @@ async fn held_whole_an_open_flow_is_cut_past_its_grace() {
     hold(&sam, &lend, Some(Back::Done), 0);
     drained(&mut hears);
     tokio::time::sleep(Duration::from_secs(2)).await;
+    // Each half said alone: run 47749364845 failed the two joined, not saying which.
+    assert!(still_open(&mut told), "a hold just begun cuts an open flow");
     assert!(
-        !drained(&mut hears).is_empty() && still_open(&mut told),
-        "a hold just begun cuts an open flow"
+        !drained(&mut hears).is_empty(),
+        "an open flow under a hold just begun carried nothing back in 2 s"
     );
 
     hold(&sam, &lend, Some(Back::Done), 31);
