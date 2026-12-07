@@ -320,7 +320,7 @@ async fn g_stop_03_a_failed_stop_names_its_step_and_finishes() {
     assert!(read_starts(bo, id, "cy").await.is_none(), "lent nowhere");
 }
 
-/// K-UP-05: an update adopts what the last release's Give kept: a stop written while svrngs was stopped is said once,
+/// K-UP-05: an update adopts what v1.18.0's Give kept: a stop written while svrngs was stopped is said once,
 /// as the same stop, with its copy.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_up_05_an_update_adopts_what_give_keeps() {
@@ -398,7 +398,7 @@ async fn k_up_05_an_update_adopts_what_give_keeps() {
     }
 }
 
-/// K-UP-06: an update keeps what the last release's Give runs: svrngs stops that Give and takes its keeping, nothing
+/// K-UP-06: an update keeps what v1.18.0's Give runs: svrngs stops that Give and takes its keeping, nothing
 /// asked; same volume, same act.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_up_06_an_update_keeps_what_give_runs_with_its_state() {

@@ -291,8 +291,8 @@ step "gate image" python3 -B crates/svrngs-node/tests/keeper_gate.py --image
 # the gate image, svrngs kept running in each as a login keeps it
 # (crates/svrngs/tests/acceptance/main.rs; svrn-docs HOSTING_AND_GIVE_BOUNDARY,
 # "The acceptance suite"). Off Linux could-not-judge; outside the image,
-# never-ran. After upgrade, which builds the last release in the same
-# target/last-release/ (K-UP-05 runs it).
+# never-ran. After upgrade, which builds old releases in the same
+# target/last-release/, as this builds v1.18.0 there (its gate.sh says why).
 after "acceptance" upgrade
 step "acceptance" sh crates/svrngs/tests/acceptance/gate.sh
 # What else only the gate image's Linux holds, each test by name: another

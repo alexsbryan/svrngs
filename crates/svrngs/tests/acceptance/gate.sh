@@ -18,12 +18,15 @@ if [ "$(uname)" != Linux ]; then
   echo "each computer here is a systemd user manager, Linux's, and a Mac's launchd tier is not built yet: the gate image judges these" >"target/could-not-judge/${SVRNGS_STEP:-acceptance}.step"
   exit 0
 fi
-# The last release's svrngs, Give and Keeper, which K-UP-01, 03, 05 and
-# 07 update from, made as the upgrade step makes its (scenes/last-release.sh;
-# check.sh runs this step after that one, which builds the same tag in the
-# same place).
-SVRNGS_TEST_PREVIOUS=$(sh crates/svrngs/tests/scenes/last-release.sh last) || exit 1
-GIVE_TEST_PREVIOUS=$(sh crates/svrngs/tests/scenes/last-release.sh last give) || exit 1
-KEEPER_TEST_PREVIOUS=$(sh crates/svrngs/tests/scenes/last-release.sh last keeper) || exit 1
+# v1.18.0's svrngs, Give and Keeper, which K-UP-01, 03, 05, 06 and 07
+# update from, made as the upgrade step makes its (scenes/last-release.sh;
+# check.sh runs this step after that one, which builds in the same place).
+# v1.18.0 is the last release whose Keeper and Give were programs beside
+# svrngs: v1.19.0 keeps both itself (#31) and has no `give` package, so
+# `last give` stopped this step (run 47733532613), and an install still on
+# v1.18.0 updates straight to this build.
+SVRNGS_TEST_PREVIOUS=$(sh crates/svrngs/tests/scenes/last-release.sh v1.18.0) || exit 1
+GIVE_TEST_PREVIOUS=$(sh crates/svrngs/tests/scenes/last-release.sh v1.18.0 give) || exit 1
+KEEPER_TEST_PREVIOUS=$(sh crates/svrngs/tests/scenes/last-release.sh v1.18.0 keeper) || exit 1
 export SVRNGS_TEST_PREVIOUS GIVE_TEST_PREVIOUS KEEPER_TEST_PREVIOUS
 exec cargo test --locked --quiet -p svrngs --test acceptance -- --test-threads=8

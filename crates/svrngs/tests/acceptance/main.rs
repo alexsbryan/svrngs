@@ -32,7 +32,7 @@ mod rules;
 mod lifecycle;
 // Keep: crash, restart, svrngs gone (§2.4).
 mod crash;
-// Keep: adopting an update, from the last release's Keeper (§2.6).
+// Keep: adopting an update, from v1.18.0's Keeper (§2.6).
 mod upgrade;
 // The controller under Keep and Give, driven by a test's own intent.
 #[cfg(target_os = "linux")]
