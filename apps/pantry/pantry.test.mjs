@@ -268,6 +268,44 @@ function toolLend(tools) {
   });
 }
 
+/** A stand-in MCP server that speaks only revision 2026-07-28, as its
+ * Streamable HTTP page says one answers: no `initialize` and no session; each
+ * request names its version in `_meta` and in `MCP-Protocol-Version`, and its
+ * method in `Mcp-Method`, or it is refused 400 with a modern error. */
+function modernToolLend(tools) {
+  const VERSION = '2026-07-28';
+  const refuse = (res, status, id, code, message, data) =>
+    json(res, status, { jsonrpc: '2.0', id: id ?? null, error: { code, message, data } });
+  return standin(async (req, res, seen) => {
+    if (req.url !== '/mcp') return json(res, 404, { error: 'no such route' });
+    if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
+    const rpc = JSON.parse(seen.body);
+    const asked = rpc.params?._meta?.['io.modelcontextprotocol/protocolVersion'];
+    const header = seen.headers['mcp-protocol-version'];
+    if (!header || seen.headers['mcp-method'] !== rpc.method || header !== asked) {
+      return refuse(res, 400, rpc.id, -32020, 'Header mismatch');
+    }
+    if (asked !== VERSION) {
+      const data = { supported: [VERSION], requested: asked };
+      return refuse(res, 400, rpc.id, -32022, 'Unsupported protocol version', data);
+    }
+    const cache = { ttlMs: 0, cacheScope: 'private' };
+    if (rpc.method === 'server/discover') {
+      const result = {
+        resultType: 'complete',
+        supportedVersions: [VERSION],
+        capabilities: { tools: {} },
+      };
+      return json(res, 200, { jsonrpc: '2.0', id: rpc.id, result: { ...result, ...cache } });
+    }
+    if (rpc.method === 'tools/list') {
+      const result = { resultType: 'complete', tools, ...cache };
+      return json(res, 200, { jsonrpc: '2.0', id: rpc.id, result });
+    }
+    refuse(res, 404, rpc.id, -32601, 'Method not found');
+  });
+}
+
 function silent() {
   return standin((req, res) => json(res, 404, { error: 'not me' }));
 }
@@ -346,6 +384,41 @@ test('list names each lend by asking it, with whose computer, its address and it
   assert.equal(by.cy.protocol, 'neither');
   assert.match(by.cy.why, /\/v1\/models/);
   assert.match(by.cy.why, /MCP/);
+});
+
+// MCP revision 2026-07-28 removed `initialize`: a server on it alone is a
+// tool, asked the newest way first; one that still opens with `initialize`
+// is asked that way after (the test above).
+test('a tool server that speaks only MCP 2026-07-28 is listed with its tools', async (t) => {
+  const sam = await modernToolLend([
+    { name: 'whoami', annotations: { readOnlyHint: true } },
+    { name: 'plain' },
+  ]);
+  const record = await group([
+    {
+      group: 'g1',
+      name: 'sam-tools',
+      person: 'sam',
+      origin: sam.origin,
+      kind: 'mcp',
+      limit: null,
+      using: 0,
+    },
+  ]);
+  t.after(() => Promise.all([sam.close(), record.close()]));
+
+  const [found] = (await list({ record: record.client })).lends;
+
+  assert.equal(found.protocol, 'tool', found.why);
+  assert.deepEqual(
+    found.tools.map((x) => [x.name, x.effect]),
+    [
+      ['whoami', 'read-only'],
+      ['plain', 'not declared'],
+    ],
+  );
+  const asked = sam.requests.filter((r) => r.path === '/mcp').map((r) => JSON.parse(r.body).method);
+  assert.deepEqual(asked, ['tools/list'], 'asked the newest way, once, with no initialize');
 });
 
 test('a group an older svrngs made lends nothing, and the rest are still listed', async (t) => {

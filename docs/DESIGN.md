@@ -2072,8 +2072,9 @@ changes nothing until it is lent again. With svrngs stopped, `share` keeps
 what ships and says so.
 
 **A model or a tool is lent like any app.** A server that answers OpenAI's
-`/v1/models` is a model, and one that answers MCP's `initialize` over
-Streamable HTTP is a tool. `apps/pantry/`, an app on the person's own
+`/v1/models` is a model, and one that answers MCP's `tools/list` over
+Streamable HTTP, asked as revision 2026-07-28 or after `initialize`, is a
+tool. `apps/pantry/`, an app on the person's own
 computer, asks each lend its protocol, lists them with whose computer lends
 them and the address to paste, and gives one OpenAI-compatible address that
 routes each request by its `model` to the friend who lends it; nothing is

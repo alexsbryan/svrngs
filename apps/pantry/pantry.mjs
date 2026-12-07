@@ -9,8 +9,9 @@
 // `~/.svrngs`), through svrngs.mjs, which never sends svrngs's token: not
 // to svrngs, and not to a lend. `--record DIR` names another data dir.
 // The pantry knows a lend by asking it: OpenAI's `/v1/models` is a model;
-// MCP's initialize and tools/list over Streamable HTTP is a tool. It keeps
-// no kind list, no card and no matcher.
+// MCP's tools/list over Streamable HTTP, on any revision from 2025-06-18
+// to 2026-07-28 (mcp.mjs), is a tool. It keeps no kind list, no card and
+// no matcher.
 //
 // On its address a request is routed by one fact, whether its body names a
 // model: one that does goes to the lend that answers that model; one that
@@ -236,7 +237,7 @@ async function probe(origin, ask) {
     couldNotJudge = couldNotJudge || timedOut(e);
   }
   try {
-    const tools = await toolsAt(base, DISCOVERY_TIMEOUT, ask);
+    const tools = await toolsAt(base, DISCOVERY_TIMEOUT, ask, note);
     return { protocol: 'tool', tools };
   } catch (e) {
     why.push(`MCP did not answer (${e.message})`);

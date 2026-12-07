@@ -15,9 +15,10 @@ The pantry is a template: copy `apps/pantry/` and run it with Node 24 or
 later.
 
 It keeps no list of kinds. A server that answers OpenAI's `/v1/models` is a
-model. A server that answers MCP's `initialize` over Streamable HTTP is a
-tool. There is nothing to register, no card and no matcher: the pantry asks
-each lend its protocol.
+model. A server that answers MCP's `tools/list` over Streamable HTTP is a
+tool: it is asked as MCP's revision 2026-07-28 asks first, then after
+`initialize`, as earlier revisions ask. There is nothing to register, no
+card and no matcher: the pantry asks each lend its protocol.
 
 ## Run it
 
