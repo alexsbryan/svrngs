@@ -53,6 +53,42 @@ without duplicating membership, sign out and in, and open svrngs from
 Start. Check that a tampered download and an expired invitation are
 refused. Record the run under `demo/runs/`.
 
+## V1.20.0, 7 December 2026
+
+V1.20.0 lets someone join by an invitation that has ended, once its sender
+lets them in, and makes What you lend on This computer plainer.
+
+**Join by an invitation that ended.** Lin invited Sam to House, then made
+another invitation, which ended the first. Sam opens the first a few days
+late. Sam's page says the invitation ended and shows a code to send Lin,
+then waits. On Lin's home page, House says “Sam” asks to join, with the
+same code. The codes match, so Lin presses **Let Sam in**, and Sam's page
+joins by itself, with nothing more to do. `svrngs join` and a phone wait
+the same way. An invitation takes asks for 7 days after it ends, up to 5
+at once; under **Invite people** you choose how many days and how many,
+and 0 days turns asking off. Someone already in the group who opens an
+old invitation is told so, with the group to open. An invitation for your
+phone or another computer, or one you closed, takes no asks.
+
+![Sam, in no group yet, pastes Lin's invitation into the home page and presses Join House as Sam. The invitation ended, so the page shows a code to send Lin and waits. On Lin's home page, House says “Sam” asks to join, with the same code, and Lin presses Let Sam in. Sam's page joins by itself: Sam is in House.](docs/pictures/join/ask-to-join.gif)
+
+**What you lend reads more plainly.** Under **What you lend** on This
+computer, the button is **Lend apps**, with a link under it that does the
+same: “Click here to search your machine for apps you can share”. Each
+lend's link to its page reads
+**Configure**, or **Needs you** where the lend waits on you. Where svrngs
+runs a lend's program and it has stopped, **Start** is on its line. **I'm
+using it** is greyed out on a lend that is Closed or Not running, since
+nobody can use it then. The box that lets your groups keep apps on your
+computer sits under your lends and reads **Allow your groups to run apps
+on this computer**, with "Each app asks you before it starts." under it.
+
+![Lin's home page, This computer. What you lend, with Lend apps beside the heading and under it a link, Click here to search your machine for apps you can share. Then her lends: menu, lent to House and Trip, with Configure and I'm using it; notes, Not running, with Configure and I'm using it greyed out. Under them, the box Allow your groups to run apps on this computer, and Each app asks you before it starts. Then menu's own page.](docs/pictures/home/what-you-lend.gif)
+
+Update as you always do, with **Update and restart** on your home page or
+`svrngs update`; a package manager updates the package. Your phone's page
+updates itself. Your groups, lends and kept apps carry on as they were.
+
 ## V1.19.0, 6 December 2026
 
 V1.19.0 lets you keep an app for your group from your home page with

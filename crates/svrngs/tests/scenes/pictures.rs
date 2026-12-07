@@ -1,4 +1,4 @@
-//! V1.19.0's changelog pictures (RELEASES.md): each story a scene, played only by pictures.sh.
+//! The changelog's pictures (RELEASES.md): each story a scene, played only by pictures.sh.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -355,4 +355,61 @@ async fn follows(engine: Engine) {
     .await;
     eprintln!("follows: another script held, then shared");
     drop((lin, bo));
+}
+
+picture!(
+    /// docs/pictures/join/ask-to-join.gif: Sam opens Lin's ended invitation and asks; Lin matches the code and lets Sam in.
+    ask_to_join
+);
+async fn ask_to_join(engine: Engine) {
+    let scene = Scene::new("pictures-ask-to-join", engine).await;
+    let people = [("lin", Engine::Chromium), ("sam", Engine::Chromium)];
+    let mut browsers = Browsers::driven(DRIVER, engine, &people).await;
+    let (lin, house) = scene.founds("Lin", HOUSE).await;
+    let sam = scene.start("Sam", &[]).await;
+
+    // Lin's invitation, then her next one, which ends it: Sam opens the first late.
+    let link = lin.invites(&house).await;
+    lin.invites(&house).await;
+    let joined = format!("You’re in {HOUSE}, as Sam.");
+    steps(
+        &mut browsers,
+        "sam",
+        json!([
+            { "goto": format!("{}?view=join", sam.home_page()) },
+            { "see": "input[name=link]" },
+            { "fill": "input[name=link]", "value": link },
+            { "wait": exact(&format!("Join {HOUSE}")), "within": 60_000 },
+            { "fill": "input[name=person]", "value": "Sam" },
+            { "click": format!("Join {HOUSE} as Sam"), "until": "Send them this code" },
+            { "shot": "ask-code", "say": "Sam opens Lin’s invitation a few days late. It ended, so Sam’s page shows a code to send Lin, and waits.", "at": "#join" },
+        ]),
+    )
+    .await;
+    steps(
+        &mut browsers,
+        "lin",
+        json!([
+            { "goto": lin.group_page(&house) },
+            { "wait": "“Sam” asks to join", "within": 60_000 },
+            { "shot": "ask-asks", "say": "On Lin’s home page, House says “Sam” asks to join, with the same code. The codes match.", "at": ".asks" },
+            { "click": "Let Sam in", "until": "Sam is in." },
+            { "shot": "ask-let-in", "say": "Lin presses Let Sam in." },
+        ]),
+    )
+    .await;
+    steps(
+        &mut browsers,
+        "sam",
+        json!([
+            { "wait": joined, "within": 60_000 },
+            { "shot": "ask-joined", "say": "Sam’s page joins by itself: Sam is in House, with nothing more to do." },
+        ]),
+    )
+    .await;
+    sam.group_named(HOUSE).await;
+    eprintln!(
+        "ask to join: Sam asked by Lin's ended invitation, Lin let Sam in, and Sam is in House"
+    );
+    drop((lin, sam));
 }
