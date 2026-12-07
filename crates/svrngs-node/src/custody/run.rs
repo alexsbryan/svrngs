@@ -112,7 +112,7 @@ struct Here<'a> {
 
 fn round(at: &Asking, handle: &Handle, memo: &mut Memo) {
     let data_dir = &at.door.data_dir;
-    let Some(keep) = at.keep.get() else {
+    let Ok(keep) = &*at.keep else {
         return tracing::trace!(target: "custody", "custody: no controller runs here, so nothing is kept for a group");
     };
     // Nothing for a group while Give's own program may run: starting an app it keeps would remove the volumes that

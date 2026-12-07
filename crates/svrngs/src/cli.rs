@@ -1572,7 +1572,14 @@ async fn start(
     let places = home().map(|h| h.join("svrngs"));
     tracing::debug!(target: "cli", ?places, "cli: where a group's folder is placed, or none with no $HOME");
     let dirs = (root.clone(), places);
-    let node = Node::start_every(dirs, key.clone(), relay, &asked, seeds, api, every);
+    // Keep, started before the node answers anything (node.rs `KeepStart`); one that can't start is said, and none runs.
+    #[cfg(unix)]
+    let keep = svrngs_node::keep::mine::Keep::start(&root.join("keep")).inspect_err(|why| {
+        tracing::warn!(target: "cli", why, "cli: what this computer keeps running is not kept: its controller did not start")
+    });
+    #[cfg(not(unix))]
+    let keep = Err("no Keep runs on this system".into());
+    let node = Node::start_every(dirs, key.clone(), relay, &asked, seeds, api, (every, keep));
     let node = node.await.map_err(|e: NodeError| {
         tracing::debug!(target: "cli", error = %e, "cli: refused — the node did not start");
         match e {
@@ -1591,15 +1598,6 @@ async fn start(
         && update::RESTARTS.set(Box::new(move || again(&argv))).is_ok();
     tracing::debug!(target: "cli", ?becomes, "cli: start — whether this svrngs, started by hand, becomes the one an update puts in its place itself");
     tokio::spawn(update::complete(root.clone()));
-    // The one controller keeping this computer's programs as asked, state in the data dir. If it can't start, that is
-    // said and the node runs without it.
-    #[cfg(unix)]
-    match svrngs_node::keep::mine::Keep::start(&root.join("keep")) {
-        Ok(keep) => node.keeps(keep),
-        Err(why) => {
-            tracing::warn!(target: "cli", why, "cli: what this computer keeps running is not kept: its controller did not start")
-        }
-    }
     let ran = serve(command, &root, &node, relay).await;
     // iroh says at error when an endpoint is dropped open, so it is closed
     // first, on a refusal as on Ctrl-C.

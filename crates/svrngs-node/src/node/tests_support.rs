@@ -61,9 +61,31 @@ impl Node {
         seeds: SeedText,
         api: SocketAddr,
     ) -> Result<Self, NodeError> {
+        let none = Err("a test's node keeps nothing".into());
+        Self::start_keeping(data_dir, key, relay, seeds, api, none).await
+    }
+
+    /// [`Node::start`] with `keep` as its Keep from its first answer.
+    pub async fn start_keeping(
+        data_dir: PathBuf,
+        key: SigningKey,
+        relay: &RelayConfig,
+        seeds: SeedText,
+        api: SocketAddr,
+        keep: KeepStart,
+    ) -> Result<Self, NodeError> {
         let every = crate::ring_sync::DEFAULT_RING_SYNC_INTERVAL;
         let places = Some(data_dir.join("svrngs"));
-        Self::start_every((data_dir, places), key, relay, &[], seeds, api, every).await
+        Self::start_every(
+            (data_dir, places),
+            key,
+            relay,
+            &[],
+            seeds,
+            api,
+            (every, keep),
+        )
+        .await
     }
 
     /// This node's folders, a group's placed under `places` instead: two
@@ -955,7 +977,7 @@ impl Node {
             (relay, held),
             seeds,
             (token, port, unbound),
-            every,
+            (every, Err("a test's node keeps nothing".into())),
             webrtc,
         )
         .await
@@ -998,7 +1020,7 @@ impl Node {
             (&relay, held),
             seeds,
             (token, port, serve),
-            every,
+            (every, Err("a test's node keeps nothing".into())),
             webrtc,
         )
         .await

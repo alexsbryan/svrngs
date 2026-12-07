@@ -182,13 +182,17 @@ pub enum NodeError {
 pub(crate) type Serve =
     Box<dyn FnOnce(axum::Router) -> Result<crate::api::Serving, crate::api::ApiError> + Send>;
 
+/// This computer's Keep, or why it has none, given before a node answers anything: no route asks one still starting
+/// (run 47749364845, K-CRASH-01).
+#[cfg(unix)]
+pub type KeepStart = Result<crate::keep::mine::Keep, String>;
+#[cfg(not(unix))]
+pub type KeepStart = Result<std::convert::Infallible, String>;
+
 /// A running node. Dropping it stops its round, its accept loop and its
 /// folders, their store shut ([`Stop`]).
 pub struct Node {
     host: Arc<Host>,
-    /// Where its routes find this computer's Keep ([`Node::keeps`]).
-    #[cfg(unix)]
-    keep: Arc<std::sync::OnceLock<crate::keep::mine::Keep>>,
     /// The state its routers ask, kept for what only a test asks
     /// (node/tests_support.rs): each router holds its own.
     #[cfg(any(test, feature = "test-support"))]
@@ -277,15 +281,7 @@ pub struct Host {
 }
 
 impl Node {
-    /// This computer's Keep, its controller started by the command, which
-    /// the home page and `svrngs run`, `keep` and `rules` change through.
-    #[cfg(unix)]
-    pub fn keeps(&self, keep: crate::keep::mine::Keep) {
-        let _ = self.keep.set(keep);
-    }
-
-    /// Starts a node over `data_dir`, signing and dialling with `key`, serving the record on loopback `api` (port `0`
-    /// picks one); rounds run every `every`.
+    /// A node over `data_dir`, signing with `key`, serving on loopback `api` (port `0` picks one), rounds every `every`.
     pub async fn start_every(
         (data_dir, places): (PathBuf, Option<PathBuf>),
         key: SigningKey,
@@ -293,7 +289,7 @@ impl Node {
         asked: &[Url],
         seeds: SeedText,
         api: SocketAddr,
-        every: Duration,
+        (every, keep): (Duration, KeepStart),
     ) -> Result<Self, NodeError> {
         crate::declared::secret_dir(&data_dir).map_err(|source| NodeError::DataDir {
             path: data_dir.clone(),
@@ -348,7 +344,7 @@ impl Node {
             (relay, held),
             seeds,
             (token, port, Box::new(serve) as Serve),
-            every,
+            (every, keep),
             webrtc,
         )
         .await
@@ -367,7 +363,7 @@ impl Node {
         (relay, held): (&RelayConfig, crate::tiers::Held),
         seeds: SeedText,
         (token, api_port, serve): (crate::api::Bearer, u16, Serve),
-        every: Duration,
+        (every, keep): (Duration, KeepStart),
         webrtc: Arc<crate::webrtc::WebRtc>,
     ) -> Result<Self, NodeError> {
         let direct = data_dir.join(crate::webrtc::direct::DIRECT_FILE);
@@ -458,8 +454,10 @@ impl Node {
             sessions: crate::session::Sessions::new(token.clone(), host.api_port),
             lenders: crate::origin::Lenders::default(),
             #[cfg(unix)]
-            keep: Default::default(),
+            keep: Arc::new(keep),
         };
+        #[cfg(not(unix))]
+        drop(keep);
         let judging = tokio::spawn(crate::door::judge_at_start(asking.door.clone()));
         let judging = n0_future::task::AbortOnDropHandle::new(judging);
         let room = crate::room::owner::spawn(asking.clone(), owner);
@@ -546,8 +544,6 @@ impl Node {
         ));
         let round = spawn_ring_sync_loop(round_folders, every, nudge, rounds);
         Ok(Self {
-            #[cfg(unix)]
-            keep: asking.keep.clone(),
             _folders: Stop(store, host.clone()),
             _usage: usage,
             host,
@@ -1006,10 +1002,9 @@ pub(crate) struct Asking {
     pub(crate) sessions: crate::session::Sessions,
     /// Which computers carry each carried app ([`crate::origin::Lenders`]).
     pub(crate) lenders: crate::origin::Lenders,
-    /// What this computer keeps running, once the command started it
-    /// ([`Node::keeps`]); none in a test's node, which keeps nothing.
+    /// What this computer keeps running, or why nothing ([`KeepStart`]).
     #[cfg(unix)]
-    pub(crate) keep: Arc<std::sync::OnceLock<crate::keep::mine::Keep>>,
+    pub(crate) keep: Arc<KeepStart>,
 }
 
 /// Keep's routes, the page's or the command's, where Keep builds.

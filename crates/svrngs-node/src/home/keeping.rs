@@ -39,9 +39,12 @@ async fn with_keep<T: Send + 'static>(
     f: impl FnOnce(&Keep) -> Result<T, String> + Send + 'static,
 ) -> Result<Json<T>, Response> {
     let keep = at.keep.clone();
-    let done = tokio::task::spawn_blocking(move || match keep.get() {
-        Some(keep) => f(keep),
-        None => Err(plan::RUN_NOT_HERE.into()),
+    let done = tokio::task::spawn_blocking(move || match &*keep {
+        Ok(keep) => f(keep),
+        Err(why) => {
+            tracing::debug!(target: "keep", why, "keep: refused — no controller here");
+            Err(plan::RUN_NOT_HERE.into())
+        }
     });
     let done = done.await.unwrap_or_else(|e| Err(e.to_string()));
     done.map(Json).map_err(LendRefusal::closed)

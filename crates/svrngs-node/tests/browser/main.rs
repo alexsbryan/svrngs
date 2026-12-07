@@ -60,7 +60,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use svrngs_core::link::Token;
 use svrngs_node::iroh::RelayConfig;
-use svrngs_node::node::Node;
+use svrngs_node::node::{KeepStart, Node};
 use svrngs_node::{actor_of, Person, Roster, SigningKey};
 use tokio::io::AsyncWriteExt;
 
@@ -139,7 +139,25 @@ async fn browser_node(
     me: u8,
     seed_text: fn(&Path) -> Result<Option<String>, String>,
 ) -> Node {
-    let node = Node::start(
+    browser_node_keeping(
+        dir,
+        relay,
+        me,
+        seed_text,
+        Err("a test's node keeps nothing".into()),
+    )
+    .await
+}
+
+/// [`browser_node`] with `keep` as its Keep from its first answer, as `svrngs` starts one (cli.rs `start`).
+async fn browser_node_keeping(
+    dir: &Path,
+    relay: String,
+    me: u8,
+    seed_text: fn(&Path) -> Result<Option<String>, String>,
+    keep: KeepStart,
+) -> Node {
+    let node = Node::start_keeping(
         dir.to_path_buf(),
         signing(me),
         &RelayConfig {
@@ -149,6 +167,7 @@ async fn browser_node(
         },
         seed_text,
         "127.0.0.1:0".parse().unwrap(),
+        keep,
     )
     .await
     .expect("a node starts");
@@ -277,11 +296,12 @@ async fn keep_folder(at: &Node, folder: &Path) {
     keep_folder_in(at, folder, NS).await;
 }
 
-/// A [`node`] with a real group: house's seed drawn by ada, kept and read back, `admitted` as bo. Use it, not `NS`,
-/// when a test needs the group's name.
+/// A [`node`] with a Keep, in the gate's user manager, and a real group: house's seed drawn by ada, `admitted` as bo.
 async fn house(dir: &Path, relay: &Server, admitted: &SigningKey) -> (Node, String) {
     use svrngs_node::group::{draw, Name};
-    let node = browser_node(dir, relay_url(relay), 1, svrngs_node::group::seed_text).await;
+    let keep = svrngs_node::keep::mine::Keep::start(&dir.join("keep")).unwrap();
+    let seeds = svrngs_node::group::seed_text;
+    let node = browser_node_keeping(dir, relay_url(relay), 1, seeds, Ok(keep)).await;
     let ada = Name::parse("ada").unwrap();
     let seed = draw(
         Name::parse("house").unwrap(),
@@ -1902,9 +1922,6 @@ async fn run_prefill_waits_for_confirmation_in_webkit() {
     let dir = tempfile::tempdir().unwrap();
     let relay = relay().await;
     let (ada, _) = house(dir.path(), &relay, &signing(7)).await;
-    // What svrngs keeps here, by this node's controller in the gate's
-    // private user manager, as `svrngs` starts it (cli.rs `start`).
-    ada.keeps(svrngs_node::keep::mine::Keep::start(&dir.path().join("keep")).unwrap());
     let held = free_here(20100).await;
     let port = held.local_addr().unwrap().port();
     let executable = dir.path().join("llama-server");
@@ -1971,9 +1988,6 @@ async fn share_then_keep_it_running_in_webkit() {
     let dir = tempfile::tempdir().unwrap();
     let relay = relay().await;
     let (ada, ns) = house(dir.path(), &relay, &signing(7)).await;
-    // What svrngs keeps here, by this node's controller in the gate's
-    // private user manager, as `svrngs` starts it (cli.rs `start`).
-    ada.keeps(svrngs_node::keep::mine::Keep::start(&dir.path().join("keep")).unwrap());
     let free = free_here(20000).await;
     let port = free.local_addr().unwrap().port();
     drop(free);

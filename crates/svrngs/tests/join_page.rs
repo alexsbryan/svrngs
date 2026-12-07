@@ -367,7 +367,10 @@ async fn sam_meeting_at(
         &[own.clone()],
         svrngs::group::seed_text,
         "127.0.0.1:0".parse().unwrap(),
-        svrngs_node::ring_sync::DEFAULT_RING_SYNC_INTERVAL,
+        (
+            svrngs_node::ring_sync::DEFAULT_RING_SYNC_INTERVAL,
+            Err("a test's node keeps nothing".into()),
+        ),
     )
     .await
     .expect("Sam's computer starts");
