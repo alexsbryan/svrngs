@@ -209,6 +209,8 @@ jobs:
               [ ! -e "$d" ] || du -sh "$d" 2>/dev/null || true
             done
             echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          # Where gate-run.sh starts podman, an `oom` is its conmon's: proof of why gate image found one in the checkout.
+          [ ! -e ~/.cache/svrngs-gate/oom ] || echo "conmon wrote $(ls -l --time-style=+%H:%M:%S ~/.cache/svrngs-gate/oom | cut -d' ' -f6-) in podman's folder"
       - if: always()
         run: |
           mkdir -p target/ci/${{ matrix.tier }} && cp target/check.log target/ci/${{ matrix.tier }}/
