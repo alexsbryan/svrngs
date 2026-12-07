@@ -21,7 +21,7 @@ minutes of play. When the old computer comes back, its later world is
 listed. Nobody opens a terminal for any of it.
 
 **Before the run.** Three computers, **Cy's**, **Bo's** and **Dee's**,
-each with svrngs and Podman, **Lend from this computer** switched on on
+each with svrngs and Podman, **Allow your groups to run apps on this computer** switched on on
 its home page and its yes said to Give's cards, and each in one group,
 joined by its link. Cy brings Give to the group once, from the home
 page's shelf. Each player has Factorio 2.1.23. All three screens are recorded.
@@ -90,10 +90,10 @@ stranger to svrngs, who watches the recording and counts.
 **The run is played twice, with two newcomers.**
 
 - **With Podman.** Podman is on the newcomer's computer already, and
-  **Lend from this computer** is on.
+  **Allow your groups to run apps on this computer** is on.
 - **Without.** Podman is not installed, and lending is off. The row asks
   once ("To keep Minecraft on this computer, svrngs needs Podman (free,
-  one install). Get Podman, then switch on Lend from this computer on
+  one install). Get Podman, then tick “Allow your groups to run apps on this computer” on
   your home page."), and the newcomer follows it.
 
 **The steps, as the page has them now.** Nobody is told them.

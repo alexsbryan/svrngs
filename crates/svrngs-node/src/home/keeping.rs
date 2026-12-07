@@ -170,8 +170,8 @@ async fn rows(State(at): State<Asking>) -> Result<Json<serde_json::Value>, Respo
     ))
 }
 
-/// `true` or `false`: Lend from this computer on or off, as the person's intent the custody rounds read; refused, the
-/// page says why and what to do.
+/// The home page's box for groups' apps turned on or off, the intent custody reads; refused, the page says why
+/// and what to do.
 async fn lending(State(at): State<Asking>, Json(on): Json<bool>) -> Result<Json<()>, Response> {
     let done = crate::custody::run::lend_from_here(&at.door.data_dir, on);
     done.map(Json).map_err(|why| {

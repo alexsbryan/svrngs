@@ -81,7 +81,7 @@ computer can keep it can pick it up.
 
 - [Podman](https://podman.io/docs/installation), free, which runs the game
   in a container. Give's page links to it as **Get Podman**.
-- **Lend from this computer** switched on, on its home page, under
+- **Allow your groups to run apps on this computer** switched on, on its home page, under
   **What you lend**. The home page then lists Give under what changed in
   each group: press **Open the new version** to say yes to Give's games.
   It asks again whenever they change, and keeps nothing new before you

@@ -348,6 +348,6 @@ restart=""
 # --give, from a Give page from before svrngs kept Give's apps itself:
 # lending is its person's to switch on (custody/run.rs `lending`), so this
 # line only says where.
-[ -z "$give" ] || say "Give is part of svrngs now. To keep apps your groups give you, switch on Lend from this computer on your home page."
+[ -z "$give" ] || say "Give is part of svrngs now. To keep apps your groups give you, tick “Allow your groups to run apps on this computer” on your home page."
 api="$(cat "$dir/api")"
 say "Your home page, the same address each time svrngs starts: http://svrngs.localhost:${api##*:}/" "$said"

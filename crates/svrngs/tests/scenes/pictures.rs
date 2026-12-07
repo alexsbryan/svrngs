@@ -197,7 +197,7 @@ async fn lend_from_here(engine: Engine) {
             { "goto": computer(&cy) },
             { "see": "#lending input[type=checkbox]" },
             { "check": "#lending input[type=checkbox]" },
-            { "shot": "give-lending", "say": "Cy ticks Lend from this computer. Her groups can keep their apps running on her computer, and each app asks her before it starts.", "at": "#lending" },
+            { "shot": "give-lending", "say": "Cy ticks “Allow your groups to run apps on this computer”. Each app asks her before it starts.", "at": "#lending" },
         ]),
     )
     .await;

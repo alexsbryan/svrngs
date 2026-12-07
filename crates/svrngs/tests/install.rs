@@ -1550,7 +1550,7 @@ fn install_sh_puts_svrngs_on_the_login_shell_s_path_once() {
 }
 
 /// What the line says to `--give`, the line an old Give page gives.
-const LEND_FROM_HERE: &str = "Give is part of svrngs now. To keep apps your groups give you, switch on Lend from this computer on your home page.";
+const LEND_FROM_HERE: &str = "Give is part of svrngs now. To keep apps your groups give you, tick “Allow your groups to run apps on this computer” on your home page.";
 
 /// An old Give page's line (`--give`) installs svrngs alone, since svrngs keeps Give's apps, and says where lending is
 /// switched on. Plant: Give download.

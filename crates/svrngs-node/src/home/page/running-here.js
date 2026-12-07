@@ -254,7 +254,7 @@ function Rules({ row: { name, rules = {}, can = [] }, home }) {
  */
 /** @typedef {{ run: 'turn', on: boolean, failed: 'refused' }} Turn */
 
-// Lend from this computer (keeping.rs `lending`): while it is on, the
+// Allow your groups to run apps on this computer (keeping.rs `lending`): while it is on, the
 // person's groups can have this computer keep their apps running, each
 // only after the person's own yes (ui/changes.js, under "changed"). A turn
 // posts the box as ticked to POST /run/lending and has HOME read again,
@@ -310,10 +310,10 @@ export function LendHere({ on, home }) {
   /** @param {Event} press */
   const held = (press) => turning && press.preventDefault();
   return html`<div id="lending"><p>
-      <label><input type="checkbox" checked=${state.on} aria-disabled=${turning ? 'true' : 'false'} aria-describedby="lending-does" onClick=${held} onChange=${turn} /> Lend from this computer</label>
+      <label><input type="checkbox" checked=${state.on} aria-disabled=${turning ? 'true' : 'false'} aria-describedby="lending-does" onClick=${held} onChange=${turn} /> Allow your groups to run apps on this computer</label>
       <span role="status">${state.said}</span>
     </p>
-    <p id="lending-does"><small>Your groups can keep their apps running on this computer. Each app asks you before it starts.</small></p></div>`;
+    <p id="lending-does"><small>Each app asks you before it starts.</small></p></div>`;
 }
 
 // The programs svrngs runs (GET /run's rows), read as it is drawn and on

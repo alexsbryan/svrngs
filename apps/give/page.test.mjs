@@ -204,7 +204,7 @@ test('a group starts an app from the shelf, and every member reads who keeps it 
     await as('cy', 'ka', 'a1');
     assert.match(
       await row('Minecraft'),
-      /To keep Minecraft on this computer, svrngs needs Podman \(free, one install\)\. Get Podman, then switch on Lend from this computer on your home page\./,
+      /To keep Minecraft on this computer, svrngs needs Podman \(free, one install\)\. Get Podman, then tick “Allow your groups to run apps on this computer” on your home page\./,
     );
     assert.equal(
       await page.getByRole('link', { name: 'Get Podman' }).first().getAttribute('href'),
