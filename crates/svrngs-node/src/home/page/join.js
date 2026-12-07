@@ -84,14 +84,11 @@ export const FIRST = {
 /** @param {State} state */
 export const who = (state) => state.for?.[1] ?? state.person.trim();
 
-/**
- * @param {HOME.PlaceProps['home']} home
- * @returns {Machine<State, Message, Effect>}
- */
 // How soon a join held as an ask (423, home.rs `not_joined`) is posted again: it joins a few seconds after its Let in.
 const ASK_AGAIN = 5000;
 
 // The join posted: joined, HOME told; held as an ask, said with its code, to post again; else refused.
+/** @param {HOME.PlaceProps['home']} home @returns {(asked: { link: string, person: string }) => Promise<Message>} */
 const joining =
   (home) =>
   ({ link, person }) =>
@@ -102,20 +99,29 @@ const joining =
       if (!response.ok) throw refusal(response, answer);
       // The group joined, as whom, `null` when it was in already, and why
       // its folder could not be made, `null` when it was (home.rs `join`).
-      const [joined, joinedAs, unplaced] = answer;
+      const [joined, joinedAs, unplaced] = /** @type {[string, string | null, string | null]} */ (
+        answer
+      );
       home({ type: 'again', q: { joined, person: joinedAs, unplaced } });
       return { type: 'joined', why: 'said, the groups read again' };
     });
 
 // Whether Join was pressed and its join is not answered yet, or is held as an ask.
+/** @param {State} state */
 const pressed = (state) => state.at.join === 'joining' || state.at.join === 'waiting';
 
 // A join held as an ask, said, and posted again (`wait`); one answered after its link was typed over is refused.
-const held = (state, { link, person, why }) =>
-  pressed(state)
-    ? go(state, { join: 'waiting' }, { why }, { run: 'wait', link, person, failed: 'unjoined' })
-    : no(state, 'a held join answered after its link was typed over');
+/** @param {State} state @param {Extract<Message, { type: 'waiting' }>} message */
+const held = (state, { link, person, why }) => {
+  const wait = /** @satisfies {Effect} */ ({ run: 'wait', link, person, failed: 'unjoined' });
+  if (!pressed(state)) return no(state, 'a held join answered after its link was typed over');
+  return go(state, { join: 'waiting' }, { why }, wait);
+};
 
+/**
+ * @param {HOME.PlaceProps['home']} home
+ * @returns {Machine<State, Message, Effect>}
+ */
 export const JOIN = (home) => ({
   states: { join: ['typing', 'checking', 'checked', 'refused', 'joining', 'waiting', 'keeping'] },
   io: {

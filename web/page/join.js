@@ -64,7 +64,14 @@ import { windowsSetup } from './windows-release.js?v=__VERSION__';
  * The effects its steps answer: the issuer asked which group the link
  * lets into, and the name redeemed there.
  * @typedef {{ run: 'ask', token: string, native?: boolean, failed: string }
- *   | { run: 'admit' | 'wait', token: string, told: string, group: Letting, name: string, failed: string }} Effect
+ *   | Redeeming & { run: 'admit' }
+ *   | Redeeming & { run: 'wait' }} Effect
+ */
+
+/**
+ * A redemption: the link's token, the issuer's answer, the group, the name
+ * it joins as. `wait` sends it again, the same key, once held as an ask.
+ * @typedef {{ token: string, told: string, group: Letting, name: string, failed: string }} Redeeming
  */
 
 // `joining`: the link's token, the groups kept when it was opened, what the
@@ -259,7 +266,7 @@ const goesBy = (group, status, text) => {
 };
 /**
  * `name` redeemed at the issuer, and the group it lets into kept here.
- * @param {Extract<Effect, { run: 'admit' }>} effect
+ * @param {Redeeming} effect
  * @returns {Promise<PageMessage>}
  */
 async function admitting({ token, told, group, name }) {
@@ -304,5 +311,7 @@ export const io = {
       return error.status === 409 ? { type: 'taken', why: error.said } : unjoined(error);
     }),
   wait: (effect) =>
-    new Promise((resolve) => setTimeout(resolve, ASK_AGAIN)).then(() => io.admit(effect)),
+    new Promise((resolve) => setTimeout(resolve, ASK_AGAIN)).then(() =>
+      io.admit({ ...effect, run: 'admit' }),
+    ),
 };

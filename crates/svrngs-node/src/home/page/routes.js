@@ -17,10 +17,11 @@ export const ENDED =
  */
 const read = (response) => response.json().catch(() => ({}));
 
-// A refusal in the route's own words, else by its status.
+// A refusal in the route's own words, else by its status, with the groups
+// it names to open (home.rs `opening`), when it names any.
 /**
  * @param {Response} response
- * @param {{ error?: string }} answer
+ * @param {{ error?: string, groups?: [id: string, name: string][] }} answer
  */
 export const refusal = (response, answer) =>
   Object.assign(new Error(answer.error || `answered ${response.status}`), {
