@@ -83,18 +83,21 @@ model's embeddings carried for Taste and the club's bars on it.
 From a svrngs checkout:
 
     podman build -t svrngs-gate -f scripts/gate/Containerfile scripts/gate
-    podman run --rm --init --user 0:0 --userns=keep-id:uid=1000,gid=1000 \
+    w=$PWD; cd "${TMPDIR:-/tmp}" && podman run --rm --init --user 0:0 --userns=keep-id:uid=1000,gid=1000 \
       --security-opt label=disable --shm-size=2g --pids-limit=-1 \
       --security-opt unmask=ALL --security-opt seccomp=unconfined \
       --device /dev/net/tun \
       --sysctl net.ipv4.ip_local_port_range="49152 65535" \
-      -v "$PWD:/work" \
+      -v "$w:/work" \
       -v svrngs-gate-cargo-registry:/home/gate/.cargo/registry \
       -v svrngs-gate-cargo-git:/home/gate/.cargo/git \
       -v svrngs-gate-npm:/home/gate/.npm \
       -v svrngs-gate-containers:/home/gate/.local/share/containers svrngs-gate
 
-The build takes about 10 minutes, once. Each flag is for a reason:
+The build takes about 10 minutes, once. podman starts outside the
+checkout: its conmon writes `oom` in its own folder when a unit in the
+container is killed for memory, as `gate image` tests, and check.sh fails a
+step that leaves a file in the checkout. Each flag is for a reason:
 
 - `--user 0:0` enters as the image's root, which its entrypoint needs
   for the one step below (delegate.sh) before it runs everything as
