@@ -264,6 +264,12 @@ pub struct Host {
     /// page's link is never closed by `new`'s.
     #[expect(clippy::disallowed_types, reason = "the links' sequencer")]
     pub(crate) minting: std::sync::Mutex<()>,
+    /// Who asks to join at an ended link, for this computer's person to let in (redeem.rs `Asks`); held across no await.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the redemptions' and Let in's one view of the asks"
+    )]
+    pub(crate) asks: std::sync::Mutex<crate::redeem::Asks>,
     /// Held while keeping a group and by [`Host::cut_over`], so the cut over never reads a half-kept group as meeting
     /// nowhere (demo/runs/flakes/2026-11-12).
     #[expect(clippy::disallowed_types, reason = "a group kept in one step")]
@@ -390,6 +396,7 @@ impl Node {
             asked: tokio::sync::watch::Sender::new(None),
             api_port,
             minting: Default::default(),
+            asks: Default::default(),
             meeting: Default::default(),
             stopping: Default::default(),
             stop_asked: Default::default(),

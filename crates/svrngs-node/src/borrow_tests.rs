@@ -63,6 +63,14 @@ fn a_borrow_link_or_a_guests_given_to_join_is_told_what_it_is() {
     let said = joining(&visit).unwrap_err().unwrap();
     assert!(said.starts_with("That link is for a visit"), "{said}");
     assert_eq!(joining("svrngs://join/cut"), Err(None));
+    // A short address goes to the home page, which looks it up (plant: its arm taken out, so it reads as cut).
+    let said = joining("https://join.svrnme.sh/acorn-basil-robin-0042")
+        .unwrap_err()
+        .unwrap();
+    assert!(
+        said.starts_with("That’s a short address. Run `svrngs open`"),
+        "{said}"
+    );
 }
 
 /// A link's names are read as names (svrngs_core::Name) and hide or reverse no text. Plant: `said` as it was, any text

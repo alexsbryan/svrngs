@@ -60,6 +60,7 @@ const ada = (more = {}) => ({
   'GET /v1/direct': { on: false, said: 'Direct connections are off for this WiFi.' },
   'GET /v1/play': [],
   'GET /update': { state: 'current' },
+  'GET /asks/terms': { days: 7, at_once: 5 },
   ...more,
 });
 const controls = (page) => words(page.all('.publication')[0]);
@@ -117,4 +118,94 @@ test('a short address not ready says what, why and how to retry', async () => {
     ),
     controls(page),
   );
+});
+
+// Someone held at an ended invitation is listed with the name they typed
+// and their code, and Let in posts that key for that group (home.rs
+// `let_in`), said in place, the row gone. Planted, watched failing:
+// group-links.js `Asks` not drawn in `Links`.
+test('who asks to join is listed with their code, and Let in lets that key in', async () => {
+  const posted = [];
+  const asking = [['k1', 'Dee', '482 913']];
+  const page = await open(
+    `${AT}/`,
+    ada({
+      'GET /asks?group=house': asking,
+      'POST /asks': (body) => (posted.push(body), 1_791_000_000),
+    }),
+  );
+  const row = words(page.all('ul.asks li')[0]);
+  assert.equal(row, '“Dee” asks to join. Their code: 482 913. Let Dee in');
+  await page.press('ul.asks button', 'Let Dee in');
+  assert.deepEqual(posted, [['house', 'k1']]);
+  assert.equal(page.all('ul.asks li').length, 0);
+  assert.ok(page.all('[role=status]').some((p) => words(p) === 'Dee is in.'));
+});
+
+// How long an ended invitation takes asks, and how many at once, are this
+// computer's named defaults (redeem.rs `Setting`), shown as read and kept
+// as chosen (home.rs `set`). Planted, watched failing: group-links.js
+// `Asking` posting the number as it was read.
+test('the days people can ask to join, and how many at once, are chosen here', async () => {
+  const posted = [];
+  const page = await open(
+    `${AT}/`,
+    ada({
+      'GET /publication?group=house': receipt('open'),
+      'POST /asks/terms': (body) => (posted.push(body), body),
+    }),
+  );
+  const [days] = page.all('select[name=days]');
+  assert.equal(days.value, '7');
+  assert.equal(page.all('select[name=at_once]')[0].value, '5');
+  await page.type('select[name=days]', '14');
+  assert.deepEqual(posted, [{ days: 14, at_once: 5 }]);
+  assert.equal(page.all('select[name=days]')[0].value, '14');
+});
+
+// The friend's story: a member pastes an invitation that ended into Join a
+// group. Each answer naming groups held here (home.rs `opening`: already
+// in, the sender's computer off, an ended short address) is said with a
+// link to open each, one press, never a name asked. Planted, watched
+// failing: join.js `check` dropping `groups` from its refusal.
+test('an ended or already-joined invitation links the groups held here, asking no name', async () => {
+  const short = 'https://join.example/acorn-basil-cabin-0042';
+  const long = 'https://group.example/#ENDED';
+  const asked = (link) => `GET /join?${new URLSearchParams({ link })}`;
+  const refused = (error, groups) => ({ status: 409, body: { error, groups } });
+  const page = await open(
+    `${AT}/`,
+    ada({
+      [asked(short)]: {
+        status: 410,
+        body: {
+          error:
+            'This invitation ended. Already in its group? Open it below. New to it? Ask whoever invited you for a new link.',
+          groups: [['house', 'house']],
+        },
+      },
+      [asked(long)]: refused(
+        'You’re already in house with sam. If this invitation is for another group, try again once sam’s computer is on.',
+        [
+          ['house', 'house'],
+          ['trip', 'trip'],
+        ],
+      ),
+    }),
+  );
+  const opens = () => page.all('#join li a').map((a) => [words(a), a.attributes.href]);
+  await page.type('#join input[name=link]', short);
+  assert.ok(
+    words(page.all('#join')[0]).includes(
+      'This invitation ended. Already in its group? Open it below.',
+    ),
+  );
+  assert.deepEqual(opens(), [['Open house', '/?group=house']]);
+  await page.type('#join input[name=link]', long);
+  assert.ok(words(page.all('#join')[0]).includes('You’re already in house with sam.'));
+  assert.deepEqual(
+    opens().map(([said]) => said),
+    ['Open house', 'Open trip'],
+  );
+  assert.equal(page.all('#join button').length, 0, 'no Join to press');
 });

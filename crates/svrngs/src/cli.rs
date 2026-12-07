@@ -2715,6 +2715,9 @@ impl From<NotJoined> for Refusal {
             NotJoined::Keep { group } => Unjudged::Keep(group.to_string()).into(),
             NotJoined::Left { group } => Refused::Left(group).into(),
             NotJoined::Older { group } => Refused::MadeOlder(group).into(),
+            why @ (NotJoined::Asked { .. } | NotJoined::InWith { .. }) => {
+                Refused::Said(why.to_string()).into()
+            }
         }
     }
 }
@@ -2745,6 +2748,9 @@ pub async fn asked(here: &impl Here, verb: Verb, relay: &RelayConfig) -> Result<
     })
 }
 
+/// How soon a join held as an ask is asked again, so it joins a few seconds after its Let in: a dial each time.
+const ASK_AGAIN: Duration = Duration::from_secs(5);
+
 /// `svrngs join` via the running svrngs (the one writer) or one [`serve`] started; one answering none of it is older:
 /// [`Refused::Older`], not the lock's.
 async fn join_running(
@@ -2760,12 +2766,24 @@ async fn join_running(
         link: whole,
         person: person.as_str().to_string(),
     };
-    let (_, text) = here.ask(JOINS_ROUTE, &asked).await?;
     let older = |why: String| {
-        tracing::debug!(target: "cli", %why, text, "cli: the svrngs running here answered no join, as one of an older build does not");
+        tracing::debug!(target: "cli", %why, "cli: the svrngs running here answered no join, as one of an older build does not");
         Refused::Older
     };
-    let said: JoinOutcome = serde_json::from_str(&text).map_err(|e| older(e.to_string()))?;
+    let mut waiting = false;
+    let said = loop {
+        let (_, text) = here.ask(JOINS_ROUTE, &asked).await?;
+        let said: JoinOutcome =
+            serde_json::from_str(&text).map_err(|e| older(format!("{e}: {text}")))?;
+        let JoinOutcome::Not(why @ NotJoined::Asked { .. }) = &said else {
+            break said;
+        };
+        if !std::mem::replace(&mut waiting, true) {
+            println!("{why}\nKeep this window open; it joins by itself.");
+        }
+        tracing::debug!(target: "cli", "cli: the join is held as an ask, so it is asked again in ASK_AGAIN");
+        tokio::time::sleep(ASK_AGAIN).await;
+    };
     let (seed, person, dir, placed) = match said {
         JoinOutcome::In {
             seed,

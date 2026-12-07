@@ -45,7 +45,7 @@ struct Receipt {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Request {
-    group: String,
+    pub(crate) group: String,
     #[serde(default)]
     id: Option<String>,
 }
@@ -97,6 +97,12 @@ impl Receipt {
     }
 }
 
+/// Whether this computer's person pressed Close joining on `link`'s invitation, so nobody asks to join by it.
+pub(crate) fn closed(host: &Host, group: &str, link: &str) -> bool {
+    let receipt = Receipt::read(host, group).ok().flatten();
+    receipt.is_some_and(|r| r.id == link && matches!(r.phase, Phase::Closing | Phase::Closed))
+}
+
 /// `link` as a QR code SVG path for the home page: a unit square per dark module, `size` wide with a quiet zone of
 /// four. None if too long for one.
 fn qr(link: &str) -> Option<serde_json::Value> {
@@ -127,9 +133,11 @@ fn resolver_at(root: &Path) -> Result<Url, Fault> {
     Ok(url)
 }
 
+const UNREAD: &str = "Couldn’t check that short address. Try again or paste the full invitation.";
+
 /// Resolve only short addresses from the release's resolver or the one
-/// this computer has configured. The full invitation needs no lookup.
-pub(crate) async fn resolve(root: &Path, address: &str) -> Result<Option<String>, String> {
+/// this computer has configured; a full invitation needs none. `Err(None)`: it ended.
+pub(crate) async fn resolve(root: &Path, address: &str) -> Result<Option<String>, Option<String>> {
     let address = address.trim();
     let Some((origin, _)) = address
         .rsplit_once('/')
@@ -143,8 +151,7 @@ pub(crate) async fn resolve(root: &Path, address: &str) -> Result<Option<String>
         tracing::debug!(target: "publication", "publication: no short lookup — address is not at a known resolver");
         return Ok(None);
     }
-    let unread =
-        || "Couldn’t check that short address. Try again or paste the full invitation.".to_owned();
+    let unread = || Some(UNREAD.to_owned());
     let reply = async {
         let response = client()?.get(address).send().await.map_err(fault)?;
         Ok::<_, Fault>((response.status(), read(response).await?))
@@ -153,8 +160,11 @@ pub(crate) async fn resolve(root: &Path, address: &str) -> Result<Option<String>
     tracing::debug!(target: "publication", answered = reply.is_ok(), "publication: short lookup finished");
     let (status, reply) = reply.map_err(|_| unread())?;
     tracing::debug!(target: "publication", %status, open = reply["state"] == "open", "publication: short lookup answered");
+    if reply["state"] == "ended" {
+        return Err(None);
+    }
     if !status.is_success() || reply["state"] != "open" {
-        return Err(reply["message"].as_str().map_or_else(unread, str::to_owned));
+        return Err(reply["message"].as_str().map(str::to_owned).or_else(unread));
     }
     let token = reply["token"].as_str().ok_or_else(unread)?;
     match reply.get("page") {
@@ -336,7 +346,7 @@ async fn send(
 
 /// Three words and a number (resolver/handler.mjs `phrase`), or five
 /// words from an older resolver.
-fn issued_phrase(phrase: &str) -> bool {
+pub(crate) fn issued_phrase(phrase: &str) -> bool {
     (4..=5).contains(&phrase.split('-').count())
         && !phrase.contains(|c: char| !matches!(c, 'a'..='z' | '0'..='9' | '-'))
         && !phrase.split('-').any(str::is_empty)

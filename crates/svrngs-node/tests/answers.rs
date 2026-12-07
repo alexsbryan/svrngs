@@ -66,6 +66,20 @@ fn each_join_outcome_keeps_its_bytes() {
             Outcome::Not(NotJoined::Older { group: group() }),
             r#"{"outcome":"older","group":"house"}"#,
         ),
+        (
+            Outcome::Not(NotJoined::Asked {
+                code: "482 913".into(),
+                group: group(),
+            }),
+            r#"{"outcome":"asked","code":"482 913","group":"house"}"#,
+        ),
+        (
+            Outcome::Not(NotJoined::InWith {
+                person: "Sam".into(),
+                groups: vec![("g1".into(), group())],
+            }),
+            r#"{"outcome":"in_with","person":"Sam","groups":[["g1","house"]]}"#,
+        ),
     ];
     for (outcome, bytes) in cases {
         assert_eq!(serde_json::to_string(&outcome).unwrap(), bytes);

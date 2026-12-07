@@ -60,6 +60,15 @@ pub enum NotJoined {
     /// stands again (groups-leave; DESIGN §6, "Leaving a group").
     #[error("You’re no longer in {group} on this computer, and you can’t join it again from here yet. Join from your phone or another computer instead.")]
     Left { group: Name },
+    /// The link ended, and its computer holds this join as an ask until its person lets it in (redeem.rs `hold`).
+    #[error("This invitation to {group} ended, so the person who sent it has to let you in. Send them this code: {code}. You’ll join once they do.")]
+    Asked { code: String, group: Name },
+    /// Its sender's computer did not answer, and they are in `groups` with this computer: which one it is for is not guessed.
+    #[error("You’re already in {} with {person}. If this invitation is for another group, try again once {person}’s computer is on.", groups.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>().join(", "))]
+    InWith {
+        person: String,
+        groups: Vec<(String, Name)>,
+    },
     /// An older svrngs made the group, so nobody joins it now (svrn-docs
     /// EUDOXIA_JUDGE §2a).
     #[error("{}", svrngs_core::made_older(group.as_str()))]
@@ -73,7 +82,10 @@ impl Host {
         tracing::debug!(target: "join", relays = ?link.token.relays, "join: asking what a link is for, through its relays for this dial alone");
         let request = AskRequest::sign(&link.token.key(), self.rail.signer());
         let asked = ask(&*self.transport, addr(&link.token), &request).await;
-        let asked = asked.map_err(|e| not_let_in(e, None))?;
+        let asked = asked.map_err(|e| match (not_let_in(e, None), self.with(&link.token)) {
+            (NotJoined::IssuerAway, Some((person, groups))) => NotJoined::InWith { person, groups },
+            (why, _) => why,
+        })?;
         let Some(seed) = group::answered(&asked.group, &asked.seed) else {
             tracing::debug!(target: "join", group = %asked.group, "join: the issuer's answer is not believed, so nothing is redeemed");
             return Err(NotJoined::LinkRefused);
@@ -97,6 +109,22 @@ impl Host {
             Ok(_) => {}
         }
         Ok((asked, seed))
+    }
+
+    /// The person who sent `token` and the groups this computer stands in with them, by id and name; `None` with none.
+    pub(crate) fn with(&self, token: &Token) -> Option<(String, Vec<(String, Name)>)> {
+        let issuer = hex::encode(token.issuer.as_bytes());
+        let shared = group::groups(self.rail.root())
+            .into_iter()
+            .filter_map(|seed| {
+                let standing = self.rail.standing(&seed.id()).ok()?;
+                standing.member(&self.actor)?;
+                let them = standing.member(&issuer)?.person.to_string();
+                Some((them, (seed.id(), seed.name().clone())))
+            });
+        let (people, groups): (Vec<_>, Vec<_>) = shared.unzip();
+        tracing::debug!(target: "join", in_with = groups.len(), "join: the groups this computer stands in with the link's sender");
+        Some((people.into_iter().next()?, groups))
     }
 
     /// Redeem `link` as `person`; nothing is written until the issuer lets this computer in, so a refused link leaves
@@ -163,6 +191,10 @@ fn not_let_in(e: RedeemError, group: Option<&Name>) -> NotJoined {
     tracing::debug!(target: "join", error = %e, "join: not let in");
     match e {
         RedeemError::Refused(_) => NotJoined::LinkRefused,
+        RedeemError::Asked(code) => group.map_or(NotJoined::IssuerAway, |g| NotJoined::Asked {
+            code,
+            group: g.clone(),
+        }),
         RedeemError::NameTaken(holder) => match group {
             Some(group) => NotJoined::NameTaken {
                 holder,

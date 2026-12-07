@@ -118,3 +118,38 @@ test('joined, the form is empty again, and HOME says so from what was joined', a
   const { state } = HOME({}).step(home, told[0]);
   assert.deepEqual([state.at, state.q], [{ groups: 'rereading', said: 'joined' }, q]);
 });
+
+test('a join held as an ask says its code, waits, and joins by itself once let in', async (t) => {
+  const [s, out] = run(
+    FIRST,
+    { type: 'typed', field: 'link', value: 'l' },
+    { type: 'checked', n: 1, for: ['Trip', null, 'l'] },
+    { type: 'join' },
+    { type: 'waiting', link: 'l', person: 'Dee', why: 'Send them this code: 482 913.' },
+    { type: 'join' },
+  );
+  assert.deepEqual(out[3], [{ run: 'wait', link: 'l', person: 'Dee', failed: 'unjoined' }]);
+  assert.equal(out[4], 'a join is under way, and is answered first');
+  assert.deepEqual([s.at.join, s.why], ['waiting', 'Send them this code: 482 913.']);
+  const typed = JOIN.step(s, { type: 'typed', field: 'link', value: 'm' }).state;
+  const late = JOIN.step(typed, { type: 'waiting', link: 'l', person: 'Dee', why: '' });
+  assert.equal(late.refused, 'a held join answered after its link was typed over');
+  // 423 is held (home.rs `not_joined`); posted again after ASK_AGAIN, it is in.
+  const told = [];
+  const io = made((m) => told.push(m)).io;
+  const held = Response.json({ error: 'Send them this code: 482 913.' }, { status: 423 });
+  t.mock.method(globalThis, 'fetch', async () => held);
+  const waiting = await io.join({ link: 'l', person: 'Dee' });
+  assert.deepEqual(waiting, {
+    type: 'waiting',
+    link: 'l',
+    person: 'Dee',
+    why: 'Send them this code: 482 913. Keep this page open.',
+  });
+  t.mock.method(globalThis, 'fetch', async () => Response.json(['Trip', 'Dee', null]));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const again = io.wait({ link: 'l', person: 'Dee' });
+  t.mock.timers.tick(5000);
+  assert.equal((await again).type, 'joined');
+  assert.deepEqual(told, [{ type: 'again', q: { joined: 'Trip', person: 'Dee', unplaced: null } }]);
+});

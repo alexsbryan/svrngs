@@ -14,12 +14,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::invite::Unminted;
 use crate::iroh::{Alpn, Dialer, EndpointAddr, Net};
-use crate::node::Asking;
+use crate::node::{Asking, Host};
 use crate::register::Standing;
 use crate::ring_routes::err;
 use crate::{actor_of, Name, NotAName, OpId, Person, RailError, RingRail, Visit};
 use std::collections::BTreeMap;
 use svrngs_core::RedeemRefusal;
+use svrngs_core::{Admission, Invited};
 
 pub use svrngs_core::joining::{AskRequest, Asked, RedeemRequest};
 
@@ -76,6 +77,8 @@ enum NotAdmitted {
     /// The interpreter would not count the `Visit`, so nothing is written:
     /// past a bound, or none of this computer's slots free.
     Uncounted,
+    /// An ended link's redemption held as an ask, with its code ([`Host::hold`]).
+    Asked(String),
 }
 
 /// What a guest's page presents (GUESTS §5): a fresh ask proving it holds the link and dials as its key, and the name
@@ -125,7 +128,7 @@ async fn redeem_route(
     dialer: Option<Extension<Dialer>>,
     Json(req): Json<RedeemRequest>,
 ) -> Response {
-    let redeemed = serve_redeem(&at.host.rail, dialer.map(|Extension(d)| d.actor()), &req);
+    let redeemed = serve_redeem(&at.host, dialer.map(|Extension(d)| d.actor()), &req);
     answer("redeem", &req.key, redeemed)
 }
 
@@ -209,6 +212,10 @@ fn answer<T: Serialize>(route: &str, key: &str, decided: Result<T, NotAdmitted>)
                 "redeem: refused — the group cut this key, by its person's leave or a removal; answered 410, so it is said as that, never as a refused link (#181)");
             err(StatusCode::GONE, REFUSAL)
         }
+        Err(NotAdmitted::Asked(code)) => {
+            tracing::debug!(target: "redeem", route, key, %code, "redeem: held as an ask; answered 423 with its code");
+            (StatusCode::LOCKED, code).into_response()
+        }
         Err(NotAdmitted::Decided(RedeemRefusal::NameTaken(holder))) => {
             tracing::debug!(target: "redeem", route, key, %holder,
                 "redeem: refused — a standing person goes by the name; answered 409 with theirs");
@@ -266,19 +273,32 @@ fn presented(
     Ok(())
 }
 
-/// The redemption, as an adapter: parse ([`parse_redeem`]), check this node holds the group, and let the runtime's
-/// `commit` decide under the write lock.
+/// The redemption, as an adapter: parsed, its group held here, any ask met ([`Host::hold`]), then `commit` decides under the
+/// write lock.
 fn serve_redeem(
-    rail: &RingRail,
+    host: &Host,
     dialer: Option<String>,
     req: &RedeemRequest,
 ) -> Result<Redeemed, NotAdmitted> {
+    let rail = &host.rail;
     let person = parse_redeem(dialer.as_deref(), req)?;
     let group = req.group.as_str();
     match rail.standing(group) {
         Ok(Standing::Members(_)) => {}
         Ok(_) => return Err(NotAdmitted::NotHeld),
         Err(e) => return Err(NotAdmitted::Unjudged(e)),
+    }
+    let mut asks = (host.asks.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+    let admission = rail.admission(group).map_err(NotAdmitted::Unjudged)?;
+    let register = admission.membership();
+    let mine = (register.invites.values()).filter(|i| i.issuer == host.actor && i.key == req.link);
+    let ask = asks.get(&req.key).filter(|a| a.req.link == req.link);
+    let member = register.standing.contains(&req.key);
+    let held = !member && ask.map_or(mine.count() > 1, |a| !a.yes);
+    tracing::debug!(target: "redeem", key = %req.key, member, ?ask, held,
+        "redeem: held as an ask while its key waits, or its link was opened again for another; never a member's");
+    if held {
+        return Err(host.hold(&mut asks, &admission, req));
     }
     let command = svrngs_core::Redeem {
         invite: req.invite.clone(),
@@ -304,7 +324,86 @@ fn serve_redeem(
                 "redeem: admitted — the Admit is written, naming the device the request named");
             Ok(Redeemed::Admitted(admit))
         }
+        Err(RedeemRefusal::Uncounted) => Err(host.hold(&mut asks, &admission, req)),
         Err(why) => Err(NotAdmitted::Decided(why)),
+    }
+}
+
+/// Someone held at an ended link, for this computer's person to let in: the redemption, its link's end, and their yes.
+#[derive(Debug)]
+pub(crate) struct Ask {
+    pub req: RedeemRequest,
+    ended: i64,
+    pub yes: bool,
+}
+
+/// The asks this computer holds, by the asker's key, in memory: a restart forgets them, and whoever waits is held again.
+pub(crate) type Asks = BTreeMap<String, Ask>;
+
+/// This computer's say on asks, for every group's invitations, chosen on its home page (home.rs `set_terms`).
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub(crate) struct AskTerms {
+    /// Days an ended invitation takes asks (0: none): 7, the operator's (2026-12-06).
+    pub days: u8,
+    /// Asks an invitation holds at once: 5, the operator's (2026-12-06).
+    pub at_once: u8,
+}
+
+impl AskTerms {
+    const FILE: &str = "ask-terms";
+
+    /// This computer's: its file's, else the defaults.
+    pub(crate) fn read(root: &Path) -> Self {
+        let kept = crate::group::kept(&root.join(Self::FILE)).ok().flatten();
+        let set = kept.and_then(|k| serde_json::from_str(&k).ok());
+        tracing::debug!(target: "redeem", ?set, "redeem: the asks' terms its file says, else the defaults");
+        set.unwrap_or(Self {
+            days: 7,
+            at_once: 5,
+        })
+    }
+
+    pub(crate) fn keep(self, root: &Path) -> std::io::Result<()> {
+        std::fs::write(root.join(Self::FILE), serde_json::to_vec(&self)?)
+    }
+}
+
+/// Six digits of `key`, in hex, for the asker and the inviter to match: display only, it lets nobody in.
+pub(crate) fn code(key: &str) -> String {
+    let n = u32::from_str_radix(key.get(..8).unwrap_or_default(), 16).unwrap_or_default();
+    format!("{:03} {:03}", n / 1000 % 1000, n % 1000)
+}
+
+/// Asks past their days dropped: now and the days in seconds, or `None` when the clock reads before 1970.
+pub(crate) fn lapse(asks: &mut Asks, root: &Path) -> Option<(i64, i64)> {
+    let now = crate::door::unix_now()?;
+    let days = i64::from(AskTerms::read(root).days) * 86_400;
+    asks.retain(|_, a| days > 0 && now < a.ended + days);
+    Some((now, days))
+}
+
+impl Host {
+    /// `req`, its link ended, held as an ask with its code; refused as before with no clock, days past, asks full, a
+    /// device link, or joining closed.
+    fn hold(&self, asks: &mut Asks, at: &Admission, req: &RedeemRequest) -> NotAdmitted {
+        let root = self.rail.root();
+        let invite = at.newest_invite(&self.actor, &req.link).map(|(_, i)| i);
+        let open = |((now, days), i): ((i64, i64), &Invited)| days > 0 && now < i.until + days;
+        let ended = (lapse(asks, root).zip(invite))
+            .filter(|&w| open(w))
+            .map(|(_, i)| i);
+        let ended = ended.filter(|i| i.device_of.is_none()).map(|i| i.until);
+        let taken = asks.values().filter(|a| a.req.link == req.link).count();
+        let room = taken < usize::from(AskTerms::read(root).at_once) || asks.contains_key(&req.key);
+        let closed = crate::publication::closed(self, &req.group, &req.link);
+        tracing::debug!(target: "redeem", key = %req.key, ?ended, room, closed,
+            "redeem: an ended link's redemption held as an ask while it takes asks, else refused as any");
+        let (Some(ended), true, false) = (ended, room, closed) else {
+            return NotAdmitted::Decided(RedeemRefusal::Uncounted);
+        };
+        let (code, req, yes) = (code(&req.key), req.clone(), false);
+        asks.insert(req.key.clone(), Ask { req, ended, yes });
+        NotAdmitted::Asked(code)
     }
 }
 
@@ -335,6 +434,9 @@ pub enum RedeemError {
     /// The issuer's node answered that it could not judge: [`UNJUDGED`].
     #[error("the issuer could not judge")]
     Unjudged,
+    /// The issuer's node held the redemption as an ask to join, for its person to let in: the code it answered.
+    #[error("held as an ask to join, code {0}")]
+    Asked(String),
     /// No answer, or one this build cannot read.
     #[error("no answer: {0}")]
     NoAnswer(String),
@@ -393,6 +495,7 @@ async fn call<T: DeserializeOwned>(
             ))
         }
         StatusCode::GONE => Err(RedeemError::Cut),
+        StatusCode::LOCKED => Err(RedeemError::Asked(String::from_utf8_lossy(said).into())),
         StatusCode::SERVICE_UNAVAILABLE => Err(RedeemError::Unjudged),
         other => Err(RedeemError::NoAnswer(format!("HTTP {other}"))),
     }

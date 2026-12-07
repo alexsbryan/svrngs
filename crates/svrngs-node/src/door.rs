@@ -209,7 +209,7 @@ impl LendRefusal {
     /// svrngs's answer, `status` and `body`, its kind in the body and the
     /// header, its words kept for [`paged`], and its kind for the feed
     /// ([`asked_by`]).
-    fn said(self, status: StatusCode, mut body: serde_json::Value) -> Response {
+    pub(crate) fn said(self, status: StatusCode, mut body: serde_json::Value) -> Response {
         body["kind"] = self.as_str().into();
         let words = Words(body["error"].as_str().unwrap_or_default().to_string());
         let kind = [(REFUSED_HEADER, HeaderValue::from_static(self.as_str()))];

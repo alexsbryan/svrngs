@@ -299,13 +299,15 @@ async fn the_join_box_checks_a_short_address_and_the_address_it_opens() {
     let preview = paged(&second.node, "GET", &short, Value::Null).await;
     assert_eq!(preview, (StatusCode::OK, json!(["Trip", "Sam", canonical])));
     let expired = check(&format!("{address}/acorn-basil-robin-0043"));
-    assert_eq!(
-        paged(&second.node, "GET", &expired, Value::Null).await,
-        (
-            StatusCode::BAD_REQUEST,
-            json!({"kind": "closed", "error": ended})
-        )
+    // Ended, the groups held here to open, never the resolver's dead end (home.rs `ended`).
+    let (status, said) = paged(&second.node, "GET", &expired, Value::Null).await;
+    assert_eq!(status, StatusCode::GONE);
+    let words = said["error"].as_str().unwrap();
+    assert!(
+        words.starts_with("This invitation ended. Already in its group? Open it below."),
+        "{said}"
     );
+    assert_eq!(said["groups"][0][1], "Lab", "{said}");
     task.abort();
     for link in [&canonical, &format!("{canonical}&native")] {
         assert_eq!(
