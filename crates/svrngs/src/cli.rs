@@ -572,7 +572,7 @@ pub fn data_dir() -> Result<PathBuf, Refusal> {
 
 /// `$HOME`, read here alone, at the edge: the data dir and group folders live under it (folder.rs `places`). `None`
 /// when unset or empty.
-fn home() -> Option<PathBuf> {
+pub(crate) fn home() -> Option<PathBuf> {
     // Windows sets USERPROFILE, whose ACL is its user's, SYSTEM's and the
     // Administrators' alone, and which `.svrngs` and its secrets inherit.
     let named = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
@@ -653,10 +653,19 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let port = dir.to_str().and_then(|p| share::resolve_target(p).ok());
             let port = port.filter(|_| was.is_none() && !dir.exists());
             tracing::debug!(target: "cli", ?port, "cli: check — a port when no folder of that name is here, its service judged; else the folder");
-            let report = match port {
+            let mut report = match port {
                 Some(port) => crate::check::check(port).await,
                 None => return checked(&dir, was.as_deref()),
             };
+            let lends = lend::all(&root).unwrap_or_default().into_iter().flatten();
+            let shown = lends.filter(|l| l.terms.source.is_some() && l.port() == port);
+            if let Some(lend) = shown.into_iter().next() {
+                report.shown(&format!(
+                    "{}'s code is shown to {}",
+                    lend.name,
+                    share::code::groups_of(&root, &lend)
+                ));
+            }
             match report.verdict() {
                 crate::check::Verdict::Passed => report.to_string(),
                 _ => return Err(Refusal::Check(report)),
@@ -875,6 +884,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 .flatten()
                 .ok_or_else(|| Unjudged::Keep(lend.name.to_string()))?;
             lend.terms.links = svrngs_node::described::keep(&root, &lend).await;
+            share::code::asked(here, &root, &lend, &witness.answers)?;
             if asked.readers {
                 share_readers(here, &lend, (asked.port, theirs)).await?;
             }
@@ -2638,7 +2648,7 @@ fn not_lent(root: &Path, name: &LendName) -> Refusal {
 
 /// Why a lend's declaration could not be read or changed, traced, and said
 /// after what `still` holds of its keys: what stopped, why, and the fix.
-fn unkept(name: &LendName, still: &'static str) -> impl Fn(lend::LendError) -> Unjudged {
+pub(crate) fn unkept(name: &LendName, still: &'static str) -> impl Fn(lend::LendError) -> Unjudged {
     let name = name.clone();
     move |e| {
         tracing::debug!(target: "cli", lend = %name, error = %e, "cli: the lend cannot be changed");

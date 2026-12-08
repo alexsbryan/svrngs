@@ -12,8 +12,9 @@ database, and what to change. Name the folder of the version it follows
 after it, and it checks that the new schema.sql only adds to that one's.
 `svrngs check <port>` asks a service of yours on that port what a lend's
 door would, and says whether it explains itself as the guide asks: each
-line passed, failed, could-not-judge or never-ran, with the fix. It reads
-the description and never calls what it describes.
+line passed, failed, could-not-judge or never-ran, with the fix. It asks
+whether its description is there, never what it says. Code you show for a
+lend on that port counts as explaining it.
 
   svrngs
       Open your home page, starting svrngs first if it isn't running here,
@@ -136,7 +137,9 @@ the description and never calls what it describes.
       At a terminal, svrngs shows who can use it, when it can come back,
       and whether it needs a restart before asking you to share. --plan
       shows the review alone. With no terminal, `share` shares this run
-      only.
+      only. At a terminal, it then asks whether to show the program's code
+      to the same groups, its list first; Enter keeps it to yourself, and
+      sharing again and typing stop stops showing it.
       While you're using <name> (`svrngs mine`), a --limit that would pause
       sharing says so and asks for --pause.
 

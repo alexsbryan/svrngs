@@ -236,7 +236,7 @@ pub const ASK_WITHIN: Duration = Duration::from_secs(5);
 /// memory. Past it, its head alone.
 pub const READ_WITHIN: usize = 4 << 20;
 
-/// A service's answer to one ask: its status, `Link` headers, type, `Location` and MCP session, and its body, none past
+/// A service's answer to one ask: its status, `Link` headers, type and `Location`, and its body, none past
 /// [`READ_WITHIN`].
 #[derive(Debug, Clone, Default)]
 pub struct Answer {
@@ -244,8 +244,6 @@ pub struct Answer {
     pub links: Vec<String>,
     pub kind: Option<String>,
     pub location: Option<String>,
-    /// `Mcp-Session-Id`, the session an MCP server before 2026-07-28 opens at `initialize`.
-    pub session: Option<String>,
     pub body: Option<Vec<u8>>,
 }
 
@@ -266,32 +264,15 @@ impl Answer {
     }
 }
 
-/// `GET path` on `to`, the service at `port`, asked with the door's `Host`; none when it doesn't answer within
-/// [`ASK_WITHIN`].
+/// `GET path` on `to`, the service at `port`, with the door's `Host`; none past [`ASK_WITHIN`]. Not `http::client`:
+/// it rides the lend's check.
 pub async fn get(to: impl Duplex + 'static, port: NonZeroU16, path: &LendPath) -> Option<Answer> {
-    sent(
-        to,
-        port,
-        axum::http::Request::get(path.as_str()),
-        String::new(),
-    )
-    .await
-}
-
-/// `asked` with `body` on `to`, as the door asks the service at `port`. Not `http::client`: at a yes it rides the lend's
-/// own check.
-pub async fn sent(
-    to: impl Duplex + 'static,
-    port: NonZeroU16,
-    asked: axum::http::request::Builder,
-    body: String,
-) -> Option<Answer> {
-    let path = asked.uri_ref().map(|u| u.to_string()).unwrap_or_default();
+    let path = path.as_str();
     let asked = async {
         let mut on = crate::share::http_on(to).await?;
-        let request = asked
+        let request = axum::http::Request::get(path)
             .header(header::HOST, crate::door::own_address(port))
-            .body(body)
+            .body(String::new())
             .ok()?;
         let answer = on.send_request(request).await.ok()?;
         let said = |name: &str| {
@@ -307,7 +288,6 @@ pub async fn sent(
             links: said("link"),
             kind: said("content-type").into_iter().next(),
             location: said("location").into_iter().next(),
-            session: said("mcp-session-id").into_iter().next(),
             body: None,
         };
         let body = http_body_util::Limited::new(answer.into_body(), READ_WITHIN);

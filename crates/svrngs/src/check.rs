@@ -1,21 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `svrngs check <port>`: a service here asked as a lend's door asks it, held to the guide's "Make your service
-//! explain itself" in four verdicts.
+//! `svrngs check <port>`: a service here asked as a lend's door asks it, in four verdicts: whether it links a
+//! description, never what it says.
 
 use std::fmt;
 use std::io::Write as _;
 use std::num::NonZeroU16;
 
-use std::future::Future;
-use std::pin::Pin;
-
-use serde_json::Value;
 use svrngs_node::described::{self, Answer, By, Found, Links, Rel, READ_WITHIN};
 use svrngs_node::door::LendPath;
-
-mod mcp;
-mod openapi;
-mod td;
 
 /// A line's verdict, and the whole check's, the worst line's: each its own exit code (can-041eae758a77).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -51,7 +43,6 @@ impl Verdict {
 pub enum Line {
     Answers,
     Linked,
-    Parses,
     Other(Rel),
 }
 
@@ -60,7 +51,6 @@ impl fmt::Display for Line {
         f.write_str(match self {
             Line::Answers => "answers at /",
             Line::Linked => "linked",
-            Line::Parses => "parses",
             Line::Other(rel) => rel.as_str(),
         })
     }
@@ -74,16 +64,38 @@ pub struct Report {
 }
 
 impl Report {
-    /// The worst line's verdict; never-ran counts only for "parses", as no docs or status link is no fault.
+    /// The worst line's verdict; never-ran counts only for "linked", no description, as no docs or status link is no
+    /// fault.
     pub fn verdict(&self) -> Verdict {
         let counts =
-            |(v, l, _): &&(Verdict, Line, String)| *v != Verdict::NeverRan || *l == Line::Parses;
+            |(v, l, _): &&(Verdict, Line, String)| *v != Verdict::NeverRan || *l == Line::Linked;
         self.lines
             .iter()
             .filter(counts)
             .map(|(v, ..)| *v)
             .max()
             .unwrap_or(Verdict::Passed)
+    }
+
+    /// The "linked" line, its service having answered, as a lend of it shows its code, `code` saying so: linked by a
+    /// description, by code, or both.
+    pub fn shown(&mut self, code: &str) {
+        let linked = self.lines.iter().position(|(_, l, _)| *l == Line::Linked);
+        let unlinked = self
+            .lines
+            .iter_mut()
+            .find(|(v, l, _)| *l == Line::Linked && *v == Verdict::NeverRan);
+        tracing::debug!(target: "check", port = self.port, answered = linked.is_some(), described = unlinked.is_none(), "check: a lend of it shows its code, so it is linked by its code too");
+        if let Some((verdict, _, words)) = unlinked {
+            let advice = "a description made from the code helps programs that don't read code: serve one, and add `Link: </openapi.json>; rel=\"service-desc\"` to your answer to GET /";
+            (*verdict, *words) = (Verdict::Passed, format!("{code}, so programs that read code learn how it is used from there\n{:<17}advice: {advice}", ""));
+        } else if linked.is_some() {
+            self.say(
+                Verdict::Passed,
+                Line::Linked,
+                format!("{code}, beside what it links"),
+            );
+        }
     }
 
     fn say(&mut self, verdict: Verdict, line: Line, words: String) {
@@ -123,65 +135,6 @@ pub fn summary(links: Option<&Links>, port: NonZeroU16) -> String {
     }
 }
 
-/// The description formats svrngs reads, a set closed: each an adapter in its own file, chosen here alone. No line
-/// names one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Format {
-    OpenApi,
-    Td,
-    Mcp,
-}
-
-impl Format {
-    const ALL: [Format; 3] = [Format::OpenApi, Format::Td, Format::Mcp];
-
-    fn adapter(self) -> &'static dyn Adapter {
-        match self {
-            Format::OpenApi => &openapi::OpenApi,
-            Format::Td => &td::Td,
-            Format::Mcp => &mcp::Mcp,
-        }
-    }
-}
-
-/// A protocol asked whether it describes itself: none if it isn't spoken there; where it is, its description or why
-/// not.
-type Asking = Pin<Box<dyn Future<Output = Option<(LendPath, Result<Value, String>)>> + Send>>;
-
-/// What a format gives the check: its documents read into [`Op`]s, which every line reads alone.
-trait Adapter: Sync {
-    /// Whether `doc`, found by a `service-desc` link, is of this format.
-    fn recognises(&self, doc: &Value) -> bool;
-    /// The format and its version, as a line says it: `OpenAPI 3.1.0`.
-    fn name(&self, doc: &Value) -> String;
-    fn title<'d>(&self, doc: &'d Value) -> &'d str;
-    /// Where an operation says what it does, for the advice.
-    fn summary(&self) -> &'static str;
-    /// What `doc` lacks of the structure a program reads: each fails "parses".
-    fn lacks(&self, doc: &Value) -> Vec<String>;
-    /// What its words leave out, apart from each operation's summary: advice, never a failure.
-    fn advice(&self, doc: &Value) -> Vec<String>;
-    /// Each operation `doc` describes.
-    fn operations(&self, doc: &Value) -> Vec<Op>;
-    /// The asking, for a protocol that describes itself, never linked.
-    fn asked(&self, _port: NonZeroU16) -> Option<Asking> {
-        None
-    }
-}
-
-/// An operation as any format describes it.
-struct Op {
-    /// How a line names it: `GET /count`, `property state`, `tool draw`.
-    named: String,
-    summary: Option<String>,
-}
-
-/// Where the description is: a `service-desc` link, or a protocol that answered for itself.
-enum Source {
-    Link(LendPath),
-    Asked(Format, LendPath, Value),
-}
-
 /// Where frameworks serve a description unasked, asked only when `/` links none, to say the header to add.
 const KNOWN: [&str; 5] = [
     "/openapi.json",
@@ -189,13 +142,6 @@ const KNOWN: [&str; 5] = [
     "/api/schema/",
     "/swagger/v1/swagger.json",
     "/.well-known/wot",
-];
-
-/// Formats outside the set, each by the key naming it, said with its fix and never judged.
-const OUTSIDE: [(&str, &str); 3] = [
-    ("openapi", "is an OpenAPI svrngs doesn't read: write 3.1"),
-    ("swagger", "is Swagger 2.0, which svrngs doesn't judge: convert it to OpenAPI 3.1"),
-    ("asyncapi", "is AsyncAPI, which svrngs doesn't judge: describe its HTTP side in OpenAPI 3.2, which also describes Server-Sent Events"),
 ];
 
 /// The service at `port` checked: `GET /`, its links and its description, never a write.
@@ -222,9 +168,8 @@ pub async fn check(port: NonZeroU16) -> Report {
         &at,
         port,
     );
-    let source = linked(&mut said, &root, &found).await;
-    parses(&mut said, source).await;
-    for rel in [Rel::ServiceDoc, Rel::Status] {
+    linked(&mut said, &root, &found).await;
+    for rel in Rel::ALL {
         other(&mut said, rel, found.kept.get(&rel)).await;
     }
     said
@@ -241,9 +186,9 @@ fn listed(what: &str, asks: &[String]) {
     let _ = std::io::stdout().flush();
 }
 
-/// The "linked" line: each link off the service, or its links; else a protocol describing itself, or a description
+/// The "linked" line: each link off the service, or its links; with no `service-desc`, whether a description sits
 /// where frameworks serve one.
-async fn linked(said: &mut Report, root: &Answer, found: &Found) -> Option<Source> {
+async fn linked(said: &mut Report, root: &Answer, found: &Found) {
     for d in &found.dropped {
         let why = format!(
             "{} <{}> {}: link a path on your service itself, as </openapi.json>",
@@ -265,9 +210,9 @@ async fn linked(said: &mut Report, root: &Answer, found: &Found) -> Option<Sourc
             Verdict::Failed
         };
         said.say(verdict, Line::Linked, kept.join(", "));
-        if let Some(desc) = found.kept.get(&Rel::ServiceDesc) {
-            return Some(Source::Link(desc.clone()));
-        }
+    }
+    if found.kept.contains_key(&Rel::ServiceDesc) || !found.dropped.is_empty() {
+        return;
     }
     if root.status >= 500 || root.body.is_none() {
         let why = match root.body {
@@ -280,35 +225,7 @@ async fn linked(said: &mut Report, root: &Answer, found: &Found) -> Option<Sourc
                 root.status
             ),
         };
-        said.say(Verdict::CouldNotJudge, Line::Linked, why);
-        return None;
-    }
-    if !found.dropped.is_empty() {
-        return None;
-    }
-    for format in Format::ALL {
-        let Some(asking) = format.adapter().asked(said.port) else {
-            continue;
-        };
-        let Some((at, doc)) = asking.await else {
-            continue;
-        };
-        let p = at.as_str();
-        return match doc {
-            Ok(doc) => {
-                let name = format.adapter().name(&doc);
-                let says = format!("{p} describes itself, as {name}, so it needs no link");
-                said.say(Verdict::Passed, Line::Linked, says);
-                Some(Source::Asked(format, at, doc))
-            }
-            Err(why) => {
-                said.say(Verdict::Failed, Line::Linked, format!("{p} {why}"));
-                None
-            }
-        };
-    }
-    if !kept.is_empty() {
-        return None;
+        return said.say(Verdict::CouldNotJudge, Line::Linked, why);
     }
     listed(
         "/ links no description; asking where frameworks serve one",
@@ -319,125 +236,21 @@ async fn linked(said: &mut Report, root: &Answer, found: &Found) -> Option<Sourc
         let body = answer
             .filter(|a| (200..300).contains(&a.status))
             .and_then(|a| a.body);
-        if body.is_some_and(|b| format_of(&b, None).is_ok()) {
+        // A JSON object, not any 2xx: a page app answers its own HTML at every path.
+        let object = |b: Vec<u8>| serde_json::from_slice::<serde_json::Map<_, _>>(&b).is_ok();
+        if body.is_some_and(object) {
             let fix = format!("{path} serves a description that / doesn't link, so programs won't find it: add `Link: <{path}>; rel=\"service-desc\"` to your answer to GET /");
-            said.say(Verdict::Failed, Line::Linked, fix);
-            return None;
+            return said.say(Verdict::Failed, Line::Linked, fix);
         }
     }
     let fix = "/ links no description, so a program can only guess how your service is used: serve one, and add `Link: </openapi.json>; rel=\"service-desc\"` to your answer to GET /";
     said.say(Verdict::NeverRan, Line::Linked, fix.into());
-    None
 }
 
-/// `body` as a description of the set, or the verdict and why not, a format outside it said with its fix, never judged.
-fn format_of(body: &[u8], media: Option<&str>) -> Result<(Value, Format), (Verdict, &'static str)> {
-    let Ok(doc) = serde_json::from_slice::<Value>(body) else {
-        let text = String::from_utf8_lossy(&body[..body.len().min(64)])
-            .trim_start()
-            .to_string();
-        let yaml = OUTSIDE
-            .iter()
-            .any(|(k, _)| text.starts_with(&format!("{k}:")));
-        return Err(match media {
-            _ if yaml || media.is_some_and(|m| m.contains("yaml")) => (Verdict::CouldNotJudge, "is YAML, which svrngs doesn't read: serve it as JSON too, and link that"),
-            Some("text/html") => (Verdict::Failed, "is a page, not a description: link your description as service-desc, and the page as service-doc"),
-            _ => (Verdict::Failed, "is not JSON: serve your description as JSON"),
-        });
-    };
-    if let Some(format) = Format::ALL
-        .into_iter()
-        .find(|f| f.adapter().recognises(&doc))
-    {
-        return Ok((doc, format));
-    }
-    let outside = OUTSIDE.iter().find(|(key, _)| doc[key].is_string());
-    Err((Verdict::Failed, outside.map_or("is JSON, but of no format svrngs reads: write OpenAPI 3.1, or a Thing Description for a device", |(_, why)| why)))
-}
-
-/// The "parses" line: the description read and held to the structure a program reads.
-async fn parses(said: &mut Report, source: Option<Source>) {
-    let (format, doc, at) = match source {
-        None => {
-            let why = "no description to read: no service-desc link, and nothing describes itself";
-            said.say(Verdict::NeverRan, Line::Parses, why.into());
-            return;
-        }
-        Some(Source::Asked(format, at, doc)) => (format, doc, at),
-        Some(Source::Link(path)) => match fetched(said.port, &path).await {
-            Ok((doc, format)) => (format, doc, path),
-            Err((verdict, why)) => {
-                said.say(verdict, Line::Parses, format!("{} {why}", path.as_str()));
-                return;
-            }
-        },
-    };
-    held(said, format, &doc, at);
-}
-
-/// The description a `service-desc` link names, read and of the set; or the verdict and why not.
-async fn fetched(port: NonZeroU16, path: &LendPath) -> Result<(Value, Format), (Verdict, String)> {
-    match ask(port, path).await {
-        None => Err((
-            Verdict::CouldNotJudge,
-            "didn't answer within 5 seconds".into(),
-        )),
-        Some(Answer { body: None, .. }) => Err((
-            Verdict::CouldNotJudge,
-            format!("is over {} MiB, more than svrngs reads", READ_WITHIN >> 20),
-        )),
-        Some(a) if !(200..300).contains(&a.status) => Err((
-            Verdict::Failed,
-            format!(
-                "answered {}: serve your description there, or link where it is",
-                a.status
-            ),
-        )),
-        Some(a) => format_of(a.body.as_deref().unwrap_or_default(), a.media().as_deref())
-            .map_err(|(verdict, why)| (verdict, why.to_string())),
-    }
-}
-
-/// `doc`, of `format`, held to its structure: each lack a failed line; else a passed one, what its words leave out
-/// under it.
-fn held(said: &mut Report, format: Format, doc: &Value, at: LendPath) {
-    let adapter = format.adapter();
-    let (ops, lacks, p) = (adapter.operations(doc), adapter.lacks(doc), at.as_str());
-    for lack in &lacks {
-        said.say(Verdict::Failed, Line::Parses, format!("{p}: {lack}"));
-    }
-    if !lacks.is_empty() {
-        return;
-    }
-    let mut advice = adapter.advice(doc);
-    let summary = adapter.summary();
-    let unsaid = ops.iter().filter(|op| op.summary.is_none());
-    advice.extend(
-        unsaid.map(|op| format!("{} has no {summary}: say in a line what it does", op.named)),
-    );
-    let (name, title) = (adapter.name(doc), adapter.title(doc));
-    let mut line = format!("{p}: {name}, \"{title}\", {} operations", ops.len());
-    for a in advice {
-        line.push_str(&format!("\n{:<17}advice: {a}", ""));
-    }
-    said.say(Verdict::Passed, Line::Parses, line);
-}
-
-/// `v`, a string with something in it; else none.
-fn words(v: &Value) -> Option<String> {
-    v.as_str()
-        .filter(|s| !s.trim().is_empty())
-        .map(str::to_string)
-}
-
-/// Whether `address` names a host: an absolute server address, which the lend's own address replaces.
-fn absolute(address: &str) -> bool {
-    address.contains("://") || address.starts_with("//")
-}
-
-/// The `service-doc` and `status` lines: each link asked once; a status answering 5xx is the service saying it is down.
+/// Each link's line, asked once; a status answering 5xx is the service saying it is down. No description is "linked"'s.
 async fn other(said: &mut Report, rel: Rel, path: Option<&LendPath>) {
     let (example, what) = match rel {
+        Rel::ServiceDesc if path.is_none() => return,
         Rel::Status => ("/health", "your service says whether it is up"),
         _ => ("/docs", "people read how to use it"),
     };

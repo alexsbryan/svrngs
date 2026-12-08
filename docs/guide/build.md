@@ -485,22 +485,12 @@ made from your code changes when your code does; one written by hand
 drifts. Make it OpenAPI 3.1, or 3.2 if your service streams Server-Sent
 Events.
 
-`svrngs check` holds it to what a program needs to call your service:
-
-- each operation's path and method, and the schema of each request and
-  answer body the description gives;
-- no address of your computer. Leave `servers` out, or write a path such as
-  `/api`: people reach your service at its lend's address, not yours.
-
-Words help whoever reads it, and the check says what's missing as advice,
-never as a failure: a title, what the service does in a line
-(`info.summary`), and an `operationId` and a `summary` on each operation.
+Leave `servers` out, or write a path such as `/api`: people reach your
+service at its lend's address, not yours. Words help whoever reads it: a
+title, what the service does in a line, and a summary on each operation.
 
 With no such library, write the file by hand. A device, or a bridge to
-one, serves a W3C Thing Description 1.1: each property, action and event
-with a form giving its path, and a type on each property. An MCP server at
-`/mcp` needs no file and no link: it describes its tools when asked. Give
-each tool a name and an `inputSchema`, and a description helps.
+one, can serve a W3C Thing Description instead.
 
 **Serve it and link it.** Put the links on your answer to `GET /`, as a
 header:
@@ -540,18 +530,57 @@ whether it passed, failed, couldn't be judged, or never ran, with the fix:
 | Line | What it asks |
 |---|---|
 | answers at / | `GET /` answers |
-| linked | its links are paths on your service; with none, whether an MCP server answers at `/mcp`, or a description sits where frameworks put one |
-| parses | the description is OpenAPI 3, a Thing Description or MCP's tool list, with the structure above; advice under it |
-| service-doc, status | each answers |
+| linked | its links are paths on your service; with no description linked, whether one sits where frameworks put one, or whether you show its code |
+| service-desc, service-doc, status | each answers |
 
-It lists each ask beyond `/` and your links before sending it, sends a POST
-only to an MCP server, and never sends a write or calls a tool. It reads
-what your description says, not whether your service answers that way: to
-test that, run a tool such as Schemathesis on a copy of your service. It
+It lists each ask beyond `/` and your links before sending it, and never
+sends a write. It asks whether your description is there, not what it
+says: to test that your service answers as it says, run a tool such as
+Schemathesis on a copy of your service. It
 exits 0 when nothing failed, 1 when something did, 3 when it couldn't judge
-(nothing answered), and 4 when your service links no description. A
+(nothing answered), and 4 when your service links no description and you
+don't show its code. A
 description is your service's own words. Your lend's terms, what it keeps
 back and who may open it, still decide what reaches your service.
+
+### Or show its code
+
+A program that reads code, as most agents do, learns how your service is
+used from the code itself. When you share a port at a terminal, svrngs asks
+whether to show its code to the groups you lend it to, suggesting the folder
+your program runs from, unless that sits directly in your home folder,
+as Documents or Desktop do: then it asks you to name one. It
+sums up what it would show and what it holds back first; `l` lists every
+file it would show, `y` shows them, and Enter alone keeps your code to
+yourself.
+
+It shows what git would: files in your `.gitignore`, a folder's history,
+what a package manager installed, and files named like secrets (`.env`,
+keys, `credentials.json`) are held back. So is data a program writes:
+`.db`, `.sqlite`, `.sqlite3`, `.log`, `.jsonl`, `.ndjson`, `.csv`, `.sql`,
+`.dump` and `.bak` files, and names ending `-wal`, `-journal` or `-shm`. So
+are pictures and other binary files, links, and files over 1 MB. A password written inside
+your code is not something svrngs can see: look the list over.
+
+Nothing is copied. A member's computer asks yours for the list or a file
+each time, while yours is on, on the same connection as the lend but never
+through your service's port. Only the files you said yes to are read, and
+only by the groups you said yes for; a file added since, or a group you lend
+it to since, waits until you share again at a terminal and type `y`. Your lend's row in `/v1/lends`
+carries `source`, with `files`, the route a program reads the list at,
+`/v1/source?namespace=…&key=…&name=…`, and each file there has a `read`
+route of its own. On the home page, Code beside your lend opens it.
+
+| Refused | Why |
+|---|---|
+| closed | the person asking isn't in a group the lend reaches now, or theirs was added since your yes |
+| path | the file isn't one you show, or no code is shown |
+| limit | more than 120 reads of its code in a minute; wait, then ask again |
+| away | the lender's computer is off |
+| fault | the folder moved, or was replaced by another; share again |
+
+To stop, share it again at a terminal and type `stop`. Unsharing the lend
+stops it too.
 
 ### Devices
 
