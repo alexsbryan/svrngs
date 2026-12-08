@@ -4,6 +4,7 @@
 
 #![deny(unsafe_code)]
 
+pub mod check;
 pub mod cli;
 pub use svrngs_node::group;
 pub mod identity;

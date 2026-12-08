@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! The command surface (DESIGN §5): verbs parsed by hand; a wrong argument is an error, never a guess; exit codes 0, 1
-//! and 3.
+//! and 3, and `check <port>`'s 4.
 
 use std::fs::File;
 use std::future::Future;
@@ -519,7 +519,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
         "restart" => Ok(Verb::Restart),
         "guide" => Ok(Verb::Guide),
         "check" => {
-            let usage = "check wants an app's folder, then the folder of the version it follows, if any: `svrngs check <folder> [<earlier>]`";
+            let usage = "check wants an app's folder, then the folder of the version it follows, if any: `svrngs check <folder> [<earlier>]`; or the port a service of yours answers on: `svrngs check <port>`";
             let dir = positional.filter(|_| more.len() < 2).ok_or(usage)?;
             Ok(Verb::Check(dir.into(), more.pop().map(PathBuf::from)))
         }
@@ -649,7 +649,19 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         Verb::Help => format!("{USAGE}\n"),
         Verb::Version => format!("svrngs {}\n", build()),
         Verb::Guide => svrngs_node::surface::GUIDE.to_string(),
-        Verb::Check(dir, was) => checked(&dir, was.as_deref())?,
+        Verb::Check(dir, was) => {
+            let port = dir.to_str().and_then(|p| share::resolve_target(p).ok());
+            let port = port.filter(|_| was.is_none() && !dir.exists());
+            tracing::debug!(target: "cli", ?port, "cli: check — a port when no folder of that name is here, its service judged; else the folder");
+            let report = match port {
+                Some(port) => crate::check::check(port).await,
+                None => return checked(&dir, was.as_deref()),
+            };
+            match report.verdict() {
+                crate::check::Verdict::Passed => report.to_string(),
+                _ => return Err(Refusal::Check(report)),
+            }
+        }
         Verb::Card(dir, group) => card(&root, &dir, &group)?,
         Verb::Relay(asked) => relay::run(asked, &root).await.map(|()| String::new())?,
         Verb::Unshare(name, _, keys) if !keys.is_empty() => {
@@ -858,10 +870,11 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 return Err(Refused::Said(line).into());
             }
             eprintln!("{line}");
-            let lend = lend::read(&root, &lend.name)
+            let mut lend = lend::read(&root, &lend.name)
                 .ok()
                 .flatten()
                 .ok_or_else(|| Unjudged::Keep(lend.name.to_string()))?;
+            lend.terms.links = svrngs_node::described::keep(&root, &lend).await;
             if asked.readers {
                 share_readers(here, &lend, (asked.port, theirs)).await?;
             }
@@ -1938,6 +1951,9 @@ impl std::fmt::Display for Said {
                 };
                 let restart = match &lend.terms.keep { Some(_) => String::new(), None => format!(" If the program starts again{or}, {name} closes until you approve what runs there: `svrngs approve {name}`.") };
                 writeln!(f, "Lent {name}: {}. svrngs checks port {port} {each}.{beside}{restart}", what_answers(answers))?;
+                if raw.is_empty() {
+                    writeln!(f, "{}", crate::check::summary(lend.terms.links.as_ref(), *port))?;
+                }
                 let ((theirs, by), kind) = (terms.clone().unwrap_or_default(), &lend.kind);
                 // How its people sign in, in the words of who wrote the group's file.
                 let shipped = share::accounts_of(kind, "");

@@ -10,6 +10,10 @@ every entry does, so try things in a group of your own first (`svrngs new`).
 an app's page svrngs won't load, and what in its schema.sql makes no
 database, and what to change. Name the folder of the version it follows
 after it, and it checks that the new schema.sql only adds to that one's.
+`svrngs check <port>` asks a service of yours on that port what a lend's
+door would, and says whether it explains itself as the guide asks: each
+line passed, failed, could-not-judge or never-ran, with the fix. It reads
+the description and never calls what it describes.
 
   svrngs
       Open your home page, starting svrngs first if it isn't running here,
