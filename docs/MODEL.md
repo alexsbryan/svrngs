@@ -35,7 +35,7 @@ actions. An app can't use a friend's service as you unless you allow it
 and the friend's service allows it too, and a yes to reading doesn't
 cover sending. **This computer** on your home page lists your devices and
 the apps you've allowed, under **Security**, and anything you've opened
-with **Play** or on your WiFi, under **On your network**. Opening something for a TV doesn't make the TV one of your
+with **Connect** or on your WiFi, under **On your network**. Opening something for a TV doesn't make the TV one of your
 devices.
 
 **An app learns who is asking, nothing more.** A lent program gets your
@@ -89,7 +89,7 @@ game's raw port or a library link today.
 |---|---|---|---|
 | **Magnets**, a board app in House | Members of House, as themselves. | The board is in House's app database. Copying the app to another group doesn't copy the board. | Any House computer that has it. |
 | **Sam's Jellyfin** | Whoever Sam lends it to; Jellyfin can still ask them to sign in. | Sam's library and watch history stay in Sam's Jellyfin. | Only Sam's computer. When Sam's computer sleeps, the link still works but nothing answers. |
-| **A game kept with Give** | The group chooses who hosts; the host lends the game to the group. | The latest snapshot that reached a computer still around, which may be older than the last session. | One host at a time. A raw game needs **Play** again on the new host, at the address it gives. |
+| **A game kept with Give** | The group chooses who hosts; the host lends the game to the group. | The latest snapshot that reached a computer still around, which may be older than the last session. | One host at a time. A raw game needs **Connect** again on the new host, at the address it gives. |
 
 ## Adding to svrngs
 

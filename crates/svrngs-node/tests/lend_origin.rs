@@ -586,7 +586,10 @@ async fn a_computer_s_origin_names_the_app_and_keeps_a_page_to_its_reads() {
     let host = format!("{night}.localhost:{port}");
     let (head, said) = ask_on(api, &host, "GET /x HTTP/1.1\r\nConnection: close\r\n").await;
     assert!(head.starts_with("HTTP/1.1 401"), "{head}{said}");
-    assert!(said.contains("Play is on"), "{said}");
+    assert!(
+        said.contains(&format!("{} is on", svrngs_node::play::word())),
+        "{said}"
+    );
     assert_eq!(heads["night"].lock().unwrap().len(), before);
     sam.net().close().await;
     alex.net().close().await;
@@ -1205,7 +1208,9 @@ async fn play_lets_a_program_of_this_account_in_at_a_lend_s_address() {
             for shown in common::keyed(&token) {
                 let rest = format!("GET /v1/models HTTP/1.1\r\nConnection: close\r\n{shown}\r\n");
                 let (head, body) = ask_on(api, &host, &rest).await;
-                if !(head.starts_with("HTTP/1.1 401") && body.contains("press Play on it")) {
+                if !(head.starts_with("HTTP/1.1 401")
+                    && body.contains(&format!("press {} on it", svrngs_node::play::word())))
+                {
                     let status = head.lines().next().unwrap_or_default().to_string();
                     let said: String = body.chars().take(70).collect();
                     wrong.push(format!(
@@ -1250,8 +1255,8 @@ async fn play_lets_a_program_of_this_account_in_at_a_lend_s_address() {
     // Node's `fetch` sends `Sec-Fetch-Mode` alone, and is a program.
     let node = asked("/v1/models", "Sec-Fetch-Mode: cors\r\n").await;
     assert!(node.starts_with("HTTP/1.1 200"), "Node's fetch: {node}");
-    let theirs = "Play lets in programs of your own account on this computer, and this came from another account’s";
-    let unread = "Play lets in programs of your own account on this computer, and which account this came from can’t be read here";
+    let theirs = &format!("{} lets in programs of your own account on this computer, and this came from another account’s", svrngs_node::play::word());
+    let unread = &format!("{} lets in programs of your own account on this computer, and which account this came from can’t be read here", svrngs_node::play::word());
     let others = [
         (Owner::Uid(mine + 1), theirs),
         (Owner::NotMine, theirs),

@@ -645,6 +645,11 @@ seconds, whatever their own computer does (`door::udp::serve`).
   so a half-close crosses (`crates/svrngs-node/src/door/tcp.rs`). A TCP
   port is lent only when something answers on it, as a page's is.
 - **Play.** On a member's home page a port's row offers Play, not a tab.
+  The page's word for it is **Connect**, kept in one file,
+  `crates/svrngs-node/src/home/page/connect.js`: the page's buttons and
+  svrngs's messages (`play.rs` `word`) and their tests read it there, so a
+  new word is one edit and the guide's prose. Code and this document keep
+  the name Play.
   Pressed, the member's computer listens on `127.0.0.1` at the port the
   person entered in **Local port (optional)**, or at the lend's usual
   port (`room::port_of`, by its label, the same each time). It uses UDP

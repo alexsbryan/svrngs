@@ -137,7 +137,7 @@ def rehearse(binary):
                 for name, port in zip(names, PORTS)
             )
 
-        wait_for(ready, "all four fixed Play ports")
+        wait_for(ready, "all four fixed Connect ports")
         with socket.create_connection((LOOPBACK, PORTS[0]), timeout=4) as sock:
             sock.sendall(b"session")
             sock.shutdown(socket.SHUT_WR)

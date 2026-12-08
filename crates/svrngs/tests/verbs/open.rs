@@ -140,7 +140,10 @@ async fn another_browser_is_told_how_to_come_in_and_can() {
     let host = format!("svrngs.localhost:{}", alex.node.api_addr().port());
     let (_, _, refused) = browsed(&alex.node, ("GET", &host, "/"), None).await;
     assert!(refused.contains("svrngs open --print"), "{refused}");
-    assert!(refused.contains("while Play is on for it"), "{refused}");
+    assert!(
+        refused.contains(&format!("while {} is on for it", svrngs_node::play::word())),
+        "{refused}"
+    );
 
     let verb = cli::parse(["svrngs", "open", "--print"].map(String::from)).unwrap();
     assert!(matches!(verb, Verb::Open(None, true)), "{verb:?}");

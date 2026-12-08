@@ -189,7 +189,7 @@ It says *"You no longer lend films."* Or press **Configure** on its line under *
 
 - **On a computer:** on their home page, under your group's **Shared apps**, they click **Sam’s films (jellyfin)**. It opens in a tab of its own.
 - **On a phone:** on the group's page (the link they joined from, or its icon on their Home Screen), they tap **Sam’s films (jellyfin)**.
-- **From a program:** a lend you've marked *"For programs, such as a chat app"* shows **Play** beside its name, which copies an address for a program on their computer ([models.md](models.md#use-a-friends-model-from-a-program)).
+- **From a program:** a lend you've marked *"For programs, such as a chat app"* shows **Connect** beside its name, which copies an address for a program on their computer ([models.md](models.md#use-a-friends-model-from-a-program)).
 - **Bookmark it:** every lend has an address that doesn't change. Press **Address** beside it on the home page to see it.
 - **Link it in the chat:** `https://group.svrnme.sh/#open=films@Sam` opens Sam's films. After a group link, add `&open=films@Sam`: the link joins, then opens it. If two people are called Sam, the name says when each joined: `films@Sam (joined 24 Oct)`.
 
@@ -197,4 +197,4 @@ It says *"You no longer lend films."* Or press **Configure** on its line under *
 
 - **Your computer has to be on**, with svrngs and the program running. When it isn't, friends see *"Sam’s window is dark"*. When the program isn't running, they're told *"Sam’s jellyfin is not answering now: try again later"*. When it runs but its own page answered someone `503`, as a program still missing a key does, its line says *"Wasn’t ready when opened at 9:00 PM: open it to see why"*.
 - **A lent program learns the name of whoever opens it**, as every app does ([Apps](apps.md#bring-an-app-to-your-group)).
-- **This computer**, on your home page, lists everything that can act in your name: apps exposed to your WiFi or, with **Play**, to programs on your computer, under **On your network**; apps using your access to friends' things, and your devices, under **Security**; each app with a button to stop it.
+- **This computer**, on your home page, lists everything that can act in your name: apps exposed to your WiFi or, with **Connect**, to programs on your computer, under **On your network**; apps using your access to friends' things, and your devices, under **Security**; each app with a button to stop it.

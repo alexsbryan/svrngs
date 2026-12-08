@@ -176,14 +176,14 @@ front of what it refuses.
 
 - **A program gets a page saying *"Open svrngs from your computer"***, or
   a 401, at a friend's lend's address. Press **Address** beside the lend on
-  your home page, then **Play**: while Play is on, a program of yours reaches it there
+  your home page, then **Connect**: while Connect is on, a program of yours reaches it there
   with any text as its key. [Models](models.md) has examples.
-- ***"Play lets in programs of your own account on this computer, and …"***
-  Play is on, and the request came from a program another account runs,
+- ***"Connect lets in programs of your own account on this computer, and …"***
+  Connect is on, and the request came from a program another account runs,
   or from one svrngs couldn't tell. Run the program as yourself.
 - **`{"error":"this page answers only itself"}`**
   The program was given your home page's address. Give it the address
-  **Play** copies instead.
+  **Connect** copies instead.
 - **A program says *"no such host"***, or that it can't find the address,
   while curl and your browser open it. The address ends in `.localhost`,
   which curl and browsers always take to mean this computer; other
@@ -231,7 +231,7 @@ front of what it refuses.
 ## Games
 
 - ***"Closed for now: another program on this computer holds 127.0.0.1:34197. Stop that program, and it opens again."***
-  After you press **Play**, something on your own computer already uses
+  After you press **Connect**, something on your own computer already uses
   that port, often your own copy of the game's server. Stop it.
 - ***"This computer can’t keep apps yet."***, on Give's page.
   Keeping a game needs Podman, and **Allow your groups to run apps on this computer** switched on

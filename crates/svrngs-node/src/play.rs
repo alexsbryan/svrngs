@@ -23,7 +23,12 @@ use crate::session::{peer, Shown};
 use crate::uid::Owner;
 use crate::Person;
 
-/// Where Play is read and turned on and off: the home page's Play and Stop.
+/// What the home page calls Play, on its button and in every message: the one word, kept where the page reads it.
+pub fn word() -> &'static str {
+    (include_str!("home/page/connect.js").split('\'').nth(1)).expect("connect.js quotes the word")
+}
+
+/// Where Play is read and turned on and off: the home page's button ([`word`]) and Stop.
 pub const ROUTE: &str = "/v1/play";
 
 /// The file in the data dir that keeps which lends have Play on.
@@ -132,9 +137,7 @@ async fn play(at: &Asking, on: &[On], open: &mut Opened) -> Vec<Playing> {
         let Some(label) = Label::of_hex(&o.key, o.name.as_str()) else {
             continue;
         };
-        let port = o
-            .local_port
-            .map_or_else(|| port_of(&label), NonZeroU16::get);
+        let port = (o.local_port).map_or_else(|| port_of(&label), NonZeroU16::get);
         let kept = was.remove(&label).filter(|((bound, raw), (_, task), _)| {
             *bound == port && Some(*raw) == o.raw && !task.is_finished()
         });
@@ -142,9 +145,7 @@ async fn play(at: &Asking, on: &[On], open: &mut Opened) -> Vec<Playing> {
             (Err(_), _) => Open::Unread,
             (Ok((_, None)), _) => Open::Apart,
             (Ok(_), Some((bound, (mut told, task), mut last))) => {
-                while let Ok(words) = told.try_recv() {
-                    last = Some(words);
-                }
+                last = std::iter::from_fn(|| told.try_recv().ok()).last().or(last);
                 open.insert(label.clone(), (bound, (told, task), last.clone()));
                 Open::At(last)
             }
@@ -253,14 +254,14 @@ async fn turn(State(at): State<Asking>, Json(ask): Json<PlayAsk>) -> Response {
 /// its refusal says: a closed set (AGENTS 9).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum Unplayed {
-    #[error("Play lets in programs of your own account on this computer, and this came from another account’s")]
+    #[error("{} lets in programs of your own account on this computer, and this came from another account’s", word())]
     Theirs,
     /// Whose program it is can't be read: why.
-    #[error("Play lets in programs of your own account on this computer, and which account this came from can’t be read here: {0}")]
+    #[error("{w} lets in programs of your own account on this computer, and which account this came from can’t be read here: {0}", w = word())]
     Unread(&'static str),
     /// It asked what svrngs answers at the lend's address in the lend's place (`crate::surface::AppRoute`), or by a
     /// read's address.
-    #[error("Play lets a program on this computer use the lend itself, and this asked svrngs’s own address there, which answers only your browser, or a program asking as you through apps/client/svrngs.mjs")]
+    #[error("{} lets a program on this computer use the lend itself, and this asked svrngs’s own address there, which answers only your browser, or a program asking as you through apps/client/svrngs.mjs", word())]
     Svrngs,
 }
 
@@ -305,7 +306,7 @@ async fn turned(at: &Asking, turn: Turn) -> Response {
     tracing::debug!(target: "play", made = plays.is_some(), unread = ?plays.as_ref().and_then(|p| p.as_ref().err()), "play: asked of its owner: what has Play on, why it cannot be read, or refused as it has stopped");
     match plays {
         Some(Ok(plays)) => Json(plays).into_response(),
-        Some(Err(why)) => LendRefusal::Fault.say(StatusCode::INTERNAL_SERVER_ERROR, format!("This computer cannot read what you have Play on ({why}), so nothing is open. Press Play again, and it starts over from that one.")),
-        None => LendRefusal::Fault.say(StatusCode::INTERNAL_SERVER_ERROR, "Play cannot be changed on this computer now"),
+        Some(Err(why)) => LendRefusal::Fault.say(StatusCode::INTERNAL_SERVER_ERROR, format!("This computer cannot read what you have {w} on ({why}), so nothing is open. Press {w} again, and it starts over from that one.", w = word())),
+        None => LendRefusal::Fault.say(StatusCode::INTERNAL_SERVER_ERROR, format!("{} cannot be changed on this computer now", word())),
     }
 }

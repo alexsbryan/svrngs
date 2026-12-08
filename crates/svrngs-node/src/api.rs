@@ -207,7 +207,7 @@ pub enum Unasked {
     Bearer,
     /// svrngs's token itself at a lend's address, where a program that can't ask with a code uses the lend by Play
     /// (`crate::play`).
-    #[error("svrngs doesn't take its token from a program any more. To use what's lent here from a program, press Play on it on your home page, and give the program any text as its key; or, from JavaScript, ask through apps/client/svrngs.mjs, which asks as you at a lend's address too")]
+    #[error("svrngs doesn't take its token from a program any more. To use what's lent here from a program, press {} on it on your home page, and give the program any text as its key; or, from JavaScript, ask through apps/client/svrngs.mjs, which asks as you at a lend's address too", crate::play::word())]
     BearerAtALend,
     /// More than one `Authorization`, so none of them is taken.
     #[error("this request sends more than one Authorization header, so svrngs takes none of them: send one, the code for this connection, as `svrngs ask` and apps/client/svrngs.mjs do")]

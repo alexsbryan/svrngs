@@ -77,6 +77,7 @@ scene!(
     newcomer
 );
 async fn newcomer(engine: Engine) {
+    let play = svrngs_node::play::word();
     let scene = Scene::new("newcomer", engine).await;
     let mut browsers = Browsers::driven(DRIVER, engine, &[("bo", Engine::Chromium)]).await;
     let (ana, group) = scene.founds("Ana", GROUP).await;
@@ -127,9 +128,9 @@ async fn newcomer(engine: Engine) {
             { "goto": bo.group_page(&group) },
             { "see": field },
             { "fill": field, "value": wanted.to_string() },
-            { "shot": "port-typed", "say": format!("Ana lends the house her game’s port. Bo’s game expects port {wanted}, so he types it in Local port before pressing Play."), "at": field },
-            { "click": "Play Ana’s board", "until": exact(&format!("Connect to {to}.")) },
-            { "shot": "port-plays", "say": format!("Play opens Ana’s game on port {wanted} of Bo’s computer."), "at": "button[aria-label=\"Stop Ana’s board\"]" },
+            { "shot": "port-typed", "say": format!("Ana lends the house her game’s port. Bo’s game expects port {wanted}, so he types it in Local port before pressing {play}."), "at": field },
+            { "click": format!("{play} Ana’s board"), "until": exact(&format!("Connect to {to}.")) },
+            { "shot": "port-plays", "say": format!("{play} opens Ana’s game on port {wanted} of Bo’s computer."), "at": "button[aria-label=\"Stop Ana’s board\"]" },
         ]),
     )
     .await;
@@ -152,7 +153,7 @@ async fn newcomer(engine: Engine) {
             { "click": "Stop Ana’s board" },
             { "see": field },
             { "fill": field, "value": held.port().to_string() },
-            { "click": "Play Ana’s board", "until": exact(&format!("another program on this computer holds {held}")) },
+            { "click": format!("{play} Ana’s board"), "until": exact(&format!("another program on this computer holds {held}")) },
             { "shot": "port-held", "say": format!("Another program on Bo’s computer already holds port {}. The page says so, and what to do.", held.port()), "at": "button[aria-label=\"Stop Ana’s board\"]" },
         ]),
     )
@@ -170,7 +171,7 @@ async fn newcomer(engine: Engine) {
         "bo",
         json!([
             { "reload": true, "until": exact(&format!("Connect to {held}.")) },
-            { "shot": "port-freed", "say": "Bo quits the other program, and Play opens on that port by itself.", "at": "button[aria-label=\"Stop Ana’s board\"]" },
+            { "shot": "port-freed", "say": format!("Bo quits the other program, and {play} opens on that port by itself."), "at": "button[aria-label=\"Stop Ana’s board\"]" },
         ]),
     )
     .await;

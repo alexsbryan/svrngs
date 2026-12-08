@@ -38,9 +38,9 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 41048,
+    ".": 41047,
 
-    "js": 12017,
+    "js": 12014,
 
     "swift": 1,
 }
