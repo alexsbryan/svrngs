@@ -47,11 +47,45 @@ export function paper(drawn) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="white"/>${marks.join('')}</svg>\n`;
 }
 
-function serve(port, log) {
+/**
+ * A plotter's answers, with no I/O: `ask(method, url, body, size)` answers `{ status, type, body, entry }`, where `entry`
+ * is the line for its own log, or null. `size` is the body's length in bytes, `body` its text when within MOST_BODY.
+ */
+export function plotter({ clock = Date.now } = {}) {
   const drawn = [];
-  const say = (res, status, body, type = 'text/plain; charset=utf-8') =>
-    res.writeHead(status, { 'content-type': type }).end(body);
-  const server = http.createServer((req, res) => {
+  const say = (status, body, type = 'text/plain; charset=utf-8', entry = null) => ({
+    status,
+    type,
+    body,
+    entry,
+  });
+  return function ask(method, url, body, size) {
+    if (method === 'GET' && url === '/') {
+      const state = { pen: 'up', paper_mm: PAPER_MM, strokes_drawn: drawn.length };
+      return say(200, JSON.stringify(state), 'application/json');
+    }
+    if (method === 'GET' && url === '/paper.svg') return say(200, paper(drawn), 'image/svg+xml');
+    if (url !== '/strokes') return say(404, 'not found\n');
+    if (method !== 'POST') return say(405, 'POST strokes here\n');
+    if (size > MOST_BODY) return say(413, `body over ${MOST_BODY} bytes\n`);
+    const taken = strokesOf(body);
+    // Its own log, every stroke accepted and every refusal, which the session's counts read (plan §5).
+    const entry = {
+      at_ms: clock(),
+      status: taken.status,
+      why: taken.why ?? null,
+      strokes: taken.strokes ?? null,
+    };
+    if (taken.status !== 200) return say(taken.status, `${taken.why}\n`, undefined, entry);
+    drawn.push(...taken.strokes);
+    const done = { drawn: taken.strokes.length, strokes_drawn: drawn.length };
+    return say(200, JSON.stringify(done), 'application/json', entry);
+  };
+}
+
+/** The plotter on HTTP, `ask`'s log lines appended to `log`; not yet listening. */
+export function server(log, ask = plotter()) {
+  return http.createServer((req, res) => {
     const chunks = [];
     let size = 0;
     req.on('data', (c) => {
@@ -59,35 +93,17 @@ function serve(port, log) {
       if (size <= MOST_BODY) chunks.push(c);
     });
     req.on('end', () => {
-      if (req.method === 'GET' && req.url === '/') {
-        const state = { pen: 'up', paper_mm: PAPER_MM, strokes_drawn: drawn.length };
-        return say(res, 200, JSON.stringify(state), 'application/json');
-      }
-      if (req.method === 'GET' && req.url === '/paper.svg')
-        return say(res, 200, paper(drawn), 'image/svg+xml');
-      if (req.url !== '/strokes') return say(res, 404, 'not found\n');
-      if (req.method !== 'POST') return say(res, 405, 'POST strokes here\n');
-      if (size > MOST_BODY) return say(res, 413, `body over ${MOST_BODY} bytes\n`);
-      const taken = strokesOf(Buffer.concat(chunks).toString());
-      // Its own log, every stroke accepted and every refusal, which the session's counts read (plan §5).
-      const entry = {
-        at_ms: Date.now(),
-        status: taken.status,
-        why: taken.why ?? null,
-        strokes: taken.strokes ?? null,
-      };
-      appendFileSync(log, `${JSON.stringify(entry)}\n`);
-      if (taken.status !== 200) return say(res, taken.status, `${taken.why}\n`);
-      drawn.push(...taken.strokes);
-      say(
-        res,
-        200,
-        JSON.stringify({ drawn: taken.strokes.length, strokes_drawn: drawn.length }),
-        'application/json',
-      );
+      const a = ask(req.method, req.url, Buffer.concat(chunks).toString(), size);
+      if (a.entry) appendFileSync(log, `${JSON.stringify(a.entry)}\n`);
+      res.writeHead(a.status, { 'content-type': a.type }).end(a.body);
     });
   });
-  server.listen(port, '0.0.0.0', () => console.log(`pen plotter on ${port}, its log at ${log}`));
+}
+
+function serve(port, log) {
+  server(log).listen(port, '0.0.0.0', () =>
+    console.log(`pen plotter on ${port}, its log at ${log}`),
+  );
 }
 
 if (import.meta.main) serve(Number(process.env.PORT), process.env.LOG);
