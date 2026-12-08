@@ -333,8 +333,8 @@ async fn stop_closes_it_and_nothing_listens_while_it_is_off() {
     assert_eq!(read, json!([]), "no Play on");
 }
 
-/// Once Alex stands nowhere with Sam, each port stays held and carries nothing, until Stop. Plants: the idle bind
-/// dropped; the page's listener let go.
+/// With Alex standing nowhere with Sam, each port stays held and idle until Stop. Plants: no idle bind;
+/// no wait for the carrier; the page let go.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_member_who_stops_standing_is_carried_nothing_at_ports_still_held() {
     let (sam_dir, alex_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -360,13 +360,12 @@ async fn a_member_who_stops_standing_is_carried_nothing_at_ports_still_held() {
         read.to_string().matches("no group together").count() == 2
     });
     assert!(apart.await, "both say why they are closed");
-    // Two looks apart: the carrier's own socket is closed by the first, so what holds the port at the second is idle.
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    play(&alex, None).await;
-    assert!(
-        TcpListener::bind(to).await.is_err(),
-        "the raw lend's port is held while Play is on"
-    );
+    // From the look that said so, with no look after it: the carrier was waited for, then its port bound idle.
+    for _ in 0..50 {
+        let free = TcpListener::bind(to).await.is_ok();
+        assert!(!free, "the raw lend's port is held while Play is on");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     let mut program = TcpStream::connect(to).await.unwrap();
     program.write_all(b"out").await.unwrap();
     let heard = timeout(Duration::from_secs(1), program.read_exact(&mut [0; 3])).await;

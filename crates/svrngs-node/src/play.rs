@@ -159,7 +159,7 @@ async fn play(at: &Asking, on: &[On], held: &mut Held) -> Vec<Playing> {
             continue;
         };
         let port = (o.local_port).map_or_else(|| port_of(&label), NonZeroU16::get);
-        let kept = (was.open.remove(&label)).filter(|((bound, raw), (_, task), _)| {
+        let mut kept = (was.open.remove(&label)).filter(|((bound, raw), (_, task), _)| {
             *bound == port && Some(*raw) == o.raw && !task.is_finished()
         });
         let fits = |(a, t): &Listener| o.raw.is_none() && a.port() == port && !t.is_finished();
@@ -170,7 +170,13 @@ async fn play(at: &Asking, on: &[On], held: &mut Held) -> Vec<Playing> {
             (None, None) => serve(at, label.clone(), port, pages).await.err(),
             (_, page) => page.and_then(|kept| pages.insert(label.clone(), kept).and(None)),
         };
-        let now = match (at.host.shared_with(&o.key), kept) {
+        let shared = at.host.shared_with(&o.key);
+        if let Some((_, (_, task), _)) = kept.take_if(|_| !matches!(shared, Ok((_, Some(_))))) {
+            // Ended and waited for: its socket is closed before the port is bound idle below, at this same look.
+            task.abort();
+            drop(task.await);
+        }
+        let now = match (shared, kept) {
             (Err(_), _) => Open::Unread,
             (Ok((_, None)), _) => Open::Apart,
             (Ok(_), Some((bound, (mut told, task), mut last))) => {
