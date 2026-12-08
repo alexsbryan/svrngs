@@ -1659,7 +1659,7 @@ test('a lend whose program is not running says so on its line', async () => {
 });
 
 // A lend whose own page told someone 503 says what was seen and when on its
-// line, from /lends' `unready` (events.rs `unready`), never a claim about
+// line, from /lends' `unready` (door.rs `unready`), never a claim about
 // now; one with no such time says nothing.
 test('a lend whose page told someone it can’t serve yet says when on its line', async () => {
   const unset = lentHere('shelf', { kind: 'books', answering: true, unready: 1_700_000_000 });

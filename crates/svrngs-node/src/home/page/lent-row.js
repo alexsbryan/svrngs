@@ -216,7 +216,7 @@ const answering = ({ answers = [], unread }) => {
 // page (`why`).
 /** @param {Lend} lend @param {Choice[]} groups */
 const line = (lend, groups) => {
-  const state = lend.held ? 'Closed' : why(lend) && (lend.unready ? 'Wasn’t ready' : 'Not running');
+  const state = lend.held ? 'Closed' : why(lend) && (notReady(lend) ? 'Not ready' : 'Not running');
   const using = (lend.limit ?? 0) > 0 ? `${lend.using} of ${lend.limit}` : lend.using;
   return html`<span><strong>${lend.name}</strong>${state && html` · <strong class="bad">${state}</strong>`}${whoOf(lend, groups)}${!state && ` · ${using} using`}</span>`;
 };

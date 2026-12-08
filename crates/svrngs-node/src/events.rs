@@ -47,8 +47,6 @@ pub enum Event {
     },
     /// What the door decides for a lend of this computer's own, as it changes.
     Verdict { lend: LendName, state: Opens },
-    /// What a lend's page answered a person's `GET /`, as it changes: the approval it said 503 under, else none.
-    Page { lend: LendName, state: Under },
     /// What a friend's lend, asked by its label, answered this computer, as it changes: the friend's name and computer
     /// key, the lend's name and label.
     Borrowed {
@@ -59,9 +57,6 @@ pub enum Event {
         state: Got,
     },
 }
-
-/// The approval a lend's page said 503 under ([`Event::Page`]); none once it answers otherwise.
-pub type Under = Option<crate::lend::Approved>;
 
 /// Which svrngs did it: its release, as `svrngs version` says it, its
 /// process, and the program file it runs from, `null` where that can't be
@@ -217,14 +212,6 @@ impl Last {
         let (state, at) = self.0.get(&whose(&verdict)?)?;
         tracing::debug!(target: "events", %lend, ?state, at, "events: when the door first judged a lend of its own held as it is, by its last verdict");
         state.get("held").and(*at)
-    }
-
-    /// When a person's `GET /` first got the 503 `lend`'s page gave last, if under `approved`, its approval now.
-    pub(crate) fn unready(&self, lend: &LendName, approved: &serde_json::Value) -> Option<i64> {
-        let page = serde_json::json!({ "event": "page", "lend": lend });
-        let (state, at) = self.0.get(&whose(&page)?)?;
-        tracing::debug!(target: "events", %lend, ?state, at, "events: a lend's page as it last answered a person's GET /, said not ready only under the approval it has now");
-        (*at).filter(|_| !state.is_null() && state == approved)
     }
 }
 
