@@ -1,0 +1,121 @@
+agent-lends: notebook answers on 40693 after 906.557µs
+agent-lends: budget answers on 34889 after 1.013099208s
+agent-lends: sf answers on 35573 after 503.516695ms
+agent-lends: permits answers on 37037 after 503.467883ms
+agent-lends: city answers on 33907 after 1.043083879s
+agent-lends: books answers on 46053 after 2.177919003s
+agent-lends: qwen answers on 8201 after 1.267877ms
+agent-lends: qwen-embed answers on 8202 after 458.323µs
+agent-lends: voice answers on 8205 after 769.419µs
+agent-lends: tools answers on 35043 after 508.549368ms
+agent-lends: ender3 answers on 43079 after 3.163164ms
+agent-lends: sketch answers on 38809 after 790.027µs
+agent-lends: uptime answers on 45863 after 1.010230028s
+agent-lends: git answers on 33999 after 506.388551ms
+agent-lends: music answers on 40239 after 504.434743ms
+agent-lends: wiki answers on 45593 after 960.348µs
+agent-lends: ntfy answers on 38479 after 870.649µs
+agent-lends: axidraw answers on 36339 after 2.78881ms
+agent-lends: llm answers on 8203 after 369.155µs
+agent-lends: feeds answers on 42841 after 1.06769ms
+agent-lends: Ana shares notebook: You lend notebook (port 40693) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 40693 --group <group> --limit <number>`.
+Lent notebook: pasta.avx2 in /. svrngs checks port 40693 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, notebook closes until you approve what runs there: `svrngs approve notebook`.
+svrngs doesn't know notebook, so your friends can reach every part of it that its own sign-in allows.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare notebook` stops lending it.
+agent-lends: Ana shares budget: You lend budget (port 34889) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 34889 --group <group> --limit <number>`.
+Lent budget: pasta.avx2 in /. svrngs checks port 34889 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, budget closes until you approve what runs there: `svrngs approve budget`.
+svrngs doesn't know actual, so your friends can reach every part of it that its own sign-in allows.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare budget` stops lending it.
+agent-lends: Bo shares sf: You lend sf (port 35573) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 35573 --group <group> --limit <number>`.
+Lent sf: pasta.avx2 in /. svrngs checks port 35573 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, sf closes until you approve what runs there: `svrngs approve sf`.
+svrngs doesn't know duckdb-api, so your friends can reach every part of it that its own sign-in allows.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare sf` stops lending it.
+agent-lends: Bo shares permits: You lend permits (port 37037) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 37037 --group <group> --limit <number>`.
+Lent permits: pasta.avx2 in /. svrngs checks port 37037 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, permits closes until you approve what runs there: `svrngs approve permits`.
+svrngs doesn't know duckdb-api, so your friends can reach every part of it that its own sign-in allows.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare permits` stops lending it.
+agent-lends: Bo shares city: You lend city (port 33907) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 33907 --group <group> --limit <number>`.
+Lent city: pasta.avx2 in /. svrngs checks port 33907 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, city closes until you approve what runs there: `svrngs approve city`.
+svrngs doesn't know datasette, so your friends can reach every part of it that its own sign-in allows.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare city` stops lending it.
+agent-lends: Bo shares books: You lend books (port 46053) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 46053 --group <group> --limit <number>`.
+Lent books: pasta.avx2 in /. svrngs checks port 46053 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, books closes until you approve what runs there: `svrngs approve books`.
+books signs each person in as themselves, with nothing typed, once it takes them from svrngs: in calibre-web, Admin, Edit Basic Configuration, Feature Configuration; tick Allow Reverse Proxy Authentication, set Reverse Proxy Header Name to X-Svrngs-User, and Save.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare books` stops lending it.
+agent-lends: Cy shares qwen: You lend qwen (port 8201) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 8201 --group <group> --limit <number>`.
+Lent qwen: llama-server in /home/alexbryan/dev/svrngs-agent-lends. svrngs checks port 8201 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, qwen closes until you approve what runs there: `svrngs approve qwen`.
+They cannot open /slots, /v1/stream, /v1/streams, /v1/chat/completions/control, /lora-adapters, /metrics, /tools, /cors-proxy, /models: svrngs keeps these back whenever a llama-server is lent, since they show one person's use of it to the others or change it for everyone.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare qwen` stops lending it.
+agent-lends: Cy shares qwen-embed: You lend qwen-embed (port 8202) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 8202 --group <group> --limit <number>`.
+Lent qwen-embed: llama-server in /home/alexbryan/dev/svrngs-agent-lends. svrngs checks port 8202 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, qwen-embed closes until you approve what runs there: `svrngs approve qwen-embed`.
+They cannot open /slots, /v1/stream, /v1/streams, /v1/chat/completions/control, /lora-adapters, /metrics, /tools, /cors-proxy, /models: svrngs keeps these back whenever a llama-server is lent, since they show one person's use of it to the others or change it for everyone.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare qwen-embed` stops lending it.
+agent-lends: Cy shares voice: You lend voice (port 8205) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 8205 --group <group> --limit <number>`.
+Lent voice: node in /home/alexbryan/dev/svrngs-agent-lends. svrngs checks port 8205 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, voice closes until you approve what runs there: `svrngs approve voice`.
+They cannot open /docs, /openapi.json: svrngs keeps these back whenever a kokoro is lent, since they show one person's use of it to the others or change it for everyone.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare voice` stops lending it.
+agent-lends: Cy shares tools: You lend tools (port 35043) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 35043 --group <group> --limit <number>`.
+Lent tools: pasta.avx2 in /. svrngs checks port 35043 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, tools closes until you approve what runs there: `svrngs approve tools`.
+svrngs doesn't know mcp, so your friends can reach every part of it that its own sign-in allows.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare tools` stops lending it.
+agent-lends: Dee shares ender3: You lend ender3 (port 43079) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 43079 --group <group> --limit <number>`.
+Lent ender3: pasta.avx2 in /. svrngs checks port 43079 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, ender3 closes until you approve what runs there: `svrngs approve ender3`.
+svrngs doesn't know pen, so your friends can reach every part of it that its own sign-in allows.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare ender3` stops lending it.
+agent-lends: Dee shares sketch: You lend sketch (port 38809) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 38809 --group <group> --limit <number>`.
+Lent sketch: pasta.avx2 in /. svrngs checks port 38809 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, sketch closes until you approve what runs there: `svrngs approve sketch`.
+svrngs doesn't know excalidraw, so your friends can reach every part of it that its own sign-in allows.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare sketch` stops lending it.
+agent-lends: Dee shares uptime: You lend uptime (port 45863) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 45863 --group <group> --limit <number>`.
+Lent uptime: pasta.avx2 in /. svrngs checks port 45863 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, uptime closes until you approve what runs there: `svrngs approve uptime`.
+svrngs doesn't know uptime-kuma, so your friends can reach every part of it that its own sign-in allows.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare uptime` stops lending it.
+agent-lends: Fay shares git: You lend git (port 33999) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 33999 --group <group> --limit <number>`.
+Lent git: pasta.avx2 in /. svrngs checks port 33999 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, git closes until you approve what runs there: `svrngs approve git`.
+svrngs doesn't know forgejo, so your friends can reach every part of it that its own sign-in allows.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare git` stops lending it.
+agent-lends: Fay shares music: You lend music (port 40239) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 40239 --group <group> --limit <number>`.
+Lent music: pasta.avx2 in /. svrngs checks port 40239 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, music closes until you approve what runs there: `svrngs approve music`.
+music signs each person in as themselves, with nothing typed, once it takes them from svrngs: in navidrome, ND_EXTAUTH_USERHEADER=X-Svrngs-User and ND_EXTAUTH_TRUSTEDSOURCES=127.0.0.1/32 in its environment, then start it again.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare music` stops lending it.
+agent-lends: Fay shares wiki: You lend wiki (port 45593) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 45593 --group <group> --limit <number>`.
+Lent wiki: pasta.avx2 in /. svrngs checks port 45593 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, wiki closes until you approve what runs there: `svrngs approve wiki`.
+svrngs doesn't know kiwix, so your friends can reach every part of it that its own sign-in allows.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare wiki` stops lending it.
+agent-lends: Fay shares ntfy: You lend ntfy (port 38479) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 38479 --group <group> --limit <number>`.
+Lent ntfy: pasta.avx2 in /. svrngs checks port 38479 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, ntfy closes until you approve what runs there: `svrngs approve ntfy`.
+svrngs doesn't know ntfy, so your friends can reach every part of it that its own sign-in allows.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare ntfy` stops lending it.
+agent-lends: Eli shares axidraw: You lend axidraw (port 36339) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 36339 --group <group> --limit <number>`.
+Lent axidraw: pasta.avx2 in /. svrngs checks port 36339 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, axidraw closes until you approve what runs there: `svrngs approve axidraw`.
+svrngs doesn't know axidraw, so your friends can reach every part of it that its own sign-in allows.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare axidraw` stops lending it.
+agent-lends: Eli shares llm: You lend llm (port 8203) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 8203 --group <group> --limit <number>`.
+Lent llm: llama-server in /home/alexbryan/dev/svrngs-agent-lends. svrngs checks port 8203 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, llm closes until you approve what runs there: `svrngs approve llm`.
+They cannot open /slots, /v1/stream, /v1/streams, /v1/chat/completions/control, /lora-adapters, /metrics, /tools, /cors-proxy, /models: svrngs keeps these back whenever a llama-server is lent, since they show one person's use of it to the others or change it for everyone.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare llm` stops lending it.
+agent-lends: Fay shares feeds: You lend feeds (port 42841) to House, as many at once as want it. To let fewer in at once, change it on your home page, or `svrngs share 42841 --group <group> --limit <number>`.
+Lent feeds: pasta.avx2 in /. svrngs checks port 42841 before each connection it carries there. While another program is on the port, it is closed. If the program starts again, feeds closes until you approve what runs there: `svrngs approve feeds`.
+svrngs doesn't know busybox, so your friends can reach every part of it that its own sign-in allows.
+svrngs is running here already, so this is in effect now.
+`svrngs unshare feeds` stops lending it.
+agent-lends: stdin closed, so the world goes down

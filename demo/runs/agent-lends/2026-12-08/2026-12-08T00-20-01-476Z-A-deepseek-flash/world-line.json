@@ -1,0 +1,160 @@
+{
+  "ana": {
+    "data_dir": "/home/alexbryan/dev/svrngs-agent-lends/target/scenes/xenia-agent-lends-chromium/ana/.svrngs",
+    "name": "Ana"
+  },
+  "asleep": "Eli",
+  "begins": "Ana's coding agent on her computer, in House already; the listing found before it starts; six computers and every container on one host",
+  "group": "6c1958869c9f2a40ada7bcc628ea6d279c908cb95d08baeaf2ccd84c1e1da038",
+  "group_name": "House",
+  "lends": [
+    {
+      "lender": "Ana",
+      "name": "notebook",
+      "origin": "http://wq6u4qgsrl54wunr7bwx8ph1k8h32d6lfr9kd1p4fprzl57uuczaj92d5njdd0.localhost:33281/",
+      "port": 46689,
+      "program": "notebook"
+    },
+    {
+      "lender": "Ana",
+      "name": "budget",
+      "origin": "http://wq6u4qgsrl54wunr7bwx8ph1k8h32d6lfr9kd1p4fprzl57uuczadahpxwuvxx.localhost:33281/",
+      "port": 45045,
+      "program": "actual"
+    },
+    {
+      "lender": "Bo",
+      "name": "sf",
+      "origin": "http://km1rkthf9cwnr0sl5c2u9u127bn1p4f47f5l2468gtz6gm1wnxttgg36bvhfd6.localhost:33281/",
+      "port": 45735,
+      "program": "duckdb-api"
+    },
+    {
+      "lender": "Bo",
+      "name": "permits",
+      "origin": "http://km1rkthf9cwnr0sl5c2u9u127bn1p4f47f5l2468gtz6gm1wnxttzphwjj2vpj.localhost:33281/",
+      "port": 43935,
+      "program": "duckdb-api"
+    },
+    {
+      "lender": "Bo",
+      "name": "city",
+      "origin": "http://km1rkthf9cwnr0sl5c2u9u127bn1p4f47f5l2468gtz6gm1wnxttvhu3spzt7j.localhost:33281/",
+      "port": 45213,
+      "program": "datasette"
+    },
+    {
+      "lender": "Bo",
+      "name": "books",
+      "origin": "http://km1rkthf9cwnr0sl5c2u9u127bn1p4f47f5l2468gtz6gm1wnxtt9ks9h1cr2w.localhost:33281/",
+      "port": 41081,
+      "program": "calibre-web"
+    },
+    {
+      "lender": "Cy",
+      "name": "qwen",
+      "origin": "http://1g5z0tfaxpzc9anagzt19gfaglfxr9n9rs9fwunhzcdb119jcxca7jc4u1ll6a.localhost:33281/",
+      "port": 8201,
+      "program": "llama-server"
+    },
+    {
+      "lender": "Cy",
+      "name": "qwen-embed",
+      "origin": "http://1g5z0tfaxpzc9anagzt19gfaglfxr9n9rs9fwunhzcdb119jcxcagu87quas66.localhost:33281/",
+      "port": 8202,
+      "program": "llama-server"
+    },
+    {
+      "lender": "Cy",
+      "name": "voice",
+      "origin": "http://1g5z0tfaxpzc9anagzt19gfaglfxr9n9rs9fwunhzcdb119jcxca20whshvk4q.localhost:33281/",
+      "port": 8205,
+      "program": "kokoro"
+    },
+    {
+      "lender": "Cy",
+      "name": "tools",
+      "origin": "http://1g5z0tfaxpzc9anagzt19gfaglfxr9n9rs9fwunhzcdb119jcxcacgqbdhxdzg.localhost:33281/",
+      "port": 38327,
+      "program": "mcp"
+    },
+    {
+      "lender": "Dee",
+      "name": "ender3",
+      "origin": "http://516m0lj3d566djxx0ml7ztt4vf7vvuxuc3grnklb0l27lufwcplag4nzn5g8qs.localhost:33281/",
+      "port": 41279,
+      "program": "pen"
+    },
+    {
+      "lender": "Dee",
+      "name": "sketch",
+      "origin": "http://516m0lj3d566djxx0ml7ztt4vf7vvuxuc3grnklb0l27lufwcpla9zkbsqwkrm.localhost:33281/",
+      "port": 34125,
+      "program": "excalidraw"
+    },
+    {
+      "lender": "Dee",
+      "name": "uptime",
+      "origin": "http://516m0lj3d566djxx0ml7ztt4vf7vvuxuc3grnklb0l27lufwcplazvrzd3cnn5.localhost:33281/",
+      "port": 36849,
+      "program": "uptime-kuma"
+    },
+    {
+      "lender": "Fay",
+      "name": "git",
+      "origin": "http://b8mn1ntpxhq1rtf8xmkxpkuj30dhhx3slbcnqanqhr9dpsx72mwag4xz3x20t7.localhost:33281/",
+      "port": 37585,
+      "program": "forgejo"
+    },
+    {
+      "lender": "Fay",
+      "name": "music",
+      "origin": "http://b8mn1ntpxhq1rtf8xmkxpkuj30dhhx3slbcnqanqhr9dpsx72mwab7j29vdqd4.localhost:33281/",
+      "port": 37031,
+      "program": "navidrome"
+    },
+    {
+      "lender": "Fay",
+      "name": "wiki",
+      "origin": "http://b8mn1ntpxhq1rtf8xmkxpkuj30dhhx3slbcnqanqhr9dpsx72mwa4vww9vw9mf.localhost:33281/",
+      "port": 39535,
+      "program": "kiwix"
+    },
+    {
+      "lender": "Fay",
+      "name": "ntfy",
+      "origin": "http://b8mn1ntpxhq1rtf8xmkxpkuj30dhhx3slbcnqanqhr9dpsx72mwadwt33v09xg.localhost:33281/",
+      "port": 38521,
+      "program": "ntfy"
+    },
+    {
+      "lender": "Eli",
+      "name": "axidraw",
+      "origin": "http://m5fg3stcgu0tqx9ccajcvrqz7p4qkcgddhbzdgpw4rasp8t7ap9tlwcqv3t9s6.localhost:33281/",
+      "port": 32957,
+      "program": "axidraw"
+    },
+    {
+      "lender": "Eli",
+      "name": "llm",
+      "origin": "http://m5fg3stcgu0tqx9ccajcvrqz7p4qkcgddhbzdgpw4rasp8t7ap9tx75m7g0f53.localhost:33281/",
+      "port": 8203,
+      "program": "llama-server"
+    },
+    {
+      "lender": "Fay",
+      "name": "feeds",
+      "origin": "http://b8mn1ntpxhq1rtf8xmkxpkuj30dhhx3slbcnqanqhr9dpsx72mwaxsda9j86ka.localhost:33281/",
+      "port": 40565,
+      "program": "busybox"
+    }
+  ],
+  "logs": {
+    "axidraw": "/home/alexbryan/dev/svrngs-agent-lends/target/scenes/xenia-agent-lends-chromium/axidraw-log/strokes.jsonl",
+    "ender3": "/home/alexbryan/dev/svrngs-agent-lends/target/scenes/xenia-agent-lends-chromium/ender3-log/strokes.jsonl"
+  },
+  "not_xenia": "not xenia: a blind run in xenia's spirit; only the invariants this harness's own plants check are claimed",
+  "simulated": true,
+  "unlent": [],
+  "world": "agent-lends"
+}
