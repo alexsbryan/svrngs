@@ -3,7 +3,7 @@
 //! acts as this person.
 
 use std::collections::BTreeMap;
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::num::NonZeroU16;
 
 use axum::extract::{Request, State};
@@ -16,8 +16,11 @@ use svrngs_core::pass::Label;
 use tokio::net::{TcpListener, UdpSocket};
 
 use crate::door::{tcp, udp, LendRefusal};
+use crate::folder::carried::Handled;
 use crate::lend::{LendName, Raw};
 use crate::node::Asking;
+use crate::origin::{reach, Appending, Unconsented};
+use crate::room::owner::{asked_for, listen, Listener, Listening};
 use crate::room::{kept, port_of};
 use crate::session::{peer, Shown};
 use crate::uid::Owner;
@@ -44,6 +47,9 @@ pub(crate) struct On {
     #[serde(skip_serializing_if = "Option::is_none")]
     local_port: Option<NonZeroU16>,
 }
+
+/// What Play's port for a lend at an address is asked with: the node, the lend, and the port's address.
+type Asked = State<(Asking, Label, SocketAddr)>;
 
 /// What has Play on, as Play's owner last looked: where [`shown`] reads whether Play is open at an address; only Play's
 /// owner writes it.
@@ -113,8 +119,8 @@ pub enum PlayAsk {
 /// A change to what has Play on, sent to its owner.
 pub(crate) type Turn = kept::Turn<On>;
 
-/// Each lend open, by its label: the member's half of the door, and its
-/// lender's last words of a program refused.
+/// Each raw lend open, by label: the member's half of the door, its lender's last words of a program refused. A lend
+/// at an address is a [`Listening`]'s.
 type Opened = BTreeMap<Label, ((u16, Raw), udp::Carried, Option<String>)>;
 
 /// Play's owner's handle ([`spawn`]), held by the node's routers.
@@ -124,15 +130,17 @@ pub(crate) type Plays = kept::Owner<Turn, Playing>;
 /// opened each look and each ask.
 pub(crate) fn spawn(at: Asking, asked: kept::Asks<Turn, Playing>) -> AbortOnDropHandle<()> {
     let (file, mut open) = (at.door.data_dir.join(PLAY_FILE), Opened::new());
-    let played = async move |on: &[On]| play(&at, on, &mut open).await;
+    let mut pages = Listening::new();
+    let played = async move |on: &[On]| play(&at, on, &mut open, &mut pages).await;
     let id: fn(&On) -> (&String, &LendName) = |o| (&o.key, &o.name);
     AbortOnDropHandle::new(tokio::spawn(kept::run(file, asked, id, played)))
 }
 
 /// Opens each lend `on` while this person and its lender share a held group; closes every other in `open`, and tells
 /// [`Played`] what stands.
-async fn play(at: &Asking, on: &[On], open: &mut Opened) -> Vec<Playing> {
+async fn play(at: &Asking, on: &[On], open: &mut Opened, pages: &mut Listening) -> Vec<Playing> {
     let (mut was, mut plays) = (std::mem::take(open), Vec::new());
+    let mut served = std::mem::take(pages);
     for o in on {
         let Some(label) = Label::of_hex(&o.key, o.name.as_str()) else {
             continue;
@@ -141,6 +149,8 @@ async fn play(at: &Asking, on: &[On], open: &mut Opened) -> Vec<Playing> {
         let kept = was.remove(&label).filter(|((bound, raw), (_, task), _)| {
             *bound == port && Some(*raw) == o.raw && !task.is_finished()
         });
+        let fits = |(a, t): &Listener| o.raw.is_none() && a.port() == port && !t.is_finished();
+        let page = served.remove(&label).filter(fits);
         let now = match (at.host.shared_with(&o.key), kept) {
             (Err(_), _) => Open::Unread,
             (Ok((_, None)), _) => Open::Apart,
@@ -149,10 +159,15 @@ async fn play(at: &Asking, on: &[On], open: &mut Opened) -> Vec<Playing> {
                 open.insert(label.clone(), (bound, (told, task), last.clone()));
                 Open::At(last)
             }
+            (Ok(_), None) if page.is_some() => {
+                pages.extend(page.map(|kept| (label.clone(), kept)));
+                Open::At(None)
+            }
+            (Ok(_), None) if o.raw.is_none() => serve(at, label.clone(), port, pages).await,
             (Ok(_), None) => opened(at, o, (label.clone(), port), open).await,
         };
-        let to = (o.raw.map(|_| format!("127.0.0.1:{port}")))
-            .unwrap_or_else(|| crate::origin::origin(&label, at.host.api_port));
+        let bare = format!("127.0.0.1:{port}");
+        let to = o.raw.map_or(format!("http://{bare}/"), |_| bare.clone());
         tracing::debug!(target: "play", key = o.key, lend = %o.name, to, ?now, "play: open only while its person and its lender stand in a group together");
         plays.push(Playing {
             person: (at.host.rail.standing_anywhere(&o.key)).map(|(_, m)| m.person),
@@ -167,33 +182,40 @@ async fn play(at: &Asking, on: &[On], open: &mut Opened) -> Vec<Playing> {
     plays
 }
 
-/// Opens lend `o` at `port` on 127.0.0.1 (UDP or TCP, as lent), carried to its lender: [`Open::At`], or why not. An
-/// address lend opens nothing here.
+/// Why `port` on 127.0.0.1 was not bound: another program holds it, or the system's words.
+fn unbound(port: u16, e: std::io::Error) -> Open {
+    tracing::debug!(target: "play", port, error = %e, "play: could not bind the local port, held by another program or refused by the system");
+    match e.kind() {
+        std::io::ErrorKind::AddrInUse => Open::Taken,
+        _ => Open::Unopened(e.to_string()),
+    }
+}
+
+/// Serves the lend at an address `label` at `port` on 127.0.0.1 to this account's programs ([`at_port`]):
+/// [`Open::At`], or why not.
+async fn serve(at: &Asking, label: Label, port: u16, pages: &mut Listening) -> Open {
+    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let state = (at.clone(), label.clone(), addr);
+    let bound = listen(addr, Router::new().fallback(at_port).with_state(state)).await;
+    let bound = bound.map(|kept| pages.insert(label, kept));
+    bound.map_or_else(|e| unbound(port, e), |_| Open::At(None))
+}
+
+/// Opens raw lend `o` at `port` on 127.0.0.1 (UDP or TCP, as lent), carried to its lender: [`Open::At`], or why not.
 async fn opened(at: &Asking, o: &On, (label, port): (Label, u16), open: &mut Opened) -> Open {
     let local = (Ipv4Addr::LOCALHOST, port);
     let to = (at.host.contact(&o.key)).and_then(|c| at.host.transport.endpoint_addr_for(&c));
-    let (Some(to), net, name) = (to, &*at.host.transport, &o.name) else {
+    let (Some(to), net, name, Some(raw)) = (to, &*at.host.transport, &o.name, o.raw) else {
         return Open::Apart;
-    };
-    let Some(raw) = o.raw else {
-        return Open::At(None);
-    };
-    let not_bound = |e: std::io::Error| {
-        tracing::debug!(target: "play", lend = %name, port, error = %e, "play: could not bind the local port");
-        if e.kind() == std::io::ErrorKind::AddrInUse {
-            Open::Taken
-        } else {
-            Open::Unopened(e.to_string())
-        }
     };
     let carried = match raw {
         Raw::Udp => match UdpSocket::bind(local).await {
             Ok(socket) => udp::carried(net, to, name, socket).await,
-            Err(e) => return not_bound(e),
+            Err(e) => return unbound(port, e),
         },
         Raw::Tcp => match TcpListener::bind(local).await {
             Ok(listener) => tcp::carried(net, to, name, listener).await,
-            Err(e) => return not_bound(e),
+            Err(e) => return unbound(port, e),
         },
     };
     tracing::info!(target: "play", lend = %name, port, refused = ?carried.as_ref().err(), "play: opened on 127.0.0.1 and carried to its lender, or not");
@@ -281,22 +303,44 @@ fn ours(owner: Owner, me: Option<u32>) -> Result<(), Unplayed> {
     }
 }
 
-/// Whether Play lets `req` in at lend `l`'s address: a program of this account gets in, keys stripped; a page's request
-/// (by `Origin`) is shown neither.
+/// Whether Play lets `req` in at lend `l`'s own origin: a program of this account ([`let_in`]), never a page.
 pub(crate) async fn shown(at: &Asking, l: &Label, req: &mut Request) -> Result<Shown, Response> {
-    let address = crate::origin::origin(l, at.host.api_port);
-    let on = (at.played.borrow().iter()).any(|p| p.at == address && matches!(p.open, Open::At(_)));
+    let its = |p: &Playing| Label::of_hex(&p.key, p.name.as_str()).as_ref() == Some(l);
+    let on = (at.played.borrow().iter()).any(|p| its(p) && matches!(p.open, Open::At(_)));
     if !on || crate::api::page_of(req.headers()).is_some() {
         tracing::debug!(target: "play", label = %l, on, "play: a lend's address lets in by Play no page, and nothing while Play is off");
         return Ok(Shown::Neither);
     }
-    let owner = at.sessions.whose(peer(req), &*at.host.transport).await;
+    let net = &*at.host.transport;
+    let owner = at.sessions.whose(peer(req), at.host.api_port, net).await;
+    let_in(owner, l, req)?;
+    Ok(Shown::Played)
+}
+
+/// Lets `req` in as Play does: the socket it came on is `owner`'s, this account; no key it sent goes on.
+fn let_in(owner: Owner, label: &Label, req: &mut Request) -> Result<(), Response> {
     let judged = ours(owner.clone(), crate::uid::mine().ok());
-    tracing::debug!(target: "play", label = %l, ?owner, ?judged, "play: on at this lend's address, so it lets in a program of this account, whatever key it sends");
+    tracing::debug!(target: "play", %label, ?owner, ?judged, "play: on for this lend, so it lets in a program of this account, whatever key it sends");
     judged.map_err(|why| LendRefusal::closed(why.to_string()))?;
     let headers = req.headers_mut();
     KEYS.iter().for_each(|key| drop(headers.remove(*key)));
-    Ok(Shown::Played)
+    Ok(())
+}
+
+/// A request at `addr`, the port Play serves `label` at: let in if it asks for `addr` itself and is no page's.
+async fn at_port(State((at, label, addr)): Asked, mut req: Request) -> Handled {
+    let (asked, named) = asked_for(addr, &req);
+    let paged = crate::api::page_of(req.headers()).is_some();
+    tracing::debug!(target: "play", %label, ?asked, named, paged, "play: a lend's port answers a program asking for its own address, never a page or a name");
+    if !named || paged {
+        let why = format!("this answers programs on this computer at http://{addr}/ itself, never a page in a browser or a name");
+        return Err(LendRefusal::closed(why));
+    }
+    let net = &*at.host.transport;
+    let owner = at.sessions.whose(peer(&req), addr.port(), net).await;
+    let_in(owner, &label, &mut req)?;
+    let played = Appending::Denied(Unconsented::Played);
+    reach(&at, label.clone(), label, played, req).await
 }
 
 /// `turn` made by Play's owner, and what has Play on then; or why that can't be read (opening nothing until a turn

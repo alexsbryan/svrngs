@@ -673,9 +673,17 @@ seconds, whatever their own computer does (`door::udp::serve`).
   say, never read from its kind: a model's own chat page answers at its
   root as any page does, so what answers there can't tell a page meant for
   a person from one a program came for, and people who came for its
-  address pressed its name (the group page's A/B, 0 of 4 copied it). Nothing more listens: while it is on, the lend's address
-  on that computer, `http://<label>.localhost:<port>/`, which its row says
-  and copies, also lets in a program's request with no key. It must not be
+  address pressed its name (the group page's A/B, 0 of 4 copied it). While it is on, svrngs serves the lend at a port of its own,
+  `http://127.0.0.1:<port>/`, the port a raw lend of that name would get
+  (`room.rs` `port_of`), which its row says and copies: a browser gets a
+  name, a program a port, since Python, Node, Go and PowerShell on Windows
+  and any program behind a public name server can't look up a name ending
+  in `.localhost` (`demo/runs/connect-ports-spike`). The port answers only
+  a request whose `Host` is that address itself, so no name pointed at
+  127.0.0.1 reaches it (`room/owner.rs` `asked_for`, `play.rs` `at_port`);
+  the lend's own origin, `http://<label>.localhost:<port>/`, lets the same
+  program in while it is on, for those that were given it. Either way the
+  request has no key. It must not be
   a page's, so no `Origin` and no `Sec-Fetch-Site`, which a browser sends
   with every request here, by the record API's own decider (`api.rs`
   `page_of`; Node's `fetch` sends `Sec-Fetch-Mode` alone); and its socket

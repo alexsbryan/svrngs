@@ -82,7 +82,7 @@ A chat app, an editor's assistant such as opencode or aider, or a script on your
 
 ![A program on Bo’s computer calls the address Bo copied while Connect is on, with any text as its key; Bo’s svrngs lets in only Bo’s own programs, drops the key, and asks Sam’s computer as Bo.](../diagrams/guide/models.svg)
 
-1. On your home page, under your group's **Shared apps**, find Sam's model and press **Connect** beside it (or **Address**, then **Connect**). It says *"Connect to http://….localhost:…/."* and copies that address. The address stays the same across restarts, and Connect stays on until you press **Stop**.
+1. On your home page, under your group's **Shared apps**, find Sam's model and press **Connect** beside it (or **Address**, then **Connect**). It says *"Connect to http://127.0.0.1:…/."* and copies that address. The address stays the same across restarts, and Connect stays on until you press **Stop**.
 2. In the program, set the OpenAI base URL to that address with `v1` on the end.
 3. If the program insists on an API key, type any text, such as `none`, never a real key. svrngs removes it unread before Sam's computer sees the request, in whichever header your program sends it: `Authorization`, `X-Api-Key`, `Api-Key` or `X-Goog-Api-Key`.
 
@@ -109,8 +109,6 @@ curl "${ADDR}v1/chat/completions" \
 ```
 
 The address ends in `/`, so `v1/...` goes straight after it. Sam's computer has to be on, with llama-server running. Without Connect, the address answers a program with *"Open svrngs from your computer"*: press **Connect** first.
-
-A program that says it can't find the address, where curl can, is on a computer that doesn't know names ending in `.localhost`: [what to add](troubleshooting.md#programs-on-your-computer).
 
 **The same request doesn't always get the same answer**, even with `temperature` 0 and a `seed`: a llama-server asked the same thing twice changed 1 answer in 25 when we tried, with nobody else using it. svrngs carries your request and its answer as they are. To measure a program against a lent model, save each answer and compare runs from the saved ones; one run is one sample.
 

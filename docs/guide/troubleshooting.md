@@ -184,15 +184,15 @@ front of what it refuses.
 - **`{"error":"this page answers only itself"}`**
   The program was given your home page's address. Give it the address
   **Connect** copies instead.
-- **A program says *"no such host"***, or that it can't find the address,
-  while curl and your browser open it. The address ends in `.localhost`,
-  which curl and browsers always take to mean this computer; other
-  programs ask the computer, and some computers don't know it: one whose
-  name server is a public one, a container, or WSL. Add the name to
-  `/etc/hosts`, once for each lend, as an administrator:
-  `127.0.0.1 <the name in the address, up to .localhost>`. The address
-  stays the same, so the line does too. A program in a container also has
-  to share this computer's network to reach `127.0.0.1` here.
+- **A program says *"no such host"***, or that it can't find the address.
+  It was given an address ending in `.localhost`, which is for a browser.
+  Press **Connect** again and give it the one that copies, which starts
+  `http://127.0.0.1:`. A program in a container also has to share this
+  computer's network to reach `127.0.0.1` here.
+- ***"this answers programs on this computer at http://127.0.0.1:…/ itself, never a page in a browser or a name"***
+  The address was opened in a browser, or reached by another name such
+  as `localhost`. Give the program the address exactly as copied; open
+  the app in a browser from its name on your group's page.
 
 ## Removing someone, and leaving
 

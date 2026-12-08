@@ -191,7 +191,7 @@ export function guideUse(k, draw) {
     b += k.text(74, 228, 'a program', { size: 18, weight: 700 });
     b += k.text(74, 252, 'chat app, editor, script', { size: 15 });
     b += k.text(74, 292, 'base URL', { size: 15, weight: 700 });
-    b += k.text(74, 314, 'http://….localhost:…/v1', { size: 15, mono: true });
+    b += k.text(74, 314, 'http://127.0.0.1:…/v1', { size: 15, mono: true });
     b += k.text(74, 352, 'API key', { size: 15, weight: 700 });
     b +=
       k.rect(70, 362, 180, 32, { fill: 'whitesmoke', sw: 2 }) +
@@ -221,7 +221,7 @@ export function guideUse(k, draw) {
       H,
       b,
       'A program on your computer calls a friend’s model',
-      'A program on Bo’s computer calls the address Bo copied with Connect on, a name ending in .localhost, with any text as its API key. Bo’s svrngs lets in only Bo’s own programs, drops the key, and asks Sam’s computer as Bo. Sam’s computer checks it is Bo, adds Sam’s own key if llama-server has one, and passes the request to llama-server.',
+      'A program on Bo’s computer calls the address Bo copied with Connect on, a port on 127.0.0.1, with any text as its API key. Bo’s svrngs lets in only Bo’s own programs, drops the key, and asks Sam’s computer as Bo. Sam’s computer checks it is Bo, adds Sam’s own key if llama-server has one, and passes the request to llama-server.',
     );
   }
 

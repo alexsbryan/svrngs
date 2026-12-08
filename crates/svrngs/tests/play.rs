@@ -402,8 +402,7 @@ fn lend_at_an_address(sam: &Path, name: &str, port: u16) {
     std::fs::write(lends.join(format!("{name}.json")), declared).unwrap();
 }
 
-/// Sam's `lend` at an address, with Play on for it on Alex's computer: the
-/// address Alex's home page copies, and the heads Sam's program was sent.
+/// Sam's `lend` at an address with Play on for it on Alex's computer: its own origin, and the heads Sam's program got.
 async fn played_at_an_address(
     lend: &str,
 ) -> (
@@ -418,11 +417,14 @@ async fn played_at_an_address(
     lend_at_an_address(sam_dir.path(), lend, port);
     let (status, on) = play(&alex, turn("on", lend)).await;
     assert_eq!(status, 200, "{on}");
-    let address = on[0]["at"].as_str().unwrap().to_string();
     let label = Label::of(signing(1).verifying_key().as_bytes(), lend);
-    let api = alex.api_addr().port();
-    assert_eq!(address, format!("http://{label}.localhost:{api}/"), "{on}");
-    assert_eq!(on[0]["said"], format!("Connect to {address}."), "{on}");
+    let address = format!("http://{label}.localhost:{}/", alex.api_addr().port());
+    assert_eq!(on[0]["at"], format!("http://{}/", kept(lend)), "{on}");
+    assert_eq!(
+        on[0]["said"],
+        format!("Connect to http://{}/.", kept(lend)),
+        "{on}"
+    );
     (address, heads, [sam, alex], [sam_dir, alex_dir])
 }
 
@@ -471,6 +473,59 @@ async fn play_lets_a_program_in_at_a_lend_s_address_on_either_loopback() {
     ] {
         assert!(!heads.iter().any(|h| h.contains(key)), "{key}: {heads:?}");
     }
+}
+
+/// Play's port for a lend at an address answers a program asking for it alone. Plants: `named` dropped; `paged`
+/// dropped; kept past Stop.
+#[tokio::test(flavor = "multi_thread")]
+async fn play_serves_a_lend_at_an_address_at_a_port_to_programs_asking_for_it_alone() {
+    let (_named, heads, [_sam, alex], _dirs) = played_at_an_address("port").await;
+    let (at, http) = (
+        kept("port"),
+        reqwest::Client::builder().no_proxy().build().unwrap(),
+    );
+    let url = format!("http://{at}/v1/models");
+    let asked = http
+        .get(&url)
+        .bearer_auth("any-text-at-all")
+        .header("X-Api-Key", "a-key");
+    let answer = asked.send().await.unwrap();
+    assert_eq!(
+        (answer.status().as_u16(), answer.text().await.unwrap()),
+        (200, "ok".into())
+    );
+    for (header, value) in [
+        ("Host", format!("attacker.example:{}", at.port())),
+        ("Host", format!("localhost:{}", at.port())),
+        ("Origin", "https://attacker.example".to_string()),
+        ("Sec-Fetch-Site", "none".to_string()),
+    ] {
+        let answer = http.get(&url).header(header, &value).send().await.unwrap();
+        let (status, said) = (answer.status().as_u16(), answer.text().await.unwrap());
+        assert_eq!(status, 403, "{header}: {value}: {said}");
+        assert!(
+            said.contains("never a page in a browser or a name"),
+            "{header}: {said}"
+        );
+    }
+    {
+        let heads = heads.lock().unwrap();
+        assert_eq!(
+            heads.len(),
+            1,
+            "only the program asking for the port itself reached Sam's: {heads:?}"
+        );
+        assert!(
+            !heads[0].contains("any-text-at-all") && !heads[0].contains("a-key"),
+            "{heads:?}"
+        );
+    }
+    let (status, off) = play(&alex, turn("off", "port")).await;
+    assert_eq!(status, 200, "{off}");
+    assert!(
+        within(|| nothing_at(at)).await,
+        "nothing listens at its port once off"
+    );
 }
 
 /// With Play on, a program reaches the lend but none of svrngs's own addresses at it, refused in words; Sam's program
@@ -525,38 +580,43 @@ async fn play_reaches_the_lend_and_none_of_svrngs_s_own_addresses_at_it() {
 #[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
 async fn curl_and_node_reach_a_lend_s_address_with_play_on() {
     let (address, _heads, _nodes, _dirs) = played_at_an_address("talk").await;
-    let url = format!("{address}v1/models");
-    let curl = tokio::process::Command::new("curl")
-        .args([
-            "-sS",
-            "--noproxy",
-            "*",
-            "-H",
-            "Authorization: Bearer none",
-            &url,
-        ])
-        .output();
-    let curl = curl.await.expect("curl runs");
-    let said = String::from_utf8_lossy(&curl.stdout);
-    assert_eq!(
-        said,
-        "ok",
-        "curl: {}",
-        String::from_utf8_lossy(&curl.stderr)
-    );
-    let script = "fetch(process.argv[1], { headers: { authorization: 'Bearer none' } }).then(r => r.text()).then(t => process.stdout.write(t))";
-    let node = tokio::process::Command::new("node")
-        .args(["-e", script, &url])
-        .output();
-    let node = node.await.expect("node runs");
-    let said = String::from_utf8_lossy(&node.stdout);
-    assert_eq!(
-        said,
-        "ok",
-        "node: {}",
-        String::from_utf8_lossy(&node.stderr)
-    );
-    eprintln!("RESULT: curl and node reached {url}");
+    // Its own origin, which each program looks up, then the port Play serves it at, which none has to.
+    for url in [
+        format!("{address}v1/models"),
+        format!("http://{}/v1/models", kept("talk")),
+    ] {
+        let curl = tokio::process::Command::new("curl")
+            .args([
+                "-sS",
+                "--noproxy",
+                "*",
+                "-H",
+                "Authorization: Bearer none",
+                &url,
+            ])
+            .output();
+        let curl = curl.await.expect("curl runs");
+        let said = String::from_utf8_lossy(&curl.stdout);
+        assert_eq!(
+            said,
+            "ok",
+            "curl: {}",
+            String::from_utf8_lossy(&curl.stderr)
+        );
+        let script = "fetch(process.argv[1], { headers: { authorization: 'Bearer none' } }).then(r => r.text()).then(t => process.stdout.write(t))";
+        let node = tokio::process::Command::new("node")
+            .args(["-e", script, &url])
+            .output();
+        let node = node.await.expect("node runs");
+        let said = String::from_utf8_lossy(&node.stdout);
+        assert_eq!(
+            said,
+            "ok",
+            "node: {}",
+            String::from_utf8_lossy(&node.stderr)
+        );
+        eprintln!("RESULT: curl and node reached {url}");
+    }
 }
 
 /// Another uid's program (`unshare --map-auto`, /etc/subuid) is refused at a lend's address with Play on, read by
@@ -571,30 +631,40 @@ async fn another_account_s_program_is_refused_at_a_lend_s_address() {
         .trim_end_matches('/')
         .to_string();
     let script = "import sys, urllib.request as u\nr = u.Request('http://127.0.0.1:' + sys.argv[1] + '/v1/models', headers={'Host': sys.argv[2], 'Authorization': 'Bearer none'})\ntry:\n    print(u.urlopen(r).status, flush=True)\nexcept Exception as e:\n    print(e.code, e.read().decode(), flush=True)";
-    let port = alex.api_addr().port().to_string();
-    let argv = [
-        "--map-auto",
-        "--map-root-user",
-        "setpriv",
-        "--reuid=1",
-        "--regid=1",
-        "--clear-groups",
-        "python3",
-        "-I",
-        "-c",
-        script,
-        &port,
-        &host,
-    ];
-    let theirs = tokio::process::Command::new("unshare").args(argv).output();
-    let theirs = theirs.await.expect("unshare runs");
-    let said = String::from_utf8_lossy(&theirs.stdout);
-    eprintln!(
-        "another account's program: {said} {}",
-        String::from_utf8_lossy(&theirs.stderr)
-    );
-    assert!(said.starts_with("403"), "{said}");
-    assert!(said.contains("this came from another account"), "{said}");
+    // At its own origin on svrngs's port, then at the port Play serves it at, asked for by that address.
+    let at = kept("fond");
+    for (port, host) in [
+        (alex.api_addr().port(), host.clone()),
+        (at.port(), at.to_string()),
+    ] {
+        let port = port.to_string();
+        let argv = [
+            "--map-auto",
+            "--map-root-user",
+            "setpriv",
+            "--reuid=1",
+            "--regid=1",
+            "--clear-groups",
+            "python3",
+            "-I",
+            "-c",
+            script,
+            &port,
+            &host,
+        ];
+        let theirs = tokio::process::Command::new("unshare").args(argv).output();
+        let theirs = theirs.await.expect("unshare runs");
+        let said = String::from_utf8_lossy(&theirs.stdout);
+        eprintln!(
+            "another account's program at {host}: {said} {}",
+            String::from_utf8_lossy(&theirs.stderr)
+        );
+        assert!(said.starts_with("403"), "{host}: {said}");
+        assert!(
+            said.contains("this came from another account"),
+            "{host}: {said}"
+        );
+    }
     assert!(
         heads.lock().unwrap().is_empty(),
         "another account's program reached Sam's"

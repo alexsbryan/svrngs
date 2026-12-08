@@ -448,13 +448,13 @@ impl Sessions {
         }
     }
 
-    /// Whose socket a request `from` an address came on: its loopback connection to this port ([`peer`]), as a
-    /// browser's or a program's is.
-    pub(crate) async fn whose(&self, from: Option<SocketAddr>, net: &dyn Net) -> Owner {
+    /// Whose socket a request `from` an address came on: its loopback connection to port `at` ([`peer`]), svrngs's own
+    /// or one Play serves a lend at.
+    pub(crate) async fn whose(&self, from: Option<SocketAddr>, at: u16, net: &dyn Net) -> Owner {
         let Some(peer) = from else {
             return Owner::Unjudged("no connection to read");
         };
-        let local = SocketAddr::new(peer.ip(), self.port);
+        let local = SocketAddr::new(peer.ip(), at);
         net.owner(Conn { local, peer }).await
     }
 
@@ -462,7 +462,7 @@ impl Sessions {
     /// account svrngs runs as ([`Sessions::whose`]). Where no reader is, as
     /// before.
     pub(crate) async fn ours(&self, from: Option<SocketAddr>, net: &dyn Net) -> bool {
-        let (read, me) = (self.whose(from, net).await, crate::uid::mine());
+        let (read, me) = (self.whose(from, self.port, net).await, crate::uid::mine());
         let ours = match (&read, me) {
             (Owner::Uid(uid), Ok(me)) => *uid == me,
             (Owner::NoReader, _) => true,
