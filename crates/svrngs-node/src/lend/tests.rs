@@ -527,7 +527,7 @@ fn offered(groups: Option<Vec<String>>, carried: Option<&str>) -> Offered {
         raw: None,
         sends: Vec::new(),
         answering: None,
-        ready: None,
+        unready: None,
         held: None,
         closed: None,
         release: None,

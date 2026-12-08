@@ -147,3 +147,46 @@ fn writers_at_once_lose_no_line_as_the_file_becomes_the_one_before() {
     let old = std::fs::read_to_string(dir.join(OLD)).unwrap();
     assert!(old.starts_with(&line(0)) && old.lines().count() >= before);
 }
+
+/// A page's 503 is said since it began, under the approval it was seen under. Planted: `unready` without the
+/// approval; without the null check.
+#[test]
+fn a_page_s_503_is_said_since_it_began_under_the_approval_it_was_seen_under() {
+    let root = tempfile::tempdir().unwrap();
+    let approval = |socket: u64| -> crate::lend::Approved {
+        let approved =
+            serde_json::json!({ "sockets": [socket], "processes": [[1, 1]], "at": "127.0.0.1" });
+        serde_json::from_value(approved).unwrap()
+    };
+    let (seen, anew) = (approval(1), approval(2));
+    let mut last = Last::default();
+    let since = |last: &Last, approved: Option<&crate::lend::Approved>| {
+        last.unready(&shelf(), &serde_json::json!(approved))
+    };
+    let lend = shelf();
+    assert_eq!(since(&last, Some(&seen)), None, "never opened");
+    for _ in 0..2 {
+        let state = Some(seen.clone());
+        last.keep(
+            root.path(),
+            Event::Page {
+                lend: lend.clone(),
+                state,
+            },
+        );
+    }
+    assert!(
+        since(&last, Some(&seen)).is_some(),
+        "said twice, since the first"
+    );
+    assert_eq!(said(root.path()).len(), 1, "kept once");
+    assert_eq!(since(&last, Some(&anew)), None, "approved anew");
+    assert_eq!(
+        since(&Last::read(root.path()), Some(&seen)),
+        since(&last, Some(&seen)),
+        "read back"
+    );
+    last.keep(root.path(), Event::Page { lend, state: None });
+    assert_eq!(since(&last, Some(&seen)), None, "it answered");
+    assert_eq!(since(&last, None), None, "no approval is no 503");
+}

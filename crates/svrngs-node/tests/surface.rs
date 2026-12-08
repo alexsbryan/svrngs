@@ -385,15 +385,20 @@ async fn a_lend_whose_program_is_not_running_is_said_so() {
     house.close().await;
 }
 
-/// A service answering every request 200 when it carries `authorization`, else 503, as a program short its key does.
-async fn keyed_service() -> u16 {
+/// A service answering every request 200 when it carries `authorization`, else 503, as a program short its key does,
+/// and how many requests it has had.
+async fn keyed_service() -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
     tokio::spawn(async move {
         while let Ok((mut stream, _)) = listener.accept().await {
             let mut head = vec![0; 4096];
             let read = stream.read(&mut head).await.unwrap_or(0);
+            // A connection that sends nothing is the door's look at the port, no request.
+            count.fetch_add(usize::from(read > 0), std::sync::atomic::Ordering::SeqCst);
             let keyed = String::from_utf8_lossy(&head[..read])
                 .to_lowercase()
                 .contains("authorization: bearer k");
@@ -407,57 +412,59 @@ async fn keyed_service() -> u16 {
             let _ = stream.write_all(answer.as_bytes()).await;
         }
     });
-    port
+    (port, asked)
 }
 
-/// **A lend whose page answers 503 is said not ready** (door.rs `ready`): asked with its secret, so a keyed one is
-/// ready; a silent one says neither.
+/// **A lend is said not ready from the 503 a person's own `GET /` got** (door.rs `forward`): the door asks it nothing,
+/// and another answer takes it back.
 #[tokio::test]
-async fn a_lend_whose_page_answers_503_is_said_not_ready() {
+async fn a_lend_whose_page_told_a_person_503_is_said_not_ready_since() {
     let house = House::new().await;
-    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let (keyed, unkeyed) = (keyed_service().await, keyed_service().await);
-    let silent_port = silent.local_addr().unwrap().port();
-    lends(house.alex_dir.path(), &house.id, "keyed", keyed, None);
-    let secrets = lend::secret_dir(
-        house.alex_dir.path(),
-        &lend::LendName::parse("keyed").unwrap(),
-    );
-    svrngs_node::declared::write_declared_in(&secrets, "authorization", "Bearer k").unwrap();
-    lends(
-        house.alex_dir.path(),
-        &house.id,
-        "silent",
-        silent_port,
-        None,
-    );
-    lends(house.sam_dir.path(), &house.id, "unkeyed", unkeyed, None);
-    // Each door reaches its service on this test's wire, piped to the real listener.
-    on_wire::forward(&house.alex, keyed);
-    on_wire::forward(&house.alex, silent_port);
-    on_wire::forward(house.sam.as_ref().unwrap(), unkeyed);
-
-    let body = house.lends().await;
-    let mut ready: Vec<_> = (body["lent"].as_array().unwrap().iter())
-        .map(|l| {
-            (
-                l["name"].as_str().unwrap(),
-                l["answering"].clone(),
-                l.get("ready").cloned(),
-            )
-        })
-        .collect();
-    ready.sort_by_key(|(name, ..)| *name);
-    let yes = serde_json::json!(true);
+    let (port, asked) = keyed_service().await;
+    lends(house.alex_dir.path(), &house.id, "shelf", port, None);
+    on_wire::forward(&house.alex, port);
+    let shelf = lend::LendName::parse("shelf").unwrap();
+    let secrets = lend::secret_dir(house.alex_dir.path(), &shelf);
+    let key = signing(1).verifying_key().to_bytes();
+    let label = svrngs_core::pass::Label::lent(&key, "shelf", None);
+    let asks = |method: &'static str, path: &'static str| {
+        let host = format!("{label}.localhost:{}", house.alex.api_addr().port());
+        let request = axum::http::Request::builder()
+            .method(method)
+            .uri(path)
+            .header("host", host)
+            .header("authorization", svrngs_node::node::AS_YOU_VALUE)
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let alex = &house.alex;
+        async move {
+            (on_wire::sent(alex, request, "127.0.0.1:50000".parse().unwrap())
+                .await
+                .status())
+            .as_u16()
+        }
+    };
+    // What the list says of it, and how many requests its program has had: listing sends none.
+    let listed = || async {
+        let body = house.lends().await;
+        let since = body["lent"][0]
+            .get("unready")
+            .map(|at| at.as_i64().is_some());
+        (since, asked.load(std::sync::atomic::Ordering::SeqCst))
+    };
+    assert_eq!(listed().await, (None, 0), "nobody has opened it");
     assert_eq!(
-        ready,
-        vec![
-            ("keyed", yes.clone(), Some(yes.clone())),
-            ("silent", yes.clone(), None),
-            ("unkeyed", yes, Some(serde_json::json!(false))),
-        ],
-        "{body:#}"
+        (asks("GET", "/else").await, listed().await),
+        (503, (None, 1))
     );
+    assert_eq!((asks("POST", "/").await, listed().await), (503, (None, 2)));
+    assert_eq!(
+        (asks("GET", "/").await, listed().await),
+        (503, (Some(true), 3))
+    );
+    assert_eq!(listed().await, (Some(true), 3), "a listing asked it");
+    svrngs_node::declared::write_declared_in(&secrets, "authorization", "Bearer k").unwrap();
+    assert_eq!((asks("GET", "/").await, listed().await), (200, (None, 4)));
     house.close().await;
 }
 

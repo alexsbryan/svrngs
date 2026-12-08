@@ -22,7 +22,8 @@ enum Ask {
     Ended(String, u64, u64, bool),
     Read(oneshot::Sender<Result<Snapshot, String>>),
     Changed(events::Event),
-    FirstJudgedHeld(crate::lend::LendName, oneshot::Sender<Option<i64>>),
+    /// A read of the lends' last states ([`Last`]), on the thread that keeps them; it sends its own answer.
+    Last(Box<dyn FnOnce(&Last) + Send>),
     /// Its owner's end ([`Ended`]): what was asked before it is written,
     /// then the file is closed and the thread ends.
     Stop,
@@ -86,8 +87,8 @@ impl Usage {
                     }
                     continue;
                 }
-                if let Ask::FirstJudgedHeld(lend, reply) = ask {
-                    let _ = reply.send(last.first_judged_held(&lend));
+                if let Ask::Last(read) = ask {
+                    read(&last);
                     continue;
                 }
                 if let Ask::Read(reply) = ask {
@@ -106,7 +107,7 @@ impl Usage {
                         "UPDATE usage SET in_bytes=in_bytes+?2, out_bytes=out_bytes+?3, errors=errors+?4 WHERE lend=?1",
                         params![lend, received, out, error],
                     ),
-                    Ask::Read(_) | Ask::Fault(_) | Ask::Stop | Ask::Changed(_) | Ask::FirstJudgedHeld(..) => {
+                    Ask::Read(_) | Ask::Fault(_) | Ask::Stop | Ask::Changed(_) | Ask::Last(..) => {
                         unreachable!()
                     }
                 };
@@ -146,12 +147,15 @@ impl Usage {
         let _ = self.0.send(Ask::Changed(event));
     }
 
-    /// When the door first judged `lend`, its own, held as it is
-    /// ([`Last::first_judged_held`]).
-    pub(crate) async fn first_judged_held(&self, lend: crate::lend::LendName) -> Option<i64> {
-        let (reply, read) = oneshot::channel();
-        self.0.send(Ask::FirstJudgedHeld(lend, reply)).ok()?;
-        read.await.ok().flatten()
+    /// What `read` makes of the lends' last states, on the thread that keeps them: none if it has stopped.
+    pub(crate) async fn last<T: Send + 'static>(
+        &self,
+        read: impl FnOnce(&Last) -> T + Send + 'static,
+    ) -> Option<T> {
+        let (reply, said) = oneshot::channel();
+        let read = move |last: &Last| reply.send(read(last)).unwrap_or(());
+        self.0.send(Ask::Last(Box::new(read))).ok()?;
+        said.await.ok()
     }
 
     pub(super) async fn read(&self) -> Result<Snapshot, String> {

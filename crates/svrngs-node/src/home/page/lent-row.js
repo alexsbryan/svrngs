@@ -216,7 +216,7 @@ const answering = ({ answers = [], unread }) => {
 // page (`why`).
 /** @param {Lend} lend @param {Choice[]} groups */
 const line = (lend, groups) => {
-  const state = lend.held ? 'Closed' : why(lend) && (notReady(lend, 'Not ready') || 'Not running');
+  const state = lend.held ? 'Closed' : why(lend) && (lend.unready ? 'Wasn’t ready' : 'Not running');
   const using = (lend.limit ?? 0) > 0 ? `${lend.using} of ${lend.limit}` : lend.using;
   return html`<span><strong>${lend.name}</strong>${state && html` · <strong class="bad">${state}</strong>`}${whoOf(lend, groups)}${!state && ` · ${using} using`}</span>`;
 };
@@ -238,7 +238,7 @@ const why = (lend) =>
   lend.held
     ? `${HELD[lend.held]} ${answering(lend)}`
     : notRunning(lend, 'Start it yourself, or have svrngs keep it running, below.') ||
-      notReady(lend, 'Its own page says it can’t work yet: open it to see what it needs.');
+      notReady(lend, 'Its own page said it can’t work yet', 'what it needs');
 
 // Keep sharing it, offered by the token alone: svrngs lists one only where
 // approving it would be taken (share.rs `approve`), so the page doesn't

@@ -56,8 +56,9 @@ is never sent back to a page.
 key, or a model that isn't answering. Friends are told to tell you; you
 are told to open `http://localhost:8091/`. That page is answered `503
 Service Unavailable`, which is all Scout does about it: svrngs reads that
-from any lent program and says "Not ready yet: open it to see why" beside
-it on your group's page. A model too slow for its seconds leaves the
+from what any lent program answers the people who open it, and says
+"Wasn’t ready when opened at 9:00 PM: open it to see why" beside it on
+your group's page. A model too slow for its seconds leaves the
 results unchosen and says so; at its own address the page then points
 you to Settings.
 

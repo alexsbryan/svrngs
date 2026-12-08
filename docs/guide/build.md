@@ -371,11 +371,12 @@ service.
 
 **Not ready yet?** If your server can't work until its lender gives it
 something, a key or a model, answer `GET /` with status `503 Service
-Unavailable` and a page saying what it needs. The group's list then says
-*"Not ready yet: open it to see why"* beside it, and your own line under
-**What you lend** says **Not ready**. svrngs asks it as a friend's request
-would arrive, with any header you gave the lend, so a key given that way
-counts. `apps/scout/` does this.
+Unavailable` and a page saying what it needs. Once someone has opened
+it, the group's list says *"Wasn’t ready when opened at 9:00 PM: open it
+to see why"* beside it, and your own line under **What you lend** says
+**Wasn’t ready**, until it answers `GET /` with anything else or you
+restart it. svrngs never asks your server anything itself: it watches
+what people's own requests get. `apps/scout/` does this.
 
 ### Keep it in the group's record
 
