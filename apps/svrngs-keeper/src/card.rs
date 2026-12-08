@@ -230,15 +230,12 @@ const NATIVE_ALONE: &str =
 /// control character is refused.
 fn read_native(v: &Value) -> Result<Native, Refused> {
     let at = "x-svrngs.native";
-    let m = mapping(v, at)?;
-    for key in keys(m, at)? {
-        if !matches!(key, "command" | "argv0" | "folder" | "environment") {
-            return refuse(
-                &format!("{at}.{key}"),
-                "a native program has a command, the name it starts under (argv0), a folder and the names of its environment",
-            );
-        }
-    }
+    let m = fields(
+        v,
+        at,
+        &["command", "argv0", "folder", "environment"],
+        "a native program has a command, the name it starts under (argv0), a folder and the names of its environment",
+    )?;
     let plain = |word: &str, field: &str| {
         if word.chars().any(char::is_control) {
             refuse(
@@ -254,17 +251,9 @@ fn read_native(v: &Value) -> Result<Native, Refused> {
         Some(program) if !program.is_empty() => {}
         _ => return refuse(&format!("{at}.command"), "names the program to run first"),
     }
-    for word in &command {
-        plain(word, "command")?;
-    }
-    let argv0 = match m.get("argv0") {
-        None => None,
-        Some(v) => {
-            let argv0 = string(v, &format!("{at}.argv0"))?;
-            plain(&argv0, "argv0")?;
-            Some(argv0)
-        }
-    };
+    command.iter().try_for_each(|word| plain(word, "command"))?;
+    let argv0 = optional(m, at, "argv0", string)?;
+    argv0.iter().try_for_each(|argv0| plain(argv0, "argv0"))?;
     let folder = string(get(m, "folder", at)?, &format!("{at}.folder"))?;
     plain(&folder, "folder")?;
     if !(folder.starts_with('/') || folder == "~" || folder.starts_with("~/")) {
@@ -336,15 +325,12 @@ fn read(text: &str) -> Result<Card, Refused> {
             }
         }
     }
-    let x = mapping(get(root, "x-svrngs", "the card")?, "x-svrngs")?;
-    for key in keys(x, "x-svrngs")? {
-        if !matches!(key, "title" | "about" | "door" | "state" | "asks" | "native") {
-            return refuse(
-                &format!("x-svrngs.{key}"),
-                "x-svrngs has six fields: title, about, door, state, asks and native",
-            );
-        }
-    }
+    let x = fields(
+        get(root, "x-svrngs", "the card")?,
+        "x-svrngs",
+        &["title", "about", "door", "state", "asks", "native"],
+        "x-svrngs has six fields: title, about, door, state, asks and native",
+    )?;
     let native = native.map(read_native).transpose()?;
     let title = string(get(x, "title", "x-svrngs")?, "x-svrngs.title")?;
     let about = string(get(x, "about", "x-svrngs")?, "x-svrngs.about")?;
@@ -361,13 +347,10 @@ fn read(text: &str) -> Result<Card, Refused> {
             }
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let asks = match x.get("asks") {
-        None => Vec::new(),
-        Some(v) => list(v, "x-svrngs.asks")?
-            .iter()
-            .map(read_ask)
-            .collect::<Result<_, _>>()?,
-    };
+    let asks = optional(x, "x-svrngs", "asks", |v, at| {
+        list(v, at)?.iter().map(read_ask).collect()
+    })?;
+    let asks: Vec<Ask> = asks.unwrap_or_default();
     if native.is_some() && !asks.is_empty() {
         return refuse("x-svrngs.asks", NATIVE_ALONE);
     }
@@ -451,54 +434,23 @@ fn read_service(name: &str, v: &Value, volumes: &[String]) -> Result<Service, Re
     Ok(Service {
         name: name.to_string(),
         image,
-        environment: match m.get("environment") {
-            None => Vec::new(),
-            Some(v) => pairs(v, &format!("{at}.environment"))?,
-        },
-        mounts: match m.get("volumes") {
-            None => Vec::new(),
-            Some(v) => list(v, &format!("{at}.volumes"))?
-                .iter()
-                .map(|v| read_mount(v, &format!("{at}.volumes"), volumes))
-                .collect::<Result<_, _>>()?,
-        },
-        ports: match m.get("ports") {
-            None => Vec::new(),
-            Some(v) => list(v, &format!("{at}.ports"))?
-                .iter()
-                .map(|v| read_port(v, &format!("{at}.ports")))
-                .collect::<Result<_, _>>()?,
-        },
-        health: m
-            .get("healthcheck")
-            .map(|v| read_health(v, &format!("{at}.healthcheck")))
-            .transpose()?
-            .flatten(),
-        entrypoint: m
-            .get("entrypoint")
-            .map(|v| words(v, &format!("{at}.entrypoint")))
-            .transpose()?,
-        command: m
-            .get("command")
-            .map(|v| words(v, &format!("{at}.command")))
-            .transpose()?,
-        user: m.get("user").map(|v| scalar(v, &format!("{at}.user"))).transpose()?,
-        working_dir: m
-            .get("working_dir")
-            .map(|v| string(v, &format!("{at}.working_dir")))
-            .transpose()?,
-        platform: m
-            .get("platform")
-            .map(|v| string(v, &format!("{at}.platform")))
-            .transpose()?,
-        memory: m
-            .get("mem_limit")
-            .map(|v| bytes(v, &format!("{at}.mem_limit")))
-            .transpose()?,
-        stop_grace: match m.get("stop_grace_period") {
-            None => Duration::from_secs(10),
-            Some(v) => duration(v, &format!("{at}.stop_grace_period"))?,
-        },
+        environment: optional(m, &at, "environment", pairs)?.unwrap_or_default(),
+        mounts: optional(m, &at, "volumes", |v, at| {
+            list(v, at)?.iter().map(|v| read_mount(v, at, volumes)).collect()
+        })?
+        .unwrap_or_default(),
+        ports: optional(m, &at, "ports", |v, at| {
+            list(v, at)?.iter().map(|v| read_port(v, at)).collect()
+        })?
+        .unwrap_or_default(),
+        health: optional(m, &at, "healthcheck", read_health)?.flatten(),
+        entrypoint: optional(m, &at, "entrypoint", words)?,
+        command: optional(m, &at, "command", words)?,
+        user: optional(m, &at, "user", scalar)?,
+        working_dir: optional(m, &at, "working_dir", string)?,
+        platform: optional(m, &at, "platform", string)?,
+        memory: optional(m, &at, "mem_limit", bytes)?,
+        stop_grace: optional(m, &at, "stop_grace_period", duration)?.unwrap_or(Duration::from_secs(10)),
     })
 }
 
@@ -566,15 +518,8 @@ fn read_mount(v: &Value, at: &str, volumes: &[String]) -> Result<Mount, Refused>
 }
 
 fn read_health(v: &Value, at: &str) -> Result<Option<Healthcheck>, Refused> {
-    let m = mapping(v, at)?;
-    for key in keys(m, at)? {
-        if !matches!(
-            key,
-            "test" | "interval" | "timeout" | "retries" | "start_period" | "disable"
-        ) {
-            return refuse(&format!("{at}.{key}"), "give does not run this field of a healthcheck");
-        }
-    }
+    let known = ["test", "interval", "timeout", "retries", "start_period", "disable"];
+    let m = fields(v, at, &known, "give does not run this field of a healthcheck")?;
     if m.get("disable") == Some(&Value::Bool(true)) {
         return Ok(None);
     }
@@ -621,12 +566,7 @@ fn read_health(v: &Value, at: &str) -> Result<Option<Healthcheck>, Refused> {
 /// A native card's door is its program's own port, which no service lists.
 fn read_door(v: &Value, services: &[Service], native: bool) -> Result<Door, Refused> {
     let at = "x-svrngs.door";
-    let m = mapping(v, at)?;
-    for key in keys(m, at)? {
-        if !matches!(key, "port" | "protocol") {
-            return refuse(&format!("{at}.{key}"), "a door has a port and a protocol");
-        }
-    }
+    let m = fields(v, at, &["port", "protocol"], "a door has a port and a protocol")?;
     let port = get(m, "port", at)?
         .as_u64()
         .and_then(|p| u16::try_from(p).ok())
@@ -678,12 +618,7 @@ fn read_port(v: &Value, at: &str) -> Result<(u16, Transport), Refused> {
 
 fn read_ask(v: &Value) -> Result<Ask, Refused> {
     let at = "x-svrngs.asks";
-    let m = mapping(v, at)?;
-    for key in keys(m, at)? {
-        if !matches!(key, "say" | "link" | "sets") {
-            return refuse(&format!("{at}.{key}"), "an ask has say, link and sets");
-        }
-    }
+    let m = fields(v, at, &["say", "link", "sets"], "an ask has say, link and sets")?;
     let link = string(get(m, "link", at)?, &format!("{at}.link"))?;
     if !link.starts_with("https://") {
         return refuse(
@@ -700,6 +635,25 @@ fn read_ask(v: &Value) -> Result<Ask, Refused> {
 
 fn mapping<'a>(v: &'a Value, at: &str) -> Result<&'a Mapping, Refused> {
     v.as_mapping().map_or_else(|| refuse(at, "is a mapping of fields"), Ok)
+}
+
+/// `v` as a mapping of only the `known` fields; another refused by name, with `why`.
+fn fields<'a>(v: &'a Value, at: &str, known: &[&str], why: &str) -> Result<&'a Mapping, Refused> {
+    let m = mapping(v, at)?;
+    match keys(m, at)?.into_iter().find(|key| !known.contains(key)) {
+        Some(key) => refuse(&format!("{at}.{key}"), why),
+        None => Ok(m),
+    }
+}
+
+/// `key` of `m` read by `read` where it is given, at `<at>.<key>`.
+fn optional<T>(
+    m: &Mapping,
+    at: &str,
+    key: &str,
+    read: impl FnOnce(&Value, &str) -> Result<T, Refused>,
+) -> Result<Option<T>, Refused> {
+    m.get(key).map(|v| read(v, &format!("{at}.{key}"))).transpose()
 }
 
 fn keys<'a>(m: &'a Mapping, at: &str) -> Result<Vec<&'a str>, Refused> {
