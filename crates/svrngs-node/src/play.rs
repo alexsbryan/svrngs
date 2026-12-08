@@ -21,7 +21,7 @@ use crate::lend::{LendName, Raw};
 use crate::node::Asking;
 use crate::origin::{reach, Appending, Unconsented};
 use crate::room::owner::{asked_for, listen, Listener, Listening};
-use crate::room::{kept, port_of};
+use crate::room::{kept, page_port_of, port_of};
 use crate::session::{peer, Shown};
 use crate::uid::Owner;
 use crate::Person;
@@ -158,7 +158,8 @@ async fn play(at: &Asking, on: &[On], held: &mut Held) -> Vec<Playing> {
         let Some(label) = Label::of_hex(&o.key, o.name.as_str()) else {
             continue;
         };
-        let port = (o.local_port).map_or_else(|| port_of(&label), NonZeroU16::get);
+        let page = o.raw.is_none().then(|| page_port_of(&label));
+        let port = (o.local_port.map(NonZeroU16::get).or(page)).unwrap_or_else(|| port_of(&label));
         let mut kept = (was.open.remove(&label)).filter(|((bound, raw), (_, task), _)| {
             *bound == port && Some(*raw) == o.raw && !task.is_finished()
         });

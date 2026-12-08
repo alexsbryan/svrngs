@@ -34,6 +34,12 @@ pub fn port_of(label: &Label) -> u16 {
     40_000 + (h % 9_000) as u16
 }
 
+/// Connect's port for a lend at an address: below Linux's own range (32768 up) too, as no address of these was
+/// saved before they had ports.
+pub fn page_port_of(label: &Label) -> u16 {
+    20_000 + port_of(label) % 5_000
+}
+
 /// Where a lend on for the room is now: a closed set (AGENTS 9).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

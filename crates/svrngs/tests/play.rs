@@ -138,6 +138,12 @@ fn kept(lend: &str) -> SocketAddr {
     (Ipv4Addr::LOCALHOST, svrngs_node::room::port_of(&label)).into()
 }
 
+/// Where Alex's computer serves Sam's `lend` at an address: Connect's port for its label.
+fn served(lend: &str) -> SocketAddr {
+    let label = Label::of(signing(1).verifying_key().as_bytes(), lend);
+    (Ipv4Addr::LOCALHOST, svrngs_node::room::page_port_of(&label)).into()
+}
+
 /// `/v1/play` on `node`, as the home page asks it: `ask` posted, or the
 /// Plays read, as you; its status and its answer.
 async fn play(node: &Node, ask: Option<Value>) -> (u16, Value) {
@@ -346,7 +352,7 @@ async fn a_member_who_stops_standing_is_carried_nothing_at_ports_still_held() {
         let (status, on) = play(&alex, turn("on", lend)).await;
         assert_eq!(status, 200, "{on}");
     }
-    let (to, url) = (kept("xtcp"), format!("http://{}/", kept("xsite")));
+    let (to, url) = (kept("xtcp"), format!("http://{}/", served("xsite")));
     let (_, on) = play(&alex, None).await;
     assert!(tcp_asks(to, b"in").await.is_some(), "Play is on: {on}");
     let http = reqwest::Client::builder().no_proxy().build().unwrap();
@@ -384,12 +390,10 @@ async fn a_member_who_stops_standing_is_carried_nothing_at_ports_still_held() {
         "Sam's program was asked after Alex was removed"
     );
 
-    for lend in ["xtcp", "xsite"] {
+    for (lend, at) in [("xtcp", to), ("xsite", served("xsite"))] {
         play(&alex, turn("off", lend)).await;
-        assert!(
-            within(|| nothing_at(kept(lend))).await,
-            "Stop lets go of {lend}'s port"
-        );
+        let free = within(|| nothing_at(at)).await;
+        assert!(free, "Stop lets go of {lend}'s port");
     }
 }
 
@@ -451,10 +455,10 @@ async fn played_at_an_address(
     assert_eq!(status, 200, "{on}");
     let label = Label::of(signing(1).verifying_key().as_bytes(), lend);
     let address = format!("http://{label}.localhost:{}/", alex.api_addr().port());
-    assert_eq!(on[0]["at"], format!("http://{}/", kept(lend)), "{on}");
+    assert_eq!(on[0]["at"], format!("http://{}/", served(lend)), "{on}");
     assert_eq!(
         on[0]["said"],
-        format!("Connect to http://{}/.", kept(lend)),
+        format!("Connect to http://{}/.", served(lend)),
         "{on}"
     );
     (address, heads, [sam, alex], [sam_dir, alex_dir])
@@ -513,9 +517,11 @@ async fn play_lets_a_program_in_at_a_lend_s_address_on_either_loopback() {
 async fn play_serves_a_lend_at_an_address_at_a_port_to_programs_asking_for_it_alone() {
     let (_named, heads, [_sam, alex], _dirs) = played_at_an_address("port").await;
     let (at, http) = (
-        kept("port"),
+        served("port"),
         reqwest::Client::builder().no_proxy().build().unwrap(),
     );
+    let below = (20_000..25_000).contains(&at.port());
+    assert!(below, "{at}: below every system's own range of ports");
     let url = format!("http://{at}/v1/models");
     let asked = http
         .get(&url)
@@ -615,7 +621,7 @@ async fn curl_and_node_reach_a_lend_s_address_with_play_on() {
     // Its own origin, which each program looks up, then the port Play serves it at, which none has to.
     for url in [
         format!("{address}v1/models"),
-        format!("http://{}/v1/models", kept("talk")),
+        format!("http://{}/v1/models", served("talk")),
     ] {
         let curl = tokio::process::Command::new("curl")
             .args([
@@ -690,7 +696,7 @@ async fn another_account_s_program_is_refused_at_a_lend_s_address() {
         .to_string();
     let script = "import sys, urllib.request as u\nr = u.Request('http://127.0.0.1:' + sys.argv[1] + '/v1/models', headers={'Host': sys.argv[2], 'Authorization': 'Bearer none'})\ntry:\n    print(u.urlopen(r).status, flush=True)\nexcept Exception as e:\n    print(e.code, e.read().decode(), flush=True)";
     // At its own origin on svrngs's port, then at the port Play serves it at, asked for by that address.
-    let at = kept("fond");
+    let at = served("fond");
     for (port, host) in [
         (alex.api_addr().port(), host.clone()),
         (at.port(), at.to_string()),
@@ -773,7 +779,7 @@ async fn another_said(until: &str) -> String {
 async fn another_account_s_program_on_windows_is_refused_at_a_lend_s_address() {
     let (address, heads, [_sam, alex], _dirs) = played_at_an_address("wfond").await;
     let host = address.trim_start_matches("http://").trim_end_matches('/');
-    let at = kept("wfond");
+    let at = served("wfond");
     let api = alex.api_addr().port().to_string();
     let asks = [api, host.to_string(), at.port().to_string(), at.to_string()];
     as_another(include_str!("another/ask.py"), &asks).await;
@@ -829,7 +835,7 @@ async fn another_account_on_windows_takes_no_port_svrngs_holds() {
     play(&alex, None).await;
 
     let api = alex.api_addr().port();
-    let (tcp, udp, site) = (kept("wtcp"), kept("wudp"), kept("wsite"));
+    let (tcp, udp, site) = (kept("wtcp"), kept("wudp"), served("wsite"));
     let ports = [
         ("tcp", api),
         ("tcp", tcp.port()),
