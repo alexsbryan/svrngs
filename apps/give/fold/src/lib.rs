@@ -568,11 +568,7 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
                 return Err(refuse(Refusal::OldProgram { computer: writer }));
             }
         }
-        Some(state) => {
-            if let Some(why) = state.refusal() {
-                return Err(refuse(why));
-            }
-        }
+        Some(state) => state.refusal().map(refuse).map_or(Ok(()), Err)?,
         None => {}
     }
     // Once the record reads by RULES 1, a takeover starts from a copy the fold lists.
@@ -609,6 +605,7 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
         };
         kept.copies.entry(app.clone()).or_default().push(copy);
     }
+    kept.keepers.insert((app.clone(), act.clone()), to.clone());
     let keeping = Keeping {
         keeper: to,
         person: computer.person.clone(),
@@ -625,8 +622,6 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
         failed: None,
         state: State::Running,
     };
-    kept.keepers
-        .insert((app.clone(), keeping.act.clone()), keeping.keeper.clone());
     kept.apps.insert(app, keeping);
     Ok(())
 }
@@ -715,9 +710,7 @@ fn offer(
         let over = text(if kind == "offered" { "over" } else { "offer" }).ok();
         return Err(Refusal::Stale { kept: None, over });
     };
-    if let Some(why) = keeping.state.refusal() {
-        return Err(why);
-    }
+    keeping.state.refusal().map_or(Ok(()), Err)?;
     if kind == "offered" {
         let (over, to) = (text("over")?, text("to")?);
         if over != keeping.act {
@@ -781,9 +774,7 @@ fn stop_asked(
         let keeper = keeping.person.clone();
         return Err(Refusal::NotYoursToStop { writer, keeper });
     }
-    if let Some(why) = keeping.state.refusal() {
-        return Err(why);
-    }
+    keeping.state.refusal().map_or(Ok(()), Err)?;
     if let Some(yes) = keeping.offer.as_ref().filter(|o| o.answer == Answer::Yes) {
         return Err(Refusal::Moving { offer: yes.act.clone() });
     }
