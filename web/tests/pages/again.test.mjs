@@ -1658,6 +1658,21 @@ test('a lend whose program is not running says so on its line', async () => {
   }
 });
 
+// A lend whose own page told someone 503 says what was seen and when on its
+// line, from /lends' `unready` (door.rs `unready`), never a claim about
+// now; one with no such time says nothing.
+test('a lend whose page told someone it can’t serve yet says when on its line', async () => {
+  const unset = lentHere('shelf', { kind: 'books', answering: true, unready: 1_700_000_000 });
+  const at = await phone(readOnce(body(), [unset]));
+  const [line] = rows(at.draw());
+  assert.match(
+    line,
+    /Wasn’t ready when opened at \w+, \w+ \d+ at \d+:\d\d.*: open it to see why\./,
+  );
+  const up = await phone(readOnce(body(), [lentHere('shelf', { kind: 'books' })]));
+  assert.ok(!rows(up.draw())[0].includes('ready'), rows(up.draw()).join('\n'));
+});
+
 // ---- The ask, on the phone (pages/acts.rs) ----
 
 // pages::acts::a_refused_yes_keeps_the_ask_shown: bo's phone at

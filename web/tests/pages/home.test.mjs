@@ -1325,6 +1325,13 @@ test('a lend friends can’t open says Closed or Not running first, marked', asy
     ['Not running'],
   ]);
   assert.deepEqual(await drawn({ answering: true }), [`shelf · ${group} · 0 of 3 using`, '', []]);
+  // Running, and its own page told someone 503 (door.rs `unready`): what was seen and when, and where to look.
+  const at = q.clock(1_700_000_000);
+  assert.deepEqual(await drawn({ answering: true, unready: 1_700_000_000 }), [
+    `shelf · Not ready · ${group}`,
+    `Its own page said it can’t work yet when opened at ${at}: open it to see what it needs.`,
+    ['Not ready'],
+  ]);
 });
 
 // A lend not running has svrngs's Start of it on its line, pressed there,

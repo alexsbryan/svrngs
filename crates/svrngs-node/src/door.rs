@@ -384,7 +384,14 @@ enum Use {
     Flows(LendName, Option<Open>, oneshot::Sender<(Open, Open)>),
     /// A person reads a file of a lend's code: none when they may, else how long before they may.
     Code(LendName, String, oneshot::Sender<Option<Duration>>),
+    /// What a lend's page answered a person's `GET /`: the approval it said 503 under, none for any other answer.
+    Page(LendName, Option<lend::Approved>),
+    /// What is kept of a lend's page ([`Using::unready`]).
+    Unready(LendName, oneshot::Sender<Option<Said>>),
 }
+
+/// The approval a lend's page said 503 under, and since when.
+type Said = (lend::Approved, Option<i64>);
 
 /// The flows on a lend a check names, each by its own socket's address.
 pub(crate) type Open = std::collections::BTreeSet<std::net::SocketAddr>;
@@ -412,6 +419,8 @@ impl Using {
             let mut code = Reads::a_minute(crate::source::READS_A_MINUTE);
             // Each lend's flows, open since when, or closed and still named.
             let mut flows = BTreeMap::<LendName, BTreeMap<_, Option<Instant>>>::new();
+            // Each lend whose page last said 503: under which approval, and since when. Gone when svrngs stops.
+            let mut pages = BTreeMap::<LendName, Said>::new();
             while let Some(u) = rx.recv().await {
                 let now = now();
                 match u {
@@ -435,9 +444,15 @@ impl Using {
                         let _ = answer.send((verdict, held));
                     }
                     Use::Ended(lend, actor) => counts.end(&lend, &actor, now),
-                    Use::Used(of, answer) => {
-                        let _ = answer.send(counts.used(&of, now));
+                    Use::Used(of, answer) => drop(answer.send(counts.used(&of, now))),
+                    // Said again under the same approval, it is since the first; any other answer drops it.
+                    Use::Page(lend, under) => {
+                        let same = |had: &Said| under.as_ref() == Some(&had.0);
+                        let had = pages.remove(&lend).filter(same);
+                        let new = under.map(|under| (under, unix_now()));
+                        pages.extend(had.or(new).map(|said| (lend, said)));
                     }
+                    Use::Unready(lend, answer) => drop(answer.send(pages.get(&lend).cloned())),
                     Use::Flow(lend, at, open) => {
                         let since = open.then_some(now);
                         flows.entry(lend).or_default().insert(at, since);
@@ -462,6 +477,15 @@ impl Using {
         });
         let (usage, ended) = usage::Usage::spawn(dir);
         (Self(tx, feed::Feed::new(usage)), ended)
+    }
+
+    /// Since when `lend`'s page has answered a person's `GET /` with 503, if under `approved`, its approval now.
+    async fn unready(&self, lend: LendName, approved: Option<lend::Approved>) -> Option<i64> {
+        let (answer, told) = oneshot::channel();
+        self.0.send(Use::Unready(lend, answer)).ok()?;
+        let said = told.await.ok()?;
+        tracing::debug!(target: "door", ?said, ?approved, "door: a lend's page as it last answered a person's GET /, said not ready only under the approval it has now");
+        said.filter(|said| approved == Some(said.0.clone()))?.1
     }
 
     pub(crate) async fn activity(&self) -> Result<usage::Snapshot, String> {
@@ -602,6 +626,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
         let reads = (door.folders.reads(&lend).await).inspect_err(|(.., why)| tracing::warn!(target: "door", lend = %lend.name, why, "door: lends — what it reads cannot be read, so it is left out"));
         let Ok(reads) = reads else { return None };
         let (answering, held) = answering(door, &lend).await;
+        let unready = door.using.unready(lend.name.clone(), lend.terms.approved.clone()).await;
         let (answers, token, unread) = match (lender, held, lend.port()) {
             // What answers, or why it couldn't be read, never said as nothing answering; a token only where approving
             // it would be taken, with what it covers.
@@ -652,6 +677,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             since: lend.terms.since,
             for_programs: lend.terms.for_programs,
             answering,
+            unready: unready.filter(|_| answering == Some(true) && held.is_none()),
             held: held.filter(|_| lender),
             closed,
             release: Some(crate::api::build()),
@@ -2216,6 +2242,7 @@ async fn forward(
     let upgrade = upgrade_of(req.headers());
     let asker_side = upgrade.as_ref().map(|_| hyper::upgrade::on(&mut req));
     let (mut parts, body) = req.into_parts();
+    let root = parts.method == Method::GET && path == "/";
     // The lender's own is counted too, into a count nothing reads.
     let asked = carriage.ask.as_ref().map(|ask| ask.asked.clone());
     let body = counted(&mut parts.headers, body, asked.unwrap_or_default(), ());
@@ -2278,6 +2305,10 @@ async fn forward(
     let (mut parts, body) = answer.into_parts();
     strip_hop_by_hop(&mut parts.headers);
     let status = parts.status.as_u16();
+    // Under which approval its page said 503: a restart is approved anew, so what the old program said is dropped.
+    let said = lend.terms.approved.clone().filter(|_| status == 503);
+    tracing::debug!(target: "door", actor, lend = %lend.name, status, root, "door: the lend answered; a person's GET / is kept, 503 as not ready, any other as ready");
+    let _ = root.then(|| door.using.0.send(Use::Page(lend.name.clone(), said)));
     if let Some(ask) = &mut carriage.ask {
         ask.outcome = feed::Outcome::Answered { status };
     }

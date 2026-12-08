@@ -376,6 +376,36 @@ fn a_refusal_s_kind_is_read_back_from_its_one_spelling_and_no_other_word() {
 
 /// An outcome's name on the wire, said here apart from the code that
 /// spells it.
+/// Planted: `unready` without the approval; `Page` keeping no first time.
+#[tokio::test]
+async fn a_page_s_503_is_said_since_it_began_under_the_approval_it_was_seen_under() {
+    let (using, _ended) = Using::spawn_with(None);
+    let approval = |socket: u64| -> lend::Approved {
+        let approved =
+            serde_json::json!({ "sockets": [socket], "processes": [[1, 1]], "at": "127.0.0.1" });
+        serde_json::from_value(approved).unwrap()
+    };
+    let (seen, anew) = (approval(1), approval(2));
+    let shelf = || LendName::parse("shelf").unwrap();
+    let page = |said| drop(using.0.send(Use::Page(shelf(), said)));
+    let since = |approved: Option<&lend::Approved>| using.unready(shelf(), approved.cloned());
+    assert_eq!(since(Some(&seen)).await, None, "never opened");
+    page(Some(seen.clone()));
+    let began = since(Some(&seen)).await;
+    assert!(began.is_some());
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    page(Some(seen.clone()));
+    assert_eq!(
+        since(Some(&seen)).await,
+        began,
+        "said again, the same since"
+    );
+    assert_eq!(since(Some(&anew)).await, None, "approved anew");
+    assert_eq!(since(None).await, None, "no approval is no 503");
+    page(None);
+    assert_eq!(since(Some(&seen)).await, None, "it answered");
+}
+
 fn outcome_name(outcome: &feed::Outcome) -> &'static str {
     match outcome {
         feed::Outcome::Answered { .. } => "answered",

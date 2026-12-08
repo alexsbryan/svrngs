@@ -610,6 +610,9 @@ pub struct Offered {
     /// opening, not by a 502. Absent if unread.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answering: Option<bool>,
+    /// Since when its page has answered a person's `GET /` with 503 (door.rs `unready`). Absent until one does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unready: Option<i64>,
     /// Why nobody can open it (SHARE_BINDING §5.2, §5.5), in its lender's own list; absent when nothing holds it.
     /// Members get [`Offered::closed`] instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
