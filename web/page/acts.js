@@ -16,6 +16,7 @@ import { html } from '../ui/view.js?v=__VERSION__';
 import { go, no } from '../ui/machine.js?v=__VERSION__';
 import * as store from '../store.js?v=__VERSION__';
 import { through, wasm } from './dial.js?v=__VERSION__';
+import { sending } from './page.js?v=__VERSION__';
 import { WhatActsAsYou } from './what-acts-as-you.js?v=__VERSION__';
 /** @import { Group, Line, Said } from '../store.js?v=__VERSION__' */
 /** @import { Change } from '../ui/changes.js?v=__VERSION__' */
@@ -88,11 +89,7 @@ const answered = (current, message, state) => {
   const said = state === 'refused' ? `${was.said ?? ''} ${message.why}` : '';
   const acted = { ...current.acted, [key]: { ...was, state, said } };
   if (!message.group) return go(current, { doing: state }, { acted });
-  /** @type {Send} */
-  const reread = {
-    run: 'send',
-    m: { type: 'opened', group: message.group, why: 'kept here, so read again' },
-  };
+  const reread = sending('opened', { group: message.group, why: 'kept here, so read again' });
   return go(current, { doing: state }, { acted }, reread);
 };
 /**

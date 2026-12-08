@@ -306,8 +306,7 @@ export const io = {
   // A name someone goes by (409) is asked again; one held as an ask (423) waits; any other refusal fails.
   admit: (effect) =>
     admitting(effect).catch((error) => {
-      const admit = { ...effect, run: /** @type {const} */ ('admit') };
-      if (error.status === 423) return { type: 'waiting', why: error.said, admit };
+      if (error.status === 423) return { type: 'waiting', why: error.said, admit: effect };
       return error.status === 409 ? { type: 'taken', why: error.said } : unjoined(error);
     }),
   wait: (effect) =>

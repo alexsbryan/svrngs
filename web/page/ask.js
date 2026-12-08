@@ -12,6 +12,7 @@ import { go, no } from '../ui/machine.js?v=__VERSION__';
 import { question, unlent } from '../question.js?v=__VERSION__';
 import { AskForm } from './ask-form.js?v=__VERSION__';
 import { choose } from './uses.js?v=__VERSION__';
+import { sending } from './page.js?v=__VERSION__';
 /** @import { Group } from '../store.js?v=__VERSION__' */
 /** @import { Io, Takes } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
@@ -63,10 +64,7 @@ const lendOf = (state, label) => state.lent?.find((lend) => lend.label === label
  */
 const back = (state) => {
   const asking = /** @type {Asking} */ (state.asking);
-  return /** @satisfies {Send} */ ({
-    run: 'send',
-    m: { type: 'open', label: asking.app, at: asking.at },
-  });
+  return sending('open', { label: asking.app, at: asking.at });
 };
 
 /** @type {Takes<State, Message, Effect | Send>} */
