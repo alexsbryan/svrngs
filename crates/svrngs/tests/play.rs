@@ -651,9 +651,35 @@ async fn curl_and_node_reach_a_lend_s_address_with_play_on() {
     }
 }
 
-/// Another uid's program (`unshare --map-auto`, /etc/subuid) is refused at a lend's address with Play on, read by
-/// sock_diag (scripts/gate/Containerfile).
-#[cfg(target_os = "linux")]
+/// python3 as another account: on Linux a uid of this one's range; on a Mac `SVRNGS_TEST_OTHER_ACCOUNT`'s,
+/// by `sudo -n` after `sudo -v`.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn as_another_account() -> tokio::process::Command {
+    let python = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .map(|dir| dir.join("python3"))
+        .find(|p| p.is_file())
+        .expect("python3 on PATH");
+    #[cfg(target_os = "linux")]
+    let (program, args) = (
+        "unshare",
+        "--map-auto --map-root-user setpriv --reuid=1 --regid=1 --clear-groups".to_string(),
+    );
+    #[cfg(target_os = "macos")]
+    let (program, args) = (
+        "sudo",
+        format!(
+            "-n -u {}",
+            std::env::var("SVRNGS_TEST_OTHER_ACCOUNT").expect("SVRNGS_TEST_OTHER_ACCOUNT names it")
+        ),
+    );
+    let mut command = tokio::process::Command::new(program);
+    command.args(args.split(' ')).arg(python);
+    command
+}
+
+/// Another account's program ([`as_another_account`]) is refused at a lend's address with Play on; on Linux
+/// read by sock_diag.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
 async fn another_account_s_program_is_refused_at_a_lend_s_address() {
@@ -670,22 +696,10 @@ async fn another_account_s_program_is_refused_at_a_lend_s_address() {
         (at.port(), at.to_string()),
     ] {
         let port = port.to_string();
-        let argv = [
-            "--map-auto",
-            "--map-root-user",
-            "setpriv",
-            "--reuid=1",
-            "--regid=1",
-            "--clear-groups",
-            "python3",
-            "-I",
-            "-c",
-            script,
-            &port,
-            &host,
-        ];
-        let theirs = tokio::process::Command::new("unshare").args(argv).output();
-        let theirs = theirs.await.expect("unshare runs");
+        let theirs = as_another_account()
+            .args(["-I", "-c", script, &port, &host])
+            .output();
+        let theirs = theirs.await.expect("the other account's python3 runs");
         let said = String::from_utf8_lossy(&theirs.stdout);
         eprintln!(
             "another account's program at {host}: {said} {}",
