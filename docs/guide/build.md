@@ -471,6 +471,110 @@ Whenever svrngs answers in your server's place, its answer carries
 The loopback API (`svrngs ask`) answers programs only, never a page in a
 browser.
 
+### Make your service explain itself
+
+A program that opens your lend, an agent among them, has to learn how your
+service is used. Tell it: describe your service, serve the description,
+link it from `/`, and check.
+
+**Describe it from your code.** The library that already knows your
+routes and types can write the description for you: in Python, JavaScript,
+Go, Rust, Java, C# and most other languages, your web framework has an
+OpenAPI setting, or a library beside it reads your handlers. A description
+made from your code changes when your code does; one written by hand
+drifts. Make it OpenAPI 3.1, or 3.2 if your service streams Server-Sent
+Events.
+
+`svrngs check` holds it to what a program needs to call your service:
+
+- each operation's path and method, and the schema of each request and
+  answer body the description gives;
+- no address of your computer. Leave `servers` out, or write a path such as
+  `/api`: people reach your service at its lend's address, not yours.
+
+Words help whoever reads it, and the check says what's missing as advice,
+never as a failure: a title, what the service does in a line
+(`info.summary`), and an `operationId` and a `summary` on each operation.
+
+With no such library, write the file by hand. A device, or a bridge to
+one, serves a W3C Thing Description 1.1: each property, action and event
+with a form giving its path, and a type on each property. An MCP server at
+`/mcp` needs no file and no link: it describes its tools when asked. Give
+each tool a name and an `inputSchema`, and a description helps.
+
+**Serve it and link it.** Put the links on your answer to `GET /`, as a
+header:
+
+```
+Link: </openapi.json>; rel="service-desc", </docs>; rel="service-doc", </health>; rel="status"
+```
+
+`service-desc` is the description, `service-doc` is docs for people, and
+`status` says whether your service is up. A static site that can't set a
+header puts the same links in its page:
+`<link rel="service-desc" href="/openapi.json">`. Each link is a path on
+your service: `/openapi.json` works, and `http://127.0.0.1:8000/openapi.json`,
+another address, or a link with `anchor` is dropped. Links on any answer to
+`/` count, a 404 or a redirect included.
+
+When you lend it, svrngs reads these links once and lists them with your
+lend in `/v1/lends`, as `links`, with when it read them, so a program finds
+them in the list it starts from, without asking your service. svrngs never
+keeps or serves the description itself. Share it again after you change the links.
+
+Two habits help a program use your service well. When you refuse a
+request, say what would work: answer with a Problem Details body (RFC 9457)
+that names the right path or method, not a bare 404. And where a write can
+be previewed, offer a preview, as a plotter's `GET /paper.svg` shows the
+page before and after a drawing.
+
+**Check it:**
+
+```
+svrngs check 8000
+```
+
+It asks your service what a lend's door would, and says for each line
+whether it passed, failed, couldn't be judged, or never ran, with the fix:
+
+| Line | What it asks |
+|---|---|
+| answers at / | `GET /` answers |
+| linked | its links are paths on your service; with none, whether an MCP server answers at `/mcp`, or a description sits where frameworks put one |
+| parses | the description is OpenAPI 3, a Thing Description or MCP's tool list, with the structure above; advice under it |
+| service-doc, status | each answers |
+
+It lists each ask beyond `/` and your links before sending it, sends a POST
+only to an MCP server, and never sends a write or calls a tool. It reads
+what your description says, not whether your service answers that way: to
+test that, run a tool such as Schemathesis on a copy of your service. It
+exits 0 when nothing failed, 1 when something did, 3 when it couldn't judge
+(nothing answered), and 4 when your service links no description. A
+description is your service's own words. Your lend's terms, what it keeps
+back and who may open it, still decide what reaches your service.
+
+### Devices
+
+A lend reaches only a program on your own computer, so a device joins
+through a small bridge on a computer running svrngs:
+
+| Device | Joins through |
+|---|---|
+| speaks HTTP on your home network | a forwarder, a few lines: [`apps/forwarder/`](../../apps/forwarder/) |
+| USB, serial or Bluetooth | a small HTTP bridge |
+| MQTT or CoAP | a raw lend (`--tcp` or `--udp`) for a group you trust, or an HTTP bridge |
+| Matter or Zigbee | its controller, such as Home Assistant |
+
+The bridge, or the device if it speaks HTTP, serves the description and the
+link; svrngs serves neither. A Thing Description fits on a device as a file.
+
+Long work, a plot, a print or a slow job, takes one shape, so a program
+learns it once. Starting it answers `201 Created` with a `Location` where
+its state is. `GET` there reads `pending`, `running`, `completed` or
+`failed`, `DELETE` there cancels it, and an error is a Problem Details
+body. Describe those paths like any other. Nothing here stops a machine in
+an emergency: keep its own stop, its time limits and its hardware switch.
+
 ## Copy one to start
 
 [Examples](examples.md) shows how to open one up, or run one, first.
