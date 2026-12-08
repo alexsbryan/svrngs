@@ -203,3 +203,130 @@ fn share_says_the_links_it_read_in_a_line() {
     assert!(summary(Some(&links(By::Service, &[])), port).starts_with("It links no description"));
     assert!(summary(None, port).contains("`svrngs check 8080`"));
 }
+
+type Asked = tokio::sync::mpsc::UnboundedReceiver<String>;
+
+/// A tool server at `/mcp`, linking nothing, telling each method asked: 2026-07-28 alone, or after `initialize`.
+async fn tool_server(modern: bool, tools: Value) -> (NonZeroU16, Asked) {
+    let (kept, asked) = tokio::sync::mpsc::unbounded_channel();
+    let mcp = move |heads: axum::http::HeaderMap, axum::Json(message): axum::Json<Value>| {
+        let (kept, tools) = (kept.clone(), tools.clone());
+        async move {
+            let method = message["method"].as_str().unwrap_or_default().to_string();
+            let _ = kept.send(method.clone());
+            let reply =
+                |result: Value| json!({"jsonrpc": "2.0", "id": message["id"], "result": result});
+            let versioned = heads.contains_key("mcp-protocol-version");
+            match (modern, method.as_str()) {
+                (true, "tools/list") if versioned => axum::Json(reply(json!({"tools": tools}))).into_response(),
+                (true, _) => (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    axum::Json(json!({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32020, "message": "Header mismatch"}})),
+                )
+                    .into_response(),
+                (false, "initialize") => (
+                    [("mcp-session-id", "s1")],
+                    axum::Json(reply(json!({"protocolVersion": "2025-06-18", "serverInfo": {"name": "pens"}}))),
+                )
+                    .into_response(),
+                (false, "notifications/initialized") => axum::http::StatusCode::ACCEPTED.into_response(),
+                (false, "tools/list") if heads.contains_key("mcp-session-id") => {
+                    let event = format!("event: message\ndata: {}\n\n", reply(json!({"tools": tools})));
+                    ([(header::CONTENT_TYPE, "text/event-stream")], event).into_response()
+                }
+                (false, _) => axum::http::StatusCode::BAD_REQUEST.into_response(),
+            }
+        }
+    };
+    let app = axum::Router::new()
+        .route("/", axum::routing::get(|| async { "pens" }))
+        .route("/mcp", axum::routing::post(mcp));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    (NonZeroU16::new(port).unwrap(), asked)
+}
+
+fn methods(mut asked: Asked) -> Vec<String> {
+    std::iter::from_fn(|| asked.try_recv().ok()).collect()
+}
+
+fn pen() -> Value {
+    json!([{"name": "draw", "description": "Draws a line.", "inputSchema": {"type": "object"}}])
+}
+
+/// Plant: a tool server describes itself unlinked, asked tools/list as 2026-07-28 alone; no tool is ever called.
+#[tokio::test]
+async fn a_tool_server_describes_itself_and_is_never_called() {
+    let (port, asked) = tool_server(true, pen()).await;
+    let report = check(port).await;
+    assert_eq!(
+        verdicts(&report, Line::Linked),
+        [Verdict::Passed],
+        "{report}"
+    );
+    assert_eq!(
+        verdicts(&report, Line::Parses),
+        [Verdict::Passed],
+        "{report}"
+    );
+    assert_eq!(report.verdict(), Verdict::Passed, "{report}");
+    assert_eq!(methods(asked), ["tools/list"]);
+}
+
+/// Plant: a server before 2026-07-28 is asked again after initialize, in its session, its list read from an event.
+#[tokio::test]
+async fn an_older_tool_server_is_asked_after_initialize() {
+    let (port, asked) = tool_server(false, pen()).await;
+    let report = check(port).await;
+    assert_eq!(
+        verdicts(&report, Line::Parses),
+        [Verdict::Passed],
+        "{report}"
+    );
+    assert!(
+        report
+            .to_string()
+            .contains("MCP 2025-06-18, \"pens\", 1 operations"),
+        "{report}"
+    );
+    let older = [
+        "tools/list",
+        "initialize",
+        "notifications/initialized",
+        "tools/list",
+    ];
+    assert_eq!(methods(asked), older);
+}
+
+/// Plant: a tool with no name and no inputSchema fails "parses" once for each; a missing description is advice.
+#[tokio::test]
+async fn a_tool_lacking_structure_fails_parses() {
+    let (port, _) = tool_server(true, json!([{"description": "Draws."}])).await;
+    let report = check(port).await;
+    assert_eq!(
+        verdicts(&report, Line::Parses),
+        [Verdict::Failed; 2],
+        "{report}"
+    );
+    assert_eq!(report.verdict().exit_code(), 1);
+}
+
+/// Plant: a service answering 404 at GET /mcp is no tool server, and is sent no POST.
+#[tokio::test]
+async fn a_service_that_is_not_mcp_gets_no_post() {
+    let (kept, mut asked) = tokio::sync::mpsc::unbounded_channel();
+    let app = axum::Router::new().fallback(move |method: axum::http::Method| {
+        let _ = kept.send(method.to_string());
+        async { axum::http::StatusCode::NOT_FOUND }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = NonZeroU16::new(listener.local_addr().unwrap().port()).unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    check(port).await;
+    let methods: Vec<String> = std::iter::from_fn(|| asked.try_recv().ok()).collect();
+    assert!(
+        !methods.is_empty() && methods.iter().all(|m| m == "GET"),
+        "{methods:?}"
+    );
+}

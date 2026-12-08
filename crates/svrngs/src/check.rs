@@ -13,6 +13,7 @@ use serde_json::Value;
 use svrngs_node::described::{self, Answer, By, Found, Links, Rel, READ_WITHIN};
 use svrngs_node::door::LendPath;
 
+mod mcp;
 mod openapi;
 mod td;
 
@@ -128,15 +129,17 @@ pub fn summary(links: Option<&Links>, port: NonZeroU16) -> String {
 enum Format {
     OpenApi,
     Td,
+    Mcp,
 }
 
 impl Format {
-    const ALL: [Format; 2] = [Format::OpenApi, Format::Td];
+    const ALL: [Format; 3] = [Format::OpenApi, Format::Td, Format::Mcp];
 
     fn adapter(self) -> &'static dyn Adapter {
         match self {
             Format::OpenApi => &openapi::OpenApi,
             Format::Td => &td::Td,
+            Format::Mcp => &mcp::Mcp,
         }
     }
 }
