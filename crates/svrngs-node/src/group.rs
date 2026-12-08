@@ -140,10 +140,7 @@ impl crate::node::Host {
             .collect();
         let founds = seed.founder_actor() == self.actor;
         tracing::debug!(target: "group", group = %seed.id(), ?own, founds, "group: kept, where it meets in its record from its founder, else the link's relay in its file");
-        let filed = own
-            .first()
-            .filter(|_| !founds)
-            .map(|r| RelayUrl::from(r.clone()));
+        let filed = own.first().filter(|_| !founds).cloned().map(RelayUrl::from);
         write_seed(&dir, seed)
             .and_then(|()| origin.map_or(Ok(()), |origin| write_origin(&dir, origin)))
             .and_then(|()| filed.map_or(Ok(()), |relay| write_relay(&dir, &relay)))

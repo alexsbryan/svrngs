@@ -192,9 +192,7 @@ impl Host {
             None => self.mint(group, relays, key, now)?,
             Some(_) if page.is_none() => {
                 tracing::debug!(target: "link", group, "link: refused — a guest's link opens in a browser, and this group keeps no page");
-                return Err(Unminted::Unkept(
-                    "this group keeps no page for a guest to open".into(),
-                ));
+                return Err(unkept(&"this group keeps no page for a guest to open"));
             }
             Some(length) => {
                 let (token, dir) = (
