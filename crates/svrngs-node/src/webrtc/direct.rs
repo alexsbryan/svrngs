@@ -118,11 +118,7 @@ async fn turn(State(file): State<PathBuf>, Json(ask): Json<Asking>) -> Response 
     let here = crate::network::now().await;
     let Ok(network) = here.network else {
         tracing::debug!(target: "webrtc", "webrtc: direct connections not turned — this computer cannot tell which network it is on");
-        return (
-            StatusCode::CONFLICT,
-            Json(serde_json::json!({ "error": UNREAD })),
-        )
-            .into_response();
+        return crate::ring_routes::err(StatusCode::CONFLICT, UNREAD);
     };
     turned(&file, network, ask.on);
     Json(setting(&file, &here)).into_response()
