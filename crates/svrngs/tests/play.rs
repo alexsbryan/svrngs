@@ -511,8 +511,8 @@ async fn play_lets_a_program_in_at_a_lend_s_address_on_either_loopback() {
     }
 }
 
-/// Play's port for a lend at an address answers a program asking for it alone. Plants: `named` dropped; `paged`
-/// dropped; kept past Stop.
+/// Play's port for a lend at an address answers a program asking for it alone, on both loopbacks. Plants: no
+/// `named`; no `paged`; kept past Stop; no ::1.
 #[tokio::test(flavor = "multi_thread")]
 async fn play_serves_a_lend_at_an_address_at_a_port_to_programs_asking_for_it_alone() {
     let (_named, heads, [_sam, alex], _dirs) = played_at_an_address("port").await;
@@ -558,12 +558,20 @@ async fn play_serves_a_lend_at_an_address_at_a_port_to_programs_asking_for_it_al
             "{heads:?}"
         );
     }
+    // On ::1 too, so no other account's program answers `localhost` there: held, and answering its own address alone.
+    let six = SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, at.port()));
+    let held = TcpListener::bind(six).await.is_err();
+    assert!(held, "{six} is svrngs's while Play is on");
+    let url = format!("http://{six}/v1/models");
+    assert_eq!(http.get(&url).send().await.unwrap().status(), 200, "{url}");
+    let named = http
+        .get(&url)
+        .header("Host", format!("localhost:{}", at.port()));
+    assert_eq!(named.send().await.unwrap().status(), 403, "a name at {six}");
     let (status, off) = play(&alex, turn("off", "port")).await;
     assert_eq!(status, 200, "{off}");
-    assert!(
-        within(|| nothing_at(at)).await,
-        "nothing listens at its port once off"
-    );
+    let free = within(|| async { nothing_at(at).await && nothing_at(six).await });
+    assert!(free.await, "nothing listens at its port once off");
 }
 
 /// With Play on, a program reaches the lend but none of svrngs's own addresses at it, refused in words; Sam's program
@@ -694,16 +702,20 @@ async fn another_account_s_program_is_refused_at_a_lend_s_address() {
         .trim_start_matches("http://")
         .trim_end_matches('/')
         .to_string();
-    let script = "import sys, urllib.request as u\nr = u.Request('http://127.0.0.1:' + sys.argv[1] + '/v1/models', headers={'Host': sys.argv[2], 'Authorization': 'Bearer none'})\ntry:\n    print(u.urlopen(r).status, flush=True)\nexcept Exception as e:\n    print(e.code, e.read().decode(), flush=True)";
-    // At its own origin on svrngs's port, then at the port Play serves it at, asked for by that address.
+    let script = "import sys, urllib.request as u\nr = u.Request('http://' + sys.argv[1] + '/v1/models', headers={'Host': sys.argv[2], 'Authorization': 'Bearer none'})\ntry:\n    print(u.urlopen(r).status, flush=True)\nexcept Exception as e:\n    print(e.code, e.read().decode(), flush=True)";
+    // At its own origin on svrngs's port, then at the port Play serves it at on each loopback, asked for by that address.
     let at = served("fond");
-    for (port, host) in [
-        (alex.api_addr().port(), host.clone()),
-        (at.port(), at.to_string()),
+    let six = SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, at.port()));
+    for (to, host) in [
+        (
+            format!("127.0.0.1:{}", alex.api_addr().port()),
+            host.clone(),
+        ),
+        (at.to_string(), at.to_string()),
+        (six.to_string(), six.to_string()),
     ] {
-        let port = port.to_string();
         let theirs = as_another_account()
-            .args(["-I", "-c", script, &port, &host])
+            .args(["-I", "-c", script, &to, &host])
             .output();
         let theirs = theirs.await.expect("the other account's python3 runs");
         let said = String::from_utf8_lossy(&theirs.stdout);

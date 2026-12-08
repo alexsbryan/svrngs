@@ -3,7 +3,7 @@
 //! acts as this person.
 
 use std::collections::BTreeMap;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::num::NonZeroU16;
 
 use axum::extract::{Request, State};
@@ -20,7 +20,7 @@ use crate::folder::carried::Handled;
 use crate::lend::{LendName, Raw};
 use crate::node::Asking;
 use crate::origin::{reach, Appending, Unconsented};
-use crate::room::owner::{asked_for, listen, Listener, Listening};
+use crate::room::owner::{asked_for, listen, Listener};
 use crate::room::{kept, page_port_of, port_of};
 use crate::session::{peer, Shown};
 use crate::uid::Owner;
@@ -129,11 +129,21 @@ enum Idle {
     Tcp(TcpListener),
 }
 
-/// What Play holds: each raw lend carried, each lend at an address served, each raw lend's port kept idle.
+/// The loopbacks a lend at an address is served on, 127.0.0.1 last: its bind is the one said.
+const LOOPBACKS: [IpAddr; 2] = [
+    IpAddr::V6(Ipv6Addr::LOCALHOST),
+    IpAddr::V4(Ipv4Addr::LOCALHOST),
+];
+
+/// Each lend at an address served, by its label and whether on ::1.
+type Pages = BTreeMap<(Label, bool), Listener>;
+
+/// What Play holds: each raw lend carried, each lend at an address served on 127.0.0.1 and, if `true`, on ::1, each
+/// raw lend's port kept idle.
 #[derive(Default)]
 struct Held {
     open: Opened,
-    pages: Listening,
+    pages: Pages,
     idle: BTreeMap<Label, ((u16, Raw), Idle)>,
 }
 
@@ -163,14 +173,13 @@ async fn play(at: &Asking, on: &[On], held: &mut Held) -> Vec<Playing> {
         let mut kept = (was.open.remove(&label)).filter(|((bound, raw), (_, task), _)| {
             *bound == port && Some(*raw) == o.raw && !task.is_finished()
         });
-        let fits = |(a, t): &Listener| o.raw.is_none() && a.port() == port && !t.is_finished();
-        let page = was.pages.remove(&label).filter(fits);
         let idle = (was.idle.remove(&label)).filter(|(b, _)| Some(*b) == o.raw.map(|r| (port, r)));
         let mut idle = idle.map(|(_, socket)| socket);
-        let taken = match (o.raw, page) {
-            (None, None) => serve(at, label.clone(), port, pages).await.err(),
-            (_, page) => page.and_then(|kept| pages.insert(label.clone(), kept).and(None)),
-        };
+        let mut taken = None;
+        // On ::1 too, where this computer has it: there another account's program could answer `localhost`.
+        for ip in LOOPBACKS.into_iter().filter(|_| o.raw.is_none()) {
+            taken = serve(at, &label, SocketAddr::new(ip, port), &mut was, pages).await;
+        }
         let shared = at.host.shared_with(&o.key);
         if let Some((_, (_, task), _)) = kept.take_if(|_| !matches!(shared, Ok((_, Some(_))))) {
             // Ended and waited for: its socket is closed before the port is bound idle below, at this same look.
@@ -228,14 +237,24 @@ async fn bound(port: u16, raw: Raw, had: Option<Idle>) -> std::io::Result<Idle> 
     })
 }
 
-/// Serves `label` at `port` on 127.0.0.1 ([`at_port`]) while Play is on, its lend open or away (the door refuses
-/// then). Or why it is not bound.
-async fn serve(at: &Asking, label: Label, port: u16, pages: &mut Listening) -> std::io::Result<()> {
-    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    let state = (at.clone(), label.clone(), addr);
-    let bound = listen(addr, Router::new().fallback(at_port).with_state(state)).await;
-    tracing::debug!(target: "play", %label, port, refused = ?bound.as_ref().err(), "play: a lend at an address is served at its port while Play is on; while it is away the door refuses what is asked there");
-    bound.map(|kept| drop(pages.insert(label, kept)))
+/// Serves `label` at `on` ([`at_port`]) while Play is on, its lend open or away, by the listener `was` had there
+/// or a new one. Or why not.
+async fn serve(
+    at: &Asking,
+    label: &Label,
+    on: SocketAddr,
+    was: &mut Held,
+    to: &mut Pages,
+) -> Option<std::io::Error> {
+    let key = (label.clone(), on.is_ipv6());
+    let state = (at.clone(), label.clone(), on);
+    let had = (was.pages.remove(&key)).filter(|(a, t)| *a == on && !t.is_finished());
+    let bound = match had {
+        Some(kept) => Ok(kept),
+        None => listen(on, Router::new().fallback(at_port).with_state(state)).await,
+    };
+    tracing::debug!(target: "play", %label, %on, refused = ?bound.as_ref().err(), "play: a lend at an address is served at its port while Play is on; while it is away the door refuses what is asked there");
+    bound.map(|kept| drop(to.insert(key, kept))).err()
 }
 
 /// Opens raw lend `o` at `port` on 127.0.0.1, on the socket held `idle` or a new one, carried to its lender:
@@ -374,6 +393,7 @@ async fn at_port(State((at, label, addr)): Asked, mut req: Request) -> Handled {
     let paged = crate::api::page_of(req.headers()).is_some();
     tracing::debug!(target: "play", %label, ?asked, named, paged, "play: a lend's port answers a program asking for its own address, never a page or a name");
     if !named || paged {
+        let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, addr.port()));
         let why = format!("this answers programs on this computer at http://{addr}/ itself, never a page in a browser or a name");
         return Err(LendRefusal::closed(why));
     }

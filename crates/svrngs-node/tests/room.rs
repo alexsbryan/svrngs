@@ -572,3 +572,25 @@ async fn a_room_that_cannot_be_read_is_said_until_a_lend_is_turned_on_again() {
     empty.endpoint().close().await;
     alex.endpoint().close().await;
 }
+
+/// A lend's port is the one v1.20.0 gave it, a lend at an address's Connect's first: games and TVs hold these.
+/// Plant: `port_of`'s 31 made 33.
+#[test]
+fn a_lend_s_port_is_the_one_it_was_first_given() {
+    let label = svrngs_core::pass::Label::of(&[7; 32], "game");
+    assert_eq!(
+        label.as_str(),
+        "a6dtrb2ja6dtrb2ja6dtrb2ja6dtrb2ja6dtrb2ja6dtrb2ja6dtsngzg9t0ms",
+        "the label the ports are made from"
+    );
+    assert_eq!(
+        room::port_of(&label),
+        41841,
+        "v1.20.0's, for a game's port and the room's"
+    );
+    assert_eq!(
+        room::page_port_of(&label),
+        21841,
+        "Connect's, for a lend at an address"
+    );
+}

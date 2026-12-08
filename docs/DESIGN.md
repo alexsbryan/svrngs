@@ -662,7 +662,7 @@ seconds, whatever their own computer does (`door::udp::serve`).
   gone or its computer off, svrngs keeps the port bound and carries
   nothing, so no other program on the computer takes the address a
   program was given and answers in the lend's place: a raw port idle,
-  from the next read on (`play.rs` `Idle`), a lend at an address still
+  from that read on (`play.rs` `Idle`), a lend at an address still
   served, the door refusing there. Nothing listens while it is off
   (`crates/svrngs-node/src/play.rs`, its owner on the room's model). A raw
   port carries no token, so any program on that computer reaches the lend
@@ -679,13 +679,16 @@ seconds, whatever their own computer does (`door::udp::serve`).
   root as any page does, so what answers there can't tell a page meant for
   a person from one a program came for, and people who came for its
   address pressed its name (the group page's A/B, 0 of 4 copied it). While it is on, svrngs serves the lend at a port of its own,
-  `http://127.0.0.1:<port>/`, the port a raw lend of that name would get
-  (`room.rs` `port_of`), which its row says and copies: a browser gets a
+  `http://127.0.0.1:<port>/`, by its label from 20000 to 24999, below the
+  ports every system gives outgoing connections (`room.rs`
+  `page_port_of`), which its row says and copies: a browser gets a
   name, a program a port, since Python, Node, Go and PowerShell on Windows
   and any program behind a public name server can't look up a name ending
   in `.localhost` (`demo/runs/connect-ports-spike`). The port answers only
   a request whose `Host` is that address itself, so no name pointed at
-  127.0.0.1 reaches it (`room/owner.rs` `asked_for`, `play.rs` `at_port`);
+  127.0.0.1 reaches it (`room/owner.rs` `asked_for`, `play.rs` `at_port`).
+  It is held on ::1 too, answering `[::1]:<port>` alone, so no other
+  account's program answers one given `localhost:<port>` there;
   the lend's own origin, `http://<label>.localhost:<port>/`, lets the same
   program in while it is on, for those that were given it. Either way the
   request has no key. It must not be
