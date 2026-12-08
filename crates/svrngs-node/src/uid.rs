@@ -247,6 +247,18 @@ fn same(a: SocketAddr, b: SocketAddr) -> bool {
     a.port() == b.port() && a.ip().to_canonical() == b.ip().to_canonical()
 }
 
+/// The `N` bytes at `at` in `b`, none past its end: a kernel record's field.
+#[cfg(any(target_os = "linux", target_os = "macos", windows, test))]
+fn bytes<const N: usize>(b: &[u8], at: usize) -> Option<[u8; N]> {
+    b.get(at..at + N)?.try_into().ok()
+}
+
+/// The 32-bit word at `at` in `b`, in this computer's byte order.
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+fn word(b: &[u8], at: usize) -> Option<u32> {
+    bytes(b, at).map(u32::from_ne_bytes)
+}
+
 /// `look`'s answer, retried with growing waits until [`ACCEPT_WITHIN`] after the first miss, none past it; timed from
 /// the miss, as a first look may lag.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
@@ -603,19 +615,17 @@ mod diag {
     /// An `inet_diag_msg`: family, state, ports, addresses (IPv4 in the first 4 of 16), cookie (low word first), uid,
     /// inode; then v6only and cgroup attrs.
     pub(super) fn socket(m: &[u8]) -> Option<Diag> {
-        let port = |at: usize| Some(u16::from_be_bytes(m.get(at..at + 2)?.try_into().ok()?));
+        let port = |at: usize| bytes(m, at).map(u16::from_be_bytes);
         let ip = |at: usize| match m.first()? {
-            2 => Some(IpAddr::from(<[u8; 4]>::try_from(m.get(at..at + 4)?).ok()?)),
-            10 => Some(IpAddr::from(
-                <[u8; 16]>::try_from(m.get(at..at + 16)?).ok()?,
-            )),
+            2 => bytes::<4>(m, at).map(IpAddr::from),
+            10 => bytes::<16>(m, at).map(IpAddr::from),
             _ => None,
         };
         let (mut cgroup, mut v6only, mut at) = (None, false, 72);
         while let Some(attr) = m.get(at..at + 4) {
             match u16::from_ne_bytes([attr[2], attr[3]]) {
                 11 => v6only = m.get(at + 4) == Some(&1),
-                21 => cgroup = Some(u64::from_ne_bytes(m.get(at + 4..at + 12)?.try_into().ok()?)),
+                21 => cgroup = Some(u64::from_ne_bytes(bytes(m, at + 4)?)),
                 _ => {}
             }
             at += (usize::from(u16::from_ne_bytes([attr[0], attr[1]])).max(4) + 3) & !3;
@@ -630,10 +640,6 @@ mod diag {
             cgroup,
             v6only,
         })
-    }
-
-    fn word(bytes: &[u8], at: usize) -> Option<u32> {
-        Some(u32::from_ne_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
     }
 }
 
@@ -984,12 +990,10 @@ mod record {
     /// An inet socket's protocol, generation count, ends and whether dual; `None` otherwise. Both `insi_vflag` bits
     /// mean an IPv6 socket taking IPv4 too.
     pub(super) fn socket(socket: &[u8]) -> Option<(Raw, u64, Ends, bool)> {
-        let port = |at: usize| Some(u16::from_be_bytes(socket.get(at..at + 2)?.try_into().ok()?));
-        let ip = |at: usize, v4: bool| -> Option<IpAddr> {
-            Some(match v4 {
-                true => IpAddr::from(<[u8; 4]>::try_from(socket.get(at + 12..at + 16)?).ok()?),
-                false => IpAddr::from(<[u8; 16]>::try_from(socket.get(at..at + 16)?).ok()?),
-            })
+        let port = |at: usize| bytes(socket, at).map(u16::from_be_bytes);
+        let ip = |at: usize, v4: bool| match v4 {
+            true => bytes::<4>(socket, at + 12).map(IpAddr::from),
+            false => bytes::<16>(socket, at).map(IpAddr::from),
         };
         let raw = match (word(socket, KIND)?, word(socket, PROTOCOL)?) {
             (2, _) => Raw::Tcp,
@@ -1002,7 +1006,7 @@ mod record {
             3 => (false, true),
             _ => return None,
         };
-        let gencnt = u64::from_ne_bytes(socket.get(GENCNT..GENCNT + 8)?.try_into().ok()?);
+        let gencnt = long(socket, GENCNT)?;
         let local = SocketAddr::new(ip(LADDR, v4)?, port(LPORT)?);
         let foreign = SocketAddr::new(ip(FADDR, v4)?, port(FPORT)?);
         Some((raw, gencnt, (local, foreign), dual))
@@ -1046,11 +1050,6 @@ mod record {
             .map(take)
             .collect();
         (args.len() == count).then_some(args)
-    }
-
-    /// The 32-bit word at `at` in `bytes`, in this computer's byte order.
-    pub(super) fn word(bytes: &[u8], at: usize) -> Option<u32> {
-        Some(u32::from_ne_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
     }
 
     /// The 64-bit word at `at` in `bytes`, in this computer's byte order.
@@ -1258,9 +1257,7 @@ mod mac {
                 files => files?,
             };
             // Each a `proc_fdinfo`: the fd, then its kind, 2 a socket.
-            let sockets = files
-                .chunks_exact(8)
-                .filter(|f| record::word(f, 4) == Some(2));
+            let sockets = files.chunks_exact(8).filter(|f| word(f, 4) == Some(2));
             let mut holds = false;
             for fd in sockets.filter_map(int) {
                 let socket = match kernel(Ask::Socket(pid, fd)) {
@@ -1339,9 +1336,7 @@ mod win {
             (false, false) => 12,
             (false, true) => 28,
         };
-        let count = table
-            .get(..4)
-            .and_then(|c| Some(u32::from_le_bytes(c.try_into().ok()?) as usize));
+        let count = bytes(table, 0).map(|c| u32::from_le_bytes(c) as usize);
         let rows = count.and_then(|n| table.get(4..4 + n.checked_mul(len)?));
         let rows = rows.ok_or("a socket table is shorter than its count")?;
         Ok(rows
@@ -1358,18 +1353,12 @@ mod win {
             (false, false) => (None, 0, 4, 0, 0, 8),
             (false, true) => (None, 0, 20, 0, 0, 24),
         };
-        let at = |i: usize, n: usize| r.get(i..i + n);
-        let dword = |i| Some(u32::from_le_bytes(at(i, 4)?.try_into().ok()?));
+        let dword = |i| bytes(r, i).map(u32::from_le_bytes);
         let ip = |i| match v6 {
-            true => Some(IpAddr::from(<[u8; 16]>::try_from(at(i, 16)?).ok()?)),
-            false => Some(IpAddr::from(<[u8; 4]>::try_from(at(i, 4)?).ok()?)),
+            true => bytes::<16>(r, i).map(IpAddr::from),
+            false => bytes::<4>(r, i).map(IpAddr::from),
         };
-        let end = |a, p| {
-            Some(SocketAddr::new(
-                ip(a)?,
-                u16::from_be_bytes(at(p, 2)?.try_into().ok()?),
-            ))
-        };
+        let end = |a, p| Some(SocketAddr::new(ip(a)?, u16::from_be_bytes(bytes(r, p)?)));
         let state = state.map_or(Some(0), dword)?;
         Some(Row {
             local: end(local, port)?,
