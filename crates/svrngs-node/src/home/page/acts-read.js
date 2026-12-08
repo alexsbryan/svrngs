@@ -121,6 +121,10 @@ export const ACTS = (home) => ({
   step: (state, message) => {
     // The yes under way, as `acted` and `unacted` answer it.
     const acting = /** @type {string} */ (state.acting);
+    // `acting`'s entry in `acted`, with `answer` over it.
+    const kept = (/** @type {Acted} */ answer) => ({
+      acted: { ...state.acted, [acting]: { ...state.acted[acting], ...answer } },
+    });
     switch (message.type) {
       case 'read': {
         const [asked, serial] = ask(state, 'reaching');
@@ -153,29 +157,14 @@ export const ACTS = (home) => ({
         );
       }
       // A yes's answer, to the yes that set `acting` and kept it in `acted`.
-      case 'acted': {
-        return go(
-          state,
-          { doing: 'done' },
-          { acted: { ...state.acted, [acting]: { ...state.acted[acting], state: 'done' } } },
-          { run: 'again', failed: 'told' },
-        );
-      }
+      case 'acted':
+        return go(state, { doing: 'done' }, kept({ state: 'done' }), {
+          run: 'again',
+          failed: 'told',
+        });
       case 'unacted': {
-        return go(
-          state,
-          { doing: 'refused' },
-          {
-            acted: {
-              ...state.acted,
-              [acting]: {
-                ...state.acted[acting],
-                state: 'refused',
-                said: `${/** @type {Acted} */ (state.acted[acting]).said ?? ''} ${message.why}`,
-              },
-            },
-          },
-        );
+        const said = `${/** @type {Acted} */ (state.acted[acting]).said ?? ''} ${message.why}`;
+        return go(state, { doing: 'refused' }, kept({ state: 'refused', said }));
       }
       case 'stop':
         return go(

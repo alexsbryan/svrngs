@@ -90,7 +90,12 @@ const keyed = (rows, lent) => {
 /** @type {Machine<State, Message, Effect>} */
 export const SCREEN = {
   states: { screen: ['reading', 'read', 'unread'] },
+  // An answer to a read older than the last is refused by name, before any
+  // case takes it.
   step: (state, message) => {
+    const old =
+      message.type === 'read' || message.type === 'unread' ? late(state, 'screen', message.n) : '';
+    if (old) return no(state, old);
     switch (message.type) {
       case 'looked':
         return go(state, {});
@@ -105,8 +110,6 @@ export const SCREEN = {
         );
       }
       case 'read': {
-        const old = late(state, 'screen', message.n);
-        if (old) return no(state, old);
         const all = keyed(message.rows, message.lends.lent);
         const now =
           state.at.screen === 'reading' ? [] : all.filter(([key]) => !state.seen.includes(key));
@@ -126,16 +129,13 @@ export const SCREEN = {
           { run: 'tick', at: message.began + 1000, failed: 'unread' },
         );
       }
-      case 'unread': {
-        const old = late(state, 'screen', message.n);
-        if (old) return no(state, old);
+      case 'unread':
         return go(
           state,
           { screen: 'unread' },
           { why: message.why },
           { run: 'tick', at: message.began + 1000, failed: 'unread' },
         );
-      }
       default:
         return assertNever(state, message, 'a screen');
     }
