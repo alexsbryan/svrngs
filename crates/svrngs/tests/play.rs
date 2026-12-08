@@ -728,3 +728,168 @@ async fn another_account_s_program_is_refused_at_a_lend_s_address() {
     assert_eq!(ours.status(), 200, "this account's program, beside it");
     eprintln!("RESULT: another account's program refused at {address}, this account's answered");
 }
+
+/// Starts `script` (Python, `ARGS` as `args`) as another standard account: windows-probe.yml's task `svrngs-another`,
+/// in `SVRNGS_TEST_ANOTHER`.
+#[cfg(windows)]
+async fn as_another(script: &str, args: &[String]) {
+    let dir = std::env::var("SVRNGS_TEST_ANOTHER").expect("SVRNGS_TEST_ANOTHER: the task's folder");
+    let out = Path::new(&dir).join("job.txt");
+    // The task before this one may still hold its output open as it ends.
+    let gone = within(|| async { !out.exists() || std::fs::remove_file(&out).is_ok() });
+    assert!(gone.await, "the last task's output is let go");
+    std::fs::write(
+        Path::new(&dir).join("job.py"),
+        format!("ARGS = {args:?}\n{script}"),
+    )
+    .unwrap();
+    let run = tokio::process::Command::new("schtasks")
+        .args(["/run", "/tn", "svrngs-another"])
+        .output();
+    let run = run.await.expect("schtasks runs");
+    let refused = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "the task did not start: {refused}");
+}
+
+/// What the program [`as_another`] started has printed, once it prints the line `until`.
+#[cfg(windows)]
+async fn another_said(until: &str) -> String {
+    let out = Path::new(&std::env::var("SVRNGS_TEST_ANOTHER").unwrap()).join("job.txt");
+    let said = || String::from_utf8_lossy(&std::fs::read(&out).unwrap_or_default()).into_owned();
+    let came = within(|| async { said().lines().any(|l| l == until) }).await;
+    assert!(
+        came,
+        "another account's program never said {until}: {}",
+        said()
+    );
+    said()
+}
+
+/// On Windows another standard account's program is refused at a lend's port and origin, this account's answered.
+/// Plant: `let_in` judging no owner.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "run on demand by .github/workflows/windows-probe.yml: probe=another-account, as another standard account"]
+async fn another_account_s_program_on_windows_is_refused_at_a_lend_s_address() {
+    let (address, heads, [_sam, alex], _dirs) = played_at_an_address("wfond").await;
+    let host = address.trim_start_matches("http://").trim_end_matches('/');
+    let at = kept("wfond");
+    let api = alex.api_addr().port().to_string();
+    let asks = [api, host.to_string(), at.port().to_string(), at.to_string()];
+    as_another(include_str!("another/ask.py"), &asks).await;
+    let said = another_said("done").await;
+    eprintln!("another account's program said:\n{said}");
+    assert!(said.contains("account svrngs-another"), "{said}");
+    for asked in [host, &at.to_string()] {
+        let line = said.lines().find(|l| l.starts_with(&format!("{asked} ")));
+        let line = line.unwrap_or_else(|| panic!("nothing said of {asked}: {said}"));
+        assert!(line.starts_with(&format!("{asked} 403 ")), "{line}");
+        assert!(line.contains("this came from another account"), "{line}");
+    }
+    assert!(
+        heads.lock().unwrap().is_empty(),
+        "another account's program reached Sam's"
+    );
+    let http = reqwest::Client::builder().no_proxy().build().unwrap();
+    let ours = http.get(format!("http://{at}/v1/models")).send();
+    assert_eq!(
+        ours.await.unwrap().status(),
+        200,
+        "this account's program, beside it"
+    );
+    eprintln!("RESULT: another account's program refused at {address} and at {at}, this account's answered");
+}
+
+/// On Windows another standard account binds 127.0.0.1 at no port svrngs holds, and answers no program there.
+/// Plant: `SO_REUSEADDR` on svrngs's port.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "run on demand by .github/workflows/windows-probe.yml: probe=another-account, as another standard account"]
+async fn another_account_on_windows_takes_no_port_svrngs_holds() {
+    let (sam_dir, alex_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (sam, alex, seed) = house(sam_dir.path(), alex_dir.path()).await;
+    lend(sam_dir.path(), "wtcp", tcp_echo().await, "tcp");
+    lend(sam_dir.path(), "wudp", udp_echo().await, "udp");
+    let (page, _heads) = http_ok().await;
+    lend_at_an_address(sam_dir.path(), "wsite", page);
+    for lend in ["wtcp", "wudp", "wsite"] {
+        let (status, on) = play(&alex, turn("on", lend)).await;
+        assert_eq!(status, 200, "{on}");
+    }
+    let removal = json!({ "group": seed.id(), "person": "Alex" });
+    let (status, removed) = sam.ask_as_you("/v1/removals", Some(removal)).await;
+    assert!((200..300).contains(&status), "{removed}");
+    let apart = within(|| async {
+        let (_, read) = play(&alex, None).await;
+        read.to_string().matches("no group together").count() == 3
+    });
+    assert!(apart.await, "each says why it is closed");
+    // Two looks apart, so what holds each raw port is its idle socket, as in the hold test above.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    play(&alex, None).await;
+
+    let api = alex.api_addr().port();
+    let (tcp, udp, site) = (kept("wtcp"), kept("wudp"), kept("wsite"));
+    let ports = [
+        ("tcp", api),
+        ("tcp", tcp.port()),
+        ("udp", udp.port()),
+        ("tcp", site.port()),
+    ];
+    let ports: Vec<_> = ports
+        .iter()
+        .flat_map(|(k, p)| [k.to_string(), p.to_string()])
+        .collect();
+    as_another(include_str!("another/squat.py"), &ports).await;
+    let said = another_said("tried").await;
+    eprintln!("another account's binds:\n{said}");
+    // It answers `B` at whatever it bound: a program of this account asking 127.0.0.1 hears svrngs alone.
+    let http = reqwest::Client::builder().no_proxy().build().unwrap();
+    let refused = http.get(format!("http://{site}/")).send().await.unwrap();
+    let (status, body) = (refused.status().as_u16(), refused.text().await.unwrap());
+    assert!(
+        status == 403 && body.contains("no longer in this group"),
+        "{status} {body}"
+    );
+    let own = http
+        .get(format!("http://127.0.0.1:{api}/"))
+        .send()
+        .await
+        .unwrap();
+    assert_ne!(own.text().await.unwrap(), "B", "svrngs's own port");
+    let mut program = TcpStream::connect(tcp).await.unwrap();
+    program.write_all(b"out").await.unwrap();
+    let heard = timeout(Duration::from_secs(1), program.read_exact(&mut [0; 1])).await;
+    assert!(
+        !matches!(heard, Ok(Ok(_))),
+        "the held TCP port answered a program"
+    );
+    let program = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    program.send_to(b"out", udp).await.unwrap();
+    let heard = timeout(Duration::from_secs(1), program.recv_from(&mut [0; 8])).await;
+    assert!(
+        !matches!(heard, Ok(Ok(_))),
+        "the held UDP port answered a program"
+    );
+
+    let tried: Vec<_> = said.lines().filter(|l| l.contains(" 127.0.0.1 ")).collect();
+    assert_eq!(
+        tried.len(),
+        8,
+        "four ports, each asked for plainly and with SO_REUSEADDR: {said}"
+    );
+    let took: Vec<_> = tried.iter().filter(|l| !l.contains(" refused ")).collect();
+    assert!(
+        took.is_empty(),
+        "another account bound 127.0.0.1 where svrngs holds it: {took:?}"
+    );
+    let own = format!("tcp {api} ::1 ");
+    let v6: Vec<_> = said.lines().filter(|l| l.starts_with(&own)).collect();
+    assert!(
+        v6.len() == 2 && v6.iter().all(|l| l.contains(" refused ")),
+        "svrngs's own port on ::1: {v6:?}"
+    );
+    eprintln!("RESULT: another account bound 127.0.0.1 at none of {api}, {tcp}, {udp}, {site}, and answered none");
+    // The task ends before another test starts it.
+    another_said("done").await;
+}

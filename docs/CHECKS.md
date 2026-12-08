@@ -91,7 +91,10 @@ a limited sign-in task, a Start shortcut, a local home address, and an
 empty group list. The `svrngs-windows-x64-preview` artifact is an unsigned
 test build. Dispatch the workflow without inputs for the full socket,
 command, node and browser diagnostics, or with `probe=setup` for setup
-alone.
+alone. `probe=another-account` makes a second standard user and runs
+play.rs's two Windows tests as it: its program is refused at a lend's
+port, and it binds 127.0.0.1 at no port svrngs holds. No step of the
+check runs them: the runner's verdict is read from that run.
 The runner checks registration and startup. Sign-in as a standard user,
 the browser handoff, and File Explorer require the [desktop release
 run](../RELEASES.md#signing-windows). Browser laws exercise page builds

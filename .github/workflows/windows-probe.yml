@@ -16,7 +16,7 @@ on:
         description: "SVRNGS_TEST_LOG for it"
         default: "debug"
       probe:
-        description: "A probe to run alone: setup or task-restart"
+        description: "A probe to run alone: setup, task-restart or another-account"
         default: ""
   push:
     branches: [windows]
@@ -405,6 +405,57 @@ jobs:
         with:
           name: windows-focus
           path: logs/
+
+  # Another standard account at Connect's ports and svrngs's own: it is refused there, and binds 127.0.0.1 at none
+  # svrngs holds (crates/svrngs/tests/play.rs, the two tests named below). By hand:
+  # gh workflow run windows-probe.yml --ref <branch> -f probe=another-account
+  another-account:
+    if: ${{ inputs.probe == 'another-account' }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+      - run: cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml
+      - name: A standard user, and the task a test starts as it
+        run: |
+          New-Item -ItemType Directory C:\another | Out-Null
+          icacls C:\another /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+          # A task stored with a password logs on as a batch job; grant Users the right.
+          secedit /export /cfg C:\sec.inf /areas USER_RIGHTS | Out-Null
+          $inf = Get-Content C:\sec.inf
+          if ($inf -match '^SeBatchLogonRight') { $inf = $inf -replace '^(SeBatchLogonRight = .*)$', '$1,*S-1-5-32-545' }
+          else { $inf = $inf -replace '^\[Privilege Rights\]$', "[Privilege Rights]`nSeBatchLogonRight = *S-1-5-32-545" }
+          $inf | Set-Content C:\sec.inf
+          secedit /configure /db C:\sec.sdb /cfg C:\sec.inf /areas USER_RIGHTS | Out-Null
+          $pw = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(18)) + 'a1!'
+          # A standard user: in Users only, never Administrators.
+          New-LocalUser -Name svrngs-another -Password (ConvertTo-SecureString $pw -AsPlainText -Force) -ErrorAction Stop | Out-Null
+          if (-not (Get-LocalGroupMember -SID S-1-5-32-545 -Member svrngs-another -ErrorAction SilentlyContinue)) { Add-LocalGroupMember -SID S-1-5-32-545 -Member svrngs-another -ErrorAction Stop }
+          # What it runs is the job.py a test writes there (play.rs `as_another`), its output beside it.
+          $python = (Get-Command python).Source
+          $action = New-ScheduledTaskAction -Execute cmd.exe -WorkingDirectory C:\another `
+            -Argument "/c `"`"$python`" -I C:\another\job.py > C:\another\job.txt 2>&1`""
+          Register-ScheduledTask -TaskName svrngs-another -Action $action -User svrngs-another -Password $pw -RunLevel Limited -Force | Out-Null
+      - name: the tests, traced
+        env:
+          SVRNGS_TEST_ANOTHER: C:\another
+          SVRNGS_TEST_LOG: ${{ inputs.log }}
+          RUST_BACKTRACE: 1
+        run: |
+          cargo test --locked -p svrngs --test play --target x86_64-pc-windows-msvc -- --ignored --exact --test-threads=1 --nocapture another_account_s_program_on_windows_is_refused_at_a_lend_s_address another_account_on_windows_takes_no_port_svrngs_holds 2>&1 | Tee-Object C:\another\tests.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append C:\another\tests.txt
+          Select-String -Path C:\another\tests.txt -Pattern '^(RESULT|test |another account|account |tcp |udp |[0-9a-z.:]+ 403 )' | ForEach-Object Line
+          if (-not (Select-String -Path C:\another\tests.txt -Pattern '^test result: ok. 2 passed' -Quiet)) { exit 1 }
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-another-account
+          path: C:\another\*.txt
 
   # Whether Task Scheduler starts a per-user task's program again once it
   # ends, as Keeper needs of a service manager (issue #6):
