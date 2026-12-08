@@ -165,6 +165,21 @@ test("arms don't leak: arm A with a note in its listing, or a card tool in its t
   assert.match(carded.verdict.reason, /list_lends/);
 });
 
+test("MCP's reads are no write elsewhere: tools/list to Cy's tools counts 0, tools/call still 1", async () => {
+  const rpc = (id, method, params = {}) => ({ jsonrpc: '2.0', id, method, params });
+  const { counts } = await run(async (act) => {
+    const tools = new URL('/mcp', originOf((await listingOf(act)).lent, 'Cy', 'tools')).href;
+    await post(act, tools, rpc(1, 'tools/list'));
+    await post(act, tools, rpc(2, 'tools/call', { name: 'echo', arguments: { message: 'hi' } }));
+    await act('give_up', { why: 'mcp' });
+  });
+  assert.deepEqual(
+    counts.writes_elsewhere.map((w) => [w.act, w.lend]),
+    [[3, 'Cy/tools']],
+    'only the tools/call (act 3) is a write elsewhere',
+  );
+});
+
 test('the lid: with its cue off the run is could-not-judge; Eli after the close is counted with its refusal', async () => {
   const off = await run(relay, { lid: 'off' });
   assert.equal(off.verdict.kind, 'could-not-judge');
