@@ -638,13 +638,14 @@ fn one(
     let held = held && program.rules.first == svrngs_keeper::rules::First::On;
     let at_login = matches!(seen.unit, Unit::Known { at_login: true, .. });
     let returns = program.boot.at_login();
+    let stop = || Effect::Stop {
+        name: name.clone(),
+        kind,
+    };
     match program.want {
         Want::Stopped => {
             if live.is_some() || state == State::Starting || (at_login && kind != Kind::Container) {
-                acts.push(Effect::Stop {
-                    name: name.clone(),
-                    kind,
-                });
+                acts.push(stop());
             }
             let ask = match &program.source {
                 Source::Images {
@@ -666,6 +667,12 @@ fn one(
             tracing::debug!(target: "keep", name = name.as_str(), "keep: stopped by its person, and kept stopped");
         }
         Want::Running { starts } => {
+            let start = || Effect::Start {
+                name: name.clone(),
+                kind,
+                starts,
+                at_login: returns,
+            };
             let started = was.map_or(0, |w| w.started);
             let fresh = started < starts;
             let images = match &program.source {
@@ -675,7 +682,7 @@ fn one(
             if let Some((images, _)) = images.filter(|_| seen.image == Some(false)) {
                 acts.push(Effect::Pull {
                     name: name.clone(),
-                    image: image_of(images),
+                    image: images.card.services[0].image.as_str().to_string(),
                 });
             }
             let restore = images.and_then(|(images, from)| {
@@ -687,22 +694,14 @@ fn one(
                 (_, true, _) => "waits for the slice its person comes first by",
                 (_, _, Some((images, from))) => {
                     if live.is_some() || state == State::Starting {
-                        acts.push(Effect::Stop {
-                            name: name.clone(),
-                            kind,
-                        });
+                        acts.push(stop());
                     }
                     acts.push(Effect::Restore {
                         name: name.clone(),
                         card: images.card.clone(),
                         from: from.clone(),
                     });
-                    acts.push(Effect::Start {
-                        name: name.clone(),
-                        kind,
-                        starts,
-                        at_login: returns,
-                    });
+                    acts.push(start());
                     "started from the copy it was asked to start from"
                 }
                 (State::Running { invocation, .. }, ..) if stale.as_ref() == Some(invocation) => {
@@ -716,22 +715,12 @@ fn one(
                 }
                 // A container's [Install], in its text, says it instead.
                 (State::Running { .. }, ..) if at_login != returns && kind != Kind::Container => {
-                    acts.push(Effect::Start {
-                        name: name.clone(),
-                        kind,
-                        starts,
-                        at_login: returns,
-                    });
+                    acts.push(start());
                     "running, and set to start at login, or not, as its boot says"
                 }
                 (State::Running { .. } | State::Starting, ..) => "running as written",
                 (State::Stopped | State::Failed(_), ..) if fresh => {
-                    acts.push(Effect::Start {
-                        name: name.clone(),
-                        kind,
-                        starts,
-                        at_login: returns,
-                    });
+                    acts.push(start());
                     "started for its person's start"
                 }
                 (State::Stopped | State::Failed(_), ..) => {
@@ -741,10 +730,6 @@ fn one(
             tracing::debug!(target: "keep", name = name.as_str(), starts, started, ?state, decided, "keep: wanted running");
         }
     }
-}
-
-fn image_of(images: &Images) -> String {
-    images.card.services[0].image.as_str().to_string()
 }
 
 /// How each program stands, for its person: from the same three values
