@@ -1,0 +1,89 @@
+# A spike, not a gate: whether programs on Windows can look up a `.localhost` name, and whether another account can
+# take a loopback port one account holds (demo/runs/connect-ports-spike/README.md). The runner is Windows Server.
+name: connect-ports-spike
+
+on:
+  push:
+    branches: [spike/connect-ports]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Look up abc.localhost from each kind of program
+        continue-on-error: true
+        run: |
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List
+          "python: $(python -c "import socket;print(sorted({a[4][0] for a in socket.getaddrinfo('abc.localhost',80)}))" 2>&1 | Select-Object -Last 1)"
+          "node: $(node -e "require('dns').lookup('abc.localhost',{all:true},(e,a)=>console.log(e?e.code:JSON.stringify(a.map(x=>x.address))))" 2>&1 | Select-Object -Last 1)"
+          Push-Location demo/runs/connect-ports-spike
+          "go: $(go run lookup.go 2>&1 | Select-Object -Last 1)"
+          $env:GODEBUG = 'netdns=go'
+          "go, its own resolver: $(go run lookup.go 2>&1 | Select-Object -Last 1)"
+          $env:GODEBUG = ''
+          Pop-Location
+          "curl: $(curl.exe -s -m 5 -o NUL -w '%{remote_ip} exit %{exitcode}' http://abc.localhost:9/ 2>&1)"
+          "powershell: $((Resolve-DnsName abc.localhost -ErrorAction SilentlyContinue | ForEach-Object IPAddress) -join ' ')"
+          "dotnet: $([System.Net.Dns]::GetHostAddresses('abc.localhost') -join ' ')"
+      - name: Two standard users, one holding a loopback port and one trying to take it
+        run: |
+          New-Item -ItemType Directory C:\probe | Out-Null
+          Copy-Item demo/runs/connect-ports-spike/*.py C:\probe
+          $python = (Get-Command python).Source
+          icacls C:\probe /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+          # A task stored with a password logs on as a batch job; grant Users the right.
+          secedit /export /cfg C:\sec.inf /areas USER_RIGHTS | Out-Null
+          $inf = Get-Content C:\sec.inf
+          if ($inf -match '^SeBatchLogonRight') { $inf = $inf -replace '^(SeBatchLogonRight = .*)$', '$1,*S-1-5-32-545' }
+          else { $inf = $inf -replace '^\[Privilege Rights\]$', "[Privilege Rights]`nSeBatchLogonRight = *S-1-5-32-545" }
+          $inf | Set-Content C:\sec.inf
+          secedit /configure /db C:\sec.sdb /cfg C:\sec.inf /areas USER_RIGHTS | Out-Null
+          $users = @{}
+          foreach ($u in 'probe-a', 'probe-b') {
+            $pw = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(18)) + 'a1!'
+            New-LocalUser -Name $u -Password (ConvertTo-SecureString $pw -AsPlainText -Force) -ErrorAction Stop | Out-Null
+            if (-not (Get-LocalGroupMember -SID S-1-5-32-545 -Member $u -ErrorAction SilentlyContinue)) { Add-LocalGroupMember -SID S-1-5-32-545 -Member $u -ErrorAction Stop }
+            $users[$u] = $pw
+          }
+          function Start-As($Name, $User, $Line) {
+            $action = New-ScheduledTaskAction -Execute cmd.exe -WorkingDirectory C:\probe `
+              -Argument "/c `"`"$python`" $Line > C:\probe\$Name.out 2>&1`""
+            Register-ScheduledTask -TaskName $Name -Action $action -User $User -Password $users[$User] -RunLevel Limited -Force | Out-Null
+            Start-ScheduledTask -TaskName $Name
+          }
+          function Wait-Task($Name) {
+            foreach ($i in 1..120) {
+              $r = (Get-ScheduledTaskInfo -TaskName $Name).LastTaskResult
+              if ((Get-ScheduledTask -TaskName $Name).State -eq 'Ready' -and $r -notin 267011, 267009) { break }
+              Start-Sleep -Milliseconds 500
+            }
+          }
+          $port = 45100
+          foreach ($proto in 'tcp', 'udp') {
+            foreach ($mode in 'plain', 'reuse', 'exclusive') {
+              $port++
+              "== $proto, probe-a holds 127.0.0.1:$port [$mode]; probe-b tries to take it"
+              Start-As "hold-$port" 'probe-a' "hold.py $proto $mode $port 30"
+              Start-Sleep -Seconds 4
+              & $python C:\probe\ask.py $proto $port
+              Start-As "squat-$port" 'probe-b' "squat.py $proto $port 12 C:\probe\squat-$port.txt"
+              Start-Sleep -Seconds 6
+              Get-Content "C:\probe\squat-$port.txt" -ErrorAction SilentlyContinue
+              & $python C:\probe\ask.py $proto $port
+              Wait-Task "squat-$port"; Wait-Task "hold-$port"
+              Get-Content "C:\probe\hold-$port.out", "C:\probe\squat-$port.out" -ErrorAction SilentlyContinue
+            }
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: connect-ports-spike
+          path: C:\probe
