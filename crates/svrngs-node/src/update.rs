@@ -340,24 +340,22 @@ fn platform_of(os: &str, arch: &str) -> Option<String> {
 
 /// The hash `SHA256SUMS` names for `tarball`, or why it names none.
 fn wanted(sums: &str, tarball: &str) -> Result<String, UpdateError> {
-    for line in sums.lines() {
+    let named = sums.lines().find_map(|line| {
         let mut parts = line.split_whitespace();
-        let (Some(hash), Some(file)) = (parts.next(), parts.next()) else {
-            continue;
-        };
-        if file.trim_start_matches('*') != tarball {
-            continue;
-        }
-        if hash.len() != 64 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
-            tracing::debug!(target: "update", tarball, hash, "update: refused — the page’s line for this computer is not a SHA-256");
-            return Err(UpdateError::CouldNotJudge(
-                "the page’s line for this computer is not a SHA-256".to_string(),
-            ));
-        }
-        return Ok(hash.to_ascii_lowercase());
+        let (hash, file) = (parts.next()?, parts.next()?);
+        (file.trim_start_matches('*') == tarball).then_some(hash)
+    });
+    let Some(hash) = named else {
+        tracing::debug!(target: "update", tarball, "update: the page lists no tarball for this computer");
+        return Err(UpdateError::NotListed);
+    };
+    if hash.len() != 64 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
+        tracing::debug!(target: "update", tarball, hash, "update: refused — the page’s line for this computer is not a SHA-256");
+        return Err(UpdateError::CouldNotJudge(
+            "the page’s line for this computer is not a SHA-256".to_string(),
+        ));
     }
-    tracing::debug!(target: "update", tarball, "update: the page lists no tarball for this computer");
-    Err(UpdateError::NotListed)
+    Ok(hash.to_ascii_lowercase())
 }
 
 /// `url`’s bytes, refused past `max` and on any answer but success, asked

@@ -100,12 +100,9 @@ pub fn act_id(
     field(&mut input, namespace.as_bytes());
     field(&mut input, actor.as_bytes());
     input.extend_from_slice(&seq.to_be_bytes());
-    match prev {
-        None => input.push(0),
-        Some(p) => {
-            input.push(1);
-            input.extend_from_slice(p.as_bytes());
-        }
+    input.push(u8::from(prev.is_some()));
+    if let Some(p) = prev {
+        input.extend_from_slice(p.as_bytes());
     }
     input.extend_from_slice(&ts_unix.to_be_bytes());
     field(&mut input, body_json.as_bytes());

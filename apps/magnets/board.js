@@ -44,11 +44,12 @@ export function swap(first, second) {
   return [put(first.id, a === b ? a + 1 : b), put(second.id, a)];
 }
 
-/** The prompts a sentence is under, in turn: the pack's `prompt`, then its `prompts`. */
-const prompts = (pack) => [pack.prompt, ...(pack.prompts ?? [])];
-/** The prompt after `prompt`, back to the first past the last. */
+/**
+ * The prompt after `prompt`, back to the first past the last, of the prompts
+ * a sentence is under, in turn: the pack's `prompt`, then its `prompts`.
+ */
 export function following(pack, prompt) {
-  const all = prompts(pack);
+  const all = [pack.prompt, ...(pack.prompts ?? [])];
   return all[(all.indexOf(prompt) + 1) % all.length];
 }
 

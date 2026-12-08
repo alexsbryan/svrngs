@@ -483,9 +483,7 @@ async fn call<T: DeserializeOwned>(
     match status {
         StatusCode::OK => serde_json::from_slice(said)
             .map_err(|e| RedeemError::NoAnswer(format!("an answer this build cannot read: {e}"))),
-        StatusCode::FORBIDDEN => Err(RedeemError::Refused(
-            String::from_utf8_lossy(said).into_owned(),
-        )),
+        StatusCode::FORBIDDEN => Err(RedeemError::Refused(String::from_utf8_lossy(said).into())),
         StatusCode::CONFLICT => {
             let said: serde_json::Value = serde_json::from_slice(said).unwrap_or_default();
             let holder = said["error"].as_str().unwrap_or_default().to_string();

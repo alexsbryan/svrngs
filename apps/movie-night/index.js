@@ -158,6 +158,7 @@ const WORDS = {
   failed: (l) => `${l.who} could not be read from here.`,
   unanswered: (l) => `${l.who} did not answer, so no library of theirs is here.`,
   new: (l) => `${l.library}’s films are new. Open Movie Night from your home page to search them.`,
+  none: () => 'No library is open to Movie Night here.',
   untold: () =>
     'Movie Night could not learn which libraries are open to it. Open it again from your group’s page.',
 };
@@ -184,11 +185,7 @@ function render(state) {
   box.value = state.query;
   said.replaceChildren(
     ...(state.libs.length ? state.libs : [{ state: 'none' }]).map((l) => {
-      const li = el(
-        'li',
-        null,
-        l.state === 'none' ? 'No library is open to Movie Night here.' : WORDS[l.state](l),
-      );
+      const li = el('li', null, WORDS[l.state](l));
       li.dataset.state = l.state;
       if (l.library) li.dataset.library = l.library;
       return li;

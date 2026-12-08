@@ -211,8 +211,6 @@ async function show(again = false) {
         el('strong', `${e.when || 'Time to be decided'} · ${e.where || 'Place to be decided'}`),
       ),
       el('p', host),
-    );
-    s.append(
       el(
         'p',
         coming.length ? `Coming: ${coming.join(', ')}.` : 'Nobody has said they’re coming yet.',

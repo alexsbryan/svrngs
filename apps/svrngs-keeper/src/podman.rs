@@ -86,34 +86,26 @@ impl Podman {
 
     /// Run it; its output, trimmed, when it exits 0.
     pub fn run(&self, args: &[&str]) -> Result<String, PodmanError> {
-        let (status, out, err) = self.exec(args)?;
-        if status != 0 {
-            return Err(PodmanError::Failed {
-                command: args.join(" "),
-                status,
-                stderr: err.trim().to_string(),
-            });
-        }
-        Ok(out.trim().to_string())
+        Ok(self.exec(args, 0)?.1.trim().to_string())
     }
 
     /// For podman's yes-or-no verbs (`exists`, `healthcheck run`): exit 0 is
     /// yes and 1 is no; anything else is a failure, never a no.
     pub fn answers(&self, args: &[&str]) -> Result<bool, PodmanError> {
-        match self.exec(args)? {
-            (0, ..) => Ok(true),
-            (1, ..) => Ok(false),
-            (status, _, err) => Err(PodmanError::Failed {
-                command: args.join(" "),
-                status,
-                stderr: err.trim().to_string(),
-            }),
-        }
+        Ok(self.exec(args, 1)?.0 == 0)
     }
 
-    fn exec(&self, args: &[&str]) -> Result<(i32, String, String), PodmanError> {
+    /// Its exit status and output where it exits 0 to `last`; any other exit a failure.
+    fn exec(&self, args: &[&str], last: i32) -> Result<(i32, String), PodmanError> {
         let (status, stdout, stderr) = self.runs.run(args, &self.env).map_err(PodmanError::Missing)?;
         tracing::debug!(command = args.join(" "), runs = ?self.runs, status, stderr = stderr.trim(), "podman");
-        Ok((status, stdout, stderr))
+        if !(0..=last).contains(&status) {
+            return Err(PodmanError::Failed {
+                command: args.join(" "),
+                status,
+                stderr: stderr.trim().to_string(),
+            });
+        }
+        Ok((status, stdout))
     }
 }

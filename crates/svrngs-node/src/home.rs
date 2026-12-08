@@ -89,7 +89,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
         "/question.js" "text/javascript" "home/question.js"
         "/look.css" "text/css" "home/look.css"
         "/favicon.svg" "image/svg+xml" "../../../docs/brand/favicon.svg";
-        "/page/" "home/page/" ["acting" "acts" "acts-read" "asked" "asking" "direct" "door" "folder" "folders" "group" "group-choice" "group-folder" "group-link" "group-links" "group-reading" "group-screen" "groups-left" "home-page" "home-reading" "index" "join" "join-form" "keep-running" "leave" "leave-group" "leaving" "lend-change" "lend-found" "lend-key" "lend-name" "lending" "lent-borrow" "lent-read" "lent-row" "link-box" "make" "make-form" "on-screen" "open-link" "people" "play" "reach" "routes" "running-here" "running-look" "shelf" "update" "update-line" "visit" "visits" "what-you-lend" "wifi"];
+        "/page/" "home/page/" ["acting" "acts" "acts-read" "asked" "asking" "code-view" "direct" "door" "folder" "folders" "group" "group-choice" "group-folder" "group-link" "group-links" "group-reading" "group-screen" "groups-left" "home-page" "home-reading" "index" "join" "join-form" "keep-running" "leave" "leave-group" "leaving" "lend-change" "lend-found" "lend-key" "lend-name" "lending" "lent-borrow" "lent-read" "lent-row" "link-box" "make" "make-form" "on-screen" "open-link" "people" "play" "reach" "routes" "running-here" "running-look" "shelf" "update" "update-line" "visit" "visits" "what-you-lend" "wifi"];
         "/page/" "home/page/" ["grouped"];
         "/ui/" "home/ui/" ["acts" "badge" "changes" "copy" "door" "machine" "parts" "shelf" "trace" "uses" "view" "visitors"];
         "/vendor/" "../../../web/vendor/" ["hooks" "htm" "preact"]
@@ -895,6 +895,10 @@ async fn lend_one(
             intent.execute(p, &witness, lend::Credentials::Replace(None))
         }) {
             if matches!(report, Done::Published { .. }) {
+                let published = lend::read(dir, name).ok().flatten();
+                if let Some(published) = published {
+                    crate::described::keep(dir, &published).await;
+                }
                 return Ok(Json(shown(port, Some(&lend.kind), Some(name), &terms)).into_response());
             }
             return Err(LendRefusal::closed(reviewed.report_words(&report)));

@@ -480,6 +480,139 @@ Whenever svrngs answers in your server's place, its answer carries
 The loopback API (`svrngs ask`) answers programs only, never a page in a
 browser.
 
+### Make your service explain itself
+
+A program that opens your lend, an agent among them, has to learn how your
+service is used. Tell it: describe your service, serve the description,
+link it from `/`, and check.
+
+**Describe it from your code.** The library that already knows your
+routes and types can write the description for you: in Python, JavaScript,
+Go, Rust, Java, C# and most other languages, your web framework has an
+OpenAPI setting, or a library beside it reads your handlers. A description
+made from your code changes when your code does; one written by hand
+drifts. Make it OpenAPI 3.1, or 3.2 if your service streams Server-Sent
+Events.
+
+Leave `servers` out, or write a path such as `/api`: people reach your
+service at its lend's address, not yours. Words help whoever reads it: a
+title, what the service does in a line, and a summary on each operation.
+
+With no such library, write the file by hand. A device, or a bridge to
+one, can serve a W3C Thing Description instead.
+
+**Serve it and link it.** Put the links on your answer to `GET /`, as a
+header:
+
+```
+Link: </openapi.json>; rel="service-desc", </docs>; rel="service-doc", </health>; rel="status"
+```
+
+`service-desc` is the description, `service-doc` is docs for people, and
+`status` says whether your service is up. A static site that can't set a
+header puts the same links in its page:
+`<link rel="service-desc" href="/openapi.json">`. Each link is a path on
+your service: `/openapi.json` works, and `http://127.0.0.1:8000/openapi.json`,
+another address, or a link with `anchor` is dropped. Links on any answer to
+`/` count, a 404 or a redirect included.
+
+When you lend it, svrngs reads these links once and lists them with your
+lend in `/v1/lends`, as `links`, with when it read them, so a program finds
+them in the list it starts from, without asking your service. svrngs never
+keeps or serves the description itself. Share it again after you change the links.
+
+Two habits help a program use your service well. When you refuse a
+request, say what would work: answer with a Problem Details body (RFC 9457)
+that names the right path or method, not a bare 404. And where a write can
+be previewed, offer a preview, as a plotter's `GET /paper.svg` shows the
+page before and after a drawing.
+
+**Check it:**
+
+```
+svrngs check 8000
+```
+
+It asks your service what a lend's door would, and says for each line
+whether it passed, failed, couldn't be judged, or never ran, with the fix:
+
+| Line | What it asks |
+|---|---|
+| answers at / | `GET /` answers |
+| linked | its links are paths on your service; with no description linked, whether one sits where frameworks put one, or whether you show its code |
+| service-desc, service-doc, status | each answers |
+
+It lists each ask beyond `/` and your links before sending it, and never
+sends a write. It asks whether your description is there, not what it
+says: to test that your service answers as it says, run a tool such as
+Schemathesis on a copy of your service. It
+exits 0 when nothing failed, 1 when something did, 3 when it couldn't judge
+(nothing answered), and 4 when your service links no description and you
+don't show its code. A
+description is your service's own words. Your lend's terms, what it keeps
+back and who may open it, still decide what reaches your service.
+
+### Or show its code
+
+A program that reads code, as most agents do, learns how your service is
+used from the code itself. When you share a port at a terminal, svrngs asks
+whether to show its code to the groups you lend it to, suggesting the folder
+your program runs from, unless that sits directly in your home folder,
+as Documents or Desktop do: then it asks you to name one. It
+sums up what it would show and what it holds back first; `l` lists every
+file it would show, `y` shows them, and Enter alone keeps your code to
+yourself.
+
+It shows what git would: files in your `.gitignore`, a folder's history,
+what a package manager installed, and files named like secrets (`.env`,
+keys, `credentials.json`) are held back. So is data a program writes:
+`.db`, `.sqlite`, `.sqlite3`, `.log`, `.jsonl`, `.ndjson`, `.csv`, `.sql`,
+`.dump` and `.bak` files, and names ending `-wal`, `-journal` or `-shm`. So
+are pictures and other binary files, links, and files over 1 MB. A password written inside
+your code is not something svrngs can see: look the list over.
+
+Nothing is copied. A member's computer asks yours for the list or a file
+each time, while yours is on, on the same connection as the lend but never
+through your service's port. Only the files you said yes to are read, and
+only by the groups you said yes for; a file added since, or a group you lend
+it to since, waits until you share again at a terminal and type `y`. Your lend's row in `/v1/lends`
+carries `source`, with `files`, the route a program reads the list at,
+`/v1/source?namespace=…&key=…&name=…`, and each file there has a `read`
+route of its own. On the home page, Code beside your lend opens it.
+
+| Refused | Why |
+|---|---|
+| closed | the person asking isn't in a group the lend reaches now, or theirs was added since your yes |
+| path | the file isn't one you show, or no code is shown |
+| limit | more than 120 reads of its code in a minute; wait, then ask again |
+| away | the lender's computer is off |
+| fault | the folder moved, or was replaced by another; share again |
+
+To stop, share it again at a terminal and type `stop`. Unsharing the lend
+stops it too.
+
+### Devices
+
+A lend reaches only a program on your own computer, so a device joins
+through a small bridge on a computer running svrngs:
+
+| Device | Joins through |
+|---|---|
+| speaks HTTP on your home network | a forwarder, a few lines: [`apps/forwarder/`](../../apps/forwarder/) |
+| USB, serial or Bluetooth | a small HTTP bridge |
+| MQTT or CoAP | a raw lend (`--tcp` or `--udp`) for a group you trust, or an HTTP bridge |
+| Matter or Zigbee | its controller, such as Home Assistant |
+
+The bridge, or the device if it speaks HTTP, serves the description and the
+link; svrngs serves neither. A Thing Description fits on a device as a file.
+
+Long work, a plot, a print or a slow job, takes one shape, so a program
+learns it once. Starting it answers `201 Created` with a `Location` where
+its state is. `GET` there reads `pending`, `running`, `completed` or
+`failed`, `DELETE` there cancels it, and an error is a Problem Details
+body. Describe those paths like any other. Nothing here stops a machine in
+an emergency: keep its own stop, its time limits and its hardware switch.
+
 ## Copy one to start
 
 [Examples](examples.md) shows how to open one up, or run one, first.

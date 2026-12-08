@@ -163,12 +163,7 @@ fn images_agent(name: &Name, images: &Images, rules: &Rules, agents: &Agents) ->
         args.push(format!("--env={key}={value}"));
     }
     if let Some(h) = &service.health {
-        let test = match &h.test {
-            HealthTest::Exec(words) => {
-                serde_json::to_string(words).expect("a list of strings is JSON")
-            }
-            HealthTest::Shell(line) => line.clone(),
-        };
+        let test = health_cmd(&h.test);
         args.extend([
             format!("--health-cmd={test}"),
             format!("--health-interval={}ms", h.interval.as_millis()),
@@ -192,11 +187,7 @@ fn images_agent(name: &Name, images: &Images, rules: &Rules, agents: &Agents) ->
         ("--user", service.user.clone()),
         ("--workdir", service.working_dir.clone()),
         ("--platform", service.platform.clone()),
-        (
-            "--entrypoint",
-            (service.entrypoint.as_ref())
-                .map(|e| serde_json::to_string(e).expect("a list of strings is JSON")),
-        ),
+        ("--entrypoint", service.entrypoint.as_deref().map(json)),
     ];
     for (flag, value) in given {
         args.extend(value.map(|v| format!("{flag}={v}")));
@@ -208,6 +199,19 @@ fn images_agent(name: &Name, images: &Images, rules: &Rules, agents: &Agents) ->
     let stop = service.stop_grace.as_secs() + STOP_MARGIN;
     let exit = format!("\n  <key>ExitTimeOut</key><integer>{stop}</integer>");
     plist(name, podman, &args, &agents.home, agents, &exit)
+}
+
+/// A list of words as JSON, as Podman reads an entrypoint or a health command.
+fn json(words: &[String]) -> String {
+    serde_json::to_string(words).expect("a list of strings is JSON")
+}
+
+/// A card's health test as Podman's one `--health-cmd` argument: a list as JSON, a shell line as it is.
+fn health_cmd(test: &HealthTest) -> String {
+    match test {
+        HealthTest::Exec(words) => json(words),
+        HealthTest::Shell(line) => line.clone(),
+    }
 }
 
 /// The label a Mac's container of images carries, its program's name.
@@ -268,7 +272,7 @@ fn container(name: &Name, images: &Images, rules: &Rules, want: Want, boot: Boot
         lines.push(format!("PodmanArgs=--memory={bytes}"));
     }
     if let Some(entry) = &service.entrypoint {
-        let entry = serde_json::to_string(entry).expect("a list of strings is JSON");
+        let entry = json(entry);
         lines.push(format!("PodmanArgs=--entrypoint={}", quoted(&entry)));
     }
     if let Some(command) = &service.command {
@@ -282,12 +286,7 @@ fn container(name: &Name, images: &Images, rules: &Rules, want: Want, boot: Boot
         ));
     }
     if let Some(h) = &service.health {
-        let test = match &h.test {
-            HealthTest::Exec(words) => {
-                serde_json::to_string(words).expect("a list of strings is JSON")
-            }
-            HealthTest::Shell(line) => line.clone(),
-        };
+        let test = health_cmd(&h.test);
         // As one argument: Quadlet passes HealthCmd whole to `--health-cmd`, so a quoted list ran as a shell line and
         // no card's health passed (G-START-01).
         lines.push(format!("HealthCmd={}", escape_specifiers(&test)));

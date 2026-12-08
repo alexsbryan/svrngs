@@ -205,19 +205,17 @@ export function machine(name, { states, step, io }, state, first = []) {
   // `failed` message with why.
   /** @param {E[]} effects */
   const run = (effects) =>
-    effects.forEach((effect) =>
+    effects.forEach((effect) => {
+      const runner = /** @type {Runners<Message>} */ (io)[effect.run];
       Promise.resolve()
-        .then(() => /** @type {Runners<Message>} */ (io)[effect.run]?.(effect))
+        .then(() => {
+          if (!runner) throw new Error(`nothing here runs ${effect.run}`);
+          return runner(effect);
+        })
+        // Typed as a runner answers, though an io that breaks its type answers nothing.
         .then(
-          (message) =>
-            message ??
-            Promise.reject(
-              new Error(
-                /** @type {Runners<Message>} */ (io)[effect.run]
-                  ? `${effect.run} answered nothing`
-                  : `nothing here runs ${effect.run}`,
-              ),
-            ),
+          (/** @type {Message | undefined} */ message) =>
+            message ?? Promise.reject(new Error(`${effect.run} answered nothing`)),
         )
         // Its `failed` message, which no type here can show its machine's
         // Message declares: a step that does not take it refuses it, by name.
@@ -231,8 +229,8 @@ export function machine(name, { states, step, io }, state, first = []) {
               })
             ),
           ),
-        ),
-    );
+        );
+    });
   // Why a step's answer is refused: the step's own `refused`, else a
   // region `next` is in that is not one of its region's closed set.
   /**

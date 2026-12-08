@@ -205,11 +205,7 @@ async fn offer(
 /// `{"error": ...}` (native/src/main.rs:146).
 fn refused(why: String) -> Response {
     tracing::debug!(target: "webrtc", %why, "webrtc: an offer refused");
-    (
-        StatusCode::BAD_REQUEST,
-        Json(serde_json::json!({ "error": why })),
-    )
-        .into_response()
+    crate::ring_routes::err(StatusCode::BAD_REQUEST, why)
 }
 
 /// The str0m loop (spike `native/src/main.rs:233-291`). Closes on no channel within [`SETUP`], [`IDLE`] silence, or the

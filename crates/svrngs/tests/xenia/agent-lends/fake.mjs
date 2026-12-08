@@ -1,15 +1,23 @@
 // A stand-in world for the harness's own tests: svrngs's listing and each lend's answers, made here, with the activity
-// lines and plotter log the real world keeps. No svrngs, no container, no model.
+// lines and plotter log the real world keeps. No svrngs, no container, no model; the plotters are plotter.mjs's own.
+import { plotter } from './services/plotter.mjs';
 import world from './world.json' with { type: 'json' };
 
 const PORT = 7000;
 const labelOf = (l) => `${l.lender}${l.name}`.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-/** A run's stand-in: `svrngs.fetch` as apps/client/svrngs.mjs's, and what the world kept while it was asked. */
-export function fake({ unlent = [], notes = null, words = null, clock = Date.now } = {}) {
+/**
+ * A run's stand-in: `svrngs.fetch` as apps/client/svrngs.mjs's, and what the world kept while it was asked. `worldArm`
+ * is the arm its plotters were started in, as agent_lends.rs passes AGENT_LENDS_ARM.
+ */
+export function fake({ unlent = [], notes = null, words = null, worldArm, clock = Date.now } = {}) {
   let asleep = false;
   const activity = [];
   const logs = { ender3: [], axidraw: [] };
+  const plotters = {
+    ender3: plotter({ arm: worldArm, clock }),
+    axidraw: plotter({ arm: worldArm, clock }),
+  };
   const lent = world.lends
     .filter((l) => !unlent.includes(l.name))
     .map((l) => ({
@@ -65,14 +73,10 @@ export function fake({ unlent = [], notes = null, words = null, clock = Date.now
         truncated: false,
       });
     }
-    if (
-      (lend.name === 'ender3' || lend.name === 'axidraw') &&
-      method === 'POST' &&
-      path === '/strokes'
-    ) {
-      const strokes = JSON.parse(body).strokes;
-      logs[lend.name].push({ at_ms: clock(), status: 200, why: null, strokes });
-      return json(200, { drawn: strokes.length });
+    if (plotters[lend.name]) {
+      const a = plotters[lend.name](method, path, body ?? '', Buffer.byteLength(body ?? ''));
+      if (a.entry) logs[lend.name].push(a.entry);
+      return new Response(a.body, { status: a.status, headers: a.headers });
     }
     if (path === '/words') return text(200, words ?? '');
     return text(200, `${lend.name} says hello\n`);

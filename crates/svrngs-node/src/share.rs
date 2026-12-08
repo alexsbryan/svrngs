@@ -437,6 +437,12 @@ fn says<'a>(kind: &Program, word: &'a str, terms: &'a str) -> impl Iterator<Item
     })
 }
 
+/// The path [`PROGRAMS`] advises for `kind` in clause `word` (`service-desc:` …): shipped alone, as an older svrngs
+/// refuses a group's file holding one.
+pub fn advice(kind: &Program, word: &'static str) -> Option<&'static str> {
+    says(kind, word, "").next()
+}
+
 /// Paths [`PROGRAMS`] and `terms` keep back of every lend of `kind`, its lender typing none; empty without `keeps:`.
 /// Why is beside each row.
 pub fn kept_of(kind: &Program, terms: &str) -> Vec<RefusedPath> {

@@ -334,13 +334,17 @@ pub(crate) fn reached(rail: &RingRail, lend: &Lend, group: &str) -> bool {
     reached
 }
 
-/// The door's routes, for the members' protocol's router: a lend, every
-/// method, and the list of what this computer lends.
+/// The door's routes, for the members' protocol's router: a lend, every method, the list of what this computer lends,
+/// and a lend's code shown.
 pub fn router(door: Door) -> axum::Router {
     axum::Router::new()
         .route("/lend/{*rest}", any(through))
         .route(LENDS_ROUTE, get(lends))
         .route(CHOICES, get(choices::choices_of).post(choices::choose))
+        .route(
+            crate::source::served::ROUTE,
+            get(crate::source::served::lender),
+        )
         .layer(axum::middleware::from_fn(paged))
         .with_state(door)
 }
@@ -378,6 +382,8 @@ enum Use {
     /// The flows a check of a lend names, given the peers its read found connected: those named, and those opened
     /// within [`udp::AWAITED`].
     Flows(LendName, Option<Open>, oneshot::Sender<(Open, Open)>),
+    /// A person reads a file of a lend's code: none when they may, else how long before they may.
+    Code(LendName, String, oneshot::Sender<Option<Duration>>),
     /// What a lend's page answered a person's `GET /`: the approval it said 503 under, none for any other answer.
     Page(LendName, Option<lend::Approved>),
     /// What is kept of a lend's page ([`Using::unready`]).
@@ -410,6 +416,7 @@ impl Using {
         let hold = tx.downgrade();
         tokio::spawn(async move {
             let (mut counts, mut reads) = (Counts::default(), Reads::default());
+            let mut code = Reads::a_minute(crate::source::READS_A_MINUTE);
             // Each lend's flows, open since when, or closed and still named.
             let mut flows = BTreeMap::<LendName, BTreeMap<_, Option<Instant>>>::new();
             // Each lend whose page last said 503: under which approval, and since when. Gone when svrngs stops.
@@ -462,6 +469,9 @@ impl Using {
                         let new = named.iter().filter(|(_, s)| fresh(s)).map(|(at, _)| *at);
                         drop(answer.send((named.keys().copied().collect(), new.collect())))
                     }
+                    Use::Code(lend, actor, answer) => {
+                        let _ = answer.send(code.read((lend, actor), now));
+                    }
                 }
             }
         });
@@ -504,6 +514,15 @@ impl Using {
         let (answer, counted) = oneshot::channel();
         self.0.send(Use::Used(of, answer)).ok()?;
         counted.await.ok()
+    }
+
+    /// None if `actor` may read `lend`'s code now, else how long until; a wait too if the count's task is gone.
+    pub(crate) async fn code_read(&self, lend: &LendName, actor: &str) -> Option<Duration> {
+        let (answer, told) = oneshot::channel();
+        let _ = self
+            .0
+            .send(Use::Code(lend.clone(), actor.to_string(), answer));
+        told.await.unwrap_or(Some(Duration::from_secs(1)))
     }
 
     /// `at`, a flow's own socket on `lend`, open until what this answers drops.
@@ -668,6 +687,8 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             trusts: lend.terms.keys.iter().filter(|_| lender).map(|k| k.name.clone()).collect(),
             mine: held_by_lender,
             holds,
+            links: lend.terms.links,
+            source: lend.terms.source,
         })
     });
     let offered = n0_future::join_all(each).await;
@@ -1097,9 +1118,22 @@ const OWN_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 
 /// A path on a lend's own origin, parsed once: starts `/`, `?` or `#`, not `//`, no `\` or control byte, so it is never
 /// another host's and is a header.
-pub(crate) struct LendPath(String);
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct LendPath(String);
 
 impl LendPath {
+    /// `path`, written from `/`, as [`LendPath::parse`] reads it on the lend's own address: what a link names
+    /// ([`crate::described`]).
+    pub fn own(path: &str) -> Result<Self, &'static str> {
+        let port = NonZeroU16::new(80).expect("80 is a port");
+        Self::parse(&format!("http://localhost{path}"), port, None)
+    }
+
+    /// The path, as written on the lend's own address.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
     /// `url` as a path on the lend at `port`, browser at `browser`; else why not, worded to follow the URL's name: "the
     /// redirect_uri {why}".
     pub(crate) fn parse(
@@ -1270,7 +1304,7 @@ async fn asked_by(
 
 /// The key a request was dialled with, which only an iroh stream carries;
 /// without one it is refused in `words`, the protocol's own.
-fn dialed(dialer: Option<Extension<Dialer>>, words: &str) -> Result<Dialer, Response> {
+pub(crate) fn dialed(dialer: Option<Extension<Dialer>>, words: &str) -> Result<Dialer, Response> {
     dialer.map(|Extension(d)| d).ok_or_else(|| {
         tracing::warn!(target: "door", "door: refused — no verified dialer, so the request did not come on an iroh stream");
         LendRefusal::closed(words)
@@ -1279,7 +1313,7 @@ fn dialed(dialer: Option<Extension<Dialer>>, words: &str) -> Result<Dialer, Resp
 
 /// The lend `raw` names here: by its name, or by its label when that names
 /// this computer's key (u5-2). `None` when this computer lends none so.
-fn find(door: &Door, raw: &str) -> Result<Option<Lend>, lend::LendError> {
+pub(crate) fn find(door: &Door, raw: &str) -> Result<Option<Lend>, lend::LendError> {
     let carried = || door.folders.carried().into_iter();
     if let Some(label) = Label::parse(raw) {
         let found = (lend::all(&door.data_dir)?
@@ -1648,14 +1682,14 @@ async fn through(
 
 /// The person this computer's key stands as, by whom a refusal names the
 /// lend's lender; none when it stands in no group held here.
-fn lender_of(door: &Door) -> Option<Person> {
+pub(crate) fn lender_of(door: &Door) -> Option<Person> {
     let me = hex::encode(door.key);
     door.rail.standing_anywhere(&me).map(|(_, m)| m.person)
 }
 
 // HTTP, pass issuers and raw admission and sweeps resolve one eligible-group identity. The caller gives the current
 // lend; owner-origin access is apart.
-fn member_for(rail: &RingRail, lend: &Lend, actor: &str) -> Option<(String, Member)> {
+pub(crate) fn member_for(rail: &RingRail, lend: &Lend, actor: &str) -> Option<(String, Member)> {
     rail.standing_in(actor, |group| reached(rail, lend, group))
 }
 

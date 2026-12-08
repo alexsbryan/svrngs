@@ -37,7 +37,7 @@ const el = (tag, text, ...kids) => {
   e.append(text ?? '', ...kids);
   return e;
 };
-const button = (text, id, act) => Object.assign(el('button', text), { id, onclick: act });
+const button = (text, act) => Object.assign(el('button', text), { onclick: act });
 const field = (words, name, value, inputMode) =>
   el('label', words, Object.assign(el('input'), { id: name, name, value, inputMode }));
 const said = Object.assign(el('p'), { id: 'said', role: 'status' });
@@ -138,9 +138,7 @@ async function show(again = false) {
       `${t.from === me ? 'You pay' : `${name(t.from)} pays`} ${t.to === me ? 'you' : name(t.to)} ${money(t.cents)}. `,
     );
     if (t.from === me)
-      li.append(
-        button(`Say you paid ${name(t.to)} ${money(t.cents)}`, null, () => send(paying(t))),
-      );
+      li.append(button(`Say you paid ${name(t.to)} ${money(t.cents)}`, () => send(paying(t))));
     return li;
   });
   // A person's name, and whose computer wrote their part when it was someone else's.
@@ -165,9 +163,7 @@ async function show(again = false) {
     // before Ana tapped "Say you were in on it", her budget 20).
     if (!e.participants.includes(me))
       li.append(
-        button(`Say you were in on ${e.description}`, null, () =>
-          send({ kind: SHARE, expense: id }),
-        ),
+        button(`Say you were in on ${e.description}`, () => send({ kind: SHARE, expense: id })),
       );
     return li;
   });
@@ -227,28 +223,24 @@ async function show(again = false) {
   const asked = expenses
     .filter(([, e]) => Object.hasOwn(e.waiting ?? {}, you))
     .map(([id, e]) => {
-      const yours = splitShares(e.amount_cents, [...e.participants, me], state.names).find(
-        ([p]) => p === me,
-      )[1];
+      // Your share were `among` in on it.
+      const share = (among) =>
+        splitShares(e.amount_cents, among, state.names).find(([p]) => p === me)[1];
       const otherWaits = Object.keys(e.waiting).filter((person) => person !== you);
-      const estimate = splitShares(
-        e.amount_cents,
-        [...new Set([...e.participants, me, ...otherWaits])],
-        state.names,
-      ).find(([p]) => p === me)[1];
+      const yours = share([...e.participants, me]);
+      const estimate = share([...new Set([...e.participants, me, ...otherWaits])]);
       return el(
         'p',
         `${name(e.payer)} says you were in on ${e.description}. Confirming puts ${money(yours)} on your balance now. ${otherWaits.length ? `Estimated share if everyone confirms: ${money(estimate)}. ` : ''}`,
-        button(`Yes, I was in on ${e.description}`, null, () => send({ kind: SHARE, expense: id })),
+        button(`Yes, I was in on ${e.description}`, () => send({ kind: SHARE, expense: id })),
         ' ',
-        button('Not me', null, () => send({ kind: NOT_IN, expense: id })),
+        button('Not me', () => send({ kind: NOT_IN, expense: id })),
       );
     });
   const waiting = [...new Set(expenses.flatMap(([, e]) => Object.keys(e.waiting)))];
   const paid = Object.values(state.settled)
     .reverse()
-    .map((payment) => {
-      const { from, to, cents, ids, at, via } = payment;
+    .map(({ from, to, cents, ids, at, via }) => {
       const when = new Date(at * 1000).toLocaleDateString(undefined, {
         month: 'short',
         day: 'numeric',
@@ -259,9 +251,7 @@ async function show(again = false) {
       );
       if (from === me)
         row.append(
-          button('Undo payment record', null, () =>
-            write(ids.map((id) => ({ corrects: id, op: null }))),
-          ),
+          button('Undo payment record', () => write(ids.map((id) => ({ corrects: id, op: null })))),
         );
       return row;
     });

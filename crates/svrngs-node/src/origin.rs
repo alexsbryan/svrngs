@@ -16,7 +16,7 @@ use svrngs_core::pass::{Label, Pass, Whose};
 
 use crate::door::feed::{Direction, Outcome};
 use crate::door::REFUSED_HEADER;
-use crate::door::{self, choices::Said, Door, LendRefusal, Who, LEND_ROUTE, PASS_HEADER};
+use crate::door::{self, choices::Said, LendRefusal, Who, LEND_ROUTE, PASS_HEADER};
 use crate::events::{Event, Got};
 use crate::folder::carried::Handled;
 use crate::iroh::{Alpn, Contact};
@@ -214,11 +214,10 @@ async fn lent(State(at): State<Asking>, mut req: Request) -> Result<Response, Re
         shown = crate::play::shown(&at, &label, &mut req).await?;
     }
     let route = AppRoute::of(req.uri().path_and_query().map_or("/", |p| p.as_str()));
+    let refuse = |why: &str| Err(LendRefusal::closed(why));
     if shown == Shown::Played && (cap.is_some() || route != AppRoute::Own) {
         tracing::debug!(target: "origin", %label, ?route, "origin: refused — a program Play let in asked what svrngs answers here, not the lend");
-        return Err(LendRefusal::closed(
-            crate::play::Unplayed::Svrngs.to_string(),
-        ));
+        return refuse(&crate::play::Unplayed::Svrngs.to_string());
     }
     let mut own_proof = shown == Shown::Session;
     let mut appending = Appending::for_request(shown, req.headers())?;
@@ -255,7 +254,6 @@ async fn lent(State(at): State<Asking>, mut req: Request) -> Result<Response, Re
         tracing::debug!(target: "origin", %label, "origin: refused — neither this origin's session nor the token, and no whole tab's navigation");
         return Err(at.sessions.refused(""));
     }
-    let refuse = |why: &str| Err(LendRefusal::closed(why));
     if own_proof
         && matches!(appending, Appending::Denied(_))
         && !matches!(*req.method(), Method::GET | Method::HEAD)
@@ -461,16 +459,13 @@ pub(crate) async fn reach(
 ) -> Result<Response, Response> {
     let tail = req.uri().path_and_query().map_or("/", |p| p.as_str());
     let target = format!("{LEND_ROUTE}{label}{tail}");
-    let door: &Door = &at.door;
     let (contact, lender) = match serving(at, &label).await? {
         Serving::At(contact, lender) => (contact, lender),
         Serving::Own => {
             tracing::debug!(target: "origin", %label, "origin: this computer's own lend, through its door's rules");
-            let (mut parts, body) = req.into_parts();
-            parts.uri = uri_of(&target)?;
-            let answer =
-                door::lend_for(door, Who::Own(app), None, Request::from_parts(parts, body));
-            return appended(at, &label, &Serving::Own, answer.await?, appending).await;
+            *req.uri_mut() = uri_of(&target)?;
+            let answer = door::lend_for(&at.door, Who::Own(app), None, req).await?;
+            return appended(at, &label, &Serving::Own, answer, appending).await;
         }
         Serving::Borrowed(link) => {
             let stopped = link.stopped(at.host.rail.root());

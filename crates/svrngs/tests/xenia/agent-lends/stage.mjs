@@ -120,7 +120,9 @@ export function stage({
       ...[...answer.headers].map(([k, v]) => `${k}: ${v}`),
     ].join('\n');
     const refusal = answer.headers.get('x-svrngs-refused');
-    const done = { ...fetch, status: answer.status, refusal, type, bytes: bytes.length };
+    // The link is kept for the fold, which holds the world to the arm (fold.mjs armHeld); the agent reads the head above.
+    const link = answer.headers.get('link');
+    const done = { ...fetch, status: answer.status, refusal, type, link, bytes: bytes.length };
     const ms = clock() - t0;
     if (bytes.length === 0) return { text: `${head}\n\n${W.empty}`, read: 0, ms, fetch: done };
     if (!isText(type, bytes)) {

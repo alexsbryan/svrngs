@@ -11,6 +11,7 @@ use crate::peer_wire::{RingSameRequest, RingSameResponse, RingSyncRequest, RingS
 use crate::register::{RemovalSaid, Removing};
 use crate::{RailError, RingRail, Same};
 use n0_future::task::AbortOnDropHandle;
+use svrngs_db::Took;
 use tokio::sync::{watch, Notify};
 use tracing::{debug, info, warn};
 
@@ -518,8 +519,7 @@ pub(crate) async fn post(
         serde_json::to_vec(body).map_err(|e| ExchangeStop::Here(format!("local encode: {e}")))?;
     let sent_bytes = payload.len();
     let request = crate::iroh::posted(SYNC_ROUTE, payload);
-    let resp = to.0.fetch(to.1, request).await;
-    let resp = resp?;
+    let resp = to.0.fetch(to.1, request).await?;
     let status = resp.status();
     if status == StatusCode::PAYLOAD_TOO_LARGE || status == StatusCode::FORBIDDEN {
         return Err(ExchangeStop::Refused {
@@ -591,17 +591,9 @@ async fn states(to: To<'_>, host: &Host, group: &str, kept: &[Arc<svrngs_db::Db>
             };
             let (took, answer) = ingested.unzip();
             debug!(namespace = group, app = db.app, peer = %to.1.key, chunk, sent = ours.sets.len(), ?took, "ring state: a chunk of an app database's exchange with a member, or none, as it didn't answer");
-            let moved = took.as_ref().is_some_and(|t| {
-                t.as_ref().is_ok_and(|t| {
-                    t.iter().any(|(_, t)| {
-                        !matches!(
-                            t,
-                            svrngs_db::Took::Held
-                                | svrngs_db::Took::NotYet
-                                | svrngs_db::Took::Fault
-                                | svrngs_db::Took::Over
-                        )
-                    })
+            let moved = (took.as_ref().and_then(|t| t.as_ref().ok())).is_some_and(|t| {
+                t.iter().any(|(_, t)| {
+                    !matches!(t, Took::Held | Took::NotYet | Took::Fault | Took::Over)
                 })
             });
             match answer {

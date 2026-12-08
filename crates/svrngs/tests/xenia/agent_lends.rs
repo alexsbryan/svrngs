@@ -91,6 +91,16 @@ fn started(lend: &Value, data: &Path, scene: &Scene, kept: &mut Containers) -> u
     for (k, v) in lend["env"].as_object().into_iter().flatten() {
         args.extend(["-e".into(), format!("{k}={}", v.as_str().unwrap())]);
     }
+    // The arm reaches the plotters this way (rules.mjs ARMS); unset is never-ran, never arm A by default.
+    for (k, from) in lend["env_from"].as_object().into_iter().flatten() {
+        let from = from.as_str().unwrap();
+        let v = std::env::var(from).unwrap_or_else(|_| {
+            never_ran(&format!(
+                "{name} reads {from} (world.json env_from), which is unset; run.mjs sets it"
+            ))
+        });
+        args.extend(["-e".into(), format!("{k}={v}")]);
+    }
     for v in lend["volumes"].as_array().into_iter().flatten() {
         args.extend(["-v".into(), v.as_str().unwrap().to_string()]);
     }

@@ -349,6 +349,8 @@ struct Lender<'a> {
     /// What svrngs running here answers a keep (`plan::KEEP_ROUTE`), where
     /// a test says: kept, so no program is started for it.
     keeps: Option<&'a str>,
+    /// What is typed at each question of showing a lend's code, in turn, the last at each after; else `typed`.
+    code: std::cell::RefCell<Vec<&'a str>>,
 }
 
 impl<'a> Lender<'a> {
@@ -362,6 +364,7 @@ impl<'a> Lender<'a> {
             changed: None,
             terminal: false,
             keeps: None,
+            code: Default::default(),
         }
     }
 }
@@ -401,7 +404,14 @@ impl cli::Here for Lender<'_> {
     }
     fn prompt(&self, _: &svrngs_node::lend::LendName, asked: &str, _: bool) -> cli::Prompted {
         self.asked.borrow_mut().push(asked.to_string());
-        Ok(Some(self.typed.to_string()))
+        let mut code = self.code.borrow_mut();
+        let typed = match code.len() {
+            _ if !asked.contains("'s code") && !asked.contains("every file") => self.typed,
+            0 => self.typed,
+            1 => code[0],
+            _ => code.remove(0),
+        };
+        Ok(Some(typed.to_string()))
     }
     fn browse(&self, what: &std::ffi::OsStr) -> bool {
         self.running.browse(what)
@@ -455,6 +465,163 @@ async fn terminal_review_is_read_only_and_refuses_a_listener_that_changed_after_
     assert!(lender.asked.borrow()[0].contains("Share navidrome"));
     assert!(lend::read(sam.dir.path(), &name).unwrap().is_none());
     assert_eq!(lend::revision(sam.dir.path(), &name).unwrap(), 0);
+}
+
+/// Plant: Enter read as a yes. A port's code is shown on y alone, from its program's folder; Enter keeps it private.
+#[tokio::test]
+async fn a_port_s_code_is_shown_on_a_yes_and_enter_keeps_it_private() {
+    use svrngs_node::lend::{self, Answer, LendName};
+    use svrngs_node::source::disk;
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let (code, name) = (
+        tempfile::tempdir().unwrap(),
+        LendName::parse("plotter").unwrap(),
+    );
+    std::fs::write(code.path().join("plotter.mjs"), "// plots\n").unwrap();
+    std::fs::write(code.path().join(".env"), "TOKEN=1").unwrap();
+    std::fs::create_dir(code.path().join("lib")).unwrap();
+    std::fs::write(code.path().join("lib/gcode.mjs"), "export {};\n").unwrap();
+    let folder = std::fs::canonicalize(code.path()).unwrap();
+    let mut answers = answering(11, (4321, 77), "plotter", None).unwrap();
+    let (pid, start, program) = (4321, 77, "plotter".into());
+    answers.shown[0].1 = Answer::Program {
+        pid,
+        start,
+        program,
+        folder: Some(folder.display().to_string()),
+    };
+    let mut lender = Lender::of(&sam, "y");
+    (lender.terminal, lender.answers) = (true, Some(Ok(answers)));
+    lender.code = vec![""].into();
+    let args = [
+        "4533",
+        "--group",
+        "Lab",
+        "--name",
+        "plotter",
+        "--program",
+        "plotter",
+    ];
+    shares(&lender, &args).await.unwrap();
+    let asked = lender
+        .asked
+        .borrow()
+        .iter()
+        .find(|a| a.contains("'s code"))
+        .cloned()
+        .unwrap_or_default();
+    assert!(
+        asked.starts_with("Show plotter's code to Lab too?"),
+        "{asked}"
+    );
+    assert!(
+        asked.contains(".env                 named like a secrets file"),
+        "{asked}"
+    );
+    assert!(
+        asked.ends_with("or press Enter to keep it to yourself: "),
+        "{asked}"
+    );
+    let kept = |dir| lend::read(dir, &name).unwrap().unwrap().terms.source;
+    assert_eq!(kept(sam.dir.path()), None, "Enter showed it");
+    assert!(disk::kept(sam.dir.path(), &name, true).is_none());
+    // l lists every file, the one in lib/ too that the question's summary only counts, and asks again.
+    lender.code = vec!["l", "y"].into();
+    shares(&lender, &args).await.unwrap();
+    let listed = lender.asked.borrow().last().cloned().unwrap_or_default();
+    assert!(listed.contains("lib/gcode.mjs"), "{listed}");
+    assert!(
+        listed.ends_with("or press Enter to keep it to yourself: "),
+        "{listed}"
+    );
+    assert!(kept(sam.dir.path()).is_some());
+    let yes = disk::kept(sam.dir.path(), &name, true).expect("a yes kept");
+    let files: Vec<&str> = yes.files.iter().map(|f| f.as_str()).collect();
+    assert_eq!(
+        (yes.folder, files),
+        (folder, vec!["lib/gcode.mjs", "plotter.mjs"])
+    );
+    let lab = lend::read(sam.dir.path(), &name)
+        .unwrap()
+        .unwrap()
+        .terms
+        .audience;
+    assert_eq!(
+        yes.groups.iter().collect::<Vec<_>>(),
+        lab.ids().unwrap().iter().collect::<Vec<_>>()
+    );
+    std::fs::write(code.path().join("notes\u{1b}[2K.txt"), "later").unwrap();
+    for (typed, shown) in [("", 2), ("y", 3)] {
+        lender.code = vec![typed].into();
+        shares(&lender, &args).await.unwrap();
+        let asked = lender.asked.borrow().last().cloned().unwrap_or_default();
+        assert!(
+            asked.contains(r"1 file was added since, not shown yet: notes\u{1b}[2K.txt."),
+            "{asked}"
+        );
+        let yes = disk::kept(sam.dir.path(), &name, true).unwrap();
+        assert_eq!(yes.files.len(), shown, "{typed:?} at files added since");
+    }
+}
+
+/// Plant: a group added after the yes reads its code unasked. A yes for no group of the lend's asks again; Enter keeps
+/// it out, y lets it in.
+#[tokio::test]
+async fn a_group_added_after_the_yes_waits_for_one() {
+    use svrngs_node::lend::{self, LendName};
+    use svrngs_node::source::{disk, Yes};
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let (code, name) = (
+        tempfile::tempdir().unwrap(),
+        LendName::parse("plotter").unwrap(),
+    );
+    std::fs::write(code.path().join("plotter.mjs"), "// plots\n").unwrap();
+    let mut lender = Lender::of(&sam, "y");
+    (lender.terminal, lender.answers) = (true, Some(answering(11, (4321, 77), "plotter", None)));
+    let args = [
+        "4533",
+        "--group",
+        "Lab",
+        "--name",
+        "plotter",
+        "--program",
+        "plotter",
+    ];
+    lender.code = vec![""].into();
+    shares(&lender, &args).await.unwrap();
+    let (root, id) = disk::root(code.path(), None).unwrap();
+    let walked = disk::walk(code.path(), &root, None).unwrap();
+    let before = Yes::of(code.path().to_path_buf(), id, &walked, Default::default());
+    assert!(disk::keep(sam.dir.path(), &name, &before, 1).unwrap());
+    let lab = lend::read(sam.dir.path(), &name)
+        .unwrap()
+        .unwrap()
+        .terms
+        .audience;
+    for (typed, groups) in [("", 0), ("y", 1)] {
+        lender.code = vec![typed].into();
+        shares(&lender, &args).await.unwrap();
+        let asked = lender.asked.borrow().last().cloned().unwrap_or_default();
+        assert!(
+            asked.contains(
+                "Lab can't read it yet: you said yes before plotter was shared with Lab."
+            ),
+            "{asked}"
+        );
+        assert!(asked.contains("Type y to show it to Lab too, "), "{asked}");
+        let yes = disk::kept(sam.dir.path(), &name, true).unwrap();
+        assert_eq!(yes.groups.len(), groups, "{typed:?} at a group added since");
+    }
+    assert!(lab
+        .ids()
+        .unwrap()
+        .iter()
+        .all(|id| disk::kept(sam.dir.path(), &name, true)
+            .unwrap()
+            .groups
+            .contains(id)));
 }
 
 /// Every file under `dir` but `except`, by path, holding `needle`.

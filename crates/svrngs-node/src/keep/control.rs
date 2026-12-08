@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use super::os::{read, write_whole, Os};
+use super::os::{write_whole, Os};
 use super::{
     intent, plan, record, status, Applied, Effect, Intent, Name, Observed, Program, Record, Status,
 };
@@ -347,42 +347,19 @@ impl Owner {
 
 /// `name`'s record in `folder` saved as `now`, or gone for none.
 pub(super) fn saved(folder: &Path, name: &Name, now: Option<&Applied>) -> Result<(), String> {
-    let path = folder.join(format!("{}.json", name.as_str()));
     match now {
         Some(applied) => write_whole(
-            &path,
+            &intent::file(folder, name),
             &serde_json::to_string(applied).expect("a record is JSON"),
         ),
-        None => std::fs::remove_file(&path)
-            .or_else(|e| match e.kind() {
-                std::io::ErrorKind::NotFound => Ok(()),
-                _ => Err(e),
-            })
-            .map_err(|e| format!("remove {}: {e}", path.display())),
+        None => intent::forget(folder, name),
     }
 }
 
 /// The record in `folder`: a file a program, named for it.
 fn load(folder: &Path) -> Result<BTreeMap<Name, Applied>, String> {
-    let entries = match std::fs::read_dir(folder) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
-        Err(e) => return Err(format!("read {}: {e}", folder.display())),
-    };
     let mut applied = BTreeMap::new();
-    for entry in entries {
-        let path = entry
-            .map_err(|e| format!("read {}: {e}", folder.display()))?
-            .path();
-        let Some(stem) = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .and_then(|n| n.strip_suffix(".json"))
-        else {
-            continue;
-        };
-        let Ok(name) = Name::new(stem) else { continue };
-        let Some(text) = read(&path)? else { continue };
+    for (name, path, text) in super::os::each_json(folder)? {
         match serde_json::from_str(&text) {
             Ok(was) => {
                 applied.insert(name, was);

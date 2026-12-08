@@ -121,7 +121,10 @@ const SITE = new URL('./', /** @type {string} */ (/** @type {unknown} */ (self.l
 // This worker's lend: the first name of its address.
 const OWN = store.labelOf(SCOPE.hostname);
 const SIGNER = signerFor(SCOPE, SITE);
+// This lend's start page (open.js), which reads its pass again.
+const REOPEN = `${SCOPE.origin}${SITE}open.html?v=__VERSION__&for=${OWN}`;
 const PLAIN = { 'content-type': 'text/plain; charset=utf-8' };
+const HTML = { 'content-type': 'text/html; charset=utf-8' };
 const QUIET = `${silent('The computer lending this')} Try again later.`;
 // A write whose answer was lost may have reached the app: never sent again here.
 const UNSURE = `${silent('The computer lending this')} What you sent may have gone through, so check before you send it again.`;
@@ -823,11 +826,7 @@ async function lent(request, url, where, signs = false) {
 function unheldAt(request, url) {
   if (request.mode !== 'navigate') return unheld();
   trace(`RUNTIME: no pass for ${OWN}: its start page reads it again`);
-  const back = encodeURIComponent(url.pathname + url.search);
-  return Response.redirect(
-    `${SCOPE.origin}${SITE}open.html?v=__VERSION__&for=${OWN}&back=${back}`,
-    302,
-  );
+  return Response.redirect(`${REOPEN}&back=${encodeURIComponent(url.pathname + url.search)}`, 302);
 }
 
 // A group's lend's post that this phone writes as its own, from a page that
@@ -1012,7 +1011,7 @@ function redirected({ request, where, path }, res) {
     trace(
       `RUNTIME: the pass for ${where.label} is refused: its start page asks the group's page for another`,
     );
-    return Response.redirect(`${SCOPE.origin}${SITE}open.html?v=__VERSION__&for=${OWN}&again`, 302);
+    return Response.redirect(`${REOPEN}&again`, 302);
   }
   const to = res.headers.get('location');
   if (res.status >= 300 && res.status < 400 && to) {
@@ -1428,10 +1427,7 @@ async function away(request, lend, error) {
   const who = lend.person.replace(/</g, '&lt;');
   const what = `${who}’s ${lend.name.replace(/</g, '&lt;')}`;
   const filled = page.replaceAll('{who}', who).replaceAll('{what}', what);
-  return new Response(filled, {
-    status: 502,
-    headers: { 'content-type': 'text/html; charset=utf-8', [REFUSED]: 'away' },
-  });
+  return new Response(filled, { status: 502, headers: { ...HTML, [REFUSED]: 'away' } });
 }
 
 // away.html's text, or none, traced, where it cannot be fetched.
@@ -1485,9 +1481,7 @@ function onward(to, then) {
   const there = JSON.stringify(to).replace(/</g, '\\u003c');
   const tail = JSON.stringify(then).replace(/</g, '\\u003c');
   const script = `location.replace(${there} + encodeURIComponent(${tail} + location.hash))`;
-  return new Response(`<!doctype html><script>${script}</script>`, {
-    headers: { 'content-type': 'text/html; charset=utf-8' },
-  });
+  return new Response(`<!doctype html><script>${script}</script>`, { headers: HTML });
 }
 
 // A page navigated to `where`, a lend it reads: the group's page opens that

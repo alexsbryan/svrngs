@@ -131,20 +131,29 @@ impl Counts {
 /// loops (EXTENSION_POINT §7, G2).
 pub const READS_A_MINUTE: u32 = 600;
 
-/// Each app's next due read per lend and person, a GCRA refill at [`READS_A_MINUTE`]; in memory alone, so a restart
-/// grants each app a fresh burst.
-#[derive(Debug, Default)]
-pub struct Reads(BTreeMap<(LendName, String, Label), Instant>);
+/// Each reader's next due read, a GCRA refill at its rate a minute; in memory alone, so a restart grants a fresh burst.
+#[derive(Debug)]
+pub struct Reads<K = (LendName, String, Label)>(BTreeMap<K, Instant>, u32);
 
-impl Reads {
-    /// The app `.2` reads the lend `.0` as the person `.1` at `now`: none
-    /// when it may, and it is counted; else how long before it may.
-    pub fn read(&mut self, at: (LendName, String, Label), now: Instant) -> Option<Duration> {
-        let each = Duration::from_secs(60) / READS_A_MINUTE;
+impl<K: Ord> Default for Reads<K> {
+    fn default() -> Self {
+        Self::a_minute(READS_A_MINUTE)
+    }
+}
+
+impl<K: Ord> Reads<K> {
+    /// Reads held to `rate` a minute, each reader's burst as many.
+    pub fn a_minute(rate: u32) -> Self {
+        Self(BTreeMap::new(), rate)
+    }
+
+    /// The reader `at` reads at `now`: none when it may, and it is counted; else how long before it may.
+    pub fn read(&mut self, at: K, now: Instant) -> Option<Duration> {
+        let each = Duration::from_secs(60) / self.1;
         // A due time past is a full burst, the same as none kept.
         self.0.retain(|_, due| *due > now);
         let due = self.0.get(&at).map_or(now, |d| (*d).max(now)) + each;
-        let wait = due.saturating_duration_since(now + each * READS_A_MINUTE);
+        let wait = due.saturating_duration_since(now + each * self.1);
         if !wait.is_zero() {
             return Some(wait);
         }

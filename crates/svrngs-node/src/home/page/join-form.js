@@ -7,7 +7,7 @@
 // (`import/no-cycle`), and the law reads JOIN from join.js.
 import { html, useEffect, useMachine } from '../ui/view.js?v=__VERSION__';
 import { Act, Field } from '../ui/parts.js?v=__VERSION__';
-import { BORROWED, FIRST, JOIN, lent, who } from './join.js?v=__VERSION__';
+import { BORROWED, FIRST, JOIN, lent, pressed, who } from './join.js?v=__VERSION__';
 import { once } from '../question.js?v=__VERSION__';
 import { Badge } from '../ui/badge.js?v=__VERSION__';
 import { address } from './grouped.js?v=__VERSION__';
@@ -24,8 +24,7 @@ function JoinForm({ home }) {
   const typed = (typing) =>
     send({ type: 'typed', field: 'person', value: typing.currentTarget.value });
   const as = who(state) ? ` as ${who(state)}` : '';
-  const busy = state.at.join === 'joining' || state.at.join === 'waiting';
-  const doing = { state: busy ? 'busy' : 'idle' };
+  const doing = { state: pressed(state) ? 'busy' : 'idle' };
   const join =
     state.for &&
     html`

@@ -7,6 +7,8 @@ use std::num::NonZeroU16;
 
 pub use svrngs_node::share::*;
 
+pub mod code;
+
 /// `5000` is port 5000 on this computer; the door dials 127.0.0.1. Loopback-only is the point: a `0.0.0.0` target would
 /// be on the LAN with no identity.
 pub fn resolve_target(port: &str) -> Result<NonZeroU16, String> {

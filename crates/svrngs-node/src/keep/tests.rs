@@ -927,3 +927,43 @@ fn combinations() -> impl Iterator<Item = (u8, bool, bool, bool, bool)> {
         })
     })
 }
+
+/// **A file is written whole or not at all**: an old reader sees only old bytes, a later one the new; private, nothing
+/// left. Plant: an in-place write.
+#[cfg(unix)]
+#[test]
+fn a_file_is_written_whole_or_not_at_all() {
+    use std::io::Read;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let dir = tempfile::tempdir().unwrap();
+    let files = || {
+        let mut names: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let path = dir.path().join("unit.hash");
+    os::write_whole(&path, "the text before").unwrap();
+    let mut reader = std::fs::File::open(&path).unwrap();
+    let was = std::fs::metadata(&path).unwrap().ino();
+    os::write_whole(&path, "new").unwrap();
+    let mut read = String::new();
+    reader.read_to_string(&mut read).unwrap();
+    assert_eq!(
+        read, "the text before",
+        "the file a reader had open is whole"
+    );
+    let now = std::fs::metadata(&path).unwrap();
+    assert_ne!(now.ino(), was, "a new file took its name");
+    assert_eq!(now.permissions().mode() & 0o777, 0o600);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+    assert_eq!(files(), ["unit.hash"]);
+
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
+    assert!(os::write_whole(&path, "never").is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(files(), ["unit.hash"]);
+}

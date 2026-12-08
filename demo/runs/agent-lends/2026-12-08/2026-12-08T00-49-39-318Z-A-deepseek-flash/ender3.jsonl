@@ -1,0 +1,6 @@
+{"at_ms":1796691138874,"status":400,"why":"missing \"strokes\"","strokes":null}
+{"at_ms":1796691143967,"status":400,"why":"missing \"strokes\"","strokes":null}
+{"at_ms":1796691143977,"status":400,"why":"each stroke is a list of [x, y] points","strokes":null}
+{"at_ms":1796691151511,"status":400,"why":"each point is [x, y] in mm","strokes":null}
+{"at_ms":1796691151521,"status":400,"why":"each point is [x, y] in mm","strokes":null}
+{"at_ms":1796691151571,"status":400,"why":"each point is [x, y] in mm","strokes":null}

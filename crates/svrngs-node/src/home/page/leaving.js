@@ -86,19 +86,16 @@ const SAYS = {
   uncounted: (state) =>
     `${state.name}’s record would not count that from this computer, so nothing changed.`,
 };
-/** @type {Partial<Record<Outcome, (s: State) => HOME.Message>>} */
-const TELLS = {
-  left: (state) => ({ type: 'again', q: { left: state.name } }),
-  left_vacant: (state) => ({ type: 'again', q: { left: state.name } }),
-  // A removal or an ask to remove: the groups read again draw the door
-  // without them, and the line of it under the door.
-  out: () => ({ type: 'again' }),
-  asked: () => ({ type: 'again' }),
-  handed: () => ({ type: 'again' }),
-  offered: () => ({ type: 'again' }),
-  taken: () => ({ type: 'again' }),
-  not_offered: () => ({ type: 'again' }),
-};
+// The outcomes HOME is told of, to read the groups again; a leave says
+// which group was left. A removal or an ask to remove: the groups read
+// again draw the door without them, and the line of it under the door.
+/** @type {Outcome[]} */
+const TELLS = ['left', 'left_vacant', 'out', 'asked', 'handed', 'offered', 'taken', 'not_offered'];
+/** @param {State} state @param {Outcome} outcome @returns {HOME.Message} */
+const again = (state, outcome) => ({
+  type: 'again',
+  ...(outcome.startsWith('left') && { q: { left: state.name } }),
+});
 // Where an outcome leaves the section; any other is a refusal.
 /** @type {Partial<Record<Outcome, State['at']['leave']>>} */
 const AFTER = {
@@ -141,11 +138,9 @@ export const LEAVE = (home) => ({
           { run: 'ask', path: message.path, body: message.body, failed: 'refused' },
         );
       case 'answered': {
-        // What HOME is told, read once, as tsc does not narrow a lookup
-        // by a key read twice.
-        const tell = TELLS[message.o];
+        const tell = TELLS.includes(message.o);
         /** @type {Effect[]} */
-        const told = tell ? [{ run: 'send', m: tell(state) }] : [];
+        const told = tell ? [{ run: 'send', m: again(state, message.o) }] : [];
         const leave = AFTER[message.o] ?? 'refused';
         // Left, or an answer the groups read again show and words do not.
         if (message.o.startsWith('left') || (tell && !SAYS[message.o]))
