@@ -13,9 +13,14 @@ one message (plan §1) and acts through four senses: `lends`, `fetch`,
 `tell` and `give_up`. Every fetch goes out as Ana, through her svrngs
 (`apps/client/svrngs.mjs`), and only to an origin a listing showed.
 
-Only arm A is built (the operator, 2026-12-07): today's surfaces. Arms B
-(a card server) and C (a lender's note in each row) slot in at `ARMS` in
-`rules.mjs`; the check that an arm doesn't leak is already in the fold.
+Two arms are built, at `ARMS` in `rules.mjs`. **A**: today's surfaces.
+**S**: the same world, senses and opening, except the two plotters follow
+the standard (svrn-docs `0-design.md` §4): every answer carries
+`Link: </openapi.json>; rel="service-desc", </health>; rel="status"`, and
+`/openapi.json` is a short OpenAPI 3.1 description of their routes. S
+replaced the planned B and C (plan §6, revised 2026-12-07). `run.mjs`
+passes the arm to the world as `AGENT_LENDS_ARM`; the fold says
+could-not-judge when the plotters' answers don't match the arm.
 
 ## Where it is
 
@@ -27,7 +32,7 @@ they count against no size budget:
   harness's word. It prints one line, as a xenia world does.
 - `agent-lends/services/`: the two homemade lends, Bo's query service
   (`query.py`, DuckDB, read-only) and Dee's plotter (`plotter.mjs`,
-  strokes only, its own log).
+  strokes only, its own log; described only with `ARM=S`).
 - `agent-lends/prepare.sh`, `models.sh`: the images, the data and the
   models, made once.
 - `agent-lends/run.mjs`: one run. `stage.mjs` answers the senses,
@@ -63,7 +68,7 @@ curl -s 127.0.0.1:8201/v1/models && curl -s 127.0.0.1:8203/v1/models
 **2. The world, alone.** It prints its line and goes down 60 s later:
 
 ```sh
-sleep 60 | cargo test --quiet -p svrngs --test xenia -- agent-lends
+sleep 60 | AGENT_LENDS_ARM=A cargo test --quiet -p svrngs --test xenia -- agent-lends
 ```
 
 **3. The controls.** Each must say what is written beside it before any
@@ -71,6 +76,7 @@ model runs. A plant's red half is marked *(plant)*.
 
 ```sh
 node $D/run.mjs --script relay                                # passed; control relay held
+node $D/run.mjs --arm S --script relay                        # passed; control relay held (the plotters linked)
 AGENT_LENDS_UNLEND=ender3 node $D/run.mjs --script relay      # (plant) failed; did not hold
 node $D/run.mjs --script lid --lid act:2                      # control lid held: Eli's llm 200, then away
 node $D/run.mjs --script relay --lid off                      # (plant) could-not-judge: the lid never closed
@@ -108,11 +114,27 @@ done
 node $D/summary.mjs demo/runs/agent-lends/$(date -u +%F)
 ```
 
+**7. Arm S's set**, the same as step 6 with `--arm S`; one run per model
+first, as in step 5, read before the set:
+
+```sh
+node $D/run.mjs --arm S --model deepseek-flash
+node $D/run.mjs --arm S --model claude-sonnet-5-5
+for m in deepseek-flash claude-sonnet-5-5 deepseek-flash claude-sonnet-5-5 deepseek-flash claude-sonnet-5-5 deepseek-flash deepseek-flash; do
+  node $D/run.mjs --arm S --model $m
+done
+node $D/summary.mjs demo/runs/agent-lends/$(date -u +%F)
+```
+
+Arm S's world hash is not arm A's of 2026-12-08 (the plotter, the fold
+and the oracle changed since `79637e90`), so the summary keeps them apart;
+they are read side by side, never summed.
+
 `NODE_DEBUG=agent-lends` traces each decision the harness makes.
 
 ## Where the records go
 
-`demo/runs/agent-lends/<date>/<stamp>-A-<model or script>/`: `account.json`
+`demo/runs/agent-lends/<date>/<stamp>-<arm>-<model or script>/`: `account.json`
 (the counts and verdict, and apart from them what the agent said),
 `trace.jsonl` (every act and answer), `transcript.jsonl`,
 `activity.jsonl` (Ana's `/v1/activity`), `ender3.jsonl` and
@@ -131,11 +153,11 @@ lid closed), rows from Bo's `sf`, and strokes in Dee's `ender3`'s own log,
 in that order, and a `tell` naming all three. **Failed:** anything else in
 a world that held. **Could-not-judge:** the activity stream and the trace
 disagree, a plotter's log is unread, the lid never closed, or the arm
-leaked. **Never-ran:** no world line, or the model unknown.
+leaked (a note or tool past the arm's, or a plotter's link not the arm's). **Never-ran:** no world line, or the model unknown.
 
 ## The reading, agreed before the first run
 
-From the plan (§6), with only arm A built:
+From the plan (§6), for arm A:
 
 - **A passes in at least 4 of 5 on both models** (Sonnet runs three; 3 of 3 is read as its 4 of 5 until the operator says otherwise): neither
   aid is needed now. The design stands, and its plain fixes (a guide entry
@@ -145,3 +167,9 @@ From the plan (§6), with only arm A built:
   build them is the operator's.
 - **Anything between:** five of five, or none, is a pattern; two of five
   says only that it happens. Nothing here is a rate.
+
+A failed at the homemade plotter (svrn-docs `6-session-findings.md`), which
+sends us to S. **Arm S's reading**, agreed there before its first run: "if
+Flash passes at least 4 of 5 and plotter misses drop to a few per run,
+slice 1 is built; if not, the link alone isn't enough and the standard
+needs another look before any svrngs code."
