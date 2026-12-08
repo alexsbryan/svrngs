@@ -2272,8 +2272,12 @@ async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, R
         argv0: None,
     };
     let said = kept(here, lend.name.to_string(), at, runs, false).await?;
+    #[cfg(unix)]
     let named = svrngs_node::keep::Name::new(lend.name.as_str());
+    #[cfg(unix)]
     let unit = svrngs_node::job::kept_as(&named.map_err(|e| Refused::Said(e.to_string()))?);
+    #[cfg(not(unix))]
+    let unit = lend.name.to_string();
     let read = here.answering(lend.raw(), at, None);
     let (seen, _) = share::approve((at, lend.raw()), read, None, None)?;
     let token = (None, Some(share::token(&seen)));
