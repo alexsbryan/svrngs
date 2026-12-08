@@ -54,6 +54,8 @@
  * @property {string | null} [about]
  * @property {{ by_key: string, at: number } | null} [brought] who first
  *   placed a carried app's files, by first key, and when, in seconds
+ * @property {{ since: number, files: string } | null} [source] its code, where
+ *   its lender shows it: since when, and the route its list is read at
  * @property {number} [since] when a lend was first lent, in seconds, where
  *   its lender's declaration says (lend.rs `Terms::since`)
  * @property {boolean} [for_programs] its lender's choice that it is for

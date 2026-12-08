@@ -30,6 +30,7 @@ import {
 import { Turn } from './play.js?v=__VERSION__';
 import { Address } from './wifi.js?v=__VERSION__';
 import { Opening, Reach } from './reach.js?v=__VERSION__';
+import { CodeLink } from './code-view.js?v=__VERSION__';
 /** @import { Lent, PlaceProps } from './group.js?v=__VERSION__' */
 
 /**
@@ -55,7 +56,8 @@ export function LendName({ l: lend, by, g: group, s: state, me }) {
   // Its way in has an id, `at-`, the place a person's popover links to
   // (people.js `Person`): the link goes to the way in, under its caption.
   const id = `${group.id}-${label(lend)}`;
-  const address = html`<${Address} l=${lend} id=${`address-${id}`} round=${round} me=${me} />`;
+  // Its code, where its lender shows it, after Address, which is for getting in.
+  const address = html`<${Address} l=${lend} id=${`address-${id}`} round=${round} me=${me} /><${CodeLink} l=${lend} g=${group} />`;
   if (lend.raw || lend.for_programs)
     return html`<${Played} l=${lend} by=${by} id=${id} round=${round} address=${address} />`;
   // A lend reading friends' lends opens by the form posting its yes; any
