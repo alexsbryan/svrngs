@@ -184,6 +184,15 @@ front of what it refuses.
 - **`{"error":"this page answers only itself"}`**
   The program was given your home page's address. Give it the address
   **Play** copies instead.
+- **A program says *"no such host"***, or that it can't find the address,
+  while curl and your browser open it. The address ends in `.localhost`,
+  which curl and browsers always take to mean this computer; other
+  programs ask the computer, and some computers don't know it: one whose
+  name server is a public one, a container, or WSL. Add the name to
+  `/etc/hosts`, once for each lend, as an administrator:
+  `127.0.0.1 <the name in the address, up to .localhost>`. The address
+  stays the same, so the line does too. A program in a container also has
+  to share this computer's network to reach `127.0.0.1` here.
 
 ## Removing someone, and leaving
 

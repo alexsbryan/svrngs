@@ -110,6 +110,10 @@ curl "${ADDR}v1/chat/completions" \
 
 The address ends in `/`, so `v1/...` goes straight after it. Sam's computer has to be on, with llama-server running. Without Play, the address answers a program with *"Open svrngs from your computer"*: press **Play** first.
 
+A program that says it can't find the address, where curl can, is on a computer that doesn't know names ending in `.localhost`: [what to add](troubleshooting.md#programs-on-your-computer).
+
+**The same request doesn't always get the same answer**, even with `temperature` 0 and a `seed`: a llama-server asked the same thing twice changed 1 answer in 25 when we tried, with nobody else using it. svrngs carries your request and its answer as they are. To measure a program against a lent model, save each answer and compare runs from the saved ones; one run is one sample.
+
 ## Let only so many use it at once
 
 A model can only answer so many people at once. Set how many:
