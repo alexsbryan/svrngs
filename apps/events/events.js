@@ -261,7 +261,6 @@ export function answers(state) {
     if (op.kind !== EVENT) continue;
     const base = first.get(op.event);
     if (base != null && original(id, op.event) === base) {
-      const vias = { host: via, coming: {}, came: {}, guests_came: {} };
       events[op.event] = {
         host: who(state.acts[id]),
         post: id,
@@ -272,7 +271,7 @@ export function answers(state) {
         coming: {},
         came: [],
         guests_came: {},
-        via: vias,
+        via: { host: via, coming: {}, came: {}, guests_came: {} },
       };
     } else {
       const host = state.acts[base];
@@ -346,6 +345,9 @@ export function ownActs(state, person, event, kind, guest = null) {
 // for someone through another's computer, or an older svrngs's, always was.
 const same = (a, b) => (a.key && b.key ? a.key === b.key : a.by === b.by);
 
+/** A correction that counts for nothing, `id`, with its gap. */
+const uncountable = (id, code, message) => ({ code, fatal: true, id, message });
+
 /**
  * The acts voided, each by its own person's correction, and the corrections
  * that count for nothing, each with its gap: one by someone else, or of an
@@ -364,29 +366,26 @@ function voids(state) {
         (was.op?.kind === EVENT || c.op.kind === EVENT) &&
         (was.op?.kind !== c.op.kind || was.op.event !== c.op.event)
       ) {
-        uncounted[id] = {
-          code: 'changes_event',
-          fatal: true,
+        uncounted[id] = uncountable(
           id,
-          message: 'an edit cannot change which event it is for',
-        };
+          'changes_event',
+          'an edit cannot change which event it is for',
+        );
         continue;
       }
       voided[c.corrects] = true;
     } else {
       uncounted[id] = was
-        ? {
-            code: 'not_theirs',
-            fatal: true,
+        ? uncountable(
             id,
-            message: `${c.by} tried to change ${was.by}'s answer, which only ${was.by} can change`,
-          }
-        : {
-            code: 'changes_unheld',
-            fatal: true,
+            'not_theirs',
+            `${c.by} tried to change ${was.by}'s answer, which only ${was.by} can change`,
+          )
+        : uncountable(
             id,
-            message: `${c.by} changed an answer this copy does not hold yet`,
-          };
+            'changes_unheld',
+            `${c.by} changed an answer this copy does not hold yet`,
+          );
     }
   }
   return { voided, uncounted };
