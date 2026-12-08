@@ -423,6 +423,7 @@ commands.
 
 | When | What runs | On the trial runner |
 |---|---|---|
+| Every push | `windows-build.yml`: `cargo check` of svrngs, svrngs-node and svrngs-db for Windows, tests among it, on a Windows runner; it runs nothing | 11 min |
 | Every push | `--fast`, and `lean_check.py` on the base tree too, for the change in each count | 4 min |
 | Every push | `--touched <the fork point>`; a fragile test is could-not-judge, never passed | 20 min, 10 of them the build |
 | Ready for review; a maintainer's `whole-check` label; each push to main | The whole check, as three jobs at once | 105 min, every step alone; 98 in one job |

@@ -92,6 +92,7 @@ async fn the_shelf_brings_each_app_with_its_look_and_house_rules_with_canon() {
 
 /// **`svrngs card` puts an author's card on Give's shelf once Give is brought, and says why not before** (carried.rs
 /// `shelve`).
+#[cfg(unix)]
 #[tokio::test]
 async fn an_author_s_card_goes_on_give_s_shelf_once_give_is_brought() {
     let dir = tempfile::tempdir().unwrap();
