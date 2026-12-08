@@ -895,6 +895,10 @@ async fn lend_one(
             intent.execute(p, &witness, lend::Credentials::Replace(None))
         }) {
             if matches!(report, Done::Published { .. }) {
+                let published = lend::read(dir, name).ok().flatten();
+                if let Some(published) = published {
+                    crate::described::keep(dir, &published).await;
+                }
                 return Ok(Json(shown(port, Some(&lend.kind), Some(name), &terms)).into_response());
             }
             return Err(LendRefusal::closed(reviewed.report_words(&report)));

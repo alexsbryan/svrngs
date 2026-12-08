@@ -151,6 +151,7 @@ fn lend(name: &str, port: u16) -> Lend {
             approved: None,
             keep: None,
             follows: None,
+            links: None,
             revision: None,
         },
     }
@@ -513,6 +514,7 @@ fn offered(groups: Option<Vec<String>>, carried: Option<&str>) -> Offered {
         trusts: Vec::new(),
         mine: None,
         holds: None,
+        links: None,
         since: None,
         for_programs: false,
         name: LendName::parse("jellyfin").unwrap(),

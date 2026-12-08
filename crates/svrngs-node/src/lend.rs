@@ -414,6 +414,14 @@ pub struct Terms {
     /// Play. Older svrngs refuses it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub for_programs: bool,
+    /// Its service's links, read at its person's yes and dated ([`crate::described::keep`]): pointers, never a
+    /// description. Older svrngs refuses.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::described::lenient"
+    )]
+    pub links: Option<crate::described::Links>,
     /// A disk snapshot for renewal, absent in a draft or during a concurrent edit.
     #[serde(skip)]
     pub revision: Option<u64>,
@@ -634,6 +642,14 @@ pub struct Offered {
     /// before it is pressed: in its lender's own list alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holds: Option<Held>,
+    /// Its service's links as its lender's svrngs read them at its yes, and when; absent where none was read, or from
+    /// older svrngs, which passes over it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::described::lenient"
+    )]
+    pub links: Option<crate::described::Links>,
 }
 
 /// Why nobody can open a lend, and when its lender's door first judged it

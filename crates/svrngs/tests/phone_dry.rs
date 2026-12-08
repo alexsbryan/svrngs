@@ -83,6 +83,7 @@ async fn sam_through_a_relay_on_this_computer() {
             approved: None,
             keep: None,
             follows: None,
+            links: None,
             revision: None,
         },
     };

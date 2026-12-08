@@ -551,6 +551,7 @@ fn port_lend(name: &str, groups: &[&str]) -> Lend {
             approved: None,
             keep: None,
             follows: None,
+            links: None,
             revision: None,
         },
     }
@@ -1341,6 +1342,8 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
         ("crates/svrngs-node/src/door.rs", "dial: unwritten probe"),
         ("crates/svrngs-node/src/door/udp.rs", "dial: member's programs"),
         ("crates/svrngs-node/src/share.rs", "dial: unwritten probe"),
+        // Its person's own service, asked by `svrngs check <port>` as any program of theirs may.
+        ("crates/svrngs-node/src/described.rs", "dial: svrngs check, its person's own service"),
         ("crates/svrngs-node/src/uid.rs", "dial: unwritten probe"),
         ("crates/svrngs-node/src/tiers.rs", "dial: a relay"),
         ("crates/svrngs-node/src/network.rs", "dial: the route out"),

@@ -18,3 +18,9 @@
 # Authorization: Bearer, 401 with a wrong key. So a pasted key is tried at
 # /api/users/me, as it was then.
 2283 immich readers: key x-api-key /api/users/me
+# Where it describes itself, advice svrngs reads only where Immich links
+# nothing itself (described.rs `shipped`): server/src/app.common.ts:65
+# calls useSwagger always, server/src/utils/misc.ts sets these paths
+# (svrn-docs plan-9 programs-against-lends report 4, read 2026-12-07).
+2283 immich service-desc: /api/spec.json
+2283 immich service-doc: /doc

@@ -642,6 +642,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             trusts: lend.terms.keys.iter().filter(|_| lender).map(|k| k.name.clone()).collect(),
             mine: held_by_lender,
             holds,
+            links: lend.terms.links,
         })
     });
     let offered = n0_future::join_all(each).await;
@@ -1071,9 +1072,22 @@ const OWN_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 
 /// A path on a lend's own origin, parsed once: starts `/`, `?` or `#`, not `//`, no `\` or control byte, so it is never
 /// another host's and is a header.
-pub(crate) struct LendPath(String);
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct LendPath(String);
 
 impl LendPath {
+    /// `path`, written from `/`, as [`LendPath::parse`] reads it on the lend's own address: what a link names
+    /// ([`crate::described`]).
+    pub fn own(path: &str) -> Result<Self, &'static str> {
+        let port = NonZeroU16::new(80).expect("80 is a port");
+        Self::parse(&format!("http://localhost{path}"), port, None)
+    }
+
+    /// The path, as written on the lend's own address.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
     /// `url` as a path on the lend at `port`, browser at `browser`; else why not, worded to follow the URL's name: "the
     /// redirect_uri {why}".
     pub(crate) fn parse(

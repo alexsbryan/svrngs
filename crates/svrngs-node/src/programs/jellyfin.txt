@@ -13,3 +13,11 @@
 # (MOVIE_NIGHT_FOR_TEN, 2026-11-07). Its API key is an admin's with no
 # user (AuthorizationContext.cs L186-216), so a reader is never let in by one.
 8096 jellyfin readers: /Users/AuthenticateByName Username Pw AccessToken MediaBrowser Token="{}" | MediaBrowser Client="svrngs", Device="svrngs", DeviceId="svrngs-readers", Version="1"
+# Where it describes itself, advice svrngs reads only where Jellyfin links
+# nothing itself (described.rs `shipped`): Jellyfin.Server/Startup.cs calls
+# UseJellyfinApiSwagger with no condition, its routes in
+# Jellyfin.Server/Extensions/ApiApplicationBuilderExtensions.cs (svrn-docs
+# plan-9 programs-against-lends report 4, read 2026-12-07); a BaseUrl set in
+# Jellyfin goes before each.
+8096 jellyfin service-desc: /api-docs/openapi.json
+8096 jellyfin service-doc: /api-docs/swagger

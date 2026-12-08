@@ -194,6 +194,7 @@ async fn a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking(
             keep: None,
             since: None,
             for_programs: false,
+            links: None,
             revision: None,
         },
     };
@@ -499,6 +500,7 @@ async fn phone_joins_through(
             keep: None,
             since: None,
             for_programs: false,
+            links: None,
             revision: None,
         },
     };

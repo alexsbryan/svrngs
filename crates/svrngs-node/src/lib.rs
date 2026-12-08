@@ -75,6 +75,8 @@ pub mod play;
 // What a lend is decided from: the probe, the well-known table (v1ui-lend (a)).
 pub mod plan;
 pub mod share;
+// How a lent service says it is used: its own links on `/`, read for `svrngs check` and at its lender's yes.
+pub mod described;
 
 // The member door, U3's (docs/PLAN.md §4): the route carrying a member's request to a lend's service, the declaration,
 // and the lender's secret.
