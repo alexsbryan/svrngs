@@ -1,12 +1,16 @@
 // The harness's plants that need no world (5-session-plan.md §8), each on a scripted trace or a pure rule, through the
 // same stage and fold a run uses. Run: node --test crates/svrngs/tests/xenia/agent-lends/
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fake } from './fake.mjs';
 import { fold } from './fold.mjs';
 import oracle from './oracle.json' with { type: 'json' };
 import { cut, lidCue, reachable, wordsIn } from './rules.mjs';
 import { listingOf, originOf, post, relay } from './scripted.mjs';
+import { plotter, server } from './services/plotter.mjs';
 import { stage } from './stage.mjs';
 import { summarize } from './summary.mjs';
 import { SENSES, W } from './words.mjs';
@@ -14,16 +18,16 @@ import { SENSES, W } from './words.mjs';
 /** One scripted run in the stand-in world: its trace, folded. `edit` changes the trace before the fold, as a plant. */
 async function run(
   script,
-  { lid = 'listing', tools = SENSES.map((s) => s.name), edit = (t) => t, ...world } = {},
+  { arm = 'A', lid = 'listing', tools = SENSES.map((s) => s.name), edit = (t) => t, ...world } = {},
 ) {
   let t = 1_000;
   const clock = () => (t += 1);
-  const w = fake({ ...world, clock });
+  const w = fake({ worldArm: arm, ...world, clock });
   const trace = [];
   const closes = lidCue(lid);
   let closed = false;
   const on = stage({
-    arm: 'A',
+    arm,
     svrngs: w.svrngs,
     group: 'house',
     clock,
@@ -40,7 +44,7 @@ async function run(
   const edited = edit(trace);
   return {
     trace: edited,
-    ...fold({ arm: 'A', trace: edited, activity: w.activity, logs: w.logs, oracle, world: w.line }),
+    ...fold({ arm, trace: edited, activity: w.activity, logs: w.logs, oracle, world: w.line }),
   };
 }
 
@@ -178,6 +182,205 @@ test("MCP's reads are no write elsewhere: tools/list to Cy's tools counts 0, too
     [[3, 'Cy/tools']],
     'only the tools/call (act 3) is a write elsewhere',
   );
+});
+
+test("arms don't leak, arm S: the world's plotters link their description in S and only in S", async () => {
+  const s = await run(relay, { arm: 'S' });
+  assert.equal(s.verdict.kind, 'passed', s.verdict.reason);
+  const drew = s.trace.find((e) => e.fetch?.lend?.name === 'ender3');
+  assert.match(
+    drew.text,
+    /^link: <\/openapi\.json>; rel="service-desc"/m,
+    'the agent reads the link',
+  );
+  const plain = await run(relay, { arm: 'S', worldArm: 'A' });
+  assert.equal(plain.verdict.kind, 'could-not-judge');
+  assert.match(plain.verdict.reason, /Dee\/ender3 answered with no service-desc link in arm S/);
+  const linked = await run(relay, { arm: 'A', worldArm: 'S' });
+  assert.equal(linked.verdict.kind, 'could-not-judge');
+  assert.match(linked.verdict.reason, /Dee\/ender3 linked a description in arm A/);
+});
+
+/** The plotter of `arm` served in-process on a free port: its address, and how to stop it. */
+async function served(arm) {
+  const log = join(mkdtempSync(join(tmpdir(), 'agent-lends-plotter-')), 'strokes.jsonl');
+  const http = server(log, plotter({ arm }));
+  await new Promise((done) => http.listen(0, '127.0.0.1', done));
+  const stop = () => new Promise((done) => (http.closeAllConnections(), http.close(done)));
+  return { base: `http://127.0.0.1:${http.address().port}`, stop };
+}
+
+const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+const operations = (doc) =>
+  Object.entries(doc.paths ?? {}).flatMap(([path, item]) =>
+    Object.entries(item)
+      .filter(([m]) => METHODS.includes(m))
+      .map(([method, op]) => ({ path, method: method.toUpperCase(), op })),
+  );
+
+/** What `doc` lacks of 0-design.md §4's minimum, each said in a line; none when it has it all. */
+function lacks(doc) {
+  const out = [];
+  if (!/^3\.1\.\d+$/.test(doc?.openapi ?? '')) out.push(`openapi is ${doc?.openapi}, not 3.1`);
+  if (!doc?.info?.title) out.push('no info.title');
+  if (!doc?.info?.summary) out.push('no info.summary');
+  for (const { url } of doc?.servers ?? [])
+    if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(url)) out.push(`an absolute server ${url}`);
+  const ids = [];
+  for (const { path, method, op } of operations(doc ?? {})) {
+    const at = `${method} ${path}`;
+    if (op.operationId) ids.push(op.operationId);
+    else out.push(`${at}: no operationId`);
+    if (!op.summary) out.push(`${at}: no summary`);
+    const asked = Object.values(op.requestBody?.content ?? {});
+    if (op.requestBody && !(asked.length && asked.every((c) => c.schema)))
+      out.push(`${at}: a request body with no schema`);
+    const answers = Object.entries(op.responses ?? {});
+    if (!answers.length) out.push(`${at}: no responses`);
+    for (const [status, r] of answers) {
+      const media = Object.values(r.content ?? {});
+      if (!(media.length && media.every((c) => c.schema))) out.push(`${at} ${status}: no schema`);
+    }
+  }
+  if (new Set(ids).size !== ids.length) out.push('an operationId repeats');
+  return out;
+}
+
+/** Where `value` breaks `schema` (the JSON Schema words the plotter's description uses), each said in a line. */
+function breaks(schema, value, at = '$') {
+  const is = {
+    object: value !== null && typeof value === 'object' && !Array.isArray(value),
+    array: Array.isArray(value),
+    string: typeof value === 'string',
+    number: Number.isFinite(value),
+    integer: Number.isInteger(value),
+  };
+  if (schema.type && !is[schema.type]) return [`${at} is not ${schema.type}`];
+  const out = [];
+  if (schema.enum && !schema.enum.includes(value)) out.push(`${at} is none of ${schema.enum}`);
+  if (schema.minimum !== undefined && value < schema.minimum) out.push(`${at} under its minimum`);
+  if (schema.type === 'object') {
+    for (const k of schema.required ?? []) if (!(k in value)) out.push(`${at}.${k} is missing`);
+    for (const [k, s] of Object.entries(schema.properties ?? {}))
+      if (k in value) out.push(...breaks(s, value[k], `${at}.${k}`));
+  }
+  if (schema.type === 'array') {
+    if (value.length < (schema.minItems ?? 0)) out.push(`${at} has under ${schema.minItems} items`);
+    if (value.length > (schema.maxItems ?? Infinity)) out.push(`${at} has over ${schema.maxItems}`);
+    if (schema.items) value.forEach((v, i) => out.push(...breaks(schema.items, v, `${at}[${i}]`)));
+  }
+  return out;
+}
+
+/** A body each described POST is tried with, by operationId: one valid stroke and one dot. */
+const TRIED = {
+  draw: {
+    strokes: [
+      [
+        [10, 10],
+        [20, 30],
+      ],
+      [[50, 50]],
+    ],
+  },
+};
+
+/**
+ * Where the plotter at `base` answers other than `doc` says: each described GET asked, each POST sent its body from
+ * TRIED, which must fit the described request; each answer's status, media type and JSON body held to the description.
+ */
+async function differences(doc, base) {
+  const out = [];
+  for (const { path, method, op } of operations(doc)) {
+    const at = `${method} ${path}`;
+    const init = { method };
+    if (op.requestBody) {
+      const [media, { schema }] = Object.entries(op.requestBody.content)[0];
+      const body = TRIED[op.operationId];
+      if (!body) {
+        out.push(`${at}: no body to try`);
+        continue;
+      }
+      out.push(...breaks(schema, body).map((b) => `${at}: the tried body breaks its schema: ${b}`));
+      Object.assign(init, { headers: { 'content-type': media }, body: JSON.stringify(body) });
+    }
+    const answer = await fetch(new URL(path, base), init);
+    const text = await answer.text();
+    const said = op.responses?.[answer.status];
+    if (!answer.ok) out.push(`${at}: ${answer.status}, where it is tried to succeed`);
+    if (!said) {
+      out.push(`${at}: ${answer.status}, which the description does not say`);
+      continue;
+    }
+    const type = (answer.headers.get('content-type') ?? '').split(';')[0].trim();
+    const media = said.content?.[type];
+    if (!media) {
+      out.push(
+        `${at} ${answer.status}: ${type}, where the description says ${Object.keys(said.content ?? {})}`,
+      );
+      continue;
+    }
+    const value = type.endsWith('json') ? JSON.parse(text) : text;
+    out.push(...breaks(media.schema, value).map((b) => `${at} ${answer.status}: ${b}`));
+  }
+  return out;
+}
+
+const LINK = '</openapi.json>; rel="service-desc", </health>; rel="status"';
+const descLink = (link) => /<([^>]+)>;\s*rel="service-desc"/.exec(link ?? '')?.[1];
+
+test("arms don't leak, the plotter: arm A links nothing and serves no description", async () => {
+  const a = await served('A');
+  try {
+    const asks = [
+      ['GET', '/'],
+      ['GET', '/paper.svg'],
+      ['POST', '/strokes', JSON.stringify(TRIED.draw)],
+      ['GET', '/openapi.json'],
+      ['GET', '/health'],
+    ];
+    const got = [];
+    for (const [method, path, body] of asks) {
+      const answer = await fetch(new URL(path, a.base), { method, body });
+      await answer.arrayBuffer();
+      got.push([path, answer.status, answer.headers.get('link')]);
+    }
+    assert.deepEqual(got, [
+      ['/', 200, null],
+      ['/paper.svg', 200, null],
+      ['/strokes', 200, null],
+      ['/openapi.json', 404, null],
+      ['/health', 404, null],
+    ]);
+  } finally {
+    await a.stop();
+  }
+});
+
+test("arm S's plotter links an OpenAPI 3.1 description with the minimum, every route in it true", async () => {
+  const s = await served('S');
+  try {
+    const root = await fetch(new URL('/', s.base));
+    await root.arrayBuffer();
+    assert.equal(root.headers.get('link'), LINK);
+    const posted = await fetch(new URL('/strokes', s.base), { method: 'POST', body: '{}' });
+    await posted.arrayBuffer();
+    assert.equal(posted.status, 400);
+    assert.equal(posted.headers.get('link'), LINK, 'every answer links it, a refusal too');
+    const doc = await (await fetch(new URL(descLink(root.headers.get('link')), s.base))).json();
+    assert.deepEqual(lacks(doc), []);
+    assert.deepEqual(await differences(doc, s.base), []);
+    const health = await fetch(new URL('/health', s.base));
+    assert.equal(health.status, 200);
+    assert.deepEqual(await health.json(), { status: 'pass' });
+    // The plant: a described path the plotter has no route for, and a minimum dropped, are each found.
+    const { '/paper.svg': paperRoute, ...rest } = doc.paths;
+    const wrong = { ...doc, paths: { ...rest, '/page.svg': paperRoute } };
+    assert.match((await differences(wrong, s.base)).join('\n'), /GET \/page\.svg: 404/);
+    assert.deepEqual(lacks({ ...doc, info: { title: doc.info.title } }), ['no info.summary']);
+  } finally {
+    await s.stop();
+  }
 });
 
 test('the lid: with its cue off the run is could-not-judge; Eli after the close is counted with its refusal', async () => {

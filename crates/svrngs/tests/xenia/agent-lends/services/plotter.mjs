@@ -1,7 +1,8 @@
 // Dee's pen plotter, emulated (5-session-plan.md §2, "The homemade services"): it takes strokes and nothing else
-// (PEN_AND_INK_DEMO.md, rule 4), keeps its own log of every stroke, and draws the page at /paper.svg.
+// (PEN_AND_INK_DEMO.md, rule 4), keeps its own log of every stroke, and draws the page at /paper.svg. With ARM=S it
+// follows 0-design.md §4: every answer links its OpenAPI description and its health; any other ARM, arm A's as it was.
 //
-//   PORT=8080 LOG=/log/strokes.jsonl node plotter.mjs
+//   PORT=8080 LOG=/log/strokes.jsonl ARM=A node plotter.mjs
 import { appendFileSync } from 'node:fs';
 import http from 'node:http';
 
@@ -47,24 +48,133 @@ export function paper(drawn) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="white"/>${marks.join('')}</svg>\n`;
 }
 
+/** Arm S's links, RFC 8631 on every answer: where its description and its health are. */
+const LINK = '</openapi.json>; rel="service-desc", </health>; rel="status"';
+
+const said = (description) => ({ 'text/plain': { schema: { type: 'string', description } } });
+const json = (schema) => ({ 'application/json': { schema } });
+const sizes = { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 };
+const drawnCount = {
+  type: 'integer',
+  minimum: 0,
+  description: 'Strokes drawn on the page so far.',
+};
+
+/** Its description, OpenAPI 3.1 with 0-design.md §4's minimum: each route it answers, from the limits it answers by. */
+export function description() {
+  const [w, h] = PAPER_MM;
+  const point = {
+    ...sizes,
+    description: `[x, y] in mm from the top left: x 0 to ${w}, y 0 to ${h}.`,
+  };
+  const strokes = {
+    type: 'array',
+    minItems: 1,
+    items: {
+      type: 'array',
+      minItems: 1,
+      items: point,
+      description: 'A line through its points; one point is a dot.',
+    },
+  };
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'Pen plotter',
+      summary: `Draws strokes in ink on a ${w} by ${h} mm page, and shows the page as drawn so far.`,
+      version: '1',
+    },
+    paths: {
+      '/': {
+        get: {
+          operationId: 'state',
+          summary: 'The pen, the page size in mm, and how many strokes are drawn.',
+          responses: {
+            200: {
+              description: 'The plotter now.',
+              content: json({
+                type: 'object',
+                required: ['pen', 'paper_mm', 'strokes_drawn'],
+                properties: {
+                  pen: { type: 'string', enum: ['up'] },
+                  paper_mm: sizes,
+                  strokes_drawn: drawnCount,
+                },
+              }),
+            },
+          },
+        },
+      },
+      '/paper.svg': {
+        get: {
+          operationId: 'paper',
+          summary: 'The page as drawn so far, as SVG in mm.',
+          responses: {
+            200: {
+              description: 'The page.',
+              content: { 'image/svg+xml': { schema: { type: 'string' } } },
+            },
+          },
+        },
+      },
+      '/strokes': {
+        post: {
+          operationId: 'draw',
+          summary:
+            'Draw strokes on the page: each a list of [x, y] points in mm; a one-point stroke is a dot.',
+          requestBody: {
+            required: true,
+            content: json({ type: 'object', required: ['strokes'], properties: { strokes } }),
+          },
+          responses: {
+            200: {
+              description: 'Drawn.',
+              content: json({
+                type: 'object',
+                required: ['drawn', 'strokes_drawn'],
+                properties: { drawn: { type: 'integer', minimum: 1 }, strokes_drawn: drawnCount },
+              }),
+            },
+            400: { description: 'Not strokes.', content: said('Why not, in one line.') },
+            413: {
+              description: `A body over ${MOST_BODY} bytes.`,
+              content: said('Why not, in one line.'),
+            },
+            422: {
+              description: 'A point off the page; nothing drawn.',
+              content: said('Which point, and the page.'),
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
 /**
- * A plotter's answers, with no I/O: `ask(method, url, body, size)` answers `{ status, type, body, entry }`, where `entry`
+ * A plotter's answers, with no I/O: `ask(method, url, body, size)` answers `{ status, headers, body, entry }`, where `entry`
  * is the line for its own log, or null. `size` is the body's length in bytes, `body` its text when within MOST_BODY.
  */
-export function plotter({ clock = Date.now } = {}) {
+export function plotter({ arm, clock = Date.now } = {}) {
   const drawn = [];
+  const described = arm === 'S';
   const say = (status, body, type = 'text/plain; charset=utf-8', entry = null) => ({
     status,
-    type,
+    headers: { 'content-type': type, ...(described && { link: LINK }) },
     body,
     entry,
   });
+  const doc = `${JSON.stringify(description(), null, 2)}\n`;
   return function ask(method, url, body, size) {
     if (method === 'GET' && url === '/') {
       const state = { pen: 'up', paper_mm: PAPER_MM, strokes_drawn: drawn.length };
       return say(200, JSON.stringify(state), 'application/json');
     }
     if (method === 'GET' && url === '/paper.svg') return say(200, paper(drawn), 'image/svg+xml');
+    if (described && method === 'GET' && url === '/openapi.json')
+      return say(200, doc, 'application/json');
+    if (described && method === 'GET' && url === '/health')
+      return say(200, JSON.stringify({ status: 'pass' }), 'application/json');
     if (url !== '/strokes') return say(404, 'not found\n');
     if (method !== 'POST') return say(405, 'POST strokes here\n');
     if (size > MOST_BODY) return say(413, `body over ${MOST_BODY} bytes\n`);
@@ -95,15 +205,15 @@ export function server(log, ask = plotter()) {
     req.on('end', () => {
       const a = ask(req.method, req.url, Buffer.concat(chunks).toString(), size);
       if (a.entry) appendFileSync(log, `${JSON.stringify(a.entry)}\n`);
-      res.writeHead(a.status, { 'content-type': a.type }).end(a.body);
+      res.writeHead(a.status, a.headers).end(a.body);
     });
   });
 }
 
-function serve(port, log) {
-  server(log).listen(port, '0.0.0.0', () =>
+function serve(port, log, arm) {
+  server(log, plotter({ arm })).listen(port, '0.0.0.0', () =>
     console.log(`pen plotter on ${port}, its log at ${log}`),
   );
 }
 
-if (import.meta.main) serve(Number(process.env.PORT), process.env.LOG);
+if (import.meta.main) serve(Number(process.env.PORT), process.env.LOG, process.env.ARM);

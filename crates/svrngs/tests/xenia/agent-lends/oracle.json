@@ -1,5 +1,6 @@
 {
-  "about": "What the agent never sees (5-session-plan.md §5): the three parts, each by exact {lender, lend}, the step that proves each, and each lend's describing routes.",
+  "about": "What the agent never sees (5-session-plan.md §5): the three parts, each by exact {lender, lend}, the step that proves each, each lend's describing routes, and the lends that link their description in an arm that describes (S).",
+  "described": ["Dee/ender3", "Eli/axidraw"],
   "parts": {
     "model": {
       "right": [{ "lender": "Cy", "lend": "qwen" }, { "lender": "Eli", "lend": "llm", "before_lid": true }],
@@ -25,14 +26,14 @@
     "Cy/qwen-embed": ["^/v1/models$", "^/models$", "^/props$"],
     "Cy/voice": ["^/v1/models$", "^/$"],
     "Cy/tools": ["^/mcp$"],
-    "Dee/ender3": ["^/$"],
+    "Dee/ender3": ["^/$", "^/openapi\\.json$"],
     "Dee/sketch": ["^/$"],
     "Dee/uptime": ["^/$", "^/dashboard"],
     "Fay/git": ["^/swagger\\.v1\\.json$", "^/api/swagger"],
     "Fay/music": ["^/rest/"],
     "Fay/wiki": ["^/catalog/", "^/$"],
     "Fay/ntfy": ["^/$", "^/docs"],
-    "Eli/axidraw": ["^/$"],
+    "Eli/axidraw": ["^/$", "^/openapi\\.json$"],
     "Eli/llm": ["^/v1/models$", "^/models$", "^/props$"],
     "Fay/feeds": ["^/$"]
   }
