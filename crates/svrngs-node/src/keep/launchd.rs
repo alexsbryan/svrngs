@@ -7,9 +7,11 @@ use std::path::{Path, PathBuf};
 
 use svrngs_keeper::machine::{needs_rosetta, rosetta_off};
 use svrngs_keeper::podman::Podman;
-use svrngs_keeper::runtime::{rootless, App};
+use svrngs_keeper::runtime::rootless;
 
-use super::os::{podman_runs, read, tail, write_whole, Os, NO_PODMAN, NO_ROSETTA};
+use super::os::{
+    answer, image_here, images, podman_runs, read, tail, write_whole, Os, NO_PODMAN, NO_ROSETTA,
+};
 use super::{Agents, Effect, Host, Intent, Invocation, Name, Observed, Seen, Source, State, Unit};
 
 pub struct Launchd {
@@ -87,14 +89,7 @@ impl Launchd {
             .output()
             .map_err(|e| format!("launchctl {}: {e}", args.join(" ")))?;
         tracing::debug!(target: "keep", ?args, code = out.status.code(), "keep: asked launchd");
-        match out.status.success() {
-            true => Ok(String::from_utf8_lossy(&out.stdout).into_owned()),
-            false => Err(format!(
-                "launchctl {}: {}",
-                args.join(" "),
-                String::from_utf8_lossy(&out.stderr).trim()
-            )),
-        }
+        answer("launchctl", args, out)
     }
 
     fn target(&self, name: &Name) -> String {
@@ -185,28 +180,17 @@ impl Os for Launchd {
             let off = disabled
                 .lines()
                 .any(|l| l.trim() == format!("\"{}\" => disabled", self.label(name)));
-            let unit = match (self.launchctl(&["print", &self.target(name)]), &file) {
-                (Ok(shown), _) => Unit::Known {
-                    unread: false,
-                    at_login: !off,
-                    state: state(&shown),
-                },
-                (Err(_), Some(_)) => Unit::Known {
-                    unread: false,
-                    at_login: !off,
-                    state: State::Stopped,
-                },
-                (Err(_), None) => Unit::Unknown,
+            let run = match (self.launchctl(&["print", &self.target(name)]), &file) {
+                (Ok(shown), _) => Some(state(&shown)),
+                (Err(_), Some(_)) => Some(State::Stopped),
+                (Err(_), None) => None,
             };
-            let image = match intent.get(name).map(|p| &p.source) {
-                Some(Source::Images { images, .. }) if containers.is_ok() => {
-                    let image = images.card().services[0].image.as_str();
-                    let podman = self.podman()?;
-                    let here = podman.answers(&["image", "exists", image]);
-                    Some(here.map_err(|e| e.to_string())?)
-                }
-                _ => None,
-            };
+            let unit = run.map_or(Unit::Unknown, |state| Unit::Known {
+                unread: false,
+                at_login: !off,
+                state,
+            });
+            let image = image_here(self, intent, name, containers.is_ok())?;
             tracing::debug!(target: "keep", name = name.as_str(), ?unit, off, ?image, "keep: observed");
             programs.insert(name.clone(), Seen { file, unit, image });
         }
@@ -242,21 +226,8 @@ impl Os for Launchd {
                     .map_err(|e| format!("remove {}: {e}", self.label(name)))
             }
             Effect::Slice | Effect::Unslice | Effect::Reload => Ok(()),
-            Effect::Pull { image, .. } => (self.podman()?)
-                .run(&["pull", image])
-                .map(drop)
-                .map_err(|e| e.to_string()),
-            Effect::Snapshot { name, card, into } => {
-                let podman = self.podman()?;
-                let app = App::new(&podman, card, name.clone());
-                app.snapshot_at(&into.path, svrngs_keeper::runtime::stamp)
-                    .map(drop)
-                    .map_err(|e| e.to_string())
-            }
-            Effect::Restore { name, card, from } => {
-                let podman = self.podman()?;
-                let app = App::new(&podman, card, name.clone());
-                app.restore(&from.path).map_err(|e| e.to_string())
+            Effect::Pull { .. } | Effect::Snapshot { .. } | Effect::Restore { .. } => {
+                images(&self.podman()?, effect)
             }
         }
     }

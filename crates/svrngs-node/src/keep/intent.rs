@@ -38,8 +38,8 @@ enum Runs {
     },
 }
 
-/// The file `name`'s program is kept in, in the folder `dir`.
-fn file(dir: &Path, name: &Name) -> PathBuf {
+/// The file `name`'s program, or its record (control.rs `saved`), is kept in, in the folder `dir`.
+pub(super) fn file(dir: &Path, name: &Name) -> PathBuf {
     dir.join(format!("{}.json", name.as_str()))
 }
 

@@ -7,9 +7,10 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use svrngs_keeper::podman::Podman;
-use svrngs_keeper::runtime::{rootless, App};
+use svrngs_keeper::runtime::rootless;
+use svrngs_keeper::unit::unit_name;
 
-use super::os::{read, tail, write_whole, Os};
+use super::os::{answer, image_here, images, read, tail, write_whole, Os};
 use super::{Effect, Host, Intent, Invocation, Kind, Name, Observed, Seen, Source, State, Unit};
 
 /// Give's own unit, in a release before svrngs kept Give's apps.
@@ -66,18 +67,13 @@ impl Systemd {
         }
     }
 
-    /// The unit `name` runs as, Keeper's name for it.
-    fn unit(name: &Name) -> String {
-        svrngs_keeper::unit::unit_name(name)
-    }
-
     /// Where `name`'s file of `kind` is.
     fn file(&self, name: &Name, kind: Kind) -> PathBuf {
         match kind {
             Kind::Container => self
                 .containers
-                .join(Systemd::unit(name).replace(".service", ".container")),
-            Kind::Unit | Kind::Agent => self.units.join(Systemd::unit(name)),
+                .join(unit_name(name).replace(".service", ".container")),
+            Kind::Unit | Kind::Agent => self.units.join(unit_name(name)),
         }
     }
 
@@ -90,20 +86,16 @@ impl Systemd {
             .stdin(std::process::Stdio::null())
             .output()
             .map_err(|e| format!("systemctl --user {}: {e}", args.join(" ")))?;
-        let said = String::from_utf8_lossy(&out.stdout).into_owned();
         tracing::debug!(target: "keep", ?args, code = out.status.code(), "keep: asked the user manager");
-        match out.status.success() {
-            true => Ok(said),
-            false => Err(format!(
-                "systemctl --user {}: {}",
-                args.join(" "),
-                String::from_utf8_lossy(&out.stderr).trim()
-            )),
-        }
+        answer("systemctl --user", args, out)
     }
 
-    fn app<'a>(&'a self, name: &Name, card: &'a super::Card) -> App<'a> {
-        App::new(&self.podman, card, name.clone())
+    /// `name`'s unit stopped, and taken off login unless a container, whose [Install] says that.
+    fn stop(&self, name: &Name, kind: Kind) -> Result<String, String> {
+        match kind {
+            Kind::Container => self.systemctl(&["stop", &unit_name(name)]),
+            _ => self.systemctl(&["disable", "--now", &unit_name(name)]),
+        }
     }
 }
 
@@ -113,7 +105,7 @@ impl Os for Systemd {
     }
 
     fn observe(&self, intent: &Intent, names: &BTreeSet<Name>) -> Result<Observed, String> {
-        let units: Vec<String> = names.iter().map(Systemd::unit).collect();
+        let units: Vec<String> = names.iter().map(unit_name).collect();
         let mut asked = vec!["show", "-p", ASKED, "--", SLICE];
         asked.extend(units.iter().map(String::as_str));
         let shown = shown(&self.systemctl(&asked)?);
@@ -148,17 +140,7 @@ impl Os for Systemd {
                 Some(text) => Some(text),
                 None => read(&self.file(name, Kind::Container))?,
             };
-            let image = match intent.get(name).map(|p| &p.source) {
-                Some(Source::Images { images, .. }) if containers.is_ok() => {
-                    let image = images.card().services[0].image.as_str();
-                    Some(
-                        self.podman
-                            .answers(&["image", "exists", image])
-                            .map_err(|e| e.to_string())?,
-                    )
-                }
-                _ => None,
-            };
+            let image = image_here(self, intent, name, containers.is_ok())?;
             let seen = Seen {
                 file,
                 unit: known(shown.get(unit.as_str())),
@@ -172,7 +154,6 @@ impl Os for Systemd {
 
     fn apply(&self, effect: &Effect) -> Result<(), String> {
         tracing::info!(target: "keep", ?effect, "keep: doing");
-        let unit = |name: &Name| Systemd::unit(name);
         match effect {
             Effect::Slice => write_whole(&self.units.join(SLICE), super::render::SLICE),
             // Stopped, so its manager forgets it once the file is gone.
@@ -195,46 +176,29 @@ impl Os for Systemd {
             } => {
                 // A failure of the manager's is cleared first, or a start
                 // after its start limit is refused (Keeper's `start`).
-                let _ = self.systemctl(&["reset-failed", &unit(name)]);
+                let _ = self.systemctl(&["reset-failed", &unit_name(name)]);
                 match (kind, at_login) {
-                    (Kind::Container, _) => self.systemctl(&["start", &unit(name)]),
-                    (_, true) => self.systemctl(&["enable", "--now", &unit(name)]),
-                    (_, false) => (self.systemctl(&["disable", &unit(name)]))
-                        .and_then(|_| self.systemctl(&["start", &unit(name)])),
+                    (Kind::Container, _) => self.systemctl(&["start", &unit_name(name)]),
+                    (_, true) => self.systemctl(&["enable", "--now", &unit_name(name)]),
+                    (_, false) => (self.systemctl(&["disable", &unit_name(name)]))
+                        .and_then(|_| self.systemctl(&["start", &unit_name(name)])),
                 }
                 .map(drop)
             }
-            Effect::Stop { name, kind } => match kind {
-                Kind::Container => self.systemctl(&["stop", &unit(name)]),
-                _ => self.systemctl(&["disable", "--now", &unit(name)]),
+            Effect::Stop { name, kind } => self.stop(name, *kind).map(drop),
+            Effect::Restart { name, .. } => {
+                self.systemctl(&["restart", &unit_name(name)]).map(drop)
             }
-            .map(drop),
-            Effect::Restart { name, .. } => self.systemctl(&["restart", &unit(name)]).map(drop),
             Effect::Remove { name, kind } => {
-                let stop = match kind {
-                    Kind::Container => self.systemctl(&["stop", &unit(name)]),
-                    _ => self.systemctl(&["disable", "--now", &unit(name)]),
-                };
-                loaded(stop)?;
-                let _ = self.systemctl(&["reset-failed", &unit(name)]);
+                loaded(self.stop(name, *kind))?;
+                let _ = self.systemctl(&["reset-failed", &unit_name(name)]);
                 crate::declared::gone(self.file(name, *kind))
                     .map(drop)
-                    .map_err(|e| format!("remove {}: {e}", unit(name)))
+                    .map_err(|e| format!("remove {}: {e}", unit_name(name)))
             }
-            Effect::Pull { image, .. } => self
-                .podman
-                .run(&["pull", image])
-                .map(drop)
-                .map_err(|e| e.to_string()),
-            Effect::Snapshot { name, card, into } => self
-                .app(name, card)
-                .snapshot_at(&into.path, svrngs_keeper::runtime::stamp)
-                .map(drop)
-                .map_err(|e| e.to_string()),
-            Effect::Restore { name, card, from } => self
-                .app(name, card)
-                .restore(&from.path)
-                .map_err(|e| e.to_string()),
+            Effect::Pull { .. } | Effect::Snapshot { .. } | Effect::Restore { .. } => {
+                images(&self.podman, effect)
+            }
         }
     }
 
@@ -280,7 +244,7 @@ impl Os for Systemd {
     /// every socket listening on `port` in its cgroup, as the kernel says
     /// it to `ss`.
     fn answers(&self, name: &Name, port: u16) -> Result<bool, String> {
-        let unit = Systemd::unit(name);
+        let unit = unit_name(name);
         let shown = self.systemctl(&["show", "-p", "ActiveState,ControlGroup", "--", &unit])?;
         let field = |key: &str| {
             shown
@@ -304,7 +268,7 @@ impl Os for Systemd {
     /// Its main process's end, from systemd, and the last five lines its
     /// journal holds.
     fn ended(&self, name: &Name) -> (Option<String>, Option<String>) {
-        let unit = Systemd::unit(name);
+        let unit = unit_name(name);
         let shown = self.systemctl(&["show", "-p", "ExecMainCode,ExecMainStatus", "--", &unit]);
         let shown = shown.unwrap_or_default();
         let field = |key: &str| {

@@ -347,15 +347,12 @@ impl Owner {
 
 /// `name`'s record in `folder` saved as `now`, or gone for none.
 pub(super) fn saved(folder: &Path, name: &Name, now: Option<&Applied>) -> Result<(), String> {
-    let path = folder.join(format!("{}.json", name.as_str()));
     match now {
         Some(applied) => write_whole(
-            &path,
+            &intent::file(folder, name),
             &serde_json::to_string(applied).expect("a record is JSON"),
         ),
-        None => crate::declared::gone(&path)
-            .map(drop)
-            .map_err(|e| format!("remove {}: {e}", path.display())),
+        None => intent::forget(folder, name),
     }
 }
 

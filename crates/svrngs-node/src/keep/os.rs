@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
 
-use super::{Effect, Intent, Name, Observed};
+use super::{Effect, Intent, Name, Observed, Source};
 
 pub trait Os: Send + Sync {
     /// What the OS says now of this computer and each of `names`; or why it can't be read, and then nothing is done
@@ -53,6 +53,54 @@ pub trait Os: Send + Sync {
     fn ended(&self, name: &Name) -> (Option<String>, Option<String>) {
         let _ = name;
         (None, None)
+    }
+}
+
+/// A Pull, Snapshot or Restore done by `podman`, or why not; any other effect is no work of Podman's.
+pub fn images(podman: &svrngs_keeper::podman::Podman, effect: &Effect) -> Result<(), String> {
+    use svrngs_keeper::runtime::{stamp, App};
+    match effect {
+        Effect::Pull { image, .. } => podman
+            .run(&["pull", image])
+            .map(drop)
+            .map_err(|e| e.to_string()),
+        Effect::Snapshot { name, card, into } => (App::new(podman, card, name.clone()))
+            .snapshot_at(&into.path, stamp)
+            .map(drop)
+            .map_err(|e| e.to_string()),
+        Effect::Restore { name, card, from } => (App::new(podman, card, name.clone()))
+            .restore(&from.path)
+            .map_err(|e| e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+/// Whether `name`'s image is in Podman's store, asked only of a program of images where images `run`; else none.
+pub fn image_here(
+    os: &dyn Os,
+    intent: &Intent,
+    name: &Name,
+    run: bool,
+) -> Result<Option<bool>, String> {
+    match intent.get(name).map(|p| &p.source) {
+        Some(Source::Images { images, .. }) if run => {
+            let image = images.card().services[0].image.as_str();
+            let here = os.podman()?.answers(&["image", "exists", image]);
+            here.map(Some).map_err(|e| e.to_string())
+        }
+        _ => Ok(None),
+    }
+}
+
+/// A manager's answer `out` to `what` asked with `args`: what it printed, or what it said on failing.
+pub fn answer(what: &str, args: &[&str], out: std::process::Output) -> Result<String, String> {
+    match out.status.success() {
+        true => Ok(String::from_utf8_lossy(&out.stdout).into_owned()),
+        false => Err(format!(
+            "{what} {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        )),
     }
 }
 
