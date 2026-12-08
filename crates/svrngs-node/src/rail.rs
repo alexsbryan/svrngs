@@ -73,40 +73,31 @@ pub(crate) fn standing_of(
         let why = RailError::BadNamespace(namespace.to_string()).to_string();
         return Err(refused(StatusCode::BAD_REQUEST, "bad_namespace", why));
     }
-    match rail.standing(namespace) {
+    let (status, kind, why) = match rail.standing(namespace) {
         Ok(Standing::Members(people) | Standing::Left(people)) => {
             tracing::debug!(target: "rails", namespace, people = people.len(), "rail: the group is held here, left or not, and its register read");
-            Ok(people)
+            return Ok(people);
         }
         Ok(Standing::NotHeld) => {
             tracing::debug!(target: "rails", namespace, "rail: refused — this computer holds no such group");
-            Err(refused(
-                StatusCode::NOT_FOUND,
-                "not_held",
-                format!("this computer is in no group {namespace}"),
-            ))
+            let why = format!("this computer is in no group {namespace}");
+            (StatusCode::NOT_FOUND, "not_held", why)
         }
         Ok(Standing::Older) => {
             tracing::debug!(target: "rails", namespace, "rail: refused — an older svrngs made the group, so nobody stands in it");
-            Err(refused(
-                StatusCode::GONE,
-                "older",
-                RailError::Older.to_string(),
-            ))
+            (StatusCode::GONE, "older", RailError::Older.to_string())
         }
         Ok(Standing::NoSeed) => {
             tracing::warn!(target: "rails", namespace, "rail: refused — the group is held with no seed, so nobody can be shown to be in it");
-            Err(refused(
-                StatusCode::CONFLICT,
-                "no_seed",
-                format!("nobody can be shown to be in {namespace} on this computer"),
-            ))
+            let why = format!("nobody can be shown to be in {namespace} on this computer");
+            (StatusCode::CONFLICT, "no_seed", why)
         }
         Err(e) => {
             tracing::warn!(target: "rails", namespace, error = %e, "rail: refused — the group's register is unreadable");
-            Err(err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+            return Err(err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()));
         }
-    }
+    };
+    Err(refused(status, kind, why))
 }
 
 /// The people in a group as an app reads them: one row per key with person, hex key, first key, join time and

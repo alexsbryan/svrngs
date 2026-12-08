@@ -519,8 +519,7 @@ pub(crate) async fn post(
         serde_json::to_vec(body).map_err(|e| ExchangeStop::Here(format!("local encode: {e}")))?;
     let sent_bytes = payload.len();
     let request = crate::iroh::posted(SYNC_ROUTE, payload);
-    let resp = to.0.fetch(to.1, request).await;
-    let resp = resp?;
+    let resp = to.0.fetch(to.1, request).await?;
     let status = resp.status();
     if status == StatusCode::PAYLOAD_TOO_LARGE || status == StatusCode::FORBIDDEN {
         return Err(ExchangeStop::Refused {
