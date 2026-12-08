@@ -237,12 +237,9 @@ impl Os for Launchd {
             }
             Effect::Remove { name, .. } => {
                 self.out(name)?;
-                match std::fs::remove_file(self.plist(name)) {
-                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                        Err(format!("remove {}: {e}", self.label(name)))
-                    }
-                    _ => Ok(()),
-                }
+                crate::declared::gone(self.plist(name))
+                    .map(drop)
+                    .map_err(|e| format!("remove {}: {e}", self.label(name)))
             }
             Effect::Slice | Effect::Unslice | Effect::Reload => Ok(()),
             Effect::Pull { image, .. } => (self.podman()?)
@@ -310,12 +307,9 @@ impl Os for Launchd {
             }
             std::thread::sleep(std::time::Duration::from_millis(500));
         }
-        match std::fs::remove_file(&plist) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                Err(format!("remove {}: {e}", plist.display()))
-            }
-            _ => Ok(true),
-        }
+        crate::declared::gone(&plist)
+            .map(|_| true)
+            .map_err(|e| format!("remove {}: {e}", plist.display()))
     }
 
     /// Keeper's witness on a Mac: every process holding `port` descends from the agent; for images, every holder is

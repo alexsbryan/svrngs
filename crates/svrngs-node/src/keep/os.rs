@@ -142,6 +142,30 @@ pub const NO_MACHINE: &str = "Podman has no machine on this computer, and a prog
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub const NO_PODMAN: &str = "Podman isn't installed on this computer, and a program from an image runs in its machine. Install Podman Desktop from podman-desktop.io, then start its machine";
 
+/// Each `<name>.json` in `folder` whose name is a program's, with its path and text; none for a missing folder.
+pub fn each_json(folder: &Path) -> Result<Vec<(Name, std::path::PathBuf, String)>, String> {
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("read {}: {e}", folder.display())),
+    };
+    let mut each = Vec::new();
+    for entry in entries {
+        let path = entry
+            .map_err(|e| format!("read {}: {e}", folder.display()))?
+            .path();
+        let stem =
+            (path.file_name().and_then(|n| n.to_str())).and_then(|n| n.strip_suffix(".json"));
+        let Some(Ok(name)) = stem.map(Name::new) else {
+            continue;
+        };
+        if let Some(text) = read(&path)? {
+            each.push((name, path, text));
+        }
+    }
+    Ok(each)
+}
+
 /// The text of the file at `path`; none where there is none, and why where
 /// it can't be read.
 pub fn read(path: &Path) -> Result<Option<String>, String> {

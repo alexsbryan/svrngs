@@ -81,10 +81,7 @@ pub fn lend_from_here(data_dir: &Path, on: bool) -> Result<(), String> {
     let at = dir(data_dir).join("lending");
     let done = match on {
         true => std::fs::create_dir_all(dir(data_dir)).and_then(|()| std::fs::write(&at, "")),
-        false => std::fs::remove_file(&at).or_else(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => Ok(()),
-            _ => Err(e),
-        }),
+        false => crate::declared::gone(&at).map(drop),
     };
     tracing::debug!(target: "custody", on, error = ?done.as_ref().err(), "custody: lending from this computer turned on or off by its person");
     done.map_err(|e| format!("{}: {e}", at.display()))
@@ -1397,11 +1394,8 @@ fn prune(dir: &Path, keep: usize) {
 }
 
 fn remove(path: &Path) {
-    match std::fs::remove_file(path) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            tracing::warn!(target: "custody", path = %path.display(), error = %e, "custody: a file of its own could not be removed")
-        }
-        _ => {}
+    if let Err(e) = crate::declared::gone(path) {
+        tracing::warn!(target: "custody", path = %path.display(), error = %e, "custody: a file of its own could not be removed")
     }
 }
 

@@ -178,12 +178,10 @@ impl Os for Systemd {
             // Stopped, so its manager forgets it once the file is gone.
             Effect::Unslice => match (
                 self.systemctl(&["stop", SLICE]),
-                std::fs::remove_file(self.units.join(SLICE)),
+                crate::declared::gone(self.units.join(SLICE)),
             ) {
-                (_, Err(e)) if e.kind() != std::io::ErrorKind::NotFound => {
-                    Err(format!("remove {SLICE}: {e}"))
-                }
-                (stopped, _) => stopped.map(drop),
+                (_, Err(e)) => Err(format!("remove {SLICE}: {e}")),
+                (stopped, Ok(_)) => stopped.map(drop),
             },
             Effect::Render {
                 name, kind, text, ..
@@ -219,12 +217,9 @@ impl Os for Systemd {
                 };
                 loaded(stop)?;
                 let _ = self.systemctl(&["reset-failed", &unit(name)]);
-                match std::fs::remove_file(self.file(name, *kind)) {
-                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                        Err(format!("remove {}: {e}", unit(name)))
-                    }
-                    _ => Ok(()),
-                }
+                crate::declared::gone(self.file(name, *kind))
+                    .map(drop)
+                    .map_err(|e| format!("remove {}: {e}", unit(name)))
             }
             Effect::Pull { image, .. } => self
                 .podman
@@ -261,12 +256,7 @@ impl Os for Systemd {
         let disabled = self.systemctl(&["disable", GIVE]);
         let _ = self.systemctl(&["reset-failed", GIVE]);
         for file in files {
-            match std::fs::remove_file(&file) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(format!("remove {}: {e}", file.display()))
-                }
-                _ => {}
-            }
+            crate::declared::gone(&file).map_err(|e| format!("remove {}: {e}", file.display()))?;
         }
         tracing::debug!(target: "keep", ?disabled, "keep: Give's own program stopped, and taken off what runs at login");
         self.apply(&Effect::Reload).map(|()| true)

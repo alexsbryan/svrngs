@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::os::{read, write_whole};
+use super::os::write_whole;
 use super::{Boot, Card, Copy, Images, Intent, Name, Native, Origin, Program, Rules, Source, Want};
 
 /// A program as its file holds it.
@@ -73,12 +73,10 @@ pub fn save(dir: &Path, name: &Name, program: &Program) -> Result<(), String> {
 
 /// `name`'s file gone, where there was one.
 pub fn forget(dir: &Path, name: &Name) -> Result<(), String> {
-    match std::fs::remove_file(file(dir, name)) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("remove {}: {e}", file(dir, name).display()))
-        }
-        _ => Ok(()),
-    }
+    let path = file(dir, name);
+    crate::declared::gone(&path)
+        .map(drop)
+        .map_err(|e| format!("remove {}: {e}", path.display()))
 }
 
 /// `text` read as a program, or why not.
@@ -114,23 +112,7 @@ fn program(text: &str) -> Result<Program, String> {
 pub fn load(dir: &Path) -> Result<(Intent, BTreeMap<Name, String>), String> {
     let mut intent = Intent::new();
     let mut unread = BTreeMap::new();
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((intent, unread)),
-        Err(e) => return Err(format!("read {}: {e}", dir.display())),
-    };
-    for entry in entries {
-        let path = entry
-            .map_err(|e| format!("read {}: {e}", dir.display()))?
-            .path();
-        let Some(stem) = (path.file_name().and_then(|n| n.to_str()))
-            .and_then(|n| n.strip_suffix(".json"))
-            .filter(|n| !n.starts_with('.'))
-        else {
-            continue;
-        };
-        let Ok(name) = Name::new(stem) else { continue };
-        let Some(text) = read(&path)? else { continue };
+    for (name, path, text) in super::os::each_json(dir)? {
         match program(&text) {
             Ok(program) => {
                 intent.insert(name, program);

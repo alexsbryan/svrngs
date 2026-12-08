@@ -90,52 +90,6 @@ impl Places {
     }
 }
 
-/// Write `bytes` at `path` 0600, whole or not at all: via a pid-named new file, on disk before it takes the name; a
-/// stale one under that name goes first.
-#[cfg(unix)]
-pub fn private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    let no_folder = || std::io::Error::from(std::io::ErrorKind::InvalidInput);
-    let (dir, name) = (
-        path.parent().ok_or_else(no_folder)?,
-        path.file_name().ok_or_else(no_folder)?,
-    );
-    let mut new = name.to_owned();
-    new.push(format!(".{}.new", std::process::id()));
-    let new = dir.join(new);
-    let _ = std::fs::remove_file(&new);
-    let written = (|| {
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&new)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        std::fs::rename(&new, path)?;
-        // The folder holds the name: on the disk too, or a power cut
-        // could give the old file back after this returned.
-        std::fs::File::open(dir)?.sync_all()
-    })();
-    if written.is_err() {
-        let _ = std::fs::remove_file(&new);
-    }
-    written
-}
-
-/// Keeper keeps nothing on Windows yet (issue #6): no file is written there
-/// for its owner alone until it is, so [`private`] refuses.
-#[cfg(not(unix))]
-fn not_here() -> std::io::Error {
-    std::io::Error::new(std::io::ErrorKind::Unsupported, "Keeper keeps nothing on Windows yet")
-}
-
-#[cfg(not(unix))]
-pub fn private(_path: &Path, _bytes: &[u8]) -> std::io::Result<()> {
-    Err(not_here())
-}
-
 /// The file a program's rules are kept in ([`Places::rules_path`]).
 const RULES: &str = "rules.json";
 
@@ -187,6 +141,3 @@ pub fn names(places: &Places) -> Result<Vec<String>, KeptError> {
     names.sort();
     Ok(names)
 }
-
-#[cfg(test)]
-mod tests;
