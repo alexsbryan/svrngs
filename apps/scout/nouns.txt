@@ -1,0 +1,5 @@
+# Scout's nouns. The infra may not use them (scripts/vocab_check.py). Not
+# "search", "budget" or "widget": svrngs's own code may say each of its own.
+scout
+scouts
+tavily

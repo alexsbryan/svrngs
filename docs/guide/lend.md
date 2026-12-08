@@ -195,6 +195,6 @@ It says *"You no longer lend films."* Or press **Configure** on its line under *
 
 ## Good to know
 
-- **Your computer has to be on**, with svrngs and the program running. When it isn't, friends see *"Sam’s window is dark"*. When the program isn't running, they're told *"Sam’s jellyfin is not answering now: try again later"*.
+- **Your computer has to be on**, with svrngs and the program running. When it isn't, friends see *"Sam’s window is dark"*. When the program isn't running, they're told *"Sam’s jellyfin is not answering now: try again later"*. When it runs but its own page answered someone `503`, as a program still missing a key does, its line says *"Wasn’t ready when opened at 9:00 PM: open it to see why"*.
 - **A lent program learns the name of whoever opens it**, as every app does ([Apps](apps.md#bring-an-app-to-your-group)).
 - **This computer**, on your home page, lists everything that can act in your name: apps exposed to your WiFi or, with **Play**, to programs on your computer, under **On your network**; apps using your access to friends' things, and your devices, under **Security**; each app with a button to stop it.

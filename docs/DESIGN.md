@@ -1290,7 +1290,16 @@ lender's person and key, its name, kind, limit, how many use it, the upload
 its lender declares (`upload_bps`, `null` when none), whether its program
 took a connection on its lender's computer as it was listed (`answering`,
 absent for a carried app, a UDP port, or an svrngs from before; the pages
-say "Not running now."), why its lender's door holds it and when that
+say "Not running now."), since when its own page has said it can't serve
+(`unready`, the time a person's own `GET /` first got the 503 Service
+Unavailable it got last; the door watches what it carries and asks a lend
+nothing itself, so nothing is said until someone opens it; dropped once
+`GET /` answers otherwise, the lend is approved anew, as a restarted
+program is, or svrngs restarts; absent while not running or held; the pages say "Wasn’t ready
+when opened at 9:00 PM: open it to see why.", what was seen, never a
+claim about now, so a program short a key or a model says so in HTTP's
+own word and learns nothing of svrngs: `door::Using::unready`), why its lender's door
+holds it and when that
 door first judged it so, which it does only as the lend is listed or
 asked (`closed`, `{"held": "unapproved", "first_judged": <unix>}`, absent
 while it opens;

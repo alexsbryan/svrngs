@@ -13,7 +13,8 @@ open up, run and change one: [Examples](../docs/guide/examples.md).
 
 **Lent**: a program on your computer, opened by your group through svrngs.
 `spot/` (a provider's model for a night, your key kept by svrngs),
-`doc/` (a document written together), [`drop/`](drop/) (short notes and
+`scout/` (a search page on your search account and your model, a day's
+searches for each friend), `doc/` (a document written together), [`drop/`](drop/) (short notes and
 files), and `club/` (one model lent to whole rings, each by its own key;
 its fixture backend so far).
 

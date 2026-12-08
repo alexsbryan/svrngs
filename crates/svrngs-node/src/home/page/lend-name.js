@@ -23,6 +23,7 @@ import {
   label,
   may,
   named,
+  notReady,
   notRunning,
   inUse,
   opens,
@@ -78,7 +79,7 @@ export function LendName({ l: lend, by, g: group, s: state, me }) {
   // here; that it is on is the usual, so only that it is full, that its
   // program is not running on its lender's computer, or that its lender is
   // using it, is said.
-  const full = `${opens(lend) === 'full' ? ' Full now.' : ''}${notRunning(lend)}${inUse(lend)}`;
+  const full = `${opens(lend) === 'full' ? ' Full now.' : ''}${notRunning(lend)}${notReady(lend)}${inUse(lend)}`;
   const bringer = brought(lend, state.people, me);
   return html`${opener}${' '}<span id=${`said-${id}`}>${agreed(lend, group, [may(lend, group)])}${bringer}${full}</span>${' '}${address}`;
 }

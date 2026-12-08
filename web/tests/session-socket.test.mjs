@@ -16,10 +16,11 @@ const SOURCE = readFileSync(
 
 test('a `for in` over the socket finds its states, on the class and on a socket', () => {
   const window = { WebSocket: class {} };
-  new Function('window', 'navigator', 'location', SOURCE)(
+  new Function('window', 'navigator', 'location', 'setInterval', SOURCE)(
     window,
     {},
     { href: 'http://a.localhost/' },
+    () => {},
   );
   const states = (of) => {
     const found = [];
@@ -30,4 +31,23 @@ test('a `for in` over the socket finds its states, on the class and on a socket'
   assert.deepEqual(states(window.WebSocket), want);
   assert.deepEqual(states(window.WebSocket.prototype), want);
   assert.equal(window.WebSocket.OPEN, 1);
+});
+
+// Firefox stops a service worker about 30 s after the last request it saw, an answer still arriving through
+// it cut ("Error in input stream", a lent page's stream silent past 30 s, 2026-12-07). Planted, watched
+// failing: the interval taken out; its period made 40 s.
+test('the page asks the session worker something more often than Firefox lets it sit', async () => {
+  const [asked, timers] = [[], []];
+  const fetch = async (at) => void asked.push(at);
+  new Function('window', 'navigator', 'location', 'setInterval', 'fetch', SOURCE)(
+    { WebSocket: class {} },
+    {},
+    { href: 'http://a.localhost/' },
+    (run, every) => timers.push({ run, every }),
+    fetch,
+  );
+  assert.equal(timers.length, 1);
+  assert.ok(timers[0].every < 30_000);
+  timers[0].run();
+  assert.deepEqual(asked, ['/svrngs-session-epoch']);
 });

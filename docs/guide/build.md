@@ -369,6 +369,15 @@ Bind to `127.0.0.1`, as above. Anything else on your computer can still
 reach the port directly and type its own headers, the same as any localhost
 service.
 
+**Not ready yet?** If your server can't work until its lender gives it
+something, a key or a model, answer `GET /` with status `503 Service
+Unavailable` and a page saying what it needs. Once someone has opened
+it, the group's list says *"Wasn’t ready when opened at 9:00 PM: open it
+to see why"* beside it, and your own line under **What you lend** says
+**Not ready**, until it answers `GET /` with anything else or you
+restart it. svrngs never asks your server anything itself: it watches
+what people's own requests get. `apps/scout/` does this.
+
 ### Keep it in the group's record
 
 The visit count above lives in memory. To keep something with the group,

@@ -2,6 +2,9 @@
 // service worker runs in a realm of its own this page starts, never in the
 // session worker (session.js `realmKept`), as on a phone beside the lend's.
 (() => {
+  // Firefox stops the session worker 30 s after its last request, cutting any answer still arriving through it
+  // (a stream, a slow reply): a request it sees keeps it.
+  setInterval(() => void fetch('/svrngs-session-epoch').catch(() => {}), 20_000);
   const Native = window.WebSocket;
   // A socket's `on<type>` handlers, which a page sets on it by name, as on
   // a browser's WebSocket; tsc reads no such field off the class. Each is

@@ -1,0 +1,300 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Scout's page: opened from a friend's svrngs home page, on a phone or a
+     computer. It asks only its own origin (/scout.json, /search, /kept);
+     svrngs carries each request to the lender's computer as the person who
+     opened it, and the lender's svrngs adds their search key. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="gold" />
+    <title>Scout</title>
+    <style>
+      /* svrngs's look (crates/svrngs-node/src/home/look.css): the browser's
+         own fonts and colours, plain rules, warmth by named colours. */
+      :root {
+        color-scheme: light dark;
+        --dim: GrayText;
+        --soft: color-mix(in srgb, CanvasText 6%, Canvas);
+        --accent: royalblue;
+        --warn: tomato;
+        --up: seagreen;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        max-width: 46rem;
+        padding: 16px;
+        padding-top: max(16px, env(safe-area-inset-top));
+        background: Canvas;
+        color: CanvasText;
+        font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+      }
+      h1 a {
+        color: inherit;
+        text-decoration: none;
+        border-bottom: 4px solid gold;
+      }
+      /* Before a question: the name large and the box in the middle of the page. */
+      body.start h1 {
+        font-size: 44px;
+        text-align: center;
+        margin-top: 18dvh;
+      }
+      body.start form {
+        margin-top: 24px;
+      }
+      form {
+        display: flex;
+        gap: 8px;
+        margin: 12px 0;
+      }
+      input,
+      button {
+        font: inherit;
+        color: inherit;
+        min-height: 44px;
+        border: 2px solid CanvasText;
+        border-radius: 22px;
+        background: Canvas;
+      }
+      input {
+        flex: 1;
+        min-width: 0;
+        padding: 0 16px;
+      }
+      button {
+        padding: 0 16px;
+        cursor: pointer;
+      }
+      :disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      form button {
+        background: gold;
+        color: black;
+        border-color: black;
+      }
+      a {
+        color: var(--accent);
+      }
+      .dim,
+      #standing,
+      #steps {
+        color: var(--dim);
+        font-size: 14px;
+      }
+      #standing.over,
+      .warn {
+        color: var(--warn);
+      }
+      #steps {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      section {
+        border: 3px solid CanvasText;
+        border-radius: 12px;
+        padding: 12px 16px;
+        margin: 16px 0;
+      }
+      #settings {
+        margin: 1.5rem 0;
+      }
+      #set {
+        display: block;
+      }
+      #set button {
+        margin-right: 0.5rem;
+      }
+      #set label {
+        display: block;
+        margin: 0.75rem 0;
+      }
+      #set input {
+        display: block;
+        width: 100%;
+        max-width: 28rem;
+        margin-top: 0.25rem;
+        padding: 0.4rem;
+        font: inherit;
+      }
+      section h2 {
+        margin: 0 0 4px;
+        font-size: 14px;
+        font-weight: normal;
+        color: var(--dim);
+      }
+      #answer p {
+        margin: 0;
+      }
+      ol.results {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      ol.results li {
+        margin: 18px 0;
+      }
+      ol.results .host {
+        font-size: 13px;
+        color: var(--dim);
+        overflow-wrap: anywhere;
+      }
+      ol.results a.title {
+        font-size: 19px;
+        display: block;
+        overflow-wrap: anywhere;
+      }
+      ol.results .why {
+        font-weight: 600;
+      }
+      ol.results p {
+        margin: 2px 0 0;
+        font-size: 14px;
+      }
+      .big {
+        font-size: 34px;
+        line-height: 1.2;
+      }
+      .days {
+        display: flex;
+        gap: 12px;
+        overflow-x: auto;
+        margin-top: 8px;
+        font-size: 14px;
+      }
+      .days div {
+        flex: 1;
+        min-width: 5.5em;
+        background: var(--soft);
+        border-radius: 8px;
+        padding: 6px 8px;
+      }
+      svg.line {
+        width: 100%;
+        height: auto;
+        display: block;
+        margin-top: 8px;
+      }
+      .up {
+        color: var(--up);
+      }
+      .down {
+        color: var(--warn);
+      }
+      #kept ul {
+        margin: 0;
+        padding-left: 1.2em;
+      }
+      #kept li {
+        margin: 6px 0;
+      }
+      details {
+        margin: 16px 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body class="start">
+    <h1><a href="./">Scout</a></h1>
+    <form id="ask" role="search">
+      <input
+        id="q"
+        type="search"
+        aria-label="Search"
+        placeholder="Search"
+        enterkeyhint="search"
+        maxlength="500"
+        autofocus
+      />
+      <button type="submit">Search</button>
+    </form>
+    <div id="standing">Asking the lender's computer…</div>
+    <section id="unready" hidden>
+      <h2>Not ready</h2>
+      <p><strong id="unready-why"></strong></p>
+      <p id="unready-friend">
+        If you lend it, open <code class="home"></code> on the computer running it and set it up
+        there. If a friend lends it, tell them.
+      </p>
+    </section>
+    <details id="settings" hidden>
+      <summary>Settings</summary>
+      <p class="dim">
+        Yours alone: this panel shows only here, at <span class="home"></span> on the computer
+        running Scout, never to the people you lend it to. Saved as you press Save; no restart.
+      </p>
+      <form id="set">
+        <label>
+          Search key, from tavily.com
+          <input name="searchKey" type="password" autocomplete="off" />
+        </label>
+        <label>
+          Model address, where <code>/chat/completions</code> goes on
+          <input name="model" type="url" placeholder="http://127.0.0.1:8080/v1" />
+        </label>
+        <label>
+          Model name
+          <input name="modelName" placeholder="the first it serves" />
+        </label>
+        <label>
+          Seconds the model has for each of its two answers
+          <input name="wait" type="number" min="5" max="900" required />
+        </label>
+        <label>
+          Searches one question may spend
+          <input name="most" type="number" min="1" max="10" required />
+        </label>
+        <label>
+          Searches a person may spend in a day
+          <input name="each" type="number" min="0" placeholder="no limit" />
+        </label>
+        <label>
+          Searches everyone may spend in a day
+          <input name="budget" type="number" min="0" placeholder="no limit" />
+        </label>
+        <p>
+          <button type="submit">Save</button>
+          <button id="try" type="button">Test the model</button>
+        </p>
+        <p id="set-said" aria-live="polite"></p>
+      </form>
+    </details>
+    <ul id="steps" aria-live="polite"></ul>
+    <main id="found" hidden>
+      <p id="notes" class="warn"></p>
+      <section id="widget" hidden></section>
+      <section id="answer" hidden>
+        <h2>From the results below</h2>
+        <p></p>
+      </section>
+      <ol id="picks" class="results"></ol>
+      <details id="more" hidden>
+        <summary></summary>
+        <ol id="rest" class="results"></ol>
+      </details>
+      <p>
+        <button id="keep" type="button" hidden>Keep for the group</button>
+        <button id="again" type="button" hidden>Search it again</button>
+        <span id="kept-by" class="dim"></span>
+      </p>
+    </main>
+    <section id="kept" hidden>
+      <h2>Kept by the group</h2>
+      <ul></ul>
+    </section>
+    <script type="module" src="page.js"></script>
+  </body>
+</html>
