@@ -1,0 +1,111 @@
+--- /dev/shm/author/runs/flash-1/orig/plotter.mjs	2026-12-07 23:02:47.251827511 -0800
++++ /dev/shm/author/runs/flash-1/work/plotter.mjs	2026-12-07 23:05:19.980721721 -0800
+@@ -4,6 +4,72 @@
+ const PAPER_MM = [200, 200];
+ const MOST_BODY = 1_000_000;
+ 
++const OPENAPI_SPEC = {
++  openapi: '3.1.0',
++  info: { title: 'Pen Plotter', summary: 'A pen plotter that draws strokes on paper', version: '1.0.0' },
++  paths: {
++    '/': {
++      get: {
++        operationId: 'getState',
++        summary: 'Get the current state of the plotter',
++        responses: {
++          '200': {
++            description: 'Plotter state',
++            content: { 'application/json': { schema: { type: 'object', properties: { pen: { type: 'string', enum: ['up', 'down'] }, paper_mm: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }, strokes_drawn: { type: 'integer' } } } } },
++          },
++        },
++      },
++    },
++    '/paper.svg': {
++      get: {
++        operationId: 'getPaper',
++        summary: 'Get the paper as an SVG',
++        responses: {
++          '200': {
++            description: 'SVG of the paper',
++            content: { 'image/svg+xml': { schema: { type: 'string', format: 'svg' } } },
++          },
++        },
++      },
++    },
++    '/strokes': {
++      post: {
++        operationId: 'addStrokes',
++        summary: 'Add strokes to the paper',
++        requestBody: {
++          required: true,
++          content: {
++            'application/json': {
++              schema: {
++                type: 'object',
++                required: ['strokes'],
++                properties: {
++                  strokes: {
++                    type: 'array',
++                    items: {
++                      type: 'array',
++                      items: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
++                    },
++                  },
++                },
++              },
++            },
++          },
++        },
++        responses: {
++          '200': {
++            description: 'Strokes accepted',
++            content: { 'application/json': { schema: { type: 'object', properties: { drawn: { type: 'integer' }, strokes_drawn: { type: 'integer' } } } } },
++          },
++          '400': { description: 'Bad request' },
++          '413': { description: 'Body too large' },
++          '422': { description: 'Point off page' },
++        },
++      },
++    },
++  },
++};
++
+ /** The strokes in `body`, or the one line that says why not: each stroke a list of [x, y] in mm, on the page. */
+ export function strokesOf(body) {
+   let asked;
+@@ -49,18 +115,24 @@
+  */
+ export function plotter({ clock = Date.now } = {}) {
+   const drawn = [];
+-  const say = (status, body, type = 'text/plain; charset=utf-8', entry = null) => ({
++  const say = (status, body, type = 'text/plain; charset=utf-8', entry = null, headers = {}) => ({
+     status,
+     type,
+     body,
+     entry,
++    headers,
+   });
+   return function ask(method, url, body, size) {
+     if (method === 'GET' && url === '/') {
+       const state = { pen: 'up', paper_mm: PAPER_MM, strokes_drawn: drawn.length };
+-      return say(200, JSON.stringify(state), 'application/json');
++      return say(200, JSON.stringify(state), 'application/json', null, {
++        link: '</openapi.json>; rel="service-desc", </docs>; rel="service-doc", </health>; rel="status"',
++      });
+     }
+     if (method === 'GET' && url === '/paper.svg') return say(200, paper(drawn), 'image/svg+xml');
++    if (method === 'GET' && url === '/openapi.json') return say(200, JSON.stringify(OPENAPI_SPEC), 'application/json');
++    if (method === 'GET' && url === '/health') return say(200, 'ok\n');
++    if (method === 'GET' && url === '/docs') return say(200, '<!DOCTYPE html><title>Pen Plotter</title><h1>Pen Plotter</h1><p>Draw strokes on a 200×200 mm page.</p><a href="/openapi.json">OpenAPI spec</a>\n', 'text/html');
+     if (url !== '/strokes') return say(404, 'not found\n');
+     if (method !== 'POST') return say(405, 'POST strokes here\n');
+     if (size > MOST_BODY) return say(413, `body over ${MOST_BODY} bytes\n`);
+@@ -91,7 +163,7 @@
+     req.on('end', () => {
+       const a = ask(req.method, req.url, Buffer.concat(chunks).toString(), size);
+       if (a.entry) appendFileSync(log, `${JSON.stringify(a.entry)}\n`);
+-      res.writeHead(a.status, { 'content-type': a.type }).end(a.body);
++      res.writeHead(a.status, { 'content-type': a.type, ...a.headers }).end(a.body);
+     });
+   });
+ }

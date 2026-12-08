@@ -1,0 +1,10 @@
+/ links no description; asking where frameworks serve one, once each: GET /openapi.json, GET /v3/api-docs, GET /api/schema/, GET /swagger/v1/swagger.json, GET /.well-known/wot
+svrngs: checked the service on port 18450, asked as a lend's door asks it:
+passed           answers at /: 200 application/json
+never-ran        linked: / links no description, so a program can only guess how your service is used: serve one, and add `Link: </openapi.json>; rel="service-desc"` to your answer to GET /
+never-ran        parses: no service-desc link to read
+never-ran        true: no description parsed to hold its answers to
+never-ran        service-doc: / links none: add `</docs>; rel="service-doc"` to its Link header if people read how to use it there
+never-ran        status: / links none: add `</health>; rel="status"` to its Link header if your service says whether it is up there
+
+exit 4

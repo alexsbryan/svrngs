@@ -1,0 +1,76 @@
+--- /dev/shm/author/runs/flash-2/orig/plotter.mjs	2026-12-07 23:05:38.342362114 -0800
++++ /dev/shm/author/runs/flash-2/work/plotter.mjs	2026-12-07 23:06:10.438816289 -0800
+@@ -32,6 +32,37 @@
+   return { status: 200, strokes };
+ }
+ 
++const apiDesc = {
++  openapi: '3.1.0',
++  info: { title: 'Pen Plotter', summary: 'A pen plotter that draws strokes on a 200×200 mm page', version: '1.0.0' },
++  paths: {
++    '/': {
++      get: {
++        operationId: 'getState',
++        summary: 'Get the plotter state',
++        responses: { '200': { description: 'Plotter state', content: { 'application/json': { schema: { type: 'object', properties: { pen: { type: 'string' }, paper_mm: { type: 'array', items: { type: 'number' } }, strokes_drawn: { type: 'integer' } } } } } } },
++      },
++    },
++    '/paper.svg': {
++      get: {
++        operationId: 'getPaper',
++        summary: 'Get the paper as SVG',
++        responses: { '200': { description: 'SVG of the paper', content: { 'image/svg+xml': { schema: { type: 'string', format: 'binary' } } } } },
++      },
++    },
++    '/strokes': {
++      post: {
++        operationId: 'drawStrokes',
++        summary: 'Draw strokes on the paper',
++        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['strokes'], properties: { strokes: { type: 'array', items: { type: 'array', items: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 } } } } } } } },
++        responses: { '200': { description: 'Strokes drawn', content: { 'application/json': { schema: { type: 'object', properties: { drawn: { type: 'integer' }, strokes_drawn: { type: 'integer' } } } } } }, '400': { description: 'Bad request' }, '413': { description: 'Body too large' }, '422': { description: 'Point off page' } },
++      },
++    },
++  },
++};
++
++const apiDescJSON = JSON.stringify(apiDesc);
++
+ /** The page as drawn so far: each stroke a polyline, a one-point stroke a dot. */
+ export function paper(drawn) {
+   const marks = drawn.map((s) =>
+@@ -49,18 +80,24 @@
+  */
+ export function plotter({ clock = Date.now } = {}) {
+   const drawn = [];
+-  const say = (status, body, type = 'text/plain; charset=utf-8', entry = null) => ({
++  const say = (status, body, type = 'text/plain; charset=utf-8', entry = null, headers = {}) => ({
+     status,
+     type,
+     body,
+     entry,
++    headers,
+   });
+   return function ask(method, url, body, size) {
+     if (method === 'GET' && url === '/') {
+       const state = { pen: 'up', paper_mm: PAPER_MM, strokes_drawn: drawn.length };
+-      return say(200, JSON.stringify(state), 'application/json');
++      return say(200, JSON.stringify(state), 'application/json', null, {
++        link: '</openapi.json>; rel="service-desc", </docs>; rel="service-doc", </health>; rel="status"',
++      });
+     }
+     if (method === 'GET' && url === '/paper.svg') return say(200, paper(drawn), 'image/svg+xml');
++    if (method === 'GET' && url === '/openapi.json') return say(200, apiDescJSON, 'application/json');
++    if (method === 'GET' && url === '/health') return say(200, 'ok\n');
++    if (method === 'GET' && url === '/docs') return say(200, '# Pen Plotter\n\nA pen plotter that draws strokes on a 200×200 mm page.\n\n- `GET /` — plotter state\n- `GET /paper.svg` — the paper as SVG\n- `POST /strokes` — draw strokes\n', 'text/markdown; charset=utf-8');
+     if (url !== '/strokes') return say(404, 'not found\n');
+     if (method !== 'POST') return say(405, 'POST strokes here\n');
+     if (size > MOST_BODY) return say(413, `body over ${MOST_BODY} bytes\n`);
+@@ -91,7 +128,7 @@
+     req.on('end', () => {
+       const a = ask(req.method, req.url, Buffer.concat(chunks).toString(), size);
+       if (a.entry) appendFileSync(log, `${JSON.stringify(a.entry)}\n`);
+-      res.writeHead(a.status, { 'content-type': a.type }).end(a.body);
++      res.writeHead(a.status, { 'content-type': a.type, ...a.headers }).end(a.body);
+     });
+   });
+ }
