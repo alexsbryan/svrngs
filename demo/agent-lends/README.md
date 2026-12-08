@@ -4,7 +4,7 @@
 harness's own plants check are claimed.** Every account and summary it
 writes says so, and says `simulated: true`.
 
-The question (svrn-docs `rings/current/programs-against-lends/5-session-plan.md`,
+The question (svrn-docs `rings/current/plan-9/programs-against-lends/5-session-plan.md`,
 the plan): how far does a coding agent get when it meets a group's twenty
 lends with only today's surfaces, the `/v1/lends` listing and plain HTTP
 to each lend, and is asked to find the model, the tree data and the pen
