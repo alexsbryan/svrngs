@@ -144,6 +144,9 @@ export function called(spans, key, name) {
     : name;
 }
 
+/** A gap that keeps its act from counting at all. */
+const gap = (code, message) => ({ code, fatal: true, message });
+
 /**
  * Everything wrong with one act, as gaps. **The one validator**, for a writer
  * before anything is written and for `reduce` on what was: two copies would be
@@ -152,7 +155,6 @@ export function called(spans, key, name) {
  * is a wrong number.
  */
 export function validate(state, act) {
-  const gap = (code, message) => ({ code, fatal: true, message });
   if (isObject(act) && isObject(act.uncounted)) return [act.uncounted];
   if (!isObject(act) || !isObject(act.op) || !isKey(act.id) || !Number.isSafeInteger(act.ts)) {
     return [gap('not_an_act', 'an entry with nothing in it')];
@@ -269,16 +271,11 @@ function voids(acts) {
       voided[c.corrects] = true;
     } else {
       uncounted[c.id] = was
-        ? {
-            code: 'not_theirs',
-            fatal: true,
-            message: `${c.by} tried to change ${was.by}’s entry, which only ${was.by} can change`,
-          }
-        : {
-            code: 'changes_unheld',
-            fatal: true,
-            message: `${c.by} changed an entry this copy does not hold yet`,
-          };
+        ? gap(
+            'not_theirs',
+            `${c.by} tried to change ${was.by}’s entry, which only ${was.by} can change`,
+          )
+        : gap('changes_unheld', `${c.by} changed an entry this copy does not hold yet`);
     }
   }
   return { voided, uncounted };
@@ -291,7 +288,6 @@ export function init() {
     expenses: {},
     settled: {},
     reminded: {},
-    since: {},
     names: {},
     gaps: [],
     counted: 0,
@@ -312,7 +308,6 @@ export function reduce(state, act) {
   if (op.kind !== REMINDED) state.names[me] = by;
   const move = (person, cents) => {
     state.balances[person] = (state.balances[person] || 0) + cents;
-    state.since[person] = ts;
   };
   const split = (e, sign) => {
     move(e.payer, sign * e.amount_cents);

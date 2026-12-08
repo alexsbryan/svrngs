@@ -227,15 +227,12 @@ async function show(again = false) {
   const asked = expenses
     .filter(([, e]) => Object.hasOwn(e.waiting ?? {}, you))
     .map(([id, e]) => {
-      const yours = splitShares(e.amount_cents, [...e.participants, me], state.names).find(
-        ([p]) => p === me,
-      )[1];
+      // Your share were `among` in on it.
+      const share = (among) =>
+        splitShares(e.amount_cents, among, state.names).find(([p]) => p === me)[1];
       const otherWaits = Object.keys(e.waiting).filter((person) => person !== you);
-      const estimate = splitShares(
-        e.amount_cents,
-        [...new Set([...e.participants, me, ...otherWaits])],
-        state.names,
-      ).find(([p]) => p === me)[1];
+      const yours = share([...e.participants, me]);
+      const estimate = share([...new Set([...e.participants, me, ...otherWaits])]);
       return el(
         'p',
         `${name(e.payer)} says you were in on ${e.description}. Confirming puts ${money(yours)} on your balance now. ${otherWaits.length ? `Estimated share if everyone confirms: ${money(estimate)}. ` : ''}`,
@@ -247,8 +244,7 @@ async function show(again = false) {
   const waiting = [...new Set(expenses.flatMap(([, e]) => Object.keys(e.waiting)))];
   const paid = Object.values(state.settled)
     .reverse()
-    .map((payment) => {
-      const { from, to, cents, ids, at, via } = payment;
+    .map(({ from, to, cents, ids, at, via }) => {
       const when = new Date(at * 1000).toLocaleDateString(undefined, {
         month: 'short',
         day: 'numeric',
