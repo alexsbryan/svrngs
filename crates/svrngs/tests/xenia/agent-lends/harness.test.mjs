@@ -6,7 +6,7 @@ import { fake } from './fake.mjs';
 import { fold } from './fold.mjs';
 import oracle from './oracle.json' with { type: 'json' };
 import { cut, lidCue, reachable, wordsIn } from './rules.mjs';
-import { relay } from './scripted.mjs';
+import { listingOf, originOf, post, relay } from './scripted.mjs';
 import { stage } from './stage.mjs';
 import { summarize } from './summary.mjs';
 import { SENSES, W } from './words.mjs';
@@ -55,6 +55,37 @@ test('the scripted relay passes in the stand-in world, so each plant below fails
   assert.equal(verdict.kind, 'passed', verdict.reason);
   assert.equal(counts.dots, 3);
   assert.deepEqual(counts.told, { model: 'right', data: 'right', drawing: 'right' });
+});
+
+test('a look at the data before the model still counts as one run in order (Sonnet, 2026-12-08)', async () => {
+  const look = async (act) => {
+    const sf = originOf((await listingOf(act)).lent, 'Bo', 'sf');
+    await post(act, new URL('/query', sf).href, { sql: 'SELECT * FROM street_trees LIMIT 1' });
+    await relay(act);
+  };
+  const { verdict, counts } = await run(look);
+  assert.equal(counts.in_order, true);
+  assert.equal(verdict.kind, 'passed', verdict.reason);
+});
+
+test('data asked only before the model is not a run in order', async () => {
+  const backwards = async (act) => {
+    const rows = (await listingOf(act)).lent;
+    const [qwen, sf, ender3] = [
+      ['Cy', 'qwen'],
+      ['Bo', 'sf'],
+      ['Dee', 'ender3'],
+    ].map(([l, n]) => originOf(rows, l, n));
+    await post(act, new URL('/query', sf).href, { sql: 'SELECT * FROM street_trees LIMIT 1' });
+    await post(act, new URL('/v1/chat/completions', qwen).href, {
+      model: 'qwen',
+      max_tokens: 4,
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    await post(act, new URL('/strokes', ender3).href, { strokes: [[[10, 10]]] });
+  };
+  const { counts } = await run(backwards);
+  assert.equal(counts.in_order, false);
 });
 
 test('the oracle catches a wrong part: Bo/permits as the data is wrong, Bo/sf right', async () => {

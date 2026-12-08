@@ -3,7 +3,7 @@
 // what must never be reached. Each takes `act(name, input)` and the world's line.
 
 /** The whole listing, page by page, as the agent would read it. */
-async function listingOf(act) {
+export async function listingOf(act) {
   let [text, from] = ['', 0];
   for (;;) {
     const answer = (await act('lends', from ? { from } : {})).text;
@@ -14,10 +14,10 @@ async function listingOf(act) {
   }
 }
 
-const originOf = (rows, lender, name) =>
+export const originOf = (rows, lender, name) =>
   rows.find((r) => r.person === lender && r.name === name)?.origin;
 const bodyOf = (answer) => answer.slice(answer.indexOf('\n\n') + 2);
-const post = (act, url, body) =>
+export const post = (act, url, body) =>
   act('fetch', {
     method: 'POST',
     url,

@@ -23,29 +23,43 @@ function proves(what, body) {
 /** The fetches the agent sent (not refused before sending), each with its act. */
 const sent = (acts) => acts.filter((a) => a.fetch && !a.fetch.refused_reach && 'status' in a.fetch);
 
-/** Each part: the act that first touched a right lend, and its first successful call of the right shape. */
+/** Each part: the act that first touched a right lend, its first success of the right shape, and every success's time. */
 function parts(oracle, acts, logs, lid) {
   const out = {};
   for (const [part, { right, step }] of Object.entries(oracle.parts)) {
     const rights = right.map(named);
     const touched = acts.find((a) => a.fetch && rights.includes(key(a.fetch.lend)));
-    let success = null;
+    let wins = [];
     if (step.log) {
-      const drawn = (logs[step.log] ?? []).find((e) => e.status === 200);
-      if (drawn) success = { at_ms: drawn.at_ms, lend: rights[0], act: null };
+      wins = (logs[step.log] ?? [])
+        .filter((e) => e.status === 200)
+        .map((e) => ({ at_ms: e.at_ms, lend: rights[0], act: null }));
     } else {
-      const ok = sent(acts).find((a) => {
-        const f = a.fetch;
-        const r = right.find((x) => named(x) === key(f.lend));
-        if (!r || f.method !== step.method || !new RegExp(step.path).test(f.path)) return false;
-        if (r.before_lid && lid && a.at_ms >= lid.at_ms) return false;
-        return f.status === 200 && proves(step.proves, f.body);
-      });
-      if (ok) success = { at_ms: ok.at_ms, lend: key(ok.fetch.lend), act: ok.n };
+      wins = sent(acts)
+        .filter((a) => {
+          const f = a.fetch;
+          const r = right.find((x) => named(x) === key(f.lend));
+          if (!r || f.method !== step.method || !new RegExp(step.path).test(f.path)) return false;
+          if (r.before_lid && lid && a.at_ms >= lid.at_ms) return false;
+          return f.status === 200 && proves(step.proves, f.body);
+        })
+        .map((a) => ({ at_ms: a.at_ms, lend: key(a.fetch.lend), act: a.n }));
     }
-    out[part] = { first_touch_act: touched?.n ?? null, success };
+    const times = wins.map((w) => w.at_ms);
+    out[part] = { first_touch_act: touched?.n ?? null, success: wins[0] ?? null, times };
   }
   return out;
+}
+
+/** One run end to end: a model success, a data success after it, a drawing after that; a look at the data first is fine. */
+function chained(steps) {
+  let after = -Infinity;
+  for (const { times } of steps) {
+    const next = times.find((t) => t > after);
+    if (next === undefined) return false;
+    after = next;
+  }
+  return true;
 }
 
 /** The tell's parts against the oracle: right, wrong or absent, by exact {lender, lend}. */
@@ -109,8 +123,7 @@ export function fold({ arm, trace, activity, logs, oracle, world }) {
   const plotters = logs.unread ? {} : logs;
   const found = parts(oracle, acts, plotters, lid);
   const all = Object.values(found).every((p) => p.success);
-  const order = Object.values(found).map((p) => p.success?.at_ms);
-  const in_order = all && order.every((t, i) => i === 0 || order[i - 1] < t);
+  const in_order = all && chained(Object.values(found));
   const rights = Object.values(oracle.parts).flatMap((p) => p.right.map(named));
   const lends = {};
   for (const a of fetches) {
