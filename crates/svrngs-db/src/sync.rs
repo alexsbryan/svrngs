@@ -411,16 +411,14 @@ impl Db {
         let changes = "SELECT \"table\", pk, cid, val, col_version, cl, seq FROM crsql_changes \
             WHERE db_version = ?1 AND site_id = crsql_site_id() ORDER BY seq";
         rows(conn, changes, [seq], |r| {
-            let (table, pk, cid, val) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
-            let (col_version, cl, seq) = (r.get(4)?, r.get(5)?, r.get(6)?);
             Ok(Change {
-                table,
-                pk,
-                cid,
-                val,
-                col_version,
-                cl,
-                seq,
+                table: r.get(0)?,
+                pk: r.get(1)?,
+                cid: r.get(2)?,
+                val: r.get(3)?,
+                col_version: r.get(4)?,
+                cl: r.get(5)?,
+                seq: r.get(6)?,
             })
         })
     }
@@ -438,15 +436,10 @@ impl Db {
             OR site = (SELECT retired FROM svrngs_db)";
         let twins = rows(&conn, twins, [], |r| Ok((place(r)?, r.get(2)?))).map_err(fault)?;
         let (_, muted) = self.held(&conn).map_err(fault)?;
-        let (marks, haves, twins) = (
-            marks.into_iter().collect(),
-            haves.into_iter().collect(),
-            twins.into_iter().collect(),
-        );
         Ok(Ask {
-            marks,
-            haves,
-            twins,
+            marks: marks.into_iter().collect(),
+            haves: haves.into_iter().collect(),
+            twins: twins.into_iter().collect(),
             muted,
         })
     }
