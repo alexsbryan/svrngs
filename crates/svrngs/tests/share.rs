@@ -870,29 +870,33 @@ fn sign_in_stand_in(listener: std::net::TcpListener) -> Arc<Mutex<Vec<(String, S
     let kept = asked.clone();
     std::thread::spawn(move || {
         for sock in listener.incoming().flatten() {
-            let mut sock = std::io::BufReader::new(sock);
-            let mut head = String::new();
-            while !head.ends_with("\r\n\r\n") {
-                if std::io::BufRead::read_line(&mut sock, &mut head).unwrap_or(0) == 0 {
-                    break;
+            let kept = kept.clone();
+            // Each connection its own thread, as a real server: a quiet one never stalls the next accept.
+            std::thread::spawn(move || {
+                let mut sock = std::io::BufReader::new(sock);
+                let mut head = String::new();
+                while !head.ends_with("\r\n\r\n") {
+                    if std::io::BufRead::read_line(&mut sock, &mut head).unwrap_or(0) == 0 {
+                        break;
+                    }
                 }
-            }
-            let length = header(&head, "content-length").and_then(|l| l.parse().ok());
-            let mut body = vec![0; length.unwrap_or(0)];
-            let _ = sock.read_exact(&mut body);
-            let body = String::from_utf8_lossy(&body).into_owned();
-            let (status, answer) = match body.contains("pw-1") {
-                true => ("200 OK", r#"{"AccessToken":"tok-1"}"#),
-                false => ("401 Unauthorized", ""),
-            };
-            let n = answer.len();
-            let reply = format!(
-                "HTTP/1.1 {status}\r\nContent-Length: {n}\r\nConnection: close\r\n\r\n{answer}"
-            );
-            let _ = sock.get_mut().write_all(reply.as_bytes());
-            if !head.is_empty() {
-                kept.lock().unwrap().push((head, body));
-            }
+                let length = header(&head, "content-length").and_then(|l| l.parse().ok());
+                let mut body = vec![0; length.unwrap_or(0)];
+                let _ = sock.read_exact(&mut body);
+                let body = String::from_utf8_lossy(&body).into_owned();
+                let (status, answer) = match body.contains("pw-1") {
+                    true => ("200 OK", r#"{"AccessToken":"tok-1"}"#),
+                    false => ("401 Unauthorized", ""),
+                };
+                let n = answer.len();
+                let reply = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {n}\r\nConnection: close\r\n\r\n{answer}"
+                );
+                let _ = sock.get_mut().write_all(reply.as_bytes());
+                if !head.is_empty() {
+                    kept.lock().unwrap().push((head, body));
+                }
+            });
         }
     });
     asked
