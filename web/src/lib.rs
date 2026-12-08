@@ -154,10 +154,19 @@ fn named(via: &Option<String>) -> Result<Option<RelayUrl>, JsError> {
 }
 
 /// Every relay `relays` names, parsed, refused at the first that is not
-/// one: what a pass's holder is handed.
-fn handed(relays: &[String]) -> Result<Vec<RelayUrl>, JsError> {
+/// one, else `or`: what a pass's holder is handed; refused with none.
+fn handed(relays: &[String], or: Option<&RelayUrl>) -> Result<Vec<RelayUrl>, JsError> {
     let parsed = relays.iter().map(|relay| relay::parse(relay)).collect::<Result<_, _>>();
-    parsed.map_err(|e| JsError::new(&format!("{relays:?} is not a relay: {e}")))
+    let mut parsed: Vec<RelayUrl> = parsed.map_err(|e| JsError::new(&format!("{relays:?} is not a relay: {e}")))?;
+    // A pass kept before relay fallbacks names one relay and no `relays`, so the lend's named relay is the data
+    // endpoint's way in (web/lend.js `direct`).
+    if parsed.is_empty() {
+        parsed.extend(or.cloned());
+    }
+    if parsed.is_empty() {
+        refuse!("LAYER parse: REFUSED — no relay handed, and the page asks n0's lookup for none")
+    }
+    Ok(parsed)
 }
 
 /// [`bind`] for the group of `token`: its issuer and every relay it carries that this page takes; refused when none is
@@ -436,10 +445,7 @@ pub async fn holder_endpoint(
     pass: String,
     link: Option<String>,
 ) -> Result<Endpoint, JsError> {
-    let parsed = handed(&relays)?;
-    if parsed.is_empty() {
-        refuse!("LAYER parse: REFUSED — no relay handed, and the page asks n0's lookup for none")
-    }
+    let parsed = handed(&relays, None)?;
     let bound = bind(key, None, parsed, Some(presenting(&pass, link.as_deref()))).await?;
     Ok(Endpoint { bound })
 }
@@ -769,15 +775,7 @@ pub async fn direct_start(
         ))
     })?;
     let named = named(&relay)?;
-    let mut parsed = handed(&relays.unwrap_or_default())?;
-    // A pass kept before relay fallbacks names one relay and no `relays`, so the lend's named relay is the data
-    // endpoint's way in (web/lend.js `direct`).
-    if parsed.is_empty() {
-        parsed.extend(named.iter().cloned());
-    }
-    if parsed.is_empty() {
-        refuse!("LAYER parse: REFUSED — no relay handed, and the page asks n0's lookup for none")
-    }
+    let parsed = handed(&relays.unwrap_or_default(), named.as_ref())?;
     let secret = iroh::SecretKey::from_bytes(&signing(key)?.to_bytes());
     t!("LAYER key: ok — the data endpoint's key {}", secret.public());
     let me = *secret.public().as_bytes();
