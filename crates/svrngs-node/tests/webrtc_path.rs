@@ -300,6 +300,7 @@ async fn a_native_peer_carries_a_stream_over_the_wire_and_falls_back_in_four_sec
             keep: None,
             follows: None,
             links: None,
+            source: None,
             revision: None,
         },
     };

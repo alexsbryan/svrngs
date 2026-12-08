@@ -552,6 +552,7 @@ fn port_lend(name: &str, groups: &[&str]) -> Lend {
             keep: None,
             follows: None,
             links: None,
+            source: None,
             revision: None,
         },
     }

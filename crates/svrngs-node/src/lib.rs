@@ -77,6 +77,8 @@ pub mod plan;
 pub mod share;
 // How a lent service says it is used: its own links on `/`, read for `svrngs check` and at its lender's yes.
 pub mod described;
+// A lend's code, shown to the groups it reaches on its lender's yes: the rules, the walk, and the routes reading it.
+pub mod source;
 
 // The member door, U3's (docs/PLAN.md §4): the route carrying a member's request to a lend's service, the declaration,
 // and the lender's secret.

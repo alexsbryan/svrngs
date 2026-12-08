@@ -446,6 +446,17 @@ pub fn groups(root: &Path) -> Vec<Seed> {
     out
 }
 
+/// The names of groups `ids` held under `root`, as a person reads them: "House and Lab"; empty where none is held.
+pub fn names<'a>(root: &Path, ids: impl IntoIterator<Item = &'a String>) -> String {
+    let held = groups(root);
+    let named = ids.into_iter().filter_map(|id| {
+        held.iter()
+            .find(|s| s.id() == *id)
+            .map(|s| s.name().to_string())
+    });
+    named.collect::<Vec<_>>().join(" and ")
+}
+
 /// Which groups `reference` names: a name, case-insensitive, or an id hex prefix of 8+, upstream's rule
 /// (commonwealth-discovery membership.rs:62-68).
 pub fn named<'a>(groups: &'a [Seed], reference: &str) -> Vec<&'a Seed> {

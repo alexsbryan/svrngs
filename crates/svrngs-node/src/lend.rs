@@ -422,6 +422,10 @@ pub struct Terms {
         deserialize_with = "crate::described::lenient"
     )]
     pub links: Option<crate::described::Links>,
+    /// Since when its code is shown, by its lender's yes ([`crate::source::disk::keep`]); the list is kept beside. Older
+    /// svrngs refuses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::source::Code>,
     /// A disk snapshot for renewal, absent in a draft or during a concurrent edit.
     #[serde(skip)]
     pub revision: Option<u64>,
@@ -650,6 +654,14 @@ pub struct Offered {
         deserialize_with = "crate::described::lenient"
     )]
     pub links: Option<crate::described::Links>,
+    /// Since when its code is shown ([`Terms::source`]); absent where it isn't, or from older svrngs, which passes over
+    /// it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::source::lenient"
+    )]
+    pub source: Option<crate::source::Code>,
 }
 
 /// Why nobody can open a lend, and when its lender's door first judged it
@@ -1039,9 +1051,11 @@ pub(crate) fn publish(
         if had_limit.and_then(turns).is_some() && !pauses {
             return None;
         }
-        // A key is added and taken away by its own command, never by a
-        // declaration published again.
-        lend.terms.keys = had.map(|had| had.terms.keys).unwrap_or_default();
+        // A key, and a yes to show its code, are given and taken away by their own asks, never by a declaration
+        // published again.
+        let had = had.map(|had| had.terms);
+        lend.terms.source = had.as_ref().and_then(|had| had.source);
+        lend.terms.keys = had.map(|had| had.keys).unwrap_or_default();
         Some(lend)
     })?
     .ok_or(LendError::Pauses)
@@ -1280,8 +1294,7 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
     Ok(())
 }
 
-/// Take back lend `name`: declaration, choices, secret, its lender's use, under its lock so no stale change revives it.
-/// `false` if none by that name.
+/// Take back lend `name`, its yes to show code too, under its lock so no stale change revives it. `false` if none.
 pub fn withdraw(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
     let _held = lock_lend(data_dir, name, true)?;
     let slot = lock_path(data_dir, name, "rev");
@@ -1292,6 +1305,8 @@ pub fn withdraw(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
     removed(std::fs::remove_file(&choices), &choices)?;
     let secrets = secret_dir(data_dir, name);
     removed(std::fs::remove_dir_all(&secrets), &secrets)?;
+    let code = crate::source::disk::yes_path(data_dir, name);
+    removed(std::fs::remove_file(&code), &code)?;
     mine::forget_if(data_dir, name, true)?;
     tracing::debug!(target: "lend", lend = %name, declared, "lend: withdrawn, and kept as taken back where a declaration was there to take");
     if declared {

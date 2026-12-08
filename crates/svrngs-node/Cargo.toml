@@ -57,6 +57,9 @@ netdev = "=0.45.0"
 notify = "=8.2.0"
 # Incoming file operations are relative to an opened root, not joined ambient paths.
 cap-std = "3"
+# A lend's code, shown (source.rs): which files `.gitignore`, git's excludes and global excludes leave out, read by
+# a library, never by running git. Unlicense OR MIT.
+ignore = "0.4.25"
 # A node's folders' tasks ended with it (node.rs `Stop`): tokio's
 # cancellation token, at the version the lock already holds through iroh;
 # and `io`'s StreamReader, a blob's one export read in order (synced.rs
@@ -133,6 +136,9 @@ qrcodegen = "=1.8.0"
 # plan/run.rs alone: the controller links the library, never the program.
 # And BLAKE3, Keeper's hash of a unit it wrote (its seal).
 [target.'cfg(unix)'.dependencies]
+# A shown file opened one name at a time beneath its folder's handle, no link followed (source/disk.rs): rustix's
+# safe openat and fstat, at the version cap-std already brings.
+rustix = { version = "1", features = ["fs"] }
 svrngs-keeper = { path = "../../apps/svrngs-keeper" }
 blake3 = { workspace = true }
 # Give's one fold (apps/give/fold): who keeps each of a group's apps, read
