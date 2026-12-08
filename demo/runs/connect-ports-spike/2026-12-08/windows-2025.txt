@@ -1,0 +1,61 @@
+^[[32;1mCaption     : ^[[0mMicrosoft Windows Server 2025 Datacenter
+^[[32;1mVersion     : ^[[0m10.0.26100
+python: socket.gaierror: [Errno 11001] getaddrinfo failed
+node: ENOTFOUND
+go: [] lookup abc.localhost: no such host
+go, its own resolver: [] lookup abc.localhost on 168.63.129.16:53: no such host
+curl:  exit 7
+powershell: 
+== tcp, probe-a holds 127.0.0.1:45101 [plain]; probe-b tries to take it
+  a client asking 127.0.0.1:45101 was answered by: ----------
+  a client asking 127.0.0.1:45101 was answered by: AAAAAAAAAA
+== tcp, probe-a holds 127.0.0.1:45102 [reuse]; probe-b tries to take it
+  a client asking 127.0.0.1:45102 was answered by: AAAAAAAAAA
+squatter account: probe-b
+  bind 127.0.0.1 [plain]: refused (10048 Only one usage of each socket address (protocol/network address/port) is normally permitted)
+  bind 127.0.0.1 [reuse]: BOUND
+  bind 0.0.0.0 [plain]: BOUND
+  bind 0.0.0.0 [reuse]: refused (13 An attempt was made to access a socket in a way forbidden by its access permissions)
+  bind :: [plain]: BOUND
+  bind :: [reuse]: refused (13 An attempt was made to access a socket in a way forbidden by its access permissions)
+  a client asking 127.0.0.1:45102 was answered by: AAAAAAAAAA
+== tcp, probe-a holds 127.0.0.1:45103 [exclusive]; probe-b tries to take it
+  a client asking 127.0.0.1:45103 was answered by: AAAAAAAAAA
+squatter account: probe-b
+  bind 127.0.0.1 [plain]: refused (10048 Only one usage of each socket address (protocol/network address/port) is normally permitted)
+  bind 127.0.0.1 [reuse]: refused (13 An attempt was made to access a socket in a way forbidden by its access permissions)
+  bind 0.0.0.0 [plain]: BOUND
+  bind 0.0.0.0 [reuse]: refused (13 An attempt was made to access a socket in a way forbidden by its access permissions)
+  bind :: [plain]: BOUND
+  bind :: [reuse]: refused (13 An attempt was made to access a socket in a way forbidden by its access permissions)
+  a client asking 127.0.0.1:45103 was answered by: AAAAAAAAAA
+== udp, probe-a holds 127.0.0.1:45104 [plain]; probe-b tries to take it
+  a client asking 127.0.0.1:45104 was answered by: AAAAAAAAAA
+squatter account: probe-b
+  bind 127.0.0.1 [plain]: refused (10048 Only one usage of each socket address (protocol/network address/port) is normally permitted)
+  bind 127.0.0.1 [reuse]: refused (13 An attempt was made to access a socket in a way forbidden by its access permissions)
+  bind 0.0.0.0 [plain]: BOUND
+  bind 0.0.0.0 [reuse]: refused (13 An attempt was made to access a socket in a way forbidden by its access permissions)
+  bind :: [plain]: BOUND
+  bind :: [reuse]: refused (13 An attempt was made to access a socket in a way forbidden by its access permissions)
+  a client asking 127.0.0.1:45104 was answered by: AAAAAAAAAA
+== udp, probe-a holds 127.0.0.1:45105 [reuse]; probe-b tries to take it
+  a client asking 127.0.0.1:45105 was answered by: AAAAAAAAAA
+squatter account: probe-b
+  bind 127.0.0.1 [plain]: refused (10048 Only one usage of each socket address (protocol/network address/port) is normally permitted)
+  bind 127.0.0.1 [reuse]: BOUND
+  bind 0.0.0.0 [plain]: BOUND
+  bind 0.0.0.0 [reuse]: refused (13 An attempt was made to access a socket in a way forbidden by its access permissions)
+  bind :: [plain]: BOUND
+  bind :: [reuse]: refused (13 An attempt was made to access a socket in a way forbidden by its access permissions)
+  a client asking 127.0.0.1:45105 was answered by: AAAAAAAAAA
+== udp, probe-a holds 127.0.0.1:45106 [exclusive]; probe-b tries to take it
+  a client asking 127.0.0.1:45106 was answered by: AAAAAAAAAA
+squatter account: probe-b
+  bind 127.0.0.1 [plain]: refused (10048 Only one usage of each socket address (protocol/network address/port) is normally permitted)
+  bind 127.0.0.1 [reuse]: refused (13 An attempt was made to access a socket in a way forbidden by its access permissions)
+  bind 0.0.0.0 [plain]: BOUND
+  bind 0.0.0.0 [reuse]: refused (13 An attempt was made to access a socket in a way forbidden by its access permissions)
+  bind :: [plain]: BOUND
+  bind :: [reuse]: refused (13 An attempt was made to access a socket in a way forbidden by its access permissions)
+  a client asking 127.0.0.1:45106 was answered by: AAAAAAAAAA

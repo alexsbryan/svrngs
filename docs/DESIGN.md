@@ -3585,7 +3585,8 @@ runs, so no other account answers a `<label>.localhost` there: Linux binds
 it even while ::1 is off (`IPV6_FREEBIND`), so it is svrngs's as it comes
 on; svrngs starts without it only on a computer with no IPv6 at all, on
 127.0.0.1 alone, said at warn; any other refusal of ::1 stops it starting
-(`api.rs` `listening`, `alone`). The command,
+(`api.rs` `listening`, `alone`). On Windows it sets no `SO_REUSEADDR`, which there
+lets another account bind the same address (`demo/runs/connect-ports-spike/`). The command,
 `install.sh` and the home page say the page's address in one sentence
 (`svrngs_node::home::address`). The home page, at
 `http://svrngs.localhost:<port>/`, answers only itself — reads from its own

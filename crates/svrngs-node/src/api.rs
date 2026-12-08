@@ -538,12 +538,12 @@ fn listening(listen: SocketAddr) -> Result<tokio::net::TcpListener, ApiError> {
         SocketAddr::V6(_) => tokio::net::TcpSocket::new_v6(),
     };
     let socket = socket.map_err(refused)?;
+    // As tokio's own bind: never on Windows, where it lets another account bind this address too.
+    #[cfg(not(windows))]
     socket.set_reuseaddr(true).map_err(refused)?;
     #[cfg(target_os = "linux")]
     if listen.is_ipv6() {
-        socket2::SockRef::from(&socket)
-            .set_freebind_v6(true)
-            .map_err(refused)?;
+        (socket2::SockRef::from(&socket).set_freebind_v6(true)).map_err(refused)?;
     }
     socket.bind(listen).map_err(refused)?;
     socket.listen(1024).map_err(refused)
