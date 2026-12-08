@@ -325,9 +325,13 @@ impl Here<'_> {
 
     /// The card `app`'s program runs, where one does.
     fn card_of(&self, app: &str) -> Option<&Card> {
-        self.program(app)
-            .and_then(|(_, p)| images_of(p))
-            .map(Images::card)
+        self.kept(app).map(|(_, _, card)| card)
+    }
+
+    /// `app`'s program and the card it runs, where it runs one.
+    fn kept(&self, app: &str) -> Option<(Name, &Program, &Card)> {
+        let (name, program) = self.program(app)?;
+        Some((name, program, images_of(program)?.card()))
     }
 
     /// What this computer keeps now: each app whose volumes hold an uncopied keeping, its program wanted running, or
@@ -489,12 +493,7 @@ impl Here<'_> {
     fn start(&self, group: &str, app: &str, k: &Keeping, memo: &mut Memo) {
         match self.started(group, app, k, memo) {
             Ok(at) => {
-                let held = Held {
-                    group: group.into(),
-                    act: k.act.clone(),
-                    copied: false,
-                };
-                write_held(&self.held_at(app), &held);
+                write_held(&self.held_at(app), group, &k.act, false);
                 memo.failed.remove(app);
                 memo.began.insert(app.into(), self.now);
                 memo.snapshot.insert(app.into(), self.now);
@@ -507,11 +506,7 @@ impl Here<'_> {
                 }
             }
             Err(Unstarted::Failed(why, tell)) => {
-                let from = if k.from.is_some() {
-                    " from its copy"
-                } else {
-                    ""
-                };
+                let from = k.from.as_ref().map_or("", |_| " from its copy");
                 tracing::warn!(target: "custody", "{app} did not start here{from}: {why}");
                 memo.failed.insert(app.into(), (k.act.clone(), self.now));
                 if tell {
@@ -660,10 +655,8 @@ impl Here<'_> {
     /// An app that gave up, exited or failed health within [`give_fold::plan::EARLY`] did not start: unlent, stopped,
     /// and, if from a copy, the record told.
     fn check(&self, app: &str, memo: &mut Memo) {
-        let (Some(r), Some((name, program))) = (self.held().remove(app), self.program(app)) else {
-            return;
-        };
-        let Some(card) = images_of(program).map(Images::card) else {
+        let (Some(r), Some((name, program, card))) = (self.held().remove(app), self.kept(app))
+        else {
             return;
         };
         let health = self.health(card, name.clone());
@@ -699,10 +692,7 @@ impl Here<'_> {
     /// record; this computer's older own past [`KEEP`] then removed.
     fn copy_live(&self, app: &str, memo: &mut Memo) {
         memo.snapshot.insert(app.into(), self.now);
-        let (Some(h), Some((name, program))) = (self.held().remove(app), self.program(app)) else {
-            return;
-        };
-        let Some(card) = images_of(program).map(Images::card) else {
+        let (Some(h), Some((name, _, card))) = (self.held().remove(app), self.kept(app)) else {
             return;
         };
         let copied = self.folder(&h.group, memo).and_then(|folder| {
@@ -893,10 +883,7 @@ impl Here<'_> {
     /// round, so no start holds back another.
     fn lend_kept(&self, running: &BTreeMap<String, Running>, memo: &mut Memo) {
         for (app, r) in running {
-            let Some((name, program)) = self.program(app) else {
-                continue;
-            };
-            let Some(card) = images_of(program).map(Images::card) else {
+            let Some((name, program, card)) = self.kept(app) else {
                 continue;
             };
             // A stop written down here is never lent again, though its lend ended with the run that made it
@@ -1055,12 +1042,7 @@ impl Here<'_> {
                 format!("it is stopped and copied, and the group could not be told: {why}"),
             );
         }
-        let held = Held {
-            group: group.into(),
-            act: k.act.clone(),
-            copied: true,
-        };
-        write_held(&self.held_at(app), &held);
+        write_held(&self.held_at(app), group, &k.act, true);
         remove(&at);
         tracing::info!(target: "custody", "Stopped {app} for the group; its last copy is kept in the group's folder.");
     }
@@ -1152,12 +1134,7 @@ impl Here<'_> {
             match copied {
                 Ok(false) => {}
                 Ok(true) => {
-                    let rested = Held {
-                        group: r.group,
-                        act: r.act,
-                        copied: true,
-                    };
-                    write_held(&self.held_at(&app), &rested);
+                    write_held(&self.held_at(&app), &r.group, &r.act, true);
                     tracing::info!(target: "custody", "Stopped keeping {app}, its last state copied to the group.");
                 }
                 Err(why) if memo.told.insert(format!("{app} rest {}", r.act)) => {
@@ -1273,9 +1250,9 @@ pub(crate) fn read_held(path: &Path) -> Option<Held> {
     })
 }
 
-pub(crate) fn write_held(path: &Path, h: &Held) -> bool {
-    let copied = if h.copied { "copied\n" } else { "" };
-    write(path, &format!("{}\n{}\n{copied}", h.act, h.group))
+pub(crate) fn write_held(path: &Path, group: &str, act: &str, copied: bool) -> bool {
+    let copied = if copied { "copied\n" } else { "" };
+    write(path, &format!("{act}\n{group}\n{copied}"))
 }
 
 /// A stop written down at `path`: its act, and the copy taken of it once
@@ -1356,13 +1333,8 @@ fn take(from: &Path, into: &Path) -> Result<String, String> {
 /// The copy at `dir` as the group's folder `folder` names it, and its sum.
 fn last(folder: &Path, dir: &Path) -> Result<(String, String), String> {
     let sum = runtime::sum(dir).map_err(|e| e.to_string())?;
-    Ok((
-        dir.strip_prefix(folder)
-            .unwrap_or(dir)
-            .to_string_lossy()
-            .into(),
-        sum,
-    ))
+    let at = dir.strip_prefix(folder).unwrap_or(dir);
+    Ok((at.to_string_lossy().into(), sum))
 }
 
 /// The newest copy under `into` ([`last`]).
