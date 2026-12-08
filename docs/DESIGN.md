@@ -658,7 +658,12 @@ seconds, whatever their own computer does (`door::udp::serve`).
   could not be opened. Which lends have Play on and any ports chosen are
   kept in `play.json`, so they open again as svrngs starts. Each is
   open only while the member and its lender stand in a group held there
-  together, read every 5 s, and nothing listens while it is off
+  together, read every 5 s. While Play is on and the lend is away, lender
+  gone or its computer off, svrngs keeps the port bound and carries
+  nothing, so no other program on the computer takes the address a
+  program was given and answers in the lend's place: a raw port idle,
+  from the next read on (`play.rs` `Idle`), a lend at an address still
+  served, the door refusing there. Nothing listens while it is off
   (`crates/svrngs-node/src/play.rs`, its owner on the room's model). A raw
   port carries no token, so any program on that computer reaches the lend
   as its person while Play is on: each Play on is a row under "On your

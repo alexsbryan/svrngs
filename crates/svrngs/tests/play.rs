@@ -248,7 +248,7 @@ async fn play_stays_on_at_the_same_port_across_a_restart() {
     let usual = kept("rtcp");
     let (status, on) = play(&alex, turn("on", "rtcp")).await;
     assert_eq!(status, 200, "{on}");
-    assert!(tcp_asks(usual, b"usual").await.is_some());
+    assert!(tcp_asks(usual, b"usual").await.is_some(), "{on}");
     let occupied = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let fixed = occupied.local_addr().unwrap();
     let mut ask = turn("on", "rtcp").unwrap();
@@ -333,32 +333,65 @@ async fn stop_closes_it_and_nothing_listens_while_it_is_off() {
     assert_eq!(read, json!([]), "no Play on");
 }
 
-/// A member who stops standing loses the listener: once Alex is removed from house, Alex's computer closes the port and
-/// says why.
+/// Once Alex stands nowhere with Sam, each port stays held and carries nothing, until Stop. Plants: the idle bind
+/// dropped; the page's listener let go.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_member_who_stops_standing_loses_the_listener() {
+async fn a_member_who_stops_standing_is_carried_nothing_at_ports_still_held() {
     let (sam_dir, alex_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (sam, alex, seed) = house(sam_dir.path(), alex_dir.path()).await;
     lend(sam_dir.path(), "xtcp", tcp_echo().await, "tcp");
-    let (status, on) = play(&alex, turn("on", "xtcp")).await;
-    assert_eq!(status, 200, "{on}");
-    let to = kept("xtcp");
+    let (page, heads) = http_ok().await;
+    lend_at_an_address(sam_dir.path(), "xsite", page);
+    for lend in ["xtcp", "xsite"] {
+        let (status, on) = play(&alex, turn("on", lend)).await;
+        assert_eq!(status, 200, "{on}");
+    }
+    let (to, url) = (kept("xtcp"), format!("http://{}/", kept("xsite")));
+    let (_, on) = play(&alex, None).await;
     assert!(tcp_asks(to, b"in").await.is_some(), "Play is on: {on}");
+    let http = reqwest::Client::builder().no_proxy().build().unwrap();
+    assert_eq!(http.get(&url).send().await.unwrap().status(), 200);
 
     let removal = json!({ "group": seed.id(), "person": "Alex" });
     let (status, removed) = sam.ask_as_you("/v1/removals", Some(removal)).await;
     assert!((200..300).contains(&status), "{removed}");
-    let told = within(|| async {
-        let register = alex.rail().register(&seed.id());
-        register.is_ok_and(|r| r.removed.contains_key(&actor_of(&signing(2))))
+    let apart = within(|| async {
+        let (_, read) = play(&alex, None).await;
+        read.to_string().matches("no group together").count() == 2
     });
-    assert!(told.await, "Alex's computer is told its cut");
+    assert!(apart.await, "both say why they are closed");
+    // Two looks apart: the carrier's own socket is closed by the first, so what holds the port at the second is idle.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    play(&alex, None).await;
     assert!(
-        within(|| nothing_at(to)).await,
-        "the listener closes once Alex stands nowhere with Sam"
+        TcpListener::bind(to).await.is_err(),
+        "the raw lend's port is held while Play is on"
     );
-    let (_, read) = play(&alex, None).await;
-    assert!(read.to_string().contains("no group together"), "{read}");
+    let mut program = TcpStream::connect(to).await.unwrap();
+    program.write_all(b"out").await.unwrap();
+    let heard = timeout(Duration::from_secs(1), program.read_exact(&mut [0; 3])).await;
+    assert!(
+        !matches!(heard, Ok(Ok(_))),
+        "the held port carried a program's bytes"
+    );
+    // Still svrngs's own answer at the page lend's port: the door's refusal, in its words.
+    let refused = http.get(&url).send().await.unwrap();
+    let (status, said) = (refused.status().as_u16(), refused.text().await.unwrap());
+    assert_eq!(status, 403, "{said}");
+    assert!(said.contains("no longer in this group"), "{said}");
+    assert_eq!(
+        heads.lock().unwrap().len(),
+        1,
+        "Sam's program was asked after Alex was removed"
+    );
+
+    for lend in ["xtcp", "xsite"] {
+        play(&alex, turn("off", lend)).await;
+        assert!(
+            within(|| nothing_at(kept(lend))).await,
+            "Stop lets go of {lend}'s port"
+        );
+    }
 }
 
 /// An HTTP program on Sam's computer: each request's head kept, and

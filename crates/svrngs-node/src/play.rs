@@ -123,34 +123,53 @@ pub(crate) type Turn = kept::Turn<On>;
 /// at an address is a [`Listening`]'s.
 type Opened = BTreeMap<Label, ((u16, Raw), udp::Carried, Option<String>)>;
 
+/// A raw lend's port bound and carrying nothing, so no other program takes it while Play is on and its lend is away.
+enum Idle {
+    Udp(UdpSocket),
+    Tcp(TcpListener),
+}
+
+/// What Play holds: each raw lend carried, each lend at an address served, each raw lend's port kept idle.
+#[derive(Default)]
+struct Held {
+    open: Opened,
+    pages: Listening,
+    idle: BTreeMap<Label, ((u16, Raw), Idle)>,
+}
+
 /// Play's owner's handle ([`spawn`]), held by the node's routers.
 pub(crate) type Plays = kept::Owner<Turn, Playing>;
 
 /// Play's one owner for the node's life: lends with Play on, read from [`PLAY_FILE`] at start, written at each turn,
 /// opened each look and each ask.
 pub(crate) fn spawn(at: Asking, asked: kept::Asks<Turn, Playing>) -> AbortOnDropHandle<()> {
-    let (file, mut open) = (at.door.data_dir.join(PLAY_FILE), Opened::new());
-    let mut pages = Listening::new();
-    let played = async move |on: &[On]| play(&at, on, &mut open, &mut pages).await;
+    let (file, mut held) = (at.door.data_dir.join(PLAY_FILE), Held::default());
+    let played = async move |on: &[On]| play(&at, on, &mut held).await;
     let id: fn(&On) -> (&String, &LendName) = |o| (&o.key, &o.name);
     AbortOnDropHandle::new(tokio::spawn(kept::run(file, asked, id, played)))
 }
 
-/// Opens each lend `on` while this person and its lender share a held group; closes every other in `open`, and tells
-/// [`Played`] what stands.
-async fn play(at: &Asking, on: &[On], open: &mut Opened, pages: &mut Listening) -> Vec<Playing> {
-    let (mut was, mut plays) = (std::mem::take(open), Vec::new());
-    let mut served = std::mem::take(pages);
+/// Opens each lend `on` while its person and its lender share a held group, keeps its port bound either way, lets
+/// go of the rest, and tells [`Played`].
+async fn play(at: &Asking, on: &[On], held: &mut Held) -> Vec<Playing> {
+    let (mut was, mut plays) = (std::mem::take(held), Vec::new());
+    let (open, pages, idling) = (&mut held.open, &mut held.pages, &mut held.idle);
     for o in on {
         let Some(label) = Label::of_hex(&o.key, o.name.as_str()) else {
             continue;
         };
         let port = (o.local_port).map_or_else(|| port_of(&label), NonZeroU16::get);
-        let kept = was.remove(&label).filter(|((bound, raw), (_, task), _)| {
+        let kept = (was.open.remove(&label)).filter(|((bound, raw), (_, task), _)| {
             *bound == port && Some(*raw) == o.raw && !task.is_finished()
         });
         let fits = |(a, t): &Listener| o.raw.is_none() && a.port() == port && !t.is_finished();
-        let page = served.remove(&label).filter(fits);
+        let page = was.pages.remove(&label).filter(fits);
+        let idle = (was.idle.remove(&label)).filter(|(b, _)| Some(*b) == o.raw.map(|r| (port, r)));
+        let mut idle = idle.map(|(_, socket)| socket);
+        let taken = match (o.raw, page) {
+            (None, None) => serve(at, label.clone(), port, pages).await.err(),
+            (_, page) => page.and_then(|kept| pages.insert(label.clone(), kept).and(None)),
+        };
         let now = match (at.host.shared_with(&o.key), kept) {
             (Err(_), _) => Open::Unread,
             (Ok((_, None)), _) => Open::Apart,
@@ -159,13 +178,14 @@ async fn play(at: &Asking, on: &[On], open: &mut Opened, pages: &mut Listening) 
                 open.insert(label.clone(), (bound, (told, task), last.clone()));
                 Open::At(last)
             }
-            (Ok(_), None) if page.is_some() => {
-                pages.extend(page.map(|kept| (label.clone(), kept)));
-                Open::At(None)
-            }
-            (Ok(_), None) if o.raw.is_none() => serve(at, label.clone(), port, pages).await,
-            (Ok(_), None) => opened(at, o, (label.clone(), port), open).await,
+            (Ok(_), None) if o.raw.is_none() => taken.map_or(Open::At(None), |e| unbound(port, e)),
+            (Ok(_), None) => opened(at, o, (label.clone(), port), idle.take(), open).await,
         };
+        if let (Some(raw), false) = (o.raw, matches!(now, Open::At(_))) {
+            let kept = bound(port, raw, idle).await;
+            let kept = kept.map(|i| idling.insert(label.clone(), ((port, raw), i)).is_some());
+            tracing::debug!(target: "play", %label, port, refused = ?kept.err(), "play: a raw lend not carried keeps its port bound and idle, so no other program takes it while Play is on");
+        }
         let bare = format!("127.0.0.1:{port}");
         let to = o.raw.map_or(format!("http://{bare}/"), |_| bare.clone());
         tracing::debug!(target: "play", key = o.key, lend = %o.name, to, ?now, "play: open only while its person and its lender stand in a group together");
@@ -191,32 +211,46 @@ fn unbound(port: u16, e: std::io::Error) -> Open {
     }
 }
 
-/// Serves the lend at an address `label` at `port` on 127.0.0.1 to this account's programs ([`at_port`]):
-/// [`Open::At`], or why not.
-async fn serve(at: &Asking, label: Label, port: u16, pages: &mut Listening) -> Open {
+/// The socket `had` for `port` on 127.0.0.1, or one bound there now, UDP or TCP as `raw`.
+async fn bound(port: u16, raw: Raw, had: Option<Idle>) -> std::io::Result<Idle> {
+    let local = (Ipv4Addr::LOCALHOST, port);
+    Ok(match (had, raw) {
+        (Some(idle), _) => idle,
+        (None, Raw::Udp) => Idle::Udp(UdpSocket::bind(local).await?),
+        (None, Raw::Tcp) => Idle::Tcp(TcpListener::bind(local).await?),
+    })
+}
+
+/// Serves `label` at `port` on 127.0.0.1 ([`at_port`]) while Play is on, its lend open or away (the door refuses
+/// then). Or why it is not bound.
+async fn serve(at: &Asking, label: Label, port: u16, pages: &mut Listening) -> std::io::Result<()> {
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let state = (at.clone(), label.clone(), addr);
     let bound = listen(addr, Router::new().fallback(at_port).with_state(state)).await;
-    let bound = bound.map(|kept| pages.insert(label, kept));
-    bound.map_or_else(|e| unbound(port, e), |_| Open::At(None))
+    tracing::debug!(target: "play", %label, port, refused = ?bound.as_ref().err(), "play: a lend at an address is served at its port while Play is on; while it is away the door refuses what is asked there");
+    bound.map(|kept| drop(pages.insert(label, kept)))
 }
 
-/// Opens raw lend `o` at `port` on 127.0.0.1 (UDP or TCP, as lent), carried to its lender: [`Open::At`], or why not.
-async fn opened(at: &Asking, o: &On, (label, port): (Label, u16), open: &mut Opened) -> Open {
-    let local = (Ipv4Addr::LOCALHOST, port);
+/// Opens raw lend `o` at `port` on 127.0.0.1, on the socket held `idle` or a new one, carried to its lender:
+/// [`Open::At`], or why not.
+async fn opened(
+    at: &Asking,
+    o: &On,
+    (label, port): (Label, u16),
+    idle: Option<Idle>,
+    open: &mut Opened,
+) -> Open {
     let to = (at.host.contact(&o.key)).and_then(|c| at.host.transport.endpoint_addr_for(&c));
     let (Some(to), net, name, Some(raw)) = (to, &*at.host.transport, &o.name, o.raw) else {
         return Open::Apart;
     };
-    let carried = match raw {
-        Raw::Udp => match UdpSocket::bind(local).await {
-            Ok(socket) => udp::carried(net, to, name, socket).await,
-            Err(e) => return unbound(port, e),
-        },
-        Raw::Tcp => match TcpListener::bind(local).await {
-            Ok(listener) => tcp::carried(net, to, name, listener).await,
-            Err(e) => return unbound(port, e),
-        },
+    let socket = match bound(port, raw, idle).await {
+        Ok(socket) => socket,
+        Err(e) => return unbound(port, e),
+    };
+    let carried = match socket {
+        Idle::Udp(socket) => udp::carried(net, to, name, socket).await,
+        Idle::Tcp(listener) => tcp::carried(net, to, name, listener).await,
     };
     tracing::info!(target: "play", lend = %name, port, refused = ?carried.as_ref().err(), "play: opened on 127.0.0.1 and carried to its lender, or not");
     match carried {
