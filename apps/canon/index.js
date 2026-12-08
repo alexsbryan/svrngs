@@ -27,6 +27,7 @@ const button = (text, act) => Object.assign(el('button', text), { onclick: act }
 const day = (t) =>
   new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const cap = (s) => `${s[0].toUpperCase()}${s.slice(1)}`;
+const down = (words) => app.replaceChildren(el('h1', 'House rules'), el('p', words));
 const list = (names) =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
@@ -71,38 +72,23 @@ async function show() {
     .catch((e) => (trace('the answer is not JSON', { status: r.status, error: String(e) }), null));
   trace('svrngs/acts answered', { status: r.status, ops: read?.ops?.length ?? null });
   if (!r.ok)
-    return app.replaceChildren(
-      el('h1', 'House rules'),
-      el(
-        'p',
-        `Your house’s rules can’t be read just now: ${read?.error ?? `it answered ${r.status}`}.`,
-      ),
+    return down(
+      `Your house’s rules can’t be read just now: ${read?.error ?? `it answered ${r.status}`}.`,
     );
   if (read === null || typeof read !== 'object')
-    return app.replaceChildren(
-      el('h1', 'House rules'),
-      el(
-        'p',
-        'Your house’s rules can’t be read just now: this computer answered in a way House rules can’t read.',
-      ),
+    return down(
+      'Your house’s rules can’t be read just now: this computer answered in a way House rules can’t read.',
     );
   let view;
   try {
     view = fold(call, read, Math.floor(Date.now() / 1000), trace);
   } catch (e) {
     trace('not read', { error: e.message });
-    return app.replaceChildren(
-      el('h1', 'House rules'),
-      el('p', `This version of House rules can’t read your house’s rules: ${e.message}.`),
-    );
+    return down(`This version of House rules can’t read your house’s rules: ${e.message}.`);
   }
   if (view.unsettled)
-    return app.replaceChildren(
-      el('h1', 'House rules'),
-      el(
-        'p',
-        'This computer can’t yet say who is in your house, so it can’t say what your house agreed. Open this page again in a minute.',
-      ),
+    return down(
+      'This computer can’t yet say who is in your house, so it can’t say what your house agreed. Open this page again in a minute.',
     );
   const { you } = read;
   const said = Object.assign(el('p'), { id: 'said' });
@@ -121,12 +107,11 @@ async function show() {
       return said.replaceChildren(`That isn’t saved: ${e.message}.`);
     }
     trace('sent', { op: act.op });
-    const sent = fetch(ACTS, {
+    return fetch(ACTS, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body,
-    });
-    return sent
+    })
       .then(async (w) =>
         w.ok
           ? show()
@@ -142,6 +127,9 @@ async function show() {
       );
   };
   const ticked = (name) => app.querySelector(`input[name=${name}]:checked`)?.value;
+  // The way ticked under `name`, sent as how the house decides; or asked for first.
+  const choose = (name) => () =>
+    ticked(name) ? send(decide(ticked(name))) : said.replaceChildren('Choose one first.');
   const people = el(
     'section',
     '',
@@ -195,13 +183,7 @@ async function show() {
         'Choose how a proposal becomes your house’s rule. Everyone in your house sees what you chose, and your house can change it later the way it decides anything.',
       ),
       ...ways('way'),
-      el(
-        'p',
-        '',
-        button('Make this how your house decides', () =>
-          ticked('way') ? send(decide(ticked('way'))) : said.replaceChildren('Choose one first.'),
-        ),
-      ),
+      el('p', '', button('Make this how your house decides', choose('way'))),
       said,
       people,
       notes,
@@ -251,21 +233,11 @@ async function show() {
     ];
   };
   const rules = view.rules.filter((c) => c.status.status === 'active');
+  const change = (c) => `Change how your house decides: ${how(c.rule)}`;
   const proposed = [
-    ...view.rules
-      .filter((c) => c.status.status === 'proposed')
-      .map((c) => el('li', '', el('p', '', el('strong', c.text)), ...voices(c))),
-    ...view.changes
-      .filter((c) => c.verdict.verdict === 'proposed')
-      .map((c) =>
-        el(
-          'li',
-          '',
-          el('p', '', el('strong', `Change how your house decides: ${how(c.rule)}`)),
-          ...voices(c),
-        ),
-      ),
-  ];
+    ...view.rules.filter((c) => c.status.status === 'proposed').map((c) => [c.text, c]),
+    ...view.changes.filter((c) => c.verdict.verdict === 'proposed').map((c) => [change(c), c]),
+  ].map(([text, c]) => el('li', '', el('p', '', el('strong', text)), ...voices(c)));
   // One person's objection stops it, or, under a share of the house, too
   // many objected or left for it to be agreed; canon says which by `by`.
   const stopped = (p, s) => {
@@ -279,7 +251,7 @@ async function show() {
     ...view.rules.filter((c) => c.status.status === 'refused').map((c) => [c.text, c, c.status]),
     ...view.changes
       .filter((c) => c.verdict.verdict === 'refused')
-      .map((c) => [`Change how your house decides: ${how(c.rule)}`, c, c.verdict]),
+      .map((c) => [change(c), c, c.verdict]),
   ].map(([text, p, s]) => el('li', `${text} ${stopped(p, s)}`));
   app.replaceChildren(
     el('h1', 'House rules'),
@@ -321,15 +293,7 @@ async function show() {
       el('summary', 'Change how your house decides'),
       el('p', 'Your house agrees to a change the way it agrees to a rule now.'),
       ...ways('change'),
-      el(
-        'p',
-        '',
-        button('Propose this change to everyone in your house', () =>
-          ticked('change')
-            ? send(decide(ticked('change')))
-            : said.replaceChildren('Choose one first.'),
-        ),
-      ),
+      el('p', '', button('Propose this change to everyone in your house', choose('change'))),
     ),
     people,
     notes,
