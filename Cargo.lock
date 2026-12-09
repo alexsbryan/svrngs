@@ -6260,6 +6260,7 @@ name = "xtask"
 version = "1.21.0"
 dependencies = [
  "serde_json",
+ "serde_yaml",
 ]
 
 [[package]]

@@ -19,7 +19,8 @@ HEAD left its upstream) and every untracked one. A file reaches:
   names: that step; a crate such a manifest names by its path: that step;
 - any other file: each binary whose sources, and each step whose command,
   name it; docs/, .github/ and *.md the cheap steps alone
-  read (.github/ is how CI runs check.sh, never what it checks).
+  read (.github/ is how CI runs check.sh; of it the cheap `workflows` step
+  alone reads anything, that its workflows parse).
 
 A file nothing above places reaches every step: what the graph cannot prove
 unaffected runs. A step running named test binaries is folded into `tests`,

@@ -161,6 +161,19 @@ comment cannot say in 150 characters, a type, a test or a doc it points to
 says. The planted input: a 151-character `//` line at the end of
 `crates/svrngs-core/src/sig.rs` fails the step; 150 passes.
 
+### Workflows
+
+Every file in `.github/workflows` parses as YAML. The cheap step
+`workflows` (`cargo xtask workflows`, `xtask/src/tasks.rs`) reads each one
+with serde_yaml, the reader Cargo.lock already pins for svrngs-keeper, so
+it runs wherever cargo does, and names a file that does not parse with its
+line and column; a folder with no workflow fails. GitHub fails a workflow
+it cannot parse on every push, while every check of a pull request stays
+green: windows-probe.yml did so from 89e524d59. The planted input: that
+commit's line 410, a plain `run:` scalar holding `'^exit: 0$'`, fails the
+step ("mapping values are not allowed in this context at line 410 column
+74"); as `run: |` it passes.
+
 ### Times are readings
 
 A test claims that a thing happens, never how soon (the operator,

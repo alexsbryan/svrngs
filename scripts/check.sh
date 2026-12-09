@@ -200,6 +200,8 @@ step "page laws" node web/tests/run.mjs unit
 step "rustfmt"  cargo fmt --all --check
 # No comment in a tracked Rust file is over 150 characters (AGENTS.md 3; docs/CHECKS.md, "Comments").
 step "comments" cargo xtask comments
+# Each file in .github/workflows parses as YAML: windows-probe.yml did not from 89e524d59, and GitHub failed every push to main.
+step "workflows" cargo xtask workflows
 # The scripts' own laws (scripts/tests: advisories, the touched tier's plans,
 # one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler;
 # what the gate reaches; a whole run's verdict on its commit; what a release
