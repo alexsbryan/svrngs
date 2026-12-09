@@ -68,6 +68,11 @@ pub fn said_unvouched(from: &str, to: &str, lend: &LendName) -> String {
     format!("{from} did not take this computer's ask for {lend}, though it still lends it to {to}. Check that this computer sets its date and time automatically, then try again. If it goes on, tell {from}.")
 }
 
+/// A link key's longest pass: a phone's open (hand.js `PASS_LIFE`). Its holder signs one at will, so shorter bounds
+/// nothing.
+pub const LINK_PASS_FOR: std::num::NonZeroU32 =
+    std::num::NonZeroU32::new(12 * 60 * 60).expect("not zero");
+
 /// Draws the link for `to` to borrow `name` from this computer, its key listed on that lend alone; refused if unlent,
 /// not a page, or `to` already listed.
 pub fn lend_to(
@@ -79,7 +84,7 @@ pub fn lend_to(
 ) -> Result<Result<Borrow, Trusting>, LendError> {
     let token = crate::invite::draw(issuer, relays.into_iter().take(2).collect());
     let key = lend::Signer::parse(&crate::actor_of(&token.key()))?;
-    let found = lend::trust(data_dir, name, key, to.clone())?;
+    let found = lend::trust_for(data_dir, name, key, to.clone(), LINK_PASS_FOR)?;
     tracing::debug!(target: "borrow", lend = %name, ?found, "borrow: a link made, or why not");
     let lend = name.clone();
     let made = Borrow {

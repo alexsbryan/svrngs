@@ -1086,7 +1086,18 @@ pub fn trust(
     key: Signer,
     words: String,
 ) -> Result<Trusting, LendError> {
-    let longest = OWN_PASS_FOR;
+    trust_for(data_dir, name, key, words, OWN_PASS_FOR)
+}
+
+/// [`trust`], for passes ending within `longest`.
+#[track_caller]
+pub fn trust_for(
+    data_dir: &Path,
+    name: &LendName,
+    key: Signer,
+    words: String,
+    longest: NonZeroU32,
+) -> Result<Trusting, LendError> {
     let mut found = Trusting::Unlent;
     changed(data_dir, name, None, Credentials::Keep, |had, taking| {
         let mut lend = had?;

@@ -385,7 +385,9 @@ its signer or holder is removed by a group held here, at the next sweep,
 so Stop lending ends it within the bound above; a new request on a lapsed
 pass is refused as before. A borrower's computer signs each request a pass
 of four minutes (`origin::BORROWED_PASS_FOR`), which would otherwise end
-every answer longer than that.
+every answer longer than that. A link's key takes a pass of up to twelve
+hours (`borrow::LINK_PASS_FOR`), a phone's open: whoever holds the link
+signs a fresh pass at will, so a shorter one bounds nothing.
 A member's own page's pass only names
 its app (`own_app`); the member stands by dial, and is watched so. An
 owner's are never watched: the owner never loses their own lend. What already reached the app, or an app's own
