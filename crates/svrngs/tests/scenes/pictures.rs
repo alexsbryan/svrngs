@@ -65,6 +65,8 @@ async fn started(mut run: tokio::process::Command) -> (Child, String) {
     let mut said = tokio::io::BufReader::new(child.stdout.take().unwrap()).lines();
     let first = tokio::time::timeout(crate::timing::HANG_GUARD, said.next_line()).await;
     let first = first.expect("the program listens within the hang guard");
+    // The rest drained: Scout logs each save and question, and a closed pipe ended it with EPIPE (pic-scout, 2026-12-09).
+    tokio::spawn(async move { while let Ok(Some(_)) = said.next_line().await {} });
     (child, first.unwrap().unwrap_or_default())
 }
 
