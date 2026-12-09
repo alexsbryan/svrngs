@@ -482,6 +482,24 @@ pub fn issuer_of(token: String) -> Result<String, JsError> {
     Ok(hex::encode(link.issuer.as_bytes()))
 }
 
+/// The borrow link `raw` as JSON (svrngs-core `borrow::Link`): token, library's key, lend's label and name, and the
+/// two names.
+#[wasm_bindgen]
+pub fn borrow_of(raw: String) -> Option<String> {
+    let link = svrngs_core::borrow::Link::parse(&raw)?;
+    let (issuer, label) = (hex::encode(link.token.issuer.as_bytes()), link.label().to_string());
+    let said = serde_json::json!({ "token": link.token.encode(), "issuer": issuer, "label": label,
+        "lend": link.lend, "from": link.from, "to": link.to });
+    Some(said.to_string())
+}
+
+/// The key the borrow link `raw` signs passes with, 32 bytes; held in memory as a group's person's key is.
+#[wasm_bindgen]
+pub fn borrow_key(raw: String) -> Result<Vec<u8>, JsError> {
+    let link = svrngs_core::borrow::Link::parse(&raw).ok_or_else(|| JsError::new("not a borrow link"))?;
+    Ok(link.token.key().to_bytes().to_vec())
+}
+
 /// Whether a computer whose answer carries `version` (or none) runs an older svrngs than this page, by the node's one
 /// rule ([`version::older`]).
 #[wasm_bindgen]

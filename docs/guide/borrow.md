@@ -10,7 +10,7 @@ Below, Elm Street Library lends its `model` to Film Club and to Waller Block.
 
 **The link is the key.** Anyone the link is passed to can use the lend as the group until the library stops it, including someone the group removes. The library can stop only a whole group's link, not one person. When a group wants someone out, the library presses **New link** and sends it, and everyone in the group pastes it again.
 
-**Phones don't borrow yet.** Each member uses a computer with svrngs on it.
+**On a phone, too.** A member pastes the link once on the group's page on each phone, as on a computer.
 
 **The library's computer has to be on.** No member's computer has to be.
 
@@ -35,7 +35,9 @@ Each group then has its own line on model's page, under **Groups with a link to 
 2. On your home page, choose **Join a group**, and paste it into **The link someone sent you:**. The page says *"model, lent to “Film Club” by “Elm Street Library”."* The names are what the link says.
 3. Under **Lent to your group**, press **Open model**. It opens in a tab of its own.
 
-The link stays on that computer until the library sends a new one. To take it off, press **Remove** beside it; the library isn't told. To bring it back, paste the link again.
+On a phone, open your group's page, paste the link into **A link a library sent your group:** and press **Add**. The page says the same line, and **Open model** opens it.
+
+The link stays on that computer or phone until the library sends a new one. To take it off, press **Remove** beside it; the library isn't told. To bring it back, paste the link again.
 
 The library is told your computer's key and its address, as any computer it talks to is. It's never told your name or who else is in your group.
 

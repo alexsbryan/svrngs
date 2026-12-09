@@ -17,6 +17,7 @@ import { Page, compose } from './page/page.js?v=__VERSION__';
 import * as acts from './page/acts.js?v=__VERSION__';
 import * as among from './page/among.js?v=__VERSION__';
 import * as ask from './page/ask.js?v=__VERSION__';
+import * as borrow from './page/borrow.js?v=__VERSION__';
 import * as computer from './page/computer.js?v=__VERSION__';
 import { windowsRelease } from './page/windows-release.js?v=__VERSION__';
 import * as door from './page/door.js?v=__VERSION__';
@@ -56,6 +57,7 @@ const parts = compose({
   among,
   acts,
   uses,
+  borrow,
 });
 const page = machine(
   'PAGE',

@@ -16,6 +16,7 @@ import { Heading } from '../ui/parts.js?v=__VERSION__';
 /** @import * as acts from './acts.js?v=__VERSION__' */
 /** @import * as among from './among.js?v=__VERSION__' */
 /** @import * as ask from './ask.js?v=__VERSION__' */
+/** @import * as borrow from './borrow.js?v=__VERSION__' */
 /** @import * as computer from './computer.js?v=__VERSION__' */
 /** @import * as door from './door.js?v=__VERSION__' */
 /** @import * as enter from './enter.js?v=__VERSION__' */
@@ -54,7 +55,7 @@ import { Heading } from '../ui/parts.js?v=__VERSION__';
  * was set, so `group` once a tab holds one; optional where a step asks.
  * @typedef {{ at: At, asked?: Record<string, number> } & FrameFields & enter.Fields
  *   & computer.Fields & join.Fields & ask.Fields & index.Fields & door.Fields
- *   & visit.Fields & among.Fields & acts.Fields & uses.Fields} State
+ *   & visit.Fields & among.Fields & acts.Fields & uses.Fields & borrow.Fields} State
  */
 
 /**
@@ -66,7 +67,7 @@ import { Heading } from '../ui/parts.js?v=__VERSION__';
  * Every message PAGE takes, each flow's, and why it was sent, for the trace.
  * @typedef {(Failed | enter.Message | computer.Message | join.Message | ask.Message
  *   | index.Message | door.Message | visit.Message | among.Message | acts.Message
- *   | uses.Message | { type: 'start', fragment: string }) & { why?: string }} Message
+ *   | uses.Message | borrow.Message | { type: 'start', fragment: string }) & { why?: string }} Message
  */
 
 /**
@@ -139,6 +140,7 @@ const PLACES = [
   'join',
   'ask',
   'lent',
+  'borrow',
   'door',
   'shelf',
   'removals',

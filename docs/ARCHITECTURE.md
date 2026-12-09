@@ -496,7 +496,18 @@ library. The library's door judges it as any listed key's. A refusal kind
 `pass` (no such key listed) marks the link stopped
 (`borrowed/stopped-<key>`), and the library is not dialled for it again;
 `unvouched` (a listed key's pass refused, most often a clock) marks nothing.
-No route, listener or ALPN is added; phones do not borrow.
+No route, listener or ALPN is added.
+
+A phone borrows from the group's page (`web/page/borrow.js`): a pasted link
+is read by the core's one reader (`svrngs_core::borrow::Link`, through the
+wasm `borrow_of`) and kept in the page's `seal` store under
+`borrow <group> <label>`, the link sealed, never in a group's row. Open signs
+one pass with the link's key (`borrow_key`) for the open, a minute short of
+`borrow::LINK_PASS_FOR`, to a holder whose bytes the lend's worker dials as
+(hand.js `holderOf`, raw), since the library's door refuses a holder's link
+for a listed key. The worker reaches the library at the relays the link
+carries; one that admits only its groups' keys refuses the phone, an open
+one such as svrngs's takes it.
 
 A lend may be a port, not a page (give-udp, give-tcp): its declaration's
 `"raw": "udp"` or `"raw": "tcp"` makes its source `lend::Source::Raw`, and

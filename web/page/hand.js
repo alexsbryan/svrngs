@@ -205,7 +205,7 @@ async function holderOf(core, label, lends) {
   const holder = had ?? core.actor(/** @type {Uint8Array} */ (seed));
   if (raw)
     trace(
-      'PAGE: a lend of this open is at a computer on an older svrngs, so its holder goes as bytes',
+      'PAGE: a lend of this open takes no holder’s link, an older svrngs’s or a library’s, so its holder goes as bytes',
     );
   if (!had && !raw) await store.holder(label, holder);
   return { holder, seed, raw };
