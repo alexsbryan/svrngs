@@ -140,7 +140,7 @@ pub fn spawn_ring_sync_loop(
                     "ring sync: round"
                 );
             }
-            let ended = between_rounds(interval, &nudge).await;
+            let ended = between_rounds(interval, &nudge, crate::door::unix_now).await;
             debug!(
                 ?ended,
                 "ring sync: the wait between rounds ended, so a round begins"
@@ -150,21 +150,48 @@ pub fn spawn_ring_sync_loop(
     AbortOnDropHandle::new(task)
 }
 
+/// How often the wait between rounds reads the wall clock against the monotonic one: a computer that slept starts a
+/// round about this soon after it wakes.
+pub(crate) const WAKE_CHECK: Duration = Duration::from_secs(1);
+
 /// Why the wait between two rounds ended (AGENTS 9).
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Between {
     Interval,
     /// A journal change or an explicit ask.
     Nudged,
+    /// The wall clock ran past the monotonic one, which stops while the computer sleeps: what peers did meanwhile (a
+    /// removal) waits on a round.
+    Woke,
 }
 
-/// Waits out `interval`, or a nudge.
-pub(crate) async fn between_rounds(interval: Duration, nudge: &Notify) -> Between {
+/// Waits out `interval`, or a nudge, or until `wall` (Unix seconds) says this computer slept since the last
+/// [`WAKE_CHECK`].
+pub(crate) async fn between_rounds(
+    interval: Duration,
+    nudge: &Notify,
+    wall: impl Fn() -> Option<i64>,
+) -> Between {
     // `Notify::notify_one` stores one permit when nobody waits, so a write landing mid-round wakes the next
     // sleep instead of being lost.
-    tokio::select! {
-        _ = tokio::time::sleep(interval) => Between::Interval,
-        _ = nudge.notified() => Between::Nudged,
+    let (end, nudged) = (tokio::time::sleep(interval), nudge.notified());
+    tokio::pin!(end, nudged);
+    let mut last = (tokio::time::Instant::now(), wall());
+    loop {
+        tokio::select! {
+            biased;
+            () = &mut end => return Between::Interval,
+            () = &mut nudged => return Between::Nudged,
+            () = tokio::time::sleep(WAKE_CHECK) => {}
+        }
+        let now = (tokio::time::Instant::now(), wall());
+        let walled = now.1.zip(last.1).map_or(0, |(n, l)| n - l).max(0) as u64;
+        let slept = Duration::from_secs(walled).saturating_sub(now.0 - last.0);
+        last = now;
+        if slept > WAKE_CHECK {
+            debug!(?slept, "ring sync: the wall clock ran past the monotonic one, so this computer slept and rounds at once");
+            return Between::Woke;
+        }
     }
 }
 
