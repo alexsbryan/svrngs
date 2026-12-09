@@ -168,7 +168,7 @@ svrngs share 3000 --name web --tells-origin --group <group>
 
 In your provider, add one callback for each engineer's lend: `http://<label>.localhost:7876/callback`, the label from **Address** beside it on their home page. Auth0 takes no wildcard for a `localhost` address, so it's one entry per engineer, added once.
 
-If svrngs isn't at 7876 on your computer, your home page says so under **This computer’s svrngs**, with `svrngs port 7876` to copy. When another program holds the port as svrngs starts, svrngs runs at a free one until it starts again, and the callbacks won't match until then: the page names the program, and `svrngs restart` takes svrngs back once it lets go.
+A computer that ran svrngs before 7876 keeps its own port: run `svrngs port 7876` there once. When another program holds the port as svrngs starts, svrngs runs at a free one until it starts again, and the callbacks won't match until then: the page names the program, and `svrngs restart` takes svrngs back once it lets go.
 
 ## More options
 
