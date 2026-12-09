@@ -156,9 +156,14 @@ if (process.argv[2] === 'serve') {
     if (tmdb === '/movie/900008/release_dates')
       return json(200, { id: film.id, ...film.release_dates });
     if (tmdb === '/genre/movie/list' || tmdb === '/genre/tv/list') return json(200, { genres: [] });
-    if (tmdb === '/search/keyword' || /^\/movie\/900008\/(reviews|recommendations)$/.test(tmdb))
+    if (
+      tmdb === '/search/keyword' ||
+      /^\/movie\/900008\/(reviews|recommendations|similar)$/.test(tmdb)
+    )
       return json(200, { page: 1, total_pages: 1, results: [] });
     if (tmdb === '/movie/900008/watch/providers') return json(200, { id: film.id, results: {} });
+    if (tmdb === '/movie/900008/images')
+      return json(200, { id: film.id, backdrops: [], logos: [], posters: [] });
     // Explicitly absent optional catalogue features; never a catch-all answer.
     if (
       [
