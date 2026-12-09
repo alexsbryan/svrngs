@@ -29,98 +29,36 @@ import {
   transfers,
   validate,
 } from './expenses.js';
+import { button, el, field, form, poll, reader, writer } from './kit.js';
 
-const ACTS = 'svrngs/acts';
 const app = document.getElementById('app');
-const el = (tag, text, ...kids) => {
-  const e = document.createElement(tag);
-  e.append(text ?? '', ...kids);
-  return e;
+// Someone filling in the form, whose words a redraw would lose.
+const filling = () => {
+  const old = app.querySelector('#expense-form');
+  const typed = old && [...new FormData(old).values()].some(Boolean);
+  return typed || document.activeElement?.matches('#expense-form input');
 };
-const button = (text, act) => Object.assign(el('button', text), { onclick: act });
-const field = (words, name, value, inputMode) =>
-  el('label', words, Object.assign(el('input'), { id: name, name, value, inputMode }));
-const said = Object.assign(el('p'), { id: 'said', role: 'status' });
-const reading = Object.assign(el('p'), { role: 'status' });
+const read = reader({ name: 'Money', words: 'Money', filling, onRead: draw });
+const { said, write: save } = writer({ name: 'Money', onSaved: () => read() });
 
-// What the page last drew from, so a read that finds nothing new draws nothing.
-let drawn = null;
-let saving = false;
-let readNumber = 0;
-// With `again`, a look for someone else's change: drawn only when the money
-// changed, and never under a person filling in the form, whose words a
-// redraw would lose.
-async function show(again = false) {
-  if (again && saving) return;
-  const n = ++readNumber;
-  let text, read;
-  try {
-    const r = await fetch(ACTS);
-    text = await r.text();
-    read = JSON.parse(text);
-    if (!r.ok || !Array.isArray(read.ops))
-      throw new Error(read.words ?? read.error ?? `it answered ${r.status}`);
-  } catch (e) {
-    if (n !== readNumber) return;
-    console.debug('money: could not read', e);
-    if (!app.contains(reading)) app.replaceChildren(el('h1', 'Money'), reading);
-    reading.textContent =
-      drawn === null
-        ? 'Money can’t be read just now. Trying again…'
-        : 'Can’t check for changes. Showing the last balances we saw.';
-    return;
-  }
-  if (n !== readNumber || (again && saving)) return;
-  reading.textContent = '';
+function draw(read) {
   const old = app.querySelector('#expense-form');
   const draft = old ? new FormData(old) : new FormData();
-  const filling =
-    [...draft.values()].some(Boolean) || document.activeElement?.matches('#expense-form input');
-  if (again && (text === drawn || filling)) return;
-  drawn = text;
   const { you, you_key, people, spans } = read;
   document.title = `Money · ${you}`;
   const me = you_key ?? you;
   const state = actsOf(read).reduce(reduce, init());
   const nameOf = (p) => (Object.hasOwn(state.names, p) ? state.names[p] : p);
   const name = (p) => called(spans, p, nameOf(p));
-  // An entry checked as expenses.js would read it, then sent; the page
-  // drawn again once it is saved, or why not said.
-  const write = async (bodies, reset) => {
-    if (saving) return;
+  // An entry checked as expenses.js would read it, then saved.
+  const write = (bodies, reset) => {
     for (const { op } of bodies) {
       if (!op) continue; // An undo names a live payment of ours from the fold below.
       const gaps = validate(state, { id: 'new', ts: 0, by: you, key: you_key ?? null, op });
       if (gaps.length)
         return said.replaceChildren(`That isn’t saved: ${gaps.map((g) => g.message).join('; ')}.`);
     }
-    saving = true;
-    said.textContent = 'Saving…';
-    let written = 0;
-    try {
-      for (const body of bodies) {
-        const w = await fetch(ACTS, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-        });
-        if (!w.ok) {
-          const answer = await w.json().catch(() => ({}));
-          said.textContent = `${written ? 'Only part was saved' : 'That isn’t saved'}: ${answer.words ?? answer.error ?? `it answered ${w.status}`}.`;
-          if (written) await show();
-          return;
-        }
-        written++;
-      }
-      reset?.();
-      said.textContent = 'Saved.';
-      await show();
-    } catch (e) {
-      console.debug('money: write unconfirmed', e);
-      said.textContent = 'Couldn’t confirm the save. Check Money before trying again.';
-    } finally {
-      saving = false;
-    }
+    return save(bodies, reset);
   };
   const send = (op) => write([{ op }]);
   const mine = state.balances[me] ?? 0;
@@ -194,30 +132,37 @@ async function show(again = false) {
         ),
       ]
     : [];
-  const add = el(
-    'form',
-    '',
-    el('p', '', field('What it was for: ', 'what', draft.get('what') ?? '', 'text')),
-    el('p', '', field('How much: ', 'amount', draft.get('amount') ?? '', 'decimal')),
-    ...who,
-    Object.assign(el('button', 'Add it, paid by you'), { id: 'add' }),
+  const add = form(
+    [
+      field('What it was for: ', {
+        name: 'what',
+        value: draft.get('what') ?? '',
+        inputMode: 'text',
+      }),
+      field('How much: ', {
+        name: 'amount',
+        value: draft.get('amount') ?? '',
+        inputMode: 'decimal',
+      }),
+      ...who,
+    ],
+    'Add it, paid by you',
+    (fields) => {
+      const cents = parseCents(fields.get('amount'));
+      if (cents === null)
+        return said.replaceChildren('Say how much, in dollars and cents, such as 12.50.');
+      const named = fields.getAll('named');
+      const op = {
+        kind: EXPENSE,
+        amount_cents: cents,
+        description: fields.get('what'),
+        ...(named.length && { named }),
+      };
+      return write([{ op }], () => add.reset());
+    },
   );
   add.id = 'expense-form';
-  add.onsubmit = (e) => {
-    e.preventDefault();
-    const fields = new FormData(add);
-    const cents = parseCents(fields.get('amount'));
-    if (cents === null)
-      return said.replaceChildren('Say how much, in dollars and cents, such as 12.50.');
-    const named = fields.getAll('named');
-    const op = {
-      kind: EXPENSE,
-      amount_cents: cents,
-      description: fields.get('what'),
-      ...(named.length && { named }),
-    };
-    return write([{ op }], () => add.reset());
-  };
+  add.querySelector('button').id = 'add';
   // What someone named you in, asked of you, with what your share would be;
   // its yes says what it says yes to, read before the words beside it.
   const asked = expenses
@@ -257,7 +202,6 @@ async function show(again = false) {
     });
   app.replaceChildren(
     el('h1', 'Money'),
-    reading,
     said,
     ...(asked.length ? [el('h2', 'Needs your answer'), ...asked] : []),
     el('h2', 'Confirmed balance'),
@@ -297,11 +241,9 @@ async function show(again = false) {
     );
 }
 
-show();
+read();
 // Every 5 s, as Money's page holds no socket: soon enough that a share asked
 // of you shows while you look, and a phone reading through the group's
 // computers asks at a fifth of the rate a group's screen reads (home.js
 // `screen`, once a second).
-setInterval(() => {
-  if (!document.hidden) void show(true);
-}, 5000);
+poll(() => read(true), 5000);

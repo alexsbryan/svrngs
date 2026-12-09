@@ -381,6 +381,41 @@ test('Money, carried, adds what ada paid and lists it as hers', async () => {
   );
 });
 
+// Give's standard, the kit's (apps/kit/kit.js; give-page-down): with svrngs
+// not answering, a press says nothing reached the group and keeps what was
+// typed, and a page opened says it can't read, offering nothing from before.
+test('Money, with svrngs not answering, says so: a press keeps its words, and a page offers nothing stale', async () => {
+  const record = acts();
+  let down = false;
+  const answer = (method, url, sent) => {
+    if (down) throw new TypeError('Failed to fetch');
+    return record(method, url, sent);
+  };
+  const origin = 'http://money0lbl.localhost:4000/';
+  const page = await open('expenses', origin, answer);
+  page.fill('#what', 'the gas bill');
+  page.fill('#amount', '42');
+  down = true;
+  await page.press('#add');
+  assert.equal(
+    page.text('#said')[0],
+    'That isn’t saved: svrngs on this computer isn’t answering, so nothing reached your group. Press again in a moment.',
+  );
+  assert.deepEqual(
+    page.all('#expense-form input').map((i) => i.value),
+    ['the gas bill', '42'],
+  );
+  const again = await open('expenses', origin, answer);
+  assert.deepEqual(
+    [...again.text('h1'), ...again.text('p')],
+    [
+      'Money',
+      'Money can’t be read just now: svrngs on this computer isn’t answering. This page will try again by itself.',
+    ],
+  );
+  assert.equal(again.all('button').length, 0, 'no press acts on what the page last read');
+});
+
 // browser::carried::money_and_events_open_and_write_at_their_origin, Events:
 // carried from apps/events, ada posts a party, Saturday, at Elm Street,
 // hosts it, and says she's coming.
