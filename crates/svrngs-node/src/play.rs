@@ -159,17 +159,23 @@ pub(crate) fn spawn(at: Asking, asked: kept::Asks<Turn, Playing>) -> AbortOnDrop
     AbortOnDropHandle::new(tokio::spawn(kept::run(file, asked, id, played)))
 }
 
+/// Where Play opens `o` on this computer: its local port, else its label's; none for a lend whose key is no key.
+fn opens_at(o: &On) -> Option<(Label, u16)> {
+    let label = Label::of_hex(&o.key, o.name.as_str())?;
+    let page = o.raw.is_none().then(|| page_port_of(&label));
+    let port = (o.local_port.map(NonZeroU16::get).or(page)).unwrap_or_else(|| port_of(&label));
+    Some((label, port))
+}
+
 /// Opens each lend `on` while its person and its lender share a held group, keeps its port bound either way, lets
 /// go of the rest, and tells [`Played`].
 async fn play(at: &Asking, on: &[On], held: &mut Held) -> Vec<Playing> {
     let (mut was, mut plays) = (std::mem::take(held), Vec::new());
     let (open, pages, idling) = (&mut held.open, &mut held.pages, &mut held.idle);
     for o in on {
-        let Some(label) = Label::of_hex(&o.key, o.name.as_str()) else {
+        let Some((label, port)) = opens_at(o) else {
             continue;
         };
-        let page = o.raw.is_none().then(|| page_port_of(&label));
-        let port = (o.local_port.map(NonZeroU16::get).or(page)).unwrap_or_else(|| port_of(&label));
         let mut kept = (was.open.remove(&label)).filter(|((bound, raw), (_, task), _)| {
             *bound == port && Some(*raw) == o.raw && !task.is_finished()
         });
