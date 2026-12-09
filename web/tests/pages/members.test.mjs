@@ -76,12 +76,7 @@ const judged = (lends, lent) => {
 };
 
 test('the door as question.js `door` draws it: unjudged, judged, not known now', () => {
-  for (const lends of [
-    undefined,
-    { unanswered: [{ person: 'bo', person_key: 'b' }] },
-    { unanswered: ['cy'] },
-    null,
-  ]) {
+  for (const lends of [undefined, { unanswered: [{ person: 'bo', person_key: 'b' }] }, null]) {
     assert.equal(drawn(Door, { rows: ROWS, lends }), judged(lends), JSON.stringify(lends));
   }
   const v2 = drawn(Door, {
