@@ -17,6 +17,7 @@ import { Act, Keep, Pop } from '../ui/parts.js?v=__VERSION__';
 import { keyOf, same, turns } from './lend-key.js?v=__VERSION__';
 import { get, post } from './routes.js?v=__VERSION__';
 import { Turn } from './play.js?v=__VERSION__';
+import { CONNECT } from './connect.js?v=__VERSION__';
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { Lent } from './group.js?v=__VERSION__' */
@@ -206,8 +207,7 @@ export function Line({ l: lend, words }) {
 // round of its group's reads, once a round however many cells ask.
 const OPEN_IT =
   'For a TV or phone on this WiFi: expose it to the WiFi, and anyone on it can open it as you while svrngs runs.';
-const PROGRAM =
-  'For a program on this computer, such as a chat app: press Play, then paste the address it copies.';
+const PROGRAM = `For a program on this computer, such as a chat app: press ${CONNECT}, then paste the address it copies.`;
 
 /**
  * The lend, its popover's id, one of its own in the page, the round of

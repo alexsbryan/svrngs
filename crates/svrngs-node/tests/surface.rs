@@ -1367,6 +1367,7 @@ async fn svrngs_takes_its_token_from_no_program_and_logs_none_of_it() {
         format!("svrngs.localhost:{port}"),
     );
     let lend = format!("{label}.localhost:{port}");
+    let press = &format!("press {} on it", svrngs_node::play::word());
     let (mut codes, mut wrong) = (Vec::new(), Vec::new());
     for ip in ["127.0.0.1", "::1"] {
         let at = SocketAddr::new(ip.parse().unwrap(), port);
@@ -1380,8 +1381,8 @@ async fn svrngs_takes_its_token_from_no_program_and_logs_none_of_it() {
             ),
             (&home, "/", "`svrngs ask"),
             (&home, "/svrngs-session-epoch", "`svrngs ask"),
-            (&lend, "/", "press Play on it"),
-            (&lend, "/svrngs-session-epoch", "press Play on it"),
+            (&lend, "/", press),
+            (&lend, "/svrngs-session-epoch", press),
         ] {
             for shown in common::keyed(&token) {
                 let mut on = tokio::net::TcpStream::connect(at).await.unwrap();

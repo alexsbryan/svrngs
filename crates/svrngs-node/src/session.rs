@@ -448,13 +448,13 @@ impl Sessions {
         }
     }
 
-    /// Whose socket a request `from` an address came on: its loopback connection to this port ([`peer`]), as a
-    /// browser's or a program's is.
-    pub(crate) async fn whose(&self, from: Option<SocketAddr>, net: &dyn Net) -> Owner {
+    /// Whose socket a request `from` an address came on: its loopback connection to port `at` ([`peer`]), svrngs's own
+    /// or one Play serves a lend at.
+    pub(crate) async fn whose(&self, from: Option<SocketAddr>, at: u16, net: &dyn Net) -> Owner {
         let Some(peer) = from else {
             return Owner::Unjudged("no connection to read");
         };
-        let local = SocketAddr::new(peer.ip(), self.port);
+        let local = SocketAddr::new(peer.ip(), at);
         net.owner(Conn { local, peer }).await
     }
 
@@ -462,7 +462,7 @@ impl Sessions {
     /// account svrngs runs as ([`Sessions::whose`]). Where no reader is, as
     /// before.
     pub(crate) async fn ours(&self, from: Option<SocketAddr>, net: &dyn Net) -> bool {
-        let (read, me) = (self.whose(from, net).await, crate::uid::mine());
+        let (read, me) = (self.whose(from, self.port, net).await, crate::uid::mine());
         let ours = match (&read, me) {
             (Owner::Uid(uid), Ok(me)) => *uid == me,
             (Owner::NoReader, _) => true,
@@ -522,7 +522,7 @@ impl Sessions {
         } else {
             "applications menu"
         };
-        let page = format!("<!doctype html><meta charset=utf-8><title>Open svrngs from your computer</title><h1>Open svrngs from your computer</h1><p>{why}</p><p>Open svrngs from your {opener}, and it opens in your usual browser. A browser comes in only when this computer lets it, so that nothing else here can act as you.</p><p>To use this browser too, open the Terminal app, type <code>svrngs open --print</code>, and open the address it shows here within a minute.</p><p>A program on this computer uses a friend's lend while Play is on for it, on your home page.</p><p id=svrngs-session-state></p><script type=module src=/svrngs-session.js></script>");
+        let page = format!("<!doctype html><meta charset=utf-8><title>Open svrngs from your computer</title><h1>Open svrngs from your computer</h1><p>{why}</p><p>Open svrngs from your {opener}, and it opens in your usual browser. A browser comes in only when this computer lets it, so that nothing else here can act as you.</p><p>To use this browser too, open the Terminal app, type <code>svrngs open --print</code>, and open the address it shows here within a minute.</p><p>A program on this computer uses a friend's lend while {} is on for it, on your home page.</p><p id=svrngs-session-state></p><script type=module src=/svrngs-session.js></script>", crate::play::word());
         let heads = [NO_STORE, (header::REFERRER_POLICY, "no-referrer")];
         (StatusCode::UNAUTHORIZED, heads, Html(page)).into_response()
     }

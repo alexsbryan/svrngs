@@ -1,0 +1,42 @@
+chromium  ||  address bar -> the port  ||  403 host=127.0.0.1:41275 origin=- sfs=none  ||  page shows 403
+chromium  ||  address bar -> a rebound name  ||  403 host=127.0.0.1.nip.io:41275 origin=- sfs=-  ||  page shows 403
+chromium  ||  page on 127.0.0.1: fetch GET no-cors  ||  403 host=? origin=- sfs=- | failed(net::ERR_ABORTED)  ||  page reads type=opaque status=0
+chromium  ||  page on 127.0.0.1: fetch GET cors  ||  failed(net::ERR_FAILED)  ||  page cannot read: Failed to fetch
+chromium  ||  page on 127.0.0.1: fetch POST no-cors  ||  403 host=? origin=- sfs=- | failed(net::ERR_ABORTED)  ||  page reads type=opaque
+chromium  ||  page on 127.0.0.1: <img>  ||  failed(net::ERR_BLOCKED_BY_ORB)  ||  page: image error
+chromium  ||  page on 127.0.0.1: form POST  ||  403 host=127.0.0.1:41275 origin=http://127.0.0.1:35531 sfs=same-site  ||  
+chromium  ||  page on 127.0.0.1: WebSocket  ||  no request seen  ||  page: socket refused
+chromium  ||  page on an outside name: fetch GET no-cors  ||  403 host=? origin=- sfs=- | failed(net::ERR_ABORTED)  ||  page reads type=opaque status=0
+chromium  ||  page on an outside name: fetch GET cors  ||  failed(net::ERR_FAILED)  ||  page cannot read: Failed to fetch
+chromium  ||  page on an outside name: fetch POST no-cors  ||  403 host=? origin=- sfs=- | failed(net::ERR_ABORTED)  ||  page reads type=opaque
+chromium  ||  page on an outside name: <img>  ||  failed(net::ERR_BLOCKED_BY_ORB)  ||  page: image error
+chromium  ||  page on an outside name: form POST  ||  403 host=127.0.0.1:41275 origin=http://127.0.0.1.nip.io:35531 sfs=cross-site  ||  
+chromium  ||  page on an outside name: WebSocket  ||  no request seen  ||  page: socket refused
+firefox  ||  address bar -> the port  ||  403 host=127.0.0.1:41275 origin=- sfs=none  ||  page shows 403
+firefox  ||  address bar -> a rebound name  ||  403 host=127.0.0.1.nip.io:41275 origin=- sfs=-  ||  page shows 403
+firefox  ||  page on 127.0.0.1: fetch GET no-cors  ||  403 host=127.0.0.1:41275 origin=- sfs=same-site  ||  page reads type=opaque status=0
+firefox  ||  page on 127.0.0.1: fetch GET cors  ||  403 host=127.0.0.1:41275 origin=http://127.0.0.1:35531 sfs=same-site  ||  page cannot read: NetworkError when attempting to fetch resource.
+firefox  ||  page on 127.0.0.1: fetch POST no-cors  ||  403 host=127.0.0.1:41275 origin=http://127.0.0.1:35531 sfs=same-site  ||  page reads type=opaque
+firefox  ||  page on 127.0.0.1: <img>  ||  403 host=127.0.0.1:41275 origin=- sfs=same-site | failed(NS_BINDING_ABORTED)  ||  page: image error
+firefox  ||  page on 127.0.0.1: form POST  ||  403 host=127.0.0.1:41275 origin=http://127.0.0.1:35531 sfs=same-site  ||  
+firefox  ||  page on 127.0.0.1: WebSocket  ||  403 host=127.0.0.1:41275 origin=http://127.0.0.1:35531 sfs=same-site  ||  page: socket refused
+firefox  ||  page on an outside name: fetch GET no-cors  ||  403 host=127.0.0.1:41275 origin=- sfs=cross-site  ||  page reads type=opaque status=0
+firefox  ||  page on an outside name: fetch GET cors  ||  403 host=127.0.0.1:41275 origin=http://127.0.0.1.nip.io:35531 sfs=cross-site  ||  page cannot read: NetworkError when attempting to fetch resource.
+firefox  ||  page on an outside name: fetch POST no-cors  ||  403 host=127.0.0.1:41275 origin=http://127.0.0.1.nip.io:35531 sfs=cross-site  ||  page reads type=opaque
+firefox  ||  page on an outside name: <img>  ||  403 host=127.0.0.1:41275 origin=- sfs=cross-site | failed(NS_BINDING_ABORTED)  ||  page: image error
+firefox  ||  page on an outside name: form POST  ||  403 host=127.0.0.1:41275 origin=http://127.0.0.1.nip.io:35531 sfs=cross-site  ||  
+firefox  ||  page on an outside name: WebSocket  ||  403 host=127.0.0.1:41275 origin=http://127.0.0.1.nip.io:35531 sfs=cross-site  ||  page: socket refused
+webkit  ||  address bar -> the port  ||  403 host=127.0.0.1:41275 origin=- sfs=none  ||  page shows 403
+webkit  ||  address bar -> a rebound name  ||  403 host=127.0.0.1.nip.io:41275 origin=- sfs=-  ||  page shows 403
+webkit  ||  page on 127.0.0.1: fetch GET no-cors  ||  403 host=127.0.0.1:41275 origin=- sfs=same-site  ||  page reads type=opaque status=0
+webkit  ||  page on 127.0.0.1: fetch GET cors  ||  failed(Origin http://127.0.0.1:35723 is not allowed by Access-Control-Allow-Origin. Status code: 403)  ||  page cannot read: Load failed
+webkit  ||  page on 127.0.0.1: fetch POST no-cors  ||  403 host=127.0.0.1:41275 origin=http://127.0.0.1:35723 sfs=same-site  ||  page reads type=opaque
+webkit  ||  page on 127.0.0.1: <img>  ||  403 host=127.0.0.1:41275 origin=- sfs=same-site  ||  page: image error
+webkit  ||  page on 127.0.0.1: form POST  ||  403 host=127.0.0.1:41275 origin=http://127.0.0.1:35723 sfs=same-site  ||  
+webkit  ||  page on 127.0.0.1: WebSocket  ||  no request seen  ||  page: socket refused
+webkit  ||  page on an outside name: fetch GET no-cors  ||  403 host=127.0.0.1:41275 origin=- sfs=cross-site  ||  page reads type=opaque status=0
+webkit  ||  page on an outside name: fetch GET cors  ||  failed(Origin http://127.0.0.1.nip.io:35723 is not allowed by Access-Control-Allow-Origin. Status code: 403)  ||  page cannot read: Load failed
+webkit  ||  page on an outside name: fetch POST no-cors  ||  403 host=127.0.0.1:41275 origin=http://127.0.0.1.nip.io:35723 sfs=cross-site  ||  page reads type=opaque
+webkit  ||  page on an outside name: <img>  ||  403 host=127.0.0.1:41275 origin=- sfs=cross-site  ||  page: image error
+webkit  ||  page on an outside name: form POST  ||  403 host=127.0.0.1:41275 origin=http://127.0.0.1.nip.io:35723 sfs=cross-site  ||  
+webkit  ||  page on an outside name: WebSocket  ||  no request seen  ||  page: socket refused

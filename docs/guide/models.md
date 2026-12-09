@@ -37,7 +37,7 @@ You lend coder (port 8101) to House, as many at once as want it. …
 They cannot open /slots, /v1/stream, /v1/streams, /v1/chat/completions/control, /lora-adapters, /metrics, /tools, /cors-proxy, /models: svrngs keeps these back whenever a llama-server is lent, since they show one person's use of it to the others or change it for everyone.
 ```
 
-**Show your friends its address first.** Most friends want a model's address, to paste into a chat app or a coding tool, more than llama-server's chat page. Press **Configure** on coder's line under **What you lend** and tick *"For programs, such as a chat app: your friends see its address first."* Their home page then shows **Play** beside coder; the chat page is still under **Address**.
+**Show your friends its address first.** Most friends want a model's address, to paste into a chat app or a coding tool, more than llama-server's chat page. Press **Configure** on coder's line under **What you lend** and tick *"For programs, such as a chat app: your friends see its address first."* Their home page then shows **Connect** beside coder; the chat page is still under **Address**.
 
 ## Run coder with svrngs
 
@@ -80,13 +80,13 @@ On your home page, under your group, click **Sam’s coder (llama-server)** (**S
 
 A chat app, an editor's assistant such as opencode or aider, or a script on your computer can call Sam's model as an OpenAI-compatible server. It needs no key from you.
 
-![A program on Bo’s computer calls the address Bo copied while Play is on, with any text as its key; Bo’s svrngs lets in only Bo’s own programs, drops the key, and asks Sam’s computer as Bo.](../diagrams/guide/models.svg)
+![A program on Bo’s computer calls the address Bo copied while Connect is on, with any text as its key; Bo’s svrngs lets in only Bo’s own programs, drops the key, and asks Sam’s computer as Bo.](../diagrams/guide/models.svg)
 
-1. On your home page, under your group's **Shared apps**, find Sam's model and press **Play** beside it (or **Address**, then **Play**). It says *"Connect to http://….localhost:…/."* and copies that address. The address stays the same across restarts, and Play stays on until you press **Stop**.
+1. On your home page, under your group's **Shared apps**, find Sam's model and press **Connect** beside it (or **Address**, then **Connect**). It says *"Connect to http://127.0.0.1:…/."* and copies that address. The address stays the same across restarts, and Connect stays on until you press **Stop**.
 2. In the program, set the OpenAI base URL to that address with `v1` on the end.
 3. If the program insists on an API key, type any text, such as `none`, never a real key. svrngs removes it unread before Sam's computer sees the request, in whichever header your program sends it: `Authorization`, `X-Api-Key`, `Api-Key` or `X-Goog-Api-Key`.
 
-While Play is on, any program running as you on this computer can use Sam's model as you; a web page in your browser can't. Your home page lists it under **On your network**, with its **Stop**.
+While Connect is on, any program running as you on this computer can use Sam's model as you; a web page in your browser can't. Your home page lists it under **On your network**, with its **Stop**.
 
 In Python:
 
@@ -108,7 +108,9 @@ curl "${ADDR}v1/chat/completions" \
   -d '{"messages":[{"role":"user","content":"Name three rivers in Spain."}]}'
 ```
 
-The address ends in `/`, so `v1/...` goes straight after it. Sam's computer has to be on, with llama-server running. Without Play, the address answers a program with *"Open svrngs from your computer"*: press **Play** first.
+The address ends in `/`, so `v1/...` goes straight after it. Sam's computer has to be on, with llama-server running. Without Connect, the address answers a program with *"Open svrngs from your computer"*: press **Connect** first.
+
+**The same request doesn't always get the same answer**, even with `temperature` 0 and a `seed`: a llama-server asked the same thing twice changed 1 answer in 25 when we tried, with nobody else using it. svrngs carries your request and its answer as they are. To measure a program against a lent model, save each answer and compare runs from the saved ones; one run is one sample.
 
 ## Let only so many use it at once
 
@@ -164,7 +166,7 @@ It says *"Point your interface at http://127.0.0.1:8787/v1"* (your number may di
 
 **Point your chat app at it.** In any OpenAI-compatible app, set the base URL to that address, and its API key to what that file, `pantry-token`, holds: the pantry's own key, which it asks for on every request and never sends to a friend. The app's model list then shows ids like `Ana/coder` and `Sam/voice`: the friend's name, a slash, and the model's own name (what llama-server's `--alias` sets). Picking `Ana/coder` sends your chat to Ana's computer.
 
-**Tools.** A friend's tool is any MCP server that speaks Streamable HTTP. On your home page, press **Address** beside it and then **Play**, as for a model, then paste its address with `/mcp` on the end into your app's MCP settings. Your app needs no key for it.
+**Tools.** A friend's tool is any MCP server that speaks Streamable HTTP. On your home page, press **Address** beside it and then **Connect**, as for a model, then paste its address with `/mcp` on the end into your app's MCP settings. Your app needs no key for it.
 
 To lend your own model or tool for the pantry, run it on `127.0.0.1` and lend it under any name: `svrngs share 8108 --program mcp --name tools --group <group>`. More recipes (speech, speech to text, a vision bridge) are in [apps/pantry/README.md](../../apps/pantry/README.md).
 

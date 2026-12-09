@@ -647,6 +647,11 @@ seconds, whatever their own computer does (`door::udp::serve`).
   so a half-close crosses (`crates/svrngs-node/src/door/tcp.rs`). A TCP
   port is lent only when something answers on it, as a page's is.
 - **Play.** On a member's home page a port's row offers Play, not a tab.
+  The page's word for it is **Connect**, kept in one file,
+  `crates/svrngs-node/src/home/page/connect.js`: the page's buttons and
+  svrngs's messages (`play.rs` `word`) and their tests read it there, so a
+  new word is one edit and the guide's prose. Code and this document keep
+  the name Play.
   Pressed, the member's computer listens on `127.0.0.1` at the port the
   person entered in **Local port (optional)**, or at the lend's usual
   port (`room::port_of`, by its label, the same each time). It uses UDP
@@ -655,7 +660,12 @@ seconds, whatever their own computer does (`door::udp::serve`).
   could not be opened. Which lends have Play on and any ports chosen are
   kept in `play.json`, so they open again as svrngs starts. Each is
   open only while the member and its lender stand in a group held there
-  together, read every 5 s, and nothing listens while it is off
+  together, read every 5 s. While Play is on and the lend is away, lender
+  gone or its computer off, svrngs keeps the port bound and carries
+  nothing, so no other program on the computer takes the address a
+  program was given and answers in the lend's place: a raw port idle,
+  from that read on (`play.rs` `Idle`), a lend at an address still
+  served, the door refusing there. Nothing listens while it is off
   (`crates/svrngs-node/src/play.rs`, its owner on the room's model). A raw
   port carries no token, so any program on that computer reaches the lend
   as its person while Play is on: each Play on is a row under "On your
@@ -670,9 +680,20 @@ seconds, whatever their own computer does (`door::udp::serve`).
   say, never read from its kind: a model's own chat page answers at its
   root as any page does, so what answers there can't tell a page meant for
   a person from one a program came for, and people who came for its
-  address pressed its name (the group page's A/B, 0 of 4 copied it). Nothing more listens: while it is on, the lend's address
-  on that computer, `http://<label>.localhost:<port>/`, which its row says
-  and copies, also lets in a program's request with no key. It must not be
+  address pressed its name (the group page's A/B, 0 of 4 copied it). While it is on, svrngs serves the lend at a port of its own,
+  `http://127.0.0.1:<port>/`, by its label from 20000 to 24999, below the
+  ports every system gives outgoing connections (`room.rs`
+  `page_port_of`), which its row says and copies: a browser gets a
+  name, a program a port, since Python, Node, Go and PowerShell on Windows
+  and any program behind a public name server can't look up a name ending
+  in `.localhost` (`demo/runs/connect-ports-spike`). The port answers only
+  a request whose `Host` is that address itself, so no name pointed at
+  127.0.0.1 reaches it (`room/owner.rs` `asked_for`, `play.rs` `at_port`).
+  It is held on ::1 too, answering `[::1]:<port>` alone, so no other
+  account's program answers one given `localhost:<port>` there;
+  the lend's own origin, `http://<label>.localhost:<port>/`, lets the same
+  program in while it is on, for those that were given it. Either way the
+  request has no key. It must not be
   a page's, so no `Origin` and no `Sec-Fetch-Site`, which a browser sends
   with every request here, by the record API's own decider (`api.rs`
   `page_of`; Node's `fetch` sends `Sec-Fetch-Mode` alone); and its socket
@@ -3591,7 +3612,8 @@ runs, so no other account answers a `<label>.localhost` there: Linux binds
 it even while ::1 is off (`IPV6_FREEBIND`), so it is svrngs's as it comes
 on; svrngs starts without it only on a computer with no IPv6 at all, on
 127.0.0.1 alone, said at warn; any other refusal of ::1 stops it starting
-(`api.rs` `listening`, `alone`). The command,
+(`api.rs` `listening`, `alone`). On Windows it sets no `SO_REUSEADDR`, which there
+lets another account bind the same address (`demo/runs/connect-ports-spike/`). The command,
 `install.sh` and the home page say the page's address in one sentence
 (`svrngs_node::home::address`). The home page, at
 `http://svrngs.localhost:<port>/`, answers only itself — reads from its own

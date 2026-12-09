@@ -19,6 +19,7 @@ import { open, shown, words } from './twin.mjs';
 
 const HOME = new URL('../../../crates/svrngs-node/src/home/', import.meta.url);
 const q = await import(new URL('question.js?v=__VERSION__', HOME).href);
+const { CONNECT } = await import(new URL('page/connect.js?v=__VERSION__', HOME).href);
 
 const AT = 'http://svrngs.localhost:4000';
 const [ADA, BO, CY, CY2, DEE, EVE] = ['a1', 'b2', 'c3', 'c4', 'd5', 'e6'].map((k) => k.repeat(32));
@@ -138,7 +139,7 @@ const CARRIED =
   'On every computer in the group. Each opens as you in your group, reading and writing only its own entries.';
 const LENT =
   'On its lender’s computer, while it’s on. Each opens as you in your group, and may write its own part of the record.';
-const PLAYS = 'Play opens one on this computer, for a program here to connect to.';
+const PLAYS = `${CONNECT} opens one on this computer, for a program here to connect to.`;
 
 // The index's cells, each by its words less its popover's (wifi.js
 // `Address`): what a person reads in the cell before pressing Address.
@@ -471,7 +472,7 @@ test('a person in the door is pressed for what the page holds of them', async ()
     [
       ['a', 'bo’s shelf (k)'],
       ['button', 'Open bo’s page (k)'],
-      ['button', 'Play bo’s game'],
+      ['button', `${CONNECT} bo’s game`],
     ],
   );
   for (const way of ways) assert.ok(way.attributes['aria-describedby'], 'under its caption');
@@ -850,8 +851,8 @@ test('each grid of the index is under the sentence its cells share, and a cell s
     'bo’s notes (k) Address',
     'your shelf (k) Address',
     'Open your page (k) It also opens your friends’ films as you, and they can see what it asks. Address',
-    'bo’s echo (k) Local port (optional) Play',
-    'bo’s game (k) Local port (optional) Play',
+    `bo’s echo (k) Local port (optional) ${CONNECT}`,
+    `bo’s game (k) Local port (optional) ${CONNECT}`,
     'your mine (k) A port this computer lends.',
   ]);
   assert.deepEqual(
@@ -859,7 +860,7 @@ test('each grid of the index is under the sentence its cells share, and a cell s
       ...page.text('#home .index > ul > li > form button'),
       ...page.text('#home .index > ul > li > span button'),
     ],
-    ['Open your page (k)', 'Play', 'Play'],
+    ['Open your page (k)', CONNECT, CONNECT],
   );
   const plays = page
     .all('#home .index > ul > li > div')
@@ -867,7 +868,7 @@ test('each grid of the index is under the sentence its cells share, and a cell s
       pop.attributes['aria-label'],
       pop.childNodes
         .filter((kid) => kid.nodeType === 1)
-        .some((kid) => words(kid).endsWith(' Play')),
+        .some((kid) => words(kid).endsWith(` ${CONNECT}`)),
     ]);
   assert.deepEqual(plays, [
     ['Address of Money', false],
@@ -925,8 +926,8 @@ test('each way in is described by its caption, and each button is named with wha
         words(captions[1]),
         'It also opens your friends’ films as you, and they can see what it asks.',
       ],
-      ['Play', words(captions[2])],
-      ['Play', words(captions[2])],
+      [CONNECT, words(captions[2])],
+      [CONNECT, words(captions[2])],
     ],
   );
   const named = (button) => button.attributes['aria-label'] ?? words(button);
@@ -941,8 +942,8 @@ test('each way in is described by its caption, and each button is named with wha
     [...ways.slice(-3), ...page.all('#home .index > ul > li > div > button')].map(named),
     [
       'Open your page (k)',
-      'Play bo’s echo',
-      'Play bo’s game',
+      `${CONNECT} bo’s echo`,
+      `${CONNECT} bo’s game`,
       ...names.map((name) => `Close: ${name}`),
     ],
   );
@@ -2012,7 +2013,7 @@ test('a lend for programs leads with Play, and a carried app says who brought it
   const page = await home(ada({ people, 'GET /v1/lends?namespace=house': lent }));
   const all = cells(page);
   const model = all.find((cell) => cell.startsWith('cy’s coder (llama-server)'));
-  assert.equal(model, 'cy’s coder (llama-server) Play Address', all.join('\n'));
+  assert.equal(model, `cy’s coder (llama-server) ${CONNECT} Address`, all.join('\n'));
   assert.ok(
     page.text('#home .index > p').includes(PLAYS),
     page.text('#home .index > p').join('\n'),
@@ -2024,7 +2025,7 @@ test('a lend for programs leads with Play, and a carried app says who brought it
     .map(words)
     .find((p) => p.startsWith('cy’s coder'));
   assert.ok(pop?.startsWith(`cy’s coder (llama-server) Lent on ${q.day(at)}.`), pop);
-  assert.ok(!pop?.includes('press Play'), pop);
+  assert.ok(!pop?.includes(`press ${CONNECT}`), pop);
   const brought = `Word fridge “Word magnets your group shares.” Brought by you on ${q.day(at)}.`;
   assert.ok(
     all.some((cell) => cell.startsWith(brought)),
@@ -2069,19 +2070,19 @@ test('Play in one group’s index is said on in every index, and its Stop too', 
   const cells = () =>
     page
       .all('#home section .index li')
-      .filter((td) => td.textContent.match(/(Play|Stop)$/))
+      .filter((td) => td.textContent.match(new RegExp(`(${CONNECT}|Stop)$`)))
       .map(words);
   assert.equal(cells().length, 2, cells().join('\n'));
   const [house, flat] = page.all('#home section .index');
   const id = (table) => ancestorId(table);
-  await page.press(`#${id(house)} .index li button`, 'Play');
+  await page.press(`#${id(house)} .index li button`, CONNECT);
   assert.ok(
     cells().every((cell) => cell.includes('Connect to 127.0.0.1:') && cell.endsWith('Stop')),
     cells().join('\n'),
   );
   await page.press(`#${id(flat)} .index li button`, 'Stop');
   assert.ok(
-    cells().every((cell) => !cell.includes('Connect to') && cell.endsWith('Play')),
+    cells().every((cell) => !cell.includes('Connect to') && cell.endsWith(CONNECT)),
     cells().join('\n'),
   );
   assert.deepEqual(turns, [

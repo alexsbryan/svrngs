@@ -1,0 +1,108 @@
+== tcp, uid 1000 holds 127.0.0.1:41171 [plain]; a second uid tries to take it
+  B uid=12345 bind 127.0.0.1:41171 [plain]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41171 [ra]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41171 [rp]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41171 [ra+rp]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41171 [plain]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41171 [ra]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41171 [rp]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41171 [ra+rp]: refused (Address already in use)
+  B uid=12345 bind :::41171 [plain]: refused (Address already in use)
+  B uid=12345 bind :::41171 [ra]: refused (Address already in use)
+  B uid=12345 bind :::41171 [rp]: refused (Address already in use)
+  B uid=12345 bind :::41171 [ra+rp]: refused (Address already in use)
+  B uid=12345 bind ::1:41171 [plain]: BOUND
+  B uid=12345 bind ::1:41171 [ra]: refused (Address already in use)
+  B uid=12345 bind ::1:41171 [rp]: refused (Address already in use)
+  B uid=12345 bind ::1:41171 [ra+rp]: refused (Address already in use)
+  a client asking 127.0.0.1 is answered by: AAAAAA
+== tcp, uid 1000 holds 127.0.0.1:41067 [ra]; a second uid tries to take it
+  B uid=12345 bind 127.0.0.1:41067 [plain]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41067 [ra]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41067 [rp]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41067 [ra+rp]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41067 [plain]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41067 [ra]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41067 [rp]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41067 [ra+rp]: refused (Address already in use)
+  B uid=12345 bind :::41067 [plain]: refused (Address already in use)
+  B uid=12345 bind :::41067 [ra]: refused (Address already in use)
+  B uid=12345 bind :::41067 [rp]: refused (Address already in use)
+  B uid=12345 bind :::41067 [ra+rp]: refused (Address already in use)
+  B uid=12345 bind ::1:41067 [plain]: BOUND
+  B uid=12345 bind ::1:41067 [ra]: refused (Address already in use)
+  B uid=12345 bind ::1:41067 [rp]: refused (Address already in use)
+  B uid=12345 bind ::1:41067 [ra+rp]: refused (Address already in use)
+  a client asking 127.0.0.1 is answered by: AAAAAA
+== tcp, uid 1000 holds 127.0.0.1:41425 [rp]; a second uid tries to take it
+  B uid=12345 bind 127.0.0.1:41425 [plain]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41425 [ra]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41425 [rp]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41425 [ra+rp]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41425 [plain]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41425 [ra]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41425 [rp]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41425 [ra+rp]: refused (Address already in use)
+  B uid=12345 bind :::41425 [plain]: refused (Address already in use)
+  B uid=12345 bind :::41425 [ra]: refused (Address already in use)
+  B uid=12345 bind :::41425 [rp]: refused (Address already in use)
+  B uid=12345 bind :::41425 [ra+rp]: refused (Address already in use)
+  B uid=12345 bind ::1:41425 [plain]: BOUND
+  B uid=12345 bind ::1:41425 [ra]: refused (Address already in use)
+  B uid=12345 bind ::1:41425 [rp]: refused (Address already in use)
+  B uid=12345 bind ::1:41425 [ra+rp]: refused (Address already in use)
+  a client asking 127.0.0.1 is answered by: AAAAAA
+== udp, uid 1000 holds 127.0.0.1:41481 [plain]; a second uid tries to take it
+  B uid=12345 bind 127.0.0.1:41481 [plain]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41481 [ra]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41481 [rp]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41481 [ra+rp]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41481 [plain]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41481 [ra]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41481 [rp]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41481 [ra+rp]: refused (Address already in use)
+  B uid=12345 bind :::41481 [plain]: refused (Address already in use)
+  B uid=12345 bind :::41481 [ra]: refused (Address already in use)
+  B uid=12345 bind :::41481 [rp]: refused (Address already in use)
+  B uid=12345 bind :::41481 [ra+rp]: refused (Address already in use)
+  B uid=12345 bind ::1:41481 [plain]: BOUND
+  B uid=12345 bind ::1:41481 [ra]: refused (Address already in use)
+  B uid=12345 bind ::1:41481 [rp]: refused (Address already in use)
+  B uid=12345 bind ::1:41481 [ra+rp]: refused (Address already in use)
+  a client asking 127.0.0.1 is answered by: AAAAAA
+== udp, uid 1000 holds 127.0.0.1:41151 [ra]; a second uid tries to take it
+  B uid=12345 bind 127.0.0.1:41151 [plain]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41151 [ra]: BOUND
+  B uid=12345 bind 127.0.0.1:41151 [rp]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41151 [ra+rp]: BOUND
+  B uid=12345 bind 0.0.0.0:41151 [plain]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41151 [ra]: BOUND
+  B uid=12345 bind 0.0.0.0:41151 [rp]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41151 [ra+rp]: BOUND
+  B uid=12345 bind :::41151 [plain]: refused (Address already in use)
+  B uid=12345 bind :::41151 [ra]: BOUND
+  B uid=12345 bind :::41151 [rp]: refused (Address already in use)
+  B uid=12345 bind :::41151 [ra+rp]: BOUND
+  B uid=12345 bind ::1:41151 [plain]: refused (Address already in use)
+  B uid=12345 bind ::1:41151 [ra]: BOUND
+  B uid=12345 bind ::1:41151 [rp]: refused (Address already in use)
+  B uid=12345 bind ::1:41151 [ra+rp]: BOUND
+  a client asking 127.0.0.1 is answered by: BBBBBB
+== udp, uid 1000 holds 127.0.0.1:41455 [rp]; a second uid tries to take it
+  B uid=12345 bind 127.0.0.1:41455 [plain]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41455 [ra]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41455 [rp]: refused (Address already in use)
+  B uid=12345 bind 127.0.0.1:41455 [ra+rp]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41455 [plain]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41455 [ra]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41455 [rp]: refused (Address already in use)
+  B uid=12345 bind 0.0.0.0:41455 [ra+rp]: refused (Address already in use)
+  B uid=12345 bind :::41455 [plain]: refused (Address already in use)
+  B uid=12345 bind :::41455 [ra]: refused (Address already in use)
+  B uid=12345 bind :::41455 [rp]: refused (Address already in use)
+  B uid=12345 bind :::41455 [ra+rp]: refused (Address already in use)
+  B uid=12345 bind ::1:41455 [plain]: BOUND
+  B uid=12345 bind ::1:41455 [ra]: refused (Address already in use)
+  B uid=12345 bind ::1:41455 [rp]: refused (Address already in use)
+  B uid=12345 bind ::1:41455 [ra+rp]: refused (Address already in use)
+  a client asking 127.0.0.1 is answered by: AAAAAA

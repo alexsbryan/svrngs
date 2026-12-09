@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { test } from 'node:test';
+import { CONNECT } from '../../../crates/svrngs-node/src/home/page/connect.js?v=__VERSION__';
 
 register('./layout.mjs', import.meta.url);
 const { PLAY, plays } =
@@ -45,7 +46,7 @@ test('read as it loads, then once a round of the groups’ reads, however many c
     step(again.state, { type: 'answered', n: 1, plays: [] }).refused,
     'play 1 answered after play 2 was asked',
   );
-  assert.equal(step(read, { type: 'yes' }).refused, 'Play takes no yes');
+  assert.equal(step(read, { type: 'yes' }).refused, `${CONNECT} takes no yes`);
 });
 
 test('a turn is PLAY’s: its answer is what has Play on, what it copied kept for its lend, a second turn and a read refused while it runs', () => {
@@ -58,7 +59,7 @@ test('a turn is PLAY’s: its answer is what has Play on, what it copied kept fo
   ])
     assert.equal(
       step(turning.state, m).refused,
-      'a turn is under way, and its answer is what has Play on',
+      `a turn is under way, and its answer is what has ${CONNECT} on`,
     );
   const on = step(turning.state, {
     type: 'answered',
@@ -117,6 +118,6 @@ test('on your network lists each Play on with its Stop, or why none can be read;
     out(plays({ ...read, plays: [unopened] })),
     '<li>[cy’s played · Something else took its port. ]</li>',
   );
-  const why = 'This computer cannot read what has Play on (…).';
+  const why = `This computer cannot read what has ${CONNECT} on (…).`;
   assert.equal(out(plays(step(FIRST, { type: 'unread', n: 1, why }).state)), `<li>${why}</li>`);
 });

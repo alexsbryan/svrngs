@@ -33,7 +33,7 @@ yourself and [lend to your group](lend.md).
   [llama-server](models.md#lend-your-llama-server) and lend the chat page.
   A friend chats from a phone using the GPU in your closet.
 - **[Borrow a Coder](models.md#use-a-friends-model-from-a-program).** Press
-  **Play** on a friend's model and point Aider or OpenCode at its address.
+  **Connect** on a friend's model and point Aider or OpenCode at its address.
   Your editor stays on your computer; their model does the work.
 - **[The GPU Co-op](../../apps/pantry/README.md).** Pantry puts several
   friends' models in one picker, and you pick whose model answers.

@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { test } from 'node:test';
 import { open } from './twin.mjs';
+import { CONNECT } from '../../../crates/svrngs-node/src/home/page/connect.js?v=__VERSION__';
 
 register('./layout.mjs', import.meta.url);
 
@@ -127,14 +128,14 @@ test('Play says where to connect and copies it, and its Stop on your network is 
   const cells = (page) => page.text('#home .index li').join('\n');
 
   const page = await open(`${AT}/`, answers([]));
-  assert.ok(cells(page).includes('Play'), cells(page));
+  assert.ok(cells(page).includes(CONNECT), cells(page));
   assert.ok(!cells(page).includes('Copy its address for a program'), cells(page));
   assert.ok(!cells(page).includes('Connect to'), cells(page));
   await page.type('#home .index li input[type=number]', '0');
-  await page.press('#home .index li button', 'Play');
-  assert.deepEqual(turns, [], 'an invalid port does not turn on ordinary Play');
+  await page.press('#home .index li button', CONNECT);
+  assert.deepEqual(turns, [], `an invalid port does not turn on ordinary ${CONNECT}`);
   await page.type('#home .index li input[type=number]', String(port));
-  await page.press('#home .index li button', 'Play');
+  await page.press('#home .index li button', CONNECT);
   assert.ok(cells(page).includes(`Connect to 127.0.0.1:${port}`), cells(page));
   assert.deepEqual(page.copied, [`127.0.0.1:${port}`]);
 
@@ -143,7 +144,7 @@ test('Play says where to connect and copies it, and its Stop on your network is 
   const line = `cy’s played · on this computer: 127.0.0.1:${port} Stop`;
   assert.ok(again.text('#network li').includes(line), again.text('#network li').join('\n'));
   await again.press('#network li button', 'Stop');
-  assert.ok(!cells(again).includes('Connect to') && cells(again).includes('Play'), cells(again));
+  assert.ok(!cells(again).includes('Connect to') && cells(again).includes(CONNECT), cells(again));
   assert.ok(!again.text('#network li').includes(line), again.text('#network li').join('\n'));
   assert.deepEqual(turns, [
     { on: { key: CY, name: 'played', local_port: port } },
@@ -183,17 +184,17 @@ test('Play on a lend at an address says its address, copies it, and is listed wi
   const cells = (page) => page.text('#home .index li').join('\n');
 
   const page = await open(`${AT}/`, answers([]));
-  const plays = /^(Play|Stop)$/;
+  const plays = new RegExp(`^(${CONNECT}|Stop)$`);
   const buttons = () => page.text('#home .index li button').filter((b) => plays.test(b));
-  assert.deepEqual(buttons(), ['Play'], cells(page));
-  await page.press('#home .index li button', 'Play');
+  assert.deepEqual(buttons(), [CONNECT], cells(page));
+  await page.press('#home .index li button', CONNECT);
   assert.ok(cells(page).includes(`Connect to ${at}. Copied.`), cells(page));
   assert.deepEqual(page.copied, [at]);
   const line = `cy’s model · on this computer: ${at} Stop`;
   assert.ok(page.text('#network li').includes(line), page.text('#network li').join('\n'));
   await page.press('#network li button', 'Stop');
   assert.ok(!cells(page).includes('Connect to'), cells(page));
-  assert.deepEqual(buttons(), ['Play'], cells(page));
+  assert.deepEqual(buttons(), [CONNECT], cells(page));
   assert.deepEqual(turns, [
     { on: { key: CY, name: 'model' } },
     { off: { key: CY, name: 'model' } },

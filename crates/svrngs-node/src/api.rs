@@ -207,7 +207,7 @@ pub enum Unasked {
     Bearer,
     /// svrngs's token itself at a lend's address, where a program that can't ask with a code uses the lend by Play
     /// (`crate::play`).
-    #[error("svrngs doesn't take its token from a program any more. To use what's lent here from a program, press Play on it on your home page, and give the program any text as its key; or, from JavaScript, ask through apps/client/svrngs.mjs, which asks as you at a lend's address too")]
+    #[error("svrngs doesn't take its token from a program any more. To use what's lent here from a program, press {} on it on your home page, and give the program any text as its key; or, from JavaScript, ask through apps/client/svrngs.mjs, which asks as you at a lend's address too", crate::play::word())]
     BearerAtALend,
     /// More than one `Authorization`, so none of them is taken.
     #[error("this request sends more than one Authorization header, so svrngs takes none of them: send one, the code for this connection, as `svrngs ask` and apps/client/svrngs.mjs do")]
@@ -538,12 +538,12 @@ fn listening(listen: SocketAddr) -> Result<tokio::net::TcpListener, ApiError> {
         SocketAddr::V6(_) => tokio::net::TcpSocket::new_v6(),
     };
     let socket = socket.map_err(refused)?;
+    // As tokio's own bind: never on Windows, where it lets another account bind this address too.
+    #[cfg(not(windows))]
     socket.set_reuseaddr(true).map_err(refused)?;
     #[cfg(target_os = "linux")]
     if listen.is_ipv6() {
-        socket2::SockRef::from(&socket)
-            .set_freebind_v6(true)
-            .map_err(refused)?;
+        (socket2::SockRef::from(&socket).set_freebind_v6(true)).map_err(refused)?;
     }
     socket.bind(listen).map_err(refused)?;
     socket.listen(1024).map_err(refused)

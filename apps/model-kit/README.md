@@ -40,7 +40,7 @@ model swap. Then, on your home page, press **Lend apps** and lend it to your gro
 ([lend.md](../../docs/guide/lend.md)).
 
 For each job marked **Open: address** in the kit, tick **For programs**
-after lending it. Friends see its address first and can press **Play** for
+after lending it. Friends see its address first and can press **Connect** for
 programs. For jobs marked **Open: page**, open the shared page on a phone
 and make a real request. Each section's **Open** field makes that choice.
 
