@@ -338,7 +338,7 @@ pub(crate) fn reached(rail: &RingRail, lend: &Lend, group: &str) -> bool {
 /// and a lend's code shown.
 pub fn router(door: Door) -> axum::Router {
     axum::Router::new()
-        .route("/lend/{*rest}", any(through))
+        .route("/lend/{*rest}", any(through::<false>))
         .route(LENDS_ROUTE, get(lends))
         .route(CHOICES, get(choices::choices_of).post(choices::choose))
         .route(
@@ -353,7 +353,7 @@ pub fn router(door: Door) -> axum::Router {
 /// a lend, every method, and nothing else.
 pub fn holders_router(door: Door) -> axum::Router {
     axum::Router::new()
-        .route("/lend/{*rest}", any(through_pass))
+        .route("/lend/{*rest}", any(through::<true>))
         .route(CHOICES, axum::routing::post(choices::stop_with_pass))
         .layer(axum::middleware::from_fn(paged))
         .with_state(door)
@@ -1262,17 +1262,6 @@ impl Asker {
     }
 }
 
-/// One request through the door on the pass holders' protocol.
-async fn through_pass(
-    State(door): State<Door>,
-    dialer: Option<Extension<Dialer>>,
-    via: Option<Extension<Via>>,
-    req: Request,
-) -> Result<Response, Response> {
-    let dialer = dialed(dialer, "you can open this only through your group")?;
-    asked_by(&door, (Who::Holder, dialer), via, req).await
-}
-
 /// A dialer's lend request as its protocol's `who`; a refusal before carrying is said to the feed, one after has ended
 /// its ask ([`Carriage::refused`]).
 async fn asked_by(
@@ -1660,18 +1649,21 @@ fn own_app(
     Ok(app)
 }
 
-/// One request through the door on the members' protocol.
-async fn through(
+/// One request through the door, on the pass holders' protocol where `HOLDER`, else the members'.
+async fn through<const HOLDER: bool>(
     State(door): State<Door>,
     dialer: Option<Extension<Dialer>>,
     via: Option<Extension<Via>>,
     req: Request,
 ) -> Result<Response, Response> {
-    let dialer = dialed(
-        dialer,
-        "you can open this only from a computer in its group",
-    )?;
-    asked_by(&door, (Who::Member, dialer), via, req).await
+    let (who, words): (fn(Dialer) -> Who, _) = match HOLDER {
+        true => (Who::Holder, "you can open this only through your group"),
+        false => (
+            Who::Member,
+            "you can open this only from a computer in its group",
+        ),
+    };
+    asked_by(&door, (who, dialed(dialer, words)?), via, req).await
 }
 
 /// The person this computer's key stands as, by whom a refusal names the
