@@ -722,6 +722,17 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender) {
     (store.clone(), events)
 }
 
+/// `$HOME`, read here alone, at the edge: the data dir and group folders live under it (svrngs cli.rs `places`). `None`
+/// when unset or empty.
+pub fn home() -> Option<PathBuf> {
+    // Windows sets USERPROFILE, whose ACL is its user's, SYSTEM's and the
+    // Administrators' alone, and which `.svrngs` and its secrets inherit.
+    let named = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(named)
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from)
+}
+
 /// The directories this computer keeps in step with `group`'s folders (synced.rs `syncing_in`, the one list), for
 /// `/v1/groups`; or why unreadable.
 pub(crate) fn dirs_of(data_dir: &Path, group: &str) -> Result<Vec<PathBuf>, String> {

@@ -435,6 +435,18 @@ pub fn size(n: u64) -> String {
     }
 }
 
+/// Everything `walked` holds back, a folder's name ending `/`, each with why, by reason then name.
+pub fn held(walked: &Walked) -> Vec<(String, Held)> {
+    let held = (walked
+        .held
+        .iter()
+        .map(|(n, dir, h)| (format!("{n}{}", if *dir { "/" } else { "" }), *h)))
+    .chain((walked.files.iter()).filter_map(|f| Some((f.path.to_string(), f.held?))));
+    let mut held: Vec<(String, Held)> = held.collect();
+    held.sort_by_key(|(n, h)| (*h, n.clone()));
+    held
+}
+
 /// What a lender reads before the question: the top of the folder, at most 12 lines; and what's held back, at most 8.
 pub fn told(walked: &Walked, name: &LendName) -> String {
     let (shown, bytes) = walked.shown();
@@ -469,13 +481,7 @@ pub fn told(walked: &Walked, name: &LendName) -> String {
     if tops.len() > 12 {
         lines.push(format!("    and {} more", tops.len() - 12));
     }
-    let held = (walked
-        .held
-        .iter()
-        .map(|(n, dir, h)| (format!("{n}{}", if *dir { "/" } else { "" }), *h)))
-    .chain((walked.files.iter()).filter_map(|f| Some((f.path.to_string(), f.held?))));
-    let mut held: Vec<(String, Held)> = held.collect();
-    held.sort_by_key(|(n, h)| (*h, n.clone()));
+    let held = held(walked);
     if !held.is_empty() {
         lines.push("  Held back:".into());
         lines.extend(
