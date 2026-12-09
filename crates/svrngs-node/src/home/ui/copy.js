@@ -6,7 +6,7 @@
 // and a page may be refused it, so `unwritten` says how to copy by hand.
 import { html, useMachine } from './view.js?v=__VERSION__';
 import { assertNever, go, no } from './machine.js?v=__VERSION__';
-/** @import { Machine, Step, Store } from './machine.js?v=__VERSION__' */
+/** @import { Machine, Store } from './machine.js?v=__VERSION__' */
 /** @import { Drawn } from './view.js?v=__VERSION__' */
 
 /**
@@ -32,18 +32,6 @@ import { assertNever, go, no } from './machine.js?v=__VERSION__';
 
 /** @type {CopyState['at']['copy'][]} */
 const AGAIN = ['idle', 'copied', 'unwritten'];
-// `said` is the last answer, which takes the place of the one before: a
-// person presses again and again as they send a link to one place after
-// another (web/tests/copy.test.mjs, "with beside").
-/**
- * @param {CopyState} state
- * @param {Extract<CopyMessage, { type: 'copied' | 'unwritten' }>} message
- * @returns {Step<CopyState, CopyEffect>}
- */
-const answered = (state, message) =>
-  state.at.copy === 'copying'
-    ? go(state, { copy: message.type }, { said: message.type })
-    : no(state, `${message.type} answers no copy, as none is being written`);
 /** @type {Machine<CopyState, CopyMessage, CopyEffect>} */
 export const COPY = {
   states: { copy: ['idle', 'copying', 'copied', 'unwritten'] },
@@ -54,9 +42,14 @@ export const COPY = {
         const write = { run: 'write', text: message.text, failed: 'unwritten' };
         return go(state, { copy: 'copying' }, {}, /** @type {CopyEffect} */ (write));
       }
+      // `said` is the last answer, which takes the place of the one before: a
+      // person presses again and again as they send a link to one place after
+      // another (web/tests/copy.test.mjs, "with beside").
       case 'copied':
       case 'unwritten':
-        return answered(state, message);
+        if (state.at.copy !== 'copying')
+          return no(state, `${message.type} answers no copy, as none is being written`);
+        return go(state, { copy: message.type }, { said: message.type });
       default:
         return assertNever(state, message, 'a copy');
     }
