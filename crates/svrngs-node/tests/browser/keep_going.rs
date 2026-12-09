@@ -58,14 +58,7 @@ async fn a_phone_learns_the_group_s_relay_with_no_new_invitation(engine: Engine)
     let (moved, moves) = (ada.clone(), at_home.clone());
     let seen = reopened(engine, args, "reopen.mjs", async move {
         public.shutdown().await.unwrap();
-        let start = std::time::Instant::now();
-        while home(&moved).as_deref() != Some(moves.as_str()) {
-            assert!(
-                start.elapsed() < Duration::from_secs(90),
-                "ada did not move"
-            );
-            tokio::time::sleep(Duration::from_millis(200)).await;
-        }
+        moved_to(&moved, &moves).await;
     })
     .await;
     eprintln!("{seen:#}");
@@ -124,14 +117,7 @@ async fn a_phone_reopens_the_group_and_its_app_with_the_public_site_gone(engine:
     let (moved, moves) = (ada.clone(), at_home.clone());
     let seen = reopened(engine, args, "reopen.mjs", async move {
         public.shutdown().await.unwrap();
-        let start = std::time::Instant::now();
-        while home(&moved).as_deref() != Some(moves.as_str()) {
-            assert!(
-                start.elapsed() < Duration::from_secs(90),
-                "ada did not move"
-            );
-            tokio::time::sleep(Duration::from_millis(200)).await;
-        }
+        moved_to(&moved, &moves).await;
     })
     .await;
     eprintln!("{seen:#}");
@@ -204,29 +190,30 @@ fn holds(node: &Node, group: &str, words: &str) -> bool {
         .contains(words)
 }
 
-/// Rounds on `nodes` until `done`, within 120 s, saying `what` if not.
+/// Rounds on `nodes` until `done`, each inside the hang guard, as is the wait (timing.rs `until`).
 async fn until(nodes: &[&Node], what: &str, done: impl Fn() -> bool) {
-    let start = std::time::Instant::now();
-    while !done() {
-        assert!(start.elapsed() < Duration::from_secs(120), "never: {what}");
-        for node in nodes {
-            let _ = tokio::time::timeout(Duration::from_secs(10), node.round()).await;
+    timing::until(what, || async {
+        if done() {
+            return Ok(());
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
-    }
+        for node in nodes {
+            let round = tokio::time::timeout(timing::HANG_GUARD, node.round()).await;
+            round.expect("a round finishes inside the hang guard");
+        }
+        Err("not yet")
+    })
+    .await
 }
 
-/// `node`'s home `want`, within 90 s.
+/// Until `node`'s home is `want`, inside the hang guard.
 async fn moved_to(node: &Node, want: &str) {
-    let start = std::time::Instant::now();
-    while home(node).as_deref() != Some(want) {
+    timing::until(&format!("ada at {want}"), || async {
         let at = home(node);
-        assert!(
-            start.elapsed() < Duration::from_secs(90),
-            "not at {want}: at {at:?}"
-        );
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
+        (at.as_deref() == Some(want))
+            .then_some(())
+            .ok_or_else(|| format!("at {at:?}"))
+    })
+    .await
 }
 
 /// `file` in `dir` written, by polling for it: the browser half's step.

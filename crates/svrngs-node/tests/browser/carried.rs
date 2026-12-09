@@ -23,16 +23,38 @@ pub(super) async fn carried_at(at: &Node, app: &str) -> String {
 /// [`carried_at`], the app carried by `group`.
 pub(super) async fn carried_in(at: &Node, app: &str, group: &str) -> String {
     let path = format!("/v1/lends?namespace={group}");
-    let by = std::time::Instant::now() + timing::HANG_GUARD;
-    while std::time::Instant::now() < by {
+    timing::until(&format!("{app} listed on the computer"), || async {
         let lends: Value = serde_json::from_str(&at.ask_as_you(&path, None).await.1).unwrap();
-        let listed = lends["lent"].as_array().into_iter().flatten();
-        if let Some(l) = listed.into_iter().find(|l| l["kind"] == app) {
-            return l["origin"].as_str().unwrap().to_string();
+        let mut listed = lends["lent"].as_array().into_iter().flatten();
+        match listed.find(|l| l["kind"] == app) {
+            Some(l) => Ok(l["origin"].as_str().unwrap().to_string()),
+            None => Err(lends),
         }
-        tokio::time::sleep(Duration::from_millis(500)).await;
-    }
-    panic!("{app} is never listed on the computer within the hang guard");
+    })
+    .await
+}
+
+/// Rounds on `computers`, each inside the hang guard, until `done`, the wait inside it too (timing.rs `until`).
+async fn rounds_until(what: &str, computers: &[&Node], done: impl Fn() -> bool) {
+    timing::until(what, || async {
+        if done() {
+            return Ok(());
+        }
+        for computer in computers {
+            let round = tokio::time::timeout(timing::HANG_GUARD, computer.round()).await;
+            round.expect("a round finishes inside the hang guard");
+        }
+        Err("not yet")
+    })
+    .await
+}
+
+/// Until the browser half writes `ready`, inside the hang guard.
+async fn until_ready(what: &str, ready: &Path) {
+    timing::until(what, || async {
+        ready.exists().then_some(()).ok_or("not ready")
+    })
+    .await
 }
 
 in_chromium!(
@@ -135,20 +157,7 @@ document.title = `Money: ${ops.length} by ${ops.map((o) => o.on_behalf_of ?? o.p
         &[("index.html", page.into()), ("money.js", script.into())],
     );
     let held = || at_cy.join("apps/Money/money.js").exists();
-    let by = std::time::Instant::now() + timing::HANG_GUARD;
-    while std::time::Instant::now() < by {
-        if held() {
-            break;
-        }
-        for computer in [&ada, &cy] {
-            let _ = tokio::time::timeout(Duration::from_secs(10), computer.round()).await;
-        }
-        tokio::time::sleep(Duration::from_millis(500)).await;
-    }
-    assert!(
-        held(),
-        "Money never reached cy's folder within the hang guard"
-    );
+    rounds_until("Money reaches cy's folder", &[&ada, &cy], held).await;
     carried_at(&cy, "Money").await;
     let ready = dirs[2].path().join("ready");
     let (go, release) = tokio::sync::oneshot::channel();
@@ -162,13 +171,11 @@ document.title = `Money: ${ops.length} by ${ops.map((o) => o.on_behalf_of ?? o.p
         "title": title,
     });
     let phone = tokio::spawn(drive(engine, "reach.mjs", args, Some(release)));
-    tokio::time::timeout(Duration::from_secs(120), async {
-        while !ready.exists() {
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    })
-    .await
-    .expect("the phone opens the group while ada's computer answers");
+    until_ready(
+        "the phone opens the group while ada's computer answers",
+        &ready,
+    )
+    .await;
     ada.endpoint().close().await;
     drop(ada);
     go.send(()).unwrap();
@@ -293,27 +300,22 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
     );
     // Cy's computer lists ada's pad, so the phone keeps ada's computer to
     // reach the group through.
-    let mut listed = false;
-    let by = std::time::Instant::now() + timing::HANG_GUARD;
-    while std::time::Instant::now() < by {
+    timing::until("cy's computer lists ada's lends", || async {
         let asked = cy
             .ask_as_you(&format!("/v1/lends?namespace={NS}"), None)
             .await;
         let lends: Value = serde_json::from_str(&asked.1).unwrap();
         let mut lent = lends["lent"].as_array().into_iter().flatten();
-        listed = lent.any(|l| l["key"] == ada_key);
-        if listed {
-            break;
+        if lent.any(|l| l["key"] == ada_key) {
+            return Ok(());
         }
         for computer in [&ada, &cy] {
-            let _ = tokio::time::timeout(Duration::from_secs(10), computer.round()).await;
+            let round = tokio::time::timeout(timing::HANG_GUARD, computer.round()).await;
+            round.expect("a round finishes inside the hang guard");
         }
-        tokio::time::sleep(Duration::from_millis(500)).await;
-    }
-    assert!(
-        listed,
-        "cy's computer never listed ada's lends within the hang guard"
-    );
+        Err(lends)
+    })
+    .await;
     // Starved only now: cy's computer came online and listed ada's lends
     // unstarved, so a plant changes nothing before the phone starts.
     if plant != GoesOn::Unplanted {
@@ -329,13 +331,7 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
         "reached": reached,
     });
     let phone = tokio::spawn(drive(engine, "reach.mjs", args, Some(release)));
-    tokio::time::timeout(Duration::from_secs(120), async {
-        while !ready.exists() {
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    })
-    .await
-    .expect("the phone opens the group through cy's computer");
+    until_ready("the phone opens the group through cy's computer", &ready).await;
     let leave = serde_json::to_value(LeaveAsk { group: NS.into() }).unwrap();
     let (_, left) = cy.ask_as_you(LEAVES_ROUTE, Some(leave)).await;
     assert_eq!(
@@ -343,19 +339,11 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
         Outcome::Left
     );
     let cy_key = actor_of(&signing(2));
-    let mut out = false;
-    let by = std::time::Instant::now() + timing::HANG_GUARD;
-    while std::time::Instant::now() < by {
-        out = ada.rail().standing_anywhere(&cy_key).is_none();
-        if out {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(500)).await;
-    }
-    assert!(
-        out,
-        "cy's leave never reached ada's computer within the hang guard"
-    );
+    timing::until("cy's leave reaches ada's computer", || async {
+        let out = ada.rail().standing_anywhere(&cy_key).is_none();
+        out.then_some(()).ok_or("cy still stands")
+    })
+    .await;
     go.send(()).unwrap();
     // Opens the way to ada's relay once the reopened page says it reached house via cy's: an order, by reach.mjs's
     // file, not a clock; else at hang guard.
