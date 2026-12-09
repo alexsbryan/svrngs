@@ -98,23 +98,12 @@ windows() {
   gh run download "$run" --name windows-x86_64 --dir "$out"
   tar -czf "$out/$archive" -C "$out" svrngs.exe
   mv "$out/svrngs.exe" "$out/$exe"
-  python3 - "$out" "$TAG" "$exe" "$archive" <<'PY'
-import hashlib, json, sys
-from pathlib import Path
-
-out, tag, exe, archive = sys.argv[1:]
-out = Path(out)
-
-def digest(name):
-    with (out / name).open("rb") as payload:
-        return hashlib.file_digest(payload, "sha256").hexdigest()
-
-lines = Path("web/install-windows.ps1").read_text().splitlines()
-script = " ".join(line.strip() for line in lines if not line.lstrip().startswith("#"))
-url = f"https://github.com/alexsbryan/svrngs/releases/download/{tag}/{exe}"
-command = f"& {{ {script} }} '{url}' '{digest(exe)}' '{digest(archive)}'"
-(out / "setup.json").write_text(json.dumps(command))
-PY
+  # The installer on one line, its comments dropped, given the download and both files' sums.
+  local script sums
+  script=$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^#/d' web/install-windows.ps1 | paste -sd ' ' -)
+  sums=($(cd "$out" && shasum -a 256 "$exe" "$archive" | cut -d' ' -f1))
+  python3 -c 'import json, sys; print(json.dumps(sys.argv[1]), end="")' >"$out/setup.json" \
+    "& { $script } 'https://github.com/alexsbryan/svrngs/releases/download/$TAG/$exe' '${sums[0]}' '${sums[1]}'"
 }
 
 build() {
