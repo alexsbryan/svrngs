@@ -10,7 +10,7 @@ mod common;
 use common::heard;
 #[path = "common/computers.rs"]
 mod computers;
-use computers::{found, round, signing, until_on as until};
+use computers::{found, round, signing, until_on};
 #[path = "common/on_wire.rs"]
 mod on_wire;
 use on_wire::{bridge_as, http, start, Answer};
@@ -162,10 +162,10 @@ async fn an_app_one_computer_carried_opens_and_writes_on_another_with_it_stopped
     carry(&at_ana, "Money");
     let page = at_cy.join("apps/Money/index.html");
     let script = at_cy.join("apps/Money/app.js");
-    assert!(
-        until(&[ana, cy], || page.exists() && script.exists()).await,
-        "Money reaches Cy's folder"
-    );
+    until_on("Money reaches Cy's folder", &[ana, cy], || {
+        page.exists() && script.exists()
+    })
+    .await;
     ana.net().close().await;
 
     let listed = lends(cy, &group).await;
@@ -712,21 +712,22 @@ async fn a_carried_app_runs_as_it_was_brought_after_a_member_changes_it() {
     carry(&folders[0], "Money");
     let script = |i: usize| std::fs::read_to_string(folders[i].join("apps/Money/app.js"));
     let brought = "// Money's script\n";
-    assert!(
-        until(&[ana, ben, cy], || (0..3)
-            .all(|i| script(i).is_ok_and(|s| s == brought)))
-        .await,
-        "Money reaches every folder"
-    );
+    until_on("Money reaches every folder", &[ana, ben, cy], || {
+        (0..3).all(|i| script(i).is_ok_and(|s| s == brought))
+    })
+    .await;
     let changed = "// Ben's script, run as whoever opens Money\n";
     std::fs::write(folders[1].join("apps/Money/app.js"), changed).unwrap();
-    assert!(
-        until(&[ben, ana, cy], || [0, 2]
-            .iter()
-            .all(|&i| script(i).is_ok_and(|s| s == changed)))
-        .await,
-        "Ben's change reaches Ana's and Cy's folders"
-    );
+    until_on(
+        "Ben's change reaches Ana's and Cy's folders",
+        &[ben, ana, cy],
+        || {
+            [0, 2]
+                .iter()
+                .all(|&i| script(i).is_ok_and(|s| s == changed))
+        },
+    )
+    .await;
     for (who, node, seed) in [("Ana", ana, 1), ("Cy", cy, 3)] {
         let listed = lends(node, &group).await;
         let own = of_kind(&listed, "Money")
@@ -774,10 +775,7 @@ async fn give_s_cards_wait_for_a_lending_person_s_own_yes() {
     .unwrap();
     std::fs::write(give.join("cards.json"), "[]\n").unwrap();
     let there = |i: usize| folders[i].join("apps/give/cards.json").is_file();
-    assert!(
-        until(&[ana, ben], || there(1)).await,
-        "Give's cards reach Ben's folder"
-    );
+    until_on("Give's cards reach Ben's folder", &[ana, ben], || there(1)).await;
     let asked = async |node: &Node| {
         let listed = lends(node, &group).await;
         (listed["changed"].as_array().into_iter().flatten()).any(|c| c["app"] == "give")
@@ -839,19 +837,18 @@ async fn an_author_s_own_change_runs_for_them_and_anyone_else_s_waits_on_their_y
     let read = |i: usize, f: &str| std::fs::read_to_string(folders[i].join("apps/Money").join(f));
     let brought = "// Money's script\n";
     let all = [ana, ben, cy];
-    assert!(
-        until(&all, || (0..3)
-            .all(|i| read(i, "app.js").is_ok_and(|s| s == brought)))
-        .await
-    );
+    until_on("Money reaches every folder", &all, || {
+        (0..3).all(|i| read(i, "app.js").is_ok_and(|s| s == brought))
+    })
+    .await;
     let bens = "// Ben's script, his own change\n";
     std::fs::write(folders[1].join("apps/Money/app.js"), bens).unwrap();
-    assert!(
-        until(&all, || [0, 2]
+    until_on("Ben's change reaches Ana's and Cy's folders", &all, || {
+        [0, 2]
             .iter()
-            .all(|&i| read(i, "app.js").is_ok_and(|s| s == bens)))
-        .await
-    );
+            .all(|&i| read(i, "app.js").is_ok_and(|s| s == bens))
+    })
+    .await;
     assert_eq!(
         served(ben, &group, 2).await,
         (bens.to_string(), false),
@@ -864,7 +861,10 @@ async fn an_author_s_own_change_runs_for_them_and_anyone_else_s_waits_on_their_y
     );
     let cys = "<!doctype html><title>Cy's Money</title><script type=module src=app.js></script>";
     std::fs::write(folders[2].join("apps/Money/index.html"), cys).unwrap();
-    assert!(until(&all, || read(1, "index.html").is_ok_and(|s| s == cys)).await);
+    until_on("Cy's page reaches Ben's folder", &all, || {
+        read(1, "index.html").is_ok_and(|s| s == cys)
+    })
+    .await;
     assert_eq!(
         served(ben, &group, 2).await,
         (brought.to_string(), true),
@@ -891,18 +891,23 @@ async fn a_computer_that_never_held_an_app_as_brought_fetches_it() {
     carry(&at_ana, "Money");
     let script = |dir: &Path| std::fs::read_to_string(dir.join("apps/Money/app.js"));
     let (brought, changed) = ("// Money's script\n", "// Ben's script\n");
-    assert!(until(&[ana, ben], || script(&at_ben).is_ok_and(|s| s == brought)).await);
+    until_on("Money reaches Ben's folder", &[ana, ben], || {
+        script(&at_ben).is_ok_and(|s| s == brought)
+    })
+    .await;
     std::fs::write(at_ben.join("apps/Money/app.js"), changed).unwrap();
-    assert!(until(&[ben, ana], || script(&at_ana).is_ok_and(|s| s == changed)).await);
+    until_on("Ben's change reaches Ana's folder", &[ben, ana], || {
+        script(&at_ana).is_ok_and(|s| s == changed)
+    })
+    .await;
     // Cy's record takes Ben's change first, so Cy's folder never fetches
     // Money as it was brought.
     round(cy).await;
     let at_cy = synced_in(cy, roots[2].path(), &group).await;
-    assert!(
-        until(&[cy, ana, ben], || script(&at_cy)
-            .is_ok_and(|s| s == changed))
-        .await
-    );
+    until_on("Ben's change reaches Cy's folder", &[cy, ana, ben], || {
+        script(&at_cy).is_ok_and(|s| s == changed)
+    })
+    .await;
     let listed = lends(cy, &group).await;
     let own = of_kind(&listed, "Money")
         .into_iter()
@@ -949,10 +954,10 @@ async fn an_app_is_told_each_person_s_time_in_the_group() {
         Outcome::Left
     );
     let cy_key = actor_of(&signing(3));
-    assert!(
-        until(&[ana], || ana.rail().standing_anywhere(&cy_key).is_none()).await,
-        "Cy's leave reaches Ana's computer"
-    );
+    until_on("Cy's leave reaches Ana's computer", &[ana], || {
+        ana.rail().standing_anywhere(&cy_key).is_none()
+    })
+    .await;
     let mut seen = lends(ana, &group).await;
     let waited = std::time::Instant::now();
     while waited.elapsed() < timing::HANG_GUARD {
@@ -1220,10 +1225,7 @@ async fn a_member_writes_on_their_own_computer_s_copy_alone() {
     let at_cy = synced_in(cy, roots[1].path(), &group).await;
     carry(&at_ana, "Money");
     let script = at_cy.join("apps/Money/app.js");
-    assert!(
-        until(&[ana, cy], || script.exists()).await,
-        "Money reaches Cy's folder"
-    );
+    until_on("Money reaches Cy's folder", &[ana, cy], || script.exists()).await;
     let mut listed = lends(cy, &group).await;
     for _ in 0..30 {
         if of_kind(&listed, "Money").len() == 2 {
@@ -2702,10 +2704,16 @@ async fn a_yes_runs_the_new_version_for_its_person_alone_from_a_computer_or_a_ph
     let script = |dir: &Path| std::fs::read_to_string(dir.join("apps/Money/app.js"));
     let brought = "// Money's script\n";
     let all = [ana, ben];
-    assert!(until(&all, || script(&at_ben).is_ok_and(|s| s == brought)).await);
+    until_on("Money reaches Ben's folder", &all, || {
+        script(&at_ben).is_ok_and(|s| s == brought)
+    })
+    .await;
     let bens = "// Ben's script, run once each person says yes\n";
     std::fs::write(at_ben.join("apps/Money/app.js"), bens).unwrap();
-    assert!(until(&all, || script(&at_ana).is_ok_and(|s| s == bens)).await);
+    until_on("Ben's change reaches Ana's folder", &all, || {
+        script(&at_ana).is_ok_and(|s| s == bens)
+    })
+    .await;
     assert_eq!(
         served(ana, &group, 1).await,
         (brought.to_string(), true),
@@ -3291,10 +3299,10 @@ async fn an_app_s_database_syncs_between_the_group_s_computers() {
     let root = tempfile::tempdir().unwrap();
     let at_ben = synced_in(ben, root.path(), &group).await;
     let schema = at_ben.join("apps/Board/schema.sql");
-    assert!(
-        until(&[ana, ben], || schema.exists()).await,
-        "Board reaches Ben’s folder"
-    );
+    until_on("Board reaches Ben’s folder", &[ana, ben], || {
+        schema.exists()
+    })
+    .await;
     drop(folder);
     let origin_b = board_on(ben, &group).await;
     round(ben).await;
@@ -3505,10 +3513,10 @@ async fn a_write_that_seals_a_set_wakes_the_round() {
     let root = tempfile::tempdir().unwrap();
     let at_ben = synced_in(ben, root.path(), &group).await;
     let schema = at_ben.join("apps/Board/schema.sql");
-    assert!(
-        until(&[ana, ben], || schema.exists()).await,
-        "Board reaches Ben’s folder"
-    );
+    until_on("Board reaches Ben’s folder", &[ana, ben], || {
+        schema.exists()
+    })
+    .await;
     let origin_b = board_on(ben, &group).await;
     for node in [ben, ana] {
         round(node).await;
@@ -3614,18 +3622,15 @@ async fn every_computer_whose_person_said_yes_keeps_the_app_s_database() {
             .iter()
             .all(|d| d.join("apps/Board").join(f).exists())
     };
-    assert!(
-        until(&all, || has("index.html")).await,
-        "Board reaches every folder"
-    );
+    until_on("Board reaches every folder", &all, || has("index.html")).await;
     let said = on_home(ben, "/runs", &json!([group, "Board"])).await;
     assert!(said.status().is_success(), "{:?}", said.text().await);
     let schema = "CREATE TABLE cards (id TEXT NOT NULL PRIMARY KEY, title TEXT);\n";
     std::fs::write(folders[0].join("apps/Board/schema.sql"), schema).unwrap();
-    assert!(
-        until(&all, || has("schema.sql")).await,
-        "its schema reaches every folder"
-    );
+    until_on("its schema reaches every folder", &all, || {
+        has("schema.sql")
+    })
+    .await;
     let origin_a = board_on(ana, &group).await;
     let milk = json!({ "write": [{ "insert": "cards", "row": { "id": "c1", "title": "milk" } }] });
     assert_eq!(
@@ -3739,10 +3744,10 @@ async fn a_phone_reads_through_any_computer_that_keeps_the_app_and_a_removed_one
     let root = tempfile::tempdir().unwrap();
     let at_ben = synced_in(ben, root.path(), &group).await;
     let schema = at_ben.join("apps/Board/schema.sql");
-    assert!(
-        until(&[ana, ben], || schema.exists()).await,
-        "Board reaches Ben’s folder"
-    );
+    until_on("Board reaches Ben’s folder", &[ana, ben], || {
+        schema.exists()
+    })
+    .await;
     drop(folder);
     let origin_b = board_on(ben, &group).await;
     let milk = json!({ "write": [{ "insert": "cards", "row": { "id": "c1", "title": "milk" } }] });
@@ -4008,10 +4013,10 @@ async fn every_computer_takes_the_widest_version_a_member_runs() {
     let root = tempfile::tempdir().unwrap();
     let at_ben = synced_in(ben, root.path(), &group).await;
     let schema = at_ben.join("apps/Board/schema.sql");
-    assert!(
-        until(&[ana, ben], || schema.exists()).await,
-        "Board reaches Ben’s folder"
-    );
+    until_on("Board reaches Ben’s folder", &[ana, ben], || {
+        schema.exists()
+    })
+    .await;
     let origin_b = board_on(ben, &group).await;
     let milk = json!({ "write": [{ "insert": "cards", "row": { "id": "c1", "title": "milk" } }] });
     assert_eq!(sql(ana, &origin_a, milk).await.0, 200);
@@ -4227,10 +4232,10 @@ async fn a_write_answered_is_kept_through_kill_9_and_reaches_another_computer() 
     let (_, _folder) = board(&ana, &group).await;
     let at_ben = synced_in(&ben, root.path(), &group).await;
     let schema = at_ben.join("apps/Board/schema.sql");
-    assert!(
-        until(&[&ana, &ben], || schema.exists()).await,
-        "Board reaches Ben’s folder"
-    );
+    until_on("Board reaches Ben’s folder", &[&ana, &ben], || {
+        schema.exists()
+    })
+    .await;
     let origin_b = board_on(&ben, &group).await;
     round(&ben).await;
     ana.net().close().await;
@@ -4385,10 +4390,10 @@ async fn a_member_s_version_that_runs_an_expression_or_makes_rows_is_refused_eve
     let root = tempfile::tempdir().unwrap();
     let at_ben = synced_in(ben, root.path(), &group).await;
     let schema = at_ben.join("apps/Board/schema.sql");
-    assert!(
-        until(&[ana, ben], || schema.exists()).await,
-        "Board reaches Ben’s folder"
-    );
+    until_on("Board reaches Ben’s folder", &[ana, ben], || {
+        schema.exists()
+    })
+    .await;
     let origin_b = board_on(ben, &group).await;
     round(ben).await;
     let card = |id: &str, by: &str| json!({ "write": [{ "insert": "cards", "row": { "id": id, "title": by } }] });
