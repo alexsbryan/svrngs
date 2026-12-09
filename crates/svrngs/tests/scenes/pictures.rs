@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde_json::json;
+use serde_json::{json, Value};
 use tokio::io::AsyncBufReadExt;
 use tokio::process::Child;
 
@@ -49,23 +49,23 @@ fn programs() -> PathBuf {
 
 /// `node <file> <port> <title> <line>` started in `dir`, once it says it listens.
 async fn serve(dir: &Path, file: &str, port: u16, title: &str, line: &str) -> Child {
-    let mut child = tokio::process::Command::new("node")
-        .arg(dir.join(file))
+    let mut node = tokio::process::Command::new("node");
+    node.arg(dir.join(file))
         .args([&port.to_string(), title, line])
-        .current_dir(dir)
-        .stdout(std::process::Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .expect("node runs");
-    let mut said = tokio::io::BufReader::new(child.stdout.take().unwrap()).lines();
-    let ready = tokio::time::timeout(crate::timing::HANG_GUARD, said.next_line()).await;
-    let ready = ready.expect("the program listens within the hang guard");
-    assert_eq!(
-        ready.unwrap().as_deref(),
-        Some("ready"),
-        "node {file} on {port}"
-    );
+        .current_dir(dir);
+    let (child, ready) = started(node).await;
+    assert_eq!(ready, "ready", "node {file} on {port}");
     child
+}
+
+/// `run` started, and the first line it prints, read within the hang guard.
+async fn started(mut run: tokio::process::Command) -> (Child, String) {
+    let run = run.stdout(std::process::Stdio::piped()).kill_on_drop(true);
+    let mut child = run.spawn().expect("node runs");
+    let mut said = tokio::io::BufReader::new(child.stdout.take().unwrap()).lines();
+    let first = tokio::time::timeout(crate::timing::HANG_GUARD, said.next_line()).await;
+    let first = first.expect("the program listens within the hang guard");
+    (child, first.unwrap().unwrap_or_default())
 }
 
 /// `who` lends the program on `port` as `name` to each of `groups` with `svrngs share`, as from a terminal.
@@ -412,4 +412,476 @@ async fn ask_to_join(engine: Engine) {
         "ask to join: Sam asked by Lin's ended invitation, Lin let Sam in, and Sam is in House"
     );
     drop((lin, sam));
+}
+
+/// `who`'s listing of `person`'s lend `name` in `group`, once `holds` is true of it, within the hang guard.
+async fn listed(
+    who: &Person,
+    group: &str,
+    (person, name): (&str, &str),
+    holds: impl Fn(&Value) -> bool,
+) -> Value {
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
+        let lends = who.get(&format!("/v1/lends?namespace={group}")).await;
+        let listed = lends["lent"].as_array().cloned().unwrap_or_default();
+        let it = listed
+            .into_iter()
+            .find(|l| l["person"] == person && l["name"] == name);
+        if let Some(it) = it.filter(&holds) {
+            return it;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    panic!(
+        "{} lists no {person}'s {name} as the story needs within the hang guard; its log is {}",
+        who.name,
+        who.log().display()
+    )
+}
+
+/// A stand-in for Scout's search and model at once, as apps/scout/server.test.mjs stands them in: no key or model here.
+const SEARCH: &str = r#"import { createServer } from 'node:http';
+const [port] = process.argv.slice(2);
+const PLAN = { searches: [{ q: 'feeding a sourdough starter', topic: 'general' }], widget: null };
+const CHOICE = {
+  answer: 'Most bakers feed a starter equal weights of starter, flour and water [1], once or twice a day at room temperature [2]. A 1:5:5 feed slows it when you bake less often [4].',
+  picks: [{ n: 1, why: 'the ratios, by weight' }, { n: 2, why: 'how often, by temperature' }, { n: 4, why: 'bakers comparing 1:1:1 and 1:5:5' }],
+  more: [],
+};
+const FOUND = [
+  ['Feeding a sourdough starter: ratios explained', 'ratios', 'Equal weights of starter, flour and water, 1:1:1, is where most start.'],
+  ['How often to feed your starter', 'how-often', 'At room temperature, once or twice a day; in the fridge, once a week.'],
+  ['Sourdough starter troubleshooting', 'trouble', 'Hooch, a sour smell, no rise: what each means.'],
+  ['1:1:1 or 1:5:5? Bakers compare', 'compare', 'A stiffer 1:5:5 feed peaks later, for a baker who bakes less often.'],
+].map(([title, path, content]) => ({ title, url: `https://bread.example.org/${path}`, content }));
+createServer(async (asked, answer) => {
+  let body = '';
+  for await (const c of asked) body += c;
+  const json = (said) => {
+    answer.writeHead(200, { 'content-type': 'application/json' });
+    answer.end(JSON.stringify(said));
+  };
+  if (asked.url === '/v1/models') return json({ data: [{ id: 'stand-in' }] });
+  if (asked.url === '/search') return json({ results: FOUND });
+  const planning = JSON.parse(body).messages[0].content.startsWith('You plan');
+  json({ choices: [{ message: { content: JSON.stringify(planning ? PLAN : CHOICE) } }] });
+}).listen(Number(port), '127.0.0.1', () => console.log('ready'));
+"#;
+
+/// Scout as its README starts it, on `port`, settings kept in `settings`, searching the stand-in at `search`.
+async fn scout(port: u16, settings: &Path, search: &str) -> Child {
+    let mut node = tokio::process::Command::new("node");
+    let port = port.to_string();
+    node.arg(crate::harness::repo().join("apps/scout/server.mjs"))
+        .args(["--port", &port, "--search", search, "--settings"])
+        .arg(settings)
+        // The story's keys are the ones Lin types; none from the shell this runs in.
+        .env_remove("TAVILY_API_KEY")
+        .env_remove("SCOUT_MODEL_KEY");
+    let (child, said) = started(node).await;
+    assert!(said.starts_with("scout: at"), "Scout on {port}: {said}");
+    child
+}
+
+picture!(
+    /// docs/pictures/scout/search.gif: Lin sets up Scout and lends it; Bo asks and keeps a result; a Scout with no key.
+    scout_search
+);
+async fn scout_search(engine: Engine) {
+    let scene = Scene::new("pictures-scout", engine).await;
+    let people = [("lin", Engine::Chromium), ("bo", Engine::Chromium)];
+    let mut browsers = Browsers::driven(DRIVER, engine, &people).await;
+    let (lin, house) = scene.founds("Lin", HOUSE).await;
+    let bo = scene.joins("Bo", &lin.invites(&house).await, HOUSE).await;
+    let dir = scene.scratch("search");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("search.mjs"), SEARCH).unwrap();
+    let at = free_port();
+    let _search = serve(&dir, "search.mjs", at, "", "").await;
+    let search = format!("http://127.0.0.1:{at}");
+
+    // Lin sets it up at its own address, where Settings shows, then lends it.
+    let port = free_port();
+    let _scout = scout(port, &dir.join("lin.json"), &search).await;
+    steps(
+        &mut browsers,
+        "lin",
+        json!([
+            { "goto": format!("http://localhost:{port}/") },
+            { "wait": "Set it up below", "within": 60_000 },
+            { "fill": "input[name=searchKey]", "value": "tvly-lins-own-key" },
+            { "fill": "input[name=model]", "value": format!("{search}/v1") },
+            { "shot": "scout-settings", "say": "Lin starts Scout on her computer. At its own address, Settings: her search key, her model’s address, and how many searches a question, a person and everyone may spend.", "at": "#settings" },
+            { "click": "Save", "until": "read what you search", "within": 60_000 },
+        ]),
+    )
+    .await;
+    share(&scene, &lin, port, "scout", &[HOUSE]).await;
+
+    let at = bo.lent_by(&house, "Lin", "scout").await;
+    steps(
+        &mut browsers,
+        "bo",
+        json!([
+            { "goto": at },
+            { "wait": "read what you search", "within": 60_000 },
+            { "fill": "#q", "value": "How should I feed a sourdough starter?" },
+            { "click": "Search", "until": "From the results below", "within": 60_000 },
+            { "shot": "scout-results", "say": "She lends it to House. Bo opens Lin’s scout and asks a question: the results worth opening, and a short answer that cites them." },
+            { "click": "Keep for the group", "until": "Kept: your group sees it below" },
+            { "shot": "scout-kept", "say": "Bo presses Keep for the group. The next person who asks the same question sees it, with nothing spent.", "at": "#kept" },
+        ]),
+    )
+    .await;
+
+    // A second Scout with no key: Bo opens it once, and is answered 503.
+    let port = free_port();
+    let _bare = scout(port, &dir.join("bare.json"), &search).await;
+    share(&scene, &lin, port, "scout-2", &[HOUSE]).await;
+    let bare = bo.lent_by(&house, "Lin", "scout-2").await;
+    let unready = "Wasn’t ready when opened at";
+    steps(
+        &mut browsers,
+        "bo",
+        json!([
+            { "goto": bare },
+            { "wait": "no search key yet", "within": 60_000 },
+            { "poll": bo.group_page(&house), "re": unready, "within": 60_000, "every": 2_000 },
+            { "shot": "scout-unready", "say": "A Scout with no key yet: on Bo’s House page, its line says when it wasn’t ready, and to open it to see why.", "at": format!("text={unready}") },
+        ]),
+    )
+    .await;
+    steps(
+        &mut browsers,
+        "lin",
+        json!([
+            { "goto": computer(&lin) },
+            { "wait": exact("scout-2 · Not ready"), "within": 60_000 },
+            { "shot": "scout-not-ready", "say": "On Lin’s home page, its line says Not ready.", "at": "#acts" },
+        ]),
+    )
+    .await;
+    eprintln!(
+        "scout: Lin set it up and lent it, Bo asked and kept a result, a bare Scout said not ready"
+    );
+    drop((lin, bo));
+}
+
+/// menu's folder for its code: what it runs, a README, and what a borrower never reads, a secret and its data.
+fn menu_folder() -> PathBuf {
+    let dir = PathBuf::from("/tmp/menu");
+    std::fs::create_dir_all(&dir).unwrap();
+    let readme = "# menu\n\nTonight's menu for the house, one page.\n\n    node menu.mjs <port> <title> <line>\n\nGET / answers the page; nothing else is served.\n";
+    for (file, words) in [
+        ("menu.mjs", PROGRAM),
+        ("README.md", readme),
+        (".env", "MENU_ADMIN_PASSWORD=lentils\n"),
+        ("menu.db", "SQLite format 3\0"),
+    ] {
+        std::fs::write(dir.join(file), words).unwrap();
+    }
+    dir
+}
+
+picture!(
+    /// docs/pictures/code/its-code.gif: Lin shows menu's code to House from its page; Bo reads it under Code.
+    its_code
+);
+async fn its_code(engine: Engine) {
+    let scene = Scene::new("pictures-its-code", engine).await;
+    let people = [("lin", Engine::Chromium), ("bo", Engine::Chromium)];
+    let mut browsers = Browsers::driven(DRIVER, engine, &people).await;
+    let (lin, house) = scene.founds("Lin", HOUSE).await;
+    let bo = scene.joins("Bo", &lin.invites(&house).await, HOUSE).await;
+    let dir = menu_folder();
+    let port = free_port();
+    let _menu = serve(&dir, "menu.mjs", port, "Menu", "Tonight: lentil soup").await;
+    share(&scene, &lin, port, "menu", &[HOUSE]).await;
+
+    steps(
+        &mut browsers,
+        "lin",
+        json!([
+            { "goto": lend_page(&lin, "menu") },
+            { "wait": "Its code", "within": 60_000 },
+            { "fill": "#code-folder", "value": dir.display().to_string() },
+            { "click": "See what would be shown", "until": "What they can read", "within": 60_000 },
+            { "shot": "code-list", "say": "On menu’s page, Its code: the folder menu runs from. See what would be shown lists what House could read, and what’s held back: .env and menu.db.", "at": "text=What’s held back" },
+            { "click": format!("Show this code to {HOUSE}"), "until": "can read menu’s code", "within": 60_000 },
+            { "shot": "code-shown", "say": "Lin presses Show this code to House. House reads it from her computer while it’s on; nothing is copied.", "at": "text=can read menu’s code" },
+        ]),
+    )
+    .await;
+
+    let menu = listed(&bo, &house, ("Lin", "menu"), |l| !l["source"].is_null()).await;
+    let key = menu["key"].as_str().expect("a lend's key");
+    let code = format!(
+        "{}?view=code&namespace={house}&key={key}&name=menu",
+        bo.home_page()
+    );
+    let link = "a[aria-label=\"Code of Lin’s menu\"]";
+    steps(
+        &mut browsers,
+        "bo",
+        json!([
+            { "goto": bo.group_page(&house) },
+            { "see": link, "within": 60_000 },
+            { "shot": "code-link", "say": "On Bo’s home page, Code beside Lin’s menu.", "at": link },
+            { "goto": code },
+            { "wait": "Tonight's menu for the house", "within": 60_000 },
+            { "shot": "code-view", "say": "Code of Lin’s menu: its files in a table, the README first, each file as text, for Bo and his programs and agents." },
+        ]),
+    )
+    .await;
+    eprintln!("its code: Lin showed menu's code to House; Bo read its README");
+    drop((lin, bo));
+}
+
+/// An OpenAI-style stand-in: `node model.mjs <port> <title> <answer>` answers every chat with `answer`.
+const MODEL: &str = r#"import { createServer } from 'node:http';
+const [port, title, line] = process.argv.slice(2);
+createServer((asked, answer) => {
+  if (asked.method === 'POST' && asked.url.endsWith('/chat/completions')) {
+    answer.writeHead(200, { 'content-type': 'application/json' });
+    return answer.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: line } }] }));
+  }
+  answer.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  answer.end(`<!doctype html><title>${title}</title><h1>${title}</h1><p>OpenAI’s API, at /v1.</p>`);
+}).listen(Number(port), '127.0.0.1', () => console.log('ready'));
+"#;
+
+/// Bo's script: OpenAI's chat API asked at the base URL it is given, no proxy between.
+const ASK: &str = r#"import json, sys, urllib.request
+
+ask = {"model": "model", "messages": [{"role": "user", "content": "What should we cook tonight?"}]}
+sent = urllib.request.Request(sys.argv[1] + "chat/completions", json.dumps(ask).encode(), {"content-type": "application/json"})
+answer = urllib.request.build_opener(urllib.request.ProxyHandler({})).open(sent)
+print(json.load(answer)["choices"][0]["message"]["content"])
+"#;
+
+/// `said` drawn as a terminal draws it, light on dark (as crates/svrngs/tests/terminal.mjs does), as a page to open.
+fn terminal(said: &str) -> String {
+    use base64::Engine as _;
+    let said = said
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    let page = format!("<!doctype html><meta charset=utf-8><body style=\"margin:0;background:#1e1e1e;min-height:100vh\"><pre style=\"margin:0;padding:20px 24px;color:#e8e8e8;font:17px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap\">{said}</pre>");
+    let page = base64::engine::general_purpose::STANDARD.encode(page);
+    format!("data:text/html;base64,{page}")
+}
+
+picture!(
+    /// docs/pictures/connect/connect.gif: Bo presses Connect beside Sam's model, and a Python script asks it there.
+    connect
+);
+async fn connect(engine: Engine) {
+    let scene = Scene::new("pictures-connect", engine).await;
+    let mut browsers = Browsers::driven(DRIVER, engine, &[("bo", Engine::Chromium)]).await;
+    let (sam, house) = scene.founds("Sam", HOUSE).await;
+    let bo = scene.joins("Bo", &sam.invites(&house).await, HOUSE).await;
+    let dir = scene.scratch("programs");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("model.mjs"), MODEL).unwrap();
+    std::fs::write(dir.join("ask.py"), ASK).unwrap();
+    let port = free_port();
+    let cook = "Lentil soup: it’s cold out, and there are lentils in the cupboard.";
+    let _model = serve(&dir, "model.mjs", port, "model", cook).await;
+    share(&scene, &sam, port, "model", &[HOUSE]).await;
+    let programs = json!({ "lend": "model", "to": { "for-programs": true } });
+    sam.on_home_page("/lent", &programs).await;
+    listed(&bo, &house, ("Sam", "model"), |l| l["for_programs"] == true).await;
+
+    let button = "button[aria-label=\"Connect Sam’s model\"]";
+    steps(
+        &mut browsers,
+        "bo",
+        json!([
+            { "goto": bo.group_page(&house) },
+            { "see": button, "within": 60_000 },
+            { "click": "Connect Sam’s model", "until": r"Connect to http://127\.0\.0\.1:\d+/\.", "within": 60_000 },
+            { "shot": "connect-on", "say": "Sam lends a model to House. On Bo’s home page he presses Connect beside it: the line says where, on his own computer, and copies it.", "at": "button[aria-label=\"Stop Sam’s model\"]" },
+        ]),
+    )
+    .await;
+
+    let plays = bo.get("/v1/play").await;
+    let rows = plays.as_array().cloned().unwrap_or_default();
+    let row = (rows.iter()).find(|r| r["name"] == "model" && r["open"]["is"] == "at");
+    let at = row.and_then(|r| r["at"].as_str());
+    let at = at.expect("Connect is on for Sam's model");
+    let base = format!("{}/v1/", at.trim_end_matches('/'));
+    let ran = tokio::process::Command::new("python3")
+        .arg(dir.join("ask.py"))
+        .arg(&base)
+        .output();
+    let ran = tokio::time::timeout(crate::timing::HANG_GUARD, ran).await;
+    let ran = ran.expect("the script ends within the hang guard");
+    let ran = ran.expect("python3 runs");
+    let printed = String::from_utf8_lossy(&ran.stdout);
+    assert!(
+        ran.status.success() && printed.contains("Lentil soup"),
+        "Bo's script asks Sam's model at {base}: {printed}{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let said = format!("$ cat ask.py\n{ASK}$ python3 ask.py {base}\n{printed}");
+    steps(
+        &mut browsers,
+        "bo",
+        json!([
+            { "goto": terminal(&said) },
+            { "shot": "connect-script", "say": "A short Python script on Bo’s computer, given that address with v1 on the end, asks Sam’s model a question, and prints its answer." },
+        ]),
+    )
+    .await;
+    eprintln!("connect: Bo connected to Sam's model at {at}; his script printed {printed:?}");
+    drop((sam, bo));
+}
+
+const FILM: &str = "Film Club";
+const LIBRARY: &str = "Elm Street Library";
+
+picture!(
+    /// docs/pictures/borrow/phone.gif: Mei's phone adds Elm Street Library's link on Film Club's page and opens its model.
+    phone_library
+);
+async fn phone_library(engine: Engine) {
+    let scene = Scene::new("pictures-phone-library", engine).await;
+    let (page, _served) = scene.page().await;
+    let mut browsers = Browsers::driven(DRIVER, engine, &[("mei", Engine::Webkit)]).await;
+    let relay = relay_url(&scene.relay);
+    let new = [
+        "new", FILM, "--as", "Sam", "--origin", &page, "--relay", &relay,
+    ];
+    let sam = scene.start("Sam", &new).await;
+    let film = sam.group_named(FILM).await;
+    let device = json!({ "group": film, "device": false });
+    let joins = sam.on_home_page("/link", &device).await;
+    let joins = joins["https"].as_str().expect("a link a phone opens");
+
+    // The library, in no group of Film Club's, lends its model and makes Film Club a link.
+    let (library, _) = scene.founds("Ada", "Staff").await;
+    let dir = programs();
+    let port = free_port();
+    let line = "Ask it about tonight’s film.";
+    let _model = serve(&dir, "menu.mjs", port, "Elm Street Library’s model", line).await;
+    share(&scene, &library, port, "model", &["Staff"]).await;
+    let trust = ["trust", "model", "--name", FILM, "--from", LIBRARY];
+    let said = scene.command(&library, &trust, "").await;
+    let link = (said.lines()).find(|l| l.starts_with(svrngs_node::borrow::PREFIX));
+    let link = link.unwrap_or_else(|| panic!("the library's link for {FILM}: {said}"));
+
+    let row = exact(&format!("model, lent to “{FILM}” by “{LIBRARY}”."));
+    steps(
+        &mut browsers,
+        "mei",
+        json!([
+            { "goto": joins },
+            { "fill": "#name", "value": "Mei" },
+            { "click": "Join", "at": "#join", "until": exact(&format!("Bring more to {FILM}")) },
+            { "unfold": "#shelf details" },
+            { "fill": "#borrowing", "value": link },
+            { "shot": "phone-paste", "say": "Mei has only her phone. On Film Club’s page she opens Bring more to Film Club and pastes the link Elm Street Library sent.", "at": "#borrowing-form" },
+            { "click": "Add", "at": "#borrowing-form", "until": row, "within": 60_000 },
+            { "shot": "phone-added", "say": "She presses Add. Under Lent to your group: model, lent to Film Club by Elm Street Library.", "at": "#borrow" },
+            { "click": "Open model", "at": "#borrow", "until": exact(line), "within": 90_000 },
+            { "shot": "phone-open", "say": "Open model opens what the library lends, on her phone." },
+        ]),
+    )
+    .await;
+    eprintln!("phone library: Mei's phone added {LIBRARY}'s link in {FILM} and opened its model");
+    drop((sam, library));
+}
+
+picture!(
+    /// docs/pictures/apps/not-answering.gif: House rules and Money open while Ana's svrngs stops, then back by themselves.
+    not_answering
+);
+async fn not_answering(engine: Engine) {
+    let scene = Scene::new("pictures-not-answering", engine).await;
+    // Ana's two tabs, a browser each: House rules, and Money.
+    let tabs = [("rules", Engine::Chromium), ("money", Engine::Chromium)];
+    let mut browsers = Browsers::driven(DRIVER, engine, &tabs).await;
+    let (mut ana, house) = scene.founds("Ana", HOUSE).await;
+    let tick = |app: &str| format!("#home label:has-text('{app}') input");
+    steps(
+        &mut browsers,
+        "rules",
+        json!([
+            { "goto": ana.group_page(&house) },
+            { "unfold": "details:has(> summary:text-is(\"Add an app\"))" },
+            { "check": tick("House rules") },
+            { "check": tick("Money") },
+            { "click": format!("Bring the ticked ones to {HOUSE}"), "until": "You brought" },
+        ]),
+    )
+    .await;
+    let rules = ana.opens(&house, "House-rules").await;
+    let money = ana.opens(&house, "Money").await;
+    let drawn = r"How does your house decide its rules\?";
+    steps(
+        &mut browsers,
+        "rules",
+        json!([
+            { "goto": rules },
+            { "wait": drawn, "within": 60_000 },
+            { "shot": "apps-rules", "say": "Ana has House rules open in a tab." },
+        ]),
+    )
+    .await;
+    steps(
+        &mut browsers,
+        "money",
+        json!([
+            { "goto": money },
+            { "see": "#what", "within": 60_000 },
+            { "fill": "#what", "value": "the groceries" },
+            { "fill": "#amount", "value": "30" },
+        ]),
+    )
+    .await;
+
+    ana.cut_power().await;
+    let down = "Your house’s rules can’t be read just now: svrngs on this computer isn’t answering. This page will try again by itself.";
+    steps(
+        &mut browsers,
+        "rules",
+        json!([
+            { "wait": exact(down), "within": 30_000 },
+            { "shot": "apps-down", "say": "svrngs stops on her computer. House rules shows nothing from before as current: it says it can’t be read just now, and will try again by itself." },
+        ]),
+    )
+    .await;
+    let paid = "Add it, paid by you";
+    steps(
+        &mut browsers,
+        "money",
+        json!([
+            { "click": paid, "until": "That isn’t saved" },
+            { "shot": "apps-unsaved", "say": "In Money she presses Add it, paid by you. The line says nothing reached her group, to press again in a moment; what she typed stays.", "at": "#said" },
+        ]),
+    )
+    .await;
+
+    ana.boots().await;
+    steps(
+        &mut browsers,
+        "rules",
+        json!([
+            { "wait": drawn, "within": 60_000 },
+            { "shot": "apps-back", "say": "svrngs starts again, and House rules comes back by itself." },
+        ]),
+    )
+    .await;
+    steps(
+        &mut browsers,
+        "money",
+        json!([
+            { "click": paid, "until": exact("Saved."), "within": 60_000 },
+            { "shot": "apps-saved", "say": "Her second press in Money says Saved.", "at": "#said" },
+        ]),
+    )
+    .await;
+    eprintln!("not answering: House rules and Money said svrngs wasn't answering, then came back");
+    drop(ana);
 }
