@@ -11,9 +11,9 @@
 import assert from 'node:assert/strict';
 import { execFile as exec, spawn } from 'node:child_process';
 import { chmodSync, closeSync, mkdirSync, openSync, writeFileSync } from 'node:fs';
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile, rename, stat, writeFile } from 'node:fs/promises';
 import http from 'node:http';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { svrngs } from '../../apps/client/svrngs.mjs';
@@ -185,6 +185,81 @@ async function fileOn(folder, name, text) {
   );
 }
 
+async function priorMagnets(folder) {
+  const tag = process.env.SVRNGS_TEST_PREVIOUS_TAG;
+  assert.match(tag ?? '', /^v\d+\.\d+\.\d+$/, 'the upgrade gate names the prior release');
+  const { stdout } = await run(
+    'git',
+    ['ls-tree', '-r', '--name-only', `${tag}:apps/magnets`],
+    limit,
+  );
+  const files = stdout
+    .trim()
+    .split('\n')
+    .filter((name) => !name.startsWith('tests/'));
+  assert.ok(
+    files.includes('schema.sql') && files.includes('index.html'),
+    `${tag}'s Magnets: ${files}`,
+  );
+  const to = join(folder, 'apps/magnets');
+  mkdirSync(to, { recursive: true });
+  for (const name of files) {
+    const { stdout: bytes } = await run('git', ['show', `${tag}:apps/magnets/${name}`], {
+      ...limit,
+      encoding: 'buffer',
+    });
+    mkdirSync(dirname(join(to, name)), { recursive: true });
+    await writeFile(join(to, name), bytes);
+  }
+}
+
+async function magnetsBefore(s) {
+  await priorMagnets(s.folders[0]);
+  const sam = svrngs(join(world, 'sam/.svrngs'));
+  const bo = svrngs(join(world, 'bo/.svrngs'));
+  const origin = async (client) =>
+    until('the prior release lists Magnets', async () => {
+      const lends = await client.ask(`/v1/lends?namespace=${s.id}`);
+      const at = lends.lent.find((lend) => lend.kind === 'magnets')?.origin;
+      assert.ok(at, `Magnets is not listed: ${JSON.stringify(lends)}`);
+      return new URL('svrngs/sql', at).href;
+    });
+  const [samAt, boAt] = await Promise.all([origin(sam), origin(bo)]);
+  const rows = (client, at) =>
+    client.ask(at, { sql: 'SELECT id, position FROM magnets ORDER BY id' });
+  const before = [{ id: 'before-update', position: 1 }];
+  assert.deepEqual(
+    await sam.ask(samAt, {
+      write: [{ insert: 'magnets', row: { id: 'before-update', position: 1 } }],
+    }),
+    { count: 1 },
+  );
+  await until('Bo on the prior release reads Sam’s saved magnet', async () =>
+    assert.deepEqual((await rows(bo, boAt)).rows, before),
+  );
+  const file = join(world, 'sam/.svrngs/state', s.id, 'magnets.db');
+  assert.ok((await stat(file)).isFile(), 'the prior release kept Magnets in its database file');
+  return async () => {
+    const candidateAt = await origin(sam);
+    assert.deepEqual(
+      (await rows(sam, candidateAt)).rows,
+      before,
+      'saved edit after the binary update',
+    );
+    const after = [...before, { id: 'from-candidate', position: 2 }];
+    assert.deepEqual(
+      await sam.ask(candidateAt, {
+        write: [{ insert: 'magnets', row: { id: 'from-candidate', position: 2 } }],
+      }),
+      { count: 1 },
+    );
+    await until('Bo on the prior release reads the candidate’s new magnet', async () =>
+      assert.deepEqual((await rows(bo, boAt)).rows, after),
+    );
+    assert.deepEqual((await rows(sam, candidateAt)).rows, after);
+  };
+}
+
 let menuReads = 0;
 const app = http.createServer((req, res) => {
   // What the actual app receives, independently of what the home page claims.
@@ -330,7 +405,9 @@ try {
   assert.equal(first.person, 'Bo');
   assert.match(first.key, /^[0-9a-f]{64}$/);
 
+  const magnetsAfter = mode === 'db' ? await magnetsBefore(s) : null;
   if (mode !== 'fresh') await update({ sam, bo, host, menu, pizza, s, b, first });
+  if (magnetsAfter) await magnetsAfter();
 } catch (err) {
   for (const log of logs) {
     const recent = (await readFile(log, 'utf8')).split('\n').slice(-30).join('\n');

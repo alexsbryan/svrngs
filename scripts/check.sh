@@ -33,8 +33,8 @@ failed=0
 [ "${1:-}" != --steps ] || export SVRNGS_STEPS=$2
 # A whole run notes its verdict on its commit as it ends (scripts/verdicts.py
 # `note`; DESIGN §7, "A computer updates only from a signed release"): HEAD
-# as it begins, where no tracked file has changed.
-[ -n "$one" ] || [ -n "${1:-}" ] || ! git diff --quiet HEAD || whole=$(git rev-parse HEAD)
+# as it begins, where no tracked or untracked file differs from HEAD.
+[ -n "$one" ] || [ -n "${1:-}" ] || ! python3 scripts/verdicts.py clean || whole=$(git rev-parse HEAD)
 # Each step's time limit, so a hung step fails in minutes, not when the
 # loop's budget ends (capability-step-limit: `app laws` held 2h35m, its
 # runner kept open by a page test's server). The limit is 5 times the step's

@@ -32,6 +32,7 @@ import fnmatch
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -207,7 +208,7 @@ def main(base, given=None):
         said = "folded" if s in folded else "reached" if s in run_ else "untouched"
         print(f"{said:<10} {s}{f' ({hit})' if hit and s in run_ | folded else ''}", file=sys.stderr)
     listed = "\n".join(sorted(run_))
-    print(f"export SVRNGS_STEPS='{listed}' SVRNGS_TESTS='{' '.join(pick)}' SVRNGS_RUN='python3 scripts/touched.py --run'")
+    print(f"export SVRNGS_STEPS={shlex.quote(listed)} SVRNGS_TESTS={shlex.quote(' '.join(pick))} SVRNGS_RUN={shlex.quote('python3 scripts/touched.py --run')}")
 
 
 # `--run <a step's command>`, the touched tier's: a test docs/seams.tsv calls
@@ -215,13 +216,16 @@ def main(base, given=None):
 # every other test the command selects runs. A Node file runs whole, or not at
 # all when a row of it is fragile; a Rust test without a row runs (CHECKS.md).
 def deterministic(cmd):
-    fragile = {r[0].split(" (")[0] for r in csv.reader((ROOT / "docs/seams.tsv").open(), delimiter="\t") if r[2:3] == ["fragile"]}
+    with (ROOT / "docs/seams.tsv").open() as seams:
+        fragile = {r[0].split(" (")[0] for r in csv.reader(seams, delimiter="\t") if r[2:3] == ["fragile"]}
     skipped, failed, ran = [], 0, []
     if cmd[0] == "node":
         ran = run(*cmd, "--list").split()
         skipped = sorted(k for k in fragile if k.split("::")[0] in ran)
         ran = [f for f in ran if f not in {k.split("::")[0] for k in skipped}]
-        failed = ran and subprocess.run(["node", "--test", *ran], cwd=ROOT).returncode
+        if ran:
+            test_args = run(*cmd, "--test-args").split()
+            failed = subprocess.run(["node", "--test", *test_args, *ran], cwd=ROOT).returncode
     else:
         built = subprocess.run([*cmd[:2], "--no-run", "--message-format=json-render-diagnostics", *cmd[2:]], cwd=ROOT, stdout=subprocess.PIPE, text=True)
         failed = built.returncode

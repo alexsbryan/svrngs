@@ -1,0 +1,128 @@
+"""The seam inventory refuses unknown verdicts and unmapped live tests."""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.seams_check import check
+
+
+HEADER = "test\tseams\tnow\tclaim kind\tclaim\tmoves to\tharness missing\n"
+ROW = "door::borrow::opens\tQP\tfragile\tseam\ta borrowed lend opens\tstays\tnone\n"
+
+
+def tree(rows=ROW, source="#[tokio::test]\nasync fn opens() {}\n"):
+    tmp = tempfile.TemporaryDirectory()
+    root = Path(tmp.name)
+    (root / "docs").mkdir()
+    (root / "docs/seams.tsv").write_text(HEADER + rows)
+    door = root / "crates/svrngs-node/tests/door"
+    door.mkdir(parents=True)
+    (door / "borrow.rs").write_text(source)
+    return tmp, root
+
+
+class Seams(unittest.TestCase):
+    def test_a_current_door_test_has_one_classification(self):
+        tmp, root = tree()
+        with tmp:
+            self.assertEqual(check(root), [])
+
+    def test_an_unknown_status_is_refused(self):
+        tmp, root = tree(ROW.replace("\tfragile\t", "\tTAKE01\t"))
+        with tmp:
+            self.assertIn("unknown now 'TAKE01'", "\n".join(check(root)))
+
+    def test_a_current_test_without_a_row_is_refused(self):
+        tmp, root = tree(rows="")
+        with tmp:
+            self.assertIn("door::borrow::opens: no current row", "\n".join(check(root)))
+
+    def test_a_live_row_without_a_test_is_refused(self):
+        tmp, root = tree(source="// no test here\n")
+        with tmp:
+            self.assertIn("door::borrow::opens: no current test", "\n".join(check(root)))
+
+    def test_a_moved_row_does_not_claim_a_current_test(self):
+        tmp, root = tree(rows=ROW.replace("\tfragile\t", "\tmoved\t"), source="// retired\n")
+        with tmp:
+            self.assertEqual(check(root), [])
+
+    def test_a_duplicate_name_is_refused(self):
+        tmp, root = tree(rows=ROW + ROW)
+        with tmp:
+            self.assertIn("duplicate test", "\n".join(check(root)))
+
+    def test_an_update_test_without_a_row_is_refused(self):
+        tmp, root = tree()
+        with tmp:
+            update = root / "crates/svrngs-node/tests/update.rs"
+            update.write_text("#[test]\nfn refuses_unsigned_release() {}\n")
+            self.assertIn("update::refuses_unsigned_release: no current row", "\n".join(check(root)))
+            with (root / "docs/seams.tsv").open("a") as seams:
+                seams.write("update::refuses_unsigned_release\t-\tdeterministic\tdecision\tunsigned release refused\tdone\tnone\n")
+            self.assertEqual(check(root), [])
+
+    def test_upgrade_engine_cases_each_need_a_row(self):
+        tmp, root = tree()
+        with tmp:
+            journey = root / "crates/svrngs/tests/upgrade/journey.rs"
+            journey.parent.mkdir(parents=True)
+            journey.write_text("in_both_engines!(a_journey);\n")
+            broken = "\n".join(check(root))
+            self.assertIn("upgrade::journey::a_journey::chromium: no current row", broken)
+            self.assertIn("upgrade::journey::a_journey::webkit: no current row", broken)
+            with (root / "docs/seams.tsv").open("a") as seams:
+                for engine in ("chromium", "webkit"):
+                    seams.write(f"upgrade::journey::a_journey::{engine}\tB\tfragile\tseam\tbrowser journey\tdone\tnone\n")
+            self.assertEqual(check(root), [])
+
+    def test_acceptance_helper_and_scenario_each_need_a_row(self):
+        tmp, root = tree()
+        with tmp:
+            acceptance = root / "crates/svrngs/tests/acceptance"
+            acceptance.mkdir(parents=True)
+            (acceptance / "main.rs").write_text(
+                '#[test]\n#[ignore = "a process of its own"]\nfn svrngs_here() {}\n'
+            )
+            (acceptance / "controller.rs").write_text(
+                '#[tokio::test(flavor = "multi_thread")]\nasync fn stops_a_program() {}\n'
+            )
+            broken = "\n".join(check(root))
+            self.assertIn("acceptance::svrngs_here: no current row", broken)
+            self.assertIn("acceptance::controller::stops_a_program: no current row", broken)
+            with (root / "docs/seams.tsv").open("a") as seams:
+                seams.write("acceptance::svrngs_here\tX\tignored\tharness\truns a binary\tdone\tnone\n")
+                seams.write("acceptance::controller::stops_a_program\tP\tfragile\tseam\tstops a program\tdone\tnone\n")
+            self.assertEqual(check(root), [])
+
+    def test_an_apps_catalog_file_needs_a_current_aggregate_row(self):
+        tmp, root = tree()
+        with tmp:
+            app = root / "apps/new/part.test.mjs"
+            app.parent.mkdir(parents=True)
+            app.write_text("import test from 'node:test';\ntest('works', () => {});\n")
+            self.assertIn(
+                "apps/new/part.test.mjs: no current file row",
+                "\n".join(check(root)),
+            )
+            with (root / "docs/seams.tsv").open("a") as seams:
+                seams.write("apps/new/part.test.mjs (1)\t-\tdeterministic\tdecision\tworks\tdone\tnone\n")
+            self.assertEqual(check(root), [])
+
+    def test_a_moved_app_row_does_not_cover_the_catalog_file(self):
+        tmp, root = tree()
+        with tmp:
+            app = root / "apps/new/part.test.mjs"
+            app.parent.mkdir(parents=True)
+            app.write_text("import test from 'node:test';\ntest('works', () => {});\n")
+            with (root / "docs/seams.tsv").open("a") as seams:
+                seams.write("apps/new/part.test.mjs (1)\t-\tmoved\tdecision\told test\telsewhere\tnone\n")
+            self.assertIn(
+                "apps/new/part.test.mjs: no current file row",
+                "\n".join(check(root)),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

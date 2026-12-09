@@ -4,8 +4,15 @@ running named test binaries is folded into `tests`, which runs their tests
 docs/seams.tsv does not call fragile, so a plan names binaries, not steps."""
 import subprocess
 import sys
+import tempfile
 import unittest
+import csv
+import os
+from unittest import mock
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import touched  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 # The binaries that build the phone's site (harness.rs `site`).
@@ -18,7 +25,10 @@ def plan(*files):
     """The steps planned for `files`, and the `tests` selector."""
     out = subprocess.run([sys.executable, "scripts/touched.py", "--files", *files], cwd=ROOT,
                          capture_output=True, text=True, check=True).stdout
-    steps, tests = out.split("SVRNGS_STEPS='")[1].split("' SVRNGS_RUN=")[0].split("' SVRNGS_TESTS='")
+    steps, tests = subprocess.run(
+        ["bash", "-c", 'set -e; eval "$1"; printf "%s\\0%s" "$SVRNGS_STEPS" "$SVRNGS_TESTS"', "bash", out],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    ).stdout.split("\0")
     return set(filter(None, steps.split("\n"))), tests
 
 
@@ -109,6 +119,44 @@ class Plans(unittest.TestCase):
                 self.assertLessEqual(SITE | {"canaries", "scale", "internet", "cases"}, binaries(tests))
                 self.assertNotIn("xenia", binaries(tests))  # no step of the gate runs it
         self.assertLessEqual(SITE, binaries(plan("web/tests/nothing-names-this.mjs")[1]))
+
+    def test_the_plan_is_shell_quotable_with_a_step_s_apostrophe(self):
+        self.assertIn("canon's page", plan("scripts/release.sh")[0])
+
+
+class NodeRun(unittest.TestCase):
+    def test_preview_s_browser_journey_is_not_in_the_touched_tier(self):
+        with (ROOT / "docs/seams.tsv").open() as seam_file:
+            fragile = {row[0].split(" (")[0] for row in csv.reader(seam_file, delimiter="\t") if row[2:3] == ["fragile"]}
+        self.assertTrue("apps/preview.test.mjs" in fragile, "the browser preview must be fragile")
+
+    def test_touched_node_tests_use_the_catalog_s_test_timeout(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "docs").mkdir()
+            (root / "docs/seams.tsv").write_text("test\tseams\tnow\n")
+            def catalog(*args):
+                return "web/tests/a.integration.test.mjs\n" if args[-1] == "--list" else "--test-timeout=240000\n"
+
+            with mock.patch.object(touched, "ROOT", root), \
+                    mock.patch.object(touched, "run", side_effect=catalog), \
+                    mock.patch.object(touched.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as child:
+                self.assertEqual(touched.deterministic(["node", "web/tests/run.mjs", "integration"]), 0)
+            child.assert_called_once_with(
+                ["node", "--test", "--test-timeout=240000", "web/tests/a.integration.test.mjs"], cwd=root,
+            )
+
+
+class GateImage(unittest.TestCase):
+    def test_touched_tier_reports_the_image_check_unjudged_without_starting_a_computer(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = dict(os.environ, SVRNGS_RUN="python3 scripts/touched.py --run", SVRNGS_STEP="gate image")
+            ran = subprocess.run(
+                [sys.executable, str(ROOT / "crates/svrngs-node/tests/keeper_gate.py"), "--image"],
+                cwd=d, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(ran.returncode, 0, ran.stderr)
+            self.assertIn("touched tier", (Path(d) / "target/could-not-judge/gate image.step").read_text())
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 | That a browser decodes a lent film | `cargo test --test browser playback:: && cargo test --test conformance seeks_back_to_back:: && cargo test -p svrngs --test scenes night_played::` (check.sh `playback`) | Actual Chromium and WebKit media decoders, and Jellyfin's player on the night scene's TV through a lend's worker; the one place a test waits on playback |
 | That a film's bytes arrive over the relay after its WebRTC channel closes | `cargo test --quiet --workspace --test browser -- --skip playback::` (check.sh `browser`) | Chromium and WebKit: selected WebRTC path, observed channel close, lender trace switching to the relay, and exact range and digest. Time is logged, with a hang guard on the fetch. |
 | That a seek waits behind only bounded lookahead, and never behind an unread answer | `cargo test -p svrngs-node --test relay_tiers a_seek_over_the_share` (check.sh `tests`) | Over a rate-limited relay, one unread stream fills its QUIC credit (`dial::QUEUED`) and takes no more, while another stream writes at once. Through the real door, two lookaheads start and stay unread, and the seek is answered beside them, before their gated tails. Both the ordinary page dial and the data endpoint use this check. |
-| First group, first lend, update and keep using both | `sh crates/svrngs/tests/upgrade/gate.sh` (check.sh `upgrade`) | Fresh profiles on this build; then the previous tagged release updates to this build while a friend stays on the old one. Real home pages, each journey in Chromium and in WebKit as Desktop Safari (journey.rs `in_both_engines!`), two computers at a local relay, signed download, simulated login service; also retains the V1.13.3 CLI-to-Keeper migration |
+| First group, first lend, update and keep using both | `sh crates/svrngs/tests/upgrade/gate.sh` (check.sh `upgrade`) | Fresh profiles on this build; then the previous tagged release updates to this build while a friend stays on the old one. Real home pages in Chromium and WebKit as Desktop Safari (journey.rs `in_both_engines!`), a prior-release Magnets database in Chromium, two computers at a local relay, signed download, simulated login service; also retains the V1.13.3 CLI-to-Keeper migration |
 | Run, Keep it running, Share and Linux renewal | `keeper e2e` in `scripts/check.sh` | `svrngs-gate` (rebuild from `scripts/gate/Containerfile`), each case in a private systemd user manager with the cgroup's controllers handed on: two real WebKit scenes, a real systemd restart/cgroup test, and two listeners in systemd scopes; what svrngs keeps, its rules among it, is judged by the acceptance suite (`crates/svrngs/tests/acceptance`). Each exact selection must pass once. |
 | What each computer of the acceptance suite stands on | `gate image` in `scripts/check.sh` | `svrngs-gate`, one private systemd user manager as `keeper e2e`'s (scripts/gate/README.md, "A computer in the gate"): a program past its MemoryMax killed, `Result=oom-kill` in the unit and its `UNIT_RESULT` from `journalctl --user`; a unit's CPUWeight, CPUQuota, IOWeight, MemoryMax and OOMScoreAdjust read back from the kernel; the stand-in kept as a unit, its arguments at `/started`, its stop by SIGTERM its own exit 0 with `saved` written; the stand-in run from the shared image store with no pull, the same; the gate's `loginctl` holding linger. |
 | Keep and Give as a person meets them (the acceptance suite, each scenario by its catalog id) | `acceptance` in `scripts/check.sh` (`crates/svrngs/tests/acceptance/gate.sh`) | `svrngs-gate`: each scenario's computers a private systemd user manager, D-Bus, cgroup (its controllers handed on) and home of their own, svrngs running in each as its login keeps it, and Give where a scenario turns it on: Allow your groups to run apps on this computer and its person's yes to Give's shelf, the node keeping what its group gives it (a release's computer runs that release's Give beside it until it is updated); scenarios drive only `svrngs`, the home page's routes, Give's page's `svrngs/acts` and the group, and read only what a person sees and `systemctl --user show`, `ss --cgroup` and `podman ps` say. Give's 60 s RETRY and EARLY are waited out on the wall, each wait an event under the hang guard; a scenario refuses a folder to the node's writes, or holds a command of the podman a release's Give runs (computer.rs `unwritable`, `give_faults`); K-UP-01, 03, 05 and 07 start on the last release's svrngs, Give and Keeper, made by `last-release.sh last`, `last give` and `last keeper`, after `upgrade`. A scenario needing what the image or step lacks says never-ran with what; off Linux the step is could-not-judge, nothing built (the Mac's launchd tier is not built). A behaviour today's code gets wrong is a known failure. The touched tier runs none. |
@@ -27,6 +27,7 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 | A program of images kept on a Mac by its agent, in Podman's machine | `mac images` in `scripts/check.sh` | As `podman forwarder`: a Mac with Podman's machine running and busybox; its launch agent has a label of its own and a scratch folder, and is removed as it ends. The named test must pass once. |
 | What v1.18.0's Keeper kept on a Mac, carried by this build | `mac upgrade` in `scripts/check.sh` | A Mac; v1.18.0's `svrngs-keeper`, made by `crates/svrngs/tests/scenes/last-release.sh v1.18.0 keeper`, keeps a program running, one stopped and one failing as launch agents in its person's own launchd, under names of the run's own, from a scratch home; could-not-judge on Linux. The named test must pass once. |
 | That a borrowed lend carries a real model's chat | `cargo test -p svrngs-node --test door borrow::chat` (check.sh `tests`) and `cargo test -p svrngs --test scenes borrow::` (check.sh `scenes`) | llama-server and Qwen2.5-0.5B-Instruct Q4_K_M, found by `crates/svrngs-node/tests/common/model.rs` alone; each asserts what the door carried (a status, events counted, a stop), never the model's words; never-ran without them, and the check fails |
+| That an app reads live activity from a real node | `cargo test -p svrngs-node --test lend_origin a_programs_client_streams_the_real_activity_feed` (check.sh `tests`) | Two nodes on one in-process wire, real loopback APIs, the copied `apps/client/svrngs.mjs` in a Node process, and a lent HTTP service. The program receives an ask's began and ended lines with one ID, status and body bytes, then a held lend's `using` refusal before the service is asked again. Dropping the client's response body made this test fail before the restored client passed. |
 | This build in one group with v1.13.3 and with v1.17.1 | `mixed releases` in `scripts/check.sh` | Each release's own test binary, made by `crates/svrngs/tests/scenes/last-release.sh <tag>`; never-ran without it, and the check fails |
 | That this build and the releases before it read each other's lends and open them | `sh crates/svrngs/tests/canonical/gate.sh`, on demand before a release; never in `scripts/check.sh` | Each release's own test binary and page, built from its tag (`last-release.sh`, `canonical/page.sh`), the group v1.13.3 made (`canonical/v1.13.3/`), up to three computers at a relay on 127.0.0.1, Node for the stand-ins and each page reader; no browser ("The canonical group gate", below) |
 | What each ignored test is run by, and every crate built | `python3 scripts/reach.py` (check.sh `reach`) | The tree's files and check.sh's steps alone |
@@ -298,9 +299,14 @@ them could-not-judge in the touched tier without launching the browser.
 `podman forwarder` runs its one test by name with no `--test`, so it is
 never folded either, and says it could-not-judge there before asking
 Podman anything.
+The `gate image` step also reports could-not-judge there before asking its
+private systemd manager; the whole gate judges it.
 Not nextest (no dependency here), nor a binary per kind (moves tests).
 It shares `target/` with the gate, so either warms the other; its own would
 start cold and double the disk.
+Its shell plan quotes step names as data, including `canon's page`: a planted
+unquoted apostrophe made `eval` try to run step names as commands before the
+fixed plan evaluated and selected the intended steps.
 
 Timed on this Mac (12 cores, load under 8, CARGO_BUILD_JOBS=12, the gate's
 lock), a one-line change to crates/svrngs-node/src/node.rs: 377 s cold (empty
@@ -523,7 +529,7 @@ The source audit found these separate checks and field gaps:
 | Make the group, paste the invite into chat, and join under your own name | `upgrade/journey.rs`: make, Copy read back from Chromium's clipboard (in WebKit, which refuses a test's read, the link the page hands to `writeText`), paste and join as the friend; `install.rs`: computer arrival retries with one admission; `scenes/life.rs`: phone join and first open | Find the right arrival path from the real chat app, especially Safari vs. iPhone Home Screen and computer join vs. browser join. |
 | Lend one running thing to the people you chose; the friend opens it as themselves | The upgrade journey uses discovery, audience review and an actual HTTP app that observes the friend's name and key. `scenes/life.rs` also checks denial after removal; `scenes/films.rs` uses a real media app. | Can a lightly technical host find the right program and recognize who has access? Does a friend know what to do when the host's computer is asleep? |
 | Files and useful addresses survive; friends needn't update in lockstep | The upgrade journey checks file bytes on both disks, then a new file crossing back after one computer updates, and reopens the original bookmark with the same app-observed identity. `scenes/life.rs` separately checks serving files from another member's copy when one computer stops. | Two machines on separate networks, the actual shared directory in the file manager, a physical sleep/wake, and a previously joined phone opening its saved page after the update. |
-| A group keeps state made in its apps | `scenes/money.rs` exercises the shared record; `scenes/magnets.rs` keeps a sentence across a same-build restart; `scenes/mixed.rs` checks the boundary between clients that do and don't support app databases. | A real carried app with saved edits across a candidate update and the old friend still in the group. The first-use journey checks files and lends, not an app database migration. |
+| A group keeps state made in its apps | `scenes/money.rs` exercises the shared record; `scenes/magnets.rs` keeps a sentence across a same-build restart; `scenes/mixed.rs` checks the boundary between clients that do and don't support app databases. `upgrade/journey.rs` starts the prior release with its own Magnets files, writes a row, checks the old friend's copy, updates one node from the signed candidate, reads the saved row, writes another and checks that the old friend receives it. | A carried app with saved edits on two physical computers across a candidate update, including a real sleep and wake. |
 | An update refuses a bad download, says what happened and leaves a retry; a good one reloads home without a second command | Real `/update`, signed manifest with substituted archive followed by the correct archive, restart on exit 75, installed binary hash and automatic reload. The archive/key are fixtures; the native updater and checks are real. Package ownership and rollback protections are covered separately in `svrngs-node/tests/update.rs`. The terminal's `svrngs update` of this build: `upgrade/main.rs` puts a release signed by the tests' key in place and runs it as `svrngs restart`; `upgrade/journey.rs` `a_home_page_left_open_comes_back_after_svrngs_update` with a home page open; the last release's own `svrngs update` in a Terminal, svrngs kept by a login entry in that release's form and restarted through it, launchctl and systemctl stubbed, then the group, its files and a friend's bookmark: `upgrade/journey.rs` `the_last_release_s_own_svrngs_update_restarts_it_by_its_login_entry`; `tests/updating.rs` refuses a release the release key did not sign (exit 1) and says a page that does not answer could not be judged (exit 3), nothing replaced; `words.rs` decides its words and restart with no download. | Exact release artifacts and real launchd/systemd restart; an Arch package tells people who updates it and does not offer self-update; try the failed-download copy with a newcomer. |
 
 The browser journey skips the shell installation itself: the test lays out
@@ -594,11 +600,22 @@ people sessions separately.
 
 `sh crates/svrngs/tests/canonical/gate.sh` checks that this build and the
 releases before it can share a group without breaking each other's lends.
-It is a release's gate: it must pass on every system svrngs ships for
-before that release. `scripts/check.sh` never runs it. It has three parts,
+It is a release's gate: it must pass on Mac and Linux before that release.
+`scripts/check.sh` never runs it. Run the command with no arguments in a
+clean checkout at the release commit on both systems. It has three parts,
 each a test of the scenes binary, run in this order when none is named:
 
     sh crates/svrngs/tests/canonical/gate.sh [fresh|jump|walk]...
+
+Only the no-argument run writes a commit verdict. It checks for tracked and
+untracked changes before the run and again before writing its verdict, and
+requires HEAD to stay on the same commit. Its line in
+`refs/notes/checks` is `<system> <host> <began> canonical <verdict> fresh jump walk`.
+An explicit part selection is useful while iterating but cannot attest a
+release. Bring the other computer's note into this checkout under a
+`refs/notes/checks*` ref, as for the whole check. `scripts/release.sh build`
+requires both whole-check and canonical `passed` lines from Mac and Linux on
+the exact commit it builds. Missing, partial and failed lines cannot qualify.
 
 - `fresh` (`canonical::lends::both_ways`): a new group of two, this
   build and the last release, each way round. Two rounds.
@@ -849,12 +866,49 @@ dialled still binds a UDP endpoint and its API port, so it counts as Q and P.
 
 ### Where it stands
 
-`docs/seams.tsv` has a row for every test outside the unit tests, and for
-each unit test that crosses a seam: its seams, whether it is `fragile`,
+`docs/seams.tsv` is meant to have a row for every test outside the unit tests,
+and for each unit test that crosses a seam. The inventory is incomplete in
+other Rust integration targets; their absent rows still need classification.
+Each row says its seams, whether it is `fragile`,
 `deterministic` or `ignored` now, or `moved` (retired, its claim held
 where `moves to` names), its claim with the line that asserts it,
 where that claim moves, and the harness missing for the move. A unit that
 moves a test changes its row in the same commit.
+
+The cheap `reach` step calls `scripts/seams_check.py`: it refuses malformed
+rows, duplicate names and a `now` outside those four words. It compares
+source test names in the door, update, upgrade and acceptance targets with
+their current rows, including upgrade's browser-engine macro cases. It also
+requires one current row per file in the apps tier's `*.test.mjs` catalog. A new
+test in these Rust targets or a new app test file cannot silently enter the
+touched tier as deterministic.
+
+The scanner's 54 door, 25 update, 18 upgrade and 66 acceptance names exactly
+matched their compiled Linux lists. Other targets and imported test modules
+still need source-name coverage extended to them.
+
+A 2026-12-09 inventory compared each standard Rust integration binary's
+`cargo test --locked --quiet -p <crate> --test <target> -- --list` names with
+current exact-name rows (`now != moved`). These are raw name differences,
+not a count of distinct source cases: the origins helper is compiled into
+door, browser, lend_origin, peer and session, while several command targets
+compile their own ignored svrngs_here process helper. Browser engines and
+some scenes are generated by macros. Remaining targets with differences:
+
+| Crate | Target: unmapped compiled names / stale current rows |
+| --- | --- |
+| svrngs-node | answers 2/0; availability_plan 4/0; browser 3/0; carried 15/0; conformance 6/0; folders 1/0; group_not_mesh 1/0; home 10/1; lend_origin 4/0; peer 1/0; removal 1/0; room 1/0; scale 1/0; session 1/0; surface 4/0 |
+| svrngs | address 1/0; check 1/0; flags 4/0; install 6/3; mine 2/0; new 1/0; play 3/2; scenes 13/0; share 2/0; tcp 7/1; udp 7/0; verbs 22/2; words 9/0 |
+
+That is 133 unmapped compiled names and 9 stale current rows across these
+targets. The custom xenia harness rejects `--list` as an unknown world, so
+this count excludes it. The Node catalog lists 77 isolated-law files, 2
+integration files and 54 app files. Both integration files and all 54 app
+files have seam rows; 18 app files had none at the start of this audit. App
+rows intentionally aggregate calls under names such as
+`apps/canon/laws.test.mjs (19)`. File coverage does not prove every call's
+classification: a file with one socket case is marked fragile as a whole
+until that case moves to its own file.
 
 On 2026-11-12, at 15607df4, the gate's Rust tests (unit tests and every
 target check.sh runs, ignored ones apart): 1,019, of which 471 (46.2%) cross

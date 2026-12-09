@@ -14,9 +14,9 @@
 #
 # Before them, in this order (DESIGN §7): the release's RELEASES.md section
 # and the commit that sets its version; that commit pushed; then the whole
-# scripts/check.sh on it on a Mac and in Linux's gate image, each of which
-# notes its verdict on the commit (scripts/verdicts.py); then build, which
-# refuses a commit whose notes lack a pass from both.
+# scripts/check.sh and the canonical group gate on it on a Mac and in
+# Linux's gate image, each noting its verdict on the commit; then build,
+# which refuses a commit whose notes lack a pass from both systems.
 #
 # What it publishes is the page where a group's link opens it: the page at
 # https://<host>/ and every app at https://<label>.<host>/ (DESIGN §7), the
@@ -121,7 +121,7 @@ build() {
   COMMIT="$(git rev-parse --quiet --verify "${1:-$(git log -1 --format=%H -G"^version = \"$(version HEAD)\"\$" -- Cargo.toml)}^{commit}")" \
     || stop "${1:-the commit that set version $(version HEAD)} is not a commit here, so nothing was built. Name one this checkout has: scripts/release.sh build <commit>"
   TAG="v$(version "$COMMIT")" SITE="$WORK/target/release-site" LOG="$WORK/target/release.log"
-  python3 -I scripts/verdicts.py judge "$COMMIT" >&2 || stop "$TAG at ${COMMIT:0:8} has not passed the whole check on both systems, as above, so nothing was built"
+  python3 -I scripts/verdicts.py judge "$COMMIT" >&2 || stop "$TAG at ${COMMIT:0:8} has not passed the whole check and canonical group gate on both systems, as above, so nothing was built"
   [ -e "$WORK" ] || git worktree add --quiet --detach "$WORK" "$COMMIT"
   [ -z "$(git -C "$WORK" status --porcelain)" ] || stop "$WORK, where releases are built, has changes of its own, so a build there would not be ${COMMIT:0:8}'s alone. See them with git -C $WORK status; keep what you need elsewhere, then git -C $WORK stash --include-untracked and build again"
   git -C "$WORK" checkout --quiet --detach "$COMMIT"

@@ -13,12 +13,13 @@
 // vercel keeps the site it deploys, curl serves it back and gh keeps the
 // release it makes, so nothing is built, locked, fetched, published or
 // asked of the internet. scripts/arch-package.py is a stand-in that writes
-// the PKGBUILD's version. gpg is real, its home an empty folder, so no key
-// this computer keeps can sign; the publishing tests make a throwaway key
+// the PKGBUILD's version. On a host without shasum, the fixture supplies a
+// sha256sum-backed copy for its release command. gpg is real, its home an
+// empty folder, so no key this computer keeps can sign; the publishing tests make a throwaway key
 // there.
 //
-// Each commit of the fixture is noted as passing the whole check on macOS
-// and on Linux, as scripts/verdicts.py notes it, which build asks for.
+// Each commit is noted as passing the whole check and canonical group gate
+// on macOS and Linux, as scripts/verdicts.py notes them for build.
 //
 // Planted, each watched failing: the default commit taken as HEAD, or as the
 // last to change Cargo.toml; the build scripts run from the checkout, not
@@ -171,9 +172,27 @@ function fixture(t) {
       : ['macOS mac', 'Linux box'].map((s) => `${s} 2026-12-04T00:00:00Z exit 0`);
     for (const line of lines) git('notes', '--ref', 'checks', 'append', '-m', line, commit);
   };
+  const canonical = (commit, ...lines) => {
+    lines = lines.length
+      ? lines
+      : ['macOS mac', 'Linux box'].map(
+          (s) => `${s} 2026-12-04T00:00:00Z canonical passed fresh jump walk`,
+        );
+    for (const line of lines) git('notes', '--ref', 'checks', 'append', '-m', line, commit);
+  };
   checked(prepare);
   checked(after);
+  canonical(prepare);
+  canonical(after);
   mkdirSync(join(at, 'bin'));
+  if (spawnSync('shasum', ['-a', '256'], { input: '', env }).error?.code === 'ENOENT') {
+    const shim = join(at, 'bin/shasum');
+    writeFileSync(
+      shim,
+      '#!/bin/sh\n[ "$1" = -a ] && [ "$2" = 256 ] || exit 2\nshift 2\nexec sha256sum "$@"\n',
+    );
+    chmodSync(shim, 0o755);
+  }
   mkdirSync(join(at, 'gpg'), { mode: 0o700 });
   for (const [name, body] of Object.entries(STANDS_IN)) {
     writeFileSync(join(at, 'bin', name), `#!/bin/sh\necho "${name} $*" >>"${asked}"\n${body}\n`);
@@ -210,6 +229,7 @@ function fixture(t) {
     gpg: (...args) => execFileSync('gpg', args, { env, encoding: 'utf8' }),
     put,
     checked,
+    canonical,
     prepare,
     after,
     env,
@@ -275,7 +295,7 @@ test('build refuses a commit with no passing whole check from macOS and from Lin
     assert.match(said.stderr, because);
     assert.match(
       said.stderr,
-      /has not passed the whole check on both systems, as above, so nothing was built/,
+      /has not passed the whole check and canonical group gate on both systems, as above, so nothing was built/,
     );
     assert.deepEqual(said.asked('lockf'), []);
     assert.ok(!existsSync(f.work));
@@ -300,7 +320,30 @@ test('build refuses a commit with no passing whole check from macOS and from Lin
     'Linux box 2026-12-04T02:00:00Z exit 0',
     f.prepare,
   );
+  f.canonical(f.prepare);
   assert.equal(f.release('build').status, 0);
+});
+
+test('build refuses missing, partial and wrong-commit canonical evidence before building', (t) => {
+  const f = fixture(t);
+  const refused = () => {
+    const said = f.release('build');
+    assert.equal(said.status, 1, said.stderr);
+    assert.match(
+      said.stderr,
+      /has not passed the whole check and canonical group gate on both systems/,
+    );
+    assert.deepEqual(said.asked('lockf'), []);
+    assert.ok(!existsSync(f.work));
+  };
+  f.git('notes', '--ref', 'checks', 'remove', f.prepare);
+  f.checked(f.prepare);
+  refused();
+  f.canonical(f.prepare, 'macOS mac 2026-12-04T00:00:00Z canonical passed fresh jump walk');
+  f.canonical(f.prepare, 'Linux box 2026-12-04T00:00:00Z canonical passed fresh jump');
+  refused();
+  f.canonical(f.after, 'Linux box 2026-12-04T00:00:00Z canonical passed fresh jump walk');
+  refused();
 });
 
 test('Windows release setup and update use the executable from the verified run for this commit', (t) => {
@@ -338,10 +381,14 @@ esac
   for (const file of [exe, archive])
     assert.ok(
       command.includes(
-        execFileSync('shasum', ['-a', '256', file], { encoding: 'utf8' }).split(' ')[0],
+        execFileSync('shasum', ['-a', '256', file], { env: f.env, encoding: 'utf8' }).split(' ')[0],
       ),
     );
-  execFileSync('shasum', ['-a', '256', '-c', 'SHA256SUMS'], { cwd: get, stdio: 'ignore' });
+  execFileSync('shasum', ['-a', '256', '-c', 'SHA256SUMS'], {
+    cwd: get,
+    env: f.env,
+    stdio: 'ignore',
+  });
 });
 
 test('publish refuses when nothing is built, and takes nothing after it', (t) => {
@@ -374,6 +421,7 @@ test('publish refuses a commit not on origin/main, and tags nothing', (t) => {
   f.put('Cargo.toml', '[workspace.package]\nversion = "1.0.1"\n');
   f.git('commit', '-q', '-am', 'prepare V1.0.1, not pushed');
   f.checked(f.git('rev-parse', 'HEAD'));
+  f.canonical(f.git('rev-parse', 'HEAD'));
   assert.equal(f.release('build').status, 0);
   const said = f.release('publish');
   assert.equal(said.status, 1, said.stderr);
@@ -415,6 +463,7 @@ function keyed(f, { ssh = true, committed = true } = {}) {
     f.git('push', '-q', 'origin', 'main');
   }
   f.checked(f.git('rev-parse', 'HEAD'));
+  f.canonical(f.git('rev-parse', 'HEAD'));
   const built = f.release('build', f.git('rev-parse', 'HEAD'));
   assert.equal(built.status, 0, built.stderr);
 }

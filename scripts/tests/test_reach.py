@@ -8,6 +8,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+# check.sh names this module in script laws; keep the seam inventory's plants in it.
+from scripts.tests.test_seams_check import Seams  # noqa: F401
+
 ROOT = Path(__file__).resolve().parent.parent.parent
 # Without git's own variables: a hook exports GIT_INDEX_FILE, the index of
 # the commit being made, which git in the tree here would otherwise read.
@@ -133,6 +136,17 @@ class Reach(unittest.TestCase):
         self.assertIn("no row of docs/seams.tsv names it `ignored`", broken[0])
         row = "t::wrong\tX\tignored\tstate\tits claim\tstays\tnone\n"
         self.assertEqual(reached(tree(**{"crates/a/tests/t.rs": failing, "docs/seams.tsv": row})), (0, []))
+
+    def test_a_new_door_test_needs_a_current_seam_row(self):
+        header = "test\tseams\tnow\tclaim kind\tclaim\tmoves to\tharness missing\n"
+        source = "#[tokio::test]\nasync fn borrowed_lend_opens() {}\n"
+        status, broken = reached(tree(**{
+            "docs/seams.tsv": header,
+            "crates/svrngs-node/tests/door/borrow.rs": source,
+        }))
+        self.assertEqual(status, 1)
+        self.assertEqual(len(broken), 1, broken)
+        self.assertIn("door::borrow::borrowed_lend_opens: no current row", broken[0])
 
 
 if __name__ == "__main__":

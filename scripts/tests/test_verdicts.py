@@ -24,10 +24,14 @@ SYSTEM = {"Darwin": "macOS"}.get(os.uname().sysname, os.uname().sysname)
 
 class Verdicts(unittest.TestCase):
     def setUp(self):
-        self.at = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.at)
+        sandbox = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, sandbox)
+        self.at = sandbox / "checkout"
+        self.at.mkdir()
         (self.at / "scripts").mkdir()
         shutil.copy(ROOT / "scripts/verdicts.py", self.at / "scripts/verdicts.py")
+        shutil.copy(ROOT / "scripts/release.sh", self.at / "scripts/release.sh")
+        (self.at / "Cargo.toml").write_text('version = "0.0.0"\n')
         (self.at / ".gitignore").write_text("target/\n__pycache__/\n")
         board = self.at / "target/scoreboard/runs.tsv"
         board.parent.mkdir(parents=True)
@@ -46,12 +50,11 @@ class Verdicts(unittest.TestCase):
     def noted(self, ref="refs/notes/checks"):
         return subprocess.run(["git", "notes", "--ref", ref, "show", self.head], cwd=self.at, env=ENV, capture_output=True, text=True).stdout
 
-    def plant(self, *lines, ref="refs/notes/checks"):
+    def plant(self, *lines, ref="refs/notes/checks", commit=None):
         for line in lines:
-            self.git("-c", "user.name=t", "-c", "user.email=t@t.invalid", "notes", "--ref", ref, "append", "-m", line, self.head)
+            self.git("-c", "user.name=t", "-c", "user.email=t@t.invalid", "notes", "--ref", ref, "append", "-m", line, commit or self.head)
 
     def test_a_whole_run_notes_its_system_exit_and_each_step_it_did_not_pass(self):
-        (self.at / "untracked").write_text("no file of the commit's, so no change to it\n")
         self.assertEqual(self.verdicts("note", self.head, BEGAN, "1")[0], 0)
         host = os.uname().nodename.split(".")[0]
         self.assertEqual(self.noted(), f"{SYSTEM} {host} {BEGAN} exit 1; could-not-judge keeper e2e; failed browser\n")
@@ -63,6 +66,21 @@ class Verdicts(unittest.TestCase):
         for began_on in ("", "0" * 40):  # changes as it began; another commit
             self.assertIn(f"no verdict noted on {self.head[:8]}: a whole run notes one only", self.verdicts("note", began_on, BEGAN, "0")[1])
         (self.at / ".gitignore").write_text("changed\n")
+        self.assertIn("no verdict noted", self.verdicts("note", self.head, BEGAN, "0")[1])
+        self.assertEqual(self.noted(), "")
+
+    def test_a_preexisting_untracked_file_prevents_a_commit_verdict(self):
+        self.assertEqual(self.verdicts("clean")[0], 0)
+        (self.at / "untracked").write_text("not in the commit\n")
+        status, said = self.verdicts("clean")
+        self.assertEqual(status, 1)
+        self.assertIn("tracked or untracked files differ", said)
+        self.assertIn("no verdict noted", self.verdicts("note", self.head, BEGAN, "0")[1])
+        self.assertEqual(self.noted(), "")
+
+    def test_an_untracked_file_created_after_the_clean_probe_prevents_a_verdict(self):
+        self.assertEqual(self.verdicts("clean")[0], 0)
+        (self.at / "later").write_text("not in the commit\n")
         self.assertIn("no verdict noted", self.verdicts("note", self.head, BEGAN, "0")[1])
         self.assertEqual(self.noted(), "")
 
@@ -80,6 +98,8 @@ class Verdicts(unittest.TestCase):
         self.plant(f"Linux box {BEGAN} exit 1; failed browser")
         self.assertEqual(self.verdicts("judge", self.head)[0], 1)
         self.plant(f"Linux box {BEGAN} exit 0; could-not-judge internet", ref="refs/notes/checks-box")
+        self.plant(f"macOS mac {BEGAN} canonical passed fresh jump walk")
+        self.plant(f"Linux box {BEGAN} canonical passed fresh jump walk", ref="refs/notes/checks-box")
         self.assertEqual(self.verdicts("judge", self.head), (0, ""))
 
     def test_a_step_neither_system_could_judge_is_refused(self):
@@ -89,7 +109,41 @@ class Verdicts(unittest.TestCase):
         self.assertIn("could judge neither of internet", said)
         # One judged where the other could not: a pair holds.
         self.plant(f"Linux box {BEGAN} exit 0; could-not-judge keeper e2e")
+        self.plant(f"macOS mac {BEGAN} canonical passed fresh jump walk", f"Linux box {BEGAN} canonical passed fresh jump walk")
         self.assertEqual(self.verdicts("judge", self.head)[0], 0)
+
+    def test_canonical_release_evidence_requires_all_three_parts_on_this_commit_from_both_systems(self):
+        self.plant(f"macOS mac {BEGAN} exit 0", f"Linux box {BEGAN} exit 0")
+        self.assertIn("no canonical group gate", self.verdicts("judge", self.head)[1])
+        self.plant(f"macOS mac {BEGAN} canonical passed fresh jump walk")
+        self.plant(f"Linux box {BEGAN} canonical passed fresh jump")
+        self.plant(f"Linux box {BEGAN} canonical failed fresh jump walk")
+        self.assertEqual(self.verdicts("judge", self.head)[0], 1)
+        self.plant(f"Linux box {BEGAN} canonical passed fresh jump walk")
+        self.assertEqual(self.verdicts("judge", self.head), (0, ""))
+        self.git("-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "--allow-empty", "-qm", "next")
+        other = self.git("rev-parse", "HEAD")
+        self.plant(f"macOS mac {BEGAN} exit 0", f"Linux box {BEGAN} exit 0", commit=other)
+        self.assertIn("no canonical group gate", self.verdicts("judge", other)[1])
+
+    def test_canonical_note_is_bound_to_a_clean_tree_and_the_commit_at_its_start(self):
+        ref = "refs/notes/checks"
+        self.assertEqual(self.verdicts("canonical-note", "0" * 40, BEGAN, "passed", "fresh jump walk")[0], 1)
+        self.assertEqual(self.noted(ref), "")
+        self.assertEqual(self.verdicts("canonical-note", self.head, BEGAN, "passed", "fresh jump walk")[0], 0)
+        self.assertIn(f"{SYSTEM} ", self.noted(ref))
+        self.assertIn(f"{BEGAN} canonical passed fresh jump walk", self.noted(ref))
+        (self.at / "untracked").write_text("not in the commit\n")
+        self.assertEqual(self.verdicts("canonical-note", self.head, BEGAN, "passed", "fresh jump walk")[0], 1)
+        self.assertEqual(self.noted(ref).count(" canonical passed fresh jump walk"), 1)
+
+    def test_release_build_refuses_missing_canonical_evidence_before_it_builds(self):
+        self.plant(f"macOS mac {BEGAN} exit 0")
+        self.plant(f"Linux box {BEGAN} exit 0")
+        run = subprocess.run(["bash", "scripts/release.sh", "build", self.head], cwd=self.at, env=ENV, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("canonical group gate", run.stderr)
+        self.assertFalse((self.at.parent / "svrngs-release").exists())
 
 
 if __name__ == "__main__":

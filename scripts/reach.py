@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from touched import STEP  # noqa: E402  a step of check.sh, as the touched tier reads it
+from seams_check import check as seams_check  # noqa: E402  the door target's current tests
 
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent
 IGNORE = re.compile(r'^[ \t]*#\[ignore(?:\s*=\s*"((?:\\.|[^"\\])*)")?\]', re.M)
@@ -139,6 +140,8 @@ def main():
     tree = Tree()
     broken = [f"{t.file}:{t.line}: {t.fn}: {why}" for t in tree.tests if (why := refused(tree, t))]
     broken += strays(tree)
+    if (ROOT / "crates/svrngs-node/tests/door").is_dir():
+        broken += seams_check(ROOT)
     for b in broken:
         print(f"BROKEN  {b}")
     print(f"{len(tree.tests)} ignored tests and every crate and package: {len(broken)} unreached" if broken else

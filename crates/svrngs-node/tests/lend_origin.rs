@@ -1528,6 +1528,117 @@ async fn each_computer_s_feed_says_an_ask_through_the_door_and_never_what_was_as
     sam.net().close().await;
 }
 
+/// The app's copied client streams the real node's feed while the answer stays open.
+#[tokio::test]
+async fn a_programs_client_streams_the_real_activity_feed() {
+    use std::process::Stdio;
+    use tokio::io::AsyncBufReadExt as _;
+
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let alex = on_wire::listening(1, alex_dir.path()).await;
+    let sam = on_wire::listening(2, sam_dir.path()).await;
+    pair::let_sam_in(&alex, &sam);
+    let heads = served(&sam, TELLY);
+    lends(sam_dir.path(), "telly", TELLY, SAMS);
+
+    let script = r#"
+        import { svrngs } from './apps/client/svrngs.mjs';
+        const answer = await svrngs(process.argv[1]).fetch('/v1/activity');
+        if (!answer.ok) throw new Error(`activity answered ${answer.status}`);
+        console.log('ready');
+        for await (const chunk of answer.body) process.stdout.write(Buffer.from(chunk));
+    "#;
+    let mut child = tokio::process::Command::new("node")
+        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .args(["--input-type=module", "-e", script, "--"])
+        .arg(alex_dir.path())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .expect("the app's Node client starts");
+    let mut lines = tokio::io::BufReader::new(child.stdout.take().unwrap()).lines();
+    let ready = tokio::time::timeout(timing::HANG_GUARD, lines.next_line())
+        .await
+        .expect("the app's client opens the stream")
+        .unwrap();
+    assert_eq!(
+        ready.as_deref(),
+        Some("ready"),
+        "the stream opened: {ready:?}"
+    );
+
+    let label = Label::of(sam.net().id().as_bytes(), "telly");
+    let host = format!("{label}.localhost:{}", alex.api_addr().port());
+    let (head, answer) = asked_on(
+        &on_wire::Browser::of(&alex),
+        &host,
+        "GET /film HTTP/1.1\r\nConnection: close\r\n",
+    )
+    .await;
+    assert!(
+        head.starts_with("HTTP/1.1 200") && answer == "ok",
+        "{head}{answer}"
+    );
+    assert_eq!(heads.lock().unwrap().len(), 1, "Sam's service was asked");
+
+    let mut events = Vec::new();
+    for _ in 0..2 {
+        let line = tokio::time::timeout(timing::HANG_GUARD, lines.next_line())
+            .await
+            .expect("the stream yields an event")
+            .unwrap()
+            .expect("the stream stays open");
+        events.push(serde_json::from_str::<serde_json::Value>(&line).unwrap());
+    }
+    assert_eq!(events[0]["state"], "began", "{events:?}");
+    assert_eq!(events[1]["state"], "ended", "{events:?}");
+    assert_eq!(events[1]["outcome"], "answered", "{events:?}");
+    assert_eq!(events[1]["status"], 200, "{events:?}");
+    assert_eq!(events[1]["in"], 2, "{events:?}");
+    assert_eq!(events[1]["out"], 0, "{events:?}");
+    assert_eq!(events[0]["id"], events[1]["id"], "{events:?}");
+
+    // A held lend is refused before Sam's service sees a second ask.
+    let radio = serde_json::json!({ "port": TELLY, "kind": "app", "groups": [NS] });
+    let at = lend::lends_dir(sam_dir.path()).join("radio.json");
+    std::fs::write(at, svrngs_node::node::approving(&radio)).unwrap();
+    let now = svrngs_node::door::unix_now().unwrap();
+    let name = LendName::parse("radio").unwrap();
+    assert!(lend::keep_mine(sam_dir.path(), &name, Some(lend::Back::At(now + 600)), now).unwrap());
+    let radio = Label::of(sam.net().id().as_bytes(), "radio");
+    let host = format!("{radio}.localhost:{}", alex.api_addr().port());
+    let (head, _) = asked_on(
+        &on_wire::Browser::of(&alex),
+        &host,
+        "GET /film HTTP/1.1\r\nConnection: close\r\n",
+    )
+    .await;
+    assert!(head.starts_with("HTTP/1.1 503"), "{head}");
+    let mut refusal = Vec::new();
+    for _ in 0..2 {
+        let line = tokio::time::timeout(timing::HANG_GUARD, lines.next_line())
+            .await
+            .expect("the stream yields the held lend's event")
+            .unwrap()
+            .expect("the stream stays open");
+        refusal.push(serde_json::from_str::<serde_json::Value>(&line).unwrap());
+    }
+    assert_eq!(refusal[0]["state"], "began", "{refusal:?}");
+    assert_eq!(refusal[1]["outcome"], "refused", "{refusal:?}");
+    assert_eq!(refusal[1]["refusal"], "using", "{refusal:?}");
+    assert_eq!(refusal[0]["id"], refusal[1]["id"], "{refusal:?}");
+    assert_eq!(
+        heads.lock().unwrap().len(),
+        1,
+        "the held lend did not reach Sam's service"
+    );
+    child.kill().await.expect("the client stops");
+    let _ = child.wait().await;
+    alex.net().close().await;
+    sam.net().close().await;
+}
+
 /// What `dir`'s computer kept of its lends' story (events.rs), its starts
 /// left out: each line's event, lend and state.
 fn kept(dir: &std::path::Path) -> Vec<(String, String, serde_json::Value)> {

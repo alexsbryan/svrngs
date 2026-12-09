@@ -12,6 +12,13 @@ async fn friends_keep_using_their_first_group_across_a_home_update(engine: Engin
     journey(previous, "update", engine).await;
 }
 
+in_chromium!(a_saved_magnets_board_survives_an_update_with_a_friend_still_on_the_last_release);
+async fn a_saved_magnets_board_survives_an_update_with_a_friend_still_on_the_last_release(
+    engine: Engine,
+) {
+    journey(previous(), "db", engine).await;
+}
+
 in_chromium!(
     /// **The last release's own `svrngs update`, typed in a Terminal, restarts svrngs by its login entry onto this
     /// build, and everything works after**.
@@ -72,9 +79,10 @@ async fn journey(previous: PathBuf, mode: &str, engine: Engine) {
         .arg(engine.as_str())
         .current_dir(repo())
         .kill_on_drop(true);
-    let ran = tokio::time::timeout(Duration::from_secs(210), browser.output())
+    let guard = if mode == "db" { 360 } else { 210 };
+    let ran = tokio::time::timeout(Duration::from_secs(guard), browser.output())
         .await
-        .expect("the first-run update journey did not finish within 210 s")
+        .expect("the first-run update journey did not finish within its guard")
         .expect("Node starts the first-run update journey");
     assert!(
         ran.status.success(),

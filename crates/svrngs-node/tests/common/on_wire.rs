@@ -35,6 +35,23 @@ pub async fn start(seed: u8, dir: &Path) -> Node {
     on(&wire, SigningKey::from_bytes(&[seed; 32]), dir, seed_file).await
 }
 
+/// [`start`] with a real loopback API for an out-of-process app client.
+pub async fn listening(seed: u8, dir: &Path) -> Node {
+    let wire = WIRE.with(Clone::clone);
+    let node = Node::on_wire_listening(
+        &wire,
+        dir.to_path_buf(),
+        SigningKey::from_bytes(&[seed; 32]),
+        seed_file,
+        "127.0.0.1:0".parse().unwrap(),
+        Duration::from_secs(86_400),
+    )
+    .await
+    .expect("a node starts with a loopback API");
+    served(&node);
+    node
+}
+
 fn seed_file(dir: &Path) -> Result<Option<String>, String> {
     match std::fs::read_to_string(dir.join("seed.json")) {
         Ok(t) => Ok(Some(t)),
