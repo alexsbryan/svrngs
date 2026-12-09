@@ -112,7 +112,7 @@ fn a_program_of_images_is_kept_by_its_agent_in_podman_s_machine() {
     );
     assert_eq!(left().trim(), "", "stopped, no container of it is left");
     until("web's port is free", || {
-        svrngs_keeper::host::listeners(port).is_ok_and(|l| l.is_empty())
+        crate::uid::port(Raw::Tcp, port, None).is_ok_and(|(r, _)| r.sockets.is_empty())
     });
 
     settle(&os, &Intent::new(), &mut applied);
@@ -351,7 +351,8 @@ fn what_the_last_release_s_keeper_kept_on_a_mac_carries() {
             None,
             "start {n}: stopped is stopped"
         );
-        assert!(svrngs_keeper::host::listeners(ports[&stopped]).is_ok_and(|l| l.is_empty()));
+        assert!(crate::uid::port(Raw::Tcp, ports[&stopped], None)
+            .is_ok_and(|(r, _)| r.sockets.is_empty()));
 
         assert!(
             shown(&label(&failed)).is_some(),

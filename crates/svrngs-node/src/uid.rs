@@ -44,6 +44,17 @@ pub enum Unread {
     Failed(&'static str),
 }
 
+impl std::fmt::Display for Unread {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Unread::NoReader => {
+                f.write_str("this computer has no reader of which program holds a port")
+            }
+            Unread::Failed(why) => f.write_str(why),
+        }
+    }
+}
+
 /// A share's port read for an approval ([`answering`]): what [`binding::approve`] reads, parents, the asked process's
 /// start, and holders to show.
 #[derive(Debug, Clone, Default)]
@@ -231,11 +242,18 @@ pub fn start(pid: u32) -> Option<u64> {
     start
 }
 
+/// Whether process `from` is `root` or below it, each by its start, read now: what [`crate::job::holds`] asks of an agent.
 #[cfg(target_os = "macos")]
 pub(crate) fn descends(from: Process, root: Process) -> bool {
     let up = mac::up(from.0);
     up.first().is_some_and(|p| p.1 == from.1)
         && up.iter().any(|&(pid, start, _)| (pid, start) == root)
+}
+
+/// Never asked off a Mac: no job there is judged by its root process ([`crate::job::Scope`]).
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn descends(_: Process, _: Process) -> bool {
+    false
 }
 
 /// A socket's local address and the one it is connected to.

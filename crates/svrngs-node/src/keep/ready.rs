@@ -1,44 +1,9 @@
-//! Read local listeners, and whether a started program answers.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! Whether a started program answers HTTP on its port: Keep's readiness wait, before its witness is read.
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
-
-#[cfg(target_os = "linux")]
-use crate::promote::{Listen, listens};
-#[cfg(target_os = "macos")]
-mod mac;
-#[cfg(target_os = "macos")]
-pub use mac::{busy, listeners, owns, program};
-#[cfg(target_os = "linux")]
-pub use ss as listeners;
-
-/// The sockets on `port`, including the kernel's socket cgroup witness.
-#[cfg(target_os = "linux")]
-pub fn ss(port: u16) -> Result<Vec<Listen>, String> {
-    let out = std::process::Command::new("/usr/bin/ss")
-        .args(["-ltnpH", "--cgroup", "sport", "=", &format!(":{port}")])
-        .output()
-        .map_err(|e| format!("ss: {e}"))?;
-    if !out.status.success() {
-        return Err(format!("ss failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
-    }
-    let listeners = listens(&String::from_utf8_lossy(&out.stdout), port);
-    tracing::debug!(port, ?listeners, "host:listeners");
-    Ok(listeners)
-}
-
-#[cfg(target_os = "linux")]
-pub fn busy(port: u16) -> Result<Option<String>, String> {
-    Ok(ss(port)?.first().map(|s| {
-        s.pids
-            .first()
-            .and_then(|pid| std::fs::read_to_string(format!("/proc/{pid}/comm")).ok())
-            .map(|name| name.trim().chars().filter(|c| !c.is_control()).collect::<String>())
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| "another program".into())
-    }))
-}
 
 #[expect(
     clippy::disallowed_methods,
@@ -51,9 +16,10 @@ fn http(addr: &str, port: u16, path: &str, end: Instant) -> Result<u16, String> 
         end.saturating_duration_since(Instant::now())
             .max(Duration::from_micros(1))
     };
-    let mut s =
-        TcpStream::connect_timeout(&sock, left().min(Duration::from_secs(1))).map_err(|e| format!("{at}: {e}"))?;
-    s.set_write_timeout(Some(left())).map_err(|e| e.to_string())?;
+    let mut s = TcpStream::connect_timeout(&sock, left().min(Duration::from_secs(1)))
+        .map_err(|e| format!("{at}: {e}"))?;
+    s.set_write_timeout(Some(left()))
+        .map_err(|e| e.to_string())?;
     write!(s, "GET {path} HTTP/1.0\r\nHost: {at}\r\n\r\n").map_err(|e| format!("{at}: {e}"))?;
     let mut got = Vec::new();
     let mut buf = [0; 8192];
@@ -80,13 +46,21 @@ fn http(addr: &str, port: u16, path: &str, end: Instant) -> Result<u16, String> 
 
 /// Wait for an HTTP answer, not merely an open socket. A known model is
 /// ready when its health endpoint no longer says it is loading.
-#[expect(clippy::disallowed_methods, reason = "the local readiness probe waits at the edge")]
-pub fn wait_for_answer(port: u16, llama: bool, within: Duration) -> bool {
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the local readiness probe waits at the edge"
+)]
+pub(super) fn wait_for_answer(port: u16, llama: bool, within: Duration) -> bool {
     let end = Instant::now() + within;
     let path = if llama { "/health" } else { "/" };
     while Instant::now() < end {
         for addr in ["127.0.0.1", "[::1]"] {
-            let answer = http(addr, port, path, end.min(Instant::now() + Duration::from_secs(1)));
+            let answer = http(
+                addr,
+                port,
+                path,
+                end.min(Instant::now() + Duration::from_secs(1)),
+            );
             tracing::debug!(port, addr, path, ?answer, "run: readiness answer");
             if answer.is_ok_and(|status| !llama || status == 200) {
                 return true;

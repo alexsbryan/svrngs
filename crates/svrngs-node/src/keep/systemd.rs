@@ -10,6 +10,9 @@ use svrngs_keeper::podman::Podman;
 use svrngs_keeper::runtime::rootless;
 use svrngs_keeper::unit::unit_name;
 
+use crate::job::{said, Said};
+use crate::lend::Raw;
+
 use super::os::{answer, image_here, images, read, tail, write_whole, Os};
 use super::{Effect, Host, Intent, Invocation, Kind, Name, Observed, Seen, Source, State, Unit};
 
@@ -240,28 +243,17 @@ impl Os for Systemd {
         self.apply(&Effect::Reload)
     }
 
-    /// Keeper's witness (native_run.rs `install`): the unit active, and
-    /// every socket listening on `port` in its cgroup, as the kernel says
-    /// it to `ss`.
+    /// The unit active, and every socket on `port` made in its cgroups, as sock_diag says: [`crate::job::alone`].
     fn answers(&self, name: &Name, port: u16) -> Result<bool, String> {
         let unit = unit_name(name);
         let shown = self.systemctl(&["show", "-p", "ActiveState,ControlGroup", "--", &unit])?;
-        let field = |key: &str| {
-            shown
-                .lines()
-                .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
-        };
-        let group = (field("ControlGroup").map(Path::new))
-            .filter(|g| g.is_absolute() && *g != Path::new("/"));
-        let listeners = listeners(port)?;
-        let within = |cgroup: &Option<String>| {
-            (cgroup.as_deref())
-                .is_some_and(|at| group.is_some_and(|g| Path::new(at).starts_with(g)))
-        };
-        let owned = field("ActiveState") == Some("active")
-            && !listeners.is_empty()
-            && listeners.iter().all(within);
-        tracing::debug!(target: "keep", name = name.as_str(), port, ?group, ?listeners, owned, "keep: whether its unit alone answers on its port");
+        let shown = said(&shown).next().unwrap_or_default();
+        let field = |key: &str| shown.get(key).map(String::as_str);
+        let scope = field("ControlGroup").and_then(crate::job::subtree);
+        let (read, _) = crate::uid::port(Raw::Tcp, port, None).map_err(|e| e.to_string())?;
+        let alone = |s| crate::job::alone(&read, s, crate::uid::descends);
+        let owned = field("ActiveState") == Some("active") && scope.as_ref().is_some_and(alone);
+        tracing::debug!(target: "keep", name = name.as_str(), port, owned, "keep: whether its unit alone answers on its port");
         Ok(owned)
     }
 
@@ -270,12 +262,9 @@ impl Os for Systemd {
     fn ended(&self, name: &Name) -> (Option<String>, Option<String>) {
         let unit = unit_name(name);
         let shown = self.systemctl(&["show", "-p", "ExecMainCode,ExecMainStatus", "--", &unit]);
-        let shown = shown.unwrap_or_default();
-        let field = |key: &str| {
-            shown
-                .lines()
-                .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
-        };
+        // Words for a person told why a run was not kept: an unread end says nothing of it.
+        let shown = said(&shown.unwrap_or_default()).next().unwrap_or_default();
+        let field = |key: &str| shown.get(key).map(String::as_str);
         let ended = match (field("ExecMainCode"), field("ExecMainStatus")) {
             (Some("1"), Some(status)) => Some(format!("it stopped with exit status {status}")),
             (Some("2" | "3"), Some(signal)) => Some(format!("it was stopped by signal {signal}")),
@@ -303,33 +292,15 @@ impl Os for Systemd {
     }
 }
 
-/// The cgroup of each socket listening on `port`, as `ss` says it.
-#[cfg(target_os = "linux")]
-fn listeners(port: u16) -> Result<Vec<Option<String>>, String> {
-    let listening = svrngs_keeper::host::ss(port)?;
-    Ok(listening.into_iter().map(|l| l.cgroup).collect())
-}
-#[cfg(not(target_os = "linux"))]
-fn listeners(_: u16) -> Result<Vec<Option<String>>, String> {
-    Err("which cgroup a socket is in is read only on Linux".into())
-}
-
 /// `systemctl show`'s blocks, each unit's properties by its `Id`.
-fn shown(text: &str) -> BTreeMap<String, BTreeMap<String, String>> {
-    text.split("\n\n")
-        .map(|block| {
-            block
-                .lines()
-                .filter_map(|l| l.split_once('='))
-                .map(|(k, v)| (k.to_owned(), v.to_owned()))
-                .collect::<BTreeMap<_, _>>()
-        })
+fn shown(text: &str) -> BTreeMap<String, Said> {
+    said(text)
         .filter_map(|props| Some((props.get("Id")?.clone(), props)))
         .collect()
 }
 
 /// What the manager knows of a unit, from its properties.
-fn known(props: Option<&BTreeMap<String, String>>) -> Unit {
+fn known(props: Option<&Said>) -> Unit {
     let Some(props) = props else {
         return Unit::Unknown;
     };

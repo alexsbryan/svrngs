@@ -9,6 +9,7 @@ use crate::{
     share::{self, Granted, Pid, ShareRefusal},
     uid::{Answering, Unread},
 };
+use eudoxia_community::binding;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -67,11 +68,12 @@ impl Share<'_> {
         let read = read(self.pid);
         let select = self.terms.availability == Availability::Keep && lend.raw() != Raw::Udp;
         let follows = read.as_ref().ok().and_then(|r| r.follows.clone());
+        let seen = read.as_ref().map(|r| r.read.clone()).unwrap_or_default();
         let (approved, answers) = share::approve((port, lend.raw()), read, self.pid, None)?;
         let binding =
             serde_json::json!([share::token(&approved), lend.kind, self.contract]).to_string();
         let (runs, app, keep, pid) = if select {
-            deployment(&answers, &approved.cgroups)
+            deployment(&answers, &seen)
         } else {
             (Runs::Transient, Return::Unknown, None, None)
         };
@@ -192,17 +194,14 @@ fn returns(said: &job::Said) -> Return {
 #[cfg(test)]
 mod tests;
 
+/// How the one program answering on `seen` runs: its own service only where that unit alone holds every socket there.
 fn deployment(
     answers: &[Answer],
-    cgroups: &BTreeSet<u64>,
+    seen: &binding::Read,
 ) -> (Runs, Return, Option<job::Keep>, Option<Pid>) {
     match answers {
         [Answer::Job { unit, .. }] => match job::now(unit) {
-            Ok(job::Now {
-                keep,
-                scope: job::Scope::Cgroups(ids),
-                ..
-            }) if !cgroups.is_empty() && cgroups.is_subset(&ids) => (
+            Ok(job::Now { keep, scope, .. }) if job::alone(seen, &scope, crate::uid::descends) => (
                 Runs::OwnService(keep.clone()),
                 service_return(unit),
                 Some(keep),
