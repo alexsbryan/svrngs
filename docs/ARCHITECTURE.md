@@ -168,7 +168,7 @@ no address in its contact or seeded, is dialled when the endpoint has an
 address lookup (n0's DNS under `RelayConfig::n0_services`), where upstream
 refused it (PLAN §4, U1's "A bare key is dialled"); and `RelayConfig::loopback_only`
 binds the endpoint to 127.0.0.1 alone, for nodes that share one computer in
-a test (ralph/REVIEW_FINDINGS.md #33); and the endpoint's rustls provider is
+a test (svrn-docs rings/ralph/REVIEW_FINDINGS.md #33); and the endpoint's rustls provider is
 aws-lc's with the hybrid key exchange X25519MLKEM768 offered first and the
 classical groups after it (`guest.rs` `crypto_provider`, where upstream
 handed ring's), the group each handshake settled on read by `dial.rs`
@@ -1157,15 +1157,12 @@ the busy check and `lsof` and `ps` for holder, working folder and lineage
 observations; the node verifies its own and the app's login registrations
 in `job/mac.rs` and reads sockets via libproc.
 
-**`demo/`**: how a demo is recorded. **`ralph/`**: the work loop. A queue is a
-directory `ralph/next/<queue>/` holding `queue.toml` (models, timeouts, the
-launch line), `STATE.md` (its rows) and `PROMPT.addendum.md`, which the driver
-renders over `ralph/PROMPT.base.md`; E0's queue at tag `e0-bot`
-(`ralph/next/e0/`) is a working example. The driver is commonwealth-ai's
-`scripts/ralph.py`, run as `python3 ~/dev/commonwealth-ai/scripts/ralph.py run
---workdir ~/dev/svrngs --queue <queue>` — process tooling, not code svrngs
-links; it marks a row done itself, when a session reports it. U1's queue is
-`ralph/next/u1/`.
+**`demo/`**: how a demo is recorded. The work loop's queues are not here:
+they live in svrn-docs `rings/ralph/next/<queue>/`, each a `queue.toml`, a
+`STATE.md` of rows and a `PROMPT.addendum.md` the driver renders over
+`rings/ralph/PROMPT.base.md`. The driver is commonwealth-ai's
+`scripts/ralph.py`, process tooling svrngs never links. `/ralph/` is ignored
+here, so a loop's plans are never committed to this repository.
 
 **`scripts/`**: `check.sh` is the definition of done; `lean_check.py` keeps the
 repository standalone and within budget; `vocab_check.py` keeps every app's

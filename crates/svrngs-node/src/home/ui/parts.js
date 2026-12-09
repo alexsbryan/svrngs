@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The pages' primitives, both pages' (ralph/next/page/CHARTER.md,
+// The pages' primitives, both pages' (svrn-docs rings/ralph/next/page/CHARTER.md,
 // "The parts"). Each is a pure view: props in, vnodes out, and `send` for
 // what it asks. Their words, ids, classes and element kinds are pinned byte
 // for byte (web/tests/parts.test.mjs).

@@ -1,4 +1,4 @@
-"""u5-4's bars (ralph/next/u5/STATE.md, its row's check), each run named
+"""u5-4's bars (svrn-docs rings/ralph/next/u5/STATE.md, its row's check), each run named
 read against them: drive.mjs's pair-<run>.json, and scan.py's scan.json.
 
 1. list to playing — each person, new to Jellyfin, gets from the list (the

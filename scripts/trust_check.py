@@ -7,7 +7,7 @@
 # 1. 'unsafe-eval' in any policy, served or pinned;
 # 2. a script-src or worker-src, or the directive standing in for it, holding
 #    'unsafe-inline' or anything unquoted: *, data:, blob:, a scheme or a host;
-# 3. 'wasm-unsafe-eval' in a carried page's policy (ralph/next/canon/CHARTER.md);
+# 3. 'wasm-unsafe-eval' in a carried page's policy (svrn-docs rings/ralph/next/canon/CHARTER.md);
 # 4. a served policy differing from its pinned form, token by token; a pinned
 #    widening with no reason. A new page is pinned by whoever adds it: this
 #    gate finds a new listener by its code, not a new page;

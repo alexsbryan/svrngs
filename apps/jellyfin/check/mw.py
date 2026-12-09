@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mw-1's check (ralph/next/mw/STATE.md, its row): two people ask through
+"""mw-1's check (svrn-docs rings/ralph/next/mw/STATE.md, its row): two people ask through
 the lend of Jellyfin's middleware, each from a computer of their own, and
 a process on the lender's computer asks its port with no key and with
 another person's. Every byte each person receives is kept and searched.

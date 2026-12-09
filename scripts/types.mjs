@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The pages' types: jsconfig.json's files checked as it says, by the
 // TypeScript web/package.json pins, emitting nothing
-// (ralph/next/js/CHARTER.md, decision 1). Each error is printed as tsc
+// (svrn-docs rings/ralph/next/js/CHARTER.md, decision 1). Each error is printed as tsc
 // prints it, then the count; exit 0 holds, 1 broken.
 //
 // A file that carries `@ts-nocheck` is one tsc skips whole, so each is

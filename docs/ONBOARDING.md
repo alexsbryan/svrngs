@@ -269,7 +269,7 @@ seconds, exit 0 (`demo/runs/economize/2026-11-03-onboarding/data/check.txt`).
 
 On 2026-11-03 the operator approved the upper estimate: ceilings are **3,494
 core**, **19,833 `.`** and **8,090 `js`**, recorded in
-`scripts/lean_check.py` and `ralph/next/onboarding/NEEDS_HUMAN.md`. Each
+`scripts/lean_check.py` and svrn-docs `rings/ralph/next/onboarding/NEEDS_HUMAN.md`. Each
 landing raises only to where it lands. The operator chose Upstash Redis Free
 for the resolver, with no paid overage and no deployment now. The queue's
 `onboarding-store-proof` row records the free-tier cost boundary, atomic
@@ -348,7 +348,7 @@ one edit (818 of 1,295, `resolver/README.md`), so one slip in a word is read as
 the word meant or named as wrong, never as another word: 818^3 x 10^4
 phrases, 42.3 bits, down from 51.7. That is the trade asked for: at 20,000
 guesses a month against 100 open invitations, the worst case moves from
-5.5e-10 (`ralph/next/onboarding/NEEDS_HUMAN.md:191`) to 3.7e-7 a month, about
+5.5e-10 (svrn-docs `rings/ralph/next/onboarding/NEEDS_HUMAN.md:191`) to 3.7e-7 a month, about
 1 in 2.7 million. Case, separators, a glued number and one slip are forgiven
 before any store call, and a slip is said as a slip: a word that cannot be
 read, or a phrase never issued, is never "ended" or "temporarily

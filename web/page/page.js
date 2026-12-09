@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The phone's one machine, PAGE, composed from its flows, and `Page`, its
-// one root (ralph/next/page/CHARTER.md, settled 4).
+// one root (svrn-docs rings/ralph/next/page/CHARTER.md, settled 4).
 // Each flow module (web/page/<flow>.js) exports `owns` (its fields),
 // `states` (its regions), `takes` (message type -> step), `io`, `view`
 // (place -> part), and `heading` and `response` (slot -> words of state).

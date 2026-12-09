@@ -11,7 +11,7 @@
 // whose computer wrote it (in E0, tag e0-bot, the chat speaker) — or null
 // when no one did; `via` is the person whose computer wrote it when that is
 // someone else, else null, so a page can say whose computer it came through
-// (ralph/FINDING_ON_BEHALF_OF.md). It moves no money. So a reducer cannot disagree with another copy about which
+// (svrn-docs rings/ralph/FINDING_ON_BEHALF_OF.md). It moves no money. So a reducer cannot disagree with another copy about which
 // acts it saw or in what order. What it CAN get wrong is the arithmetic, which
 // is why the arithmetic is here, in one file, with tests (`expenses.test.mjs`)
 // and the laws (`laws.test.mjs`); `canary.mjs` folds two computers' copies.

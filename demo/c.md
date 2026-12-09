@@ -57,7 +57,7 @@ parts in order and `scripts/check.sh` once at its close (operator,
 **Left out, each said:** money — Actual asks every person the one password
 its lender set (CENSUS.md:59), and no reference app for the money class is
 built (E0's `apps/expenses/` is the canary's reducer); a phone in the folder
-(the operator's, the branch `folders`' `ralph/next/syp/CHARTER.md`); the group reachable while
+(the operator's, the branch `folders`' svrn-docs `rings/ralph/next/syp/CHARTER.md`); the group reachable while
 every computer sleeps (the phone replica, on the back burner, operator,
 2026-10-10); the TV (Demo B's).
 

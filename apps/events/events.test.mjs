@@ -355,7 +355,7 @@ test("an answer to another group's event is an answer to none here: each record 
 });
 
 test('which computer wrote it is kept: `via` is its person when it wrote for another, else null; the answers unchanged', () => {
-  // ralph/FINDING_ON_BEHALF_OF.md's scene: Cy's computer writes Bo's answers in Bo's name.
+  // svrn-docs rings/ralph/FINDING_ON_BEHALF_OF.md's scene: Cy's computer writes Bo's answers in Bo's name.
   const op = (id, extra) => ({ id, ts_unix: 1000, voided: false, ...extra });
   const log = {
     ops: [

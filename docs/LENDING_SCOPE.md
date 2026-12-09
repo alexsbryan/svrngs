@@ -5,7 +5,7 @@ Status: implemented by `onboarding-scoped-lending` and `merge-scope-ui`
 this file stays the due-diligence record it was written as. On 2026-11-04
 the operator approved the
 minimum necessary line growth in advance and asked for as few queue rows as
-necessary. `ralph/next/onboarding/STATE.md` holds the economizing pass and
+necessary. svrn-docs `rings/ralph/next/onboarding/STATE.md` holds the economizing pass and
 implementation; its charter holds the incremental budget authorization.
 There is no advance raise to the estimate's upper caps and no core growth
 authorized for this work. Surveyed 2026-11-04,

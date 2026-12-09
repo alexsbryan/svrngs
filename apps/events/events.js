@@ -170,7 +170,7 @@ export function validate(act) {
  * the writer's, or, when `on_behalf_of` names another, theirs where the
  * record could say whose (`on_behalf_of_key`), else null; `via` is the
  * `person` when `on_behalf_of` names another — whose computer wrote it for
- * them (ralph/FINDING_ON_BEHALF_OF.md) — else null. A log with no list of
+ * them (svrn-docs rings/ralph/FINDING_ON_BEHALF_OF.md) — else null. A log with no list of
  * ops is an error, never a group with no answers.
  */
 export function actsOf(log) {

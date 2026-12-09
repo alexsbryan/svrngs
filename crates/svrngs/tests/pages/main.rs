@@ -1,5 +1,5 @@
-//! The pages' own tests (ralph/next/page/CHARTER.md, "What is settled" 6), one module per feature, in
-//! scripts/check.sh's "pages" step; each watched red.
+//! The pages' own tests (svrn-docs rings/ralph/next/page/CHARTER.md, settled 6): one
+//! module per feature, in check.sh's "pages" step; each watched red.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "../../../svrngs-node/tests/browser/harness.rs"]

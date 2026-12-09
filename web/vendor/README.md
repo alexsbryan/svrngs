@@ -3,7 +3,7 @@
 Both pages draw with Preact and writes its views with htm, each
 copied from npm and pinned here, with no build step (the operator,
 2026-10-31: "Preact with htm, vendored with no build step"; "I'm aligned
-with the 11.1.1 version"; `ralph/next/page/CHARTER.md`). Nothing is fetched
+with the 11.1.1 version"; svrn-docs `rings/ralph/next/page/CHARTER.md`). Nothing is fetched
 at run time. Only `crates/svrngs-node/src/home/ui/view.js` imports these
 files (`web/tests/specifiers.test.mjs`).
 
@@ -45,7 +45,7 @@ Two edits, and only these:
 The five `.d.ts` are the libraries' type declarations, read only by
 `scripts/types.mjs` (`jsconfig.json`) and never served: `build-web.sh` copies
 `vendor/*.js`, `home.rs` serves `vendor/` by name, and `lean_check.py` skips
-them (`ralph/next/js/CHARTER.md`, "Answered" 3). Each is named for the
+them (svrn-docs `rings/ralph/next/js/CHARTER.md`, "Answered" 3). Each is named for the
 module it declares, so a page's `../vendor/preact.js` finds `preact.d.ts`
 beside it, and their imports of one another say so: `'./index'` in
 `jsx.d.ts` and `dom.d.ts`, and `'../../src/index'` in `hooks.d.ts`, become

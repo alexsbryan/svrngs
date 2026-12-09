@@ -44,7 +44,7 @@
 # A carried app's every answer (crates/svrngs-node/src/carried.rs, `FLOOR`):
 # code from its own files alone, and nothing loaded from elsewhere
 # (COMMUNITY_APPS §6.2). Never 'wasm-unsafe-eval': canon runs here as plain
-# JavaScript, built through wasm2js (ralph/next/canon/CHARTER.md).
+# JavaScript, built through wasm2js (svrn-docs rings/ralph/next/canon/CHARTER.md).
 page carried crates/svrngs-node/src/carried.rs const POLICY: &str =
   default-src 'self'
   script-src 'self'

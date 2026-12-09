@@ -237,7 +237,7 @@ fn a_rate(engine: Engine, check: &str) -> bool {
 /// guards, times readings (checks.js).
 fn verdict(engine: Engine, check: &str, ok: bool) -> String {
     // WebKit's service worker is not stopped on ask from here (DevTools is
-    // Chromium's; ralph/REVIEW_FINDINGS.md #46), never a pass.
+    // Chromium's; svrn-docs rings/ralph/REVIEW_FINDINGS.md #46), never a pass.
     if matches!(engine, Engine::Webkit) && check == "restarted" {
         return "could-not-judge, WebKit stops no worker on ask".to_string();
     }

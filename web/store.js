@@ -442,7 +442,7 @@ export const hex = (bytes) => [...bytes].map((byte) => byte.toString(16).padStar
 
 // A lend's address on a phone, `<label>.<the page's host>`: built by the
 // page for a lend and by a lend's worker for another, read back by its
-// first name — here alone in the page's files (ralph/REVIEW_FINDINGS.md #49).
+// first name — here alone in the page's files (svrn-docs rings/ralph/REVIEW_FINDINGS.md #49).
 /**
  * @param {string} protocol
  * @param {string} label
@@ -456,7 +456,7 @@ export const labelOf = (hostname) => /** @type {string} */ (hostname.split('.')[
 
 // ── the runtime's module ────────────────────────────────────────────────
 //
-// The wasm, fetched once a version (ralph/REVIEW_FINDINGS.md #51). A cold
+// The wasm, fetched once a version (svrn-docs rings/ralph/REVIEW_FINDINGS.md #51). A cold
 // join once took it three times: the page fetched it as wasm-bindgen's glue
 // names it, without the version; the worker's install cached it with `?v=`;
 // and the worker's `init()` fetched it again, since a worker's own fetches

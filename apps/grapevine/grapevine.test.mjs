@@ -424,7 +424,7 @@ test("the largest a kind allows stays under an act's most: its sealed message an
 });
 
 test('which computer wrote it is kept: `via` is its person when it wrote for another, else null; every answer unchanged', () => {
-  // ralph/FINDING_ON_BEHALF_OF.md's scene: Sam's ask written through Jo's
+  // svrn-docs rings/ralph/FINDING_ON_BEHALF_OF.md's scene: Sam's ask written through Jo's
   // computer, Jo's carry through Kim's; then Sam's withdrawal through Jo's.
   const w = world(APP, KINDS, GROUPS);
   const ask = w.ask('sam', 'page', 'tool', TILE_SAW);

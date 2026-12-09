@@ -116,7 +116,7 @@ name = "scenes"
 path = "tests/scenes/main.rs"
 test = false
 
-# The pages' own tests, one module a feature (ralph/next/page/CHARTER.md,
+# The pages' own tests, one module a feature (svrn-docs rings/ralph/next/page/CHARTER.md,
 # "What is settled" 6): run once, by name, in scripts/check.sh's "pages"
 # step.
 [[test]]

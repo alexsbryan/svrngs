@@ -23,7 +23,7 @@ UPSTREAMS = {
 }
 UPSTREAM = UPSTREAMS["commonwealth-ai"]
 MARK = re.compile(r"ported from (commonwealth-ai|superfly/corrosion) (\S+)@([0-9a-f]{7,40})")
-SKIP = ("docs/", "target/", "node_modules/", ".git/", "ralph/", "scripts/ports.py")
+SKIP = ("docs/", "target/", "node_modules/", ".git/", "scripts/ports.py")
 
 
 def git(*args, cwd=UPSTREAM):

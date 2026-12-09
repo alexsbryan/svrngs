@@ -1362,7 +1362,7 @@ JSDoc types and structural lint, and split into named views, pure machines
 and I/O edges. The code in the repository is still the code that runs:
 there is no JavaScript build transform. The focused closing review and
 verification are recorded in `demo/runs/economize/2026-11-03-js-read/CLOSE.md`
-and `ralph/REVIEW_FINDINGS.md`.
+and svrn-docs `rings/ralph/REVIEW_FINDINGS.md`.
 
 V1.5 is the build at `group.svrnme.sh`, from commit `5a4cb567`, tagged
 `v1.5`. Its publication and readback are recorded in

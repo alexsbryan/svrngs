@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The pages' lint by their types (ralph/next/js/CHARTER.md, "Answered" 4):
+// The pages' lint by their types (svrn-docs rings/ralph/next/js/CHARTER.md, "Answered" 4):
 // the rules in .oxlintrc.json that read type information, which a plain
 // `oxlint` skips without a word, run by oxlint's type-aware mode with
 // oxlint-tsgolint as web/package.json pins it. Each diagnostic is printed

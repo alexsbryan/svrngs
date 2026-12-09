@@ -185,7 +185,7 @@ step "reach"            python3 scripts/reach.py
 # the step fails naming the install, never skipping.
 step "lint" sh -c 'test -x web/node_modules/.bin/oxlint || { echo "oxlint is not installed here: npm ci --prefix web"; exit 1; }; web/node_modules/.bin/oxlint'
 # The same files, as oxfmt lays them out (.oxfmtrc.json), so how a line looks
-# is the formatter's and never a way to fit a budget (ralph/next/js/CHARTER.md,
+# is the formatter's and never a way to fit a budget (svrn-docs rings/ralph/next/js/CHARTER.md,
 # "Why"): each file it would change is named. Not installed fails, as lint.
 step "format" sh -c 'test -x web/node_modules/.bin/oxfmt || { echo "oxfmt is not installed here: npm ci --prefix web"; exit 1; }; web/node_modules/.bin/oxfmt --check "**/*.{js,mjs,cjs}"'
 # Isolated Node contracts: no browser, native build or service. The catalog

@@ -1,5 +1,5 @@
 // The browser half of groups-tabs' test (crates/svrngs-node/tests/browser;
-// ralph/REVIEW_FINDINGS.md #176): the group's page open in two tabs of one
+// svrn-docs rings/ralph/REVIEW_FINDINGS.md #176): the group's page open in two tabs of one
 // browser, its one person's key from that browser's store, as a person
 // opens their group twice. Tab one opens the link and lists the group; tab
 // two then opens it too. For `args.for` ms after, each tab in turn asks

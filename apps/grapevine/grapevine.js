@@ -22,7 +22,7 @@
 //   asks       each live ask, folded by the original ask's id, with the
 //              groups holding it, its carriers, its kind's `show` and `notice`;
 //              each copy's `by`, and `via`, whose computer wrote it when that
-//              was someone else's, for the page to say (ralph/FINDING_ON_BEHALF_OF.md)
+//              was someone else's, for the page to say (svrn-docs rings/ralph/FINDING_ON_BEHALF_OF.md)
 //   carriable  each live ask paired with each group, and each pairing left
 //              out with its reason (GRAPEVINE §4.2's decider)
 //   threads    each ask this person asked or answered, its messages opened

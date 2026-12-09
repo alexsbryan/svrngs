@@ -1,5 +1,5 @@
 // No release carries what only a test asks of a node (page-scaffold (g);
-// ralph/next/page/CHARTER.md, "What is settled" 5): its `test-support`
+// svrn-docs rings/ralph/next/page/CHARTER.md, "What is settled" 5): its `test-support`
 // feature, which no crate turns on outside its dev-dependencies, and which
 // the release and the page's deploy never name, nor any feature.
 

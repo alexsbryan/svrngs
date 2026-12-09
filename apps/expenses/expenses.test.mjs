@@ -185,7 +185,7 @@ test("the record's log: `by` is whom an app wrote for, else the computer's perso
 });
 
 test('which computer wrote it is kept: `via` is its person when it wrote for another, else null; the sums unchanged', () => {
-  // ralph/FINDING_ON_BEHALF_OF.md's scene: Cy's computer writes "Bo paid $400" in Bo's name.
+  // svrn-docs rings/ralph/FINDING_ON_BEHALF_OF.md's scene: Cy's computer writes "Bo paid $400" in Bo's name.
   const op = (id, extra) => ({ id, actor: 'k1', seq: 0, ts_unix: 7, voided: false, ...extra });
   const rent = { kind: EXPENSE, amount_cents: 40000, description: 'the rent' };
   const log = {

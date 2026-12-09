@@ -278,4 +278,4 @@ svrngs crate (`surface.rs`), and the runtime over tests/fake's Podman and
 once against real Podman (`runtime.rs`).
 
 Give's tests exercise its runtime through Give's names (`../give/tests`).
-The queue that grows it is `ralph/next/keeper/STATE.md`.
+The queue that grows it is svrn-docs `rings/ralph/next/keeper/STATE.md`.

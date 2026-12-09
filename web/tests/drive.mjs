@@ -183,7 +183,7 @@ try {
   page.on('pageerror', (e) => logs.push(`pageerror: ${e}`));
   // A phone's back and reopen (u4-7): the page left while it loads, three
   // times, then opened again. WebKit wedged the tab when app.js awaited
-  // the wasm at its module's top (ralph/REVIEW_FINDINGS.md).
+  // the wasm at its module's top (svrn-docs rings/ralph/REVIEW_FINDINGS.md).
   // A wedged tab never loads; a loaded host only loads later, so each wait
   // is a hang guard (timing.mjs).
   try {

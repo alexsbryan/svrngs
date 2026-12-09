@@ -252,7 +252,7 @@ test("each group's people see only their own group's answers, the host every gro
 });
 
 test("an answer another person's computer wrote says whose", async () => {
-  // ralph/FINDING_ON_BEHALF_OF.md's scene: Sam's computer writes Bo's
+  // svrn-docs rings/ralph/FINDING_ON_BEHALF_OF.md's scene: Sam's computer writes Bo's
   // "coming" in Bo's name; Bo's "came" is his own computer's.
   const event = {
     kind: 'event',

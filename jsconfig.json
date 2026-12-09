@@ -1,7 +1,7 @@
 {
   // The pages' code typed in JSDoc and checked, never compiled: `noEmit`, so
   // the bytes in the repository stay the bytes a browser runs
-  // (ralph/next/js/CHARTER.md, decision 1). scripts/types.mjs reads this file
+  // (svrn-docs rings/ralph/next/js/CHARTER.md, decision 1). scripts/types.mjs reads this file
   // and is the one way it is checked, since tsc alone cannot find a module
   // whose URL carries `?v=__VERSION__` (web/tests/specifiers.test.mjs).
   "compilerOptions": {

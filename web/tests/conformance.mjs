@@ -110,7 +110,7 @@ await new Promise((done) => realms.listen(0, '127.0.0.1', done));
 // `realmsAsked`), so the app's worker answers `sw-probe` again, from the
 // second ask at most (the first wakes svrngs's worker). Chromium alone is
 // told to stop a worker from here (DevTools); WebKit is could-not-judge
-// (ralph/REVIEW_FINDINGS.md #46).
+// (svrn-docs rings/ralph/REVIEW_FINDINGS.md #46).
 async function restarted(page) {
   if (args.engine !== 'chromium') return { ok: false, saw: 'WebKit stops no worker on ask' };
   const tools = await context.newCDPSession(page);

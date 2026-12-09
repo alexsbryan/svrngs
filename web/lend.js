@@ -755,7 +755,7 @@ const APPEND = 'x-svrngs-append';
 const say = (status, words, kind) =>
   new Response(words, { status, headers: { ...PLAIN, [REFUSED]: kind } });
 // The two refusals a page meets at the pass and the lend, each in one set of
-// words (ralph/REVIEW_FINDINGS.md #111): no pass held, and a lend the pass does not open.
+// words (svrn-docs rings/ralph/REVIEW_FINDINGS.md #111): no pass held, and a lend the pass does not open.
 const unheld = () => say(503, 'Open this again from your group’s page.', 'pass');
 const closed = () => say(403, 'This is not open to this page.', 'closed');
 

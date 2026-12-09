@@ -131,7 +131,7 @@
             "patterns": [
               {
                 "regex": "(^|/)vendor/",
-                "message": "Only ui/view.js imports vendor/, so the pages hold one Preact behind one door (ralph/next/js/CHARTER.md, \"Layers\")."
+                "message": "Only ui/view.js imports vendor/, so the pages hold one Preact behind one door (svrn-docs rings/ralph/next/js/CHARTER.md, \"Layers\")."
               }
             ]
           }
@@ -152,11 +152,11 @@
             "patterns": [
               {
                 "regex": "(^|/)vendor/",
-                "message": "Only ui/view.js imports vendor/, so the pages hold one Preact behind one door (ralph/next/js/CHARTER.md, \"Layers\")."
+                "message": "Only ui/view.js imports vendor/, so the pages hold one Preact behind one door (svrn-docs rings/ralph/next/js/CHARTER.md, \"Layers\")."
               },
               {
                 "regex": "(^|/)page/",
-                "message": "ui/ never imports page/: a page draws with ui/, never ui/ with a page (ralph/next/js/CHARTER.md, \"Layers\")."
+                "message": "ui/ never imports page/: a page draws with ui/, never ui/ with a page (svrn-docs rings/ralph/next/js/CHARTER.md, \"Layers\")."
               }
             ]
           }
@@ -174,7 +174,7 @@
             "patterns": [
               {
                 "regex": "(^|/)page/",
-                "message": "ui/ never imports page/: a page draws with ui/, never ui/ with a page (ralph/next/js/CHARTER.md, \"Layers\")."
+                "message": "ui/ never imports page/: a page draws with ui/, never ui/ with a page (svrn-docs rings/ralph/next/js/CHARTER.md, \"Layers\")."
               }
             ]
           }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# u5-4's check (ralph/next/u5/STATE.md, its row; DESIGN §3, "Lent apps",
+# u5-4's check (svrn-docs rings/ralph/next/u5/STATE.md, its row; DESIGN §3, "Lent apps",
 # call 4, sign in once): stock Jellyfin as `svrngs share 8096` lends it,
 # against a scratch Jellyfin on this host, in Chromium and WebKit. Forked
 # from u5-3's measure.sh (demo/runs/u5/2026-10-05-jellyfin/, at 4b23bb4).
@@ -44,7 +44,7 @@
 #                                                  afresh, each of the three on their own computer, Bo in
 #                                                  WebKit; then the libraries each account sees, in
 #                                                  <out>/views-<tag>.json
-#   check.sh mw    <scratch> <out> <tag>           mw-1's (ralph/next/mw/STATE.md), after up: the middleware
+#   check.sh mw    <scratch> <out> <tag>           mw-1's (svrn-docs rings/ralph/next/mw/STATE.md), after up: the middleware
 #                                                  (apps/jellyfin/mw) on MW_PORT (else 8097), given a key from
 #                                                  Jellyfin's API Keys once; Sam lends 8096 again as jellyfin-mw
 #                                                  with it as its sign-in (mwp-3), Bo joined as
@@ -343,7 +343,7 @@ plant() {
 
 # Demo A's three on this host (u5-9's row; demo/a.md): the host's load
 # at the start and the end in steps.log beside the seeks, which carry
-# their own (ralph/next/u5/PROMPT.addendum.md).
+# their own (svrn-docs rings/ralph/next/u5/PROMPT.addendum.md).
 trio() {
   . "$R/env"
   local tag="trio${RUN:+-$RUN}"

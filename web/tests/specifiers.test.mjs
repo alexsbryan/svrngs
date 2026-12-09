@@ -1,4 +1,4 @@
-// One URL per module (page-scaffold (g); ralph/next/page/CHARTER.md, "What
+// One URL per module (page-scaffold (g); svrn-docs rings/ralph/next/page/CHARTER.md, "What
 // is settled" 2): every import into vendor/, ui/, page/ or question.js
 // carries `?v=__VERSION__`, since two URLs for one file load it twice, and
 // Preact loaded twice crashed the spike's hooks (`reading '__H'`). And only
