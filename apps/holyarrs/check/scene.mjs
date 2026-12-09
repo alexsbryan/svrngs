@@ -412,6 +412,13 @@ try {
     text: (await page.locator('body').innerText()).slice(0, 3000),
   };
   await page.screenshot({ path: `${args.out}/stopped.png` }).catch(() => {});
+  // The worker's own account of what broke (lend.js's trace; a worker has no console here): each body
+  // that stopped short says why, with the connection's close and counts (web/src/http.rs).
+  const traced = await page
+    .evaluate(() => fetch('/svrngs-trace').then((r) => r.text()))
+    .catch(String);
+  seen.broke = traced.split('\n').filter((l) => /stopped short|ended in error|failed/.test(l));
+  seen.broke = seen.broke.slice(-40).map((l) => l.replace(/#[^\s"]+/g, '#<fragment>'));
 } finally {
   await new Promise((done) => setTimeout(done, 1000));
   await bo.close();
