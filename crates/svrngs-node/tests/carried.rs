@@ -87,6 +87,38 @@ fn of_kind<'a>(lends: &'a Value, kind: &str) -> Vec<&'a Value> {
     lent.iter().filter(|l| l["kind"] == kind).collect()
 }
 
+/// What `node` lends in `group` once it lists each of `kinds`, inside the hang guard (timing.rs `until`).
+async fn listed(node: &Node, group: &str, kinds: &[&str]) -> Value {
+    let what = format!("{} listed", kinds.join(" and "));
+    timing::until(&what, || async {
+        let seen = lends(node, group).await;
+        match kinds.iter().all(|k| !of_kind(&seen, k).is_empty()) {
+            true => Ok(seen),
+            false => Err(format!("{seen:#}")),
+        }
+    })
+    .await
+}
+
+/// What `node` lends in `group` once its `kind` is listed reading another lend, inside the hang guard.
+async fn reads_listed(node: &Node, group: &str, kind: &str) -> Value {
+    timing::until(&format!("{kind} listed reading"), || async {
+        let seen = lends(node, group).await;
+        let reading = of_kind(&seen, kind).first().map(|s| s["reading"].clone());
+        match reading.is_some_and(|r| r.as_array().is_some_and(|r| !r.is_empty())) {
+            true => Ok(seen),
+            false => Err(format!("{seen:#}")),
+        }
+    })
+    .await
+}
+
+/// The origin of the first lend of `kind` in `seen`.
+fn origin_of(seen: &Value, kind: &str) -> String {
+    let lend = of_kind(seen, kind)[0];
+    lend["origin"].as_str().unwrap().to_string()
+}
+
 /// `path` asked at the origin `origin` on `node`'s listener, as a
 /// program on that computer asks it, with its token: the answer.
 async fn at(node: &Node, origin: &str, method: &str, path: &str, body: Option<Value>) -> Answer {
@@ -266,20 +298,15 @@ async fn a_carried_app_opens_one_lend_of_its_group_and_no_more() {
     let folder = synced_in(ana, root.path(), &group).await;
     carry(&folder, "Probe");
     // Carried once Ana's folder has been read again, a round's work.
-    let mut origin = None;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
+    let origin = timing::until("Probe is carried on Ana's computer", || async {
         round(ana).await;
-        let listed = lends(ana, &group).await;
-        origin = of_kind(&listed, "Probe")
-            .first()
-            .map(|p| p["origin"].as_str().unwrap().to_string());
-        if origin.is_some() {
-            break;
+        let seen = lends(ana, &group).await;
+        match of_kind(&seen, "Probe").first() {
+            Some(p) => Ok(p["origin"].as_str().unwrap().to_string()),
+            None => Err(format!("{seen:#}")),
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
-    let origin = origin.expect("Probe is carried on Ana's computer");
+    })
+    .await;
     let to = |lender: u8, lend: &str, whether: bool| {
         let lender = actor_of(&signing(lender));
         let whether = if whether { "&whether=true" } else { "" };
@@ -324,23 +351,8 @@ async fn an_app_reads_only_its_own_acts_and_writes_only_as_the_person() {
     let at_cy = synced_in(cy, root.path(), &group).await;
     carry(&at_cy, "Money");
     carry(&at_cy, "Events");
-    let listed = || async { lends(cy, &group).await };
-    let mut seen = listed().await;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        if of_kind(&seen, "Money").len() == 1 && of_kind(&seen, "Events").len() == 1 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        seen = listed().await;
-    }
-    let origin = |kind: &str| {
-        of_kind(&seen, kind)[0]["origin"]
-            .as_str()
-            .unwrap()
-            .to_string()
-    };
-    let (money, events) = (origin("Money"), origin("Events"));
+    let seen = listed(cy, &group, &["Money", "Events"]).await;
+    let (money, events) = (origin_of(&seen, "Money"), origin_of(&seen, "Events"));
     assert_ne!(money, events);
 
     let wrote: Value = at(
@@ -455,15 +467,7 @@ async fn a_carried_app_is_its_own_group_s_alone() {
     }
     let mut origins = Vec::new();
     for group in [&films, &house] {
-        let mut seen = lends(ana, group).await;
-        let waited = std::time::Instant::now();
-        while waited.elapsed() < timing::HANG_GUARD {
-            if !of_kind(&seen, "Money").is_empty() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            seen = lends(ana, group).await;
-        }
+        let seen = listed(ana, group, &["Money"]).await;
         let money = of_kind(&seen, "Money");
         assert_eq!(money.len(), 1, "one Money in each group:\n{seen:#}");
         origins.push(money[0]["origin"].as_str().unwrap().to_string());
@@ -514,21 +518,18 @@ async fn a_file_the_store_cannot_read_is_said_so_never_as_not_held_yet() {
     carry(&folder, "Money");
     let big = "x".repeat(100 * 1024);
     std::fs::write(folder.join("apps/Money/big.js"), &big).unwrap();
-    let mut origin = None;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        let seen = lends(ana, &group).await;
-        origin = of_kind(&seen, "Money")
-            .first()
-            .map(|l| l["origin"].as_str().unwrap().to_string());
-        if let Some(o) = &origin {
-            if at(ana, o, "GET", "/big.js", None).await.status() == 200 {
-                break;
-            }
+    let origin = timing::until("Money listed, its big.js served", || async {
+        let origin = origin_of(&listed(ana, &group, &["Money"]).await, "Money");
+        match at(ana, &origin, "GET", "/big.js", None)
+            .await
+            .status()
+            .as_u16()
+        {
+            200 => Ok(origin),
+            status => Err(format!("{origin}/big.js: {status}")),
         }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
-    let origin = origin.expect("Money is listed");
+    })
+    .await;
     assert_eq!(at(ana, &origin, "GET", "/big.js", None).await.status(), 200);
     let data = dirs[0].path().join("blobs/data");
     let held = std::fs::read_dir(&data).unwrap().map(|e| e.unwrap().path());
@@ -675,15 +676,7 @@ async fn a_folder_under_apps_no_lend_can_be_named_by_is_traced_as_left_out() {
     let folder = synced_in(ana, root.path(), &group).await;
     carry(&folder, "Money");
     carry(&folder, "no kind!");
-    let mut seen = lends(ana, &group).await;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        if !of_kind(&seen, "Money").is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        seen = lends(ana, &group).await;
-    }
+    let seen = listed(ana, &group, &["Money"]).await;
     assert_eq!(of_kind(&seen, "Money").len(), 1, "{seen:#}");
     let traced = String::from_utf8_lossy(&said.0.lock().unwrap()).into_owned();
     let left = |l: &str| l.contains("no kind!") && l.contains("left out");
@@ -958,19 +951,8 @@ async fn an_app_is_told_each_person_s_time_in_the_group() {
         ana.rail().standing_anywhere(&cy_key).is_none()
     })
     .await;
-    let mut seen = lends(ana, &group).await;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        if !of_kind(&seen, "Money").is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        seen = lends(ana, &group).await;
-    }
-    let origin = of_kind(&seen, "Money")[0]["origin"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    let seen = listed(ana, &group, &["Money"]).await;
+    let origin = origin_of(&seen, "Money");
     let read: Value = (at(ana, &origin, "GET", "/svrngs/acts", None)
         .await
         .json()
@@ -1329,18 +1311,8 @@ async fn a_computer_writes_nothing_as_a_phone_s_person() {
     let root = tempfile::tempdir().unwrap();
     let folder = synced_in(ana, root.path(), &group).await;
     carry(&folder, "Money");
-    let mut origin = None;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        let seen = lends(ana, &group).await;
-        origin = (of_kind(&seen, "Money").first()).map(|l| l["origin"].to_string());
-        if origin.is_some() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
-    let origin = origin.expect("Money is listed");
-    let label = origin.trim_matches('"').trim_start_matches("http://");
+    let origin = origin_of(&listed(ana, &group, &["Money"]).await, "Money");
+    let label = origin.trim_start_matches("http://");
     let label = label.split('.').next().unwrap();
     let holder = signing(9);
     let until = std::time::SystemTime::now()
@@ -1380,15 +1352,7 @@ async fn an_app_is_told_the_link_a_member_opens_it_by() {
     round(ana).await;
     let root = tempfile::tempdir().unwrap();
     carry(&synced_in(ana, root.path(), &group).await, "Money");
-    let mut seen = lends(ana, &group).await;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        if !of_kind(&seen, "Money").is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        seen = lends(ana, &group).await;
-    }
+    let seen = listed(ana, &group, &["Money"]).await;
     let money = &of_kind(&seen, "Money")[0];
     let origin = money["origin"].as_str().unwrap().to_string();
     let link = || async {
@@ -1429,19 +1393,8 @@ async fn an_app_is_told_the_page_its_group_s_links_print_on() {
     round(ana).await;
     let root = tempfile::tempdir().unwrap();
     carry(&synced_in(ana, root.path(), &group).await, "Money");
-    let mut seen = lends(ana, &group).await;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        if !of_kind(&seen, "Money").is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        seen = lends(ana, &group).await;
-    }
-    let origin = of_kind(&seen, "Money")[0]["origin"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    let seen = listed(ana, &group, &["Money"]).await;
+    let origin = origin_of(&seen, "Money");
     let page = || async {
         let read: Value = at(ana, &origin, "GET", "/svrngs/acts", None)
             .await
@@ -1567,22 +1520,8 @@ async fn looping(salt: u8) -> (Vec<Node>, Vec<tempfile::TempDir>, String, String
     carry(&at_ana, "Loop");
     carry(&at_ana, "Other");
     std::mem::forget(root);
-    let mut seen = lends(ana, &group).await;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        if of_kind(&seen, "Loop").len() == 1 && of_kind(&seen, "Other").len() == 1 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        seen = lends(ana, &group).await;
-    }
-    let origin = |kind: &str| {
-        of_kind(&seen, kind)[0]["origin"]
-            .as_str()
-            .unwrap()
-            .to_string()
-    };
-    let (looped, other) = (origin("Loop"), origin("Other"));
+    let seen = listed(ana, &group, &["Loop", "Other"]).await;
+    let (looped, other) = (origin_of(&seen, "Loop"), origin_of(&seen, "Other"));
     (nodes, dirs, group, looped, other)
 }
 
@@ -1962,19 +1901,7 @@ async fn reading(
     carry(&at_ana, "Reader");
     std::fs::write(at_ana.join("apps/Reader/reads.txt"), "films\n").unwrap();
     std::mem::forget(root);
-    let mut seen = lends(ana, &group).await;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        if of_kind(&seen, "Reader").len() == 1 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        seen = lends(ana, &group).await;
-    }
-    let origin = of_kind(&seen, "Reader")[0]["origin"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    let origin = origin_of(&listed(ana, &group, &["Reader"]).await, "Reader");
     let app = origin
         .trim_start_matches("http://")
         .split('.')
@@ -2158,18 +2085,7 @@ async fn sending(
     std::mem::forget(root);
     let label =
         svrngs_core::pass::Label::of(signing(2).verifying_key().as_bytes(), "embed").to_string();
-    let mut seen = lends(ana, &group).await;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        let reading = of_kind(&seen, "Sender")
-            .first()
-            .map(|s| s["reading"].clone());
-        if reading.is_some_and(|r| r.as_array().is_some_and(|r| !r.is_empty())) {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        seen = lends(ana, &group).await;
-    }
+    let seen = reads_listed(ana, &group, "Sender").await;
     let sender = of_kind(&seen, "Sender")[0].clone();
     let origin = sender["origin"].as_str().unwrap().to_string();
     let app = origin
@@ -2431,18 +2347,7 @@ async fn a_carried_taste_sends() {
     ] {
         std::fs::copy(carried.join(file), taste.join(file)).unwrap();
     }
-    let mut seen = lends(ana, &group).await;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        let reading = of_kind(&seen, "Taste")
-            .first()
-            .map(|s| s["reading"].clone());
-        if reading.is_some_and(|r| r.as_array().is_some_and(|r| !r.is_empty())) {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        seen = lends(ana, &group).await;
-    }
+    let seen = reads_listed(ana, &group, "Taste").await;
     let taste_lend = of_kind(&seen, "Taste")[0].clone();
     let open = &taste_lend["reading"][0];
     assert_eq!(
@@ -2569,15 +2474,7 @@ async fn a_carried_app_the_policy_blanks_is_listed_with_why() {
         <link rel=stylesheet href=\"https://fonts.googleapis.com/css2?family=Inter\">\n\
         <script>document.body.textContent = 'ran';</script>\n";
     std::fs::write(blank.join("index.html"), page).unwrap();
-    let mut seen = lends(ana, &group).await;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        if !of_kind(&seen, "Blank").is_empty() && !of_kind(&seen, "Money").is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        seen = lends(ana, &group).await;
-    }
+    let seen = listed(ana, &group, &["Blank", "Money"]).await;
     let check = of_kind(&seen, "Blank")[0]["check"]
         .as_str()
         .unwrap_or_default()
@@ -2608,20 +2505,18 @@ async fn a_carried_app_says_its_own_name_and_line_and_who_brought_it() {
     let page = "<!doctype html><title>Fridge  words</title>\n\
         <meta name=\"description\" content=\"Word magnets your group shares.\">\n";
     std::fs::write(fridge.join("index.html"), page).unwrap();
-    let mut seen = lends(ana, &group).await;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        let both = ["fridge", "Money"].map(|k| {
-            of_kind(&seen, k)
-                .first()
-                .is_some_and(|l| l["brought"].is_object())
-        });
-        if both == [true, true] {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        seen = lends(ana, &group).await;
-    }
+    let seen = timing::until(
+        "fridge and Money listed, each with who brought it",
+        || async {
+            let seen = lends(ana, &group).await;
+            let brought = |k| (of_kind(&seen, k).first()).is_some_and(|l| l["brought"].is_object());
+            match brought("fridge") && brought("Money") {
+                true => Ok(seen),
+                false => Err(format!("{seen:#}")),
+            }
+        },
+    )
+    .await;
     let (fridge, money) = (of_kind(&seen, "fridge")[0], of_kind(&seen, "Money")[0]);
     assert_eq!(
         (&fridge["title"], &fridge["about"]),
@@ -2662,18 +2557,7 @@ async fn an_app_carried_since_before_pages_said_their_line_keeps_the_shelf_s() {
     let folder = synced_in(ana, root.path(), &group).await;
     carry(&folder, "Money");
     carry(&folder, "ledger");
-    let mut seen = lends(ana, &group).await;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        if ["ledger", "Money"]
-            .iter()
-            .all(|k| !of_kind(&seen, k).is_empty())
-        {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        seen = lends(ana, &group).await;
-    }
+    let seen = listed(ana, &group, &["ledger", "Money"]).await;
     let (ledger, money) = (of_kind(&seen, "ledger")[0], of_kind(&seen, "Money")[0]);
     let line = json!("Who owes whom in your group, and for what.");
     assert_eq!(
@@ -2841,18 +2725,7 @@ async fn a_phone_brings_from_the_shelf_through_the_computer_it_reaches() {
             "{app}"
         );
     }
-    let mut seen = lends(ana, &group).await;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        if ["Money", "Events"]
-            .iter()
-            .all(|k| !of_kind(&seen, k).is_empty())
-        {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        seen = lends(ana, &group).await;
-    }
+    let seen = listed(ana, &group, &["Money", "Events"]).await;
     for app in ["Money", "Events"] {
         let listed = of_kind(&seen, app);
         assert_eq!(listed.len(), 1, "{app}:\n{seen:#}");
@@ -2989,14 +2862,7 @@ async fn board(ana: &Node, group: &str) -> (String, PathBuf) {
     let schema = "CREATE TABLE cards (id TEXT NOT NULL PRIMARY KEY, title TEXT);\n";
     std::fs::write(at_ana.join("apps/Board/schema.sql"), schema).unwrap();
     std::mem::forget(root);
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        if let Some(board) = of_kind(&lends(ana, group).await, "Board").first() {
-            return (board["origin"].as_str().unwrap().to_string(), at_ana);
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
-    panic!("Board is never listed");
+    (board_on(ana, group).await, at_ana)
 }
 
 /// `body` posted to Board's database at `origin` on `node`: its status and
@@ -3123,19 +2989,7 @@ async fn an_app_keeps_its_own_database_at_its_origin() {
     );
 
     carry(&folder, "Plain");
-    let mut listed = lends(ana, &group).await;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        if !of_kind(&listed, "Plain").is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        listed = lends(ana, &group).await;
-    }
-    let plain = of_kind(&listed, "Plain")[0]["origin"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    let plain = origin_of(&listed(ana, &group, &["Plain"]).await, "Plain");
     let (status, said) = sql(ana, &plain, read.clone()).await;
     assert_eq!(status, 404, "{said}");
     assert_eq!(
@@ -3182,19 +3036,7 @@ async fn a_page_writes_only_its_own_person_s_rows() {
     carry(&at_ana, "Votes");
     let schema = "CREATE TABLE votes (person_key TEXT NOT NULL, film TEXT NOT NULL, yes INTEGER, PRIMARY KEY (person_key, film)) STRICT;\n";
     std::fs::write(at_ana.join("apps/Votes/schema.sql"), schema).unwrap();
-    let mut listed = lends(ana, &group).await;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        if !of_kind(&listed, "Votes").is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        listed = lends(ana, &group).await;
-    }
-    let origin = of_kind(&listed, "Votes")[0]["origin"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    let origin = origin_of(&listed(ana, &group, &["Votes"]).await, "Votes");
     let acts: Value = at(ana, &origin, "GET", "/svrngs/acts", None)
         .await
         .json()
@@ -3275,14 +3117,7 @@ async fn a_write_to_an_app_s_database_is_its_own_computer_s_alone() {
 
 /// Board's origin on `node`, once it lends it in `group`.
 async fn board_on(node: &Node, group: &str) -> String {
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        if let Some(board) = of_kind(&lends(node, group).await, "Board").first() {
-            return board["origin"].as_str().unwrap().to_string();
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
-    panic!("Board is never listed");
+    origin_of(&listed(node, group, &["Board"]).await, "Board")
 }
 
 /// **An app's database syncs between the group's computers** (APP_STATE §4, "What travels"; invariant 8). Plants:
@@ -3534,18 +3369,12 @@ async fn a_write_that_seals_a_set_wakes_the_round() {
     );
     let card = json!({ "rows": [{ "id": "c1", "title": "milk" }], "more": false });
     let began = std::time::Instant::now();
-    let mut seen = Value::Null;
-    while began.elapsed() < timing::HANG_GUARD {
-        seen = sql(ben, &origin_b, read.clone()).await.1;
-        if seen == card {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert_eq!(
-        seen, card,
-        "Ana's card on Ben's copy inside the hang guard, by the round her write woke"
-    );
+    let what = "Ana's card on Ben's copy inside the hang guard, by the round her write woke";
+    timing::until(what, || async {
+        let seen = sql(ben, &origin_b, read.clone()).await.1;
+        (seen == card).then_some(()).ok_or(seen)
+    })
+    .await;
     timing::timing("woken-round-carried", began.elapsed(), None);
     for node in &nodes {
         node.net().close().await;
@@ -4025,20 +3854,11 @@ async fn every_computer_takes_the_widest_version_a_member_runs() {
     std::fs::write(folder.join("apps/Board/schema.sql"), wider).unwrap();
     let read = json!({ "sql": "SELECT * FROM cards ORDER BY id" });
     let noted = json!([{ "id": "c1", "title": "milk", "note": null }]);
-    let mut wide = false;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
-        if sql(ana, &origin_a, read.clone()).await.1["rows"] == noted {
-            wide = true;
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
-    assert!(
-        wide,
-        "Ana's copy made wider, her card kept: {}",
-        sql(ana, &origin_a, read.clone()).await.1
-    );
+    timing::until("Ana's copy made wider, her card kept", || async {
+        let seen = sql(ana, &origin_a, read.clone()).await.1;
+        (seen["rows"] == noted).then_some(()).ok_or(seen)
+    })
+    .await;
     let note = json!({ "write": [{ "update": "cards", "key": { "id": "c1" }, "set": { "note": "two" } }] });
     assert_eq!(sql(ana, &origin_a, note).await.0, 200);
 
@@ -4430,16 +4250,14 @@ async fn a_member_s_version_that_runs_an_expression_or_makes_rows_is_refused_eve
     };
     for (n, version) in versions.iter().enumerate() {
         std::fs::write(folder.join("apps/Board/schema.sql"), version).unwrap();
-        let mut answer = (0, Value::Null);
-        let waited = std::time::Instant::now();
-        while waited.elapsed() < timing::HANG_GUARD {
-            answer = sql(ana, &origin_a, read.clone()).await;
-            if answer.0 != 200 {
-                break;
+        let (status, refused) = timing::until(&format!("version {n} refused"), || async {
+            let (status, said) = sql(ana, &origin_a, read.clone()).await;
+            match status {
+                200 => Err(said),
+                _ => Ok((status, said)),
             }
-            tokio::time::sleep(Duration::from_secs(1)).await;
-        }
-        let (status, refused) = answer;
+        })
+        .await;
         assert_eq!(
             (status, &refused["refused"]),
             (422, &json!("schema")),
@@ -4455,20 +4273,17 @@ async fn a_member_s_version_that_runs_an_expression_or_makes_rows_is_refused_eve
         // lines; inside the hang guard.
         let wanted = ["randomblob", "Insert"][n];
         let theirs = at_ben.join("apps/Board/schema.sql");
-        let deadline = tokio::time::Instant::now() + timing::HANG_GUARD;
-        let mut judged = false;
-        while !judged && tokio::time::Instant::now() < deadline {
+        let what = format!("version {n} ({wanted}) refused on Ben's computer once his folder held it, said at debug");
+        timing::until(&what, || async {
             for node in [ana, ben] {
                 round(node).await;
             }
             let held = std::fs::read_to_string(&theirs).is_ok_and(|t| t == *version);
-            judged = held && refusals().iter().any(|r| r.contains(wanted));
-        }
-        assert!(
-            judged,
-            "version {n} ({wanted}) refused on Ben's computer once his folder held it, said at debug: {:?}",
-            refusals()
-        );
+            let said = refusals();
+            let judged = held && said.iter().any(|r| r.contains(wanted));
+            judged.then_some(()).ok_or_else(|| format!("{said:?}"))
+        })
+        .await;
         let mine = format!("b{n}");
         assert_eq!(
             sql(ben, &origin_b, card(&mine, "ben")).await.0,
@@ -4496,22 +4311,15 @@ async fn a_member_s_version_that_runs_an_expression_or_makes_rows_is_refused_eve
         { "id": "b1", "title": "ben" },
         { "id": "c1", "title": "ana" },
     ]);
-    let mut seen = Value::Null;
-    let waited = std::time::Instant::now();
-    while waited.elapsed() < timing::HANG_GUARD {
+    let what = "Ana's copy, her version back, every card and nothing schema.sql made";
+    timing::until(what, || async {
         for node in [ana, ben] {
             round(node).await;
         }
-        seen = sql(ana, &origin_a, read.clone()).await.1;
-        if seen["rows"] == every {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
-    assert_eq!(
-        seen["rows"], every,
-        "Ana's copy, her version back, every card and nothing schema.sql made: {seen}"
-    );
+        let seen = sql(ana, &origin_a, read.clone()).await.1;
+        (seen["rows"] == every).then_some(()).ok_or(seen)
+    })
+    .await;
     assert_eq!(sql(ben, &origin_b, read).await.1["rows"], every);
     for node in &nodes {
         node.net().close().await;
