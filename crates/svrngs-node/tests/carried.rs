@@ -3860,6 +3860,43 @@ async fn a_phone_reads_through_any_computer_that_keeps_the_app_and_a_removed_one
     }
 }
 
+/// **A removed phone's open subscription ends, the database unchanged** (carried.rs `subscribed`); its time a reading
+/// on a 2 s line.
+#[tokio::test]
+async fn a_removed_phone_s_open_subscription_ends_with_no_change_to_the_database() {
+    let (nodes, _dirs) = computers().await;
+    let ana = &nodes[0];
+    let group = found("house", 76, ana, &[]);
+    let bo = phone(ana, &group, 7, "bo");
+    let (origin, _folder) = board(ana, &group).await;
+    let milk = json!({ "write": [{ "insert": "cards", "row": { "id": "c1", "title": "milk" } }] });
+    assert_eq!(sql(ana, &origin, milk).await.0, 200);
+    let (route, pass) = as_phone(ana, &origin, 7, 9).await;
+    let q = "SELECT%20id%2C%20title%20FROM%20cards%20ORDER%20BY%20id";
+    let ask = http()
+        .get(format!("{route}?q={q}"))
+        .header("x-svrngs-pass", &pass);
+    let stream = ask.header("accept", "text/event-stream").sent().await;
+    let mut events = stream.unwrap().into_body();
+    assert_eq!(next_event(&mut events).await["rows"][0]["title"], "milk");
+
+    let remove = RailAct::Remove {
+        key: bo,
+        through: vec![],
+    };
+    let fixture = svrngs_core::tests_support::Fixture { act: remove };
+    ana.rail().commit(&group, &fixture).unwrap().unwrap();
+    let removed = std::time::Instant::now();
+    let ended = tokio::time::timeout(timing::HANG_GUARD, async {
+        use http_body_util::BodyExt;
+        while let Some(Ok(_)) = events.frame().await {}
+    })
+    .await;
+    assert!(ended.is_ok(), "the removed phone's subscription carries on");
+    let line = Some(Duration::from_secs(2));
+    timing::timing("subscription-cut-removed", removed.elapsed(), line);
+}
+
 /// The set Bo's phone's signer (`web/src/set.rs`) makes for `ops` in `group` from `prepared`, under a pass naming
 /// `signing(10)`, at seq 1.
 fn carried(group: &str, ops: &Value, prepared: &Value) -> Value {

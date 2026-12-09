@@ -981,15 +981,21 @@ async fn subscribed(
                     let event = Ok::<_, std::convert::Infallible>(format!("data: {rows}\n\n"));
                     return Some((event, (changed, newer, None, Some(rows))));
                 }
-                // A change, or a subscription the person opened since, which
-                // may make this one past the most.
-                tokio::select! {
-                    moved = changed.changed() => moved.ok()?,
-                    opened = newer.changed() => opened.ok()?,
-                }
+                // A change, or a subscription the person opened since, which may make this one past the most; or the
+                // door's sweep, so a removal ends it with no change.
+                let swept = tokio::select! {
+                    moved = changed.changed() => moved.ok().map(|()| false)?,
+                    opened = newer.changed() => opened.ok().map(|()| false)?,
+                    () = tokio::time::sleep(crate::door::udp::SWEEP) => true,
+                };
                 let stands = stands();
-                tracing::debug!(target: "folder", group = db.group, app = db.app, stands, "carried: a subscription's asker still stands in the group as its database changes, else the stream ends");
+                if !(swept && stands) {
+                    tracing::debug!(target: "folder", group = db.group, app = db.app, swept, stands, "carried: a subscription's asker still stands in the group as its database changes or the sweep asks, else the stream ends");
+                }
                 stands.then_some(())?;
+                if swept {
+                    continue;
+                }
                 let again = read(&db, q.clone(), Vec::new(), others).await;
                 tracing::debug!(target: "folder", group = db.group, app = db.app, refused = ?again.as_ref().err(), "carried: a subscription read again as its database changed, its rows pushed if they differ, or it ends");
                 now = Some(again.ok()?);
