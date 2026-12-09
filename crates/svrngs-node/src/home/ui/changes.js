@@ -5,8 +5,8 @@
 // who and when for each, with "Open the new version", which sends `{type:
 // 'yes', app}`. Until the person says yes, the version they said yes to, or
 // the one brought, runs as them. Who changed it is told by key, of the
-// people rows `rows`, this device's being `me`: an older computer's answer,
-// with none, by name. `doing[app]` is the page's answer to its yes, as
+// people rows `rows`, this device's being `me`, as every computer names it
+// (carried.rs, since before v1.13.3). `doing[app]` is the page's answer to its yes, as
 // ui/parts.js `Act` draws it: once `done`, its line says so in its place; a
 // refusal is said beside the button, after any before it. The fold's open
 // is the page's, `fold changes`. Lines, for "New versions to review"
@@ -21,7 +21,7 @@ import { called, day, many, personOf, spoken } from '../question.js?v=__VERSION_
 /**
  * A change to an app the group carries: the group's id, the app's kind,
  * who changed its files, by name and first key, and when, in seconds.
- * @typedef {{ group: string, app: string, by: string, by_key?: string, at: number }} Change
+ * @typedef {{ group: string, app: string, by: string, by_key: string, at: number }} Change
  */
 
 /**
@@ -48,8 +48,7 @@ export function Changes({ g: group, changed, rows, me, doing = {}, open, send })
     return [
       html`<p>This computer can’t say whether anyone changed an app in ${group.name ?? 'your group'}.</p>`,
     ];
-  const you = (/** @type {Change} */ change) =>
-    change.by_key ? change.by_key === personOf(rows, me) : change.by === group.person;
+  const you = (/** @type {Change} */ change) => change.by_key === personOf(rows, me);
   const each = (changed ?? [])
     .filter((change) => change.group === group.id)
     .map((change) => {

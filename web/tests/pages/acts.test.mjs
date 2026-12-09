@@ -129,7 +129,6 @@ test('an app’s new version drawn as question.js `changes` draws it: unknown, n
         { group: 'g9', app: 'Money', by: 'eve', at },
       ],
     ],
-    [house, [{ group: 'g1', app: 'Money', by: 'ada', at }]],
   ]) {
     assert.equal(
       out(Changes({ g, changed, rows, me: 'ka', send })),
