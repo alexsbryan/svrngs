@@ -39,13 +39,15 @@ export const states = /** @type {const} */ ({ offer: ['unoffered', 'offered'] })
 const quote = (/** @type {string} */ text) => `'${text.replaceAll("'", "'\\''")}'`;
 // The one decider of whether the computer takes the Unix installer.
 export const lines = (/** @type {State} */ state) => state.fine && !state.windows;
+// The one decider of whether this computer is offered a line at all.
+export const offers = (/** @type {State} */ state) => lines(state) || windowsSetup(state);
 
 /** @type {Takes<State, Message, Effect>} */
 export const takes = {
   // The line asked for, its token, and a native arrival's name and
   // destination, carried to `where` as asked.
   offer: (state, { type, ...asked }) =>
-    (lines(state) || windowsSetup(state)) && /^[A-Za-z0-9_-]*$/.test(asked.token)
+    offers(state) && /^[A-Za-z0-9_-]*$/.test(asked.token)
       ? go(state, {}, {}, { run: 'where', ...asked, failed: 'failed' })
       : no(state, 'no line offered: not a computer, or not a token'),
   // A link into a lend on a computer keeping no group here, its person's

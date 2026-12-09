@@ -163,6 +163,7 @@ export const states = /** @type {const} */ ({
 
 // The parts of a fragment this page reads, besides a link's token.
 const READ = ['open', 'at', 'anew', 'cold', 'ask', 'app', 'native'];
+const NO_PAGE = 'There’s no page at this address. Open your group’s link to reach your group.';
 const say = (/** @type {string | undefined} */ said) => sending('failed', { said, why: said });
 // The browser's locks: absent where the page is not a secure context (Web
 // Locks, `navigator.locks` is `[SecureContext]`), and in a browser before them.
@@ -321,13 +322,7 @@ export const takes = {
   looked: (state, message) => {
     const { fragment, cold, missing, linked } = message;
     if (cold) return go(state, {}, {}, sending('cold'));
-    if (missing)
-      return go(
-        state,
-        {},
-        {},
-        say('There’s no page at this address. Open your group’s link to reach your group.'),
-      );
+    if (missing) return go(state, {}, {}, say(NO_PAGE));
     if (fragment.startsWith('visit='))
       return go(state, {}, {}, sending('visit', { token: fragment.slice('visit='.length) }));
     const parts = new URLSearchParams(fragment);
