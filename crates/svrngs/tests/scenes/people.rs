@@ -16,7 +16,7 @@ use crate::harness::{browsers, relay, relay_url, repo, site, Engine};
 /// The traces each person's svrngs keeps in `svrngs.log` in its HOME, at debug; the canonical gate reads which relay
 /// tier it met (`at_n0`).
 const TRACED: &str =
-    "info,door=debug,uid=debug,origin=debug,folder=debug,state=debug,home=debug,removal=debug,tiers=debug,svrngs_node::ring_sync=debug,custody=debug,keep=debug,transport=warn";
+    "info,door=debug,uid=debug,origin=debug,folder=debug,state=debug,home=debug,removal=debug,tiers=debug,svrngs_node::ring_sync=debug,custody=debug,keep=debug,carriage=debug,transport=warn";
 
 /// [`TRACED`], and the filters `SCENES_TRACED` names after it, as a run
 /// that reads iroh's path choices adds `iroh::_events=debug` (give-redial).
