@@ -35,13 +35,13 @@ fn verifies(point: &[u8], token: &str) -> bool {
 fn the_key_is_owner_only_and_survives_a_restart() {
     let at = tempfile::tempdir().unwrap();
     let first = load_or_create(at.path()).unwrap();
-    let path = key_dir(at.path()).join(KEY_FILE);
+    let path = at.path().join("oidc").join(KEY_FILE);
     let mode = |p: &Path| {
         use std::os::unix::fs::PermissionsExt;
         std::fs::metadata(p).unwrap().permissions().mode() & 0o777
     };
     assert_eq!(mode(&path), 0o600, "the key is another user's to read");
-    assert_eq!(mode(&key_dir(at.path())), 0o700);
+    assert_eq!(mode(&at.path().join("oidc")), 0o700);
     let second = load_or_create(at.path()).unwrap();
     assert_eq!(first.point, second.point, "the same key after a restart");
     assert_eq!(first.kid, second.kid);

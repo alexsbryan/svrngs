@@ -16,7 +16,7 @@ use base64::Engine as _;
 
 use crate::lend::SignInWithSvrngs;
 
-/// The key's file under [`key_dir`], an unencrypted PKCS#8 document.
+/// The key's file under `<data dir>/oidc`, made owner-only by `write_secret`; an unencrypted PKCS#8 document.
 pub const KEY_FILE: &str = "key.pk8";
 
 /// The deviations from OpenID Connect, in the lender's words (SIGN_IN_WITH_SVRNGS §8 2-4): plain http, ES256 alone, no
@@ -37,11 +37,6 @@ pub fn client() -> Result<SignInWithSvrngs, KeyFailure> {
     };
     tracing::debug!(target: "oidc", "oidc: made a client id and secret for a lend's sign-in");
     Ok(client.checked().expect("base64url is the client alphabet"))
-}
-
-/// Where this computer keeps its sign-in key: `<data dir>/oidc`.
-pub fn key_dir(data_dir: &Path) -> PathBuf {
-    data_dir.join("oidc")
 }
 
 /// Why a token could not be made.
@@ -77,8 +72,7 @@ impl std::fmt::Debug for Key {
 /// The key at `data_dir`, made and kept owner-only if this computer has
 /// none yet, else the one it kept; the same across a restart.
 pub fn load_or_create(data_dir: &Path) -> Result<Key, KeyFailure> {
-    let dir = key_dir(data_dir);
-    let path = dir.join(KEY_FILE);
+    let path = data_dir.join("oidc").join(KEY_FILE);
     let rng = SystemRandom::new();
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => {
@@ -88,7 +82,6 @@ pub fn load_or_create(data_dir: &Path) -> Result<Key, KeyFailure> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             let document = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng)
                 .map_err(KeyFailure::Random)?;
-            crate::declared::secret_dir(&dir).map_err(|e| KeyFailure::Store(dir.clone(), e))?;
             crate::declared::write_secret(&path, document.as_ref())
                 .map_err(|(at, e)| KeyFailure::Store(at, e))?;
             tracing::debug!(target: "oidc", path = %path.display(), "oidc: made one sign-in key for this computer, once, owner-only");
