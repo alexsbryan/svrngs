@@ -191,7 +191,7 @@ fn plain(text: Option<&str>, most: usize) -> Option<String> {
 
 /// The value of the attribute `name` in `tag`, a tag as written, quoted or
 /// not; none where it names none.
-fn attr<'t>(tag: &'t str, name: &str) -> Option<&'t str> {
+pub(crate) fn attr<'t>(tag: &'t str, name: &str) -> Option<&'t str> {
     let low = tag.to_ascii_lowercase();
     let named = |(i, _): &(usize, &str)| {
         low[..*i].ends_with(char::is_whitespace)

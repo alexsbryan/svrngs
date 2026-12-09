@@ -257,6 +257,7 @@ test("an app's window goes dark only for a computer that was reached for", async
     QUIET: 'quiet',
     UNSURE: 'unsure',
     REFUSED: 'x-svrngs-refused',
+    HTML: { 'content-type': 'text/html; charset=utf-8' },
     unreached,
     posts: (request) => request.method === 'POST',
     awayPage: async () => '{who}’s window is dark',

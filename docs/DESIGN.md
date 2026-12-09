@@ -392,7 +392,9 @@ owner's are never watched: the owner never loses their own lend. What already re
 sessions, is not undone. *Lends are asked,
 not stored:* each computer
 answers what it lends when asked, so an asleep computer's lends are absent,
-never stale. The lender's own lend, opened on their own computer, goes
+never stale. A lend's links are the one thing kept: pointers its
+lender's svrngs read through the lend's check at its person's yes and dates,
+never a description, which svrngs neither keeps nor serves. The lender's own lend, opened on their own computer, goes
 through their own door's rules too, its secret injected and its limit
 counted (`door::Who::Own`).
 
@@ -1326,7 +1328,12 @@ asked (`closed`, `{"held": "unapproved", "first_judged": <unix>}`, absent
 while it opens;
 a field of its own, as an svrngs before V1.14.0 fails a whole list on a
 `held` it doesn't know), the release its lender's computer runs
-(`release`; never `version`, the protocol a page dials by, beside it), and its `origin`,
+(`release`; never `version`, the protocol a page dials by, beside it), the
+links its service gave on `/` when its lender said yes, and when (`links`,
+`{"as_of": <unix>, "by": "service", "service-desc": "/openapi.json"}`, `by`
+`svrngs` for the advice the table ships; absent where none was read, or
+from an older svrngs; `described::keep`, each path read again by the
+asker, `described::lenient`), and its `origin`,
 where this computer's browser opens it — and the people whose computer did
 not answer, named, their lends absent rather than stale
 (`crates/svrngs-node/src/surface.rs`). `GET
@@ -2121,7 +2128,11 @@ known, and the word a lend goes under is its lender's, never another
 member's file's. The lend copies what is
 kept, so its door reads its own file alone, and a changed `programs/` file
 changes nothing until it is lent again. With svrngs stopped, `share` keeps
-what ships and says so.
+what ships and says so. For a program known to describe itself, the table also
+ships where: `service-desc:`, `service-doc:` and `status:` rows, advice read
+only where the service links none on `/` itself (`described::shipped`),
+never a path a `keeps:` holds back. A group's file can't hold one, as an
+older svrngs refuses a file with a clause it doesn't know (`share::fits`).
 
 **A model or a tool is lent like any app.** A server that answers OpenAI's
 `/v1/models` is a model, and one that answers MCP's `tools/list` over

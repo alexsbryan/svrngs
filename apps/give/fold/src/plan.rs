@@ -181,6 +181,11 @@ pub fn plan(
         (failed.get(app)).is_some_and(|(a, at)| a == act && now.saturating_sub(*at) < RETRY.as_secs())
     };
     let unheard = |group: &str| (folds.iter()).any(|(g, heard, _)| g == group && *heard == Heard::NotYet);
+    let refuse = |group: &str, app: &str, why: String| Step::Refuse {
+        group: group.into(),
+        app: app.into(),
+        why,
+    };
     for (group, _, kept) in folds {
         if !kept.can_keep.contains_key(me) {
             steps.push(Step::Ready { group: group.clone() });
@@ -205,11 +210,7 @@ pub fn plan(
             // name, so this computer keeps one app of a kind at a time.
             if let Some((other, _)) = wanted.get(app.as_str()) {
                 let why = format!("this computer keeps {app} for {other} already");
-                steps.push(Step::Refuse {
-                    group: group.clone(),
-                    app: app.clone(),
-                    why,
-                });
+                steps.push(refuse(group, app, why));
                 continue;
             }
             wanted.insert(app, (group, keeping));
@@ -219,12 +220,11 @@ pub fn plan(
         if still.get(app.as_str()) == Some(&r.group.as_str()) {
             continue;
         }
-        match wanted.get(app.as_str()) {
-            Some((g, k)) if *g == r.group && k.act == r.act && k.failed.is_some() => steps.push(Step::Stop {
-                app: app.clone(),
-                why: "the copy it started from did not start, so the group chooses another".into(),
-                copy: false,
-            }),
+        let (why, copy) = match wanted.get(app.as_str()) {
+            Some((g, k)) if *g == r.group && k.act == r.act && k.failed.is_some() => (
+                "the copy it started from did not start, so the group chooses another",
+                false,
+            ),
             Some((g, k)) if *g == r.group && k.act == r.act => {
                 let yes = (k.offer.as_ref()).filter(|o| o.answer == crate::Answer::Yes);
                 // A move stops the app, and a program stopping is no start
@@ -234,26 +234,23 @@ pub fn plan(
                     steps.push(Step::Check { app: app.clone() });
                 }
                 if moving {
-                    let keeping = (*k).clone();
                     steps.push(Step::Move {
                         app: app.clone(),
-                        keeping,
+                        keeping: (*k).clone(),
                     });
                 } else if yes.is_none() && now.saturating_sub(r.snapshot) >= every.as_secs() {
                     steps.push(Step::Snapshot { app: app.clone() });
                 }
+                continue;
             }
-            Some(_) => steps.push(Step::Stop {
-                app: app.clone(),
-                why: "it is kept here by another act now, so it starts again from that".into(),
-                copy: true,
-            }),
-            None => steps.push(Step::Stop {
-                app: app.clone(),
-                why: "the group's record names another computer to keep it, or none".into(),
-                copy: true,
-            }),
-        }
+            Some(_) => ("it is kept here by another act now, so it starts again from that", true),
+            None => ("the group's record names another computer to keep it, or none", true),
+        };
+        steps.push(Step::Stop {
+            app: app.clone(),
+            why: why.into(),
+            copy,
+        });
     }
     let stopping = |app: &str, h: &Held| still.get(app) == Some(&h.group.as_str());
     let had = (held.iter()).filter(|(app, h)| !running.contains_key(*app) && !h.copied && !stopping(app, h));
@@ -274,11 +271,7 @@ pub fn plan(
         }
         if k.failed.is_some() {
             let why = "the copy it started from did not start here; it waits for a person to choose another".into();
-            steps.push(Step::Refuse {
-                group: group.into(),
-                app: app.into(),
-                why,
-            });
+            steps.push(refuse(group, app, why));
             continue;
         }
         starts.push(if unheard(group) {

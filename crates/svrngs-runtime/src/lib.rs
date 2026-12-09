@@ -21,11 +21,8 @@ use crate::oplog::Oplog;
 
 /// A namespace names a directory, so it may only be a plain name.
 pub fn valid_namespace(ns: &str) -> bool {
-    !ns.is_empty()
-        && ns.len() <= 64
-        && ns
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+    let plain = |b: u8| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_');
+    !ns.is_empty() && ns.len() <= 64 && ns.bytes().all(plain)
 }
 
 /// Every ring this node holds, as a directory: the one place the literal `rings` is spelled (ARCH §10.6).

@@ -129,7 +129,6 @@ const door = (group, lend, body, away = '') =>
       const bytes = body && new TextEncoder().encode(JSON.stringify(body));
       const [ok, status, text] = await exchange(connection, `/choices/${lend.label}`, bytes);
       if (ok) return JSON.parse(text || 'null');
-      trace(`PAGE: /choices/${lend.label} answered ${status}: ${text}`);
       return Promise.reject(
         saying(body ? `${lend.person}’s computer did not keep your answer.` : `answered ${status}`),
       );

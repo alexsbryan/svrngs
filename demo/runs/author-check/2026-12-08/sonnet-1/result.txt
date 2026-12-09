@@ -1,0 +1,4 @@
+agent exit 0 after 302s
+16
+exit 4
+BEHAVIOUR-KEPT

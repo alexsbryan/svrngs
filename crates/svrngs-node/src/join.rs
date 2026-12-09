@@ -90,18 +90,15 @@ impl Host {
             tracing::debug!(target: "join", group = %asked.group, "join: the issuer's answer is not believed, so nothing is redeemed");
             return Err(NotJoined::LinkRefused);
         };
+        let group = || seed.name().clone();
         if seed.older() {
             tracing::debug!(target: "join", group = %seed.id(), "join: refused — an older svrngs made the group, so nothing is redeemed");
-            return Err(NotJoined::Older {
-                group: seed.name().clone(),
-            });
+            return Err(NotJoined::Older { group: group() });
         }
         match self.rail.standing(&seed.id()) {
             Ok(Standing::Left(_)) => {
                 tracing::debug!(target: "join", group = %seed.id(), "join: refused — this computer's key was cut in the group, so nothing is redeemed");
-                return Err(NotJoined::Left {
-                    group: seed.name().clone(),
-                });
+                return Err(NotJoined::Left { group: group() });
             }
             Err(e) => {
                 tracing::debug!(target: "join", group = %seed.id(), error = %e, "join: whether this computer was cut in the group cannot be read here, so the issuer judges it (#181)")
@@ -189,26 +186,14 @@ impl Host {
 /// The issuer did not let this computer in: it refused, or never answered.
 fn not_let_in(e: RedeemError, group: Option<&Name>) -> NotJoined {
     tracing::debug!(target: "join", error = %e, "join: not let in");
-    match e {
-        RedeemError::Refused(_) => NotJoined::LinkRefused,
-        RedeemError::Asked(code) => group.map_or(NotJoined::IssuerAway, |g| NotJoined::Asked {
-            code,
-            group: g.clone(),
-        }),
-        RedeemError::NameTaken(holder) => match group {
-            Some(group) => NotJoined::NameTaken {
-                holder,
-                group: group.clone(),
-            },
-            // Only a redemption answers that a name is taken: to an ask
-            // it is an answer this build cannot read.
-            None => NotJoined::IssuerAway,
-        },
-        // Only a redemption answers that the key was cut (#181).
-        RedeemError::Cut => group.map_or(NotJoined::IssuerAway, |g| NotJoined::Left {
-            group: g.clone(),
-        }),
-        RedeemError::Unjudged | RedeemError::NoAnswer(_) => NotJoined::IssuerAway,
+    match (e, group.cloned()) {
+        (RedeemError::Refused(_), _) => NotJoined::LinkRefused,
+        (RedeemError::Asked(code), Some(group)) => NotJoined::Asked { code, group },
+        (RedeemError::NameTaken(holder), Some(group)) => NotJoined::NameTaken { holder, group },
+        (RedeemError::Cut, Some(group)) => NotJoined::Left { group },
+        // Only a redemption answers that a name is taken, or that the key was cut (#181): to an ask either is an
+        // answer this build cannot read.
+        (RedeemError::Unjudged | RedeemError::NoAnswer(_), _) | (_, None) => NotJoined::IssuerAway,
     }
 }
 

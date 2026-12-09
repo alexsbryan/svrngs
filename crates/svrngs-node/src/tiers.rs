@@ -96,8 +96,8 @@ impl Host {
         self.held.send_modify(|held| {
             let answers = answers.unwrap_or(held.answers);
             let (tier, relays) = held.meeting.decide(answers);
-            add.extend(relays.difference(&held.relays).cloned());
-            drop.extend(held.relays.difference(&relays).cloned());
+            add.extend(relays.difference(&held.relays).cloned().map(RelayUrl::from));
+            drop.extend(held.relays.difference(&relays).cloned().map(RelayUrl::from));
             was = held.tier;
             (held.tier, held.relays, held.answers) = (tier, relays, answers);
         });
@@ -105,8 +105,6 @@ impl Host {
         if tier != was {
             tracing::debug!(target: "tiers", from = ?was, to = ?tier, "tiers: this computer meets its groups at another tier now");
         }
-        let add: Vec<_> = add.into_iter().map(RelayUrl::from).collect();
-        let drop: Vec<_> = drop.into_iter().map(RelayUrl::from).collect();
         tracing::debug!(target: "tiers", ?add, ?drop, ?tier, "tiers: relays given to this computer's endpoint, and taken from it");
         self.transport.relays(add, drop).await;
     }

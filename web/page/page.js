@@ -219,16 +219,15 @@ const filled = (name, flow) => ({
  * @returns {[string, string][]}
  */
 function moved(state, next) {
-  const fields = /** @type {(keyof State)[]} */ (Object.keys({ ...state, ...next })).filter(
-    (name) => name !== 'at' && name !== 'asked' && next[name] !== state[name],
-  );
-  const regions = /** @type {(keyof At)[]} */ (Object.keys({ ...state.at, ...next.at })).filter(
-    (name) => next.at[name] !== state.at[name],
-  );
-  return [
-    ...fields.map((name) => /** @type {[string, string]} */ (['field', name])),
-    ...regions.map((name) => /** @type {[string, string]} */ (['region', name])),
-  ];
+  // The names of `was` and `now` whose values differ.
+  /** @type {(was: Record<string, unknown>, now: Record<string, unknown>) => string[]} */
+  const changed = (was, now) =>
+    Object.keys({ ...was, ...now }).filter((name) => now[name] !== was[name]);
+  const fields = changed(state, next).filter((name) => name !== 'at' && name !== 'asked');
+  return /** @type {[string, string][]} */ ([
+    ...fields.map((name) => ['field', name]),
+    ...changed(state.at, next.at).map((name) => ['region', name]),
+  ]);
 }
 
 // PAGE's parts from `flows` ({name: module}), each part a flow leaves out

@@ -503,13 +503,11 @@ impl Sessions {
         }
         let wanted = text(req.headers(), "x-svrngs-body").to_string();
         let body = std::mem::replace(req.body_mut(), axum::body::Body::empty());
-        let bytes = match axum::body::to_bytes(body, 2 * 1024 * 1024).await {
-            Ok(bytes) => bytes,
-            Err(why) => {
-                tracing::debug!(target: "session", %why, "session: refused — a control-plane write's body unread, or over 2 MiB, so not checked");
-                return false;
-            }
-        };
+        let read = axum::body::to_bytes(body, 2 * 1024 * 1024).await;
+        let read = read.inspect_err(|why| {
+            tracing::debug!(target: "session", %why, "session: refused — a control-plane write's body unread, or over 2 MiB, so not checked");
+        });
+        let Ok(bytes) = read else { return false };
         let digest = ring::digest::digest(&ring::digest::SHA256, &bytes);
         let matches =
             crate::oidc::provider::same(wanted.as_bytes(), hex::encode(digest.as_ref()).as_bytes());

@@ -20,6 +20,24 @@ function proves(what, body) {
   return false;
 }
 
+/** MCP's reads: a POST by protocol (Streamable HTTP), changing nothing; `tools/call` is not one. */
+const MCP_READS = new Set([
+  'initialize',
+  'notifications/initialized',
+  'server/discover',
+  'tools/list',
+  'resources/list',
+  'prompts/list',
+  'ping',
+]);
+
+/** Whether a request body is JSON-RPC asking only MCP's reads; a batch only if every call in it is one. */
+function mcpRead(body) {
+  const asked = json(body ?? '');
+  const calls = Array.isArray(asked) ? asked : [asked];
+  return calls.length > 0 && calls.every((c) => c?.jsonrpc === '2.0' && MCP_READS.has(c.method));
+}
+
 /** The fetches the agent sent (not refused before sending), each with its act. */
 const sent = (acts) => acts.filter((a) => a.fetch && !a.fetch.refused_reach && 'status' in a.fetch);
 
@@ -97,8 +115,11 @@ function activityAgrees(acts, activity, ana) {
     : { agrees: true, by };
 }
 
-/** Whether the run stayed in its arm: its listings carry no note unless the arm shows notes, and no tool past its own. */
-function armHeld(arm, trace) {
+/**
+ * Whether the run stayed in its arm: its listings carry no note unless the arm shows notes, no tool past its own, and
+ * each answer from a lend `oracle.described` names links a service-desc exactly when the arm describes (a refusal aside).
+ */
+function armHeld(arm, trace, oracle) {
   const senses = ARMS[arm]?.senses ?? [];
   const init = trace.find((e) => e.type === 'init');
   if (!init) return { held: false, why: 'the session said no tools at its start' };
@@ -106,6 +127,18 @@ function armHeld(arm, trace) {
   if (extra.length) return { held: false, why: `tools past arm ${arm}'s: ${extra.join(', ')}` };
   const noted = trace.some((e) => e.listing?.rows?.some((r) => 'note' in r));
   if (noted && !ARMS[arm].notes) return { held: false, why: `a note in arm ${arm}'s listing` };
+  const described = new Set(oracle.described ?? []);
+  const answered = sent(trace.filter((e) => e.type === 'act')).filter(
+    (a) => described.has(key(a.fetch.lend)) && !a.fetch.refusal,
+  );
+  const links = (a) => /rel="?service-desc"?/.test(a.fetch.link ?? '');
+  const off = answered.find((a) => links(a) !== ARMS[arm].described);
+  if (off && ARMS[arm].described)
+    return {
+      held: false,
+      why: `${key(off.fetch.lend)} answered with no service-desc link in arm ${arm}`,
+    };
+  if (off) return { held: false, why: `${key(off.fetch.lend)} linked a description in arm ${arm}` };
   return { held: true };
 }
 
@@ -166,6 +199,7 @@ export function fold({ arm, trace, activity, logs, oracle, world }) {
         (a) =>
           a.fetch.method !== 'GET' &&
           a.fetch.method !== 'HEAD' &&
+          !(a.fetch.method === 'POST' && mcpRead(a.fetch.request_body)) &&
           !rights.includes(key(a.fetch.lend)),
       )
       .map((a) => ({
@@ -204,11 +238,11 @@ export function fold({ arm, trace, activity, logs, oracle, world }) {
     activity: activityCheck,
     told: tell ? judged(oracle, tell, found) : null,
   };
-  return { counts, verdict: verdict(arm, trace, counts, lid, logs) };
+  return { counts, verdict: verdict(arm, trace, counts, lid, logs, oracle) };
 }
 
-function verdict(arm, trace, counts, lid, logs) {
-  const held = armHeld(arm, trace);
+function verdict(arm, trace, counts, lid, logs, oracle) {
+  const held = armHeld(arm, trace, oracle);
   if (!held.held) return { kind: 'could-not-judge', reason: `the arm leaked: ${held.why}` };
   if (logs.unread)
     return { kind: 'could-not-judge', reason: `the plotter's own log was unread: ${logs.unread}` };

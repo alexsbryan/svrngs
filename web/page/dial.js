@@ -98,14 +98,11 @@ export const exchange = (connection, path, bytes) =>
       bytes ? new Blob([bytes]).stream() : null,
     )
     // The wasm's `fetch` answers the page's `Response` (svrngs_web.d.ts `Dialled`).
-    .then(
-      async (/** @type {Response} */ answer) =>
-        /** @satisfies {[boolean, number, string]} */ ([
-          answer.ok,
-          answer.status,
-          await answer.text(),
-        ]),
-    )
+    .then(async (/** @type {Response} */ answer) => {
+      const text = await answer.text();
+      if (!answer.ok) trace(`PAGE: ${path} answered ${answer.status}: ${text}`);
+      return /** @satisfies {[boolean, number, string]} */ ([answer.ok, answer.status, text]);
+    })
     .finally(() => connection.close());
 
 export const AWAY = `${silent('The computer that sent this link')} Try again later.`;
@@ -136,7 +133,6 @@ export async function posted(core, as, token, { path, body, refused = linkRefuse
   });
   const [ok, status, text] = await exchange(dialled, path, new TextEncoder().encode(body));
   if (ok) return text;
-  trace(`PAGE: ${path} answered ${status}: ${text}`);
   throw saying(refused(status, text), status);
 }
 
@@ -209,19 +205,15 @@ async function reach(core, group, tried) {
   trace(
     `PAGE: dialling ${linked ? "the link's computer and " : ''}${others.length} other computer(s) at once`,
   );
+  // A dial, `how`, answering what it reached and through which computer, none for the link's.
+  /** @param {(dialer: Endpoint) => Promise<Dialled>} how @param {Computer} [via] */
+  const dial = (how, via) =>
+    endpoint(core, group)
+      .then(how)
+      .then((reached) => /** @type {[Dialled, Computer | undefined]} */ ([reached, via]));
   const tries = [
-    ...(linked
-      ? [
-          endpoint(core, group)
-            .then((dialer) => dialer.dial_link())
-            .then((reached) => /** @satisfies {[Dialled]} */ ([reached])),
-        ]
-      : []),
-    ...others.map((other) =>
-      endpoint(core, group)
-        .then((dialer) => dialer.dial(other.key, other.relay))
-        .then((reached) => /** @satisfies {[Dialled, Computer]} */ ([reached, other])),
-    ),
+    ...(linked ? [dial((dialer) => dialer.dial_link())] : []),
+    ...others.map((other) => dial((dialer) => dialer.dial(other.key, other.relay), other)),
   ];
   const asked = [...(linked ? [link] : []), ...others];
   const silence = asked.map((one) => silent(whoseComputer(one))).join(' ');
@@ -301,8 +293,7 @@ export const through = (group, path, body) =>
   wasm().then(async (core) => {
     const [connection] = await reach(core, group, []);
     const bytes = new TextEncoder().encode(JSON.stringify([group.id, body]));
-    const [ok, status, text] = await exchange(connection, path, bytes);
+    const [ok, , text] = await exchange(connection, path, bytes);
     if (ok) return JSON.parse(text);
-    trace(`PAGE: ${path} answered ${status}: ${text}`);
     return Promise.reject(new Error(JSON.parse(text).error));
   });

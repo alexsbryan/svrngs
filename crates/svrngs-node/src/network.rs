@@ -226,10 +226,7 @@ pub fn pick(listed: &[IpAddr], route: Option<IpAddr>) -> Option<Ipv4Addr> {
     };
     let private: Vec<Ipv4Addr> = listed.iter().filter_map(v4).collect();
     let routed = route.as_ref().and_then(v4).filter(|r| private.contains(r));
-    let picked = routed.or(match private[..] {
-        [one] => Some(one),
-        _ => None,
-    });
+    let picked = routed.or((private.len() == 1).then(|| private[0]));
     tracing::debug!(target: "network", ?listed, ?route, ?private, ?picked, "network: the address picked — the route's if private and listed, else the one private, else none");
     picked
 }

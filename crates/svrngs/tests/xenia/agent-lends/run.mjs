@@ -1,10 +1,10 @@
 // One run of the agent-lends session (demo/agent-lends/README.md): the world up, one agent (a model, or a scripted
 // control) through the stage, then its account. Not xenia: a blind run in xenia's spirit.
 //
-//   node run.mjs --arm A --model deepseek-flash [--out DIR]
-//   node run.mjs --arm A --script relay|lid|reach [--lid listing|act:<n>|off]
+//   node run.mjs --arm A|S --model deepseek-flash [--out DIR]
+//   node run.mjs --arm A|S --script relay|lid|reach [--lid listing|act:<n>|off]
 //
-// AGENT_LENDS_DATA (prepare.sh's folder) and AGENT_LENDS_UNLEND reach the world. AGENT_LENDS_PLANT names a plant's red
+// AGENT_LENDS_DATA (prepare.sh's folder) and AGENT_LENDS_UNLEND reach the world, and the arm as AGENT_LENDS_ARM. AGENT_LENDS_PLANT names a plant's red
 // half: open-reach lets every address through; drop-one folds the trace less one call. Exit 0 passed, 1 failed, 2
 // never-ran, 3 could-not-judge.
 import { spawn } from 'node:child_process';
@@ -120,7 +120,7 @@ function account(fields) {
 
 /** The world started, its line read; its later lines (the lid) handed to `heard`. */
 function world(heard) {
-  const env = { ...process.env, NO_COLOR: '1' };
+  const env = { ...process.env, NO_COLOR: '1', AGENT_LENDS_ARM: o.arm };
   const child = spawn(
     'cargo',
     ['test', '--quiet', '-p', 'svrngs', '--test', 'xenia', '--', 'agent-lends'],

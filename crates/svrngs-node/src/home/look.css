@@ -75,6 +75,8 @@ li { padding: 0.5rem 0; border-bottom: var(--hair); }
 code, pre, kbd, .said, .folder, .address { font-family: var(--mono); }
 code { font-size: 0.92em; overflow-wrap: anywhere; }
 pre { padding: 0.75rem; border: var(--rule); white-space: pre-wrap; word-break: break-word; }
+pre.code { white-space: pre; overflow-x: auto; }
+.code-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: 0.75rem; align-items: start; }
 pre:empty, p.bad:empty { display: none; }
 
 /* A person's own words, quoted: the lender's, when an app asks. */

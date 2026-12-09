@@ -60,6 +60,14 @@ pub fn read_declared_in(dir: &Path) -> Vec<(String, String)> {
     out
 }
 
+/// `path` removed: true if it was there, false if it wasn't; any other failure is the error.
+pub(crate) fn gone(path: impl AsRef<Path>) -> std::io::Result<bool> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        removed => removed.map(|()| true),
+    }
+}
+
 /// Stores a declared header's value in `dir`, hardening file and directory. An empty value deletes it, so unpublish or
 /// a wrong key leaves no stale secret
 pub fn write_declared_in(dir: &Path, name: &str, value: &str) -> std::io::Result<()> {
@@ -72,10 +80,7 @@ pub fn write_declared_in(dir: &Path, name: &str, value: &str) -> std::io::Result
     }
     let path = dir.join(&name);
     if value.trim().is_empty() {
-        return match std::fs::remove_file(&path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            other => other,
-        };
+        return gone(&path).map(drop);
     }
     // A failed hardening fails the write (ARCH 6). The file is made owner-only, so the value never sits in a wider
     // file; a wider existing one is narrowed.

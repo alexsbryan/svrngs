@@ -108,7 +108,7 @@ const joining =
 
 // Whether Join was pressed and its join is not answered yet, or is held as an ask.
 /** @param {State} state */
-const pressed = (state) => state.at.join === 'joining' || state.at.join === 'waiting';
+export const pressed = (state) => state.at.join === 'joining' || state.at.join === 'waiting';
 
 // A join held as an ask, said, and posted again (`wait`); one answered after its link was typed over is refused.
 /** @param {State} state @param {Extract<Message, { type: 'waiting' }>} message */

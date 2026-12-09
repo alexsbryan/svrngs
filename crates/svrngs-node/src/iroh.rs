@@ -169,8 +169,7 @@ impl Fetch for IrohTransport {
     /// kept one, which a restart leaves stale.
     fn fetch<'a>(&'a self, peer: &'a Contact, req: WholeRequest) -> Fetched<'a> {
         Box::pin(async move {
-            let kept = self.open(peer, Alpn::Member).is_some();
-            let again = kept.then(|| req.clone());
+            let again = self.open(peer, Alpn::Member).map(|_| req.clone());
             let answered = whole(self.send(peer, Alpn::Member, req.map(Into::into))).await;
             let (Err(failed), Some(again)) = (&answered, again.filter(|_| sent_again(&answered)))
             else {
@@ -303,10 +302,7 @@ impl Net for IrohTransport {
         Box::pin(async move {
             let conn = self.kept(peer, alpn, crate::dial::DIAL_WITHIN).await?;
             let answered = on_stream(&conn, req).await;
-            if answered.is_err() {
-                self.let_go(&peer.key, alpn);
-            }
-            answered
+            answered.inspect_err(|_| self.let_go(&peer.key, alpn))
         })
     }
     fn dial(&self, to: EndpointAddr, alpn: Alpn, within: Option<Duration>) -> Sent<'_, Connection> {

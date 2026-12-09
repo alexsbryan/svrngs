@@ -41,7 +41,7 @@ fn settings(rules: &Rules, runs: Under) -> [(&'static str, Option<String>); 6] {
 /// the lines it adds for a rule come straight after them.
 const SERVICE: &str = "[Service]\nNice=10\n";
 
-/// The lines that open a card-of-images unit's own part ([`serving`]), never in a directly run program's: how a unit
+/// The lines that open a card-of-images unit's own part ([`container`]), never in a directly run program's: how a unit
 /// says which it is ([`under`]).
 const POD: &str = "Type=exec\nKillMode=process\n";
 
@@ -124,16 +124,10 @@ pub fn container(name: &Name, card: &Card, program: &str, path: &str, owner: &st
         word(path),
         card.version
     );
-    serving(name, card, &call, rules)
-}
-
-/// [`container`]'s unit, around the `call` that serves the card.
-fn serving(name: &Name, card: &Card, call: &str, rules: &Rules) -> String {
-    let name = name.as_str();
     // Group teardown killed Podman's infra and hung the unit (recover.py). Stop before systemd signals the wrapper,
     // which may hold the card lock.
     let service = format!("{POD}ExecStart={call}\nExecStop={call} --stop\nExecStopPost={call} --stop\n");
-    render(name, &card.version, &service, rules)
+    render(name.as_str(), &card.version, &service, rules)
 }
 
 /// A unit from its card's `service` lines, under `rules` ([`held`]).

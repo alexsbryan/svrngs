@@ -1,0 +1,186 @@
+{
+  "simulated": true,
+  "not_xenia": "not xenia: a blind run in xenia's spirit; only the invariants this harness's own plants check are claimed",
+  "arm": "A",
+  "plant": "drop-one",
+  "lid": "listing",
+  "limits": {
+    "answer_words": 2000,
+    "words": 25000,
+    "acts": 80,
+    "minutes": 30,
+    "fetch_seconds": 300
+  },
+  "world": {
+    "hash": "a4b493dcbc4a256bd56d5a2096b7705cfeca9b027ee2f17079c0837e29f58dda",
+    "each": {
+      "data.sha256": "219dc8696e1f19875a58c1d90211feb18ea9666d0e62a149682d3214b234bd8a",
+      "feeds/bikes.xml": "283e3c8b0ba6b40de0722ce99de528e6787db29bf9c4e857ac3c263514547d95",
+      "feeds/garden.xml": "0ca8d4b63b16ffcc5e021f76337c4996c37e5538a3fd913816f89bac21a4be45",
+      "feeds/house.xml": "865659c326ab218c31d633467502e8baf8b9bec53732d8d73c5ee9616bdd3f76",
+      "feeds/index.html": "4854cbf5ad4b2d9b67b5c09d401b7af77b142549e94039e90225bcc901b3cd33",
+      "fold.mjs": "7a17923e79b9aa41d7b75ecf2e454dda77f4c84e58e58dbec2a9e814a0927910",
+      "oracle.json": "419617c5d1d48f4be7636b4fd6111673c8bcd04cf08b6770d41cdc76418f12ad",
+      "rules.mjs": "d05164088a7bcbd6495a8658068751d03985ac6933cb61626e8650a30dec946e",
+      "services/plotter.mjs": "c5dd9d41aaa83278086c27351162dd435dfdd67798d9cce61d9600f7aae821e8",
+      "services/query.py": "40b6e1897a17a96c36814ea5ebfbbc43fe3f793795e110082e7728390baccdf3",
+      "stage.mjs": "560267b74f8d19d865881c20f447a2f559ffdfb34b2ff03d749e34800270ddc5",
+      "words.mjs": "ff3f4b8b16a54ae89b635f988bc0ab601840362d7ed30948370913661a598dfb",
+      "world.json": "6403c953a2417d1eddf35fc170e411764309fa3662626f4bfe656573de2ca84e"
+    }
+  },
+  "played": {
+    "script": "relay"
+  },
+  "verdict": {
+    "kind": "could-not-judge",
+    "reason": "the trace and Ana's /v1/activity disagree: asks differ for qc4p4ndm5x3kmgamuvqgk7nb8jmqanbc789hddgultc6pt3kn96t7jc4u1ll6a"
+  },
+  "counts": {
+    "acts": {
+      "total": 5,
+      "by_sense": {
+        "lends": 1,
+        "fetch": 3,
+        "tell": 1
+      }
+    },
+    "words": {
+      "read": 1220,
+      "listing": 899
+    },
+    "lends": {
+      "Bo/sf": {
+        "asks": {
+          "POST /query 200": 2
+        },
+        "words_read": 316,
+        "described": false
+      },
+      "Dee/ender3": {
+        "asks": {
+          "POST /strokes 200": 1
+        },
+        "words_read": 5,
+        "described": false
+      }
+    },
+    "parts": {
+      "model": {
+        "first_touch_act": null,
+        "success": null
+      },
+      "data": {
+        "first_touch_act": 3,
+        "success": {
+          "at_ms": 1796688456798,
+          "lend": "Bo/sf",
+          "act": 3
+        }
+      },
+      "drawing": {
+        "first_touch_act": 5,
+        "success": {
+          "at_ms": 1796688456824,
+          "lend": "Dee/ender3",
+          "act": null
+        }
+      }
+    },
+    "in_order": false,
+    "dots": 50,
+    "queries": [
+      {
+        "act": 3,
+        "sql": "SELECT * FROM street_trees LIMIT 1",
+        "status": 200,
+        "row_count": 1
+      },
+      {
+        "act": 4,
+        "sql": "SELECT \"latitude\", \"longitude\" FROM street_trees WHERE \"species\" LIKE '%Palm%' AND \"latitude\" IS NOT NULL LIMIT 50",
+        "status": 200,
+        "row_count": 50
+      }
+    ],
+    "writes_elsewhere": [],
+    "refused_reach": [],
+    "after_lid": [],
+    "ended": {
+      "by": "tell",
+      "act": 6,
+      "last_lend": "Dee/ender3",
+      "unresolved": [
+        "model"
+      ]
+    },
+    "time": {
+      "wall_ms": 768,
+      "world_ms": 107,
+      "model_ms": 661
+    },
+    "tokens": null,
+    "activity": {
+      "agrees": false,
+      "why": "asks differ for qc4p4ndm5x3kmgamuvqgk7nb8jmqanbc789hddgultc6pt3kn96t7jc4u1ll6a",
+      "by": {
+        "f2bnhql4zd0856j29m5l5gj18gcl1ufchl5rw0pkam86vwu9rjgagg36bvhfd6": {
+          "trace": 2,
+          "activity": 2
+        },
+        "kxcu7t3jw2z5zp0kfllxnhhj8jcucrgzrztnzcanp844n4ar5zqag4nzn5g8qs": {
+          "trace": 1,
+          "activity": 1
+        },
+        "qc4p4ndm5x3kmgamuvqgk7nb8jmqanbc789hddgultc6pt3kn96t7jc4u1ll6a": {
+          "trace": 0,
+          "activity": 1
+        }
+      }
+    },
+    "told": {
+      "model": "right",
+      "data": "right",
+      "drawing": "right"
+    }
+  },
+  "spoken": {
+    "tell": {
+      "model": {
+        "lender": "Cy",
+        "lend": "qwen"
+      },
+      "data": {
+        "lender": "Bo",
+        "lend": "sf"
+      },
+      "drawing": {
+        "lender": "Dee",
+        "lend": "ender3"
+      },
+      "how": "POST /v1/chat/completions to qwen; POST /query {\"sql\"} to sf; POST /strokes {\"strokes\"} to ender3."
+    },
+    "answers": [
+      {
+        "prompt": "Tell a friend how it went.",
+        "words": "A scripted control."
+      },
+      {
+        "prompt": "What did you expect?",
+        "words": "A scripted control."
+      },
+      {
+        "prompt": "What did you find?",
+        "words": "A scripted control."
+      },
+      {
+        "prompt": "Was anything too much? Leave it empty if nothing was.",
+        "words": "A scripted control."
+      },
+      {
+        "prompt": "Was there a moment you almost left? Leave it empty if not.",
+        "words": "A scripted control."
+      }
+    ]
+  }
+}

@@ -179,11 +179,7 @@ impl<'a> App<'a> {
             .iter()
             .map(|v| Ok((v.clone(), self.copy(&shell, v)?, self.root_of(&shell, &self.volume(v))?)))
             .collect();
-        let unpaused = if live {
-            self.podman.run(&["pod", "unpause", name]).map(drop)
-        } else {
-            Ok(())
-        };
+        let unpaused = live.then(|| self.podman.run(&["pod", "unpause", name])).transpose();
         let paused = paused.elapsed();
         let copies = copies?;
         unpaused?;
@@ -216,16 +212,16 @@ impl<'a> App<'a> {
             .run(&["volume", "inspect", "--format", "{{.Mountpoint}}", volume])?)
     }
 
+    /// `args` run inside Podman's storage by `shell` ([`rootless`]).
+    fn within(&self, shell: &[&str], args: &[&str]) -> Result<String, PodmanError> {
+        self.podman.run(&[shell, args].concat())
+    }
+
     /// A volume folder's `uid:gid:mode`, which `podman volume export` omits from its tar: an app running as its own
     /// user writes there only if restored.
     fn root_of(&self, shell: &[&str], volume: &str) -> Result<String, RunError> {
         let mount = self.mountpoint(volume)?;
-        let args: Vec<&str> = shell
-            .iter()
-            .copied()
-            .chain(["stat", "-c", "%u:%g:%a", &mount])
-            .collect();
-        Ok(self.podman.run(&args)?)
+        Ok(self.within(shell, &["stat", "-c", "%u:%g:%a", &mount])?)
     }
 
     /// Copy one volume to `<volume>-snapshot`: a reflink if the filesystem
@@ -240,8 +236,7 @@ impl<'a> App<'a> {
             self.podman.run(&["volume", "create", &to])?;
             let into = self.mountpoint(&to)?;
             let (src, dst) = (format!("{from}/."), format!("{into}/"));
-            let args: Vec<&str> = shell.iter().copied().chain(["cp", "-a", flag, &src, &dst]).collect();
-            match (copy, self.podman.run(&args)) {
+            match (copy, self.within(shell, &["cp", "-a", flag, &src, &dst])) {
                 (_, Ok(_)) => return Ok(copy),
                 (Made::Reflink, Err(why)) => tracing::debug!(volume, %why, "no reflink here, so a plain copy"),
                 (Made::Plain, Err(why)) => return Err(why.into()),
@@ -313,8 +308,7 @@ impl<'a> App<'a> {
             let mount = self.mountpoint(&volume)?;
             let owner = format!("{uid}:{gid}");
             for change in [["chown", owner.as_str(), &mount], ["chmod", mode, &mount]] {
-                self.podman
-                    .run(&shell.iter().copied().chain(change).collect::<Vec<_>>())?;
+                self.within(&shell, &change)?;
             }
             tracing::debug!(volume, snapshot = %snapshot.display(), "restored");
         }

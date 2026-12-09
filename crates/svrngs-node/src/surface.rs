@@ -119,6 +119,10 @@ pub(crate) fn router(asking: Asking) -> Router {
         .route(SIGN_ROUTE, post(sign))
         .route(APPROVE_ROUTE, post(approve))
         .route(STOP_ROUTE, post(stop))
+        .route(
+            crate::source::served::API_ROUTE,
+            get(crate::source::served::borrower),
+        )
         .with_state(asking)
 }
 
@@ -428,7 +432,7 @@ async fn lends_each(State(at): State<Asking>, Query(q): Query<Each>) -> Result<R
 
 /// The group `namespace` as [`lends`] reads it, and this computer's person in it; refused as the rail refuses it
 /// ([`standing_of`]), or if not stood in.
-fn held_in(at: &Asking, namespace: &str) -> Result<(Groups, Person), Response> {
+pub(crate) fn held_in(at: &Asking, namespace: &str) -> Result<(Groups, Person), Response> {
     let standing = standing_of(&at.host.rail, namespace)?;
     let Some(own) = standing.get(&at.host.actor).map(|m| m.person.clone()) else {
         tracing::debug!(target: "surface", namespace, "surface: lends refused — this computer does not stand in the group");
@@ -468,6 +472,11 @@ async fn told(
             // What `svrngs check` finds in a carried app's folder, for its card.
             let (group, kind) = (l.offered.group.as_deref(), l.offered.kind.as_str());
             shown["check"] = group.and_then(|g| at.door.folders.checked(g, kind)).into();
+            // Its code, where shown: the route its list is read at, so a program follows links and builds no path.
+            if l.offered.source.is_some() {
+                let files = crate::source::served::route(namespace, &l.key, &l.offered.name, None);
+                shown["source"]["files"] = files.into();
+            }
             let yes = yeses.as_ref();
             if let Some(reading) = opening(l, &lent, groups, yes, &host.actor, &sending) {
                 shown["reading"] = reading;

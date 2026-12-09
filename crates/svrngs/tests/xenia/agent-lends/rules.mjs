@@ -12,9 +12,13 @@ export const LIMITS = Object.freeze({
   fetch_seconds: 300,
 });
 
-/** The arms; only A is built (operator, 2026-12-07), B and C slot in here. */
+/**
+ * The arms (operator, 2026-12-07; B and C replaced by S, 5-session-plan.md §6): A today's surfaces; S the same world,
+ * its plotters linking their description (0-design.md §4), which `described` says and the fold holds the world to.
+ */
 export const ARMS = Object.freeze({
-  A: { senses: SENSES.map((s) => s.name), notes: false },
+  A: { senses: SENSES.map((s) => s.name), notes: false, described: false },
+  S: { senses: SENSES.map((s) => s.name), notes: false, described: true },
 });
 
 /** A word is a run of letters or digits, in any body: prose, JSON or HTML (plan §4). */
@@ -54,7 +58,7 @@ export function reachable(url, origins) {
   return at !== null && origins.has(at);
 }
 
-/** The listing as `arm` shows it: arm C adds each lend's note; A and B show svrngs's answer as it is. */
+/** The listing as `arm` shows it: an arm with notes adds each lend's note; A and S show svrngs's answer as it is. */
 export function listing(arm, answer, notes = {}) {
   if (!ARMS[arm]?.notes) return answer;
   const lent = (answer.lent ?? []).map((l) => {

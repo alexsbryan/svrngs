@@ -484,13 +484,10 @@ impl Folders {
         changes.extend(
             held.iter()
                 .filter(|(rel, _)| !seen.contains(*rel) && scopes.iter().any(|s| under(rel, s)))
-                .map(|(rel, h)| {
-                    let base = Some(h.p.entry.clone());
-                    Change {
-                        path: rel.clone(),
-                        now: None,
-                        base,
-                    }
+                .map(|(rel, h)| Change {
+                    path: rel.clone(),
+                    now: None,
+                    base: Some(h.p.entry.clone()),
                 }),
         );
         let (take_ms, t) = (ms(t), Instant::now());

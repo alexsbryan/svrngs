@@ -24,6 +24,9 @@ pub enum Refusal {
     /// `update` could not judge the page, or refused what it offered.
     #[error(transparent)]
     Update(#[from] svrngs_node::update::UpdateError),
+    /// `check <port>` found what isn't as the guide asks, or couldn't judge it: its report, exiting by its verdict.
+    #[error("{0}")]
+    Check(crate::check::Report),
 }
 
 /// Another module's refusal, by `?`, as the kind it is.
@@ -191,9 +194,10 @@ fn lent_now(lent: &[LendName]) -> String {
 }
 
 impl Refusal {
-    /// 1 for a refusal, 3 for a precondition absent (cli.rs's module docs).
+    /// 1 for a refusal, 3 for a precondition absent (cli.rs's module docs); `check <port>`'s by its verdict.
     pub fn exit_code(&self) -> u8 {
         match self {
+            Refusal::Check(report) => report.verdict().exit_code(),
             Refusal::Update(e) if e.judged() => 1,
             Refusal::Refused(_) => 1,
             Refusal::Unjudged(_) | Refusal::Update(_) => 3,

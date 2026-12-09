@@ -50,14 +50,9 @@ impl View {
         }
         let mut h = ContentHash::of(&[crate::sig::VIEW_DOMAIN, b"\0", actor.as_bytes()].concat());
         for (seq, ids) in &by_seq {
+            let seq = [&b"\0"[..], &seq.to_be_bytes(), b"\0"].concat();
             for id in ids {
-                let mut step = Vec::with_capacity(32 + 8 + 2 + id.len());
-                step.extend_from_slice(h.as_bytes());
-                step.push(0);
-                step.extend_from_slice(&seq.to_be_bytes());
-                step.push(0);
-                step.extend_from_slice(id.as_bytes());
-                h = ContentHash::of(&step);
+                h = ContentHash::of(&[&h.as_bytes()[..], &seq[..], id.as_bytes()].concat());
             }
         }
         View {

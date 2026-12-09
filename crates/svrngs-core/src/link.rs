@@ -31,12 +31,12 @@ pub const SECRET_LEN: usize = 16;
 pub enum Format {
     /// The issuer's key and the secret: from an issuer that reached no
     /// relay, or, before relay-park (c), one run with address lookup.
-    Bare,
+    Bare = 1,
     /// The issuer's key, the secret and its relay's URL.
-    Relayed,
+    Relayed = 2,
     /// The issuer's key, the secret and two group relays, home first, split by a space no URL holds unescaped (relay
     /// fallbacks); older builds refuse it.
-    Met,
+    Met = 3,
 }
 
 impl Format {
@@ -44,11 +44,7 @@ impl Format {
     const BY_RELAYS: [Format; 3] = [Format::Bare, Format::Relayed, Format::Met];
 
     const fn byte(self) -> u8 {
-        match self {
-            Format::Bare => 1,
-            Format::Relayed => 2,
-            Format::Met => 3,
-        }
+        self as u8
     }
 
     fn of(byte: u8) -> Option<Self> {

@@ -7,6 +7,7 @@ import { html } from '../ui/view.js?v=__VERSION__';
 import { once, whose } from '../question.js?v=__VERSION__';
 import { counted } from '../ui/door.js?v=__VERSION__';
 import { Badge } from '../ui/badge.js?v=__VERSION__';
+import { CodeView } from './code-view.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { State } from './home-reading.js?v=__VERSION__' */
 /** @import { Group, PlaceName } from './group.js?v=__VERSION__' */
@@ -46,6 +47,24 @@ export function address(view = 'groups', group = '', lend = '') {
 export const lendShown = (state) =>
   (!state.q.group && state.q.view === 'computer' && state.q.lend) || '';
 
+// Whose `name` lent by `key` in group `namespace` is, as its group's lends
+// were last read: "Dee’s plotter", or its name alone before.
+/** @param {State} state @param {string} namespace @param {string} key @param {string} name */
+const lentBy = (state, namespace, key, name) => {
+  const lent = state.reads[namespace]?.told?.lends?.lent ?? [];
+  const lend = lent.find((one) => one.key === key && one.name === name);
+  return lend ? `${lend.person}’s ${name}` : name;
+};
+
+// The title of the lend's code the address opens (code-view.js), by its
+// group, its lender's key and its name; '' on any other page.
+/** @param {State} state @returns {string} */
+export function codeShown(state) {
+  const { group, view, namespace, key, name } = state.q;
+  if (group || view !== 'code' || !namespace || !key || !name) return '';
+  return `${lentBy(state, namespace, key, name)}: its code`;
+}
+
 // In no group yet, All your groups leads with joining, then making, what
 // a newcomer came to do, then what they borrowed by a link, and the
 // destinations follow them (home-page.js):
@@ -62,6 +81,7 @@ export function exposes(state, place) {
   const view = state.q.view ?? 'groups';
   if (newcomer(state) && ['join', 'make', 'borrowed'].includes(place)) return true;
   if (lendShown(state)) return place === 'lent' || place === 'connection';
+  if (codeShown(state)) return false;
   if (state.q.group || !Object.hasOwn(VIEWS, view)) return false;
   return VIEWS[view]?.shows.includes(place) === true;
 }
@@ -78,6 +98,8 @@ export function trail(state) {
   const { group, view } = state.q;
   const lend = lendShown(state);
   if (lend) return ['computer', lend];
+  const code = codeShown(state);
+  if (code) return ['groups', code];
   if (group) {
     const found = state.groups?.find((one) => one.id === group && !one.left);
     return found ? ['groups', named(found)] : null;
@@ -155,6 +177,7 @@ function Context({ s: state }) {
     );
   }
   const view = state.q.view ?? 'groups';
+  if (codeShown(state)) return null;
   if (!Object.hasOwn(VIEWS, view))
     return html`<p class="bad">This page is not available. Choose a destination above.</p>`;
   // A lend's page is headed by its line, which `Lending` draws.
@@ -189,11 +212,14 @@ export function Navigation({ s: state }) {
 }
 
 // The destinations, but a newcomer's (`Later`), then, in no group, that
-// it is so: where joining and making are, their own headings say.
+// it is so: where joining and making are, their own headings say. A lend's
+// code, when the address opens it, under them.
 /** @param {{ s: State }} props */
 export function Choices({ s: state }) {
+  const code = codeShown(state);
   return html`
     ${!newcomer(state) && html`<${Navigation} s=${state} />`}
+    ${code && html`<${CodeView} s=${state} title=${code} />`}
     ${state.groups?.length === 0 && html`<p class="none">You’re in no group yet.</p>`}
   `;
 }

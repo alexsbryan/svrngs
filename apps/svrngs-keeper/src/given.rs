@@ -157,11 +157,8 @@ impl Account {
     #[cfg(unix)]
     pub fn trusts(&self, path: &Path) -> Result<(), Refusal> {
         for at in path.ancestors() {
-            let m = std::fs::symlink_metadata(at).map_err(|e| Refusal::Unread(at.into(), e.to_string()));
-            let m = match m {
-                Ok(m) => m,
-                Err(refusal) => return refused(refusal),
-            };
+            let m = std::fs::symlink_metadata(at);
+            let m = m.or_else(|e| refused(Refusal::Unread(at.into(), e.to_string())))?;
             let mode = m.permissions().mode();
             let sticky = m.is_dir() && mode & 0o1000 != 0 && m.uid() == 0;
             if m.uid() != self.uid && m.uid() != 0 {
@@ -276,9 +273,8 @@ pub fn check(
             account.trusts(&dir)?;
         }
         let name = at.file_name().map(PathBuf::from).unwrap_or_default();
-        let m = match std::fs::symlink_metadata(dir.join(&name)) {
-            Ok(m) => m,
-            Err(_) => return refused(Refusal::NotProgram(program, "isn't there")),
+        let Ok(m) = std::fs::symlink_metadata(dir.join(&name)) else {
+            return refused(Refusal::NotProgram(program, "isn't there"));
         };
         if m.is_symlink() {
             let to =

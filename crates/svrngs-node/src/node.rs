@@ -623,11 +623,8 @@ impl Host {
                 .iter()
                 .any(|r| self.build.contains(r));
             let spent = at_build && (count > seen || self.share.borrow().limited);
-            self.share.send_if_modified(|s| {
-                let was = s.limited;
-                s.limited = spent;
-                was != spent
-            });
+            self.share
+                .send_if_modified(|s| std::mem::replace(&mut s.limited, spent) != spent);
             tracing::debug!(target: "share", count, seen, at_build, spent,
                 "share: the relay's count of connections it reported rate limited, and whether this computer holds the build's relay");
             seen = count;
@@ -788,8 +785,7 @@ impl Host {
     /// What other computers in `groups` but `asker`'s lend, each asked now for at most [`ANSWER_WITHIN`], and where
     /// each lend is reached. Nothing is kept.
     pub(crate) async fn lends_in(&self, groups: &[Group], asker: Option<&str>) -> Lends {
-        let answers = self.asked_lends(groups, asker).await;
-        self.lends_from(groups, asker, &answers)
+        self.lends_from(groups, asker, &self.asked_lends(groups, asker).await)
     }
 
     /// How each computer in `groups` but `asker`'s answered, each asked once, all now, for at most [`ANSWER_WITHIN`];
@@ -848,18 +844,16 @@ impl Host {
             });
             match answer {
                 Answered::Lends(answered, version) => {
-                    for offered in answered {
-                        let Some(address) = self.origin(&key, &offered, version) else {
-                            continue;
-                        };
-                        lends.lent.push(Lent {
+                    let lent = answered.into_iter().filter_map(|offered| {
+                        Some(Lent {
+                            address: self.origin(&key, &offered, version)?,
                             version,
                             person: named.person.clone(),
                             key: key.clone(),
                             offered,
-                            address,
-                        });
-                    }
+                        })
+                    });
+                    lends.lent.extend(lent);
                 }
                 Answered::Unanswered => lends.unlisted.unanswered.push(named),
                 Answered::Unheard => lends.unlisted.unheard.push(named),
@@ -892,8 +886,7 @@ pub(crate) fn dialled<'a, 'r>(
     relay: impl Fn(&str) -> Option<&'r Url>,
 ) -> Vec<(&'a String, &'a Person, Contact)> {
     let mut out = Vec::new();
-    for (actor, m) in standing {
-        let (person, device) = (&m.person, m.device);
+    for (actor, Member { person, device, .. }) in standing {
         if actor == this {
             continue;
         }
@@ -1042,25 +1035,22 @@ async fn people_lends(
     dialer: Option<Extension<Dialer>>,
     headers: axum::http::HeaderMap,
 ) -> Result<Response, Response> {
+    let forbidden = |why: &str| Err(err(StatusCode::FORBIDDEN, why));
     if !crate::door::scope_aware(&headers) {
         tracing::debug!(target: "node", "node: people's lends refused — the ask carries no scope marker");
-        return Err(err(
-            StatusCode::FORBIDDEN,
+        return forbidden(
             "this computer reads a scope marker on this ask: update svrngs and try again",
-        ));
+        );
     }
     let Some(Extension(dialer)) = dialer else {
         tracing::warn!(target: "node", "node: people's lends refused — no verified dialer, so the request did not come on an iroh stream");
-        return Err(err(
-            StatusCode::FORBIDDEN,
-            "what a group's people lend is asked only from within it",
-        ));
+        return forbidden("what a group's people lend is asked only from within it");
     };
     let asker = dialer.actor();
     let (groups, own) = at.host.shared_with(&asker)?;
     let Some(own) = own else {
         tracing::debug!(target: "node", asker, "node: people's lends refused — the dialer stands in no group this computer stands in");
-        return Err(err(StatusCode::FORBIDDEN, crate::door::LENDS_NOTHING));
+        return forbidden(crate::door::LENDS_NOTHING);
     };
     let (lent, unlisted) = at.lent(&groups, &own, Some(&asker), false).await?;
     let registers = groups

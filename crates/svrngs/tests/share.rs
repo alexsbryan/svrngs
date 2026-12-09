@@ -14,6 +14,7 @@ use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use svrngs_node::described::Rel;
 
 use svrngs::cli::{self, Refusal, Refused, Said, Verb};
 use svrngs::group::{self, Name};
@@ -99,8 +100,8 @@ fn knows(who: &Computer, sam: &Node) {
     who.node.endpoint().address_lookup().unwrap().add(book);
 }
 
-/// A service that keeps every request head it is sent and answers 200
-/// `ok`, echoing any `authorization` it received, as a careless one might.
+/// A service keeping every request head it is sent, answering 200 `ok` with a description linked and any
+/// `authorization` echoed.
 async fn service() -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -126,7 +127,7 @@ async fn service() -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
                 let echo = header(&head, "authorization").unwrap_or_default();
                 kept.lock().unwrap().push(head);
                 let reply = format!(
-                    "HTTP/1.1 200 OK\r\nX-Seen: {echo}\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+                    "HTTP/1.1 200 OK\r\nX-Seen: {echo}\r\nLink: </openapi.json>; rel=\"service-desc\"\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
                 );
                 let _ = sock.write_all(reply.as_bytes()).await;
             });
@@ -202,6 +203,17 @@ async fn sam_shares_and_alex_reaches_it_as_alex_until_sam_stops() {
         Some((svrngs_node::lend::SECRET_HEADER, SECRET)),
     )
     .unwrap();
+    // Sam's yes reads the links its service gives on `/`, kept in the lend's file, dated.
+    let links = svrngs_node::described::keep(sam.dir.path(), &lend).await;
+    let desc = |l: &svrngs_node::described::Links| {
+        l.paths
+            .get(&Rel::ServiceDesc)
+            .map(|p| p.as_str().to_string())
+    };
+    assert_eq!(
+        links.as_ref().and_then(desc).as_deref(),
+        Some("/openapi.json")
+    );
     let mut said = vec![Said::Shared {
         open: "House".into(),
         lend: Box::new(lend.clone()),
@@ -222,6 +234,17 @@ async fn sam_shares_and_alex_reaches_it_as_alex_until_sam_stops() {
         .find(|l| l.starts_with("Sam's pad"))
         .unwrap_or_else(|| panic!("Alex is not told of Sam's pad: {running:?}"));
     let address = address_in(line).expect("an address to open");
+    // Alex's list carries the links Sam's computer read at its yes, never asking the service.
+    let listed = alex.node.lends().await.lent;
+    let row = listed
+        .iter()
+        .find(|l| l.offered.name == lend.name)
+        .expect("Sam's pad is listed");
+    assert_eq!(
+        row.offered.links.as_ref().and_then(desc).as_deref(),
+        Some("/openapi.json"),
+        "{row:?}"
+    );
     // The lend's origin on Alex's computer (u5-2): `<label>.localhost`, on
     // the port Alex's apps reach the groups at.
     let host = address
@@ -847,29 +870,33 @@ fn sign_in_stand_in(listener: std::net::TcpListener) -> Arc<Mutex<Vec<(String, S
     let kept = asked.clone();
     std::thread::spawn(move || {
         for sock in listener.incoming().flatten() {
-            let mut sock = std::io::BufReader::new(sock);
-            let mut head = String::new();
-            while !head.ends_with("\r\n\r\n") {
-                if std::io::BufRead::read_line(&mut sock, &mut head).unwrap_or(0) == 0 {
-                    break;
+            let kept = kept.clone();
+            // Each connection its own thread, as a real server: a quiet one never stalls the next accept.
+            std::thread::spawn(move || {
+                let mut sock = std::io::BufReader::new(sock);
+                let mut head = String::new();
+                while !head.ends_with("\r\n\r\n") {
+                    if std::io::BufRead::read_line(&mut sock, &mut head).unwrap_or(0) == 0 {
+                        break;
+                    }
                 }
-            }
-            let length = header(&head, "content-length").and_then(|l| l.parse().ok());
-            let mut body = vec![0; length.unwrap_or(0)];
-            let _ = sock.read_exact(&mut body);
-            let body = String::from_utf8_lossy(&body).into_owned();
-            let (status, answer) = match body.contains("pw-1") {
-                true => ("200 OK", r#"{"AccessToken":"tok-1"}"#),
-                false => ("401 Unauthorized", ""),
-            };
-            let n = answer.len();
-            let reply = format!(
-                "HTTP/1.1 {status}\r\nContent-Length: {n}\r\nConnection: close\r\n\r\n{answer}"
-            );
-            let _ = sock.get_mut().write_all(reply.as_bytes());
-            if !head.is_empty() {
-                kept.lock().unwrap().push((head, body));
-            }
+                let length = header(&head, "content-length").and_then(|l| l.parse().ok());
+                let mut body = vec![0; length.unwrap_or(0)];
+                let _ = sock.read_exact(&mut body);
+                let body = String::from_utf8_lossy(&body).into_owned();
+                let (status, answer) = match body.contains("pw-1") {
+                    true => ("200 OK", r#"{"AccessToken":"tok-1"}"#),
+                    false => ("401 Unauthorized", ""),
+                };
+                let n = answer.len();
+                let reply = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {n}\r\nConnection: close\r\n\r\n{answer}"
+                );
+                let _ = sock.get_mut().write_all(reply.as_bytes());
+                if !head.is_empty() {
+                    kept.lock().unwrap().push((head, body));
+                }
+            });
         }
     });
     asked

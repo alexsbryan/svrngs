@@ -168,10 +168,7 @@ pub(crate) fn kept(root: &Path, label: &Label) -> std::io::Result<Option<Borrow>
 /// Removes the link kept for `label`, its stopped mark first; true if one was kept. Its library is told nothing;
 /// pasting it again keeps it as any.
 pub fn remove(root: &Path, label: &Label) -> std::io::Result<bool> {
-    let gone = |path: std::path::PathBuf| match std::fs::remove_file(path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        done => done,
-    };
+    use crate::declared::gone;
     let link = kept(root, label)?;
     if let Some(link) = &link {
         gone(link.mark(root))?;

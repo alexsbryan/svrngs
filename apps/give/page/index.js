@@ -65,6 +65,8 @@ function when(ts) {
   return d.toLocaleString([], today ? hm : { month: 'short', day: 'numeric', ...hm });
 }
 
+// The page in place of the list, when the list can't be read: why.
+const down = (said) => app.replaceChildren(el('h1', 'Give'), el('p', said));
 /** Who keeps an app, in the group's words. */
 const who = (keeping, read) =>
   keeping.person_key === read.you_key ? 'your computer' : `${keeping.person}’s computer`;
@@ -170,25 +172,19 @@ function move(card, keeping, kept, read, out) {
     answer: o?.answer ?? null,
     mine,
   });
-  if (o?.answer === 'yes')
+  if (o?.answer === 'yes') return out.append(el('p', `Moving to ${who(o, read)}…`));
+  if (o?.answer === 'waiting' && o.person_key === read.you_key)
     return out.append(
-      el('p', `Moving to ${o.person_key === read.you_key ? 'your' : `${o.person}’s`} computer…`),
-    );
-  if (o?.answer === 'waiting' && o.person_key === read.you_key) {
-    out.append(
       el(
         'p',
         `${mine ? 'You want' : `${keeping.person} wants`} to move ${card.title} to your computer.`,
       ),
       ...asks(card),
-    );
-    return out.append(
       button(card.asks.length ? 'Agree and keep it here' : 'Keep it here', () =>
         answer(card, o, true),
       ),
       button('Not now', () => answer(card, o, false), true),
     );
-  }
   if (!mine) return;
   if (o?.answer === 'waiting') return out.append(el('p', `Waiting for ${o.person} to say yes.`));
   if (o?.answer === 'no') out.append(el('p', `${o.person} said not now.`));
@@ -339,15 +335,26 @@ function again(card, keeping, canKeep, kept, read, out) {
         `This copy was saved by another version of ${card.title} than Give has here, so it can’t start again here.`,
       ),
     );
+  startFrom(card, keeping, copy, ['Start again on this computer', 'Agree and start again'], out);
+}
+
+/**
+ * Start from `copy`: a button saying `say[0]`, or, for a card that asks,
+ * its asks, agreed to by a button saying `say[1]`, or not now. `quiet` for
+ * a button that is one of several ways on.
+ */
+function startFrom(card, keeping, copy, say, out, quiet = false) {
   if (taking !== copy.act)
     return out.append(
-      button('Start again on this computer', () =>
-        card.asks.length ? ((taking = copy.act), show()) : take(card, keeping, copy),
+      button(
+        say[0],
+        () => (card.asks.length ? ((taking = copy.act), show()) : take(card, keeping, copy)),
+        quiet,
       ),
     );
-  out.append(
+  return out.append(
     ...asks(card),
-    button('Agree and start again', () => take(card, keeping, copy)),
+    button(say[1], () => take(card, keeping, copy)),
     button('Not now', () => ((taking = null), show()), true),
   );
 }
@@ -392,24 +399,8 @@ function takeover(card, keeping, canKeep, out) {
 /** Each state a computer had after another kept the app, to start instead. */
 function had(card, keeping, canKeep, read, out) {
   for (const c of keeping.had) {
-    const whose = c.person_key === read.you_key ? 'your' : `${c.person}’s`;
-    out.append(el('p', `${card.title} as ${whose} computer had it at ${when(c.since)}`));
-    if (!canKeep) continue;
-    if (taking !== c.act) {
-      out.append(
-        button(
-          'Start instead',
-          () => (card.asks.length ? ((taking = c.act), show()) : take(card, keeping, c)),
-          true,
-        ),
-      );
-      continue;
-    }
-    out.append(
-      ...asks(card),
-      button('Agree and start', () => take(card, keeping, c)),
-      button('Not now', () => ((taking = null), show()), true),
-    );
+    out.append(el('p', `${card.title} as ${who(c, read)} had it at ${when(c.since)}`));
+    if (canKeep) startFrom(card, keeping, c, ['Start instead', 'Agree and start'], out, true);
   }
 }
 
@@ -492,10 +483,7 @@ async function show() {
     cards = c.ok ? await c.json().catch(() => null) : null;
     trace('cards.json read', { status: c.status, cards: cards?.length ?? null });
     if (!Array.isArray(cards))
-      return app.replaceChildren(
-        el('h1', 'Give'),
-        el('p', 'The shelf can’t be read just now: bring Give to your group again.'),
-      );
+      return down('The shelf can’t be read just now: bring Give to your group again.');
   }
   // A read that can't reach svrngs, as while it restarts for an update, is
   // said, and what the page last read goes with it: never shown as current
@@ -504,12 +492,8 @@ async function show() {
     (e) => (trace('svrngs/acts not reached', { error: String(e) }), null),
   );
   if (r === null) {
-    return app.replaceChildren(
-      el('h1', 'Give'),
-      el(
-        'p',
-        'What your group keeps can’t be read just now: svrngs on this computer isn’t answering. This page will try again by itself.',
-      ),
+    return down(
+      'What your group keeps can’t be read just now: svrngs on this computer isn’t answering. This page will try again by itself.',
     );
   }
   // A body that is not JSON is said as that, never read as nothing kept.
@@ -518,12 +502,8 @@ async function show() {
     .catch((e) => (trace('the answer is not JSON', { status: r.status, error: String(e) }), null));
   trace('svrngs/acts answered', { status: r.status, ops: read?.ops?.length ?? null });
   if (!r.ok || read === null || !Array.isArray(read.ops)) {
-    return app.replaceChildren(
-      el('h1', 'Give'),
-      el(
-        'p',
-        `What your group keeps can’t be read just now: ${read?.error ?? `this computer answered ${r.status}`}.`,
-      ),
+    return down(
+      `What your group keeps can’t be read just now: ${read?.error ?? `this computer answered ${r.status}`}.`,
     );
   }
   const kept = fold(read.ops, Math.floor(Date.now() / 1000));

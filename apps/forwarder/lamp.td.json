@@ -1,0 +1,33 @@
+{
+  "@context": "https://www.w3.org/2022/wot/td/v1.1",
+  "title": "Lamp",
+  "description": "A lamp on the home network: reads whether it is on and how bright, and sets both.",
+  "securityDefinitions": { "nosec_sc": { "scheme": "nosec" } },
+  "security": "nosec_sc",
+  "properties": {
+    "state": {
+      "title": "Whether it is on, and how bright",
+      "type": "object",
+      "required": ["on", "brightness"],
+      "properties": {
+        "on": { "type": "boolean" },
+        "brightness": { "type": "integer", "minimum": 0, "maximum": 100 }
+      },
+      "readOnly": true,
+      "forms": [{ "href": "/state", "op": "readproperty", "contentType": "application/json" }]
+    }
+  },
+  "actions": {
+    "set": {
+      "title": "Turn it on or off, or set how bright",
+      "input": {
+        "type": "object",
+        "properties": {
+          "on": { "type": "boolean" },
+          "brightness": { "type": "integer", "minimum": 0, "maximum": 100 }
+        }
+      },
+      "forms": [{ "href": "/state", "op": "invokeaction", "htv:methodName": "POST", "contentType": "application/json" }]
+    }
+  }
+}

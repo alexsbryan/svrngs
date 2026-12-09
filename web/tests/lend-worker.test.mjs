@@ -91,8 +91,8 @@ const WORKER = [
   'const dataLinks = new Map();',
   'let asks = 0;',
   'let endpoint = null;',
-  ...['handedNow', 'PLAIN', 'REFUSED', 'say', 'unheld', 'fromHere', 'handsPass'].map((name) =>
-    constant(LEND, name),
+  ...['handedNow', 'PLAIN', 'REOPEN', 'REFUSED', 'say', 'unheld', 'fromHere', 'handsPass'].map(
+    (name) => constant(LEND, name),
   ),
   ...['holding', 'lent', 'unheldAt', 'holdPass'].map((name) => defined(LEND, name)),
   listener('message'),
@@ -465,6 +465,8 @@ test('a direct path’s announcement is traced as itself, never as a message ref
 const SERVED = [
   ...[
     'PLAIN',
+    'HTML',
+    'REOPEN',
     'QUIET',
     'UNSURE',
     'READS',

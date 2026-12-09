@@ -60,10 +60,8 @@ impl Derived {
     /// The fold kept under `seed`, else one made now from `lines` and kept;
     /// and whether it was kept.
     fn fold(&mut self, lines: &Lines, passed: &Passed, seed: &Roster, ns: &str) -> (&Admission, bool) {
-        let kept = self.kept.as_ref().is_some_and(|(from, _)| from == seed);
-        if !kept {
-            self.kept = None;
-        }
+        self.kept.take_if(|(from, _)| from != seed);
+        let kept = self.kept.is_some();
         let fold = || (seed.clone(), lines.fold(seed, ns, &Checked(passed)));
         (&self.kept.get_or_insert_with(fold).1, kept)
     }

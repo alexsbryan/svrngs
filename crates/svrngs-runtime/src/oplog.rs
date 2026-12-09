@@ -46,16 +46,9 @@ impl<K: Journaled> Oplog<K> {
 
     /// `ops` as the log's lines, each ending in a newline.
     fn lines(ops: &[Op<K>]) -> Result<String> {
-        let mut buf = String::new();
-        for op in ops {
-            let line = serde_json::to_string(op).map_err(|e| OplogError::Serialise {
-                log: K::LABEL,
-                source: e,
-            })?;
-            buf.push_str(&line);
-            buf.push('\n');
-        }
-        Ok(buf)
+        let line = |op: &Op<K>| serde_json::to_string(op).map(|line| line + "\n");
+        let serialise = |source| OplogError::Serialise { log: K::LABEL, source };
+        ops.iter().map(|op| line(op).map_err(serialise)).collect()
     }
 
     /// Append several ops in one open. Creates the parent directory on

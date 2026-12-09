@@ -159,7 +159,6 @@ impl Host {
     }
 
     /// [`Host::link`], its sequencer held.
-    #[expect(clippy::disallowed_methods, reason = "a link's life starts now")]
     pub(crate) fn link_held(
         &self,
         group: &str,
@@ -181,8 +180,8 @@ impl Host {
         }
         let page = self.printed_page(group).map_err(|e| unkept(&e))?;
         let (key, device) = device.then(|| self.own_person(group)).transpose()?.unzip();
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-        let now = now.map_err(|e| unkept(&e))?.as_secs() as i64;
+        let now = crate::door::unix_now()
+            .ok_or_else(|| unkept(&"this computer's clock reads before 1970"))?;
         // At most two of where the group meets, the home first (relay
         // fallbacks): a link with none no phone's page can open.
         let relays = self.meeting(group).carried(self.home().as_ref());
@@ -193,9 +192,7 @@ impl Host {
             None => self.mint(group, relays, key, now)?,
             Some(_) if page.is_none() => {
                 tracing::debug!(target: "link", group, "link: refused — a guest's link opens in a browser, and this group keeps no page");
-                return Err(Unminted::Unkept(
-                    "this group keeps no page for a guest to open".into(),
-                ));
+                return Err(unkept(&"this group keeps no page for a guest to open"));
             }
             Some(length) => {
                 let (token, dir) = (

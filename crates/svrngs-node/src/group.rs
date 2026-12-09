@@ -140,10 +140,7 @@ impl crate::node::Host {
             .collect();
         let founds = seed.founder_actor() == self.actor;
         tracing::debug!(target: "group", group = %seed.id(), ?own, founds, "group: kept, where it meets in its record from its founder, else the link's relay in its file");
-        let filed = own
-            .first()
-            .filter(|_| !founds)
-            .map(|r| RelayUrl::from(r.clone()));
+        let filed = own.first().filter(|_| !founds).cloned().map(RelayUrl::from);
         write_seed(&dir, seed)
             .and_then(|()| origin.map_or(Ok(()), |origin| write_origin(&dir, origin)))
             .and_then(|()| filed.map_or(Ok(()), |relay| write_relay(&dir, &relay)))
@@ -447,6 +444,17 @@ pub fn groups(root: &Path) -> Vec<Seed> {
         }
     }
     out
+}
+
+/// The names of groups `ids` held under `root`, as a person reads them: "House and Lab"; empty where none is held.
+pub fn names<'a>(root: &Path, ids: impl IntoIterator<Item = &'a String>) -> String {
+    let held = groups(root);
+    let named = ids.into_iter().filter_map(|id| {
+        held.iter()
+            .find(|s| s.id() == *id)
+            .map(|s| s.name().to_string())
+    });
+    named.collect::<Vec<_>>().join(" and ")
 }
 
 /// Which groups `reference` names: a name, case-insensitive, or an id hex prefix of 8+, upstream's rule

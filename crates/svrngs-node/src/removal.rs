@@ -203,12 +203,10 @@ async fn cut<C: Command<Refusal = RemovalRefusal>>(
         .collect();
     let (host, group) = (at.host.clone(), group.to_string());
     tokio::spawn(async move { tell(&host, &group, computers).await });
-    if left && after.office == Office::Vacant {
-        Outcome::LeftVacant
-    } else if left {
-        Outcome::Left
-    } else {
-        Outcome::Out
+    match (left, after.office) {
+        (true, Office::Vacant) => Outcome::LeftVacant,
+        (true, _) => Outcome::Left,
+        _ => Outcome::Out,
     }
 }
 

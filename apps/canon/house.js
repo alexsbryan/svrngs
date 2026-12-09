@@ -76,13 +76,9 @@ export function membership(call, group, spans) {
     if (s.left != null)
       lines.push(mint({ op: 'withdraw', holder: human(s.person), scope: ROOT }, s.left));
   }
-  const key = (l) => {
-    const a = JSON.parse(l);
-    return [a.ts_unix, a.id];
-  };
   return lines.sort((a, b) => {
-    const [[ta, ia], [tb, ib]] = [key(a), key(b)];
-    return ta - tb || (ia < ib ? -1 : ia > ib ? 1 : 0);
+    const [x, y] = [JSON.parse(a), JSON.parse(b)];
+    return x.ts_unix - y.ts_unix || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
   });
 }
 
