@@ -403,15 +403,9 @@ fn now() -> Instant {
 }
 
 impl Using {
-    /// The product's live count and kept HTTP activity, and the end of the thread keeping the activity, which the node
-    /// holds until it stops.
-    pub(crate) fn spawn_at(data_dir: &std::path::Path) -> (Self, usage::Ended) {
-        Self::spawn_with(Some(data_dir.to_path_buf()))
-    }
-
-    /// The task that keeps the count, ending when the last handle drops; its
-    /// HTTP activity kept in the data directory `dir`, or nowhere for a test's.
-    fn spawn_with(dir: Option<PathBuf>) -> (Self, usage::Ended) {
+    /// The live count, its task ending as the last handle drops, and the end of what keeps its HTTP activity in `dir`
+    /// (none: a test's), held by the node.
+    pub(crate) fn spawn(dir: Option<PathBuf>) -> (Self, usage::Ended) {
         let (tx, mut rx) = mpsc::unbounded_channel::<Use>();
         let hold = tx.downgrade();
         tokio::spawn(async move {
