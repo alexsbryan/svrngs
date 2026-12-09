@@ -3,9 +3,9 @@
 
 use std::path::Path;
 
-use svrngs_node::lend::{Answer, Lend, Source};
+use svrngs_node::lend::{Answer, Lend};
 use svrngs_node::source::disk::{self, expanded, looked, shown};
-use svrngs_node::source::{self, Yes};
+use svrngs_node::source::{self, Proposed};
 
 use crate::cli::{unkept, Here};
 use crate::group;
@@ -23,25 +23,30 @@ pub fn asked(
     answers: &[Answer],
 ) -> Result<(), Refusal> {
     let (name, home) = (&lend.name, crate::cli::home());
-    let port = matches!(lend.source, Source::Port(_) | Source::Raw(..));
-    let shipped = svrngs_node::share::PROGRAMS
-        .iter()
-        .any(|(kind, _)| *kind == lend.kind.as_str());
     let groups = groups_of(root, lend);
-    tracing::debug!(target: "cli", lend = %name, port, shipped, shown = lend.terms.source.is_some(), terminal = here.terminal(), "cli: share — whether its code is asked about: a port's, of a kind svrngs ships no terms for, at a terminal");
-    if !port || shipped || groups.is_empty() {
+    tracing::debug!(target: "cli", lend = %name, shown = lend.terms.source.is_some(), terminal = here.terminal(), "cli: share — whether its code is asked about: a port's, of a kind svrngs ships no terms for, at a terminal");
+    if !source::askable(lend) || groups.is_empty() {
         return Ok(());
     }
     if let Some(code) = lend.terms.source {
         return again(here, root, lend, code.since);
     }
+    let ran = disk::suggested(answers, home.as_deref());
     if !here.terminal() {
-        eprintln!("{name}'s code isn't shown: that needs a yes at a terminal.");
+        // An agent's share proposes the folder the terminal would suggest; a person's yes, after the list, shows it.
+        let found = ran.and_then(|f| looked(root, &f, home.as_deref(), name).ok());
+        if let Some((folder, ..)) = found {
+            let at = svrngs_node::door::unix_now().unwrap_or_default();
+            disk::propose(root, name, &Proposed { folder, at }).map_err(unkept(
+                name,
+                "is shared, and nothing is suggested for its code",
+            ))?;
+        }
+        eprintln!("{name}'s code isn't shown. Showing it lets {groups}'s programs and agents learn how {name} is used from its code: say yes on your home page, under {name}.");
         return Ok(());
     }
     let offer = format!("Show {name}'s code to {groups} too?");
     let why = format!("Programs and agents in {groups} could then read how to use {name} from its code, with nothing for you to write.");
-    let ran = disk::suggested(answers, home.as_deref());
     let (mut next, mut suggested) = (ran.clone(), ran.is_some());
     for _ in 0..5 {
         let Some(at) = next.take() else {
@@ -87,16 +92,9 @@ pub fn asked(
         tracing::debug!(target: "cli", lend = %name, yes = said.trim() == "y", "cli: share — its lender's answer to showing its code");
         match said.trim() {
             "y" | "Y" | "yes" => {
-                let ids = lend.terms.audience.ids().unwrap_or_default();
-                let yes = Yes::of(at, id, &walked, ids.iter().cloned().collect());
-                disk::keep(
-                    root,
-                    name,
-                    &yes,
-                    svrngs_node::door::unix_now().unwrap_or_default(),
-                )
-                .map_err(unkept(name, "is shared, and its code isn't shown"))?;
-                eprintln!("{groups} can read {name}'s code now. To stop, share {name} again here and type stop.");
+                disk::said_yes(root, lend, (at, id), &walked)
+                    .map_err(unkept(name, "is shared, and its code isn't shown"))?;
+                eprintln!("{groups} can read {name}'s code now. Stop showing it on your home page, under {name}.");
                 return Ok(());
             }
             "" => return private(lend),
@@ -168,15 +166,17 @@ fn again(here: &impl Here, root: &Path, lend: &Lend, since: i64) -> Result<(), R
         );
         offered.push(format!("it to {unasked}"));
     }
+    if !offered.is_empty() {
+        let both = offered.join(" and ");
+        words += &format!("\nYou can show {both} on your home page too, under {name}.");
+    }
     let choices = match offered.is_empty() {
         true => "Type stop to stop showing it, or press Enter to keep showing it: ".into(),
         false => format!("Type y to show {} too, stop to stop showing its code, or press Enter to keep showing what you said yes to: ", offered.join(" and ")),
     };
     if !here.terminal() {
-        if !unasked.is_empty() {
-            eprintln!(
-                "{unasked} can't read {name}'s code: showing it to them needs a yes at a terminal."
-            );
+        if !offered.is_empty() {
+            eprintln!("{words}");
         }
         return Ok(());
     }
@@ -206,9 +206,7 @@ fn again(here: &impl Here, root: &Path, lend: &Lend, since: i64) -> Result<(), R
 /// The lender told the code stays theirs.
 fn private(lend: &Lend) -> Result<(), Refusal> {
     let name = &lend.name;
-    eprintln!(
-        "{name}'s code isn't shown. You can show it later: share {name} again at a terminal."
-    );
+    eprintln!("{name}'s code isn't shown. You can show it later on your home page, under {name}.");
     Ok(())
 }
 

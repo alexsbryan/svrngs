@@ -561,7 +561,18 @@ your program runs from, unless that sits directly in your home folder,
 as Documents or Desktop do: then it asks you to name one. It
 sums up what it would show and what it holds back first; `l` lists every
 file it would show, `y` shows them, and Enter alone keeps your code to
-yourself.
+yourself. On your home page, the lend's own page has a part, Its code, that
+asks the same: name the folder, and See what would be shown lists every
+file and what it holds back; Show this code says yes to that list alone. If
+the folder changed while you read it, nothing is shown and the new list
+takes its place.
+
+With no terminal, as when an agent shares it, nothing is shown: svrngs
+keeps the folder it would suggest as a suggestion, owner-only and never
+sent to anyone. On your home page the lend's line ends `· code suggested`,
+and Its code opens with it, the folder filled in; your yes there, after the
+list, shows it. Not now drops the suggestion, as a yes, stopping or
+unsharing does.
 
 It shows what git would: files in your `.gitignore`, a folder's history,
 what a package manager installed, and files named like secrets (`.env`,
@@ -575,7 +586,9 @@ Nothing is copied. A member's computer asks yours for the list or a file
 each time, while yours is on, on the same connection as the lend but never
 through your service's port. Only the files you said yes to are read, and
 only by the groups you said yes for; a file added since, or a group you lend
-it to since, waits until you share again at a terminal and type `y`. Your lend's row in `/v1/lends`
+it to since, waits until you show it too: Show them too, or Show it to
+that group too, on the lend's page, or `y` when you share again at a
+terminal. Your lend's row in `/v1/lends`
 carries `source`, with `files`, the route a program reads the list at,
 `/v1/source?namespace=…&key=…&name=…`, and each file there has a `read`
 route of its own. On the home page, Code beside your lend opens it.
@@ -586,10 +599,11 @@ route of its own. On the home page, Code beside your lend opens it.
 | path | the file isn't one you show, or no code is shown |
 | limit | more than 120 reads of its code in a minute; wait, then ask again |
 | away | the lender's computer is off |
-| fault | the folder moved, or was replaced by another; share again |
+| fault | the folder moved, or was replaced by another; stop showing it, then show it again |
 
-To stop, share it again at a terminal and type `stop`. Unsharing the lend
-stops it too.
+To stop, press Stop showing the code on the lend's page, or share it again
+at a terminal and type `stop`. Unsharing the lend stops it too. Its line in
+What you lend ends `· code shown` while it is shown.
 
 ### Devices
 

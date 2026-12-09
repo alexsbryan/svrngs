@@ -38,6 +38,8 @@ use svrngs_node::{actor_of, group, lend, Person, Roster, SigningKey};
 
 const WORDS: &str = "the app receives ranked suggestions; your history stays where it is";
 
+#[path = "home/code.rs"]
+mod code;
 #[allow(dead_code)]
 #[path = "common/computers.rs"]
 mod computers;

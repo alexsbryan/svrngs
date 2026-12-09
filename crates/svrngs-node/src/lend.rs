@@ -1297,7 +1297,8 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
     Ok(())
 }
 
-/// Take back lend `name`, its yes to show code too, under its lock so no stale change revives it. `false` if none.
+/// Take back lend `name`, its yes to show code and anything proposed too, under its lock so no stale change revives it.
+/// `false` if none.
 pub fn withdraw(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
     let _held = lock_lend(data_dir, name, true)?;
     let slot = lock_path(data_dir, name, "rev");
@@ -1310,6 +1311,7 @@ pub fn withdraw(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
     removed(std::fs::remove_dir_all(&secrets), &secrets)?;
     let code = crate::source::disk::yes_path(data_dir, name);
     removed(std::fs::remove_file(&code), &code)?;
+    crate::source::disk::unpropose(data_dir, name)?;
     mine::forget_if(data_dir, name, true)?;
     tracing::debug!(target: "lend", lend = %name, declared, "lend: withdrawn, and kept as taken back where a declaration was there to take");
     if declared {

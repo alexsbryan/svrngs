@@ -7,9 +7,10 @@ use std::time::Duration;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::lend::LendName;
+use crate::lend::{Lend, LendName, Source};
 
 pub mod disk;
+pub mod page;
 pub mod served;
 
 /// The most files shown of one folder, after what's held back.
@@ -322,6 +323,21 @@ pub fn lenient<'de, D: Deserializer<'de>>(sent: D) -> Result<Option<Code>, D::Er
     Ok(sent.and_then(|v| serde_json::from_value(v).ok()))
 }
 
+/// Whether `lend`'s code is asked about at all: a port's, of a kind svrngs ships no terms for, whose code is upstream's.
+pub fn askable(lend: &Lend) -> bool {
+    let port = matches!(lend.source, Source::Port(_) | Source::Raw(..));
+    let shipped = (crate::share::PROGRAMS.iter()).any(|(kind, _)| *kind == lend.kind.as_str());
+    tracing::debug!(target: "source", lend = %lend.name, port, shipped, "source: whether a lend's code is asked about: a port's, of a kind svrngs ships no terms for");
+    port && !shipped
+}
+
+/// An opaque name for what a press shows: `folder` as the one it is (`id`), and the files and groups named; a list
+/// changed since has another.
+pub fn token(folder: &Path, id: (u64, u64), files: &[&SourcePath], groups: &[&String]) -> String {
+    let bytes = serde_json::to_vec(&(folder, id, files, groups)).expect("a list serializes");
+    hex::encode(ring::digest::digest(&ring::digest::SHA256, &bytes))
+}
+
 /// The yes its lender gave, beside the lend's file: the folder and which one it was, the files in the list they saw, and
 /// the groups it was given for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -334,6 +350,15 @@ pub struct Yes {
     pub files: BTreeSet<SourcePath>,
     /// The groups' ids: one the lend reaches later waits for a yes of its own, as a file added since does.
     pub groups: BTreeSet<String>,
+}
+
+/// What an agent's share suggested in place of a yes, which only a person gives: the folder, and when. Owner-only,
+/// never served to anyone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Proposed {
+    pub folder: PathBuf,
+    pub at: i64,
 }
 
 impl Yes {

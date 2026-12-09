@@ -89,7 +89,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
         "/question.js" "text/javascript" "home/question.js"
         "/look.css" "text/css" "home/look.css"
         "/favicon.svg" "image/svg+xml" "../../../docs/brand/favicon.svg";
-        "/page/" "home/page/" ["acting" "acts" "acts-read" "asked" "asking" "code-view" "direct" "door" "folder" "folders" "group" "group-choice" "group-folder" "group-link" "group-links" "group-reading" "group-screen" "groups-left" "home-page" "home-reading" "index" "join" "join-form" "keep-running" "leave" "leave-group" "leaving" "lend-change" "lend-found" "lend-key" "lend-name" "lending" "lent-borrow" "lent-read" "lent-row" "link-box" "make" "make-form" "on-screen" "open-link" "people" "play" "reach" "routes" "running-here" "running-look" "shelf" "update" "update-line" "visit" "visits" "what-you-lend" "wifi"];
+        "/page/" "home/page/" ["acting" "acts" "acts-read" "asked" "asking" "code-view" "direct" "door" "folder" "folders" "group" "group-choice" "group-folder" "group-link" "group-links" "group-reading" "group-screen" "groups-left" "home-page" "home-reading" "index" "join" "join-form" "keep-running" "leave" "leave-group" "leaving" "lend-change" "lend-code" "lend-found" "lend-key" "lend-name" "lending" "lent-borrow" "lent-read" "lent-row" "link-box" "make" "make-form" "on-screen" "open-link" "people" "play" "reach" "routes" "running-here" "running-look" "shelf" "update" "update-line" "visit" "visits" "what-you-lend" "wifi"];
         "/page/" "home/page/" ["grouped"];
         "/ui/" "home/ui/" ["acts" "badge" "changes" "copy" "door" "machine" "parts" "shelf" "trace" "uses" "view" "visitors"];
         "/vendor/" "../../../web/vendor/" ["hooks" "htm" "preact"]
@@ -100,6 +100,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
     .route("/choices", get(choices).post(choose))
     .route("/reaching", get(reached).post(reaching))
     .route("/lent", get(lent).post(change))
+    .route(crate::source::page::ROUTE, get(crate::source::page::stands).post(crate::source::page::press))
     .route("/running", get(running).post(lend_one))
     .route("/running/confirm", axum::routing::post(lend_one))
     .route("/link", axum::routing::post(link))
@@ -436,7 +437,19 @@ async fn lent(State(at): State<Asking>) -> Response {
             tracing::warn!(target: "home", why, "home: shared HTTP activity cannot be read");
         })
         .ok();
-    Json(serde_json::json!({ "lent": lent, "signing": signing, "readers": readers, "headers": headers, "sharing": sharing, "borrowing": borrowing, "usage": usage }))
+    // What an agent's share proposed for a lend's code not shown, by its folder: in its lender's own list alone.
+    let home = crate::folder::home();
+    let proposed: std::collections::BTreeMap<_, _> =
+        (all.iter().filter(|l| l.terms.source.is_none()))
+            .filter_map(|l| {
+                Some((
+                    &l.name,
+                    crate::source::disk::proposed(&at.door.data_dir, &l.name)?,
+                ))
+            })
+            .map(|(name, p)| (name, crate::source::disk::shown(&p.folder, home.as_deref())))
+            .collect();
+    Json(serde_json::json!({ "lent": lent, "signing": signing, "readers": readers, "headers": headers, "sharing": sharing, "borrowing": borrowing, "usage": usage, "proposed": proposed }))
         .into_response()
 }
 

@@ -109,7 +109,7 @@ export const CODE = {
 
 // A size as a person reads one, as source.rs `size` says it.
 /** @param {number} bytes */
-const size = (bytes) => {
+export const size = (bytes) => {
   if (bytes < 1000) return `${bytes} bytes`;
   if (bytes < 1e6) return `${Math.ceil(bytes / 1000)} KB`;
   return `${(bytes / 1e6).toFixed(1)} MB`;

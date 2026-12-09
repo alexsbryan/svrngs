@@ -104,7 +104,7 @@ pub(crate) async fn lender(
             "other groups",
         );
         let yours = named(crate::group::names(&door.data_dir, [&group]), "your group");
-        let words = format!("{name}'s code is shown to {shown} only: {by} can share it again at a terminal to show it to {yours} too.");
+        let words = format!("{name}'s code is shown to {shown} only: {by} can show it to {yours} too on their home page.");
         return Err(LendRefusal::closed(words));
     }
     let path = parsed(asked.path.as_deref())?;
@@ -187,7 +187,7 @@ async fn answer(
         Unread::NotListed => LendRefusal::Path.say(StatusCode::NOT_FOUND, format!("{file} isn't one of the files {by} shows. The list is what {by} shows.")),
         Unread::Held(held) => LendRefusal::Path.say(StatusCode::FORBIDDEN, format!("{file} isn't shown: {}.", unshown(held, by))),
         Unread::Folder(Refused::Elsewhere) => LendRefusal::fault(format!("{by}'s computer can't show code: showing it isn't available on Windows yet.")),
-        Unread::Folder(_) | Unread::Unreadable => LendRefusal::fault(format!("{by}'s computer can't read {name}'s code now: its folder may have moved. {by} can show it again by sharing {name} again at a terminal.")),
+        Unread::Folder(_) | Unread::Unreadable => LendRefusal::fault(format!("{by}'s computer can't read {name}'s code now: its folder may have moved. {by} can fix it on their home page.")),
     })
 }
 

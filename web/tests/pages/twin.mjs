@@ -304,6 +304,8 @@ export async function open(address, answers, cut = '', tab = new Map()) {
       recorded = each(answers, path, page.unanswered);
     // Who asks to join a group (home.rs `waiting`): nobody, unless a law says.
     if (recorded === undefined && path.startsWith('/asks?')) recorded = [];
+    // A lend's code (source/page.rs `stands`): never asked about, unless a law says.
+    if (recorded === undefined && path.startsWith('/code?')) recorded = null;
     if (recorded === undefined) {
       page.unanswered.push(key);
       recorded = { status: 404, body: { error: `no recorded answer for ${key}` } };

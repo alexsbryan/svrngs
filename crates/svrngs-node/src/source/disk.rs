@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
-use super::{by_name, of_file, Found, Held, Read, Refused, SourcePath, Walked, Yes};
+use super::{by_name, of_file, Found, Held, Proposed, Read, Refused, SourcePath, Walked, Yes};
 use super::{MOST_BYTES, MOST_VISITED, SNIFF, WALK_WITHIN};
 use crate::lend::{Answer, Lend, LendError, LendName};
 
@@ -48,7 +48,26 @@ pub fn keep(data_dir: &Path, name: &LendName, yes: &Yes, now: i64) -> Result<boo
     })?;
     tracing::debug!(target: "source", lend = %name, lent, files = yes.files.len(), ok = wrote.is_ok(), "source: a yes kept, and the lend's file marked shown");
     wrote.map_err(|(path, source)| LendError::Unwritable { path, source })?;
+    // A yes answers what was proposed.
+    unpropose(data_dir, name)?;
     Ok(lent)
+}
+
+/// Lend `lend`'s yes to what `walked` shows of `folder` (`id`), for the groups it reaches now; kept from now.
+pub fn said_yes(
+    data_dir: &Path,
+    lend: &Lend,
+    (folder, id): (PathBuf, (u64, u64)),
+    walked: &Walked,
+) -> Result<bool, LendError> {
+    let ids = lend.terms.audience.ids().unwrap_or_default();
+    let yes = Yes::of(folder, id, walked, ids.iter().cloned().collect());
+    keep(
+        data_dir,
+        &lend.name,
+        &yes,
+        crate::door::unix_now().unwrap_or_default(),
+    )
 }
 
 /// Stops showing lend `name`'s code: its file marked not shown, then its yes taken back, under the lend's lock.
@@ -61,7 +80,38 @@ pub fn stop(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
     })?;
     tracing::debug!(target: "source", lend = %name, lent, ?gone, "source: its code not shown any more, and its yes taken back");
     gone.map_err(|source| LendError::Unwritable { path, source })?;
+    unpropose(data_dir, name)?;
     Ok(lent)
+}
+
+/// Where what was proposed for lend `name` is kept: beside its yes, read by its lender's page alone.
+pub fn proposed_path(data_dir: &Path, name: &LendName) -> PathBuf {
+    data_dir
+        .join("source")
+        .join(format!("{name}.proposed.json"))
+}
+
+/// Keeps `proposed` for lend `name`, owner-only, the newest in place of any before.
+pub fn propose(data_dir: &Path, name: &LendName, proposed: &Proposed) -> Result<(), LendError> {
+    let text = serde_json::to_vec_pretty(proposed).expect("what was proposed serializes");
+    let wrote = crate::declared::write_secret(&proposed_path(data_dir, name), &text);
+    tracing::debug!(target: "source", lend = %name, ok = wrote.is_ok(), "source: a folder proposed for a lend's code, never shown until a yes");
+    wrote.map_err(|(path, source)| LendError::Unwritable { path, source })
+}
+
+/// What was proposed for lend `name`, where it is kept and readable.
+pub fn proposed(data_dir: &Path, name: &LendName) -> Option<Proposed> {
+    let read = crate::declared::read_json(&proposed_path(data_dir, name));
+    tracing::debug!(target: "source", lend = %name, read = ?read.as_ref().map(Option::is_some), "source: what was proposed for a lend's code, read");
+    read.ok()?
+}
+
+/// Drops what was proposed for lend `name`: a yes, Not now, stop or unshare. `false` where none was kept.
+pub fn unpropose(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
+    let path = proposed_path(data_dir, name);
+    let gone = crate::declared::gone(&path);
+    tracing::debug!(target: "source", lend = %name, ?gone, "source: what was proposed for a lend's code, dropped");
+    gone.map_err(|source| LendError::Unwritable { path, source })
 }
 
 /// The folders this computer keeps in step with group `id`: never shown as a lend's code, being the group's already.

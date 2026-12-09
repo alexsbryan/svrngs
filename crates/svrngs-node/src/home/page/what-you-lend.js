@@ -71,6 +71,7 @@ export function Lending({ s, home }) {
     home,
     run: runs.rows.find((row) => row.name === lend.name),
     runs,
+    me: s.key,
   });
   const shown = lendShown(s);
   if (shown) return html`<section id="lent" class="lend">${own(state, shown, of)}</section>`;
