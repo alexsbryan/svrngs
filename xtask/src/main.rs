@@ -1,4 +1,8 @@
-//! `cargo xtask comments`: no comment in a tracked Rust file is over 150 characters (AGENTS.md 3; docs/CHECKS.md).
+//! The repository's own tasks ([`USAGE`]); `comments` holds every comment to 150 characters (AGENTS.md 3).
+
+mod dev;
+mod tasks;
+mod watch;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -414,15 +418,67 @@ fn apply(root: &Path, input: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// What `cargo xtask` with no task, or one it doesn't know, prints.
+const USAGE: &str = "usage: cargo xtask <task>
+  build                  build svrngs and the group's page, from a fresh checkout
+  dev                    run this checkout's svrngs over ~/.svrngs-dev, rebuilt on each save (`cargo dev`)
+  dev --mine [off]       on a Mac, your login svrngs runs this build over your real groups; off undoes it
+  test [base]            the quick tier: scripts/check.sh --touched
+  check [args]           the whole gate: scripts/check.sh
+  fmt                    lay out Rust and JavaScript as the gate wants
+  lint                   the gate's lint and clippy steps
+  comments [dump <out.jsonl> | apply <in.jsonl>]";
+
+/// A task, as `cargo xtask` is asked for it.
+#[derive(Debug, PartialEq, Eq)]
+enum Task {
+    Comments,
+    Dump(PathBuf),
+    Apply(PathBuf),
+    Build,
+    Dev,
+    Mine(bool),
+    Test(Vec<String>),
+    Check(Vec<String>),
+    Fmt,
+    Lint,
+}
+
+/// The task `args` name, or the usage.
+fn parse(args: &[String]) -> Result<Task, String> {
+    let rest = || args[1..].to_vec();
+    Ok(match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["comments"] => Task::Comments,
+        ["comments", "dump", out] => Task::Dump(out.into()),
+        ["comments", "apply", input] => Task::Apply(input.into()),
+        ["build"] => Task::Build,
+        ["dev"] => Task::Dev,
+        ["dev", "--mine"] => Task::Mine(true),
+        ["dev", "--mine", "off"] => Task::Mine(false),
+        ["test", ..] => Task::Test(rest()),
+        ["check", ..] => Task::Check(rest()),
+        ["fmt"] => Task::Fmt,
+        ["lint"] => Task::Lint,
+        _ => return Err(USAGE.into()),
+    })
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-    let run = match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-        ["comments"] => check(&root),
-        ["comments", "dump", out] => dump(&root, Path::new(out)).map(|()| true),
-        ["comments", "apply", input] => apply(&root, Path::new(input)).map(|()| true),
-        _ => Err("usage: cargo xtask comments [dump <out.jsonl> | apply <in.jsonl>]".into()),
-    };
+    let root = root.canonicalize().unwrap_or(root);
+    let run = parse(&args).and_then(|task| match task {
+        Task::Comments => check(&root),
+        Task::Dump(out) => dump(&root, &out).map(|()| true),
+        Task::Apply(input) => apply(&root, &input).map(|()| true),
+        Task::Build => tasks::build(&root),
+        Task::Dev => watch::dev(&root),
+        Task::Mine(on) => dev::mine(&root, on),
+        Task::Test(args) => tasks::test(&root, &args),
+        Task::Check(args) => tasks::check(&root, &args),
+        Task::Fmt => tasks::fmt(&root),
+        Task::Lint => tasks::lint(&root),
+    });
     match run {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
@@ -497,6 +553,97 @@ mod tests {
         let long = format!("// {}\n", "x".repeat(LIMIT + 1));
         assert!(comments(&long)[0].len() > LIMIT);
         assert!(comments("// short\n")[0].len() <= LIMIT);
+    }
+
+    fn args(line: &str) -> Vec<String> {
+        line.split_whitespace().map(String::from).collect()
+    }
+
+    #[test]
+    fn each_task_parses_and_anything_else_is_the_usage() {
+        assert_eq!(parse(&args("dev")), Ok(Task::Dev));
+        assert_eq!(parse(&args("dev --mine")), Ok(Task::Mine(true)));
+        assert_eq!(parse(&args("dev --mine off")), Ok(Task::Mine(false)));
+        assert_eq!(parse(&args("build")), Ok(Task::Build));
+        assert_eq!(parse(&args("test")), Ok(Task::Test(vec![])));
+        assert_eq!(parse(&args("test origin/main")), Ok(Task::Test(args("origin/main"))));
+        assert_eq!(parse(&args("check --fast")), Ok(Task::Check(args("--fast"))));
+        assert_eq!(parse(&args("fmt")), Ok(Task::Fmt));
+        assert_eq!(parse(&args("lint")), Ok(Task::Lint));
+        assert_eq!(parse(&args("comments")), Ok(Task::Comments));
+        assert_eq!(parse(&args("comments dump x")), Ok(Task::Dump("x".into())));
+        for wrong in ["", "dev on", "dev --mine on", "build --release", "fmt --check", "nope"] {
+            assert_eq!(parse(&args(wrong)), Err(USAGE.to_string()), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn the_dev_data_folder_is_its_own_under_home_and_never_the_real_one() {
+        let dir = watch::data_dir(Some("/home/sam".into())).unwrap();
+        assert_eq!(dir, Path::new("/home/sam/.svrngs-dev"));
+        assert_ne!(dir, Path::new("/home/sam/.svrngs"));
+        assert!(!dir.starts_with("/home/sam/.svrngs/"));
+        assert!(watch::data_dir(None).is_err());
+        assert!(watch::data_dir(Some("".into())).is_err());
+    }
+
+    #[test]
+    fn a_change_to_what_svrngs_is_built_from_is_watched_and_others_are_not() {
+        for yes in [
+            "crates/svrngs/src/cli.rs",
+            "crates/svrngs-node/src/home/look.css",
+            "apps/svrngs-keeper/src/kept.rs",
+            "web/vendor/preact.js",
+            "docs/brand/favicon.svg",
+            "Cargo.toml",
+            "Cargo.lock",
+            "rust-toolchain.toml",
+            ".cargo/config.toml",
+        ] {
+            assert!(watch::watched(yes), "{yes}");
+        }
+        for no in [
+            "README.md",
+            "docs/DESIGN.md",
+            "scripts/check.sh",
+            "xtask/src/main.rs",
+            "target/debug/svrngs",
+            "x/Cargo.toml",
+        ] {
+            assert!(!watch::watched(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn a_change_is_a_file_edited_added_or_removed_said_in_one_line() {
+        use std::time::{Duration, SystemTime};
+        let at = |s| Some((SystemTime::UNIX_EPOCH + Duration::from_secs(s), 1));
+        let was: watch::Seen = [("a".into(), at(1)), ("b".into(), at(1)), ("gone".into(), at(1))].into();
+        let now: watch::Seen = [("a".into(), at(1)), ("b".into(), at(2)), ("new".into(), at(1))].into();
+        assert_eq!(watch::changed(&was, &now), args("b gone new"));
+        assert!(watch::changed(&now, &now).is_empty());
+        let resized: watch::Seen = [("a".into(), Some((SystemTime::UNIX_EPOCH + Duration::from_secs(1), 2)))].into();
+        assert_eq!(watch::changed(&[("a".into(), at(1))].into(), &resized), args("a"));
+        assert_eq!(watch::said(&args("a b")), "a, b");
+        assert_eq!(watch::said(&args("a b c d e")), "a, b, c and 2 more");
+    }
+
+    #[test]
+    fn the_node_is_dialled_where_its_api_file_says() {
+        let at = watch::address("http://127.0.0.1:58412\n");
+        assert_eq!(at, Some(std::net::SocketAddr::from(([127, 0, 0, 1], 58412))));
+        assert_eq!(watch::address("127.0.0.1:58412"), None);
+        assert_eq!(watch::address(""), None);
+    }
+
+    #[test]
+    fn the_node_restarts_only_for_a_build_other_than_the_one_it_runs() {
+        use std::time::{Duration, SystemTime};
+        let (one, two) = (SystemTime::UNIX_EPOCH, SystemTime::UNIX_EPOCH + Duration::from_secs(1));
+        assert!(watch::fresh(None, Some(one)));
+        assert!(watch::fresh(Some(one), Some(two)));
+        assert!(!watch::fresh(Some(one), Some(one)));
+        assert!(!watch::fresh(None, None));
     }
 
     #[test]

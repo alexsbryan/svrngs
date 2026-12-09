@@ -1178,6 +1178,17 @@ fatal. Pinned, yanked `iroh-blobs 0.103.0` remains a warning, not a fixed findin
 `build-web.sh` builds
 and lints the page (`web/`).
 
+**`xtask/`**: the developer's commands, in Rust so they need no installed
+tool: `cargo xtask build`, `test` (check.sh `--touched`), `check`
+(check.sh), `fmt`, `lint` (check.sh's `lint` and `clippy` steps, by
+name) and `comments`, the gate's comment length. `cargo dev` runs this
+checkout's svrngs over `~/.svrngs-dev`, its launchd names taking the
+`SVRNGS_TEST_LABELS` prefix `dev-` as a test's computers do (job.rs
+`label`), and builds and restarts it when a file it is built from
+changes, which it finds by `git ls-files` and modification times
+(`watch.rs`). `cargo xtask dev --mine` points the login svrngs at this
+build instead (`dev.rs`).
+
 **`docs/diagrams/`**: the three pictures `docs/OVERVIEW.md` shows, drawn by
 `src/build.mjs` from scenes as data over one kit of shapes (`src/kit.mjs`);
 no check runs it, and oxlint lints it with every other script.
