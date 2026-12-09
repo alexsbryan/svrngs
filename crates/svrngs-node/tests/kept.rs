@@ -121,14 +121,9 @@ async fn spawn(dir: &Path, me: usize) -> (Member, Addr) {
             .spawn()
             .unwrap(),
     );
-    let t0 = std::time::Instant::now();
-    while t0.elapsed() < timing::HANG_GUARD {
-        if let Ok(text) = std::fs::read(&addr) {
-            return (child, serde_json::from_slice(&text).unwrap());
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    panic!("member {me} did not come up: {}", dir.display());
+    let what = format!("member {me} comes up over {}", dir.display());
+    let text = timing::until(&what, || async { std::fs::read(&addr) }).await;
+    (child, serde_json::from_slice(&text).unwrap())
 }
 
 /// How many times member's process over `dir` has been told of its peers.
@@ -145,15 +140,12 @@ async fn tell(addrs: &[&Addr], dirs: &[&Path], cy: &Node) {
         let (at, before) = (dir.join("peers.json"), told(dir));
         std::fs::write(at.with_extension("tmp"), &text).unwrap();
         std::fs::rename(at.with_extension("tmp"), &at).unwrap();
-        let t0 = std::time::Instant::now();
-        while told(dir) == before {
-            assert!(
-                t0.elapsed() < timing::HANG_GUARD,
-                "the member over {} never read its peers.json",
-                dir.display()
-            );
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
+        let what = format!("the member over {} reads its peers.json", dir.display());
+        timing::until(&what, || async {
+            let now = told(dir);
+            (now != before).then_some(()).ok_or(now)
+        })
+        .await;
     }
     let book = MemoryLookup::new();
     for a in addrs.iter().filter(|a| a.me != 2) {
@@ -175,43 +167,47 @@ async fn sync(who: &Addr, dir: &Path, group: &str) {
         format!("http://{}", who.api),
         serde_json::json!({ "dir": dir, "group": group }),
     );
-    let t0 = std::time::Instant::now();
-    while t0.elapsed() < timing::HANG_GUARD {
-        let asked =
-            svrngs_node::api::asked(&at, "/v1/folders", &who.token, Some(body.to_string())).await;
-        if asked.is_ok_and(|(status, _)| (200..300).contains(&status)) {
-            return;
+    let what = format!("member {} syncs {}", who.me, dir.display());
+    timing::until(&what, || async {
+        let asked = svrngs_node::api::asked(&at, "/v1/folders", &who.token, Some(body.to_string()));
+        match asked.await {
+            Ok((status, _)) if (200..300).contains(&status) => Ok(()),
+            Ok((status, said)) => Err(format!("{status}: {}", String::from_utf8_lossy(&said))),
+            Err(e) => Err(format!("{e:?}")),
         }
-        tokio::time::sleep(Duration::from_millis(500)).await;
-    }
-    panic!("member {} never synced {}", who.me, dir.display());
+    })
+    .await
 }
 
-/// Inside the hang guard, whether `path` came to hold `bytes`.
-async fn holds(path: &Path, bytes: &[u8]) -> bool {
-    let t0 = std::time::Instant::now();
-    while t0.elapsed() < timing::HANG_GUARD {
-        if std::fs::read(path).ok().as_deref() == Some(bytes) {
-            return true;
+/// Until `path` holds `bytes`, inside the hang guard (timing.rs `until`).
+async fn holds(what: &str, path: &Path, bytes: &[u8]) {
+    timing::until(what, || async {
+        match std::fs::read(path) {
+            Ok(held) if held == bytes => Ok(()),
+            Ok(held) => Err(format!(
+                "{} holds {} other bytes",
+                path.display(),
+                held.len()
+            )),
+            Err(e) => Err(format!("{}: {e}", path.display())),
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    false
+    })
+    .await
 }
 
-/// Inside the hang guard, whether the kept state over `dir` names `name`:
-/// the step that wrote it into the directory is done.
-async fn kept(dir: &Path, name: &str) -> bool {
-    let t0 = std::time::Instant::now();
-    while t0.elapsed() < timing::HANG_GUARD {
+/// Until the kept state over `dir` names `name`, inside the hang guard: the step that wrote it into the directory is
+/// done.
+async fn kept(what: &str, dir: &Path, name: &str) {
+    timing::until(what, || async {
         let files = std::fs::read_dir(dir).unwrap().flatten();
         let mut states = files.filter(|e| e.file_name().to_string_lossy().starts_with("synced-"));
-        if states.any(|e| std::fs::read_to_string(e.path()).is_ok_and(|t| t.contains(name))) {
-            return true;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    false
+        let named =
+            states.any(|e| std::fs::read_to_string(e.path()).is_ok_and(|t| t.contains(name)));
+        named
+            .then_some(())
+            .ok_or_else(|| format!("no state in {} names {name}", dir.display()))
+    })
+    .await
 }
 
 /// Cy asks `holder`'s provider for `hash` whole, into a store under `dir`:
@@ -262,17 +258,21 @@ async fn a_store_keeps_what_it_held_across_a_stop() {
     let taken = noise(50_000, b"taken");
     std::fs::write(ana_disk.join("taken.bin"), &taken).unwrap();
     sync(&ben_addr, &ben_disk, &group).await;
-    assert!(
-        holds(&ben_disk.join("taken.bin"), &taken).await,
-        "Ana's file reaches Ben"
-    );
+    holds(
+        "Ana's file reaches Ben",
+        &ben_disk.join("taken.bin"),
+        &taken,
+    )
+    .await;
     let fetched = noise(60_000, b"fetched");
     std::fs::write(ben_disk.join("fetched.bin"), &fetched).unwrap();
-    assert!(
-        holds(&ana_disk.join("fetched.bin"), &fetched).await,
-        "Ben's file reaches Ana"
-    );
-    assert!(kept(&ana_dir, "fetched.bin").await, "Ana's step holds it");
+    holds(
+        "Ben's file reaches Ana",
+        &ana_disk.join("fetched.bin"),
+        &fetched,
+    )
+    .await;
+    kept("Ana's step holds it", &ana_dir, "fetched.bin").await;
 
     let mut said = Vec::new();
     for sig in ["TERM", "KILL"] {
@@ -328,29 +328,28 @@ async fn a_member_restarted_is_answered_at_once() {
     sync(&cy_addr, &cy_disk, &group).await;
     let cys = noise(20_000, b"Cy's");
     std::fs::write(cy_disk.join("c.bin"), &cys).unwrap();
-    assert!(
-        holds(&ana_disk.join("c.bin"), &cys).await,
-        "Ana's process fetches Cy's file"
-    );
+    holds(
+        "Ana's process fetches Cy's file",
+        &ana_disk.join("c.bin"),
+        &cys,
+    )
+    .await;
     let bytes = noise(40_000, b"restarted");
     std::fs::write(ana_disk.join("r.bin"), &bytes).unwrap();
-    assert!(kept(&ana_dir, "r.bin").await, "Ana's step takes it");
+    kept("Ana's step takes it", &ana_dir, "r.bin").await;
     let hash = iroh_blobs::Hash::from_bytes(*blake3::hash(&bytes).as_bytes());
-    let (mut before, t0) = (Err("not asked".to_string()), std::time::Instant::now());
-    for k in 0.. {
-        before = get(
+    let tries = std::sync::atomic::AtomicUsize::new(0);
+    let before = timing::until("Cy holds a path to Ana's first process", || {
+        let k = tries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        get(
             &cy,
             &ana_addr,
             hash,
             root.path().join(format!("before-{k}")),
         )
-        .await;
-        if before.is_ok() || t0.elapsed() > timing::HANG_GUARD {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
-    assert_eq!(before, Ok(40_000), "Cy holds a path to Ana's first process");
+    })
+    .await;
+    assert_eq!(before, 40_000, "Cy holds a path to Ana's first process");
 
     let mut ana = ana;
     stop(&mut ana, "TERM");
@@ -393,8 +392,8 @@ async fn a_member_restarted_is_answered_at_once() {
 async fn synced(who: &Node, dir: &Path, group: &str) {
     std::fs::create_dir_all(dir).unwrap();
     let body = serde_json::json!({ "dir": dir, "group": group }).to_string();
-    let t0 = std::time::Instant::now();
-    while t0.elapsed() < timing::HANG_GUARD {
+    let what = format!("{} syncs {}", who.net().id(), dir.display());
+    timing::until(&what, || async {
         let asked = on_wire::http()
             .post(format!("http://{}/v1/folders", who.api_addr()))
             .asked_as_you()
@@ -402,12 +401,13 @@ async fn synced(who: &Node, dir: &Path, group: &str) {
             .body(body.clone())
             .send()
             .await;
-        if asked.is_ok_and(|a| a.status().is_success()) {
-            return;
+        match asked {
+            Ok(a) if a.status().is_success() => Ok(()),
+            Ok(a) => Err(format!("{}", a.status())),
+            Err(e) => Err(format!("{e}")),
         }
-        tokio::time::sleep(Duration::from_millis(500)).await;
-    }
-    panic!("{} never synced {}", who.net().id(), dir.display());
+    })
+    .await
 }
 
 /// **A restart resumes a synced directory unasked** (syp-4 e), and **a change made while stopped is found at the
@@ -433,10 +433,12 @@ async fn a_restart_resumes_a_synced_directory_unasked() {
     let first = noise(30_000, b"before the stop");
     std::fs::write(ana_disk.join("first.bin"), &first).unwrap();
     synced(&ben, &ben_disk, &group).await;
-    assert!(
-        holds(&ben_disk.join("first.bin"), &first).await,
-        "Ana's file reaches Ben"
-    );
+    holds(
+        "Ana's file reaches Ben",
+        &ben_disk.join("first.bin"),
+        &first,
+    )
+    .await;
 
     ana.net().close().await;
     drop(ana);
@@ -447,31 +449,25 @@ async fn a_restart_resumes_a_synced_directory_unasked() {
         .await
         .expect("Ana's computer starts again over her data dir, inside the hang guard");
     let hash = iroh_blobs::Hash::from_bytes(*blake3::hash(&edited).as_bytes());
-    let (mut swept, t0) = (Err("not asked".to_string()), std::time::Instant::now());
-    for k in 0.. {
-        swept = on_wire::get(&cy, &ana, hash, &root.path().join(format!("cy-{k}"))).await;
-        if swept.is_ok() || t0.elapsed() > timing::HANG_GUARD {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
-    assert_eq!(
-        swept,
-        Ok(30_500),
-        "Ana's edit while stopped is found at her start's sweep and placed"
+    let (tries, swept_by) = (
+        std::sync::atomic::AtomicUsize::new(0),
+        "Ana's edit while stopped is found at her start's sweep and placed",
     );
+    let swept = timing::until(swept_by, || async {
+        let k = tries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        on_wire::get(&cy, &ana, hash, &root.path().join(format!("cy-{k}"))).await
+    })
+    .await;
+    assert_eq!(swept, 30_500, "{swept_by}");
     let after = noise(31_000, b"after the start");
     std::fs::write(ben_disk.join("after.bin"), &after).unwrap();
-    assert!(kept(&ben_dir, "after.bin").await, "Ben's step sends it");
+    kept("Ben's step sends it", &ben_dir, "after.bin").await;
     std::fs::write(ana_disk.join("mine.bin"), noise(32_000, b"mine")).unwrap();
-    let reached = holds(&ana_disk.join("after.bin"), &after).await;
+    let unasked = "Ben's file reaches Ana's directory after her start, unasked";
+    holds(unasked, &ana_disk.join("after.bin"), &after).await;
     for node in [&ana, &ben, &cy] {
         node.net().close().await;
     }
-    assert!(
-        reached,
-        "Ben's file reaches Ana's directory after her start, unasked"
-    );
 }
 
 /// What the `folder` target traces on this test's thread, kept to be read:
@@ -500,7 +496,7 @@ async fn a_node_dropped_leaves_no_task_of_its_folders_running() {
     let group = computers::found("films", 9, &ana, &[]);
     synced(&ana, &ana_disk, &group).await;
     std::fs::write(ana_disk.join("first.bin"), noise(10_000, b"first")).unwrap();
-    assert!(kept(&ana_dir, "first.bin").await, "Ana's step takes it");
+    kept("Ana's step takes it", &ana_dir, "first.bin").await;
     let acts = || {
         let rail = svrngs_node::RingRail::new(&ana_dir, std::sync::Arc::new(computers::signing(1)));
         svrngs_core::tests_support::wire_ops(&rail.admission(&group).unwrap()).len()
