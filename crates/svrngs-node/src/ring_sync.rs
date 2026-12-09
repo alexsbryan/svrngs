@@ -141,10 +141,10 @@ pub fn spawn_ring_sync_loop(
                 );
             }
             let ended = between_rounds(interval, &nudge, crate::door::unix_now).await;
-            debug!(
-                ?ended,
-                "ring sync: the wait between rounds ended, so a round begins"
-            );
+            // The scenes tell a woken round from a timed one by this line (scenes/grapevine.rs `timed_rounds`).
+            if ended != Between::Interval {
+                debug!(?ended, "ring sync: woken by a journal change, an ask or a wake rather than the interval");
+            }
         }
     });
     AbortOnDropHandle::new(task)
