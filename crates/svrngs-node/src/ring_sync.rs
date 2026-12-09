@@ -140,17 +140,32 @@ pub fn spawn_ring_sync_loop(
                     "ring sync: round"
                 );
             }
-            // `Notify::notify_one` stores one permit when nobody waits, so a write landing mid-round wakes the next
-            // sleep instead of being lost.
-            tokio::select! {
-                _ = tokio::time::sleep(interval) => {}
-                _ = nudge.notified() => {
-                    debug!("ring sync: woken by a journal change or explicit ask rather than the interval");
-                }
-            }
+            let ended = between_rounds(interval, &nudge).await;
+            debug!(
+                ?ended,
+                "ring sync: the wait between rounds ended, so a round begins"
+            );
         }
     });
     AbortOnDropHandle::new(task)
+}
+
+/// Why the wait between two rounds ended (AGENTS 9).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Between {
+    Interval,
+    /// A journal change or an explicit ask.
+    Nudged,
+}
+
+/// Waits out `interval`, or a nudge.
+pub(crate) async fn between_rounds(interval: Duration, nudge: &Notify) -> Between {
+    // `Notify::notify_one` stores one permit when nobody waits, so a write landing mid-round wakes the next
+    // sleep instead of being lost.
+    tokio::select! {
+        _ = tokio::time::sleep(interval) => Between::Interval,
+        _ = nudge.notified() => Between::Nudged,
+    }
 }
 
 /// One anti-entropy pass over every held namespace against every member standing in its register, all dialled at once
