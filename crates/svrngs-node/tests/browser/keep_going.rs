@@ -219,14 +219,10 @@ async fn moved_to(node: &Node, want: &str) {
 /// `file` in `dir` written, by polling for it: the browser half's step.
 async fn told(dir: &Path, file: &str) -> String {
     let path = dir.join(file);
-    tokio::time::timeout(Duration::from_secs(180), async {
-        while !path.exists() {
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
+    timing::until(&format!("the phone at {file}"), || async {
+        std::fs::read_to_string(&path).map_err(|e| format!("not written: {e}"))
     })
     .await
-    .unwrap_or_else(|_| panic!("the phone never reached {file}"));
-    std::fs::read_to_string(path).unwrap()
 }
 
 in_chromium!(
