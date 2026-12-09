@@ -106,15 +106,20 @@ windows() {
     "& { $script } 'https://github.com/alexsbryan/svrngs/releases/download/$TAG/$exe' '${sums[0]}' '${sums[1]}'"
 }
 
+# A heavy run, under the Mac's one gate lock, as check.sh takes it.
+heavy() { lockf -k /tmp/svrngs-gate.lock "$@"; }
+unbuilt() { stop "$TAG did not build, so there is nothing to sign. Its log, $LOG, says what failed; fix that, then scripts/release.sh build again"; }
+
 build() {
   COMMIT="$(git rev-parse --quiet --verify "${1:-$(git log -1 --format=%H -G"^version = \"$(version HEAD)\"\$" -- Cargo.toml)}^{commit}")" \
     || stop "${1:-the commit that set version $(version HEAD)} is not a commit here, so nothing was built. Name one this checkout has: scripts/release.sh build <commit>"
   TAG="v$(version "$COMMIT")" SITE="$WORK/target/release-site" LOG="$WORK/target/release.log"
+  local bins="$WORK/target/release-bins"
   python3 -I scripts/verdicts.py judge "$COMMIT" >&2 || stop "$TAG at ${COMMIT:0:8} has not passed the whole check on both systems, as above, so nothing was built"
   [ -e "$WORK" ] || git worktree add --quiet --detach "$WORK" "$COMMIT"
   [ -z "$(git -C "$WORK" status --porcelain)" ] || stop "$WORK, where releases are built, has changes of its own, so a build there would not be ${COMMIT:0:8}'s alone. See them with git -C $WORK status; keep what you need elsewhere, then git -C $WORK stash --include-untracked and build again"
   git -C "$WORK" checkout --quiet --detach "$COMMIT"
-  rm -rf "$STATE" "$SITE" "$WORK/target/debug"
+  rm -rf "$STATE" "$SITE" "$bins" "$WORK/target/debug"
   mkdir -p "$WORK/target"
   cd "$WORK"
   # A release is built only from what the size budget counts as shipping or
@@ -138,8 +143,12 @@ build() {
     export SVRNGS_WINDOWS_RELEASE="$staged/setup.json"
   fi
   say "building $TAG from ${COMMIT:0:8} in $WORK, under the gate lock: if another heavy run holds it, this waits (lsof /tmp/svrngs-gate.lock names it)"
-  { npm ci --prefix web && lockf -k /tmp/svrngs-gate.lock bash -c 'scripts/build-web.sh --out "$1" && scripts/build-release.sh --out "$1"' _ "$SITE"; } 2>&1 | tee "$LOG" >&2 \
-    || stop "$TAG did not build, so there is nothing to sign. Its log, $LOG, says what failed; fix that, then scripts/release.sh build again"
+  # The downloads, the heavy part, first and apart, since build-web.sh empties
+  # the site; then the page.
+  { npm ci --prefix web && heavy scripts/build-release.sh --out "$bins"; } 2>&1 | tee "$LOG" >&2 || unbuilt
+  heavy scripts/build-web.sh --out "$SITE" 2>&1 | tee -a "$LOG" >&2 || unbuilt
+  mv "$bins/get" "$SITE/get"
+  rmdir "$bins"
   if [ -n "$staged" ]; then
     mv "$staged"/svrngs-windows-x86_64.* "$SITE/get/"
     (cd "$SITE/get" && shasum -a 256 svrngs-windows-x86_64.* >>SHA256SUMS)

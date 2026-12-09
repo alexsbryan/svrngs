@@ -243,8 +243,12 @@ test('build builds the commit that set the version, by its own scripts, in the k
   assert.deepEqual(built.asked('cargo'), [
     'cargo fetch --quiet --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml',
   ]);
-  assert.equal(built.asked('lockf').length, 1);
-  assert.match(built.asked('lockf')[0], /^lockf -k \/tmp\/svrngs-gate\.lock bash -c /);
+  // The downloads first, then the page, each under the gate lock.
+  assert.deepEqual(built.asked('lockf'), [
+    `lockf -k /tmp/svrngs-gate.lock scripts/build-release.sh --out ${f.work}/target/release-bins`,
+    `lockf -k /tmp/svrngs-gate.lock scripts/build-web.sh --out ${f.site}`,
+  ]);
+  assert.ok(!existsSync(join(f.work, 'target/release-bins')));
 
   // The same tree again, at the commit named, with no target/debug left.
   mkdirSync(join(f.work, 'target/debug'), { recursive: true });
