@@ -114,9 +114,15 @@ for (const engine of ['chromium', 'webkit']) {
       await page
         .getByRole('button', { name: 'Make this how your house decides', exact: true })
         .click();
-      await page.waitForFunction((b) => document.querySelector('main').innerText !== b, before, {
-        timeout: HANG_GUARD_MS,
-      });
+      // A save says "Saving…" first; wait for the house's answer, not the first change.
+      await page.waitForFunction(
+        (b) => {
+          const now = document.querySelector('main').innerText;
+          return now !== b && !now.includes('Saving…');
+        },
+        before,
+        { timeout: HANG_GUARD_MS },
+      );
       assert.match(
         await page.innerText('main'),
         /How your house decides\n+A rule holds once more than half of the people in your house when it was proposed agree, whoever proposed it among them\./,
