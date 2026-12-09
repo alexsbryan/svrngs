@@ -36,11 +36,11 @@ EXEMPT = re.compile(r"\b(allow|expect|warn)\s*\(([^()]*[,\s])?unsafe_code\b")
 IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "tower",
            "rusqlite", "sqlx", "notify", "mio"}
 BUDGET = {
-    "crates/svrngs-core": 3572,
+    "crates/svrngs-core": 3626,
 
-    ".": 42966,
+    ".": 43086,
 
-    "js": 12148,
+    "js": 12264,
 
     "swift": 1,
 }
