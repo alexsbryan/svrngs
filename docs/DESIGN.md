@@ -686,7 +686,7 @@ seconds, whatever their own computer does (`door::udp::serve`).
   `page_port_of`), which its row says and copies: a browser gets a
   name, a program a port, since Python, Node, Go and PowerShell on Windows
   and any program behind a public name server can't look up a name ending
-  in `.localhost` (`demo/runs/connect-ports-spike`). The port answers only
+  in `.localhost` (svrn-docs `rings/demo/runs/connect-ports-spike`). The port answers only
   a request whose `Host` is that address itself, so no name pointed at
   127.0.0.1 reaches it (`room/owner.rs` `asked_for`, `play.rs` `at_port`).
   It is held on ::1 too, answering `[::1]:<port>` alone, so no other
@@ -3610,7 +3610,7 @@ it even while ::1 is off (`IPV6_FREEBIND`), so it is svrngs's as it comes
 on; svrngs starts without it only on a computer with no IPv6 at all, on
 127.0.0.1 alone, said at warn; any other refusal of ::1 stops it starting
 (`api.rs` `listening`, `alone`). On Windows it sets no `SO_REUSEADDR`, which there
-lets another account bind the same address (`demo/runs/connect-ports-spike/`). The command,
+lets another account bind the same address (svrn-docs `rings/demo/runs/connect-ports-spike/`). The command,
 `install.sh` and the home page say the page's address in one sentence
 (`svrngs_node::home::address`). The home page, at
 `http://svrngs.localhost:<port>/`, answers only itself — reads from its own
