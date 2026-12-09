@@ -33,16 +33,21 @@ For the early Windows preview, the usual release key signs the download
 and update archive. The executable itself has no Authenticode signature,
 so Windows may warn about it or block it.
 
-To release it: with the release commit at the tip of `main`, dispatch
-`windows-release` on `main`, then pass its successful run ID, from a run
-that built that commit, as
-`SVRNGS_WINDOWS_RUN=<id> scripts/release.sh build <commit>`. The build
-gives the page the versioned download and its SHA-256 checksum, and packs
-the same executable in `svrngs-windows-x86_64.tar.gz` for self-update.
-`scripts/release.sh publish` signs the executable and archive before they go
-to GitHub, and publishes setup on the page only once they are there. Without a
-Windows run, the page offers browser joining on Windows; the unsigned
-`windows-probe` builds are for testers.
+Every release carries it, with no step of its own. `scripts/release.sh
+build` takes the `windows-release` run on `main` that built the release
+commit and passed, or one still running; with neither, it starts one,
+which builds the tip of `main`, so then the release commit must be there.
+The run builds while the Mac and Linux downloads do, and the build waits
+for it, showing its progress. A failed run stops the release and names the
+run's page; build again to start another.
+`SVRNGS_WINDOWS_RUN=<id> scripts/release.sh build` names a run instead. The
+build gives the page the versioned download and its SHA-256 checksum, and
+packs the same executable in `svrngs-windows-x86_64.tar.gz` for
+self-update. `scripts/release.sh publish` signs the executable and archive
+before they go to GitHub, and publishes setup on the page only once they
+are there. A page built without a Windows run, as a development build is,
+offers browser joining on Windows; the unsigned `windows-probe` builds are
+for testers.
 
 Before publishing the setup page, try the staged command on desktop
 Windows 11 x64 as a standard user, with Windows protections unchanged.
@@ -63,15 +68,28 @@ lend opens at `http://<label>.localhost:7876/`, and with `--tells-origin`
 the app knows the address it was opened at and sends each person back
 there after they sign in. Mai adds one callback per engineer in Auth0,
 `http://<label>.localhost:7876/callback`, since Auth0 takes no wildcard
-for `localhost`. Ravi's computer ran svrngs before, at port 63742: his
-home page says so under **This computer’s svrngs**, with `svrngs port
-7876` and **Copy the command**. He pastes it; svrngs restarts there and
-prints his new home page and, for a lend that signs people in with
-svrngs, its new issuer. One morning a forgotten test server holds 7876
+for `localhost`. Ravi's computer ran svrngs before, at port 63742, so
+he runs `svrngs port 7876` once; svrngs restarts there and prints his
+new home page and, for a lend that signs people in with svrngs, its new
+issuer. One morning a forgotten test server holds 7876
 as Jo's svrngs starts. svrngs starts anyway, at a free port, and his home page names
 the program, says his callbacks won't match for now, and offers `svrngs
 restart` for once it lets go. The next start goes back to 7876 on its
 own.
+
+## V1.21.1, 9 December 2026
+
+**Start a group from a Windows PC.** Ana opens group.svrnme.sh on her
+Windows PC to start a group. The page says **Start a group**, where it
+used to tell her to open it from a group's link. Under it: open PowerShell
+from Start, paste and press Enter, with the setup command on one line and
+**Copy Windows setup command** beside it. On a Mac or Linux computer the
+page says **Start a group** above the line to paste into Terminal.
+
+![group.svrnme.sh on a Windows PC: the heading Start a group, then Open PowerShell from Start, paste and press Enter, the setup command on one line, and the Copy Windows setup command button.](docs/pictures/windows/start.png)
+
+Update as you always do, with **Update and restart** on your home page or
+`svrngs update`. Your phone's page updates itself.
 
 ## V1.21.0, 9 December 2026
 

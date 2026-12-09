@@ -828,7 +828,8 @@ async fn a_kept_state_that_cannot_be_read_is_refused_never_read_as_empty() {
         .rail()
         .root()
         .join(format!("synced-{}-Shared.json", seed("films", 9).id()));
-    assert!(kept.exists(), "Ben's kept state: {}", kept.display());
+    // The state is written as the step that placed the files ends, after they land (synced.rs `step`).
+    until("Ben keeps his folder's state", &group, || kept.exists()).await;
     // Twice, 300 ms apart: a step under way at the first write would
     // write its own state over it as it ends.
     for _ in 0..2 {

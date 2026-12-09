@@ -36,6 +36,39 @@ const resolve = (result, status = 200) =>
     fetch: async () => Response.json({ result: JSON.stringify(result) }, { status }),
   })(new Request(address, { headers: { accept: 'text/html' } }), '192.0.2.1');
 
+// The root page on Windows, opened with no link: a group starts here, so
+// nothing is said missing, and the long command scrolls on one line under
+// Copy (computer-line.js `one`); a joiner's line is drawn as before.
+test('Windows with no link is offered a founder’s command, headed Start a group, on one line', () => {
+  const windowsRelease = "& { param($url, $invite); } 'https://downloads.example/svrngs.exe'";
+  const first = parts.first({ fine: true, windows: true, windowsRelease });
+  const looked = parts.step(first, { type: 'looked', fragment: '', kept: [], linked: true });
+  assert.deepEqual(
+    looked.effects.map((effect) => effect.m.type),
+    ['offer'],
+  );
+  const where = parts.step(looked.state, looked.effects[0].m);
+  const offered = parts.step(where.state, { type: 'offered', ...where.effects[0], page }).state;
+  assert.deepEqual(parts.heading(offered), ['Start a group']);
+  // The drawing's #line: the first vnode with that id, depth first.
+  const found = (v) => {
+    if (Array.isArray(v)) return v.map(found).find(Boolean);
+    if (!v?.props) return undefined;
+    return v.props.id === 'line' ? v : found(v.props.children);
+  };
+  const drawn = ComputerLine({ s: offered });
+  assert.equal(found(drawn).props.class, 'code');
+  assert.match(said(drawn), /^Open PowerShell from Start/);
+  const joiner = {
+    ...offered,
+    line: ['windows', `${page}#${token}`],
+    at: { ...offered.at, join: 'naming' },
+    typed: 'Kim',
+  };
+  assert.equal(found(ComputerLine({ s: joiner })).props.class, undefined);
+  assert.notDeepEqual(parts.heading(joiner), ['Start a group']);
+});
+
 test('a typed short address redirects only to the canonical page in native mode', async () => {
   const answer = await resolve({
     state: 'open',

@@ -3706,9 +3706,10 @@ relay` running instead: a LaunchAgent of its own on macOS; on Linux, where
 only the system gives ports 80 and 443, it prints a system unit for whoever
 runs the server to install as root, and installs none.
 
-**Windows x64 setup.** The release page offers a PowerShell command only
-when the release build has pulled the successful Windows build for that
-exact commit. The preview uses the project's signed release manifest.
+**Windows x64 setup.** Every release carries Windows: the release build
+pulls the successful Windows build of that exact commit, starting it on
+GitHub when none ran, and stops rather than release without it. The
+release page offers a PowerShell command only from that build. The preview uses the project's signed release manifest.
 The command checks the executable against the release page's SHA-256
 before running it. Windows may still refuse it because the executable
 has no Authenticode signature. Download location and checksum come from
@@ -3825,7 +3826,9 @@ typed as they are, so the page carries its release's signature
    the other could not judge either, naming what is missing and the command
    that makes it. It refuses a tree with
    changes of its own, deploys nothing, and saves the tag, commit and site
-   publish reads;
+   publish reads. Windows comes from GitHub's `windows-release` run of the
+   commit, which build starts when none passed or is running, and waits
+   for; a failed run stops the release (RELEASES.md, "Signing Windows");
 2. `scripts/release.sh publish`, the operator's, does every step after,
    each skipped when it is done already, so a publish that stopped is run
    again as it is. It refuses a commit not on `origin/main`, signs into the

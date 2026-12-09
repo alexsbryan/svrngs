@@ -11,8 +11,8 @@
 // and svrngs-omarchy beside it, its bump a stand-in. lockf, npm, cargo,
 // curl, vercel and gh are stand-ins on PATH that keep what they were asked:
 // vercel keeps the site it deploys, curl serves it back and gh keeps the
-// release it makes, so nothing is built, locked, fetched, published or
-// asked of the internet. scripts/arch-package.py is a stand-in that writes
+// release it makes and plays GitHub's Windows builds, so nothing is built,
+// locked, fetched, published or asked of the internet. scripts/arch-package.py is a stand-in that writes
 // the PKGBUILD's version. gpg is real, its home an empty folder, so no key
 // this computer keeps can sign; the publishing tests make a throwaway key
 // there.
@@ -30,8 +30,9 @@
 // tag on another commit or a commit not on origin/main not refused; an
 // argument after publish taken; a site signed by another key tagged; each
 // step done again on a second publish; the page's read-back removed (a
-// changed install.sh passed); svrngs-omarchy's own work not refused; and
-// the Vercel CLI's files left in the site.
+// changed install.sh passed); svrngs-omarchy's own work not refused; the
+// Vercel CLI's files left in the site; a release built without Windows, a
+// failed Windows run taken, or one started for a commit not main's head.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -74,10 +75,22 @@ const STANDS_IN = {
     'for a in "$@"; do url=$a; done\n' +
     'case $url in https://group.svrnme.sh/*) cat "${0%/*}/live/${url#https://group.svrnme.sh/}" ;; esac',
   // Each argument apart, since the notes are lines of their own; the sums
-  // of the release made, which view reads.
-  gh:
-    'case "$1 $2" in\n"release view") [ -e "$0.sums" ] ;;\n' +
-    '*) printf "%s\\0" "$@" >"$0.args"\n  for a in "$@"; do case $a in */SHA256SUMS) cp "$a" "$0.sums" ;; esac; done ;;\nesac',
+  // and Windows executable of the release made, which view and download
+  // read. Windows runs are gh.runs's lines (id, commit, status, conclusion);
+  // with none, each commit has one that passed, its id the commit. A run
+  // started is gh.start's line, and watching it ends it as gh.ends says.
+  gh: String.raw`case "$1 $2" in
+"release view") [ -e "$0.sums" ] ;;
+"release download") cp "$0.exe" "$7/$5" ;;
+"run list") if [ -e "$0.runs" ]; then cat "$0.runs"; else git rev-list --all | sed 's/.*/& & completed success/'; fi ;;
+"workflow run") cat "$0.start" >>"$0.runs" ;;
+"run watch") [ ! -e "$0.ends" ] || { sed "s/^$3 \([^ ]*\) .*/$3 \1 completed $(cat "$0.ends")/" "$0.runs" >"$0.next" && mv "$0.next" "$0.runs"; } ;;
+"run download") printf 'Windows %s' "$3" >"$7/svrngs.exe" ;;
+"api "*) run=$(basename "$2"); set -- $(if [ -e "$0.runs" ]; then grep "^$run " "$0.runs"; else echo "$run $run completed success"; fi)
+  echo ".github/workflows/windows-release.yml main workflow_dispatch $4 $2" ;;
+*) printf "%s\0" "$@" >"$0.args"
+  for a in "$@"; do case $a in */SHA256SUMS) cp "$a" "$0.sums" ;; */svrngs-windows-x86_64.exe) cp "$a" "$0.exe" ;; esac; done ;;
+esac`,
   vercel:
     'for a in "$@"; do [ "$prev" = --cwd ] && cwd=$a; prev=$a; done\n' +
     '[ "$1" != link ] || { mkdir -p "$cwd/.vercel"; touch "$cwd/.env.local" "$cwd/.gitignore"; }\n' +
@@ -243,8 +256,12 @@ test('build builds the commit that set the version, by its own scripts, in the k
   assert.deepEqual(built.asked('cargo'), [
     'cargo fetch --quiet --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml',
   ]);
-  assert.equal(built.asked('lockf').length, 1);
-  assert.match(built.asked('lockf')[0], /^lockf -k \/tmp\/svrngs-gate\.lock bash -c /);
+  // The downloads first, then the page, each under the gate lock.
+  assert.deepEqual(built.asked('lockf'), [
+    `lockf -k /tmp/svrngs-gate.lock scripts/build-release.sh --out ${f.work}/target/release-bins`,
+    `lockf -k /tmp/svrngs-gate.lock scripts/build-web.sh --out ${f.site}`,
+  ]);
+  assert.ok(!existsSync(join(f.work, 'target/release-bins')));
 
   // The same tree again, at the commit named, with no target/debug left.
   mkdirSync(join(f.work, 'target/debug'), { recursive: true });
@@ -303,45 +320,90 @@ test('build refuses a commit with no passing whole check from macOS and from Lin
   assert.equal(f.release('build').status, 0);
 });
 
-test('Windows release setup and update use the executable from the verified run for this commit', (t) => {
+test('build takes the Windows run that built its commit, else starts one, and waits for it', (t) => {
   const f = fixture(t);
-  const executable = 'Windows release fixture';
-  f.env.SVRNGS_WINDOWS_RUN = '73';
   const gh = join(f.at, 'bin/gh');
-  const artifact = (head) => `#!/bin/sh
-case "$1" in
-  api) case "$4" in *head_sha*) head=' ${head}';; esac
-       echo ".github/workflows/windows-release.yml main workflow_dispatch success$head" ;;
-  run) [ "$3" = 73 ] && [ "$5" = windows-x86_64 ] || exit 1
-       printf '%s' '${executable}' >"$7/svrngs.exe" ;;
-  *) exit 1 ;;
-esac
-`;
-  writeFileSync(gh, artifact(f.after));
-  const wrong = f.release('build');
-  assert.equal(wrong.status, 1, wrong.stderr);
-  assert.match(wrong.stderr, /did not succeed on main for this release commit/);
-
-  writeFileSync(gh, artifact(f.prepare));
-  const built = f.release('build');
-  assert.equal(built.status, 0, built.stderr);
-  const get = join(f.site, 'get');
-  const exe = join(get, 'svrngs-windows-x86_64.exe');
-  const archive = join(get, 'svrngs-windows-x86_64.tar.gz');
-  assert.equal(readFileSync(exe, 'utf8'), executable);
-  assert.equal(
-    execFileSync('tar', ['-xOf', archive, 'svrngs.exe'], { encoding: 'utf8' }),
-    executable,
-  );
-  const command = JSON.parse(readFileSync(join(f.site, 'windows.json'), 'utf8'));
-  assert.match(command, /\/releases\/download\/v1\.0\.0\/svrngs-windows-x86_64\.exe/);
-  for (const file of [exe, archive])
-    assert.ok(
-      command.includes(
-        execFileSync('shasum', ['-a', '256', file], { encoding: 'utf8' }).split(' ')[0],
-      ),
+  // GitHub's windows-release runs, one line each: id, commit, status, conclusion.
+  const runs = (...lines) => writeFileSync(`${gh}.runs`, lines.map((l) => `${l}\n`).join(''));
+  const started = (line, ends) => {
+    writeFileSync(`${gh}.start`, `${line}\n`);
+    writeFileSync(`${gh}.ends`, ends);
+  };
+  const windows = (built, run) => {
+    assert.equal(built.status, 0, built.stderr);
+    assert.ok(built.asked('gh').includes(`gh run watch ${run} --interval 15`));
+    const get = join(f.site, 'get');
+    const exe = join(get, 'svrngs-windows-x86_64.exe');
+    const archive = join(get, 'svrngs-windows-x86_64.tar.gz');
+    assert.equal(readFileSync(exe, 'utf8'), `Windows ${run}`);
+    assert.equal(
+      execFileSync('tar', ['-xOf', archive, 'svrngs.exe'], { encoding: 'utf8' }),
+      `Windows ${run}`,
     );
-  execFileSync('shasum', ['-a', '256', '-c', 'SHA256SUMS'], { cwd: get, stdio: 'ignore' });
+    const command = JSON.parse(readFileSync(join(f.site, 'windows.json'), 'utf8'));
+    assert.match(command, /\/releases\/download\/v1\.0\.0\/svrngs-windows-x86_64\.exe/);
+    for (const file of [exe, archive])
+      assert.ok(
+        command.includes(
+          execFileSync('shasum', ['-a', '256', file], { encoding: 'utf8' }).split(' ')[0],
+        ),
+      );
+    execFileSync('shasum', ['-a', '256', '-c', 'SHA256SUMS'], { cwd: get, stdio: 'ignore' });
+    assert.ok(!existsSync(join(f.work, 'target/release-bins')));
+  };
+  const dispatched = (said) =>
+    said.asked('gh').filter((l) => l === 'gh workflow run windows-release.yml --ref main');
+
+  // Found: the run of this commit that passed, past a failed one and another commit's.
+  runs(
+    `71 ${f.prepare} completed failure`,
+    `72 ${f.after} completed success`,
+    `73 ${f.prepare} completed success`,
+  );
+  const found = f.release('build');
+  windows(found, 73);
+  assert.deepEqual(dispatched(found), []);
+
+  // Named: a run of another commit is refused, and the release is not finished.
+  f.env.SVRNGS_WINDOWS_RUN = '72';
+  const named = f.release('build');
+  delete f.env.SVRNGS_WINDOWS_RUN;
+  assert.equal(named.status, 1, named.stderr);
+  assert.match(named.stderr, /Windows build 72 did not succeed on main for this release commit/);
+  assert.ok(!existsSync(join(f.work, 'target/release.state')));
+
+  // None for a commit not main's head: none is started, since the workflow builds main's head.
+  runs(`71 ${f.prepare} completed failure`);
+  const behind = f.release('build');
+  assert.equal(behind.status, 1, behind.stderr);
+  assert.match(behind.stderr, /windows-release builds only main's head on origin/);
+  assert.deepEqual(dispatched(behind), []);
+  assert.deepEqual(behind.asked('lockf'), []);
+
+  // Running: waited for, none started.
+  runs(`76 ${f.after} in_progress `);
+  writeFileSync(`${gh}.ends`, 'success');
+  const running = f.release('build', f.after);
+  windows(running, 76);
+  assert.deepEqual(dispatched(running), []);
+
+  // Started: main's head with no run that passed gets one, waited for.
+  runs(`71 ${f.after} completed failure`);
+  started(`74 ${f.after} queued`, 'success');
+  const fresh = f.release('build', f.after);
+  windows(fresh, 74);
+  assert.equal(dispatched(fresh).length, 1);
+  assert.match(fresh.stderr, /started windows-release for [0-9a-f]{8}/);
+
+  // Started and failed: the release stops, naming the run's page.
+  runs(`71 ${f.after} completed failure`);
+  started(`75 ${f.after} queued`, 'failure');
+  const failed = f.release('build', f.after);
+  assert.equal(failed.status, 1, failed.stderr);
+  assert.equal(dispatched(failed).length, 1);
+  assert.match(failed.stderr, /Windows build 75 did not succeed on main for this release commit/);
+  assert.match(failed.stderr, /github\.com\/alexsbryan\/svrngs\/actions\/runs\/75 says why/);
+  assert.ok(!existsSync(join(f.work, 'target/release.state')));
 });
 
 test('publish refuses when nothing is built, and takes nothing after it', (t) => {
@@ -480,6 +542,10 @@ test('publish signs, releases on GitHub, publishes the page and reads it back, t
   const files = [
     'svrngs-linux-x86_64.tar.gz',
     'svrngs-linux-x86_64.tar.gz.sig',
+    'svrngs-windows-x86_64.tar.gz',
+    'svrngs-windows-x86_64.tar.gz.sig',
+    'svrngs-windows-x86_64.exe',
+    'svrngs-windows-x86_64.exe.sig',
     'SHA256SUMS',
     'SHA256SUMS.sig',
     'SHA256SUMS.sshsig',
