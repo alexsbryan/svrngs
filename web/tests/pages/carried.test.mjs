@@ -18,10 +18,13 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { given, ledger, read } from './owed.mjs';
 
 const APPS = new URL('../../../apps/', import.meta.url);
+// Each app's ./kit.js, beside it as the shelf brings it.
+register(new URL('kit/beside.mjs', APPS));
 
 // A document of plain objects, as much of one as the apps' pages touch:
 // elements and words, attributes, `dataset`, `hidden`, properties set by

@@ -12,6 +12,7 @@ fn main() {
     // only when the list changes.
     let file = |at: &Path, f: &str| format!("({f:?}, include_str!({:?}))", at.join(f));
     let look = file(&here.join("src/home"), "look.css");
+    let kit = file(&here.join("../../apps/kit"), "kit.js");
     let mut shelf = String::from("&[");
     let lines = listed
         .lines()
@@ -21,7 +22,7 @@ fn main() {
         let (app, beside) = (here.join("../../apps").join(app), beside.split(' '));
         let files = Vec::from_iter(["index.html", "index.js"].into_iter().chain(beside));
         let files: Vec<_> = files.into_iter().map(|f| file(&app, f)).collect();
-        shelf += &format!("({name:?}, &[{}, {look}]),", files.join(", "));
+        shelf += &format!("({name:?}, &[{}, {look}, {kit}]),", files.join(", "));
     }
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
     std::fs::write(out.join("shelf.rs"), shelf + "]").expect("the shelf is written");

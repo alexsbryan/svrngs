@@ -144,8 +144,8 @@ const SHELF: &[(&str, &[File])] = include!(concat!(env!("OUT_DIR"), "/shelf.rs")
 /// A file an app brings: its name in the app's folder, and its text.
 type File = (&'static str, &'static str);
 
-/// Whether the shelf brings `file` beside the app at `page` (its files and look.css), so `svrngs check` counts them
-/// present; never for an unshelved page.
+/// Whether the shelf brings `file` beside the app at `page` (its files, look.css, kit.js): `svrngs check` counts it
+/// there; never for an unshelved page.
 pub(crate) fn brings(page: &str, file: &str) -> bool {
     let shelved = SHELF
         .iter()
