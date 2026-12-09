@@ -16,7 +16,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
-use svrngs_core::relay::{Meeting, Url};
+use svrngs_core::relay::{Meeting, Tier, Url};
 
 use crate::door::LENDS_ROUTE;
 use crate::iroh::{
@@ -478,6 +478,7 @@ impl Node {
             transport: transport.clone(),
             build: host.build.clone(),
             emergency: host.emergency.clone(),
+            held: host.held.subscribe(),
         };
         let routes = crate::api::router(
             rail_api.clone(),
@@ -722,7 +723,8 @@ impl Host {
             .map(|(ns, _)| self.meeting(ns))
             .reduce(Meeting::join)?;
         let key = actor_key(actor)?;
-        Some(Contact::named(key, &meeting, relay_of(&groups, actor)))
+        let at = (&meeting, self.held.borrow().tier);
+        Some(Contact::named(key, at, relay_of(&groups, actor)))
     }
 
     /// Where this computer's browser opens `lender`'s lend `offered`: the lend's origin ([`Offered::label`]), or `None`
@@ -764,7 +766,8 @@ impl Host {
         let relay = |a: &str| relay_of(groups, a);
         for (namespace, standing) in groups {
             let meeting = self.meeting(namespace);
-            for (actor, person, key) in dialled(&self.actor, namespace, standing, &meeting, relay) {
+            let at = (&meeting, self.held.borrow().tier);
+            for (actor, person, key) in dialled(&self.actor, namespace, standing, at, relay) {
                 if keys.contains_key(actor) {
                     continue;
                 }
@@ -882,7 +885,7 @@ pub(crate) fn dialled<'a, 'r>(
     this: &str,
     namespace: &str,
     standing: &'a BTreeMap<String, Member>,
-    meeting: &Meeting,
+    meeting: (&Meeting, Tier),
     relay: impl Fn(&str) -> Option<&'r Url>,
 ) -> Vec<(&'a String, &'a Person, Contact)> {
     let mut out = Vec::new();

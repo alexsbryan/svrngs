@@ -106,10 +106,12 @@ impl Borrow {
         self.words().label()
     }
 
-    /// The library, dialled by its key at the relays the link carries.
-    pub(crate) fn lender(&self) -> Contact {
-        let meets = svrngs_core::relay::Meeting::of(self.token.relays.clone(), &[], &[]);
-        Contact::named(crate::join::key(&self.token), &meets, None)
+    /// The library, dialled by its key at the relays the link carries, and at n0's while `host` meets there.
+    pub(crate) fn lender(&self, host: &crate::node::Host) -> Contact {
+        let meets =
+            svrngs_core::relay::Meeting::of(self.token.relays.clone(), &[], &host.emergency);
+        let at = (&meets, host.held.borrow().tier);
+        Contact::named(crate::join::key(&self.token), at, None)
     }
 
     /// Where this link is marked stopped: a file named by its key's public half, so a new link for that lend isn't

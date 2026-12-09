@@ -1124,9 +1124,10 @@ the relays registered at, as URLs, since iroh's `RelayStatus` has no
 public constructor. On a `Wire`, `Wire::relay` says what each relay does
 (`Relaying`: Up, Pings, Cut, Down), a computer's homes are the relays it
 holds that are Up, it is online (`Net::online`) once it has one, and
-`Node::on_wire_relayed` starts a node at a build's relay. relay_tiers'
-six decisions and relay_fallback's public-only group run there on a
-paused clock.
+`Node::on_wire_relayed` starts a node at a build's relay. A computer
+`Wire::relay_only` names has no direct address: a dial reaches it only
+at one of its homes that the contact names. relay_tiers' decisions and
+relay_fallback's public-only group run there on a paused clock.
 What it does not claim: iroh's own choice among relays held and its
 registration (the dial at a relay not held, and the relay that carried
 an action, kept over real relays).

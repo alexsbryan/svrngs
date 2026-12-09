@@ -263,6 +263,14 @@ fn api_alone(dir: &tempfile::TempDir) -> axum::Router {
             transport: std::sync::Arc::new(Nobody),
             build: Vec::new(),
             emergency: Vec::new(),
+            held: tokio::sync::watch::channel(
+                svrngs_node::tiers::Held::built(
+                    svrngs_core::relay::Meeting::of([], &[], &[]),
+                    Default::default(),
+                )
+                .0,
+            )
+            .1,
         },
         axum::Router::new(),
         axum::Router::new(),

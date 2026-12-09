@@ -244,6 +244,19 @@ fn n0_s_relays_are_the_emergency_behind_ours() {
         mesh.decide(Answer::Second),
         (Tier::Own, BTreeSet::from([a.clone()]))
     );
+    let dialled = |tier| mesh.dialled(tier).cloned().collect::<BTreeSet<Url>>();
+    let ours_both = BTreeSet::from([a.clone(), ours.clone()]);
+    assert_eq!(
+        dialled(Tier::Fallback),
+        ours_both,
+        "n0's dialled only at the emergency"
+    );
+    let everywhere = BTreeSet::from([a.clone(), ours.clone(), n0.clone()]);
+    assert_eq!(
+        dialled(Tier::Emergency),
+        everywhere,
+        "a member at n0's is dialled there"
+    );
     let n0_alone = (Tier::Emergency, BTreeSet::from([n0.clone()]));
     assert_eq!(mesh.decide(Answer::Neither), n0_alone, "plain-HTTP own");
     let https = Meeting::of([url("https://relay.example.org/")], build, emergency);

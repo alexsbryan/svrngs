@@ -107,9 +107,17 @@ impl Meeting {
         meeting
     }
 
-    /// Every own and build relay, once: where a member is dialled. The emergency is held only while neither answers.
+    /// Every own and build relay, once: what a link may carry. The emergency is held only while neither answers.
     pub fn relays(&self) -> impl Iterator<Item = &Url> {
         self.own.union(&self.build)
+    }
+
+    /// Where a member is dialled from a computer met at `tier`: own and build, and n0's at the emergency, where a member
+    /// may be too (RELAY_COMMONS 2).
+    pub fn dialled(&self, tier: Tier) -> impl Iterator<Item = &Url> {
+        let n0 = (tier == Tier::Emergency).then_some(&self.emergency);
+        tracing::debug!(target: "relay", ?tier, n0 = n0.is_some(), "relay: a member dialled at every own and build relay, and at n0's while this computer meets there");
+        self.relays().chain(n0.into_iter().flatten())
     }
 
     /// The group's own tier: the relays svrngs asks whether they answer.

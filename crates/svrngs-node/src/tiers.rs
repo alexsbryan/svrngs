@@ -50,9 +50,10 @@ pub enum Away {
 /// What this endpoint holds: where its groups meet ([`Host::refresh`]), the tier, relays, which of ours answered, and
 /// relays `new` or `join` asked for.
 #[derive(Debug, Clone)]
-pub(crate) struct Held {
+pub struct Held {
     meeting: Meeting,
-    tier: Tier,
+    /// The tier held: where a member is dialled from ([`Meeting::dialled`]).
+    pub(crate) tier: Tier,
     /// The relays this endpoint is given now, as [`Host::decide`] holds
     /// them: what a test of the emergency reads, the meeting's three tiers
     /// apart from it.
@@ -65,7 +66,7 @@ impl Held {
     /// What an endpoint built for `meeting`'s groups and the relays
     /// `asked` holds, the tier that comes first taken to answer until the
     /// first ask.
-    pub(crate) fn built(meeting: Meeting, asked: BTreeSet<Url>) -> (Self, BTreeSet<Url>) {
+    pub fn built(meeting: Meeting, asked: BTreeSet<Url>) -> (Self, BTreeSet<Url>) {
         let (tier, relays) = meeting.decide(Answer::First);
         let held = Self {
             meeting,

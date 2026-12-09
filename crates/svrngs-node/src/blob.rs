@@ -102,8 +102,8 @@ impl Folders {
         let path = format!("{}?group={group}", ASKED.replace("{hash}", &hash.to_hex()));
         let (mut actors, mut asks) = (Vec::new(), Vec::new());
         let meeting = self.host.meeting(group);
-        for (actor, _, contact) in
-            crate::node::dialled(&self.host.actor, group, people, &meeting, relay)
+        let at = (&meeting, self.host.held.borrow().tier);
+        for (actor, _, contact) in crate::node::dialled(&self.host.actor, group, people, at, relay)
         {
             let (host, path) = (self.host.clone(), path.clone());
             actors.push(actor.clone());

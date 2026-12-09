@@ -3,6 +3,8 @@
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
+#[path = "common/computers.rs"]
+mod computers;
 #[path = "common/on_wire.rs"]
 mod on_wire;
 #[path = "common/timing.rs"]
@@ -582,6 +584,39 @@ async fn a_link_minted_at_n0_s_is_not_kept_as_the_group_s_own() {
     homed_on(&node, B).await;
     let held = node.relays_held();
     assert!(!held.iter().any(|r| r.contains("iroh.link")), "{held:?}");
+}
+
+/// **Two members both met at n0's reach each other** (GROUP_RELAYS §7, n0-emergency): ours down, neither with a direct
+/// address.
+#[tokio::test(start_paused = true)]
+async fn two_members_both_met_at_n0_s_reach_each_other() {
+    let n0 = svrngs_node::relay::n0_relays()
+        .urls::<Vec<RelayUrl>>()
+        .remove(0)
+        .to_string();
+    on_wire::relay(&n0, Relaying::Up);
+    on_wire::relay(B, Relaying::Up);
+    let dirs = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
+    let every = svrngs_node::ring_sync::DEFAULT_RING_SYNC_INTERVAL;
+    let mut nodes = Vec::new();
+    for (seed, dir) in [1, 2].into_iter().zip(&dirs) {
+        let node = on_wire::relayed(computers::signing(seed), dir.path(), B, &[], every).await;
+        on_wire::relay_only(node.net().id());
+        nodes.push(node);
+    }
+    let (ana, ben) = (&nodes[0], &nodes[1]);
+    computers::found("house", 1, ana, &[(ben, 2)]);
+    for node in [ana, ben] {
+        homed_on(node, B).await;
+    }
+    let met = ben.round().await;
+    assert_eq!(met.peers_reached, 1, "control: met at ours, {met:?}");
+    on_wire::relay(B, Relaying::Down);
+    for node in [ana, ben] {
+        homed_on(node, &n0).await;
+    }
+    let met = ben.round().await;
+    assert_eq!(met.peers_reached, 1, "Ben dials Ana at n0's: {met:?}");
 }
 
 /// Ada on this test's wire, build relay B, one of n0's relays up beside it, a group house joined by link: the

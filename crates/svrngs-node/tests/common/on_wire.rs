@@ -275,6 +275,11 @@ pub fn relay(url: &str, now: svrngs_node::node::Relaying) {
     WIRE.with(|w| w.relay(&url.parse().unwrap(), now));
 }
 
+/// `key`'s computer has no direct address on this test's wire ([`Wire::relay_only`]).
+pub fn relay_only(key: PublicKey) {
+    WIRE.with(|w| w.relay_only(key));
+}
+
 /// `key`'s computer over `dir` on this test's wire, met at relays `build` and `asked`, its round every `every`
 /// ([`Node::on_wire_relayed`]).
 pub async fn relayed(
