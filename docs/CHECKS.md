@@ -221,10 +221,10 @@ web/tests/group-of-25.mjs reads the group's page in Chromium. It holds, in
 the page's words and counts: one member's door with all 25, the 20 awake
 "on now" and the 5 asleep "did not answer", the 5 named in the index's one
 line; a 26th computer let in by a link while that page is open, drawn on
-once the page is shown again, the act the page reads again on
-(ui/view.js `onBack`), as nothing else makes it read when no computer it
-asks is unheard; the joiner's own page, which says computers have not
-heard of it until the admitter's one round, then reads again by itself
+once the page is shown again, an act the page reads again on
+(ui/view.js `onBack`), beside its interval while visible (`whileShown`);
+the joiner's own page, which says computers have not heard of it until
+the admitter's one round, then reads again by itself
 (group-reading.js `later`) until it draws the 20 awake and itself on and
 the 5 off; and the words of the group's page outside its lists' cells the
 same at 25 and at 26 people. Its waits are hang guards that say what the

@@ -4,7 +4,7 @@
 // first read, draws the page (home-page.js `Home`) into
 // home/index.html's #home, keeps the address to the page drawn, and
 // reads the groups again when the page is back in front (ui/view.js
-// `onBack`).
+// `onBack`) and while it stays in view (`whileShown`).
 //
 // It imports every file once it runs, none before, so a file that does not
 // load stops none of this: the page says so and loads again once svrngs
@@ -32,7 +32,7 @@ Promise.all([
   import('./page/grouped.js?v=__VERSION__'),
 ])
   .then(async ([{ trace }, view, { machine }, reading, { Home }, { GroupsLeft }, { address }]) => {
-    const { html, onBack, render } = view;
+    const { html, onBack, render, whileShown } = view;
     const { FILES, HOME, first } = reading;
     const mods = await Promise.all(FILES.map((file) => import(`./page/${file}.js?v=__VERSION__`)));
     sessionStorage.removeItem(AGAIN);
@@ -73,6 +73,7 @@ Promise.all([
       /** @type {HTMLElement} */ (document.getElementById('home')),
     );
     onBack(() => store.dispatch({ type: 'visible' }));
+    whileShown(() => store.dispatch({ type: 'visible' }));
   })
   .catch(async (error) => {
     // Neither ui/trace.js nor ui/view.js may have loaded: said with neither.

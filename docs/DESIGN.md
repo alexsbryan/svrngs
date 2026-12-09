@@ -1436,7 +1436,9 @@ is added once each computer has answered or not, so a computer asleep holds
 back only that list. After a write of its own, and when it comes back on
 screen, a tab shown again or the browser's window in front again (the
 Terminal a group's line was pasted in says no `visibilitychange` when it
-only covered it), it reads your groups again and draws what changed where it is,
+only covered it), and every `AGAIN_EVERY` while it stays in view, so a door lit
+"answered just now" still is (`ui/view.js` `whileShown`; a hidden tab reads
+nothing), it reads your groups again and draws what changed where it is,
 saying it reads them meanwhile; nothing reloads it (`home.js` `again`,
 `visible`; §5, "The pages draw one way"). Each group is headed by its name, who made it and since
 when this computer has held it, so two of one name are told apart, in a colour
@@ -3028,9 +3030,10 @@ never in a build. The rules, each with what holds it:
   `machine.test.mjs`).
 - Each read is counted (`ask`), and an older answer is refused by name
   (`late`; `machine.test.mjs`).
-- A page reads again after its own write and when it comes back on screen:
+- A page reads again after its own write, when it comes back on screen:
   `visibilitychange`, or on a computer its window focused again
-  (`ui/view.js` `onBack`); nothing reloads to draw again
+  (`ui/view.js` `onBack`), and on an interval while visible (`whileShown`);
+  nothing reloads to draw again
   (`crates/svrngs/tests/pages/`, in `check.sh`'s step `pages`).
 - A view is a named component, one a file, named for what it draws, with
   its props a `@typedef`; never a template packed into an object literal.
