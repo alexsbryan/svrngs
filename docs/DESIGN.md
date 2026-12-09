@@ -4,7 +4,7 @@
 > `NORTH_STAR.md`; where they disagree, this file is rewritten. Where code
 > and this file disagree, one of them is wrong: fix it in the same commit.
 > What we build next, what waits and the operator's decisions are
-> `docs/PLAN.md`; what exists is `ARCHITECTURE.md`.
+> `docs/PLAN.md`; what exists is `docs/ARCHITECTURE.md`.
 >
 > Distilled on 2026-10-17. The same design with each measurement, run and
 > row beside its rule is this file at `6c7b8296`. A citation made before
@@ -2851,7 +2851,7 @@ behind — is each unit's inventory, PLAN §4. How a piece comes over:
 - **Behaviour kept first, then changed.** A piece lands with only the edits
   it needs to build here — paths rewritten, a small dependency inlined, a
   test re-asserted without a crate we do not carry — each named in its
-  commit and in `ARCHITECTURE.md`. Its edition, rustfmt policy and clippy
+  commit and in `docs/ARCHITECTURE.md`. Its edition, rustfmt policy and clippy
   allowances stay upstream's, and every source file carries `ported from
   commonwealth-ai <path>@<commit>`. Behaviour changes only in later commits
   (ARCH 2), so a diff against upstream shows what svrngs changed. Where
@@ -3097,7 +3097,7 @@ step. The phone dialer's crate beside it has no path into this tree and is
 kept as it ran, held to build by `phone dialer`. A
 helper a check runs lives outside `demo/runs/` (`web/tests/serve.mjs`,
 `web/tests/control.mjs`), and code elsewhere under `demo/` counts.
-`ARCHITECTURE.md` maps what exists and changes in the commit that changes
+`docs/ARCHITECTURE.md` maps what exists and changes in the commit that changes
 it.
 
 **Words.** The *record* is a group's signed acts; its *journal* is the file

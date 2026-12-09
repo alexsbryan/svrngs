@@ -68,7 +68,7 @@ Chrome and point a group at it. Safari can't save there.
 - [How svrngs works, on one page](docs/MODEL.md): the model behind the guide.
 - [North star](NORTH_STAR.md): the three principles every change answers to.
 - [Design](docs/DESIGN.md): the rules for how svrngs is built.
-- [Architecture](ARCHITECTURE.md): where things live in the code.
+- [Architecture](docs/ARCHITECTURE.md): where things live in the code.
 - [Plan](docs/PLAN.md): the order of work.
 - [Agent instructions](AGENTS.md): what coding agents here are held to.
 

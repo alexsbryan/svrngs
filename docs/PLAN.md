@@ -2,7 +2,7 @@
 
 > What we build next and in what order, what waits for its trigger, the
 > operator's decisions, and the record of what was built. The design is
-> `docs/DESIGN.md`, what exists is `ARCHITECTURE.md`, and a queue's rows are
+> `docs/DESIGN.md`, what exists is `docs/ARCHITECTURE.md`, and a queue's rows are
 > `ralph/next/<queue>/STATE.md`. Work is the next unit in §1: each unit moves
 > the demo that follows it, and work that moves no demo waits. A change to
 > the order rewrites §1 in place, never a section over it. A bare § names a

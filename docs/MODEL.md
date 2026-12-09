@@ -99,5 +99,5 @@ who can grant and take away access, what survives a lost disk, and whether
 a saved address still works after a move.
 
 [Design](DESIGN.md) has the rules behind these answers,
-[Architecture](../ARCHITECTURE.md) says where they live in the code, and
+[Architecture](ARCHITECTURE.md) says where they live in the code, and
 [Plan](PLAN.md) says what comes next.
