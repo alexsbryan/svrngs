@@ -7,8 +7,8 @@
 # (home/question.js `spoken`), its folder under apps/, and its files beside
 # index.html and index.js, apart by a space. What it is, it says itself, in
 # its page's own <meta name="description">, as every app does (carried.rs
-# `own`). Each is brought as index.html, index.js, those files and svrngs's
-# look.css. Give's name is `give`, lowercase: the folder every group's Give
+# `own`). Each is brought as index.html, index.js, those files, svrngs's
+# look.css and the apps' kit.js (apps/kit/kit.js). Give's name is `give`, lowercase: the folder every group's Give
 # is in already, and the kind its acts are read and said by (custody.rs
 # `APP`), which a group's other members' computers and pages read too.
 Money	expenses	expenses.js

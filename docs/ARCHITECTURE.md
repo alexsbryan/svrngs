@@ -1159,14 +1159,17 @@ the card a start names from the group's folder, as this computer's
 person said yes to it. Nothing runs until its person lends from this
 computer (`custody/lending` in the data dir).
 `src/given.rs` checks the command a person gives before anything is
-written; `src/host.rs` reads which program holds a port, which
-`src/promote.rs` parses; nothing reads how a program was started, so the
-person gives the command and folder. `scripts/lean_check.py` guards
-against direct process signaling (svrn-docs `KEEP_IT_RUNNING_RELEASE.md`
-N1). On macOS, `src/host/mac.rs` uses a system-wide TCP listener read for
-the busy check and `lsof` and `ps` for holder, working folder and lineage
-observations; the node verifies its own and the app's login registrations
-in `job/mac.rs` and reads sockets via libproc.
+written; nothing reads how a program was started, so the person gives the
+command and folder. `scripts/lean_check.py` guards against direct process
+signaling (svrn-docs `KEEP_IT_RUNNING_RELEASE.md` N1). Whether a kept
+program alone answers on its port is one decision, `job.rs` `alone`, over
+the kernel's sockets as `uid.rs` reads them (sock_diag on Linux, libproc on
+a Mac): every socket made in the unit's cgroups, or held below the launch
+agent; a Mac's program of images is held by gvproxy, its one branch
+(`keep/launchd.rs`). Keep's witness and a lend's grant both ask it. The
+node verifies its own and the app's login registrations in `job/mac.rs`,
+which reads `launchctl print` for both, a failed read never taken as no
+agent.
 
 Demos and their recorded runs are not here: they live in svrn-docs
 `rings/demo/`, and `/demo/` is ignored. Nor are the work loop's queues:
@@ -1188,6 +1191,17 @@ due for review by 2026-12-01; vulnerability and unsoundness findings remain
 fatal. Pinned, yanked `iroh-blobs 0.103.0` remains a warning, not a fixed finding.
 `build-web.sh` builds
 and lints the page (`web/`).
+
+**`xtask/`**: the developer's commands, in Rust so they need no installed
+tool: `cargo xtask build`, `test` (check.sh `--touched`), `check`
+(check.sh), `fmt`, `lint` (check.sh's `lint` and `clippy` steps, by
+name) and `comments`, the gate's comment length. `cargo dev` runs this
+checkout's svrngs over `~/.svrngs-dev`, its launchd names taking the
+`SVRNGS_TEST_LABELS` prefix `dev-` as a test's computers do (job.rs
+`label`), and builds and restarts it when a file it is built from
+changes, which it finds by `git ls-files` and modification times
+(`watch.rs`). `cargo xtask dev --mine` points the login svrngs at this
+build instead (`dev.rs`).
 
 **`docs/diagrams/`**: the three pictures `docs/OVERVIEW.md` shows, drawn by
 `src/build.mjs` from scenes as data over one kit of shapes (`src/kit.mjs`);

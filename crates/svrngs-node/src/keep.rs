@@ -9,6 +9,7 @@ pub mod intent;
 pub mod launchd;
 pub mod mine;
 pub mod os;
+mod ready;
 mod render;
 pub mod systemd;
 

@@ -72,7 +72,9 @@ async function serve(spans) {
     const file =
       path === '/look.css'
         ? join(ROOT, 'crates/svrngs-node/src/home/look.css')
-        : join(HERE, normalize(path === '/' ? 'index.html' : path));
+        : path === '/kit.js'
+          ? join(ROOT, 'apps/kit/kit.js')
+          : join(HERE, normalize(path === '/' ? 'index.html' : path));
     try {
       res
         .writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
@@ -112,9 +114,15 @@ for (const engine of ['chromium', 'webkit']) {
       await page
         .getByRole('button', { name: 'Make this how your house decides', exact: true })
         .click();
-      await page.waitForFunction((b) => document.querySelector('main').innerText !== b, before, {
-        timeout: HANG_GUARD_MS,
-      });
+      // A save says "Saving…" first; wait for the house's answer, not the first change.
+      await page.waitForFunction(
+        (b) => {
+          const now = document.querySelector('main').innerText;
+          return now !== b && !now.includes('Saving…');
+        },
+        before,
+        { timeout: HANG_GUARD_MS },
+      );
       assert.match(
         await page.innerText('main'),
         /How your house decides\n+A rule holds once more than half of the people in your house when it was proposed agree, whoever proposed it among them\./,

@@ -126,7 +126,11 @@ async function serve() {
       return res.writeHead(opens.get(`${q.get('lender')} ${q.get('lend')}`) ?? 404).end();
     }
     if (path === '/cards.json') return json(200, CARDS);
-    const file = join(HERE, 'page', normalize(path === '/' ? 'index.html' : path));
+    // The kit, beside the page as the shelf brings it (apps/kit/kit.js).
+    const file =
+      path === '/kit.js'
+        ? join(HERE, '../kit/kit.js')
+        : join(HERE, 'page', normalize(path === '/' ? 'index.html' : path));
     try {
       res
         .writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
@@ -805,7 +809,7 @@ test('a page left open while svrngs is down says it can’t read the group, and 
     const text = () => page.innerText('main');
     const row = (title) => page.locator('li', { hasText: title }).innerText();
     const buttons = () => page.getByRole('button').count();
-    // One round is 3 seconds (index.js `setInterval`): the page reads again
+    // One round is 3 seconds (index.js `poll`): the page reads again
     // by itself, waited for up to the hang guard, as load only makes a
     // round later; `window.loaded` holds that no reload did it.
 
@@ -865,7 +869,7 @@ test('a page left open while svrngs is down says it can’t read the group, and 
 
 // A press while svrngs is down (give-page-down (c)): cy has Minecraft's
 // makers' terms open, svrngs stops, and cy presses "Agree and start". The
-// round reads nothing while an ask is open (index.js `setInterval`), so the
+// round reads nothing while an ask is open (index.js `poll`), so the
 // press is the only thing that can say it. Refused is a press that fails
 // silently, its ask left on screen as if it were waiting, as when the failed
 // write threw out of `write`. The page says nothing reached the group, the

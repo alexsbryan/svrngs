@@ -7,6 +7,7 @@ pub(crate) mod mac;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use eudoxia_community::binding::{self, Process};
 use serde::{Deserialize, Serialize};
 
 /// What a lender granted approving a unit's job: the unit and a hash of the files deciding what it runs, less system
@@ -190,11 +191,50 @@ pub fn files(said: &Said, config: &str, made: Option<&str>) -> Result<Vec<String
     Ok(named.into_iter().map(|(_, path)| path).collect())
 }
 
+/// What a job runs as, to judge a socket by: a unit's cgroup subtree (this boot's ids), or a Mac agent's root process.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Scope {
     Cgroups(BTreeSet<u64>),
     #[cfg(target_os = "macos")]
-    Agent(eudoxia_community::binding::Process),
+    Agent(Process),
+}
+
+/// The subtree a unit's `ControlGroup` names, under `/sys/fs/cgroup`; none for none or the root, which holds every
+/// program.
+pub fn subtree(group: &str) -> Option<Scope> {
+    let rooted = group.starts_with('/') && group != "/";
+    let ids = rooted.then(|| cgroups(format!("/sys/fs/cgroup{group}").into()).map(|(_, id)| id));
+    let scope = ids.map(|ids| Scope::Cgroups(ids.collect()));
+    tracing::debug!(target: "job", group, ?scope, "job: the cgroups a unit's processes run in, or none");
+    scope
+}
+
+/// Whether `scope` holds a socket: made in one of its cgroups, or held by one process at least, each below its agent.
+pub fn holds(
+    scope: &Scope,
+    cgroup: Option<u64>,
+    holders: &BTreeSet<Process>,
+    descends: impl Fn(Process, Process) -> bool,
+) -> bool {
+    #[cfg(not(target_os = "macos"))]
+    let _ = (holders, descends);
+    match scope {
+        Scope::Cgroups(ids) => cgroup.is_some_and(|c| ids.contains(&c)),
+        #[cfg(target_os = "macos")]
+        Scope::Agent(root) => !holders.is_empty() && holders.iter().all(|&p| descends(p, *root)),
+    }
+}
+
+/// Whether `scope` alone answers on `read`'s port: a socket at least, any address, each it [`holds`], none unlisted.
+pub fn alone(
+    read: &binding::Read,
+    scope: &Scope,
+    descends: impl Fn(Process, Process) -> bool,
+) -> bool {
+    let each = |s: &binding::Socket| holds(scope, s.cgroup, &s.holders, &descends);
+    let alone = !read.unlisted && !read.sockets.is_empty() && read.sockets.iter().all(each);
+    tracing::debug!(target: "job", ?scope, sockets = ?read.sockets, unlisted = read.unlisted, alone, "job: whether one job alone holds every socket on a port");
+    alone
 }
 
 /// A unit read now to renew, or why it can't be.
@@ -205,8 +245,8 @@ pub type Read = Result<Now, &'static str>;
 pub const LOGIN_AGENT: &str = "sh.svrnme.svrngs";
 pub const LOGIN_UNIT: &str = "svrngs.service";
 
-/// The launchd label for `base`, prefixed by `SVRNGS_TEST_LABELS` so a test's agents stand apart from real ones; no
-/// person sets it. The one reader here.
+/// The launchd label for `base`, prefixed by `SVRNGS_TEST_LABELS` so a test's or `cargo dev`'s agents stand apart; no
+/// person sets it. Read here alone.
 pub fn label(base: &str) -> String {
     std::env::var("SVRNGS_TEST_LABELS").unwrap_or_default() + base
 }
@@ -273,7 +313,7 @@ pub fn of(pid: u32, uid: Option<u32>) -> Option<crate::lend::Answer> {
 /// or none its lender's, not running.
 #[cfg(not(target_os = "macos"))]
 pub fn now(unit: &str) -> Read {
-    let mut said = show(unit)?;
+    let said = show(unit)?;
     if said.get("Transient").map(String::as_str) != Some("no") {
         return Err("it is transient, or its user manager doesn't know it");
     }
@@ -288,12 +328,11 @@ pub fn now(unit: &str) -> Read {
     let (files, whole) = hashes(&read, &config);
     let unit = unit.to_owned();
     let keep = Keep { unit, files };
-    let cgroup = said.remove("ControlGroup").filter(|c| !c.is_empty());
-    let at = format!("/sys/fs/cgroup{}", cgroup.ok_or("it isn't running")?);
+    let scope = said.get("ControlGroup").and_then(|g| subtree(g));
     Ok(Now {
         keep,
         whole,
-        scope: Scope::Cgroups(cgroups(at.into()).map(|(_, id)| id).collect()),
+        scope: scope.ok_or("it isn't running")?,
     })
 }
 
@@ -314,12 +353,22 @@ pub(crate) fn show(unit: &str) -> Result<Said, &'static str> {
     let systemctl = std::process::Command::new("/usr/bin/systemctl")
         .args(["--user", "show", "-p", asked, "--", unit])
         .output();
-    let said = match systemctl {
+    let text = match systemctl {
         Ok(out) if out.status.success() => Ok(String::from_utf8_lossy(&out.stdout).into_owned()),
         _ => Err("its user manager can't be asked"),
     };
-    tracing::debug!(target: "job", unit, ?said, "job: what the user manager says of a unit");
-    let lines = said?;
-    let pairs = lines.lines().filter_map(|l| l.split_once('='));
-    Ok(pairs.map(|(k, v)| (k.into(), v.into())).collect())
+    tracing::debug!(target: "job", unit, ?text, "job: what the user manager says of a unit");
+    Ok(said(&text?).next().unwrap_or_default())
+}
+
+/// `systemctl show`'s answer, a block of properties for each unit asked, in order.
+pub fn said(text: &str) -> impl Iterator<Item = Said> + '_ {
+    let pairs = |block: &str| {
+        block
+            .lines()
+            .filter_map(|l| l.split_once('='))
+            .map(|(k, v)| (k.into(), v.into()))
+            .collect()
+    };
+    text.split("\n\n").map(pairs)
 }

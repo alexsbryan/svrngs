@@ -70,7 +70,7 @@ test('demo night: a shared RSVP survives a room change, then the pizza is split 
     };
     await sam.route('**/svrngs/acts', loseRead);
     await sam.getByRole('button', { name: 'Add it, paid by you' }).click();
-    await sam.getByText('Can’t check for changes.', { exact: false }).waitFor();
+    await sam.getByText('Money can’t be read just now', { exact: false }).waitFor();
     await sam.getByText('Saved.', { exact: true }).waitFor();
     await sam.unroute('**/svrngs/acts', loseRead);
     await sam.getByText('Waiting for Ana, Bo. Only confirmed shares count above.').waitFor();

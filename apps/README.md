@@ -10,6 +10,12 @@ open up, run and change one: [Examples](../docs/guide/examples.md).
   and `magnets/` (Magnets), a sentence of word magnets a group shares, kept
   in [the group's database](../docs/guide/database.md).
 - Copied into a group's folder: `taste/` (Taste).
+- `kit/kit.js`, brought beside each shelf app as `kit.js`: small DOM
+  helpers, and reading and writing `svrngs/acts` the way the shelf apps do,
+  saying so when svrngs isn't answering. To use it in your own app, copy
+  `kit.js` beside your `index.js` and
+  `import { el, reader, writer, poll } from './kit.js'`; Money
+  (`expenses/index.js`) shows all four.
 
 **Lent**: a program on your computer, opened by your group through svrngs.
 `spot/` (a provider's model for a night, your key kept by svrngs),

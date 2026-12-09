@@ -9,8 +9,11 @@ use svrngs_keeper::machine::{needs_rosetta, rosetta_off};
 use svrngs_keeper::podman::Podman;
 use svrngs_keeper::runtime::rootless;
 
+use crate::job::mac::{field, launchctl, overridden, print};
+use crate::lend::Raw;
+
 use super::os::{
-    answer, image_here, images, podman_runs, read, tail, write_whole, Os, NO_PODMAN, NO_ROSETTA,
+    image_here, images, podman_runs, read, tail, write_whole, Os, NO_PODMAN, NO_ROSETTA,
 };
 use super::{Agents, Effect, Host, Intent, Invocation, Name, Observed, Seen, Source, State, Unit};
 
@@ -81,17 +84,6 @@ impl Launchd {
         self.folder.join(format!("{}.plist", self.label(name)))
     }
 
-    /// `launchctl`'s answer, or why it gave none.
-    fn launchctl(&self, args: &[&str]) -> Result<String, String> {
-        let out = std::process::Command::new("/bin/launchctl")
-            .args(args)
-            .stdin(std::process::Stdio::null())
-            .output()
-            .map_err(|e| format!("launchctl {}: {e}", args.join(" ")))?;
-        tracing::debug!(target: "keep", ?args, code = out.status.code(), "keep: asked launchd");
-        answer("launchctl", args, out)
-    }
-
     fn target(&self, name: &Name) -> String {
         format!("{}/{}", self.domain, self.label(name))
     }
@@ -99,8 +91,8 @@ impl Launchd {
     /// Out of launchd, and an images agent's container removed from Podman's machine too: a booted-out `podman run`
     /// leaves it holding volumes and port.
     fn out(&self, name: &Name) -> Result<(), String> {
-        if self.launchctl(&["print", &self.target(name)]).is_ok() {
-            self.launchctl(&["bootout", &self.target(name)])?;
+        if print(&self.target(name))?.is_some() {
+            launchctl(&["bootout", &self.target(name)])?;
         }
         let label = format!("{}={}", super::render::LABEL, name.as_str());
         let file = read(&self.plist(name))?;
@@ -122,21 +114,20 @@ impl Launchd {
     /// Running in launchd, enabled first, as launchd refuses a disabled agent; then disabled again unless `at_login`,
     /// since login runs every enabled agent.
     fn up(&self, name: &Name, at_login: bool) -> Result<(), String> {
-        self.launchctl(&["enable", &self.target(name)])?;
-        match self.launchctl(&["print", &self.target(name)]) {
-            Ok(_) => self.launchctl(&["kickstart", &self.target(name)]).map(drop),
-            Err(_) => self.bootstrap(name),
+        launchctl(&["enable", &self.target(name)])?;
+        match print(&self.target(name))? {
+            Some(_) => launchctl(&["kickstart", &self.target(name)]).map(drop),
+            None => self.bootstrap(name),
         }?;
         match at_login {
             true => Ok(()),
-            false => self.launchctl(&["disable", &self.target(name)]).map(drop),
+            false => launchctl(&["disable", &self.target(name)]).map(drop),
         }
     }
 
     fn bootstrap(&self, name: &Name) -> Result<(), String> {
         let plist = self.plist(name);
-        self.launchctl(&["bootstrap", &self.domain, &plist.to_string_lossy()])
-            .map(drop)
+        launchctl(&["bootstrap", &self.domain, &plist.to_string_lossy()]).map(drop)
     }
 }
 
@@ -173,17 +164,15 @@ impl Os for Launchd {
                 Err(e) => Err(e.to_string()),
             },
         };
-        let disabled = self.launchctl(&["print-disabled", &self.domain])?;
+        let disabled = launchctl(&["print-disabled", &self.domain])?;
         let mut programs = BTreeMap::new();
         for name in names {
             let file = read(&self.plist(name))?;
-            let off = disabled
-                .lines()
-                .any(|l| l.trim() == format!("\"{}\" => disabled", self.label(name)));
-            let run = match (self.launchctl(&["print", &self.target(name)]), &file) {
-                (Ok(shown), _) => Some(state(&shown)),
-                (Err(_), Some(_)) => Some(State::Stopped),
-                (Err(_), None) => None,
+            let off = overridden(&disabled, &self.label(name)).any(|v| v == "disabled");
+            let run = match (print(&self.target(name))?, &file) {
+                (Some(shown), _) => Some(state(&shown)),
+                (None, Some(_)) => Some(State::Stopped),
+                (None, None) => None,
             };
             let unit = run.map_or(Unit::Unknown, |state| Unit::Known {
                 unread: false,
@@ -213,7 +202,7 @@ impl Os for Launchd {
             Effect::Start { name, at_login, .. } => self.up(name, *at_login),
             Effect::Stop { name, .. } => {
                 self.out(name)?;
-                self.launchctl(&["disable", &self.target(name)]).map(drop)
+                launchctl(&["disable", &self.target(name)]).map(drop)
             }
             // launchd reads a plist only when it is bootstrapped.
             Effect::Restart { name, at_login, .. } => {
@@ -246,7 +235,7 @@ impl Os for Launchd {
             (false, _) => Ok(()),
             (true, true) => std::fs::remove_file(&parked).map_err(moved),
             (true, false) => {
-                self.launchctl(&["disable", &self.target(name)])?;
+                launchctl(&["disable", &self.target(name)])?;
                 std::fs::rename(&parked, self.plist(name)).map_err(moved)
             }
         }
@@ -266,11 +255,11 @@ impl Os for Launchd {
             return Ok(false);
         }
         tracing::info!(target: "keep", "Stopping Give's program from before this release: it copies each app it keeps to the group first, then svrngs keeps them.");
-        if self.launchctl(&["print", &target]).is_ok() {
-            self.launchctl(&["bootout", &target])?;
+        if print(&target)?.is_some() {
+            launchctl(&["bootout", &target])?;
         }
         for looked in 1.. {
-            if self.launchctl(&["print", &target]).is_err() {
+            if print(&target)?.is_none() {
                 break;
             }
             if looked % 20 == 0 {
@@ -283,25 +272,26 @@ impl Os for Launchd {
             .map_err(|e| format!("remove {}: {e}", plist.display()))
     }
 
-    /// Keeper's witness on a Mac: every process holding `port` descends from the agent; for images, every holder is
-    /// gvproxy and the labelled container runs.
+    /// Every socket on `port` held below the agent ([`crate::job::alone`]); for images, held by gvproxy alone, the
+    /// labelled container running.
     fn answers(&self, name: &Name, port: u16) -> Result<bool, String> {
-        let shown = self.launchctl(&["print", &self.target(name)])?;
+        let shown = print(&self.target(name))?.unwrap_or_default();
         let pid = match state(&shown) {
             State::Running { invocation, .. } => invocation.0.split('/').next().map(str::to_owned),
             _ => None,
         };
-        let pid = pid.and_then(|p| p.parse().ok());
-        let owned = match pid {
-            Some(pid) => svrngs_keeper::host::owns(port, pid)?,
-            None => false,
+        let Some(pid) = pid.and_then(|p| p.parse().ok()) else {
+            tracing::debug!(target: "keep", name = name.as_str(), port, "keep: its agent runs no process, so nothing of its answers");
+            return Ok(false);
         };
+        let read = crate::uid::answering(Raw::Tcp, port, Some(pid)).map_err(|e| e.to_string())?;
+        let scope = read
+            .start
+            .map(|start| crate::job::Scope::Agent((pid, start)));
+        let alone = |s| crate::job::alone(&read.read, s, crate::uid::descends);
+        let owned = scope.as_ref().is_some_and(alone);
+        // Podman's machine forwards a container's port by gvproxy, which no agent starts: the one branch past `alone`.
         let forwarded = || -> Result<bool, String> {
-            let holders = svrngs_keeper::host::listeners(port)?;
-            let pids = holders.iter().flat_map(|l| l.pids.iter());
-            let all = pids
-                .map(|pid| svrngs_keeper::host::program(*pid))
-                .collect::<Result<Vec<_>, _>>()?;
             let label = format!("label={}={}", super::render::LABEL, name.as_str());
             let filter = [
                 "ps",
@@ -312,18 +302,17 @@ impl Os for Launchd {
                 "status=running",
             ];
             let runs = (self.podman()?).run(&filter).map_err(|e| e.to_string())?;
-            Ok(!all.is_empty() && all.iter().all(|p| p == "gvproxy") && !runs.trim().is_empty())
+            Ok(gvproxy(&read) && !runs.trim().is_empty())
         };
-        let forwarded = !owned && pid.is_some() && forwarded()?;
-        tracing::debug!(target: "keep", name = name.as_str(), port, ?pid, owned, forwarded, "keep: whether its agent alone answers on its port");
+        let forwarded = !owned && forwarded()?;
+        tracing::debug!(target: "keep", name = name.as_str(), port, pid, owned, forwarded, "keep: whether its agent alone answers on its port");
         Ok(owned || forwarded)
     }
 
     /// Its last exit code, as launchd says it, and the last of its output.
     fn ended(&self, name: &Name) -> (Option<String>, Option<String>) {
-        let shown = self
-            .launchctl(&["print", &self.target(name)])
-            .unwrap_or_default();
+        // Words for a person told why a run was not kept: an unread print says nothing of its end.
+        let shown = print(&self.target(name)).ok().flatten().unwrap_or_default();
         let ended = match state(&shown) {
             State::Failed(code) => {
                 Some(format!("its last {code}").replace("exit", "exit code was"))
@@ -338,18 +327,22 @@ impl Os for Launchd {
     }
 }
 
+/// Whether every socket in `read` is held, and only by gvproxy, by its executable's name.
+fn gvproxy(read: &crate::uid::Answering) -> bool {
+    let held = read.read.sockets.iter().all(|s| !s.holders.is_empty());
+    let named = |(_, a): &(u64, crate::lend::Answer)| matches!(a, crate::lend::Answer::Program { program, .. } if program == "gvproxy");
+    let gvproxy = held && !read.shown.is_empty() && read.shown.iter().all(named);
+    tracing::debug!(target: "keep", shown = ?read.shown, gvproxy, "keep: whether only Podman's forwarder holds the port");
+    gvproxy
+}
+
 /// What `launchctl print` says of a loaded agent: running, with its process
 /// and run count, which name one run apart; or how its last run ended.
 fn state(shown: &str) -> State {
-    let field = |key: &str| {
-        shown
-            .lines()
-            .find_map(|l| l.trim().strip_prefix(key)?.strip_prefix(" = "))
-            .map(str::trim)
-    };
-    match (field("state"), field("pid"), field("last exit code")) {
+    let prop = |key: &str| field(shown, &format!("{key} = ")).map(str::trim);
+    match (prop("state"), prop("pid"), prop("last exit code")) {
         (Some("running"), Some(pid), _) => State::Running {
-            invocation: Invocation(format!("{pid}/{}", field("runs").unwrap_or("0"))),
+            invocation: Invocation(format!("{pid}/{}", prop("runs").unwrap_or("0"))),
             memory: None,
             since: None,
         },

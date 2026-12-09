@@ -22,11 +22,9 @@ PLAN_IO = re.compile(
 )
 NODE_COMMAND = {
     "job.rs": 'Command::new("/usr/bin/systemctl").args(["--user","show","-p",asked,"--",unit])',
-    "job/mac.rs": ('Command::new("/bin/launchctl").args(["print",&target])',
-                   'Command::new("/bin/launchctl").args(["print-disabled",&domain])'),
+    "job/mac.rs": 'Command::new("/bin/launchctl").args(args)',
     "keep/systemd.rs": ('Command::new("/usr/bin/systemctl").arg("--user")',
                         'Command::new("/usr/bin/journalctl")'),
-    "keep/launchd.rs": 'Command::new("/bin/launchctl").args(args)',
     "home.rs": "Command::new(opener);",
     "network.rs": 'Command::new("/usr/sbin/scutil");',
     "update.rs": 'Command::new("tar")',
@@ -38,9 +36,9 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     "crates/svrngs-core": 3626,
 
-    ".": 43086,
+    ".": 42975,
 
-    "js": 12264,
+    "js": 12208,
 
     "swift": 1,
 }

@@ -2,7 +2,6 @@
 //! carried.rs (REVIEW-audit-v1ui-auto-2).
 
 use std::path::Path;
-use std::time::Duration;
 use svrngs_node::iroh::Net as _;
 
 use svrngs_node::iroh::{EndpointAddr, MemoryLookup, RelayConfig};
@@ -111,21 +110,30 @@ pub async fn round(node: &Node) {
         .expect("a round finishes inside the hang guard");
 }
 
-/// Rounds run on `nodes`, a second apart, inside the hang guard
-/// (common/timing.rs): whether `done` came true.
-#[allow(dead_code, reason = "kept.rs's restart waits on its nodes' own rounds")]
-pub async fn until_on(nodes: &[&Node], done: impl Fn() -> bool) -> bool {
-    let t0 = std::time::Instant::now();
-    while t0.elapsed() < crate::timing::HANG_GUARD {
-        if done() {
-            return true;
+/// Rounds run on `nodes` until `look` is `Ok`, inside the hang guard (timing.rs `until`): its last `Err` said.
+#[allow(dead_code, reason = "each test binary compiles this file")]
+pub async fn until_seen<T, S: std::fmt::Display>(
+    what: &str,
+    nodes: &[&Node],
+    look: impl Fn() -> Result<T, S>,
+) -> T {
+    let look = &look;
+    crate::timing::until(what, move || async move {
+        let seen = look();
+        if seen.is_err() {
+            for node in nodes {
+                round(node).await;
+            }
         }
-        for node in nodes {
-            round(node).await;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
-    done()
+        seen
+    })
+    .await
+}
+
+/// [`until_seen`] of `done`, which says only whether.
+#[allow(dead_code, reason = "each test binary compiles this file")]
+pub async fn until_on(what: &str, nodes: &[&Node], done: impl Fn() -> bool) {
+    until_seen(what, nodes, || done().then_some(()).ok_or("not yet")).await
 }
 
 /// A client of a real port: carried.rs's llama-server; a node's API is

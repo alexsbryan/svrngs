@@ -4,12 +4,9 @@
 
 pub mod card;
 pub mod given;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-pub mod host;
 pub mod kept;
 pub mod machine;
 pub mod podman;
-pub mod promote;
 pub mod rules;
 pub mod runtime;
 pub mod unit;

@@ -27,6 +27,8 @@ include = [{ path = "local.toml", optional = true }]
 [env]
 LIBSQLITE3_FLAGS = "-DSQLITE_EXTRA_AUTOEXT=svrngs_crsqlite -DSQLITE_DEFAULT_MEMSTATUS=0"
 
-# `cargo xtask <task>`: the repository's own checks in Rust (xtask/).
+# `cargo xtask <task>`: the repository's own tasks in Rust (xtask/); `cargo dev`
+# runs this checkout's svrngs over ~/.svrngs-dev, rebuilt on each save.
 [alias]
 xtask = "run --quiet -p xtask --"
+dev = "xtask dev"

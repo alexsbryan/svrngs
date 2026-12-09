@@ -231,15 +231,13 @@ async fn listens(addr: SocketAddr) -> bool {
     )
 }
 
-/// Wait until `addr` listens, or does not, as `wanted`.
+/// Wait until `addr` listens, or does not, as `wanted`, inside the hang guard (timing.rs `until`).
 async fn until_listens(addr: SocketAddr, wanted: bool) {
-    let waited = tokio::time::timeout(timing::HANG_GUARD, async {
-        while listens(addr).await != wanted {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
+    timing::until(&format!("{addr} listening is {wanted}"), || async {
+        let now = listens(addr).await;
+        (now == wanted).then_some(()).ok_or(now)
     })
-    .await;
-    assert!(waited.is_ok(), "{addr} listening is not {wanted}");
+    .await
 }
 
 /// A raw request's reply head, read from `sock` to its blank line.

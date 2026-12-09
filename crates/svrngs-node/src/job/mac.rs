@@ -27,33 +27,55 @@ fn registered_agent(base: &str, pid: Option<u32>) -> Result<(PathBuf, String), &
     let target = format!("{domain}/{label}");
     let home = std::env::var_os("HOME").ok_or("this account's home can't be read")?;
     let path = PathBuf::from(home).join(format!("Library/LaunchAgents/{label}.plist"));
-    let answer = |out: std::io::Result<std::process::Output>| {
-        String::from_utf8(out.ok().filter(|o| o.status.success())?.stdout).ok()
-    };
-    let shown = answer(
-        std::process::Command::new("/bin/launchctl")
-            .args(["print", &target])
-            .output(),
-    );
+    let unasked = |_| "launchd can't be asked just now";
+    let shown = print(&target).map_err(unasked)?;
+    let overrides = launchctl(&["print-disabled", &domain]).map_err(unasked)?;
     let verified = shown.as_ref().is_some_and(|o| registered(o, &path, pid))
         && path.symlink_metadata().is_ok_and(|m| m.is_file())
-        && answer(
-            std::process::Command::new("/bin/launchctl")
-                .args(["print-disabled", &domain])
-                .output(),
-        )
-        .is_some_and(|overrides| {
-            let key = format!("\"{label}\" => ");
-            overrides
-                .lines()
-                .filter_map(|l| l.trim().strip_prefix(&key))
-                .all(|v| v == "enabled")
-        });
+        && overridden(&overrides, &label).all(|v| v == "enabled");
     tracing::debug!(target: "job", %target, ?pid, verified, "job: launchd login registration");
     shown
         .filter(|_| verified)
         .map(|out| (path, out))
         .ok_or("it has no verified login registration")
+}
+
+/// What `launchctl` prints asked `args`, or what it said failing.
+#[cfg(target_os = "macos")]
+pub(crate) fn launchctl(args: &[&str]) -> Result<String, String> {
+    ask(args).and_then(|out| crate::keep::os::answer("launchctl", args, out))
+}
+
+#[cfg(target_os = "macos")]
+fn ask(args: &[&str]) -> Result<std::process::Output, String> {
+    let out = std::process::Command::new("/bin/launchctl")
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .output();
+    tracing::debug!(target: "job", ?args, code = out.as_ref().ok().and_then(|o| o.status.code()), "job: asked launchd");
+    out.map_err(|e| format!("launchctl {}: {e}", args.join(" ")))
+}
+
+/// What launchd prints of service `target`; none where it knows no such service (exit 113). Any other failure is an
+/// error, never an absence.
+#[cfg(target_os = "macos")]
+pub(crate) fn print(target: &str) -> Result<Option<String>, String> {
+    let out = ask(&["print", target])?;
+    let absent = out.status.code() == Some(113);
+    tracing::debug!(target: "job", service = target, absent, "job: whether launchd knows a service");
+    match absent {
+        true => Ok(None),
+        false => crate::keep::os::answer("launchctl", &["print", target], out).map(Some),
+    }
+}
+
+/// Each override `launchctl print-disabled` lists for `label`: `enabled` or `disabled`.
+#[cfg(target_os = "macos")]
+pub(crate) fn overridden<'a>(overrides: &'a str, label: &str) -> impl Iterator<Item = &'a str> {
+    let key = format!("\"{label}\" => ");
+    overrides
+        .lines()
+        .filter_map(move |l| l.trim().strip_prefix(&key))
 }
 
 fn registered(show: &str, path: &Path, pid: Option<u32>) -> bool {
@@ -62,7 +84,8 @@ fn registered(show: &str, path: &Path, pid: Option<u32>) -> bool {
         && pid.is_none_or(|pid| running(show) == Some(pid))
 }
 
-fn field<'a>(show: &'a str, key: &str) -> Option<&'a str> {
+/// A top-level property `launchctl print` shows, one tab in: `key` is its name and ` = `.
+pub(crate) fn field<'a>(show: &'a str, key: &str) -> Option<&'a str> {
     show.lines()
         .find_map(|l| l.strip_prefix('\t')?.strip_prefix(key))
 }
@@ -104,11 +127,11 @@ pub fn now(label: &str) -> super::Read {
 pub fn kept(read: fn(&str) -> Read, lend: &Lend, approved: &Approved, chose: bool) -> Option<Keep> {
     let chosen = chose && lend.raw() != Raw::Udp;
     let held = &approved.processes;
-    let theirs = |root| !held.is_empty() && held.iter().all(|&p| crate::uid::descends(p, root));
+    let theirs = |scope: &Scope| super::holds(scope, None, held, crate::uid::descends);
     let keep = match chosen.then(|| read(&format!("{PREFIX}{}", lend.name))) {
         None => Err("its lender chooses again after each restart, or it is UDP"),
         Some(now) => now.and_then(|now| match now.scope {
-            Scope::Agent(root) if theirs(root) => Ok(now.keep),
+            Scope::Agent(_) if theirs(&now.scope) => Ok(now.keep),
             Scope::Agent(_) => Err("it approves no process, or one that isn't the agent's"),
             Scope::Cgroups(_) => Err("it isn't a launch agent"),
         }),

@@ -6,6 +6,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use super::*;
+
+#[allow(
+    clippy::duplicate_mod,
+    reason = "the one hang guard; the other unit tests load it too"
+)]
+#[path = "../../../tests/common/timing.rs"]
+mod timing;
 use crate::keep::{
     plan, record, Applied, Boot, Images, Kind, Origin, Program, Record, Rules, Want,
 };
@@ -51,13 +58,9 @@ fn settle(os: &Launchd, intent: &Intent, applied: &mut BTreeMap<Name, Applied>) 
     panic!("not settled in six rounds");
 }
 
-/// Waits, a hang guard only, until `done`: two minutes of looks.
+/// Waits until `done`, inside the hang guard alone (timing.rs `until_sync`).
 fn until(what: &str, done: impl Fn() -> bool) {
-    let looked = (0..480).find(|_| {
-        std::thread::sleep(Duration::from_millis(250));
-        done()
-    });
-    assert!(looked.is_some(), "{what}: not within the hang guard");
+    timing::until_sync(what, || done().then_some(()).ok_or("not yet"))
 }
 
 /// A program of images on a Mac is kept by its agent in Podman's machine; stopped, no container is left. Planted: `out`
@@ -112,7 +115,7 @@ fn a_program_of_images_is_kept_by_its_agent_in_podman_s_machine() {
     );
     assert_eq!(left().trim(), "", "stopped, no container of it is left");
     until("web's port is free", || {
-        svrngs_keeper::host::listeners(port).is_ok_and(|l| l.is_empty())
+        crate::uid::port(Raw::Tcp, port, None).is_ok_and(|(r, _)| r.sockets.is_empty())
     });
 
     settle(&os, &Intent::new(), &mut applied);
@@ -351,7 +354,8 @@ fn what_the_last_release_s_keeper_kept_on_a_mac_carries() {
             None,
             "start {n}: stopped is stopped"
         );
-        assert!(svrngs_keeper::host::listeners(ports[&stopped]).is_ok_and(|l| l.is_empty()));
+        assert!(crate::uid::port(Raw::Tcp, ports[&stopped], None)
+            .is_ok_and(|(r, _)| r.sockets.is_empty()));
 
         assert!(
             shown(&label(&failed)).is_some(),

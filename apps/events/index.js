@@ -26,37 +26,21 @@ import {
   reduce,
   validate,
 } from './events.js';
+import { button, el, field, form, poll, reader, writer } from './kit.js';
 
-const ACTS = 'svrngs/acts';
 const app = document.getElementById('app');
-const el = (tag, text, ...kids) => {
-  const e = document.createElement(tag);
-  e.append(text ?? '', ...kids);
-  return e;
-};
-const button = (text, act) => Object.assign(el('button', text), { type: 'button', onclick: act });
-const field = (words, name, initial = '', id = name) =>
-  el('label', words, Object.assign(el('input'), { name, id, defaultValue: initial }));
-const said = Object.assign(el('p'), { id: 'said', role: 'status' });
-const reading = Object.assign(el('p'), { role: 'status' });
 const focused = new URLSearchParams(location.search).get('event');
-let saved;
-let saving = false;
-let readNumber = 0;
+// A refresh must not discard a draft, including one whose last save failed.
+const filling = () =>
+  document.activeElement?.matches('#app input') ||
+  [...app.querySelectorAll('input')].some((i) => i.value !== i.defaultValue);
+const read = reader({ name: 'Events', words: 'Events', filling, onRead: draw });
+const { said, write: save } = writer({ name: 'Events', onSaved: () => read() });
 /** The computers an answer came through, when they were someone else's: ", through cy’s computer". */
 const through = (vias, you) =>
   vias?.length
     ? `, through ${vias.map((v) => (v === you ? 'your' : `${v}’s`)).join(' and ')} computer${vias.length > 1 ? 's' : ''}`
     : '';
-
-function form(fields, label, submit) {
-  const f = el('form', '', ...fields.map((f) => el('p', '', f)), el('button', label));
-  f.onsubmit = (e) => {
-    e.preventDefault();
-    submit(Object.fromEntries(new FormData(f).entries()), f);
-  };
-  return f;
-}
 
 function details(label, ...children) {
   return el('details', '', el('summary', label), ...children);
@@ -96,37 +80,7 @@ async function share(link) {
   }
 }
 
-async function show(again = false) {
-  if (again && saving) return;
-  const n = ++readNumber;
-  let text, read;
-  try {
-    const r = await fetch(ACTS);
-    text = await r.text();
-    read = JSON.parse(text);
-    if (!r.ok || !Array.isArray(read.ops))
-      throw new Error(read.words ?? read.error ?? `it answered ${r.status}`);
-  } catch (e) {
-    if (n !== readNumber) return;
-    console.debug('events: could not read', e);
-    if (!app.contains(reading)) app.replaceChildren(el('h1', 'Events'), reading);
-    reading.textContent =
-      saved === undefined
-        ? 'Events can’t be read just now. Trying again…'
-        : 'Can’t check for changes. Showing the last events we saw.';
-    return;
-  }
-  if (n !== readNumber || (again && saving)) return;
-  reading.textContent = '';
-  // A refresh must not discard a draft, including one whose last save failed.
-  if (
-    again &&
-    (text === saved ||
-      document.activeElement?.matches('#app input') ||
-      [...app.querySelectorAll('input')].some((i) => i.value !== i.defaultValue))
-  )
-    return;
-  saved = text;
+function draw(read) {
   const { you, you_key, spans } = read;
   document.title = `Events · ${you}`;
   const me = you_key ?? you;
@@ -134,10 +88,8 @@ async function show(again = false) {
   const { events, gaps, names } = answers(state);
   const named = (p) =>
     p === me ? 'you' : called(spans, p, Object.hasOwn(names, p) ? names[p] : p);
-  // Each entry checked as events.js would read it, then sent in turn; the
-  // page drawn again once they are saved, or why not said.
-  const write = async (bodies, reset) => {
-    if (saving) return;
+  // Each entry checked as events.js would read it, then saved.
+  const write = (bodies, reset) => {
     for (const body of bodies) {
       const wrong = validate({
         id: 'new',
@@ -150,33 +102,7 @@ async function show(again = false) {
       if (wrong.length)
         return said.replaceChildren(`That isn’t saved: ${wrong.map((g) => g.message).join('; ')}.`);
     }
-    saving = true;
-    said.textContent = 'Saving…';
-    let written = 0;
-    try {
-      for (const body of bodies) {
-        const w = await fetch(ACTS, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-        });
-        if (!w.ok) {
-          const answer = await w.json().catch(() => ({}));
-          said.textContent = `${written ? 'Only part was saved' : 'That isn’t saved'}: ${answer.words ?? answer.error ?? `it answered ${w.status}`}.`;
-          if (written) await show();
-          return;
-        }
-        written++;
-      }
-      reset?.();
-      said.textContent = 'Saved.';
-      await show();
-    } catch (e) {
-      console.debug('events: write unconfirmed', e);
-      said.textContent = 'Couldn’t confirm the save. Check Events before trying again.';
-    } finally {
-      saving = false;
-    }
+    return save(bodies, reset);
   };
   const send = (body, reset) => write([body], reset);
   const all = Object.entries(events).sort((a, b) => b[1].at - a[1].at);
@@ -246,13 +172,22 @@ async function show(again = false) {
     if (link) s.append(button('Share event', () => share(link)));
     if (e.host === me) {
       const edit = form(
-        [field('When ', 'when', e.when, ''), field('Where ', 'where', e.where, '')],
+        [
+          field('When ', { name: 'when', id: '', defaultValue: e.when }),
+          field('Where ', { name: 'where', id: '', defaultValue: e.where }),
+        ],
         'Save changes',
-        ({ when, where }, f) =>
+        (data, f) =>
           send(
             {
               corrects: e.post,
-              op: { kind: EVENT, event, what: e.what, when: when.trim(), where: where.trim() },
+              op: {
+                kind: EVENT,
+                event,
+                what: e.what,
+                when: data.get('when').trim(),
+                where: data.get('where').trim(),
+              },
             },
             () => {
               f.reset();
@@ -278,17 +213,21 @@ async function show(again = false) {
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
   const post = form(
-    [field('What ', 'what'), field('When ', 'when'), field('Where ', 'where')],
+    [
+      field('What ', { name: 'what' }),
+      field('When ', { name: 'when' }),
+      field('Where ', { name: 'where' }),
+    ],
     'Post it to your group',
-    ({ what, when, where }, f) =>
+    (data, f) =>
       send(
         {
           op: {
             kind: EVENT,
             event: id(),
-            what: what.trim(),
-            when: when.trim(),
-            where: where.trim(),
+            what: data.get('what').trim(),
+            when: data.get('when').trim(),
+            where: data.get('where').trim(),
           },
         },
         () => f.reset(),
@@ -297,7 +236,6 @@ async function show(again = false) {
   post.querySelector('button').id = 'post';
   app.replaceChildren(
     el('h1', 'Events'),
-    reading,
     said,
     ...(listed.length
       ? listed
@@ -317,7 +255,5 @@ async function show(again = false) {
     );
 }
 
-show();
-setInterval(() => {
-  if (!document.hidden) void show(true);
-}, 5000);
+read();
+poll(() => read(true), 5000);
