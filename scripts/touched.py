@@ -107,8 +107,9 @@ def main(base, given=None):
         return len(literal) < src.count("import(") or any(h.is_relative_to(ROOT / "web/tests") or not h.is_relative_to(ROOT) for h in heads)
 
     # A name as a whole word: owed.mjs is not named by borrowed.mjs.
-    def names(src, f):
-        return re.search(r"(?<![\w.-])" + re.escape(Path(f).name), src) is not None
+    def names(src, f):  # the substring first: a regex for every pair took script laws from 22 s to 288 s
+        name = Path(f).name
+        return name in src and re.search(r"(?<![\w.-])" + re.escape(name), src) is not None
 
     imports = {f: ({g for g in tests if g != f and names(src, g)}, unknown(f, src)) for f, src in tests.items()}
 
