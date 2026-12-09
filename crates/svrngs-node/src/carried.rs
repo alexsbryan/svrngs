@@ -274,6 +274,11 @@ fn own_folder(
 
 /// Puts the card of `kind` on Give's shelf in `seed`'s group folder, as `svrngs card` does: its title, or why not in
 /// its author's words.
+#[cfg(not(unix))]
+pub fn shelve(_: &Path, _: &Seed, _: &str, _: &str) -> Result<String, String> {
+    Err("Give isn't on this system".into())
+}
+#[cfg(unix)]
 pub fn shelve(data_dir: &Path, seed: &Seed, kind: &str, text: &str) -> Result<String, String> {
     let (group, name) = (seed.id(), seed.name());
     let dir = own_folder(data_dir, &group, Some(seed))?;

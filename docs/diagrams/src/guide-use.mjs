@@ -191,14 +191,14 @@ export function guideUse(k, draw) {
     b += k.text(74, 228, 'a program', { size: 18, weight: 700 });
     b += k.text(74, 252, 'chat app, editor, script', { size: 15 });
     b += k.text(74, 292, 'base URL', { size: 15, weight: 700 });
-    b += k.text(74, 314, 'http://….localhost:…/v1', { size: 15, mono: true });
+    b += k.text(74, 314, 'http://127.0.0.1:…/v1', { size: 15, mono: true });
     b += k.text(74, 352, 'API key', { size: 15, weight: 700 });
     b +=
       k.rect(70, 362, 180, 32, { fill: 'whitesmoke', sw: 2 }) +
       k.text(80, 384, 'any text', { size: 15, mono: true });
     b += k.arrow(320, 300, 378, 300, { sw: 3, head: 11 });
     b += svrngs(380, 200, 200, 220);
-    b += k.tick(402, 271, 7) + k.text(420, 276, 'Play is on', { size: 16 });
+    b += k.tick(402, 271, 7) + k.text(420, 276, 'Connect is on', { size: 16 });
     b += k.tick(402, 305, 7) + k.text(420, 310, 'Bo’s own program', { size: 16 });
     b += lit(396, 352, 'key stops here', 17);
     b += k.text(396, 392, 'asks as Bo', { size: 16 });
@@ -214,14 +214,14 @@ export function guideUse(k, draw) {
     b += k.text(974, 256, 'Sam’s coder', { size: 15 });
     b += k.text(974, 282, ':8101', { size: 15, mono: true });
 
-    b += lit(40, 488, 'Play lets in your own programs. Sam never sees their key.', 20);
+    b += lit(40, 488, 'Connect lets in your own programs. Sam never sees their key.', 20);
     draw(
       'guide/models.svg',
       W,
       H,
       b,
       'A program on your computer calls a friend’s model',
-      'A program on Bo’s computer calls the address Bo copied with Play on, a name ending in .localhost, with any text as its API key. Bo’s svrngs lets in only Bo’s own programs, drops the key, and asks Sam’s computer as Bo. Sam’s computer checks it is Bo, adds Sam’s own key if llama-server has one, and passes the request to llama-server.',
+      'A program on Bo’s computer calls the address Bo copied with Connect on, a port on 127.0.0.1, with any text as its API key. Bo’s svrngs lets in only Bo’s own programs, drops the key, and asks Sam’s computer as Bo. Sam’s computer checks it is Bo, adds Sam’s own key if llama-server has one, and passes the request to llama-server.',
     );
   }
 
@@ -281,7 +281,7 @@ export function guideUse(k, draw) {
   }
 
   // ==========================================================================
-  // games — Play: the game connects to your own computer
+  // games — Connect: the game connects to your own computer
   // ==========================================================================
   {
     const W = 1200,
@@ -289,7 +289,7 @@ export function guideUse(k, draw) {
     let b = '';
     b += band(
       W,
-      'Play: your game connects to your computer.',
+      'Connect: your game connects to your computer.',
       'svrngs carries it to Sam’s server.',
       'guide/games',
     );
@@ -298,7 +298,7 @@ export function guideUse(k, draw) {
     b += k.rect(60, 200, 560, 80, { fill: C.paper, sw: 2 });
     b += k.text(76, 228, 'Sam’s minecraft', { size: 17, weight: 700 });
     b += k.text(76, 262, 'Connect to 127.0.0.1:41821. Copied.', { size: 15 });
-    b += btn(536, 210, 'Play');
+    b += btn(536, 210, 'Connect');
     b += app(60, 310, 220, 110, 'Minecraft');
     b += k.text(74, 366, 'Multiplayer,', { size: 15 });
     b += k.text(74, 388, 'Add Server', { size: 15 });
@@ -324,8 +324,8 @@ export function guideUse(k, draw) {
       W,
       H,
       b,
-      'Play: your game connects to your own computer',
-      'Ana presses Play on Sam’s minecraft, and the row says Connect to 127.0.0.1:41821. Copied. Ana’s Minecraft connects to that address on Ana’s own computer; svrngs carries it to Sam’s computer, which lent the port with svrngs share 25565 --tcp, and on to Sam’s Minecraft server on 25565.',
+      'Connect: your game connects to your own computer',
+      'Ana presses Connect on Sam’s minecraft, and the row says Connect to 127.0.0.1:41821. Copied. Ana’s Minecraft connects to that address on Ana’s own computer; svrngs carries it to Sam’s computer, which lent the port with svrngs share 25565 --tcp, and on to Sam’s Minecraft server on 25565.',
     );
   }
 

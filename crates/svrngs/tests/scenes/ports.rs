@@ -61,7 +61,10 @@ pub(crate) async fn lends(scene: &Scene, who: &Person, port: u16, how: &str, nam
 /// row says to connect to, which the page copied.
 async fn plays(engine: Engine, who: &Person, group: &str, name: &str) -> SocketAddr {
     let press = json!([
-        format!("#home .index li:has-text('{name}') button:has-text('Play')"),
+        format!(
+            "#home .index li:has-text('{name}') button:has-text('{}')",
+            svrngs_node::play::word()
+        ),
         null,
         true
     ]);

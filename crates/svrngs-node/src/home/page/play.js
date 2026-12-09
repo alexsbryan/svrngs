@@ -12,6 +12,7 @@
 import { html, useEffect, useRef, useStore } from '../ui/view.js?v=__VERSION__';
 import { go, machine } from '../ui/machine.js?v=__VERSION__';
 import { Act } from '../ui/parts.js?v=__VERSION__';
+import { CONNECT } from './connect.js?v=__VERSION__';
 import { keyOf, same, turns } from './lend-key.js?v=__VERSION__';
 import { get, post } from './routes.js?v=__VERSION__';
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
@@ -75,13 +76,8 @@ import { get, post } from './routes.js?v=__VERSION__';
  *   | { run: 'turn', n: number, l: Port, off: boolean, failed: 'refused' }} Effect
  */
 
-/** @type {(serial: number, playing: Playing[]) => Answered} */
-const answer = (serial, playing) => ({
-  type: 'answered',
-  n: serial,
-  plays: playing,
-  why: `${playing.length} on`,
-});
+/** @type {(serial: number, on: Playing[]) => Answered} */
+const answer = (serial, on) => ({ type: 'answered', n: serial, plays: on, why: `${on.length} on` });
 // Where a program here connects to what Play opened, copied, or why not.
 /** @param {Playing | undefined} playing */
 const copy = (playing) =>
@@ -107,8 +103,8 @@ export const PLAY = {
       })),
   },
   step: turns('play', {
-    busy: 'what has Play on',
-    taker: 'Play',
+    busy: `what has ${CONNECT} on`,
+    taker: CONNECT,
     refused: (said, why) => `${said ?? ''} ${why}`,
     // A read copies nothing, and keeps what a turn copied before it.
     answered: (state, message) => {
@@ -128,7 +124,7 @@ export const play = machine(
 );
 // What Play does, said once as the caption of the index's ports that have
 // one (index.js), never beside each Play, of one port and of many alike.
-export const PLAYS = 'Play opens one on this computer, for a program here to connect to.';
+export const PLAYS = `${CONNECT} opens one on this computer, for a program here to connect to.`;
 
 /** @param {State} state */
 const active = (state) => (state.at.play === 'unread' ? [] : (state.plays ?? []));
@@ -166,7 +162,7 @@ export function Turn({ l: lend, words, round, by, id }) {
     if (port && !port.reportValidity()) return;
     play.dispatch(port?.value ? { ...ask, l: { ...ask.l, local_port: port.valueAsNumber } } : ask);
   };
-  const act = open ? 'Stop' : 'Play';
+  const act = open ? 'Stop' : CONNECT;
   const whose = `${lend.person ? `${lend.person}’s ` : ''}${lend.name}`;
   return html`
     <${Tag}>

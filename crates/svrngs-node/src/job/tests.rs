@@ -580,6 +580,7 @@ fn a_unit_whose_files_its_manager_has_not_read_is_not_granted() {
 
 /// A home behind a link (`/home` to `/var/home`) is its person's by either name; a link out of `~/.config/` is not.
 /// Planted: `led` not following links.
+#[cfg(unix)]
 #[test]
 fn a_home_behind_a_link_is_its_person_s_by_either_name_and_a_link_out_of_it_is_not() {
     let root = tempfile::tempdir().unwrap();

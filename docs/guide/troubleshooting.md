@@ -176,14 +176,23 @@ front of what it refuses.
 
 - **A program gets a page saying *"Open svrngs from your computer"***, or
   a 401, at a friend's lend's address. Press **Address** beside the lend on
-  your home page, then **Play**: while Play is on, a program of yours reaches it there
+  your home page, then **Connect**: while Connect is on, a program of yours reaches it there
   with any text as its key. [Models](models.md) has examples.
-- ***"Play lets in programs of your own account on this computer, and …"***
-  Play is on, and the request came from a program another account runs,
+- ***"Connect lets in programs of your own account on this computer, and …"***
+  Connect is on, and the request came from a program another account runs,
   or from one svrngs couldn't tell. Run the program as yourself.
 - **`{"error":"this page answers only itself"}`**
   The program was given your home page's address. Give it the address
-  **Play** copies instead.
+  **Connect** copies instead.
+- **A program says *"no such host"***, or that it can't find the address.
+  It was given an address ending in `.localhost`, which is for a browser.
+  Press **Connect** again and give it the one that copies, which starts
+  `http://127.0.0.1:`. A program in a container also has to share this
+  computer's network to reach `127.0.0.1` here.
+- ***"this answers programs on this computer at http://127.0.0.1:…/ itself, never a page in a browser or a name"***
+  The address was opened in a browser, or reached by another name such
+  as `localhost`. Give the program the address exactly as copied; open
+  the app in a browser from its name on your group's page.
 
 ## Removing someone, and leaving
 
@@ -222,7 +231,7 @@ front of what it refuses.
 ## Games
 
 - ***"Closed for now: another program on this computer holds 127.0.0.1:34197. Stop that program, and it opens again."***
-  After you press **Play**, something on your own computer already uses
+  After you press **Connect**, something on your own computer already uses
   that port, often your own copy of the game's server. Stop it.
 - ***"This computer can’t keep apps yet."***, on Give's page.
   Keeping a game needs Podman, and **Allow your groups to run apps on this computer** switched on

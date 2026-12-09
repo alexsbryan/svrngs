@@ -33,12 +33,12 @@ For any other game, use its port and whichever of the two it speaks.
 ## Join a friend's game
 
 Ana opens the home page. Sam's row reads *Sam’s minecraft*, with
-*Play opens one on this computer, for a program here to connect to.* and a
-**Play** button.
+*Connect opens one on this computer, for a program here to connect to.* and a
+**Connect** button.
 
 ![Ana’s Minecraft connects to 127.0.0.1:41821 on Ana’s own computer, and svrngs carries it to Sam’s server on 25565.](../diagrams/guide/play.svg)
 
-1. Ana presses **Play**. The row now says *Connect to 127.0.0.1:41821.
+1. Ana presses **Connect**. The row now says *Connect to 127.0.0.1:41821.
    Copied.* (the number will differ), with **Stop**.
 2. In Minecraft, Ana picks Multiplayer, then Add Server, pastes the address,
    and joins.
@@ -46,13 +46,13 @@ Ana opens the home page. Sam's row reads *Sam’s minecraft*, with
 For Factorio it's Multiplayer, then Connect to address, and paste.
 
 If your game expects a fixed port, enter it in **Local port (optional)**
-before pressing **Play**. To change it, press **Stop**, enter the new one
-and press **Play**.
+before pressing **Connect**. To change it, press **Stop**, enter the new one
+and press **Connect**.
 
 The address stays the same for that lend, so the game's saved server keeps
-working. Press **Play** again after a restart if it's off.
+working. Press **Connect** again after a restart if it's off.
 
-**While Play is on, any program on your computer can reach the game as
+**While Connect is on, any program on your computer can reach the game as
 you.** So it's listed on your home page under **This computer**, in **On
 your network**, as *Sam’s minecraft · on this computer: localhost:25565*,
 with its own **Stop**. Nothing listens once it's off.
@@ -106,7 +106,7 @@ start**. (Factorio asks nothing, so it starts right away.)
 
 The row reads *Minecraft · kept by your computer*; on everyone else's page,
 *kept by Cy’s computer*. Cy's computer lends it through svrngs, and
-friends press **Play** on its row, as above.
+friends press **Connect** on its row, as above.
 
 Each player needs their own copy of the game in the version Give runs:
 Minecraft: Java Edition 26.3, Factorio 2.1.23.
@@ -125,7 +125,7 @@ Nothing moves until Bo says yes. Then Cy's computer stops lending the game,
 copies it one last time and stops it, and Bo's computer starts it from that
 copy. Every row reads *kept by Bo’s computer*.
 
-The game is now lent from Bo's computer, so friends press **Play** on its
+The game is now lent from Bo's computer, so friends press **Connect** on its
 new row and paste the address it gives.
 
 ## When the computer keeping it goes quiet

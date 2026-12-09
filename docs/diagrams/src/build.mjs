@@ -178,7 +178,7 @@ function door() {
   b += k.rect(755, 222, 385, 30, { fill: 'whitesmoke', sw: 2 });
   b += k.text(765, 242, 'http://jellyfin-3f9a.localhost/', { size: 13, mono: true });
   b += k.rect(755, 274, 62, 30, { fill: C.lit, sw: 3 });
-  b += k.text(786, 295, 'Play', { size: 15, weight: 700, anchor: 'middle' });
+  b += k.text(786, 295, 'Connect', { size: 15, weight: 700, anchor: 'middle' });
   b += k.text(830, 295, '→ 127.0.0.1:25565', { size: 14, mono: true });
 
   b += k.owned(735, 352, 425, 150, 'Cy’s phone');

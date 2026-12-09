@@ -213,6 +213,7 @@ pub fn label(base: &str) -> String {
 
 /// The job svrngs keeps program `name` as, as its grant names it: its systemd unit (Keeper's `unit::unit_name`), or
 /// launch agent label on a Mac.
+#[cfg(unix)]
 pub fn kept_as(name: &crate::keep::Name) -> String {
     #[cfg(target_os = "macos")]
     return format!("{}{}", mac::PREFIX, name.as_str());

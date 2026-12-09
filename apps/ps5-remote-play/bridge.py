@@ -136,7 +136,7 @@ def main():
         if count not in (3, len(PORTS)) or len(set(args.ports)) != count or any(
             not 1 <= p <= 65535 or p in ports for p in args.ports
         ):
-            parser.error("give the three or four distinct port numbers shown by svrngs Play")
+            parser.error("give the three or four distinct port numbers shown by svrngs Connect")
         targets = [(LOOPBACK, p) for p in args.ports]
     logging.basicConfig(level=logging.DEBUG if args.debug else logging.INFO, format="%(message)s")
     try:

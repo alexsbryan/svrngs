@@ -53,7 +53,7 @@ tested separately; a page loading does not prove a program request works.
    group. Use the job's name, such as `embed`, for **Its name:**.
 5. For a job marked **Open: address**, open its row under **What you lend**
    and tick **For programs**. Check the shared address on a phone: it should
-   give the friend the address and **Play**, rather than a misleading chat
+   give the friend the address and **Connect**, rather than a misleading chat
    page. For **Open: page**, open it on a phone and make one real request.
    Run `node apps/model-kit/describe.mjs` from a group member's computer
    to test the program route for every listed job. It reports failed or
@@ -109,7 +109,7 @@ svrngs run embed --port 8101 -- ~/model-kit/embed/llama-b12835/llama-server -m ~
 ```
 
 Lend it as `embed`, then under **What you lend** tick **For programs** on its
-row. The group sees Play and its address first, because this job returns
+row. The group sees Connect and its address first, because this job returns
 numbers to a program; llama-server's chat page can produce text, but it is
 not an embedding test. The address still answers `GET /v1/models` and
 `POST /v1/embeddings` with model `embed`. Test it through Pantry's

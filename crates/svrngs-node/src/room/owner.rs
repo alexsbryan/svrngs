@@ -25,8 +25,11 @@ use crate::origin::{Appending, Unconsented};
 /// address, unseen by iroh's watch.
 pub(crate) use crate::network::LOOK_EVERY;
 
-/// Each lend served, by its label: where, and its listener.
-type Listening = BTreeMap<Label, (SocketAddr, AbortOnDropHandle<()>)>;
+/// Where a lend is served, and its listener.
+pub(crate) type Listener = (SocketAddr, AbortOnDropHandle<()>);
+
+/// Each lend served, by its label.
+pub(crate) type Listening = BTreeMap<Label, Listener>;
 
 /// The room's owner's handle ([`spawn`]), held by the node's routers.
 pub(crate) type Room = kept::Owner<Turn, InRoom>;
@@ -97,7 +100,7 @@ async fn serve(at: &Asking, on: &[On], listening: &mut Listening) -> Vec<InRoom>
                     listening.insert(label, kept);
                     Served::At(addr)
                 }
-                None => listen(at, label, addr, listening).await,
+                None => at_room(at, label, addr, listening).await,
             },
             closed => closed,
         };
@@ -112,25 +115,38 @@ async fn serve(at: &Asking, on: &[On], listening: &mut Listening) -> Vec<InRoom>
     room
 }
 
+/// Binds `addr` and serves one lend's `routes` there, each request with its caller's address: the room's and Play's.
+/// Or why it is not bound.
+pub(crate) async fn listen(addr: SocketAddr, routes: Router) -> std::io::Result<Listener> {
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    let routes = routes.into_make_service_with_connect_info::<SocketAddr>();
+    let serving = tokio::spawn(async move { drop(axum::serve(listener, routes).await) });
+    Ok((addr, AbortOnDropHandle::new(serving)))
+}
+
 /// Serves `label` at `addr` to callers on this network asking for `addr`: [`Served::At`], or [`Served::Taken`] when
-/// another program holds the address.
-async fn listen(at: &Asking, label: Label, addr: SocketAddr, listening: &mut Listening) -> Served {
-    let listener = tokio::net::TcpListener::bind(addr)
-        .await
-        .inspect_err(|e| tracing::debug!(target: "room", %addr, %label, error = %e, "room: not served — another program holds its address"));
-    let Ok(listener) = listener else {
-        return Served::Taken;
-    };
+/// another program holds it.
+async fn at_room(at: &Asking, label: Label, addr: SocketAddr, listening: &mut Listening) -> Served {
     let door = move |request: Request, next: Next| from_this_network(addr, request, next);
+    let state = (at.clone(), label.clone());
     let routes = Router::new()
         .fallback(in_room)
-        .with_state((at.clone(), label.clone()))
-        .layer(from_fn(door))
-        .into_make_service_with_connect_info::<SocketAddr>();
-    let serving = tokio::spawn(async move { drop(axum::serve(listener, routes).await) });
-    tracing::info!(target: "room", %addr, %label, "room: serving a lend to this computer's network");
-    listening.insert(label, (addr, AbortOnDropHandle::new(serving)));
-    Served::At(addr)
+        .with_state(state)
+        .layer(from_fn(door));
+    let bound = listen(addr, routes).await;
+    tracing::info!(target: "room", %addr, %label, refused = ?bound.as_ref().err(), "room: serving a lend to this computer's network, unless another program holds its address");
+    bound.map_or(Served::Taken, |kept| {
+        listening.insert(label, kept);
+        Served::At(addr)
+    })
+}
+
+/// What `request` asked for, its `Host` or else its authority, and whether that is `at` itself: never a name, which
+/// anyone could point here.
+pub(crate) fn asked_for(at: SocketAddr, request: &Request) -> (Option<&str>, bool) {
+    let host = request.headers().get(HOST).map(|h| h.to_str().ok());
+    let asked = host.unwrap_or(request.uri().authority().map(|a| a.as_str()));
+    (asked, asked.and_then(|a| a.parse().ok()) == Some(at))
 }
 
 /// A room door caller proves nothing of entries to write as this person: its one check is of addresses, which prove no
@@ -147,10 +163,8 @@ async fn in_room(State((at, label)): State<(Asking, Label)>, req: Request) -> Ha
 /// could point here; else 403.
 pub(super) async fn from_this_network(at: SocketAddr, request: Request, next: Next) -> Response {
     let caller = crate::session::peer(&request).map(|c| c.ip());
-    let host = request.headers().get(HOST).map(|h| h.to_str().ok());
-    let asked = host.unwrap_or(request.uri().authority().map(|a| a.as_str()));
+    let (asked, to_room) = asked_for(at, &request);
     let home = guess(caller) == Whereabouts::Home;
-    let to_room = asked.and_then(|a| a.parse().ok()) == Some(at);
     tracing::debug!(target: "room", ?caller, home, ?asked, to_room, %at, path = %request.uri().path(), "room: let in only a caller on this network asking for the room's address; any other refused, saying why");
     let why = match (home, to_room) {
         (true, true) => return next.run(request).await,

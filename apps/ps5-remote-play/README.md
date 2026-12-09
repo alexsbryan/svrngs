@@ -11,7 +11,7 @@ or newer on macOS or Linux, with no third-party modules.
 127.0.0.1. Leave it in the foreground. `--debug` before `home` shows
 connections, flow openings and forwarding errors without packet contents.
 On the Deck, set each lend's **Local port (optional)** to the Chiaki port
-below and press **Play**. The port is restored by svrngs at startup.
+below and press **Connect**. The port is restored by svrngs at startup.
 
 | Traffic | Chiaki and PS5 port | Home bridge port | svrngs lend |
 | --- | --- | --- | --- |
@@ -22,9 +22,9 @@ below and press **Play**. The port is restored by svrngs at startup.
 
 ## How it's made
 
-The existing [raw-port Play](../../docs/guide/games.md#join-a-friends-game)
+The existing [raw-port Connect](../../docs/guide/games.md#join-a-friends-game)
 carries TCP streams and UDP datagrams, with group access checked on the
-lender. Play on the Deck opens the lends at Chiaki's fixed ports. The home
+lender. Connect on the Deck opens the lends at Chiaki's fixed ports. The home
 bridge forwards to the console's private LAN address. TCP preserves
 half-close; UDP preserves packet
 boundaries and uses a separate upstream socket for each local sender. In
@@ -51,7 +51,7 @@ python3 -B apps/ps5-remote-play/rehearse.py target/debug/svrngs
 This uses two temporary svrngs homes, a temporary loopback relay and
 four stand-in sockets. svrngs may still contact its default relay to
 find the other node. The rehearsal checks all four channels through fixed
-Play ports and the home bridge, including a TCP half-close, 1468-byte UDP
+Connect ports and the home bridge, including a TCP half-close, 1468-byte UDP
 requests, and the stream going dark after `unshare`. It needs the Chiaki
 ports, TCP 37900, and ports 20295, 20296, 20297 and 20302 free. This checks
 wiring; the Rest Mode wake and gameplay need the console.
