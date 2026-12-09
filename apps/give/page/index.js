@@ -19,6 +19,7 @@
 // container, image, volume, snapshot, keeper or port forwarding here.
 import { bind } from './vendor/call.mjs';
 import * as build from './vendor/fold.js';
+import { button as press, el, poll, reader } from './kit.js';
 
 const ACTS = 'svrngs/acts';
 const PODMAN = 'https://podman.io/docs/installation';
@@ -39,13 +40,9 @@ const fold = bind(build);
 const trace = (what, fields = {}) => console.debug('Give:', what, JSON.stringify(fields));
 const told = new Set();
 const app = document.getElementById('app');
-const el = (tag, text, ...kids) => {
-  const e = document.createElement(tag);
-  e.append(text ?? '', ...kids);
-  return e;
-};
+// `quiet` for a press that is one of several ways on, drawn lighter (style.css).
 const button = (text, act, quiet) =>
-  Object.assign(el('button', text), { onclick: act, className: quiet ? 'quiet' : '' });
+  Object.assign(press(text, act), { className: quiet ? 'quiet' : '' });
 const link = (text, href) =>
   Object.assign(el('a', text), { href, target: '_blank', rel: 'noopener' });
 // Which card's asks are shown, which card's computers to move it to,
@@ -56,6 +53,9 @@ let moving = null;
 let taking = null;
 let refused = null;
 let cards = null;
+// A card's asks, a move or a start instead open: the round reads nothing, so what was open stays to press.
+const filling = () => asking !== null || moving !== null || taking !== null;
+const read = reader({ name: 'Give', words: 'What your group keeps', filling, onRead: draw });
 
 /** A time as a person reads it: hours and minutes today, with the day before. */
 function when(ts) {
@@ -485,27 +485,12 @@ async function show() {
     if (!Array.isArray(cards))
       return down('The shelf can’t be read just now: bring Give to your group again.');
   }
-  // A read that can't reach svrngs, as while it restarts for an update, is
-  // said, and what the page last read goes with it: never shown as current
-  // (give-page-down). The next round reads again.
-  const r = await fetch(ACTS).catch(
-    (e) => (trace('svrngs/acts not reached', { error: String(e) }), null),
-  );
-  if (r === null) {
-    return down(
-      'What your group keeps can’t be read just now: svrngs on this computer isn’t answering. This page will try again by itself.',
-    );
-  }
-  // A body that is not JSON is said as that, never read as nothing kept.
-  const read = await r
-    .json()
-    .catch((e) => (trace('the answer is not JSON', { status: r.status, error: String(e) }), null));
-  trace('svrngs/acts answered', { status: r.status, ops: read?.ops?.length ?? null });
-  if (!r.ok || read === null || !Array.isArray(read.ops)) {
-    return down(
-      `What your group keeps can’t be read just now: ${read?.error ?? `this computer answered ${r.status}`}.`,
-    );
-  }
+  // A read that can't reach svrngs, as while it restarts for an update, is said, and what the page last read goes
+  // with it: never shown as current (give-page-down). The next round reads again.
+  return read();
+}
+
+async function draw(read) {
   const kept = fold(read.ops, Math.floor(Date.now() / 1000));
   // Whether svrngs opens each web app kept now and answering, asked of it
   // once a round (A4): a keeping recorded is not proof its app answers.
@@ -532,4 +517,7 @@ async function show() {
 }
 
 show();
-setInterval(() => asking === null && moving === null && taking === null && show(), 3000);
+// Each round draws anew, as who answers and since when change with the clock, not only with the record.
+poll(() => {
+  if (!filling()) return show();
+}, 3000);
