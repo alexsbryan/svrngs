@@ -105,7 +105,8 @@ export function createAttribution() {
       fresh.sort(order);
       const last = absorbed[absorbed.length - 1];
       const inOrder = last === undefined || order(last, fresh[0]) < 0;
-      absorbed.push(...fresh);
+      // Spreading a restart's every act onto the call stack throws past ~120k acts.
+      for (const act of fresh) absorbed.push(act);
       if (inOrder) {
         fresh.forEach(replay);
       } else {
