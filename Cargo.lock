@@ -4851,6 +4851,7 @@ dependencies = [
  "ed25519-dalek 2.2.0",
  "eudoxia",
  "eudoxia-community",
+ "form_urlencoded",
  "hex",
  "serde",
  "serde_json",
