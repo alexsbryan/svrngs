@@ -1,5 +1,5 @@
-//! A phone borrows from a library (svrn-docs LENDING_CLUB_BORROW.md): the link pasted on the group's page opens the
-//! lend, through an open relay, as nobody. The browser half is `web/tests/borrowed.mjs`.
+//! A phone borrows from a library by a link pasted on the group's page, through an open relay, as nobody.
+//! Browser half: `web/tests/borrowed.mjs`.
 
 use super::*;
 
@@ -7,8 +7,8 @@ use super::*;
 const LIBRARY: u8 = 9;
 
 in_webkit!(
-    /// A phone opens what a library lends its group by link (B1-B3, B9): kept on the page alone, carried as nobody.
-    /// Planted: the library's pass length at 300 s; the holder's link sent.
+    /// A phone opens a library's lend by link, kept on the page, carried as nobody (B1-B3, B9).
+    /// Planted: the library's pass at 300 s.
     a_phone_opens_what_a_library_lends_its_group_by_link
 );
 async fn a_phone_opens_what_a_library_lends_its_group_by_link(engine: Engine) {
