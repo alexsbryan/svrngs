@@ -226,7 +226,9 @@ jobs:
       # Give manager.log, never its .svrngs, which holds its keys. Run
       # 47625878483's WebKit lend and 47636027316's g_crash_02 failed on
       # GitHub's runner alone, with none kept.
-      - if: failure()
+      # Kept too where a fragile test failed and then passed alone
+      # (scripts/again.py): the flake's own failed run, and each scene's result.
+      - if: failure() || hashFiles('target/again/**') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: evidence-${{ matrix.tier }}
@@ -235,6 +237,8 @@ jobs:
             target/scenes/**/*.log
             target/acceptance/**/svrngs.log
             target/acceptance/**/manager.log
+            target/again/
+            target/scenes/**/result.json
           if-no-files-found: ignore
           retention-days: 14
 

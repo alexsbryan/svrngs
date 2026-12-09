@@ -179,6 +179,28 @@ not judge (an awake computer slower than its answer's bound) is read
 again, then said could-not-judge through `common/unjudged.rs`, never
 failed.
 
+### A fragile test is run again alone
+
+A test `docs/seams.tsv` calls `fragile` crosses a seam a loaded host
+makes late or loses, so one failure of it among a whole run's tests is not
+yet a verdict (of 17 failed runs of `check.yml` to 2026-12-08, 10 failed
+on fragile tests alone, a different few each time). When a step fails, `scripts/again.py`
+reads cargo's list of the tests that failed and runs each again, alone and
+one at a time, through the step's own command:
+
+| The failed tests | The step |
+|---|---|
+| each fragile, each passes alone | could-not-judge, each named; the failed run's output kept in `target/again/<step>.log` |
+| one fails again | failed |
+| one not fragile by seams.tsv, or more than 5 | failed, nothing run again |
+| not cargo's list (a Node suite, a limit reached) | failed, nothing run again |
+
+A flake is named on every run it shows in, never passed and never
+dropped: its row is the list of what to move to a deterministic path
+next (§"Seam migration ledger"). The plants: a fragile test that fails
+once then passes, and one that always fails (`scripts/tests/test_again.py`,
+and each in `crates/svrngs-node/tests/room.rs` against cargo itself).
+
 ### The group of 25
 
 check.sh's `group of 25` holds a group's core size (svrn-docs
