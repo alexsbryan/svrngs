@@ -13,9 +13,13 @@
 // its module and layout, in each engine, is page.test.mjs's.
 
 import assert from 'node:assert/strict';
+import { register } from 'node:module';
 import { test } from 'node:test';
 
 import { ledger, read } from '../../web/tests/pages/owed.mjs';
+
+// index.js's ./kit.js, beside it as the shelf brings it.
+register('../kit/beside.mjs', import.meta.url);
 
 /** canon's words and svrngs's own, which the page never says (fence 6). */
 const NOT_SAID = /\b(scope|ratif\w*|commitments?|acts?|actors?|canon|member|key|record)\b/i;
@@ -122,13 +126,21 @@ test('a house answers the question, proposes a rule, and two others agree to it'
   }));
   const record = house(founders);
   const traced = [];
-  const was = { fetch: globalThis.fetch, document: globalThis.document, debug: console.debug };
+  const was = {
+    fetch: globalThis.fetch,
+    document: globalThis.document,
+    debug: console.debug,
+    setInterval: globalThis.setInterval,
+  };
   globalThis.fetch = record.fetch;
+  // The page looks again every 5 s (index.js `poll`); a law opens it again instead, so none is kept running.
+  globalThis.setInterval = () => 0;
   console.debug = (...words) => traced.push(words.join(' '));
   t.after(() => {
     globalThis.fetch = was.fetch;
     globalThis.document = was.document;
     console.debug = was.debug;
+    globalThis.setInterval = was.setInterval;
   });
   let app;
   const said = [];

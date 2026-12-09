@@ -72,7 +72,9 @@ async function serve(spans) {
     const file =
       path === '/look.css'
         ? join(ROOT, 'crates/svrngs-node/src/home/look.css')
-        : join(HERE, normalize(path === '/' ? 'index.html' : path));
+        : path === '/kit.js'
+          ? join(ROOT, 'apps/kit/kit.js')
+          : join(HERE, normalize(path === '/' ? 'index.html' : path));
     try {
       res
         .writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })

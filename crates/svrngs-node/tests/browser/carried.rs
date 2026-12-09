@@ -283,6 +283,8 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
     ] {
         std::fs::copy(canon.join(f), rules.join(f)).unwrap();
     }
+    // The kit, beside it as the shelf brings it (apps/kit/kit.js).
+    std::fs::copy(repo().join("apps/kit/kit.js"), rules.join("kit.js")).unwrap();
     carried_at(&ada, "House-rules").await;
     lend(
         dirs[0].path(),
