@@ -7,7 +7,7 @@
 // there. A Windows computer follows the native preview setup and can copy
 // the link into its local home page; it takes no Unix installer.
 import { go, no } from '../ui/machine.js?v=__VERSION__';
-import { ComputerLine } from './computer-line.js?v=__VERSION__';
+import { ComputerLine, founds } from './computer-line.js?v=__VERSION__';
 import { HowItReaches } from './how-it-reaches.js?v=__VERSION__';
 import { windowsSetup } from './windows-release.js?v=__VERSION__';
 /** @import { Io, Takes } from '../ui/machine.js?v=__VERSION__' */
@@ -72,6 +72,8 @@ export const takes = {
 export const heading = {
   elsewhere: (state) =>
     state.line?.[0] === 'opens' && ['This link opens in svrngs on your computer.', 'good'],
+  // With no link, a computer is here to start a group: nothing is missing.
+  enter: (state) => founds(state.line) && ['Start a group'],
 };
 
 // The page's own address, which only the edge reads.

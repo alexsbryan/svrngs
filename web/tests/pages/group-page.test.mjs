@@ -568,8 +568,8 @@ test('the door and the index on a phone: who is on, whose group since when, and 
 // browser::the_page_opened_with_no_link_offers_a_founder_s_line, both
 // engines: with no link and no group, a computer is offered the line that
 // gets svrngs, the page's address where the link goes, saying it is a
-// founder's, and Copy writes it; a phone, no line; each says to open the
-// group's link. And the computer half of
+// founder's, under the heading "Start a group", and Copy writes it; a phone,
+// no line, and says to open the group's link. And the computer half of
 // browser::the_page_offers_a_computer_one_line_and_sends_the_token_nowhere:
 // a link's line carries its `#` part, and a phone is offered none.
 test('a computer is offered one line, a founder’s with no link and a joiner’s with one, and Copy writes it; a phone none', async (t) => {
@@ -608,13 +608,14 @@ test('a computer is offered one line, a founder’s with no link and a joiner’
     const phone = await opened(fragment, { kept: [] });
     assert.equal(byId(phone.drawn(ComputerLine), 'computer').props.hidden, true, 'a phone, none');
     assert.equal(phone.state.line, undefined);
-    assert.ok(
-      phone.refused.includes('offer: no line offered: not a computer, or not a token'),
-      phone.refused.join('\n'),
-    );
-    if (!fragment)
-      for (const page of [computer, phone])
-        assert.deepEqual(page.heading(), ['Open this page from your group’s link.', 'bad']);
+    if (!fragment) {
+      assert.deepEqual(computer.heading(), ['Start a group']);
+      assert.deepEqual(phone.heading(), ['Open this page from your group’s link.', 'bad']);
+    } else
+      assert.ok(
+        phone.refused.includes('offer: no line offered: not a computer, or not a token'),
+        phone.refused.join('\n'),
+      );
   }
 });
 
