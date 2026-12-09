@@ -5,7 +5,9 @@
 # before and after. Data in, markdown out; it judges nothing itself that a
 # check already judges, so it imports or reads each check's own rules.
 #   python3 scripts/pr_report.py --base <sha> --head <sha> [--tier <name>=<dir>]...
-#       [--lean-base <file>] [--lean-head <file>] [--renders <dir>]... > report.md
+#       [--lean-base <file>] [--lean-head <file>] [--renders <dir>]... [--brief] > report.md
+# --brief: the pull request's comment, the first line and the pictures alone;
+# without it, everything, for the run's page.
 # --tier fast|touched|whole=<dir>: that tier's runs.tsv (check.sh's rows) and
 # `exit` (check.sh's exit code). --earlier whole=<sha>:<conclusion>:<url>:
 # a tier not run on this push, as it last ended on this pull request (the
@@ -268,28 +270,66 @@ def yes_section(yes, unread):
 
 # --- UI -----------------------------------------------------------------------
 
-def renders(scale, summary, markdown):
-    """One ui-diff out dir's part: its a11y regressions stated plainly, a
-    before and after picture for each view whose counts differ, then its
-    summary.md one heading level down. summary: summary.json's data, or why
-    it is unread; scale: the dir's name, where summary.json names none."""
+def changed_pictures(d, views):
+    """The views whose picture differs, byte for byte, before to after, or
+    is on one side only: the page draws the same fixture the same way, so
+    equal bytes are an unchanged view (run 48220018473: all 26 equal)."""
+    side = lambda s, v: (Path(d) / s / f"{v}.png").read_bytes() if (Path(d) / s / f"{v}.png").is_file() else None  # noqa: E731
+    return [v for v in views if side("before", v) != side("after", v)]
+
+
+def pictures(scale, views, changed):
+    """Each changed view as its title over its two pictures side by side."""
+    if not changed:
+        return ["Every view looks the same before and after."]
+    out = []
+    for v in changed:
+        out += [f"**{views.get(v, v)}**", "", "| before | after |", "|---|---|",
+                f"| ![before](ui/{scale}/before/{v}.png) | ![after](ui/{scale}/after/{v}.png) |", ""]
+    return out[:-1]
+
+
+def renders(scale, summary, markdown, changed=()):
+    """One ui-diff out dir's part: its a11y regressions stated plainly, the
+    pictures of each view that looks different, then its summary.md one
+    heading level down. summary: summary.json's data, or why it is unread;
+    scale: the dir's name, where summary.json names none."""
     if isinstance(summary, str):
         return [f"### {scale}", "", f"Could not be read: {summary}."]
     scale = summary.get("scale", scale)
     out = [f"### {scale}", ""]
-    views, before, after = summary.get("views", {}), summary["before"]["counts"], summary["after"]["counts"]
+    views = summary.get("views", {})
     regressions, words = summary.get("regressions", []), summary.get("a11y", {})
     if regressions:
         out.append(f"**Assistive technology is given less in {len(regressions)} place{'s' * (len(regressions) != 1)}:** "
                    + "; ".join(f"{views.get(r['view'], r['view'])}, {words.get(r['field'], r['field'])} {r['before']} → {r['after']}" for r in regressions))
     else:
         out.append("No view gives assistive technology less than before.")
-    changed = [v for v in views if before.get(v) != after.get(v)]
-    out += ["", "Views that changed:" if changed else "No view's counts changed."]
-    out += [f"- {views[v]}: ![before](ui/{scale}/before/{v}.png) ![after](ui/{scale}/after/{v}.png)" for v in changed]
+    out += [""] + pictures(scale, views, list(changed))
     if markdown is None:
         return out + ["", "summary.md could not be read."]
     return out + [""] + [f"#{l}" if l.startswith("#") else l for l in markdown.rstrip("\n").splitlines()]
+
+
+def brief(headline_line, shown):
+    """The pull request's comment: the one line of what stands, then the
+    home page before and after, pictures only; the rest is on the run's page.
+    shown: (scale, views, changed) per out dir read, or why one is unread."""
+    out = [headline_line, "", "## The home page, before and after", ""]
+    if not shown:
+        return out + ["This push changes no file the home page is drawn from."]
+    for i, s in enumerate(shown):
+        if isinstance(s, str):
+            out += [f"Could not be read: {s}.", ""]
+            continue
+        scale, views, changed = s
+        body = pictures(scale, views, changed)
+        if i == 0:
+            out += body + [""]
+        else:
+            out += [f"<details><summary>At the {scale} scale: {len(changed)} view{'s' * (len(changed) != 1)} changed</summary>",
+                    ""] + body + ["", "</details>", ""]
+    return out
 
 
 # --- The report ---------------------------------------------------------------
@@ -371,7 +411,7 @@ def report(args):
     overs = over(lean[1][0] or {})
     yes = needs_yes(set(changed), show, raised, overs) if not unread else needs_yes(set(), show, raised, overs)
 
-    ui, regressions = [], 0
+    ui, regressions, shown = [], 0, []
     for d in args.renders:
         d = Path(d)
         text = read_text(d / "summary.json")
@@ -381,9 +421,14 @@ def report(args):
             summary = f"{d}/summary.json is not JSON: {e}"
         regressions += len(summary.get("regressions", [])) if isinstance(summary, dict) else 0
         try:
-            ui += renders(d.name, summary, read_text(d / "summary.md")) + [""]
+            views = summary.get("views", {}) if isinstance(summary, dict) else {}
+            changed = changed_pictures(d, views)
+            ui += renders(d.name, summary, read_text(d / "summary.md"), changed) + [""]
+            shown.append((summary.get("scale", d.name), views, changed) if isinstance(summary, dict) else summary)
         except (KeyError, TypeError, AttributeError) as e:
-            ui += renders(d.name, f"{d}/summary.json is not as compare.mjs writes it ({e!r})", None) + [""]
+            why = f"{d}/summary.json is not as compare.mjs writes it ({e!r})"
+            ui += renders(d.name, why, None) + [""]
+            shown.append(why)
     ui = ["## UI", ""] + (ui or ["No render of the home page on this push.", ""])
 
     budget_unread = bool(lean[0][1] or lean[1][1])
@@ -391,7 +436,10 @@ def report(args):
     for name, (sha, conclusion, url) in args.earlier.items():
         back = git("rev-list", "--count", f"{sha}..{resolved['head']}") if resolved["head"] else None
         earlier[name] = (sha, conclusion, url, int(back) if back and back.strip().isdigit() else None)
-    lines = [headline(tiers, yes, unread, budget_unread, regressions, earlier), ""]
+    first = headline(tiers, yes, unread, budget_unread, regressions, earlier)
+    if args.brief:
+        return "\n".join(brief(first, shown)) + "\n"
+    lines = [first, ""]
     lines += verdicts(tiers, earlier) + [""]
     lines += budget(lean[0], lean[1], changes) + [""]
     lines += yes_section(yes, unread) + [""]
@@ -411,6 +459,7 @@ def parse(argv):
     p.add_argument("--lean-head")
     p.add_argument("--renders", action="append", default=[], metavar="DIR")
     p.add_argument("--earlier", action="append", default=[], metavar="NAME=SHA:CONCLUSION:URL")
+    p.add_argument("--brief", action="store_true", help="the comment: the line of what stands and the pictures")
     args = p.parse_args(argv)
     tiers = {}
     for t in args.tier:

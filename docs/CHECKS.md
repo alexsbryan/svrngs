@@ -503,7 +503,9 @@ budget on both trees, and any count past its cap, which only the
 operator raises; what needs the operator's yes (the trust floor or a
 page's served policy or a listener's binds, a cap raised, `docs/DESIGN.md`,
 `.canon/`, a package new to a lockfile); and the home page before and
-after, with the pictures of each view that changed. Words, screens and
+after, with the pictures of each view whose picture changed. That is the
+run's page; the pull request's comment is its first line and the
+pictures alone, since the pictures are what saves a reviewer time. Words, screens and
 controls are readings for the reviewer and fail nothing; a view where
 controls with no name, or under 24 px, grew fails the ui-diff job, as
 an accessibility fault is one whatever the design.
