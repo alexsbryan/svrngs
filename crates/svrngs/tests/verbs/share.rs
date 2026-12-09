@@ -563,6 +563,89 @@ async fn a_port_s_code_is_shown_on_a_yes_and_enter_keeps_it_private() {
         let yes = disk::kept(sam.dir.path(), &name, true).unwrap();
         assert_eq!(yes.files.len(), shown, "{typed:?} at files added since");
     }
+    // Plant: run.rs `moved` always false. Another plotter, run from another folder and approved, isn't the code shown.
+    let other = tempfile::tempdir().unwrap();
+    let mut answers = answering(11, (4400, 79), "plotter", None).unwrap();
+    answers.shown[0].1 = Answer::Program {
+        pid: 4400,
+        start: 79,
+        program: "plotter".into(),
+        folder: Some(
+            std::fs::canonicalize(other.path())
+                .unwrap()
+                .display()
+                .to_string(),
+        ),
+    };
+    (lender.answers, lender.code) = (Some(Ok(answers)), vec![""].into());
+    shares(&lender, &args).await.unwrap();
+    assert_eq!(
+        kept(sam.dir.path()),
+        None,
+        "the old folder's code still shown"
+    );
+    assert!(disk::kept(sam.dir.path(), &name, true).is_none());
+}
+
+/// Plant: disk.rs `keep` without `unpropose`. With no terminal, a share keeps the folder a terminal would suggest as
+/// a proposal; a yes drops it.
+#[tokio::test]
+async fn a_share_with_no_terminal_proposes_its_code_and_a_yes_answers_it() {
+    use svrngs_node::lend::{self, Answer, LendName};
+    use svrngs_node::source::disk;
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let (code, name) = (
+        tempfile::tempdir().unwrap(),
+        LendName::parse("plotter").unwrap(),
+    );
+    std::fs::write(code.path().join("plotter.mjs"), "// plots\n").unwrap();
+    let folder = std::fs::canonicalize(code.path()).unwrap();
+    let mut answers = answering(11, (4321, 77), "plotter", None).unwrap();
+    answers.shown[0].1 = Answer::Program {
+        pid: 4321,
+        start: 77,
+        program: "plotter".into(),
+        folder: Some(folder.display().to_string()),
+    };
+    let mut lender = Lender::of(&sam, "y");
+    lender.answers = Some(Ok(answers));
+    let args = [
+        "4533",
+        "--group",
+        "Lab",
+        "--name",
+        "plotter",
+        "--program",
+        "plotter",
+    ];
+    shares(&lender, &args).await.unwrap();
+    let proposed = disk::proposed(sam.dir.path(), &name).expect("a proposal kept");
+    assert_eq!(proposed.folder, folder);
+    assert_eq!(
+        lend::read(sam.dir.path(), &name)
+            .unwrap()
+            .unwrap()
+            .terms
+            .source,
+        None
+    );
+    assert!(
+        disk::kept(sam.dir.path(), &name, true).is_none(),
+        "a proposal shows nothing"
+    );
+    lender.terminal = true;
+    lender.code = vec!["y"].into();
+    shares(&lender, &args).await.unwrap();
+    assert!(
+        disk::kept(sam.dir.path(), &name, true).is_some(),
+        "the person's yes"
+    );
+    assert_eq!(
+        disk::proposed(sam.dir.path(), &name),
+        None,
+        "a yes answers the proposal"
+    );
 }
 
 /// Plant: a group added after the yes reads its code unasked. A yes for no group of the lend's asks again; Enter keeps
@@ -578,8 +661,21 @@ async fn a_group_added_after_the_yes_waits_for_one() {
         LendName::parse("plotter").unwrap(),
     );
     std::fs::write(code.path().join("plotter.mjs"), "// plots\n").unwrap();
+    // It runs from the folder its yes shows: one run from elsewhere is another program (run.rs `moved`).
+    let mut answers = answering(11, (4321, 77), "plotter", None).unwrap();
+    answers.shown[0].1 = svrngs_node::lend::Answer::Program {
+        pid: 4321,
+        start: 77,
+        program: "plotter".into(),
+        folder: Some(
+            std::fs::canonicalize(code.path())
+                .unwrap()
+                .display()
+                .to_string(),
+        ),
+    };
     let mut lender = Lender::of(&sam, "y");
-    (lender.terminal, lender.answers) = (true, Some(answering(11, (4321, 77), "plotter", None)));
+    (lender.terminal, lender.answers) = (true, Some(Ok(answers)));
     let args = [
         "4533",
         "--group",

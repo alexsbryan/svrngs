@@ -5,9 +5,9 @@ use std::collections::BTreeSet;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
-use super::{by_name, of_file, Found, Held, Read, Refused, SourcePath, Walked, Yes};
+use super::{by_name, of_file, Found, Held, Proposed, Read, Refused, SourcePath, Walked, Yes};
 use super::{MOST_BYTES, MOST_VISITED, SNIFF, WALK_WITHIN};
-use crate::lend::{LendError, LendName};
+use crate::lend::{Answer, Lend, LendError, LendName};
 
 /// Why a file of a lend's code isn't read, a closed set.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,7 +48,26 @@ pub fn keep(data_dir: &Path, name: &LendName, yes: &Yes, now: i64) -> Result<boo
     })?;
     tracing::debug!(target: "source", lend = %name, lent, files = yes.files.len(), ok = wrote.is_ok(), "source: a yes kept, and the lend's file marked shown");
     wrote.map_err(|(path, source)| LendError::Unwritable { path, source })?;
+    // A yes answers what was proposed.
+    unpropose(data_dir, name)?;
     Ok(lent)
+}
+
+/// Lend `lend`'s yes to what `walked` shows of `folder` (`id`), for the groups it reaches now; kept from now.
+pub fn said_yes(
+    data_dir: &Path,
+    lend: &Lend,
+    (folder, id): (PathBuf, (u64, u64)),
+    walked: &Walked,
+) -> Result<bool, LendError> {
+    let ids = lend.terms.audience.ids().unwrap_or_default();
+    let yes = Yes::of(folder, id, walked, ids.iter().cloned().collect());
+    keep(
+        data_dir,
+        &lend.name,
+        &yes,
+        crate::door::unix_now().unwrap_or_default(),
+    )
 }
 
 /// Stops showing lend `name`'s code: its file marked not shown, then its yes taken back, under the lend's lock.
@@ -61,13 +80,147 @@ pub fn stop(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
     })?;
     tracing::debug!(target: "source", lend = %name, lent, ?gone, "source: its code not shown any more, and its yes taken back");
     gone.map_err(|source| LendError::Unwritable { path, source })?;
+    unpropose(data_dir, name)?;
     Ok(lent)
+}
+
+/// Where what was proposed for lend `name` is kept: beside its yes, read by its lender's page alone.
+pub fn proposed_path(data_dir: &Path, name: &LendName) -> PathBuf {
+    data_dir
+        .join("source")
+        .join(format!("{name}.proposed.json"))
+}
+
+/// Keeps `proposed` for lend `name`, owner-only, the newest in place of any before.
+pub fn propose(data_dir: &Path, name: &LendName, proposed: &Proposed) -> Result<(), LendError> {
+    let text = serde_json::to_vec_pretty(proposed).expect("what was proposed serializes");
+    let wrote = crate::declared::write_secret(&proposed_path(data_dir, name), &text);
+    tracing::debug!(target: "source", lend = %name, ok = wrote.is_ok(), "source: a folder proposed for a lend's code, never shown until a yes");
+    wrote.map_err(|(path, source)| LendError::Unwritable { path, source })
+}
+
+/// What was proposed for lend `name`, where it is kept and readable.
+pub fn proposed(data_dir: &Path, name: &LendName) -> Option<Proposed> {
+    let read = crate::declared::read_json(&proposed_path(data_dir, name));
+    tracing::debug!(target: "source", lend = %name, read = ?read.as_ref().map(Option::is_some), "source: what was proposed for a lend's code, read");
+    read.ok()?
+}
+
+/// Drops what was proposed for lend `name`: a yes, Not now, stop or unshare. `false` where none was kept.
+pub fn unpropose(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
+    let path = proposed_path(data_dir, name);
+    let gone = crate::declared::gone(&path);
+    tracing::debug!(target: "source", lend = %name, ?gone, "source: what was proposed for a lend's code, dropped");
+    gone.map_err(|source| LendError::Unwritable { path, source })
 }
 
 /// The folders this computer keeps in step with group `id`: never shown as a lend's code, being the group's already.
 pub fn folders(data_dir: &Path, id: &str) -> Vec<PathBuf> {
     let dirs = crate::folder::dirs_of(data_dir, id);
     dirs.inspect_err(|why| tracing::debug!(target: "source", group = id, why, "source: a group's folders unreadable, so none is refused by it")).unwrap_or_default()
+}
+
+/// `folder` with `~` for the home folder, as its lender reads it.
+pub fn shown(folder: &Path, home: Option<&Path>) -> String {
+    let under = home.and_then(|h| folder.strip_prefix(h).ok());
+    under.map_or(folder.display().to_string(), |p| {
+        format!("~/{}", p.display())
+    })
+}
+
+/// `typed` as a folder, its `~` the home folder.
+pub fn expanded(typed: &str, home: Option<&Path>) -> PathBuf {
+    match (
+        typed.strip_prefix("~/").or((typed == "~").then_some("")),
+        home,
+    ) {
+        (Some(rest), Some(home)) => home.join(rest),
+        _ => PathBuf::from(typed),
+    }
+}
+
+/// The folder of the program answering on a lend's port, from `answers`; none where it runs from a place directly in home.
+pub fn suggested(answers: &[Answer], home: Option<&Path>) -> Option<PathBuf> {
+    let ran = answers.iter().find_map(|a| match a {
+        Answer::Program {
+            folder: Some(f), ..
+        } => Some(expanded(f, home)),
+        _ => None,
+    });
+    let whole = |p: &Path| std::fs::canonicalize(p).unwrap_or(p.to_path_buf());
+    // A program run from a place directly in home, Documents or ~/.config, has no folder of its own to suggest.
+    ran.filter(|f| !super::personal(&whole(f), home.map(whole).as_deref()))
+}
+
+/// `folder` whole and as the one it is, and what a walk of it shows for lend `name`; or why it isn't shown.
+pub fn looked(
+    data_dir: &Path,
+    folder: &Path,
+    home: Option<&Path>,
+    name: &LendName,
+) -> Result<(PathBuf, (u64, u64), Walked), Refused> {
+    let folder = std::fs::canonicalize(folder).map_err(|_| Refused::NotAFolder)?;
+    let home = home.and_then(|h| std::fs::canonicalize(h).ok());
+    let data = std::fs::canonicalize(data_dir).unwrap_or(data_dir.to_path_buf());
+    let held = crate::group::groups(data_dir)
+        .into_iter()
+        .map(|s| (s.name().to_string(), s.id().to_string()));
+    let groups: Vec<(String, PathBuf)> = held
+        .flat_map(|(n, id)| {
+            folders(data_dir, &id)
+                .into_iter()
+                .map(move |d| (n.clone(), d))
+        })
+        .collect();
+    if let Some(refused) = super::refused(&folder, home.as_deref(), &data, &groups) {
+        return Err(refused);
+    }
+    let (handle, id) = root(&folder, None)?;
+    let walked = walk(&folder, &handle, None)?;
+    super::fits(&walked)?;
+    tracing::debug!(target: "source", lend = %name, folder = %folder.display(), shown = walked.shown().0.len(), "source: a folder looked through for a lend's code");
+    Ok((folder, id, walked))
+}
+
+/// What stands of a lend's yes now: the yes, a walk of its folder or why none, files and groups waiting, and why files
+/// added since aren't offered.
+#[derive(Debug)]
+pub struct Standing {
+    pub yes: Option<Yes>,
+    pub walked: Result<Walked, Refused>,
+    /// Files the walk shows that the yes doesn't name, offered only within the limits.
+    pub waiting: Vec<SourcePath>,
+    /// Over the limits, so files added since aren't offered.
+    pub unoffered: Option<Refused>,
+    /// The ids of groups the lend reaches that the yes doesn't name.
+    pub unasked: Vec<String>,
+}
+
+/// What stands of `lend`'s yes, its code shown: read now from its folder.
+pub fn standing(data_dir: &Path, lend: &Lend) -> Standing {
+    let yes = kept(data_dir, &lend.name, true);
+    let ids = lend.terms.audience.ids().unwrap_or_default();
+    let unasked = (ids.iter())
+        .filter(|id| yes.as_ref().is_some_and(|y| !y.groups.contains(*id)))
+        .cloned()
+        .collect();
+    let walked = yes.as_ref().ok_or(Refused::NotAFolder).and_then(|y| {
+        let (handle, _) = root(&y.folder, Some((y.dev, y.ino)))?;
+        walk(&y.folder, &handle, None)
+    });
+    let unoffered = walked.as_ref().ok().and_then(|w| super::fits(w).err());
+    let waiting = match (&yes, &walked, &unoffered) {
+        (Some(yes), Ok(walked), None) => yes.waiting(walked).into_iter().cloned().collect(),
+        _ => Vec::new(),
+    };
+    tracing::debug!(target: "source", lend = %lend.name, kept = yes.is_some(), read = walked.is_ok(), ?unoffered, waiting = waiting.len(), ?unasked, "source: what stands of a yes: files and groups added since, each waiting, files offered within the limits");
+    Standing {
+        yes,
+        walked,
+        waiting,
+        unoffered,
+        unasked,
+    }
 }
 
 /// The folder `folder` opened as a handle; refused where it isn't a folder, or isn't the one `was`, its device and inode

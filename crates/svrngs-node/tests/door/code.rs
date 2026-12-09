@@ -22,7 +22,7 @@ async fn a_lend_s_code_is_read_by_the_groups_it_reaches_alone() {
     let unasked = pair.get("/source/plotter?path=plotter.mjs", "").await;
     assert_eq!(unasked.status, 403, "{}", unasked.text);
     assert!(
-        unasked.text.contains("plotter's code is shown to other groups only: ada can share it again at a terminal to show it to your group too."),
+        unasked.text.contains("plotter's code is shown to other groups only: ada can show it to your group too on their home page."),
         "{}",
         unasked.text
     );

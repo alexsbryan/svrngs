@@ -7,7 +7,7 @@
 // what arrived since it opened beside it (`SinceOpened`).
 import { html, useMachine } from '../ui/view.js?v=__VERSION__';
 import { counted, Door } from '../ui/door.js?v=__VERSION__';
-import { whose } from '../question.js?v=__VERSION__';
+import { many, whose } from '../question.js?v=__VERSION__';
 import { colour } from './group.js?v=__VERSION__';
 import { SCREEN } from './on-screen.js?v=__VERSION__';
 /** @import { Group, Lends } from './group.js?v=__VERSION__' */
@@ -15,13 +15,6 @@ import { SCREEN } from './on-screen.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import * as GROUP from './group.js?v=__VERSION__' */
 /** @import { PlaceProps } from './home-reading.js?v=__VERSION__' */
-
-/**
- * @param {number} count
- * @param {string} one
- * @param {string} more
- */
-const many = (count, one, more) => `${count} ${count === 1 ? one : more}`;
 
 // What the screen says of `group`'s count: why this computer cannot read
 // it, else, once read, who is in it, who is on now and what is lent.
@@ -37,7 +30,7 @@ const countLine = (state, group) => {
   // both), so it is there whenever they are.
   const lends = /** @type {Lends} */ (state.lends);
   const [people, on, things] = counted(state.rows, lends.lent, lends);
-  return `${many(people, 'person', 'people')} · ${on} on now · ${many(things, 'thing', 'things')} lent`;
+  return `${many(people, 'person', 'people')} · ${on} on now · ${many(things, 'thing')} lent`;
 };
 
 // Beside a group on a screen: who joined and what was lent since the

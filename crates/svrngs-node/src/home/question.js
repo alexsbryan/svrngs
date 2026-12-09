@@ -57,6 +57,8 @@
  *   placed a carried app's files, by first key, and when, in seconds
  * @property {{ since: number, files: string } | null} [source] its code, where
  *   its lender shows it: since when, and the route its list is read at
+ * @property {string} [proposed] the folder an agent's share suggested showing its
+ *   code from, in its lender's own list alone (home.rs `lent`)
  * @property {number} [since] when a lend was first lent, in seconds, where
  *   its lender's declaration says (lend.rs `Terms::since`)
  * @property {boolean} [for_programs] its lender's choice that it is for
@@ -257,6 +259,11 @@ export const unasked = (lend) =>
 export const unlent = 'That app, or what it asks to use, is not lent here now.';
 
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+
+// `count` of a thing, as `one` or, any other count, `more`, an s added
+// unless said.
+/** @param {number} count @param {string} one @param {string} [more] */
+export const many = (count, one, more = `${one}s`) => `${count} ${count === 1 ? one : more}`;
 
 // A day, from seconds, in this computer's or phone's time, or in UTC when
 // `utc`: its number and its month's first three letters, "3 Oct", as the

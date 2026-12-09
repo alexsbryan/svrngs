@@ -138,8 +138,9 @@ lend on that port counts as explaining it.
       and whether it needs a restart before asking you to share. --plan
       shows the review alone. With no terminal, `share` shares this run
       only. At a terminal, it then asks whether to show the program's code
-      to the same groups, its list first; Enter keeps it to yourself, and
-      sharing again and typing stop stops showing it.
+      to the same groups, its list first; Enter keeps it to yourself. Show
+      it, or stop showing it, on your home page too, under <name>. With no
+      terminal, svrngs suggests it there instead and shows nothing.
       While you're using <name> (`svrngs mine`), a --limit that would pause
       sharing says so and asks for --pause.
 

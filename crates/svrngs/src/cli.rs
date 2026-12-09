@@ -570,16 +570,7 @@ pub fn data_dir() -> Result<PathBuf, Refusal> {
     Ok(home.join(".svrngs"))
 }
 
-/// `$HOME`, read here alone, at the edge: the data dir and group folders live under it (folder.rs `places`). `None`
-/// when unset or empty.
-pub(crate) fn home() -> Option<PathBuf> {
-    // Windows sets USERPROFILE, whose ACL is its user's, SYSTEM's and the
-    // Administrators' alone, and which `.svrngs` and its secrets inherit.
-    let named = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-    std::env::var_os(named)
-        .filter(|h| !h.is_empty())
-        .map(PathBuf::from)
-}
+pub(crate) use svrngs_node::folder::home;
 
 /// Hold `<root>/lock` for as long as the file lives: one svrngs per data
 /// dir, so each group's record has one writer (RUST_ARCH 3).

@@ -13,7 +13,7 @@
 // (ui/acts.js).
 import { html } from './view.js?v=__VERSION__';
 import { Act, Fold } from './parts.js?v=__VERSION__';
-import { called, day, personOf, spoken } from '../question.js?v=__VERSION__';
+import { called, day, many, personOf, spoken } from '../question.js?v=__VERSION__';
 /** @import { Drawn } from './view.js?v=__VERSION__' */
 /** @import { Doing } from './parts.js?v=__VERSION__' */
 /** @import { PeopleRow } from '../question.js?v=__VERSION__' */
@@ -66,7 +66,7 @@ export function Changes({ g: group, changed, rows, me, doing = {}, open, send })
       `;
     });
   if (each.length === 0) return [];
-  const summary = `${each.length} ${each.length === 1 ? 'app' : 'apps'} changed. See what’s new`;
+  const summary = `${many(each.length, 'app')} changed. See what’s new`;
   return [
     html`
       <${Fold} summary=${summary} fold="changes" open=${open} send=${send}>

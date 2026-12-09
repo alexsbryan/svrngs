@@ -120,14 +120,39 @@ impl Share<'_> {
         }
         let mut lend = self.lend.clone();
         lend.terms.follows = witness.follows.clone().filter(|_| ready.follows());
-        publish(
+        let moved = moved(self.dir, &lend, &witness.answers);
+        let done = publish(
             self.dir,
             ready,
             lend,
             witness.granted.clone(),
             (secret, self.pauses),
-        )
+        );
+        if moved && matches!(done, Done::Published { .. }) {
+            let stopped = crate::source::disk::stop(self.dir, &ready.nature.name);
+            tracing::debug!(target: "plan", lend = %ready.nature.name, ?stopped, "plan: what runs now runs from another folder, so the code shown before is shown no more");
+        }
+        done
     }
+}
+
+/// Whether `lend` shows code from a folder that what answers now doesn't run from: another program, its code
+/// another yes's. Unknown is no.
+fn moved(dir: &Path, lend: &Lend, answers: &[Answer]) -> bool {
+    use crate::source::disk;
+    let home = crate::folder::home();
+    let now = disk::suggested(answers, home.as_deref());
+    // The lend as re-shared carries no `source` yet (lend.rs `publish` brings it forward), so its yes is read whole.
+    let yes = disk::kept(dir, &lend.name, true);
+    let moved = match (yes, now) {
+        (Some(yes), Some(now)) => {
+            let whole = |p: &Path| std::fs::canonicalize(p).unwrap_or(p.to_path_buf());
+            !whole(&now).starts_with(whole(&yes.folder))
+        }
+        _ => false,
+    };
+    tracing::debug!(target: "plan", lend = %lend.name, moved, "plan: whether what answers runs from outside the folder its code is shown from");
+    moved
 }
 
 pub fn door_return(pid: Option<u32>) -> Return {

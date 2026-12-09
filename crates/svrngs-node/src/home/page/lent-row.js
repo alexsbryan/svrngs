@@ -30,10 +30,11 @@ import { html, useEffect, useMachine, useRef } from '../ui/view.js?v=__VERSION__
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { CHANGE } from './lend-change.js?v=__VERSION__';
 import { GroupChoice, called } from './group-choice.js?v=__VERSION__';
-import { clock, nextAt, notReady, notRunning } from '../question.js?v=__VERSION__';
+import { clock, many, nextAt, notReady, notRunning } from '../question.js?v=__VERSION__';
 import { answered } from './running-look.js?v=__VERSION__';
 import { KeepRunning, approving } from './keep-running.js?v=__VERSION__';
-import { Borrowing, many } from './lent-borrow.js?v=__VERSION__';
+import { Borrowing } from './lent-borrow.js?v=__VERSION__';
+import { LendCode } from './lend-code.js?v=__VERSION__';
 import { Run } from './running-here.js?v=__VERSION__';
 import { Badge } from '../ui/badge.js?v=__VERSION__';
 import { address } from './grouped.js?v=__VERSION__';
@@ -57,6 +58,7 @@ import { address } from './grouped.js?v=__VERSION__';
  * @property {HOME.PlaceProps['home']} home
  * @property {import('./running-here.js?v=__VERSION__').RunRow} [run] svrngs's run of it
  * @property {import('./running-here.js?v=__VERSION__').Runs} runs
+ * @property {string} [me] this computer's key, for its code as its group reads it
  */
 
 /** @import { Signed } from './lend-change.js?v=__VERSION__' */
@@ -218,7 +220,15 @@ const answering = ({ answers = [], unread }) => {
 const line = (lend, groups) => {
   const state = lend.held ? 'Closed' : why(lend) && (notReady(lend) ? 'Not ready' : 'Not running');
   const using = (lend.limit ?? 0) > 0 ? `${lend.using} of ${lend.limit}` : lend.using;
-  return html`<span><strong>${lend.name}</strong>${state && html` · <strong class="bad">${state}</strong>`}${whoOf(lend, groups)}${!state && ` · ${using} using`}</span>`;
+  return html`<span><strong>${lend.name}</strong>${state && html` · <strong class="bad">${state}</strong>`}${whoOf(lend, groups)}${!state && ` · ${using} using`}${codeOf(lend)}</span>`;
+};
+
+// Whether a lend's code is shown, or an agent's share suggested showing
+// it (lend-code.js), said inside its line; nothing else lit by it.
+/** @param {Lend} lend */
+const codeOf = ({ source, proposed }) => {
+  if (source) return ' · code shown';
+  return proposed ? ' · code suggested' : '';
 };
 
 // Who can open a lend, for its line: a group's badge each, and whoever its
@@ -370,7 +380,7 @@ export function Lent({ l: lend, account, groups, home, run, runs }) {
 }
 
 /** @param {LentProps} props */
-export function LendPage({ l: lend, signs, account, headers, groups, home, run, runs }) {
+export function LendPage({ l: lend, signs, account, headers, groups, home, run, runs, me }) {
   const { state, send, doing } = useChange(lend, home);
   const value = state.many ?? String(lend.limit ?? '');
   // What three of the page's acts send, named so each act is one line.
@@ -400,6 +410,7 @@ export function LendPage({ l: lend, signs, account, headers, groups, home, run, 
         <${Programs} lend=${lend} doing=${doing} send=${send} />
       </div>
       <${Borrowing} lend=${lend} groups=${groups} state=${state} doing=${doing} send=${send} />
+      <${LendCode} lend=${lend} who=${groupNames(lend, groups)} me=${me} home=${home} />
     </div>
     <${Apps} name=${lend.name} account=${account} state=${state} doing=${doing} send=${send} />
     <details>
