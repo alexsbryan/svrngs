@@ -192,3 +192,13 @@ test('two copies that absorbed the same acts in different orders name the same a
   assert.deepEqual(alexFirst.lines(NOW_SEC * 1000), expected);
   assert.deepEqual(boFirst.lines(NOW_SEC * 1000), expected);
 });
+
+test("a doc of a novel's worth of typed edits reads back on restart", () => {
+  // server.mjs absorbs every kept act in one call; a spread of them onto the
+  // stack threw past ~120k acts and the doc never listened again.
+  const empty = Y.encodeStateAsUpdate(new Y.Doc());
+  const acts = Array.from({ length: 200_000 }, (_, i) => act(String(i + 1), empty));
+  const attribution = createAttribution();
+  attribution.absorb(acts);
+  assert.deepEqual(attribution.entries(), []);
+});
