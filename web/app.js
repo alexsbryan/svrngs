@@ -11,7 +11,7 @@
 import init, { trace_iroh } from './wasm/svrngs_web.js?v=__VERSION__';
 import * as store from './store.js?v=__VERSION__';
 import { trace } from './ui/trace.js?v=__VERSION__';
-import { html, onBack, render } from './ui/view.js?v=__VERSION__';
+import { html, onBack, render, whileShown } from './ui/view.js?v=__VERSION__';
 import { machine } from './ui/machine.js?v=__VERSION__';
 import { Page, compose } from './page/page.js?v=__VERSION__';
 import * as acts from './page/acts.js?v=__VERSION__';
@@ -76,8 +76,10 @@ render(
   /** @type {HTMLElement} */ (document.getElementById('page')),
 );
 
-// Back on screen, the group is read again (web/page/enter.js `shown`).
+// Back on screen, and while it stays there, the group is read again
+// (web/page/enter.js `shown`).
 onBack(() => page.dispatch({ type: 'shown' }));
+whileShown(() => page.dispatch({ type: 'shown' }));
 // An address typed or tapped on this page is a new fragment on the same
 // page, which the browser opens without loading it, so it is loaded here.
 window.addEventListener('hashchange', () => {

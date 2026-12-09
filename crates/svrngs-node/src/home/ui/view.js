@@ -44,6 +44,22 @@ export function onBack(run) {
   for (const type of ['focus', 'blur']) window.addEventListener(type, seen);
 }
 
+// How often a page in view reads again (`whileShown`), so a door lit
+// "answered just now" (group-screen.js) still is: each read gives every
+// lender ANSWER_WITHIN, 3 s, to answer (node.rs), well inside this.
+const AGAIN_EVERY = 10_000;
+
+// `run` each AGAIN_EVERY while the tab is visible, as a page left open
+// learns of a lender gone to sleep no other way. A hidden tab reads
+// nothing: nobody sees it, and onBack reads as it is shown again.
+/** @param {() => void} run */
+export function whileShown(run) {
+  setInterval(() => {
+    if (document.visibilityState === 'visible') return run();
+    globalThis.__trace?.('VIEW: the tab is hidden, so nothing is read again');
+  }, AGAIN_EVERY);
+}
+
 // A machine's state (ui/machine.js), the view drawn again on each change.
 // `useSyncExternalStore` is preact/compat's alone, so it is `useState` with
 // the subscription in `useLayoutEffect`, read again as it subscribes, so a

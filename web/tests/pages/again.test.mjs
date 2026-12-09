@@ -961,6 +961,32 @@ test('the door keeps what it last judged while the page, in front again, reads a
   ]);
 });
 
+// pages::members::a_page_left_open_learns_a_lender_went_off: cy lit "on
+// now", the page left open in view; cy's computer goes off, and with
+// nothing done the page reads again by itself (ui/view.js `whileShown`)
+// and draws cy "did not answer", as "Lit: answered just now" says. Hidden,
+// its time come reads nothing. Planted: home.js with no `whileShown`, cy
+// stays lit; `whileShown` reading while hidden, two reads where one is.
+test('a page left open in view reads again by itself, and hidden reads nothing', async () => {
+  const people = [row('ada', ADA, 'started'), row('cy', CY)];
+  const held = { unanswered: [] };
+  const answers = ada({ people });
+  answers['GET /v1/lends?namespace=house'] = () => lends({ unanswered: held.unanswered });
+  const at = await home(answers);
+  const door = () => at.all('#home .door > li').map(shown);
+  assert.ok(door().at(-1).startsWith('cy'), door().join('\n'));
+  assert.ok(!door().at(-1).endsWith('did not answer'), door().join('\n'));
+  held.unanswered = [{ person: 'cy', person_key: CY, joined: { at: 1_791_000_000 } }];
+  await at.every();
+  assert.equal(traced(at, 'HOME: visible:'), 1, at.lines().join('\n'));
+  assert.ok(door().at(-1).endsWith('cy did not answer'), door().join('\n'));
+  at.document.visibilityState = 'hidden';
+  await at.every();
+  assert.equal(traced(at, 'HOME: visible:'), 1, 'a hidden tab reads nothing');
+  assert.equal(traced(at, 'VIEW: the tab is hidden'), 1, at.lines().join('\n'));
+  assert.deepEqual([at.went, at.unanswered], [[], []]);
+});
+
 // What the people of every group lend is asked once a round (HOME's
 // `begin`, surface.rs `lends_each`): ada in house, trip and camp, bo and cy
 // in each, a person in three groups that share computers; the page opened,

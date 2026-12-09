@@ -345,6 +345,7 @@ export async function open(address, answers, cut = '', tab = new Map()) {
   last = close;
   // The window's own listeners, its focus and blur (ui/view.js `onBack`).
   const windowed = {};
+  const intervals = [];
   Object.assign(globalThis, {
     window: globalThis,
     addEventListener: (type, listener) => (windowed[type] ??= []).push(listener),
@@ -365,6 +366,9 @@ export async function open(address, answers, cut = '', tab = new Map()) {
     open: (to, target) => void page.opened.push([String(to), target]),
     requestAnimationFrame: (run) => setTimeout(run, 0),
     cancelAnimationFrame: (id) => clearTimeout(id),
+    // The page's intervals (ui/view.js `whileShown`), held off the real
+    // clock, which would keep node running: a law lets them go (`every`).
+    setInterval: (run) => intervals.push(run),
     fetch: async (path, init = {}) => {
       const body = init.body === undefined ? undefined : JSON.parse(init.body);
       return answer(init.method ?? 'GET', String(path), body);
@@ -433,6 +437,11 @@ export async function open(address, answers, cut = '', tab = new Map()) {
     focused: () => {
       for (const type of ['blur', 'focus'])
         for (const listener of windowed[type] ?? []) listener({ type });
+      return page.settle();
+    },
+    // Each interval the page set, its time come once.
+    every: () => {
+      for (const run of intervals) run();
       return page.settle();
     },
     // Hidden, then shown again, as a person comes back to the tab.
