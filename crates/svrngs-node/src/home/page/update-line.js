@@ -5,7 +5,7 @@
 // says nothing while it is current or before it has asked. A check that
 // could not be judged is said, with Try again, which stays in place, said
 // busy, while the check it asked for runs, so the focus stays on it.
-// Below it, where svrngs is off the shared port, home.rs `elsewhere`'s line.
+// Below it, when svrngs is not at its chosen port this run, home.rs `elsewhere`'s line.
 import { html, useEffect, useMachine, useState } from '../ui/view.js?v=__VERSION__';
 import { Copy } from '../ui/copy.js?v=__VERSION__';
 import { get } from './routes.js?v=__VERSION__';

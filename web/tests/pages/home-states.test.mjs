@@ -92,14 +92,15 @@ test('a new svrngs is offered with where it comes from, Update and restart, and 
   assert.ok(!at.asked.some(([method, path]) => method === 'POST' && path === '/update'));
 });
 
-// Off the shared port, the line says where svrngs is and the command, with
-// its Copy, while the update is current; at it, nothing is drawn. Planted,
+// Not at its chosen port this run, the line says where svrngs is and the
+// command, with its Copy, while the update is current; else nothing is drawn. Planted,
 // watched failing: update-line.js drawing the section only for an update.
-test('svrngs off the shared port says where it is, with the command to copy', async () => {
-  const said = 'svrngs is at port 4000 on this computer. To move it there:';
-  const at = await page(alone({ 'GET /port': { said, run: 'svrngs port 7876' } }));
-  assert.deepEqual(at.text('#port'), [`${said} svrngs port 7876 Copy the command`]);
-  assert.deepEqual(at.text('#port code'), ['svrngs port 7876']);
+test('svrngs not at its chosen port says where it is, with the command to copy', async () => {
+  const said =
+    'Port 7876, where you keep svrngs, is held by node, so svrngs is at port 4000 for now. Go back with:';
+  const at = await page(alone({ 'GET /port': { said, run: 'svrngs restart' } }));
+  assert.deepEqual(at.text('#port'), [`${said} svrngs restart Copy the command`]);
+  assert.deepEqual(at.text('#port code'), ['svrngs restart']);
   assert.equal(at.text('#update p').length, 1);
   const shared = await page(alone({}));
   assert.deepEqual(shared.all('#update'), []);

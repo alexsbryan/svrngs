@@ -80,15 +80,14 @@ pub fn address(port: u16) -> String {
     format!("http://{HOST}:{port}/")
 }
 
-/// What the home page and the command say where svrngs is at `bound`, not its `chosen` port or the shared one: the
-/// line, and its command.
+/// What the home page and the command say when svrngs is at `bound`, not its `chosen` port: the line, and its command.
+// An older install's own port is said nowhere: no nag for a person lending to no team.
 pub fn elsewhere(chosen: u16, bound: u16, holder: Option<&str>) -> Option<(String, String)> {
-    let shared = crate::api::DEFAULT.port();
     if chosen != bound {
         let holder = holder.unwrap_or("another program");
         return Some((format!("Port {chosen}, where you keep svrngs, is held by {holder}, so svrngs is at {} for now, and so is what you lend: sign-in callbacks set for port {chosen} won't match. Choose another port with `svrngs port <n>`, or once {holder} lets go of it, go back with:", address(bound)), "svrngs restart".into()));
     }
-    (bound != shared).then(|| (format!("svrngs is at port {bound} on this computer. Most svrngs use {shared}, so an app you lend has the same address, and the same sign-in callback, on each of your team's computers. To move it there:"), format!("svrngs port {shared}")))
+    None
 }
 
 /// `GET /port`: [`elsewhere`]'s line, naming what holds the chosen port, or none; a choice that can't be read is said.
@@ -107,7 +106,7 @@ async fn port(State(at): State<Asking>) -> Response {
     };
     let holder = holder.and_then(|read| read.ok()?.holder());
     let said = elsewhere(chosen, bound, holder.as_deref());
-    tracing::debug!(target: "home", chosen, bound, ?holder, said = said.is_some(), "home: where svrngs listens, said unless at the shared port it was chosen at");
+    tracing::debug!(target: "home", chosen, bound, ?holder, said = said.is_some(), "home: where svrngs listens, said only when not at its chosen port");
     Json(said.map(|(said, run)| serde_json::json!({ "said": said, "run": run }))).into_response()
 }
 

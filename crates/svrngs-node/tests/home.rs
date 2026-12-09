@@ -2251,13 +2251,9 @@ async fn the_home_page_says_where_svrngs_is_and_what_holds_its_port() {
             .json()
     };
     let off = said().await;
-    assert_eq!(off["run"], "svrngs port 7876", "{off}");
     assert!(
-        off["said"]
-            .as_str()
-            .unwrap()
-            .starts_with(&format!("svrngs is at port {bound} on this computer")),
-        "{off}"
+        off.is_null(),
+        "a port kept from before is said nowhere: {off}"
     );
     let chosen = if bound == 7877 { 7878 } else { 7877 };
     let at = std::net::SocketAddr::from(([127, 0, 0, 1], chosen));
