@@ -138,6 +138,7 @@ fn lend(name: &str, port: u16) -> Lend {
         terms: crate::lend::Terms {
             since: None,
             for_programs: false,
+            tells_origin: false,
             audience: Audience::Selected(vec!["house".to_string()]),
             keys: Vec::new(),
             limit: NonZeroU16::new(3),

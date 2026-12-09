@@ -95,6 +95,8 @@ def command(who, *args):
 
 def start(who, *args):
     (W / who).mkdir(parents=True, exist_ok=True)
+    # A free port, never 7876, where this host's own svrngs may be.
+    subprocess.run(["node", REPO / "web/tests/fresh.mjs", data(who)], check=True)
     procs[who] = subprocess.Popen([BIN, *args], env=env(who), stdin=subprocess.DEVNULL,
                                   stdout=open(W / f"{who}.out", "a"), stderr=open(W / f"{who}.log", "a"))
 

@@ -2,7 +2,6 @@
 //! Why the command stopped, in a person's words, and each stop's exit code, in a file of its own so changing either
 //! does not touch the parser.
 
-use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use svrngs_node::api::{build, ApiError, PROVE_WITHIN};
@@ -125,6 +124,8 @@ pub enum Refused {
     /// `ask`'s route refused by svrngs running here: its status and words.
     #[error("svrngs refused {0}: {1} {2}")]
     Asked(String, u16, String),
+    #[error(transparent)]
+    Unmoved(#[from] Unmoved),
 }
 
 /// A precondition of the run is absent, so nothing is claimed: exit 3.
@@ -138,11 +139,12 @@ pub enum Unjudged {
     Key(#[from] KeyError),
     #[error("this computer cannot be reached from here yet (RUST_LOG=debug says why)")]
     Start,
-    #[error("Another program on this computer holds {0}, where svrngs keeps your home page, {home}, and what your groups lend: stop that program, then start svrngs again. Or delete {file}, and svrngs takes a new address as it starts, which bookmarks and programs set to this one do not reach",
-        file = .1.display(), home = svrngs_node::home::address(.0.port()))]
-    Taken(SocketAddr, PathBuf),
     #[error(transparent)]
     Api(#[from] ApiError),
+    #[error(
+        "svrngs can't read which ports your lends use ({0}), so it moved nothing: run it again"
+    )]
+    PortsUnread(String),
     #[error(
         "the computer that sent this link cannot be reached; it may be off, so try again later"
     )]
@@ -175,6 +177,19 @@ pub enum Unjudged {
     GroupsUnread(String),
     #[error("the relay did not start: {0}")]
     RelayStart(String),
+}
+
+/// Why `svrngs port <n>` leaves svrngs where it is, with the port asked: a closed set (AGENTS 9).
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Unmoved {
+    #[error("svrngs listens at a port from 1024 to 65535, not {0}: below 1024 a program needs the system's leave. Choose another, as `svrngs port 7876`")]
+    Range(u16),
+    #[error("you lend {1} from port {0}, so svrngs can't listen there: choose another port")]
+    Lent(u16, LendName),
+    #[error("{word} opens {1} at port {0} on this computer, so svrngs can't listen there: choose another port", word = svrngs_node::play::word())]
+    Connect(u16, LendName),
+    #[error("{holder} holds port {0} on this computer: stop it, or choose another port", holder = .1.as_deref().unwrap_or("another program"))]
+    Taken(u16, Option<String>),
 }
 
 /// How to see why launchd or systemd holds svrngs's login entry and not

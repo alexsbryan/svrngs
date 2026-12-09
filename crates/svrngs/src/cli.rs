@@ -4,7 +4,7 @@
 
 use std::fs::File;
 use std::future::Future;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -47,13 +47,9 @@ use svrngs_node::plan::{self, run, Availability, Done, KeepAsk, KeepRuns};
 #[path = "windows.rs"]
 mod windows;
 
-pub use crate::refusal::{Refusal, Refused, Unjudged};
+pub use crate::refusal::{Refusal, Refused, Unjudged, Unmoved};
 
 pub const USAGE: &str = include_str!("help.txt");
-
-/// The record's first address over a data dir: loopback, any free port, printed and written to `<data dir>/api`; later
-/// starts reuse it (`kept_address`).
-pub const API: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 0);
 
 /// svrngs's own relay, for groups keeping none of their own under [`MeetAt::Svrngs`], no address lookup (PLAN §3). It
 /// answers before any build ships.
@@ -162,6 +158,8 @@ pub enum Verb {
     Version,
     /// `restart`: svrngs stopped and started by what keeps it running.
     Restart,
+    /// `port`: the port svrngs listens at from now on, as typed.
+    Port(u16),
     Relay(Relay),
     Help,
     /// `guide`: the guide to building an app, as this build holds it.
@@ -227,6 +225,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let (mut pid, mut token) = (None, None);
     let mut replace = false;
     let mut sign_in = false;
+    let mut tells_origin = false;
     let mut readers = false;
     let mut carries = None;
     let mut run = true;
@@ -316,6 +315,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--print" if verb == "open" => print = true,
             "--plan" if verb == "share" => preview = true,
             "--sign-in-with-svrngs" if verb == "share" => sign_in = true,
+            "--tells-origin" if verb == "share" => tells_origin = true,
             "--readers" if verb == "share" => readers = true,
             "--replace" if verb == "share" => replace = true,
             "--udp" | "--tcp" if verb == "share" => {
@@ -428,8 +428,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             relays,
         }),
         "share" => {
-            if carries.is_some() && (page || asks.is_some() || sign_in) {
-                return Err("--udp and --tcp lend a port as it is, with no paths, upload, reads, ask or sign-in: those are a page's".into());
+            if carries.is_some() && (page || asks.is_some() || sign_in || tells_origin) {
+                return Err("--udp and --tcp lend a port as it is, with no paths, upload, reads, ask, sign-in or origin told: those are a page's".into());
             }
             let port = positional.ok_or("share wants a port: `svrngs share <port>`")?;
             Ok(Verb::Share(
@@ -449,6 +449,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                     audience: Audience::Legacy,
                     pid,
                     replace,
+                    tells_origin,
                 },
                 groups,
                 preview,
@@ -517,6 +518,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
         "update" => Ok(Verb::Update),
         "version" | "--version" => Ok(Verb::Version),
         "restart" => Ok(Verb::Restart),
+        "port" => {
+            let raw = positional.ok_or("port wants a port: `svrngs port 7876`")?;
+            let not = format!("`{raw}` is not a port: a number from 1024 to 65535");
+            Ok(Verb::Port(raw.parse().map_err(|_| not)?))
+        }
         "guide" => Ok(Verb::Guide),
         "check" => {
             let usage = "check wants an app's folder, then the folder of the version it follows, if any: `svrngs check <folder> [<earlier>]`; or the port a service of yours answers on: `svrngs check <port>`";
@@ -715,6 +721,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let started = restart(&root, true).await?;
             came_up(here, started).await?
         }
+        Verb::Port(asked) => port(here, asked).await?,
         Verb::RunApp(name, args) => run_app(here, name, &args).await? + "\n",
         Verb::Keep(port, args) => keep(here, &port, &args).await?,
         Verb::Rules(name, flags) => rules(here, name, &flags).await? + "\n",
@@ -1066,6 +1073,46 @@ async fn open(here: &impl Here, at: Option<&str>, print: bool) -> Result<String,
     })
 }
 
+/// `port`: `asked` checked, kept as where svrngs listens, then svrngs restarted there; refused, the choice stays byte
+/// for byte.
+async fn port(here: &impl Here, asked: u16) -> Result<String, Refusal> {
+    let root = here.root();
+    let lent = lend::all(root).and_then(|all| all.into_iter().collect::<Result<Vec<_>, _>>());
+    let lent = lent.map_err(|e| Unjudged::PortsUnread(e.to_string()))?;
+    let played = svrngs_node::play::ports(root).map_err(Unjudged::PortsUnread)?;
+    let bound = svrngs_node::api::kept_address(root)?.map(|a| a.port());
+    let lends = lent.iter().find(|l| l.port() == NonZeroU16::new(asked));
+    let at = SocketAddr::new(svrngs_node::api::DEFAULT.ip(), asked);
+    let unmoved = match (lends, played.into_iter().find(|(_, p)| *p == asked)) {
+        _ if asked < 1024 => Some(Unmoved::Range(asked)),
+        (Some(lend), _) => Some(Unmoved::Lent(asked, lend.name.clone())),
+        (_, Some((name, _))) => Some(Unmoved::Connect(asked, name)),
+        // Where svrngs listens now, or last did, is its own to take again.
+        _ if bound == Some(asked) => None,
+        _ => match svrngs_node::api::bind(at).await {
+            Ok(_probe) => None,
+            Err(ApiError::Taken(_)) => Some(Unmoved::Taken(asked, holder(asked).await)),
+            Err(e) => return Err(e.into()),
+        },
+    };
+    tracing::debug!(target: "cli", asked, ?bound, ?unmoved, "cli: port — refused by range, a lend, Connect or a holder, else kept and svrngs restarted there");
+    if let Some(unmoved) = unmoved {
+        return Err(Refused::from(unmoved).into());
+    }
+    svrngs_node::api::write_address(root, svrngs_node::api::CHOSEN_FILE, at)?;
+    let mut said = came_up(here, restart(root, true).await?).await?;
+    let now = svrngs_node::api::kept_address(root)?.map_or(asked, |a| a.port());
+    said += &format!("Your home page is at {}\n", svrngs_node::home::address(now));
+    let signs = lent
+        .iter()
+        .filter(|l| l.terms.sign_in_with_svrngs.is_some());
+    for name in signs.map(|l| l.name.as_str()) {
+        let issuer = svrngs_node::oidc::issuer(now, name);
+        said += &format!("{name} signs people in with svrngs at {issuer} now: set that as its issuer in the app.\n");
+    }
+    Ok(said)
+}
+
 /// Where `open` asks svrngs for an open, which starts svrngs where none
 /// runs ([`Here::asked`]).
 const OPEN_ROUTE: &str = "/v1/open";
@@ -1078,7 +1125,33 @@ async fn came_up(here: &impl Here, started: Started) -> Result<String, Refusal> 
         asked => Some(asked),
     };
     up(here.root(), started, asked).await??;
-    Ok(format!("svrngs {} is running.\n", build()))
+    let elsewhere = elsewhere(here.root()).await;
+    Ok(format!("svrngs {} is running.\n{elsewhere}", build()))
+}
+
+/// What svrngs over `root` says when it listens elsewhere this run than chosen, naming the holder (home.rs `elsewhere`);
+/// else nothing.
+async fn elsewhere(root: &Path) -> String {
+    let chosen = svrngs_node::api::read_address(&root.join(svrngs_node::api::CHOSEN_FILE));
+    let bound = svrngs_node::api::kept_address(root);
+    tracing::debug!(target: "cli", ?chosen, ?bound, "cli: where svrngs listens this run, said where it is not its choice");
+    let (Ok(Some(chosen)), Ok(Some(bound))) = (chosen, bound) else {
+        return String::new();
+    };
+    let (chosen, bound) = (chosen.port(), bound.port());
+    if chosen == bound {
+        return String::new();
+    }
+    let said = svrngs_node::home::elsewhere(chosen, bound, holder(chosen).await.as_deref());
+    said.map_or_else(String::new, |(said, run)| format!("{said} `{run}`\n"))
+}
+
+/// What holds TCP `port` on this computer, as a person reads it; none where it can't be read.
+async fn holder(port: u16) -> Option<String> {
+    let read =
+        move || svrngs_node::uid::answering(lend::Raw::Tcp, port, None).map(Answering::holder);
+    let read = tokio::task::spawn_blocking(read).await;
+    read.ok().and_then(Result::ok).flatten()
 }
 
 /// What [`restart`] left starting, for [`up`] to watch: the login entry, a hand-started child, or one already starting.
@@ -1571,9 +1644,9 @@ async fn start(
     sharing: Option<Said>,
 ) -> Result<String, Refusal> {
     let key = identity::load_or_generate_node_key(&root)?;
-    // The API, home page and lends reuse the last addresses, so bookmarks and programs still work (svrn-docs
+    // The API, home page and lends keep the address chosen, so bookmarks and programs still work (svrn-docs
     // rings/demo/runs/start/2026-10-13/README.md §4).
-    let api = svrngs_node::api::kept_address(&root)?.unwrap_or(API);
+    let api = svrngs_node::api::chosen(&root)?;
     // The relays `new --relay` or a link names, given the endpoint as it is
     // built, so it does not first wait on the build's (relay fallbacks).
     let asked: Vec<_> = match &command {
@@ -1602,11 +1675,11 @@ async fn start(
     let node = node.await.map_err(|e: NodeError| {
         tracing::debug!(target: "cli", error = %e, "cli: refused — the node did not start");
         match e {
-            NodeError::Api(ApiError::Taken(at)) => Unjudged::Taken(at, root.join(API_FILE)),
             NodeError::Api(e) => Unjudged::Api(e),
             _ => Unjudged::Start,
         }
     })?;
+    eprint!("{}", elsewhere(&root).await);
     if let Some(sharing) = sharing {
         println!("{}", issued(sharing, node.api_addr()));
     }

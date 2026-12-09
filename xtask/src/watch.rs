@@ -242,6 +242,23 @@ fn build(root: &Path) -> bool {
     built
 }
 
+/// A dev folder naming no port gets a free one, kept: at 7876 (api.rs `DEFAULT`) it would take your own svrngs's place.
+fn chosen_apart(dir: &Path) -> Result<(), String> {
+    let (chosen, api) = (dir.join("port"), dir.join("api"));
+    if chosen.exists() || api.exists() {
+        return Ok(());
+    }
+    let free = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr());
+    let free = free.map_err(|e| format!("no free port for the dev node: {e}"))?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    std::fs::write(&chosen, format!("http://{free}\n")).map_err(|e| format!("{}: {e}", chosen.display()))?;
+    say(&format!(
+        "the dev node keeps port {}, apart from your own svrngs's",
+        free.port()
+    ));
+    Ok(())
+}
+
 /// `cargo dev`: build, run and open the dev node, then on each change build again and restart it; Ctrl-C ends both.
 pub fn dev(root: &Path) -> Result<bool, String> {
     let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
@@ -251,6 +268,7 @@ pub fn dev(root: &Path) -> Result<bool, String> {
         "this checkout's svrngs runs over its own data folder, {} ({kept})",
         dir.display()
     ));
+    chosen_apart(&dir)?;
     match cfg!(target_os = "macos") {
         true => say(&format!(
             "what it registers with launchd is named {LABELS}..., apart from your own svrngs"

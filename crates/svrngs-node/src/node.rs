@@ -287,7 +287,7 @@ pub struct Host {
 }
 
 impl Node {
-    /// A node over `data_dir`, signing with `key`, serving on loopback `api` (port `0` picks one), rounds every `every`.
+    /// A node over `data_dir`, signing with `key`, serving on loopback `api`, a free port where it is held, rounds every `every`.
     pub async fn start_every(
         (data_dir, places): (PathBuf, Option<PathBuf>),
         key: SigningKey,
@@ -306,7 +306,7 @@ impl Node {
         let token = crate::api::kept_token(&data_dir)?;
         // Bound before the endpoint, so a refused address leaves no endpoint
         // dropped open.
-        let api = crate::api::bind(api).await?;
+        let api = crate::api::bind_or_free(api).await?;
         // Built at the tier its groups' own relays answer at; the first ask
         // moves it to the build's at once if none does (crate::tiers).
         let asked: std::collections::BTreeSet<Url> = asked.iter().cloned().collect();
@@ -339,7 +339,7 @@ impl Node {
         let (port, dir) = (api.addr.port(), data_dir.clone());
         let serve = move |routes| {
             let api = crate::api::serve(routes, api);
-            crate::api::write_address(&dir, api.addr).map(|()| api)
+            crate::api::write_address(&dir, crate::api::API_FILE, api.addr).map(|()| api)
         };
         // One transport: the round dials through it, and so does the live
         // lane's fan-out, which the record API runs (u3-3).

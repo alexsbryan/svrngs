@@ -3,7 +3,8 @@
 //! The loopback routes a shim author touches: the rail's doors and `/v1/{groups,lends}`. Loopback is not the auth; the
 //! token is (give-token, V1.13.3).
 
-use std::net::{Ipv6Addr, SocketAddr};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::path::Path;
 
 use axum::extract::{Request, State};
 use axum::http::StatusCode;
@@ -112,29 +113,53 @@ pub fn kept_token(data_dir: &std::path::Path) -> Result<Bearer, ApiError> {
 /// A stopped node leaves a dead port.
 pub const API_FILE: &str = "api";
 
-/// Where the API last listened, to listen there again after a restart; `None` before first start. A file naming no
-/// address is refused, not read as none.
-pub fn kept_address(data_dir: &std::path::Path) -> Result<Option<SocketAddr>, ApiError> {
-    let path = data_dir.join(API_FILE);
-    let text = match std::fs::read_to_string(&path) {
+/// The data-dir file keeping where its person chose svrngs listens, apart from [`API_FILE`], where it listens this run, so
+/// a fallback is never kept.
+pub const CHOSEN_FILE: &str = "port";
+
+/// Where a fresh install listens: 7876, SVRN on a phone keypad, unassigned in IANA's list and clear of dev servers'
+/// defaults (svrn-docs FIXED_PORT).
+pub const DEFAULT: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 7876);
+
+/// Where the API listens this run, as it last wrote it; `None` before first start. A file naming no address is refused,
+/// not read as none.
+pub fn kept_address(data_dir: &Path) -> Result<Option<SocketAddr>, ApiError> {
+    read_address(&data_dir.join(API_FILE))
+}
+
+/// Where its person chose svrngs listens ([`CHOSEN_FILE`]); none kept, where it last listened, else [`DEFAULT`], kept
+/// as the choice from then on.
+pub fn chosen(data_dir: &Path) -> Result<SocketAddr, ApiError> {
+    if let Some(chosen) = read_address(&data_dir.join(CHOSEN_FILE))? {
+        return Ok(chosen);
+    }
+    let chosen = kept_address(data_dir)?.unwrap_or(DEFAULT);
+    tracing::debug!(target: "rails", %chosen, "api: no choice kept, so where it last listened, else the default, kept as the choice");
+    write_address(data_dir, CHOSEN_FILE, chosen)?;
+    Ok(chosen)
+}
+
+/// The address `path` names, as [`write_address`] writes it; none where there is no file.
+pub fn read_address(path: &Path) -> Result<Option<SocketAddr>, ApiError> {
+    let text = match std::fs::read_to_string(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        read => read.map_err(|e| ApiError::AddressFile(path.clone(), e))?,
+        read => read.map_err(|e| ApiError::AddressFile(path.into(), e))?,
     };
     let kept = text
         .trim()
         .strip_prefix("http://")
         .and_then(|a| a.parse().ok());
-    tracing::debug!(target: "rails", path = %path.display(), ?kept, "api: read where it listened, to listen there again");
-    kept.map(Some).ok_or(ApiError::NoAddress(path))
+    tracing::debug!(target: "rails", path = %path.display(), ?kept, "api: read an address svrngs keeps");
+    kept.map(Some).ok_or(ApiError::NoAddress(path.into()))
 }
 
-/// Write `addr` to [`API_FILE`] in `data_dir`, through a file renamed into
-/// place, so an app never reads half an address.
-pub fn write_address(data_dir: &std::path::Path, addr: SocketAddr) -> Result<(), ApiError> {
-    let path = data_dir.join(API_FILE);
+/// Write `addr` to `file` in `data_dir`, [`API_FILE`] or [`CHOSEN_FILE`], through a file renamed into place, so an app
+/// never reads half an address.
+pub fn write_address(data_dir: &Path, file: &str, addr: SocketAddr) -> Result<(), ApiError> {
+    let path = data_dir.join(file);
     crate::declared::write_whole(&path, format!("http://{addr}\n").as_bytes())
         .map_err(|(_, e)| ApiError::AddressFile(path.clone(), e))?;
-    tracing::debug!(target: "rails", path = %path.display(), %addr, "api: wrote where it listens, for apps it did not start");
+    tracing::debug!(target: "rails", path = %path.display(), %addr, "api: wrote where it listens, or where its person chose");
     Ok(())
 }
 
@@ -518,6 +543,17 @@ pub async fn bind(listen: SocketAddr) -> Result<Bound, ApiError> {
         }
     }
     Ok(Bound { listeners, addr })
+}
+
+/// [`bind`] at `listen`, or, where another program holds it, a free port this run: never refused, never kept (FIXED_PORT).
+pub async fn bind_or_free(listen: SocketAddr) -> Result<Bound, ApiError> {
+    match bind(listen).await {
+        Err(ApiError::Taken(at)) => {
+            tracing::warn!(target: "rails", %listen, %at, "api: another program holds where its person chose svrngs listens, so it listens at a free port this run, the choice kept");
+            bind(SocketAddr::new(listen.ip(), 0)).await
+        }
+        bound => bound,
+    }
 }
 
 /// Whether to start on 127.0.0.1 alone: only without IPv6 (`EAFNOSUPPORT`, 97 Linux, 47 Mac). Any other ::1 refusal

@@ -93,6 +93,9 @@ def rehearse(binary):
         def isolated(name):
             path = root / name
             path.mkdir()
+            # A free port, never 7876, where this host's own svrngs may be.
+            fresh = here.parents[1] / "web/tests/fresh.mjs"
+            subprocess.run(["node", fresh, path / "data"], check=True)
             return dict(os.environ, HOME=str(path), SVRNGS_DIR=str(path / "data"))
 
         home, client = isolated("home"), isolated("client")

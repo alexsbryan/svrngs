@@ -2175,8 +2175,9 @@ Seven calls:
    trust our host runs on any static host that answers every name under it
    (§7). The service is still asked at its own address
    (`Host: localhost:<port>`), and the door tells a lend that signs people
-   in with svrngs the browser's origin as a reverse proxy does, and any
-   other lend none, so a service has one address for itself, which Rails's
+   in with svrngs, or one its lender shared `--tells-origin` for an app's
+   own sign-in callback (`Terms::tells_origin`), the browser's origin as a
+   reverse proxy does, and any other lend none, so a service has one address for itself, which Rails's
    post check needs: `X-Forwarded-Host` the host the browser asked,
    `X-Forwarded-Proto` `http` for a `*.localhost` host or an address (the
    room's, "The room", call 3) and `https` for a page host's name, and any
@@ -3601,15 +3602,24 @@ organization's account (guideline 5.4); the store waits in PLAN §2.
 
 **On a computer** each app opens at `http://<label>.localhost:<port>/` on its
 own loopback (`crates/svrngs-node/src/origin.rs`). Its port is the record
-API's, taken at the first start and kept in the data dir (`<data dir>/api`,
-`svrngs_node::api::kept_address`), so a bookmark and a program's address
-survive a restart; another program holding it is said by the command, exit
-3, with what to do, never a new port taken in silence. It listens on
+API's, its person's choice kept in the data dir (`<data dir>/port`,
+`svrngs_node::api::chosen`): 7876 on a fresh install, so a lend has one
+address on every teammate's computer and an app's sign-in callback is the
+same for each; where it last listened on one from before choices; another
+by `svrngs port <port>`, which refuses a lend's port, a Connect port and
+one another program holds, by name. A bookmark and a program's address
+survive a restart. Where another program holds the choice as svrngs
+starts, svrngs listens at a free port that run and says so on the home
+page and at the command line, naming the holder (`api::bind_or_free`,
+home.rs `elsewhere`); it never writes that port to the choice, so the
+next start returns by itself. Where it listens this run is `<data dir>/api`
+(`api::kept_address`), which every program reading svrngs's address
+reads. It listens on
 127.0.0.1 and on ::1 at that one port (`svrngs_node::api::bind`), since a
 Mac and Linux (systemd's `myhostname`) name `<label>.localhost` ::1 first,
 then 127.0.0.1, to a program's lookup, in Python and in Node, and a
 program that asks the first address alone reaches nothing else; another program
-holding either is refused as above. ::1 at that port is svrngs's while it
+holding either moves svrngs to a free port that run, as above. ::1 at that port is svrngs's while it
 runs, so no other account answers a `<label>.localhost` there: Linux binds
 it even while ::1 is off (`IPV6_FREEBIND`), so it is svrngs's as it comes
 on; svrngs starts without it only on a computer with no IPv6 at all, on

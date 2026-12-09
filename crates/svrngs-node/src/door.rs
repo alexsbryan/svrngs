@@ -1069,16 +1069,16 @@ pub(crate) fn scheme_of(host: &str) -> &'static str {
     }
 }
 
-/// Tells a sign-in service the browser's origin in `X-Forwarded-Host`/`-Proto`, clients' displaced; others get none, as
-/// Rails refuses mismatched posts.
-fn tell_origin(headers: &mut HeaderMap, signs_in: bool) {
+/// Tells a service that signs in, or lent `--tells-origin`, the browser's origin in `X-Forwarded-*`, clients' displaced;
+/// others none (Rails).
+fn tell_origin(headers: &mut HeaderMap, tells: bool) {
     let (forwarded_host, forwarded_proto) = ("x-forwarded-host", "x-forwarded-proto");
     headers.remove(forwarded_host);
     headers.remove(forwarded_proto);
-    let Some((value, host)) = (headers.get(header::HOST).filter(|_| signs_in))
+    let Some((value, host)) = (headers.get(header::HOST).filter(|_| tells))
         .and_then(|h| Some((h.clone(), h.to_str().ok()?.to_owned())))
     else {
-        tracing::debug!(target: "door", signs_in, "door: the service is told no forwarded origin: it signs nobody in, or the browser's Host cannot be read");
+        tracing::debug!(target: "door", tells, "door: the service is told no forwarded origin: it signs nobody in and was not lent to be told, or the browser's Host cannot be read");
         return;
     };
     let scheme = scheme_of(&host);
@@ -2247,7 +2247,11 @@ async fn forward(
         tracing::info!(target: "door", actor, lend = %lend.name, displaced,
             "door: dropped headers the client typed in the door's or the secret's name before setting them");
     }
-    tell_origin(&mut parts.headers, lend.terms.sign_in_with_svrngs.is_some());
+    let terms = &lend.terms;
+    tell_origin(
+        &mut parts.headers,
+        terms.sign_in_with_svrngs.is_some() || terms.tells_origin,
+    );
     parts.headers.insert(header::HOST, own_address(port));
     own_origin(&mut parts.headers, &label, (lend, port));
     if let Some(protocol) = upgrade.clone() {

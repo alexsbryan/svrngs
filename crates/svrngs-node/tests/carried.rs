@@ -2317,6 +2317,7 @@ async fn a_carried_taste_sends() {
         audience: svrngs_node::lend::Audience::Selected(vec![group.clone()]),
         pid: None,
         replace: false,
+        tells_origin: false,
     };
     let mut lend = svrngs_node::share::lend_of(&asked, None, "").unwrap();
     // What answers on its port approved, as `svrngs share` approves it

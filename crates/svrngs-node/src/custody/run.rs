@@ -832,6 +832,7 @@ impl Here<'_> {
             audience: crate::lend::Audience::Selected(vec![group.into()]),
             pid: None,
             replace: false,
+            tells_origin: false,
         };
         let lend = crate::share::lend_of(&asked, None, &theirs).map_err(|e| said(&e))?;
         let held = crate::group::groups(&self.at.door.data_dir);

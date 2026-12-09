@@ -53,6 +53,26 @@ without duplicating membership, sign out and in, and open svrngs from
 Start. Check that a tampered download and an expired invitation are
 refused. Record the run under svrn-docs `rings/demo/runs/`.
 
+## Unreleased
+
+**One address for your team's dev servers.** Mai, Jo and Ravi build a web
+app that signs people in through Auth0. Each runs the app on port 3000
+and lends it to their team: `svrngs share 3000 --name web --tells-origin
+--group team`. Every svrngs now keeps its home page at port 7876, so each
+lend opens at `http://<label>.localhost:7876/`, and with `--tells-origin`
+the app knows the address it was opened at and sends each person back
+there after they sign in. Mai adds one callback per engineer in Auth0,
+`http://<label>.localhost:7876/callback`, since Auth0 takes no wildcard
+for `localhost`. Ravi's computer ran svrngs before, at port 63742: his
+home page says so under **This computer’s svrngs**, with `svrngs port
+7876` and **Copy the command**. He pastes it; svrngs restarts there and
+prints his new home page and, for a lend that signs people in with
+svrngs, its new issuer. One morning a forgotten test server holds 7876
+as Jo's svrngs starts. svrngs starts anyway, at a free port, and his home page names
+the program, says his callbacks won't match for now, and offers `svrngs
+restart` for once it lets go. The next start goes back to 7876 on its
+own.
+
 ## V1.21.0, 9 December 2026
 
 V1.21.0 lets your group search together on one friend's search account,

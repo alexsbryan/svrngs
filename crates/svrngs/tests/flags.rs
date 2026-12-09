@@ -63,7 +63,6 @@ fn every_refusal_keeps_its_exit_code() {
     let lend = || svrngs_node::lend::LendName::parse("wiki").unwrap();
     let io = || std::io::Error::other("planted");
     let path = || PathBuf::from("/home/sam/.svrngs/lock");
-    let at = std::net::SocketAddr::from(([127, 0, 0, 1], 9000));
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join(svrngs::identity::NODE_KEY_FILE), b"short").unwrap();
     let key = svrngs::identity::load_or_generate_node_key(dir.path()).unwrap_err();
@@ -100,13 +99,14 @@ fn every_refusal_keeps_its_exit_code() {
         R::Busy(path()),
         R::Unproven("http://127.0.0.1:1".into()),
         R::Unrestarted("http://127.0.0.1:1".into()),
+        R::Unmoved(cli::Unmoved::Range(80)),
     ];
     let unjudged = [
         U::NoDataDir,
         U::DataDir(path(), io()),
         U::Key(key),
         U::Start,
-        U::Taken(at, path()),
+        U::PortsUnread("no".into()),
         U::Api(svrngs_node::api::ApiError::NoAddress(path())),
         U::IssuerAway,
         U::Prompt(io()),

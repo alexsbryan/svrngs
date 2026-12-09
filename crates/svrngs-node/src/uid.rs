@@ -74,6 +74,13 @@ pub struct Answering {
     pub follows: Option<Follows>,
 }
 
+impl Answering {
+    /// What holds the port, as a person reads it: its first socket's holder, by id.
+    pub fn holder(self) -> Option<String> {
+        Some(self.shown.into_iter().next()?.1.to_string())
+    }
+}
+
 /// A share's port read to approve, per system: sockets, each process's parent among those read, what to show, and
 /// [`Answering::beside`].
 type Held = (Read, BTreeMap<u32, u32>, Vec<(u64, Answer)>, bool);

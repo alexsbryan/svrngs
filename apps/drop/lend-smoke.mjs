@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { freeChoice } from '../../web/tests/fresh.mjs';
 import { launch } from '../../web/tests/page.mjs';
 import { serveDrop } from './server.mjs';
 
@@ -93,6 +94,7 @@ async function download(page, note, author, filename, bytes) {
 
 try {
   await mkdir(env.SVRNGS_DIR);
+  await freeChoice(env.SVRNGS_DIR);
   const app = await serveDrop({ keep: join(home, 'board'), port: 0 });
   clean.push(() => app.close());
   const host = run(['new', group, '--as', 'Host', '--origin', 'https://group.svrnme.sh/']);

@@ -937,7 +937,7 @@ impl Node {
         let (port, dir) = (bound.addr.port(), data_dir.clone());
         let serve: Serve = Box::new(move |routes| {
             let api = crate::api::serve(routes, bound);
-            crate::api::write_address(&dir, api.addr).map(|()| api)
+            crate::api::write_address(&dir, crate::api::API_FILE, api.addr).map(|()| api)
         });
         Self::on_wire_serving(wire, (data_dir, key, seeds), (port, serve), every).await
     }

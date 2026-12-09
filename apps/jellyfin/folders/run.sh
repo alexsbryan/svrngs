@@ -46,6 +46,8 @@ up() {
   local who=$1 plant=$2; shift 2
   local port=0; [ "$who" = ben ] && port=$PORT
   rm -f "$W/$who/api"
+  # A free port, never 7876, where this host's own svrngs may be; kept across restarts.
+  node "$REPO/web/tests/fresh.mjs" "$W/$who"
   SVRNGS_DIR="$W/$who" SVRNGS_FOLDER_PORT=$port SVRNGS_GF_PLANT="${plant#-}" RUST_LOG="$LOGS" \
     "$B" "$@" >>"$W/$who/out" 2>>"$OUT/$who.log" &
   echo $! >"$W/$who.pid"

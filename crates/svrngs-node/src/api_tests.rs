@@ -575,3 +575,21 @@ async fn an_older_proof_and_none_are_told_apart_and_neither_is_asked_more() {
         );
     }
 }
+
+/// A fresh data dir chooses 127.0.0.1:7876, kept; one from before choices keeps where it last listened; a choice stands.
+/// Plant: `DEFAULT` at port 0.
+#[test]
+fn a_fresh_data_dir_chooses_the_shared_port_and_an_older_one_keeps_its_own() {
+    let fresh = tempfile::tempdir().unwrap();
+    let shared: SocketAddr = "127.0.0.1:7876".parse().unwrap();
+    assert_eq!(chosen(fresh.path()).unwrap(), shared);
+    let kept = std::fs::read_to_string(fresh.path().join(CHOSEN_FILE)).unwrap();
+    assert_eq!(kept, "http://127.0.0.1:7876\n");
+    let older = tempfile::tempdir().unwrap();
+    let was: SocketAddr = "127.0.0.1:63742".parse().unwrap();
+    write_address(older.path(), API_FILE, was).unwrap();
+    assert_eq!(chosen(older.path()).unwrap(), was);
+    // Where it listens this run moves; the choice does not.
+    write_address(older.path(), API_FILE, "127.0.0.1:50000".parse().unwrap()).unwrap();
+    assert_eq!(chosen(older.path()).unwrap(), was);
+}

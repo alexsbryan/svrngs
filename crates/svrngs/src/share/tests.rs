@@ -51,6 +51,7 @@ fn share(p: u16) -> Share {
         audience: svrngs_node::lend::Audience::Legacy,
         pid: None,
         replace: false,
+        tells_origin: false,
     }
 }
 

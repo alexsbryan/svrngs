@@ -568,6 +568,7 @@ fn port_lend(name: &str, groups: &[&str]) -> Lend {
         terms: crate::lend::Terms {
             since: None,
             for_programs: false,
+            tells_origin: false,
             audience: lend::Audience::Selected(groups.iter().map(|g| g.to_string()).collect()),
             keys: Vec::new(),
             limit: NonZeroU16::new(3),

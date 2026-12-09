@@ -286,6 +286,7 @@ async fn a_native_peer_carries_a_stream_over_the_wire_and_falls_back_in_four_sec
         terms: svrngs_node::lend::Terms {
             since: None,
             for_programs: false,
+            tells_origin: false,
             audience: svrngs_node::lend::Audience::Selected(vec![group.clone()]),
             keys: Vec::new(),
             limit: std::num::NonZeroU16::new(4),

@@ -50,7 +50,7 @@ sys.stdout.write(s)' "$R/secrets"; }
 
 up() {
   PEOPLE="${PEOPLE:-dee ana}" "$HERE/check.sh" up "$R" "$OUT"
-  mkdir -p "$R/dee"
+  mkdir -p "$R/dee"; node "$REPO/web/tests/fresh.mjs" "$R/dee"
   local client; client="$(grep -o 'svrngs://join/[A-Za-z0-9_-]*' "$R/sam/new.out")"
   SVRNGS_DIR="$R/dee" NO_COLOR=1 nohup "$B" join "$client" --as Dee >"$R/dee/join.out" 2>"$R/dee/join.log" &
   echo $! >"$R/dee.pid"

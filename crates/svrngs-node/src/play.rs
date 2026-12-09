@@ -167,6 +167,15 @@ fn opens_at(o: &On) -> Option<(Label, u16)> {
     Some((label, port))
 }
 
+/// Each lend with Play on in `data_dir` and the port it opens at, which `svrngs port` keeps svrngs off; unread, why.
+pub fn ports(data_dir: &std::path::Path) -> Result<Vec<(LendName, u16)>, String> {
+    let on: Vec<On> = crate::declared::read_json(&data_dir.join(PLAY_FILE))?.unwrap_or_default();
+    Ok(on
+        .iter()
+        .filter_map(|o| Some((o.name.clone(), opens_at(o)?.1)))
+        .collect())
+}
+
 /// Opens each lend `on` while its person and its lender share a held group, keeps its port bound either way, lets
 /// go of the rest, and tells [`Played`].
 async fn play(at: &Asking, on: &[On], held: &mut Held) -> Vec<Playing> {
