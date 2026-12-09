@@ -306,11 +306,10 @@ async fn a_hash_the_record_stopped_placing_is_refused_at_the_next_get() {
         let layout = group.ana.rail().admission(&ns).unwrap().layout();
         layout.into_iter().find(|p| p.path.as_str() == "s.bin")
     };
-    let t0 = std::time::Instant::now();
-    while placed().is_none() && t0.elapsed() < timing::HANG_GUARD {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    let entry = placed().expect("Ana's act places her file").entry;
+    let placing = || async { placed().ok_or("not placed") };
+    let entry = timing::until("Ana's act places her file", placing)
+        .await
+        .entry;
     let first = get(
         &group.cy,
         &group.ana,
@@ -384,11 +383,7 @@ async fn a_step_s_act_names_its_changes_in_the_walk_s_order() {
             .find(|l| walked.iter().all(|n| l.contains(n.as_str())));
         line.map(str::to_owned)
     };
-    let t0 = std::time::Instant::now();
-    while act().is_none() && t0.elapsed() < timing::HANG_GUARD {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    let line = act().expect("one act names all 24");
+    let line = timing::until("one act names all 24", || async { act().ok_or("none yet") }).await;
     ana.net().close().await;
     let mut named = walked.clone();
     named.sort_by_key(|n| line.find(n.as_str()));
@@ -549,6 +544,18 @@ async fn both_sides_of_a_conflict_are_kept() {
 }
 
 // ── A synced folder is one group's (syp-4 a) ──────────────────────────
+
+/// Whether `at` holds `bytes`; else what it holds, and how often `held` was asked.
+fn lands(at: &Path, bytes: &[u8], held: &Held) -> Result<(), String> {
+    match std::fs::read(at) {
+        Ok(got) if got == bytes => Ok(()),
+        got => Err(format!(
+            "{:?} bytes; asked {} times",
+            got.map(|g| g.len()),
+            held.asked()
+        )),
+    }
+}
 
 /// The names of the files in `dir`.
 fn names(dir: &Path) -> std::collections::BTreeSet<String> {
@@ -1041,35 +1048,29 @@ async fn a_file_only_on_a_computer_that_is_off_is_said_on_the_wire() {
     let script = (1, Duration::ZERO, 2);
     let held = Held::new(ra.path(), (hash, 20_000), wire, script, false).await;
     let at = held.shared.join("f.bin");
-    let (t0, mut said) = (std::time::Instant::now(), None);
-    while std::fs::read(&at).ok().as_deref() != Some(&bytes[..])
-        && t0.elapsed() < timing::HANG_GUARD
-    {
+    let said = std::cell::RefCell::new(None);
+    timing::until("the file arrives", || async {
+        if std::fs::read(&at).ok().as_deref() == Some(&bytes[..]) {
+            return Ok(());
+        }
         let w = waiting(&held.ana).await;
         if w.as_array().is_some_and(|a| !a.is_empty()) {
-            said = Some(w);
+            *said.borrow_mut() = Some(w);
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
-    assert_eq!(
-        std::fs::read(&at).ok().as_deref(),
-        Some(&bytes[..]),
-        "the file arrives"
-    );
+        Err(format!("waiting: {:?}", said.borrow()))
+    })
+    .await;
+    let said = said.into_inner();
     assert_eq!(
         said,
         Some(serde_json::json!([["ana", 1]])),
         "the line named the writer"
     );
-    let t0 = std::time::Instant::now();
-    while waiting(&held.ana).await != serde_json::json!([]) && t0.elapsed() < timing::HANG_GUARD {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert_eq!(
-        waiting(&held.ana).await,
-        serde_json::json!([]),
-        "and goes once it arrives"
-    );
+    timing::until("and goes once it arrives", || async {
+        let w = waiting(&held.ana).await;
+        (w == serde_json::json!([])).then_some(()).ok_or(w)
+    })
+    .await;
     held.close().await;
 }
 
@@ -1084,11 +1085,8 @@ async fn a_file_a_disk_would_not_take_is_never_waiting_on_a_person_on_the_wire()
     let (hash, wire) = wire_of(&bytes).await;
     let script = (1, Duration::ZERO, 0);
     let held = Held::new(ra.path(), (hash, 20_000), wire, script, true).await;
-    let t0 = std::time::Instant::now();
-    while held.asked() == 0 && t0.elapsed() < timing::HANG_GUARD {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert!(held.asked() > 0, "Ben was asked for it");
+    let asked = || async { (held.asked() > 0).then_some(()).ok_or("not asked") };
+    timing::until("Ben was asked for it", asked).await;
     tokio::time::sleep(Duration::from_millis(1_500)).await;
     let at = held.shared.join("f.bin");
     assert!(!at.exists(), "a read-only directory took no file");
@@ -1099,17 +1097,7 @@ async fn a_file_a_disk_would_not_take_is_never_waiting_on_a_person_on_the_wire()
     );
     let writable = std::fs::Permissions::from_mode(0o755);
     std::fs::set_permissions(&held.shared, writable).unwrap();
-    let t0 = std::time::Instant::now();
-    while std::fs::read(&at).ok().as_deref() != Some(&bytes[..])
-        && t0.elapsed() < timing::HANG_GUARD
-    {
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
-    assert_eq!(
-        std::fs::read(&at).ok().as_deref(),
-        Some(&bytes[..]),
-        "the file lands"
-    );
+    timing::until("the file lands", || async { lands(&at, &bytes, &held) }).await;
     held.close().await;
 }
 
@@ -1131,15 +1119,15 @@ async fn a_holder_that_sends_a_flipped_byte_is_refused_by_name_on_the_wire() {
     let script = (1, Duration::ZERO, 0);
     let held = Held::new(ra.path(), (hash, 10_000), wire, script, false).await;
     let ben = actor_of(&signing(2));
-    let (t0, mut log, mut refusal) = (std::time::Instant::now(), String::new(), String::new());
-    while refusal.is_empty() && t0.elapsed() < timing::HANG_GUARD {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        log = String::from_utf8_lossy(&said.0.lock().unwrap()).into_owned();
+    let refused = || async {
+        let log = String::from_utf8_lossy(&said.0.lock().unwrap()).into_owned();
         let line = log.lines().find(|l| {
             l.contains("a holder gave nothing of what the store lacks") && l.contains(&ben)
         });
-        refusal = line.unwrap_or_default().to_string();
-    }
+        line.map(|l| (log.clone(), l.to_string()))
+            .ok_or(log.clone())
+    };
+    let (log, refusal) = timing::until("the fetch names Ben, inside the hang guard", refused).await;
     let (names, asked) = (names(&held.shared), held.asked());
     held.close().await;
     assert!(asked >= 1, "Ben's key was asked: {log}");
@@ -1164,18 +1152,11 @@ async fn a_holder_slower_than_the_bound_to_its_last_byte_still_answers_on_the_wi
     let script = (4, Duration::from_millis(1_500), 0);
     let held = Held::new(ra.path(), (hash, 200_000), wire, script, false).await;
     let at = held.shared.join("f.bin");
-    let t0 = std::time::Instant::now();
-    while std::fs::read(&at).ok().as_deref() != Some(&bytes[..])
-        && t0.elapsed() < timing::HANG_GUARD
-    {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    let (got, took, asked) = (std::fs::read(&at).ok(), t0.elapsed(), held.asked());
+    timing::until("Ana holds Ben's file, 4.5 s to its last byte", || async {
+        lands(&at, &bytes, &held)
+    })
+    .await;
     held.close().await;
-    assert!(
-        got.as_deref() == Some(&bytes[..]),
-        "Ana holds Ben's file, 4.5 s to its last byte; asked {asked} times in {took:?}"
-    );
 }
 
 /// **A file no member gave is asked again, with nothing to wake it** (syp-6 a; syp-5 S3). Planted: the retry out;
@@ -1189,18 +1170,12 @@ async fn a_file_no_member_gave_is_asked_again_with_nothing_to_wake_it_on_the_wir
     let script = (1, Duration::ZERO, 1);
     let held = Held::new(ra.path(), (hash, 20_000), wire, script, false).await;
     let at = held.shared.join("f.bin");
-    let t0 = std::time::Instant::now();
-    while std::fs::read(&at).ok().as_deref() != Some(&bytes[..])
-        && t0.elapsed() < timing::HANG_GUARD
-    {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    let (got, took, asked) = (std::fs::read(&at).ok(), t0.elapsed(), held.asked());
+    timing::until(
+        "Ana holds the file Ben's key gave at its second ask",
+        || async { lands(&at, &bytes, &held) },
+    )
+    .await;
     held.close().await;
-    assert!(
-        got.as_deref() == Some(&bytes[..]),
-        "Ana holds the file Ben's key gave at its second ask; asked {asked} times in {took:?}"
-    );
 }
 
 /// **A removed member gets nothing new from the folder, and keeps what they had** (U7 (e); DESIGN §6). Red with the
@@ -1344,11 +1319,13 @@ async fn bytes_an_app_put_lapse_from_every_store_and_are_said_lapsed() {
     assert_eq!(status, 200, "Ben holds it");
 
     let held = || [&group.ana, &group.ben].map(|n| stored(n, hash.as_bytes()));
-    let t0 = std::time::Instant::now();
-    while held() != [None, None] && t0.elapsed() < timing::HANG_GUARD {
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
-    assert_eq!(held(), [None, None], "no store holds it, its 3 s past");
+    timing::until("no store holds it, its 3 s past", || async {
+        let now = held();
+        (now == [None, None])
+            .then_some(())
+            .ok_or_else(|| format!("{now:?}"))
+    })
+    .await;
     for (who, node) in [("Ana", &group.ana), ("Ben", &group.ben), ("Cy", &group.cy)] {
         let (status, _, got) = get_blob(node, &films, &hash.to_hex()).await;
         let text = String::from_utf8_lossy(&got);
@@ -1426,15 +1403,13 @@ async fn a_leave_stops_the_group_reaching_them_and_keeps_what_they_hold() {
         n.rail().standing_anywhere(&ben_key).is_none()
             && n.rail().removed_anywhere(&ben_key).is_some()
     };
-    let told = tokio::time::timeout(timing::HANG_GUARD, async {
-        while !(out(&group.ana) && out(&group.cy)) {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    });
-    assert!(
-        told.await.is_ok(),
-        "Ana's and Cy's computers hold Ben out, inside the hang guard"
-    );
+    let told = || async {
+        let now = [out(&group.ana), out(&group.cy)];
+        (now == [true, true])
+            .then_some(())
+            .ok_or_else(|| format!("Ana's, Cy's: {now:?}"))
+    };
+    timing::until("Ana's and Cy's computers hold Ben out", told).await;
     let refused = get(&group.ben, &group.ana, hash, &asked.path().join("after")).await;
     assert!(
         refused.as_ref().is_err_and(|e| e.contains("not admitted")),
@@ -1516,19 +1491,18 @@ async fn programs(node: &Node, word: &str) -> (u16, String) {
     (status, read.unwrap_or_else(|_| why()))
 }
 
-/// Rounds, inside the hang guard (common/timing.rs), until `node`'s answer
-/// for `word` is `status` with `text` in it: whether it came.
-async fn answers(group: &Group, node: &Node, word: &str, status: u16, text: &str) -> bool {
-    let t0 = std::time::Instant::now();
-    while t0.elapsed() < timing::HANG_GUARD {
+/// Rounds, inside the hang guard (timing.rs `until`), until `node`'s answer for `word` is `status` with `text` in it.
+async fn answers(group: &Group, node: &Node, word: &str, status: u16, text: &str) {
+    let what = format!("{word} answered {status}, saying {text:?}");
+    timing::until(&what, || async {
         let (got, said) = programs(node, word).await;
         if got == status && said.contains(text) {
-            return true;
+            return Ok(());
         }
         group.settle().await;
-        tokio::time::sleep(Duration::from_millis(500)).await;
-    }
-    false
+        Err(format!("{got}: {said}"))
+    })
+    .await
 }
 
 /// **A group's own terms are read through its record, and refused, never read as none, when untrusted** (CONTRACTS §2).
@@ -1548,10 +1522,7 @@ async fn a_group_s_programs_file_is_read_through_its_record_or_refused() {
     std::fs::create_dir_all(ben.join("programs")).unwrap();
     let notes = "- notes keeps: /admin\n";
     std::fs::write(ben.join("programs/notes.txt"), notes).unwrap();
-    assert!(
-        answers(&group, &group.ana, "notes", 200, notes).await,
-        "Ben's file, read on Ana's computer"
-    );
+    answers(&group, &group.ana, "notes", 200, notes).await;
     let (_, said) = programs_said(&group.ana, "notes").await;
     let said: serde_json::Value = serde_json::from_str(&said).unwrap();
     assert_eq!(
@@ -1560,35 +1531,24 @@ async fn a_group_s_programs_file_is_read_through_its_record_or_refused() {
         "and who wrote it where"
     );
     std::fs::write(ben.join("programs/notes.txt"), "- notes opens: /admin\n").unwrap();
-    assert!(
-        answers(
-            &group,
-            &group.ana,
-            "notes",
-            409,
-            "`notes opens: /admin` is no term"
-        )
-        .await,
-        "{:?}",
-        programs(&group.ana, "notes").await
-    );
+    answers(
+        &group,
+        &group.ana,
+        "notes",
+        409,
+        "`notes opens: /admin` is no term",
+    )
+    .await;
 
     let ana = both_ways(&group.ana, roots[0].path()).await;
     std::fs::create_dir_all(ana.join("programs")).unwrap();
     std::fs::write(ana.join("programs/kokoro.txt"), "- kokoro keeps: /a\n").unwrap();
     std::fs::write(ben.join("programs/kokoro.txt"), "- kokoro keeps: /b\n").unwrap();
-    assert!(
-        answers(&group, &group.ana, "kokoro", 409, "two copies in conflict").await,
-        "{:?}",
-        programs(&group.ana, "kokoro").await
-    );
+    answers(&group, &group.ana, "kokoro", 409, "two copies in conflict").await;
 
     std::fs::create_dir_all(cy.join("programs")).unwrap();
     std::fs::write(cy.join("programs/pad.txt"), "- pad keeps: /c\n").unwrap();
-    assert!(
-        answers(&group, &group.ana, "pad", 200, "/c").await,
-        "Cy's file, while Cy stands"
-    );
+    answers(&group, &group.ana, "pad", 200, "/c").await;
     let removed = http()
         .post(format!("http://{}/v1/removals", group.ana.api_addr()))
         .asked_as_you()
@@ -1597,11 +1557,7 @@ async fn a_group_s_programs_file_is_read_through_its_record_or_refused() {
         .await
         .unwrap();
     assert_eq!(removed.status().as_u16(), 200, "{:?}", removed.text().await);
-    assert!(
-        answers(&group, &group.ana, "pad", 409, "no longer in the group").await,
-        "{:?}",
-        programs(&group.ana, "pad").await
-    );
+    answers(&group, &group.ana, "pad", 409, "no longer in the group").await;
     group.close().await;
 }
 
@@ -1677,10 +1633,7 @@ async fn the_home_page_s_lend_keeps_its_group_s_terms_as_drawn() {
     std::fs::create_dir_all(ben.join("programs")).unwrap();
     let drawn = "- notes keeps: /admin\n";
     std::fs::write(ben.join("programs/notes.txt"), drawn).unwrap();
-    assert!(
-        answers(&group, &group.ana, "notes", 200, drawn).await,
-        "Ben's file, read on Ana's computer"
-    );
+    answers(&group, &group.ana, "notes", 200, drawn).await;
     let running = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = running.local_addr().unwrap().port();
     let films = seed("films", 9).id();
@@ -1723,10 +1676,7 @@ async fn the_home_page_s_lend_keeps_its_group_s_terms_as_drawn() {
     assert_eq!((status, again["terms"].as_str()), (200, Some(drawn)));
     assert_ne!(again["token"], first["token"]);
     std::fs::write(ben.join("programs/notes.txt"), "- notes keeps: /other\n").unwrap();
-    assert!(
-        answers(&group, &group.ana, "notes", 200, "/other").await,
-        "Ben's change, read on Ana's computer"
-    );
+    answers(&group, &group.ana, "notes", 200, "/other").await;
     let (status, lent) = lend_from_the_page(&group.ana, asked("again", None), Some(&again)).await;
     assert_eq!(status, 200, "{lent}");
     assert_eq!(
@@ -1757,10 +1707,7 @@ async fn the_home_page_says_how_apps_read_a_lend_by_its_group_s_terms() {
     std::fs::create_dir_all(ben.join("programs")).unwrap();
     let terms = "- notes readers: key x-notes-key\n- notes accounts: Settings, Keys, New\n";
     std::fs::write(ben.join("programs/notes.txt"), terms).unwrap();
-    assert!(
-        answers(&group, &group.ana, "notes", 200, terms).await,
-        "Ben's file, read on Ana's computer"
-    );
+    answers(&group, &group.ana, "notes", 200, terms).await;
     let running = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = running.local_addr().unwrap().port();
     let asked = serde_json::json!({ "port": port, "name": "notes", "kind": "notes", "groups": [seed("films", 9).id()], "terms": null });
@@ -1796,7 +1743,7 @@ async fn the_home_page_says_how_apps_read_a_lend_by_its_group_s_terms() {
         })
     );
     std::fs::write(ben.join("programs/notes.txt"), "- notes opens: /x\n").unwrap();
-    assert!(answers(&group, &group.ana, "notes", 409, "is no term").await);
+    answers(&group, &group.ana, "notes", 409, "is no term").await;
     let (_, said) = lent().await;
     let why = said["readers"]["notes"]["why"].as_str().unwrap_or_default();
     assert!(
