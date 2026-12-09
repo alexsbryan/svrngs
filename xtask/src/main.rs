@@ -465,7 +465,9 @@ fn parse(args: &[String]) -> Result<Task, String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    // cargo run sets it at run time: a binary another worktree built into a shared target names that tree, not this.
+    let dir = std::env::var_os("CARGO_MANIFEST_DIR").map_or_else(|| env!("CARGO_MANIFEST_DIR").into(), PathBuf::from);
+    let root = dir.join("..");
     let root = root.canonicalize().unwrap_or(root);
     let run = parse(&args).and_then(|task| match task {
         Task::Comments => check(&root),
