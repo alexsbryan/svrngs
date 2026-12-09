@@ -133,9 +133,10 @@ export const io = {
 // the link says, with Open and Remove; nothing while none is kept.
 /** @param {Props} props */
 function Borrows({ s: state, send }) {
-  const id = state.group.id;
+  // The group is held once it is read (`lent`), never before a phone joins.
+  const id = state.lent && state.group.id;
   useEffect(() => {
-    send({ type: 'read borrows' });
+    if (id) send({ type: 'read borrows' });
   }, [id]);
   const rows = (state.borrowed ?? []).map((row) => {
     const said = `${row.lend}, lent to “${row.to}” by “${row.from}”.`;
