@@ -18,6 +18,8 @@ const people = new Map([
 ]);
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
 const css = new URL('../crates/svrngs-node/src/home/look.css', import.meta.url);
+// The shelf brings both beside each app (crates/svrngs-node/build.rs); the preview serves them the same way.
+const beside = { 'look.css': css, 'kit.js': new URL('./kit/kit.js', import.meta.url) };
 const menu = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Try Events and Money</title><link rel="stylesheet" href="look.css"><main><h1>Try Events and Money</h1>
 <p>Pick a person. Open another person in a second tab to see what they see. Nothing leaves this preview; restarting clears it.</p>
@@ -95,9 +97,9 @@ export async function preview(port = 4410) {
       }
       if (
         req.method === 'GET' &&
-        ['index.html', 'index.js', `${app}.js`, 'look.css'].includes(asset)
+        ['index.html', 'index.js', `${app}.js`, ...Object.keys(beside)].includes(asset)
       ) {
-        const file = asset === 'look.css' ? css : new URL(`./${app}/${asset}`, import.meta.url);
+        const file = beside[asset] ?? new URL(`./${app}/${asset}`, import.meta.url);
         return reply(200, TYPES[asset.split('.').at(-1)], await readFile(file));
       }
       return json(404, { error: 'Nothing to open here.' });

@@ -123,6 +123,8 @@ export function writer({ name, onSaved }) {
       await onSaved();
     } finally {
       saving = false;
+      // A read after the write that failed put the page down; what the write said stays, so "Saved." isn't lost.
+      if (!said.isConnected) document.getElementById('app').append(said);
     }
   };
   return { said, write };
