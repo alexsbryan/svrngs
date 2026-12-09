@@ -665,3 +665,70 @@ async fn a_removed_computer_is_refused_an_app_s_database() {
     assert_eq!(state_as_bo(&sam).await, 403, "refused once cut");
     drop(bo);
 }
+
+/// A port Ana's streaming service answers at on the wire; none is bound.
+const SHELF: u16 = 9002;
+
+/// Ana lends `shelf` to [`NS`], its service on the wire saying `hello` then holding the answer open, never ending it.
+fn ana_lends_a_stream(ana: &Node, dir: &tempfile::TempDir) {
+    let at = svrngs_node::lend::lends_dir(dir.path());
+    std::fs::create_dir_all(&at).unwrap();
+    let body = serde_json::json!({ "port": SHELF, "kind": "app", "groups": [NS] });
+    let approved = svrngs_node::node::approving(&body);
+    std::fs::write(at.join("shelf.json"), approved).unwrap();
+    on_wire::serve(ana, SHELF, |mut sock| async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (mut head, mut byte) = (Vec::new(), [0u8; 1]);
+        while !head.ends_with(b"\r\n\r\n") {
+            if sock.read(&mut byte).await.map_or(true, |n| n == 0) {
+                return;
+            }
+            head.push(byte[0]);
+        }
+        let open = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n";
+        let _ = sock.write_all(open).await;
+        std::future::pending::<()>().await;
+    });
+}
+
+/// Bo's computer's open answer from Ana's `shelf`, dialled on the members' protocol, its first chunk read.
+async fn bos_stream_from(ana: &Node) -> axum::body::Body {
+    use http_body_util::BodyExt;
+    let bridge = on_wire::bridge_as(&signing(3), ana, svrngs_core::alpn::Alpn::Member).await;
+    let asked = "GET /lend/shelf/stream HTTP/1.1\r\nHost: local\r\n\r\n";
+    let held = on_wire::raw_held(bridge.local_addr(), asked).await;
+    let (head, mut body) = held.expect("let in");
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    let first = tokio::time::timeout(timing::HANG_GUARD, body.frame()).await;
+    let first = first.expect("the stream starts").unwrap().unwrap();
+    assert_eq!(first.into_data().unwrap(), "hello");
+    body
+}
+
+/// **A removed member's open stream on another's lend is cut** (door.rs `withdrawn`): within a sweep of the lender's
+/// copy holding it.
+#[tokio::test(start_paused = true)]
+async fn a_removed_members_open_stream_on_another_members_lend_is_cut() {
+    use http_body_util::BodyExt;
+    let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
+    let [sam, ana, _bo] = three(&dirs).await;
+    ana_lends_a_stream(&ana, &dirs[1]);
+    let mut stream = bos_stream_from(&ana).await;
+
+    assert_eq!(ask(&sam, REMOVALS_ROUTE, "bo").await, (200, Outcome::Out));
+    assert!(
+        holds_cut(&ana, 3, Duration::from_secs(5)).await,
+        "Sam's cut reached Ana's computer within 5 s"
+    );
+    let held = tokio::time::Instant::now();
+    let ended = tokio::time::timeout(timing::HANG_GUARD, async {
+        while let Some(Ok(_)) = stream.frame().await {}
+    })
+    .await;
+    assert!(ended.is_ok(), "Bo's answer carries on past the hang guard");
+    let took = held.elapsed();
+    assert!(
+        took <= Duration::from_secs(1),
+        "cut {took:?} after Ana's copy held the removal, past the door's 1 s sweep"
+    );
+}
