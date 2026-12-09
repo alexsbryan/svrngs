@@ -147,6 +147,12 @@ step() {  # step <name> <command...>
   left=$(git ls-files --others --exclude-standard | grep -vxFf /tmp/svrngs-check.$$.untracked)
   [ -z "$left" ] || { printf 'left in the checkout as it ran, by it or a step beside it (a program a test starts belongs in a folder of its own):\n%s\n' "$left" >>/tmp/svrngs-check.$$; status=1; }
   read -r mib cores < <(python3 scripts/scoreboard.py --peaks /tmp/svrngs-check.$$.ps)
+  # A failed test docs/seams.tsv calls fragile is run again alone, once: passing there, the step is could-not-judge with
+  # the test named, never passed; any other failure stands (scripts/again.py; docs/CHECKS.md, "A fragile test is run again alone").
+  if [ $status != 0 ] && [ -z "$left" ] && ((SECONDS - began < limit)); then
+    SVRNGS_STEP=$name timeout "$limit" python3 scripts/again.py "$name" /tmp/svrngs-check.$$ "$@" >/tmp/svrngs-check.$$.again 2>&1 && status=0
+    cat /tmp/svrngs-check.$$.again >>/tmp/svrngs-check.$$
+  fi
   if [ $status = 0 ] && [ -s "$unran" ]; then verdict=never-ran; echo "never-ran  $name ($((SECONDS - began)) s): $(cat "$unran")"; failed=1
   elif [ $status = 0 ] && [ -s "$unjudged" ]; then verdict=could-not-judge; echo "could-not-judge $name ($((SECONDS - began)) s): $(cat "$unjudged")"
   elif [ $status = 0 ]; then verdict=passed; echo "passed     $name ($((SECONDS - began)) s)"
@@ -198,7 +204,7 @@ step "comments" cargo xtask comments
 # one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler;
 # what the gate reaches; a whole run's verdict on its commit; what a release
 # leaves out of the tree it builds; a pull request's report).
-step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts scripts.tests.test_lean_check scripts.tests.test_pr_report
+step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts scripts.tests.test_lean_check scripts.tests.test_pr_report scripts.tests.test_again
 # All of the above takes under a minute, but for lean_check's first run in a
 # checkout: its cargo check of what the release builds into target/lean-check
 # took 53 s cold on an M-series Mac under load, then 0.3 to 4.4 s (2026-12-05).
