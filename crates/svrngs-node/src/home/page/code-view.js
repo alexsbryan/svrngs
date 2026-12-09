@@ -7,7 +7,7 @@
 // which name what stopped and the fix (source/served.rs).
 import { html, useEffect, useMachine, useRef } from '../ui/view.js?v=__VERSION__';
 import { assertNever, go } from '../ui/machine.js?v=__VERSION__';
-import { day, named } from '../question.js?v=__VERSION__';
+import { day, many, named } from '../question.js?v=__VERSION__';
 import { get } from './routes.js?v=__VERSION__';
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 /** @import { State as Home } from './home-reading.js?v=__VERSION__' */
@@ -188,7 +188,7 @@ export function CodeView({ s: home, title }) {
   const at = (/** @type {string} */ path) => codeAddress(namespace, key, name, path);
   return html`
     <h1>${title}</h1>
-    <p>Read from ${listed.person}’s computer just now. ${shown.length} ${shown.length === 1 ? 'file' : 'files'}, ${size(all)}. You can read it here; nothing you do changes it.${waiting}</p>
+    <p>Read from ${listed.person}’s computer just now. ${many(shown.length, 'file')}, ${size(all)}. You can read it here; nothing you do changes it.${waiting}</p>
     <div class="code-parts">
       <${Files} listed=${listed} open=${state.read?.path} at=${at} />
       <section><${Opened} state=${state} focus=${file !== ''} /></section>

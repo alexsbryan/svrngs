@@ -258,6 +258,11 @@ export const unlent = 'That app, or what it asks to use, is not lent here now.';
 
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 
+// `count` of a thing, as `one` or, any other count, `more`, an s added
+// unless said.
+/** @param {number} count @param {string} one @param {string} [more] */
+export const many = (count, one, more = `${one}s`) => `${count} ${count === 1 ? one : more}`;
+
 // A day, from seconds, in this computer's or phone's time, or in UTC when
 // `utc`: its number and its month's first three letters, "3 Oct", as the
 // command says it (chrono's `%-d %b`, cli.rs `namesakes_said`), never the

@@ -17,6 +17,7 @@
 import { html } from '../ui/view.js?v=__VERSION__';
 import { Act, Field, Pop } from '../ui/parts.js?v=__VERSION__';
 import { Copy } from '../ui/copy.js?v=__VERSION__';
+import { many } from '../question.js?v=__VERSION__';
 /** @import { Lend } from '../question.js?v=__VERSION__' */
 /** @import { State, Message, Borrowed } from './lend-change.js?v=__VERSION__' */
 
@@ -30,10 +31,6 @@ import { Copy } from '../ui/copy.js?v=__VERSION__';
  * say.
  * @typedef {{ name: string, at_once: number | null, used: [number, number, number | null] | null, unsent?: string[] }} Borrower
  */
-
-// `n` of a thing, its plural an s.
-export const many = (/** @type {number} */ count, /** @type {string} */ thing) =>
-  `${count} ${thing}${count === 1 ? '' : 's'}`;
 
 // How long ago `seconds` was, in the largest whole unit.
 const UNITS = Object.entries({ day: 86400, hour: 3600, minute: 60 });
