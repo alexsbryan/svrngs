@@ -407,7 +407,8 @@ jobs:
           path: logs/
       # The test's step goes on so its log is kept; this one says what came of it.
       - name: the test's exit
-        run: if (-not (Select-String -Path logs/focus.txt -Pattern '^exit: 0$' -Quiet)) { exit 1 }
+        run: |
+          if (-not (Select-String -Path logs/focus.txt -Pattern '^exit: 0$' -Quiet)) { exit 1 }
 
   # Another standard account at Connect's ports and svrngs's own: it is refused there, and binds 127.0.0.1 at none
   # svrngs holds (crates/svrngs/tests/play.rs, the two tests named below). By hand:
