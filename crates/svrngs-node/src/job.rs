@@ -205,8 +205,8 @@ pub type Read = Result<Now, &'static str>;
 pub const LOGIN_AGENT: &str = "sh.svrnme.svrngs";
 pub const LOGIN_UNIT: &str = "svrngs.service";
 
-/// The launchd label for `base`, prefixed by `SVRNGS_TEST_LABELS` so a test's agents stand apart from real ones; no
-/// person sets it. The one reader here.
+/// The launchd label for `base`, prefixed by `SVRNGS_TEST_LABELS` so a test's or `cargo dev`'s agents stand apart; no
+/// person sets it. Read here alone.
 pub fn label(base: &str) -> String {
     std::env::var("SVRNGS_TEST_LABELS").unwrap_or_default() + base
 }
