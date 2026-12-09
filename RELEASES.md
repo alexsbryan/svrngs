@@ -33,16 +33,21 @@ For the early Windows preview, the usual release key signs the download
 and update archive. The executable itself has no Authenticode signature,
 so Windows may warn about it or block it.
 
-To release it: with the release commit at the tip of `main`, dispatch
-`windows-release` on `main`, then pass its successful run ID, from a run
-that built that commit, as
-`SVRNGS_WINDOWS_RUN=<id> scripts/release.sh build <commit>`. The build
-gives the page the versioned download and its SHA-256 checksum, and packs
-the same executable in `svrngs-windows-x86_64.tar.gz` for self-update.
-`scripts/release.sh publish` signs the executable and archive before they go
-to GitHub, and publishes setup on the page only once they are there. Without a
-Windows run, the page offers browser joining on Windows; the unsigned
-`windows-probe` builds are for testers.
+Every release carries it, with no step of its own. `scripts/release.sh
+build` takes the `windows-release` run on `main` that built the release
+commit and passed, or one still running; with neither, it starts one,
+which builds the tip of `main`, so then the release commit must be there.
+The run builds while the Mac and Linux downloads do, and the build waits
+for it, showing its progress. A failed run stops the release and names the
+run's page; build again to start another.
+`SVRNGS_WINDOWS_RUN=<id> scripts/release.sh build` names a run instead. The
+build gives the page the versioned download and its SHA-256 checksum, and
+packs the same executable in `svrngs-windows-x86_64.tar.gz` for
+self-update. `scripts/release.sh publish` signs the executable and archive
+before they go to GitHub, and publishes setup on the page only once they
+are there. A page built without a Windows run, as a development build is,
+offers browser joining on Windows; the unsigned `windows-probe` builds are
+for testers.
 
 Before publishing the setup page, try the staged command on desktop
 Windows 11 x64 as a standard user, with Windows protections unchanged.
