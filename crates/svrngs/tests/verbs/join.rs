@@ -628,8 +628,8 @@ async fn the_redeem_route_writes_the_device_the_request_names() {
     }
 }
 
-/// How soon a newcomer lists the group's lends; on a paused clock 5 s is an order, not a rate
-/// (demo/runs/first-minute/2026-10-12/README.md).
+/// How soon a newcomer lists the lends; on a paused clock 5 s is an order, not a rate (svrn-docs
+/// rings/demo/runs/first-minute/2026-10-12/README.md).
 const HEARD_WITHIN: Duration = Duration::from_secs(5);
 
 /// A newcomer is heard by the group at once, before any 60 s timed round (Demo C dry run, finding 8). Watched failing:

@@ -61,24 +61,24 @@ macro_rules! scene {
 mod money;
 // A beginner's folder app: private trial, sharing, phone write, update and removal.
 mod creator;
-// Events (demo/events.md): a dinner for two groups, each its own answers.
+// Events (svrn-docs rings/demo/events.md): a dinner for two groups, each its own answers.
 mod events;
-// House rules (demo/house-rules.md): a rule agreed holds after one leaves.
+// House rules (svrn-docs rings/demo/house-rules.md): a rule agreed holds after one leaves.
 mod house_rules;
-// Grapevine (demo/grapevine.md): an ask carried a ring away, sealed replies.
+// Grapevine (svrn-docs rings/demo/grapevine.md): an ask carried a ring away, sealed replies.
 mod grapevine;
 // Grapevine's step 12 alone (redial.rs): a computer restarted while another
 // keeps a connection to it, reached within a restart's bound.
 mod redial;
 // Doc (apps/doc): two editors converge, each line noted as its writer's.
 mod doc;
-// The group's life (demo/c.md): a link, a phone, a removal, a lid shut.
+// The group's life (svrn-docs rings/demo/c.md): a link, a phone, a removal, a lid shut.
 mod life;
 // Keeping a group handed on: a hand-on, its Accept on a home page, a leave.
 mod keeping;
-// Films (demo/a.md): two people stream Sam's lent Jellyfin at once, each as themselves.
+// Films (svrn-docs rings/demo/a.md): two people stream Sam's lent Jellyfin at once, each as themselves.
 mod films;
-// Movie night (demo/b.md): a newcomer from the link to the film on a TV.
+// Movie night (svrn-docs rings/demo/b.md): a newcomer from the link to the film on a TV.
 mod night;
 // Movie Night (apps/movie-night): a newcomer searches a friend's films.
 mod movie_night;
@@ -86,7 +86,7 @@ mod movie_night;
 mod holyarrs;
 // The pantry (apps/pantry): friends' models and tools, found by protocol.
 mod pantry;
-// Ports (demo/factorio.md, demo/minecraft.md): each presses Play, bytes cross.
+// Ports (svrn-docs rings/demo/factorio.md, svrn-docs rings/demo/minecraft.md): each presses Play, bytes cross.
 mod ports;
 // Give, scene 1 (apps/give): Cy starts an app for the group, Bo opens it.
 mod give;
@@ -96,7 +96,7 @@ mod give_move;
 mod give_gone;
 // Magnets (apps/magnets): a sentence in a group of one, kept across a restart.
 mod magnets;
-// Borrow (demo/lending-club.md): a library lends its model to two groups by a
+// Borrow (svrn-docs rings/demo/lending-club.md): a library lends its model to two groups by a
 // link each, and stops one while both use it.
 mod borrow;
 // I'm using it (svrn-docs LENDER_HOLD §6): Lin holds her lend; others wait,

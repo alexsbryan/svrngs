@@ -4,7 +4,7 @@
 # AppKit's window animations off. Each page WebKit opens there animates its
 # window in on a thread of a pool of 64, and with the display off the thread
 # never comes back, so a browser's 64th page never loads
-# (demo/runs/webkit-wall/2026-11-03). Playwright refuses a browser argument
+# (svrn-docs rings/demo/runs/webkit-wall/2026-11-03). Playwright refuses a browser argument
 # that doesn't start with '-', so the default's `NO` is added here, after
 # Playwright's own arguments. Playwright.app opens its last argument that
 # doesn't start with "--" as its first page, so `about:blank` ends the line:

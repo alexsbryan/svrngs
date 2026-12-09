@@ -1,5 +1,5 @@
 // Two people through one lend (check.sh `pair`; forked from u5-3's, at
-// demo/runs/u5/2026-10-05-jellyfin/drive.mjs, its bars (a)-(c), u5-4's
+// svrn-docs rings/demo/runs/u5/2026-10-05-jellyfin/drive.mjs, its bars (a)-(c), u5-4's
 // row's check). Each person is a browser of their own, Playwright's headless
 // Chromium or its WebKit as an iPhone (web/tests/page.mjs): on `computer`
 // they open the lend's origin on Alex's loopback, as the bare command
@@ -22,7 +22,7 @@
 //   everyone, as U3's dry run's lend had. With `"seed": "<a Jellyfin user
 //   id>"`, the web client's stored sign-in names that user with the
 //   placeholder token `door` before the page loads, as U3's dry run's
-//   driver wrote it (demo/runs/a/dry-2026-10-04/drive.mjs:41-47): what no
+//   driver wrote it (svrn-docs rings/demo/runs/a/dry-2026-10-04/drive.mjs:41-47): what no
 //   person can write, and what a lend keeping a token needs to play at all
 //   (u5-3's probe); the plants alone use it.
 //   With `"mw": true` and `"lend"` (check.sh pair with MW=1, mw-2), the lend

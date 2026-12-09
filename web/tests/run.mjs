@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 
 // A stuck wait holds the loop, and node:test without a timeout waits forever
 // (a timer-held law ran to the shell's cut with every other law done,
-// demo/runs/test-audit/2026-11-16): this ends a hang by failing its test by
+// svrn-docs rings/demo/runs/test-audit/2026-11-16): this ends a hang by failing its test by
 // name. 240 s is twice the hang guard each wait has (HANG_GUARD_MS in the
 // timing module), so a stuck wait fails first and says which it was: at
 // one bound for both, node cut a hung test with no wait named (run

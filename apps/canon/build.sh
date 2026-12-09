@@ -90,7 +90,7 @@ WASM="$OUT/cargo/wasm32-unknown-unknown/release/canon_page.wasm"
 
 # wasm2js reads MVP wasm, and Rust 1.95 writes bulk memory, sign extension
 # and saturating float-to-int for this target: refused as written (755
-# validator errors, demo/runs/canon/2026-10-16/MEASURE.md). wasm-opt lowers
+# validator errors, svrn-docs rings/demo/runs/canon/2026-10-16/MEASURE.md). wasm-opt lowers
 # the three first, then wasm2js translates.
 echo "through wasm-opt's lowerings and wasm2js -O…"
 wasm-opt "$WASM" --enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int \

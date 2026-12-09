@@ -1,4 +1,4 @@
-//! The agent-lends world (demo/agent-lends/README.md): six computers in House lend world.json's twenty; not xenia.
+//! The agent-lends world (svrn-docs rings/demo/agent-lends/README.md): six computers in House lend world.json's twenty; not xenia.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

@@ -468,7 +468,7 @@ test('a native arrival welcomes to its group alone, with its folder, until All y
   // Planted, watched failing: grouped.js `ArrivalLinks` saying "Continue".
   assert.deepEqual(page.text('#group-h1 a'), ['Continue to house', 'All your groups']);
   // A first hello any computer can make: Finder makes no empty file, and
-  // TextEdit saves rich text (demo/runs/onboarding/2026-11-04-scene/FEDORA.md:32).
+  // TextEdit saves rich text (svrn-docs rings/demo/runs/onboarding/2026-11-04-scene/FEDORA.md:32).
   const hello = page.text('#group-h1 p').find((p) => p.includes('say hello')) ?? '';
   assert.ok(hello.includes('drag a photo, or any file, into the folder'), hello);
   assert.ok(page.text('#group-h1 .folder')[0].includes(FOLDER), page.text('.folder').join());

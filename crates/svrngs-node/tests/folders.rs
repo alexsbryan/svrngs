@@ -233,8 +233,8 @@ async fn a_link_in_a_synced_directory_is_not_followed() {
     group.close().await;
 }
 
-/// **An idle directory wakes no step of its own:** the step's own open is an inotify event (notify 8.2.0);
-/// demo/runs/phone-home/2026-11-20, finding 3.
+/// **An idle directory wakes no step of its own:** opening it fires inotify (notify 8.2.0); svrn-docs
+/// rings/demo/runs/phone-home/2026-11-20, finding 3.
 #[tokio::test]
 async fn an_idle_directory_wakes_no_step_of_its_own() {
     let (said, _heard) = heard("folder=debug");

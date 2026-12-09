@@ -1,5 +1,5 @@
-//! The perf instrument (perf-1, `demo/runs/perf/2026-10-10/README.md` §6): a group member as its own process for the
-//! run's driver. Ignored, not a check.
+//! The perf instrument (perf-1, svrn-docs `rings/demo/runs/perf/2026-10-10/README.md` §6): a group member as its own
+//! process for the driver. Not a check.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;

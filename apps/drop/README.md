@@ -64,7 +64,7 @@ board. To archive it, stop Drop and move its `--keep` folder.
   nothing syncs to the group's folder.
 
 `node --test apps/drop/server.test.mjs` runs the app laws. For the test
-on phones and laptops, see [the demo](../../demo/drop.md).
+on phones and laptops, see the demo (svrn-docs `rings/demo/drop.md`).
 
 With Playwright installed as in `web/`, `node apps/drop/lend-smoke.mjs`
 uses `target/debug/svrngs` (or the binary path passed as its argument) to

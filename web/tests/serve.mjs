@@ -1,6 +1,6 @@
 // The built page served on localhost, for the app checks
 // (apps/jellyfin/check/check.sh): `serve`
-// from U4's dry run's driver, demo/runs/u4/2026-10-05/drive.mjs:18-29,
+// from U4's dry run's driver, svrn-docs rings/demo/runs/u4/2026-10-05/drive.mjs:18-29,
 // which stays there as it ran.
 //
 //   node serve.mjs <site dir>     serve the built page; prints `port <n>`

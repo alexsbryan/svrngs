@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gf-1's bars, judged from the run's data (demo/runs/gf/2026-10-09/README.md
+"""gf-1's bars, judged from the run's data (svrn-docs rings/demo/runs/gf/2026-10-09/README.md
 §3 the bars, §4 how each is measured). Four verdicts (AGENTS.md 6): passed,
 failed, could-not-judge, never-ran; an absence is said, never defaulted.
 

@@ -88,8 +88,8 @@ pub enum Answer {
 }
 
 impl Meeting {
-    /// The meeting: own, build and emergency tiers, read dotless; a build or emergency relay is never a group's own
-    /// (demo/runs/relay-fallbacks/2026-11-02).
+    /// Own, build and emergency tiers, dotless; a build or emergency relay is never a group's own (svrn-docs
+    /// rings/demo/runs/relay-fallbacks/2026-11-02).
     pub fn of(own: impl IntoIterator<Item = Url>, build: &[Url], emergency: &[Url]) -> Self {
         let build: BTreeSet<Url> = build.iter().cloned().map(dotless).collect();
         let emergency: BTreeSet<Url> = emergency.iter().cloned().map(dotless).collect();

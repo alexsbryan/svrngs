@@ -61,7 +61,7 @@ scene!(
 async fn unheard(engine: Engine) {
     let scene = crate::people::Scene::new("unheard", engine).await;
     let mut browsers = Browsers::driven(
-        "demo/runs/canon/2026-10-17-house/people.mjs",
+        "crates/svrngs/tests/scenes/drivers/house.mjs",
         engine,
         &[("cy", Engine::Chromium)],
     )

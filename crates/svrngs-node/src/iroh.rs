@@ -428,7 +428,7 @@ pub(crate) fn ends(stream: &tokio::net::TcpStream) -> std::io::Result<Conn> {
     })
 }
 
-/// A Blobs fetcher's per-stream window: it bounds the holder's uplink queue (ping p95 110 ms, not 261; demo/runs/swarm/2026-11-08).
+/// A Blobs fetcher's per-stream window: it bounds the holder's uplink queue (ping p95 110 ms, not 261; svrn-docs rings/demo/runs/swarm/2026-11-08).
 pub(crate) const BLOBS_RECEIVE_WINDOW: u32 = 512 * 1024;
 
 /// A request held whole, so it can be sent again.

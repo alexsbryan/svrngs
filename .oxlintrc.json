@@ -40,8 +40,7 @@
   },
   "ignorePatterns": [
     "**/vendor/**",
-    "apps/on-air/vendored.mjs",
-    "demo/runs/**"
+    "apps/on-air/vendored.mjs"
   ],
   "overrides": [
     {

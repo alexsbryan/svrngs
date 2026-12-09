@@ -1,4 +1,4 @@
-//! A community lifecycle on the real surface (demo/xenia/permaculture/README.md): nothing backstage completes a
+//! A community lifecycle on the real surface (crates/svrngs/tests/xenia/permaculture/README.md): nothing backstage completes a
 //! stranger's action.
 
 use std::path::PathBuf;
@@ -136,7 +136,7 @@ pub async fn world() {
     for person in [&sam, &jo, &ren] {
         foldered(person, &group).await;
     }
-    let card = repo().join("demo/xenia/permaculture/cards/notebook");
+    let card = repo().join("crates/svrngs/tests/xenia/permaculture/cards/notebook");
     brings(&scene, &sam, &group, GROUP, &card).await;
     keeps(&sam, &group, &card).await;
     keeps(&jo, &group, &card).await;

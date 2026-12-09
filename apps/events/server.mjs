@@ -293,7 +293,7 @@ button{font:inherit;padding:.35em .9em;margin:.2em .3em .2em 0}.quiet{color:#666
    * invited until they say so themselves. Now, not at posting: the same read
    * decides who may see, answer and be invited, so someone who joins after
    * the post and answers is never shown coming but not invited
-   * (demo/runs/events/2026-10-14/README.md, "What invited means"). `say`
+   * (svrn-docs rings/demo/runs/events/2026-10-14/README.md, "What invited means"). `say`
    * names each person, `sayer`'s.
    */
   function said(e, invited, say) {

@@ -55,8 +55,8 @@ pub struct Lent {
     pub address: String,
 }
 
-/// How long a lends ask waits on one computer before naming it unanswered: awake lenders answer within 324 ms, asleep
-/// dials take ~10 s (demo/runs/mnp).
+/// A lends ask's wait on one computer before naming it unanswered: awake lenders answer in 324 ms, asleep dials ~10 s
+/// (svrn-docs rings/demo/runs/mnp).
 pub const ANSWER_WITHIN: Duration = Duration::from_secs(3);
 
 /// How long `new`, `link` and the home page wait for this computer's
@@ -270,8 +270,8 @@ pub struct Host {
         reason = "the redemptions' and Let in's one view of the asks"
     )]
     pub(crate) asks: std::sync::Mutex<crate::redeem::Asks>,
-    /// Held while keeping a group and by [`Host::cut_over`], so the cut over never reads a half-kept group as meeting
-    /// nowhere (demo/runs/flakes/2026-11-12).
+    /// Held while keeping a group and by [`Host::cut_over`], lest it read a half-kept group as meeting nowhere
+    /// (svrn-docs rings/demo/runs/flakes/2026-11-12).
     #[expect(clippy::disallowed_types, reason = "a group kept in one step")]
     pub(crate) meeting: std::sync::Mutex<()>,
     /// Cancelled when the node stops ([`Stop`]), which ends each task run

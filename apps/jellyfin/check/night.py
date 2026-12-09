@@ -1,7 +1,7 @@
 """u6-9's judge: Demo B's dry run on this host, read by what
-demo/runs/b/2026-10-06/README.md committed before it ran, from what
+svrn-docs rings/demo/runs/b/2026-10-06/README.md committed before it ran, from what
 screen.sh `night` wrote: each person passed, failed or could-not-judge;
-a part with no file never ran. Then the record demo/README.md names, for
+a part with no file never ran. Then the record svrn-docs rings/demo/README.md names, for
 a dry run: what a script can count, and null with the reason for what
 only the recordings can say.
 

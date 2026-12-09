@@ -21,8 +21,8 @@ async fn kept(who: &Person, group: &str, what: &str) {
     );
 }
 
-/// The groceries split, as Bo's page then Ada's says it; Bo's share is signed by his own computer alone
-/// (demo/runs/authorship/2026-10-24/DESIGN.md §7).
+/// The groceries split, on Bo's page then Ada's; only Bo's computer signs his share (svrn-docs
+/// rings/demo/runs/authorship/2026-10-24/DESIGN.md §7).
 const BOTH: [&str; 2] = [
     "Ada paid $30.00 for the groceries, split between Ada, Bo.",
     "You paid $30.00 for the groceries, split between Ada, Bo.",
@@ -202,8 +202,8 @@ async fn money(engine: Engine) {
         "Ada's own correction counts: {seen:#}"
     );
 
-    // Ada names Bo in on dinner; his open page asks him, unreopened (demo/xenia/findings/index.md). Planted, watched
-    // failing: the page drawn once at load.
+    // Ada names Bo in on dinner; his open page asks him, unreopened (svrn-docs rings/demo/xenia/findings/index.md).
+    // Plant: the page drawn once at load.
     let drawn = tempfile::tempdir().unwrap();
     let ready = drawn.path().join("bo-money-drawn");
     let url = money_at(engine, &bo, &house).await;

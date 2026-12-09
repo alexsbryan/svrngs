@@ -795,8 +795,8 @@ async fn new_places_the_groups_folder() {
     new.kill().await.unwrap();
 }
 
-/// `svrngs join --no-run` puts the group's folder at `~/svrngs/<group>` and `/v1/groups` names it; file arrival is
-/// measured in demo/runs/onboarding/.
+/// `svrngs join --no-run` puts the folder at `~/svrngs/<group>`, named by `/v1/groups`; file arrival is timed in
+/// svrn-docs rings/demo/runs/onboarding/.
 #[tokio::test(flavor = "multi_thread")]
 async fn joining_places_the_groups_folder() {
     let (_relay, _, _dir, sam) = common::sams_computer(2).await;

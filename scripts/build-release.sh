@@ -15,7 +15,7 @@
 # cargo-zigbuild, the open-source cross toolchain (brew install zig;
 # cargo install cargo-zigbuild), on mimalloc rather than the malloc of
 # zig's musl, which kept what svrngs frees (crates/svrngs/src/main.rs;
-# demo/runs/leak/2026-10-17/README.md). A platform that does not build is
+# svrn-docs rings/demo/runs/leak/2026-10-17/README.md). A platform that does not build is
 # said by name and the run exits 1 after the rest: never a site that lacks
 # one silently.
 set -euo pipefail
@@ -38,10 +38,10 @@ TARGETS=(
 )
 # Linux's two are static-pie with full RELRO: loaded at a random address,
 # relocated before main, then made read-only. namcap warns of a package's
-# program without them (demo/runs/pacman/2026-11-18/06-namcap.log). rustc
+# program without them (svrn-docs rings/demo/runs/pacman/2026-11-18/06-namcap.log). rustc
 # asks zig for -static-pie, which zig's cc drops as unused, linking a
 # fixed-address EXEC; a -pie after it zig takes, and with musl still links
-# nothing dynamic (demo/runs/hardening/2026-11-18/). rustc's own
+# nothing dynamic (svrn-docs rings/demo/runs/hardening/2026-11-18/). rustc's own
 # -z relro -z now then gives BIND_NOW. To check a binary: `readelf -h` says
 # DYN, `readelf -d` BIND_NOW and FLAGS_1 NOW PIE, `readelf -l` GNU_RELRO and
 # no INTERP. A RUSTFLAGS in the environment, even empty, replaces these

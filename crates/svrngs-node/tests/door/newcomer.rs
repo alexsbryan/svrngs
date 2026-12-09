@@ -1,5 +1,5 @@
-//! A newcomer let in by every lender at once (mnp-1 (b); demo/runs/mn/2026-10-08/README.md §9): timed from admission to
-//! B's door answering as nia.
+//! A newcomer let in by every lender at once (mnp-1 (b); svrn-docs rings/demo/runs/mn/2026-10-08/README.md §9): timed
+//! until B's door answers as nia.
 
 use std::time::{Duration, Instant};
 use svrngs_node::iroh::Net as _;

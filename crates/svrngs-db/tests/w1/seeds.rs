@@ -42,8 +42,8 @@ fn the_gate_s_seeds_catch_clocks_kept_on_resurrect() {
     assert!(e.contains("is not the reference's"), "{e}");
 }
 
-/// The soak: `W1_SEEDS` as `<first>..<end>`, else the 100,000 runs APP_STATE §11 names, recorded in `demo/runs/`. Run
-/// with --release --ignored soak.
+/// The soak: `W1_SEEDS` as `<first>..<end>`, else APP_STATE §11's 100,000 runs, kept in svrn-docs `rings/demo/runs/`.
+/// Run with --release --ignored soak.
 #[test]
 #[ignore = "beside `every_copy_ends_on_the_reference_on_the_gate_s_seeds`, which the gate runs: its soak, 100,000 runs"]
 fn soak() {

@@ -102,7 +102,7 @@ async fn give_gone(engine: Engine) {
         return scene.never_ran(&why);
     }
     let mut browsers = Browsers::driven(
-        "demo/runs/canon/2026-10-17-house/people.mjs",
+        "crates/svrngs/tests/scenes/drivers/house.mjs",
         engine,
         &[("dee", Engine::Chromium), ("bo", Engine::Chromium)],
     )

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The local provider scene (`demo/provider-lending.md`): one origin on both sides tells refusal from an unavailable
-//! service; not independent acceptance.
+//! Local provider scene (svrn-docs `rings/demo/provider-lending.md`): one origin on both sides tells refusal from an
+//! outage; not independent acceptance.
 
 use super::{bridge_as, header_values, lends_on, origins, raw_to, signing, start, unix_now, Pair};
 use svrngs_core::alpn::Alpn;

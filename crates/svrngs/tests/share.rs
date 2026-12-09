@@ -317,7 +317,7 @@ async fn sam_shares_and_alex_reaches_it_as_alex_until_sam_stops() {
 }
 
 /// llama-server lent by kind refuses routes showing others' chats or changing it for all
-/// (demo/runs/start/2026-10-13/README.md §3-4).
+/// (svrn-docs rings/demo/runs/start/2026-10-13/README.md §3-4).
 #[tokio::test(flavor = "multi_thread")]
 async fn llama_server_lent_by_its_kind_keeps_back_what_shows_one_person_s_chats() {
     let sam = computer(3).await;

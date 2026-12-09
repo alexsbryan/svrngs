@@ -9,7 +9,7 @@ token in what they received is counted apart: Jellyfin answers a sign-in
 with it, and it is theirs. A person's `token` file may hold more than one,
 a line each: through the middleware, every device of their account's
 (tokens.py). Forked from u5-3's
-(demo/runs/u5/2026-10-05-jellyfin/scan.py).
+(svrn-docs rings/demo/runs/u5/2026-10-05-jellyfin/scan.py).
 
 usage: python3 scan.py <scratch dir> <out dir>    writes <out>/scan.json
 """

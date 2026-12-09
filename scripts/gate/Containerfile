@@ -11,7 +11,7 @@ ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 TZ=UTC
 # https, so the certificates come first, from the archive as it is now.
 # redis-server (and its redis-cli) for `page integration`'s resolver suite
 # (web/tests/resolver.integration.test.mjs), which without it failed 12 of
-# its 13 tests, "Redis did not start" (demo/runs/flakes/2026-11-12).
+# its 13 tests, "Redis did not start" (svrn-docs rings/demo/runs/flakes/2026-11-12).
 # openssh-client and gnupg for the release's two signatures: install.rs
 # signs a test release with ssh-keygen, and release-steps.test.mjs signs
 # one with gpg and its agent's ssh-keygen.
@@ -53,7 +53,7 @@ RUN npx -y playwright@1.59.1 install --with-deps chromium webkit \
 
 # Podman, rootless inside this container, for the runtime (apps/svrngs-keeper/tests/runtime.rs
 # `podman_here`) and the give and holyarrs scenes, which without it said
-# never-ran (C7, demo/runs/flakes/2026-11-12; the gate at 250aa65b here,
+# never-ran (C7, svrn-docs rings/demo/runs/flakes/2026-11-12; the gate at 250aa65b here,
 # 2026-11-15). Its newuidmap and newgidmap by file capability, not setuid,
 # as podman's own image has them: setuid, writing a nested uid_map was
 # refused ("write to uid_map failed: Operation not permitted"). gate's
@@ -118,7 +118,7 @@ USER gate
 # Rust as rust-toolchain.toml pins it, 1.95.0, with rustfmt, clippy and the
 # page's wasm target: at 1.94.1 here, rustup fetched 1.95.0 at each run
 # without the wasm target, so every test that builds the page failed
-# ("the wasm target is not installed", demo/runs/flakes/2026-11-12).
+# ("the wasm target is not installed", svrn-docs rings/demo/runs/flakes/2026-11-12).
 ENV CARGO_HOME=/home/gate/.cargo RUSTUP_HOME=/home/gate/.rustup PATH=/home/gate/.cargo/bin:$PATH
 RUN set -e; cd /tmp; \
     curl -fsSLo rustup-init https://static.rust-lang.org/rustup/archive/1.29.0/x86_64-unknown-linux-gnu/rustup-init; \

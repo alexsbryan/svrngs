@@ -149,7 +149,7 @@ export const PLACES = /** @type {const} */ ([
 // Until its people are first read, which each place drawn from them waits
 // on, the section says it is being read, where its heading stood alone
 // once a group was made or joined (the operator, 2026-11-03: "things
-// should show as loading until they're loaded"; demo/runs/webkit-wall/
+// should show as loading until they're loaded"; svrn-docs rings/demo/runs/webkit-wall/
 // 2026-11-03/home-group-gate-2.txt). Read again, it keeps what it drew.
 /** @param {GroupProps & { s: State }} props */
 function GroupRead({ g: group, s: state, places, home, me, joined }) {

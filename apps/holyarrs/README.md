@@ -55,7 +55,7 @@ HolyArrs's database on its host. It is an ordinary lend, not a group-kept app.
 
 ## Run the complete scene
 
-The run-of-show and acceptance bars are [`demo/holyarrs.md`](../../demo/holyarrs.md).
+The run-of-show and acceptance bars are svrn-docs `rings/demo/holyarrs.md` (svrn-docs `rings/demo/holyarrs.md`).
 The scene drives Chromium on computers and WebKit as an iPhone through the
 hosted page's service worker. Bo's phone is added with his own-device link.
 The phone uses one group tab at a time, returning to the group's page between

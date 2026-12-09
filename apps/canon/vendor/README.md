@@ -11,7 +11,7 @@ policy, which grants no `'wasm-unsafe-eval'` (svrn-docs
 | canon | `1b178c6840c68ee92d6c20c67261db8342decbbf`, release 0.5.0, tag `v0.5.0` (github.com/alexsbryan/canon) |
 | built by | `apps/canon/build.sh --vendor`, from `apps/canon/build/` |
 | with | rustc 1.95.0, `wasm32-unknown-unknown`; binaryen 133 (`wasm-opt`'s lowerings, then `wasm2js -O`) |
-| proven | canon's 18 fixture replays, every step equal across canon-cli, the wasm and this file; canon's governance bar and canon-core's tests, its share rule's among them, all at that commit (`apps/canon/build.sh`; first proven at 0.3.0 in `demo/runs/canon/2026-10-16/`) |
+| proven | canon's 18 fixture replays, every step equal across canon-cli, the wasm and this file; canon's governance bar and canon-core's tests, its share rule's among them, all at that commit (`apps/canon/build.sh`; first proven at 0.3.0 in svrn-docs `rings/demo/runs/canon/2026-10-16/`) |
 
 - `canon.js` is the module `wasm2js` wrote, unchanged.
 - `call.mjs` is the glue, `bind(exports)` to `call(request)`, copied from

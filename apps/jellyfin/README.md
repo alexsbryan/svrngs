@@ -5,7 +5,7 @@ For whoever lends Jellyfin. svrngs finds it by its own port, 8096:
 here". It is lent as it comes, with no password typed, so Jellyfin asks
 each person to sign in once, with an account you make them; `share` tells
 you how, and the catalogue's run measured it on one computer
-(`demo/runs/catalogue/2026-10-05/`).
+(svrn-docs `rings/demo/runs/catalogue/2026-10-05/`).
 
 ## Let apps that read it search it
 

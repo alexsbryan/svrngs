@@ -10,7 +10,7 @@
    is a member of the workspace or in a folder a step of scripts/check.sh
    names, in its command or a file the command runs, which builds it: a
    crate of its own that no step built broke three ways unseen
-   (demo/runs/phone-tunnel, e1ce2353).
+   (the phone tunnel spike, e1ce2353).
 
 Its laws: scripts/tests/test_reach.py, which plants each refusal.
 """
@@ -86,13 +86,6 @@ def by_a_test(tree, test):
         return f'no test of its crate starts it, as none names "{test.fn}": start it from the test it serves, or remove it'
 
 
-def by_a_run(tree, test):
-    driver = re.match(r"run by (demo/runs/[^\s,:;]+)", test.reason)[1]
-    binary = test.file.split("/tests/")[-1].split("/")[0].removesuffix(".rs")
-    if not (ROOT / driver).is_file() or not re.search(rf"\b({test.fn}|{binary})\b", (ROOT / driver).read_text(errors="replace")):
-        return f"{driver} is no file naming it or its test binary, so no recorded run runs it: name the driver that does"
-
-
 def beside(tree, test):
     other = re.match(r"beside `(\w+)`", test.reason)
     if not other or other[1] in tree.skipped or not any(re.search(rf"\bfn {other[1]}\b", t) for t in tree.crate(test)):
@@ -114,7 +107,6 @@ WHY = {
     "run by name by scripts/check.sh": by_check,
     "run on demand by ": on_demand,
     "a process of its own": by_a_test,
-    "run by demo/runs/": by_a_run,
     "beside `": beside,
     "an instrument": lambda tree, test: None,
     "fixture generator": lambda tree, test: None,
@@ -140,7 +132,7 @@ def strays(tree):
         built = any(re.search(rf"(?<![\w./-]){re.escape(folder.as_posix())}/", said) for said in tree.said.values())
         if folder != Path(".") and folder.as_posix() not in members and not built:
             yield (f"{f}: no step of scripts/check.sh builds it and it is no member of the workspace, so it breaks unseen: "
-                   f"build it in a step whose command names its folder (`phone tunnel` for a crate, `doc bundle` for a package), or remove it")
+                   f"build it in a step whose command names its folder (`canon's page` for a crate, `doc bundle` for a package), or remove it")
 
 
 def main():

@@ -129,7 +129,7 @@ grep -q "'./ui/view.js?v=" "$OUT/sw.js" || { echo "build-web: web/sw.js has no l
 # rebuild invalidates a guest's cache instead of serving a stale runtime
 # (web/sw.js). The page's files are in it since u4-10, which changed only
 # them: hashing the module alone gave that build u4-9's version, which a
-# host may have cached for good (demo/u4.md).
+# host may have cached for good (svrn-docs rings/demo/u4.md).
 # sha256sum is GNU coreutils; stock macOS has only shasum. Either works.
 if command -v sha256sum >/dev/null; then SHA_CMD="sha256sum"; else SHA_CMD="shasum -a 256"; fi
 STAMPED=("${PAGE[@]}" question.js "${MODULES[@]}")

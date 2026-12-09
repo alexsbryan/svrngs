@@ -9,7 +9,7 @@ use tracing::field::{Field, Visit};
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt as _};
 
 /// Magnets' table, as slice E's bounds run wrote it
-/// (`demo/runs/app-state-bounds/2026-11-22/measure.rs`).
+/// (svrn-docs `rings/demo/runs/app-state-bounds/2026-11-22/measure.rs`).
 const SCHEMA: &str = "CREATE TABLE magnets (id TEXT NOT NULL PRIMARY KEY, position INTEGER);";
 /// W9's rows (APP_STATE §11), each written as a set of its own.
 const ROWS: u64 = 10_000;

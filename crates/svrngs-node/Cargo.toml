@@ -28,7 +28,7 @@ ed25519-dalek = { workspace = true }
 getrandom = "0.3"
 # The dialling half (U1): upstream's requirements at e1a43bcd2. iroh is pinned
 # to the version the relay queue chose (relay-survey:
-# demo/runs/relay-commons/SURVEY.md, "The chosen versions"), whose relay fixes
+# svrn-docs rings/demo/runs/relay-commons/SURVEY.md, "The chosen versions"), whose relay fixes
 # and `Status::RateLimited` the queue's rows need; scripts/advisories.py checks
 # both workspaces. `unstable-custom-transports` is the WebRTC path's slot
 # (webrtc-node; iroh-1.4.2 src/socket/transports/custom.rs).

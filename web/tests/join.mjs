@@ -152,7 +152,7 @@ try {
       await page.waitForSelector('#status.good, #status.bad', { timeout: 90_000 });
     }
     // What one look takes in once in, in Ana's twenty words
-    // (demo/xenia/people/ana.md), as page.mjs `firstLook` reads it.
+    // (svrn-docs rings/demo/xenia/people/ana.md), as page.mjs `firstLook` reads it.
     const look = await firstLook(page, 20);
     return page.evaluate(
       ([asked, why, look]) => ({

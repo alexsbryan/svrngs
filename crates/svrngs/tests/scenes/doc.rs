@@ -80,7 +80,12 @@ scene!(
 async fn doc(engine: Engine) {
     let scene = Scene::new("doc", engine).await;
     let (page, _served) = scene.page().await;
-    let mut browsers = Browsers::driven("demo/runs/doc/2026-10-20/agent.mjs", engine, &[]).await;
+    let mut browsers = Browsers::driven(
+        "crates/svrngs/tests/scenes/drivers/doc-agent.mjs",
+        engine,
+        &[],
+    )
+    .await;
     let at = relay_url(&scene.relay);
 
     // Alex makes the house and lends the doc; Bo joins on his computer.

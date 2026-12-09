@@ -13,7 +13,7 @@ WANT = (ROOT / ".nvmrc").read_text().strip()
 # "Node <n> or later" or "Node.js <n>+", in any case: what a person is asked for.
 ASKED = re.compile(r"\bnode(?:\.js)?\s?v?(\d+)(?:\+|\s+or\s+later)", re.IGNORECASE)
 # What is recorded or vendored says what it said then.
-KEPT = ("demo/runs/", "web/node_modules/", "docs/principles/")
+KEPT = ("web/node_modules/", "docs/principles/")
 
 
 def tracked():

@@ -63,7 +63,7 @@
 //
 // Alone, `node apps/magnets/tests/standin.mjs [port] [address]` prints where
 // it serves: on 127.0.0.1 unless given an address of this computer's, such
-// as its WiFi's, for a phone on the same WiFi to play (demo/magnets.md,
+// as its WiFi's, for a phone on the same WiFi to play (svrn-docs rings/demo/magnets.md,
 // proof 1).
 
 import { spawn } from 'node:child_process';

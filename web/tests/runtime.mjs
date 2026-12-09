@@ -185,7 +185,7 @@ try {
   const first = await look(page);
   // `args.again`: the page reloaded once its first look is done, so the
   // shim announces itself again, as the phone's page did back on the WiFi
-  // (demo/runs/phone-home/2026-11-20, "What it found" 1); the direct
+  // (svrn-docs rings/demo/runs/phone-home/2026-11-20, "What it found" 1); the direct
   // path's second line waited for, and the film's range fetched again.
   let again = null;
   if (args.again) {

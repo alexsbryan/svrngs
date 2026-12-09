@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The .strm writer (gf-1; demo/runs/gf/2026-10-09/README.md §2): one stub
+"""The .strm writer (gf-1; svrn-docs rings/demo/runs/gf/2026-10-09/README.md §2): one stub
 per film the group's folders name, each holding that film's URL at the
 meeting point's endpoint, so Jellyfin plays it by HTTP range from there.
 

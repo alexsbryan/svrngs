@@ -364,7 +364,7 @@ test('one answer has one clock: an agreement timed ahead of the browser’s cloc
   // command.rs:243-250), so bo's agreement, written in the second of ana's
   // change, is timed a second ahead of the browser's clock; the page asks
   // right after, at that clock (index.js, `Date.now()`), and says the rule
-  // the agreement passed (#206; demo/runs/canon/2026-10-17-house/same_second.mjs).
+  // the agreement passed (#206; svrn-docs rings/demo/runs/canon/2026-10-17-house/same_second.mjs).
   const spans = founders('ana', 'bo', 'cy');
   const change = decide('everyone');
   const c = idOf(2000, 'ana', change);

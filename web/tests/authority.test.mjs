@@ -128,7 +128,7 @@ test('a private seed must prove the holder named by the trusted handoff', async 
 });
 
 // Linux's WebKit refuses a seed whose first byte is 0 as PKCS #8, so every
-// seed is imported as this JWK (demo/runs/webkit-ed25519/2026-11-15): each
+// seed is imported as this JWK (svrn-docs rings/demo/runs/webkit-ed25519/2026-11-15): each
 // one, those beginning with 0 bytes too, signs as Node's own key for it.
 test('a seed and its holder, as the JWK the page imports, sign as the seed does', async () => {
   globalThis.crypto ??= webcrypto;

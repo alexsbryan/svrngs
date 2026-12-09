@@ -1,5 +1,5 @@
-//! Events (demo/events.md): Sam hosts a dinner for two groups; each group's answers are its own people's, and only Sam,
-//! who hosts, sees both.
+//! Events (svrn-docs rings/demo/events.md): Sam hosts dinner for two groups; each group's answers are its own people's,
+//! and only Sam, as host, sees both.
 
 use serde_json::{json, Value};
 

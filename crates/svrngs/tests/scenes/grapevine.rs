@@ -1,4 +1,4 @@
-//! Grapevine (demo/grapevine.md): an ask carried between two groups by Jo, who passes their messages on and can't read
+//! Grapevine (svrn-docs rings/demo/grapevine.md): an ask carried between two groups by Jo, who passes their messages on and can't read
 //! them.
 
 use serde_json::{json, Value};
@@ -76,12 +76,14 @@ async fn tell(browsers: &mut Browsers, command: Value) -> Value {
     let got = browsers.tell(command.clone()).await;
     let text = got["text"].as_str().unwrap_or_default();
     if command["do"] == "await" && got["met"] != true {
-        panic!("{command}: not within its bound, as demo/grapevine.md says: {text}");
+        panic!(
+            "{command}: not within its bound, as svrn-docs rings/demo/grapevine.md says: {text}"
+        );
     }
     let ok = command["do"] != "press" || (got["absent"] != true && got["said"].is_null());
     assert!(
         ok,
-        "{command}: not as demo/grapevine.md says: {}",
+        "{command}: not as svrn-docs rings/demo/grapevine.md says: {}",
         got["text"].as_str().unwrap_or_default()
     );
     got
@@ -122,7 +124,7 @@ scene!(
 async fn grapevine(engine: Engine) {
     let scene = Scene::new("grapevine", engine).await;
     let mut browsers = Browsers::driven(
-        "demo/runs/grapevine/2026-10-16/people.mjs",
+        "crates/svrngs/tests/scenes/drivers/grapevine.mjs",
         engine,
         &[
             ("sam", Engine::Chromium),

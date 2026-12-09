@@ -444,8 +444,8 @@ fn a_visit_key_and_a_removed_key_are_served_no_member_s_protocol() {
     assert!(rail.removed_anywhere(&actor_of(&key(9))).is_none());
 }
 
-/// A group made here meets where its keeper says, never where a round's cut over read it half kept
-/// (demo/runs/flakes/2026-11-12, row 201).
+/// A group made here meets where its keeper says, not where a round's cut over read it half kept (svrn-docs
+/// rings/demo/runs/flakes/2026-11-12, row 201).
 #[tokio::test]
 async fn a_round_never_cuts_over_a_group_half_kept() {
     let dir = tempfile::tempdir().unwrap();

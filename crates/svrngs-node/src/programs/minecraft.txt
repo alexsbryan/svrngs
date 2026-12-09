@@ -1,5 +1,5 @@
 # Minecraft: Java Edition server, port 25565, TCP, lent as a port, not a page:
-# `svrngs share 25565 --tcp --program minecraft`, the steps of demo/minecraft.md
+# `svrngs share 25565 --tcp --program minecraft`, the steps of svrn-docs rings/demo/minecraft.md
 # (GIVE.md §6, DESIGN §3 "A port, not a page"). No row yet: `carries: tcp` (CONTRACTS §4) has no
 # reader, so nothing here is enforceable. A `25565 minecraft` row would lend the
 # port as a page for anyone typing no --tcp; a `-` row would offer the word

@@ -37,7 +37,7 @@ const watched = (b) => (
 // once the signer's deletion has reached the browser's cookie store, asked
 // again until none is left or 10 s have passed: a cookie never deleted is
 // still counted. The wait was for a frame's write read too early (C5,
-// demo/runs/flakes/2026-11-12); the Fedora gate image's cookie, still there
+// svrn-docs rings/demo/runs/flakes/2026-11-12); the Fedora gate image's cookie, still there
 // after it, had never been deleted: under the page's old name Linux's
 // WebKit refused the signer's write (page.mjs `PAGE_HOST`).
 const handoffs = async (b) => {

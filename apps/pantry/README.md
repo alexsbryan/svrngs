@@ -137,9 +137,9 @@ not a pantry change.
 
 The curated pair is `unsloth/Qwen3.6-35B-A3B-MTP-GGUF` and
 `unsloth/gemma-4-26B-A4B-it-GGUF`; the public file, revision and sha256 are
-in `demo/runs/models/2026-10-22-models/SCOPE.md`. Pull the same bytes before
+in svrn-docs `rings/demo/runs/models/2026-10-22-models/SCOPE.md`. Pull the same bytes before
 you serve them. The full measured recipe, with every refused route, is there
-and in `demo/runs/models/2026-10-22-scope/SCOPE.md`.
+and in svrn-docs `rings/demo/runs/models/2026-10-22-scope/SCOPE.md`.
 
 A stdio MCP server goes behind a bridge to Streamable HTTP, but a stock
 bridge passes none of the door's headers: the tool cannot tell who is
@@ -179,7 +179,7 @@ with `tools` intact. The answer streams back, and `x-pantry-model` and
 
 It is a small thing to copy, not a promise. In the measured run the vision
 model missed a clipped badge and a cut-off table column, and the coder
-proposed selectors that did not exist (`demo/runs/models/2026-10-22-scope/SCOPE.md`
+proposed selectors that did not exist (svrn-docs `rings/demo/runs/models/2026-10-22-scope/SCOPE.md`
 §1.7). Try your own screenshots before you rely on it. The screenshot is
 sent to the friend who lends the vision model, as everything else you send
 is.

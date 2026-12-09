@@ -46,8 +46,8 @@ impl Resolver {
                     let (head, body) = loop {
                         let mut buf = [0; 4096];
                         let n = socket.read(&mut buf).await.unwrap_or(0);
-                        // Closed before a whole request: no call, just another test's port look (share::listening) at
-                        // Linux ephemeral ports (demo/runs/flakes/2026-11-12).
+                        // Closed mid-request: no call, just another test's port look (share::listening) at Linux
+                        // ephemeral ports (svrn-docs rings/demo/runs/flakes/2026-11-12).
                         if n == 0 {
                             return;
                         }
@@ -564,8 +564,8 @@ async fn publication_restart_child() {
     node.net().close().await;
 }
 
-/// The request a redirect would have sent `elsewhere` within 100 ms; a connect-and-close is a prober, not one
-/// (demo/runs/flakes/2026-11-12).
+/// The request a redirect would send `elsewhere` within 100 ms; a connect-and-close is a prober, not one (svrn-docs
+/// rings/demo/runs/flakes/2026-11-12).
 async fn followed(elsewhere: &tokio::net::TcpListener) -> Option<String> {
     let request = async {
         loop {

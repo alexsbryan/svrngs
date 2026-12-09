@@ -259,7 +259,7 @@ async fn magnets_lid(engine: Engine) {
     // Cy joins by phone via Bo's link, opens the fridge through Bo's computer, taps a word: prepared by Bo's computer,
     // signed on her phone (APP_STATE §4).
     let mut browsers = Browsers::driven(
-        "demo/runs/canon/2026-10-17-house/people.mjs",
+        "crates/svrngs/tests/scenes/drivers/house.mjs",
         engine,
         &[("cy", Engine::Webkit)],
     )
@@ -296,7 +296,7 @@ async fn magnets_lid(engine: Engine) {
 }
 
 /// The fork's prompt, and the five words it puts in place of Magnets'
-/// first five, each a new id, as demo/magnets.md's proof 3 asks.
+/// first five, each a new id, as svrn-docs rings/demo/magnets.md's proof 3 asks.
 const PROMPT: &str = "Ask me about the";
 const FORKED: [&str; 5] = ["kettle", "ferry", "spreadsheet", "cactus", "rumor"];
 

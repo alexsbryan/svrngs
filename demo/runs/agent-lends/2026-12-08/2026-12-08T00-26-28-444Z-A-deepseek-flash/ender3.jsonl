@@ -1,3 +1,0 @@
-{"at_ms":1796689788234,"status":400,"why":"missing \"strokes\"","strokes":null}
-{"at_ms":1796689792844,"status":400,"why":"missing \"strokes\"","strokes":null}
-{"at_ms":1796689798139,"status":400,"why":"each stroke is a list of [x, y] points","strokes":null}

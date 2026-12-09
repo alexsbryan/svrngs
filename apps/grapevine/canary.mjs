@@ -59,7 +59,7 @@ const has = (v, s) => JSON.stringify(v).includes(s);
 // Whether `v` names `who`, as a word of its own. Sealed boxes, nonces and
 // handles are base64, whose letters spell a short name now and then: in
 // 400 runs' Waller logs, "Zed", "Bob", "Max" and "Lou" turned up six times
-// (demo/runs/grapevine/2026-11-16-names/README.md). So a name counts only
+// (svrn-docs rings/demo/runs/grapevine/2026-11-16-names/README.md). So a name counts only
 // where no base64 character touches it.
 const named = (v, who) =>
   new RegExp(`(^|[^A-Za-z0-9+/])${who}([^A-Za-z0-9+/]|$)`).test(JSON.stringify(v));

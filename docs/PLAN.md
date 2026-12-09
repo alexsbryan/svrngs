@@ -81,7 +81,7 @@ cutting a key's open answers in one sweep, the home page's "open to" line,
 and `apps/club/`, the allocator. Its demo: the library runs one model, Film
 Club and Waller Block each open it under their own key and allowance, the
 library removes Film Club while both are using it, and Waller Block's open
-answer goes on (`demo/runs/lending-club/2026-11-28/`: the fixture C1–C4
+answer goes on (svrn-docs `rings/demo/runs/lending-club/2026-11-28/`: the fixture C1–C4
 passed; the real model C1–C3 passed, C4 could-not-judge). It lands by a
 pull request on a whole check that exited 0.
 
@@ -104,7 +104,7 @@ row. The guide is
 the model to Film Club and Waller Block from the home page, members of both
 paste their links, open it and type, the librarian stops Film Club while
 both are using it, and Waller Block's answer goes on
-(`demo/runs/lending-club-borrow/2026-11-28/`: L1–L5 passed on the real
+(svrn-docs `rings/demo/runs/lending-club-borrow/2026-11-28/`: L1–L5 passed on the real
 model, one run; the changelog's pictures in `docs/pictures/borrow/`). It
 lands by a pull request on a whole check that exited 0, after the written
 review the link's key asks for.
@@ -116,7 +116,7 @@ decided by its interpreter alone; a group an older svrngs made changes nothing
 
 **The next UX slice** (operator, 2026-11-11): a lightly technical creator builds
 for their community, and a friend opens it without learning an authority system.
-`demo/creator-to-friend.md` is its run-of-show and C1-C5 acceptance contract:
+svrn-docs `rings/demo/creator-to-friend.md` is its run-of-show and C1-C5 acceptance contract:
 private trial, deliberate publication, bounded first-open consent, a phone's own
 contribution, per-person update acceptance and withdrawal without erasure. Its
 scripted scene is `crates/svrngs/tests/scenes/creator.rs`; real newcomer
@@ -168,7 +168,7 @@ It is proved by Magnets V1, a shared fridge in at most 1,000 lines
 of APP_STATE"; svrn-docs `rings/current/MAGNETS.md`). Its face is built in
 `apps/magnets/` against a stand-in for its route
 (`apps/magnets/tests/standin.mjs` pins the route's shape), tried as
-`demo/magnets.md` has it. Nothing waits on another seat: the two rules that
+svrn-docs `rings/demo/magnets.md` has it. Nothing waits on another seat: the two rules that
 are authority's, who may write an owned row and what counts from a removed
 device, are written as pure functions in Eudoxia for its seat to review
 after. A recorded xenia run is proof 1's rehearsal, and the people bar stays
@@ -178,7 +178,7 @@ never-ran until people play.
 economizing, svrn-docs `rings/current/ECONOMIZING_PLAN.md` stages 1-4. Its
 stage 1 row 2(a), one node-owned notification of journal changes to folder
 application and sync, landed first (operator, 2026-11-10;
-`demo/runs/economize/2026-11-10-write-notifications/`). Its cuts lower the
+svrn-docs `rings/demo/runs/economize/2026-11-10-write-notifications/`). Its cuts lower the
 caps the database's raise set. Then wasm in a carried page only from the
 app's own pinned files, held by a guard in the first script that runs
 (svrn-docs `rings/current/WASM_IN_CARRIED_PAGES.md`, option D, its spike
@@ -190,12 +190,12 @@ phone; one change to svrngs and one example (DESIGN §3, "A model or a tool
 is lent like any app"). In this order, each with its demo:
 1. headers the door adds to each request, given in a lend's row on the
    home page, for the lends `svrngs share` asks one of; landed
-   (`e7e354cc`), its demo `demo/runs/headers/2026-11-17/`: a llama-server
+   (`e7e354cc`), its demo svrn-docs `rings/demo/runs/headers/2026-11-17/`: a llama-server
    started with `--api-key` lent from Ana's home page, Bo's chat answered;
 2. Spot, an example in `apps/spot/` run from a checkout as `apps/doc/` is
    (operator: "This is really just an example application for svrngs users
    to bootstrap with"), its key given where `share` asks or as that
-   header; landed (`91d18af7`), its demo `demo/runs/spot/2026-11-17/`:
+   header; landed (`91d18af7`), its demo svrn-docs `rings/demo/runs/spot/2026-11-17/`:
    Ana lent it against a stand-in provider, and Bo chatted with it on
    Spot's own page from his home page, through a real door. A run against
    a real provider's key, and from a phone, are its lender's.
@@ -218,12 +218,12 @@ use one, open one up, run one, make your own (DESIGN §1). In order:
    `svrngs version`, as `scripts/release.sh publish` tags `v<version>`.
    **Its files** beside each app waits for a run that stalls there.
 3. **Release 1.11.0**, the operator's; landed, cut before units 1 and 2.
-4. **The run**, landed: `demo/runs/examples/2026-11-18/`, from the
+4. **The run**, landed: svrn-docs `rings/demo/runs/examples/2026-11-18/`, from the
    installed 1.11.0 and the guide alone. 7 of 8 passed; **See how they’re
    made** isn't in 1.11.0, nor its source's `examples.md` or READMEs' **Run
    it**. The guide now names the line to lend from (14 programs listed).
    Again on v1.11.1, which carries the ladder: 8 of 8
-   (`demo/runs/examples/2026-11-18-v1.11.1/`). A newcomer's session is
+   (svrn-docs `rings/demo/runs/examples/2026-11-18-v1.11.1/`). A newcomer's session is
    separate, the operator's.
 
 **Downloadable examples, after the current push** (operator, 2026-12-02):
@@ -251,10 +251,10 @@ svrn-docs `rings/ralph/next/v1ui/`). Then, in this order, and nothing else until
   svrngs but the leave's last fixes first (gv-leave, +30 lines); landed,
   its scene run under svrngs on the identity model groups-keys leaves,
   three computers on one host, every person a program
-  (`demo/runs/grapevine/2026-10-16/`): Sam's ask to the ask gone from
+  (svrn-docs `rings/demo/runs/grapevine/2026-10-16/`): Sam's ask to the ask gone from
   Kim's page in 20.4 s, every wait over a second a turn of Jo's 5 s loop,
   and no sealed word in any file but a person's own. Its run-of-show is
-  `demo/grapevine.md`; GRAPEVINE §7's product bars and kill bar, runs
+  svrn-docs `rings/demo/grapevine.md`; GRAPEVINE §7's product bars and kill bar, runs
   with real neighbours, are the operator's and never-ran.
 
 That is V1, released 16 October 2026 (`RELEASES.md`; the page published at
@@ -266,10 +266,10 @@ of House rules, which waits for its run and this queue's closing audit.
 V1.1.1, released 18 October 2026, is the page and downloads published at
 `6db0cccf` (tag `v1.1.1`, on no branch): V1.1 with the Linux build's
 allocator fix (`61a06614` here) and nothing else, House rules still not
-in it (`demo/runs/v1.1.1/2026-10-18/`). V1.1.2, released 18 October 2026,
+in it (svrn-docs `rings/demo/runs/v1.1.1/2026-10-18/`). V1.1.2, released 18 October 2026,
 is the page and downloads published now, at `aacb3fe5` (tag `v1.1.2`, on
 no branch): V1.1.1 with a group on a screen (`7a385472` and `2bebba22`
-here) and nothing else (`demo/runs/v1.1.2/2026-10-18/`).
+here) and nothing else (svrn-docs `rings/demo/runs/v1.1.2/2026-10-18/`).
 
 **After V1**, in this order (the operator, 2026-10-16: "Ok so the queue
 next is: loopback, canon, then guest"; "Yes, floor and pin first"):
@@ -316,7 +316,7 @@ next is: loopback, canon, then guest"; "Yes, floor and pin first"):
   `apps/pantry/` lists every lend that answers `/v1/models` or MCP's
   `initialize`, and `pantry serve` gives one OpenAI-compatible address
   routed by `model`, with the vision bridge as the worked example of an
-  adapter. Its run (`demo/runs/models/2026-10-22-run/`) met C1 to C7 on one
+  adapter. Its run (svrn-docs `rings/demo/runs/models/2026-10-22-run/`) met C1 to C7 on one
   host; C7's limit is could-not-judge there because every path ends in the
   lender's home, and the door's own tests prove it. What the run taught
   waits in §2. The queue now stops for a run with real people, whose bars
@@ -340,7 +340,7 @@ next is: loopback, canon, then guest"; "Yes, floor and pin first"):
   phone's own key", and keys everywhere (capability-keys, c7e81354). Its
   release, with House rules, is V1.2, published 25 October 2026 from
   `0c9dc094`, tagged `v1.2` (the operator: "Ok release it";
-  `demo/runs/capability/2026-10-24-release/README.md`); what it left
+  svrn-docs `rings/demo/runs/capability/2026-10-24-release/README.md`); what it left
   waits in §2, each with its trigger;
 - then what the capability queue left keyed by name, the first row after
   its release (the operator, 2026-10-25: "Record now, fix after release";
@@ -362,7 +362,7 @@ next is: loopback, canon, then guest"; "Yes, floor and pin first"):
   app in rootless podman, on svrngs's public surface alone. Its
   economizing pass cut 13 lines (3acd44aa, 842f9da3, 36f58a12; the cap
   18,228, 85a1817b) and estimated the svrngs rows at +2 to +5 core and
-  +515 to +1,000 library (`demo/runs/economize/2026-10-25-give/SURVEY.md`
+  +515 to +1,000 library (svrn-docs `rings/demo/runs/economize/2026-10-25-give/SURVEY.md`
   §6). The operator answered its `NEEDS_HUMAN.md` (a7865e6e): the ceiling
   +1,005 and +5, at most 19,233 and 3,244. Landed, give-token: every record
   route asks a program for the token in the data dir's `token` file and
@@ -374,8 +374,8 @@ next is: loopback, canon, then guest"; "Yes, floor and pin first"):
   browser only with a session an open made (`svrngs open`, install.sh's
   opener, the home page's `/to`) and a program only with the token; a
   lend's page reads another at a capability in its read address, the
-  director's decision (`demo/runs/give/2026-10-26-session/DECISION.md`); a
-  container on a Mac is refused (`demo/runs/give/2026-10-26-container/`);
+  director's decision (svrn-docs `rings/demo/runs/give/2026-10-26-session/DECISION.md`); a
+  container on a Mac is refused (svrn-docs `rings/demo/runs/give/2026-10-26-container/`);
   +216 library after its own cut of 15, 0 core, the cap 18,492.
   Landed, give-udp: `svrngs share <port> --udp` lends a UDP port, its
   packets carried as QUIC datagrams on `Alpn::Port` and reassembled whole
@@ -402,13 +402,13 @@ next is: loopback, canon, then guest"; "Yes, floor and pin first"):
   a UDP and a TCP echo program, each person pressing Play on the other's
   row and their bytes crossing (`crates/svrngs/tests/scenes/ports.rs`,
   b9fbd681), red on a listener unbound behind its row; the run-of-shows
-  `demo/factorio.md` and `demo/minecraft.md`, written before any run; 0
+  svrn-docs `rings/demo/factorio.md` and svrn-docs `rings/demo/minecraft.md`, written before any run; 0
   in each ledger. The two-home sessions they describe wait for the
   operator, who set no bars ("we can do the two-home session another
   time", 2026-10-26), and are never-ran until played. Beside them stands a
   rehearsal on one host, Factorio 2.1.23 through a UDP port lent and Play:
   9 minutes, no desync, no drop, its path neither of the two the bars
-  would name (`demo/runs/factorio/2026-10-26-rehearsal.json`, d5f65cdb).
+  would name (svrn-docs `rings/demo/runs/factorio/2026-10-26-rehearsal.json`, d5f65cdb).
   Not carried: the jellyfin, movie-night and taste `check.sh` runs,
   outside the gate, which open a lend's origin bare. The operator, "Let's do
   half the rows": the loop stopped after the svrngs half, at
@@ -425,7 +425,7 @@ next is: loopback, canon, then guest"; "Yes, floor and pin first"):
   field, a runtime naming no svrngs type that starts, checks, snapshots,
   restores and stops a card in rootless podman, and `give check`; the
   Minecraft and Factorio cards pass it on this Mac and on Linux
-  (`demo/runs/give/2026-10-26-cards/`), a plain copy and a Mac's new
+  (svrn-docs `rings/demo/runs/give/2026-10-26-cards/`), a plain copy and a Mac's new
   machine never-ran there; 0 core, 0 library, `apps/` about 1,430 lines
   of Rust by lean_check's rule and 68 of YAML, past GIVE.md §9's 460 to
   860 for these pieces, and Give's surface its five `x-svrngs` fields and
@@ -443,7 +443,7 @@ next is: loopback, canon, then guest"; "Yes, floor and pin first"):
   runtime and card +24, the page 93, the build 50), against GIVE.md §9's
   80 to 150 for the fold and 500 to 950 for supervision and snapshots;
   Give's surface gains `give keep` and `give page`. Any member may keep,
-  the operator's answer to `demo/runs/give/2026-10-26-keep/QUESTION.md`
+  the operator's answer to svrn-docs `rings/demo/runs/give/2026-10-26-keep/QUESTION.md`
   (2026-10-26: "The first is fine"); a successor the house names waits
   for a group that asks. Landed, give-app-move: "Move it to…" on Give's
   page offers an app to another computer that can keep, and its person is
@@ -473,8 +473,8 @@ next is: loopback, canon, then guest"; "Yes, floor and pin first"):
   after losing power lent the app again, because svrngs keeps a lend
   across its restart; Give now unlends it there (4fa9003a). The people
   runs, a Factorio world kept through a move and a takeover and a
-  newcomer's fluency, are `demo/give.md`, their bars the operator's
-  (`demo/runs/give/2026-10-26-scenes/NEEDS_HUMAN.md`, "Go with those"):
+  newcomer's fluency, are svrn-docs `rings/demo/give.md`, their bars the operator's
+  (svrn-docs `rings/demo/runs/give/2026-10-26-scenes/NEEDS_HUMAN.md`, "Go with those"):
   both wait for another time, as the game sessions do, never-ran until
   played. The scenes name their pods by scene and person, since the
   gate plays two at once and scenes 3 and 4 each have a Bo. 0 core, 0 library,
@@ -492,7 +492,7 @@ next is: loopback, canon, then guest"; "Yes, floor and pin first"):
   machine.rs`), making such machines never-ran here. 0 core, +13 library
   after its pass's -7, `apps/` +101, and the line one option more,
   the cap's raise to 19,121 the operator's
-  (`demo/runs/give/2026-10-26-install/NEEDS_HUMAN.md`). Landed,
+  (svrn-docs `rings/demo/runs/give/2026-10-26-install/NEEDS_HUMAN.md`). Landed,
   give-page-host: Give's install line names the page this computer's
   group links are on, ours where it keeps none, from `page` beside the
   group on the carried route `svrngs/acts`, which `Host::printed_page`
@@ -503,10 +503,10 @@ next is: loopback, canon, then guest"; "Yes, floor and pin first"):
   surface item. Landed, give-docs: DESIGN §1, §3 and §7, ARCHITECTURE,
   the README and `RELEASES.md` say the queue, and the release is
   prepared for the operator to publish
-  (`demo/runs/give/2026-10-26-release/`). Landed, give-redial: a computer
+  (svrn-docs `rings/demo/runs/give/2026-10-26-release/`). Landed, give-redial: a computer
   that restarts is reached again in about 4 s, where the connection kept
   to its old self held a dead path (bd344e4d;
-  `demo/runs/redial/2026-10-27/`), +20 library inside the operator's +30.
+  svrn-docs `rings/demo/runs/redial/2026-10-27/`), +20 library inside the operator's +30.
   Its release is V1.3, published 27 October 2026 from `d21578a6`, tagged
   `v1.3` (the operator: "Let's fix the grapevine bug then release", "minor
   version bump, push main + the tag to github"). What the queue left waits
@@ -523,7 +523,7 @@ next is: loopback, canon, then guest"; "Yes, floor and pin first"):
   pages and deleted the first, the switch, its parity report and its rung
   with it (DESIGN §5, "The pages draw one way"). `.` took its lines back at
   the operator's raise, 19,447, after the pass
-  (`demo/runs/economize/2026-11-01-page-switchover/SURVEY.md`), and the
+  (svrn-docs `rings/demo/runs/economize/2026-11-01-page-switchover/SURVEY.md`), and the
   cap went to one past where the swap landed. Its demo, on an iPhone the
   bring's answer beside its button, a second tap refused, and what was
   brought in the group's list with no reload, is the operator's play on
@@ -535,10 +535,10 @@ next is: loopback, canon, then guest"; "Yes, floor and pin first"):
   cross-repository noun analyses were explicitly deferred by the operator.
   The final runtime is the full gate's tested tree, with the later budget
   jubilee verified by its failing plant; the doc scene passed its focused
-  rerun. Its evidence is `demo/runs/economize/2026-11-03-js-read/CLOSE.md`
+  rerun. Its evidence is svrn-docs `rings/demo/runs/economize/2026-11-03-js-read/CLOSE.md`
   and svrn-docs `rings/ralph/REVIEW_FINDINGS.md`. V1.5 is published from 5a4cb567 with these
   changes, the relay fallbacks and the loading, Stop and binary-message
-  fixes (`RELEASES.md`; `demo/runs/v1.5/2026-11-03/README.md`);
+  fixes (`RELEASES.md`; svrn-docs `rings/demo/runs/v1.5/2026-11-03/README.md`);
 - the immediate-connect relay correction (svrn-docs `rings/ralph/next/relay-fallback/`,
   operator: "Ok start the ralph loop on this"), ahead of the remaining
   onboarding work on the demo branch: cold keeper fallback proof and
@@ -563,7 +563,7 @@ next is: loopback, canon, then guest"; "Yes, floor and pin first"):
   Redis Free as the planned resolver store, and on 2026-11-04 provided the
   live Free database with its key in Keychain, approving the paired
   phrase/limits and asking to move forward. The live atomic proof is in
-  `demo/runs/onboarding/2026-11-04-store/live.txt`; a permanent generation key
+  svrn-docs `rings/demo/runs/onboarding/2026-11-04-store/live.txt`; a permanent generation key
   makes a reset store refuse short-address service rather than reuse the
   namespace. Any provider limit or failure says "joining is temporarily
   unavailable", never an ended invitation; existing members keep working. No
@@ -596,7 +596,7 @@ next is: loopback, canon, then guest"; "Yes, floor and pin first"):
   ring_sync.rs` `spawn_ring_sync_loop`), and a round holds for its slowest
   dial, so in a group with one computer asleep a yes carried from a phone
   reaches the others up to 4 s late: rounds of 4,003-4,054 ms, against
-  18 ms with none running (`demo/runs/webkit-wall/2026-11-03/
+  18 ms with none running (svrn-docs `rings/demo/runs/webkit-wall/2026-11-03/
   carried-trace.txt`). Such a write goes out without waiting for that
   round. Its test: a group with one computer asleep, a phone's yes, and
   the app opened at once on another computer;
@@ -629,18 +629,18 @@ database, temporary bytes and port-approval contracts as they are.
 | Waits | Trigger |
 |---|---|
 | Native Windows x64, issue #6. [PR #18](https://github.com/alexsbryan/svrngs/pull/18) brings checksum-verified PowerShell setup, native invite and welcome, and a sign-in task for svrngs. The Windows Server runner uses Chromium; WebKit there cannot keep an Ed25519 key or open an RTCPeerConnection (`web/tests/browsers.mjs` `lacking`). **Left for the preview:** stage the [project-signed release](../RELEASES.md#signing-windows) and record the standard-user run on desktop Windows 11 | the preview candidate passes the desktop run |
-| Keep it running on Windows. **Today** Keeper builds there and refuses, said (`given::Refusal::NotHere`). **The approach**, from `demo/runs/windows-task-restart-probe/`: 1. a per-user Task Scheduler task, a sign-in trigger and a trigger repeating each minute (`IgnoreNew`), since restart-on-failure starts nothing again; `ExecutionTimeLimit` none, since it defaults to 72 h. 2. The task runs a svrngs supervisor that starts the program in a named Job Object and starts it again at once when it ends; the minute's trigger keeps the supervisor. 3. The kept job is that Job Object's members (`IsProcessInJob`), as Linux's is its unit's cgroup, since every task's program is the Schedule service's child; its grant names the task and a hash of its definition. 4. `given.rs` trusts a file whose ACL lets only this account, SYSTEM and Administrators write; Keeper's own files take the profile's ACL. Estimated 500-700 lines, past the #6 pool: a raise | Windows resumes, and the operator sizes it |
+| Keep it running on Windows. **Today** Keeper builds there and refuses, said (`given::Refusal::NotHere`). **The approach**, from svrn-docs `rings/demo/runs/windows-task-restart-probe/`: 1. a per-user Task Scheduler task, a sign-in trigger and a trigger repeating each minute (`IgnoreNew`), since restart-on-failure starts nothing again; `ExecutionTimeLimit` none, since it defaults to 72 h. 2. The task runs a svrngs supervisor that starts the program in a named Job Object and starts it again at once when it ends; the minute's trigger keeps the supervisor. 3. The kept job is that Job Object's members (`IsProcessInJob`), as Linux's is its unit's cgroup, since every task's program is the Schedule service's child; its grant names the task and a hash of its definition. 4. `given.rs` trusts a file whose ACL lets only this account, SYSTEM and Administrators write; Keeper's own files take the profile's ACL. Estimated 500-700 lines, past the #6 pool: a raise | Windows resumes, and the operator sizes it |
 | The milestone economizing's stages 5-6 (svrn-docs `rings/current/ECONOMIZING_PLAN.md`; stages 1-4 are in §1); and where state must be explicit, most critical first (svrn-docs `rings/current/STATE_AND_INVARIANTS.md`). Read from code and history. | The operator places them in §1. |
 | Development-scene helpers to open the scene host, show its status and stop it, with the data-directory distinction explicit. Prefer the scene tooling over a platform-wide registry of arbitrary development nodes; a normal node already holds multiple groups. | The operator queued this for later during the 2026-11-04 onboarding bug bash; resume after the current welcome and portal fixes when development staging is next touched. |
-| an app SDK, a sandboxed fold engine, signed manifests and install acts (QuickJS behind an `Engine` trait was `crates/svrngs-engine`, deleted 2026-10-04 with no user; it is at tag `e0-bot`); and the runner that would carry an app's function to a person's data, its yes to that code at a version — scoped use's spike served its operation from a program its owner runs, as the survey orders (`rings/current/ACL_AND_SCOPED_USE.md` §4: "a subsequent convenience to earn with a real distributed app"; `demo/runs/su/2026-10-09/` §7) | an app needs its state offline on a device that is not its host, or strangers' code runs on members' devices, or an app sends its function to run beside a person's data |
-| the phone's app, built: the ios queue (svrn-docs `rings/ralph/next/ios/`, its `CHARTER.md` and `STATE.md`), designed in DESIGN §7 and parked after its design. The demo it would move: Ana taps the chat link on her iPhone, types her name and presses Continue once; Jellyfin's app then plays Sam's film over cellular with nothing to turn on, and a stranger's key is refused. Its observations are `demo/runs/ios/2026-10-30-observe/README.md`; a TestFlight build of the spike installs from an individual's team. Until it is built, a phone is the group's page in its browser, and a lend stops when the browser leaves the screen | the operator resources it (the operator, 2026-10-30: "we aren't shipping a mobile app until 2027"; "finish the iOS design then park it until we can resource it") |
-| the replica on the charger: a member's phone keeps the group's record passing between computers awake at different hours while it charges on WiFi, one line on the app's This phone, off by default (svrn-docs `rings/current/ROAD_TO_IOS_GA.md` §2.3; its design `rings/current/PHONE_REPLICA.md`). Its spike answered 98.9% of dials through a day and 99.8% overnight, and with iroh's reports off link changes cost 1.1 to 1.3 MB an hour (`demo/runs/phone-replica/2026-10-27/README.md`, the ladder). It left the ios queue because no one in xenia's cast feels it working or missing (ROAD_TO_IOS_GA §2.1); groups of phones only follow it | a group finds an act late because the computers that hold it were never awake at once, counted; or the operator moves it in |
+| an app SDK, a sandboxed fold engine, signed manifests and install acts (QuickJS behind an `Engine` trait was `crates/svrngs-engine`, deleted 2026-10-04 with no user; it is at tag `e0-bot`); and the runner that would carry an app's function to a person's data, its yes to that code at a version — scoped use's spike served its operation from a program its owner runs, as the survey orders (`rings/current/ACL_AND_SCOPED_USE.md` §4: "a subsequent convenience to earn with a real distributed app"; svrn-docs `rings/demo/runs/su/2026-10-09/` §7) | an app needs its state offline on a device that is not its host, or strangers' code runs on members' devices, or an app sends its function to run beside a person's data |
+| the phone's app, built: the ios queue (svrn-docs `rings/ralph/next/ios/`, its `CHARTER.md` and `STATE.md`), designed in DESIGN §7 and parked after its design. The demo it would move: Ana taps the chat link on her iPhone, types her name and presses Continue once; Jellyfin's app then plays Sam's film over cellular with nothing to turn on, and a stranger's key is refused. Its observations are svrn-docs `rings/demo/runs/ios/2026-10-30-observe/README.md`; a TestFlight build of the spike installs from an individual's team. Until it is built, a phone is the group's page in its browser, and a lend stops when the browser leaves the screen | the operator resources it (the operator, 2026-10-30: "we aren't shipping a mobile app until 2027"; "finish the iOS design then park it until we can resource it") |
+| the replica on the charger: a member's phone keeps the group's record passing between computers awake at different hours while it charges on WiFi, one line on the app's This phone, off by default (svrn-docs `rings/current/ROAD_TO_IOS_GA.md` §2.3; its design `rings/current/PHONE_REPLICA.md`). Its spike answered 98.9% of dials through a day and 99.8% overnight, and with iroh's reports off link changes cost 1.1 to 1.3 MB an hour (svrn-docs `rings/demo/runs/phone-replica/2026-10-27/README.md`, the ladder). It left the ios queue because no one in xenia's cast feels it working or missing (ROAD_TO_IOS_GA §2.1); groups of phones only follow it | a group finds an act late because the computers that hold it were never awake at once, counted; or the operator moves it in |
 | "Ask the house": an App Intent in the phone's app, from Siri, Shortcuts and the Action button, to a model the group lends at the phone's loopback (ROAD_TO_IOS_GA §7, steps 3 and 4) | the ios queue's recorded run passes, and a group that lends a model asks for it on a phone, counted |
 | a carried app's reads on a phone, counted: its lend worker (`web/lend.js`) answers its reads at the carried page's own origin, under `READS`, by a pass naming the lends it read, its answers made anew (`inert`, CARRIED_APP_READS §5); run so far only by a lent page's script test on WebKit, and its request is the page's own, so a POST goes as far as the door's `admit` lets it, unlike a computer's `routed` (DESIGN §3, "What it reads beside its own") | a group opens a carried app that reads a lend on a phone, counted |
 | a yes given in the phone's app, for a lend that asks one: until then its line on House says the app can't give the yes yet and where it can be given, and never opens it without the yes (DESIGN §3, "Asking for a yes"; svrn-docs `rings/ralph/next/ios/CHARTER.md`, "Decide") | a person in a group stops at that line, counted |
 | one page that lists every friend's model and chats with any, a carried app on the shelf (Chat), designed on 2026-11-17 and set aside for each model's own page (DESIGN §3, "A model or a tool is lent like any app"). Another app is let in as the lender's readers' account or as no one, never with the headers its lender gave the lend (eudoxia-community `lend::admit`), so a key-protected model needs its lender to keep that key for readers too | a group asks for its models in one place, or lends a model with no page of its own, counted |
 | the packet path: the phone's lends at tunnel addresses in place of a listener on the phone's 127.0.0.1, which Apple's TN3120 rules out for a packet tunnel (ROAD_TO_IOS_GA §4, item 5) | App Review asks for it |
-| on-demand by domain: the phone's tunnel up only while an app asks a lend's address, so iOS's one VPN slot is free between uses (ROAD_TO_IOS_GA §2.3, the sheet's other-VPN line) | several in a group already run a VPN on their phone (the house's answers to HUMAN-ios-observe check 5, `demo/runs/ios/2026-10-30-observe/README.md`, "Left"), counted |
+| on-demand by domain: the phone's tunnel up only while an app asks a lend's address, so iOS's one VPN slot is free between uses (ROAD_TO_IOS_GA §2.3, the sheet's other-VPN line) | several in a group already run a VPN on their phone (the house's answers to HUMAN-ios-observe check 5, svrn-docs `rings/demo/runs/ios/2026-10-30-observe/README.md`, "Left"), counted |
 | the phone's app on the App Store: an organization's developer account, since guideline 5.4 holds a VPN app to one, its data declaration, and TestFlight's external review first (ROAD_TO_IOS_GA §5, §6 v1 and GA); until then the house gets it by TestFlight's internal testers or an ad hoc build | the organization's enrollment (D-U-N-S) completes and the ios queue's recorded run passes |
 | Android: `VpnService`, a foreground service, Doze (svrn-docs `rings/current/PHONE_REPLICA.md` §6) | a group asks for it, counted, once the iPhone app is on the App Store |
 | a chat's own door: a package that posts a group's link for a person, names a group for its channel, or follows a channel's members (E0's, at tag `e0-bot`, DESIGN §3) | a group asks for one that a pasted link cannot answer, counted |
@@ -653,13 +653,13 @@ database, temporary bytes and port-approval contracts as they are.
 | holders of a kept app's copies who opt in: every member holds every copy, through the group's folder | a kept app's state too large for every member to hold |
 | a player's real address passed to a lent port (HAProxy's PROXY protocol): every player arrives from 127.0.0.1, so bans and limits by address cannot tell them apart (GIVE.md §6) | a group asks |
 | LAN discovery, consoles and Bedrock through a lent port | a group asks, counted |
-| a successor the house names, who keeps: today any member whose computer has Podman and Give's program may (the operator, 2026-10-26, "The first is fine"; `demo/runs/give/2026-10-26-keep/QUESTION.md`) | a group asks |
-| a size cap on Give's own lines, `apps/give/` beside the repository's and the core's: lean_check counts no `apps/` and the queue reported it each row (PLAN §1, give-app-runtime to give-page-host) | Give has landed, so the trigger has come; the cap is the operator's to set (`demo/runs/give/2026-10-26-release/NEEDS_HUMAN.md`) |
-| Give's people runs, `demo/give.md`: a Factorio world kept through a move and a takeover against the bars the operator chose, and a newcomer's fluency counted, once with Podman installed and once without. Never-ran (`demo/runs/give/2026-10-26-scenes/NEEDS_HUMAN.md`, "Go with those") | the operator names who and plays them |
-| the two-home game sessions of `demo/factorio.md` and `demo/minecraft.md`: each game 30 minutes between two homes, once on a direct path and once with the relay forced, desyncs, drops and the game's ping counted per path. Never-ran: no bars are set, and the one rehearsal (`demo/runs/factorio/2026-10-26-rehearsal.json`) ran both computers on one host, so neither path | the operator sets the bars and plays them (2026-10-26: "we can do the two-home session another time"), or a group playing through a lent port reports a desync or a drop |
+| a successor the house names, who keeps: today any member whose computer has Podman and Give's program may (the operator, 2026-10-26, "The first is fine"; svrn-docs `rings/demo/runs/give/2026-10-26-keep/QUESTION.md`) | a group asks |
+| a size cap on Give's own lines, `apps/give/` beside the repository's and the core's: lean_check counts no `apps/` and the queue reported it each row (PLAN §1, give-app-runtime to give-page-host) | Give has landed, so the trigger has come; the cap is the operator's to set (svrn-docs `rings/demo/runs/give/2026-10-26-release/NEEDS_HUMAN.md`) |
+| Give's people runs, svrn-docs `rings/demo/give.md`: a Factorio world kept through a move and a takeover against the bars the operator chose, and a newcomer's fluency counted, once with Podman installed and once without. Never-ran (svrn-docs `rings/demo/runs/give/2026-10-26-scenes/NEEDS_HUMAN.md`, "Go with those") | the operator names who and plays them |
+| the two-home game sessions of svrn-docs `rings/demo/factorio.md` and svrn-docs `rings/demo/minecraft.md`: each game 30 minutes between two homes, once on a direct path and once with the relay forced, desyncs, drops and the game's ping counted per path. Never-ran: no bars are set, and the one rehearsal (svrn-docs `rings/demo/runs/factorio/2026-10-26-rehearsal.json`) ran both computers on one host, so neither path | the operator sets the bars and plays them (2026-10-26: "we can do the two-home session another time"), or a group playing through a lent port reports a desync or a drop |
 | the switch's release: V1.13.1, the build meeting its groups at svrngs's relay with n0's behind it (`cli::SHIPPED`, flipped in the code; relay-park, §3, 2026-10-13, and RELAY_COMMONS's units before it, landed), published by `scripts/release.sh`, which refuses while `relay.svrnme.sh` does not answer (DESIGN §7) | the operator releases it (svrn-docs `rings/ralph/next/relay-commons/STATE.md`, HUMAN-switch) |
 | "we run your relay": svrngs runs a relay for a group, at a markup, by `deploy-relay.sh` and a monthly payment, with no product code (svrn-docs `rings/current/RELAY_COMMONS.md`, "Waiting for its trigger") | groups asking, counted by the form |
-| AirPlay and Cast from a page, and DLNA: a screen handed a lend's address by a phone, for an app with no client of its own on it. In the reads (`demo/runs/u6/2026-10-05-screen/reads.json`) AirPlay from Safari on an iPhone showed the LG no video three ways — the page's address, which only the phone's worker answers; jellyfin-web, whose hls.js sets `disableRemotePlayback`; a plain LAN file, which the TV never fetched — and iOS has no Cast sender. Until 2026-10-05 this was U6 (DESIGN §3, "The room", call 1) | an app with no client of its own for a screen is asked for on one, counted |
+| AirPlay and Cast from a page, and DLNA: a screen handed a lend's address by a phone, for an app with no client of its own on it. In the reads (svrn-docs `rings/demo/runs/u6/2026-10-05-screen/reads.json`) AirPlay from Safari on an iPhone showed the LG no video three ways — the page's address, which only the phone's worker answers; jellyfin-web, whose hls.js sets `disableRemotePlayback`; a plain LAN file, which the TV never fetched — and iOS has no Cast sender. Until 2026-10-05 this was U6 (DESIGN §3, "The room", call 1) | an app with no client of its own for a screen is asked for on one, counted |
 | a public address per lend, for a room with no member's computer in it: a relay that forwards bytes it cannot read to the lender, who holds a certificate per lend — a new service, and Let's Encrypt's per-domain limit (DESIGN §3, "The room", call 2) | a group with no computer in the room asks, counted |
 | a relay at a bare address, no name needed (svrn-docs `rings/current/GROUP_RELAYS.md` §4.4): a six-day Let's Encrypt certificate for the address, its `shortlived` profile, which tokio-rustls-acme 0.9.1, iroh-relay's ACME client, cannot ask — its `Identifier` is `Dns` alone and its order names no profile (`acme.rs:129-130`, `:301-303`); no second ACME client beside it (svrn-docs `rings/ralph/next/relay/CHARTER.md`) | iroh-relay's ACME client asks for an address, or a member who would relay has no name to give it, counted |
 | watching together from different homes: one transcode, shared, in step | a group asks to watch the same film apart at the same time |
@@ -667,11 +667,11 @@ database, temporary bytes and port-approval contracts as they are.
 | an app declaring what it reaches, so lending it says "Reel opens your friends' Reel as whoever opens it" and the lender only agrees, in place of typing `svrngs share --reads <kind>` (WHAT_CAN_ACT_AS_YOU §11): today the lender declares it, and the open says it from what they declared (DESIGN §3, "Lent apps", call 6) | the first app outside svrngs's own that needs `--reads` (the operator, 2026-10-23: "Wait, with a trigger") |
 | a sandboxed carried page: a framed page with its links brokered, so an app cannot send out what it reads. Today the floor keeps out foreign code and reach nobody chose, and a carried app is trusted with what it reads because its people chose it, its files pinned and each version their yes (DESIGN §3, "Or a folder the group carries"; `scripts/trust_floor.txt`'s header; WHAT_CAN_ACT_AS_YOU §5) | code arriving from outside a person's rings: apps carried beyond the people who know who wrote them |
 | the capability core as a move of its own: one `may` in svrngs-core deciding every capability, Know, Reach, Read, Append and Decide, over `Grant`s and a `Standing` (WHAT_CAN_ACT_AS_YOU §10, its target shape). Sized 2026-10-22 at +160 to +250 svrngs-core and +140 to +270 repository, removing 15 to 25 lines, since the deciders are mostly single-sited already (`Pass::check`, `Append::decide`, `Runs`, `Guest::live`, `reaches`); the log side's `Grant` and `Capability` came with authorship (`crates/svrngs-core/src/grant.rs`), and reach keeps `Pass::check` | a third change touching those sites (WHAT_CAN_ACT_AS_YOU §10, 2) |
-| group compute: asks leased by members' computers and answered as acts; and peer inference, a source's excerpts released to another member's computer for a job (`rings/current/ACL_AND_SCOPED_USE.md` §5), out of scoped use's spike (`demo/runs/su/2026-10-09/` §7) | Ask is next, or an owner's operation needs inference their own computer cannot run |
+| group compute: asks leased by members' computers and answered as acts; and peer inference, a source's excerpts released to another member's computer for a job (`rings/current/ACL_AND_SCOPED_USE.md` §5), out of scoped use's spike (svrn-docs `rings/demo/runs/su/2026-10-09/` §7) | Ask is next, or an owner's operation needs inference their own computer cannot run |
 | files beside the record; the live channel beyond what U3 carries | the reference app that needs each |
 | a second chat adapter, and the trait it earns | a group on another chat asks |
 | forgetting from the journal, by meaning (svrn-docs `rings/current/A_RECORD_FOR_YEARS.md` §4). Upstream's seal forgot by author and sequence: it retired everything its signer wrote before it, on every copy it reached, so a member who sealed took their expenses out of everyone's book, and any app could set it off (that draft's §2). It went in arch-seal (the operator, 2026-10-15: "Remove it"): an app's seal is refused, and a seal an older build wrote retires nothing here, its acts below it still counting (`ring_sync/tests.rs` `a_seal_another_member_signs_retires_nothing_here`). A copy an older build pruned says what it misses, as holes; this build keeps to the run such a copy claims, so it is not sent what it pruned every round (`sync.rs` `ops_missing_from_within`) | a journal grows past a size measured to matter (that draft's §6, question 3) |
-| a key per group on a computer, so a person who left a group, or was removed from it, can rejoin it from that computer as someone new under the same name. A computer signs and dials every group with one key (`crates/svrngs/src/identity.rs`; `node.rs`, "One key signs and dials"), and a cut key never stands again (DESIGN §6), so today that person rejoins only from a phone, which keeps a key per group (`web/store.js`). groups-keys' survey (`demo/runs/keys/2026-10-16/SURVEY.md`, 64ed421b) laid out five shapes: A, a signing key derived per group, which derives the cut key again unless an epoch is kept per group; B, an `Admit` naming a signing key and the dialled key, 30-45 svrngs-core lines and 150-225 in the repository; C, an endpoint per key the computer holds, as a phone has, 0 svrngs-core lines and 220-330 in the repository, every existing group's keys unchanged, one more relay connection per rejoined group; D, the cut key admitted again, which makes no one new and undoes a keeper's removal; E, a second svrngs on the computer, two home pages. C is the smallest safe shape; it did not fit the 41 lines the groups queue had left (`NEEDS_HUMAN.md` beside it), and the operator kept leaving final from the computer through V1 (2026-10-16: "Final from this computer, through V1"). The estimates are from the sites, not a spike; a spike of C's signer per group is the first step | after V1, or a person who left or was removed asks to rejoin from the same computer, counted |
+| a key per group on a computer, so a person who left a group, or was removed from it, can rejoin it from that computer as someone new under the same name. A computer signs and dials every group with one key (`crates/svrngs/src/identity.rs`; `node.rs`, "One key signs and dials"), and a cut key never stands again (DESIGN §6), so today that person rejoins only from a phone, which keeps a key per group (`web/store.js`). groups-keys' survey (svrn-docs `rings/demo/runs/keys/2026-10-16/SURVEY.md`, 64ed421b) laid out five shapes: A, a signing key derived per group, which derives the cut key again unless an epoch is kept per group; B, an `Admit` naming a signing key and the dialled key, 30-45 svrngs-core lines and 150-225 in the repository; C, an endpoint per key the computer holds, as a phone has, 0 svrngs-core lines and 220-330 in the repository, every existing group's keys unchanged, one more relay connection per rejoined group; D, the cut key admitted again, which makes no one new and undoes a keeper's removal; E, a second svrngs on the computer, two home pages. C is the smallest safe shape; it did not fit the 41 lines the groups queue had left (`NEEDS_HUMAN.md` beside it), and the operator kept leaving final from the computer through V1 (2026-10-16: "Final from this computer, through V1"). The estimates are from the sites, not a spike; a spike of C's signer per group is the first step | after V1, or a person who left or was removed asks to rejoin from the same computer, counted |
 | a keeper the group chooses, or one that rotates (Ostrom's third principle, collective choice; DESIGN §8, risk 2): today the keeper is the maker's key, moved only by the keeper's own hand-on (DESIGN §6, "Removal has one decider"), and a hand-on survives its giver's removal (§3, 2026-10-12); a group's choice would be acts its people sign that the fold counts into one hand-on, or a turn the fold moves on its own — a new rule of DESIGN §6, the operator's | a group asks to choose its keeper, or to take turns, counted |
 | a ladder of sanctions people can see, removal its last rung (Ostrom's fifth principle, graduated sanctions): the gentler steps are each owner's already and need no keeper — a yes stopped (`question.js`'s Stop, on both pages), a share stopped (`svrngs unshare`), a library kept back from everyone the middleware signs in (v1-onboarding (e), landed, `jellyfin-mw --keep-back`; from one person, not yet) — so the ladder is only those steps shown to the group beside its removals (DESIGN §6, v1-keeper-office (b)) | a group removes someone for what a lesser step would have met, counted |
 | GUESTS's later parts (svrn-docs `rings/current/GUESTS.md` §8): a visit made through the grapevine thread's page; the welcome, a housemate's lend opened to a guest by its lender's yes; the house's two settings, `GuestRules`; those settings decided in House rules (CANON_IN_SVRNGS §4); and the words for people about guests | each its own, in GUESTS §8; the words for people, a visit with real people |
@@ -679,7 +679,7 @@ database, temporary bytes and port-approval contracts as they are.
 | the endpoint's self-heal (upstream's `self_heal.rs`, `iroh_watchdog.rs`) | a node's endpoint wedges in a recorded run |
 | skipping a round's members known offline. Dialling them at once landed (asleep-1, `ring_sync::run_one_round`), so an asleep one holds only its own dial; the round still ends when that dial gives up, about 4 s since events-wait (`dial::DIAL_WITHIN`; 2 s at events-asleep, 10 s before), and a door's ask begun meanwhile waits for the next round (DESIGN §3, "Joining") | a round's measured time nears its interval, or a newcomer is refused while a round waits on an asleep computer, counted |
 | a phone making a device link (phase 2 of svrn-docs `rings/current/ONE_PERSON_MANY_DEVICES.md` §3). Since bash-devices a computer makes one (`svrngs link <group> --device`), and a phone or another computer opening it joins as that computer's person, asked no name (DESIGN §3, "Joining"); a phone cannot make one, since only a computer redeems a link (the row "any member's node redeeming a link", below), so a person whose only device in a group is a phone adds no second one as themselves, and a person already in through the page who joins from the phone's app is in twice, told apart by when each joined (DESIGN §3, "Joining") | a person whose devices in a group are phones alone asks to add another as themselves, counted; or any member's node redeeming a link lands |
-| a device link apart from its issuer's one open link: a computer has one open link (DESIGN §6, "A link admits each person once"), so making a link for its person's devices closes the link they sent a friend, and the other way about; the command says so as it does for any link (bash-devices; `demo/runs/devices/2026-10-12/README.md`, finding 3, not measured) | a person's link to a friend is closed by their device link, or the other way, counted |
+| a device link apart from its issuer's one open link: a computer has one open link (DESIGN §6, "A link admits each person once"), so making a link for its person's devices closes the link they sent a friend, and the other way about; the command says so as it does for any link (bash-devices; svrn-docs `rings/demo/runs/devices/2026-10-12/README.md`, finding 3, not measured) | a person's link to a friend is closed by their device link, or the other way, counted |
 | joining two people of one name into one person: a group from before bash-devices where a person's second device joined under their own name holds them as two people, not migrated (svrn-docs `rings/current/ONE_PERSON_MANY_DEVICES.md` §3), and a race or a member's hand can give two people one name; since bash-same-name the keeper removes either by when they joined (DESIGN §6), but making one a device of the other is a change to who a person is beyond phase 1, the operator's (svrn-docs rings/ralph/next/bash/CHARTER.md, "Leave for the operator"), never built by that row | a person standing as two people of their own name in a group asks to be one, counted |
 | removing one lost device of a person: a `Remove` is per key already, and the person's other devices keep standing (svrn-docs `rings/current/ONE_PERSON_MANY_DEVICES.md` §3, "Removal"), but `svrngs remove` names a person and takes every device of theirs (bash-devices); naming one device — by the person from another of theirs, or by the keeper — is a change to who a person is beyond phase 1, the operator's (svrn-docs rings/ralph/next/bash/CHARTER.md). Until then a lost phone's key stands as its person until the keeper removes the person | a person loses a device that stands in a group, counted |
 | the wire published for a second implementation | someone sets out to write one |
@@ -687,16 +687,16 @@ database, temporary bytes and port-approval contracts as they are.
 | any member's node redeeming a link, once its `Invite` has synced | a newcomer's link fails because its issuer's computer was asleep, counted |
 | a link's life set per link, other than a day | a newcomer meets a lapsed link, counted |
 | measuring a lender's upload rather than taking the figure they declare (BBR3's pacing estimate, or a timed saturating pull) | a declared figure is wrong by enough to stall a viewer in a recorded run |
-| a per-process tie between a node and the services it lends (upstream's `mint_tie`). A middleware believes loopback: a process on the lender's computer naming a person's key at its port was answered as them (`demo/runs/mw/2026-10-08/mw-1/`), which is the lender's own (DESIGN §3, "The room", call 6); and a request at a lend's origin with no `Sec-Fetch-Site` is taken for that lend's own page (sup-1, `origin.rs` `app_of`), which neither widens nor narrows what a process could reach before | an app's act is written under a person by a process the lender did not run, or one computer is shared by people who do not trust each other |
+| a per-process tie between a node and the services it lends (upstream's `mint_tie`). A middleware believes loopback: a process on the lender's computer naming a person's key at its port was answered as them (svrn-docs `rings/demo/runs/mw/2026-10-08/mw-1/`), which is the lender's own (DESIGN §3, "The room", call 6); and a request at a lend's origin with no `Sec-Fetch-Site` is taken for that lend's own page (sup-1, `origin.rs` `app_of`), which neither widens nor narrows what a process could reach before | an app's act is written under a person by a process the lender did not run, or one computer is shared by people who do not trust each other |
 | svrngs as an OpenID Connect provider for its lends, in place of a sign-in program per app: a lender's app with a stock "Sign in with OpenID" setting (Immich, Audiobookshelf, Grafana, Forgejo, Jellyfin's SSO plugin) names svrngs as its issuer, and the lender's door completes the login for whoever opened the lend, asked no password. Then `apps/jellyfin/mw/` and the well-known table's `helper` line retire (`crates/svrngs-node/src/well_known.txt`). Its design began 2026-10-20, svrn-docs `rings/current/SIGN_IN_WITH_SVRNGS.md`. The operator, of `jellyfin-mw`: "If it's not something anyone in the room can run off the shelf I'm pretty turned off by idiosyncratic tweaks for specific apps"; then "if there's something that solves a general svrngs problem and the n+1 use case for it is now easier then we can do it" | the demo evening is over (operator, 2026-10-20: "let's add the OIDC trial"); the trial is two apps, Immich or Audiobookshelf first, then Jellyfin's SSO plugin |
-| a synced folder's later parts, each with its trigger. A mounted folder: every file of a group's folder listed from the record's layout and fetched on open, by verified range, as group folders' streamed spike fetched (`demo/runs/gf/2026-10-09/`, its endpoint dropped at syp-1; `demo/runs/sy/2026-10-09/README.md` §9, "A mounted folder") — a file system of svrngs's (macFUSE, or Apple's File Provider), a dependency and a process apart. Its streamed spike's rows that only a folder not on the viewer's disk needs — a stub that reaches its viewer, who the endpoint answers, stubs in step with the record (that README's §9, rows 1, 3 and 4) — wait with it. A version as its blocks: a file a hash sequence of its 1 MiB blocks (iroh-blobs' `HashSeq`), the record's entry naming the sequence, so an edit moves only the blocks it changed — a 1 MiB edit inside 100 MiB moved all 104,857,600 bytes to each member on every path, before perf-2 and after it, in 1.9 s on loopback, and again on production in 7.04 s through n0's (syp-5, `demo/runs/syp/2026-10-10/rerun/README.md` §5), and what an entry's hash names would change in the record and in what a store keeps (perf-1, `demo/runs/perf/2026-10-10/README.md` §9 T4, §10 candidate 8; perf-2, `demo/runs/perf/2026-10-10-make-it-fast/README.md` §3 T4; the operator, "Wait, revisit after the rerun", §3). If it lands, an entry names its form by a new closed variant and `hash` keeps its meaning, since the record keeps every earlier entry (`docs/LESSONS_FROM_BITTORRENT.md` §5, part C). A file past one holder's upload: a 100 MiB file reached each of two members at 83 MB/s at once, about 167 MB/s from its one holder, where one member alone took it at 139 MB/s, a bare iroh-blobs get's rate (that README §4) — a member fetching from another that holds the file is unmeasured. Its smallest build changes nothing in the record: slices of the one hash, each from a member whose bitfield holds it (`docs/LESSONS_FROM_BITTORRENT.md` §5, part B). Built and run once on 2026-11-08: 8 computers, 256 MiB, 40 Mbit/s uplinks, 201 s against today's 400 s, short of a third; one 400 Kbit/s holder costing about a slice per fetcher (`demo/runs/swarm/2026-11-08/`, `parts/part-b-on-part-d.patch`, 93 counted lines, not landed). A joining member's wait to stand: its share refused until the round admits it, 54-58 s of the round's 60 s, where its every file then arrived in 1.7 s of 10,000 and 61.5 s of 100,000 (that README §5) — perf-2's harness's, members started apart; a member joining by `join` stood before its share, and held 1,000 files 0.53 s after it (syp-5's rerun, §5). Dialling direct before a relay: no gain measured, iroh having moved every connection on all three paths direct before its first fetch, in perf-1 and perf-2 alike (perf-1's README §9; perf-2's §3) | the mounted folder: a member whose disk cannot hold the group's folder, counted. The blocks: a member waiting on a large file moved whole for a small edit, counted, or the operator queues T4. A file past one holder: a member waiting on a large file several fetch at once, counted between computers. The wait to stand: a newcomer's folder waiting on the round past a bar the operator sets. The dial: a fetch measured through a relay between two members a direct path reaches |
-| the rest of a transfer that leaves the household's connection usable. BBR3 did not: over a 40 Mbit/s uplink its ping p95 was 261 ms, Cubic's the same, the bar 140 (`demo/runs/swarm/2026-11-08/`; its cwnd grew past 800 MB, so the queue held near 250 ms is held by iroh's stream receive window, about 1.25 MiB, not by the controller). Landed instead, 512 KiB on the fetcher's Blobs dial (`iroh.rs`, `BLOBS_RECEIVE_WINDOW`): one fetcher 110 ms, passing; four at once 430 ms, failing, about fetchers × window, and several files at once add up the same way. A computer's large sends then took turns across fetchers (`folder.rs`, `Sends`; `demo/runs/swarm/2026-11-09/`): four at once 116 ms, passing, no slower; many medium files over an open 40 ms path 41% slower. What is left is the LEDBAT fallback, about 90 lines, for someone who wants svrngs always to yield to their other traffic, which would slow lends too; and a folder of only files under one window, which take no turn | a person's connection suffers from a transfer, counted, or the operator decides the fallback |
-| a fetched hash's tree of hashes left on disk after its bytes are dropped: iroh-blobs 0.103 writes a fetched blob's tree (`<hash>.obao4`) while the blob is partial, and when it completes with a tree small enough to keep inline (a blob over 16 KiB and up to about 4 MiB) copies it into its database and leaves the file (`store/fs/bao_file.rs:215-224`); a drop of the entry then removes the database's row alone (`store/fs/meta.rs:594-596`). No byte of the content stays, but the file's name is the hash: each of the 10 pieces Bo and Cy carried left 192 bytes after its lapse (`demo/runs/onair/2026-10-13-blob/`, `stores-after.txt`), and a group's folder's fetches leave the same. Not fixed beside the store: the file is the store's, and only iroh-blobs knows when it is free | a person asks that what lapsed or was dropped leave no name on their disk, or a store's directory is counted to grow by it past what matters, or iroh-blobs removes it upstream |
-| a person who only searches counted apart from one who watches: the door counts each on a lend for `WINDOW`, 30 s, after their last request (`crates/svrngs-node/src/door/limit.rs:17-19`), a search as a film — Movie Night's searcher was counted on both Jellyfins 26.3 and 26.5 s after one search and not at 36.2 and 36.4 s, the most at once 2, nobody refused (`demo/runs/mn/2026-10-08/doors.json`, `limit`) | a lend at its limit refuses someone while those it counts only searched, counted |
-| budgets on an owner's operation: how often an app may ask it, so asks cannot rebuild what it keeps back (`rings/current/ACL_AND_SCOPED_USE.md` §4, §6). Ana's taste ranks whatever films it is given, and ranked an app's two that sent her yes itself (`demo/runs/su/2026-10-09/verdicts.json`, "the unasked yes") | an operation's answers rebuild what its owner kept back, shown in a run, or an owner asks for a limit on one |
-| WebKit's closed-range seeking through a lend: its seeks back to back, taken in serial 64 KiB reads of each short part, a round trip each, missed 5 s in 1 of 8 tries after u5-11, where straight at the canary over the same link they missed in none (`demo/runs/u5/2026-10-06-seek-stall/`; DESIGN §8, risk 4); a rate in `scripts/check.sh`, not a gate. And Chromium's on a loaded host: its seeks are a gate, but sup-4's check, sy-1's three on the branch `folders` and REVIEW-audit-sup-auto-2's each missed only them, at load averages of about 40-130 on this host's 12 cores, with nothing near them changed, and passed alone; since chk-1 a miss past 3 a core is could-not-judge, never passed (operator, 2026-10-10), the bar's one home `crates/svrngs-node/tests/browser/load.rs` (`BUSY`), which the browser tests' film reads too since bash-film-load — its Chromium seek, after the worker's stop, missed at 11.4 s in one check and stayed under 3 s in 29 runs at loads to 19 a core (`demo/runs/film-load/2026-10-12/`) | Demo A's real-phone sessions miss the seek bar in Safari more often than WebKit straight at the server on the same link; or Chromium's seeks are could-not-judge in more `scripts/check.sh` runs than they are judged, counted |
-| a page whose film never starts once its relay socket breaks: in bash-devices-1's `scripts/check.sh` WebKit's film played nothing in 45 s in its first browser (`crates/svrngs-node/tests/browser/main.rs`, "the film must play"), its group's page having logged "WebSocket connection to … /relay failed … Socket is not connected" before it opened the lend, and played in 0.6 s once the browser was opened again; the film's worker, whose console Playwright cannot read, logged nothing. Not seen in 29 runs an engine at loads to 19 a core (`demo/runs/film-load/2026-10-12/`), so whether it was the harness or a worker that stops for good is not known; every browser run keeps the relay's and the doors' lines in `target/traces/browser.log` since bash-film-load | the film fails to play again in a `scripts/check.sh` run, read with that trace; or a phone's page stops answering after its relay socket breaks in a recorded run |
-| the floor: every app under `/l/<label>/` of one address apart from the page's, on any static host, the link carrying that address after its token (a second address given to `svrngs new`, u5-2; dropped by u6-00). Its cost was one origin for every app, so a lent page could read what another kept and use another's pass while it lasted, and its every app lost its root: the catalogue run lent five self-hosted apps on it in Chromium and WebKit and none got past its sign-in, each asking for `/`-absolute paths the floor's host answered 404, and Paperless's post refused by its own origin check (`demo/runs/catalogue/2026-10-05/RESULTS.md`, "The floor"; `003e0d5`) | a group whose host answers no name nobody made asks for an app that keeps to relative paths, counted |
+| a synced folder's later parts, each with its trigger. A mounted folder: every file of a group's folder listed from the record's layout and fetched on open, by verified range, as group folders' streamed spike fetched (svrn-docs `rings/demo/runs/gf/2026-10-09/`, its endpoint dropped at syp-1; svrn-docs `rings/demo/runs/sy/2026-10-09/README.md` §9, "A mounted folder") — a file system of svrngs's (macFUSE, or Apple's File Provider), a dependency and a process apart. Its streamed spike's rows that only a folder not on the viewer's disk needs — a stub that reaches its viewer, who the endpoint answers, stubs in step with the record (that README's §9, rows 1, 3 and 4) — wait with it. A version as its blocks: a file a hash sequence of its 1 MiB blocks (iroh-blobs' `HashSeq`), the record's entry naming the sequence, so an edit moves only the blocks it changed — a 1 MiB edit inside 100 MiB moved all 104,857,600 bytes to each member on every path, before perf-2 and after it, in 1.9 s on loopback, and again on production in 7.04 s through n0's (syp-5, svrn-docs `rings/demo/runs/syp/2026-10-10/rerun/README.md` §5), and what an entry's hash names would change in the record and in what a store keeps (perf-1, svrn-docs `rings/demo/runs/perf/2026-10-10/README.md` §9 T4, §10 candidate 8; perf-2, svrn-docs `rings/demo/runs/perf/2026-10-10-make-it-fast/README.md` §3 T4; the operator, "Wait, revisit after the rerun", §3). If it lands, an entry names its form by a new closed variant and `hash` keeps its meaning, since the record keeps every earlier entry (`docs/LESSONS_FROM_BITTORRENT.md` §5, part C). A file past one holder's upload: a 100 MiB file reached each of two members at 83 MB/s at once, about 167 MB/s from its one holder, where one member alone took it at 139 MB/s, a bare iroh-blobs get's rate (that README §4) — a member fetching from another that holds the file is unmeasured. Its smallest build changes nothing in the record: slices of the one hash, each from a member whose bitfield holds it (`docs/LESSONS_FROM_BITTORRENT.md` §5, part B). Built and run once on 2026-11-08: 8 computers, 256 MiB, 40 Mbit/s uplinks, 201 s against today's 400 s, short of a third; one 400 Kbit/s holder costing about a slice per fetcher (svrn-docs `rings/demo/runs/swarm/2026-11-08/`, `parts/part-b-on-part-d.patch`, 93 counted lines, not landed). A joining member's wait to stand: its share refused until the round admits it, 54-58 s of the round's 60 s, where its every file then arrived in 1.7 s of 10,000 and 61.5 s of 100,000 (that README §5) — perf-2's harness's, members started apart; a member joining by `join` stood before its share, and held 1,000 files 0.53 s after it (syp-5's rerun, §5). Dialling direct before a relay: no gain measured, iroh having moved every connection on all three paths direct before its first fetch, in perf-1 and perf-2 alike (perf-1's README §9; perf-2's §3) | the mounted folder: a member whose disk cannot hold the group's folder, counted. The blocks: a member waiting on a large file moved whole for a small edit, counted, or the operator queues T4. A file past one holder: a member waiting on a large file several fetch at once, counted between computers. The wait to stand: a newcomer's folder waiting on the round past a bar the operator sets. The dial: a fetch measured through a relay between two members a direct path reaches |
+| the rest of a transfer that leaves the household's connection usable. BBR3 did not: over a 40 Mbit/s uplink its ping p95 was 261 ms, Cubic's the same, the bar 140 (svrn-docs `rings/demo/runs/swarm/2026-11-08/`; its cwnd grew past 800 MB, so the queue held near 250 ms is held by iroh's stream receive window, about 1.25 MiB, not by the controller). Landed instead, 512 KiB on the fetcher's Blobs dial (`iroh.rs`, `BLOBS_RECEIVE_WINDOW`): one fetcher 110 ms, passing; four at once 430 ms, failing, about fetchers × window, and several files at once add up the same way. A computer's large sends then took turns across fetchers (`folder.rs`, `Sends`; svrn-docs `rings/demo/runs/swarm/2026-11-09/`): four at once 116 ms, passing, no slower; many medium files over an open 40 ms path 41% slower. What is left is the LEDBAT fallback, about 90 lines, for someone who wants svrngs always to yield to their other traffic, which would slow lends too; and a folder of only files under one window, which take no turn | a person's connection suffers from a transfer, counted, or the operator decides the fallback |
+| a fetched hash's tree of hashes left on disk after its bytes are dropped: iroh-blobs 0.103 writes a fetched blob's tree (`<hash>.obao4`) while the blob is partial, and when it completes with a tree small enough to keep inline (a blob over 16 KiB and up to about 4 MiB) copies it into its database and leaves the file (`store/fs/bao_file.rs:215-224`); a drop of the entry then removes the database's row alone (`store/fs/meta.rs:594-596`). No byte of the content stays, but the file's name is the hash: each of the 10 pieces Bo and Cy carried left 192 bytes after its lapse (svrn-docs `rings/demo/runs/onair/2026-10-13-blob/`, `stores-after.txt`), and a group's folder's fetches leave the same. Not fixed beside the store: the file is the store's, and only iroh-blobs knows when it is free | a person asks that what lapsed or was dropped leave no name on their disk, or a store's directory is counted to grow by it past what matters, or iroh-blobs removes it upstream |
+| a person who only searches counted apart from one who watches: the door counts each on a lend for `WINDOW`, 30 s, after their last request (`crates/svrngs-node/src/door/limit.rs:17-19`), a search as a film — Movie Night's searcher was counted on both Jellyfins 26.3 and 26.5 s after one search and not at 36.2 and 36.4 s, the most at once 2, nobody refused (svrn-docs `rings/demo/runs/mn/2026-10-08/doors.json`, `limit`) | a lend at its limit refuses someone while those it counts only searched, counted |
+| budgets on an owner's operation: how often an app may ask it, so asks cannot rebuild what it keeps back (`rings/current/ACL_AND_SCOPED_USE.md` §4, §6). Ana's taste ranks whatever films it is given, and ranked an app's two that sent her yes itself (svrn-docs `rings/demo/runs/su/2026-10-09/verdicts.json`, "the unasked yes") | an operation's answers rebuild what its owner kept back, shown in a run, or an owner asks for a limit on one |
+| WebKit's closed-range seeking through a lend: its seeks back to back, taken in serial 64 KiB reads of each short part, a round trip each, missed 5 s in 1 of 8 tries after u5-11, where straight at the canary over the same link they missed in none (svrn-docs `rings/demo/runs/u5/2026-10-06-seek-stall/`; DESIGN §8, risk 4); a rate in `scripts/check.sh`, not a gate. And Chromium's on a loaded host: its seeks are a gate, but sup-4's check, sy-1's three on the branch `folders` and REVIEW-audit-sup-auto-2's each missed only them, at load averages of about 40-130 on this host's 12 cores, with nothing near them changed, and passed alone; since chk-1 a miss past 3 a core is could-not-judge, never passed (operator, 2026-10-10), the bar's one home `crates/svrngs-node/tests/browser/load.rs` (`BUSY`), which the browser tests' film reads too since bash-film-load — its Chromium seek, after the worker's stop, missed at 11.4 s in one check and stayed under 3 s in 29 runs at loads to 19 a core (svrn-docs `rings/demo/runs/film-load/2026-10-12/`) | Demo A's real-phone sessions miss the seek bar in Safari more often than WebKit straight at the server on the same link; or Chromium's seeks are could-not-judge in more `scripts/check.sh` runs than they are judged, counted |
+| a page whose film never starts once its relay socket breaks: in bash-devices-1's `scripts/check.sh` WebKit's film played nothing in 45 s in its first browser (`crates/svrngs-node/tests/browser/main.rs`, "the film must play"), its group's page having logged "WebSocket connection to … /relay failed … Socket is not connected" before it opened the lend, and played in 0.6 s once the browser was opened again; the film's worker, whose console Playwright cannot read, logged nothing. Not seen in 29 runs an engine at loads to 19 a core (svrn-docs `rings/demo/runs/film-load/2026-10-12/`), so whether it was the harness or a worker that stops for good is not known; every browser run keeps the relay's and the doors' lines in `target/traces/browser.log` since bash-film-load | the film fails to play again in a `scripts/check.sh` run, read with that trace; or a phone's page stops answering after its relay socket breaks in a recorded run |
+| the floor: every app under `/l/<label>/` of one address apart from the page's, on any static host, the link carrying that address after its token (a second address given to `svrngs new`, u5-2; dropped by u6-00). Its cost was one origin for every app, so a lent page could read what another kept and use another's pass while it lasted, and its every app lost its root: the catalogue run lent five self-hosted apps on it in Chromium and WebKit and none got past its sign-in, each asking for `/`-absolute paths the floor's host answered 404, and Paperless's post refused by its own origin check (svrn-docs `rings/demo/runs/catalogue/2026-10-05/RESULTS.md`, "The floor"; `003e0d5`) | a group whose host answers no name nobody made asks for an app that keeps to relative paths, counted |
 | nextest for `scripts/check.sh`'s `tests` step, each test its own process and the binaries at once, as commonwealth-ai runs its suite (its `scripts/sovereign-test.sh:52-62`, `.config/nextest.toml`; test execution 90.5 s to about 19 s over 178 binaries, its `ci.yml:465`). Here the step is about 200 s of serial running and 70 s of compiling (`8142dc03`); 40-70 s of running is an estimate, door's 34 s binary its floor. What it needs, read and not run (the survey of 2026-10-22): browser, conformance and join_page stay on `cargo test`, as their own steps (browser's `JELLYFIN` lock on port 8096 and its `PATH_SET`, `crates/svrngs-node/tests/browser/main.rs:3364`, `:3608-3651`; the harness's `site()` would rebuild `target/web/site` once per test; `traced()` truncates its log once per test); a test group of one thread for peer, leave_page and home_group, which drive Playwright through `web/tests/*.mjs`, as commonwealth-ai's `daemon-boot` group; home.rs's `/running` test alone, since `share::listening()` connects to every port from 1024 to 49151 (`crates/svrngs-node/src/share.rs:196`); a step of its own for the doctests, which nextest does not run and svrngs-core's `compile_fail` proofs need (`admit.rs:365`, `command.rs:28`); `--no-tests=fail`, and never-ran when nextest is missing, never `cargo test` in its place; a `slow-timeout` from the slowest test measured, so a hang is a named failure. On Linux the room's ports (40000-48999, `room.rs` `port_of`) sit inside the ephemeral range, where another test's socket can take one. No retries: a retry that passes is a substituted verdict. Two timed runs before and two after, so the gain is a measured one | `scripts/check.sh` is the longest wait in a row's close, or a row skips it for its time, counted; or the operator moves it in (2026-10-22: "We can put the nextest ideas in some TODO doc") |
 
 | `pantry up`, one command to serve and lend | a provider asks for one after the run, counted |
@@ -704,7 +704,7 @@ database, temporary bytes and port-approval contracts as they are.
 | need acts, standing in the record (§2 of that design) | a person asks the group for a model nobody lends, counted |
 | one MCP address gathering every friend's tools | a person adds more than a handful of tool lends and asks for one, counted |
 | several models behind one lend through llama-swap (MIT; measured clean at models-scope, but it writes a file path as `model` and adds a supervisor) | a provider wants several models behind one address, counted |
-| a stdio MCP server that knows who is calling: `mcp-proxy` passes none of the door's headers, so a bridge that maps them is needed (`demo/runs/models/2026-10-22-scope/data/responses/mcp/stdio-through-door.txt`) | a lent stdio tool must act per person, counted |
+| a stdio MCP server that knows who is calling: `mcp-proxy` passes none of the door's headers, so a bridge that maps them is needed (svrn-docs `rings/demo/runs/models/2026-10-22-scope/data/responses/mcp/stdio-through-door.txt`) | a lent stdio tool must act per person, counted |
 | per-person permission on a tool beyond the door's who and how many | a lender asks to let one friend use a tool that writes and not another, counted |
 | a pipeline lent to others, reaching lends on someone else's behalf | the operator, since it crosses DESIGN §3, "The room" |
 | phones: the pantry's address is on the person's loopback; a phone reaches it through the room or a carried page | a person asks, counted |
@@ -784,14 +784,14 @@ them all", all four parts built, overriding the counted-member trigger of the
 row 'a synced folder's later parts' for its part B; and "We can just add 35
 lines here", the whole package at most +35 counted lines in `.`, svrngs-core
 and the pages inside what they had free. The runs under
-`demo/runs/swarm/2026-11-08/` then held: part A failed its bar and did not
+svrn-docs `rings/demo/runs/swarm/2026-11-08/` then held: part A failed its bar and did not
 land; part B missed step 3's bar and did not fit the 35, and sits as a patch
 there; part D is built; part C is the rule on the row. A 512 KiB receive window
 on blob fetches landed in part A's place, inside the 35: the package is +33.
 
 By the operator, 2026-11-09, "Ok agreed", to funding alone the bound across
 fetchers on the holder's side, slices waiting on their trigger. It landed
-(`demo/runs/swarm/2026-11-09/`) at +77 counted lines; the economizing pass
+(svrn-docs `rings/demo/runs/swarm/2026-11-09/`) at +77 counted lines; the economizing pass
 before it cut 44, so `.` ends +33 over where it stood.
 
 By the operator, 2026-11-02, on a group's relays with fallbacks, after the
@@ -809,7 +809,7 @@ its invariants, to be agreed before code: svrn-docs
 changes in the commit that builds it.
 
 By the operator, 2026-10-10 and 2026-10-11, on the scene v1 answers to
-(`demo/c.md`):
+(svrn-docs `rings/demo/c.md`):
 - "Yeah write the scene that we can fulfill and the Demo C run of show":
   Demo C, the group's whole life, after U7, onboarding and the two homes
   (§4); its bars the seat's proposal, the operator's to set.
@@ -888,7 +888,7 @@ remove is shown to everyone in the group (DESIGN §6); and a keeper the group
 chooses, and a ladder of sanctions, are written to wait (§2).
 
 By the operator, 2026-10-10, on perf-1's candidates for a fast synced
-folder (`demo/runs/perf/2026-10-10/README.md` §10):
+folder (svrn-docs `rings/demo/runs/perf/2026-10-10/README.md` §10):
 - "One row after syp-4 (a)-(e)" for candidates 1-6: one get a file, the
   apply's match by path, the record read once a change, the apply woken by
   the record, files taken at once, fetches at once — perf-2-make-it-fast,
@@ -907,7 +907,7 @@ By the operator, 2026-10-10, before the synced folder made production
   carry; main's cap stays 15,350, and the branch `folders`' may rise to
   16,500 at most while it merges main in (syp-3), coming back to main's
   with the last merge.
-- the budget counts the product: `demo/runs/` apart, as `apps/` and tests
+- the budget counts the product: svrn-docs `rings/demo/runs/` apart, as `apps/` and tests
   are, a recorded run's driver kept as it ran (lean-1, DESIGN §5).
 - a group's folder is synced onto its members' disks, not streamed: group
   folders' loopback endpoint and its one-way share are dropped on the branch
@@ -948,7 +948,7 @@ By the operator, 2026-10-06:
   and only so: the floor, every app under one address apart from the
   page's, is dropped (u6-00), since the catalogue run found it carried none
   of five self-hosted apps, each asking for its own root
-  (`demo/runs/catalogue/2026-10-05/`), and the repository stood at 13,952
+  (svrn-docs `rings/demo/runs/catalogue/2026-10-05/`), and the repository stood at 13,952
   of 14,000 lines with the room door to come. `svrngs new` refuses a page
   whose host does not serve the page at a name nobody made, saying what
   such a host must do (DESIGN §3, "Lent apps", call 1; DESIGN §7; §2 has the trigger);
@@ -960,10 +960,10 @@ By the operator, 2026-10-06:
   spirit, as the operator read them that day ("the bars are guidance to
   align us at the start, the spirit of them are what guides how we
   iterate"): Jellyfin's zero sign-in is a middleware in `apps/jellyfin/`
-  (DESIGN §3, "Lent apps", call 4; `demo/runs/mw/2026-10-08/`).
+  (DESIGN §3, "Lent apps", call 4; svrn-docs `rings/demo/runs/mw/2026-10-08/`).
 
 By the operator, 2026-10-05, after five reads on a real TV
-(`demo/runs/u6/2026-10-05-screen/reads.json`):
+(svrn-docs `rings/demo/runs/u6/2026-10-05-screen/reads.json`):
 - the screen is the app's own client, and svrngs gives the devices in a
   room reach to a lend through a member's computer on that network ("we're
   adding value, but we're not taking media on tvs and end user devices
@@ -1061,7 +1061,7 @@ who fixes it:
   home, on the local network, is never counted against it.
 - *Sam's computer has one processor* — Jellyfin's own. Its player plays the
   file as it is when the browser can, which costs Sam nothing
-  (`stream.mp4?Static=true`, `demo/runs/a/dry-2026-10-04/README.md:52-61`),
+  (`stream.mp4?Static=true`, svrn-docs `rings/demo/runs/a/dry-2026-10-04/README.md:52-61`),
   and transcodes when it cannot: WebKit remuxed an MKV through Jellyfin
   (svrn-docs `rings/runs/strm-2026-10-05/README.md`). Nothing in svrngs asks
   it for less; the share the door tells each request is in Sam's log.
@@ -1228,7 +1228,7 @@ sizes are lines of code, as the survey counted them.
 | `ring-runtime/web/sw.js:1-34` (25) | a cache-first shell cache named by content hash (`:5-11`); same-origin GETs only (`:28-34`): "The dial itself is not HTTP to this origin — it is iroh — so requests to it never reach here" (`:26-27`) | forked (u4-3), the shell cache kept; then the runtime (u4-6, call 3): it opens the endpoint from the sealed key when it starts and again after the browser stops it, and serves every request under its scope through u4-4's client to the lender's door, `/lend/<name>/<path>`. Landed (u4-6): `web/sw.js`, a module, with `endpoint(key, token)` and its `dial(lender)` in `web/src/lib.rs` — one endpoint per key, since a relay sets an older endpoint with the same key aside when another binds (`iroh-relay-1.0.2/src/server/clients.rs:80-92`) |
 | `scripts/build-ring-runtime.sh:1-119` (75) | checks for the wasm target (`:31-35`) and a `wasm-bindgen` CLI of exactly 0.2.128 (`:36-49`); on macOS uses Homebrew LLVM's clang and llvm-ar, since Apple's clang has no wasm32 backend (`:52-76`); `RUSTFLAGS='--cfg getrandom_backend="wasm_js"' cargo build --release --target wasm32-unknown-unknown` (`:81`), the cfg for `kernel-types`' getrandom 0.3 (`:77-80`); `wasm-bindgen --target web` (`:85-86`); `wasm-opt -Oz` when installed (`:91-97`); a 12-hex content hash stamped into the three shell files (`:103-107`) | forked as `scripts/build-web.sh` (u4-3). Whether the getrandom cfg stays once `kernel-types` is gone is a change of meaning, its own commit |
 | `landing/scripts/build-ring-runtime.sh:1-24`, `landing/scripts/verify-ring-deployed.sh:1-92`, `landing/vercel.json:1-73`, `landing/package.json:13` | build into `landing/ring/` and deploy one origin: "The trailing slash is LOAD-BEARING" (`build-ring-runtime.sh:7`), after "a phone hung on the wall link" (`:11-12`); a redirect `/ring` → `/ring/` (`vercel.json:4-10`); `sw.js` uncached and the wasm immutable (`:64-71`); a deploy checked by fetching the page's script as a browser resolves it | not forked: which origin serves the page, and how, is a group's. Their facts go into u4-8's package for the operator: a page served at a path needs its trailing slash, `sw.js` uncached, the wasm immutable |
-| `landing/ring/` (generated, committed) | the built site; `wasm/ring_runtime_bg.wasm` is 4,295,444 bytes (`git ls-tree -l`); its glue reaches the relay with `new WebSocket` | not forked. Upstream's one figure for a page's weight. Ours, measured (u4-8, `demo/runs/u4/2026-10-05/`): the page fetches 5,103,571 bytes, 1,209,407 brotli, its wasm 5,027,239 without `wasm-opt`; a cold join took 15.35 MB from an origin sending no cache headers, the wasm fetched by the page, the worker's install and the worker's start (svrn-docs `rings/ralph/REVIEW_FINDINGS.md` #51); since u4-9 the wasm is fetched once, by one URL the page and the worker share, and a cold join took 5.34 MB (`demo/runs/u4/2026-10-05-reach/`) |
+| `landing/ring/` (generated, committed) | the built site; `wasm/ring_runtime_bg.wasm` is 4,295,444 bytes (`git ls-tree -l`); its glue reaches the relay with `new WebSocket` | not forked. Upstream's one figure for a page's weight. Ours, measured (u4-8, svrn-docs `rings/demo/runs/u4/2026-10-05/`): the page fetches 5,103,571 bytes, 1,209,407 brotli, its wasm 5,027,239 without `wasm-opt`; a cold join took 15.35 MB from an origin sending no cache headers, the wasm fetched by the page, the worker's install and the worker's start (svrn-docs `rings/ralph/REVIEW_FINDINGS.md` #51); since u4-9 the wasm is fetched once, by one URL the page and the worker share, and a cold join took 5.34 MB (svrn-docs `rings/demo/runs/u4/2026-10-05-reach/`) |
 | `kernel-types/src/alpn.rs:26` | `GUEST_ALPN = b"cwth/guest/0"`, the one spelling both ends import | not forked: svrngs's protocols are its `Alpn` (`crates/svrngs-node/src/alpn.rs:29-30`), spelled in svrngs-core from u4-2, so the page and the node spell each name once |
 | `mesh-join-vocab/src/deep_link.rs:228-300` | the https link's build and parse, never reading left of the `#` | forked already (U2): `crates/svrngs/src/link.rs`; u4-2 moved the token's parse, now `crates/svrngs-core/src/link.rs`, and the signing of the ask and the redemption into svrngs-core (call 5), leaving the command `issuer.rs`: the issuer as iroh dials it; a fresh token's secret, drawn there until start-home moved it beside the link's `Invite` into the node (`crates/svrngs-node/src/invite.rs`), where `svrngs link` and the home page both make a link |
 | `sovereign/crates/sovereign-contracts/src/guest_pages/ring_shim.js:1-171` (105), with `shim.rs` and `guest_pages.rs` | `window.ring` over plain `fetch` to a LAN door: the bearer from `location.hash` (`:5`); a name claimed by `window.prompt` and `POST /v1/guest/session`, its handle kept in `localStorage` (`:30-61`) | not forked: a guest on a LAN door, which never dials iroh and for whom the host signs. svrngs's phone is a person with a key in the register. Both retire on svrngs's bar (`docs/RING_SPEC.md:26`) |
@@ -1296,7 +1296,7 @@ DESIGN §3's list. Paths under `mesh_media/` are
 | `mesh_media/offer.rs:94-97` (`WELL_KNOWN_ORIGINS`) | 8096, then 8920 | forked already (U3): `crates/svrngs-node/src/programs/jellyfin.txt`, 8096 alone, so `svrngs share 8096` names Jellyfin |
 | `commonwealth/crates/commonwealth-media/src/reach.rs:94-95` | refuses a member's own node: "its {} is already local" | left behind: u5-1 lists this computer's own lends, where `Node::lends` skips them (`crates/svrngs-node/src/node.rs:475-477`), and u5-2 serves them through this computer's door's rules |
 | `quality/campaigns/ring-apps-shelf.md:187` | Jellyfin is GPL-2.0-only: "API interop at arm's length only" | held: svrngs talks to Jellyfin over HTTP and its API and copies none of its code |
-| svrngs `demo/runs/a/dry-2026-10-04/` (`dry.sh`, `drive.mjs`, `README.md`) | Jellyfin 12.0.0 through the door on one computer, the macOS app's server with data dirs of its own: the wizard over the API (`dry.sh:60-76`) and the lend's secret minted (`:88-95`); opened with nothing typed, a sign-in (`README.md:35-37`); a member's sign-in logs the lend's token out for everyone, the door's header carrying the lend's one `DeviceId` (`:39-50`); with a placeholder sign-in written into the page's local storage (`drive.mjs:41-47`), it plays in 1,137 ms and each seek plays again within 123 ms (`README.md:52-61`); an API key ruled out (`:63-67`); `/socket` 404 through the door, 101 direct (`:69-73`); no secret in a received byte but the token Jellyfin handed the browser signing in (`:81-88`); three at once and a transcode not measured (`:90-93`) | u5-3's base: its scratch Jellyfin is `dry.sh`'s, and what the run found is what u5-3 measures and u5-4 solves (call 2). The placeholder sign-in stays a driver's trick: no person can write it |
+| svrngs svrn-docs `rings/demo/runs/a/dry-2026-10-04/` (`dry.sh`, `drive.mjs`, `README.md`) | Jellyfin 12.0.0 through the door on one computer, the macOS app's server with data dirs of its own: the wizard over the API (`dry.sh:60-76`) and the lend's secret minted (`:88-95`); opened with nothing typed, a sign-in (`README.md:35-37`); a member's sign-in logs the lend's token out for everyone, the door's header carrying the lend's one `DeviceId` (`:39-50`); with a placeholder sign-in written into the page's local storage (`drive.mjs:41-47`), it plays in 1,137 ms and each seek plays again within 123 ms (`README.md:52-61`); an API key ruled out (`:63-67`); `/socket` 404 through the door, 101 direct (`:69-73`); no secret in a received byte but the token Jellyfin handed the browser signing in (`:81-88`); three at once and a transcode not measured (`:90-93`) | u5-3's base: its scratch Jellyfin is `dry.sh`'s, and what the run found is what u5-3 measures and u5-4 solves (call 2). The placeholder sign-in stays a driver's trick: no person can write it |
 | svrn-docs `rings/runs/strm-2026-10-05/` (its commit `457f120`) | the group-folder experiment's first run: Jellyfin 12.1.0 over two `.strm` stubs; every browser played the holder's MP4 from the stub's URL; WebKit, alone and as an iPhone, remuxed the MKV through Jellyfin's own HLS, reading the whole file unpaced; FAIL on its pre-registered byte-share bar (93.0% and 85.8%) | §2's group folders, after U5; no U5 row builds on it |
 
 Four facts follow. *Lends shared the key's origin until u5-2:* on a phone
@@ -1328,7 +1328,7 @@ left it. svrngs serves a lend only on an iroh stream or on loopback.
 | `sovereign/crates/sovereign-daemon/src/guest_door.rs:412-499` (`serve`, `wait_for`) | the LAN guest door's listener: `0.0.0.0:9744` when no bind is named (`:434-443`), bound only while a grant is live, the grant store polled (`:455-456`, `:491-499`), shut down gracefully at the last expiry (`:477-486`) — "safe by LIFETIME, not by address" (`:429-431`); `ConnectInfo` on its service (`:472-476`) | its shape, not its code: the room door's listeners live while the command runs, bound on the private address alone, so safe by both. Not forked: it waits on a grant store svrngs does not have (`:454`) and serves the daemon's router and auth (`:475`) |
 | `sovereign/crates/sovereign-cli-mesh/src/mesh_guest_link.rs:37-55` (`advertised_base`), `:63-96` (`guest_bind_url`) | "the door names the PORT, this machine names the ADDRESS" (`:10-12`): a wildcard or loopback bind is never advertised (`:45-53`), no candidate is absence (`:34-36`), and the LAN before tailscale, measured: "the default picked 100.104.36.28 while the room's phones needed 192.168.1.7" (`:67-73`) | its rules, written smaller (the next two rows). A device on the room's WiFi cannot reach tailscale's range, so here "before" is "instead of": the private LAN address or absence, never tailscale's. Not forked: it reads a config's bind and `relay_candidates` |
 | `commonwealth/crates/commonwealth-discovery/src/mesh_discovery.rs:56-77` (`classify_ip`), `:98-124` (`relay_candidates`), `:237-313` (`local_ip_candidates`) | every IPv4 address outside 100.64/10 is "lan", a public one included (`:58-66`); the interfaces from the `if-addrs` crate, which svrngs does not carry, minus loopback and link-local (`:259-283`); a container bridge listed before tailscale (`:21-32`); the outward route's address by a UDP connect that sends nothing, its fallback (`:290-298`) | not forked: its "lan" would pick a public address, which call 3 refuses, and iroh lists the interfaces already (next row). The classifier is std's `Ipv4Addr::is_private`, which `guess` uses already (`crates/svrngs-node/src/door/limit.rs:54-65`). The UDP connect is kept, as the tie-break: on this host it answers `192.168.1.4`, the address the TV reached in the reads |
-| iroh 1.0.2 `Endpoint::addr()` (`src/endpoint.rs:1196`, its addresses gathered at `src/socket.rs:1814-1955`), netwatch 0.19.1 `LocalAddresses::new` (`src/ip.rs:34-93`) | with the wildcard bound, every interface that is up, paired with the bound port (`socket.rs:1926-1953`); loopback only when there is nothing else (`:1937-1940`), link-local IPv4 likewise (`ip.rs:63-66`, `:86-93`); the port-mapped and reflexive addresses its reports find (`socket.rs:1814-1875`); no interface's name. Measured: a node here logged `dial=Some("…@192.168.1.4:49713")` (`demo/runs/a/2026-10-05/data/alex-run.log:3`) | **the picker's source, written smaller** (u6-1's row leaves the choice here), with no new crate: a pure function over the addresses `ip_addrs()` lists and the outward route's — the private IPv4 address the route leaves from, when it is among them; else the one private IPv4 address listed, when there is one; else absence, said so. With no name kept, a bridge in a private range (a container's, `172.17.0.0/16`) is told from the LAN only by the route, which does not leave through it. A node built `loopback_only` lists loopback alone (`crates/svrngs-node/src/guest.rs:215-219`), so the picker's tests plant the lists |
+| iroh 1.0.2 `Endpoint::addr()` (`src/endpoint.rs:1196`, its addresses gathered at `src/socket.rs:1814-1955`), netwatch 0.19.1 `LocalAddresses::new` (`src/ip.rs:34-93`) | with the wildcard bound, every interface that is up, paired with the bound port (`socket.rs:1926-1953`); loopback only when there is nothing else (`:1937-1940`), link-local IPv4 likewise (`ip.rs:63-66`, `:86-93`); the port-mapped and reflexive addresses its reports find (`socket.rs:1814-1875`); no interface's name. Measured: a node here logged `dial=Some("…@192.168.1.4:49713")` (svrn-docs `rings/demo/runs/a/2026-10-05/data/alex-run.log:3`) | **the picker's source, written smaller** (u6-1's row leaves the choice here), with no new crate: a pure function over the addresses `ip_addrs()` lists and the outward route's — the private IPv4 address the route leaves from, when it is among them; else the one private IPv4 address listed, when there is one; else absence, said so. With no name kept, a bridge in a private range (a container's, `172.17.0.0/16`) is told from the LAN only by the route, which does not leave through it. A node built `loopback_only` lists loopback alone (`crates/svrngs-node/src/guest.rs:215-219`), so the picker's tests plant the lists |
 | svrngs `crates/svrngs-node/src/origin.rs:59-107` (`lent`), `:119-158` (`carried`) | each lend's origin on loopback: the lend its `Host` names, this computer's own through the door's one body as `Who::Own` (`:68-79`), another's dialled as this computer's key, a request on the stream to its lender's door (`:90-106`; the bridge until arch-peer), a WebSocket spliced once both sides switch (`:145-153`) | **the room door's body**, one with it (call 3): the lend named by the listener's port in place of the `Host`, which on a room's device is the private address |
 | svrngs `crates/svrngs-node/src/api.rs:64-85` (`router`), `:132-160` (`from_this_computer`), `:165` (`check_loopback`) | the loopback API's listener, where each lend's origin is served beside the record's routes behind one check that the caller is on this computer | not reused: the room door is a listener of its own that answers no route of the record's. Its caller check has `from_this_computer`'s shape and `guess`'s home as its predicate — private, link-local or unique-local — so "this network" has one decider |
 | svrngs `crates/svrngs-node/src/door.rs:736-805` (`lend_for`), with `guess` | the lender's door: the person from the dialer's key and the register (`:736-765`); the path's address guessed home or away (`:805`) | unchanged (call 3): the lender's door sees the room door's computer as its person, counted once however many devices in the room ask, its path guessed as now — from across town, away and counted |
@@ -1393,7 +1393,7 @@ library, and Dee's TV has Jellyfin's own app (DESIGN §3, "The room"). Sam's
 group names a page origin, so its link opens in a phone's browser. Sam
 texts the link; each opens it, opens Sam's library, and puts a film they
 pick on the TV. Nobody installs or signs up. The run-of-show is
-`demo/b.md`.
+svrn-docs `rings/demo/b.md`.
 Gate: four of five newcomers get from the link to the film on the TV within
 three minutes, unassisted.
 
@@ -1460,7 +1460,7 @@ writer's whole sync digest, read only by the signature over it, 39% of a line
 at 2 members and 88% at 25, and a commit checked every signature held to make
 it. Without it a line is about 540 bytes at any size, and at 25 members and
 10,000 acts a commit took 0.064 s where it took 0.79 (one run each,
-`demo/runs/view/2026-10-15/`). Acts already holding one are read and verify
+svrn-docs `rings/demo/runs/view/2026-10-15/`). Acts already holding one are read and verify
 as they did.
 
 | What lands | Bar, watched failing first |
@@ -1484,7 +1484,7 @@ call 6, "Landed"); then the sign-in decided in one place, its stand-in
 named once, and one person's sign-in never holding another's
 (svrn-docs `rings/ralph/REVIEW_FINDINGS.md` #87, #90, #88; operator, 2026-10-08;
 landed, si-1: `forward` 242 lines to 171, the stand-in named in the
-door's ask; its Jellyfin run in `demo/runs/si/2026-10-08/`); then
+door's ask; its Jellyfin run in svrn-docs `rings/demo/runs/si/2026-10-08/`); then
 two spikes before folders (operator, 2026-10-08): Movie Night, a thin app
 composing the group's Jellyfins — discover, request as the person, open
 — with every line it writes that is not its own counted (svrn-docs
@@ -1496,16 +1496,16 @@ its owner offers beside their data, to one app acting for one person
 bar passed, held by 46 of the service's 98 lines and two of the door's checks,
 DESIGN §3, "Lent apps", call 6), each made production
 from its data, as the middleware was — Movie Night by four rows
-(`demo/runs/mn/2026-10-08/README.md` §9): a lent page told the lends it
+(svrn-docs `rings/demo/runs/mn/2026-10-08/README.md` §9): a lent page told the lends it
 reads, whose and where and who did not answer, on a phone and a
 computer alike, with no pass in its hands; svrngs's refusals named as
 its own; a newcomer let in by every lender at once, not at each one's
 next round; a lend opened at a path from a page that reads it (landed,
 mnp-1 and mnp-2: Movie Night's plumbing 39 lines to 12, `find` 28 to 1,
 bar 2 passed for a phone that never opened that Jellyfin, bar 4 asleep
-before the list and bar 5's letter passed, `demo/runs/mnp/2026-10-09/`;
+before the list and bar 5's letter passed, svrn-docs `rings/demo/runs/mnp/2026-10-09/`;
 DESIGN §3, "Lent apps", call 6) — and
-scoped use by four (`demo/runs/su/2026-10-09/README.md` §10), three
+scoped use by four (svrn-docs `rings/demo/runs/su/2026-10-09/README.md` §10), three
 of them next, the computer first (operator, 2026-10-09; svrn-docs
 `rings/current/SCOPED_USE_MADE_PRODUCTION.md`): the app named on the
 pass, and by a computer's origin, which keeps a page to its reads
@@ -1517,23 +1517,23 @@ sup-3) — never by the app; then the spike run again,
 on a computer first (landed, sup-4: the taste's enforcing 46 lines to 11,
 Tonight's Picks' plumbing 39 to 16, every bar passed in its spirit on a
 computer from its home page in Chromium and WebKit and on the phones, the
-unasked yes refused by svrngs on a computer, `demo/runs/sup/2026-10-10/`;
+unasked yes refused by svrngs on a computer, svrn-docs `rings/demo/runs/sup/2026-10-10/`;
 its three follow-ups there landed in lean-4 (b) to (d) (operator,
 2026-10-10; svrn-docs `rings/ralph/next/lean/`): svrngs's answers at
 a lend's origin readable by the page that reads it, one wording of
 svrngs's question, a stop address beside `ask` — and its computer
 journeys run again on them, Tonight's Picks saying `refused-unasked`
 before the yes and `refused-stopped` after a stop in Chromium and WebKit,
-`demo/runs/supf/2026-10-10/`); after a row that keeps an
+svrn-docs `rings/demo/runs/supf/2026-10-10/`); after a row that keeps an
 asleep computer from holding anyone's answer
-(`demo/runs/mnp/2026-10-09/README.md`, "What no prediction named" 1 and
+(svrn-docs `rings/demo/runs/mnp/2026-10-09/README.md`, "What no prediction named" 1 and
 2). The fourth, a lend its lender's person
 alone reaches on any device of theirs, waited on another device for the
 same person, which bash-devices landed (DESIGN §6, "A key per device per group";
-`demo/runs/devices/2026-10-12/`), and is not yet queued;
+svrn-docs `rings/demo/runs/devices/2026-10-12/`), and is not yet queued;
 group folders (DESIGN §3, call 7 of "Lent apps"; §2), synced onto each member's
 disk and not streamed (operator, 2026-10-10, after the mesh-Dropbox
-spike's four bars on one host, `demo/runs/sy/2026-10-09/`; §3), made
+spike's four bars on one host, svrn-docs `rings/demo/runs/sy/2026-10-09/`; §3), made
 production on the branch `folders` by its queue `syp`, main merged in as
 the lean rows cut what the product does not carry — recorded runs'
 drivers, tests in counted files, code nothing reaches, code written twice
@@ -1546,23 +1546,23 @@ within 432 ms with an idle node at 0.33% of a core, ten members each
 holding one change within 515 ms, a member joining 10,000 files in 1.7 s
 once it stands; a 100 MiB file at 83 MB/s to each of two members at once
 and 139 MB/s to one, a bare iroh-blobs get's own rate; a 1 MiB edit still
-moving the whole file, `demo/runs/perf/2026-10-10-make-it-fast/README.md`),
+moving the whole file, svrn-docs `rings/demo/runs/perf/2026-10-10-make-it-fast/README.md`),
 then the spike's run again (landed, syp-5: three of its four bars
-passed on production, `demo/runs/syp/2026-10-10/rerun/README.md`), main
+passed on production, svrn-docs `rings/demo/runs/syp/2026-10-10/rerun/README.md`), main
 merged in again; then the fourth's two holes closed (landed, syp-6: a
 node stopped by SIGTERM closing its endpoint, a file no member gave asked
-again; S3 passed three runs of three, `demo/runs/syp/2026-10-11/restart/`),
+again; S3 passed three runs of three, svrn-docs `rings/demo/runs/syp/2026-10-11/restart/`),
 merged into main by the operator (2026-10-11, `4475a89`; §3); then
 Demo C's units, below (operator, 2026-10-10): removal (U7, the keeper of
 DESIGN §6, with forks that void nothing; landed, u7-removal: Demo C's removal
 check passed on one host, every lender refusing the removed person 0.048 s
-after the keeper's command, `demo/runs/u7/2026-10-11/README.md`), before
+after the keeper's command, svrn-docs `rings/demo/runs/u7/2026-10-11/README.md`), before
 any group of strangers;
 onboarding — a computer's svrngs got from the group's link, the link handed
 to it, the group's folder placed for the person, the link previewing as an
 invitation in any chat (DESIGN §3, "A chat's door is the group's link") — with
 the middleware's P1 follow-ups as its parts (operator, 2026-10-08;
-`demo/runs/mw/2026-10-08/README.md` §7, items 5 and 7; its item 1,
+svrn-docs `rings/demo/runs/mw/2026-10-08/README.md` §7, items 5 and 7; its item 1,
 `share`'s words, answered by the sign-in's declaration, mwp-1): a lender
 keeps a library back from the people the middleware makes accounts for;
 Demo A's steps with nothing typed, and its dry run (its other four, P2 and
@@ -1571,7 +1571,7 @@ page to a newcomer in the group with a member's photo on their disk in
 6,489 ms, once on one host, DESIGN §7; `jellyfin-mw --keep-back`; Demo A's dry
 run with nothing typed, nobody asked to sign in, three of Bo's ten
 converted seeks missing 5 s on a host loaded past its cores,
-`demo/runs/a/2026-10-11/`); then the library, the folder and a join measured
+svrn-docs `rings/demo/runs/a/2026-10-11/`); then the library, the folder and a join measured
 between computers in two homes, through a relay; then our own relay, n0
 out of the path — its relays and its address lookup — built, and parked
 at the gate until the operator's switch, which comes after V1 (operator,
@@ -1581,7 +1581,7 @@ replica spike waits in §2 (operator, 2026-10-10). After that the core grows
 one class at a time, each chosen by the north star's tests.
 
 **Demo C — the group's whole life** (after U7, onboarding and the two homes;
-operator, 2026-10-10; its run-of-show `demo/c.md`, its bars the seat's
+operator, 2026-10-10; its run-of-show svrn-docs `rings/demo/c.md`, its bars the seat's
 proposal and the operator's to set). Friends who already share a Discord
 channel, each in their own home: Sam makes the group and posts its link
 there; Ana puts a trip's photos in the group's folder; four newcomers on
@@ -1595,13 +1595,13 @@ included — one line the group's page gives, pasted in a terminal (operator,
 the link; no account but one a lender's program makes, no key asked for.
 Its steps have run three times on one host, every person a program: the
 dry run against the published page found eight things
-(`demo/runs/c/dry-2026-10-12/`), the bash queue closed seven (the phone's
+(svrn-docs `rings/demo/runs/c/dry-2026-10-12/`), the bash queue closed seven (the phone's
 typed name is the operator's), the dry run again, on the page and tarball
 built from its commit and served on its host, held each closing
-(`demo/runs/c/dry-2026-10-12-rerun/`), and once more on one `svrngs relay`
+(svrn-docs `rings/demo/runs/c/dry-2026-10-12-rerun/`), and once more on one `svrngs relay`
 on that host with n0 out of the path held them again, no address of n0's
 opened, and found a relay for the group alone playing a phone nothing
-(`demo/runs/c/no-n0-2026-10-13/`). What stands before Demo C is the two
+(svrn-docs `rings/demo/runs/c/no-n0-2026-10-13/`). What stands before Demo C is the two
 homes, a phone's lend through a relay for its group alone, the phone's
 typed name and publishing that build, the last two the operator's. Its
 computers and phones met their groups at n0's relays, the build's chosen
@@ -1610,16 +1610,16 @@ V1 (§2; §3, 2026-10-13 and 2026-10-15).
 
 | Unit | What lands | Bar, watched failing first |
 |---|---|---|
-| U7 removal | landed, u7-removal: one keeper, the group's maker at first, sequences removals, handed on only by its own act; anyone's `svrngs remove <name> --group <group>` is an ask until the keeper's is the cut, by hash; a removed key cannot remove, ask or hand on; forks void nothing; a removal or hand-on wakes the round (§3; DESIGN §6) | within 30 s of the keeper's removal every lender refuses the removed person in a person's words, and nothing new in a folder reaches them; their own `Remove` counts nowhere; what they held stays theirs. Watched failing: take 1, a lender not the keeper refused at 43.3 s, at its next round; passed at take 2, 0.048 s, on one host (`demo/runs/u7/2026-10-11/`) |
-| onboarding | landed, v1-onboarding: on a computer, svrngs got from the group's link by one line, `install.sh` and four tarballs served beside the page, the link handed to it, the home page opened and the group's folder at `~/svrngs/<group>`; the link previewing as an invitation in any chat; the middleware's P1 follow-ups, above | a newcomer's computer from the link to the group's three things within five minutes, unassisted, one line pasted in a terminal and nothing else typed. Measured, not yet judged by people: once on one host, the paste to a member's photo on disk 6,489 ms, loopback, nobody reading; Linux could-not-judge (`demo/runs/onboarding/2026-10-11/`) |
-| the dry runs | Demo C's steps on one host, every person a program. The first, against the published page, found a name merging a stranger into a person and Navidrome's admin given by it, Navidrome lent only by `--kind`, a limit of 3 nobody chose, logins as names, the phone's typed name, running computers said not to answer, no folder for the founder, and a newcomer's 51–56 s wait for the lends; bash-first-minute, bash-limit, bash-person and bash-devices closed all but the typed name | the machine's floor under each bar, never the bar: again on what landed, each newcomer from the link to film, album and photo in 12,736–13,762 ms, the lends listed 346–403 ms after the line, only the asleep computer said not to answer, each person their own Navidrome account by `x-svrngs-user`, a second `ana` refused at the line and told how to add a device; a limit's count could-not-judge on one host, Apart never-ran (`demo/runs/c/dry-2026-10-12-rerun/`) |
+| U7 removal | landed, u7-removal: one keeper, the group's maker at first, sequences removals, handed on only by its own act; anyone's `svrngs remove <name> --group <group>` is an ask until the keeper's is the cut, by hash; a removed key cannot remove, ask or hand on; forks void nothing; a removal or hand-on wakes the round (§3; DESIGN §6) | within 30 s of the keeper's removal every lender refuses the removed person in a person's words, and nothing new in a folder reaches them; their own `Remove` counts nowhere; what they held stays theirs. Watched failing: take 1, a lender not the keeper refused at 43.3 s, at its next round; passed at take 2, 0.048 s, on one host (svrn-docs `rings/demo/runs/u7/2026-10-11/`) |
+| onboarding | landed, v1-onboarding: on a computer, svrngs got from the group's link by one line, `install.sh` and four tarballs served beside the page, the link handed to it, the home page opened and the group's folder at `~/svrngs/<group>`; the link previewing as an invitation in any chat; the middleware's P1 follow-ups, above | a newcomer's computer from the link to the group's three things within five minutes, unassisted, one line pasted in a terminal and nothing else typed. Measured, not yet judged by people: once on one host, the paste to a member's photo on disk 6,489 ms, loopback, nobody reading; Linux could-not-judge (svrn-docs `rings/demo/runs/onboarding/2026-10-11/`) |
+| the dry runs | Demo C's steps on one host, every person a program. The first, against the published page, found a name merging a stranger into a person and Navidrome's admin given by it, Navidrome lent only by `--kind`, a limit of 3 nobody chose, logins as names, the phone's typed name, running computers said not to answer, no folder for the founder, and a newcomer's 51–56 s wait for the lends; bash-first-minute, bash-limit, bash-person and bash-devices closed all but the typed name | the machine's floor under each bar, never the bar: again on what landed, each newcomer from the link to film, album and photo in 12,736–13,762 ms, the lends listed 346–403 ms after the line, only the asleep computer said not to answer, each person their own Navidrome account by `x-svrngs-user`, a second `ana` refused at the line and told how to add a device; a limit's count could-not-judge on one host, Apart never-ran (svrn-docs `rings/demo/runs/c/dry-2026-10-12-rerun/`) |
 | two homes | the library, the folder and a join measured between computers on two networks, through a relay, each path as iroh selected it | measured, not judged: the numbers Demo C's bars are read against |
-| our own relay | the relay queue (svrn-docs `rings/ralph/next/relay/`), built and parked at the gate, switched on after V1 (§3, 2026-10-15): what breaks with n0 off, run on one host first (landed, relay-n0-off: with n0 off no computer dials another — svrngs's transport refuses a key with no relay, address or lookup before iroh is asked, `crates/svrngs-node/src/iroh.rs:229-234` — so only joining by link holds, and a phone joins and sees nothing lent, `demo/runs/n0-off/2026-10-12/`); each computer's relay kept in its group's record, folded in svrngs-core, and every member dialled by its key and the relay its group names — so no computer asks n0's address lookup, and none dials a key blind (landed, relay-in-record: with n0 off every step n0-off failed passes on one host — a photo on both other disks in 268 ms, every home page and the phone listing the film, the phone playing it, a photo reaching Alex in 580 ms with Sam stopped, `demo/runs/relay-in-record/2026-10-12/`); `svrngs relay`, the relay in the svrngs binary, which anyone runs: a name it is reached at, its certificate by Let's Encrypt, by default admitting only keys that stand in a group its computer holds, `--open` for one like svrngs's own, kept running as `install.sh` keeps svrngs (landed, relay-verb: a key in no group refused on 127.0.0.1, `--open` holding each client to 8,800,000 bytes a second from a film at Demo A's bitrate, `demo/runs/relay-rate/2026-10-12/`; its certificate the operator's run, DESIGN §3); svrngs's relay at `relay.svrnme.sh` the command's default with `n0_services` off, `svrngs new --relay <url>` for a group that runs its own, kept in its record so every member and phone reaches it; the page dialling the relays its link and its group name; `scripts/deploy-relay.sh` written for the operator, the relay answering before any build whose default it is is published (landed, relay-default: three computers made, joined and syncing through a group's own relay on 127.0.0.1, none with an address lookup nor tracing an n0 host, `crates/svrngs/tests/default_relay.rs`; the page in Chromium and WebKit with every address off this host refused it, a link naming no relay refused in a person's words; deploy-relay.sh written, never run, and release.sh refusing while the relay does not answer, DESIGN §7); Demo C's dry run again through `svrngs relay`'s own `relay::run` on 127.0.0.1, open and then admitting only the group (landed, relay-run: no process the run started opened an address of n0's or `relay.svrnme.sh`'s in 561 samples of `lsof -i` per process, each svrngs off the host only to the router's port mapper, no trace naming n0; the group's relay admitting its five standing computers and refusing Bo's, removed, and Fay's and Gus's, newcomers; the newcomers 5.2–6.8 s slower than the rerun's under a like load, the phone's film 3,200 ms after its play against 12,255 through n0's; and through the group's relay Cy's phone in and its film never playing, the page opening a lend from a fresh key holding a pass (`web/app.js:22-25`) that `relay::Admits` refuses, the join page shown in the film's place; Fay and Gus told the sender did not answer, not that the relay refused them, `demo/runs/c/no-n0-2026-10-13/`); then parked at the gate (relay-park; §3, 2026-10-13): n0's relays and lookup the command's default again, chosen, svrngs's relay one switch away, a closed set the build names in one constant; a group that keeps its own relay still met there, with n0's beside it; a link carrying its issuer's relay in either posture, so the page asks n0's lookup for nothing; `release.sh` publishing a build that meets its groups at n0's, and one at svrngs's only once its relay answers (landed, relay-park: `cli::MeetAt` and `cli::SHIPPED`, `crates/svrngs/tests/shipped.rs`; a computer holding only a group with its own relay homed there, while with n0's named beside it iroh chose n0's `usw1-1` over a plain-HTTP relay on 127.0.0.1, DESIGN §3; a joiner at n0's keeping none of n0's relays its link carries; the shipped command's link carrying `usw1-1` and the page joining through it in Chromium in 5,256 ms and WebKit in 5,608 ms, `demo/runs/park/2026-10-13/`; the guard shown each way, DESIGN §7) | no process of a group's, computer or phone's page, opens an address of n0's, sampled per process (held, relay-run); a key that stands in no group of a relay's computer refused there, traced (held, relay-run); a phone playing a lend through a relay for its group alone (failed, relay-run: open for a row); a newcomer refused at a group's relay told so; the command as shipped meeting a group that keeps no relay at n0's relays and lookup, and one that keeps its own there with n0's beside it, and a link from a computer with lookup carrying its relay (held, relay-park); a real phone on cellular through `relay.svrnme.sh`, the operator's run once they flip the switch (`demo/runs/c/no-n0-2026-10-13/README.md`, "The public half") |
+| our own relay | the relay queue (svrn-docs `rings/ralph/next/relay/`), built and parked at the gate, switched on after V1 (§3, 2026-10-15): what breaks with n0 off, run on one host first (landed, relay-n0-off: with n0 off no computer dials another — svrngs's transport refuses a key with no relay, address or lookup before iroh is asked, `crates/svrngs-node/src/iroh.rs:229-234` — so only joining by link holds, and a phone joins and sees nothing lent, svrn-docs `rings/demo/runs/n0-off/2026-10-12/`); each computer's relay kept in its group's record, folded in svrngs-core, and every member dialled by its key and the relay its group names — so no computer asks n0's address lookup, and none dials a key blind (landed, relay-in-record: with n0 off every step n0-off failed passes on one host — a photo on both other disks in 268 ms, every home page and the phone listing the film, the phone playing it, a photo reaching Alex in 580 ms with Sam stopped, svrn-docs `rings/demo/runs/relay-in-record/2026-10-12/`); `svrngs relay`, the relay in the svrngs binary, which anyone runs: a name it is reached at, its certificate by Let's Encrypt, by default admitting only keys that stand in a group its computer holds, `--open` for one like svrngs's own, kept running as `install.sh` keeps svrngs (landed, relay-verb: a key in no group refused on 127.0.0.1, `--open` holding each client to 8,800,000 bytes a second from a film at Demo A's bitrate, svrn-docs `rings/demo/runs/relay-rate/2026-10-12/`; its certificate the operator's run, DESIGN §3); svrngs's relay at `relay.svrnme.sh` the command's default with `n0_services` off, `svrngs new --relay <url>` for a group that runs its own, kept in its record so every member and phone reaches it; the page dialling the relays its link and its group name; `scripts/deploy-relay.sh` written for the operator, the relay answering before any build whose default it is is published (landed, relay-default: three computers made, joined and syncing through a group's own relay on 127.0.0.1, none with an address lookup nor tracing an n0 host, `crates/svrngs/tests/default_relay.rs`; the page in Chromium and WebKit with every address off this host refused it, a link naming no relay refused in a person's words; deploy-relay.sh written, never run, and release.sh refusing while the relay does not answer, DESIGN §7); Demo C's dry run again through `svrngs relay`'s own `relay::run` on 127.0.0.1, open and then admitting only the group (landed, relay-run: no process the run started opened an address of n0's or `relay.svrnme.sh`'s in 561 samples of `lsof -i` per process, each svrngs off the host only to the router's port mapper, no trace naming n0; the group's relay admitting its five standing computers and refusing Bo's, removed, and Fay's and Gus's, newcomers; the newcomers 5.2–6.8 s slower than the rerun's under a like load, the phone's film 3,200 ms after its play against 12,255 through n0's; and through the group's relay Cy's phone in and its film never playing, the page opening a lend from a fresh key holding a pass (`web/app.js:22-25`) that `relay::Admits` refuses, the join page shown in the film's place; Fay and Gus told the sender did not answer, not that the relay refused them, svrn-docs `rings/demo/runs/c/no-n0-2026-10-13/`); then parked at the gate (relay-park; §3, 2026-10-13): n0's relays and lookup the command's default again, chosen, svrngs's relay one switch away, a closed set the build names in one constant; a group that keeps its own relay still met there, with n0's beside it; a link carrying its issuer's relay in either posture, so the page asks n0's lookup for nothing; `release.sh` publishing a build that meets its groups at n0's, and one at svrngs's only once its relay answers (landed, relay-park: `cli::MeetAt` and `cli::SHIPPED`, `crates/svrngs/tests/shipped.rs`; a computer holding only a group with its own relay homed there, while with n0's named beside it iroh chose n0's `usw1-1` over a plain-HTTP relay on 127.0.0.1, DESIGN §3; a joiner at n0's keeping none of n0's relays its link carries; the shipped command's link carrying `usw1-1` and the page joining through it in Chromium in 5,256 ms and WebKit in 5,608 ms, svrn-docs `rings/demo/runs/park/2026-10-13/`; the guard shown each way, DESIGN §7) | no process of a group's, computer or phone's page, opens an address of n0's, sampled per process (held, relay-run); a key that stands in no group of a relay's computer refused there, traced (held, relay-run); a phone playing a lend through a relay for its group alone (failed, relay-run: open for a row); a newcomer refused at a group's relay told so; the command as shipped meeting a group that keeps no relay at n0's relays and lookup, and one that keeps its own there with n0's beside it, and a link from a computer with lookup carrying its relay (held, relay-park); a real phone on cellular through `relay.svrnme.sh`, the operator's run once they flip the switch (svrn-docs `rings/demo/runs/c/no-n0-2026-10-13/README.md`, "The public half") |
 
 **Start — a friend lends their model, and the group uses it** (an early
 demo, for anyone getting started; operator, 2026-10-13, "an early demo
 document for anyone getting started"; its run-of-show and the newcomer's
-document both `demo/start.md`, its bars the seat's proposal and the
+document both svrn-docs `rings/demo/start.md`, its bars the seat's proposal and the
 operator's to set). Sam, with no link, opens the group's page, pastes the
 founder's line, makes a group on the home page and a link to invite Bo, and
 lends llama-server, `svrngs share <its number> --kind llama-server`; Bo
@@ -1633,11 +1633,11 @@ again; no account, no key asked for but a program's own field. It runs on
 what the start queue landed (svrn-docs `rings/ralph/next/start/`): an address that stays
 put, llama-server lent with nothing to look up, the home page for someone a
 bit afraid, making a group there. Its story ran once on one host, every
-person a program (`demo/runs/start/2026-10-13-story/`): the computer's half
+person a program (svrn-docs `rings/demo/runs/start/2026-10-13-story/`): the computer's half
 whole, from no link to an answer; a phone stops at llama-server's chat page,
 which answers a phone's page with nothing it can show until the phone's page
 asks for gzip. Whether a reader given only the document reaches an answer is
-start-doc's reader run, `demo/runs/start/2026-10-13-reader/`. What stands before its first run
+start-doc's reader run, svrn-docs `rings/demo/runs/start/2026-10-13-reader/`. What stands before its first run
 with people is publishing that build (the operator's) and the phone's gzip.
 
 **On air — three primitives an app gets, proved by an app** (after the
@@ -1653,7 +1653,7 @@ anywhere with the key alone (landed, onair-sign); the live lane naming who
 spoke (landed, onair-live). svrngs runs no public door for it:
 signed, hash-named bytes need no trusted carrier. Its harness runs first on
 svrngs as it is, red, and that run is the reproduction
-(`demo/runs/onair/`); each primitive then lands as a row of its own, proved
+(svrn-docs `rings/demo/runs/onair/`); each primitive then lands as a row of its own, proved
 by that app's bars alone, and none is made general — for a second app or
 another kind of bytes — before the app has proved it; then the three run
 together on one host. What 10,000 listeners would need — a CDN, a second
@@ -1672,19 +1672,19 @@ becomes a row of its own, said as svrngs's. A secret two people share, for
 the question after the party, comes later, and so do taps, layered on the
 event. Its demo, the launch story (operator, 2026-10-13: "so many stories
 start with an event, who was invited and who actually came"; its
-run-of-show `demo/events.md`, its bars the seat's proposal and the
+run-of-show svrn-docs `rings/demo/events.md`, its bars the seat's proposal and the
 operator's to set): Sam posts a dinner once to The House and dWeb; Bo,
 Fay and Di answer from computers and Cy and Eve from phones, each seeing
 only their own group's answers; Bo brings Maya by name and alone says she
 came; the next morning Sam's page says, per group, who was invited (who
 is in the group now, so Fay, who joined after the post) and who came,
 with nothing shown as a refusal. Its story ran on one host, every person a
-program (`demo/runs/events/2026-10-14/`): every bar held but one, a person
+program (svrn-docs `rings/demo/runs/events/2026-10-14/`): every bar held but one, a person
 told the host's computer is asleep only after 30 s, iroh's dial giving up.
 events-asleep measured a working dial, 3–347 ms from a computer and 66–103
 ms from a phone through n0's relay, and capped the dial to a lend's
 computer at 2 s by a rule committed before the data (`dial::DIAL_WITHIN`,
-`demo/runs/asleep/2026-10-14/`), 4 s by the same rule once its capped take
+svrn-docs `rings/demo/runs/asleep/2026-10-14/`), 4 s by the same rule once its capped take
 saw a just-started computer's dial take 1,013 ms (events-wait): told then,
 from a computer and from a phone. A phone already holding a dial to a
 computer that sleeps without a goodbye still waited 30 s (that run's
@@ -1692,10 +1692,10 @@ computer that sleeps without a goodbye still waited 30 s (that run's
 computer sends within the cap, a keep-alive each second: told in
 4,010–4,271 ms where it was 34,042–34,068, the keep-alive costing the
 phone's relay flow 217.5 bytes a second while the page holds the dial
-(`demo/runs/wait/2026-10-14/`).
+(svrn-docs `rings/demo/runs/wait/2026-10-14/`).
 events-links gave the app the link that opens the event, which the host
 copies per group and sends in that group's chat; the demo's link take
-(`demo/runs/events/2026-10-14-links/`) opened it on a phone in 1,753 and
+(svrn-docs `rings/demo/runs/events/2026-10-14-links/`) opened it on a phone in 1,753 and
 1,801 ms and on a computer by one paste on its home page, and told a
 person the host's computer was asleep in 4,018–4,221 ms on the event's
 address, stopped or frozen. What stands before its first run with people
@@ -1723,7 +1723,7 @@ u5-0):
   its worker (`web/lend.js`) dialling with a pass, never the key.
 - *A live socket* (u5-2). The door stripped `Upgrade` as hop-by-hop, so
   Jellyfin's `/socket` answered 404 through it and 101 on the lender's
-  computer (`demo/runs/a/dry-2026-10-04/README.md:69-73`); since u5-2 it
+  computer (svrn-docs `rings/demo/runs/a/dry-2026-10-04/README.md:69-73`); since u5-2 it
   asks the service again and splices the two once it answers 101
   (`door.rs`, `upgrade_of` and `splice`). A service worker sees no
   WebSocket at all, so on a phone a shim in the lend's pages carries it to
@@ -1741,13 +1741,13 @@ u5-0):
   (mnp-2), and on a computer, at each lend's own origin, by `fetch`, which
   says where it is from, only the lends it reads (sup-1), and only as far
   as the other app's own answer lets another origin: Jellyfin's did
-  (`demo/runs/mn/2026-10-08/computer.json`, `handed`).
+  (svrn-docs `rings/demo/runs/mn/2026-10-08/computer.json`, `handed`).
 - *A secret kept out of response bodies* (u5-3 (c) measures; under sign in
   once, call 4, the lend carries none). The door drops a response header
   holding the lend's secret (`door.rs:438-459`) and reads no body; e0-bot's
   design held that Jellyfin writes its token into playback info and HLS
   playlists (`e0-bot:docs/DESIGN.md:583-586`), and only direct play was
-  scanned (`demo/runs/a/dry-2026-10-04/README.md:81-88`).
+  scanned (svrn-docs `rings/demo/runs/a/dry-2026-10-04/README.md:81-88`).
 - *A device per person* (u5-3 (a) and (d)). A lend's secret displaces the
   client's whole `authorization` (`door.rs:113-119`, `:386-412`), and with
   it the client's device: Jellyfin 12 reads its credential from that header
@@ -1848,7 +1848,7 @@ it), each path:line in it as at `252bf22`, which wrote it — mwp-1 moved
   the service answers `401` to a request signed in with a kept answer:
   the door forgets it and passes the `401` on, and the next request
   asks. Measured: Jellyfin answers 401 to a token a reset of its
-  user's password revoked (`demo/runs/mw/2026-10-08/mw-1/README.md:28-33`),
+  user's password revoked (svrn-docs `rings/demo/runs/mw/2026-10-08/mw-1/README.md:28-33`),
   which an answerer restarting does (that run's §7, follow-up 4).
 - *The swap.* One stand-in for every lend and person,
   `svrngs-stand-in`, the spike's (`apps/jellyfin/mw/src/swap.rs:16`),
@@ -1877,7 +1877,7 @@ it), each path:line in it as at `252bf22`, which wrote it — mwp-1 moved
   spike's did (`forward.rs:188`), and a textual answer compressed
   anyway is refused, `502`, never sent on unread. A socket's frames
   are carried as the door carries them: mw-2 found no token in one
-  (`demo/runs/mw/2026-10-08/README.md` §6, bar 2).
+  (svrn-docs `rings/demo/runs/mw/2026-10-08/README.md` §6, bar 2).
 - *The script*, put by the door first in `<head>` of every `200`
   `text/html` answer to a `GET` of that person's, as the spike did
   (`forward.rs:252`), since a `204` or `304` has no page to put it in — after the first `<head…>`, else
@@ -1922,11 +1922,11 @@ it), each path:line in it as at `252bf22`, which wrote it — mwp-1 moved
   device as jellyfin-web's own (`_deviceId2`), so its socket names it;
   mw-2's four pairs and three plants passed and were caught as before,
   and the middleware is 669 lines by bar 2's count, past its prediction
-  — none of them the door's pieces (`demo/runs/mwp/2026-10-08/README.md`).
+  — none of them the door's pieces (svrn-docs `rings/demo/runs/mwp/2026-10-08/README.md`).
 - *The inventory* (AGENTS.md 11), upstream read at commonwealth-ai
   `e93aa6881` (HEAD, 2026-10-08); `git diff d4356181c e93aa6881` over
   each file below prints nothing, so the spike's inventory stands
-  (`demo/runs/mw/2026-10-08/README.md` §1). `mesh_media/viewer.rs`'s
+  (svrn-docs `rings/demo/runs/mw/2026-10-08/README.md` §1). `mesh_media/viewer.rs`'s
   `provision`: forked already, the answerer's. host-kit's
   `shell/files.rs:50-58` puts a `<script src>` before `</head>`, last:
   not forked, since the door's must run ahead of a page's own scripts
@@ -1948,7 +1948,7 @@ it), each path:line in it as at `252bf22`, which wrote it — mwp-1 moved
   (AGENTS.md 7), and a run that could not finish is could-not-judge:
   1. *Jellyfin through the sign-in, the proxy gone*: mw-2's four pairs,
      a computer and a phone each in Chromium and WebKit, and its three
-     plants (`demo/runs/mw/2026-10-08/mw-2/README.md`): nothing typed,
+     plants (svrn-docs `rings/demo/runs/mw/2026-10-08/mw-2/README.md`): nothing typed,
      every seek playing again within 5 s, no byte holding the lender's
      key, either person's password or the other's token, the two
      apart; each plant — no stored sign-in, the lender's key for the
@@ -1985,7 +1985,7 @@ it), each path:line in it as at `252bf22`, which wrote it — mwp-1 moved
   one host, one run of each. Bar 1: mw-2's four pairs passed and its
   three plants were caught, the proxy gone, the slowest seek 4,008 ms,
   each person's own token in no byte either
-  (`demo/runs/mwp/2026-10-08/README.md`). Bar 2: 669 lines, past 480
+  (svrn-docs `rings/demo/runs/mwp/2026-10-08/README.md`). Bar 2: 669 lines, past 480
   by 189, none of them the door's pieces — the checks' five plants
   (about 55), the credential's `Device` form (about 35, not
   predicted), and refusals and traces as rustfmt breaks them (the
@@ -2018,15 +2018,15 @@ first"): its commit gives the reason, names what the pass cut, and says why
 the rest could not be found in the code there is; the pass's cuts lower the
 cap to where they land, so room freed is never spent but by the operator's
 choice. The budget counts the product:
-tests, `apps/` and `demo/runs/` apart. A recorded run's driver is what ran,
+tests, `apps/` and svrn-docs `rings/demo/runs/` apart. A recorded run's driver is what ran,
 kept byte for byte so its data reads against it (svrn-docs `rings/ralph/REVIEW_FINDINGS.md`
 #61), and no check runs one; a helper a check runs lives outside it
 (`web/tests/serve.mjs`, `web/tests/control.mjs`), and code elsewhere under
-`demo/` counts. The operator set `demo/runs/` apart on 2026-10-10 (lean-1,
+svrn-docs `rings/demo/` counts. The operator set svrn-docs `rings/demo/runs/` apart on 2026-10-10 (lean-1,
 "Budget counts product only"): the repository went from 15,284 to 13,428,
 the cap kept; main merged into the branch `folders` at syp-3 counted
 13,372, `svrngs-core` 2,729, inside both caps. Every figure below counted
-`demo/runs/`, as the rule then did.
+svrn-docs `rings/demo/runs/`, as the rule then did.
 `svrngs-core` stood at 2,359 when the operator raised its ceiling from 2,500
 on 2026-10-05, for what U4
 to U7 still add to the core, since REVIEW-audit-u3-auto-2 found no duplication
@@ -2042,7 +2042,7 @@ against that 400: for its decision in one place and one person's sign-in
 never holding another's (svrn-docs `rings/ralph/REVIEW_FINDINGS.md` #87, #88), and the
 one header the scoped-use spike may add ("Then", above); and from 14,500,
 at 14,466, on 2026-10-08, for Movie Night made production ("Then", above;
-`demo/runs/mn/2026-10-08/README.md` §9): svrngs's refusals named as its
+svrn-docs `rings/demo/runs/mn/2026-10-08/README.md` §9): svrngs's refusals named as its
 own (~30), a newcomer let in by every lender at once (~50), a lent page
 told the lends it reads on a phone and a computer (~75), a lend opened
 at a path (~25), and ~70 for the traces and refusals they carry, 250
@@ -2067,7 +2067,7 @@ alone, from 15,200, at 15,163, on 2026-10-09, for the mesh-Dropbox spike
 and the apply of others' changes with their conflicts, the gate that asks
 the record, and the command, by the seat's estimate; the spike counted
 543, its index the record's, not iroh-docs
-(`demo/runs/sy/2026-10-09/README.md` §1, §7). The branch keeps its cap,
+(svrn-docs `rings/demo/runs/sy/2026-10-09/README.md` §1, §7). The branch keeps its cap,
 16,500 at most while it merges main in, and takes main's with the last
 merge (§3). And `svrngs-core`'s from 3,000, at 2,981, on 2026-10-12, for
 one person, many devices (bash-devices; the operator, "yes to both";
@@ -2094,19 +2094,19 @@ that stays put, llama-server lent with nothing to look up, and the home
 page leading its reader; taken by start-findings, whose #127 was the
 first change past 15,800. Then, from 15,950, at 15,921, the same day,
 `svrngs-core`'s kept at 3,130: the operator, after start-measure's ranked
-list (`demo/runs/start/2026-10-13/README.md` §5), +50 to 16,000 "so the
+list (svrn-docs `rings/demo/runs/start/2026-10-13/README.md` §5), +50 to 16,000 "so the
 home page can make an invite link and open the group's folder"
 (svrn-docs `rings/ralph/next/start/CHARTER.md`); taken by start-home, whose link made on
 the home page was the first change past 15,950. Then, from 16,000, at
 15,994, the same day, `svrngs-core`'s kept at 3,130: the operator, after
 start-home found that a computer set up by the one line cannot make a
-group (`demo/runs/start/2026-10-13-home/NEEDS_HUMAN.md`), "+40 now, before
+group (svrn-docs `rings/demo/runs/start/2026-10-13-home/NEEDS_HUMAN.md`), "+40 now, before
 start-run", to 16,040, for making a group on the home page and a founder's
 one line (svrn-docs `rings/ralph/next/start/CHARTER.md`); taken by start-group.
 Then down, the same day: the operator, "We keep just raising the bar
 without considering how we could lower the floor", asked back under
 15,800 and the caps lowered to where the cuts land. start-economize's
-survey (`demo/runs/economize/2026-10-13/SURVEY.md`) found 50 lines the
+survey (svrn-docs `rings/demo/runs/economize/2026-10-13/SURVEY.md`) found 50 lines the
 product did not need, by the compiler (every `pub` demoted, the product
 and the page rebuilt), the clone report and the open findings: five items
 only tests reached and a script nothing ran. Cut, the repository went
@@ -2134,7 +2134,7 @@ repository's from 16,015, at 16,014, `svrngs-core`'s kept at 3,150: to
 §4.1), which counted 16,236 with it — its first draft's 16,301, past the
 operator's 16,287, cut by 65 in the row — after onair-economize's cuts
 above. Then down, 2026-10-14, before the events queue's follow-ups raise:
-events-economize's survey (`demo/runs/economize/2026-10-14/SURVEY.md`), by
+events-economize's survey (svrn-docs `rings/demo/runs/economize/2026-10-14/SURVEY.md`), by
 the same instruments over onair's +286, found nothing unreached and
 nothing written twice but synced.rs's own writer of a file kept whole,
 beside declared.rs's. Cut, the repository went from 16,236 to 16,234 and
@@ -2173,7 +2173,7 @@ packages. `packaging/arch/PKGBUILD`
 builds svrngs, and Give as a package of its own, from that release, each
 download checked against the release key; on Omarchy it installs, runs,
 says the package's line to `svrngs update` and removes cleanly, and refuses
-a wrong key or sum (`demo/runs/pacman/2026-11-18/`). From 2026-11-18 (the
+a wrong key or sum (svrn-docs `rings/demo/runs/pacman/2026-11-18/`). From 2026-11-18 (the
 operator approved the signed-updates design, the release key backed up
 offline first), the page's sums are read only once signed by the release key,
 no earlier than the last signature accepted, and the page serves that

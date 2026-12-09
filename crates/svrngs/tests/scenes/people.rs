@@ -1091,8 +1091,8 @@ pub fn at_page_host(mut said: String) -> String {
     said
 }
 
-/// Each person's browser, kept for the whole scene so what a phone keeps stays; driven by
-/// demo/runs/events/2026-10-14/people.mjs, a JSON command a line.
+/// Each person's browser, kept the whole scene so what a phone keeps stays; run by
+/// crates/svrngs/tests/scenes/drivers/events.mjs, a JSON command a line.
 pub struct Browsers {
     run: Child,
     said: tokio::io::Lines<tokio::io::BufReader<tokio::process::ChildStdout>>,
@@ -1104,10 +1104,15 @@ impl Browsers {
     /// people.mjs started, each of `people` given a browser: Chromium for a computer, WebKit as an iPhone for a phone,
     /// or all `engine` when played in WebKit.
     pub async fn open(engine: Engine, people: &[(&str, Engine)]) -> Browsers {
-        Browsers::driven("demo/runs/events/2026-10-14/people.mjs", engine, people).await
+        Browsers::driven(
+            "crates/svrngs/tests/scenes/drivers/events.mjs",
+            engine,
+            people,
+        )
+        .await
     }
 
-    /// As [`Browsers::open`], with the driver at `driver`: House rules' (demo/runs/canon/2026-10-17-house/people.mjs)
+    /// As [`Browsers::open`], with the driver at `driver`: House rules' (crates/svrngs/tests/scenes/drivers/house.mjs)
     /// presses `steps`, not one button.
     pub async fn driven(driver: &str, engine: Engine, people: &[(&str, Engine)]) -> Browsers {
         // The doc run's people.mjs imports Playwright by `PLAYWRIGHT`, the

@@ -89,7 +89,7 @@ pub async fn node() {
             n0_services: true,
             loopback_only: false,
         },
-        // A computer of a shaped network's own namespace (demo/runs/swarm):
+        // A computer of a shaped network's own namespace (svrn-docs rings/demo/runs/swarm):
         // no relay, no lookup, each told the others' PERF_IP sockets.
         "lan" => RelayConfig {
             relay_urls: Vec::new(),

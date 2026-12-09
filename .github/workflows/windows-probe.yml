@@ -1,6 +1,6 @@
 # Issue #6: branch pushes build and exercise Windows setup. Manual runs can
 # collect the longer diagnostics; their verdicts are read from the output
-# (demo/runs/windows-socket-probe/README.md, "What to decide").
+# (.github/probes/windows-socket-probe/README.md, "What to decide").
 # Runners are elevated admins and the probe refuses an elevated token, so the
 # probe runs under standard local users and LOCAL SERVICE through scheduled
 # tasks. The runner is Windows Server: desktop Windows is separate evidence.
@@ -102,7 +102,7 @@ jobs:
     defaults:
       run:
         shell: pwsh
-        working-directory: demo/runs/windows-socket-probe
+        working-directory: .github/probes/windows-socket-probe
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Build the probe with MSVC
@@ -462,7 +462,7 @@ jobs:
 
   # Whether Task Scheduler starts a per-user task's program again once it
   # ends, as Keeper needs of a service manager (issue #6):
-  # demo/runs/windows-task-restart-probe/. By hand:
+  # .github/probes/windows-task-restart-probe/. By hand:
   # gh workflow run windows-probe.yml --ref windows -f probe=task-restart
   task-restart:
     if: ${{ inputs.probe == 'task-restart' }}
@@ -478,7 +478,7 @@ jobs:
         run: |
           wevtutil sl Microsoft-Windows-TaskScheduler/Operational /e:true
           Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List | Out-String | Tee-Object C:\taskprobe-os.txt
-          pwsh -File demo/runs/windows-task-restart-probe/probe.ps1 -Out C:\taskprobe
+          pwsh -File .github/probes/windows-task-restart-probe/probe.ps1 -Out C:\taskprobe
           "exit: $LASTEXITCODE" | Tee-Object -Append C:\taskprobe\said.txt
           Copy-Item C:\taskprobe-os.txt C:\taskprobe\os.txt
       - if: always()

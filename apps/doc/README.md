@@ -50,7 +50,7 @@ delete. Everyone in your groups then finds "doc" among what you lend, on their p
   when the lender's computer stops, so silence is what the page reads; and
   the lend's worker keeps a dead connection for sockets until a plain
   request fails on it, so each new socket is preceded by one, `GET /here`
-  (`demo/runs/doc/2026-10-20/found/`).
+  (svrn-docs `rings/demo/runs/doc/2026-10-20/found/`).
 - `app.js`, `index.html`: the editor, the doc kept in the browser
   (IndexedDB), the notes, the goodnight. svrngs's look: the browser's own
   fonts, plain rules, named colours.
@@ -79,7 +79,7 @@ upstream's expense book is not kept (svrngs's is `apps/expenses/`).
 - **A doc nobody has written in yet** starts as a line of each page's own.
   Pages that edit it at once each write theirs, as blank lines between
   the words or as words mixed into one line
-  (`demo/runs/doc/2026-10-20/polish/found/`). Write the doc's first line
+  (svrn-docs `rings/demo/runs/doc/2026-10-20/polish/found/`). Write the doc's first line
   before the room opens it. Each page takes typing only once it holds the
   server's doc, so a page that already has a first line never writes its
   own.

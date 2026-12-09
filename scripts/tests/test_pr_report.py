@@ -121,7 +121,7 @@ class NeedsYes(unittest.TestCase):
                  ("head", "crates/svrngs-node/src/door.rs"): "let s = TcpListener::bind(at)?;\n",
                  ("base", "Cargo.lock"): CARGO.format("a"), ("head", "Cargo.lock"): CARGO.format("a") + CARGO.format("b")}
         changed = {"web/index.html", "crates/svrngs-node/src/door.rs", "Cargo.lock", "docs/DESIGN.md",
-                   ".canon/acts.jsonl", "demo/runs/x/Cargo.lock", "README.md"}
+                   ".canon/acts.jsonl", "README.md"}
         yes = r.needs_yes(changed, self.show(files), [("JavaScript", 99, 119)], [("Swift", 2)])
         self.assertEqual(yes, [
             "the trust floor: page `home`'s policy in `web/index.html` changes",

@@ -47,7 +47,7 @@
 // It is kept in this origin's store as it is written, so it outlives the
 // run of the worker that wrote it: each run starts its own lines, after
 // the last runs' (a worker WebKit ended took its trace with it,
-// demo/runs/u5/2026-10-06-worker-gone/).
+// svrn-docs rings/demo/runs/u5/2026-10-06-worker-gone/).
 import init, {
   actor,
   app_act,
@@ -217,7 +217,7 @@ const dataLinks = new Map();
 // The last direct attempt each lender went through, kept once it returns:
 // a page that announces itself while its path stands rides it, and one
 // that announces itself after it ended (`Direct::on`: the channel closed,
-// ICE disconnected) starts another (demo/runs/phone-home/2026-11-20,
+// ICE disconnected) starts another (svrn-docs rings/demo/runs/phone-home/2026-11-20,
 // "What it found" 1). An attempt is held by its own frame while it runs,
 // and its data endpoint by whatever rides it after it is let go: the
 // attempt, its dial in `dials`, and each answer still read off it, the
@@ -379,7 +379,7 @@ async function linkTo(to) {
 // through: this run's, or a direct path's data endpoint for its lender
 // (`direct`), each when the holder signed one (`opened`). An offer rides
 // this run's own dial (`own`), so it names this run's, a data endpoint
-// before it held for its lender or not (demo/runs/phone-home/2026-11-20).
+// before it held for its lender or not (svrn-docs rings/demo/runs/phone-home/2026-11-20).
 /**
  * @param {Held} handoff
  * @param {Passed} lend
@@ -519,7 +519,7 @@ async function keepJar(label, jar) {
 // browser lets a seek's request go without telling the worker (neither
 // engine aborts its fetch event) and cancels the answer once it has it,
 // so a seek let go of costs a phone's link its first part and no more
-// (demo/runs/u5/2026-10-06-seek-stall/). WebKit on Linux takes the end of
+// (svrn-docs rings/demo/runs/u5/2026-10-06-seek-stall/). WebKit on Linux takes the end of
 // an answer as the end of the film, whatever its Content-Range says, so
 // an answer that stopped at a part's end ended the film there.
 //
@@ -527,8 +527,8 @@ async function keepJar(label, jar) {
 // phone's Safari asks, is answered as one part of PART, which Safari
 // asks on from: answered to its end it read 15-67 MB of it through, the
 // stream sending nothing ahead of its reading, and its lender sent half
-// as much again (demo/runs/closed-range/2026-11-29/); with smaller parts
-// it took longer to play again (demo/runs/u5/2026-10-06-seek-stall/). A
+// as much again (svrn-docs rings/demo/runs/closed-range/2026-11-29/); with smaller parts
+// it took longer to play again (svrn-docs rings/demo/runs/u5/2026-10-06-seek-stall/). A
 // page's own fetch of a closed range gets what it asked.
 const PART = 2 * 1024 * 1024;
 const FIRST = 256 * 1024;
@@ -705,7 +705,7 @@ function following(asked, headers, headed, said) {
 // memory never shrinks: each upload left the worker's process 135-320 MB
 // larger, and past 1 GB WebKit ended it ('Suspended WebProcess is exiting
 // due to memory pressure'), sending the request it held to the network
-// (demo/runs/u5/2026-10-06-worker-gone/).
+// (svrn-docs rings/demo/runs/u5/2026-10-06-worker-gone/).
 const SLICE = 256 * 1024;
 /**
  * @param {Blob} blob
@@ -927,7 +927,7 @@ async function headersFor({ request, where, lend, jar }, held) {
   }
   // A browser never shows a worker the `Accept-Encoding` it sends, and
   // llama-server's chat page comes only in gzip, 415 to a request without
-  // (demo/runs/start/2026-10-13-story/ 9): so gzip is asked for here, but
+  // (svrn-docs rings/demo/runs/start/2026-10-13-story/ 9): so gzip is asked for here, but
   // for a range, and the answer unpacked below (`unpacked`).
   if (!headers.some(([name]) => /^(range|accept-encoding)$/i.test(name))) {
     headers.push(['accept-encoding', 'gzip']);
@@ -1741,7 +1741,7 @@ async function cookieKept(cookie, reply) {
 }
 
 // Safari on an iPhone loses a message carrying a CryptoKey, the holder's,
-// and fires this in its place (2026-10-30, demo/runs/ios/2026-10-30-observe/
+// and fires this in its place (2026-10-30, svrn-docs rings/demo/runs/ios/2026-10-30-observe/
 // keyprobe/phone.log): its pages are told, so the start page hands the
 // key's bytes at once (open.js).
 scope.addEventListener('messageerror', async () => {
@@ -1867,7 +1867,7 @@ async function switched({ url, protocols }, port) {
     remote = await dial.socket(`/lend/${where.label}${where.path}`, headers);
   } catch (error) {
     // The dial let go, as `lent` does, so the next socket dials the
-    // computer afresh once it answers again (demo/runs/doc/2026-10-20/found/).
+    // computer afresh once it answers again (svrn-docs rings/demo/runs/doc/2026-10-20/found/).
     letGo(lend);
     trace(`RUNTIME: a socket at ${where.path} failed: ${String(error)}`);
     return unswitched(String(error));

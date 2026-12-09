@@ -1,5 +1,5 @@
-//! A library lends its model to two groups it is not in (demo/lending-club.md): the borrow acceptance scene in a real
-//! browser; the link is the key.
+//! A library lends its model to two groups it's not in (svrn-docs rings/demo/lending-club.md): borrow acceptance, in a
+//! real browser; the link is the key.
 
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
@@ -100,7 +100,7 @@ async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Vec<Value> {
             && got["errors"]
                 .as_array()
                 .is_none_or(|e| e.iter().all(|e| e == WORKBOX)),
-        "{who}'s steps did not go as demo/lending-club.md says: {last:#}; the page's errors {:#}",
+        "{who}'s steps did not go as svrn-docs rings/demo/lending-club.md says: {last:#}; the page's errors {:#}",
         got["errors"]
     );
     done

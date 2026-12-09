@@ -122,7 +122,7 @@ test('a word goes in, moves, is sent and kept, by mouse, then by keyboard (chrom
     assert.equal((await p.tray())[0], 'goose');
 
     // A word in leaves its place in the tray empty: the word beside it
-    // stays where it was, under the thumb (xenia, demo/runs/magnets/
+    // stays where it was, under the thumb (xenia, svrn-docs rings/demo/runs/magnets/
     // 2026-11-17-xenia: "the word list rearranged after the first tap").
     const before = await p.word('tray', 'invoice').boundingBox();
     await p.word('tray', 'goose').click();

@@ -257,7 +257,7 @@ economize before asking for any cap change. No budget is granted by this
 brief. Each landing updates `DESIGN.md`, Give's README where relevant, and
 runs the checks the change reaches; the full gate precedes any push.
 
-The motivating run is `demo/runs/permaculture/2026-11-07/README.md` and
+The motivating run is svrn-docs `rings/demo/runs/permaculture/2026-11-07/README.md` and
 Xenia's `runs/2026-11-08T00-24-18-480Z/`. Its world attachment demonstrates
 note retention and an actual consensual handover; the scripted proof also
 demonstrates unshare leaving the app running. It did **not** validate a

@@ -136,7 +136,7 @@ export const named = (lend) => {
 // both pages. The open names the app, and pressing it is the yes
 // (svrn-docs WHAT_CAN_ACT_AS_YOU §9); said on the button,
 // these words read as a grant asked of the person, Ana's 5 of 5 times
-// (demo/xenia/findings/first-set/after-join-reads-as-permissions.md; the
+// (svrn-docs rings/demo/xenia/findings/first-set/after-join-reads-as-permissions.md; the
 // operator, 2026-10-26). An app the group carries reads and writes its own
 // part of the group's record, and says what it is for in its own line,
 // `about`, in quotes, as its words and never svrngs's; an
@@ -150,7 +150,7 @@ export const named = (lend) => {
 // what it is for first, then what opening it lets it do: led by "It reads and writes", Ana read it as
 // done on her behalf without her yes ("Money can read and write who owes
 // whom on my behalf, and I never agreed to that", the fifth set, `together`
-// run 1; demo/xenia/findings/said-too-much-the-group-s-page.md).
+// run 1; svrn-docs rings/demo/xenia/findings/said-too-much-the-group-s-page.md).
 // An app whose page says no line says none beside its open, where "this
 // app's shared entries" told nobody anything.
 // What opening `lend` lets it do, in one sentence: `agreed` says it beside
@@ -494,7 +494,7 @@ export const removing = (lend, said) => `Remove ${app(lend)}’s access to ${ope
 
 // What the line beside a reading app's Open says: who it names, by person,
 // or by how many past a handful (`HANDFUL`, within the 20-word budget a
-// line was read to, demo/xenia findings); then what its last yes didn't
+// line was read to, svrn-docs rings/demo/xenia findings); then what its last yes didn't
 // name, or who can see it. Kinds, `spoken`, say what it reads: svrngs
 // cannot say "films" for a program it does not know.
 const HANDFUL = 4;

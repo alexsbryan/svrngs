@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! The set's own laws, which every convergence test assumes and none pinned
-// (the test audit of 2026-11-16, demo/runs/test-audit/): what `ActSet`
+// (the test audit of 2026-11-16, svrn-docs rings/demo/runs/test-audit/): what `ActSet`
 //! What the type promises (order and repetition cannot be written down) is its own property, not admission's; a
 //! regression reaches every rail.
 

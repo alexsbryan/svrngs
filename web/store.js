@@ -181,7 +181,7 @@ const described = (key) => {
 // makes one, and only the page keeps a group. Safari's worker on the
 // operator's iPhone read none where its page had kept one (2026-10-05;
 // `STORE: the sealing key absent: making one` in its trace, in
-// demo/runs/u4/2026-10-05-phones/), made its own and put it over the
+// svrn-docs rings/demo/runs/u4/2026-10-05-phones/), made its own and put it over the
 // page's, and so left every key the page had sealed unopenable.
 /**
  * @param {boolean} make

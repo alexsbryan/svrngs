@@ -108,18 +108,18 @@ fn in_house_at(home: &str) -> String {
 /// The faults every scene declares: what the screen shows when the surface
 /// is wrong, whatever the person did.
 fn faults() -> Value {
-    // DESIGN §1's kept words (link.rs `KEPT_WORDS`) shown on any screen; wider than asked on purpose: a word shown is
-    // one a person must look up (demo/b.md).
+    // DESIGN §1's kept words (link.rs `KEPT_WORDS`) on any screen; wider than asked by design: any word shown is one to
+    // look up (svrn-docs rings/demo/b.md).
     let kept = format!(
         r"/\b({})s?\b/i.test(document.body.innerText)",
         KEPT_WORDS.join("|")
     );
     json!([
         { "expr": kept },
-        // A page asking for a password is an account made: demo/b.md
+        // A page asking for a password is an account made: svrn-docs rings/demo/b.md
         // "After", `accounts_created`, and NORTH_STAR §2, "no login".
         { "expr": "document.querySelector('input[type=password]') !== null" },
-        // The 2026-10-07 evening's one kept artifact is this refusal (demo/runs/b/2026-10-07/data/dee-room.log), as
+        // The 2026-10-07 evening's one kept artifact is this refusal (svrn-docs rings/demo/runs/b/2026-10-07/data/dee-room.log), as
         // cli.rs says it.
         { "text": "already running on this computer" },
         // A link's sender, a lender or the door not answering (web/app.js `unanswered`; question.js `door`), not the
@@ -139,14 +139,14 @@ fn link_bounds(page: &str) -> Vec<Value> {
         // "A link in a chat they already use; ten seconds" (NORTH_STAR §1):
         // the surface's own seconds from the link to being in.
         json!({ "from": { "url": page }, "to": { "text": format!("You’re in {HOUSE}") }, "seconds": 10 }),
-        // demo/b.md's gate: from the link to what they came for "within
+        // svrn-docs rings/demo/b.md's gate: from the link to what they came for "within
         // three minutes", here what Ana owes.
         json!({ "from": { "url": page }, "to": { "text": "You owe $18.00" }, "seconds": 180 }),
     ]
 }
 
-/// Kim's add, form to pizza on the page, within 10 s of the tap: the bar the dry run held pause and seek to
-/// (demo/runs/b/2026-10-06/README.md).
+/// Kim's add, form to pizza on the page, within 10 s of the tap: the dry run's bar for pause and seek (svrn-docs
+/// rings/demo/runs/b/2026-10-06/README.md).
 fn add_bound() -> Value {
     json!({ "from": { "text": "Add it, paid by you" }, "to": { "text": PIZZA }, "seconds": 10 })
 }
@@ -418,7 +418,7 @@ async fn newcomer_world() {
         "screens": house.screens(),
         "faults": faults(),
         "bounds": [
-            // demo/b.md's gate, a newcomer from the link to in "within
+            // svrn-docs rings/demo/b.md's gate, a newcomer from the link to in "within
             // three minutes", from the home page she starts on.
             { "from": { "text": "Join a group from a link" }, "to": { "expr": in_house_at(&home) }, "seconds": 180 },
             // NORTH_STAR §1's ten seconds, from the button that joins.
@@ -429,8 +429,8 @@ async fn newcomer_world() {
     stay_up(line, (house, june)).await
 }
 
-/// Runs the world named by `$0` (demo/xenia/world/scene.sh); a wait past the hang guard fails it with no line printed.
-/// Its line is stdout's first.
+/// Runs the world named by `$0` (svrn-docs rings/demo/xenia/world/scene.sh); a wait past the hang guard fails, printing
+/// no line. Its line leads stdout.
 fn main() {
     let named = std::env::args().nth(1).unwrap_or_default();
     let scene = named.rsplit('/').next().unwrap_or_default().to_string();

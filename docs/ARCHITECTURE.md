@@ -637,7 +637,7 @@ sequencer, with no redirect or automatic retry. `RingRail::current_invite`
 rechecks the issuer's current invitation before a response is accepted or
 a close supersedes it. The resolver mutation protocol and executable
 fake-resolver proof are recorded in
-`demo/runs/onboarding/2026-11-04-native/README.md`; the hosted adapter and
+svrn-docs `rings/demo/runs/onboarding/2026-11-04-native/README.md`; the hosted adapter and
 the home page's controls remain queued in `docs/ONBOARDING.md`.
 
 `Node::lends` asks every other computer's key standing in a group held, at once, and
@@ -1092,7 +1092,7 @@ the existing scratch Jellyfin and the credential scan, on computers and through
 the phone's hosted page in WebKit. `check/plants.py` requires each broken scene
 to fail at its named bar. Account advice alone ships in
 `crates/svrngs-node/src/programs/holyarrs.txt`; the run-of-show is
-`demo/holyarrs.md`.
+svrn-docs `rings/demo/holyarrs.md`.
 **`apps/club/`**: the lending club, a library's one model opened to whole
 rings by their keys. `server.mjs` is the allocator in front of the model,
 keying each key's slots, allowance and line by `x-svrngs-vouched` and
@@ -1100,7 +1100,7 @@ refusing a request without it; `backend.mjs` is the fixture model its tests
 start, hold, feed and end. It links no svrngs crate. `tests/door/club/`
 runs the proof's bars C1–C4 through the door (`club::scene`, on the
 fixture) and against llama-server (`club::model`, ignored), recorded in
-`demo/runs/lending-club/`.
+svrn-docs `rings/demo/runs/lending-club/`.
 **`apps/tap/`**: only Tap's `nouns.txt`. Tap is a canary PLAN §4 plans,
 after U3, and is not built: nothing runs it (#196).
 **`apps/give/`**: Give (DESIGN §3, "Give"), which svrngs's node keeps
@@ -1157,7 +1157,8 @@ the busy check and `lsof` and `ps` for holder, working folder and lineage
 observations; the node verifies its own and the app's login registrations
 in `job/mac.rs` and reads sockets via libproc.
 
-**`demo/`**: how a demo is recorded. The work loop's queues are not here:
+Demos and their recorded runs are not here: they live in svrn-docs
+`rings/demo/`, and `/demo/` is ignored. Nor are the work loop's queues:
 they live in svrn-docs `rings/ralph/next/<queue>/`, each a `queue.toml`, a
 `STATE.md` of rows and a `PROMPT.addendum.md` the driver renders over
 `rings/ralph/PROMPT.base.md`. The driver is commonwealth-ai's

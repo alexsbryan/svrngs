@@ -47,7 +47,7 @@ lends has an address that never changes; bookmark it on your phone or your
 laptop, and it opens* (svrn-docs `rings/current/IN_THE_BROWSER.md`; §3,
 "Lent apps", call 1). Nothing is installed on a phone.
 Twenty-five is the design point; the
-[group-scale run](../demo/runs/group-scale/2026-12-01/README.md) records the
+group-scale run (svrn-docs `rings/demo/runs/group-scale/2026-12-01/README.md`) records the
 measurements at 25 and above.
 
 **For developers:** *anything you can run on localhost, you can share with
@@ -76,11 +76,11 @@ set (`crates/svrngs-node/src/programs/`). An app that keeps its own
 accounts asks each person once. Each serves its pages from its own root, so
 on a phone it needs a page host that gives every app an address of its own,
 as ours does. Which apps are named here, and why others are not yet, is the
-catalogue run's (`demo/runs/catalogue/2026-10-05/`), with HolyArrs's
-request-to-play scene in `demo/holyarrs.md`: ordinary application accounts,
+catalogue run's (svrn-docs `rings/demo/runs/catalogue/2026-10-05/`), with HolyArrs's
+request-to-play scene in svrn-docs `rings/demo/holyarrs.md`: ordinary application accounts,
 the lender approving in HolyArrs, then its imported copy found through
 Movie Night and played in Jellyfin. Its local fixture boundary and recorded
-computer and phone-browser runs are `demo/runs/holyarrs/2026-11-10/`.
+computer and phone-browser runs are svrn-docs `rings/demo/runs/holyarrs/2026-11-10/`.
 
 **What we build:** the platform, and one small reference app per class of
 app, for the next developer to copy and bend: Money, a group's shared book
@@ -172,7 +172,7 @@ choice gets made here.
    library holds no integration code.
 6. **Demos keep us honest.** No more than three units without a scene a
    future user would want to watch, recorded, with its run-of-show written
-   before its first run (`demo/README.md`). People bars are judged by
+   before its first run (svrn-docs `rings/demo/README.md`). People bars are judged by
    strangers.
 7. **Ship code, not prose.** A record is written when something lands,
    never for an attempt.
@@ -180,7 +180,7 @@ choice gets made here.
    grew to 47,000 words as each landing wrote its measurements, rows and
    dates beside the rule they proved, until the rules could not be found.
    A rule here names the code that holds it. How it was measured is the
-   run's README under `demo/runs/` and the commit that landed it; what was
+   run's README under svrn-docs `rings/demo/runs/` and the commit that landed it; what was
    built when is PLAN §4.
 
 ## 3. The shape
@@ -1150,7 +1150,7 @@ their own, then copies only the finished app to their community's folder. Test
 entries stay in the test group. Removing the published app folder withdraws its
 routes after the removal is carried; shared history remains. The executable
 creator-to-friend scene and the separate human-session bar are
-`demo/creator-to-friend.md`. App-publisher attribution must come from native
+svrn-docs `rings/demo/creator-to-friend.md`. App-publisher attribution must come from native
 sources, never from whichever computer happens to serve the copy.
 
 **What an app gets — the whole surface, for our apps and a stranger's
@@ -1229,13 +1229,13 @@ alike:**
   folder (§6). Carrying spends the carrier's upload, uncapped. A fetcher
   grants a holder 512 KiB at a time on each stream, so one fetcher leaves
   the holder's uplink about 100 ms of queue where 40 Mbit/s is the limit
-  (`iroh.rs`, `BLOBS_RECEIVE_WINDOW`; `demo/runs/swarm/2026-11-08/README.md`).
+  (`iroh.rs`, `BLOBS_RECEIVE_WINDOW`; svrn-docs `rings/demo/runs/swarm/2026-11-08/README.md`).
   A computer sends one large file at a time, across all who ask, in turns of
   about 3 s, the others going on a chunk a second so none looks asleep:
   four fetchers at once read the same 116 ms. A file under one window takes
   no turn. Its large sends together go at one stream's rate, so many medium
   files over an open 40 ms path take longer (`folder.rs`, `Sends`;
-  `demo/runs/swarm/2026-11-09/README.md`).
+  svrn-docs `rings/demo/runs/swarm/2026-11-09/README.md`).
 - *The services the group's members lend*, each by name and an opaque kind
   the app interprets (`jellyfin`), and how many people use each now.
 - *The share of the lender's upload* each request through the door may use
@@ -1428,7 +1428,7 @@ group yet it shows joining from a link first, then making a group, and
 nothing else: what can act for you, a link from a group, lending and the
 terminal's line wait for a group (the fifth xenia set: June read 80-119
 words of her 40 there, and pasted Kim's link into the other box,
-`demo/xenia/findings/wordy-home.md`). A group's name and a person's name
+svrn-docs `rings/demo/xenia/findings/wordy-home.md`). A group's name and a person's name
 in it are for good, as nothing renames them, so each form's label says
 so, inside the label, read with its field (`home/page/make-form.js`,
 `join-form.js`). Each group is shown as soon as its people are read, and what they lend
@@ -1764,7 +1764,7 @@ On the home page a person can:
   when this computer keeps none of its own (`carried.rs` `brought`). Its boxes
   start unticked, and for a group just joined it is folded as "Bring more
   to <group>": a newcomer read the ticked boxes as a grant asked of them
-  (the operator, 2026-10-26; `demo/xenia/findings/
+  (the operator, 2026-10-26; svrn-docs `rings/demo/xenia/findings/
   after-join-reads-as-permissions.md`);
 - change how many people at once may use what their computer lends, a number
   or everyone; change who can open it, the groups it is lent to, shown as
@@ -1778,7 +1778,7 @@ On the home page a person can:
   screen" at the group's foot: its door alone, big, each person's lends in their window, read
   again a second after each read began, since back to back a 25-computer
   group's founder spent 180% of a core
-  (`demo/runs/twentyfive/2026-10-17/README.md`); and beside it who joined
+  (svrn-docs `rings/demo/runs/twentyfive/2026-10-17/README.md`); and beside it who joined
   and what was lent since the screen opened, the newest marked, kept by the
   page alone. Who went off is never a line: the door says only who is on now;
 - leave a group: "Leave <group>" says first what stays on this computer,
@@ -1828,7 +1828,7 @@ the open and what opening it does, and "Full now." when it is: whose it is
 the open names, and everything opens in that tab, so no column says
 either. The maker in the heading and a head of four columns were words the
 fifth xenia set's Ana read before her first tap, 60-70 of her 20
-(`demo/xenia/findings/wordy-the-group-s-page.md`).
+(svrn-docs `rings/demo/xenia/findings/wordy-the-group-s-page.md`).
 
 **Asking for a yes.** An app sends its person to a page no app runs at: on a
 computer the home page, `…svrngs.localhost:<port>/ask?lend=<label>&app=<label>`,
@@ -1962,7 +1962,7 @@ long link, the https link `/link` already gives this same page
 of Nayuki's `qrcodegen` encoding (`publication.rs` `qr`); so both work while
 the resolver is unavailable and survive reload and restart, and a closing,
 closed or ended invitation's link is never shown again. The resolver's native mutation contract and
-fake-resolver proof are in `demo/runs/onboarding/2026-11-04-native/README.md`.
+fake-resolver proof are in svrn-docs `rings/demo/runs/onboarding/2026-11-04-native/README.md`.
 The resolver endpoint is the one the host's `join-resolver` file names, else
 svrngs's own, `https://join.svrnme.sh/` (`publication.rs` `resolver_at`):
 batteries included, never the only choice, and a file there that cannot be
@@ -2059,9 +2059,9 @@ preserves that choice, and subsequent group reads cannot reenter the welcome.
 Loading, unread groups, an unavailable target and unknown/absent folders say
 what is missing with refresh/help guidance; names never select a substitute.
 Ordinary `/` retains the full home page. Proofs are in
-`demo/runs/onboarding/2026-11-04-arrival/README.md` and
-`demo/runs/onboarding/2026-11-04-welcome/README.md`. The public native lifecycle
-proof and its limits are in `demo/runs/relay-meet/2026-11-04/README.md`.
+svrn-docs `rings/demo/runs/onboarding/2026-11-04-arrival/README.md` and
+svrn-docs `rings/demo/runs/onboarding/2026-11-04-welcome/README.md`. The public native lifecycle
+proof and its limits are in svrn-docs `rings/demo/runs/relay-meet/2026-11-04/README.md`.
 
 *The phone's app joins by the same link* (designed, not built; §7). On our
 page host the chat link is a universal link, so with the app installed it
@@ -2148,7 +2148,7 @@ and discovery follows no redirect. Behaviour is another app on
 the consumer's computer — an OpenAI-in, OpenAI-out adapter that calls the
 pantry — so every lend it reaches is reached as that person; the vision
 bridge in `apps/pantry/examples/` is the worked example
-(`demo/runs/models/2026-10-22-run/`). A phone can't reach the pantry's
+(svrn-docs `rings/demo/runs/models/2026-10-22-run/`). A phone can't reach the pantry's
 address, which is on its person's loopback, so on a phone a friend's model
 is opened as any lend is, by the page it comes with: llama-server's own chat
 page, or Spot's. A provider's model is one more lend (operator, 2026-11-17:
@@ -2178,7 +2178,7 @@ Seven calls:
    room's, "The room", call 3) and `https` for a page host's name, and any
    of either the client typed displaced (`door::tell_origin`). An app that trusts its proxy builds its pages on
    the lend's own origin, as Jellyfin's SSO plugin does once the lender
-   sets its stock `KnownProxies` (`demo/runs/oidc/2026-10-21-jellyfin-2/`).
+   sets its stock `KnownProxies` (svrn-docs `rings/demo/runs/oidc/2026-10-21-jellyfin-2/`).
 
    A lend's address is its bookmark, and never changes: its label is its
    lender's key and its name, and an app its group carries has one label in
@@ -2321,7 +2321,7 @@ Seven calls:
    &anew`), which a window another page opened is never given. Where the
    browser loses that key on its way to the origin's worker — Safari on an
    iPhone does, any CryptoKey, `messageerror` in its place
-   (`demo/runs/ios/2026-10-30-observe/keyprobe/`) — the start page hands the
+   (svrn-docs `rings/demo/runs/ios/2026-10-30-observe/keyprobe/`) — the start page hands the
    worker the bytes it was given, in memory alone, and the worker imports
    them; they are kept nowhere at the origin, so a worker the browser
    stopped holds no key, its start page asks for a new holder, and a request
@@ -2331,7 +2331,7 @@ Seven calls:
    before, its holder's bytes kept at the origin for the worker to dial as,
    and the writes the worker signs wait until a computer on the new svrngs
    takes them, the page saying so (version 2, `version.rs` `links`).
-   Measured: `demo/runs/capability/2026-10-23-pass-key/` (`probe.mjs`,
+   Measured: svrn-docs `rings/demo/runs/capability/2026-10-23-pass-key/` (`probe.mjs`,
    `idle.mjs`); held by `web/tests/ask.mjs` step 5.
 
    A lend's origin saves its shell as the group's page does, so a phone
@@ -2431,7 +2431,7 @@ Seven calls:
    it, so its first version runs as a person once they open it so named
    (`question.js`, `named` and `agreed`). Led by "It reads and writes", a
    newcomer read it as done on her behalf without her yes (the fifth xenia
-   set, `demo/xenia/findings/said-too-much-the-group-s-page.md`). Each yes is
+   set, svrn-docs `rings/demo/xenia/findings/said-too-much-the-group-s-page.md`). Each yes is
    listed under "Security", folded under its heading, a list to
    look at, never in the way,
    on both pages, with since when and a Remove access (`ui/acts.js`,
@@ -2893,7 +2893,7 @@ dial is held only while the computer sends something within that time, a
 keep-alive each second, and a request on a dial that falls silent is not
 dialled again. A dial a request or a socket failed on is let go, so the
 next one dials the computer afresh once it answers again (V1.1.3,
-`demo/runs/doc/2026-10-20/found/`). Every request to a member's computer is a stream of the one
+svrn-docs `rings/demo/runs/doc/2026-10-20/found/`). Every request to a member's computer is a stream of the one
 connection kept to it, read whole within 10 s, and no port on this
 computer's loopback reaches another computer's door. A round counts each
 member apart by how its exchange stopped: reached, refused, asleep (its
@@ -3084,19 +3084,16 @@ installers, the packages' files, and the scripts that make the release.
 A record missing or older than what it names counts nothing: the check
 says it could not judge. `apps/`'s example
 apps never ship, and the community may take them on: they are not counted,
-nor the check's tooling in `scripts/`, tests or `demo/runs/`. The line is
+nor the check's tooling in `scripts/` or tests. The line is
 held where it could slip: no product code names `scripts/`, a release script
 finds others only from the root, and `scripts/release.sh build` takes every
 file of `scripts/` and `apps/` that neither ships nor makes the release out
-of the tree it builds, so a build that reaches one fails. A recorded run's
-driver is what ran, kept byte for byte so its data reads against it, with
-one exception: the phone tunnel's crate
-(`demo/runs/phone-tunnel/2026-10-26/tunnel/`) builds on svrngs-node as it
-is, so it changes with it, held to build by the check's `phone tunnel`
-step. The phone dialer's crate beside it has no path into this tree and is
-kept as it ran, held to build by `phone dialer`. A
-helper a check runs lives outside `demo/runs/` (`web/tests/serve.mjs`,
-`web/tests/control.mjs`), and code elsewhere under `demo/` counts.
+of the tree it builds, so a build that reaches one fails. Recorded runs
+are not in this repository: each lives in svrn-docs `rings/demo/runs/`,
+its driver kept byte for byte so its data reads against it. What a check
+or a test runs lives here, beside what runs it: the scenes' people in
+`crates/svrngs/tests/scenes/drivers/`, the xenia worlds beside their tests,
+the Windows probes in `.github/probes/`.
 `docs/ARCHITECTURE.md` maps what exists and changes in the commit that changes
 it.
 
@@ -3227,7 +3224,7 @@ from the journal waits in PLAN §2.
   key (`Membership::person_of`), so one person's yes never runs as another
   of the same name; names are for display, and two of one name are told
   apart by when each joined, "ada (joined 24 Oct)" (`question.js`,
-  `called`). Signed before and after: `demo/runs/authorship/2026-10-24/`,
+  `called`). Signed before and after: svrn-docs `rings/demo/runs/authorship/2026-10-24/`,
   its design and what a fold costs.
 - **Removal has one decider.** Anyone may ask to remove anyone; the group's
   keeper — one person's key, handed on by an act — sequences each request.
@@ -3550,7 +3547,7 @@ can't do (svrn-docs `rings/current/ROAD_TO_IOS_GA.md` §2.1):
   clear the page's (§8, risk 4);
 - it goes direct over cellular, where the page is relay-only;
 - it keeps a lend playing with the phone locked, where the page's stops at
-  the lock (`demo/runs/ios/2026-10-30-observe/README.md` §3).
+  the lock (svrn-docs `rings/demo/runs/ios/2026-10-30-observe/README.md` §3).
 
 The app's network extension, an iOS packet tunnel, holds an iroh endpoint
 with the person's own key. That key stands as a browser's (`Device::Browser`,
@@ -3577,7 +3574,7 @@ patches:
 - iroh takes no net report on a link change that keeps the route and
   public address, and reports on the ladder's periodic step, which
   refreshes a direct path every 300 s
-  (`demo/runs/phone-replica/2026-10-27/`, its patches and ladder).
+  (svrn-docs `rings/demo/runs/phone-replica/2026-10-27/`, its patches and ladder).
 
 The app lives in `phone/`, its own Cargo workspace as `web/` is, since it
 holds libc at 0.2.189 for iOS; the Xcode project is under `phone/ios/`.
@@ -3648,9 +3645,9 @@ release has a tarball of `svrngs` and its sibling
 `svrngs-keeper` for each platform
 built — macOS on Apple silicon and on Intel, Linux on x86_64 and aarch64 as
 static-pie musl binaries with full RELRO
-(`demo/runs/hardening/2026-11-18/`), cross-built by zig (cargo-zigbuild)
+(svrn-docs `rings/demo/runs/hardening/2026-11-18/`), cross-built by zig (cargo-zigbuild)
 on mimalloc, since the malloc of zig's musl kept what svrngs freed
-(`demo/runs/leak/2026-10-17/`) — beside one `SHA256SUMS`. `install.sh`, POSIX `sh`:
+(svrn-docs `rings/demo/runs/leak/2026-10-17/`) — beside one `SHA256SUMS`. `install.sh`, POSIX `sh`:
 - names the platform and refuses any other;
 - verifies the publisher's manifest by a tool the system ships, so a
   newcomer installs nothing first: `ssh-keygen` where the system has one that says it
@@ -3829,7 +3826,7 @@ typed as they are, so the page carries its release's signature
 
 Between build and publish, each release records svrngs-db's tests on each of
 the four targets it ships, since the gate runs on one computer and the
-database runs on all four. They are recorded under `demo/runs/<version>/targets/`,
+database runs on all four. They are recorded under svrn-docs `rings/demo/runs/<version>/targets/`,
 each with its command and its verdict: passed, failed, could-not-judge or
 never-ran.
 - macOS on Apple silicon, natively: `cargo test -p svrngs-db`.
@@ -3906,7 +3903,7 @@ says so, while it holds work its origin does not have.
    end and asks on from wherever an answer stops: its answer is one part,
    since answered to its end, by a stream that sends nothing ahead of its
    reading, it still read 15-67 MB of it through and the lender sent half
-   as much again (demo/runs/closed-range/2026-11-29/). A seek waits for what the lender has sent
+   as much again (svrn-docs rings/demo/runs/closed-range/2026-11-29/). A seek waits for what the lender has sent
    ahead of the page's reading, which over a relay queues below QUIC where
    no abort reaches it: the page's dials let a lender queue 256 KiB on each
    answer (`dial.rs` `QUEUED`), about 2 s at the share for each answer read

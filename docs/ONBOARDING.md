@@ -33,7 +33,7 @@ running at login, and which folder is shared before they proceed.
 
 The first Mac–Fedora attempt exposed an arrival failure: the operator reached
 a home page with three groups and found it overwhelming, without a welcome
-or a clear invitation to contribute (`demo/runs/onboarding/2026-11-04-scene/
+or a clear invitation to contribute (svrn-docs `rings/demo/runs/onboarding/2026-11-04-scene/
 FEDORA.md`). Installation plus an anchor to a group does not meet this bar.
 The `onboarding-welcome` correction gives native arrival a focused welcome
 to that group and its real folder, with a way back to all groups. The haiku
@@ -198,7 +198,7 @@ folder answer and the recovery/name-literal proofs are recorded in
 The original survey was read-only at `dece85b1`. The current-base survey
 at `75f9fd3b` is committed in `194aa994`, with candidates, dispositions,
 instrument output and reused-file counts in
-`demo/runs/economize/2026-11-03-onboarding/SURVEY.md`. It selected no
+svrn-docs `rings/demo/runs/economize/2026-11-03-onboarding/SURVEY.md`. It selected no
 behavior-preserving product cuts; no saving is subtracted. Counts use
 `scripts/lean_check.py`: nonblank, noncomment product lines, with tests,
 apps and recorded-run drivers excluded. JavaScript has its own counter; the
@@ -265,7 +265,7 @@ supported product cut was found: already-shared primitives cannot be saved
 twice, test relocation removes no implementation, and the remaining similar
 flows have different behavior. The clone instrument is could-not-judge,
 not a zero-clone result. The unchanged full closing gate passed in 1,141
-seconds, exit 0 (`demo/runs/economize/2026-11-03-onboarding/data/check.txt`).
+seconds, exit 0 (svrn-docs `rings/demo/runs/economize/2026-11-03-onboarding/data/check.txt`).
 
 On 2026-11-03 the operator approved the upper estimate: ceilings are **3,494
 core**, **19,833 `.`** and **8,090 `js`**, recorded in
@@ -282,7 +282,7 @@ no paid overage or public deployment now. On 2026-11-04 the operator provided
 the live Free database `https://true-pheasant-225442.upstash.io` with its key
 in Keychain (service `svrngs-upstash`, account `alexsbryan`) and asked to move
 forward. The live smoke test in
-`demo/runs/onboarding/2026-11-04-store/live.txt` passed: one owner from a
+svrn-docs `rings/demo/runs/onboarding/2026-11-04-store/live.txt` passed: one owner from a
 concurrent create-if-absent, one close from a compare-and-close, a refused
 retry, a permanent reservation, and an error the client can map to
 "temporarily unavailable". Vercel remains the hosting assumption for the
@@ -303,7 +303,7 @@ The free-tier-only plan is not proof of a zero bill. The provider-proof row
 must establish how use stays within the allowance before any deployment.
 
 The store survey on **2026-11-04 UTC / 2026-11-03 local** is recorded in
-`demo/runs/onboarding/2026-11-04-store/README.md`, with official URLs, access
+svrn-docs `rings/demo/runs/onboarding/2026-11-04-store/README.md`, with official URLs, access
 failures and local red/green transcripts in `ATOMIC.md`. Current official
 billing docs say **250 MB, 500K commands/month and 10 GB/month**; some older
 tables say 256 MB. They require no card for Free and say adding a payment

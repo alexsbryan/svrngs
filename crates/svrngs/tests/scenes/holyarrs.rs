@@ -1,4 +1,4 @@
-//! demo/holyarrs.md: Bo asks for a film, Ana approves, it imports and Bo plays; H5 is the stream through Bo's lend.
+//! svrn-docs rings/demo/holyarrs.md: Bo asks for a film, Ana approves, it imports, Bo plays it via his lend (H5).
 //! Fixtures: metadata, Torznab, tracker.
 use std::path::{Path, PathBuf};
 

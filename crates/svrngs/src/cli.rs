@@ -1580,8 +1580,8 @@ async fn start(
     sharing: Option<Said>,
 ) -> Result<String, Refusal> {
     let key = identity::load_or_generate_node_key(&root)?;
-    // Where the API, home page and lends listened last, so bookmarks and programs' addresses survive a restart
-    // (demo/runs/start/2026-10-13/README.md §4).
+    // The API, home page and lends reuse the last addresses, so bookmarks and programs still work (svrn-docs
+    // rings/demo/runs/start/2026-10-13/README.md §4).
     let api = svrngs_node::api::kept_address(&root)?.unwrap_or(API);
     // The relays `new --relay` or a link names, given the endpoint as it is
     // built, so it does not first wait on the build's (relay fallbacks).

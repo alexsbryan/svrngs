@@ -79,13 +79,13 @@ function tests(page, upgraded) {
 // an app `https://<label>.group.svrnme.example.com:<port>/`. On `localhost` and
 // `<label>.localhost` WebKit gives the group's signer, framed under an app,
 // none of the page's cookies, and the signer's handoff is one
-// (HOLDER_APPROVAL §3.D; demo/runs/security/2026-11-02-webkit-partition/,
+// (HOLDER_APPROVAL §3.D; svrn-docs rings/demo/runs/security/2026-11-02-webkit-partition/,
 // holder-design/run-localhost*.txt). Under example.com (RFC 2606), a suffix
 // the public suffix list names, as production's .sh is: the page's name and
 // an app's are then one site, as group.svrnme.sh and its apps' are. Under
 // .test, which the list does not name, Linux's WebKit refused the signer,
 // framed under an app, every cookie it wrote, its deletion of the handoff
-// too, while Chromium and the Mac's WebKit took them (demo/runs/
+// too, while Chromium and the Mac's WebKit took them (svrn-docs rings/demo/runs/
 // webkit-cookie/2026-11-15/). No name resolves: each context reaches them through
 // `proxied`, which ends their TLS and hands each to the page's server,
 // plain HTTP on 127.0.0.1 at the name's port.
@@ -230,11 +230,11 @@ export const IGNORING = ['--ignore-certificate-errors'];
 // `launch`. WebKit on macOS starts through webkit.sh, with AppKit's window
 // animations off: each page's animation kept one of 64 threads while the
 // display was off, and from the 64th page on, the browser loaded nothing
-// (demo/runs/webkit-wall/2026-11-03). WebKit on Linux (Playwright's WPE)
+// (svrn-docs rings/demo/runs/webkit-wall/2026-11-03). WebKit on Linux (Playwright's WPE)
 // starts with its media disk cache off: with it, a film loaded whole
 // before playing paused "for buffering" and was never restarted, on a
 // plain origin as under a lend's worker, so the playback step failed
-// there every run (demo/runs/webkit-media/2026-11-15). It also compiles
+// there every run (svrn-docs rings/demo/runs/webkit-media/2026-11-15). It also compiles
 // on the thread that runs the page (JSC_useConcurrentJIT=0): a compile on
 // a helper thread pauses the page's thread by a signal whose handler
 // leaves errno at EINTR, and WebRTC's number parser, reading errno, then
@@ -523,9 +523,9 @@ export async function unfold(page) {
 // headings, then large text, then the rest, each in the document's order,
 // a box's label with whether it is ticked (xenia src/stage.ts `SCAN` and
 // src/core/world.ts `reading`, at 4f12ba4; contrast not judged). Each
-// person's room is their budget, demo/xenia/people/*.md: the words a
+// person's room is their budget, svrn-docs rings/demo/xenia/people/*.md: the words a
 // look read before acting, which the fifth set counted past each budget
-// (demo/xenia/findings/wordy-*.md), checked here with no model run.
+// (svrn-docs rings/demo/xenia/findings/wordy-*.md), checked here with no model run.
 export function firstLook(page, room) {
   return page.evaluate((room) => {
     const TAP =
@@ -644,7 +644,7 @@ export async function driving(args, drive) {
 // length and SHA-256 — and the `<video>`'s source as the page resolved it.
 // The bytes a lent film's page is answered, which every test but the
 // playback step's asserts in place of the browser decoding them
-// (crates/svrngs-node/tests/browser/playback.rs; demo/runs/flakes/2026-11-12).
+// (crates/svrngs-node/tests/browser/playback.rs; svrn-docs rings/demo/runs/flakes/2026-11-12).
 export async function fetched({ path, range }) {
   const src = document.querySelector('video')?.currentSrc || document.querySelector('video')?.src;
   try {

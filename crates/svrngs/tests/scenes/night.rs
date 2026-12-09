@@ -1,4 +1,4 @@
-//! Movie night (demo/b.md): a device in the room reaches a lend through the computer it was opened on (room.rs); nobody
+//! Movie night (svrn-docs rings/demo/b.md): a device in the room reaches a lend through the computer it was opened on (room.rs); nobody
 //! makes an account.
 
 use serde_json::{json, Value};
@@ -8,7 +8,7 @@ use crate::films::{node, Jellyfin};
 use crate::harness::{relay_url, Engine};
 use crate::people::{at_page_host, Scene};
 
-/// Demo B's bar from the link to the film on the TV (demo/b.md): a
+/// Demo B's bar from the link to the film on the TV (svrn-docs rings/demo/b.md): a
 /// reading's line, never a claim.
 const MINUTES_3: std::time::Duration = std::time::Duration::from_secs(180);
 /// Demo B's bar for each of a pause, a seek and playing on, from the phone.
@@ -226,8 +226,8 @@ async fn evening(name: &str, engine: Engine, played: bool) {
             Some(origin(room)),
             "the TV's film comes from the room's address: {ana:#}"
         );
-        // Except jellyfin-web's own Chromecast sender script from Google, asked on every page
-        // (demo/runs/flakes/2026-11-12/mac/scenes.log); not a lend's.
+        // Except jellyfin-web's Google Chromecast sender script, asked on every page (svrn-docs
+        // rings/demo/runs/flakes/2026-11-12/mac/scenes.log); not a lend's.
         let elsewhere: Vec<&Value> = (night["asked"]["elsewhere"].as_array().into_iter())
             .flatten()
             .filter(|a| a["url"] != CAST_SENDER)

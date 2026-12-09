@@ -1,4 +1,4 @@
-// One run of the agent-lends session (demo/agent-lends/README.md): the world up, one agent (a model, or a scripted
+// One run of the agent-lends session (svrn-docs rings/demo/agent-lends/README.md): the world up, one agent (a model, or a scripted
 // control) through the stage, then its account. Not xenia: a blind run in xenia's spirit.
 //
 //   node run.mjs --arm A|S --model deepseek-flash [--out DIR]
@@ -57,7 +57,7 @@ const out = resolve(
   o.out ??
     join(
       REPO,
-      'demo/runs/agent-lends',
+      'target/agent-lends',
       stamp.slice(0, 10),
       `${stamp}-${o.arm}-${o.model ?? o.script}`,
     ),

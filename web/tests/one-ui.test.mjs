@@ -2,8 +2,7 @@
 // ones in web/ and crates/svrngs-node/src/home/, and no switch to another
 // is left anywhere in the tree. So no file names the variable that chose
 // a page, the mark of the second one, its directories, the flag that
-// asked for it, or the test target that drove it alone. The records in
-// demo/ say what was, and are not read.
+// asked for it, or the test target that drove it alone.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -20,9 +19,7 @@ test('no file names a second UI, or the switch to it', () => {
     cwd: ROOT,
     encoding: 'utf8',
   }).stdout.split('\n');
-  const read = tracked.filter(
-    (f) => f && f !== SELF && !f.startsWith('demo/') && !/\.(png|wasm|ico)$/.test(f),
-  );
+  const read = tracked.filter((f) => f && f !== SELF && !/\.(png|wasm|ico)$/.test(f));
   assert.ok(read.includes('crates/svrngs-node/tests/browser/harness.rs'), 'the tree is read');
   const left = read.flatMap((f) => {
     let text;

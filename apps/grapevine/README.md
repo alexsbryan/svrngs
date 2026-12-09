@@ -46,9 +46,9 @@ To watch the whole scene without a browser: `node apps/grapevine/canary.mjs`.
 It plays Sam, Jo and Kim through the same code, and prints each step's
 time.
 
-With svrngs, three people on one computer: `demo/grapevine.md`, every
+With svrngs, three people on one computer: svrn-docs `rings/demo/grapevine.md`, every
 line and every button. Its recorded run
-(`demo/runs/grapevine/2026-10-16/README.md`) took 20.4 s from Sam's ask
+(svrn-docs `rings/demo/runs/grapevine/2026-10-16/README.md`) took 20.4 s from Sam's ask
 to the ask gone from Kim's page, and found no sealed word in any file
 but a person's own.
 

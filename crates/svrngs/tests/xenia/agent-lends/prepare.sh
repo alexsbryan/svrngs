@@ -1,5 +1,5 @@
 #!/bin/sh
-# The agent-lends world's inputs, made once on the box that runs it (demo/agent-lends/README.md): every image pulled by
+# The agent-lends world's inputs, made once on the box that runs it (svrn-docs rings/demo/agent-lends/README.md): every image pulled by
 # its digest, the city's data fetched and pinned by sha256, DuckDB and the MCP server installed beside the data.
 # Nothing here runs during a session; the world never pulls (`--pull=never`).
 #
@@ -19,7 +19,7 @@ everything=@modelcontextprotocol/server-everything@2.4.1
 echo "1. images, by digest (world.json and the notebook card)"
 {
   python3 -c 'import json, sys; print("\n".join(sorted({l["image"] for l in json.load(open(sys.argv[1]))["lends"] if "image" in l})))' "$here/world.json"
-  sed -n 's/^ *image: *//p' "$here/../../../../../demo/xenia/permaculture/cards/notebook/compose.yaml"
+  sed -n 's/^ *image: *//p' "$here/../permaculture/cards/notebook/compose.yaml"
 } | sort -u | while read -r image; do podman pull -q "$image" >/dev/null && echo "   $image"; done
 
 echo "2. data, each fetched once"

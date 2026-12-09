@@ -1,5 +1,5 @@
-//! Creator -> friend through the existing carried app, phone signer and version
-//! gates. Contract and evidence limits: demo/creator-to-friend.md, C1-C5.
+//! Creator -> friend via the carried app, phone signer and version gates. Contract and evidence limits: svrn-docs
+//! rings/demo/creator-to-friend.md, C1-C5.
 use std::path::Path;
 use std::time::Duration;
 
@@ -120,7 +120,7 @@ async fn creator(engine: Engine) {
         .command(&jo, &["check", private.to_str().unwrap()], "")
         .await;
     let mut browsers = Browsers::driven(
-        "demo/runs/canon/2026-10-17-house/people.mjs",
+        "crates/svrngs/tests/scenes/drivers/house.mjs",
         engine,
         &[("jo", Engine::Chromium), ("kim", Engine::Webkit)],
     )

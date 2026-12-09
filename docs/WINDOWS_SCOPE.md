@@ -227,7 +227,7 @@ its plant first (AGENTS 5), every decision branch traced at `debug`
    service-account Jellyfin for the other-account case, and a
    Windows-hosted Factorio for item 3.
 5. **A people run**: a Windows computer joining a group and lending,
-   recorded under `demo/runs/` (ARCH 7): the demo the six rows move.
+   recorded under svrn-docs `rings/demo/runs/` (ARCH 7): the demo the six rows move.
 
 ## Order of work
 

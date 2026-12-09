@@ -227,8 +227,8 @@ const SEEKS: [(&str, &str); 1] = [("seeks back to back", "seeks")];
 /// person scrubbing waits about this long for it to play again.
 const SEEK_LINE: Duration = Duration::from_secs(5);
 
-/// WebKit's seeks back to back are a rate, not a gate (u5-11; operator 2026-10-06;
-/// demo/runs/u5/2026-10-06-seek-stall/README.md): never fails the test.
+/// WebKit's back-to-back seeks: a rate, never failing a test (u5-11; operator 2026-10-06; svrn-docs
+/// rings/demo/runs/u5/2026-10-06-seek-stall/README.md).
 fn a_rate(engine: Engine, check: &str) -> bool {
     matches!(engine, Engine::Webkit) && check == "seeks"
 }
@@ -311,8 +311,8 @@ mod seeks_verdict {
     }
 }
 
-/// The relay as a phone away from home reaches it (u5-11): Demo A's third of a 50 Mbit/s uplink, a 300 ms round trip
-/// (demo/runs/a/2026-10-05/README.md).
+/// A roaming phone's relay path (u5-11): Demo A's third of a 50 Mbit/s uplink, a 300 ms round trip (svrn-docs
+/// rings/demo/runs/a/2026-10-05/README.md).
 const RATE: u64 = 16_666_666 / 8;
 const DELAY: Duration = Duration::from_millis(150);
 const QUEUE: u32 = RATE as u32;
@@ -970,8 +970,8 @@ mod seeks_back_to_back {
     }
 }
 
-/// The most MB a WebKit content process may hold through the tries (u5-12): past it WebKit ends a worker
-/// (demo/runs/u5/2026-10-06-worker-gone).
+/// Most MB a WebKit content process may hold in the tries (u5-12): past it WebKit ends a worker (svrn-docs
+/// rings/demo/runs/u5/2026-10-06-worker-gone).
 const HELD: u64 = 1024;
 
 /// #65 (u5-12): WebKit as an iPhone, a 64 MiB upload after seeks through each lend; fails if the page's host answers

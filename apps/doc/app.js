@@ -62,7 +62,7 @@ function caret(user) {
 // then it shows a starting line of its own, which no other page has: the
 // first edit there writes that line beside everyone else's, as a blank line
 // above the words or mixed into another page's
-// (demo/runs/doc/2026-10-20/polish/found/).
+// (svrn-docs rings/demo/runs/doc/2026-10-20/polish/found/).
 const editor = new Editor({
   element: el('editor'),
   editable: false,
@@ -78,7 +78,7 @@ const editor = new Editor({
     // No hard break: Enter makes a new paragraph, and a line break inside
     // one has no use on a phone. With it in the schema, Enter pressed on
     // several pages at once at the doc's end left a <br> the editor kept
-    // as an empty line inside a paragraph (demo/runs/doc/2026-10-20/polish/
+    // as an empty line inside a paragraph (svrn-docs rings/demo/runs/doc/2026-10-20/polish/
     // found/hb-race.out: 10 in 6 rounds with it, none in 6 without).
     // Yjs owns undo: the built-in history stack would undo a peer's paragraph
     // on a local ctrl-Z, because it has no idea the document has other authors.
@@ -185,7 +185,7 @@ sync({
   // web/lend.js: `fetch` deletes the dial on a failure, `socket` does not).
   // So each new socket is preceded by one plain request, which the worker
   // answers by dialling again once the old connection fails it. Seen in
-  // demo/runs/doc/2026-10-20/: without it, a phone never rejoined after a
+  // svrn-docs rings/demo/runs/doc/2026-10-20/: without it, a phone never rejoined after a
   // 45 s lid; with one request, it rejoined 3 s later.
   poke: () => fetch('./here', { cache: 'no-store', signal: AbortSignal.timeout(5000) }),
   on: {

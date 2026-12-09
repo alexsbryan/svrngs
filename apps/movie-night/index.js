@@ -1,7 +1,7 @@
 // mn: own cards — Movie Night: one search over every Jellyfin the group
 // lends, as the person searching may see each, one card a film with its
 // copies under it, each opening in its own Jellyfin
-// (demo/runs/mn/2026-10-08/README.md). A static page: no server, no
+// (svrn-docs rings/demo/runs/mn/2026-10-08/README.md). A static page: no server, no
 // credential, nothing kept but its own query and results.
 import { closest, copyOf, distance, films, itemAt } from './match.js';
 // mn: plant switch

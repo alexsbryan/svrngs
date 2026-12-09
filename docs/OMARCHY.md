@@ -98,7 +98,7 @@ Omarchy 4.5.0 (`omarchy 4.5.0-3`, kernel 7.2.15) from the published ISO,
 checksum verified, unattended install, in QEMU on the Fedora box. Three VMs:
 two computers and a router, on a virtual LAN. Scripts and images are in
 `~/omarchy-lab` there, not in this repository. If any of this is relied on, the
-runs belong in `demo/runs/`.
+runs belong in svrn-docs `rings/demo/runs/`.
 
 | Measured | Result |
 |---|---|
@@ -155,7 +155,7 @@ About 5 lines fewer than today, because a branch that could never run goes too.
 
 **Risk.** This changes a request header for every lend that does not sign
 people in.
-- Evidence it is safe: the catalogue run (`demo/runs/catalogue/2026-10-05/`)
+- Evidence it is safe: the catalogue run (svrn-docs `rings/demo/runs/catalogue/2026-10-05/`)
   predates `X-Forwarded-Host`, and Home Assistant, Immich, Nextcloud, Actual and
   Paperless all passed without it.
 - That run has not been repeated. Those five are the ones to rerun.
@@ -363,7 +363,7 @@ an economizing pass before a raise is asked. Nothing here asks for one.
    nothing and is true anywhere, but it adds a caveat every person sees.
 5. Is Omarchy work wanted at all before the next unit in PLAN §1? If yes, it
    needs a row. If no, A and B can still land as bug fixes.
-6. Should the Omarchy runs be recorded in `demo/runs/`? `AGENTS.md` 4 and 7 ask
+6. Should the Omarchy runs be recorded in svrn-docs `rings/demo/runs/`? `AGENTS.md` 4 and 7 ask
    for claims to rest on runs a reader can find.
 7. Should this repository hold a noun list for a layer whose code lives
    elsewhere, so `scripts/vocab_check.py` can guard the line? If so, where,

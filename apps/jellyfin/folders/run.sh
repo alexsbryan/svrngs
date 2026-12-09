@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gf-1's run (svrn-docs rings/ralph/next/folders/STATE.md; demo/runs/gf/2026-10-09/README.md
+# gf-1's run (svrn-docs rings/ralph/next/folders/STATE.md; svrn-docs rings/demo/runs/gf/2026-10-09/README.md
 # §2-§4): three people's computers as three `svrngs` data dirs on this host,
 # through iroh's public relays, in one group. Ana shares a folder of an MP4,
 # an MKV and a link to a file beside it; Cy a copy of the MP4; Ben's computer

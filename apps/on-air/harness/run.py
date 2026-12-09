@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ON_AIR §7's proof of concept, on one host. Ana makes the group `onair`;
-Bo, Cy and Dee join by her link, as demo/runs/devices/2026-10-12/run.py
+Bo, Cy and Dee join by her link, as svrn-docs rings/demo/runs/devices/2026-10-12/run.py
 starts them; Ana removes Dee, a computer outside the group that once stood
 in it. Ana is the station (station.mjs), Bo and Cy listen (listen.mjs), and
 a stranger's headless Chromium reads the public directory (stranger.mjs,

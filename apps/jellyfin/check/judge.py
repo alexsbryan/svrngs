@@ -14,7 +14,7 @@ read against them: drive.mjs's pair-<run>.json, and scan.py's scan.json.
    keeps, or the lender's, or the other person's (scan.py).
 
 A run through Jellyfin's middleware (drive.mjs `mw`, mw-2) is read
-against mw-0's bars instead (demo/runs/mw/2026-10-08/README.md §3):
+against mw-0's bars instead (svrn-docs rings/demo/runs/mw/2026-10-08/README.md §3):
 
 1. no sign-in — each person, from the list to a playing film, is never
    asked "Please sign in" and types nothing; and seeks, as 2 above.

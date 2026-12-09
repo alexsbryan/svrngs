@@ -1,6 +1,6 @@
 """What runs each ignored test and builds each crate (scripts/reach.py): each
-refusal planted in a tree of its own, a git repository with one crate, a
-check.sh and a recorded run, and the tree with none of them held."""
+refusal planted in a tree of its own, a git repository with one crate and a
+check.sh, and the tree with none of them held."""
 import os
 import subprocess
 import sys
@@ -34,10 +34,6 @@ fn helper() {}
 fn starts_it() { let _ = ["--exact", "helper"]; }
 
 #[test]
-#[ignore = "run by demo/runs/x/run.py: its run"]
-fn recorded() {}
-
-#[test]
 #[ignore = "beside `starts_it`, which the gate runs: its long run"]
 fn soak() {}
 
@@ -65,7 +61,7 @@ def reached(tree):
 
 def tree(**changes):
     base = {"Cargo.toml": '[workspace]\nmembers = ["crates/a"]\n', "crates/a/Cargo.toml": "[package]\n",
-            "crates/a/tests/t.rs": TESTS, "scripts/check.sh": CHECK, "demo/runs/x/run.py": "run(['--exact', 'recorded'])\n",
+            "crates/a/tests/t.rs": TESTS, "scripts/check.sh": CHECK,
             "gates/release.sh": "cargo test -p a --test t -- --ignored --exact on_call\n"}
     return {**base, **changes}
 
@@ -84,7 +80,7 @@ class Reach(unittest.TestCase):
         both = TESTS + '\nmod other {\n    #[test]\n    #[ignore = "run by name by scripts/check.sh: named"]\n    fn chromium() {}\n}\n'
         status, broken = reached(tree(**{"crates/a/tests/t.rs": both}))
         self.assertEqual(status, 1)
-        self.assertEqual([b.split(": ")[0] for b in broken], ["BROKEN  crates/a/tests/t.rs:37"])
+        self.assertEqual([b.split(": ")[0] for b in broken], ["BROKEN  crates/a/tests/t.rs:33"])
 
     def test_a_step_that_names_it_without_ignored_is_refused(self):
         status, broken = reached(tree(**{"scripts/check.sh": CHECK.replace("--ignored ", "")}))
@@ -102,7 +98,6 @@ class Reach(unittest.TestCase):
 
     def test_each_rule_refuses_what_it_does_not_hold(self):
         for old, new, said in (('"--exact", "helper"', '"--exact"', "no test of its crate starts it"),
-                               ("demo/runs/x/run.py", "demo/runs/y/run.py", "is no file naming it"),
                                ("beside `starts_it`", "beside `measure`", "is no test of its crate the gate runs"),
                                ("on demand by gates/release.sh", "on demand by gates/other.sh", "no tracked file naming it")):
             status, broken = reached(tree(**{"crates/a/tests/t.rs": TESTS.replace(old, new)}))
@@ -110,12 +105,12 @@ class Reach(unittest.TestCase):
             self.assertIn(said, broken[0])
 
     def test_a_crate_no_step_builds_is_refused_and_one_a_step_names_holds(self):
-        stray = "demo/runs/z/crate/Cargo.toml"
+        stray = "spikes/z/crate/Cargo.toml"
         status, broken = reached(tree(**{stray: "[package]\n"}))
         self.assertEqual(status, 1)
         self.assertEqual(broken, [f"BROKEN  {stray}: no step of scripts/check.sh builds it and it is no member of the workspace, so it breaks unseen: "
-                                  "build it in a step whose command names its folder (`phone tunnel` for a crate, `doc bundle` for a package), or remove it"])
-        built = CHECK + 'step "z" env CARGO_TARGET_DIR=target/z cargo check --locked --manifest-path demo/runs/z/crate/Cargo.toml\n'
+                                  "build it in a step whose command names its folder (`canon's page` for a crate, `doc bundle` for a package), or remove it"])
+        built = CHECK + 'step "z" env CARGO_TARGET_DIR=target/z cargo check --locked --manifest-path spikes/z/crate/Cargo.toml\n'
         self.assertEqual(reached(tree(**{stray: "[package]\n", "scripts/check.sh": built})), (0, []))
         # Named by a file a step runs, as web/tests/run.mjs names resolver/.
         runs = CHECK + 'step "laws" node scripts/run.mjs\n'

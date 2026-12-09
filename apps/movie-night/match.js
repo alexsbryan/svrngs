@@ -1,5 +1,5 @@
 // mn: own match — Movie Night's understanding of a library's catalogue
-// (demo/runs/mn/2026-10-08/README.md §4): which films a query names, and
+// (svrn-docs rings/demo/runs/mn/2026-10-08/README.md §4): which films a query names, and
 // which copies are one film. Each line here is counted by that rule's marks.
 // mn: plant switch
 import { PLANT } from './plant.js';

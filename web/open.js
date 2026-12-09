@@ -20,7 +20,7 @@
 //
 // Safari on an iPhone loses any CryptoKey sent to the worker, `messageerror`
 // in its place, while Firefox on the same phone and WebKit on a Mac take it
-// (2026-10-30, demo/runs/ios/2026-10-30-observe/keyprobe/phone.log). Where
+// (2026-10-30, svrn-docs rings/demo/runs/ios/2026-10-30-observe/keyprobe/phone.log). Where
 // the worker does not say it holds the key, the holder's bytes the group's
 // page handed go to it in memory alone, never this origin's store, which
 // the lent app's scripts read; a pass with no bytes here, the group's page

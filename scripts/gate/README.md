@@ -123,11 +123,11 @@ step that leaves a file in the checkout. Each flag is for a reason:
   request to opens.rs's count; and they hold the room's 40000-48999
   (crates/svrngs-node/src/room.rs `port_of`). The host's own network
   shares the host's ports, where a Jellyfin of the host's on 8096 holds
-  the browser tests' (demo/runs/flakes/2026-11-12). Pasta once failed
+  the browser tests' (svrn-docs rings/demo/runs/flakes/2026-11-12). Pasta once failed
   the grapevine scene 5 runs of 5: Sam's fresh dial to the restarted Jo
   went to Jo's old address. Since give-redial (bd344e4d) it passes there
-  (demo/runs/redial/2026-10-27/README.md; every scenes run of
-  demo/runs/flakes/2026-11-12).
+  (svrn-docs rings/demo/runs/redial/2026-10-27/README.md; every scenes run of
+  svrn-docs rings/demo/runs/flakes/2026-11-12).
 - Podman runs inside, rootless as `gate`, for give's tests and the give
   and holyarrs scenes (Containerfile). `unmask=ALL`: the kernel lets a
   container mount its own `/proc` only where no part of the outer one is

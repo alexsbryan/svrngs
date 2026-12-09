@@ -8,7 +8,7 @@ import { proxied } from '../../../web/tests/page.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../..');
-const scenes = resolve(root, 'demo/xenia/holyarrs');
+const scenes = resolve(root, 'apps/holyarrs/check/xenia');
 const xenia = process.env.XENIA_ROOT ?? resolve(root, '../xenia');
 const runHome = resolve(root, 'target/newcomer-film/xenia');
 mkdirSync(runHome, { recursive: true });

@@ -1,5 +1,5 @@
-//! House rules (demo/house-rules.md): a rule is counted with whoever held a say when it was proposed, so a person
-//! leaving never unmakes it.
+//! House rules (svrn-docs rings/demo/house-rules.md): a rule is counted with whoever held a say when proposed, so a
+//! person leaving never unmakes it.
 
 use serde_json::{json, Value};
 
@@ -41,11 +41,11 @@ async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Vec<Value> {
     if got["failed"] == true
         && (error.contains(" ms") && error.contains("within") || error.contains("Timeout"))
     {
-        panic!("{who}'s steps did not go as demo/house-rules.md says within their bound: {last:#}");
+        panic!("{who}'s steps did not go as svrn-docs rings/demo/house-rules.md says within their bound: {last:#}");
     }
     assert!(
         got["failed"] != true && got["errors"].as_array().is_none_or(|e| e.is_empty()),
-        "{who}'s steps did not go as demo/house-rules.md says: {:#}",
+        "{who}'s steps did not go as svrn-docs rings/demo/house-rules.md says: {:#}",
         done.last().cloned().unwrap_or(got.clone())
     );
     done
@@ -86,7 +86,7 @@ async fn house_rules(engine: Engine) {
     planted();
     let scene = Scene::new("house_rules", engine).await;
     let mut browsers = Browsers::driven(
-        "demo/runs/canon/2026-10-17-house/people.mjs",
+        "crates/svrngs/tests/scenes/drivers/house.mjs",
         engine,
         &[
             ("ana", Engine::Chromium),

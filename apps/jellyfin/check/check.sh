@@ -2,10 +2,10 @@
 # u5-4's check (svrn-docs rings/ralph/next/u5/STATE.md, its row; DESIGN §3, "Lent apps",
 # call 4, sign in once): stock Jellyfin as `svrngs share 8096` lends it,
 # against a scratch Jellyfin on this host, in Chromium and WebKit. Forked
-# from u5-3's measure.sh (demo/runs/u5/2026-10-05-jellyfin/, at 4b23bb4).
+# from u5-3's measure.sh (svrn-docs rings/demo/runs/u5/2026-10-05-jellyfin/, at 4b23bb4).
 #
 # A scratch Jellyfin on 127.0.0.1:8096 — U3's dry run's
-# (demo/runs/a/dry-2026-10-04/dry.sh), the macOS app's 12.0.0 server with
+# (svrn-docs rings/demo/runs/a/dry-2026-10-04/dry.sh), the macOS app's 12.0.0 server with
 # its own data dirs — with three films and the lender's own account; Sam's
 # computer and Alex's as two data dirs running the `svrngs` command through
 # iroh's public relays; the page built and served on localhost, where
@@ -40,7 +40,7 @@
 #                                                  10, 22 and 22 times; writes <out>/trio[-$RUN].json, its
 #                                                  summary (trio.py) and scan.json; takes over ten minutes.
 #                                                  With MW=1, after `mw` with COMPUTERS="alex bo cy": Demo A's
-#                                                  steps with nothing typed (demo/a.md), the middleware started
+#                                                  steps with nothing typed (svrn-docs rings/demo/a.md), the middleware started
 #                                                  afresh, each of the three on their own computer, Bo in
 #                                                  WebKit; then the libraries each account sees, in
 #                                                  <out>/views-<tag>.json
@@ -54,7 +54,7 @@
 #                                                  KEEP_BACK=<name> is given it as --keep-back; COMPUTERS names
 #                                                  who joins on a computer (else alex bo); MW_SHARE_FLAGS is what
 #                                                  share is given (else --limit 8)
-#   check.sh mw2   <scratch> <out>                 mw-2's runs in their order (demo/runs/mw/2026-10-08/mw-2/run.sh),
+#   check.sh mw2   <scratch> <out>                 mw-2's runs in their order (svrn-docs rings/demo/runs/mw/2026-10-08/mw-2/run.sh),
 #                                                  through the sign-in since mwp-3: up, mw, each plant on a computer
 #                                                  in Chromium, judged; the four pairs, judged together; down
 #   check.sh judge <scratch> <out> <run>...        scan.py, then judge.py over the runs named (pair-*.json stems):
@@ -304,11 +304,11 @@ pair() {
 # plant also gives the browsers what the failure it plants was seen with:
 #   token       a user of the lend's own, `zed`, and both browsers holding a
 #               stored sign-in as zed (drive.mjs `seed`), as u5-3's probe
-#               ran (demo/runs/u5/2026-10-05-jellyfin/README.md, finding 3);
+#               ran (svrn-docs rings/demo/runs/u5/2026-10-05-jellyfin/README.md, finding 3);
 #   one-device  Ana's own token on the lend's device, Ana's browser holding
 #               a stored sign-in as her, and Ben signing in with Ana's
 #               account, the one account for everyone, as U3's dry run's
-#               member signed in as its viewer (demo/runs/a/dry-2026-10-04/
+#               member signed in as its viewer (svrn-docs rings/demo/runs/a/dry-2026-10-04/
 #               README.md:39-50). Jellyfin 12 ends a sign-in only when the
 #               same account signs in again on the same device (this host,
 #               2026-10-05: one device, two accounts, 200 and 200; one
@@ -341,7 +341,7 @@ plant() {
   say "plant $what: taken back; the lend keeps $(find "$R/sam/secrets/lends" -type f 2>/dev/null | wc -l | tr -d ' ') secrets"
 }
 
-# Demo A's three on this host (u5-9's row; demo/a.md): the host's load
+# Demo A's three on this host (u5-9's row; svrn-docs rings/demo/a.md): the host's load
 # at the start and the end in steps.log beside the seeks, which carry
 # their own (svrn-docs rings/ralph/next/u5/PROMPT.addendum.md).
 trio() {
@@ -467,7 +467,7 @@ mw() {
 }
 
 # mw-2's runs (its run.sh), as one step, so a later run of them (mwp-3's,
-# demo/runs/mwp/2026-10-08/run.sh) is the same sequence. Each step runs as
+# svrn-docs rings/demo/runs/mwp/2026-10-08/run.sh) is the same sequence. Each step runs as
 # its own check.sh, as the run.sh did; a plant's judge fails by design.
 mw2() {
   local C="$HERE/check.sh" plant way engine

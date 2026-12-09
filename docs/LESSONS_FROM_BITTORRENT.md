@@ -1,14 +1,14 @@
 # Lessons from BitTorrent, and the smallest package that acts on them
 
 Design brief, 8 November 2026. The package was run the same day
-(`demo/runs/swarm/2026-11-08/README.md`, §7 here says what held): part D is
+(svrn-docs `rings/demo/runs/swarm/2026-11-08/README.md`, §7 here says what held): part D is
 built and part C is the PLAN rule; part A failed step 1 (BBR3 no better than
 Cubic on this path) and did not land, and a smaller receive window on blob
 fetches landed in its place, which holds for one fetcher and not for four, and
 turns across fetchers landed on 9 November for the four
-(`demo/runs/swarm/2026-11-09/README.md`); part
+(svrn-docs `rings/demo/runs/swarm/2026-11-09/README.md`); part
 B missed step 3's bar, is over the 35 counted lines the operator gave the
-package, and lies as a patch (`demo/runs/swarm/2026-11-08/parts/`). `DESIGN.md`
+package, and lies as a patch (svrn-docs `rings/demo/runs/swarm/2026-11-08/parts/`). `DESIGN.md`
 stays the current design.
 This brief neither changes PLAN's order nor approves a size-budget raise.
 
@@ -188,12 +188,12 @@ cwnd growing past 800 MB under noq-proto 1.0.1's BBR3 and no loss, so the
 queue near 250 ms is held by iroh's stream receive window, not by the
 controller, which is why the two controllers read the same. A 512 KiB window
 on the fetcher's dial then held one fetcher to 110 ms and let four reach 430
-ms, about fetchers × window (`demo/runs/swarm/2026-11-08/README.md`). That
+ms, about fetchers × window (svrn-docs `rings/demo/runs/swarm/2026-11-08/README.md`). That
 window landed (`iroh.rs`, `BLOBS_RECEIVE_WINDOW`, 6 counted lines). It applies
 to blob fetches alone, so lends keep theirs. Per stream it caps a path at 210
 Mbit/s at 20 ms and 52 Mbit/s at 80 ms. Several fetchers at once, or several
 files at once, added up. Turns across fetchers on the holder's side then
-bounded that (`folder.rs`, `Sends`; `demo/runs/swarm/2026-11-09/README.md`):
+bounded that (`folder.rs`, `Sends`; svrn-docs `rings/demo/runs/swarm/2026-11-09/README.md`):
 four at once read 116 ms, the fetch no slower, and many medium files over an
 open 40 ms path took 41% longer. The LEDBAT fallback above stays for someone
 who wants svrngs always to yield (PLAN §2, the transfer row).
@@ -286,7 +286,7 @@ reported as such and never as nothing waiting (AGENTS 6).
 
 Each step can end the work below it. Runs go on the Fedora box, with network
 namespaces and `tc` shaping uplinks to 40 Mbit/s behind a buffer deep enough to
-hold about 500 ms, and are recorded under `demo/runs/swarm/<date>/`. One run
+hold about 500 ms, and are recorded under svrn-docs `rings/demo/runs/swarm/<date>/`. One run
 each. One run is not a rate (AGENTS 7), so these decide whether to build and do
 not stand as people bars.
 

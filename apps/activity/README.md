@@ -88,7 +88,7 @@ terminal; no part of it is shown.
 ## The examples
 
 Both were captured on 2026-12-03 from
-[the Megatron rehearsal](../../demo/runs/megatron/2026-12-02/README.md) by
+the Megatron rehearsal (svrn-docs `rings/demo/runs/megatron/2026-12-02/README.md`) by
 this program's `--write`, each with its names file written by hand from the
 run. `megatron-recorder.jsonl` is the recorder's computer: it asks the
 camera for six clips and two workers to render them, the west worker

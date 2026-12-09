@@ -595,8 +595,8 @@ async fn a_computer_s_origin_names_the_app_and_keeps_a_page_to_its_reads() {
     alex.net().close().await;
 }
 
-/// A loopback path to `to` holding every datagram `delay` each way, so it answers as late as the slowest measured dial
-/// (demo/runs/asleep/2026-10-14).
+/// A loopback to `to` holding datagrams `delay` each way, to answer as late as the slowest measured dial (svrn-docs
+/// rings/demo/runs/asleep/2026-10-14).
 async fn slow_path(to: SocketAddr, delay: Duration) -> SocketAddr {
     use std::sync::{Arc, Mutex};
     use tokio::net::UdpSocket;

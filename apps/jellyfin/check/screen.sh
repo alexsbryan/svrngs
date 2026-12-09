@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # u6-2 (DESIGN §3, "The room", call 4): Jellyfin's own client for a
 # screen through the room door, on this host, as
-# demo/runs/u6/2026-10-06-jellyfin-screen/README.md says. Stands on
+# svrn-docs rings/demo/runs/u6/2026-10-06-jellyfin-screen/README.md says. Stands on
 # u5-4's check.sh: its `up` makes Sam's scratch Jellyfin, lent as `share`
 # lends it, with accounts for `dee` and `ana` made in Jellyfin's pages;
 # then Dee's computer, a data dir of its own, joins Sam's group by the
@@ -97,7 +97,7 @@ run() {
   say "$tag: $(head -c 600 "$OUT/$tag.json")"
 }
 
-# Demo B's dry run (u6-9; demo/runs/b/2026-10-06/README.md): the TV a
+# Demo B's dry run (u6-9; svrn-docs rings/demo/runs/b/2026-10-06/README.md): the TV a
 # profile of its own at the room address, all signed in as the room's one
 # account; the five in WebKit as an iPhone and Chromium as a Pixel 7, by
 # turns, each picking the next of Sam's three films.

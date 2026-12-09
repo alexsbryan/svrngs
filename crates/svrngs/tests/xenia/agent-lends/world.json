@@ -5,7 +5,7 @@
   "asleep": "Eli",
   "lends": [
     { "lender": "Ana", "name": "notebook", "program": "notebook",
-      "compose": "demo/xenia/permaculture/cards/notebook/compose.yaml", "port": 8080, "volumes": ["/data"] },
+      "compose": "crates/svrngs/tests/xenia/permaculture/cards/notebook/compose.yaml", "port": 8080, "volumes": ["/data"] },
     { "lender": "Ana", "name": "budget", "program": "actual",
       "image": "docker.io/actualbudget/actual-server@sha256:06cf186569cf58d93e12659ff1a517b65b5b0ebee7050a3991d4bd8a1d398da6",
       "port": 5006 },

@@ -1,4 +1,4 @@
-"""u6-2's judge: each part of demo/runs/u6/2026-10-06-jellyfin-screen/README.md
+"""u6-2's judge: each part of svrn-docs rings/demo/runs/u6/2026-10-06-jellyfin-screen/README.md
 read by the bar committed there before any run, from what screen.sh wrote:
 passed, failed or could-not-judge; a part with no file never ran. Then
 the logs beside it: the room door's requests and refusals, the lend's

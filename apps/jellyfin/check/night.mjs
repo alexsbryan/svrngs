@@ -1,4 +1,4 @@
-// Demo B's dry run on this host (u6-9; demo/b.md; demo/runs/b/2026-10-06/
+// Demo B's dry run on this host (u6-9; svrn-docs rings/demo/b.md; svrn-docs rings/demo/runs/b/2026-10-06/
 // README.md, what it measures and how each is read, committed before
 // this). The TV is jellyfin-web at the room address (tv.mjs, u6-2's); the
 // five are phones through the page by the group's link (person.mjs, way

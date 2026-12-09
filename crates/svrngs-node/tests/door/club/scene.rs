@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The lending club's scene (LENDING_CLUB_FIRST_PROOF C1-C4; demo/lending-club.md): each side judged by what it sees;
-//! passes only if all four pass.
+//! The lending club's scene (LENDING_CLUB_FIRST_PROOF C1-C4; svrn-docs rings/demo/lending-club.md): each side judged by
+//! what it sees; all four must pass.
 
 use std::future::Future;
 use std::panic::AssertUnwindSafe;

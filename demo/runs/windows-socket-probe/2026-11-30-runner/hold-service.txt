@@ -1,4 +1,0 @@
-probe pid=7064 pointer-bits=64 elevated=0
-fixture: inspect 4 7064 64683 51211
-fixture: inspect 6 7064 64684 51212
-^C

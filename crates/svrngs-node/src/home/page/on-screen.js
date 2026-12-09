@@ -3,7 +3,7 @@
 // Each read is asked by an edge timer a second after the last one began,
 // `tick`, or as it lands if later: read back to back, a 25-computer
 // group's founder spent 180% of a core
-// (demo/runs/twentyfive/2026-10-17/README.md). People and lends are read
+// (svrn-docs rings/demo/runs/twentyfive/2026-10-17/README.md). People and lends are read
 // together and drawn as one, so the door is judged before it takes the
 // last one's place, and no window reads "asking…" again. Who joined and
 // what was lent since the screen opened is kept by key (`seen`: a

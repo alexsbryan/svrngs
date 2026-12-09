@@ -35,8 +35,8 @@ there moves the demo that follows it, and work that moves no demo waits.
 6. **Never silently substitute.** Four verdicts: passed, failed, could-not-judge,
    never-ran. An absence is reported, never defaulted. `scripts/check.sh` uses
    three of them, and fails on never-ran.
-7. **Validate the instrument.** A people bar is a recorded run (`demo/`); one
-   run is not a rate.
+7. **Validate the instrument.** A people bar is a recorded run (svrn-docs
+   `rings/demo/`); one run is not a rate.
 8. **One decider.** Each threshold, key and schema has one home. A forked file
    and its original are a fork across two systems, not two deciders in one.
 9. **Closed sets are enums.**

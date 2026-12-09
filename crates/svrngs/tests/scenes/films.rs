@@ -1,4 +1,4 @@
-//! Films (demo/a.md): Sam lends his Jellyfin, two people stream different films at once; a lend carries nothing of its
+//! Films (svrn-docs rings/demo/a.md): Sam lends his Jellyfin, two people stream different films at once; a lend carries nothing of its
 //! lender's sign-in.
 
 use std::path::{Path, PathBuf};

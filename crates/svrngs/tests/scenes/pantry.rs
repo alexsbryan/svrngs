@@ -1,5 +1,5 @@
-//! Pantry scene (demo/runs/models/, bars C1 to C3): a friend's model hears the person who asked, named by its lender's
-//! door (apps/pantry/README.md).
+//! Pantry scene (svrn-docs rings/demo/runs/models/, bars C1-C3): a friend's model hears who asked, named by its
+//! lender's door (apps/pantry/README.md).
 
 use std::process::Stdio;
 

@@ -3,12 +3,12 @@
 
 use super::*;
 
-/// Past the 16-24 s at which arch-stream's page endpoint took its key back (demo/runs/stream/2026-10-15/README.md, 1).
+/// Past the 16-24 s at which arch-stream's page endpoint took its key back (svrn-docs rings/demo/runs/stream/2026-10-15/README.md, 1).
 const FOR: u64 = 60_000;
 
 in_webkit!(
-    /// **Two tabs of the group's page reach the group** (#176, groups-tabs (b)): both answer, or the second defers to
-    /// the first. demo/runs/tabs/2026-10-16/.
+    /// **Two tabs of a group page reach it** (#176, groups-tabs (b)): both answer, or the second defers. svrn-docs
+    /// rings/demo/runs/tabs/2026-10-16/.
     the_group_s_page_in_two_tabs_reaches_the_group_from_one
 );
 async fn the_group_s_page_in_two_tabs_reaches_the_group_from_one(engine: Engine) {

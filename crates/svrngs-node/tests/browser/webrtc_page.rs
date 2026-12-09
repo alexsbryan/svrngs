@@ -215,8 +215,8 @@ async fn the_channel_closed_mid_film_completes_over_the_relay(engine: Engine) {
 }
 
 in_both_engines!(
-    /// **The page announcing itself after the channel closed goes direct again** (demo/runs/phone-home/2026-11-20).
-    /// Planted: `directs.has` reusing it.
+    /// **The page announcing after the channel closed goes direct again** (svrn-docs
+    /// rings/demo/runs/phone-home/2026-11-20). Plant: `directs.has` reusing it.
     the_page_announcing_itself_after_the_channel_closed_goes_direct_again
 );
 async fn the_page_announcing_itself_after_the_channel_closed_goes_direct_again(engine: Engine) {

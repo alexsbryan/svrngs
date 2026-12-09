@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../../..');
-const scenes = resolve(root, 'demo/xenia/permaculture');
+const scenes = resolve(root, 'crates/svrngs/tests/xenia/permaculture');
 const xenia = process.env.XENIA_ROOT ?? resolve(root, '../xenia');
 const load = (path) => import(pathToFileURL(resolve(xenia, path)).href);
 const [{ parseScene }, { parsePerson }, { launch, reach }] = await Promise.all([

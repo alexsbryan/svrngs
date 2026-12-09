@@ -63,4 +63,4 @@ recorder retires it and retries its unfinished clip on a worker you named.
 If all selected workers go away, the command fails without publishing an
 MP4. The example uses software encoding and does not transcribe audio.
 
-[Run of show](../../demo/megatron.md).
+Run of show (svrn-docs `rings/demo/megatron.md`).

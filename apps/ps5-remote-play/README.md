@@ -2,7 +2,7 @@
 
 **Shape:** a foreground loopback bridge on the home computer, used by a
 paired Chiaki-ng client and a private svrngs group. Start with the
-[run-of-show](../../demo/ps5-remote-play.md). The bridge needs Python 3.10
+run-of-show (svrn-docs `rings/demo/ps5-remote-play.md`). The bridge needs Python 3.10
 or newer on macOS or Linux, with no third-party modules.
 
 ## Run it

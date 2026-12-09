@@ -39,19 +39,19 @@ failed=0
 # loop's budget ends (capability-step-limit: `app laws` held 2h35m, its
 # runner kept open by a page test's server). The limit is 5 times the step's
 # slowest passing run in the capability queue's 14 gates (2026-10-23 to
-# 2026-10-24; demo/runs/step-limit/2026-10-24/README.md): those runs spread
+# 2026-10-24; svrn-docs rings/demo/runs/step-limit/2026-10-24/README.md): those runs spread
 # up to 2.7 times (scenes, 204 to 544 s) with the host's load, and 5 leaves
 # room past the slowest seen while ending a hang in about 45 min at most. Every
 # step not named passed in at most 59 s there (app laws), so has 300 s.
 # `playback`, new on 2026-11-12, has no queue's gates behind it: with the
 # night scene's playing in it, it took 225 s on the Mac that day
-# (demo/runs/flakes/2026-11-12/mac/night-playback-step.log), so 225.
+# (svrn-docs rings/demo/runs/flakes/2026-11-12/mac/night-playback-step.log), so 225.
 # `upgrade`, new on 2026-11-27: 33 s warm and 99 s after a product change
 # on the Mac, but cold it builds v1.13.3 (3 min 29 s that day) and this
 # build in target/upgrade/ first, so 240.
 # `group of 25`, new on 2026-11-30: on the Mac that day four of its tests
 # passed in one run in 73 s and the admitter away took 33 s alone
-# (demo/runs/group-of-25/2026-11-30/README.md), about 106 s, so 120 until
+# (svrn-docs rings/demo/runs/group-of-25/2026-11-30/README.md), about 106 s, so 120 until
 # a gate's runs set it. A limit covers the step's build in a fresh checkout:
 # 2026-12-01 on the Mac three ended at theirs still building (the release
 # build, the stock relay, v1.15.0), so 240, 240 and 480 for those.
@@ -251,14 +251,10 @@ step "group of 25" cargo test --release --quiet -p svrngs-node --test scale -- -
 step "web rustfmt and clippy" scripts/build-web.sh --lint
 # The other crates and the package that are workspaces of their own, which
 # nothing else builds, each in a target of its own under target/: a target
-# two checkouts share runs the first one's binaries. The phone spikes'
-# crates, the tunnel's built against svrngs-node as it is (e1ce2353); House
-# rules' wrapper of canon-core, held to rustfmt and clippy for its wasm
-# against canon at its pin (apps/canon/build.sh, its target/canon/); and
-# Doc's bundle, built apart from its pins and held to the bytes vendored
-# (apps/doc/bundle/build.sh).
-step "phone tunnel" env CARGO_TARGET_DIR=target/phone-tunnel cargo check --locked --quiet --all-targets --manifest-path demo/runs/phone-tunnel/2026-10-26/tunnel/Cargo.toml
-step "phone dialer" env CARGO_TARGET_DIR=target/phone-dialer cargo check --locked --quiet --all-targets --manifest-path demo/runs/phone-replica/2026-10-27/dialer/Cargo.toml
+# two checkouts share runs the first one's binaries. House rules' wrapper
+# of canon-core, held to rustfmt and clippy for its wasm against canon at
+# its pin (apps/canon/build.sh, its target/canon/); and Doc's bundle, built
+# apart from its pins and held to the bytes vendored (apps/doc/bundle/build.sh).
 step "canon's page" bash apps/canon/build.sh --check
 step "doc bundle" sh apps/doc/bundle/build.sh --check
 # The page in a browser, by name: it builds the page, runs a relay
@@ -361,7 +357,7 @@ step "pages" cargo test --quiet --workspace --test pages
 # are hang guards and its times TIMING readings: it passes or fails on what
 # happened, never on how long. No scene here waits on a film playing:
 # night's TV playing, paused and sought from a phone is the playback step's (night.rs
-# `night_played`; the operator, 2026-11-12, demo/runs/flakes/2026-11-12).
+# `night_played`; the operator, 2026-11-12, svrn-docs rings/demo/runs/flakes/2026-11-12).
 # Two scenes at a time, the operator's choice (2026-10-23, "2 at a time")
 # from what capability-scenes-found (f) measured on this host (12 cores,
 # about 10 of load from elsewhere; samples past 3 load a core, each 5 s):
@@ -381,7 +377,7 @@ step "scenes" sh -c 'cargo test -p svrngs --test scenes -- --test-threads=2 --sk
 # step's (conformance.rs `seeks_back_to_back`).
 step "conformance canary" cargo test --quiet --workspace --test conformance -- --skip seeks_back_to_back::
 ! reached "conformance canary" || cat target/conformance/*.txt 2>/dev/null | cut -c1-10,25- | sort -u | sed 's/^/           /'
-# The one place a browser is asked to decode media (demo/runs/flakes/
+# The one place a browser is asked to decode media (svrn-docs rings/demo/runs/flakes/
 # 2026-11-12): a lent film played, sought three times and played again
 # once its worker stopped, in each engine (browser/playback.rs), the
 # conformance canary's audio sought back to back (conformance.rs

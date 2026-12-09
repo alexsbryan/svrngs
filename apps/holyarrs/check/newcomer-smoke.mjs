@@ -22,7 +22,7 @@ process.env.XENIA_BROWSER_PROXY = await proxied();
 process.env.XENIA_ALLOW_TEST_TLS = 'true';
 const out = resolve(root, 'target/newcomer-film', new Date().toISOString().replace(/[:.]/g, '-'));
 await mkdir(out, { recursive: true });
-const world = spawn(resolve(root, 'demo/xenia/holyarrs/film-newcomer'), [], {
+const world = spawn(resolve(root, 'apps/holyarrs/check/xenia/film-newcomer'), [], {
   cwd: root,
   stdio: ['pipe', 'pipe', 'inherit'],
 });

@@ -2,7 +2,7 @@
 
 For whoever lends Jellyfin, and whoever's computer is in the room with
 the TV. Measured on one computer, a browser standing in for the TV
-(`demo/runs/u6/2026-10-06-jellyfin-screen/`, u6-2); the real TV is the
+(svrn-docs `rings/demo/runs/u6/2026-10-06-jellyfin-screen/`, u6-2); the real TV is the
 next run's.
 
 **The TV, once.** On a computer in the room, on the TV's WiFi, in the
@@ -34,7 +34,7 @@ finds the TV under the button at the top that casts, by the TV's name
 among every phone signed in as `room`, and starts, pauses and seeks it,
 with nothing ticked (u6-2's run, `c-same`: a phone signed in as the TV's
 own account, which had no permission ticked; five phones in turn in
-u6-9's, `demo/runs/b/2026-10-06/`). What it costs: the room shares one
+u6-9's, svrn-docs `rings/demo/runs/b/2026-10-06/`). What it costs: the room shares one
 account, so a film one person plays shows as played for all, and starts
 where they left it (u6-9's run: the second to pick a film started it
 631 s in).

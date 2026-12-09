@@ -6,11 +6,11 @@
 // certificate. An app saves only there: on `localhost` and its names no
 // engine gives the group's signer, framed under an app, the page's cookie,
 // and over TLS on `page.localhost` WebKit doesn't either (DESIGN §3;
-// demo/runs/security/2026-11-02-webkit-partition/holder-design/
+// svrn-docs rings/demo/runs/security/2026-11-02-webkit-partition/holder-design/
 // run-localhost.txt, run-localhost-tls.txt). So it prints a line that
 // opens Chrome on a profile of its own, told to reach the page through the
 // proxy and to take that one certificate, by its key; and how a group
-// points at the page. Recorded working: demo/runs/dev-page/2026-11-02/.
+// points at the page. Recorded working: svrn-docs rings/demo/runs/dev-page/2026-11-02/.
 //
 //   node web/tests/dev.mjs [site dir]     (else scripts/build-web.sh's target/web/site)
 import { X509Certificate, createHash } from 'node:crypto';
@@ -52,6 +52,6 @@ Or point a group at this page, so svrngs prints its links here. Stop svrngs, the
 
 svrngs checks the page at http://localhost, since nothing but that Chrome reaches the https address, so its links start http://localhost:${port}/. Change that to ${page} too: at http://localhost, apps don't open. A new link stops the group's old one letting anyone in. --origin https://group.svrnme.sh/ points it back.
 
-Safari can't save in an app here. It keeps the page's cookie from the app on every local address (demo/runs/security/2026-11-02-webkit-partition/).
+Safari can't save in an app here. It keeps the page's cookie from the app on every local address (svrn-docs rings/demo/runs/security/2026-11-02-webkit-partition/).
 
 After a change, run scripts/build-web.sh again and reload. Ctrl-C stops this.`);

@@ -28,7 +28,7 @@ const suffix = args.suffix ?? '';
 // its own assertion (wkPage.js `_onTargetCreated`, 1.59.1 through 1.65.1;
 // microsoft/playwright#43067), about one run of this test in five. Here
 // that ends this driver, never the run's shared server and every test on
-// it (demo/runs/flakes/2026-11-19/).
+// it (svrn-docs rings/demo/runs/flakes/2026-11-19/).
 const { context, close } = await launch(args.engine, { own: true });
 const answered = [];
 context.on(

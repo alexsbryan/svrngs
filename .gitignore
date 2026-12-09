@@ -1,8 +1,10 @@
 target/
 node_modules/
 .DS_Store
-# A ralph loop's queue: its plans live in svrn-docs rings/ralph/, never here.
+# Plans and records live in svrn-docs: a loop's queue in rings/ralph/, a
+# demo and its runs in rings/demo/. Never here.
 /ralph/
+/demo/
 __pycache__/
 # Another tool's local state (a Codex session's MCP config).
 .codex/

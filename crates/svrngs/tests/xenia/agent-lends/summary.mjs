@@ -1,7 +1,7 @@
 // The set's summary (5-session-plan.md §6): every account under a folder, side by side as counts out of N for each
 // arm and model, never a score. Accounts of different worlds (manifest hashes) are never put together.
 //
-//   node summary.mjs demo/runs/agent-lends/<date>        writes summary.json there, and prints it
+//   node summary.mjs target/agent-lends/<date>           writes summary.json there, and prints it
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 

@@ -786,7 +786,7 @@ test('a member keeps an app whose computer stopped answering, and a returning co
 });
 
 // Give's page left open while its computer's svrngs is down (give-page-down;
-// finding 2 of demo/runs/give/2026-10-26-scenes/NEEDS_HUMAN.md): each
+// finding 2 of svrn-docs rings/demo/runs/give/2026-10-26-scenes/NEEDS_HUMAN.md): each
 // round's read can't reach svrngs. The page says so within one round, in a
 // person's words, and shows nothing from before as current, so no press
 // acts on what it last read (AGENTS.md 6: an absence is reported, never

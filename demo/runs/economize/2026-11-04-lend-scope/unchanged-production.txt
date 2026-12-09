@@ -1,3 +1,0 @@
-$ git diff --exit-code 7ad807f1 -- crates web resolver scripts apps :!crates/**/tests/** :!web/tests/**
-
-exit 0

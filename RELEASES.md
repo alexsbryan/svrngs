@@ -51,7 +51,7 @@ or blocked the executable. If it ran, join a Linux or Mac computer's group
 from a chat link and from a short address, open a shared file, rerun
 without duplicating membership, sign out and in, and open svrngs from
 Start. Check that a tampered download and an expired invitation are
-refused. Record the run under `demo/runs/`.
+refused. Record the run under svrn-docs `rings/demo/runs/`.
 
 ## V1.20.0, 7 December 2026
 
@@ -574,7 +574,7 @@ phone's page updates itself.
 
 V1.13.3 is the build at `group.svrnme.sh`, from the commit tagged
 `v1.13.3`. Its publication and readback are recorded in
-`demo/runs/v1.13.3/2026-11-21/README.md`.
+svrn-docs `rings/demo/runs/v1.13.3/2026-11-21/README.md`.
 
 ## V1.13.2, 20 November 2026
 
@@ -591,7 +591,7 @@ phone's page updates itself.
 
 V1.13.2 is the build at `group.svrnme.sh`, from the commit tagged
 `v1.13.2`. Its publication and readback are recorded in
-`demo/runs/v1.13.2/2026-11-20/README.md`.
+svrn-docs `rings/demo/runs/v1.13.2/2026-11-20/README.md`.
 
 ## V1.13.1, 20 November 2026
 
@@ -686,7 +686,7 @@ phone's page updates itself.
 
 V1.13.1 is the build at `group.svrnme.sh`, from the commit tagged
 `v1.13.1`. Its publication and readback are recorded in
-`demo/runs/v1.13.1/2026-11-20/README.md`.
+svrn-docs `rings/demo/runs/v1.13.1/2026-11-20/README.md`.
 
 ## V1.12.2, 19 November 2026
 
@@ -716,7 +716,7 @@ phone's page updates itself.
 
 V1.12.2 is the build at `group.svrnme.sh`, from the commit tagged
 `v1.12.2`. Its publication and readback are recorded in
-`demo/runs/v1.12.2/2026-11-19/README.md`.
+svrn-docs `rings/demo/runs/v1.12.2/2026-11-19/README.md`.
 
 ## V1.12.1, 19 November 2026
 
@@ -738,7 +738,7 @@ phone's page updates itself.
 
 V1.12.1 is the build at `group.svrnme.sh`, from the commit tagged
 `v1.12.1`. Its publication and readback are recorded in
-`demo/runs/v1.12.1/2026-11-19/README.md`.
+svrn-docs `rings/demo/runs/v1.12.1/2026-11-19/README.md`.
 
 ## V1.12.0, 18 November 2026
 
@@ -814,7 +814,7 @@ phone's page updates itself.
 
 V1.12.0 is the build at `group.svrnme.sh`, from the commit tagged
 `v1.12.0`. Its publication and readback are recorded in
-`demo/runs/v1.12.0/2026-11-18/README.md`.
+svrn-docs `rings/demo/runs/v1.12.0/2026-11-18/README.md`.
 
 ## V1.11.2, 18 November 2026
 
@@ -842,7 +842,7 @@ restart** on your home page, or run `svrngs update` and then
 
 V1.11.2 is the build at `group.svrnme.sh`, from the commit tagged
 `v1.11.2`. Its publication and readback are recorded in
-`demo/runs/v1.11.2/2026-11-18/README.md`.
+svrn-docs `rings/demo/runs/v1.11.2/2026-11-18/README.md`.
 
 ## V1.11.1, 18 November 2026
 
@@ -873,7 +873,7 @@ and restart** on your home page, or run `svrngs update` and then
 
 V1.11.1 is the build at `group.svrnme.sh`, from the commit tagged
 `v1.11.1`. Its publication and readback are recorded in
-`demo/runs/v1.11.1/2026-11-18/README.md`.
+svrn-docs `rings/demo/runs/v1.11.1/2026-11-18/README.md`.
 
 ## V1.11, 18 November 2026
 
@@ -926,7 +926,7 @@ and restart** on your home page, or run `svrngs update` and then
 
 V1.11 is the build at `group.svrnme.sh`, from the commit tagged `v1.11`.
 Its publication and readback are recorded in
-`demo/runs/v1.11/2026-11-18/README.md`.
+svrn-docs `rings/demo/runs/v1.11/2026-11-18/README.md`.
 
 ## V1.10.1, 17 November 2026
 
@@ -965,7 +965,7 @@ restart** on your home page, or run `svrngs update` and then
 
 V1.10.1 is the build at `group.svrnme.sh`, from the commit tagged
 `v1.10.1`. Its publication and readback are recorded in
-`demo/runs/v1.10.1/2026-11-17/README.md`.
+svrn-docs `rings/demo/runs/v1.10.1/2026-11-17/README.md`.
 
 ## V1.10, 16 November 2026
 
@@ -1024,7 +1024,7 @@ updates itself.
 
 V1.10 is the build at `group.svrnme.sh`, from the commit tagged `v1.10`.
 Its publication and readback are recorded in
-`demo/runs/v1.10/2026-11-16/README.md`.
+svrn-docs `rings/demo/runs/v1.10/2026-11-16/README.md`.
 
 ## V1.9, 16 November 2026
 
@@ -1083,7 +1083,7 @@ itself.
 
 V1.9 is the build at `group.svrnme.sh`, from the commit tagged `v1.9`.
 Its publication and readback are recorded in
-`demo/runs/v1.9/2026-11-16/README.md`.
+svrn-docs `rings/demo/runs/v1.9/2026-11-16/README.md`.
 
 ## V1.8.2, 15 November 2026
 
@@ -1120,7 +1120,7 @@ Everything else works as in V1.8.1. **Update** on your home page, or
 
 V1.8.2 is the build at `group.svrnme.sh`, from the commit tagged `v1.8.2`.
 Its publication and readback are recorded in
-`demo/runs/v1.8.2/2026-11-15/README.md`.
+svrn-docs `rings/demo/runs/v1.8.2/2026-11-15/README.md`.
 
 ## V1.8.1, 14 November 2026
 
@@ -1142,7 +1142,7 @@ svrngs on your computers works as in V1.8. If your home page offers
 
 V1.8.1 is the build at `group.svrnme.sh`, from the commit tagged `v1.8.1`.
 Its publication and readback are recorded in
-`demo/runs/v1.8.1/2026-11-14/README.md`.
+svrn-docs `rings/demo/runs/v1.8.1/2026-11-14/README.md`.
 
 ## V1.8, 13 November 2026
 
@@ -1230,7 +1230,7 @@ jellyfin?"*
 
 V1.8 is the build at `group.svrnme.sh`, from the commit tagged `v1.8`. Its
 publication and readback are recorded in
-`demo/runs/v1.8/2026-11-13/README.md`.
+svrn-docs `rings/demo/runs/v1.8/2026-11-13/README.md`.
 
 ## V1.7, 7 November 2026
 
@@ -1292,7 +1292,7 @@ address, as before.
 
 V1.7 is the build at `group.svrnme.sh`, from the commit tagged `v1.7`. Its
 publication and readback are recorded in
-`demo/runs/v1.7/2026-11-07/README.md`.
+svrn-docs `rings/demo/runs/v1.7/2026-11-07/README.md`.
 
 ## V1.6, 3 November 2026
 
@@ -1323,7 +1323,7 @@ itself after an update.
 
 V1.6 is the build at `group.svrnme.sh`, from commit `SOURCE`, tagged
 `v1.6`. Its publication and readback are recorded in
-`demo/runs/v1.6/2026-11-03/README.md`.
+svrn-docs `rings/demo/runs/v1.6/2026-11-03/README.md`.
 
 ## V1.5, 3 November 2026
 
@@ -1361,12 +1361,12 @@ DataView payloads correctly.
 JSDoc types and structural lint, and split into named views, pure machines
 and I/O edges. The code in the repository is still the code that runs:
 there is no JavaScript build transform. The focused closing review and
-verification are recorded in `demo/runs/economize/2026-11-03-js-read/CLOSE.md`
+verification are recorded in svrn-docs `rings/demo/runs/economize/2026-11-03-js-read/CLOSE.md`
 and svrn-docs `rings/ralph/REVIEW_FINDINGS.md`.
 
 V1.5 is the build at `group.svrnme.sh`, from commit `5a4cb567`, tagged
 `v1.5`. Its publication and readback are recorded in
-`demo/runs/v1.5/2026-11-03/README.md`.
+svrn-docs `rings/demo/runs/v1.5/2026-11-03/README.md`.
 
 ## V1.4, 2 November 2026
 
@@ -1511,7 +1511,7 @@ and an app joins its shelf as one `compose.yaml` with five lines of
 when a friend's computer restarted, yours could go on trying the way it
 had reached the old one, and what you wrote waited a minute or more to
 reach them. Now yours lets that go and finds them again, in about 4
-seconds (`demo/runs/redial/2026-10-27/`).
+seconds (svrn-docs `rings/demo/runs/redial/2026-10-27/`).
 
 **In Money, the payer names who was in on it.** Money's form asks "Who
 was in on it?", with each other person by name. Each one named sees
@@ -1636,7 +1636,7 @@ how your house decides the same way you agree to anything else.
 - It runs on every computer and phone in your group. Nobody keeps a server
   on, and nobody keeps the book.
 
-[`demo/house-rules.md`](demo/house-rules.md) walks through it on one
+svrn-docs `rings/demo/house-rules.md` (svrn-docs `rings/demo/house-rules.md`) walks through it on one
 computer, with three people each on a computer of their own.
 
 **canon decides, svrngs shows.** House rules is built on
@@ -1662,7 +1662,7 @@ two computers within 1.2 s of being brought, in each of three takes. Once
 the third person agreed, every computer and the phone listed the rule
 within 6.1 s. The phone took 4.5 to 4.8 s to open House rules, through
 n0's relays. Nobody has used House rules in a real house yet
-(`demo/runs/canon/2026-10-17-house/README.md`).
+(svrn-docs `rings/demo/runs/canon/2026-10-17-house/README.md`).
 
 **What House rules doesn't do yet.**
 - canon can also draw people by lot, take turns with a shared thing, and
@@ -1692,7 +1692,7 @@ House rules, the grapevine, the doc, the group's life and the pantry, and
 films and movie night where Jellyfin is installed. The last full check
 passed in 801 s. Checking who signed each entry costs a group's 2,000
 entries about 4 ms more when phones wrote them, on 72 ms
-(`demo/runs/authorship/2026-10-24/COST.md`). Nobody has used this release
+(svrn-docs `rings/demo/runs/authorship/2026-10-24/COST.md`). Nobody has used this release
 in a real group yet.
 
 V1.2 is the build at `group.svrnme.sh`, from commit `0c9dc094`, tagged
@@ -1731,7 +1731,7 @@ That's the trade: a phone fetches the goodnight page from
 In a run on one Linux machine, with a phone in each engine on the Mac, the
 goodnight showed 4.0 seconds after the phone asked. A socket opened on the
 first try once the computer was back, and the chat page opened in under
-3.3 seconds (`demo/runs/v1.1.3/2026-10-20/`).
+3.3 seconds (svrn-docs `rings/demo/runs/v1.1.3/2026-10-20/`).
 
 Everything else is V1.1.2's. House rules is still for the next release.
 
@@ -1763,7 +1763,7 @@ person's window lit about 4 seconds after they began to join, most of it
 their wait for n0's relay. When the computer that started the group
 stopped answering, another person's screen drew it "did not answer" 3.5
 seconds later, and everything else still opened
-(`demo/runs/screen/2026-10-18/`, `demo/runs/v1.1.2/2026-10-18/`).
+(svrn-docs `rings/demo/runs/screen/2026-10-18/`, svrn-docs `rings/demo/runs/v1.1.2/2026-10-18/`).
 
 Everything else is V1.1.1's. House rules is still for the next release.
 
@@ -1788,7 +1788,7 @@ That's the trade: a Linux computer starts out using about 15 to 35 MB
 more memory, and the first time it asks everyone in a group of 25 at
 once, it spends about half a second more CPU doing it. After that, asking
 costs it no more than before. Those numbers are from one 32-core machine,
-and nobody has measured a laptop yet (`demo/runs/v1.1.1/2026-10-18/`).
+and nobody has measured a laptop yet (svrn-docs `rings/demo/runs/v1.1.1/2026-10-18/`).
 
 Everything else is V1.1's. House rules is still for the next release.
 
@@ -1870,7 +1870,7 @@ Someone who opens that link on a computer sees the same one line, with
 your group already in it. On a phone, they type their name and press
 **Join**. Either way, they're in within seconds, as themselves.
 
-[`demo/start.md`](demo/start.md) walks through it, with every line and
+svrn-docs `rings/demo/start.md` (svrn-docs `rings/demo/start.md`) walks through it, with every line and
 button and what each one says.
 
 ### What you can do
@@ -1929,7 +1929,7 @@ group to another:
 The replies are sealed: Jo's computer passes them on and can't read them.
 The scene runs end to end in 20 seconds, with three computers run on one
 machine. It's in [`apps/grapevine/`](apps/grapevine/), and
-[`demo/grapevine.md`](demo/grapevine.md) walks through it.
+svrn-docs `rings/demo/grapevine.md` (svrn-docs `rings/demo/grapevine.md`) walks through it.
 
 ### If you build apps
 

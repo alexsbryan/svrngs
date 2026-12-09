@@ -278,8 +278,8 @@ async fn a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking(
         json!(["Bring more to house", "Security"]),
         "{seen:#}"
     );
-    // One look (Ana's twenty words, xenia's order) takes in the open and its line's start
-    // (demo/xenia/findings/wordy-the-group-s-page.md). Plant: 5c6e3b0d.
+    // One look (Ana's twenty words, xenia's order) reaches the open's line (svrn-docs
+    // rings/demo/xenia/findings/wordy-the-group-s-page.md). Plant: 5c6e3b0d.
     assert_eq!(
         first["look"],
         "Sam’s shelf Bring more to house Security You’re in house, as Pia Opening it lets it write its own part",

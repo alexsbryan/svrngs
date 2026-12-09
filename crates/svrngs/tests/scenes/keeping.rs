@@ -36,7 +36,7 @@ async fn keeping(engine: Engine) {
     let scene = Scene::new("keeping", engine).await;
     let (page, _served) = scene.page().await;
     let mut browsers = Browsers::driven(
-        "demo/runs/canon/2026-10-17-house/people.mjs",
+        "crates/svrngs/tests/scenes/drivers/house.mjs",
         engine,
         &[
             ("sam", Engine::Chromium),

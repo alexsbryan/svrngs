@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use svrngs::cli;
 
 // zig's musl malloc (Linux release) kept ~20 KiB per lends read and never returned it; mimalloc keeps none
-// (demo/runs/leak/2026-10-17/).
+// (svrn-docs rings/demo/runs/leak/2026-10-17/).
 #[cfg(target_env = "musl")]
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;

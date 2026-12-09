@@ -122,7 +122,7 @@ class Channel {
 }
 
 // Any CryptoKey in `value`, as Safari's worker loses one (web/tests/
-// handover.mjs `KEYS_LOST`; demo/runs/ios/2026-10-30-observe/keyprobe/phone.log).
+// handover.mjs `KEYS_LOST`; svrn-docs rings/demo/runs/ios/2026-10-30-observe/keyprobe/phone.log).
 const holdsKey = (value) =>
   value instanceof CryptoKey ||
   (value !== null && typeof value === 'object' && Object.values(value).some(holdsKey));
@@ -947,7 +947,7 @@ test('a share refusal to a tab is svrngs’s own page, with the words', async ()
 });
 
 // llama-server's chat page, 415 unless asked gzip (browser/main.rs
-// `gzip_only`, demo/runs/start/2026-10-13-story/ 9).
+// `gzip_only`, svrn-docs rings/demo/runs/start/2026-10-13-story/ 9).
 const CHAT = '<!doctype html><title>llama chat</title><p>Unpacked on the phone.';
 test('a lend answering only in gzip is asked for it, but for a range, and its page unpacked', async () => {
   const worker = lendWorker({
@@ -1107,7 +1107,7 @@ test('a file stamped with this build is the page’s from its host, never the le
 // The shim carries a page's WebSocket to the worker (shim.js), which asks
 // the lend's door to switch a socket over a dial (`switched`). One that
 // fails lets go of its dial, as `lent` does, so the next dials afresh once
-// the computer answers again (demo/runs/doc/2026-10-20/found/lid-45s.jsonl).
+// the computer answers again (svrn-docs rings/demo/runs/doc/2026-10-20/found/lid-45s.jsonl).
 test('a socket opens again once its lender answers again, the page never loaded again', async () => {
   const worker = lendWorker({ lends: [page, shelf] });
   const opened = async () => {

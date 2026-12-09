@@ -397,7 +397,7 @@ try {
   // A page a step leaves reports what the leaving cancels or cuts as page
   // errors, in its engine's own words (WebKit: Jellyfin's `/Sessions/Playing`
   // and a /web/ chunk as Bo leaves it, the lend's worker reading the cut
-  // live body as Bo is removed; demo/runs/flakes/2026-11-12): those are
+  // live body as Bo is removed; svrn-docs rings/demo/runs/flakes/2026-11-12): those are
   // kept apart, never judged by their words; every other error is judged.
   const { left, judged } = leaving(seen.errors, leaves);
   seen.cancellations = left;

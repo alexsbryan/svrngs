@@ -1,5 +1,5 @@
 // A step's page errors, judged by the page they came from, never by their
-// words (demo/runs/flakes/2026-11-12, holyarrs H8). A browser reports the
+// words (svrn-docs rings/demo/runs/flakes/2026-11-12, holyarrs H8). A browser reports the
 // loads a navigation away cancels, and the reads a removal cuts, as page
 // errors, each engine in its own words: WebKit's "Load failed", its access
 // control message, a bundler's ChunkLoadError. A list of those words grows

@@ -1,6 +1,6 @@
 // Each person's browser for the borrow scene (borrow.rs): a computer's
 // Chromium each, one browser a person, kept for the whole scene. It speaks
-// the House rules run's protocol (demo/runs/canon/2026-10-17-house/
+// the House rules run's protocol (svrn-docs rings/demo/runs/canon/2026-10-17-house/
 // people.mjs): it prints `{"ready": true}`, then reads one JSON command a
 // line on stdin and prints one JSON answer a line:
 //

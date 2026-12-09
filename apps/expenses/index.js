@@ -13,7 +13,7 @@
 // name told apart by when each joined (`called`; keys-names). It is drawn
 // again when the group's money changes, by anyone's computer or phone, so
 // a share someone names you in is asked of you on the page you have open
-// (demo/xenia/findings/index.md, the fifth set: Ana never asked, 0 of 6).
+// (svrn-docs rings/demo/xenia/findings/index.md, the fifth set: Ana never asked, 0 of 6).
 import {
   EXPENSE,
   NOT_IN,

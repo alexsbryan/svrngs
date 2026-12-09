@@ -1,4 +1,4 @@
-"""Demo A's three (trio.mjs's JSON) read against demo/a.md's bars, and
+"""Demo A's three (trio.mjs's JSON) read against svrn-docs rings/demo/a.md's bars, and
 each stream's share from the lender's log (the door's `let in, and told
 their share` lines, svrngs_node::door).
 

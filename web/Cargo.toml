@@ -21,7 +21,7 @@ crate-type = ["cdylib"]
 [dependencies]
 # The browser dial was measured WORKED at these pins (Cargo.lock of the
 # measuring build, browser-dial bd-1); iroh is bumped to the relay queue's
-# version (relay-survey: demo/runs/relay-commons/SURVEY.md, "The chosen
+# version (relay-survey: svrn-docs rings/demo/runs/relay-commons/SURVEY.md, "The chosen
 # versions"), whose web probe resolves the same wasm-bindgen set.
 # `unstable-custom-transports` is the WebRTC path's slot (webrtc-page; the
 # node's own Cargo.toml).

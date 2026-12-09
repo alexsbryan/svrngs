@@ -236,8 +236,8 @@ async fn holds_cut(node: &Node, seed: u8, within: Duration) -> bool {
     .is_ok()
 }
 
-/// **A removal goes now, not at the next round** (U7 (e); demo/runs/u7/2026-10-11): ask, cut and hand-on each arrive
-/// within 5 s on a held clock.
+/// **A removal goes now, not at the next round** (U7 (e); svrn-docs rings/demo/runs/u7/2026-10-11): ask, cut and
+/// hand-on arrive in 5 s on a held clock.
 #[tokio::test(start_paused = true)]
 async fn a_removal_reaches_every_computer_without_waiting_for_a_round() {
     let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
@@ -363,8 +363,8 @@ async fn an_unreadable_register_is_said_on_a_hand_on() {
     assert_eq!(after, (409, Outcome::NotDeciderUnread));
 }
 
-/// #211, a leave that outruns its leaver's last act (demo/runs/leave/2026-10-21/SURVEY.md): background sync stopped, so
-/// the test controls what travels.
+/// #211, a leave outrunning its leaver's last act (svrn-docs rings/demo/runs/leave/2026-10-21/SURVEY.md): no background
+/// sync; the test picks what moves.
 mod leave_race {
     use super::*;
     use svrngs_core::tests_support::{applied, record, Batch};

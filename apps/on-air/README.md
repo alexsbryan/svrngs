@@ -14,5 +14,5 @@ infra, outside the size budget (`scripts/lean_check.py:14-16`).
   is what all three share. `page/vendor/` holds `@noble` (see its README).
 - `laws.test.mjs`: air.mjs's laws, run by `scripts/check.sh`.
 - `harness/run.py`: the run, on one host, with each bar judged. Its runs are
-  `demo/runs/onair/`.
+  svrn-docs `rings/demo/runs/onair/`.
 - `nouns.txt`: the words svrngs's code may not use.

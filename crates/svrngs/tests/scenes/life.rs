@@ -1,5 +1,5 @@
-//! The group's life (demo/c.md): joins, lends, a shared folder, a lid closed; a removal cuts the person off everywhere
-//! and nothing new reaches them.
+//! A group's life (svrn-docs rings/demo/c.md): joins, lends, a shared folder, a lid closed; a removal cuts someone off
+//! everywhere from anything new.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};

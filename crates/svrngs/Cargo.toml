@@ -44,7 +44,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 plist = { version = "1.10.3", default-features = false, features = ["serde"] }
 
 # Linux's allocator (main.rs): the malloc of musl as zig builds it keeps
-# what the command frees (demo/runs/leak/2026-10-17/README.md).
+# what the command frees (svrn-docs rings/demo/runs/leak/2026-10-17/README.md).
 [target.'cfg(target_env = "musl")'.dependencies]
 mimalloc = { version = "0.1.52", default-features = false }
 
@@ -132,8 +132,8 @@ name = "acceptance"
 path = "tests/acceptance/main.rs"
 test = false
 
-# The worlds of svrngs's xenia scenes (demo/xenia/README.md): run one at a
-# time, by its scene's command in demo/xenia/; no step of scripts/check.sh
+# The worlds of svrngs's xenia scenes (svrn-docs rings/demo/xenia/README.md): run one at a
+# time, by its scene's command in svrn-docs rings/demo/xenia/; no step of scripts/check.sh
 # runs them, and its clippy step lints them. No harness, so libtest writes
 # nothing on the stdout that carries the scene's line.
 [[test]]

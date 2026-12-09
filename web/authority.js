@@ -185,7 +185,7 @@ export const fromHex = (text) =>
 // An Ed25519 key's 32-byte seed and its public half `pub`, each as hex, as
 // the JWK WebCrypto imports a private Ed25519 key from to sign. Not PKCS #8:
 // Linux's WebKit refuses there every seed whose first byte is 0, 1 in 256,
-// and takes each as a JWK, signing as Node does (demo/runs/webkit-ed25519/
+// and takes each as a JWK, signing as Node does (svrn-docs rings/demo/runs/webkit-ed25519/
 // 2026-11-15).
 /**
  * @param {string} seed

@@ -248,8 +248,7 @@ def needs_yes(changed, show, raised, overs):
     canon = [f for f in changed if f.startswith(".canon/")]
     if canon:
         yes.append(f"the house's record: {', '.join(f'`{f}`' for f in canon)} change")
-    # demo/runs/ holds recorded runs' trees, which nothing here builds.
-    for f in sorted(f for f in changed if Path(f).name in LOCKS and not f.startswith("demo/")):
+    for f in sorted(f for f in changed if Path(f).name in LOCKS):
         try:
             names = added_names(f, show("base", f), show("head", f))
         except (json.JSONDecodeError, AttributeError) as e:

@@ -65,7 +65,7 @@ try {
   // between two of a press's reads can hold no "…": while a new group is
   // read, what acts as you is not drawn (page/acting.js `Acting`), and a
   // press was read there, its group's heading drawn with nothing under it
-  // (demo/runs/webkit-wall/2026-11-03/home-group-held.txt).
+  // (svrn-docs rings/demo/runs/webkit-wall/2026-11-03/home-group-held.txt).
   const rest = ([s, w]) => {
     const texts = [...document.querySelectorAll(s)].map((e) => e.textContent);
     const words = texts.join('\n');

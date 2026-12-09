@@ -562,15 +562,15 @@ enum Nothing {
 /// fetcher a byte within [`ANSWER_WITHIN`] or be taken as asleep.
 const SENDS_LOOK_EVERY: Duration = Duration::from_secs(1);
 
-/// How many looks a turn lasts, about 3 s: long beside a turn change's two queued windows, short so small files wait
-/// less (demo/runs/swarm/2026-11-09/).
+/// Looks per turn, ~3 s: long beside a turn change's two queued windows, short so small files wait less (svrn-docs
+/// rings/demo/runs/swarm/2026-11-09/).
 const LOOKS_A_TURN: u32 = 3;
 
 /// A get, by its connection and its request on it.
 type Get = (u64, u64);
 
-/// One large get sends at a time across fetchers, so the uplink queues one window, not one per get; costs throughput
-/// (`demo/runs/swarm/2026-11-09/`).
+/// One large get at once: the uplink queues one window, not one per fetcher's get; costs throughput (svrn-docs
+/// `rings/demo/runs/swarm/2026-11-09/`).
 struct Sends<A> {
     turn: Option<Get>,
     waiting: VecDeque<(Get, A)>,

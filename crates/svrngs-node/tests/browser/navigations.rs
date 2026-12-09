@@ -3,8 +3,8 @@
 
 use super::*;
 
-/// Playwright 1.59.1's uncaught provisional-target assertion, not a page
-/// exception or a browser disconnect (demo/runs/flakes/2026-11-19/crash.txt).
+/// Playwright 1.59.1's uncaught provisional-target assertion, not a page error or a lost browser (svrn-docs
+/// rings/demo/runs/flakes/2026-11-19/crash.txt).
 fn provisional_target_abort(out: &std::process::Output) -> bool {
     if out.status.code() != Some(1) {
         return false;

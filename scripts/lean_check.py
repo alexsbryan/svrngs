@@ -167,7 +167,7 @@ def counted(base, kinds=CODE):
                 or (rel.startswith("web/vendor/") and rel.endswith(".d.ts"))
                 or (rel.startswith("apps/") and not ships)
                 or (rel.startswith("scripts/") and rel not in scripts) or rel.startswith("xtask/")
-                or rel.startswith(("target/", "demo/runs/", "docs/diagrams/src/", "docs/brand/src/"))
+                or rel.startswith(("target/", "docs/diagrams/src/", "docs/brand/src/"))
                 or re.search(r"(^|/)tests?(_\w+)?\.rs$|_tests?\.rs$|\.test\.m?js$", rel)):
             continue
         yield rel, code(f.read_text(errors="replace"), f.suffix)

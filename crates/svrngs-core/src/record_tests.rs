@@ -18,7 +18,7 @@ fn append(act: RailAct) -> Append {
 }
 
 /// An app's act is its signer's own: it names no one else
-/// (capability-signed; demo/runs/authorship/2026-10-24/DESIGN.md §5).
+/// (capability-signed; svrn-docs rings/demo/runs/authorship/2026-10-24/DESIGN.md §5).
 #[test]
 fn an_app_record_is_written_as_its_signer_s_own() {
     let store = Memory::holding(&[]);

@@ -1,4 +1,4 @@
-// Demo A's three on this host (check.sh `trio`; u5-9, demo/a.md): each
+// Demo A's three on this host (check.sh `trio`; u5-9, svrn-docs rings/demo/a.md): each
 // a browser of their own, entering as person.mjs drives one — Alex on a
 // computer at the lend's origin the bare command printed, Bo and Cy on
 // phones through the page by the group's link — each signing in once

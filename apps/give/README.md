@@ -155,7 +155,7 @@ each app. Once every one has said it, the group's record reads so from
 then on, whatever a later `ready` says.
 
 Any member's computer that lends may keep an app (the operator,
-2026-10-26, on `demo/runs/give/2026-10-26-keep/QUESTION.md`: "The first is
+2026-10-26, on svrn-docs `rings/demo/runs/give/2026-10-26-keep/QUESTION.md`: "The first is
 fine"). A successor the house names waits for a group that asks.
 
 A kept app is lent to the one group that keeps it, under its card's
@@ -179,4 +179,4 @@ name, so one computer keeps one app by that name at a time.
   `crates/svrngs/tests/acceptance/give*.rs`, and its scenes,
   `crates/svrngs/tests/scenes/give.rs` (a start), `give_move.rs` and
   `give_gone.rs` (a computer gone, then back), play it with real svrngs;
-  `demo/give.md` is the run-of-show for people.
+  svrn-docs `rings/demo/give.md` is the run-of-show for people.

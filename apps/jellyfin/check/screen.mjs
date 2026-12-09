@@ -1,4 +1,4 @@
-// u6-2 (DESIGN §3, "The room", call 4; demo/runs/u6/2026-10-06-jellyfin-screen/
+// u6-2 (DESIGN §3, "The room", call 4; svrn-docs rings/demo/runs/u6/2026-10-06-jellyfin-screen/
 // README.md, its parts and how each is read, committed before this):
 // Jellyfin's own client for a screen through the room door. The screen is
 // jellyfin-web in Playwright's Chromium at the room address, a profile

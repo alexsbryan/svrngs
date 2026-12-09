@@ -131,8 +131,7 @@ changes had broken (e1ce2353). The cheap step `reach`
   row's rule holds. *Run by name by scripts/check.sh*: a step, or a file a
   step runs, names it, with `--ignored`. *Run on demand by* a script: that
   tracked script names it, with `--ignored`. *A process of its own*: a test of
-  its crate starts it by its quoted name. *Run by demo/runs/…*: that
-  recorded run's driver exists and names it. *Beside \`test\`*: a long run
+  its crate starts it by its quoted name. *Beside \`test\`*: a long run
   of what a test the gate runs claims. *An instrument* and *fixture
   generator*: readings and files, no claim. *Known failure*: above. A
   reason that says "by hand" is refused: what needs Linux runs by name in
@@ -140,9 +139,7 @@ changes had broken (e1ce2353). The cheap step `reach`
   forwarder`.
 - each `Cargo.toml` and `package.json`, but under `vendor/` or
   `node_modules/`, is a member of the workspace or in a folder a step
-  names, in its command or a file it runs, which builds it: `phone
-  tunnel` and `phone dialer` (`cargo check --locked`, each in a target of
-  its own under `target/`), `canon's page` (`apps/canon/build.sh --check`)
+  names, in its command or a file it runs, which builds it: `canon's page` (`apps/canon/build.sh --check`)
   and `doc bundle` (`apps/doc/bundle/build.sh --check`, the vendored bytes
   held to what the pins build).
 
@@ -211,7 +208,7 @@ when the admitter is back: until then every awake round moves no act, and
 the admitter's one round on return carries it to all. Its tests cross Q, P
 and C (a read's 3 s for each ask): `fragile`, so the touched tier never
 runs them. Its counts and one day's readings, to compare a run against,
-are in `demo/runs/group-of-25/2026-11-30/README.md`.
+are in svrn-docs `rings/demo/runs/group-of-25/2026-11-30/README.md`.
 
 A home page on a group of 25 (W6) needs a browser, so it is the `browser`
 step's, which runs every test of that target with no list to keep and
@@ -332,9 +329,9 @@ missing it is a fault whatever the host's load; otherwise it is a reading
 here. A step's limit (`slowest` in check.sh) is still a constant, since a
 fresh clone has no history. When a person sets a limit or a test's line from
 the board, they copy what they read (`scoreboard.py --all`, and the rows it
-rests on) into `demo/runs/scoreboard/<date>/README.md` with the host and
+rests on) into svrn-docs `rings/demo/runs/scoreboard/<date>/README.md` with the host and
 why, and cite it where the number lives, as the step limits cite
-`demo/runs/step-limit/`.
+svrn-docs `rings/demo/runs/step-limit/`.
 
 ### The slow steps, at once
 
@@ -529,15 +526,17 @@ running app, then take the offered update and reopen the same bookmark. Record
 the release, OS/browser, where either person stops, and every hint they need.
 End with both people able to find the same group and open the original app
 address. Confirm the people bar before running, and keep it separate from the
-automated verdict. Use [the onboarding run-of-show](../demo/onboarding-room.md)
+automated verdict. Use the onboarding run-of-show (svrn-docs `rings/demo/onboarding-room.md`)
 for recording and capability redaction.
 
 Before releasing the keeper, run the field proofs in order against the clean
-candidate checkout. On the Fedora host (from the toolbox, use
-`flatpak-spawn --host` before `python3`):
+candidate checkout. Their drivers live in svrn-docs `rings/demo/runs/` and
+find the checkout by their own place, so copy them into it first (`/demo/`
+is ignored, so the checkout stays clean). On the Fedora host (from the
+toolbox, use `flatpak-spawn --host` before `python3`):
 
 ```sh
-python3 -B demo/runs/release/run.py /tmp/opencode/keeper-release-candidate
+cp -R ~/dev/svrn-docs/rings/demo demo && python3 -B demo/runs/release/run.py /tmp/opencode/keeper-release-candidate
 ```
 
 Use a new evidence directory for each run. It holds `summary.txt` and the
@@ -775,7 +774,7 @@ long-lived connection closure, media playback and browser-origin behavior.
 Media playback has one home, the `playback` step: decoding is what varies with
 the host's load and its media stack, so every other test asserts the bytes a
 film is answered (`film_answered`, or a scene's stream responses, person.mjs
-`streamed`) and none waits on `currentTime` (demo/runs/flakes/2026-11-12).
+`streamed`) and none waits on `currentTime` (svrn-docs rings/demo/runs/flakes/2026-11-12).
 `#[test]` alone does not imply purity: publication's test restarts real processes.
 Exact writer/reader row text formerly repeated in two native workflows now has
 independent golden assertions in the direct question contract. The native cases
@@ -793,7 +792,7 @@ the touched planner's unit/integration/helper/service reach. Measure isolated
 and service-backed runs separately. Complete the full gate once after those
 focused checks pass; do not use it as the wording edit loop.
 
-The first extraction is recorded in `demo/runs/check-tiers/2026-11-11/`:
+The first extraction is recorded in svrn-docs `rings/demo/runs/check-tiers/2026-11-11/`:
 isolated Node laws 0.652 s, real Node integration 15.822 s, warm Rust calibration
 1.418 s, and the complete gate exit 0 in 1,794.463 s. The unit tier also passed
 with Redis absent from PATH and an unavailable Playwright browser installation.
@@ -861,13 +860,13 @@ relay on 127.0.0.1 too: n0 is out of every CLI test (harness 8), not R.
 The isolated Node laws, 234, all deterministic.
 
 Recounted at aa90326d the same way, the `n0` target added
-(demo/runs/flakes/2026-11-13): 956, of which 516 (54.0%) cross no seam
+(svrn-docs rings/demo/runs/flakes/2026-11-13): 956, of which 516 (54.0%) cross no seam
 and 440 at least one: P 432, Q 420, R 206, B 158, C 79, D 10, M 7; the
 two new, n0's contained test and a deterministic one of ad25eab2's. The
 scenes still cross R, a relay on 127.0.0.1, so the share does not move;
 no gate test but `n0`'s depends on n0. The isolated Node laws, 234.
 
-Recounted at 5cfa2609 the same way (demo/runs/flakes/2026-11-13,
+Recounted at 5cfa2609 the same way (svrn-docs rings/demo/runs/flakes/2026-11-13,
 `recount-5cfa2609.out`), after harness 4: 956, of which 528 (55.2%) cross
 no seam and 428 at least one: P 424, Q 408, R 206, B 158, C 79, D 10,
 M 7. The 12: ring_sync's eight exchange tests, rail's three and
@@ -1054,7 +1053,7 @@ Movie Night's startup is B's own: a module held in flight.
    `SCENES_LAST_RELEASE` names v1.13.3's alone), ignored and run by name
    too.
    Sampled with `lsof` over the scenes step's whole process tree
-   (demo/runs/flakes/2026-11-13): every scene's svrngs opened 421 sockets
+   (svrn-docs rings/demo/runs/flakes/2026-11-13): every scene's svrngs opened 421 sockets
    to loopback and 13 to this host's LAN address (night's room), none
    outside, and no person's log names an n0 host, where every one did
    with the shipped binary.
