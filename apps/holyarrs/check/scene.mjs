@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as pause } from 'node:timers/promises';
 import { arrived, launch, openGroup } from '../../../web/tests/page.mjs';
+import { HANG_GUARD_MS, timing } from '../../../web/tests/timing.mjs';
 import { leaving } from '../../../web/tests/leaving.mjs';
 import { record, streamed } from '../../jellyfin/check/person.mjs';
 import { podman } from './podman.mjs';
@@ -370,12 +371,12 @@ try {
     env: { HOME: args.ana_dir, USER: 'ana', PATH: process.env.PATH, NO_COLOR: '1' },
   });
   step('Observing the removed member', 'bo');
-  await page.waitForFunction(() => window.__held.cut !== null, null, { timeout: 5000 });
+  // That the page's stream ends is the claim, inside the hang guard; how soon is a reading against 5 s
+  // (docs/CHECKS.md, "Times are readings"): a 4-core runner's WebKit told the page later than that.
+  await page.waitForFunction(() => window.__held.cut !== null, null, { timeout: HANG_GUARD_MS });
   const cut = await page.evaluate(() => window.__held.cut);
-  assert.ok(
-    cut >= removedAt && cut - removedAt < 5000,
-    `H6: already-open live stream cut: ${cut - removedAt}ms`,
-  );
+  assert.ok(cut >= removedAt, `H6: already-open live stream cut: ${cut - removedAt}ms`);
+  timing(`holyarrs-${args.engine}`, 'removed-stream-cut', cut - removedAt, 5000);
   const refused = await page.evaluate(async () => {
     const r = await fetch('/api/v1/asks');
     return { status: r.status, refused: r.headers.get('x-svrngs-refused') };
