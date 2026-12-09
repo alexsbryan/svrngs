@@ -58,6 +58,20 @@ without duplicating membership, sign out and in, and open svrngs from
 Start. Check that a tampered download and an expired invitation are
 refused. Record the run under svrn-docs `rings/demo/runs/`.
 
+## V1.21.1, 9 December 2026
+
+**Start a group from a Windows PC.** Ana opens group.svrnme.sh on her
+Windows PC to start a group. The page says **Start a group**, where it
+used to tell her to open it from a group's link. Under it: open PowerShell
+from Start, paste and press Enter, with the setup command on one line and
+**Copy Windows setup command** beside it. On a Mac or Linux computer the
+page says **Start a group** above the line to paste into Terminal.
+
+![group.svrnme.sh on a Windows PC: the heading Start a group, then Open PowerShell from Start, paste and press Enter, the setup command on one line, and the Copy Windows setup command button.](docs/pictures/windows/start.png)
+
+Update as you always do, with **Update and restart** on your home page or
+`svrngs update`. Your phone's page updates itself.
+
 ## V1.21.0, 9 December 2026
 
 V1.21.0 lets your group search together on one friend's search account,
