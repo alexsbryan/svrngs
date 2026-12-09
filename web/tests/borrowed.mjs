@@ -54,8 +54,12 @@ await driving(args, async ({ page, origin }) => {
  * @param {string} shown
  */
 async function added(page, link, shown) {
+  // The box is under the shelf, folded for someone just joined.
+  const fold = page.locator('#shelf details');
+  if ((await fold.count()) > 0 && !(await fold.evaluate((d) => d.open)))
+    await fold.locator('summary').click();
   await page.fill('#borrowing', link);
-  await page.locator('#borrow button', { hasText: 'Add' }).click();
+  await page.locator('#borrowing-form button', { hasText: 'Add' }).click();
   await page.waitForSelector(shown, { timeout: 90_000 });
   return page.evaluate(() => ({
     rows: [...document.querySelectorAll('#borrow li span')].map((s) => s.textContent),

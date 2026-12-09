@@ -7,7 +7,7 @@
 // holder whose bytes the lend's worker dials as, since the library's door
 // takes no holder's link for a key it lists; it is let in as nobody.
 import { useEffect, html } from '../ui/view.js?v=__VERSION__';
-import { go, no } from '../ui/machine.js?v=__VERSION__';
+import { go } from '../ui/machine.js?v=__VERSION__';
 import { Field } from '../ui/parts.js?v=__VERSION__';
 import * as store from '../store.js?v=__VERSION__';
 import { wasm } from './dial.js?v=__VERSION__';
@@ -44,32 +44,24 @@ import { PASS_LIFE, handing } from './hand.js?v=__VERSION__';
 
 export const owns = ['borrowed', 'borrowing', 'unborrowed'];
 
-/**
- * Each take once a group is held, else refused.
- * @template M
- * @param {(s: State, m: M, group: string) => Step<State, Effect>} listener
- * @returns {(s: State, m: M) => Step<State, Effect>}
- */
-const held = (listener) => (state, message) =>
-  state.group ? listener(state, message, state.group.id) : no(state, 'no group is held');
-
 /** @type {Takes<State, Message, Effect>} */
 export const takes = {
-  'read borrows': held((state, _, group) =>
-    go(state, {}, {}, { run: 'borrows', group, failed: 'failed' }),
-  ),
+  'read borrows': (state) =>
+    go(state, {}, {}, { run: 'borrows', group: state.group.id, failed: 'failed' }),
   borrows: (state, { rows, said = '' }) =>
     go(state, {}, { borrowed: rows, unborrowed: said, borrowing: said ? state.borrowing : '' }),
   'typed borrowing': (state, { value }) => go(state, {}, { borrowing: value }),
-  borrow: held((state, _, group) =>
-    go(state, {}, {}, { run: 'keep borrow', group, link: state.borrowing ?? '', failed: 'failed' }),
-  ),
-  unborrow: held((state, { label }, group) =>
-    go(state, {}, {}, { run: 'unborrow', group, label, failed: 'failed' }),
-  ),
-  'open borrowed': held((state, { label }, group) =>
-    go(state, {}, { unborrowed: '' }, { run: 'open borrowed', group, label, failed: 'failed' }),
-  ),
+  borrow: (state) => {
+    const link = state.borrowing ?? '';
+    return go(state, {}, {}, { run: 'keep borrow', group: state.group.id, link, failed: 'failed' });
+  },
+  unborrow: (state, { label }) =>
+    go(state, {}, {}, { run: 'unborrow', group: state.group.id, label, failed: 'failed' }),
+  'open borrowed': (state, { label }) => {
+    /** @type {Effect} */
+    const effect = { run: 'open borrowed', group: state.group.id, label, failed: 'failed' };
+    return go(state, {}, { unborrowed: '' }, effect);
+  },
 };
 
 // The page's edge: each link read, kept, taken off or opened here, never
@@ -126,9 +118,7 @@ async function opening(group, label) {
   const until = Math.floor(Date.now() / 1000) + PASS_LIFE - 60;
   const hand = { group: { token: read.token }, lent: [lend], unanswered: [], label };
   const message = await handing(hand, core.borrow_key(link), until);
-  return message.type === 'handed'
-    ? { type: 'borrows', rows: await store.borrowsOf(group) }
-    : { type: 'borrows', rows: await store.borrowsOf(group), said: message.said };
+  return reread(group, message.type === 'handed' ? undefined : message.said);
 }
 
 /** @type {Io<Effect, PageMessage>} */
@@ -140,14 +130,13 @@ export const io = {
 };
 
 // #borrow: each lend a library's link kept here opens, described by what
-// the link says, with Open and Remove; then the box a link is pasted in.
+// the link says, with Open and Remove; nothing while none is kept.
 /** @param {Props} props */
 function Borrows({ s: state, send }) {
-  const id = state.group?.id;
+  const id = state.group.id;
   useEffect(() => {
-    if (id) send({ type: 'read borrows' });
+    send({ type: 'read borrows' });
   }, [id]);
-  if (!id) return null;
   const rows = (state.borrowed ?? []).map((row) => {
     const said = `${row.lend}, lent to “${row.to}” by “${row.from}”.`;
     const open = () => send({ type: 'open borrowed', label: row.label });
@@ -158,6 +147,16 @@ function Borrows({ s: state, send }) {
       <button type="button" aria-label=${`Remove ${row.lend}, lent to ${row.to}`} onClick=${remove}>Remove</button>
     </li>`;
   });
+  return (
+    rows.length > 0 &&
+    html`<section id="borrow"><h2>Lent to your group</h2><ul>${rows}</ul></section>`
+  );
+}
+
+// The box a library's link is pasted in: under the shelf's button, its other
+// way to add something (ui/shelf.js `more`), so the page's first look stays.
+/** @param {Props} props */
+export function BorrowForm({ s: state, send }) {
   const submit = (/** @type {Event} */ event) => {
     event.preventDefault();
     send({ type: 'borrow' });
@@ -166,11 +165,8 @@ function Borrows({ s: state, send }) {
   const attrs = { autocomplete: 'off', required: true, 'aria-describedby': 'unborrowed' };
   const field = Field({ id: 'borrowing', words, value: state.borrowing, attrs, send });
   return html`
-    <section id="borrow">
-      ${rows.length > 0 && html`<h2>Lent to your group</h2><ul>${rows}</ul>`}
-      <form onSubmit=${submit}>${field} <button>Add</button></form>
-      <p id="unborrowed" class="bad">${state.unborrowed}</p>
-    </section>
+    <form id="borrowing-form" onSubmit=${submit}>${field} <button>Add</button></form>
+    <p id="unborrowed" class="bad">${state.unborrowed}</p>
   `;
 }
 
