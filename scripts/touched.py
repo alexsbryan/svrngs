@@ -106,7 +106,11 @@ def main(base, given=None):
         heads = [(ROOT / f).parent.joinpath(h.split("${")[0]).resolve() for u, h in literal if "${" in h and not u and not h.startswith("/")]
         return len(literal) < src.count("import(") or any(h.is_relative_to(ROOT / "web/tests") or not h.is_relative_to(ROOT) for h in heads)
 
-    imports = {f: ({g for g in tests if g != f and Path(g).name in src}, unknown(f, src)) for f, src in tests.items()}
+    # A name as a whole word: owed.mjs is not named by borrowed.mjs.
+    def names(src, f):
+        return re.search(r"(?<![\w.-])" + re.escape(Path(f).name), src) is not None
+
+    imports = {f: ({g for g in tests if g != f and names(src, g)}, unknown(f, src)) for f, src in tests.items()}
 
     def reached_from(start):  # the files named, and whether it may reach any
         seen, todo, more = set(), [start], False
@@ -121,7 +125,7 @@ def main(base, given=None):
     # Each binary's web/tests files: from the drivers it names, None for any.
     drives = {}
     for b, (_, body, _) in bins.items():
-        froms = [reached_from(d) for d in tests if not d.endswith(".test.mjs") and Path(d).name in body]
+        froms = [reached_from(d) for d in tests if not d.endswith(".test.mjs") and names(body, d)]
         drives[b] = None if any(more for _, more in froms) else set().union(*(seen for seen, _ in froms))
 
     crates, reached, why = set(), set(), {}
