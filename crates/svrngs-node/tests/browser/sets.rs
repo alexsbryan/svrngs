@@ -52,13 +52,18 @@ async fn a_friend_connects_to_a_set_once_and_stops_it_once(engine: Engine) {
     let (port, _echoes) = echoes().await;
     let lends = svrngs_node::lend::lends_dir(dirs[0].path());
     std::fs::create_dir_all(&lends).unwrap();
+    // Both engines run at once in one process: a name each, so their sets' labels, and so their ports, differ.
+    let set = match engine {
+        Engine::Chromium => "valheim",
+        Engine::Webkit => "valheim-w",
+    };
     let main = json!({ "port": port, "raw": "udp", "kind": "valheim", "groups": [NS] });
-    let query = json!({ "port": port + 1, "raw": "udp", "kind": "valheim", "part_of": "valheim" });
-    for (name, body) in [("valheim", main), ("valheim-query", query)] {
+    let query = json!({ "port": port + 1, "raw": "udp", "kind": "valheim", "part_of": set });
+    for (name, body) in [(set.to_string(), main), (format!("{set}-query"), query)] {
         let file = lends.join(format!("{name}.json"));
         std::fs::write(file, svrngs_node::node::approving(&body)).unwrap();
     }
-    let connect = "button[aria-label='Connect ada’s valheim']";
+    let connect = format!("button[aria-label='Connect ada’s {set}']");
     let seen = home_page(
         engine,
         &cy,
@@ -67,7 +72,7 @@ async fn a_friend_connects_to_a_set_once_and_stops_it_once(engine: Engine) {
     .await;
     let before = seen["all"].to_string();
     assert!(
-        before.contains("valheim") && !before.contains("valheim-query"),
+        before.contains(set) && !before.contains(&format!("{set}-query")),
         "one row: {seen:#}"
     );
     let on: Value =
@@ -106,7 +111,7 @@ async fn a_friend_connects_to_a_set_once_and_stops_it_once(engine: Engine) {
         );
     }
 
-    let stop = "button[aria-label='Stop ada’s valheim']";
+    let stop = format!("button[aria-label='Stop ada’s {set}']");
     let stopped = home_page(
         engine,
         &cy,
