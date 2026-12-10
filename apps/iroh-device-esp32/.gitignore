@@ -1,0 +1,4 @@
+# adapted from n0-computer/iroh-esp32-examples server-esp32-s3-psram/.gitignore@55b1431
+/.vscode
+/.embuild
+/target

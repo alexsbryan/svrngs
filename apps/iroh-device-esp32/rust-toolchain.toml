@@ -1,0 +1,3 @@
+# adapted from n0-computer/iroh-esp32-examples server-esp32-s3-psram/rust-toolchain.toml@55b1431
+[toolchain]
+channel = "esp"
