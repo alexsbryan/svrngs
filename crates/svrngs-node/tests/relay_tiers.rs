@@ -466,6 +466,100 @@ async fn a_relay_with_a_tiny_rate_throttles_a_lender_and_the_door_refuses_a_rang
     node.endpoint().close().await;
 }
 
+/// **A lend's part never rides the relay** (B4): Sam, on the relay alone, is refused its part as relayed. Plant: no
+/// `!relayed` guard.
+#[tokio::test]
+async fn a_lend_s_part_never_rides_the_relay() {
+    let (said, _heard) = common::heard("folder=info");
+    let any = "127.0.0.1:0".parse::<SocketAddr>().unwrap();
+    let (_server, url) = relay(RelayServer::new(any)).await;
+    let (_dir, node) = ada(&url, &url).await;
+    homed(&node, &url).await;
+    let label = lent_to_sam(&node, unchanging(1 << 20).await);
+    let dialer = sam_dialer(&url, Default::default()).await;
+    let at = EndpointAddr::new(node.endpoint().id()).with_relay_url(url.parse().unwrap());
+    let conn = dialer
+        .connect(at.clone(), svrngs_node::alpn::ALPN)
+        .await
+        .unwrap();
+    let takes = "x-svrngs-blob: 1\r\nRange: bytes=0-1023\r\n";
+    let first = ask(&conn, &label, takes).await;
+    assert!(
+        first.starts_with("HTTP/1.1 206"),
+        "the first open is carried: {first}"
+    );
+    let named = timing::until("Ada's door names the film to Sam by its hash", || async {
+        let said = ask(&conn, &label, takes).await;
+        let named = said.lines().find_map(|l| l.strip_prefix("x-svrngs-blob: "));
+        named
+            .map(str::to_string)
+            .ok_or_else(|| said.lines().next().unwrap_or_default().to_string())
+    })
+    .await;
+    let hash: iroh_blobs::Hash = named.split(' ').next().unwrap().parse().unwrap();
+    let lent = dialer
+        .connect(at, svrngs_node::alpn::Alpn::Blobs.bytes())
+        .await
+        .unwrap();
+    let relayed = lent.paths().iter().any(|p| p.is_selected() && p.is_relay());
+    assert!(relayed, "Sam's only path to Ada is the relay");
+    let held = tempfile::tempdir().unwrap();
+    let store = iroh_blobs::store::fs::FsStore::load(held.path())
+        .await
+        .unwrap();
+    let last =
+        <iroh_blobs::protocol::ChunkRanges as iroh_blobs::protocol::ChunkRangesExt>::last_chunk();
+    let asked = iroh_blobs::protocol::GetRequest::blob_ranges(hash, last);
+    let got = store.remote().execute_get(lent, asked).await;
+    let lines = String::from_utf8_lossy(&said.0.lock().unwrap()).into_owned();
+    // Refused as a get over the relay, not cut after it began: the switch's close is a second guard.
+    let relayed = |l: &&str| l.contains("folder: refused") && l.contains("relayed=true");
+    let refused = lines.lines().any(|l| relayed(&l));
+    assert!(
+        got.is_err(),
+        "Ada sent a part of her lend over the relay: {got:?}"
+    );
+    assert!(
+        refused,
+        "her provider refused the get as one over the relay: {lines}"
+    );
+    dialer.close().await;
+    node.endpoint().close().await;
+}
+
+/// A server on 127.0.0.1, and its port, answering `size` bytes unchanging by a strong `ETag`, ranged as asked.
+async fn unchanging(size: usize) -> u16 {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut asked, _)) = listener.accept().await {
+            let mut buf = vec![0u8; 4096];
+            let n = asked.read(&mut buf).await.unwrap_or(0);
+            let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+            let range = head.lines().find_map(|l| l.strip_prefix("range: bytes="));
+            let at = range.and_then(|r| r.trim().split_once('-'));
+            let (from, to) = at.map_or((0, size - 1), |(f, t)| {
+                (f.parse().unwrap(), t.parse().unwrap_or(size - 1))
+            });
+            let status = match range {
+                Some(_) => {
+                    format!("206 Partial Content\r\ncontent-range: bytes {from}-{to}/{size}")
+                }
+                None => "200 OK".into(),
+            };
+            let body: Vec<u8> = (from..=to).map(|i| (i % 251) as u8).collect();
+            let head = format!(
+                "HTTP/1.1 {status}\r\netag: \"film\"\r\naccept-ranges: bytes\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = asked.write_all(head.as_bytes()).await;
+            let _ = asked.write_all(&body).await;
+        }
+    });
+    port
+}
+
 /// Ada homed at `url`, lending `telly` (a [`serving`] of `big`) to her group, and Sam, let in, connected to her through
 /// `url` alone.
 async fn sam_reaches_ada_at(
