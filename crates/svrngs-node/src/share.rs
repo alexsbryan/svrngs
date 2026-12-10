@@ -275,20 +275,14 @@ pub fn set_of(
     let going = crate::lend::companions(data_dir, name)
         .map_err(|e| ShareRefusal::Unkept(name.clone(), e.to_string()))?;
     let going: Vec<_> = going.iter().map(LendName::as_str).collect();
+    let its = read.as_ref().and_then(|m| m.terms.part_of.clone());
     tracing::debug!(target: "share", lend = %name, %main, found = read.is_some(), ?going, "share: the set it goes in, refused where the main is missing, a companion or itself, or it has companions");
-    match read {
-        None => Err(ShareRefusal::NoMain(main.clone())),
-        Some(_) if main == name => Err(ShareRefusal::Itself(name.clone())),
-        Some(Lend {
-            terms: crate::lend::Terms {
-                part_of: Some(its), ..
-            },
-            ..
-        }) => Err(ShareRefusal::MainGoesWith(main.clone(), its)),
-        Some(_) if !going.is_empty() => {
-            Err(ShareRefusal::HasCompanions(name.clone(), going.join(", ")))
-        }
-        Some(m) => Ok(Some(m)),
+    match (read, its) {
+        (None, _) => Err(ShareRefusal::NoMain(main.clone())),
+        (Some(_), _) if main == name => Err(ShareRefusal::Itself(name.clone())),
+        (Some(_), Some(its)) => Err(ShareRefusal::MainGoesWith(main.clone(), its)),
+        _ if !going.is_empty() => Err(ShareRefusal::HasCompanions(name.clone(), going.join(", "))),
+        (m, None) => Ok(m),
     }
 }
 
@@ -325,14 +319,9 @@ pub fn set_changed(
     match (main, was_in) {
         (Some(main), _) => {
             let was = had.map_or("nobody yet".to_string(), |h| named(&h.terms.audience));
-            let limit = main
-                .terms
-                .limit
-                .map_or(String::new(), |l| format!(", {l} at once"));
-            format!(
-                "{name} was for {was}; it now follows {}: {now}{limit}.\n",
-                main.name
-            )
+            let (limit, main) = (main.terms.limit, &main.name);
+            let limit = limit.map_or(String::new(), |l| format!(", {l} at once"));
+            format!("{name} was for {was}; it now follows {main}: {now}{limit}.\n")
         }
         (None, Some(old)) => {
             format!("{name} goes with {old} no more, and keeps what it had: {now}.\n")

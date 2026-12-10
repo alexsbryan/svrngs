@@ -779,12 +779,8 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 let source = asked
                     .raw
                     .map_or(Source::Port(asked.port), |r| Source::Raw(r, asked.port));
-                let lent = lend::all(&root)
-                    .into_iter()
-                    .flatten()
-                    .flatten()
-                    .find(|l| l.source == source);
-                asked.name = match (lent, with) {
+                let mut lent = lend::all(&root).into_iter().flatten().flatten();
+                asked.name = match (lent.find(|l| l.source == source), with) {
                     (Some(lent), _) => Some(lent.name),
                     (None, share::With::Main(main)) => {
                         Some(share::companion_name(main, asked.port)?)
@@ -2452,12 +2448,8 @@ fn approve_set(
         lend::companions(here.root(), name).map_err(unkept(name, "is approved as before"))?;
     tracing::debug!(target: "cli", lend = %name, ?going, "cli: approve — a lend and each going with it");
     if !going.is_empty() && (pid.is_some() || token.is_some()) {
-        let each = going
-            .iter()
-            .map(LendName::as_str)
-            .collect::<Vec<_>>()
-            .join(", ");
-        let words = format!("--token and --pid each name one port's program, and {each} go with {name}: approve each by its own name with them, or run `svrngs approve {name}` at a terminal");
+        let each: Vec<_> = going.iter().map(LendName::as_str).collect();
+        let words = format!("--token and --pid each name one port's program, and {} go with {name}: approve each by its own name with them, or run `svrngs approve {name}` at a terminal", each.join(", "));
         return Err(Refused::Said(words).into());
     }
     let mut said = approve(here, name, (pid, token), Keeping::Shown)?;
