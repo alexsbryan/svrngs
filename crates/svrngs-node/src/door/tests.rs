@@ -2448,6 +2448,136 @@ fn an_approval_from_before_follows_is_given_what_it_follows_only_from_a_read_it_
     assert_eq!(held, Err(Unsent::Held(Hold::Another)));
 }
 
+/// A UDP lend `name` declared in `dir`, approved for [`in_unit`]`(1, 4, 1)`, one flow open to it, read through `wire`.
+async fn a_udp_lend(
+    name: &str,
+    (wire, key): (&crate::node::Wire, crate::iroh::PublicKey),
+    dir: &std::path::Path,
+    terms: impl FnOnce(&mut crate::lend::Terms),
+) -> (Lend, bound::Flow, std::net::SocketAddr, Using) {
+    let service = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let at = service.local_addr().unwrap();
+    let mut lend = Lend::carried(name, "house").unwrap();
+    lend.source = Source::Raw(Raw::Udp, std::num::NonZeroU16::new(at.port()).unwrap());
+    lend.terms.approved = binding::approve(&in_unit(1, 4, 1).0, None).ok();
+    terms(&mut lend.terms);
+    crate::lend::declare(dir, &lend, None).unwrap();
+    wire.reads(key, at.port(), Ok(in_unit(1, 4, 1)));
+    let using = Using::spawn(None).0;
+    let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let from = socket.local_addr().unwrap();
+    let flow = bound::Flow::open(socket, (at, &using, &lend.name)).await;
+    (lend, flow.unwrap(), from, using)
+}
+
+/// **A UDP lend follows its program through restarts as a TCP one does** (ruling can-d1d1e715a03f B).
+#[tokio::test]
+async fn a_udp_lend_follows_its_program_through_restarts() {
+    let (wire, dir) = (crate::node::Wire::default(), tempfile::tempdir().unwrap());
+    let key = crate::iroh::SecretKey::from_bytes(&[10; 32]).public();
+    let net = wire.net(key);
+    let follows = |t: &mut crate::lend::Terms| t.follows = program(1000, "serve");
+    let (game, flow, ..) = a_udp_lend("game", (&wire, key), dir.path(), follows).await;
+    let port = game.port().unwrap().get();
+    let now = || crate::lend::read(dir.path(), &game.name).unwrap().unwrap();
+    let net: &dyn crate::iroh::Net = &net;
+    let before = now();
+    let restarted = in_unit(2, 5, 1);
+    wire.answers(key, port, answering_as(&restarted, program(1000, "serve")));
+    wire.reads(key, port, Ok(restarted));
+    let check = flow.check((net, dir.path(), &before)).await;
+    assert_eq!(check, Ok(()), "the same program started again");
+    let approved = now().terms.approved.unwrap();
+    assert_eq!((approved.sockets, approved.held), ([2].into(), false));
+    let stale = flow.check((net, dir.path(), &before)).await;
+    assert_eq!(
+        stale,
+        Ok(()),
+        "a flow judged against the approval before it"
+    );
+}
+
+/// **Another program on a UDP lend's port holds it in its file until its lender approves again**, its own program back
+/// too (SHARE_BINDING_REVIEWS §6 #3).
+#[tokio::test]
+async fn another_program_on_a_udp_lend_s_port_holds_it_in_its_file() {
+    use bound::Unsent;
+    let (wire, dir) = (crate::node::Wire::default(), tempfile::tempdir().unwrap());
+    let key = crate::iroh::SecretKey::from_bytes(&[12; 32]).public();
+    let net = wire.net(key);
+    let follows = |t: &mut crate::lend::Terms| t.follows = program(1000, "serve");
+    let (game, flow, ..) = a_udp_lend("game", (&wire, key), dir.path(), follows).await;
+    let port = game.port().unwrap().get();
+    let now = || crate::lend::read(dir.path(), &game.name).unwrap().unwrap();
+    let runs = |id, cgroup, follows| {
+        let read = in_unit(id, cgroup, 1);
+        wire.answers(key, port, answering_as(&read, follows));
+        wire.reads(key, port, Ok(read));
+    };
+    let net: &dyn crate::iroh::Net = &net;
+    runs(3, 6, program(1000, "other"));
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Err(Unsent::Held(Hold::Another)), "another program");
+    assert!(now().terms.approved.unwrap().held, "held in its file");
+    runs(4, 7, program(1000, "serve"));
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(
+        check,
+        Err(Unsent::Held(Hold::Another)),
+        "its own program back"
+    );
+    assert!(now().terms.approved.unwrap().held, "still held");
+}
+
+/// **A UDP lend kept to a unit is renewed after it restarts**, as Give's Quadlet container on Linux: pasta's sockets
+/// are the unit's.
+#[tokio::test]
+async fn a_udp_lend_kept_to_a_unit_is_renewed_after_it_restarts() {
+    use crate::job::{Keep, Now, Scope};
+    use bound::Unsent;
+    let (wire, dir) = (crate::node::Wire::default(), tempfile::tempdir().unwrap());
+    let key = crate::iroh::SecretKey::from_bytes(&[11; 32]).public();
+    let net = wire.net(key);
+    let unit = "game.service";
+    let keep = Keep {
+        unit: unit.into(),
+        files: "f1".into(),
+    };
+    let kept = |t: &mut crate::lend::Terms| t.keep = Some(keep.clone());
+    let (game, flow, from, _using) = a_udp_lend("game", (&wire, key), dir.path(), kept).await;
+    let port = game.port().unwrap().get();
+    let now = || crate::lend::read(dir.path(), &game.name).unwrap().unwrap();
+    let job = Now {
+        keep: keep.clone(),
+        whole: "f1".into(),
+        scope: Scope::Cgroups([5].into()),
+    };
+    wire.jobs(key, unit, Ok(job));
+    let pasta = |cgroup| {
+        let (mut read, took) = in_unit(2, cgroup, 1);
+        let socket = binding::Socket {
+            peer: binding::Peer::To(from),
+            ..in_unit(3, cgroup, 1).0.sockets[0].clone()
+        };
+        read.sockets.push(socket);
+        wire.reads(key, port, Ok((read, took)));
+    };
+    let net: &dyn crate::iroh::Net = &net;
+    pasta(5);
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Ok(()), "renewed by its unit");
+    let approved = now().terms.approved.unwrap();
+    assert_eq!(
+        (approved.sockets, approved.cgroups),
+        ([2, 3].into(), [5].into())
+    );
+    assert_eq!(wire.asked_jobs(key), [(unit.to_string(), Some(5))]);
+    pasta(9);
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Err(Unsent::Held(Hold::Another)), "another unit's");
+    assert!(now().terms.approved.unwrap().held, "held in its file");
+}
+
 /// A grant is renewed by what runs or as the last release made it, else `Changed`; the last release's grant is taken
 /// once and rewritten as one made now.
 #[test]
