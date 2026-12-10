@@ -598,6 +598,528 @@ async fn a_file_already_on_disk_with_the_placed_bytes_is_adopted_not_resent() {
     group.close().await;
 }
 
+/// Appends `who`'s next act after their last in `on`'s journal, signed as theirs, as an older build could write it:
+/// the act.
+fn act_as(on: &Node, who: u8, act: RailAct) -> svrngs_core::Op<svrngs_core::SignedOp> {
+    use svrngs_core::{tests_support::after_in, Op, SignedOp};
+    let ns = seed("films", 9).id();
+    let journal = on.rail().group_dir(&ns).unwrap().join("ring_oplog.jsonl");
+    let key = actor_of(&signing(who));
+    let last: Op<SignedOp> = std::fs::read_to_string(&journal)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str::<Op<SignedOp>>(l).unwrap())
+        .rfind(|op| op.actor == key)
+        .unwrap();
+    let held = after_in(&ns, &signing(who), &last, last.ts_unix + 1, act);
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&journal)
+        .unwrap();
+    let line = serde_json::to_string(&held).unwrap();
+    std::io::Write::write_all(&mut file, format!("{line}\n").as_bytes()).unwrap();
+    held
+}
+
+/// **Plugin code is never sent, taken or deleted; other settings sync.** Red always syncing: Ana sends hers, takes
+/// Cy's; unfiltered, Ben's held one goes.
+#[tokio::test]
+async fn an_app_s_plugin_code_is_never_sent_taken_or_deleted_and_its_settings_sync() {
+    use svrngs_core::{Change, ContentHash, Entry, Placed, SyncPath};
+    let group = Group::new().await;
+    let (ra, rb, rc) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let (ana, cy) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.cy, rc.path()).await,
+    );
+    let at = |dir: &Path, rel: &str, bytes: &[u8]| {
+        std::fs::create_dir_all(dir.join(rel).parent().unwrap()).unwrap();
+        std::fs::write(dir.join(rel), bytes).unwrap();
+    };
+    at(&ana, ".obsidian/app.json", b"{\"theme\":\"dark\"}");
+    at(&ana, ".obsidian/plugins/p/main.js", b"plugin code");
+    at(&ana, ".obsidian/Snippets/s.css", b"a snippet");
+    let code = noise(4_000, b"bytes a plugin path is placed with");
+    at(&cy, "c.md", &code);
+    let settings = || cy.join(".obsidian/app.json").exists() && ana.join("c.md").exists();
+    until(
+        "Ana's settings reach Cy, and Cy's note Ana",
+        &group,
+        settings,
+    )
+    .await;
+
+    // The plant: Cy's act placing plugin code, its bytes the note's, so any copy that takes it can fetch them.
+    let path = SyncPath::parse(".obsidian/Plugins/x/main.js").unwrap();
+    let hash = ContentHash::from_bytes(*blake3::hash(&code).as_bytes());
+    let now = Some((hash, code.len() as u64));
+    let change = Change {
+        path: path.clone(),
+        now,
+        base: None,
+    };
+    let act = RailAct::Synced {
+        folder: "Shared".into(),
+        changes: vec![change],
+    };
+    let placed = act_as(&group.ana, 3, act);
+    // Ben held that version before this release: on his disk, and in his kept state.
+    let ben = rb.path().join("Shared");
+    at(&ben, path.as_str(), &code);
+    let entry = Entry {
+        key: actor_of(&signing(3)),
+        seq: placed.kind.seq,
+        path: path.clone(),
+    };
+    let p = Placed {
+        folder: "Shared".into(),
+        path: path.clone(),
+        hash,
+        size: code.len() as u64,
+        entry,
+        beside: false,
+    };
+    let mtime = std::fs::metadata(ben.join(path.as_str()))
+        .unwrap()
+        .modified()
+        .unwrap();
+    let kept = serde_json::json!({ path.as_str(): { "p": p, "mtime": mtime } });
+    let id = seed("films", 9).id();
+    let state = group
+        .ben
+        .rail()
+        .root()
+        .join(format!("synced-{id}-Shared.json"));
+    std::fs::write(&state, kept.to_string()).unwrap();
+    both_ways(&group.ben, rb.path()).await;
+
+    // A step ends before the next starts: once Ana's second file lands, her first step after the plant has ended.
+    for name in ["later.md", "last.md"] {
+        at(&ana, name, name.as_bytes());
+        let landed = || ben.join(name).exists() && cy.join(name).exists();
+        until("Ana's later file reaches Ben and Cy", &group, landed).await;
+    }
+    group.settle().await;
+    let layout = group.ana.rail().admission(&id).unwrap().layout();
+    let paths: Vec<String> = layout
+        .iter()
+        .map(|p| p.path.as_str().to_lowercase())
+        .collect();
+    assert!(
+        !paths
+            .iter()
+            .any(|p| p.contains("/p/main.js") || p.contains("s.css")),
+        "never sent: {paths:?}"
+    );
+    assert!(
+        paths.contains(&path.as_str().to_lowercase()),
+        "Ben's held copy is not sent as a delete: {paths:?}"
+    );
+    assert!(
+        !ana.join(path.as_str()).exists(),
+        "Ana never takes the placed plugin"
+    );
+    for dir in [&ben, &cy] {
+        assert!(
+            dir.join(".obsidian/app.json").exists(),
+            "settings sync to {dir:?}"
+        );
+        assert!(
+            !dir.join(".obsidian/plugins/p/main.js").exists(),
+            "{dir:?} gets no plugin"
+        );
+        assert!(
+            !dir.join(".obsidian/Snippets/s.css").exists(),
+            "{dir:?} gets no snippet"
+        );
+    }
+    assert_eq!(
+        std::fs::read(ben.join(path.as_str())).unwrap(),
+        code,
+        "Ben's own copy is never deleted"
+    );
+    group.close().await;
+}
+
+// ── Stopping a folder on one computer (canon can-9694ce11928b, choice 2) ──
+
+/// `node` asked to stop sharing `dir`, as `share --folder <dir> --stop` asks: its status and its answer's text.
+async fn stop_sharing(node: &Node, dir: &Path) -> (u16, String) {
+    let answer = http()
+        .post(format!(
+            "http://{}{}",
+            node.api_addr(),
+            svrngs_node::folder::STOP_ROUTE
+        ))
+        .asked_as_you()
+        .json(&serde_json::json!({ "dir": dir }))
+        .send()
+        .await
+        .unwrap();
+    (answer.status().as_u16(), answer.text().await.unwrap())
+}
+
+/// The entry key `node`'s record places at `path` in films's folder, or none.
+fn writer_of(node: &Node, path: &str) -> Option<String> {
+    let layout = node
+        .rail()
+        .admission(&seed("films", 9).id())
+        .unwrap()
+        .layout();
+    layout
+        .into_iter()
+        .find(|p| p.path.as_str() == path && !p.beside)
+        .map(|p| p.entry.key)
+}
+
+/// **Stopping writes no act and deletes nothing; sharing again resends nothing.** Red with the loop left running: c.bin
+/// reaches Ana.
+#[tokio::test]
+async fn a_stopped_folder_writes_no_act_deletes_nothing_and_resumes_without_resending() {
+    let group = Group::new().await;
+    let (ra, rb, rc) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    let cy = both_ways(&group.cy, rc.path()).await;
+    let first = noise(20_000, b"before the stop");
+    std::fs::write(ana.join("a.bin"), &first).unwrap();
+    until("Ana's file reaches Ben", &group, || {
+        ben.join("a.bin").exists()
+    })
+    .await;
+
+    let (status, said) = stop_sharing(&group.ben, &ben).await;
+    assert_eq!(status, 200, "{said}");
+    assert!(said.contains("\"Shared\""), "{said}");
+    let id = seed("films", 9).id();
+    let ben_key = actor_of(&signing(2));
+    let mark = |n: &Node| n.rail().digest(&id).unwrap().get(&ben_key).cloned();
+    let stopped_at = mark(&group.ana);
+    std::fs::write(ben.join("c.bin"), b"written while stopped").unwrap();
+    std::fs::write(ana.join("b.bin"), b"written by Ana meanwhile").unwrap();
+    until("control: Ana's new file reaches Cy", &group, || {
+        cy.join("b.bin").exists()
+    })
+    .await;
+    group.settle().await;
+    assert!(
+        !ben.join("b.bin").exists(),
+        "a stopped folder takes nothing"
+    );
+    assert!(!ana.join("c.bin").exists(), "nor sends anything");
+    assert_eq!(mark(&group.ana), stopped_at, "stopping wrote no act");
+    assert_eq!(
+        std::fs::read(ben.join("a.bin")).unwrap(),
+        first,
+        "nor deleted a file here"
+    );
+    assert!(
+        ana.join("a.bin").exists() && cy.join("a.bin").exists(),
+        "nor anywhere else"
+    );
+    let again = stop_sharing(&group.ben, &ben).await;
+    assert_eq!(again.0, 409, "a folder not shared is said so: {}", again.1);
+    assert!(
+        again.1.contains("is not a folder this computer shares"),
+        "{}",
+        again.1
+    );
+
+    both_ways(&group.ben, rb.path()).await;
+    let caught_up = || ben.join("b.bin").exists() && ana.join("c.bin").exists();
+    until(
+        "sharing again takes and sends what changed meanwhile",
+        &group,
+        caught_up,
+    )
+    .await;
+    group.settle().await;
+    assert_eq!(
+        writer_of(&group.ana, "a.bin"),
+        Some(actor_of(&signing(1))),
+        "a.bin is not resent"
+    );
+    let conflicted = |d: &Path| {
+        names(d)
+            .into_iter()
+            .filter(|n| n.contains("(conflict"))
+            .count()
+    };
+    assert_eq!(
+        (conflicted(&ana), conflicted(&ben)),
+        (0, 0),
+        "{:?} {:?}",
+        names(&ana),
+        names(&ben)
+    );
+    group.close().await;
+}
+
+/// Whether `node`'s /v1/groups says `dir`, a folder of films here, is gone (surface.rs `vanished`).
+async fn said_gone(node: &Node, dir: &Path) -> Result<(), String> {
+    let answer = http()
+        .get(format!("http://{}/v1/groups", node.api_addr()))
+        .asked_as_you()
+        .send()
+        .await;
+    let groups: serde_json::Value = answer.unwrap().json().await.unwrap();
+    let vanished = groups["groups"][0]["vanished"].clone();
+    let named = vanished
+        .as_array()
+        .is_some_and(|v| v.iter().any(|d| d.as_str() == dir.to_str()));
+    named
+        .then_some(())
+        .ok_or_else(|| format!("vanished: {vanished}"))
+}
+
+/// **A folder whose directory is gone deletes nothing, and syncs again once back.** Red with no refusal: Ana loses
+/// a.bin; unwatched: later.txt.
+#[tokio::test]
+async fn a_folder_whose_directory_is_gone_deletes_nothing_and_syncs_again_once_back() {
+    let group = Group::new().await;
+    let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    let only = noise(10_000, b"the only file");
+    std::fs::write(ana.join("a.bin"), &only).unwrap();
+    until("Ana's file reaches Ben", &group, || {
+        ben.join("a.bin").exists()
+    })
+    .await;
+    // The plant: a one-file folder's directory gone while svrngs runs, as an unplugged disk's.
+    std::fs::remove_dir_all(&ben).unwrap();
+    timing::until("Ben's home page says his folder is gone", || {
+        said_gone(&group.ben, &ben)
+    })
+    .await;
+    group.settle().await;
+    assert!(
+        ana.join("a.bin").exists(),
+        "Ana keeps it: {:?}",
+        names(&ana)
+    );
+
+    // Plugged in again: the directory back with its file, and one more written while it was away.
+    std::fs::create_dir_all(&ben).unwrap();
+    std::fs::write(ben.join("a.bin"), &only).unwrap();
+    std::fs::write(ben.join("away.txt"), b"written while it was away").unwrap();
+    until("what was written away reaches Ana", &group, || {
+        ana.join("away.txt").exists()
+    })
+    .await;
+    std::fs::write(ben.join("later.txt"), b"written once it was back").unwrap();
+    until(
+        "a file written once back reaches Ana by its file event",
+        &group,
+        || ana.join("later.txt").exists(),
+    )
+    .await;
+    assert!(
+        said_gone(&group.ben, &ben).await.is_err(),
+        "no longer said gone"
+    );
+    group.close().await;
+}
+
+/// **A folder's directory on another device than shared, an empty mount point, deletes nothing.** Red with the
+/// device unchecked: Ana loses a.bin.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_on_another_device_than_shared_deletes_nothing_for_the_group() {
+    use std::os::unix::fs::MetadataExt as _;
+    let group = Group::new().await;
+    let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    std::fs::write(ana.join("a.bin"), noise(10_000, b"on the disk")).unwrap();
+    until("Ana's file reaches Ben", &group, || {
+        ben.join("a.bin").exists()
+    })
+    .await;
+    // The plant: a test can't mount, so the kept device is another, as a mount point's parent disk differs from it.
+    let id = seed("films", 9).id();
+    let kept = group
+        .ben
+        .rail()
+        .root()
+        .join(format!("synced-{id}-Shared.device"));
+    let real = std::fs::metadata(&ben).unwrap().dev();
+    std::fs::write(&kept, (real + 1).to_string()).unwrap();
+    std::fs::remove_file(ben.join("a.bin")).unwrap();
+    timing::until("Ben's home page says his folder's disk is gone", || {
+        said_gone(&group.ben, &ben)
+    })
+    .await;
+    group.settle().await;
+    assert!(
+        ana.join("a.bin").exists(),
+        "Ana keeps it: {:?}",
+        names(&ana)
+    );
+    group.close().await;
+}
+
+// ── Several versions of a file, settled on the home page (canon can-9694ce11928b, choice 1) ──
+
+/// `body` posted to `node`'s home page at `path`, as its own page posts it, with its origin's proof: status and text.
+async fn on_home(node: &Node, path: &str, body: &serde_json::Value) -> (u16, String) {
+    let home = format!("svrngs.localhost:{}", node.api_addr().port());
+    let text = body.to_string();
+    let answer = http()
+        .post(format!("http://{}{path}", node.api_addr()))
+        .header("host", &home)
+        .headers(on_wire::proved(node, None, "POST", path, &text).await)
+        .header("sec-fetch-site", "same-origin")
+        .header("sec-fetch-mode", "cors")
+        .header("origin", format!("http://{home}"))
+        .header("content-type", "application/json")
+        .body(text)
+        .send()
+        .await
+        .unwrap();
+    (answer.status().as_u16(), answer.text().await.unwrap())
+}
+
+/// The paths with several versions `node`'s /v1/groups lists for films, each with its versions' places.
+async fn conflicts(node: &Node) -> serde_json::Value {
+    let answer = http()
+        .get(format!("http://{}/v1/groups", node.api_addr()))
+        .asked_as_you()
+        .send()
+        .await;
+    let groups: serde_json::Value = answer.unwrap().json().await.unwrap();
+    groups["groups"][0]["conflicts"].clone()
+}
+
+/// **Keep this one and Keep both settle a file's versions everywhere, on the home page alone.** Red with the route
+/// on the members' protocol.
+#[tokio::test]
+async fn a_file_s_versions_are_settled_on_the_home_page_and_never_over_the_network() {
+    let group = Group::new().await;
+    let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    for name in ["c.json", "d.json"] {
+        std::fs::write(ana.join(name), noise(9_000, name.as_bytes())).unwrap();
+    }
+    until("Ana's files reach Ben", &group, || {
+        ben.join("c.json").exists() && ben.join("d.json").exists()
+    })
+    .await;
+    for name in ["c.json", "d.json"] {
+        std::fs::write(ana.join(name), noise(9_100, b"ana")).unwrap();
+        std::fs::write(ben.join(name), noise(9_200, b"ben")).unwrap();
+    }
+    let four = || names(&ana).len() == 4 && names(&ben).len() == 4;
+    until("both versions of each in both directories", &group, four).await;
+    let listed = conflicts(&group.ana).await;
+    let listed = listed.as_array().unwrap();
+    assert_eq!(listed.len(), 2, "{listed:?}");
+    let c = listed.iter().find(|c| c["path"] == "c.json").unwrap();
+    let beside = c["copies"][1].as_str().unwrap().to_string();
+    assert_eq!(c["copies"][0], "c.json", "the one at the path first: {c}");
+    assert_eq!(c["dir"], ana.to_str().unwrap());
+    let chosen = std::fs::read(ana.join(&beside)).unwrap();
+
+    let keep = |path: &str, keep: Option<&str>| serde_json::json!({ "group": seed("films", 9).id(), "dir": ana, "path": path, "keep": keep });
+    // Over the members' protocol, as Ben's computer could ask Ana's: never answered.
+    let bridge = on_wire::bridge_as(&signing(2), &group.ana, svrngs_core::alpn::Alpn::Member).await;
+    let asked = http()
+        .post(format!("http://{}/folder/keep", bridge.local_addr()))
+        .json(&keep("c.json", Some(&beside)));
+    let refused = asked.send().await.unwrap().status();
+    assert!(
+        !refused.is_success(),
+        "the members' protocol settles nothing: {refused}"
+    );
+    assert_eq!(
+        conflicts(&group.ana).await.as_array().unwrap().len(),
+        2,
+        "still both"
+    );
+
+    let kept = on_home(&group.ana, "/folder/keep", &keep("c.json", Some(&beside))).await;
+    assert_eq!(kept.0, 204, "{}", kept.1);
+    let both = on_home(&group.ana, "/folder/keep", &keep("d.json", None)).await;
+    assert_eq!(both.0, 204, "{}", both.1);
+    let settled = || {
+        let one = |d: &Path| {
+            std::fs::read(d.join("c.json")).ok() == Some(chosen.clone())
+                && !d.join(&beside).exists()
+        };
+        one(&ana) && one(&ben) && names(&ana).len() == 3 && names(&ben).len() == 3
+    };
+    until(
+        "c.json is the chosen version everywhere, d.json's two kept",
+        &group,
+        settled,
+    )
+    .await;
+    group.settle().await;
+    assert_eq!(
+        conflicts(&group.ana).await,
+        serde_json::json!([]),
+        "nothing left to choose"
+    );
+    let again = on_home(&group.ana, "/folder/keep", &keep("c.json", Some("c.json"))).await;
+    assert_eq!(again.0, 403, "{}", again.1);
+    assert!(again.1.contains("has one version now"), "{}", again.1);
+    group.close().await;
+}
+
+/// **A file received is held at the path it came by**, however the disk cases it. Planted: Ben's `Notes` named
+/// `notes`; red sent `notes/x.md`.
+#[tokio::test]
+async fn a_file_received_is_held_at_the_path_it_came_by() {
+    let group = Group::new().await;
+    let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    std::fs::create_dir_all(ana.join("Notes")).unwrap();
+    std::fs::write(ana.join("Notes/x.md"), b"ana's note").unwrap();
+    until("Ana's note reaches Ben", &group, || {
+        ben.join("Notes/x.md").exists()
+    })
+    .await;
+    // The plant: Ben's disk names the file `notes/x.md`, as one that ignores case does where `notes/` was already.
+    std::fs::rename(ben.join("Notes"), ben.join("notes")).unwrap();
+    if !ben.join("Notes/x.md").exists() {
+        // A disk that keeps case: the same file by both names, as the other disk reads it.
+        std::fs::create_dir(ben.join("Notes")).unwrap();
+        std::fs::hard_link(ben.join("notes/x.md"), ben.join("Notes/x.md")).unwrap();
+    }
+    std::fs::write(ben.join("later.md"), b"later").unwrap();
+    until("Ben's later file reaches Ana", &group, || {
+        ana.join("later.md").exists()
+    })
+    .await;
+    group.settle().await;
+    let ns = seed("films", 9).id();
+    let layout = group.ana.rail().admission(&ns).unwrap().layout();
+    let paths: std::collections::BTreeSet<String> =
+        layout.into_iter().map(|p| p.path.into()).collect();
+    assert_eq!(paths, ["Notes/x.md".into(), "later.md".into()].into());
+    group.close().await;
+}
+
 // ── A synced folder is one group's (syp-4 a) ──────────────────────────
 
 /// Whether `at` holds `bytes`; else what it holds, and how often `held` was asked.

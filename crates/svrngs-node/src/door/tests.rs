@@ -1373,7 +1373,6 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
         ("crates/svrngs-node/src/door/bound.rs", "dial: checked by bound"),
         ("crates/svrngs-node/src/door/bound.rs", "dial: a checked flow"),
         ("crates/svrngs-node/src/door/bound.rs", "dial: witness the unit before saving access"),
-        ("crates/svrngs-node/src/door.rs", "dial: unwritten probe"),
         ("crates/svrngs-node/src/door/udp.rs", "dial: member's programs"),
         ("crates/svrngs-node/src/share.rs", "dial: unwritten probe"),
         // Its person's own service, asked by `svrngs check <port>` as any program of theirs may.
@@ -2525,6 +2524,54 @@ async fn a_udp_lend_follows_its_program_through_restarts() {
     );
 }
 
+/// **A bundled UDP lend records its program and follows it through restarts and a reboot**: a game's second port.
+#[tokio::test]
+async fn a_bundled_udp_lend_records_its_program_and_follows_it_through_restarts() {
+    let (wire, dir) = (crate::node::Wire::default(), tempfile::tempdir().unwrap());
+    let key = crate::iroh::SecretKey::from_bytes(&[32; 32]).public();
+    let net = wire.net(key);
+    let mut main = Lend::carried("valheim", "house").unwrap();
+    main.source = Source::Raw(Raw::Udp, std::num::NonZeroU16::new(2456).unwrap());
+    crate::lend::declare(dir.path(), &main, None).unwrap();
+    let bundled = |t: &mut crate::lend::Terms| t.part_of = Some(main.name.clone());
+    let (game, flow, ..) = a_udp_lend("valheim-2457", (&wire, key), dir.path(), bundled).await;
+    let port = game.port().unwrap().get();
+    let now = || crate::lend::read(dir.path(), &game.name).unwrap().unwrap();
+    let net: &dyn crate::iroh::Net = &net;
+    let first = in_unit(1, 4, 1);
+    wire.answers(key, port, answering_as(&first, program(1000, "serve")));
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Ok(()), "carried as approved");
+    assert_eq!(
+        now().terms.follows,
+        program(1000, "serve"),
+        "the program it follows recorded"
+    );
+    let restarted = in_unit(2, 5, 1);
+    wire.answers(key, port, answering_as(&restarted, program(1000, "serve")));
+    wire.reads(key, port, Ok(restarted));
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Ok(()), "the same program started again");
+    let approved = now().terms.approved.unwrap();
+    assert_eq!((approved.sockets, approved.held), ([2].into(), false));
+    let (mut empty, _) = in_unit(9, 9, 2);
+    empty.sockets.clear();
+    wire.reads(key, port, Ok((empty, binding::Took::Datagram)));
+    wire.answers(key, port, Ok(crate::uid::Answering::default()));
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Err(bound::Unsent::Away), "stopped across a reboot");
+    let back = in_unit(3, 6, 2);
+    wire.answers(key, port, answering_as(&back, program(1000, "serve")));
+    wire.reads(key, port, Ok(back));
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Ok(()), "back in the new boot");
+    let approved = now().terms.approved.unwrap();
+    assert_eq!(
+        (approved.sockets, approved.boot, approved.held),
+        ([3].into(), Some(2), false)
+    );
+}
+
 /// **A flow judged against an approval svrngs has since renewed writes its lend's file no more**, however steady its
 /// traffic: no revision, no event.
 #[tokio::test]
@@ -2643,6 +2690,37 @@ async fn another_program_seen_holds_a_udp_lend_though_gone_by_the_read_that_woul
         "the check's hold stands"
     );
     assert!(now().terms.approved.unwrap().held, "held in its file");
+}
+
+/// **A followed UDP lend stopped across a reboot is away, not held**, and its program back in the new boot carries it.
+#[tokio::test]
+async fn a_followed_udp_lend_stopped_across_a_reboot_is_away_and_its_program_back_carries_it() {
+    use bound::Unsent;
+    let (wire, dir) = (crate::node::Wire::default(), tempfile::tempdir().unwrap());
+    let key = crate::iroh::SecretKey::from_bytes(&[29; 32]).public();
+    let net = wire.net(key);
+    let follows = |t: &mut crate::lend::Terms| t.follows = program(1000, "serve");
+    let (game, flow, ..) = a_udp_lend("game", (&wire, key), dir.path(), follows).await;
+    let port = game.port().unwrap().get();
+    let now = || crate::lend::read(dir.path(), &game.name).unwrap().unwrap();
+    let net: &dyn crate::iroh::Net = &net;
+    let (mut empty, _) = in_unit(9, 9, 2);
+    empty.sockets.clear();
+    wire.reads(key, port, Ok((empty, binding::Took::Datagram)));
+    wire.answers(key, port, Ok(crate::uid::Answering::default()));
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Err(Unsent::Away), "stopped after a reboot");
+    assert!(!now().terms.approved.unwrap().held, "not held in its file");
+    let back = in_unit(5, 8, 2);
+    wire.answers(key, port, answering_as(&back, program(1000, "serve")));
+    wire.reads(key, port, Ok(back));
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Ok(()), "its program back in the new boot");
+    let approved = now().terms.approved.unwrap();
+    assert_eq!(
+        (approved.sockets, approved.boot, approved.held),
+        ([5].into(), Some(2), false)
+    );
 }
 
 /// **Another program on a UDP lend's port holds it in its file until its lender approves again**, its own program back
@@ -2793,6 +2871,115 @@ async fn a_udp_lend_kept_to_a_unit_is_renewed_after_it_restarts() {
     let check = flow.check((net, dir.path(), &now())).await;
     assert_eq!(check, Err(Unsent::Held(Hold::Another)), "another unit's");
     assert!(now().terms.approved.unwrap().held, "held in its file");
+}
+
+/// **A UDP lend kept to a unit, stopped across a reboot, is away, not held**, and renewed once its unit runs it again.
+#[tokio::test]
+async fn a_kept_udp_lend_stopped_across_a_reboot_is_away_and_renewed_once_its_unit_runs_it() {
+    use crate::job::{Keep, Now, Scope};
+    use bound::Unsent;
+    let (wire, dir) = (crate::node::Wire::default(), tempfile::tempdir().unwrap());
+    let key = crate::iroh::SecretKey::from_bytes(&[30; 32]).public();
+    let net = wire.net(key);
+    let unit = "valheim.service";
+    let keep = Keep {
+        unit: unit.into(),
+        files: "f1".into(),
+    };
+    let kept = |t: &mut crate::lend::Terms| t.keep = Some(keep.clone());
+    let (game, flow, ..) = a_udp_lend("valheim", (&wire, key), dir.path(), kept).await;
+    let port = game.port().unwrap().get();
+    let now = || crate::lend::read(dir.path(), &game.name).unwrap().unwrap();
+    let net: &dyn crate::iroh::Net = &net;
+    let (mut empty, _) = in_unit(9, 9, 2);
+    empty.sockets.clear();
+    wire.reads(key, port, Ok((empty, binding::Took::Datagram)));
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Err(Unsent::Away), "stopped after a reboot");
+    assert!(!now().terms.approved.unwrap().held, "not held in its file");
+    let job = Now {
+        keep: keep.clone(),
+        whole: "f1".into(),
+        scope: Scope::Cgroups([5].into()),
+    };
+    wire.jobs(key, unit, Ok(job));
+    let (read, _) = in_unit(2, 5, 2);
+    wire.reads(key, port, Ok((read, binding::Took::Datagram)));
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Ok(()), "its unit runs it in the new boot");
+    let approved = now().terms.approved.unwrap();
+    assert_eq!(
+        (approved.cgroups, approved.boot, approved.held),
+        ([5].into(), Some(2), false)
+    );
+}
+
+/// **Another program on a followed UDP lend's port after a reboot holds it in its file**, as in the boot it was approved.
+#[tokio::test]
+async fn another_program_on_a_followed_udp_lend_s_port_after_a_reboot_holds_it() {
+    use bound::Unsent;
+    let (wire, dir) = (crate::node::Wire::default(), tempfile::tempdir().unwrap());
+    let key = crate::iroh::SecretKey::from_bytes(&[31; 32]).public();
+    let net = wire.net(key);
+    let follows = |t: &mut crate::lend::Terms| t.follows = program(1000, "serve");
+    let (game, flow, ..) = a_udp_lend("game", (&wire, key), dir.path(), follows).await;
+    let port = game.port().unwrap().get();
+    let now = || crate::lend::read(dir.path(), &game.name).unwrap().unwrap();
+    let net: &dyn crate::iroh::Net = &net;
+    let other = in_unit(5, 8, 2);
+    wire.answers(key, port, answering_as(&other, program(1000, "other")));
+    wire.reads(key, port, Ok(other));
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Err(Unsent::Held(Hold::Another)), "another program");
+    assert!(now().terms.approved.unwrap().held, "held in its file");
+}
+
+/// **A TCP lend kept to a unit is renewed when listed after the unit restarts**, as at start and on a home page.
+#[tokio::test]
+async fn a_tcp_lend_kept_to_a_unit_is_renewed_when_listed_after_it_restarts() {
+    use crate::job::{Keep, Now, Scope};
+    use bound::Unsent;
+    let (wire, dir) = (crate::node::Wire::default(), tempfile::tempdir().unwrap());
+    let key = crate::iroh::SecretKey::from_bytes(&[12; 32]).public();
+    let net = wire.net(key);
+    let mut embed = Lend::carried("embed", "house").unwrap();
+    embed.source = Source::Port(std::num::NonZeroU16::new(8101).unwrap());
+    embed.terms.approved = binding::approve(&in_unit(1, 4, 1).0, None).ok();
+    let unit = "svrngs-keeper-embed.service";
+    let keep = Keep {
+        unit: unit.into(),
+        files: "f1".into(),
+    };
+    embed.terms.keep = Some(keep.clone());
+    crate::lend::declare(dir.path(), &embed, None).unwrap();
+    let now = || crate::lend::read(dir.path(), &embed.name).unwrap().unwrap();
+    let _service = wire.listen(key, 8101);
+    let job = Now {
+        keep,
+        whole: "f1".into(),
+        scope: Scope::Cgroups([5].into()),
+    };
+    wire.jobs(key, unit, Ok(job));
+    let net: &dyn crate::iroh::Net = &net;
+    wire.reads(key, 8101, Ok(in_unit(2, 9, 2)));
+    let listed = bound::listed((net, dir.path(), &now())).await;
+    assert_eq!(
+        listed,
+        (Some(true), Err(Unsent::Held(Hold::Another))),
+        "another unit's"
+    );
+    wire.reads(key, 8101, Ok(in_unit(3, 5, 2)));
+    let listed = bound::listed((net, dir.path(), &now())).await;
+    assert_eq!(
+        listed,
+        (Some(true), Ok(())),
+        "renewed by its unit, restarted"
+    );
+    let approved = now().terms.approved.unwrap();
+    assert_eq!(
+        (approved.sockets, approved.cgroups, approved.held),
+        ([3].into(), [5].into(), false)
+    );
 }
 
 /// **A kept UDP lend whose program starts again letting another account listen beside it isn't renewed**, as Share

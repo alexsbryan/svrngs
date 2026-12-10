@@ -39,6 +39,8 @@ mod upgrade;
 mod controller;
 // Share as it meets Keep and Give (§2.7).
 mod share;
+// Share: a game on UDP ports through its restarts and its computer's (§2.7).
+mod game;
 // Give: what each Give scenario shares (§2.8, its cast).
 mod give;
 // Give: set up and start for the group (§2.8).

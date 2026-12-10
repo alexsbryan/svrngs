@@ -201,16 +201,19 @@ async function priorMagnets(folder) {
     files.includes('schema.sql') && files.includes('index.html'),
     `${tag}'s Magnets: ${files}`,
   );
-  const to = join(folder, 'apps/magnets');
-  mkdirSync(to, { recursive: true });
+  // Written beside the folder, then moved in whole: a step that caught it half written listed Magnets
+  // before its schema.sql.
+  const staged = join(world, 'magnets');
   for (const name of files) {
     const { stdout: bytes } = await run('git', ['show', `${tag}:apps/magnets/${name}`], {
       ...limit,
       encoding: 'buffer',
     });
-    mkdirSync(dirname(join(to, name)), { recursive: true });
-    await writeFile(join(to, name), bytes);
+    mkdirSync(dirname(join(staged, name)), { recursive: true });
+    await writeFile(join(staged, name), bytes);
   }
+  mkdirSync(join(folder, 'apps'), { recursive: true });
+  await rename(staged, join(folder, 'apps/magnets'));
 }
 
 async function magnetsBefore(s) {

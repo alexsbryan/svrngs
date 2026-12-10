@@ -17,7 +17,7 @@ import { answered, needs } from './running-look.js?v=__VERSION__';
 import { again, get, post } from './routes.js?v=__VERSION__';
 /** @import { Home } from './group.js?v=__VERSION__' */
 /** @import { Choice } from './group-choice.js?v=__VERSION__' */
-/** @import { Paths } from './lend-found.js?v=__VERSION__' */
+/** @import { Message as Lending, Paths, State as Lend } from './lend-found.js?v=__VERSION__' */
 /** @import { Shown, State } from './running-look.js?v=__VERSION__' */
 /** @import { Drawn, Targeted } from '../ui/view.js?v=__VERSION__' */
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
@@ -36,7 +36,10 @@ export const SAID = {
   looked: (state) => {
     const missed = state.unlisted ? ` UDP ports can’t be listed here: ${state.unlisted}.` : '';
     const found = /** @type {Shown[]} */ (state.found).length > 0;
-    return `${found ? '' : 'No other apps found. Start one, then look again.'}${missed}`;
+    const none = state.kept
+      ? `Nothing on port ${state.kept.port} can be lent now. Start ${state.kept.name}, then press Lend again.`
+      : 'No other apps found. Start one, then look again.';
+    return `${found ? '' : none}${missed}`;
   },
 };
 
@@ -68,7 +71,7 @@ const AS = [
 /**
  * A program found: it, HOME's groups to lend it to, and HOME's
  * `dispatch`, told once it is lent.
- * @typedef {{ r: Shown, groups: Choice[], home: Home }} FoundProps
+ * @typedef {{ r: Shown, groups: Choice[], home: Home, open?: boolean }} FoundProps
  */
 
 // The names of the groups ticked, "House and Trip", for the lend's button.
@@ -82,11 +85,11 @@ const chosen = (groups, ticked) =>
 // A program found, unlent: its fields filled with the program the table knows by name, a UDP port a port, and the
 // process the look showed and its start, so one that changed since is refused (SHARE_BINDING §5.1).
 /** @param {Shown} shown @returns {import('./lend-found.js?v=__VERSION__').State} */
-const unlent = ({ port, raw, program, answer }) => ({
+const unlent = ({ port, raw, name, program, answer }) => ({
   at: { lend: 'unlent' },
   port,
   raw: raw ?? '',
-  name: program ?? '',
+  name: name ?? program ?? '',
   kind: program ?? '',
   said: '',
   groups: [],
@@ -122,17 +125,51 @@ const Details = ({ keeps, sends, rows = [], by = '' }) =>
     ${rows.length > 0 && html`<p>Your group’s terms${by}: ${rows.join('; ')}.</p>`}
   </details>`;
 
+// The one question of a program svrngs ships no terms for (lend-found.js
+// `Ask`), none where it asks none: what its group's file dropped, the paths
+// to keep back, filled with what it offers and named by the question, and a
+// tick to save them as the group's terms.
+/** @param {{ state: Lend, kind: string, waiting: boolean, send: (m: Lending) => void }} props */
+const KeepBack = ({ state, kind, waiting, send }) => {
+  const { ask } = state;
+  if (!ask) return null;
+  const hint = `keeps-${state.port}`;
+  const ticked = (/** @type {Targeted<HTMLInputElement>} */ event) =>
+    send({ type: 'save', on: event.currentTarget.checked });
+  return html`
+    ${ask.reopened && html`<p>${ask.reopened}</p>`}
+    <p>
+      <${Field}
+        name="keeps"
+        words=${`${ask.question} `}
+        value=${state.keeps ?? ''}
+        attrs=${{ disabled: waiting, 'aria-describedby': hint }}
+        send=${send}
+      />
+    </p>
+    <p id=${hint}>Paths with a space between. Leave it empty to keep nothing back.</p>
+    <${Tick} on=${state.save ?? false} disabled=${waiting} change=${ticked}>
+      Save these as your group’s terms for ${state.kind.trim() || kind}, so whoever lends it next starts from them
+    </${Tick}>
+  `;
+};
+
+// A lend made, said in its line with what became of a save of its paths.
+/** @param {{ state: Lend, names: string, done: { current: HTMLParagraphElement | null } }} props */
+const Lit = ({ state, names, done }) => {
+  // `state.l` is the lend 'lent' made, which set 'lent' with it.
+  const lent = /** @type {Shown} */ (state.l);
+  const saved = lent.saved ? ` ${lent.saved}` : '';
+  return html`<li><p class="lit" tabindex="-1" data-lent=${lent.name} ref=${done}>Lent to ${names}.${saved}</p></li>`;
+};
+
 /** @param {FoundProps} props */
-export function Found({ r: shown, groups, home }) {
+export function Found({ r: shown, groups, home, open = false }) {
   const [state, send] = useMachine('LEND', LEND(home), unlent(shown));
   const names = chosen(groups, state.groups).join(' and ');
   const done = useRef(/** @type {HTMLParagraphElement | null} */ (null));
   useEffect(() => done.current?.focus(), [state.at.lend]);
-  if (state.at.lend === 'lent') {
-    // `state.l` is the lend 'lent' made, which set 'lent' with it.
-    const lent = /** @type {Shown} */ (state.l);
-    return html`<li><p class="lit" tabindex="-1" data-lent=${lent.name} ref=${done}>Lent to ${names}.</p></li>`;
-  }
+  if (state.at.lend === 'lent') return html`<${Lit} state=${state} names=${names} done=${done} />`;
   const fields =
     !shown.kind &&
     FIELDS.map(
@@ -144,7 +181,7 @@ export function Found({ r: shown, groups, home }) {
   const words = names ? `Lend ${kind} to ${names}` : `Lend ${kind}`;
   return html`
     <li>
-      <details>
+      <details open=${open}>
         <summary>${line(shown)}</summary>
         <${PageOrPort} shown=${shown} raw=${state.raw} send=${send} /> ${fields}
         <p>${needs(shown)} Who can open ${kind}?</p>
@@ -154,6 +191,7 @@ export function Found({ r: shown, groups, home }) {
           waiting=${busy === 'busy'}
           send=${send}
         />
+        <${KeepBack} state=${state} kind=${kind} waiting=${busy === 'busy'} send=${send} />
         <${Act}
           words=${state.review ? 'Yes, lend it' : words}
           doing=${{ state: busy }}

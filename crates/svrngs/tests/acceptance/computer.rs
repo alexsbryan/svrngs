@@ -264,11 +264,12 @@ impl Computer {
         crate::common::redeemed_at(self.api, &open).await
     }
 
-    /// A port of this computer's own block nothing listens on now.
+    /// A port of this computer's own block nothing listens on now, TCP or UDP.
     pub fn port(&self) -> u16 {
         let mut ports = self.ports.lock().unwrap();
         for port in ports.by_ref() {
-            if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            let free = std::net::TcpListener::bind(("127.0.0.1", port)).is_ok();
+            if free && std::net::UdpSocket::bind(("127.0.0.1", port)).is_ok() {
                 return port;
             }
         }

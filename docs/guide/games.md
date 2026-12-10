@@ -35,6 +35,12 @@ game's UDP port shows as *UDP port 34197*; a TCP one svrngs doesn't know
 asks **What is it?**, a page or a port. Give it a name and the program,
 tick who can open it, then press **Yes, lend it**.
 
+Keep a UDP game's packets small. svrngs sends a UDP packet larger than about
+1,200 bytes in pieces, and if one piece is lost, the whole packet is lost:
+nothing sends it again. Most games already send small packets. To see the
+drops, start svrngs with `RUST_LOG=door=debug`: each lost packet is logged
+with its size and how many pieces were missing.
+
 ## Lend a game with more than one port
 
 A Valheim server takes two UDP ports, 2456 and 2457. Lend the first, then

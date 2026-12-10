@@ -162,8 +162,9 @@ async function carry(group, why, kept = group) {
   }
 }
 /**
- * The yes to `app`'s new version: the act named at the computer, signed
- * here as the chain's next line, kept as unsent, then carried.
+ * The yes to `app`'s new version: the files named at the computer, signed
+ * here as a yes to `app` alone, the chain's next line, kept as unsent,
+ * then carried.
  * @param {Group} group
  * @param {string} app
  * @returns {Promise<PageMessage>}
@@ -176,8 +177,8 @@ async function running(group, app) {
   ]);
   const at = group.line ?? { seq: -1, id: null };
   const now = Math.floor(Date.now() / 1000);
-  const signed = core.sign_line(key, group.id, now, at.seq + 1, at.id, JSON.stringify(sign));
-  const line = JSON.parse(signed);
+  const files = JSON.stringify(sign?.files ?? null);
+  const line = JSON.parse(core.sign_yes(key, group.id, now, at.seq + 1, at.id, app, files));
   const carried = await store.opened({
     ...group,
     line: { seq: line.seq, id: line.id },

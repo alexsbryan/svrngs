@@ -1810,6 +1810,78 @@ async fn what_the_page_lends_is_what_it_showed() {
     alex.net().close().await;
 }
 
+/// **The page asks which paths to keep back of a program with no shipped terms**: it offers the last lend's, and the
+/// answer is the lend's.
+#[tokio::test]
+async fn the_page_asks_which_paths_to_keep_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let alex = on_wire::start(1, dir.path()).await;
+    let alex_is = (
+        svrngs_node::Person::parse("alex").unwrap(),
+        vec![svrngs_node::actor_of(&signing(1))],
+    );
+    alex.rail()
+        .set_seed(NS, &Roster::new([alex_is].into_iter().collect()))
+        .unwrap();
+    let home = format!("svrngs.localhost:{}", alex.api_addr().port());
+    let own =
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{home}\r\n");
+    let running = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = running.local_addr().unwrap().port();
+    on_wire::answers(&alex, port, Ok(svrngs_node::node::answering()));
+    let (pad, kind) = (
+        lend::LendName::parse("pad").unwrap(),
+        lend::Program::parse("pad").unwrap(),
+    );
+    std::fs::create_dir_all(dir.path().join("last")).unwrap();
+    std::fs::write(lend::last_path(dir.path(), &kind), r#"["/api/delete"]"#).unwrap();
+    let body = format!(
+        r#"{{"port":{port},"name":"pad","kind":"pad","groups":["{NS}"],"pid":1,"start":1}}"#
+    );
+    let review = ask(&Browser::of(&alex), "POST", &home, "/running", &own, &body).await;
+    let reviewed = review.json();
+    let asked = &reviewed["ask"];
+    assert_eq!(
+        asked["question"],
+        "Friends can reach every part of pad except /api/delete. Keep any paths back? e.g. /api/delete"
+    );
+    assert_eq!(asked["kept"], "/api/delete", "the last lend's, offered");
+    assert_eq!(
+        asked["reopened"],
+        "Your last lend of pad kept back /api/delete. svrngs keeps it back unless you say otherwise."
+    );
+    let token = reviewed["token"].as_str().expect("a review").to_owned();
+    let answered = r#""keeps":"/api/delete /api/pull""#;
+    let confirm = format!(
+        r#"{},"token":"{token}",{answered}}}"#,
+        body.trim_end_matches('}')
+    );
+    let lent = ask(
+        &Browser::of(&alex),
+        "POST",
+        &home,
+        "/running/confirm",
+        &own,
+        &confirm,
+    )
+    .await;
+    assert_eq!(lent.status, 200, "{}", lent.json());
+    let path = |p: &str| lend::RefusedPath::parse(p).unwrap();
+    let kept = lend::read(dir.path(), &pad).unwrap().unwrap().terms.refused;
+    assert_eq!(
+        kept,
+        [path("/api/delete"), path("/api/pull")],
+        "the answer is the lend's own terms"
+    );
+    assert_eq!(
+        lent.json()["saved"],
+        serde_json::Value::Null,
+        "no yes, nothing saved"
+    );
+    drop(running);
+    alex.net().close().await;
+}
+
 /// **Keep sharing it approves only what the page showed** (SHARE_BINDING §5.4; its REVIEWS §6 #6, #7), by token. Three
 /// plants watched failing.
 #[tokio::test]
@@ -2050,6 +2122,54 @@ async fn keep_sharing_it_is_offered_only_where_approving_it_would_be_taken() {
         theirs.map(|a| a.sockets),
         Some([7].into()),
         "the LAN one not"
+    );
+    alex.net().close().await;
+}
+
+/// **Asked about one port, the look reads it alone** (#45): a kept program's Lend gets its port's row.
+/// Red: every listener the whole look finds.
+#[tokio::test]
+async fn running_asked_about_one_port_reads_that_port_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let alex = on_wire::start(1, dir.path()).await;
+    // Ports Lend apps offers (share.rs `OFFERED`), held while the test runs.
+    let listen = |from: u16| {
+        (from..40_000)
+            .find_map(|p| std::net::TcpListener::bind(("127.0.0.1", p)).ok())
+            .expect("a free TCP port among those offered")
+    };
+    let kept = listen(20_000 + u16::try_from(std::process::id() % 10_000).unwrap());
+    let port = kept.local_addr().unwrap().port();
+    let other = listen(port + 1);
+    let other = u64::from(other.local_addr().unwrap().port());
+    let home = format!("svrngs.localhost:{}", alex.api_addr().port());
+    let own = "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\n";
+    let browser = Browser::of(&alex);
+    let look = |path: String| {
+        let (browser, home) = (&browser, &home);
+        async move { ask(browser, "GET", home, &path, own, "").await }
+    };
+    let ports = |got: &Got| {
+        let rows = got.json()["running"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        rows.iter()
+            .map(|r| r["port"].as_u64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    let all = look("/running".into()).await;
+    assert!(
+        ports(&all).contains(&other),
+        "the look finds the other: {}",
+        all.body
+    );
+    let one = look(format!("/running?port={port}")).await;
+    assert_eq!(
+        (one.status, ports(&one)),
+        (200, vec![u64::from(port)]),
+        "{}",
+        one.body
     );
     alex.net().close().await;
 }

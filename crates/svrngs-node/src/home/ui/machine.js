@@ -141,7 +141,7 @@ export const late = (state, kind, serial) =>
 /**
  * The step of a page's one read of something in `region`: `start` asks it,
  * numbered, and an answer older than the last read asked is refused by name,
- * before any case takes it. `done` answers it, at `at`, the `fields` it
+ * before any case takes it, with what its message carries. `done` answers it, at `at`, the `fields` it
  * carries kept; `unread` fails it. `taker` says whose step it is.
  * @param {{ region: string, start: string, reading: string, done: string, at: string, fields: string[], taker: string }} read
  * @returns {(state: any, message: any) => any}
@@ -152,12 +152,13 @@ export const reads =
     const [asked, serial] = ask(state, region);
     const old = message.type === start ? '' : late(state, region, message.n);
     if (old) return no(state, old);
-    if (message.type === start)
+    const { type, ...carried } = message;
+    if (type === start)
       return go(
         state,
         { [region]: reading },
         { asked },
-        { run: start, n: serial, failed: 'unread' },
+        { ...carried, run: start, n: serial, failed: 'unread' },
       );
     if (message.type === done)
       return go(

@@ -344,6 +344,8 @@ test('a lend from what runs here is in the index and in What you lend at once', 
       terms: null,
       pid: null,
       start: null,
+      keeps: null,
+      save: false,
     },
     {
       port,
@@ -355,6 +357,8 @@ test('a lend from what runs here is in the index and in What you lend at once', 
       pid: null,
       start: null,
       token: 'reviewed',
+      keeps: null,
+      save: false,
     },
   ]);
   assert.deepEqual(at.text(`${row} p.lit`), ['Lent to house.']);

@@ -16,7 +16,7 @@ use std::os::unix::process::CommandExt as _;
 
 use svrngs_node::api::{build, ApiError, Withheld, API_FILE, PROVE_WITHIN, TOKEN_FILE};
 use svrngs_node::door::bound::{Bound, Unsent};
-use svrngs_node::folder::{FolderAsk, PROGRAMS_ROUTE};
+use svrngs_node::folder::{FolderAsk, FolderStop, PROGRAMS_ROUTE};
 use svrngs_node::home::{LinkMade, Linking, LINKS_ROUTE, WHEN};
 use svrngs_node::iroh::{RelayConfig, RelayUrl};
 use svrngs_node::job::{self, LOGIN_AGENT, LOGIN_UNIT};
@@ -132,6 +132,8 @@ pub enum Verb {
         dir: PathBuf,
         group: String,
     },
+    /// `share --folder --stop`, asked of svrngs running here: the directory, absolute.
+    StopFolder(PathBuf),
     /// The lends named, served to this computer's network.
     Room(Vec<LendName>),
     /// `remove` or `handover` (U7), asked of svrngs running here: which, the person, the group as typed, and when the
@@ -236,7 +238,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let (mut open, mut staging, mut here) = (false, false, None);
     let mut joined = None;
     let mut more = Vec::new();
-    let (mut minutes, mut done, mut pause) = (None, false, false);
+    let (mut minutes, mut done, mut pause, mut stop) = (None, false, false, false);
     let mut with = None;
     while let Some(arg) = it.next() {
         // Every valued flag is read here and refused one way, `not`; `--relay` and `--joined` only where they are
@@ -317,6 +319,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             }
             "--done" if verb == "mine" => done = true,
             "--pause" if verb == "share" => pause = true,
+            "--stop" if verb == "share" => stop = true,
             "--no-run" if verb == "join" => run = false,
             "--device" if verb == "link" => device = true,
             "--print" if verb == "open" => print = true,
@@ -392,6 +395,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     }
     match (verb.as_str(), folder, group) {
         ("share", Some(_), _) if preview => return Err("--plan reviews a port, not a folder".into()),
+        ("share", Some(dir), _) if stop => {
+            let dir = std::path::absolute(&dir).map_err(|e| format!("--folder `{dir}`: {e}"))?;
+            return Ok(Verb::StopFolder(dir));
+        }
+        ("share", None, _) if stop => return Err("--stop stops sharing a folder: `svrngs share --folder <dir> --stop`".into()),
         ("share", Some(dir), Some(group)) => {
             let dir = std::path::absolute(&dir).map_err(|e| format!("--folder `{dir}`: {e}"))?;
             return Ok(Verb::Folder { dir, group });
@@ -655,7 +663,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         Verb::Version => format!("svrngs {}\n", build()),
         Verb::Guide => svrngs_node::surface::GUIDE.to_string(),
         Verb::Check(dir, was) => {
-            let port = dir.to_str().and_then(|p| share::resolve_target(p).ok());
+            let port = dir.to_str().and_then(|p| share::target(p, |_| false).ok());
             let port = port.filter(|_| was.is_none() && !dir.exists());
             tracing::debug!(target: "cli", ?port, "cli: check — a port when no folder of that name is here, its service judged; else the folder");
             let mut report = match port {
@@ -734,6 +742,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         Verb::Keep(port, args) => keep(here, &port, &args).await?,
         Verb::Rules(name, flags) => rules(here, name, &flags).await? + "\n",
         Verb::Folder { dir, group } => format!("{}\n", folder(here, dir, &group).await?),
+        Verb::StopFolder(dir) => stop_folder(here, dir).await?,
         Verb::Remove {
             kind,
             person,
@@ -848,8 +857,12 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let theirs = terms.as_ref().map_or("", |(t, _)| *t);
             let mut lend = share::lend_of(&asked, known, theirs)?;
             lend.terms.part_of = was.clone();
-            let lend = lend;
             let terminal = here.terminal();
+            let asks = share::asks_paths(&lend.kind, asked.raw);
+            if asks {
+                let by = terms.as_ref().map_or("", |(_, by)| by.as_str());
+                keep_back(here, &mut lend, terminal && !preview, (by, asked.port))?;
+            }
             let availability = if !(preview || terminal) {
                 Availability::ThisRun
             } else {
@@ -934,6 +947,9 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             moved.transpose().map_err(unmoved)?;
             eprintln!("{line}");
             eprint!("{}", also_listens(here, &lend, &witness.answers));
+            if let Some((theirs, _)) = terms.as_ref().filter(|_| asks && terminal) {
+                offer_terms(here, &lend, theirs)?;
+            }
             let mut lend = lend::read(&root, &lend.name)
                 .ok()
                 .flatten()
@@ -1062,6 +1078,20 @@ async fn folder(here: &impl Here, dir: PathBuf, reference: &str) -> Result<Strin
     tracing::debug!(target: "cli", ?asked, ok, "cli: the folder's ask answered");
     ok.then_some(text.clone())
         .ok_or(Refused::Folder(text).into())
+}
+
+/// `share --folder --stop`, asked of the running node: this computer stops sharing `dir`, its files kept, the group's
+/// copies untouched.
+async fn stop_folder(here: &impl Here, dir: PathBuf) -> Result<String, Refusal> {
+    let asked = FolderStop { dir: dir.clone() };
+    let (ok, text) = here.ask(svrngs_node::folder::STOP_ROUTE, &asked).await?;
+    tracing::debug!(target: "cli", dir = %dir.display(), ok, "cli: the folder's stop answered");
+    let read = serde_json::from_str(&text).ok().filter(|_| ok);
+    let stopped: serde_json::Value = read.ok_or(Refused::Folder(text))?;
+    let id = stopped["group"].as_str().unwrap_or_default();
+    let group = called(&group::groups(here.root()), id);
+    let dir = dir.display();
+    Ok(format!("This computer no longer shares {dir}. Its files stay here, and nothing changed on anyone else's computer. To share it again: svrngs share --folder {dir} --group {group}\n"))
 }
 
 /// `svrngs room`: the lends `names` names turned on for the room by svrngs running here ([`room::ROUTE`]), and the room
@@ -2109,15 +2139,19 @@ impl std::fmt::Display for Said {
                 }
                 let (table, group) = (share::kept_of(kind, ""), share::kept_of(kind, theirs));
                 let (kept, typed): (Vec<_>, Vec<_>) = lend.terms.refused.iter().partition(|p| table.contains(p));
-                let said = format!(": your groups' programs/{kind}.txt keeps it back");
-                for path in typed {
-                    let why = if group.contains(path) { said.as_str() } else { "" };
-                    writeln!(f, "They cannot open {}{why}.", path.as_str())?;
+                // One line for each reason paths are kept back, never one line a path.
+                let (filed, own): (Vec<&RefusedPath>, Vec<_>) = typed.into_iter().partition(|p| group.contains(p));
+                let listed = |paths: &[&RefusedPath]| paths.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", ");
+                if !own.is_empty() {
+                    writeln!(f, "They cannot open {}.", listed(&own))?;
+                }
+                if !filed.is_empty() {
+                    let them = if filed.len() == 1 { "it" } else { "them" };
+                    writeln!(f, "They cannot open {}: your groups' programs/{kind}.txt keeps {them} back.", listed(&filed))?;
                 }
                 if !kept.is_empty() {
-                    let paths: Vec<&str> = kept.iter().map(|p| p.as_str()).collect();
                     writeln!(f, "They cannot open {}: svrngs keeps these back whenever a {} is lent, since they show one person's use of it to the others or change it for everyone.",
-                        paths.join(", "), lend.kind)?;
+                        listed(&kept), lend.kind)?;
                 }
                 if let Some(words) = &lend.terms.asks {
                     writeln!(
@@ -2275,6 +2309,56 @@ fn sends_said(here: &impl Here, lend: &Lend) -> Result<bool, Refusal> {
         eprintln!("Apps your friends open on their computers can only read {name}, not send to it at {at}; people in your group still use all of it that isn't kept back. To let apps send, run this again in a terminal and type y.");
     }
     Ok(yes)
+}
+
+/// `share`'s one question for a program with no shipped terms (can-73253e18435e): its answer if `asked`, else the
+/// stronger set.
+fn keep_back(
+    here: &impl Here,
+    lend: &mut Lend,
+    asked: bool,
+    (by, port): (&str, NonZeroU16),
+) -> Result<(), Refusal> {
+    let unread = |e: lend::LendError| Refused::Said(e.to_string());
+    let last = lend::last_kept(here.root(), &lend.kind).map_err(unread)?;
+    let (kept, reopened) = share::stronger(&lend.terms.refused, &last);
+    let reopened = share::reopened_words(&lend.kind, &reopened, by).map(|w| w + "\n");
+    let question = reopened.unwrap_or_default() + &share::keep_back_question(&lend.kind, &kept);
+    let enter = match kept.as_slice() {
+        [] => "Enter alone for none".to_string(),
+        _ => format!(
+            "Enter alone keeps {}, - keeps none back",
+            share::spaced(&kept)
+        ),
+    };
+    let answer = if asked {
+        let words =
+            format!("{question}\nType them with a space between, then press Enter ({enter}): ");
+        here.prompt(&lend.name, &words, true)?
+    } else {
+        let kind = &lend.kind;
+        eprintln!("{question} To keep a path back, run this again in a terminal, or add it: `svrngs share {port} --program {kind} --refuse /api/delete`.");
+        None
+    };
+    tracing::debug!(target: "cli", lend = %lend.name, asked, answered = answer.is_some(), kept = kept.len(), "cli: share — which paths friends can't reach, its lender's answer or the stronger set");
+    lend.terms.refused =
+        share::kept_answer(answer.as_deref().unwrap_or(""), kept).map_err(unread)?;
+    Ok(())
+}
+
+/// Offers to save what `lend` keeps back as its groups' `programs/<kind>.txt` (can-73253e18435e), when it differs from
+/// `theirs`.
+fn offer_terms(here: &impl Here, lend: &Lend, theirs: &str) -> Result<(), Refusal> {
+    let offers = share::offers(&lend.kind, &lend.terms.refused, theirs);
+    tracing::debug!(target: "cli", lend = %lend.name, offers, "cli: share — its paths offered as its groups' terms where they differ");
+    let asked = format!("Save this as your groups' terms for {}, so whoever lends it next is offered the same? Type y, then press Enter: ", lend.kind);
+    if offers && said_yes(here, &lend.name, &asked)? {
+        eprintln!(
+            "{}",
+            svrngs_node::folder::save_terms(here.root(), lend, theirs)
+        );
+    }
+    Ok(())
 }
 
 /// Whether its lender, asked `words` at this terminal of the lend `name`,
@@ -2749,18 +2833,18 @@ pub fn untrust(root: &Path, name: &LendName, named: &[String]) -> Result<Said, R
     Ok(Said::Untrusted(name.clone(), words))
 }
 
+/// A group this computer holds, of `held`, by its name; any other by its id.
+fn called(held: &[Seed], id: &str) -> String {
+    let seed = held.iter().find(|s| s.id() == id);
+    seed.map_or(id.to_string(), |s| s.name().to_string())
+}
+
 /// Who `lend` is open to, as its lender is told it: its groups by name,
 /// then whoever holds a pass from a key it trusts, by its lender's words.
 pub fn open_to(root: &Path, lend: &Lend) -> String {
     let held = group::groups(root);
-    // A group this computer holds by its name, any other by its id.
-    let named = |id: &String| {
-        held.iter()
-            .find(|s| s.id() == *id)
-            .map_or(id.clone(), |s| s.name().to_string())
-    };
     let ids = lend.terms.audience.ids().unwrap_or_default();
-    let groups: Vec<String> = ids.iter().map(named).collect();
+    let groups: Vec<String> = ids.iter().map(|id| called(&held, id)).collect();
     let keys: Vec<&str> = lend.terms.keys.iter().map(|k| k.name.as_str()).collect();
     let mut said = groups.join(", ");
     if !keys.is_empty() {
@@ -2904,16 +2988,10 @@ async fn serve(
     relay: &RelayConfig,
 ) -> Result<(), Refusal> {
     let stays = !matches!(command, Verb::Join { run: false, .. });
-    if let Verb::Join { link, person, .. } = &mut command {
+    // The wait for a relay before the exchange is Host::join's, so the home page and a running svrngs wait as this does.
+    if let Verb::Join { person, .. } = &mut command {
         let named = person.take().or_else(user_name);
         *person = Some(named.ok_or(Refused::NoNameToJoin)?);
-        // Reach the home relay before the exchange, so the joiner says it there and the issuer can dial back (else 60
-        // s); a dead relay is named before dialling.
-        let carried: Vec<String> = link.token.relays.iter().map(ToString::to_string).collect();
-        node.host().meet_at(&link.token.relays).await;
-        let online = node.host().online().await;
-        tracing::debug!(target: "cli", online, tried = ?carried, "cli: join — waited for a relay");
-        unreached(online, &carried);
     }
     let said = match command {
         Verb::Run => running(root, node).await.to_string(),
@@ -2938,6 +3016,7 @@ impl From<NotJoined> for Refusal {
             NotJoined::LinkRefused => Refused::LinkRefused.into(),
             NotJoined::NameTaken { holder, group } => Refused::NameTaken { holder, group }.into(),
             NotJoined::IssuerAway => Unjudged::IssuerAway.into(),
+            NotJoined::Offline => Unjudged::Offline.into(),
             NotJoined::Keep { group } => Unjudged::Keep(group.to_string()).into(),
             NotJoined::Left { group } => Refused::Left(group).into(),
             NotJoined::Older { group } => Refused::MadeOlder(group).into(),

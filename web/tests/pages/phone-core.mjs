@@ -47,4 +47,4 @@ export const redemption = asked('redemption');
 export const relay_of = asked('relay_of');
 export const relay_taken = asked('relay_taken');
 export const relays_of = asked('relays_of');
-export const sign_line = asked('sign_line');
+export const sign_yes = asked('sign_yes');

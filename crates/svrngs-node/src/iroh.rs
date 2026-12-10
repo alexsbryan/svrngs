@@ -574,7 +574,33 @@ pub(crate) async fn dialled(
         .await
         .unwrap_or(Err(Unsent::Asleep(cap)));
     tracing::debug!(target: "transport", %peer, ?within, kx = ?dialled.as_ref().ok().and_then(crate::dial::kx_group), error = ?dialled.as_ref().err(), "iroh: a dial, answered or not; one not answered in time is a computer taken as asleep");
+    if let Ok(conn) = &dialled {
+        selections(conn);
+    }
     dialled
+}
+
+/// Each path iroh selects for `conn` until it closes, traced only while transport=debug is on, with whether it is
+/// Tailscale's: it steers nothing.
+fn selections(conn: &Connection) {
+    if !tracing::enabled!(target: "transport", tracing::Level::DEBUG) {
+        return;
+    }
+    let (peer, mut events) = (conn.remote_id(), conn.path_events());
+    tokio::spawn(async move {
+        use n0_future::StreamExt as _;
+        while let Some(event) = events.next().await {
+            let iroh::endpoint::PathEvent::Selected { remote_addr, .. } = event else {
+                continue;
+            };
+            let ip = match &remote_addr {
+                TransportAddr::Ip(a) => Some(a.ip().to_canonical()),
+                _ => None,
+            };
+            let tailscale = matches!(ip, Some(IpAddr::V4(v4)) if crate::network::shared(v4));
+            tracing::debug!(target: "transport", peer = %peer.fmt_short(), ?remote_addr, tailscale, "iroh: the path a connection sends on changed; tailscale is whether it is in 100.64.0.0/10");
+        }
+    });
 }
 
 /// Why an unfinished handshake is no connection; a capped dial's idle timeout and the dial's own timeout are one cause,
@@ -753,6 +779,7 @@ where
                 let alpn = conn.alpn().to_vec();
                 let dialer = Dialer(conn.remote_id());
                 tracing::debug!(target: "transport", dialer = %dialer.actor(), kx = ?crate::dial::kx_group(&conn), "iroh acceptor: a handshake done, on this key exchange group");
+                selections(&conn);
                 let router = match admit(&alpn, &dialer.0) {
                     Admit::Refuse => {
                         tracing::warn!(

@@ -3,8 +3,9 @@
 // `Lending`): what runs on this computer and is not lent yet, as /running
 // answers it, UDP ports among them, and why those can't be listed. It looks only when the person presses Look, as often as they
 // like, never as the page loads: the look knocks at every address here,
-// seconds of this computer's work. Each look is counted, so an older
-// look's answer is refused by name.
+// seconds of this computer's work; a kept program's Lend looks at its own
+// port alone (#45). Each look is counted, so an older look's answer is
+// refused by name.
 import { reads } from '../ui/machine.js?v=__VERSION__';
 import { get } from './routes.js?v=__VERSION__';
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
@@ -30,6 +31,7 @@ import { get } from './routes.js?v=__VERSION__';
  * @property {string | null} name
  * @property {Signs | null} signs
  * @property {string[] | null} keeps
+ * @property {string | null} [saved] once lent from the page, what became of its lender's yes to saving its paths
  * @property {string | null} [unknown]
  * @property {Answer | null} [answer] what answers on it, as svrngs read it
  *   (SHARE_BINDING §5.1): a program of this account's, or another account
@@ -62,18 +64,21 @@ export const answered = ({ account, program, folder, unit, description }) => {
  * @property {Shown[]} [found]
  * @property {string | null} [unlisted] why UDP's ports can't be listed
  * @property {string} [why]
+ * @property {Kept} [kept] the kept program a look read the port of alone (#45)
  */
+
+/** A program svrngs keeps, by its name and port (keep/mine.rs `Row`). @typedef {{ name: string, port: number }} Kept */
 
 /**
  * The messages RUNNING takes: Look pressed; look `n` answered, or why not.
- * @typedef {{ type: 'look' }
- *   | { type: 'looked', n: number, found: Shown[], unlisted: string | null, why: string }
+ * @typedef {{ type: 'look', kept?: Kept }
+ *   | { type: 'looked', n: number, found: Shown[], unlisted: string | null, kept?: Kept, why: string }
  *   | { type: 'unread', n: number, why: string }} Message
  */
 
 /**
  * The effect its step answers: look `n`.
- * @typedef {{ run: 'look', n: number, failed: 'unread' }} Effect
+ * @typedef {{ run: 'look', n: number, failed: 'unread', kept?: Kept }} Effect
  */
 
 // What a lend needs first, as /running says from svrngs's table, in a
@@ -94,8 +99,8 @@ export const needs = (shown) => {
 export const RUNNING = {
   states: { running: ['unlooked', 'looking', 'looked', 'unread'] },
   io: {
-    look: ({ n: serial }) =>
-      get('/running').then(
+    look: ({ n: serial, kept }) =>
+      get(kept ? `/running?port=${kept.port}` : '/running').then(
         /** @param {{ running: Shown[], named: string[], unlisted: string | null }} answer */
         ({ running, named, unlisted }) => ({
           type: 'looked',
@@ -105,6 +110,7 @@ export const RUNNING = {
             return { ...row, program: program && named.includes(program) ? program : null };
           }),
           unlisted,
+          kept,
           why: `${running.length} running`,
         }),
       ),
@@ -115,7 +121,7 @@ export const RUNNING = {
     reading: 'looking',
     done: 'looked',
     at: 'looked',
-    fields: ['found', 'unlisted'],
+    fields: ['found', 'unlisted', 'kept'],
     taker: 'what runs here',
   }),
 };

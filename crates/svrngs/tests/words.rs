@@ -135,6 +135,7 @@ fn unjudged() -> Vec<U> {
             "/home/sam/.svrngs/api",
         ))),
         U::IssuerAway,
+        U::Offline,
         U::Keep("wiki".into()),
         U::Untouched(lend("wiki"), "keeps Yard", "no".into()),
         U::Prompt(io()),
@@ -159,7 +160,8 @@ fn unjudged_words(u: &U) -> &'static str {
         U::Start => "this computer cannot be reached from here yet (RUST_LOG=debug says why)",
         U::PortsUnread(_) => "svrngs can't read which ports your lends use (no), so it moved nothing: run it again",
         U::Api(_) => "/home/sam/.svrngs/api names no address svrngs listens at: delete it, and svrngs takes a new one as it starts",
-        U::IssuerAway => "the computer that sent this link cannot be reached; it may be off, so try again later",
+        U::IssuerAway => "this computer is online, but the computer that sent this link did not answer; it may be off, so try again later",
+        U::Offline => "this computer isn't online yet, so it couldn't reach the computer that sent this link: check your internet connection, then try again",
         U::Keep(_) => "cannot keep wiki on this computer (RUST_LOG=debug says why)",
         U::Untouched(..) => "wiki keeps Yard: svrngs could not read or change its settings just then (no). Run it again",
         U::Prompt(_) => "cannot read the password: planted",
@@ -412,16 +414,27 @@ fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
 
-/// A wrong argument prints the help and exits 1; `version` exits 0; no place for data exits 3 saying where to set one
-/// (cli.rs module docs, "Exit codes").
+/// A wrong argument says why and points at the help, exit 1; `version` exits 0; no place for data exits 3 naming
+/// where to set one (cli.rs, "Exit codes").
 #[test]
 fn the_command_exits_and_says_as_its_help_promises() {
     let home = tempfile::tempdir().unwrap();
+    let pointer = "Type `svrngs help` to see every command.\n";
     let wrong = svrngs(&["neww", "house"], Some(home.path()), None);
     assert_eq!(wrong.status.code(), Some(1), "{wrong:?}");
-    let want = format!("svrngs: unknown command `neww`\n\n{}\n", svrngs::cli::USAGE);
+    let want = format!("svrngs: unknown command `neww`\n{pointer}");
     assert_eq!(text(&wrong.stderr), want);
     assert!(wrong.stdout.is_empty(), "{wrong:?}");
+    // The friend's first run (svrn-docs first-home-run 2026-12-09, B5): a container's name and port.
+    let lent = svrngs(&["share", "beszel.orb.local:8090"], Some(home.path()), None);
+    assert_eq!(lent.status.code(), Some(1), "{lent:?}");
+    let said = text(&lent.stderr);
+    assert!(
+        said.starts_with("svrngs: beszel.orb.local looks like a container"),
+        "{said}"
+    );
+    assert!(said.ends_with(pointer), "{said}");
+    assert_eq!(said.lines().count(), 2, "{said}");
 
     for typed in ["version", "--version"] {
         let version = svrngs(&[typed], Some(home.path()), None);

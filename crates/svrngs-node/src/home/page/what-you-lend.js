@@ -52,9 +52,7 @@ export function Lending({ s, home }) {
   const [state, send] = useMachine('LENDING', LENDING, { at: { lent: 'reading' } });
   const [look, ask] = useMachine('RUNNING', RUNNING, { at: { running: 'unlooked' } });
   const runs = useRuns(round);
-  useEffect(() => {
-    send({ type: 'read' });
-  }, [round]);
+  useEffect(() => send({ type: 'read' }), [round]);
   useEffect(() => {
     if (s.lentRead || state.at.lent === 'reading') return;
     home({ type: 'told', flow: 'lending', why: `what you lend is ${state.at.lent}` });
@@ -91,22 +89,21 @@ export function Lending({ s, home }) {
   const rows = mains.map(
     (lend) => html`<${Lent} key=${lend.name} ...${of(lend)} going=${going(lend).map(of)} />`,
   );
-  // A program svrngs runs that no lend names: its Lend looks for it, as
-  // a program is lent from what the look finds.
+  // A program svrngs runs that no lend names: its Lend looks at its port alone (#45), its find's form open.
   const looking = { state: look.at.running === 'looking' ? 'busy' : 'idle' };
   // The look's button, once in a group, by its words: each press of one looks.
-  const way = (/** @type {string} */ words, /** @type {Record<string, string>} */ attrs = {}) =>
+  const way = (/** @type {string} */ words, attrs = {}, on = {}) =>
     groups.length > 0 &&
-    html`<${Act} words=${words} aria=${attrs} doing=${looking} on=${{ type: 'look' }} send=${ask} />`;
+    html`<${Act} words=${words} aria=${attrs} doing=${looking} on=${{ type: 'look', ...on }} send=${ask} />`;
   const idle = runs.rows
     .filter((row) => !lent.some((lend) => lend.name === row.name))
     .map((row) => {
       const how = row.presses[0]?.[0] === 'stop' ? 'running' : 'stopped';
-      return html`<li key=${row.name}><${Run} row=${row} runs=${runs} home=${home}>${row.name} · ${how}, not lent ${way('Lend', { 'aria-label': `Lend ${row.name}` })}<//></li>`;
+      return html`<li key=${row.name}><${Run} row=${row} runs=${runs} home=${home}>${row.name} · ${how}, not lent ${way('Lend', { 'aria-label': `Lend ${row.name}` }, (row.port ?? 0) > 0 ? { kept: { name: row.name, port: row.port } } : {})}<//></li>`;
     });
   const found = (look.at.running === 'looked' ? /** @type {Shown[]} */ (look.found) : []).map(
     (row) =>
-      html`<${Found} key=${`${look.asked?.running}:${row.raw ?? ''}${row.port}`} r=${row} groups=${groups} home=${home} />`,
+      html`<${Found} key=${`${look.asked?.running}:${row.raw ?? ''}${row.port}`} r=${look.kept ? { ...row, name: look.kept.name } : row} groups=${groups} home=${home} open=${Boolean(look.kept)} />`,
   );
   // The programs svrngs runs are listed whether or not the lends are read;
   // a list is drawn only with something in it, as an empty one is announced.

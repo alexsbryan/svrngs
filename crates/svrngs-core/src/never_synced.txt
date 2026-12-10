@@ -1,0 +1,7 @@
+# Paths no copy of a synced folder sends, takes or deletes, compared ignoring case (canon can-fa9142f80bf9).
+# One a line: a path, or a directory ending in `/` covering all under it, matched at any depth (SyncPath::never_synced).
+
+# Obsidian: code a vault carries, which runs when the vault is opened; its other settings sync.
+.obsidian/plugins/
+.obsidian/themes/
+.obsidian/snippets/

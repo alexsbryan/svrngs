@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
 
-use super::{framed, past, take, Fragments, Frame, HEAD, IDLE, WHOLE_WITHIN};
+use super::{framed, past, reassembled, take, Fragments, Frame, HEAD, IDLE, SWEEP, WHOLE_WITHIN};
+use crate::iroh::tests::Said;
 
 /// What a path carries in one datagram, about QUIC's floor.
 const MAX: usize = 1_200;
@@ -64,6 +65,58 @@ fn a_dropped_fragment_drops_that_packet_alone() {
         1,
         "only its late fragment waits, as a packet of its own"
     );
+}
+
+/// A burst whose last packet lost a piece, then silence: the timer drops it and says so, its pieces freed. Planted: the
+/// burst's last fragment withheld.
+#[tokio::test(start_paused = true)]
+async fn a_burst_ending_in_a_lost_piece_is_swept_and_said() {
+    let said = Said::default();
+    let writer = said.clone();
+    let kept = tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::new("door=debug"))
+        .with_writer(move || writer.clone())
+        .with_ansi(false)
+        .finish();
+    // Two dispatchers, so a line's interest isn't cached from whichever thread hits it first (tracing-core callsite.rs:555).
+    let _second = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
+    let _kept = tracing::subscriber::set_default(kept);
+    let burst = (1..=3u8).flat_map(|n| frames(5, u32::from(n), &[n; 4_000]));
+    let mut burst: Vec<Bytes> = burst.collect();
+    burst.pop();
+    let (sent, mut datagrams) = tokio::sync::mpsc::unbounded_channel();
+    burst
+        .into_iter()
+        .for_each(|d| sent.send(d).expect("held open"));
+    let (mut whole, mut every) = (Fragments::new(), tokio::time::interval(SWEEP));
+    let (mut made, until) = (
+        vec![],
+        tokio::time::Instant::now() + WHOLE_WITHIN + SWEEP * 2,
+    );
+    while tokio::time::Instant::now() < until {
+        let read = async { datagrams.recv().await.ok_or(()) };
+        made.extend(
+            reassembled(&mut whole, &mut every, read)
+                .await
+                .expect("the sender is held"),
+        );
+    }
+    assert_eq!(
+        made,
+        vec![(5, vec![1; 4_000]), (5, vec![2; 4_000])],
+        "the whole packets passed on"
+    );
+    assert!(whole.is_empty(), "the lost packet's pieces freed");
+    let traced = String::from_utf8_lossy(&said.0.lock().unwrap()).into_owned();
+    let dropped: Vec<&str> = traced
+        .lines()
+        .filter(|l| l.contains("udp: a packet dropped"))
+        .collect();
+    assert_eq!(dropped.len(), 1, "{traced}");
+    for field in ["flow=5", "number=3", "got=3570", "missing=1", "cut_into=4"] {
+        assert!(dropped[0].contains(field), "{field}: {traced}");
+    }
+    drop(sent);
 }
 
 /// A flow with no packet either way for [`IDLE`] closes; one that carried

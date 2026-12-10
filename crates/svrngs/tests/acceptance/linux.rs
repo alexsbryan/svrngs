@@ -17,6 +17,9 @@ const TRACED: &str =
 /// The gate's storage for a computer's podman (scripts/gate/storage.conf).
 const STORAGE: &str = "/usr/lib/svrngs-gate/storage.conf";
 
+/// The file in a computer's runtime whose id svrngs reads as its boot's (uid.rs `TEST_BOOT`), new at each power on.
+const BOOT_ID: &str = "boot_id";
+
 pub struct Linux {
     home: PathBuf,
     runtime: PathBuf,
@@ -62,6 +65,11 @@ impl Linux {
             ),
             ("LANG", "C.UTF-8".into()),
             ("NO_COLOR", "1".into()),
+            // Its boot, not the kernel's, so a power cut here is a reboot to its svrngs (uid.rs `TEST_BOOT`).
+            (
+                "SVRNGS_TEST_BOOT",
+                runtime.join(BOOT_ID).display().to_string(),
+            ),
             // Each node's runtime would start a worker per core; 32 cores times a scenario's computers ran out of tasks
             // (verbs suite in a toolbox, 2026-11-17).
             ("TOKIO_WORKER_THREADS", "4".into()),
@@ -107,6 +115,7 @@ impl Linux {
     /// Its D-Bus and manager started, the manager in the computer's own
     /// cgroup, and running.
     fn power_on(&mut self) -> Result<(), String> {
+        new_boot(&self.runtime);
         let log = || {
             std::fs::OpenOptions::new()
                 .create(true)
@@ -531,4 +540,10 @@ pub fn unready() -> Option<Unready> {
 fn on_path(program: &str) -> bool {
     std::env::var_os("PATH")
         .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(program).is_file()))
+}
+
+/// A new boot id for this computer, as the kernel makes one at boot: its own `uuid`, in [`BOOT_ID`].
+fn new_boot(runtime: &Path) {
+    let id = std::fs::read_to_string("/proc/sys/kernel/random/uuid").unwrap();
+    std::fs::write(runtime.join(BOOT_ID), id).unwrap();
 }

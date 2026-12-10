@@ -671,11 +671,17 @@ impl Net for OnWire {
         conn: Option<Conn>,
     ) -> crate::iroh::Later<'_, crate::iroh::PortRead> {
         let met = self.wire.0.lock().unwrap();
-        let said = met.reads.get(&(*self.key.as_bytes(), port)).cloned();
         let took = match conn {
             Some(_) => binding::Took::Waiting,
             None => binding::Took::Datagram,
         };
+        // A TCP read with no connection names no taker: Linux's uid::port says Took::Datagram there.
+        let untaken = |(read, said)| match (raw, conn) {
+            (crate::lend::Raw::Tcp, None) => (read, binding::Took::Datagram),
+            _ => (read, said),
+        };
+        let said = met.reads.get(&(*self.key.as_bytes(), port)).cloned();
+        let said = said.map(|r| r.map(untaken));
         let read = said.unwrap_or_else(|| Ok(real(raw, port).unwrap_or((read(), took))));
         let slow = met.slow.get(&(*self.key.as_bytes(), port)).copied();
         Box::pin(async move {
@@ -810,15 +816,22 @@ impl Net for OnWire {
             )))
         })
     }
-    /// Asked of `to`'s router for this computer on `alpn`, as a fresh
-    /// connection's one stream is: a link's issuer, a join's redeem.
+    /// Asked of `to`'s router on `alpn`, as a fresh connection's one stream is; an asker with no direct address and no
+    /// home gets no reply.
     fn ask_once(
         &self,
         to: EndpointAddr,
         alpn: Alpn,
         req: crate::iroh::Request,
     ) -> crate::iroh::Sent<'_, crate::iroh::Streamed> {
-        Box::pin(async move { self.ask(&to.id, alpn, req).await })
+        let only = (self.wire.0.lock().unwrap().relay_only).contains(self.key.as_bytes());
+        let homeless = only && self.wire.homes_of(&self.key).is_empty();
+        Box::pin(async move {
+            if homeless {
+                return Err(Unsent::NoPath);
+            }
+            self.ask(&to.id, alpn, req).await
+        })
     }
     fn get<'a>(
         &'a self,

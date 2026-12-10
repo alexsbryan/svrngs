@@ -78,10 +78,7 @@ const first = (listed, open) =>
 
 /** @type {Machine<State, Message, Effect>} */
 export const CODE = {
-  states: {
-    list: ['reading', 'read', 'unread'],
-    file: ['none', 'reading', 'read', 'unread'],
-  },
+  states: { list: ['reading', 'read', 'unread'], file: ['none', 'reading', 'read', 'unread'] },
   step: (state, message) => {
     switch (message.type) {
       case 'listed': {

@@ -522,7 +522,8 @@ Each flow is a socket of its own on 127.0.0.1:0, connected to the lent
 port, closed after `IDLE` idle; its packets cross as QUIC datagrams, one
 larger than a datagram cut into a frame of flow, number, index and count
 (`framed`) and made whole on the far side (`take`), a packet with a
-fragment lost lost whole. `door/tcp.rs` carries each TCP connection on a
+fragment lost lost whole: each sweep, 1 s, drops one waiting past
+`WHOLE_WITHIN` and says so at `door=debug` (`sweep`). `door/tcp.rs` carries each TCP connection on a
 QUIC bi-stream of its own on that connection (`tcp::carried`), a side's
 close its stream's finish. Play (`play.rs`, give-play) is the member's
 half on a person's own computer: one owner on the room's model, binding
@@ -913,8 +914,9 @@ on `127.0.0.1` at a free port (`cli::API`), which the bare command prints,
 with what the people of its groups lend (`Node::lends`): "Sam's <name>"
 and an address on this computer. `share.rs` is `svrn publish`'s
 `resolve_target` and `svrn mesh media offer`'s `probe_origin` at
-`e1a43bcd2`, then changed (u3-5): `share <port>` takes a port alone,
-probes it, names its kind from `src/programs/` (data, so the infra holds
+`e1a43bcd2`, then changed (u3-5): `share <port>` takes a port alone
+(a `host:port` is refused naming the step that works: a port here for
+a container, svrngs on another computer), probes it, names its kind from `src/programs/` (data, so the infra holds
 no app's noun; each row may say how the kind signs a person in, `Signs`:
 with accounts its lender makes, or from the door's `x-svrngs-user`, and
 then no password is asked; or the paths every lend of it keeps back,

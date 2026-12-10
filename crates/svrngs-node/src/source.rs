@@ -84,12 +84,6 @@ impl TryFrom<String> for SourcePath {
     }
 }
 
-impl From<SourcePath> for String {
-    fn from(path: SourcePath) -> Self {
-        path.0
-    }
-}
-
 /// Why a file or folder is held back, a closed set: each its lender's words, and the word a borrower reads, none for
 /// what a borrower never sees listed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -369,10 +363,7 @@ impl Yes {
         walked: &Walked,
         groups: BTreeSet<String>,
     ) -> Self {
-        let files = walked
-            .shown()
-            .0
-            .into_iter()
+        let files = (walked.shown().0.into_iter())
             .map(|f| f.path.clone())
             .collect();
         Self {

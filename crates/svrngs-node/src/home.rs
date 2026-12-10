@@ -27,6 +27,7 @@ use crate::borrow::Borrow;
 use crate::door::choices::{own_choices, own_choose, Said, Saying};
 use crate::door::{LendRefusal, PASS_HEADER, REFUSED_HEADER};
 use crate::folder::carried::Handled;
+use crate::folder::FolderAsk;
 use crate::iroh::Contact;
 use crate::join::{Entered, NotJoined};
 use crate::lend::Raw;
@@ -144,6 +145,8 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
     .route("/asks", get(waiting).post(let_in))
     .route("/asks/terms", get(terms).post(set_terms))
     .route("/folder", axum::routing::post(open))
+    .route("/folder/stop", axum::routing::post(unshare_folder))
+    .route("/folder/keep", axum::routing::post(keep_version))
     .route("/update", get(update_check).post(update_apply))
     .route("/port", get(port))
     .route("/shelf", axum::routing::post(crate::folder::bring))
@@ -250,8 +253,7 @@ async fn reaching(State(at): State<Asking>, Form(o): Form<Opening>) -> Response 
     // A word no label parses (a tab from before a yes named lends, posting
     // kinds) names no lend: the yes covers less, never more.
     let labels = |field: Option<String>| -> Vec<Label> {
-        field
-            .iter()
+        (field.iter())
             .flat_map(|f| f.split_whitespace())
             .filter_map(Label::parse)
             .collect()
@@ -801,10 +803,18 @@ fn unread(why: &str, error: &dyn std::fmt::Display) -> Response {
     LendRefusal::fault(why)
 }
 
+/// The one TCP port `GET /running` is asked about, a kept program's Lend's (#45); none, every port.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Only {
+    port: Option<NonZeroU16>,
+}
+
 /// `GET /running`: what answers here, TCP and UDP, less svrngs's own and what it lends, each [`shown`], and the kinds
 /// the table knows by name.
-async fn running(State(at): State<Asking>) -> Response {
-    let found = tokio::task::spawn_blocking(|| (share::listening(), crate::uid::datagram_ports()));
+async fn running(State(at): State<Asking>, Query(only): Query<Only>) -> Response {
+    let look = move || (share::listening(only.port), crate::uid::datagram_ports());
+    let found = tokio::task::spawn_blocking(look);
     let (all, (found, datagrams)) = match (lend::all(&at.door.data_dir), found.await) {
         (Ok(all), Ok(found)) => (all, found),
         (Err(e), _) => return unread("it cannot read what you lend already", &e),
@@ -820,7 +830,7 @@ async fn running(State(at): State<Asking>) -> Response {
     };
     let unlisted = datagrams.as_ref().err().map(ToString::to_string);
     let udp = (datagrams.unwrap_or_default().into_iter())
-        .filter(|p| share::OFFERED.contains(p) && !own.contains(p));
+        .filter(|p| only.port.is_none() && share::OFFERED.contains(p) && !own.contains(p));
     let ports: Vec<(Raw, NonZeroU16)> = (found.into_iter().map(|p| (Raw::Tcp, p)))
         .chain(udp.filter_map(NonZeroU16::new).map(|p| (Raw::Udp, p)))
         .filter(|row| !taken(row))
@@ -869,6 +879,12 @@ struct ToLend {
     pid: Option<u32>,
     start: Option<u64>,
     token: Option<String>,
+    /// Its lender's answer to which paths friends can't reach, as typed (`share::kept_answer`); none before it's asked.
+    #[serde(default)]
+    keeps: Option<String>,
+    /// Its lender's yes to saving that answer as its groups' `programs/<word>.txt` (can-73253e18435e).
+    #[serde(default)]
+    save: bool,
 }
 
 /// `POST /running` reviews a new share; `/running/confirm` replays that
@@ -886,7 +902,7 @@ async fn lend_one(
     };
     // What the page sent: a port that is none, 0 or past 65535, else a
     // body the page never sends.
-    let Json(ToLend { port, raw, name, kind, groups, terms, pid, start, token }) = asked.map_err(|e| match e {
+    let Json(ToLend { port, raw, name, kind, groups, terms, pid, start, token, keeps, save }) = asked.map_err(|e| match e {
         JsonRejection::JsonDataError(_) => refused("That is not something running on this computer: look again, then lend it from the list.", &e),
         _ => refused("This computer could not read what the page sent: reload the page, then try again.", &e),
     })?;
@@ -950,7 +966,13 @@ async fn lend_one(
         ShareRefusal::NoKind(_) => refused(unknown, &e),
         _ => refused(&e.to_string(), &e),
     };
-    let lend = share::lend_of(&asked, known, &terms).map_err(said)?;
+    let mut lend = share::lend_of(&asked, known, &terms).map_err(said)?;
+    // A program with no shipped terms asks which paths to keep back; the answer is the lend's own (can-73253e18435e).
+    let ask = share::asks_paths(&lend.kind, raw)
+        .then(|| asked_paths(dir, &mut lend, keeps.as_deref(), &by));
+    let ask = ask
+        .transpose()
+        .map_err(|why| refused(&why, &"its paths kept back"))?;
     let pid = crate::surface::process(pid, start)?;
     let read =
         (at.host.transport).answering(raw.unwrap_or(Raw::Tcp), port.get(), pid.map(|p| p.pid));
@@ -997,7 +1019,13 @@ async fn lend_one(
                 if let Some(published) = published {
                     crate::described::keep(dir, &published).await;
                 }
-                return Ok(Json(shown(port, Some(&lend.kind), Some(name), &terms)).into_response());
+                let offers =
+                    ask.is_some() && save && share::offers(&lend.kind, &lend.terms.refused, &terms);
+                tracing::debug!(target: "home", %name, offers, "home: its paths saved as its groups' terms, on a yes where they differ");
+                let mut lent = shown(port, Some(&lend.kind), Some(name), &terms);
+                lent["saved"] =
+                    Value::from(offers.then(|| crate::folder::save_terms(dir, &lend, &terms)));
+                return Ok(Json(lent).into_response());
             }
             return Err(LendRefusal::closed(reviewed.report_words(&report)));
         }
@@ -1010,7 +1038,28 @@ async fn lend_one(
     let rows: Vec<&str> = rows.filter(listed).collect();
     tracing::debug!(target: "home", %name, sends = sends.len(), keeps = lend.terms.refused.len(), rows = rows.len(), "home: reviewed; nothing lent until its lender confirms");
     let said = confirming.then_some(plan::REVIEW_AGAIN);
-    Ok(Json(serde_json::json!({"token": reviewed.token, "said": said, "terms": terms, "review": reviewed.words(), "details": {"sends": sends, "keeps": lend.terms.refused, "rows": rows, "by": by}})).into_response())
+    Ok(Json(serde_json::json!({"token": reviewed.token, "said": said, "terms": terms, "review": reviewed.words(), "ask": ask, "details": {"sends": sends, "keeps": lend.terms.refused, "rows": rows, "by": by}})).into_response())
+}
+
+/// The one question of a lend of a program with no shipped terms: `lend` keeps `keeps`, its lender's answer, else the
+/// stronger set the question offers.
+fn asked_paths(
+    dir: &std::path::Path,
+    lend: &mut lend::Lend,
+    keeps: Option<&str>,
+    by: &str,
+) -> Result<Value, String> {
+    let last = lend::last_kept(dir, &lend.kind).map_err(|e| e.to_string())?;
+    let (kept, reopened) = share::stronger(&lend.terms.refused, &last);
+    let question = share::keep_back_question(&lend.kind, &kept);
+    let reopened = share::reopened_words(&lend.kind, &reopened, by);
+    let offered = share::spaced(&kept);
+    tracing::debug!(target: "home", lend = %lend.name, answered = keeps.is_some(), offered, "home: which paths friends can't reach, its lender's answer or what is offered");
+    lend.terms.refused = match keeps {
+        Some(typed) => share::kept_answer(typed, Vec::new()).map_err(|e| e.to_string())?,
+        None => kept,
+    };
+    Ok(serde_json::json!({ "question": question, "reopened": reopened, "kept": offered }))
 }
 
 /// The terms `lend`'s groups agree on for its program, and who wrote them where, read now
@@ -1432,7 +1481,7 @@ pub fn opened(what: &OsStr) -> Option<&'static str> {
 
 /// `POST /folder`: opens `dir` only if `/v1/groups` lists it for the group ([`crate::folder::dirs_of`]), so the page
 /// opens nothing else.
-async fn open(State(at): State<Asking>, Json(o): Json<crate::folder::FolderAsk>) -> Response {
+async fn open(State(at): State<Asking>, Json(o): Json<FolderAsk>) -> Response {
     let listed =
         crate::folder::dirs_of(&at.door.data_dir, &o.group).is_ok_and(|d| d.contains(&o.dir));
     let by = listed.then(|| opened(o.dir.as_os_str())).flatten();
@@ -1441,6 +1490,28 @@ async fn open(State(at): State<Asking>, Json(o): Json<crate::folder::FolderAsk>)
         (true, Some(_)) => StatusCode::NO_CONTENT.into_response(),
         (false, _) => LendRefusal::closed("that is not this group's folder"),
         _ => LendRefusal::fault("no program opens it"),
+    }
+}
+
+/// `POST /folder/stop`: this computer stops sharing a folder (canon can-9694ce11928b): no act, no file deleted anywhere.
+async fn unshare_folder(State(at): State<Asking>, Json(o): Json<FolderAsk>) -> Response {
+    match at.door.folders.stop(&o.dir).await {
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Err(why) => LendRefusal::closed(why.to_string()),
+    }
+}
+
+/// `POST /folder/keep`: a path's versions settled as this computer's person in a folder `/v1/groups` lists; never on
+/// the members' protocol.
+async fn keep_version(State(at): State<Asking>, Json(k): Json<crate::folder::Keeping>) -> Response {
+    let listed =
+        crate::folder::dirs_of(&at.door.data_dir, &k.group).is_ok_and(|d| d.contains(&k.dir));
+    if !listed {
+        return LendRefusal::closed("that is not this group's folder");
+    }
+    match at.door.folders.keep_versions(&k).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(why) => LendRefusal::closed(why.to_string()),
     }
 }
 

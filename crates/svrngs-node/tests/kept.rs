@@ -485,7 +485,7 @@ impl std::io::Write for Traced {
     }
 }
 
-/// **A node dropped leaves nothing of its folders running** (node.rs `Stop`): the `folder` target silent after it. Red:
+/// **A node dropped leaves nothing of its folders running** (node.rs `Stop`): `folder` says only its loop ended. Red:
 /// `Host::stopping` uncancelled.
 #[tokio::test]
 async fn a_node_dropped_leaves_no_task_of_its_folders_running() {
@@ -521,8 +521,13 @@ async fn a_node_dropped_leaves_no_task_of_its_folders_running() {
         before,
         "no act written through the dropped node's rail"
     );
+    // Its loop says once that it ends between steps (synced.rs `keep_in_step`); any other line is a step or a sweep.
+    let ran: Vec<&str> = said
+        .lines()
+        .filter(|l| !l.contains("synced: the loop ends between steps"))
+        .collect();
     assert!(
-        said.is_empty(),
+        ran.is_empty() && said.lines().count() <= 1,
         "nothing of the dropped node's folders runs, no step and no sweep's ask: {said}"
     );
 }

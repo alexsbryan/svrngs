@@ -414,9 +414,9 @@ mod linux {
     /// `raw`'s sockets on `port` per sock_diag in this boot: TCP listening or bound and not listening, UDP bound in any
     /// state; with holders when `held`.
     pub(super) fn read(raw: Raw, port: u16, held: bool) -> Result<Listed, Unread> {
-        let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default();
-        let boot =
-            super::boot(&boot).ok_or(Unread::Failed("this computer's boot can't be read"))?;
+        let kernel = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").ok();
+        let boot = super::this_boot(std::env::var_os("SVRNGS_TEST_BOOT"), kernel);
+        let boot = boot.ok_or(Unread::Failed("this computer's boot can't be read"))?;
         let on = match raw {
             Raw::Tcp => diag::LISTEN | diag::BOUND,
             Raw::Udp => u32::MAX,
@@ -520,6 +520,13 @@ fn shown((pid, start): Process) -> Answer {
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn holding(read: &Read) -> impl Iterator<Item = (u64, Process)> + Clone + '_ {
     (read.sockets.iter()).flat_map(|s| s.holders.iter().map(|h| (s.id, *h)))
+}
+
+/// This boot ([`boot`]): the id in the file a test names by `SVRNGS_TEST_BOOT`, unread if it is; else the kernel's.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn this_boot(test: Option<std::ffi::OsString>, kernel: Option<String>) -> Option<u64> {
+    tracing::debug!(target: "uid", ?test, "uid: this boot, from the file a test names if one does, else the kernel's");
+    boot(&test.map_or(kernel, |at| std::fs::read_to_string(at).ok())?)
 }
 
 /// A boot by its UUID's first 64 bits (Linux `boot_id`, a Mac's `kern.bootsessionuuid`); not `kern.boottime`, which
@@ -1361,7 +1368,10 @@ mod mac {
     /// This boot's id ([`super::boot`]): `kern.bootsessionuuid`, none when it
     /// can't be read.
     pub(super) fn boot() -> Option<u64> {
-        super::boot(&String::from_utf8_lossy(&kernel(Ask::Boot).ok()?))
+        let said = kernel(Ask::Boot)
+            .ok()
+            .map(|b| String::from_utf8_lossy(&b).into_owned());
+        super::this_boot(std::env::var_os("SVRNGS_TEST_BOOT"), said)
     }
 
     /// Process `pid`'s parent, start and unique id, which no other process

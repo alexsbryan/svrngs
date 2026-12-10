@@ -17,6 +17,8 @@ The first press lends nothing yet: the row says who can use it and when, such as
 
 If svrngs doesn't know the program, fill in **Its name:** and **Which program:** (for example `actual` and `actual`) before you press **Lend it to House**. For a program svrngs knows by name, such as llama-server, both are filled in for you.
 
+When svrngs ships no terms for the program, the review also asks *"Friends can reach every part of ollama. Keep any paths back? e.g. /api/delete"*. The box starts with the paths your group's file or your last lend of it kept back. Change them, or empty the box to keep nothing back, then press **Yes, lend it**. Tick **Save these as your group's terms for ollama** to save them as your group's file ([Keep part of it back](#keep-part-of-it-back)).
+
 For a program apps may also send to, such as llama-server, the review adds *"Apps your friends open can also send it requests, each after that friend says yes."* ([models.md](models.md#lend-your-llama-server)).
 
 If apps read the program, as Movie Night reads Jellyfin, its line under **What you lend** says **Needs you**. Press **Configure** on it: its page says *"Apps can’t read your jellyfin yet. To let them, make one account for your group."* Unfold **How to make the account**, make it that way, type its name and password, and press **Save the account**. svrngs signs in once and keeps only what the program gives back, not the password. The page then says *"Apps your friends open can read your jellyfin with the account you made. They can’t change anything."*
@@ -102,7 +104,7 @@ Every lend has a program name, such as `jellyfin`, `immich` or `actual`. Apps fi
 svrngs share 5006 --program actual --group <group>
 ```
 
-If svrngs doesn't recognize the name, it lends it anyway and says *"svrngs doesn't know wiki, so your friends can reach every part of it that its own sign-in allows."* A slip like `Jellyfin` gets *"Did you mean jellyfin?"*, since a misspelled name loses what svrngs keeps back of that program.
+If svrngs doesn't recognize the name, it lends it anyway and says *"svrngs doesn't know wiki, so your friends can reach every part of it that its own sign-in allows."* Take that literally: everyone you lend it to can do whatever the program lets anyone do, its admin pages and settings included. A program with no sign-in of its own lets them do everything. Lend Ollama this way, and anyone in the group can delete your models or download new ones. Close those parts with [`--refuse`](#keep-part-of-it-back) for one lend, and [share the list with your group](#share-what-you-keep-back-with-your-group) so others who lend it keep the same parts back. A slip like `Jellyfin` gets *"Did you mean jellyfin?"*, since a misspelled name loses what svrngs keeps back of that program.
 
 Immich keeps its own accounts, so svrngs asks for no password and tells you how to make each friend one. Actual asks everyone for the one server password you set.
 
@@ -144,7 +146,101 @@ svrngs share 8000 --program wiki --refuse /admin --refuse /settings --group <gro
 
 Each path, and everything under it, stays closed to your friends: `/admin` closes `/admin/users` too, but not `/administer`. They see *"wiki is lent without /admin"*.
 
+When svrngs doesn't know the program, `share` asks you the same question in the terminal: *"Friends can reach every part of ollama. Keep any paths back? e.g. /api/delete"*. Type the paths with a space between, or press Enter for none. Your answer is that lend's own terms, and its door holds friends to them.
+
+svrngs then offers to save your answer as your group's `programs/ollama.txt`, so whoever lends it next starts from the same paths. A group's file is only a suggestion: the question shows its paths, and Enter keeps them. Changing the file never changes a lend you've made.
+
+If someone in your group takes a path out of that file, and your last lend of the program kept it back, svrngs says so, names who wrote the file, and keeps the path back. Type `-` to keep nothing back, or type the paths you want instead.
+
+With no terminal, or with `--plan`, `share` asks nothing. It keeps back the paths you gave with `--refuse`, the group's, and the ones your last lend kept, then prints one line saying how to keep others back.
+
 For some programs svrngs keeps parts back on its own, the ones that would show one person's use to the others or change it for everyone, and `share` lists them. Today that's llama-server; [models.md](models.md#what-svrngs-keeps-back-and-why) says what each part is.
+
+## Share what you keep back with your group
+
+Sam lends Ollama, at port 11434, and keeps back its paths for deleting, downloading, making, copying and uploading models, so those stay Sam's:
+
+```
+svrngs share 11434 --program ollama --refuse /api/delete --refuse /api/pull --refuse /api/create --refuse /api/copy --refuse /api/push --refuse /api/blobs --group House
+```
+
+A friend who asks for one of those parts is refused; chatting with the model still works.
+
+Bo lends Ollama to House too. So Bo, and anyone else in House who lends it, doesn't have to work out the same list, Sam writes it in a file in House's folder, `~/svrngs/House/programs/ollama.txt`:
+
+```
+# What House keeps back of every Ollama lent to it.
+- ollama keeps: /api/delete /api/pull /api/create /api/copy /api/push /api/blobs
+```
+
+The file is named for the program, the word after `--program`. A line starts with `-`, then that word, then `keeps:` and the paths. Each path closes everything under it, as with `--refuse`. A `#` starts a note.
+
+Now when anyone lends a program by that name to House, from a terminal or the home page, the lend keeps back what the file says, with no `--refuse` typed:
+
+```
+svrngs share 11434 --program ollama --group House
+```
+
+`share` says who can open it, then everything the file keeps back, in one line:
+
+```
+You lend ollama (port 11434) to House, as many at once as want it. …
+They cannot open /api/delete, /api/pull, /api/create, /api/copy, /api/push, /api/blobs: your groups' programs/ollama.txt keeps them back.
+```
+
+Good to know:
+
+- **A lend copies the file when it's made.** Editing the file later changes nothing for a lend already made. To take up an edit, lend it again with the same `share` line.
+- **svrngs reads the file from your group, not from your disk.** It has to be running, and the file has to have reached this computer. If it hasn't yet, `share` says it is still being fetched: wait a moment and run it again. If svrngs wasn't running, `share` keeps only what svrngs ships and says to share it again once it runs.
+- **Two groups must agree.** Lend it to two groups that each have a `programs/ollama.txt`, and the two must say the same, or `share` refuses: *"House and Lab say different things in programs/ollama.txt, so svrngs can't tell which to keep: make them the same, or lend it to one of them at a time."*
+- **A file svrngs can't use stops the lend.** Two copies in conflict, a file last written by someone who has left the group, or a line svrngs can't hold anyone to: `share` names the problem and lends nothing until it's fixed.
+- **For a program svrngs already has terms for,** such as llama-server, your group's file can only add to them.
+
+## Containers and other computers
+
+svrngs lends a port on the computer it runs on, which it reaches at `127.0.0.1`. It can't lend another computer's address, or a name like `beszel.orb.local`.
+
+**A container,** from Podman, Docker, OrbStack or any other tool: publish its port to `127.0.0.1` on this computer, then lend that port.
+
+```
+podman run -d -p 127.0.0.1:8090:8090 henrygd/beszel
+svrngs share 8090 --program beszel --refuse /_/ --group House
+```
+
+`docker run` takes the same `-p`. The `127.0.0.1:` keeps the port off your WiFi, so your group reaches it only through svrngs. On a Mac, svrngs lends only programs that run as you: if `share` says the program there doesn't run as you, run the container tool as yourself.
+
+**A service on another computer,** such as a Mac mini in a closet: install svrngs on that computer too, add it to your group with **Add your phone or another computer** ([People](people.md#add-your-phone-or-another-computer)), and lend from there.
+
+**A Mac with no screen:** on a Mac, svrngs and the programs it keeps running start when you sign in. After a restart, the Mac waits at the sign-in screen and lends nothing. To have it come back on its own, turn on automatic login: System Settings, Users & Groups, **Automatically log in as**. macOS offers it only with FileVault off. That's the trade: whoever can restart the Mac is signed in as you.
+
+### SSH on a Mac
+
+`svrngs share 22 --tcp` refuses macOS's own Remote Login: it runs as root, and on a Mac svrngs can see, and so lend, only programs that run as you. It says *"svrngs can't share port 22: the program there doesn't run as you, …"*.
+
+Run an SSH server as yourself instead, on another port, letting in only keys:
+
+```
+mkdir -p ~/.ssh/sshd
+ssh-keygen -t ed25519 -N '' -f ~/.ssh/sshd/host_key
+cat > ~/.ssh/sshd/config <<EOF
+Port 2222
+ListenAddress 127.0.0.1
+HostKey $HOME/.ssh/sshd/host_key
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+PidFile none
+EOF
+/usr/sbin/sshd -D -e -f ~/.ssh/sshd/config
+```
+
+Leave that running, and in another terminal:
+
+```
+svrngs share 2222 --tcp --program ssh --group House
+```
+
+It lets in only the keys in your `~/.ssh/authorized_keys`, and only as you. Anyone whose key is there gets a shell as you, so add a friend's key only if you'd hand them your keyboard. They press **Connect** beside it on their home page and run `ssh -p <port> <your account name>@127.0.0.1` with the port it copied ([games.md](games.md#join-a-friends-game) shows **Connect**).
 
 ## Sign people in with svrngs
 
@@ -181,13 +277,14 @@ Game servers and other programs that speak UDP or TCP rather than web pages are 
 
 ## Use it yourself for a while
 
-When you want your model or your films to yourself, press **I'm using it** on its line under **What you lend**, and pick **For an hour**, **Until** a time, or **Until I'm done**. Or:
+This is what makes lending from the computer you sit at work: the
+computer stays yours. When you want your model or your films to yourself, press **I'm using it** on its line under **What you lend**, and pick **For an hour**, **Until** a time, or **Until I'm done**. Or:
 
 ```
 svrngs mine films --for 1h
 ```
 
-With no limit on how many at once, sharing pauses: your friends are told you're using it and when it's back, and what they had open gets 30 seconds to finish. With a limit of more than one, you keep one place and they share the rest. When the time is up it's shared again on its own; **I'm done**, or `svrngs mine films --done`, does it sooner.
+With no limit on how many at once, sharing pauses: your friends are told you're using it and when it's back, and what they had open gets 30 seconds to finish. With a limit of more than one, you keep one place and they share the rest. When the time is up it's shared again on its own; **I'm done**, or `svrngs mine films --done`, does it sooner. Your friends don't press anything: what they open answers again, lent to the same groups as before.
 
 ## Stop lending something
 

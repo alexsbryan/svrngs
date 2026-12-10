@@ -364,8 +364,7 @@ pub(crate) fn show(unit: &str) -> Result<Said, &'static str> {
 /// `systemctl show`'s answer, a block of properties for each unit asked, in order.
 pub fn said(text: &str) -> impl Iterator<Item = Said> + '_ {
     let pairs = |block: &str| {
-        block
-            .lines()
+        (block.lines())
             .filter_map(|l| l.split_once('='))
             .map(|(k, v)| (k.into(), v.into()))
             .collect()

@@ -358,6 +358,8 @@ async fn an_app_asks_what_the_group_s_people_lend_its_own_included_and_none_stal
 async fn a_lend_whose_program_is_not_running_is_said_so() {
     let house = House::new().await;
     let running = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    // A listing dials through the wire (door/bound.rs `listed`), which reaches a real port only forwarded.
+    on_wire::forward(&house.alex, running.local_addr().unwrap().port());
     let stopped = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let stopped_port = stopped.local_addr().unwrap().port();
     drop(stopped);
@@ -603,7 +605,7 @@ async fn an_app_asks_the_groups_this_computer_holds_on_the_wire() {
     let made = made_by_alex(&body);
     assert_eq!(
         body,
-        serde_json::json!({ "groups": [{ "id": house.id, "name": "house", "made": made, "person": "alex", "removed": false, "removals": [], "left": false, "keeps": true, "visiting": [], "slots": 2, "folders": [], "waiting": [], "fallback": null, "vacates": true }], "key": actor_of(&signing(1)), "share": null, "answered": 0 }),
+        serde_json::json!({ "groups": [{ "id": house.id, "name": "house", "made": made, "person": "alex", "removed": false, "removals": [], "left": false, "keeps": true, "visiting": [], "slots": 2, "folders": [], "waiting": [], "vanished": [], "conflicts": [], "fallback": null, "vacates": true }], "key": actor_of(&signing(1)), "share": null, "answered": 0 }),
     );
     house.close().await;
 }
@@ -616,8 +618,8 @@ fn made_by_alex(body: &serde_json::Value) -> serde_json::Value {
     serde_json::json!({ "name": "house", "maker": null, "since": made["since"] })
 }
 
-/// **A register that cannot be read is said as itself** (#123): `/v1/groups` answers null for removed, removals, left,
-/// keeps and visiting.
+/// **A register that cannot be read is said as itself** (#123): `/v1/groups` answers null for what it decides;
+/// `vanished`, held in memory, is still read.
 #[cfg(unix)]
 #[tokio::test]
 async fn an_unreadable_register_is_not_read_as_not_removed() {
@@ -640,7 +642,7 @@ async fn an_unreadable_register_is_not_read_as_not_removed() {
         body,
         // `answered` is the record's rounds since svrngs came up, whatever
         // they are when it is asked: not what this test is about.
-        serde_json::json!({ "answered": body["answered"], "groups": [{ "id": house.id, "name": "house", "made": made, "person": null, "removed": null, "removals": null, "left": null, "keeps": null, "visiting": null, "slots": null, "folders": [], "waiting": null, "fallback": null }], "key": actor_of(&signing(1)), "share": null }),
+        serde_json::json!({ "answered": body["answered"], "groups": [{ "id": house.id, "name": "house", "made": made, "person": null, "removed": null, "removals": null, "left": null, "keeps": null, "visiting": null, "slots": null, "folders": [], "waiting": null, "vanished": [], "conflicts": null, "fallback": null }], "key": actor_of(&signing(1)), "share": null }),
     );
     house.close().await;
 }

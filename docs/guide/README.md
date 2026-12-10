@@ -16,6 +16,9 @@ New here? Read [How it works](how-it-works.md) (five minutes), then
 | Start a group, or join one from a link | [Start a group](start.md) |
 | Understand what's going on underneath | [How it works](how-it-works.md) |
 | Share my Jellyfin, Navidrome, Immich or anything else I run | [Lend what you run](lend.md) |
+| Keep a program's admin parts closed, and share that with my group | [Lend: share what you keep back](lend.md#share-what-you-keep-back-with-your-group) |
+| Lend a container, a service on another computer, or SSH | [Lend: containers and other computers](lend.md#containers-and-other-computers) |
+| Use svrngs alongside Tailscale | [svrngs next to Tailscale](tailscale.md) |
 | Let my friends use my AI model, or use theirs from a program | [Models](models.md) |
 | Host a set of models with friends, or build on them without running one | [Models: host a set of models](models.md#host-a-set-of-models-with-friends-and-build-on-them) |
 | Lend to a group I'm not in, or borrow from a library | [Lend to a group, borrow from a library](borrow.md) |
@@ -28,6 +31,7 @@ New here? Read [How it works](how-it-works.md) (five minutes), then
 | See how the examples are made, run one, change one | [Examples](examples.md) |
 | Decide whether to bring a folder or lend a program | [Bring a folder or lend a program?](choose-an-app.md) |
 | Build an app for my group | [Build an app](build.md) |
+| Back a small tool with my group instead of Supabase or Firebase | [Build a tool on your group](build-a-tool.md) |
 | Keep an app's shared data, like a board or votes | [The group's database](database.md) |
 | Run a relay for my group | [Run a relay](relays.md) |
 | Host my own group's page and relay | [Self-host](self-host.md) |

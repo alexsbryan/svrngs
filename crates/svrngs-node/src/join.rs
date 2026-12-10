@@ -52,8 +52,11 @@ pub enum NotJoined {
     LinkRefused,
     #[error("Someone in {group} already goes by {holder}, so you were not let in as them. If that’s you, press “Add your phone or another computer” on a computer already in {group}, and paste that link here. Else join under another name.")]
     NameTaken { holder: Name, group: Name },
-    #[error("The computer that sent this link cannot be reached. It may be off: try again later.")]
+    #[error("This computer is online, but the computer that sent this link did not answer. It may be off: try again later.")]
     IssuerAway,
+    /// This computer reached no relay within [`crate::node::ONLINE_WAIT`], so the link's computer had no way to answer.
+    #[error("This computer isn’t online yet, so it couldn’t reach the computer that sent this link. Check your internet connection, then try again.")]
+    Offline,
     #[error("This computer cannot keep {group} on its disk.")]
     Keep { group: Name },
     /// This computer left the group, or was removed, and its one key never
@@ -76,13 +79,19 @@ pub enum NotJoined {
 }
 
 impl Host {
-    /// What `link` is for, asked of its issuer, the seed believed only if it hashes to the named group; asking holds no
-    /// link relay, so meeting is unchanged.
+    /// What `link` is for, asked of its issuer once online, the seed believed only if it hashes to the named group;
+    /// holds no link relay.
     pub async fn asked(&self, link: &Link) -> Result<(Asked, Seed), NotJoined> {
-        tracing::debug!(target: "join", relays = ?link.token.relays, "join: asking what a link is for, through its relays for this dial alone");
+        // Dialled before its relay was reached, a computer behind a hotspot got no answer (svrn-docs first-home-run, B1).
+        let online = self.online().await;
+        tracing::debug!(target: "join", online, relays = ?link.token.relays, "join: asking what a link is for, through its relays for this dial alone");
         let request = AskRequest::sign(&link.token.key(), self.rail.signer());
         let asked = ask(&*self.transport, addr(&link.token), &request).await;
         let asked = asked.map_err(|e| match (not_let_in(e, None), self.with(&link.token)) {
+            (NotJoined::IssuerAway, _) if !online => {
+                tracing::debug!(target: "join", "join: unanswered, and this computer reached no relay, so it is said offline");
+                NotJoined::Offline
+            }
             (NotJoined::IssuerAway, Some((person, groups))) => NotJoined::InWith { person, groups },
             (why, _) => why,
         })?;
@@ -124,8 +133,8 @@ impl Host {
         Some((people.into_iter().next()?, groups))
     }
 
-    /// Redeem `link` as `person`; nothing is written until the issuer lets this computer in, so a refused link leaves
-    /// nothing (PLAN §4, U2).
+    /// Redeem `link` as `person`, online first ([`Host::asked`]); nothing is written until the issuer lets this
+    /// computer in (PLAN §4, U2).
     pub async fn join(&self, link: &Link, person: &Name) -> Result<Entered, NotJoined> {
         let key = self.rail.signer();
         let (issuer, link_key) = (addr(&link.token), link.token.key());
