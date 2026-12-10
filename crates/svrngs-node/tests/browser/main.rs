@@ -42,6 +42,8 @@ mod updated;
 mod playback;
 // The page's direct path (webrtc-page): a film over the window's channel.
 mod webrtc_page;
+// A friend connects to a set of lends at once (GIVE §6.1; can-b1faba88d989's third check).
+mod sets;
 // A claim not judged, said as scripts/check.sh `step` reads it.
 use harness::unjudged;
 // How long a thing took, a reading; how long a test waits, a hang guard.

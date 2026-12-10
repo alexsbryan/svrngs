@@ -68,6 +68,8 @@
  *   lender using it themselves, as the node decided (door/mine.rs `listed`):
  *   `back` null when that can't be read
  * @property {Held} [holds] what I'm using it would do now, in `/lent` alone
+ * @property {string} [part_of] the main lend it goes with (lend.rs `Offered::part_of`)
+ * @property {number} [usual] its program's own port, on every lend in a set
  */
 
 /** What a lender's hold does to others (lend/mine.rs `Held`). @typedef {'lock' | { place: number }} Held */
@@ -214,6 +216,11 @@ export const once = (lent) =>
       !lend.group ||
       lent.findIndex((other) => other.group === lend.group && other.kind === lend.kind) === i,
   );
+
+// The main a lend goes with, where its lender lists it (GIVE §6.1); an older svrngs's row never has one.
+/** @template {Lend} L @param {L[]} lent @param {Lend} lend */
+export const main = (lent, lend) =>
+  lent.find((one) => one.key === lend.key && one.name === lend.part_of && !one.group);
 
 // svrngs's question: may the app lent as `app` use the lend `lend`?
 /**

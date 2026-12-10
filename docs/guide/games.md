@@ -30,11 +30,40 @@ svrngs share 34197 --udp --program factorio --name factorio --group <group>
 
 For any other game, use its port and whichever of the two it speaks.
 
+Or from the home page: under **This computer**, press **Lend apps**. A
+game's UDP port shows as *UDP port 34197*; a TCP one svrngs doesn't know
+asks **What is it?**, a page or a port. Give it a name and the program,
+tick who can open it, then press **Yes, lend it**.
+
 Keep a UDP game's packets small. svrngs sends a UDP packet larger than about
 1,200 bytes in pieces, and if one piece is lost, the whole packet is lost:
 nothing sends it again. Most games already send small packets. To see the
 drops, start svrngs with `RUST_LOG=door=debug`: each lost packet is logged
 with its size and how many pieces were missing.
+
+## Lend a game with more than one port
+
+A Valheim server takes two UDP ports, 2456 and 2457. Lend the first, then
+the second with it:
+
+```
+svrngs share 2456 --udp --program valheim --name valheim --group <group>
+svrngs share 2457 --udp --with valheim
+```
+
+The second follows `valheim`'s groups and limit, and is named
+`valheim-2457`. When `share` sees the program also listening on a port next
+to it, it says the line to type. Friends see one row, *Sam’s valheim*, and
+press **Connect** once. It says *Connect to 127.0.0.1:2456.* and, smaller,
+*also 2457 (UDP)*: both ports open, one apart as on Sam's computer.
+`svrngs share 2457 --udp --with none` takes it out again, keeping every
+setting it had from the set. `svrngs approve valheim` and `svrngs unshare valheim` act on both.
+A friend on an older svrngs sees two rows and connects each.
+
+On the home page, open the second lend's **Configure**, then **More
+settings**, and press `valheim` under **Goes with**. It says what changes;
+**Yes, go with valheim** makes it so. Its page then says *Follows valheim.*,
+and **Stand alone** takes it out again.
 
 ## Join a friend's game
 

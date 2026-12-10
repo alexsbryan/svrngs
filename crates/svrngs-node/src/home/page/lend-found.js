@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // LEND, the machine of a program found running here (running-here.js `Found`): a
 // kind svrngs knows is lent as it is, any other only once the person names
-// it and says what it is. It is made to an explicit set of groups, never
+// it and says what it is; a UDP port, or a TCP one they say is, as a port. It is made to an explicit set of groups, never
 // to everyone by default (SCOPE_PARALLEL.md, "Shared API shape"): with no
 // group chosen the lend is refused, so joining a group later never widens
 // it. The first press reviews it and lends nothing: who can use it and
@@ -33,6 +33,7 @@ import { chosen } from './group-choice.js?v=__VERSION__';
  * @property {{ lend: 'unlent' | 'lending' | 'lent' }} at
  * @property {Record<string, number>} [asked]
  * @property {number} port
+ * @property {string} raw '' a page, else lent as a port: 'udp', or 'tcp' as chosen
  * @property {string} name
  * @property {string} kind
  * @property {string} said
@@ -44,7 +45,6 @@ import { chosen } from './group-choice.js?v=__VERSION__';
  * @property {Ask} [ask] its one question, where svrngs ships no terms for it
  * @property {string} [keeps] the paths typed to keep back, offered filled
  * @property {boolean} [save] its lender's yes to saving them as the group's terms
- * @property {string | null} [saved] what became of that yes, once lent
  * @property {Shown} [l]
  */
 
@@ -65,11 +65,11 @@ import { chosen } from './group-choice.js?v=__VERSION__';
  * The messages a program found takes: its name or what it is typed; a
  * group ticked or unticked, by its stable id; Lend pressed; it lent; HOME
  * told; or the lend refused, with why.
- * @typedef {{ type: 'typed', field: 'name' | 'kind' | 'keeps', value: string }
+ * @typedef {{ type: 'typed', field: 'name' | 'kind' | 'raw' | 'keeps', value: string }
  *   | { type: 'choose', id: string, on: boolean }
  *   | { type: 'save', on: boolean }
  *   | { type: 'lend' }
- *   | { type: 'lent', l: Shown, why: string, saved: string | null }
+ *   | { type: 'lent', l: Shown, why: string }
  *   | { type: 'drawn', drawn: { terms: string, said: string, review: State['review'], ask?: Ask } }
  *   | { type: 'told', why: string }
  *   | { type: 'refused', why: string }} Message
@@ -79,7 +79,7 @@ import { chosen } from './group-choice.js?v=__VERSION__';
  * The effects its step answers: the port lent, by the name and kind
  * typed, `null` where none is, to the groups chosen, by their stable ids;
  * and HOME told to read the groups again.
- * @typedef {{ run: 'lend', port: number, name: string | null, kind: string | null, groups: string[], terms: string | null, pid: number | null, start: number | null, token?: string, keeps: string | null, save: boolean, failed: 'refused' }
+ * @typedef {{ run: 'lend', port: number, raw: string | null, name: string | null, kind: string | null, groups: string[], terms: string | null, pid: number | null, start: number | null, token?: string, keeps: string | null, save: boolean, failed: 'refused' }
  *   | { run: 'again', failed: 'told' }} Effect
  */
 
@@ -88,17 +88,20 @@ const UNSAID = { said: '', terms: undefined, review: undefined, ask: undefined, 
 // Said under a review whose terms let apps send to it.
 const SENDS = 'Apps your friends open can also send it requests, each after that friend says yes.';
 
-/**
- * What Lend posts: the name and kind typed, `null` where none is, and the
- * paths to keep back and the tick to save them only where it was asked.
- * @param {State} state
- * @returns {Effect}
- */
-const lendOf = (state) => ({
+// A word typed, `null` where none is.
+/** @param {string} word */
+const typed = (word) => word.trim() || null;
+
+// What a press sends: the port, as a port or a page, what was typed, `null` where nothing is, the groups ticked,
+// the terms drawn and the process shown, a review's token, and the paths to keep back and the tick to save them only
+// where it was asked.
+/** @param {State} state @returns {Effect} */
+const lending = (state) => ({
   run: 'lend',
   port: state.port,
-  name: state.name.trim() || null,
-  kind: state.kind.trim() || null,
+  raw: state.raw || null,
+  name: typed(state.name),
+  kind: typed(state.kind),
   groups: state.groups,
   terms: state.terms ?? null,
   pid: state.pid ?? null,
@@ -120,7 +123,7 @@ export const LEND = (home) => ({
     lend: ({ run, failed, ...body }) =>
       post(body.token ? '/running/confirm' : '/running', body).then((lend) =>
         lend.terms === undefined
-          ? { type: 'lent', l: lend, why: lend.name, saved: lend.saved ?? null }
+          ? { type: 'lent', l: lend, why: lend.name }
           : {
               type: 'drawn',
               drawn: {
@@ -150,14 +153,9 @@ export const LEND = (home) => ({
           return no(state, 'a lend is under way, and is answered first');
         if (state.groups.length === 0)
           return go(state, {}, { said: 'Choose which groups can open this first.' });
-        return go(state, { lend: 'lending' }, {}, lendOf(state));
+        return go(state, { lend: 'lending' }, {}, lending(state));
       case 'lent':
-        return go(
-          state,
-          { lend: 'lent' },
-          { l: message.l, saved: message.saved },
-          { run: 'again', failed: 'told' },
-        );
+        return go(state, { lend: 'lent' }, { l: message.l }, { run: 'again', failed: 'told' });
       case 'drawn':
         // What its lender typed outlasts a fresh review; else the paths offered.
         return go(

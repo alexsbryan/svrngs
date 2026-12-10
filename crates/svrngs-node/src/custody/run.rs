@@ -890,10 +890,12 @@ impl Here<'_> {
             // A stop written down here is never lent again, though its lend ended with the run that made it
             // (G-STOP-03).
             let stopping = dir(&self.at.door.data_dir).join("stopping").join(app);
-            if program.want == Want::Stopped
-                || stopping.exists()
-                || lent(&self.at.door.data_dir, app, r.at, &r.group)
-            {
+            let lent = lent(&self.at.door.data_dir, app, r.at, &r.group);
+            #[cfg(target_os = "macos")]
+            if let Some(lend) = lent.as_ref().filter(|l| l.raw() == crate::lend::Raw::Udp) {
+                self.forwarded(lend, &name, r.at);
+            }
+            if program.want == Want::Stopped || stopping.exists() || lent.is_some() {
                 tracing::debug!(target: "custody", app, stopping = stopping.exists(), "custody: not lent: stopped, stopping, or lent already");
                 continue;
             }
@@ -912,6 +914,30 @@ impl Here<'_> {
                 Err(_) => {}
             }
         }
+    }
+
+    /// A Mac's held UDP `lend` of an app kept here approved again where gvproxy alone holds its port for custody's own
+    /// container (ruling can-fbff7f52417d).
+    #[cfg(target_os = "macos")]
+    fn forwarded(&self, lend: &crate::lend::Lend, name: &Name, port: u16) {
+        use crate::{door::bound, keep::launchd, lend::Raw};
+        let dir = &self.at.door.data_dir;
+        if !lend.terms.approved.as_ref().is_some_and(|a| a.held) {
+            return tracing::debug!(target: "custody", lend = %lend.name, port, "custody: a UDP lend of an app kept here not held, so not approved again");
+        }
+        let answering = crate::uid::answering(Raw::Udp, port, None);
+        let gvproxy = self.podman().and_then(launchd::forwarder);
+        let ports = self.podman().and_then(|p| launchd::ports(p, name));
+        let ours = ports.as_deref().is_ok_and(|p| published(p, port));
+        let approved = match (answering, &gvproxy) {
+            (Ok(a), Ok(pid)) if ours => {
+                let read = (a.read.clone(), eudoxia_community::binding::Took::Datagram);
+                let vouch = bound::Vouch::Started(*pid);
+                Some(bound::adopted(dir, lend, &read, Ok(a), vouch))
+            }
+            _ => None,
+        };
+        tracing::debug!(target: "custody", lend = %lend.name, port, ?gvproxy, ?ports, ?approved, "custody: a held UDP lend of an app kept here approved again, the gvproxy Podman names forwarding to its container, or why not");
     }
 
     /// Moves `app` on the yes to its offer: unlent, stopped, copied, said. A failed step is said, the app restarted and
@@ -1228,14 +1254,12 @@ fn images_of(program: &Program) -> Option<&Images> {
     }
 }
 
-/// Whether this computer lends `app` from `at` to `group` alone.
-fn lent(data_dir: &Path, app: &str, at: u16, group: &str) -> bool {
-    let Ok(name) = crate::lend::LendName::parse(app) else {
-        return false;
-    };
+/// The lend of `app` where this computer lends it from `at` to `group` alone.
+fn lent(data_dir: &Path, app: &str, at: u16, group: &str) -> Option<crate::lend::Lend> {
+    let name = crate::lend::LendName::parse(app).ok()?;
     let lend = crate::lend::read(data_dir, &name).ok().flatten();
     let only = crate::lend::Audience::Selected(vec![group.into()]);
-    lend.is_some_and(|l| l.port().map(|p| p.get()) == Some(at) && l.terms.audience == only)
+    lend.filter(|l| l.port().map(|p| p.get()) == Some(at) && l.terms.audience == only)
 }
 
 /// The state written down at `path`: its keeping's act, its group, and
@@ -1387,6 +1411,14 @@ fn raw_of(protocol: Protocol) -> Option<crate::lend::Raw> {
         Protocol::Tcp => Some(crate::lend::Raw::Tcp),
         Protocol::Udp => Some(crate::lend::Raw::Udp),
     }
+}
+
+/// Whether `ports`, a line each as `launchd::ports` gives them, publish `port` over UDP at 127.0.0.1, as custody's agent
+/// does (keep/render.rs).
+#[cfg(target_os = "macos")]
+fn published(ports: &str, port: u16) -> bool {
+    let ours = format!("/udp 127.0.0.1:{port}");
+    ports.lines().any(|line| line.ends_with(&ours))
 }
 
 #[cfg(test)]

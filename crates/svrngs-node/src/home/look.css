@@ -211,6 +211,11 @@ div.index > ul > li > :is(span, form) button { margin: 0; }
 div.index > ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: 0.35rem; }
 div.index > ul > li { padding: 0.2rem 0.4rem; overflow-wrap: anywhere; }
 div.index > ul > li > span button { padding: 0 0.6rem; }
+/* A bundle's other ports, a line of their own between its address and its Stop (play.js `also`). */
+.also { display: block; }
+/* A cell's local port, beside its name and Connect: asked lightly, its words small above a box drawn with a hair,
+   not a rule, as most leave it empty (play.js `Turn`). */
+#home div.index label.port { --rule: var(--hair); float: right; display: grid; grid-template-columns: auto; gap: 0.1rem; margin: 0 0 0 0.5rem; font-size: 0.8rem; font-style: italic; font-weight: 400; }
 div.index > p { margin: 0.6rem 0 0.4rem; }
 /* The cell that asks a yes says more than a name, and may list what it
    opens, each with a tick: it takes a row of its own, its button beside its

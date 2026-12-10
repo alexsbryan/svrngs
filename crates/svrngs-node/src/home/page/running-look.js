@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // RUNNING, the machine of Lend apps, in "What you lend" (what-you-lend.js
 // `Lending`): what runs on this computer and is not lent yet, as /running
-// answers it. It looks only when the person presses Look, as often as they
+// answers it, UDP ports among them, and why those can't be listed. It looks only when the person presses Look, as often as they
 // like, never as the page loads: the look knocks at every address here,
 // seconds of this computer's work. Each look is counted, so an older
 // look's answer is refused by name.
@@ -24,11 +24,13 @@ import { get } from './routes.js?v=__VERSION__';
  * (/running's `named`), for its fields.
  * @typedef {object} Shown
  * @property {number} port
+ * @property {'udp' | null} [raw] a UDP port, which is lent as a port
  * @property {string | null} kind
  * @property {string | null} [program]
  * @property {string | null} name
  * @property {Signs | null} signs
  * @property {string[] | null} keeps
+ * @property {string | null} [saved] once lent from the page, what became of its lender's yes to saving its paths
  * @property {string | null} [unknown]
  * @property {Answer | null} [answer] what answers on it, as svrngs read it
  *   (SHARE_BINDING §5.1): a program of this account's, or another account
@@ -59,13 +61,14 @@ export const answered = ({ account, program, folder, unit, description }) => {
  * @property {{ running: 'unlooked' | 'looking' | 'looked' | 'unread' }} at
  * @property {Record<string, number>} [asked]
  * @property {Shown[]} [found]
+ * @property {string | null} [unlisted] why UDP's ports can't be listed
  * @property {string} [why]
  */
 
 /**
  * The messages RUNNING takes: Look pressed; look `n` answered, or why not.
  * @typedef {{ type: 'look' }
- *   | { type: 'looked', n: number, found: Shown[], why: string }
+ *   | { type: 'looked', n: number, found: Shown[], unlisted: string | null, why: string }
  *   | { type: 'unread', n: number, why: string }} Message
  */
 
@@ -94,14 +97,15 @@ export const RUNNING = {
   io: {
     look: ({ n: serial }) =>
       get('/running').then(
-        /** @param {{ running: Shown[], named: string[] }} answer */
-        ({ running, named }) => ({
+        /** @param {{ running: Shown[], named: string[], unlisted: string | null }} answer */
+        ({ running, named, unlisted }) => ({
           type: 'looked',
           n: serial,
           found: running.map((row) => {
             const program = row.answer?.program;
             return { ...row, program: program && named.includes(program) ? program : null };
           }),
+          unlisted,
           why: `${running.length} running`,
         }),
       ),
@@ -112,7 +116,7 @@ export const RUNNING = {
     reading: 'looking',
     done: 'looked',
     at: 'looked',
-    fields: ['found'],
+    fields: ['found', 'unlisted'],
     taker: 'what runs here',
   }),
 };

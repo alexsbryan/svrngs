@@ -14,6 +14,9 @@ use crate::{computer, name, no_relay};
 /// Sam's password for Sam's own service: Jellyfin 12's form.
 const SECRET: &str = r#"MediaBrowser Token="sams-own-1234""#;
 
+/// Linked lends (GIVE §6.1): `--with`, and approve and unshare of a set.
+mod set;
+
 /// The port Sam's pad is lent at, nothing listening there.
 const PAD: u16 = 8123;
 

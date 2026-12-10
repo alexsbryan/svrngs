@@ -426,6 +426,14 @@ pub struct Terms {
     /// svrngs refuses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<crate::source::Code>,
+    /// The main lend whose set it goes with (GIVE §6.1): [`read`] takes its [`SHARED`] terms from there. Older svrngs
+    /// refuses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_of: Option<LendName>,
+    /// Its program's own port, kept only where it differs from the port lent ([`Lend::usual`]): a friend's set keeps
+    /// the spacing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usual: Option<NonZeroU16>,
     /// A disk snapshot for renewal, absent in a draft or during a concurrent edit.
     #[serde(skip)]
     pub revision: Option<u64>,
@@ -441,6 +449,16 @@ struct Head {
     raw: Option<Raw>,
     kind: Program,
 }
+
+/// A set's terms, as its main's file names them: a companion's file holds none, so a set cannot drift (GIVE §6.1 #2).
+const SHARED: [&str; 6] = [
+    "groups",
+    "limit",
+    "upload_bps",
+    "for_programs",
+    "links",
+    "source",
+];
 
 /// What V1.12.0-V1.12.2 kept of a lend's program: never read, so such a lend is held until approved (SHARE_BINDING
 /// §5.5), and kept as it was on rewrite.
@@ -515,6 +533,16 @@ impl Lend {
             Source::Raw(Raw::Udp, _) => Raw::Udp,
             _ => Raw::Tcp,
         }
+    }
+
+    /// The name its set is counted and held by (GIVE §6.1 #3): its main's for a companion, else its own.
+    pub fn counted_as(&self) -> &LendName {
+        self.terms.part_of.as_ref().unwrap_or(&self.name)
+    }
+
+    /// Its program's own port, which a friend's computer spaces a set by; a carried app has none.
+    pub fn usual(&self) -> Option<NonZeroU16> {
+        self.terms.usual.or(self.port())
     }
 
     /// The refused path covering `path`, if one does.
@@ -665,6 +693,13 @@ pub struct Offered {
         deserialize_with = "crate::source::lenient"
     )]
     pub source: Option<crate::source::Code>,
+    /// Its main's name when it goes with one (GIVE §6.1): a friend's row draws it under its main. Older svrngs passes
+    /// over it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_of: Option<LendName>,
+    /// Its program's own port, on every lend in a set ([`Lend::usual`]), so a friend's Connect keeps the spacing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usual: Option<NonZeroU16>,
 }
 
 /// Why nobody can open a lend, and when its lender's door first judged it
@@ -908,13 +943,63 @@ pub(crate) fn keep(
 pub fn read(data_dir: &Path, name: &LendName) -> Result<Option<Lend>, LendError> {
     let seen = stored(data_dir, name, None)?;
     let renews = |t: &Terms| t.keep.is_some() || t.follows != Some(Follows::Nothing);
-    if seen.as_ref().is_none_or(|l| !renews(&l.terms)) {
-        return Ok(seen);
-    }
-    // Revision read without the lock, so the door's per-datagram reads never block a person's change; door/bound.rs
-    // `written` checks it under the lock.
-    let rev = revision_at(&lock_path(data_dir, name, "rev"))?;
-    stored(data_dir, name, Some(rev))
+    let seen = match seen {
+        Some(l) if renews(&l.terms) => {
+            // Revision read without the lock, so the door's per-datagram reads never block a person's change;
+            // door/bound.rs `written` checks it under the lock.
+            let rev = revision_at(&lock_path(data_dir, name, "rev"))?;
+            stored(data_dir, name, Some(rev))?
+        }
+        seen => seen,
+    };
+    Ok(seen.map(|lend| through(data_dir, lend)))
+}
+
+/// A companion with its main's [`SHARED`] terms now; with no main to read, or a chain, it reaches nobody and stays
+/// listed to its lender.
+fn through(data_dir: &Path, mut lend: Lend) -> Lend {
+    let Some(main) = lend.terms.part_of.clone() else {
+        return lend;
+    };
+    let read = stored(data_dir, &main, None).inspect_err(|e| tracing::debug!(target: "lend", lend = %lend.name, %main, error = %e, "lend: its main can't be read"));
+    let shared = read.ok().flatten().filter(|m| m.terms.part_of.is_none());
+    tracing::debug!(target: "lend", lend = %lend.name, %main, found = shared.is_some(), "lend: a companion's groups, limit, upload, links and code read through its main; none there, it reaches nobody");
+    let nobody = Terms {
+        audience: Audience::Selected(Vec::new()),
+        ..Terms::default()
+    };
+    let shared = shared.map_or(nobody, |m| m.terms);
+    let t = &mut lend.terms;
+    (t.audience, t.limit, t.upload) = (shared.audience, shared.limit, shared.upload);
+    (t.for_programs, t.links, t.source) = (shared.for_programs, shared.links, shared.source);
+    lend
+}
+
+/// The lend whose file holds `name`'s [`SHARED`] terms: its main for a companion, else itself; a change to them goes
+/// there (GIVE §6.1 #2).
+pub fn deciding(data_dir: &Path, name: &LendName) -> Result<LendName, LendError> {
+    let main = stored(data_dir, name, None)?.and_then(|l| l.terms.part_of);
+    tracing::debug!(target: "lend", lend = %name, ?main, "lend: where a change to its groups, limit or hold is written");
+    Ok(main.unwrap_or_else(|| name.clone()))
+}
+
+/// `name` joined to `main`'s set, or out of its own with a copy of its main's terms, so nobody gains or loses it then
+/// (GIVE §6.1 #7).
+pub fn regroup(dir: &Path, name: &LendName, main: Option<LendName>) -> Result<bool, LendError> {
+    mutate(dir, name, |lend| {
+        tracing::debug!(target: "lend", lend = %name, was = ?lend.terms.part_of, now = ?main, "lend: the set it goes with changed; leaving, its main's terms copied");
+        if main.is_none() {
+            *lend = through(dir, lend.clone());
+        }
+        lend.terms.part_of = main;
+    })
+}
+
+/// The lends going with `main` (GIVE §6.1), by name; none for a lend alone or a companion.
+pub fn companions(data_dir: &Path, main: &LendName) -> Result<Vec<LendName>, LendError> {
+    let going = all(data_dir)?.into_iter().flatten();
+    let going = going.filter(|l| l.terms.part_of.as_ref() == Some(main));
+    Ok(going.map(|l| l.name).collect())
 }
 
 fn stored(
@@ -970,7 +1055,8 @@ pub fn stamp(data_dir: &Path, groups: &[String]) {
         let Ok(lend) = read.inspect_err(|e| tracing::warn!(target: "lend", error = %e, "lend: refused — a declaration cannot be read, so it is not stamped; read refuses it too, so nothing is lent from it")) else {
             continue;
         };
-        if lend.terms.audience != Audience::Legacy {
+        // A companion's groups are its main's, stamped there.
+        if lend.terms.audience != Audience::Legacy || lend.terms.part_of.is_some() {
             continue;
         }
         let name = lend.name;
@@ -1260,6 +1346,7 @@ pub fn set_audience(
     name: &LendName,
     groups: Vec<String>,
 ) -> Result<bool, LendError> {
+    let name = &deciding(data_dir, name)?;
     mutate(data_dir, name, |lend| {
         tracing::debug!(target: "lend", lend = %name, was = ?lend.terms.audience, now = groups.len(),
             "lend: the groups it is lent to changed");
@@ -1290,12 +1377,25 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
         raw,
         kind: lend.kind.clone(),
     };
+    let mut terms = lend.terms.clone();
+    terms.usual = terms.usual.filter(|u| Some(*u) != lend.port());
     let file = Declared {
         head,
-        terms: &lend.terms,
+        terms: &terms,
         before: before.unwrap_or_default(),
     };
-    let text = serde_json::to_string_pretty(&file).expect("a declaration always serializes");
+    // A lend alone is written from the struct, its keys in the order they always were.
+    let text = match &terms.part_of {
+        None => serde_json::to_string_pretty(&file),
+        Some(main) => {
+            tracing::debug!(target: "lend", lend = %lend.name, %main, "lend: a companion written without the terms its main decides");
+            let mut kept = serde_json::to_value(&file).expect("a declaration always serializes");
+            let fields = kept.as_object_mut().expect("a declaration is an object");
+            SHARED.iter().for_each(|k| drop(fields.remove(*k)));
+            serde_json::to_string_pretty(&kept)
+        }
+    };
+    let text = text.expect("a declaration always serializes");
     // A declaration holding the client secret is written as this node writes secrets: 0600 and whole
     // (SIGN_IN_WITH_SVRNGS §5); else the usual whole write.
     let write = if lend.terms.sign_in_with_svrngs.is_some() {

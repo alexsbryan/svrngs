@@ -11,7 +11,7 @@
 // differs. Then, in one line, the computers whose lends are not listed,
 // said by why, so what a computer lends is never stale and never nobody's.
 import { html } from '../ui/view.js?v=__VERSION__';
-import { called, computers, lentBy, named, once } from '../question.js?v=__VERSION__';
+import { called, computers, lentBy, main, named, once } from '../question.js?v=__VERSION__';
 import { LendName } from './lend-name.js?v=__VERSION__';
 import { PLAYS } from './play.js?v=__VERSION__';
 /** @import { Lends, Lent, PlaceProps } from './group.js?v=__VERSION__' */
@@ -102,8 +102,9 @@ function Index({ g: group, s: state, me }) {
   if (!lends)
     return html`<div class="index"><p>Asking each computer in the group what it lends…</p></div>`;
   const people = state.people?.people ?? [];
-  // One person's things sit together: a name says whose, "Kim’s navidrome".
-  const lent = once(lends.lent.map((lend) => lentBy(lend, people, me))).sort(
+  // One person's things sit together: a name says whose, "Kim’s navidrome". A set is its main's cell (lend-name.js).
+  const listed = lends.lent.filter((lend) => !main(lends.lent, lend));
+  const lent = once(listed.map((lend) => lentBy(lend, people, me))).sort(
     (one, other) => place(one, me) - place(other, me) || named(one).localeCompare(named(other)),
   );
   /** @type {Map<string, Lent[]>} */

@@ -4,7 +4,7 @@
 #[cfg(target_os = "macos")]
 use super::{Keep, Read, Scope};
 #[cfg(target_os = "macos")]
-use crate::lend::{Approved, Lend, Raw};
+use crate::lend::{Approved, Lend};
 use std::path::Path;
 #[cfg(target_os = "macos")]
 use std::path::PathBuf;
@@ -125,11 +125,10 @@ pub fn now(label: &str) -> super::Read {
 /// from its root. Else none, traced.
 #[cfg(target_os = "macos")]
 pub fn kept(read: fn(&str) -> Read, lend: &Lend, approved: &Approved, chose: bool) -> Option<Keep> {
-    let chosen = chose && lend.raw() != Raw::Udp;
     let held = &approved.processes;
     let theirs = |scope: &Scope| super::holds(scope, None, held, crate::uid::descends);
-    let keep = match chosen.then(|| read(&format!("{PREFIX}{}", lend.name))) {
-        None => Err("its lender chooses again after each restart, or it is UDP"),
+    let keep = match chose.then(|| read(&format!("{PREFIX}{}", lend.name))) {
+        None => Err("its lender chooses again after each restart"),
         Some(now) => now.and_then(|now| match now.scope {
             Scope::Agent(_) if theirs(&now.scope) => Ok(now.keep),
             Scope::Agent(_) => Err("it approves no process, or one that isn't the agent's"),

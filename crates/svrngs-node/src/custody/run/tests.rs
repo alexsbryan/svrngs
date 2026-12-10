@@ -137,3 +137,51 @@ fn an_app_s_card_texts_are_give_s_own_and_its_copies_in_the_folder() {
     got.sort();
     assert_eq!(got, ["nine", "seven"]);
 }
+
+/// Custody approves a held UDP lend again only where its container publishes that port over UDP at 127.0.0.1.
+#[cfg(target_os = "macos")]
+#[test]
+fn custody_s_container_publishes_its_udp_port_at_127_0_0_1_alone() {
+    let published = super::published;
+    let ports = "2456/udp 127.0.0.1:34567\n80/tcp 127.0.0.1:8080\n";
+    assert!(published(ports, 34567));
+    assert!(!published(ports, 34568), "another port");
+    assert!(
+        !published(ports, 4567),
+        "another port, the same digits after"
+    );
+    assert!(!published("2456/tcp 127.0.0.1:34567", 34567), "over TCP");
+    assert!(
+        !published("2456/udp 0.0.0.0:34567", 34567),
+        "on every address"
+    );
+    assert!(!published("", 34567), "no container running");
+}
+
+/// Podman's gvproxy is the pid in the file Podman keeps beside its machine's API socket, never one named so.
+#[cfg(target_os = "macos")]
+#[test]
+fn podman_s_gvproxy_is_the_pid_podman_keeps_beside_its_api_socket() {
+    #[derive(Debug)]
+    struct Inspect(String);
+    impl svrngs_keeper::podman::Runs for Inspect {
+        fn run(
+            &self,
+            args: &[&str],
+            _: &[(OsString, OsString)],
+        ) -> Result<(i32, String, String), String> {
+            assert_eq!(args[..2], ["machine", "inspect"]);
+            Ok((0, self.0.clone(), String::new()))
+        }
+    }
+    use std::ffi::OsString;
+    let dir = tempfile::tempdir().unwrap();
+    let api = dir.path().join("podman-machine-default-api.sock");
+    let podman =
+        svrngs_keeper::podman::Podman::by(std::sync::Arc::new(Inspect(api.display().to_string())));
+    let forwarder = crate::keep::launchd::forwarder;
+    std::fs::write(dir.path().join("gvproxy.pid"), "56812\n").unwrap();
+    assert_eq!(forwarder(&podman), Ok(56812));
+    std::fs::remove_file(dir.path().join("gvproxy.pid")).unwrap();
+    assert!(forwarder(&podman).is_err(), "no file, no forwarder");
+}

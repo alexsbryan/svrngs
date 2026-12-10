@@ -5,7 +5,7 @@ use super::{
 use crate::{
     door::bound,
     job,
-    lend::{self, Answer, Credentials, Lend, Raw, Source},
+    lend::{self, Answer, Credentials, Lend, Source},
     share::{self, Granted, Pid, ShareRefusal},
     uid::{Answering, Unread},
 };
@@ -66,7 +66,7 @@ impl Share<'_> {
             _ => None,
         };
         let read = read(self.pid);
-        let select = self.terms.availability == Availability::Keep && lend.raw() != Raw::Udp;
+        let select = self.terms.availability == Availability::Keep;
         let follows = read.as_ref().ok().and_then(|r| r.follows.clone());
         let seen = read.as_ref().map(|r| r.read.clone()).unwrap_or_default();
         let (approved, answers) = share::approve((port, lend.raw()), read, self.pid, None)?;
@@ -114,10 +114,9 @@ impl Share<'_> {
     #[track_caller]
     pub fn execute(&self, ready: &Plan<'_>, witness: &Witness, secret: Credentials<'_>) -> Done {
         let (approved, keep) = &witness.granted;
-        if keep
-            .as_ref()
-            .is_some_and(|keep| !bound::witnesses_job(ready.nature.port.get(), approved, keep))
-        {
+        if keep.as_ref().is_some_and(|keep| {
+            !bound::witnesses_job((ready.nature.port.get(), self.lend.raw()), approved, keep)
+        }) {
             return Done::Unverified;
         }
         let mut lend = self.lend.clone();

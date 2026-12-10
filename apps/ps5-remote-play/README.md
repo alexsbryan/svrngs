@@ -10,8 +10,19 @@ or newer on macOS or Linux, with no third-party modules.
 `bridge.py home <PS5 private IPv4>` exposes only the four sockets below on
 127.0.0.1. Leave it in the foreground. `--debug` before `home` shows
 connections, flow openings and forwarding errors without packet contents.
-On the Deck, set each lend's **Local port (optional)** to the Chiaki port
-below and press **Connect**. The port is restored by svrngs at startup.
+Lend `ps5-session` with your group, then the other three with it, so the
+Deck connects once:
+
+```sh
+svrngs share 19295 --tcp --program ps5 --name ps5-session --group <group> --limit 1
+svrngs share 19296 --udp --program ps5 --name ps5-stream --with ps5-session
+svrngs share 19297 --udp --program ps5 --name ps5-probe --with ps5-session
+svrngs share 19302 --udp --program ps5 --name ps5-wake --with ps5-session
+```
+
+On the Deck, type 9295 in **Local port (optional)** on `ps5-session` and
+press **Connect**: the other three open at 9296, 9297 and 9302, spaced as
+the home ports are. The ports are restored by svrngs at startup.
 
 | Traffic | Chiaki and PS5 port | Home bridge port | svrngs lend |
 | --- | --- | --- | --- |

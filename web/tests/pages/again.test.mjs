@@ -337,6 +337,7 @@ test('a lend from what runs here is in the index and in What you lend at once', 
   assert.deepEqual(posted, [
     {
       port,
+      raw: null,
       name: 'notes',
       kind: 'notes',
       groups: ['house'],
@@ -348,6 +349,7 @@ test('a lend from what runs here is in the index and in What you lend at once', 
     },
     {
       port,
+      raw: null,
       name: 'notes',
       kind: 'notes',
       groups: ['house'],
