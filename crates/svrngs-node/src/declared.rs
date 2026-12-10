@@ -55,7 +55,7 @@ pub fn read_declared_in(dir: &Path) -> Vec<(String, String)> {
 
 /// What a file's read, open or removal gave, `None` where no file was there: the one reading of an absence as none;
 /// any other failure stays the error.
-pub(crate) fn present<T>(done: std::io::Result<T>) -> std::io::Result<Option<T>> {
+pub fn present<T>(done: std::io::Result<T>) -> std::io::Result<Option<T>> {
     match done {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         done => done.map(Some),

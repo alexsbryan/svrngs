@@ -8,6 +8,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
+use svrngs_node::declared::present;
 
 use std::num::NonZeroU16;
 #[cfg(unix)]
@@ -783,11 +784,11 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             asked.audience = audience;
             let claimed = if preview {
                 let path = root.join("lock");
-                match File::open(&path) {
-                    Ok(file) => claim_file(path, file, || std::thread::sleep(A_MOMENT)).map(Some),
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-                    Err(e) => return Err(Unjudged::DataDir(path, e).into()),
-                }
+                let file =
+                    present(File::open(&path)).map_err(|e| Unjudged::DataDir(path.clone(), e))?;
+                let claimed =
+                    file.map(|file| claim_file(path, file, || std::thread::sleep(A_MOMENT)));
+                claimed.transpose()
             } else {
                 claim(&root).map(Some)
             };
@@ -945,11 +946,9 @@ fn checked(dir: &Path, was: Option<&Path>) -> Result<String, Refusal> {
     let mut said: Vec<_> = (found.iter())
         .map(|(file, line, r)| format!("{file}:{line}: {}", r.words()))
         .collect();
-    let schema = |d: &Path| match std::fs::read_to_string(d.join(svrngs_db::SCHEMA)) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        read => read
-            .map(Some)
-            .map_err(|e| Refused::Said(format!("{}'s schema.sql can't be read: {e}", d.display()))),
+    let schema = |d: &Path| {
+        let read = present(std::fs::read_to_string(d.join(svrngs_db::SCHEMA)));
+        read.map_err(|e| Refused::Said(format!("{}'s schema.sql can't be read: {e}", d.display())))
     };
     let earlier = was.map(|w| {
         w.join("index.html")
