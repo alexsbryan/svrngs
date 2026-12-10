@@ -241,24 +241,9 @@ pub enum Source {
     Raw(Raw, NonZeroU16),
 }
 
-/// How a raw lend's bytes travel, as its declaration says: `"raw": "udp"`
-/// or `"raw": "tcp"`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Raw {
-    Udp,
-    Tcp,
-}
-
-impl Raw {
-    /// Its name as a person reads it, and as the door's opening names it.
-    pub fn said(self) -> &'static str {
-        match self {
-            Raw::Udp => "UDP",
-            Raw::Tcp => "TCP",
-        }
-    }
-}
+/// How a raw lend's bytes travel, as its declaration says: `"raw": "udp"` or `"raw": "tcp"`; Keeper's, one type with a
+/// card's door.
+pub use svrngs_keeper::card::Transport as Raw;
 
 /// Which groups a lend is lent to (LENDING_SCOPE): chosen stable group IDs, or a legacy declaration naming none. Closed
 /// (AGENTS 9): none isn't a choice.

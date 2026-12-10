@@ -594,7 +594,7 @@ renewal it lets through writes the grant made now in its place, so a lend
 approved before an update is renewed after it with nothing asked. What
 svrngs keeps is written by the node's one controller, which writes a
 program's unit again whenever its rules or its card change and starts it
-again only while it runs (`keep.rs` `plan`), so its lends are renewed with
+again only while it runs (svrngs-keeper `keep.rs` `plan`), so its lends are renewed with
 nothing asked.
 Where a kept TCP lend's request is held as another's,
 the door reads the unit now (`/usr/bin/systemctl`, never `PATH`) and

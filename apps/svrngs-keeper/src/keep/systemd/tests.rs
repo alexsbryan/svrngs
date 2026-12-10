@@ -42,7 +42,10 @@ fn where_no_give_was_kept_at_login_none_is_retired_and_nothing_is_asked() {
     std::fs::create_dir_all(config.path().join("systemd/user/default.target.wants")).unwrap();
     std::fs::write(config.path().join("systemd/user/svrngs.service"), "").unwrap();
     assert_eq!(
-        Systemd::at(config.path(), vec![], config.path()).retire_give(),
+        Systemd::at(config.path(), vec![], config.path(), |_, _| Err(
+            "this test reads no socket".into()
+        ))
+        .retire_give(),
         Ok(false)
     );
 }

@@ -1,0 +1,21 @@
+# svrngs-keeper keeps a from its card, version 8b003a2644b2e8e4dc3729a73796eead4e889f24b33a26f3b98e4bdb6a221c87.
+# svrngs-keeper keep writes this file again: change the card, not this file.
+[Unit]
+Description=a, kept by svrngs-keeper
+StartLimitIntervalSec=60
+StartLimitBurst=4
+
+[Service]
+Nice=10
+CPUQuota=150%
+MemoryMax=1073741824
+MemorySwapMax=0
+WorkingDirectory=%h/srv
+ExecStart="%h/bin/run" "<x>" "100%%"
+Restart=on-failure
+RestartSec=2
+# A program that dies of the SIGTERM a stop sends may exit 143: a stop.
+SuccessExitStatus=143
+
+[Install]
+WantedBy=default.target

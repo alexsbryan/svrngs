@@ -5,7 +5,7 @@
 #[cfg(any(target_os = "macos", test))]
 pub(crate) mod mac;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use eudoxia_community::binding::{self, Process};
 use serde::{Deserialize, Serialize};
@@ -342,8 +342,8 @@ pub use mac::now;
 #[cfg(test)]
 mod tests;
 
-/// What a user manager says of a unit, by property.
-pub type Said = BTreeMap<String, String>;
+/// What a user manager says of a unit, by property: Keeper's reader of `systemctl show`.
+pub use svrngs_keeper::unit::{said, Said};
 
 /// What `/usr/bin/systemctl --user show` says of `unit`, by property, each
 /// read traced.
@@ -359,16 +359,4 @@ pub(crate) fn show(unit: &str) -> Result<Said, &'static str> {
     };
     tracing::debug!(target: "job", unit, ?text, "job: what the user manager says of a unit");
     Ok(said(&text?).next().unwrap_or_default())
-}
-
-/// `systemctl show`'s answer, a block of properties for each unit asked, in order.
-pub fn said(text: &str) -> impl Iterator<Item = Said> + '_ {
-    let pairs = |block: &str| {
-        block
-            .lines()
-            .filter_map(|l| l.split_once('='))
-            .map(|(k, v)| (k.into(), v.into()))
-            .collect()
-    };
-    text.split("\n\n").map(pairs)
 }

@@ -1,4 +1,4 @@
-//! The controller (svrngs-node keep.rs) driven by a test's intent over a real computer's manager: not a catalog
+//! The controller (svrngs-keeper keep.rs) driven by a test's intent over a real computer's manager: not a catalog
 //! scenario; what Keep and Give stand on.
 
 use std::collections::BTreeMap;
@@ -73,7 +73,12 @@ async fn the_loop_keeps_a_program_and_never_undoes_its_person_s_stop() {
         .into_iter()
         .map(|(k, v)| (k.into(), v.into()))
         .collect();
-    let os = Arc::new(Systemd::at(&home.join(".config"), env, &home));
+    let os = Arc::new(Systemd::at(
+        &home.join(".config"),
+        env,
+        &home,
+        svrngs_node::keep::mine::answers,
+    ));
     // A tick past any wait here: every round below is one a message made.
     let control = Control::start(os, &home.join("keep"), Duration::from_secs(3600)).unwrap();
     let name = Name::new("standin").unwrap();

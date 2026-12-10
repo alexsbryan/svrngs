@@ -4,280 +4,13 @@
 
 use std::collections::BTreeMap;
 
-use svrngs_keeper::rules::{Cores, First};
+use crate::rules::{Cores, First};
 
+use super::model::*;
 use super::*;
-
-const IMAGE: &str = "docker.io/library/nginx:1@sha256:d12aed7e35981dfe259b60fbfee77d23a19b5898a7a31dca298d18b47b7b5776";
-
-pub(super) fn name(n: &str) -> Name {
-    Name::new(n).unwrap()
-}
-
-pub(super) fn native_card(command: &str) -> Card {
-    Card::parse(&format!(
-        "x-svrngs:\n  title: a\n  about: Run with svrngs\n  door: {{ port: 8080, protocol: http }}\n  state: []\n  native: {{ command: [{command}], folder: /srv }}\n"
-    ))
-    .unwrap()
-}
-
-pub(super) fn images_card() -> Card {
-    Card::parse(&format!(
-        "services:\n  web:\n    image: {IMAGE}\n    ports: [80:80/tcp]\nx-svrngs:\n  title: a\n  about: A page\n  door: {{ port: 80, protocol: http }}\n  state: []\n"
-    ))
-    .unwrap()
-}
-
-pub(super) fn native(want: Want) -> Program {
-    Program {
-        source: Source::Native(Native::of(native_card("/usr/bin/python3, standin.py")).unwrap()),
-        rules: Rules::default(),
-        boot: Boot::AtLogin,
-        want,
-        origin: Origin("a test".into()),
-    }
-}
-
-pub(super) fn images(want: Want) -> Program {
-    let images = Images::of(images_card(), 9000, false).unwrap();
-    Program {
-        source: Source::Images {
-            images,
-            from: None,
-            when_stopped: None,
-        },
-        ..native(want)
-    }
-}
-
-pub(super) const RUN: Want = Want::Running { starts: 1 };
-
-/// One program as a model manager holds it.
-#[derive(Debug, Clone, Default)]
-pub(super) struct Held {
-    pub(super) file: Option<String>,
-    /// The text the manager last read of it.
-    pub(super) read: Option<String>,
-    pub(super) enabled: bool,
-    pub(super) run: Option<u32>,
-    pub(super) failed: bool,
-    pub(super) image: bool,
-}
-
-/// A service manager, modeled: what each effect does to it, and what an
-/// observation of it says. Programs it is told `crash` fail on each start.
-#[derive(Debug, Clone)]
-pub(super) struct Model {
-    mac: bool,
-    /// A Mac's Podman machine: running, or why not; its processor; and
-    /// whether the machine runs an Intel build, or why not.
-    machine: Result<(), String>,
-    arch: &'static str,
-    rosetta: Result<(), String>,
-    pub(super) slice: Option<String>,
-    pub(super) slice_read: bool,
-    pub(super) programs: BTreeMap<Name, Held>,
-    crash: bool,
-    runs: u32,
-    pub(super) done: Vec<Effect>,
-}
-
-impl Model {
-    pub(super) fn systemd() -> Model {
-        Model {
-            mac: false,
-            machine: Ok(()),
-            arch: "aarch64",
-            rosetta: Ok(()),
-            slice: None,
-            slice_read: false,
-            programs: BTreeMap::new(),
-            crash: false,
-            runs: 0,
-            done: Vec::new(),
-        }
-    }
-
-    fn mac() -> Model {
-        Model {
-            mac: true,
-            ..Model::systemd()
-        }
-    }
-
-    pub(super) fn observe(&self, intent: &Intent, applied: &BTreeMap<Name, Applied>) -> Observed {
-        let host = match self.mac {
-            true => Host::Launchd(Agents {
-                home: "/Users/a".into(),
-                path: "/usr/bin:/bin".into(),
-                labels: "test.".into(),
-                logs: "/Users/a/logs".into(),
-                podman: (self.machine.clone()).map(|()| "/opt/podman/bin/podman".into()),
-                arch: self.arch.into(),
-                rosetta: self.rosetta.clone(),
-            }),
-            false => Host::Systemd {
-                containers: Ok(()),
-                slice: self.slice.clone(),
-                weighted: self.slice_read,
-                occupied: self.programs.values().any(|held| held.run.is_some()),
-                lingers: Some(false),
-            },
-        };
-        let programs = intent
-            .keys()
-            .chain(applied.keys())
-            .map(|n| {
-                let held = self.programs.get(n).cloned().unwrap_or_default();
-                let unit = match (&held.read, &held.file) {
-                    (None, None) => Unit::Unknown,
-                    _ => Unit::Known {
-                        unread: !self.mac && held.read != held.file,
-                        at_login: held.enabled,
-                        state: match (held.run, held.failed) {
-                            (Some(run), _) => State::Running {
-                                invocation: Invocation(run.to_string()),
-                                memory: Some(0),
-                                since: None,
-                            },
-                            (None, true) => State::Failed("exit-code".into()),
-                            (None, false) => State::Stopped,
-                        },
-                    },
-                };
-                let image = intent
-                    .get(n)
-                    .and_then(|p| matches!(p.source, Source::Images { .. }).then_some(held.image));
-                (
-                    n.clone(),
-                    Seen {
-                        file: held.file.clone(),
-                        unit,
-                        image,
-                    },
-                )
-            })
-            .collect();
-        Observed { host, programs }
-    }
-
-    pub(super) fn apply(&mut self, effect: &Effect) {
-        self.done.push(effect.clone());
-        let mac = self.mac;
-        let runs = &mut self.runs;
-        let crash = self.crash;
-        let mut start = |held: &mut Held| {
-            *runs += 1;
-            held.run = (!crash).then_some(*runs);
-            held.failed = crash;
-            if mac {
-                held.read = held.file.clone();
-            }
-        };
-        match effect {
-            Effect::Slice => self.slice = Some(render::SLICE.into()),
-            Effect::Unslice => (self.slice, self.slice_read) = (None, false),
-            Effect::Reload => {
-                self.slice_read = self.slice.as_deref() == Some(render::SLICE);
-                for held in self.programs.values_mut() {
-                    held.read = held.file.clone();
-                }
-            }
-            Effect::Render { name, text, .. } => {
-                self.programs.entry(name.clone()).or_default().file = Some(text.clone())
-            }
-            Effect::Start {
-                name,
-                kind,
-                at_login,
-                ..
-            }
-            | Effect::Restart {
-                name,
-                kind,
-                at_login,
-                ..
-            } => {
-                let held = self.programs.entry(name.clone()).or_default();
-                held.enabled = *kind != Kind::Container && *at_login;
-                start(held);
-            }
-            Effect::Stop { name, .. } => {
-                let held = self.programs.entry(name.clone()).or_default();
-                (held.run, held.enabled) = (None, false);
-            }
-            Effect::Remove { name, .. } => {
-                self.programs.remove(name);
-            }
-            Effect::Pull { name, .. } => {
-                self.programs.entry(name.clone()).or_default().image = true
-            }
-            Effect::Snapshot { .. } | Effect::Restore { .. } => {}
-        }
-    }
-
-    /// The computer down and its person logged in again: what runs is what its manager starts at login, an enabled unit
-    /// or agent, or a wanted container.
-    fn logs_in(&mut self) {
-        for held in self.programs.values_mut() {
-            held.run = None;
-            // A unit's [Install] is read by `enable`; a container's by the
-            // generator, at every login.
-            let generated =
-                |f: &str| f.contains("[Container]") && f.contains("WantedBy=default.target");
-            let wanted = held.file.as_deref().is_some_and(generated);
-            if held.enabled || wanted {
-                self.runs += 1;
-                held.run = Some(self.runs);
-            }
-        }
-    }
-
-    /// Plans and does until nothing is left, at most `rounds` times; the
-    /// rounds it took, and the record.
-    pub(super) fn settle(
-        &mut self,
-        intent: &Intent,
-        applied: &mut BTreeMap<Name, Applied>,
-        rounds: usize,
-    ) -> usize {
-        for round in 0..rounds {
-            let effects = plan(intent, &self.observe(intent, applied), applied);
-            if effects.is_empty() {
-                return round;
-            }
-            for effect in &effects {
-                if let Some(n) = effect.name() {
-                    assert!(
-                        intent.contains_key(n) || applied.contains_key(n),
-                        "{effect:?}: a program this controller does not name"
-                    );
-                }
-                self.apply(effect);
-                if let Some(n) = effect.name() {
-                    match record(applied.get(n), effect) {
-                        Record::Same => {}
-                        Record::Now(a) => drop(applied.insert(n.clone(), a)),
-                        Record::Gone => drop(applied.remove(n)),
-                    }
-                }
-            }
-        }
-        panic!(
-            "not settled in {rounds} rounds: {:?}",
-            plan(intent, &self.observe(intent, applied), applied)
-        );
-    }
-}
 
 fn one(n: &str, program: Program) -> Intent {
     BTreeMap::from([(name(n), program)])
-}
-
-pub(super) fn starts(done: &[Effect]) -> usize {
-    done.iter()
-        .filter(|e| matches!(e, Effect::Start { .. } | Effect::Restart { .. }))
-        .count()
 }
 
 #[test]
@@ -318,20 +51,13 @@ fn a_person_s_stop_is_kept_and_never_undone() {
     let stopped = one("a", native(Want::Stopped));
     os.done.clear();
     os.settle(&stopped, &mut applied, 4);
-    assert!(
-        matches!(&os.done[..], [Effect::Stop { .. }]),
-        "{:?}",
-        os.done
-    );
+    assert!(matches!(&os.done[..], [Effect::Stop { .. }]), "{:?}", os.done);
     assert!(os.programs[&name("a")].run.is_none() && !os.programs[&name("a")].enabled);
     // However often it is planned again, and whatever the record says of
     // its starts, nothing here starts it.
     for started in [0, 1, 9] {
         applied.get_mut(&name("a")).unwrap().started = started;
-        assert_eq!(
-            plan(&stopped, &os.observe(&stopped, &applied), &applied),
-            []
-        );
+        assert_eq!(plan(&stopped, &os.observe(&stopped, &applied), &applied), []);
     }
     assert_eq!(
         status(&stopped, &os.observe(&stopped, &applied), &applied)[&name("a")],
@@ -430,10 +156,7 @@ fn a_unit_keeper_wrote_is_taken_on_as_it_runs() {
         os.done
     );
     assert_eq!(os.programs[&name("a")].run, Some(7));
-    assert!(
-        applied.contains_key(&name("a")),
-        "and recorded as this controller's"
-    );
+    assert!(applied.contains_key(&name("a")), "and recorded as this controller's");
 }
 
 #[test]
@@ -447,10 +170,7 @@ fn most_cores_reach_a_running_unit_by_a_reload_and_a_new_command_by_a_restart() 
     let ruled = one("a", ruled);
     let effects = plan(&ruled, &os.observe(&ruled, &applied), &applied);
     assert!(
-        matches!(
-            &effects[..],
-            [Effect::Render { stale: None, .. }, Effect::Reload]
-        ),
+        matches!(&effects[..], [Effect::Render { stale: None, .. }, Effect::Reload]),
         "{effects:?}"
     );
     os.settle(&ruled, &mut applied, 3);
@@ -544,17 +264,10 @@ fn the_slice_goes_with_the_last_program_and_the_last_thing_in_it() {
 
 #[test]
 fn a_person_s_own_work_comes_first_in_every_file_written() {
-    let host = Model::systemd()
-        .observe(&Intent::new(), &BTreeMap::new())
-        .host;
+    let host = Model::systemd().observe(&Intent::new(), &BTreeMap::new()).host;
     for program in [native(RUN), images(RUN), images(Want::Stopped)] {
         let text = render::text(&name("a"), &program, &host);
-        for line in [
-            "Slice=kept.slice",
-            "OOMScoreAdjust=1000",
-            "OOMPolicy=kill",
-            "Nice=10",
-        ] {
+        for line in ["Slice=kept.slice", "OOMScoreAdjust=1000", "OOMPolicy=kill", "Nice=10"] {
             assert!(text.lines().any(|l| l == line), "{line} in\n{text}");
         }
     }
@@ -565,11 +278,8 @@ fn a_person_s_own_work_comes_first_in_every_file_written() {
 
 #[test]
 fn a_container_starts_at_login_only_while_its_person_wants_it() {
-    let host = Model::systemd()
-        .observe(&Intent::new(), &BTreeMap::new())
-        .host;
-    assert!(render::text(&name("a"), &images(RUN), &host)
-        .contains("\n[Install]\nWantedBy=default.target\n"));
+    let host = Model::systemd().observe(&Intent::new(), &BTreeMap::new()).host;
+    assert!(render::text(&name("a"), &images(RUN), &host).contains("\n[Install]\nWantedBy=default.target\n"));
     assert!(!render::text(&name("a"), &images(Want::Stopped), &host).contains("[Install]"));
     let mut os = Model::systemd();
     let mut applied = BTreeMap::new();
@@ -606,9 +316,7 @@ fn a_program_its_layer_starts_comes_back_only_when_asked() {
         boot: Boot::WhenAsked,
         ..p
     };
-    let host = Model::systemd()
-        .observe(&Intent::new(), &BTreeMap::new())
-        .host;
+    let host = Model::systemd().observe(&Intent::new(), &BTreeMap::new()).host;
     assert!(!render::text(&name("a"), &asked(images(RUN)), &host).contains("[Install]"));
     for (mut os, program) in [
         (Model::systemd(), images(RUN)),
@@ -633,10 +341,7 @@ fn a_program_its_layer_starts_comes_back_only_when_asked() {
         again.get_mut(&name("a")).unwrap().want = Want::Running { starts: 2 };
         os.settle(&again, &mut applied, 4);
         let observed = os.observe(&again, &applied);
-        assert_eq!(
-            status(&again, &observed, &applied)[&name("a")],
-            Status::Running
-        );
+        assert_eq!(status(&again, &observed, &applied)[&name("a")], Status::Running);
     }
 }
 
@@ -644,14 +349,8 @@ fn a_program_its_layer_starts_comes_back_only_when_asked() {
 fn a_card_that_cannot_run_here_is_refused_in_words() {
     let two = images_card().text.replace("x-svrngs:", "  db:\n    image: docker.io/library/nginx:1@sha256:d12aed7e35981dfe259b60fbfee77d23a19b5898a7a31dca298d18b47b7b5776\nx-svrngs:");
     let two = Card::parse(&two).unwrap();
-    assert!(matches!(
-        Images::of(two, 9000, true),
-        Err(Refused::NotOneService(_))
-    ));
-    assert!(matches!(
-        Native::of(images_card()),
-        Err(Refused::NotNative(_))
-    ));
+    assert!(matches!(Images::of(two, 9000, true), Err(Refused::NotOneService(_))));
+    assert!(matches!(Native::of(images_card()), Err(Refused::NotNative(_))));
 }
 
 /// A program of images on a Mac is an agent running `podman run` in Podman's machine; with no machine it waits, said
@@ -669,32 +368,15 @@ fn a_program_of_images_on_a_mac_runs_in_podman_s_machine() {
         });
         kinds.collect::<Vec<_>>()
     };
-    assert_eq!(
-        starts(&mac.done),
-        [Kind::Agent, Kind::Agent],
-        "{:?}",
-        mac.done
-    );
+    assert_eq!(starts(&mac.done), [Kind::Agent, Kind::Agent], "{:?}", mac.done);
     assert!(mac.done.iter().any(|e| matches!(e, Effect::Pull { .. })));
     let observed = mac.observe(&intent, &applied);
-    assert_eq!(
-        status(&intent, &observed, &applied)[&name("a")],
-        Status::Running
-    );
+    assert_eq!(status(&intent, &observed, &applied)[&name("a")], Status::Running);
 
     mac.done.clear();
     mac.settle(&one("a", images(Want::Stopped)), &mut applied, 3);
     assert!(
-        matches!(
-            mac.done[..],
-            [
-                Effect::Stop {
-                    kind: Kind::Agent,
-                    ..
-                },
-                ..
-            ]
-        ),
+        matches!(mac.done[..], [Effect::Stop { kind: Kind::Agent, .. }, ..]),
         "{:?}",
         mac.done
     );
@@ -751,19 +433,14 @@ fn an_intel_build_on_apple_silicon_waits_for_rosetta() {
 #[test]
 fn podman_s_machine_is_read_as_its_person_is_told() {
     let row = |name: &str, default: bool, running: bool| {
-        format!(
-            r#"{{"Name":"{name}","Default":{default},"Running":{running},"Memory":"2147483648"}}"#
-        )
+        format!(r#"{{"Name":"{name}","Default":{default},"Running":{running},"Memory":"2147483648"}}"#)
     };
     assert_eq!(os::machine_runs("[]"), Err(os::NO_MACHINE.into()));
     let listed = format!("[{},{}]", row("other", false, true), row("m", true, false));
     let said = os::machine_runs(&listed).unwrap_err();
     assert!(said.starts_with("Podman's machine m is stopped"), "{said}");
     assert!(said.contains("`podman machine start`"), "{said}");
-    assert_eq!(
-        os::machine_runs(&format!("[{}]", row("m", true, true))),
-        Ok(())
-    );
+    assert_eq!(os::machine_runs(&format!("[{}]", row("m", true, true))), Ok(()));
     assert!(os::machine_runs("not json").is_err());
 }
 
@@ -774,10 +451,7 @@ fn podman_s_own_answer_says_whether_images_run_here() {
     let unasked = || -> Result<String, String> { panic!("its machines asked, Podman answering") };
     assert_eq!(os::podman_runs(Ok(()), unasked), Ok(()));
     let down = || Err::<(), _>("Cannot connect to Podman".to_string());
-    assert_eq!(
-        os::podman_runs(down(), || Ok("[]".into())),
-        Err(os::NO_MACHINE.into())
-    );
+    assert_eq!(os::podman_runs(down(), || Ok("[]".into())), Err(os::NO_MACHINE.into()));
     let row = r#"[{"Name":"m","Default":true,"Running":true,"Memory":"2147483648"}]"#;
     let said = os::podman_runs(down(), || Ok(row.into())).unwrap_err();
     let words = "Podman's machine runs, but Podman doesn't answer (Cannot connect to Podman)";
@@ -789,12 +463,7 @@ fn podman_s_own_answer_says_whether_images_run_here() {
 /// starting what its person stopped.
 #[test]
 fn every_combination_settles_and_keeps_its_laws() {
-    let wants = [
-        None,
-        Some(RUN),
-        Some(Want::Stopped),
-        Some(Want::Running { starts: 0 }),
-    ];
+    let wants = [None, Some(RUN), Some(Want::Stopped), Some(Want::Running { starts: 0 })];
     let sources: [fn(Want) -> Program; 2] = [native, images];
     let mut cases = 0;
     for mac in [false, true] {
@@ -835,12 +504,10 @@ fn every_combination_settles_and_keeps_its_laws() {
                     }
                     let before = os.clone();
                     let rounds = os.settle(&intent, &mut applied, 5);
-                    let label = format!("mac {mac}, want {want:?}, file {written}, running {running}, enabled {enabled}, recorded {recorded}, crash {crash}");
-                    assert!(
-                        rounds <= 3,
-                        "{label}: settled in {rounds} rounds: {:?}",
-                        os.done
+                    let label = format!(
+                        "mac {mac}, want {want:?}, file {written}, running {running}, enabled {enabled}, recorded {recorded}, crash {crash}"
                     );
+                    assert!(rounds <= 3, "{label}: settled in {rounds} rounds: {:?}", os.done);
                     assert_eq!(
                         plan(&intent, &os.observe(&intent, &applied), &applied),
                         [],
@@ -860,12 +527,7 @@ fn every_combination_settles_and_keeps_its_laws() {
                         );
                     }
                     if want == Some(Want::Stopped) {
-                        assert_eq!(
-                            starts(&os.done),
-                            0,
-                            "{label}: a person's stop: {:?}",
-                            os.done
-                        );
+                        assert_eq!(starts(&os.done), 0, "{label}: a person's stop: {:?}", os.done);
                         // Unless the file is another hand's, or it can't run here.
                         if text.is_some() && !theirs && !(written == 2 && recorded) {
                             let held = os.programs.get(&name("a")).cloned().unwrap_or_default();
@@ -873,10 +535,7 @@ fn every_combination_settles_and_keeps_its_laws() {
                                 held.run.is_none()
                                     && !(held.enabled
                                         && !mac
-                                        && held
-                                            .file
-                                            .as_deref()
-                                            .is_some_and(|f| !f.contains("[Container]"))),
+                                        && held.file.as_deref().is_some_and(|f| !f.contains("[Container]"))),
                                 "{label}: {held:?}"
                             );
                         }
@@ -884,18 +543,8 @@ fn every_combination_settles_and_keeps_its_laws() {
                     // A program recorded started for this start and found
                     // stopped ended by itself: said, not started again.
                     let ended = recorded && written == 1 && !running;
-                    if want == Some(RUN)
-                        && text.is_some()
-                        && !theirs
-                        && written != 2
-                        && !crash
-                        && !ended
-                    {
-                        assert!(
-                            os.programs[&name("a")].run.is_some(),
-                            "{label}: runs: {:?}",
-                            os.done
-                        );
+                    if want == Some(RUN) && text.is_some() && !theirs && written != 2 && !crash && !ended {
+                        assert!(os.programs[&name("a")].run.is_some(), "{label}: runs: {:?}", os.done);
                     }
                     if want == Some(RUN) && ended {
                         assert_eq!(starts(&os.done), 0, "{label}: {:?}", os.done);
@@ -951,10 +600,7 @@ fn a_file_is_written_whole_or_not_at_all() {
     os::write_whole(&path, "new").unwrap();
     let mut read = String::new();
     reader.read_to_string(&mut read).unwrap();
-    assert_eq!(
-        read, "the text before",
-        "the file a reader had open is whole"
-    );
+    assert_eq!(read, "the text before", "the file a reader had open is whole");
     let now = std::fs::metadata(&path).unwrap();
     assert_ne!(now.ino(), was, "a new file took its name");
     assert_eq!(now.permissions().mode() & 0o777, 0o600);

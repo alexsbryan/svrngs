@@ -5,9 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::super::tests::{images_card, name, native_card, starts, Held, Model, RUN};
 use super::*;
 use crate::keep::{plan, status, Effect, Kind, Status, Waits};
+use svrngs_keeper::keep::model::{images_card, name, native_card, starts, Held, Model, RUN};
 
 fn mine() -> Origin {
     Origin("mine".into())
