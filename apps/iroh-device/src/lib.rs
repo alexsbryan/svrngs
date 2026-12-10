@@ -2,3 +2,5 @@
 #![deny(unsafe_code)]
 
 pub mod lamp;
+#[cfg(feature = "rustcrypto")]
+pub mod tls;

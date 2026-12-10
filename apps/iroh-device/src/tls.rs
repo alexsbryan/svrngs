@@ -1,16 +1,19 @@
 // adapted from n0-computer/iroh-esp32-examples server-esp32-s3-psram/src/quic_crypto_provider.rs@55b1431
 
-//! rustls-rustcrypto with QUIC header protection and packets for AES-128-GCM, which it lacks; X25519 only, for size.
+//! The ESP32's TLS: rustls-rustcrypto, with QUIC for AES-128-GCM, which it lacks; X25519 only, for size.
 
 use aes::cipher::{BlockEncrypt, KeyInit as AesKeyInit};
 use aes_gcm::aead::AeadInPlace as _;
 use rustls::crypto::cipher::{AeadKey, Iv};
 use rustls::crypto::{CipherSuiteCommon, CryptoProvider};
-use rustls::{quic, CipherSuite, SupportedCipherSuite, Tls13CipherSuite};
+use rustls::{CipherSuite, SupportedCipherSuite, Tls13CipherSuite, quic};
 
-/// Build a CryptoProvider based on rustls-rustcrypto with QUIC support.
-///
-/// Only offers AES-128-GCM (no ChaCha20-Poly1305) to minimize binary size.
+/// The relay's certificate, checked against the web's roots (webpki-roots, in iroh-relay already) as a browser would.
+pub fn relay_tls() -> iroh::tls::CaTlsConfig {
+    iroh::tls::CaTlsConfig::embedded()
+}
+
+/// rustls-rustcrypto with QUIC: AES-128-GCM only, no ChaCha20-Poly1305, for size. It checks ECDSA P-256 and P-384.
 pub fn provider() -> CryptoProvider {
     let base = rustls_rustcrypto::provider();
 
@@ -20,9 +23,7 @@ pub fn provider() -> CryptoProvider {
         .cipher_suites
         .iter()
         .filter_map(|suite| match suite {
-            SupportedCipherSuite::Tls13(tls13)
-                if tls13.common.suite == CipherSuite::TLS13_AES_128_GCM_SHA256 =>
-            {
+            SupportedCipherSuite::Tls13(tls13) if tls13.common.suite == CipherSuite::TLS13_AES_128_GCM_SHA256 => {
                 Some(SupportedCipherSuite::Tls13(QUIC_AES_128_GCM))
             }
             _ => None,
@@ -83,23 +84,13 @@ impl quic::Algorithm for Aes128GcmQuic {
 struct AesHeaderProtectionKey(AeadKey);
 
 impl quic::HeaderProtectionKey for AesHeaderProtectionKey {
-    fn encrypt_in_place(
-        &self,
-        sample: &[u8],
-        first: &mut u8,
-        packet_number: &mut [u8],
-    ) -> Result<(), rustls::Error> {
+    fn encrypt_in_place(&self, sample: &[u8], first: &mut u8, packet_number: &mut [u8]) -> Result<(), rustls::Error> {
         let mask = self.mask(sample)?;
         apply_header_mask(&mask, first, packet_number, false);
         Ok(())
     }
 
-    fn decrypt_in_place(
-        &self,
-        sample: &[u8],
-        first: &mut u8,
-        packet_number: &mut [u8],
-    ) -> Result<(), rustls::Error> {
+    fn decrypt_in_place(&self, sample: &[u8], first: &mut u8, packet_number: &mut [u8]) -> Result<(), rustls::Error> {
         let mask = self.mask(sample)?;
         apply_header_mask(&mask, first, packet_number, true);
         Ok(())
@@ -142,12 +133,7 @@ impl Aes128GcmPacketKey {
 }
 
 impl quic::PacketKey for Aes128GcmPacketKey {
-    fn encrypt_in_place(
-        &self,
-        packet_number: u64,
-        aad: &[u8],
-        payload: &mut [u8],
-    ) -> Result<quic::Tag, rustls::Error> {
+    fn encrypt_in_place(&self, packet_number: u64, aad: &[u8], payload: &mut [u8]) -> Result<quic::Tag, rustls::Error> {
         use aes_gcm::Nonce;
 
         let nonce_bytes = rustls::crypto::cipher::Nonce::new(&self.iv, packet_number).0;
@@ -169,8 +155,7 @@ impl quic::PacketKey for Aes128GcmPacketKey {
     ) -> Result<quic::Tag, rustls::Error> {
         use aes_gcm::Nonce;
 
-        let nonce_bytes =
-            rustls::crypto::cipher::Nonce::for_path(path_id, &self.iv, packet_number).0;
+        let nonce_bytes = rustls::crypto::cipher::Nonce::for_path(path_id, &self.iv, packet_number).0;
         let nonce = Nonce::from_slice(&nonce_bytes);
 
         let tag = self
@@ -192,10 +177,7 @@ impl quic::PacketKey for Aes128GcmPacketKey {
         let nonce = Nonce::from_slice(&nonce_bytes);
 
         let tag_len = self.tag_len();
-        let payload_len = payload
-            .len()
-            .checked_sub(tag_len)
-            .ok_or(rustls::Error::DecryptError)?;
+        let payload_len = payload.len().checked_sub(tag_len).ok_or(rustls::Error::DecryptError)?;
 
         let (msg, tag_bytes) = payload.split_at_mut(payload_len);
         let tag = Tag::from_slice(tag_bytes);
@@ -216,15 +198,11 @@ impl quic::PacketKey for Aes128GcmPacketKey {
     ) -> Result<&'a [u8], rustls::Error> {
         use aes_gcm::{Nonce, Tag};
 
-        let nonce_bytes =
-            rustls::crypto::cipher::Nonce::for_path(path_id, &self.iv, packet_number).0;
+        let nonce_bytes = rustls::crypto::cipher::Nonce::for_path(path_id, &self.iv, packet_number).0;
         let nonce = Nonce::from_slice(&nonce_bytes);
 
         let tag_len = self.tag_len();
-        let payload_len = payload
-            .len()
-            .checked_sub(tag_len)
-            .ok_or(rustls::Error::DecryptError)?;
+        let payload_len = payload.len().checked_sub(tag_len).ok_or(rustls::Error::DecryptError)?;
 
         let (msg, tag_bytes) = payload.split_at_mut(payload_len);
         let tag = Tag::from_slice(tag_bytes);

@@ -110,7 +110,7 @@ the board's loader instead.
   does. A request can arrive in pieces, and a header such as
   `x-svrngs-person` can be in a later piece.
 - `RELAY` names another relay at build time. It is `https://relay.svrnme.sh`
-  unless you set it.
+  unless you set it. Its certificate must be ECDSA.
 - `../iroh-device` holds the contract every device keeps: pairing, one
   key, each request read whole. Its tests run it against svrngs's own
   endpoint: `cargo test -p iroh-device` from the svrngs checkout.
@@ -129,11 +129,12 @@ only from its own network.
 
 ## What it trusts
 
-The lamp checks every connection's key, and every connection is encrypted
-from the computer to the lamp. It doesn't check the relay's certificate,
-since its small crypto library can't. So the relay, or someone posing as
-it, could stop the lamp's traffic, but couldn't read it or let anyone else
-in.
+The lamp checks the key of every computer that connects, and every
+connection is encrypted from that computer to the lamp. It checks its
+relay's certificate as a browser does, against the same roots, once its
+clock is set. It checks ECDSA certificates, the kind Let's Encrypt gives
+by default and `relay.svrnme.sh` serves. A relay with an RSA certificate is
+refused, and the lamp says so on serial.
 
 ## Where it comes from
 
@@ -143,6 +144,7 @@ This is adapted from n0's
 `55b143157bc7e62d331432260c29b28171006190`. It keeps their license, MIT or
 Apache-2.0, in `LICENSE-MIT` and `LICENSE-APACHE`; svrngs's AGPL doesn't
 apply here. Each file taken from it says so on its first line. What changed:
-iroh 1.4.2, the version svrngs uses; the lamp's key kept in storage rather
+iroh 1.4.2, the version svrngs uses; the relay's certificate checked, where
+theirs went unchecked; the lamp's key kept in storage rather
 than built in; the relay `relay.svrnme.sh` and no address lookup; and the
 lamp's HTTP, pairing and one key in place of their echo.

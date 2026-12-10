@@ -17,11 +17,10 @@ use iroh::endpoint::Connection;
 use iroh::protocol::{AcceptError, ProtocolHandler, Router};
 use iroh::{EndpointId, RelayMode, RelayUrl, SecretKey};
 use iroh_device::lamp::{self, Board, Code, Lamp, LetIn};
+use iroh_device::tls;
 use iroh_tickets::endpoint::EndpointTicket;
 use log::{error, info, warn};
 
-mod insecure_verifier;
-mod quic_crypto_provider;
 mod std_dns_resolver;
 
 const WIFI_CONFIG: &str = match option_env!("WIFI_CONFIG") {
@@ -129,7 +128,7 @@ fn sync_time_sntp() -> esp_idf_svc::sntp::EspSntp<'static> {
     while sntp.get_sync_status() != esp_idf_svc::sntp::SyncStatus::Completed {
         retries += 1;
         if retries > 30 {
-            warn!("SNTP sync timed out after 30s, continuing anyway");
+            warn!("SNTP sync timed out after 30s: the relay's certificate can't be checked until the clock is set");
             break;
         }
         std::thread::sleep(Duration::from_secs(1));
@@ -262,8 +261,7 @@ fn main() {
         Err(_) => stop(&format!("LED_GPIO is \"{LED_GPIO}\", which is no GPIO number")),
     };
 
-    // Pure-Rust crypto provider with minimal QUIC support
-    let provider = Arc::new(quic_crypto_provider::provider());
+    let provider = Arc::new(tls::provider());
 
     let peripherals = Peripherals::take().or_stop("The board's peripherals were taken twice");
     let sys_loop = EspSystemEventLoop::take().or_stop("The event loop was taken twice");
@@ -285,7 +283,7 @@ fn main() {
         .spawn(move || board(told, led, boot, store))
         .or_stop("The board's thread did not start");
 
-    // Sync system clock via SNTP; kept alive so the periodic re-sync continues.
+    // The relay's certificate is checked against the clock: set it first. Kept alive so it keeps the clock set.
     let _sntp = sync_time_sntp();
 
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -302,7 +300,7 @@ fn main() {
         let builder = iroh::Endpoint::builder(iroh::endpoint::presets::Empty)
             .secret_key(secret)
             .crypto_provider(provider)
-            .ca_tls_config(iroh::tls::CaTlsConfig::custom_server_cert_verifier(insecure_verifier::skip_verify()))
+            .ca_tls_config(tls::relay_tls())
             .dns_resolver(dns_resolver)
             .relay_mode(RelayMode::custom([relay.clone()]))
             // No HTTPS probes or captive-portal check: each is a TLS connection more, and the lamp needs neither.
@@ -319,8 +317,9 @@ fn main() {
         info!("Homing on {relay}; waiting up to {}s", RELAY_WITHIN.as_secs());
         if tokio::time::timeout(RELAY_WITHIN, endpoint.online()).await.is_err() {
             warn!(
-                "{relay} did not answer within {}s. Check that the lamp's WiFi reaches the internet. Until then this ticket \
-                 reaches the lamp from its own network only.",
+                "{relay} did not answer within {}s. Check that the lamp's WiFi reaches the internet, and that the relay's \
+                 certificate is ECDSA from a root browsers trust, as Let's Encrypt's are; this lamp checks no RSA. Until then \
+                 this ticket reaches the lamp from its own network only.",
                 RELAY_WITHIN.as_secs()
             );
         }

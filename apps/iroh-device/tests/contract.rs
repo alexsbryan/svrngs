@@ -1,8 +1,9 @@
-//! The device contract against svrngs's own endpoint, built as a node builds it (`svrngs_node::guest`).
+//! The device contract against svrngs's own endpoint, as a node builds it, on the ESP32's TLS (src/tls.rs) and iroh's.
 
 use iroh::endpoint::presets;
 use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMode, SecretKey};
 use iroh_device::lamp::{self, Board, Code, Lamp, LetIn};
+use iroh_device::tls;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
@@ -14,9 +15,15 @@ struct Told {
     kept: Receiver<EndpointId>,
 }
 
-/// A lamp on loopback letting in `let_in`.
-async fn device(let_in: LetIn) -> (Endpoint, Told) {
-    let endpoint = Endpoint::builder(presets::Minimal)
+/// A lamp on loopback letting in `let_in`, its endpoint built as a starter builds it, on the ESP32's TLS or iroh's.
+async fn device(let_in: LetIn, esp32: bool) -> (Endpoint, Told) {
+    let builder = if esp32 {
+        let tls = Endpoint::builder(presets::Empty).crypto_provider(Arc::new(tls::provider()));
+        tls.ca_tls_config(tls::relay_tls())
+    } else {
+        Endpoint::builder(presets::Minimal)
+    };
+    let endpoint = builder
         .relay_mode(RelayMode::Disabled)
         .alpns(vec![lamp::ALPN.to_vec()])
         .clear_ip_transports()
@@ -88,10 +95,9 @@ fn pair(code: &str) -> String {
     )
 }
 
-#[tokio::test]
-async fn a_lamp_pairs_with_svrngs_once_then_lets_in_that_key_alone() {
+async fn pairs_once_then_lets_in_that_key_alone(esp32: bool) {
     let code = Code::from_random(*b"0123456789");
-    let (lamp, told) = device(LetIn::Unpaired(code.clone())).await;
+    let (lamp, told) = device(LetIn::Unpaired(code.clone()), esp32).await;
     let (node, stranger) = (svrngs().await, svrngs().await);
     let asked = ask(&node, lamp.addr(), "GET /state HTTP/1.1\r\nx-svrngs-person: Bo\r\n\r\n").await;
     assert!(
@@ -134,9 +140,19 @@ async fn a_lamp_pairs_with_svrngs_once_then_lets_in_that_key_alone() {
 }
 
 #[tokio::test]
+async fn on_the_esp32_s_tls_a_lamp_pairs_with_svrngs_once_then_lets_in_that_key_alone() {
+    pairs_once_then_lets_in_that_key_alone(true).await;
+}
+
+#[tokio::test]
+async fn on_iroh_s_own_tls_a_lamp_pairs_with_svrngs_once_then_lets_in_that_key_alone() {
+    pairs_once_then_lets_in_that_key_alone(false).await;
+}
+
+#[tokio::test]
 async fn a_lamp_booted_paired_refuses_any_pairing_ask_from_another_key() {
     let node = svrngs().await;
-    let (lamp, told) = device(LetIn::One(node.id())).await;
+    let (lamp, told) = device(LetIn::One(node.id()), true).await;
     let again = ask(&node, lamp.addr(), &pair("anything")).await;
     assert!(
         again.starts_with("HTTP/1.1 200") && again.contains("lets in"),
@@ -155,4 +171,28 @@ fn a_code_is_sixteen_letters_of_base32_and_reads_back() {
     assert_eq!(Code::parse(code.as_str()), Some(code));
     assert_eq!(Code::parse("short"), None);
     assert_eq!(Code::parse("AAAAAAAAAAAAAAAA"), None);
+}
+
+/// The ESP32's relay check: relay.svrnme.sh's chain as served on 2026-12-10 holds; a self-signed one, same name, is refused.
+#[test]
+fn the_esp32_checks_its_relay_s_certificate_and_refuses_one_that_signs_itself() {
+    use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+    let verifier = tls::relay_tls()
+        .server_cert_verifier(Arc::new(tls::provider()))
+        .unwrap();
+    let der = |name: &str| CertificateDer::from(std::fs::read(format!("tests/fixtures/{name}.der")).unwrap());
+    let name = ServerName::try_from("relay.svrnme.sh").unwrap();
+    let then = UnixTime::since_unix_epoch(std::time::Duration::from_secs(1_797_292_800)); // 2026-12-15
+    let chain = [der("relay-1"), der("relay-2")];
+    assert!(
+        verifier
+            .verify_server_cert(&der("relay-0"), &chain, &name, &[], then)
+            .is_ok()
+    );
+    let refused = verifier.verify_server_cert(&der("self-signed"), &[], &name, &[], then);
+    let words = format!("{refused:?}");
+    assert!(
+        words.contains("UnknownIssuer"),
+        "a self-signed relay was not refused as unknown: {words}"
+    );
 }

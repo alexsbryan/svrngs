@@ -2011,26 +2011,25 @@ dependencies = [
 name = "iroh-device"
 version = "0.1.0"
 dependencies = [
+ "aes 0.8.4",
+ "aes-gcm 0.10.3",
  "iroh",
+ "rustls",
+ "rustls-rustcrypto",
 ]
 
 [[package]]
 name = "iroh-device-esp32"
 version = "0.1.0"
 dependencies = [
- "aes 0.8.4",
- "aes-gcm 0.10.3",
  "embuild",
  "esp-idf-svc",
  "iroh",
  "iroh-device",
- "iroh-relay",
  "iroh-tickets",
  "log",
  "n0-error",
  "n0-future",
- "rustls",
- "rustls-rustcrypto",
  "tokio",
 ]
 
@@ -2810,6 +2809,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "p384"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d17b851e6b3e378ab4ecb07fa2ed23f4d15f075735f8fec9fa1e7bdce5f8301f"
+dependencies = [
+ "ecdsa",
+ "elliptic-curve",
+ "fiat-crypto",
+ "primefield",
+ "primeorder",
+ "sha2",
+]
+
+[[package]]
 name = "papaya"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3301,7 +3314,7 @@ checksum = "eec689c0bc40ff2458a5977b6619cb718087084a18e02a131c599b62d05e1a5f"
 [[package]]
 name = "rustls-rustcrypto"
 version = "0.0.2-alpha"
-source = "git+https://github.com/n0-computer/rustls-rustcrypto?branch=feature-flag-algorithms-v0.0.2#dac85e6417fade379267579b32068f4e3df9681f"
+source = "git+https://github.com/n0-computer/rustls-rustcrypto?rev=dac85e6417fade379267579b32068f4e3df9681f#dac85e6417fade379267579b32068f4e3df9681f"
 dependencies = [
  "aead 0.6.1",
  "aes-gcm 0.11.1",
@@ -3313,6 +3326,7 @@ dependencies = [
  "getrandom 0.4.4",
  "hmac",
  "p256",
+ "p384",
  "paste",
  "pkcs8",
  "rustls",
