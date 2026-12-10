@@ -343,14 +343,7 @@ pub(crate) fn forwarder(podman: &Podman) -> Result<u32, String> {
 /// The ids of the running containers labelled `name`, as `podman ps` lists them: none where none runs.
 fn running(podman: &Podman, name: &Name) -> Result<String, String> {
     let label = format!("label={}={}", super::render::LABEL, name.as_str());
-    let running = [
-        "ps",
-        "--quiet",
-        "--filter",
-        &label,
-        "--filter",
-        "status=running",
-    ];
+    let running = ["ps", "--quiet", "-f", &label, "-f", "status=running"];
     podman.run(&running).map_err(|e| e.to_string())
 }
 
