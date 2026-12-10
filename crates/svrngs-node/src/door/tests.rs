@@ -1402,7 +1402,7 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
         ("crates/svrngs-node/src/door/feed.rs", "the door's clock: when an ask began"),
         ("crates/svrngs-node/src/folder.rs", "the fetch is an adapter: it times what a holder takes, and when one did not answer"),
         ("crates/svrngs-node/src/folder.rs", "the sweep's adapter reads when it asks, so a lapse is read against it"),
-        ("crates/svrngs-node/src/folder.rs", "times each get's read of the record for its trace (perf-1); no decision reads it"),
+        ("crates/svrngs-node/src/folder.rs", "the pace's adapter: it reads the clock at each tick, write and get, and times each get's read of the record"),
         ("crates/svrngs-node/src/folder.rs", "times the fetch's dial, first byte and last byte for their trace (perf-1); no decision reads it"),
         ("crates/svrngs-node/src/group.rs", "draws a group's salt"),
         ("crates/svrngs-node/src/invite.rs", "draws a link's secret"),

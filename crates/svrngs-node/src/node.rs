@@ -538,7 +538,7 @@ impl Node {
                 Some(Alpn::Member) => Admit::Serve(members.clone()),
                 Some(Alpn::Redeem) => Admit::Serve(redeem.clone()),
                 Some(Alpn::Lend) => Admit::Serve(holders.clone()),
-                Some(Alpn::Blobs) => Admit::Blobs(blobs.0.clone(), blobs.1.clone()),
+                Some(Alpn::Blobs) => Admit::Blobs(blobs.0.clone(), blobs.1.clone(), blobs.2.clone()),
                 Some(Alpn::Port) => Admit::Port(Box::new(udp.clone())),
                 Some(Alpn::WebRtc) => Admit::Serve(webrtc.clone()),
                 None if Alpn::of(alpn) == Some(Alpn::Member)

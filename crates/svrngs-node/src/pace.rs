@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! A holder's sends, paced and admitted by its uplink's queue as delay, never bytes (svrn-docs broadcast spike, v4).
+
+use std::collections::{BTreeMap, VecDeque};
+use std::time::{Duration, Instant};
+
+/// The most queue a holder keeps at its uplink: v4 pinged p95 99.9 and 127.0 ms against a 140 ms bar, 512 KiB windows.
+pub(super) const QUEUE_WITHIN: Duration = Duration::from_millis(60);
+
+/// How often the pace is learned and waiting writes let out, while any get is served.
+pub(super) const TICK: Duration = Duration::from_millis(10);
+
+/// The pace before anything is learned, bytes a second: 1 Mbit/s, as a 4.1 Mbit/s start queued 448 ms on 3 (v4 smoke).
+const PACE_START: f64 = 125_000.0;
+
+/// The most the pace rises in a second, at no queue: 70% ran 0.3 s past a 3 Mbit/s uplink to 250-320 ms (v4 smoke).
+const RISE: f64 = 0.3;
+
+/// One write as iroh-blobs throttles it, "usually 16 KiB" (provider/events.rs `Throttle`).
+const WRITE: f64 = 16_384.0;
+
+/// A write waits at most this long whatever the queue, so every get moves and its asker never takes it as asleep.
+const MOVES_EVERY: Duration = Duration::from_millis(200);
+
+/// A holder's sends: the pace it learned, the writes waiting on it, each connection's RTTs and gets served.
+pub(super) struct Sends<A> {
+    /// Bytes a second, kept through idle spells: a new ask starts at what the uplink took last.
+    rate: f64,
+    tokens: f64,
+    /// Each connection's least RTT and its last, by the id iroh-blobs names it by.
+    rtts: BTreeMap<u64, (Duration, Duration)>,
+    /// Gets served on each connection.
+    serving: BTreeMap<u64, usize>,
+    /// Writes waiting on the pace, in the order they asked.
+    waiting: VecDeque<(f64, A)>,
+    /// What was let out in the last second, by when, so the pace rises only while it is what holds writes back.
+    let_out: VecDeque<(Instant, f64)>,
+    last_tick: Instant,
+    last_grant: Instant,
+}
+
+impl<A> Sends<A> {
+    pub(super) fn new(now: Instant) -> Self {
+        Sends {
+            rate: PACE_START,
+            tokens: WRITE,
+            rtts: BTreeMap::new(),
+            serving: BTreeMap::new(),
+            waiting: VecDeque::new(),
+            let_out: VecDeque::new(),
+            last_tick: now,
+            last_grant: now,
+        }
+    }
+
+    /// Whether a get is served or a write waits: only then does the pace tick.
+    pub(super) fn busy(&self) -> bool {
+        !self.serving.is_empty() || !self.waiting.is_empty()
+    }
+
+    /// `conn`'s RTT now, on its selected path; none selected, nothing is learned.
+    pub(super) fn rtt(&mut self, conn: u64, rtt: Option<Duration>) {
+        let Some(rtt) = rtt else { return };
+        let (least, last) = self.rtts.entry(conn).or_insert((rtt, rtt));
+        (*least, *last) = ((*least).min(rtt), rtt);
+    }
+
+    /// The queue at this holder's uplink: the least of each served connection's RTT over its least; `None` unmeasured.
+    pub(super) fn delay(&self) -> Option<Duration> {
+        let served = self.serving.keys().filter_map(|c| self.rtts.get(c));
+        served
+            .map(|(least, last)| last.saturating_sub(*least))
+            .min()
+    }
+
+    /// Whether a get on `conn` is served now: when none is, or while the queue is within [`QUEUE_WITHIN`]; counted if so.
+    pub(super) fn admit(&mut self, conn: u64) -> bool {
+        let open = self.serving.is_empty() || self.delay().is_none_or(|d| d <= QUEUE_WITHIN);
+        if open {
+            *self.serving.entry(conn).or_default() += 1;
+        }
+        open
+    }
+
+    /// A get on `conn` ended, however it ended.
+    pub(super) fn ended(&mut self, conn: u64) {
+        if let Some(n) = self.serving.get_mut(&conn) {
+            *n -= 1;
+            self.serving.retain(|_, n| *n > 0);
+        }
+    }
+
+    /// `conn` closed: nothing of it is measured again.
+    pub(super) fn closed(&mut self, conn: u64) {
+        self.rtts.remove(&conn);
+        self.serving.remove(&conn);
+    }
+
+    /// A write of `size` on `conn`, handed back if it goes now; one on a connection never measured is not paced.
+    pub(super) fn write(&mut self, conn: u64, size: u64, asker: A, now: Instant) -> Option<A> {
+        let unmeasured = !self.rtts.contains_key(&conn);
+        if unmeasured || (self.waiting.is_empty() && self.grant(size as f64, now)) {
+            return Some(asker);
+        }
+        self.waiting.push_back((size as f64, asker));
+        None
+    }
+
+    /// The pace learned from the queue since the last tick, and the waiting writes it lets out now.
+    pub(super) fn tick(&mut self, now: Instant) -> Vec<A> {
+        // An idle spell is no credit: at most ten ticks' worth.
+        let dt = now
+            .saturating_duration_since(self.last_tick)
+            .min(TICK * 10)
+            .as_secs_f64();
+        self.last_tick = now;
+        let second_ago = now.checked_sub(Duration::from_secs(1)).unwrap_or(now);
+        self.let_out.retain(|(at, _)| *at > second_ago);
+        let sent: f64 = self.let_out.iter().map(|(_, b)| b).sum();
+        if let Some(d) = self.delay() {
+            // How far from the bound: -1 (twice it or more) to 1 (no queue). Down up to 100% a second, up to RISE.
+            let target = QUEUE_WITHIN.as_secs_f64();
+            let off = ((target - d.as_secs_f64()) / target).clamp(-1.0, 1.0);
+            if off < 0.0 {
+                self.rate *= 1.0 + off * dt;
+            } else if !self.waiting.is_empty() && sent >= 0.6 * self.rate {
+                // Up only while the pace holds writes back, most of it let out lately: it can't run ahead of few asks.
+                self.rate *= 1.0 + RISE * off * dt;
+            }
+        }
+        self.rate = self.rate.max(WRITE * 4.0);
+        let depth = (self.rate * QUEUE_WITHIN.as_secs_f64()).max(WRITE);
+        self.tokens = (self.tokens + self.rate * dt).min(depth);
+        let mut out = Vec::new();
+        while let Some((size, _)) = self.waiting.front() {
+            if !self.grant(*size, now) {
+                break;
+            }
+            out.extend(self.waiting.pop_front().map(|(_, a)| a));
+        }
+        out
+    }
+
+    /// May a write of `size` go: within the bucket, a burst of at most rate × [`QUEUE_WITHIN`], or one each
+    /// [`MOVES_EVERY`].
+    fn grant(&mut self, size: f64, now: Instant) -> bool {
+        let go = self.tokens > 0.0 || now.saturating_duration_since(self.last_grant) > MOVES_EVERY;
+        if go {
+            self.tokens -= size;
+            self.last_grant = now;
+            self.let_out.push_back((now, size));
+        }
+        go
+    }
+
+    /// What the pace says of itself: its rate in bytes a second, the queue, gets served and writes waiting.
+    pub(super) fn said(&self) -> (u64, Option<Duration>, usize, usize) {
+        let served = self.serving.values().sum();
+        (self.rate as u64, self.delay(), served, self.waiting.len())
+    }
+}
+
+#[cfg(test)]
+#[path = "pace_tests.rs"]
+mod tests;

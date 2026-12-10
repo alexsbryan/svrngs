@@ -87,6 +87,9 @@ pub struct IrohTransport {
 /// ([`Connection::remote_id`]), shared with the transport that closes them.
 pub type Accepted = tokio::sync::watch::Sender<Vec<Connection>>;
 
+/// Where the acceptor hands each Blobs connection to the provider, which paces its sends by the connection's RTT.
+pub type Conns = tokio::sync::mpsc::UnboundedSender<Connection>;
+
 /// Each connection kept, by the computer's key and the protocol's bytes.
 pub(crate) type Connections = std::collections::BTreeMap<([u8; 32], &'static [u8]), Connection>;
 
@@ -599,7 +602,7 @@ pub enum Admit {
     Serve(axum::Router),
     /// Hand the connection to iroh-blobs' provider (gf-1): a shared folder's bytes by hash; each connection and get is
     /// told to the folder's events to decide.
-    Blobs(Store, iroh_blobs::provider::events::EventSender),
+    Blobs(Store, iroh_blobs::provider::events::EventSender, Conns),
     /// Hand the connection to the door's raw half (give-udp, give-tcp): a
     /// lent port's datagrams, or its connections, a stream each.
     Port(Box<crate::door::Door>),
@@ -718,8 +721,9 @@ where
                         conn.close(0u32.into(), NOT_ADMITTED);
                         return;
                     }
-                    Admit::Blobs(store, events) => {
+                    Admit::Blobs(store, events, conns) => {
                         tracing::debug!(target: "transport", dialer = %dialer.actor(), "iroh acceptor: dialer admitted — its connection handed to the blobs provider");
+                        conns.send(conn.clone()).ok();
                         return iroh_blobs::provider::handle_connection(conn, store, events).await;
                     }
                     Admit::Port(door) => {

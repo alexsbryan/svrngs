@@ -1232,12 +1232,12 @@ alike:**
   grants a holder 512 KiB at a time on each stream, so one fetcher leaves
   the holder's uplink about 100 ms of queue where 40 Mbit/s is the limit
   (`iroh.rs`, `BLOBS_RECEIVE_WINDOW`; svrn-docs `rings/demo/runs/swarm/2026-11-08/README.md`).
-  A computer sends one large file at a time, across all who ask, in turns of
-  about 3 s, the others going on a chunk a second so none looks asleep:
-  four fetchers at once read the same 116 ms. A file under one window takes
-  no turn. Its large sends together go at one stream's rate, so many medium
-  files over an open 40 ms path take longer (`folder.rs`, `Sends`;
-  svrn-docs `rings/demo/runs/swarm/2026-11-09/README.md`).
+  A computer keeps its own uplink's queue within 60 ms, measured as delay
+  (each connection's RTT over the least it has shown): it paces every
+  write at a rate it learns from that delay, starting at 1 Mbit/s, and
+  admits a get only while the queue is within the bound or it serves none,
+  turning the rest away so the asker tries another holder (`pace.rs`;
+  svrn-docs `rings/demo/runs/broadcast/2026-12-09/swarm/README.md`, v4).
 - *The services the group's members lend*, each by name and an opaque kind
   the app interprets (`jellyfin`), and how many people use each now.
 - *The share of the lender's upload* each request through the door may use

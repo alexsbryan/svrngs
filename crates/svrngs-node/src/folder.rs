@@ -2,7 +2,7 @@
 //! A group's synced folders' bytes in the iroh-blobs store, served only to dialers whose group places the hash, fetched
 //! verified (PLAN §2; #115, #119).
 
-use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::Metadata;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -31,7 +31,7 @@ use std::convert::Infallible;
 use svrngs_core::{Command, ContentHash, Digest, Placed, Recorded, Runs};
 use tokio::sync::{mpsc, oneshot, watch, Notify};
 
-use crate::iroh::{key_actor, Alpn, Unsent, BLOBS_RECEIVE_WINDOW};
+use crate::iroh::{key_actor, Alpn, Conns, Unsent};
 use crate::node::{Host, ANSWER_WITHIN};
 
 #[path = "blob.rs"]
@@ -44,6 +44,8 @@ pub use carried::shelve;
 pub(crate) use carried::{bring, shelf, yes};
 #[path = "confined.rs"]
 mod confined;
+#[path = "pace.rs"]
+mod pace;
 #[path = "synced.rs"]
 mod synced;
 
@@ -167,7 +169,7 @@ impl Folders {
         (data_dir, places): (&Path, Option<PathBuf>),
         host: Arc<Host>,
         nudge: Arc<Notify>,
-    ) -> Result<(Self, (Store, EventSender), FsStore), String> {
+    ) -> Result<(Self, (Store, EventSender, Conns), FsStore), String> {
         // The sweep runs on the store's own runtime and asks this node what
         // to keep ([`protect`]), answered by its keeper ([`Self::keeper`]).
         let (ask_keep, keep_asked) = mpsc::unbounded_channel::<KeepAsk>();
@@ -558,72 +560,13 @@ enum Nothing {
     Said(String),
 }
 
-/// How often [`Sends`] looks at who is waiting: a waiting get must show its
-/// fetcher a byte within [`ANSWER_WITHIN`] or be taken as asleep.
-const SENDS_LOOK_EVERY: Duration = Duration::from_secs(1);
-
-/// Looks per turn, ~3 s: long beside a turn change's two queued windows, short so small files wait less (svrn-docs
-/// rings/demo/runs/swarm/2026-11-09/).
-const LOOKS_A_TURN: u32 = 3;
-
-/// A get, by its connection and its request on it.
-type Get = (u64, u64);
-
-/// One large get at once: the uplink queues one window, not one per fetcher's get; costs throughput (svrn-docs
-/// `rings/demo/runs/swarm/2026-11-09/`).
-struct Sends<A> {
-    turn: Option<Get>,
-    waiting: VecDeque<(Get, A)>,
-    sent: BTreeMap<Get, u64>,
-    looks: u32,
-}
-
-impl<A> Sends<A> {
-    /// `get` asks to send `size` more bytes; the answer is handed back if it may. A get's first window needs no turn: a
-    /// small file queues only itself.
-    fn ask(&mut self, get: Get, size: u64, asker: A) -> Option<A> {
-        let sent = self.sent.entry(get).or_default();
-        *sent += size;
-        if *sent > u64::from(BLOBS_RECEIVE_WINDOW) && *self.turn.get_or_insert(get) != get {
-            self.waiting.push_back((get, asker));
-            return None;
-        }
-        Some(asker)
-    }
-
-    /// The turn to whoever waited longest; none waiting frees it.
-    fn pass(&mut self) -> Option<A> {
-        let next = self.waiting.pop_front();
-        self.turn = next.as_ref().map(|(get, _)| *get);
-        tracing::debug!(target: "folder", turn = ?self.turn, waiting = self.waiting.len(), "folder: a send's turn");
-        next.map(|(_, asker)| asker)
-    }
-
-    /// `get` ended, however it ended.
-    fn ended(&mut self, get: Get) -> Option<A> {
-        self.sent.remove(&get);
-        self.waiting.retain(|(g, _)| *g != get);
-        (self.turn == Some(get)).then(|| self.pass()).flatten()
-    }
-
-    /// Every [`SENDS_LOOK_EVERY`]: the turn passes when it is up, and each
-    /// waiting get sends one more chunk, so its fetcher sees it is alive.
-    fn look(&mut self) -> Vec<A> {
-        self.looks = (self.looks + 1) % LOOKS_A_TURN;
-        let next = if self.looks == 0 { self.pass() } else { None };
-        next.into_iter()
-            .chain(self.waiting.drain(..).map(|(_, asker)| asker))
-            .collect()
-    }
-}
-
-/// The provider: one blob per get, asked of the record for its dialer, its bytes logged; each connection's dialer is
-/// kept by id from its connect.
+/// The provider: one blob per get, asked of the record for its dialer; writes paced, gets admitted by the uplink's
+/// queue ([`pace`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "times each get's read of the record for its trace (perf-1); no decision reads it"
+    reason = "the pace's adapter: it reads the clock at each tick, write and get, and times each get's read of the record"
 )]
-fn provider(store: &Store, folders: Folders) -> (Store, EventSender) {
+fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
     let mask = EventMask {
         connected: ConnectMode::Intercept,
         get: RequestMode::InterceptLog,
@@ -634,31 +577,45 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender) {
         ..EventMask::DEFAULT
     };
     let (events, mut rx) = EventSender::channel(32, mask);
+    let (conns_in, mut accepted) = mpsc::unbounded_channel::<iroh::endpoint::Connection>();
     tokio::spawn(async move {
-        let mut dialers: BTreeMap<u64, String> = BTreeMap::new();
-        let mut sends: Sends<irpc::channel::oneshot::Sender<EventResult>> = Sends {
-            turn: None,
-            waiting: VecDeque::new(),
-            sent: BTreeMap::new(),
-            looks: 0,
-        };
-        let (ended, mut gets_ended) = mpsc::channel::<Get>(32);
-        let mut looks = tokio::time::interval(SENDS_LOOK_EVERY);
+        let (mut dialers, mut conns) = (BTreeMap::<u64, String>::new(), BTreeMap::new());
+        let mut sends =
+            pace::Sends::<irpc::channel::oneshot::Sender<EventResult>>::new(Instant::now());
+        let (ended, mut gets_ended) = mpsc::channel::<u64>(32);
+        let mut ticks = tokio::time::interval(pace::TICK);
+        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut said = Instant::now();
         loop {
             let message = tokio::select! {
                 message = rx.recv() => match message {
                     Some(message) => message,
                     None => break,
                 },
-                Some(get) = gets_ended.recv() => {
-                    if let Some(asker) = sends.ended(get) {
-                        asker.send(Ok(())).await.ok();
-                    }
+                // Before the get that rides it, so its first write is paced by its RTT.
+                Some(conn) = accepted.recv() => {
+                    let id = conn.stable_id() as u64;
+                    sends.rtt(id, rtt(&conn));
+                    conns.insert(id, conn);
                     continue;
                 }
-                _ = looks.tick() => {
-                    for asker in sends.look() {
+                Some(conn) = gets_ended.recv() => {
+                    sends.ended(conn);
+                    continue;
+                }
+                _ = ticks.tick(), if sends.busy() => {
+                    let now = Instant::now();
+                    conns.retain(|_, c: &mut iroh::endpoint::Connection| c.close_reason().is_none());
+                    for (id, c) in &conns {
+                        sends.rtt(*id, rtt(c));
+                    }
+                    for asker in sends.tick(now) {
                         asker.send(Ok(())).await.ok();
+                    }
+                    if now.duration_since(said) >= SENDS_SAID_EVERY {
+                        said = now;
+                        let (rate, queue, serving, waiting) = sends.said();
+                        tracing::debug!(target: "folder", rate, ?queue, serving, waiting, "folder: the pace, learned from the uplink's queue");
                     }
                     continue;
                 }
@@ -673,11 +630,13 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender) {
                 }
                 ProviderMessage::ConnectionClosed(c) => {
                     dialers.remove(&c.inner.connection_id);
+                    conns.remove(&c.inner.connection_id);
+                    sends.closed(c.inner.connection_id);
                     continue;
                 }
                 ProviderMessage::Throttle(asked) => {
-                    let get = (asked.inner.connection_id, asked.inner.request_id);
-                    if let Some(asker) = sends.ask(get, asked.inner.size, asked.tx) {
+                    let (conn, size) = (asked.inner.connection_id, asked.inner.size);
+                    if let Some(asker) = sends.write(conn, size, asked.tx, Instant::now()) {
                         asker.send(Ok(())).await.ok();
                     }
                     continue;
@@ -701,6 +660,12 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender) {
             };
             let hash = asked.inner.request.hash;
             let (conn, request) = (asked.inner.connection_id, asked.inner.request_id);
+            if !sends.admit(conn) {
+                // The asker goes to another holder, or back here once rested (B5); nothing is said of the hash.
+                tracing::debug!(target: "folder", %hash, conn, request, queue = ?sends.delay(), "folder: turned away — the uplink's queue is past its bound");
+                asked.tx.send(Err(AbortReason::RateLimited)).await.ok();
+                continue;
+            }
             // Each get is checked against the record in its own task, so concurrent gets are answered at once (perf-2
             // g).
             let (dialer, folders, ended) =
@@ -714,29 +679,40 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender) {
                 if !shares {
                     tracing::info!(target: "folder", %hash, conn, request, ?dialer, ranges = ?asked.inner.request.ranges, blob, record_ms, "folder: refused — a get past one blob, or no synced folder or app of a group the dialer stands in places the hash, or it lapsed");
                     asked.tx.send(Err(AbortReason::Permission)).await.ok();
-                    return;
+                } else {
+                    tracing::info!(target: "folder", %hash, conn, request, ?dialer, ranges = ?asked.inner.request.ranges, record_ms, "folder: serving — a synced folder or app of a group the dialer stands in places the hash");
+                    asked.tx.send(Ok(())).await.ok();
+                    let (mut updates, mut last) = (asked.rx, 0);
+                    while let Ok(Some(update)) = updates.recv().await {
+                        let (stats, done) = match update {
+                            RequestUpdate::Progress(p) => {
+                                last = p.end_offset;
+                                continue;
+                            }
+                            RequestUpdate::Started(_) => continue,
+                            RequestUpdate::Completed(c) => (c.stats, true),
+                            RequestUpdate::Aborted(a) => (a.stats, false),
+                        };
+                        tracing::info!(target: "folder", %hash, conn, request, done, last, payload = stats.payload_bytes_sent, other = stats.other_bytes_sent, "folder: sent");
+                    }
                 }
-                tracing::info!(target: "folder", %hash, conn, request, ?dialer, ranges = ?asked.inner.request.ranges, record_ms, "folder: serving — a synced folder or app of a group the dialer stands in places the hash");
-                asked.tx.send(Ok(())).await.ok();
-                let (mut updates, mut last) = (asked.rx, 0);
-                while let Ok(Some(update)) = updates.recv().await {
-                    let (stats, done) = match update {
-                        RequestUpdate::Progress(p) => {
-                            last = p.end_offset;
-                            continue;
-                        }
-                        RequestUpdate::Started(_) => continue,
-                        RequestUpdate::Completed(c) => (c.stats, true),
-                        RequestUpdate::Aborted(a) => (a.stats, false),
-                    };
-                    tracing::info!(target: "folder", %hash, conn, request, done, last, payload = stats.payload_bytes_sent, other = stats.other_bytes_sent, "folder: sent");
-                }
-                ended.send((conn, request)).await.ok();
+                ended.send(conn).await.ok();
             });
         }
     });
-    (store.clone(), events)
+    (store.clone(), events, conns_in)
 }
+
+/// `conn`'s RTT on the path iroh selected, `None` while none is.
+fn rtt(conn: &iroh::endpoint::Connection) -> Option<Duration> {
+    conn.paths()
+        .iter()
+        .find(|p| p.is_selected())
+        .map(|p| p.rtt())
+}
+
+/// How often the provider says its pace while it serves.
+const SENDS_SAID_EVERY: Duration = Duration::from_secs(1);
 
 /// `$HOME`, read here alone, at the edge: the data dir and group folders live under it (svrngs cli.rs `places`). `None`
 /// when unset or empty.

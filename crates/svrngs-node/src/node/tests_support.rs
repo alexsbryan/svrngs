@@ -845,7 +845,8 @@ impl Net for OnWire {
                 );
                 return Ok(store.remote().execute_get(asked, request));
             }
-            let Admit::Blobs(theirs, events) = self.admitted(&peer.key, Alpn::Blobs).await? else {
+            let Admit::Blobs(theirs, events, _) = self.admitted(&peer.key, Alpn::Blobs).await?
+            else {
                 return Err(Unsent::Failed("not served on the Blobs protocol".into()));
             };
             // Told to the holder's events as a QUIC connection is, by the
