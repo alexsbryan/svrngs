@@ -13,7 +13,7 @@ const PEER: Peer = [1; 32];
 fn serving() -> (Sends<u64>, Instant) {
     let t0 = Instant::now();
     let mut s = Sends::new(t0);
-    s.measured([(PEER, 40 * MS)]);
+    s.measured([(1, PEER, 40 * MS)]);
     assert!(s.admit(1), "serving none, a get is admitted");
     (s, t0)
 }
@@ -30,7 +30,7 @@ fn learned(s: &mut Sends<u64>, t0: Instant, delay: Duration, secs: u32) -> f64 {
     let mut now = t0;
     for _ in 0..secs * 100 {
         now += TICK;
-        s.measured([(PEER, 40 * MS + delay)]);
+        s.measured([(1, PEER, 40 * MS + delay)]);
         if s.waiting.is_empty() {
             part(s, now);
         }
@@ -98,11 +98,11 @@ fn the_pace_falls_past_the_bound() {
 #[test]
 fn a_get_is_admitted_within_the_bound_or_when_none_is_served() {
     let (mut s, _) = serving();
-    s.measured([(PEER, 40 * MS + QUEUE_WITHIN + MS)]);
+    s.measured([(1, PEER, 40 * MS + QUEUE_WITHIN + MS)]);
     assert!(!s.admit(2), "turned away past the bound");
-    s.measured([(PEER, 40 * MS + QUEUE_WITHIN)]);
+    s.measured([(1, PEER, 40 * MS + QUEUE_WITHIN)]);
     assert!(s.admit(2), "admitted at the bound");
-    s.measured([(PEER, Duration::from_secs(1))]);
+    s.measured([(1, PEER, Duration::from_secs(1))]);
     s.ended(1);
     s.ended(2);
     assert!(s.admit(1), "serving none, whatever the queue");
@@ -142,15 +142,23 @@ fn a_third_get_is_turned_away_however_short_the_queue() {
     assert!(!s.admit(3), "a third, turned away");
 }
 
-/// **A peer first met under load hides no queue**: three learned at 40 ms, one at 240, all now 240. Planted: the
-/// least, as v4 took it.
+/// **A peer first met under load hides no queue**: one served peer learned at 40 ms, one at 240, both now 240.
+/// Planted: the least, as v4 took it.
 #[test]
 fn a_peer_first_met_under_load_hides_no_queue() {
     let (mut s, _) = serving();
-    let peers = |at: Duration| [([1; 32], at), ([2; 32], at), ([3; 32], at)];
-    s.measured(peers(40 * MS));
-    s.measured(peers(240 * MS).into_iter().chain([([4; 32], 240 * MS)]));
+    assert!(s.admit(2));
+    s.measured([(1, PEER, 240 * MS), (2, [2; 32], 240 * MS)]);
     assert_eq!(s.delay(), Some(200 * MS));
+}
+
+/// **A peer not served is not read**: its RTT is stale, from when it was last sent to. Planted: every connection read.
+#[test]
+fn a_peer_not_served_is_not_read() {
+    let (mut s, _) = serving();
+    s.measured([(1, PEER, 40 * MS), (3, [3; 32], 40 * MS)]);
+    s.measured([(1, PEER, 40 * MS), (3, [3; 32], 400 * MS)]);
+    assert_eq!(s.delay(), Some(Duration::ZERO));
 }
 
 /// **A redial keeps its peer's baseline**: met at 40 ms, gone, back at 240 under load. Planted: the least forgotten as
@@ -159,6 +167,6 @@ fn a_peer_first_met_under_load_hides_no_queue() {
 fn a_redial_keeps_its_peer_s_baseline() {
     let (mut s, _) = serving();
     s.measured([]);
-    s.measured([(PEER, 240 * MS)]);
+    s.measured([(1, PEER, 240 * MS)]);
     assert_eq!(s.delay(), Some(200 * MS));
 }

@@ -677,7 +677,7 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
                 _ = ticks.tick(), if sends.busy() => {
                     let now = Instant::now();
                     conns.retain(|_, c: &mut iroh::endpoint::Connection| c.close_reason().is_none());
-                    sends.measured(conns.values().filter_map(rtt));
+                    sends.measured(conns.iter().filter_map(rtt));
                     for asker in sends.tick(now) {
                         asker.send(Ok(())).await.ok();
                     }
@@ -773,10 +773,10 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
     (store.clone(), events, conns_in)
 }
 
-/// `conn`'s peer and its RTT on the path iroh selected, `None` while none is.
-fn rtt(conn: &iroh::endpoint::Connection) -> Option<(pace::Peer, Duration)> {
+/// Connection `id`, its peer and its RTT on the path iroh selected; `None` while none is.
+fn rtt((id, conn): (&u64, &iroh::endpoint::Connection)) -> Option<(u64, pace::Peer, Duration)> {
     let path = conn.paths().iter().find(|p| p.is_selected())?.rtt();
-    Some((*conn.remote_id().as_bytes(), path))
+    Some((*id, *conn.remote_id().as_bytes(), path))
 }
 
 /// How often the provider says its pace while it serves.

@@ -33,9 +33,9 @@ pub(super) struct Sends<A> {
     /// Bytes a second, kept through idle spells: a new ask starts at what the uplink took last.
     rate: f64,
     tokens: f64,
-    /// Each peer's least RTT ever, and the RTT now of each peer this holder has a connection to.
+    /// Each peer's least RTT ever, and each connection's peer and RTT now.
     least: BTreeMap<Peer, Duration>,
-    rtts: BTreeMap<Peer, Duration>,
+    rtts: BTreeMap<u64, (Peer, Duration)>,
     /// Gets served on each connection.
     serving: BTreeMap<u64, usize>,
     /// Writes waiting on the pace, in the order they asked.
@@ -66,23 +66,26 @@ impl<A> Sends<A> {
         !self.serving.is_empty() || !self.waiting.is_empty()
     }
 
-    /// Each connected peer's RTT now, on its selected path: the only peers [`Self::delay`] reads.
-    pub(super) fn measured(&mut self, rtts: impl IntoIterator<Item = (Peer, Duration)>) {
-        self.rtts = rtts.into_iter().collect();
-        for (peer, rtt) in &self.rtts {
+    /// Each connection's peer and RTT now, on its selected path.
+    pub(super) fn measured(&mut self, rtts: impl IntoIterator<Item = (u64, Peer, Duration)>) {
+        self.rtts = rtts
+            .into_iter()
+            .map(|(conn, peer, rtt)| (conn, (peer, rtt)))
+            .collect();
+        for (peer, rtt) in self.rtts.values() {
             let least = self.least.entry(*peer).or_insert(*rtt);
             *least = (*least).min(*rtt);
         }
     }
 
-    /// The queue at this holder's uplink: each peer's RTT over its least, the upper median; `None` unmeasured.
+    /// The queue at this holder's uplink: each served connection's RTT over its peer's least, the larger; `None`
+    /// unmeasured.
     pub(super) fn delay(&self) -> Option<Duration> {
-        let mut over: Vec<Duration> = (self.rtts.iter())
+        let served = self.serving.keys().filter_map(|conn| self.rtts.get(conn));
+        // Served alone: an idle peer's RTT is stale (slice1-fixes run). The larger: one first met under load reads ~0.
+        served
             .map(|(peer, rtt)| rtt.saturating_sub(self.least[peer]))
-            .collect();
-        over.sort();
-        // Not the least: a peer first met under load reads ~0 and hid a 220 ms queue (slice1 run); this holds till half do.
-        over.get(over.len() / 2).copied()
+            .max()
     }
 
     /// Whether a get on `conn` is served now: when none is, or while fewer than [`SERVING_MOST`] are and the queue is
