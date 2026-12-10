@@ -291,18 +291,8 @@ impl Os for Launchd {
         let alone = |s| crate::job::alone(&read.read, s, crate::uid::descends);
         let owned = scope.as_ref().is_some_and(alone);
         // Podman's machine forwards a container's port by gvproxy, which no agent starts: the one branch past `alone`.
-        let forwarded = || -> Result<bool, String> {
-            let label = format!("label={}={}", super::render::LABEL, name.as_str());
-            let filter = [
-                "ps",
-                "--quiet",
-                "--filter",
-                &label,
-                "--filter",
-                "status=running",
-            ];
-            let runs = (self.podman()?).run(&filter).map_err(|e| e.to_string())?;
-            Ok(gvproxy(&read) && !runs.trim().is_empty())
+        let forwarded = || {
+            Ok::<_, String>(gvproxy(&read) && !running(&self.podman()?, name)?.trim().is_empty())
         };
         let forwarded = !owned && forwarded()?;
         tracing::debug!(target: "keep", name = name.as_str(), port, pid, owned, forwarded, "keep: whether its agent alone answers on its port");
@@ -329,6 +319,17 @@ impl Os for Launchd {
 
 /// The ports the running container labelled `name` publishes, as `podman inspect` gives them: a line of JSON each.
 pub(crate) fn ports(podman: &Podman, name: &Name) -> Result<String, String> {
+    let ids = running(podman, name)?;
+    let mut inspect = vec!["inspect", "--format", "{{json .NetworkSettings.Ports}}"];
+    inspect.extend(ids.split_whitespace());
+    match ids.trim().is_empty() {
+        true => Ok(String::new()),
+        false => podman.run(&inspect).map_err(|e| e.to_string()),
+    }
+}
+
+/// The ids of the running containers labelled `name`, as `podman ps` lists them: none where none runs.
+fn running(podman: &Podman, name: &Name) -> Result<String, String> {
     let label = format!("label={}={}", super::render::LABEL, name.as_str());
     let running = [
         "ps",
@@ -338,13 +339,7 @@ pub(crate) fn ports(podman: &Podman, name: &Name) -> Result<String, String> {
         "--filter",
         "status=running",
     ];
-    let ids = podman.run(&running).map_err(|e| e.to_string())?;
-    let mut inspect = vec!["inspect", "--format", "{{json .NetworkSettings.Ports}}"];
-    inspect.extend(ids.split_whitespace());
-    match ids.trim().is_empty() {
-        true => Ok(String::new()),
-        false => podman.run(&inspect).map_err(|e| e.to_string()),
-    }
+    podman.run(&running).map_err(|e| e.to_string())
 }
 
 /// Whether every socket in `read` is held, and only by gvproxy, by its executable's name.

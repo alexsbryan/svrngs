@@ -2251,7 +2251,13 @@ fn a_lend_from_before_approvals_is_approved_by_svrngs_for_what_answers() {
     let now = || crate::lend::read(dir.path(), &old.name).unwrap().unwrap();
     let served = program(1000, "serve");
     let adopted = |lend: &Lend, read: &(binding::Read, binding::Took)| {
-        bound::adopted(dir.path(), lend, read, answering_as(read, served.clone()))
+        bound::adopted(
+            dir.path(),
+            lend,
+            read,
+            answering_as(read, served.clone()),
+            bound::Vouch::Follows,
+        )
     };
     let unapproved = Err(Unsent::Held(Hold::Unapproved));
     let nothing = binding::Read {
@@ -2307,7 +2313,13 @@ fn an_approval_follows_its_command_line_so_another_script_on_one_runtime_is_held
     crate::lend::declare(dir.path(), &serve, None).unwrap();
     let now = || crate::lend::read(dir.path(), &serve.name).unwrap().unwrap();
     let runs = |read: &(binding::Read, binding::Took), script| {
-        bound::adopted(dir.path(), &now(), read, answering_as(read, node(script)))
+        bound::adopted(
+            dir.path(),
+            &now(),
+            read,
+            answering_as(read, node(script)),
+            bound::Vouch::Follows,
+        )
     };
     let judged = now();
     let other = runs(&in_unit(3, 6, 1), "other.js");
@@ -2330,7 +2342,13 @@ fn an_approval_follows_its_program_through_restarts_and_only_its_program() {
     crate::lend::declare(dir.path(), &serve, None).unwrap();
     let now = || crate::lend::read(dir.path(), &serve.name).unwrap().unwrap();
     let adopted = |lend: &Lend, read: &(binding::Read, binding::Took), follows| {
-        bound::adopted(dir.path(), lend, read, answering_as(read, follows))
+        bound::adopted(
+            dir.path(),
+            lend,
+            read,
+            answering_as(read, follows),
+            bound::Vouch::Follows,
+        )
     };
     let another = Err(Unsent::Held(Hold::Another));
     let restarted = in_unit(2, 5, 1);
@@ -2428,6 +2446,7 @@ fn an_approval_from_before_follows_is_given_what_it_follows_only_from_a_read_it_
         &now(),
         &in_unit(2, 5, 1),
         answering_as(&in_unit(2, 5, 1), program(1000, "serve")),
+        bound::Vouch::Follows,
     );
     assert_eq!(restarted, Ok(()), "its restart followed");
     crate::lend::mutate(dir.path(), &serve.name, |l| l.terms.follows = None).unwrap();
@@ -2444,7 +2463,13 @@ fn an_approval_from_before_follows_is_given_what_it_follows_only_from_a_read_it_
         "nothing to follow"
     );
     let again = in_unit(7, 8, 1);
-    let held = bound::adopted(dir.path(), &now(), &again, answering_as(&again, None));
+    let held = bound::adopted(
+        dir.path(),
+        &now(),
+        &again,
+        answering_as(&again, None),
+        bound::Vouch::Follows,
+    );
     assert_eq!(held, Err(Unsent::Held(Hold::Another)));
 }
 
@@ -2545,7 +2570,7 @@ fn a_held_lend_of_what_svrngs_started_is_approved_again_by_its_record() {
     let moved = in_unit(2, 5, 1);
     let vouched = |vouch| {
         let answering = answering_as(&moved, program(1000, "gvproxy-6"));
-        bound::vouched(dir.path(), &now(), &moved, answering, vouch)
+        bound::adopted(dir.path(), &now(), &moved, answering, vouch)
     };
     let held = vouched(Vouch::Follows);
     assert_eq!(held, Err(Unsent::Held(Hold::Another)), "followed");

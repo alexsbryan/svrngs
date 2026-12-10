@@ -937,7 +937,7 @@ impl Here<'_> {
         let approved = match answering {
             Ok(a) if gvproxy && ours => {
                 let read = (a.read.clone(), eudoxia_community::binding::Took::Datagram);
-                Some(bound::vouched(
+                Some(bound::adopted(
                     dir,
                     &lend,
                     &read,

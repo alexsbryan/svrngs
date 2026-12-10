@@ -86,7 +86,7 @@ pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Resu
             if held == Hold::Unapproved || held == Hold::Another && follows =>
         {
             let answering = net.answering(lend.raw(), port, None).await;
-            adopted(dir, lend, &read, answering)
+            adopted(dir, lend, &read, answering, Vouch::Follows)
         }
         (Ok(()), _, Ok((_, took))) if unread => {
             followed(
@@ -154,19 +154,8 @@ pub(crate) enum Vouch {
     Started,
 }
 
-/// svrngs's own approval of what answers on `lend`'s port where its lender's would be taken: an unapproved old lend, or
-/// a followed program restarted.
+/// svrngs's own approval of what answers on `lend`'s port, for what `vouch` knows of it, over the lend as judged.
 pub(crate) fn adopted(
-    dir: &Path,
-    lend: &Lend,
-    read: &(Read, Took),
-    answering: PortAnswer,
-) -> Result<(), Unsent> {
-    vouched(dir, lend, read, answering, Vouch::Follows)
-}
-
-/// What answers on `lend`'s port approved by svrngs for what `vouch` says it knows of it, over the lend as judged.
-pub(crate) fn vouched(
     dir: &Path,
     lend: &Lend,
     (now, took): &(Read, Took),
