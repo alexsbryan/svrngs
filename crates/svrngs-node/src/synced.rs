@@ -12,7 +12,7 @@ use n0_future::{BufferedStreamExt as _, StreamExt as _};
 use notify::event::{AccessKind::Close, AccessMode, EventKind::Access};
 use notify::{RecursiveMode, Watcher as _};
 use serde::{Deserialize, Serialize};
-use svrngs_core::{Change, ContentHash, Person, Placed, SyncFolder, SyncPath};
+use svrngs_core::{folded, Change, ContentHash, Person, Placed, SyncFolder, SyncPath};
 use tokio::sync::mpsc;
 
 use super::{FolderAsk, FolderError, Folders};
@@ -30,6 +30,21 @@ enum Unfetched {
     NoHolder,
     /// It arrived or could have, but the store or the disk would not take it.
     NotWritten,
+}
+
+/// Each known path by its name as a disk that ignores case compares it.
+type Folds = BTreeMap<String, SyncPath>;
+
+fn folds<'a>(paths: impl Iterator<Item = &'a SyncPath>) -> Folds {
+    paths.map(|p| (folded(p.as_str()), p.clone())).collect()
+}
+
+/// The known path `rel` at `path` names under `dir`, if both are one file: a disk that keeps case may hold both apart.
+fn received(dir: &Path, (rel, path): (SyncPath, &Path), known: &Folds) -> SyncPath {
+    let one = |p: &&SyncPath| same_file::is_same_file(dir.join(p.as_str()), path).unwrap_or(false);
+    let at = known.get(&folded(rel.as_str())).filter(one);
+    tracing::debug!(target: "folder", path = %rel, ?at, "synced: found on disk; the known path it is where the disk ignores case, or itself");
+    at.cloned().unwrap_or(rel)
 }
 
 /// Where the directories this computer syncs are kept.
@@ -413,7 +428,7 @@ impl Folders {
             .iter()
             .filter(|p| p.folder == folder && !p.beside);
         let at: BTreeMap<&SyncPath, &Placed> = here.map(|p| (&p.path, p)).collect();
-        let (mut seen, mut found) = (BTreeSet::new(), Vec::new());
+        let (mut seen, mut found, mut known) = (BTreeSet::new(), Vec::new(), None);
         // What this step took or fetched, held from the store's sweep until
         // the kept state names it.
         let mut hold: Vec<TempTag> = Vec::new();
@@ -428,13 +443,18 @@ impl Folders {
         for (rel, path, meta) in walked {
             // Parsed on the write that makes it (syp-4 c): a name this
             // computer's disk holds that no folder carries is not sent.
-            let rel = match SyncPath::parse(&rel) {
+            let mut rel = match SyncPath::parse(&rel) {
                 Ok(rel) => rel,
                 Err(why) => {
                     tracing::debug!(target: "folder", folder, path = rel, %why, "synced: not shared — not a path a folder carries");
                     continue;
                 }
             };
+            // A disk that ignores case names a path it was given its own way; held as given, it is never sent as new.
+            if !held.contains_key(&rel) && !at.contains_key(&rel) {
+                let all = || folds(held.keys().chain(at.keys().copied()));
+                rel = received(dir, (rel, &path), known.get_or_insert_with(all));
+            }
             // Judged by the walk's stat of the file, as `take` judges what it
             // took against (folder.rs, its `was`).
             let same = |h: &Held| meta.len() == h.p.size && meta.modified().ok() == Some(h.mtime);

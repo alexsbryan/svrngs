@@ -572,6 +572,43 @@ async fn a_file_already_on_disk_with_the_placed_bytes_is_adopted_not_resent() {
     group.close().await;
 }
 
+/// **A file received is held at the path it came by**: a disk naming it with another case sends nothing as a new path.
+/// Planted: Ben's `Notes` named `notes`; red sent `notes/x.md` with no base and `Notes/x.md` as a delete.
+#[tokio::test]
+async fn a_file_received_is_held_at_the_path_it_came_by() {
+    let group = Group::new().await;
+    let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    std::fs::create_dir_all(ana.join("Notes")).unwrap();
+    std::fs::write(ana.join("Notes/x.md"), b"ana's note").unwrap();
+    until("Ana's note reaches Ben", &group, || {
+        ben.join("Notes/x.md").exists()
+    })
+    .await;
+    // The plant: Ben's disk names the file `notes/x.md`, as one that ignores case does where `notes/` was already.
+    std::fs::rename(ben.join("Notes"), ben.join("notes")).unwrap();
+    if !ben.join("Notes/x.md").exists() {
+        // A disk that keeps case: the same file by both names, as the other disk reads it.
+        std::fs::create_dir(ben.join("Notes")).unwrap();
+        std::fs::hard_link(ben.join("notes/x.md"), ben.join("Notes/x.md")).unwrap();
+    }
+    std::fs::write(ben.join("later.md"), b"later").unwrap();
+    until("Ben's later file reaches Ana", &group, || {
+        ana.join("later.md").exists()
+    })
+    .await;
+    group.settle().await;
+    let ns = seed("films", 9).id();
+    let layout = group.ana.rail().admission(&ns).unwrap().layout();
+    let paths: std::collections::BTreeSet<String> =
+        layout.into_iter().map(|p| p.path.into()).collect();
+    assert_eq!(paths, ["Notes/x.md".into(), "later.md".into()].into());
+    group.close().await;
+}
+
 // ── A synced folder is one group's (syp-4 a) ──────────────────────────
 
 /// Whether `at` holds `bytes`; else what it holds, and how often `held` was asked.
