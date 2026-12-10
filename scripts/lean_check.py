@@ -36,8 +36,8 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     "crates/svrngs-core": 3626,
 
-    # Main's 43,136 (f7a054fc3, #43) and issue #41's lines: 43,638 measured once merged.
-    ".": 43639,
+    # Main's 43,136 (f7a054fc3, #43) and issue #41's lines: 43,637 measured, once bundle words fit a line each.
+    ".": 43638,
 
     "js": 12305,
 

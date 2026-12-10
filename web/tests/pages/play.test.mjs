@@ -122,8 +122,8 @@ test('on your network lists each Play on with its Stop, or why none can be read;
   assert.equal(out(plays(step(FIRST, { type: 'unread', n: 1, why }).state)), `<li>${why}</li>`);
 });
 
-// A set (GIVE §6.1): one row under "On your network", its main's, with one Stop; its row says each other port,
-// smaller, and once the lender's set changed, what to do. Planted: a row for each port.
+// A set (GIVE §6.1): one row under "On your network", its main's, with one Stop; its row says its other ports
+// on a line of their own, and once the lender's set changed, what to do. Planted: a row for each port.
 test('a set is one row with its other ports said, and a changed set says to stop and connect again', () => {
   const main = { ...played, name: 'valheim', at: '127.0.0.1:2456', raw: 'udp' };
   const query = { ...main, name: 'valheim-2457', at: '127.0.0.1:2457', part_of: 'valheim' };
@@ -131,7 +131,7 @@ test('a set is one row with its other ports said, and a changed set says to stop
   assert.equal(out(plays(on)), '<li>[cy’s valheim · on this computer: 127.0.0.1:2456 ]</li>');
   const valheim = { key: 'k2', name: 'valheim' };
   const said = (set) => out(setSaid([main, query], valheim, 'cy’s valheim', set));
-  assert.equal(said([query]), ' <small>also 2457 (UDP)</small>');
+  assert.equal(said([query]), '<span>Also open: 2457 (UDP).</span>');
   assert.match(
     said([query, { key: 'k2', name: 'valheim-2458' }]),
     /cy’s valheim changed its ports\. Stop, then Connect\./,

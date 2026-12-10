@@ -68,7 +68,7 @@ async fn a_friend_connects_to_a_set_once_and_stops_it_once(engine: Engine) {
     let seen = home_page(
         engine,
         &cy,
-        json!({ "at": group_page(NS), "all": ".index li", "do": [[connect, null, true, "also"]] }),
+        json!({ "at": group_page(NS), "all": ".index li", "do": [[connect, null, true, "Also open"]] }),
     )
     .await;
     let before = seen["all"].to_string();
@@ -100,7 +100,7 @@ async fn a_friend_connects_to_a_set_once_and_stops_it_once(engine: Engine) {
         "{seen:#}"
     );
     assert!(
-        shown.contains(&format!("also {} (UDP)", ports[1])),
+        shown.contains(&format!("Also open: {} (UDP).", ports[1])),
         "{seen:#}"
     );
     for at in &ports {
@@ -207,8 +207,8 @@ async fn the_home_page_lends_a_game_s_udp_and_tcp_ports(engine: Engine) {
 }
 
 in_both_engines!(
-    /// **Goes with, on a lend's Change** (GIVE §6.1 #7): said, one yes; a companion's groups and limit hidden; Stand
-    /// alone leaves. Plant: boxes drawn.
+    /// **Bundle with, on a lend's Change** (GIVE §6.1 #7): said, one yes; a companion's groups and limit hidden;
+    /// Unbundle leaves. Plant: boxes drawn.
     a_lend_goes_with_another_and_stands_alone_on_its_page
 );
 async fn a_lend_goes_with_another_and_stands_alone_on_its_page(engine: Engine) {
@@ -242,8 +242,8 @@ async fn a_lend_goes_with_another_and_stands_alone_on_its_page(engine: Engine) {
         &ada,
         json!({
             "at": page, "all": "#lent",
-            "do": [more, [format!("button[aria-label='Go with {set}']"), null, true, "it now follows"],
-                   [format!("button:has-text('Yes, go with {set}')"), null, true, format!("Follows {set}.")]],
+            "do": [more, [format!("button:text-is('Bundle with {set}')"), null, true, "bundled with"],
+                   [format!("button:has-text('Yes, bundle with {set}')"), null, true, format!("Bundled with {set},")]],
             "text": true,
         }),
     )
@@ -251,7 +251,7 @@ async fn a_lend_goes_with_another_and_stands_alone_on_its_page(engine: Engine) {
     let asked = joined["after"][0].to_string();
     assert!(
         asked.contains(&format!(
-            "{query} was for nobody yet; it now follows {set}: "
+            "{query} was for nobody yet; bundled with {set}, it is for "
         )) && asked.contains("4 at once"),
         "what changes, said before the yes: {joined:#}"
     );
@@ -267,8 +267,8 @@ async fn a_lend_goes_with_another_and_stands_alone_on_its_page(engine: Engine) {
         &ada,
         json!({
             "at": page, "all": "#lent",
-            "do": [more, ["button:text-is('Stand alone')", null, true, "no more"],
-                   ["button:has-text('Yes, stand alone')", null, true, "Who can open it"]],
+            "do": [more, ["button:text-is('Unbundle')", null, true, "bundle, still for"],
+                   ["button:has-text('Yes, unbundle')", null, true, "Who can open it"]],
         }),
     )
     .await;

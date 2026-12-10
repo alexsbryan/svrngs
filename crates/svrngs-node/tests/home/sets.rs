@@ -78,7 +78,7 @@ async fn a_game_s_udp_port_is_listed_and_lent_from_the_home_page() {
     alex.net().close().await;
 }
 
-/// **Goes with, from a lend's Change** (GIVE §6.1 #7): asked first, its yes joins; leaving keeps the main's groups.
+/// **Bundle with, from a lend's Change** (GIVE §6.1 #7): asked first, its yes joins; leaving keeps the main's groups.
 /// Plant: the yes not written.
 #[tokio::test]
 async fn a_lend_goes_with_another_and_stands_alone_from_its_change() {
@@ -113,7 +113,7 @@ async fn a_lend_goes_with_another_and_stands_alone_from_its_change() {
     assert_eq!(asked.status, 200, "{}", asked.body);
     let words = asked.json()["confirm"].as_str().unwrap().to_owned();
     assert!(
-        words.starts_with("query was for nobody yet; it now follows valheim: ")
+        words.starts_with("query was for nobody yet; bundled with valheim, it is for ")
             && words.contains("4 at once"),
         "{words}"
     );
@@ -152,14 +152,14 @@ async fn a_lend_goes_with_another_and_stands_alone_from_its_change() {
         .unwrap_or_default()
         .to_string();
     assert_eq!(
-        said, "Others go with it: press Stand alone on query.",
+        said, "Others are bundled with it: unbundle query.",
         "in the page's words, no flag"
     );
 
     let leaving = post(r#""to":{"with":null}"#).await.json();
     let words = leaving["confirm"].as_str().unwrap();
     assert!(
-        words.starts_with("query goes with valheim no more, and keeps what it had: "),
+        words.starts_with("query leaves valheim's bundle, still for "),
         "{words}"
     );
     assert_eq!(post(r#""to":{"with":null},"yes":true"#).await.status, 204);

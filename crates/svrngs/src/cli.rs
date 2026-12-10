@@ -2315,7 +2315,7 @@ fn also_listens(here: &impl Here, lend: &Lend, answers: &[Answer]) -> String {
         tracing::debug!(target: "cli", lend = %lend.name, at, ?raw, same, "cli: share — whether its program also listens on a port near its own, unlent");
         if same {
             let (flag, main) = (raw.said().to_lowercase(), lend.counted_as());
-            said += &format!("{program} also listens on {at} ({}). To lend it with this: svrngs share {at} --{flag} --with {main}\n", raw.said());
+            said += &format!("{program} also listens on {at} ({}). To bundle it with this: svrngs share {at} --{flag} --with {main}\n", raw.said());
         }
     }
     said
@@ -2450,7 +2450,7 @@ fn approve_set(
     tracing::debug!(target: "cli", lend = %name, ?going, "cli: approve — a lend and each going with it");
     if !going.is_empty() && (pid.is_some() || token.is_some()) {
         let each: Vec<_> = going.iter().map(LendName::as_str).collect();
-        let words = format!("--token and --pid each name one port's program, and {} go with {name}: approve each by its own name with them, or run `svrngs approve {name}` at a terminal", each.join(", "));
+        let words = format!("--token and --pid each name one port's program, and {name}'s bundle holds {} too: approve each by its own name with them, or run `svrngs approve {name}` at a terminal", each.join(", "));
         return Err(Refused::Said(words).into());
     }
     let mut said = approve(here, name, (pid, token), Keeping::Shown)?;
@@ -2474,7 +2474,7 @@ async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, R
             .flatten()
             .and_then(|m| m.port());
         let at = at.map_or("its port".to_string(), |p| p.to_string());
-        let words = format!("{} goes with {main}, so it runs as {main} does: `svrngs keep {at} -- <command>` keeps {main} running", lend.name);
+        let words = format!("{} is bundled with {main}, so it runs as {main} does: `svrngs keep {at} -- <command>` keeps {main} running", lend.name);
         return Err(Refused::Said(words).into());
     }
     // Its folder is the one this runs in, which it starts in too.

@@ -131,16 +131,17 @@ export const PLAYS = `${CONNECT} opens one on this computer, for a program here 
 /** @param {State} state */
 const active = (state) => (state.at.play === 'unread' ? [] : (state.plays ?? []));
 
-// A set (GIVE §6.1): what Play has on with `port`, and, smaller, each port of it, "also 2457 (UDP)".
+// A bundle (GIVE §6.1): what Play has on with `port`, and its other ports on a line of their own after the address,
+// "Also open: 2457 (UDP)." (look.css `.also`).
 /** @param {Playing[]} on @param {Port} port */
 const going = (on, port) => on.filter((one) => one.key === port.key && one.part_of === port.name);
 /** @param {Playing[]} set */
-const also = (set) =>
-  set
+const also = (set) => {
+  const ports = set
     .filter((one) => one.raw)
-    .map(
-      (one) => html` <small>also ${one.at.split(':').pop()} (${one.raw?.toUpperCase()})</small>`,
-    );
+    .map((one) => `${one.at.split(':').pop()} (${one.raw?.toUpperCase()})`);
+  return ports.length > 0 && html`<span class="also">Also open: ${ports.join(', ')}.</span>`;
+};
 // A set's names, to tell whether the lender's set listed now is the one turned on: fixed at Connect (GIVE §6.1 #5).
 /** @param {Port[]} set */
 const names = (set) =>

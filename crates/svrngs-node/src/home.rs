@@ -629,10 +629,10 @@ fn set_said(name: &LendName, refused: share::SetRefusal) -> Response {
     tracing::debug!(target: "home", lend = %name, ?refused, "home: refused — it can't go with that set, said in the page's words");
     let words = match refused {
         S::NoMain(main) => format!("{main} isn't lent here now: lend it first."),
-        S::Itself(_) => "A lend can't go with itself: choose another.".to_string(),
-        S::MainGoesWith(main, its) => format!("{main} follows {its}: press Go with {its} instead."),
-        S::HasCompanions(_, going) => format!("Others go with it: press Stand alone on {going}."),
-        S::Alone(_) => "It goes with no other lend already.".to_string(),
+        S::Itself(_) => "A lend can't bundle with itself: choose another.".to_string(),
+        S::MainGoesWith(main, its) => format!("{main} is in {its}'s bundle: bundle with {its}."),
+        S::HasCompanions(_, going) => format!("Others are bundled with it: unbundle {going}."),
+        S::Alone(_) => "It isn't bundled with another lend.".to_string(),
         S::Unkept(..) => return LendRefusal::fault(UNCHANGED),
     };
     LendRefusal::Closed.say(StatusCode::CONFLICT, words)

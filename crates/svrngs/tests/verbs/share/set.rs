@@ -40,7 +40,7 @@ async fn share_with_joins_a_set_and_a_re_share_keeps_it() {
     let plan = shares(&lender, &[&joining[..], &["--plan"]].concat())
         .await
         .unwrap();
-    let said = "valheim-query was for nobody yet; it now follows valheim: Lab, 4 at once.";
+    let said = "valheim-query was for nobody yet; bundled with valheim, it is for Lab, 4 at once.";
     assert!(plan.starts_with(said), "{plan}");
     shares(&lender, &joining).await.unwrap();
     let joined = read("valheim-query");
@@ -75,7 +75,7 @@ async fn share_with_joins_a_set_and_a_re_share_keeps_it() {
         .await
         .unwrap();
     assert!(
-        left.starts_with("valheim-2458 goes with valheim no more, and keeps what it had: Lab."),
+        left.starts_with("valheim-2458 leaves valheim's bundle, still for Lab."),
         "{left}"
     );
     shares(&lender, &leaving).await.unwrap();
@@ -87,7 +87,7 @@ async fn share_with_joins_a_set_and_a_re_share_keeps_it() {
     );
 }
 
-/// **Leaving keeps what the page's leave keeps (GIVE §6.1 #7)**: `--with none` and Stand alone are one `lend::regroup`.
+/// **Leaving keeps what the page's leave keeps (GIVE §6.1 #7)**: `--with none` and Unbundle are one `lend::regroup`.
 #[tokio::test]
 async fn share_with_none_keeps_what_the_pages_leave_keeps() {
     let wire = Wire::default();
@@ -128,7 +128,7 @@ async fn share_with_none_keeps_what_the_pages_leave_keeps() {
     .await;
     let words = limited.unwrap_err().to_string();
     assert!(
-        words.starts_with("valheim-2458 follows valheim's groups and limit"),
+        words.starts_with("valheim-2458 is bundled with valheim, which decides"),
         "{words}"
     );
     shares(&lender, &["2458", "--udp", "--with", "none"])
@@ -179,21 +179,21 @@ async fn share_with_refuses_what_would_make_no_set_or_a_chain() {
     .unwrap();
     let refused = async |args: &[&str]| shares(&lender, args).await.unwrap_err().to_string();
     let words = refused(&["2459", "--udp", "--with", "nothing"]).await;
-    assert_eq!(words, "nothing is lent here by the name nothing, so nothing can go with it: lend it first, then run this again");
+    assert_eq!(words, "nothing is lent here by the name nothing, so nothing can bundle with it: lend it first, then run this again");
     let words = refused(&["2459", "--udp", "--with", "valheim-2457"]).await;
     assert_eq!(
         words,
-        "valheim-2457 goes with valheim itself, and a set has one main: add --with valheim instead"
+        "valheim-2457 is in valheim's bundle itself, and a bundle has one lead: add --with valheim instead"
     );
     let words = refused(&["2456", "--udp", "--program", "valheim", "--with", "other"]).await;
     assert!(
-        words.starts_with("valheim has valheim-2457 going with it, and a set has one main"),
+        words.starts_with("valheim has valheim-2457 bundled with it, and a bundle has one lead"),
         "{words}"
     );
     let words = refused(&["2459", "--udp", "--with", "valheim", "--group", "Lab"]).await;
     assert!(
         words
-            .starts_with("valheim-2459 follows valheim's groups and limit: change them on valheim"),
+            .starts_with("valheim-2459 is bundled with valheim, which decides its groups and limit: change them on valheim"),
         "{words}"
     );
     let long = "v".repeat(62);
@@ -222,7 +222,7 @@ async fn share_with_refuses_what_would_make_no_set_or_a_chain() {
     let words = refused(&["3000", "--udp", "--program", "other", "--with", "none"]).await;
     assert_eq!(
         words,
-        "other goes with no other lend, so there is no set to take it out of"
+        "other isn't bundled with another lend, so there is nothing to unbundle"
     );
 }
 
@@ -252,7 +252,7 @@ async fn approve_and_unshare_of_a_main_take_its_set() {
         .await
         .unwrap_err()
         .to_string();
-    assert!(token.starts_with("--token and --pid each name one port's program, and valheim-2457, valheim-2458 go with valheim"), "{token}");
+    assert!(token.starts_with("--token and --pid each name one port's program, and valheim's bundle holds valheim-2457, valheim-2458 too"), "{token}");
     lender.terminal = true;
     let approved = says(&lender, &["approve", "valheim"]).await.unwrap();
     for name in ["valheim", "valheim-2457", "valheim-2458"] {
@@ -265,7 +265,7 @@ async fn approve_and_unshare_of_a_main_take_its_set() {
         .await
         .unwrap_err()
         .to_string();
-    assert!(keep.starts_with("valheim-2457 goes with valheim, so it runs as valheim does: `svrngs keep 2456 -- <command>`"), "{keep}");
+    assert!(keep.starts_with("valheim-2457 is bundled with valheim, so it runs as valheim does: `svrngs keep 2456 -- <command>`"), "{keep}");
     says(&lender, &["unshare", "valheim-2458"]).await.unwrap();
     assert!(
         lent("valheim-2458").is_none() && lent("valheim").is_some(),

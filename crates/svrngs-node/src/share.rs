@@ -233,7 +233,7 @@ pub enum ShareRefusal {
         "{0}-{1} is longer than a lend's name may be (64 letters): give this one a shorter --name"
     )]
     LongName(LendName, NonZeroU16),
-    #[error("{0} follows {1}'s groups and limit: change them on {1}, or take {0} out of its set with --with none")]
+    #[error("{0} is bundled with {1}, which decides its groups and limit: change them on {1}, or unbundle {0} with --with none")]
     Follows(LendName, LendName),
 }
 
@@ -241,15 +241,15 @@ pub enum ShareRefusal {
 /// (home.rs `set_said`).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SetRefusal {
-    #[error("nothing is lent here by the name {0}, so nothing can go with it: lend it first, then run this again")]
+    #[error("nothing is lent here by the name {0}, so nothing can bundle with it: lend it first, then run this again")]
     NoMain(LendName),
-    #[error("{0} goes with {1} itself, and a set has one main: add --with {1} instead")]
+    #[error("{0} is in {1}'s bundle itself, and a bundle has one lead: add --with {1} instead")]
     MainGoesWith(LendName, LendName),
-    #[error("{0} has {1} going with it, and a set has one main: take each out with `svrngs share <its port> --with none` first")]
+    #[error("{0} has {1} bundled with it, and a bundle has one lead: unbundle each with `svrngs share <its port> --with none` first")]
     HasCompanions(LendName, String),
-    #[error("a lend can't go with itself: --with names another lend")]
+    #[error("a lend can't bundle with itself: --with names another lend")]
     Itself(LendName),
-    #[error("{0} goes with no other lend, so there is no set to take it out of")]
+    #[error("{0} isn't bundled with another lend, so there is nothing to unbundle")]
     Alone(LendName),
     #[error("{0} can't be changed on this computer: {1}")]
     Unkept(LendName, String),
@@ -332,11 +332,9 @@ pub fn set_changed(
             let was = had.map_or("nobody yet".to_string(), |h| named(&h.terms.audience));
             let (limit, main) = (main.terms.limit, &main.name);
             let limit = limit.map_or(String::new(), |l| format!(", {l} at once"));
-            format!("{name} was for {was}; it now follows {main}: {now}{limit}.\n")
+            format!("{name} was for {was}; bundled with {main}, it is for {now}{limit}.\n")
         }
-        (None, Some(old)) => {
-            format!("{name} goes with {old} no more, and keeps what it had: {now}.\n")
-        }
+        (None, Some(old)) => format!("{name} leaves {old}'s bundle, still for {now}.\n"),
         (None, None) => String::new(),
     }
 }

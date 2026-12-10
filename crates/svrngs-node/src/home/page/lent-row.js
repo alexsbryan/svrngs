@@ -20,9 +20,9 @@
 // by side where there is room (look.css `.parts`), who can open it, one box
 // a group of HOME's, each by its stable id, and whether it is for programs,
 // so friends see its address first; and lending by a link (lent-borrow.js);
-// then the apps' account, a button for each change (lend-change.js CHANGE). A lend going with
-// another says Follows it, in place of I'm using it, who can open it and how many at once. What is seldom changed
-// is folded under More settings: how many at once, the set it goes with (`GoesWith`), a header, and
+// then the apps' account, a button for each change (lend-change.js CHANGE). A lend bundled with
+// another says so, in place of I'm using it, who can open it and how many at once. What is seldom changed
+// is folded under More settings: how many at once, its bundle (`GoesWith`), a header, and
 // signing people in with svrngs, with the app form's fill once that is
 // turned on (`SigningOn`). Then Stop lending, the offer to keep its
 // program running, where it is shared only while that runs
@@ -356,28 +356,28 @@ function HowMany({ lend, state, doing, send }) {
   `;
 }
 
-// Goes with (GIVE §6.1 #7): a companion stands alone; a lend alone goes with another alone, which then decides
+// Bundles (GIVE §6.1 #7): a companion unbundles; a lend alone bundles with another alone, which then decides
 // who can open it and how many at once. Each asks first what changes (`Asking`). No "…": here it means still at work.
 /** @param {{ lend: Lend, can: string[], doing: { state: string }, send: (message: Message) => void }} props */
 function GoesWith({ lend, can, doing, send }) {
   /** @param {string | null} main */
   const to = (main) => ({ type: 'change', to: { with: main } });
   if (lend.part_of)
-    return html`<${Act} words="Stand alone" doing=${doing} on=${to(null)} send=${send} />`;
+    return html`<${Act} words="Unbundle" doing=${doing} on=${to(null)} send=${send} />`;
   const each = (/** @type {string} */ main) =>
-    html`<${Act} words=${main} aria=${{ 'aria-label': `Go with ${main}` }} doing=${doing} on=${to(main)} send=${send} />`;
-  return can.length > 0 && html`<p>Goes with</p>${can.map(each)}`;
+    html`<${Act} words=${`Bundle with ${main}`} doing=${doing} on=${to(main)} send=${send} />`;
+  return can.length > 0 && html`<p>${can.map(each)}</p>`;
 }
 
 // What a change the node asked about first says (home.rs `change`): its
-// words, its yes, and Cancel: Pause sharing for a limit, for a set the set it goes with.
+// words, its yes, and Cancel: Pause sharing for a limit, for a bundle the one it joins or Unbundle.
 /** @param {{ state: State, doing: { state: string }, send: (message: Message) => void }} props */
 function Asking({ state: { asking }, doing, send }) {
   if (!asking) return null;
   const pause = { type: 'pause', to: asking.to };
   const set = typeof asking.to === 'object' && 'with' in asking.to ? asking.to.with : undefined;
   const yes =
-    set === undefined ? 'Pause sharing' : `Yes, ${set ? `go with ${set}` : 'stand alone'}`;
+    set === undefined ? 'Pause sharing' : `Yes, ${set ? `bundle with ${set}` : 'unbundle'}`;
   return html`<p>${asking.words}</p>
     <${Act} words=${yes} doing=${doing} on=${pause} send=${send} />
     <${Act} words="Cancel" doing=${doing} on=${{ type: 'changed', why: 'not paused' }} send=${send} />`;
@@ -451,7 +451,7 @@ export function LendPage({
     <h1>${line(lend, groups)}</h1>
     ${
       lend.part_of
-        ? html`<p>Follows ${lend.part_of}.</p>`
+        ? html`<p>Bundled with ${lend.part_of}, which decides who can open it and how many at once.</p>`
         : html`<${Mine} lend=${lend} shut=${why(lend)} state=${state} doing=${doing} send=${send} />`
     }
     <p hidden=${!why(lend)}>${why(lend)}</p>
