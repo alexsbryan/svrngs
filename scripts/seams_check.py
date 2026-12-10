@@ -12,11 +12,15 @@ ROOT = Path(__file__).resolve().parent.parent
 HEADER = ["test", "seams", "now", "claim kind", "claim", "moves to", "harness missing"]
 NOW = {"fragile", "deterministic", "ignored", "moved"}
 TEST = re.compile(
-    r"^[ \t]*#\[(?:tokio::)?test(?:\([^]\n]*\))?\]"
-    r"(?:\s*#\[[^]\n]*\])*\s*"
+    r"^[ \t]*#\[(?:tokio::)?test(?:\([^]]*\))?\]"
+    r"(?:\s*#\[[^]]*\])*\s*"
     r"(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)",
     re.M,
 )
+SINGLE_TARGETS = {
+    "svrngs-node": "answers availability_plan carried folders group_not_mesh lend_origin room scale surface".split(),
+    "svrngs": "check flags mine new share words".split(),
+}
 
 
 UPGRADE_ENGINE = re.compile(
@@ -77,6 +81,22 @@ def update_tests(root):
     }
 
 
+def single_file_tests(root, crate, target):
+    path = root / "crates" / crate / "tests" / f"{target}.rs"
+    if not path.is_file():
+        return {}
+    source = path.read_text()
+    found = {f"{target}::{match[1]}": f"{path.relative_to(root)}:{source.count(chr(10), 0, match.start()) + 1}"
+             for match in TEST.finditer(source)}
+    for rel, module in re.findall(r'#\[path = "([^"]+)"\]\s*mod (\w+);', source):
+        helper = path.parent / rel
+        if helper.is_file():
+            body = helper.read_text()
+            found.update({f"{target}::{module}::{match[1]}": f"{helper.relative_to(root)}:{body.count(chr(10), 0, match.start()) + 1}"
+                          for match in TEST.finditer(body)})
+    return found
+
+
 def app_test_files(root):
     """The apps tier's file catalog, as run.mjs selects *.test.mjs under apps."""
     apps = root / "apps"
@@ -96,7 +116,7 @@ def check(root=ROOT):
         broken.append(f"docs/seams.tsv: columns {header!r}, expected {HEADER!r}")
         return broken
     names = collections.Counter()
-    current = {"door": set(), "update": set(), "upgrade": set(), "acceptance": set()}
+    current = {name: set() for name in ("door", "update", "upgrade", "acceptance", *sum(SINGLE_TARGETS.values(), []))}
     current_apps = set()
     for line, row in enumerate(rows, 2):
         if len(row) != len(HEADER):
@@ -114,12 +134,14 @@ def check(root=ROOT):
     for name, count in names.items():
         if count > 1:
             broken.append(f"docs/seams.tsv: {name}: duplicate test ({count} rows)")
-    for target, actual in (
+    targets = [
         ("door", door_tests(root)),
         ("update", update_tests(root)),
         ("upgrade", upgrade_tests(root)),
         ("acceptance", acceptance_tests(root)),
-    ):
+        *((target, single_file_tests(root, crate, target)) for crate, names in SINGLE_TARGETS.items() for target in names),
+    ]
+    for target, actual in targets:
         for name in sorted(actual.keys() - current[target]):
             broken.append(f"{actual[name]}: {name}: no current row in docs/seams.tsv")
         for name in sorted(current[target] - actual.keys()):

@@ -63,6 +63,41 @@ class Seams(unittest.TestCase):
                 seams.write("update::refuses_unsigned_release\t-\tdeterministic\tdecision\tunsigned release refused\tdone\tnone\n")
             self.assertEqual(check(root), [])
 
+    def test_a_single_file_target_and_multiline_attribute_need_a_row(self):
+        tmp, root = tree()
+        with tmp:
+            answers = root / "crates/svrngs-node/tests/answers.rs"
+            answers.write_text(
+                '#[test]\n#[expect(\n    clippy::disallowed_methods,\n    reason = "local fixture"\n)]\nfn keeps_its_bytes() {}\n'
+            )
+            self.assertIn("answers::keeps_its_bytes: no current row", "\n".join(check(root)))
+            with (root / "docs/seams.tsv").open("a") as seams:
+                seams.write("answers::keeps_its_bytes\t-\tdeterministic\tbytes\tkeeps bytes\tstays\tnone\n")
+            self.assertEqual(check(root), [])
+
+    def test_an_imported_test_needs_its_compiled_name(self):
+        tmp, root = tree()
+        with tmp:
+            answers = root / "crates/svrngs-node/tests/answers.rs"
+            answers.write_text('#[path = "shared/check.rs"]\nmod check;\n')
+            helper = answers.parent / "shared/check.rs"
+            helper.parent.mkdir()
+            helper.write_text("#[test]\nfn keeps_bytes() {}\n")
+            self.assertIn("answers::check::keeps_bytes: no current row", "\n".join(check(root)))
+            with (root / "docs/seams.tsv").open("a") as seams:
+                seams.write("answers::check::keeps_bytes\t-\tdeterministic\tbytes\tkeeps bytes\tstays\tnone\n")
+            self.assertEqual(check(root), [])
+
+    def test_a_multiline_tokio_test_attribute_needs_a_row(self):
+        tmp, root = tree()
+        with tmp:
+            answers = root / "crates/svrngs-node/tests/answers.rs"
+            answers.write_text('#[tokio::test(\n    flavor = "multi_thread"\n)]\nasync fn joins() {}\n')
+            self.assertIn("answers::joins: no current row", "\n".join(check(root)))
+            with (root / "docs/seams.tsv").open("a") as seams:
+                seams.write("answers::joins\t-\tdeterministic\tjoin\tjoins\tstays\tnone\n")
+            self.assertEqual(check(root), [])
+
     def test_upgrade_engine_cases_each_need_a_row(self):
         tmp, root = tree()
         with tmp:
