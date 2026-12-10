@@ -923,7 +923,7 @@ impl Here<'_> {
         use crate::{door::bound, keep::launchd, lend::Raw};
         let dir = &self.at.door.data_dir;
         if !lend.terms.approved.as_ref().is_some_and(|a| a.held) {
-            return;
+            return tracing::debug!(target: "custody", lend = %lend.name, port, "custody: a UDP lend of an app kept here not held, so not approved again");
         }
         let answering = crate::uid::answering(Raw::Udp, port, None);
         let gvproxy = self.podman().and_then(launchd::forwarder);

@@ -110,13 +110,14 @@ pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Resu
 /// The cgroup a unit's read is kept by ([`Net::job`]): what took the connection, else the one a datagram's sockets share.
 fn cgroup((now, took): &(Read, Took)) -> Option<u64> {
     let mut of = now.sockets.iter().map(|s| s.cgroup);
-    match took {
+    let shared = of.next().flatten().filter(|c| of.all(|o| o == Some(*c)));
+    let cgroup = match took {
         Took::Cgroup(c) => Some(*c),
-        Took::Datagram | Took::Flow { .. } => {
-            of.next().flatten().filter(|c| of.all(|o| o == Some(*c)))
-        }
+        Took::Datagram | Took::Flow { .. } => shared,
         Took::Lineage(_) | Took::Waiting => None,
-    }
+    };
+    tracing::debug!(target: "door", ?took, ?shared, ?cgroup, "door: the cgroup a unit is read by: what took the connection, else the one a datagram's sockets share, else none");
+    cgroup
 }
 
 /// Approves a unit-kept lend held [`Hold::Another`] afresh from its unit as now (SHARE_BINDING §11, DESIGN.md), only
