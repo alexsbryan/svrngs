@@ -1166,8 +1166,11 @@ fn admit_dialer(rail: &RingRail, alpn: &[u8], dialer: &PublicKey) -> Option<Alpn
             return None;
         }
     }
-    if let Some((namespace, _)) = rail.standing_anywhere(&actor) {
-        tracing::debug!(target: "node", actor, namespace, "node: admitted — the dialer stands in a group held here");
+    // A browser's key never holds nor serves bytes by hash, so it never reaches Blobs (B9, B14).
+    let browser =
+        |m: &Member| m.device == svrngs_core::Device::Browser && alpn == Alpn::Blobs.bytes();
+    if let Some((namespace, _)) = rail.standing_anywhere(&actor).filter(|(_, m)| !browser(m)) {
+        tracing::debug!(target: "node", actor, namespace, "node: admitted — the dialer stands in a group held here, and is no browser's key on Blobs");
         return Alpn::of(alpn);
     }
     tracing::debug!(target: "node", actor, "node: refused — the dialer stands in no group held here");
