@@ -236,6 +236,26 @@ fn a_lend_declared_is_read_back_and_withdrawn_whole() {
     );
 }
 
+/// What a person's last page lend of a program kept back outlasts its withdrawal, and the next lend of it replaces it
+/// (can-73253e18435e). Planted, watched failing by reading only: `write` keeping no `last/` file.
+#[test]
+fn the_last_lend_of_a_program_keeps_its_paths_past_its_withdrawal() {
+    let root = tempfile::tempdir().unwrap();
+    let kind = Program::parse("k").unwrap();
+    assert!(last_kept(root.path(), &kind).unwrap().is_empty(), "no lend of it yet");
+    let shelf = lend("shelf", 8096);
+    declare(root.path(), &shelf, None).unwrap();
+    assert!(withdraw(root.path(), &shelf.name).unwrap());
+    assert_eq!(last_kept(root.path(), &kind).unwrap(), [refused("/admin")]);
+    let mut open = lend("open", 8097);
+    open.terms.refused.clear();
+    declare(root.path(), &open, None).unwrap();
+    let last = last_kept(root.path(), &kind).unwrap();
+    assert!(last.is_empty(), "the last lend's, not the strongest");
+    std::fs::write(last_path(root.path(), &kind), "[\"admin\"]").unwrap();
+    assert!(matches!(last_kept(root.path(), &kind), Err(LendError::NotAPath(_))));
+}
+
 /// A V1.12.2 lend written again keeps its unread `owner`, `sandbox` and `command`, so V1.12.2 restarted finds its own
 /// (SHARE_BINDING_REVIEWS §6 #9).
 #[test]
