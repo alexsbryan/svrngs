@@ -412,16 +412,24 @@ fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
 
-/// A wrong argument prints the help and exits 1; `version` exits 0; no place for data exits 3 saying where to set one
-/// (cli.rs module docs, "Exit codes").
+/// A wrong argument says why and where the help is, not the whole help, and exits 1; `version` exits 0; no place for
+/// data exits 3 saying where to set one (cli.rs module docs, "Exit codes").
 #[test]
 fn the_command_exits_and_says_as_its_help_promises() {
     let home = tempfile::tempdir().unwrap();
+    let pointer = "Type `svrngs help` to see every command.\n";
     let wrong = svrngs(&["neww", "house"], Some(home.path()), None);
     assert_eq!(wrong.status.code(), Some(1), "{wrong:?}");
-    let want = format!("svrngs: unknown command `neww`\n\n{}\n", svrngs::cli::USAGE);
+    let want = format!("svrngs: unknown command `neww`\n{pointer}");
     assert_eq!(text(&wrong.stderr), want);
     assert!(wrong.stdout.is_empty(), "{wrong:?}");
+    // The friend's first run (svrn-docs first-home-run 2026-12-09, B5): a container's name and port.
+    let lent = svrngs(&["share", "beszel.orb.local:8090"], Some(home.path()), None);
+    assert_eq!(lent.status.code(), Some(1), "{lent:?}");
+    let said = text(&lent.stderr);
+    assert!(said.starts_with("svrngs: beszel.orb.local looks like a container"), "{said}");
+    assert!(said.ends_with(pointer), "{said}");
+    assert_eq!(said.lines().count(), 2, "{said}");
 
     for typed in ["version", "--version"] {
         let version = svrngs(&[typed], Some(home.path()), None);

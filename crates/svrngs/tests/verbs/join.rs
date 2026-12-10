@@ -1187,3 +1187,43 @@ async fn a_member_given_an_ended_link_is_shown_the_groups_held_with_its_sender_o
         "{away:?}"
     );
 }
+
+/// A computer on `wire` that meets at `relay` alone and has no direct address, as one behind a phone's hotspot.
+async fn behind(wire: &Wire, seed: u8, relay: &RelayUrl) -> Computer {
+    let (dir, key) = (tempfile::tempdir().unwrap(), SigningKey::from_bytes(&[seed; 32]));
+    let config = svrngs_node::iroh::RelayConfig {
+        relay_urls: vec![relay.to_string()],
+        ..no_relay()
+    };
+    let every = svrngs_node::ring_sync::DEFAULT_RING_SYNC_INTERVAL;
+    let at = (dir.path().to_path_buf(), key.clone());
+    let node = Node::on_wire_relayed(wire, at, &config, &[], every).await;
+    let node = node.expect("a computer starts on the wire");
+    wire.relay_only(node.net().id());
+    Computer { node, key, dir }
+}
+
+/// `POST /v1/joins` waits for this computer's relay before it dials the link's computer, and says which side wasn't
+/// reached. Planted: the relay held down for the ask (svrn-docs first-home-run 2026-12-09, B1).
+#[tokio::test(start_paused = true)]
+async fn a_join_asked_of_svrngs_running_here_waits_until_this_computer_is_online() {
+    let wire = Wire::default();
+    let sam = computer(&wire, 1).await;
+    let (_, printed) = sams_house(&sam).await;
+    let slow: RelayUrl = "https://slow.relay.example/".parse().unwrap();
+    let alex = behind(&wire, 2, &slow).await;
+    let up = (wire.clone(), slow.clone());
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        up.0.relay(&up.1, svrngs_node::node::Relaying::Up);
+    });
+    let join = serde_json::json!({ "link": printed.client, "person": "Alex" });
+    let (status, said) = ask_to_join(&alex.node, join).await;
+    assert_eq!((status, &said["outcome"]), (200, &"in".into()), "{said}");
+
+    let never: RelayUrl = "https://never.relay.example/".parse().unwrap();
+    let dee = behind(&wire, 5, &never).await;
+    let join = serde_json::json!({ "link": printed.client, "person": "Dee" });
+    let (status, said) = ask_to_join(&dee.node, join).await;
+    assert_eq!((status, &said["outcome"]), (409, &"offline".into()), "{said}");
+}
