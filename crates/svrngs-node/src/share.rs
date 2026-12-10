@@ -780,10 +780,13 @@ fn answers(port: &NonZeroU16) -> bool {
     std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok()
 }
 
-/// Ports listening here, 1024..=49151 (below: system services; above: IANA's dynamic range, RFC 6335 §6), so what is
-/// offered is what a person started.
+/// The ports Lend apps offers: past system services, short of IANA's dynamic range (RFC 6335 §6), so what is offered
+/// is what a person started.
+pub const OFFERED: std::ops::RangeInclusive<u16> = 1024..=49151;
+
+/// Ports listening here, of those [`OFFERED`].
 pub fn listening() -> Vec<NonZeroU16> {
-    let range = 1024..=49151;
+    let range = OFFERED;
     // Windows answers a closed port only after retrying (500 ms each; tests/home.rs, run 46458319055): probe only what
     // its table lists, or every port, said.
     #[cfg(windows)]

@@ -766,24 +766,38 @@ fn unread(why: &str, error: &dyn std::fmt::Display) -> Response {
     LendRefusal::fault(why)
 }
 
-/// `GET /running`: what answers on this computer, less svrngs's listener and what it lends, each [`shown`], and the
-/// kinds the table knows by name.
+/// `GET /running`: what answers here, TCP and UDP, less svrngs's own and what it lends, each [`shown`], and the kinds
+/// the table knows by name.
 async fn running(State(at): State<Asking>) -> Response {
-    let found = tokio::task::spawn_blocking(share::listening).await;
-    let (all, found) = match (lend::all(&at.door.data_dir), found) {
+    let found = tokio::task::spawn_blocking(|| (share::listening(), crate::uid::datagram_ports()));
+    let (all, (found, datagrams)) = match (lend::all(&at.door.data_dir), found.await) {
         (Ok(all), Ok(found)) => (all, found),
         (Err(e), _) => return unread("it cannot read what you lend already", &e),
         (_, Err(e)) => return unread("the look stopped before it finished", &e),
     };
     let lent: Vec<_> = all.into_iter().flatten().collect();
-    let taken =
-        |p: &NonZeroU16| p.get() == at.host.api_port || lent.iter().any(|l| l.source == Port(*p));
-    let ports: Vec<NonZeroU16> = found.into_iter().filter(|p| !taken(p)).collect();
-    let read = |p: NonZeroU16| at.host.transport.answering(Raw::Tcp, p.get(), None);
-    let answers = n0_future::join_all(ports.iter().map(|p| read(*p))).await;
+    // svrngs's own UDP sockets, where Linux's ephemeral ports fall among those offered.
+    let addr = at.host.transport.addr();
+    let own: Vec<u16> = addr.ip_addrs().map(|a| a.port()).collect();
+    let taken = |&(raw, p): &(Raw, NonZeroU16)| {
+        let lends = |l: &lend::Lend| l.port() == Some(p) && l.raw() == raw;
+        p.get() == at.host.api_port || lent.iter().any(lends)
+    };
+    let unlisted = datagrams.as_ref().err().map(ToString::to_string);
+    let udp = (datagrams.unwrap_or_default().into_iter())
+        .filter(|p| share::OFFERED.contains(p) && !own.contains(p));
+    let ports: Vec<(Raw, NonZeroU16)> = (found.into_iter().map(|p| (Raw::Tcp, p)))
+        .chain(udp.filter_map(NonZeroU16::new).map(|p| (Raw::Udp, p)))
+        .filter(|row| !taken(row))
+        .collect();
+    let read = |(raw, p): (Raw, NonZeroU16)| at.host.transport.answering(raw, p.get(), None);
+    let answers = n0_future::join_all(ports.iter().map(|row| read(*row))).await;
     let rows: Vec<_> = (ports.iter().zip(answers))
-        .map(|(p, read)| {
-            let mut row = shown(*p, share::well_known_kind(*p).as_ref(), None, "");
+        .map(|((raw, p), read)| {
+            // A table's port is a page's, never a game's UDP one.
+            let known = share::well_known_kind(*p).filter(|_| *raw == Raw::Tcp);
+            let mut row = shown(*p, known.as_ref(), None, "");
+            row["raw"] = serde_json::json!((*raw == Raw::Udp).then_some(raw));
             // Of the programs holding it, the first by its id, which a
             // prefork's master's is; else whose it is; none for none read.
             let first = read.ok().and_then(|a| Some(a.shown.into_iter().next()?.1));
@@ -794,8 +808,9 @@ async fn running(State(at): State<Asking>) -> Response {
     let named: Vec<Program> = (share::rows().filter(|(at, ..)| *at == share::At::Named))
         .map(|(_, kind, _)| kind)
         .collect();
-    tracing::debug!(target: "home", offered = rows.len(), lent = lent.len(), "home: what runs here, offered to lend");
-    Json(serde_json::json!({ "running": rows, "named": named })).into_response()
+    tracing::debug!(target: "home", offered = rows.len(), lent = lent.len(), ?unlisted, "home: what runs here, TCP and UDP, offered to lend; why UDP's are not listed");
+    Json(serde_json::json!({ "running": rows, "named": named, "unlisted": unlisted }))
+        .into_response()
 }
 
 /// What the person lends from the page: a port and, if unknown to the table, its name and description, each parsed
@@ -804,6 +819,8 @@ async fn running(State(at): State<Asking>) -> Response {
 #[serde(deny_unknown_fields)]
 struct ToLend {
     port: NonZeroU16,
+    /// Lent as a port, for a game, not as a page: `udp`, or a TCP port its lender says is one.
+    raw: Option<Raw>,
     name: Option<String>,
     kind: Option<String>,
     /// The groups to lend it to, required (SCOPE_PARALLEL.md): absent is `None` and refused, never all groups; an
@@ -834,7 +851,7 @@ async fn lend_one(
     };
     // What the page sent: a port that is none, 0 or past 65535, else a
     // body the page never sends.
-    let Json(ToLend { port, name, kind, groups, terms, pid, start, token }) = asked.map_err(|e| match e {
+    let Json(ToLend { port, raw, name, kind, groups, terms, pid, start, token }) = asked.map_err(|e| match e {
         JsonRejection::JsonDataError(_) => refused("That is not something running on this computer: look again, then lend it from the list.", &e),
         _ => refused("This computer could not read what the page sent: reload the page, then try again.", &e),
     })?;
@@ -843,8 +860,10 @@ async fn lend_one(
     let name = name.map_err(|e| refused(&format!("Give it a name of {one}"), &e))?;
     let kind = kind.as_deref().map(Program::parse).transpose();
     let kind = kind.map_err(|e| refused(&format!("Say which program it is in {one}"), &e))?;
-    let (known, dir) = (share::well_known_kind(port), &at.door.data_dir);
-    tracing::debug!(target: "home", port, ?known, ?name, ?kind, "home: asked to lend what runs here");
+    // The table's ports are pages' (share.rs `kind_of`).
+    let known = share::well_known_kind(port).filter(|_| raw.is_none());
+    let dir = &at.door.data_dir;
+    tracing::debug!(target: "home", port, ?raw, ?known, ?name, ?kind, "home: asked to lend what runs here");
     let unknown =
         "Give it a name and say which program it is first: svrngs does not know what runs there.";
     let word = kind.clone().or(known.clone());
@@ -868,7 +887,7 @@ async fn lend_one(
         asks: None,
         sign_in: false,
         readers: false,
-        raw: None,
+        raw,
         audience: Audience::Selected(groups.clone()),
         pid: None,
         replace: false,
@@ -886,7 +905,11 @@ async fn lend_one(
     let (terms, by) = terms.map_err(|why| refused(&why, &"its groups' own terms"))?;
     // Each of the lend's refusals in a person's words: a kind is known or
     // given above, so `NoKind` is not met here.
-    let silent = format!("Nothing answers at http://localhost:{port} now: start it, then lend it.");
+    let flag = raw.map_or(String::new(), |r| format!(" --{}", r.said().to_lowercase()));
+    let at_port = raw.map_or(format!("http://localhost:{port}"), |r| {
+        format!("{} port {port}", r.said())
+    });
+    let silent = format!("Nothing answers at {at_port} now: start it, then lend it.");
     let said = |e: ShareRefusal| match e {
         ShareRefusal::NothingListens(_) => refused(&silent, &e),
         ShareRefusal::NoKind(_) => refused(unknown, &e),
@@ -894,7 +917,8 @@ async fn lend_one(
     };
     let lend = share::lend_of(&asked, known, &terms).map_err(said)?;
     let pid = crate::surface::process(pid, start)?;
-    let read = (at.host.transport).answering(Raw::Tcp, port.get(), pid.map(|p| p.pid));
+    let read =
+        (at.host.transport).answering(raw.unwrap_or(Raw::Tcp), port.get(), pid.map(|p| p.pid));
     let wire = read.await;
     let called = |id: &str| crate::surface::seed_of(&at, id).map(|s| s.name().to_string());
     let groups = groups
@@ -916,7 +940,7 @@ async fn lend_one(
         pauses: false,
     };
     let (observed, witness) = intent.observe(|_| wire).map_err(said)?;
-    let unshown = format!("svrngs can’t tell which program answers on port {port}, so it can’t be lent from here: `svrngs share {port} --group <group>` lends it.");
+    let unshown = format!("svrngs can’t tell which program answers on port {port}, so it can’t be lent from here: `svrngs share {port}{flag} --group <group>` lends it.");
     let reviewed = plan::plan(&observed).expect("nonempty audience");
     if pid.is_none() && !matches!(reviewed.method, plan::Method::Reuse(_)) {
         return Err(refused(&unshown, &port));

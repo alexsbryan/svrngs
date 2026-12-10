@@ -39,7 +39,7 @@ const words = (v) =>
         : words(v.props?.children);
 
 const LEND = lent(() => {}),
-  NEW = { at: { lend: 'unlent' }, port: 8096, name: '', kind: '', said: '', groups: [] };
+  NEW = { at: { lend: 'unlent' }, port: 8096, raw: '', name: '', kind: '', said: '', groups: [] };
 const run = (m, s, ...ms) =>
   ms.reduce(
     ([s, out], msg) => ((r) => [r.state, [...out, r.refused ?? r.effects]])(m.step(s, msg)),
@@ -60,6 +60,7 @@ test('a new lend chooses its groups and sends exactly those stable ids', () => {
     {
       run: 'lend',
       port: 8096,
+      raw: null,
       name: null,
       kind: null,
       groups: ['house'],
@@ -118,6 +119,23 @@ test('terms drawn are posted back with the next press, and a tick lets them go',
   );
   assert.equal(after.terms, undefined);
   assert.equal(again[2][0].terms, null, 'read again for the groups ticked now');
+});
+
+// A UDP row is lent as a port, and a TCP row as one once its lender says so, which lets a review go
+// (home.rs `ToLend`, GIVE §6.1). Planted, watched failing: the effect's `raw` always null.
+test('a game port is lent as a port: UDP always, TCP as chosen', () => {
+  const house = { type: 'choose', id: 'house', on: true };
+  const [, udp] = run(LEND, { ...NEW, raw: 'udp' }, house, { type: 'lend' });
+  assert.equal(udp[1][0].raw, 'udp');
+  const review = { token: 'reviewed', keeps: [], sends: [] };
+  const [s, tcp] = run(
+    LEND,
+    { ...NEW, review },
+    house,
+    { type: 'typed', field: 'raw', value: 'tcp' },
+    { type: 'lend' },
+  );
+  assert.deepEqual([tcp[2][0].raw, tcp[2][0].token, s.review], ['tcp', undefined, undefined]);
 });
 
 test('a new lend with no group chosen is refused, never made to everyone', () => {

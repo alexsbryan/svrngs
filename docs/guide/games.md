@@ -30,6 +30,11 @@ svrngs share 34197 --udp --program factorio --name factorio --group <group>
 
 For any other game, use its port and whichever of the two it speaks.
 
+Or from the home page: under **This computer**, press **Lend apps**. A
+game's UDP port shows as *UDP port 34197*; a TCP one svrngs doesn't know
+asks **What is it?**, a page or a port. Give it a name and the program,
+tick who can open it, then press **Yes, lend it**.
+
 ## Lend a game with more than one port
 
 A Valheim server takes two UDP ports, 2456 and 2457. Lend the first, then

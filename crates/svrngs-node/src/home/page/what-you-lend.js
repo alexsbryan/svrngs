@@ -99,7 +99,7 @@ export function Lending({ s, home }) {
     });
   const found = (look.at.running === 'looked' ? /** @type {Shown[]} */ (look.found) : []).map(
     (row) =>
-      html`<${Found} key=${`${look.asked?.running}:${row.port}`} r=${row} groups=${groups} home=${home} />`,
+      html`<${Found} key=${`${look.asked?.running}:${row.raw ?? ''}${row.port}`} r=${row} groups=${groups} home=${home} />`,
   );
   // The programs svrngs runs are listed whether or not the lends are read;
   // a list is drawn only with something in it, as an empty one is announced.

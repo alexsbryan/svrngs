@@ -1690,8 +1690,10 @@ presentation screen, handover and leave (`home/page/grouped.js`
 **This computer** is what a person opens it for, in four places, the
 rest a press away or gone (the operator, 2026-12-04, #25). **What you
 lend**, with **Lend apps** beside its heading and the same look as a
-link in words under it, which looks for programs running here and lists
-what it finds; each lend one line: its name, Closed or Not running where
+link in words under it, which looks for programs running here, TCP and
+UDP, and lists what it finds: a UDP port is lent as a port, and a TCP one
+svrngs doesn't know asks whether it is a page or a port (`running-here.js`
+`Found`); each lend one line: its name, Closed or Not running where
 friends can't open it, a group badge for each group it is lent to and
 how many use it now, svrngs's Start of it where it is stopped and svrngs
 runs it, then **Configure**, a link to the lend's own page, which reads

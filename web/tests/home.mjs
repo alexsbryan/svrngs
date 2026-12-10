@@ -155,8 +155,11 @@ try {
       continue;
     }
     const filled = value !== undefined && value !== null;
+    // A <select> takes the option of that value, as a person picks it.
     if (filled && !stays) {
-      await page.locator(selector).first().fill(value);
+      const box = page.locator(selector).first();
+      const select = (await box.evaluate((b) => b.tagName)) === 'SELECT';
+      await (select ? box.selectOption(value) : box.fill(value));
       continue;
     }
     // A fill with `stays` is read as a click that stays is: once the page

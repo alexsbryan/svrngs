@@ -49,6 +49,8 @@ mod folder;
 mod opens;
 #[path = "home/publication.rs"]
 mod publication;
+#[path = "home/sets.rs"]
+mod sets;
 #[path = "home/shelf.rs"]
 mod shelf;
 

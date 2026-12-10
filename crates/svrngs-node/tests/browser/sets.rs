@@ -2,6 +2,7 @@
 //! Stop.
 
 use super::*;
+use svrngs_node::lend::{LendName, Raw, Source};
 use tokio::net::UdpSocket;
 
 /// Two UDP programs on ada's computer, a port apart, each answering a datagram with itself: the set's ports.
@@ -121,4 +122,86 @@ async fn a_friend_connects_to_a_set_once_and_stops_it_once(engine: Engine) {
     let left = std::fs::read_to_string(dirs[1].path().join("play.json")).unwrap();
     assert_eq!(left, "[]", "one Stop ends the set: {stopped:#}");
     drop((ada, cy));
+}
+
+/// A UDP program on ada's computer at a port Lend apps offers (share.rs `OFFERED`), and a TCP one, held while the
+/// test runs.
+async fn a_game_here() -> (UdpSocket, tokio::net::TcpListener) {
+    for port in 20_000..30_000 {
+        if let Ok(udp) = UdpSocket::bind(("127.0.0.1", port)).await {
+            return (udp, free_here(port + 1).await);
+        }
+    }
+    panic!("no UDP port free from 20000 on this host");
+}
+
+in_both_engines!(
+    /// **Lend apps lends a game's ports** (GIVE §6.1): a UDP row is a port, a TCP row asks a page or a port. To
+    /// plant: `raw` never sent.
+    the_home_page_lends_a_game_s_udp_and_tcp_ports
+);
+async fn the_home_page_lends_a_game_s_udp_and_tcp_ports(engine: Engine) {
+    let relay = relay().await;
+    let dir = tempfile::tempdir().unwrap();
+    let ada = node(dir.path(), &relay, &signing(7)).await;
+    let (udp, tcp) = a_game_here().await;
+    let (udp, tcp) = (
+        udp.local_addr().unwrap().port(),
+        tcp.local_addr().unwrap().port(),
+    );
+    // Both engines run at once in one process: a name each.
+    let game = match engine {
+        Engine::Chromium => "sat",
+        Engine::Webkit => "sat-w",
+    };
+    let press = |row: &str, words: &str| json!([format!("{row} button"), null, true, words]);
+    let fill = |row: &str, key: &str, value: &str| json!([format!("{row} [name={key}]"), value]);
+    let mut steps = vec![json!([
+        "#lent > header button:has-text('Lend apps')",
+        null,
+        true,
+        format!("UDP port {udp}")
+    ])];
+    for (row, name, port) in [
+        (
+            format!("#running li:has-text('UDP port {udp}')"),
+            format!("{game}-udp"),
+            udp,
+        ),
+        (
+            format!("#running li:has-text('localhost:{tcp}')"),
+            format!("{game}-tcp"),
+            tcp,
+        ),
+    ] {
+        steps.push(json!([format!("{row} summary"), null, "opens"]));
+        if port == tcp {
+            steps.push(fill(&row, "raw", "tcp"));
+        }
+        steps.extend([
+            fill(&row, "name", &name),
+            fill(&row, "kind", "satisfactory"),
+            json!([format!("{row} input[type=checkbox]"), true]),
+            press(&row, "Yes, lend it"),
+            press(&row, "Lent to"),
+        ]);
+    }
+    let seen = home_page(
+        engine,
+        &ada,
+        json!({ "at": COMPUTER, "all": "#lent", "do": steps }),
+    )
+    .await;
+    for (name, raw, port) in [("udp", Raw::Udp, udp), ("tcp", Raw::Tcp, tcp)] {
+        let name = LendName::parse(&format!("{game}-{name}")).unwrap();
+        let lent = svrngs_node::lend::read(dir.path(), &name).unwrap();
+        let source = lent.map(|l| l.source);
+        let at = std::num::NonZeroU16::new(port).unwrap();
+        assert_eq!(
+            source,
+            Some(Source::Raw(raw, at)),
+            "{name} lent as a port: {seen:#}"
+        );
+    }
+    drop(ada);
 }
