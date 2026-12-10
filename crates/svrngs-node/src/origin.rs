@@ -543,12 +543,18 @@ async fn by_hash(
     let hash = said.next().and_then(|h| h.parse::<iroh_blobs::Hash>().ok());
     let size = said.next().and_then(|s| s.parse().ok());
     let since = said.next().map(|s| s.parse().ok());
+    let seeders = said
+        .next()
+        .unwrap_or_default()
+        .split(',')
+        .filter(|k| k.len() == 64);
+    let seeders = seeders.map(String::from).collect();
     tracing::debug!(target: "origin", label = %lent.0, ?hash, ?size, "origin: the lender's door named its answer by hash, or carried it");
     let (Some(hash), Some(size), Some(since)) = (hash, size, since) else {
         return Ok(named);
     };
     let asked = (head.get(header::RANGE), named.headers().clone());
-    let lent_by = (contact, lent.0, since);
+    let lent_by = (contact, lent.0, since, seeders);
     let served = (at.door.folders).played(lent_by, (hash, size), asked);
     if let Some(served) = served.await {
         return Ok(served);
@@ -762,13 +768,13 @@ fn lender_of(at: &Asking, label: &Label, keys: Vec<String>) -> Result<String, Re
 /// A lend's name and its lender's, where they are known here.
 type Named<'a> = (Option<&'a LendName>, Option<&'a str>);
 
-/// Each lend's name by label, and which computers carry each carried app per the last listing: own copy first,
+/// Each lend's name by label, and which computers carry each carried app per the last on_list: own copy first,
 /// non-answerers last.
 #[derive(Clone, Default)]
 pub(crate) struct Lenders(tokio::sync::watch::Sender<BTreeMap<Label, (LendName, Vec<String>)>>);
 
 impl Lenders {
-    /// What a listing of lends said: each lend's name, and each carried
+    /// What a on_list of lends said: each lend's name, and each carried
     /// app's computers in its order.
     pub(crate) fn heard(&self, lent: &[crate::node::Lending]) {
         let mut heard = BTreeMap::<Label, (LendName, Vec<String>)>::new();
@@ -786,7 +792,7 @@ impl Lenders {
         self.0.send_modify(|all| all.extend(heard));
     }
 
-    /// The name of the lend `label`, where a listing here said it.
+    /// The name of the lend `label`, where a on_list here said it.
     fn named(&self, label: &Label) -> Option<LendName> {
         self.0.borrow().get(label).map(|(name, _)| name.clone())
     }

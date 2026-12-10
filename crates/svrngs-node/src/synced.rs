@@ -693,7 +693,7 @@ impl Folders {
         let fetched = Instant::now();
         let mut from = vec![p.entry.key.clone()];
         from.extend(standing.iter().filter(|k| **k != p.entry.key).cloned());
-        if let Err(why) = self.hold(hash, group, &from).await {
+        if let Err(why) = self.hold(hash, Some(group), &from).await {
             tracing::warn!(target: "folder", folder, path = %p.path, %hash, ?why, "synced: not written — no member gave it, verified");
             return Err(Unfetched::NoHolder);
         }

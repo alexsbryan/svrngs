@@ -526,7 +526,7 @@ impl Folders {
     async fn hold(
         &self,
         hash: Hash,
-        group: &str,
+        group: Option<&str>,
         holders: &[String],
     ) -> Result<Option<String>, Unheld> {
         let mut order: Vec<&String> = holders.iter().filter(|k| **k != self.host.actor).collect();
@@ -545,6 +545,8 @@ impl Folders {
             let local =
                 local.map_err(|e| vec![(self.host.actor.clone(), format!("the store: {e}"))])?;
             if local.is_complete() {
+                // A lend's fetch keeps no group's record: its placement's tag holds it.
+                let Some(group) = group else { return Ok(from) };
                 if from.is_none() && !self.ours_of(group, hash).await {
                     return self.anew(hash, group, &order).await.map(Some);
                 }
@@ -834,11 +836,14 @@ fn provider(store: &Store, folders: Folders, door: DoorOut) -> (Store, EventSend
                     let (hash, conn) = (asked.inner.request.hash, asked.inner.connection_id);
                     let (dialer, folders) = (dialers.get(&conn).cloned(), folders.clone());
                     tokio::spawn(async move {
-                        // Who may not get a hash may not learn what is held of it (B2), refused as a get is (B13).
-                        let shares = folders
-                            .serves(hash, dialer.as_deref(), Instant::now())
-                            .await;
-                        tracing::debug!(target: "folder", %hash, conn, ?dialer, shares, "folder: an observe, told only as a get of the hash would be served");
+                        // Who may not get a hash may not learn what is held of it (B2), refused as a get is (B13); a
+                        // lend's checked as it opens (g).
+                        let lent = folders.record_check(hash, dialer.as_deref(), None);
+                        let shares = lent
+                            || folders
+                                .serves(hash, dialer.as_deref(), Instant::now())
+                                .await;
+                        tracing::debug!(target: "folder", %hash, conn, ?dialer, lent, shares, "folder: an observe, told only as a get of the hash would be served");
                         let answer = shares.then_some(()).ok_or(AbortReason::Permission);
                         asked.tx.send(answer).await.ok();
                     });
@@ -883,7 +888,11 @@ fn provider(store: &Store, folders: Folders, door: DoorOut) -> (Store, EventSend
                 let root = asked.inner.request.ranges.iter().next();
                 let root = root.cloned().unwrap_or_default();
                 let lent = folders.lent_of(hash, &root);
-                let relayed = lent.is_some() && path.as_ref().is_some_and(|c| on_relay(&c.paths()));
+                let relayed = path.as_ref().is_some_and(|c| on_relay(&c.paths()));
+                // A holder's part of a lend by the record check (g), checked at each get, each one part (B17).
+                let carried = lent.is_none()
+                    && !relayed
+                    && folders.record_check(hash, dialer.as_deref(), Some(&root));
                 let via = path.clone().map(crate::iroh::Via);
                 let at = via.and_then(|v| v.observe()?.addr);
                 let door = door.borrow().clone();
@@ -892,7 +901,9 @@ fn provider(store: &Store, folders: Folders, door: DoorOut) -> (Store, EventSend
                         crate::door::named::admits(&door, lend, d, crate::network::guess(at)).await
                     }
                     (Some(_), ..) => false,
-                    (None, ..) => blob && folders.serves(hash, dialer.as_deref(), t0).await,
+                    (None, ..) => {
+                        blob && (carried || folders.serves(hash, dialer.as_deref(), t0).await)
+                    }
                 };
                 let record_ms = t0.elapsed().as_micros() as f64 / 1000.0;
                 if !shares {
@@ -904,7 +915,7 @@ fn provider(store: &Store, folders: Folders, door: DoorOut) -> (Store, EventSend
                     let (mut updates, mut last) = (asked.rx, 0);
                     // A lend's get watches its path while it sends, the watch dropped with the get.
                     let switch = path
-                        .filter(|_| lent.is_some())
+                        .filter(|_| lent.is_some() || carried)
                         .map(|c| tokio::spawn(switched(c)));
                     let _switch = switch.map(n0_future::task::AbortOnDropHandle::new);
                     while let Ok(Some(update)) = updates.recv().await {

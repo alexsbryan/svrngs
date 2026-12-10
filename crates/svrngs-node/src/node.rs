@@ -286,6 +286,9 @@ pub struct Host {
     pub(crate) states: Arc<svrngs_db::States>,
     /// The lends' answers this computer holds, by hash (folder/lent.rs): ended by a list read here, swept there.
     pub(crate) placements: tokio::sync::watch::Sender<crate::folder::lent::Placements>,
+    /// Each placement's lend in its lender's list as last read (folder/lent.rs `OnList`).
+    pub(crate) on_list:
+        tokio::sync::watch::Sender<BTreeMap<iroh_blobs::Hash, crate::folder::lent::OnList>>,
 }
 
 impl Node {
@@ -404,6 +407,7 @@ impl Node {
             stop_asked: Default::default(),
             states: Arc::new(svrngs_db::States::new(&data_dir, rail.signer().clone())),
             placements: Default::default(),
+            on_list: Default::default(),
         });
         let (folders, blobs, store, door_in) =
             crate::folder::Folders::start((&data_dir, places), host.clone(), nudge.clone())
@@ -802,7 +806,10 @@ impl Host {
         groups: &[Group],
         asker: Option<&str>,
     ) -> BTreeMap<String, Answered> {
-        let mut peers = self.standing_peers(groups);
+        let (mut peers, asked_at) = (
+            self.standing_peers(groups),
+            tokio::time::Instant::now().into_std(),
+        );
         peers.retain(|(actor, _, _)| Some(actor.as_str()) != asker);
         let mut asks = Vec::with_capacity(peers.len());
         // Whose each ask is stays beside its task, never only in what the
@@ -826,10 +833,15 @@ impl Host {
                 tracing::warn!(target: "node", actor = key, error = %e, "node: lends — the ask ended without the computer's answer, so it is named unanswered");
                 Answered::Unanswered
             });
-            if let Answered::Lends(lends, version) = &answer {
-                let label = |o: &Offered| Some((o.label(&key, *version)?, o.since));
-                self.listed(&key, &lends.iter().filter_map(label).collect::<Vec<_>>());
-            }
+            let lends = match &answer {
+                Answered::Lends(lends, version) => {
+                    let lend =
+                        |o: &Offered| Some((o.label(&key, *version)?, o.since, o.groups.clone()?));
+                    Some(lends.iter().filter_map(lend).collect::<Vec<_>>())
+                }
+                _ => None,
+            };
+            self.listed(&key, lends.as_deref(), asked_at);
             answers.insert(key, answer);
         }
         answers

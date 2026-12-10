@@ -1925,7 +1925,7 @@ pub(crate) async fn lend_for(
     let takes =
         matches!(who, Who::Member(_)) && asker.host.is_none() && req.method() == Method::GET;
     let takes = takes && req.headers().contains_key(named::BLOB_HEADER);
-    let named = takes.then(|| reading.cloned());
+    let named = takes.then(|| (reading.cloned(), asker.group.clone()));
     let Asker { group, person, .. } = &asker;
     let known = (group.clone(), person.clone(), asker.actor.clone());
     forward(
@@ -2221,7 +2221,7 @@ async fn forward(
     path: String,
     mut req: Request,
     (share, held, watched, secret): Told,
-    (shared, takes): (bool, Option<Option<Label>>),
+    (shared, takes): (bool, Option<(Option<Label>, String)>),
 ) -> Result<Response, Response> {
     let relay = via.as_ref().and_then(Via::observe).and_then(|o| o.relay);
     let over_build = relay.is_some_and(|r| door.folders.host.build.contains(&r.into()));

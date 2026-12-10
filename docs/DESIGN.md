@@ -2534,7 +2534,18 @@ in three homes on Sam's library at once is the normal evening.
   same tag, one lender to a hash and never one it holds for a group, asks
   only over a direct path to the lender (resting one without 5 s, doubling
   to 300 s), takes the last chunk first, and answers its player's ranges
-  from its store (`lent.rs`). A copy is let go 24 h after it was last
+  from its store (`lent.rs`). Its door names it its seeders: the computers
+  it told the hash through the same group. The reader fetches the whole
+  answer to the end from its lender and those seeders, each part from the
+  least busy that holds it (`swarm.rs`), whatever its player does. A
+  holder passes a part, or tells what it holds, by the record check alone,
+  at each get: it holds the placement, the lend is listed in its lender's
+  list as last read within 60 s, and the asker stands as a computer,
+  unremoved, in a group of that listing that the holder stands in too. The
+  lists are read every 50 s while a placement is held, never on a get's
+  path; one left without the lend ends the placement, and one that did not
+  answer keeps the bytes until the day lapses. A browser's key is never let
+  on Blobs. A copy is let go 24 h after it was last
   asked, at once when its lend leaves the lender's list or is lent anew, and
   on the reader's when it and the lender stand together nowhere; a layout
   naming its hash keeps it only under that group's own tag. There is no

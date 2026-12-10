@@ -22,10 +22,16 @@ use super::Folders;
 use crate::door::named::{Key, BLOB_HEADER};
 use crate::iroh::{Contact, BLOBS_RECEIVE_WINDOW};
 use crate::lend::LendName;
+use crate::register::Member;
 
 /// How long a lend's answer is held after it was last asked of its door: "a reasonable grace period, like 12-24 hours"
 /// (§13.4 b).
 pub(crate) const HOLD: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// How long a list read stays good, the record's own round (`ring_sync.rs:31`); asked again a little sooner, so no
+/// held part goes unserved between reads.
+const LISTED_FOR: Duration = Duration::from_secs(60);
+const LIST_EVERY: Duration = Duration::from_secs(50);
 
 /// How long a path may take to go direct before it is dialled afresh, and the longest a holder then rests (§13.4 f).
 const DIRECT_WITHIN: Duration = Duration::from_secs(5);
@@ -53,12 +59,30 @@ struct Read {
 /// What a door tells of an answer it read: its hash, size and head.
 pub(crate) type Found = (Hash, u64, HeaderMap);
 
-/// The door's reads by request, the lends read now, and hashes let go, which a layout keeps only under `ours/`.
+/// The door's reads, lends read now, hashes let go (B22), tellings by key and group, fetches to the end, the last list
+/// ask.
 #[derive(Default)]
 pub(crate) struct Answers {
     read: Vec<(Key, Read)>,
     reading: BTreeSet<LendName>,
     pub(super) let_go: BTreeSet<Hash>,
+    told: BTreeMap<Hash, BTreeMap<String, (String, Instant)>>,
+    fetching: BTreeSet<Hash>,
+    listed_at: Option<Instant>,
+}
+
+/// A placement's lend in its lender's list as last read (g 4): it serves while listed within [`LISTED_FOR`] of the ask.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum OnList {
+    Listed {
+        groups: Vec<String>,
+        since: Option<i64>,
+        asked_at: Instant,
+    },
+    /// Left out of a well-formed list: the placement ends.
+    Unlisted,
+    /// No list came: serving stops, the bytes stay to the day's lapse.
+    NoAnswer,
 }
 
 /// That this computer holds a lend's answer, as `lender`'s door, the key dialled, told it; one lender per hash; no
@@ -93,6 +117,9 @@ impl LendPlacement {
 
 /// A lending: the lend by name, and since when it is lent so.
 pub(crate) type Lending = (LendName, Option<i64>);
+
+/// A lend as its lender's list names it: its label, since when, and the groups both stand in.
+pub(crate) type ListedLend = (Label, Option<i64>, Vec<String>);
 
 /// This computer's placements, by hash.
 pub(crate) type Placements = BTreeMap<Hash, LendPlacement>;
@@ -204,6 +231,24 @@ impl Folders {
         self.store.observe(hash).await.ok()?.validated_size()
     }
 
+    /// `hash` told `actor`'s computer through `group`: the others told it through that group, computers all, its
+    /// seeders (B18, B14).
+    pub(crate) fn seeders(&self, hash: Hash, (actor, group): (&str, &str)) -> Vec<String> {
+        let told = (actor.to_string(), (group.to_string(), now()));
+        self.answers
+            .send_modify(|a| _ = a.told.entry(hash).or_default().insert(told.0, told.1));
+        let standing = self.host.rail.standing(group).ok();
+        let member = |k: &str| standing.as_ref()?.member(k).map(|m| m.device);
+        let carries = |k: &str, g: &str| {
+            k != actor && g == group && member(k) == Some(svrngs_core::Device::Computer)
+        };
+        let answers = self.answers.borrow();
+        let told = answers.told.get(&hash).into_iter().flatten();
+        told.filter(|(k, (g, _))| carries(k, g))
+            .map(|(k, _)| k.clone())
+            .collect()
+    }
+
     /// `key`'s read told again now, so kept a [`HOLD`] more.
     pub(crate) fn told_again(&self, key: &Key) {
         let now = now();
@@ -212,6 +257,42 @@ impl Folders {
                 r.told = now;
             }
         });
+    }
+
+    /// The record check (g): placed, listed within 60 s, and `dialer` a computer standing unremoved in a listed group
+    /// here.
+    pub(super) fn record_check(
+        &self,
+        hash: Hash,
+        dialer: Option<&str>,
+        ranges: Option<&ChunkRanges>,
+    ) -> bool {
+        let on_list = self.host.on_list.borrow().get(&hash).cloned();
+        let placed = self.host.placements.borrow().get(&hash).map(|l| l.since);
+        let Some((
+            OnList::Listed {
+                groups,
+                since,
+                asked_at,
+            },
+            Some(dialer),
+        )) = on_list.zip(Some(dialer))
+        else {
+            return false;
+        };
+        let groups_here = self.host.rail.standings().unwrap_or_default();
+        let computer = |m: &Member| m.device == svrngs_core::Device::Computer;
+        let both = |m: &BTreeMap<String, Member>| {
+            m.get(dialer).is_some_and(computer) && m.contains_key(&self.host.actor)
+        };
+        let stands = groups_here
+            .iter()
+            .any(|(g, m)| groups.contains(g) && both(m));
+        let fresh = placed == Some(since) && now() < asked_at + LISTED_FOR;
+        let removed = self.host.rail.removed_anywhere(dialer).is_some();
+        let checked = fresh && stands && !removed && ranges.is_none_or(one_part);
+        tracing::debug!(target: "folder", %hash, dialer, fresh, stands, removed, checked, "lent: the record check — placed, listed lately, the asker a computer standing unremoved in a group the lend is lent through");
+        checked
     }
 
     /// The lend whose read `hash` is, for a get of one part of it (B16): the door then decides who gets it (B23).
@@ -224,11 +305,29 @@ impl Folders {
 
     /// Drops each read and placement that ended, then every lend tag none names, so the sweep takes its bytes.
     pub(super) async fn ended(&self, now: Instant) -> bool {
+        // Each lender's list read on a timer while a placement is held, never on a get's path (g 4).
+        let due = |a: &mut Answers| {
+            let due = a.listed_at.is_none_or(|t| now >= t + LIST_EVERY);
+            a.listed_at = if due { Some(now) } else { a.listed_at };
+            due
+        };
+        if !self.host.placements.borrow().is_empty() && self.answers.send_if_modified(due) {
+            let host = self.host.clone();
+            tokio::spawn(async move {
+                host.asked_lends(&host.rail.standings().unwrap_or_default(), None)
+                    .await
+            });
+        }
         // Listed before what is kept is read, so a tag set since is never dropped.
         let tags = self.tagged(LEND).await;
         let lent = |k: &Key| crate::lend::read(&self.data_dir, &k.lend).ok().flatten();
         let lent = |k: &Key| lent(k).is_some_and(|l| l.terms.since == k.since);
-        (self.answers).send_modify(|a| a.read.retain(|(k, r)| now < r.told + HOLD && lent(k)));
+        self.answers.send_modify(|a| {
+            a.read.retain(|(k, r)| now < r.told + HOLD && lent(k));
+            a.told
+                .values_mut()
+                .for_each(|t| t.retain(|_, (_, at)| now < *at + HOLD));
+        });
         let groups = self.host.rail.standings().unwrap_or_default();
         let both = |l: &[u8; 32], m: &BTreeMap<String, _>| m.contains_key(&hex::encode(l));
         let both =
@@ -297,7 +396,7 @@ impl Folders {
     /// The player's ask from the store, last chunk first; placed unless a group or lend holds it (B19).
     pub(crate) async fn played(
         &self,
-        (contact, lend, since): (&Contact, &Label, Option<i64>),
+        (contact, lend, since, seeders): (&Contact, &Label, Option<i64>, Vec<String>),
         (hash, size): (Hash, u64),
         (range, mut head): (Option<&HeaderValue>, HeaderMap),
     ) -> Option<Response> {
@@ -317,6 +416,18 @@ impl Folders {
             self.host.placements.send_modify(entry);
             self.answers.send_if_modified(|a| a.let_go.remove(&hash));
             self.store.tags().set(tagged, hash).await.ok();
+            // Fetched to the end, whatever the player does (B21), from its source and its group's seeders (B18).
+            if self.answers.send_if_modified(|a| a.fetching.insert(hash)) {
+                let (folders, holders) =
+                    (self.clone(), [vec![hex::encode(lender)], seeders].concat());
+                tokio::spawn(async move {
+                    let held = folders.hold(hash, None, &holders).await;
+                    tracing::debug!(target: "folder", %hash, ?holders, whole = held.is_ok(), "lent: fetched to the end, or its holders gave out");
+                    folders
+                        .answers
+                        .send_modify(|a| _ = a.fetching.remove(&hash));
+                });
+            }
         }
         let last = (size.saturating_sub(1)..size).filter(|_| size > 0);
         for at in last.map(|l| l..size) {
@@ -376,13 +487,38 @@ impl Folders {
 }
 
 impl crate::node::Host {
-    /// What `lender` said it lends, read now: each placement of a lend it no longer lists, by label and since, ends
-    /// (B1, B3).
-    pub(crate) fn listed(&self, lender: &str, lends: &[(Label, Option<i64>)]) {
-        let listed = |l: &LendPlacement| lends.contains(&(l.lend.clone(), l.since));
-        let kept = |l: &LendPlacement| hex::encode(l.lender) != lender || listed(l);
-        tracing::debug!(target: "folder", lender, ?lends, "lent: each placement of what its lender's list no longer lends ends");
-        self.placements.send_modify(|p| p.retain(|_, l| kept(l)));
+    /// What `lender` answered, asked at `asked_at`: each of its placements listed, ended when left out (B1, B3), or kept
+    /// as it was when no list came (g 4).
+    pub(crate) fn listed(&self, lender: &str, lends: Option<&[ListedLend]>, asked_at: Instant) {
+        let on_list = |l: &LendPlacement| match lends {
+            None => OnList::NoAnswer,
+            Some(lends) => lends
+                .iter()
+                .find(|(lend, since, _)| (lend, *since) == (&l.lend, l.since))
+                .map_or(OnList::Unlisted, |(_, since, groups)| OnList::Listed {
+                    groups: groups.clone(),
+                    since: *since,
+                    asked_at,
+                }),
+        };
+        let theirs: Vec<_> = self
+            .placements
+            .borrow()
+            .values()
+            .filter(|l| hex::encode(l.lender) == lender)
+            .map(|l| (l.hash, on_list(l)))
+            .collect();
+        tracing::debug!(target: "folder", lender, ?theirs, "lent: each placement as its lender's list was last read");
+        self.placements
+            .send_modify(|p| p.retain(|h, _| !theirs.contains(&(*h, OnList::Unlisted))));
+        self.on_list.send_modify(|m| {
+            for (hash, on_list) in theirs {
+                // No answer keeps the last on_list, which lapses 60 s from its ask, so the bytes wait out the day.
+                if on_list != OnList::NoAnswer || !m.contains_key(&hash) {
+                    m.insert(hash, on_list);
+                }
+            }
+        });
     }
 }
 

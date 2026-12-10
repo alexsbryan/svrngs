@@ -639,7 +639,7 @@ impl Folders {
     ) -> Result<axum::body::Bytes, Withheld> {
         let hash = Hash::from(*at.as_bytes());
         let holders: Vec<_> = self.holders(group).into_iter().flatten().collect();
-        let fetched = self.hold(hash, group, &holders).await;
+        let fetched = self.hold(hash, Some(group), &holders).await;
         // Read only as held for the group: bytes another group's sync brought here aren't this one's to give.
         let held = match &fetched {
             Ok(_) => self.store.get_bytes(hash).await.map_err(|_| UNSTORED),

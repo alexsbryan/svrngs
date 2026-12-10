@@ -238,7 +238,7 @@ pub(super) async fn get(
     // Carried while it is fetched, so the sweep never drops it half held.
     let until = Instant::now() + Duration::from_millis(left);
     f.carry(hash, &group, Some(until));
-    Ok(match f.hold(hash, &group, &holders).await {
+    Ok(match f.hold(hash, Some(&group), &holders).await {
         Ok(from) => {
             let from = from.as_deref().unwrap_or(&f.host.actor);
             tracing::info!(target: "blob", %hash, group, holder = from, left_ms = left, "blob: held from a computer of the group, carried until it lapses there");

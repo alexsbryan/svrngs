@@ -19,7 +19,7 @@ use crate::iroh::BLOBS_RECEIVE_WINDOW;
 use crate::lend::{Lend, LendName};
 use crate::network::Whereabouts;
 
-/// On a reader's ask, that its computer takes a hash; on the door's answer, `<hash> <size> <since>`, `-` for no since.
+/// On a reader's ask, that its computer takes a hash; on the door's answer, `<hash> <size> <since> <seeders>`.
 pub const BLOB_HEADER: &str = "x-svrngs-blob";
 
 /// The request a person's answer was read for: the lending, the path and query, and every header the door sent but
@@ -38,6 +38,7 @@ pub(super) struct Asked {
     key: Key,
     reading: Option<Label>,
     had: Option<(Found, Valid)>,
+    group: String,
 }
 
 /// An answer's full length, and the conditional on the validator showing it unchanging, or why it is not named (B8).
@@ -88,7 +89,7 @@ impl Asked {
         door: &Door,
         lend: &Lend,
         request: &mut Request<Body>,
-        reading: Option<Label>,
+        (reading, group): (Option<Label>, String),
     ) -> Self {
         let target = request.uri().to_string();
         let head = unasked(request.headers().clone());
@@ -102,7 +103,12 @@ impl Asked {
         let had = door.folders.read_before(&key);
         let valid = had.as_ref().map(|(_, v)| v.clone());
         request.headers_mut().extend(valid);
-        Asked { key, reading, had }
+        Asked {
+            key,
+            reading,
+            had,
+            group,
+        }
     }
 
     /// The service's `answer`: unchanged since this person's read, its hash told; else read whole beside if it may be
@@ -122,7 +128,8 @@ impl Asked {
             tracing::info!(target: "door", lend = %lend.name, actor, %hash, size, "door: the same answer as this person's own read, so their computer is told its hash and size");
             door.folders.told_again(&self.key);
             let since = lend.terms.since.map_or("-".into(), |s| s.to_string());
-            let said = HeaderValue::from_str(&format!("{hash} {size} {since}"));
+            let seeders = door.folders.seeders(hash, (actor, &self.group)).join(",");
+            let said = HeaderValue::from_str(&format!("{hash} {size} {since} {seeders}"));
             head.insert(BLOB_HEADER, said.expect("a hash and digits are a header"));
             return (StatusCode::OK, head, Body::empty()).into_response();
         }

@@ -16,6 +16,7 @@ mod timing;
 use crate::folder::blob::tests::{in_films, seed_file, signing};
 use crate::node::{Node, Wire};
 use crate::origin::{Appending, Unconsented};
+use crate::{actor_of, Name};
 
 /// The port Ana's film answers at, on the wire.
 const PORT: u16 = 9020;
@@ -313,10 +314,11 @@ async fn a_lend_s_hash_rides_no_group_arm_and_its_source_serves_only_as_its_door
     let hash = at.placed().await;
     let (ana, ben) = (at.ana.folders(), at.ben.folders());
     let ben_key = hex::encode(at.ben.net().id().as_bytes());
+    at.ben.host().on_list.send_modify(BTreeMap::clear);
     let last = GetRequest::blob_ranges(hash, ChunkRanges::last_chunk());
     assert!(
         ana.fetch(&ben_key, last).await.is_err(),
-        "Ben serves a lend's hash by no group arm (B22)"
+        "Ben, with no list read, serves a lend's hash by no group arm (B22)"
     );
     let held = ben.held(hash, &at.films, Instant::now());
     assert_eq!(
@@ -348,7 +350,7 @@ async fn a_second_lend_s_claim_on_a_held_hash_is_read_from_its_door() {
     let at = lent().await;
     let hash = at.placed().await;
     let other = Label::of(at.ana.net().id().as_bytes(), "other");
-    let asked = (&at.ana_at(), &other, None);
+    let asked = (&at.ana_at(), &other, None, Vec::new());
     let claimed = at
         .ben
         .folders()
@@ -470,11 +472,17 @@ async fn a_placement_comes_back_from_its_tag() {
 #[tokio::test]
 async fn a_reader_asks_a_part_only_over_a_direct_path() {
     let at = lent().await;
-    let hash = at.placed().await;
+    at.placed().await;
     at.wire.relay_only(at.ana.net().id());
     let ben = at.ben.folders();
     assert!(
-        ben.part(&at.ana_at(), hash, 0..1024).await.is_none(),
+        ben.part(
+            &at.ana_at(),
+            Hash::new(b"a film Ben holds none of"),
+            0..1024
+        )
+        .await
+        .is_none(),
         "no part fetched over the relay"
     );
     assert!(!ben.takes_hash(&at.ana_at()).await, "nor a hash asked");
@@ -501,4 +509,168 @@ async fn the_same_answer_is_named_under_lends_of_any_kind() {
         assert_eq!(status, 206);
         at.read(n + 1).await;
     }
+}
+
+/// Cy's computer, let in to `films` by Ana, on the same wire, each of the three having run a round.
+async fn cy(at: &Lent) -> (Node, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let cy = Node::on_wire(&at.wire, dir.path().to_path_buf(), signing(3), seed_file)
+        .await
+        .unwrap();
+    let ana = Name::parse("ana").unwrap();
+    let seed = crate::seed::Seed::from_parts(
+        Name::parse("films").unwrap(),
+        ana,
+        signing(1).verifying_key(),
+        [9; 16],
+    );
+    cy.rail().set_seed(&at.films, &seed.roster()).unwrap();
+    std::fs::write(
+        cy.rail().group_dir(&at.films).unwrap().join("seed.json"),
+        seed.to_text(),
+    )
+    .unwrap();
+    let rail = at.ana.rail();
+    svrngs_core::tests_support::let_in(
+        (&at.films, &actor_of(&signing(1))),
+        (&signing(3), "cy", svrngs_core::Device::Computer),
+        |mint| {
+            rail.commit(&at.films, mint).unwrap().unwrap().lines()[0]
+                .id
+                .clone()
+        },
+        |redeem| drop(rail.commit(&at.films, redeem).unwrap().unwrap()),
+    );
+    for node in [&cy, &at.ana, &at.ben, &cy] {
+        timing::until("a round", || async { Ok::<_, String>(node.round().await) }).await;
+    }
+    (cy, dir)
+}
+
+/// **A holder passes a lend's part only by the record check, each get checked** (B2, B7, B17). Red: no group or
+/// age check.
+#[tokio::test]
+async fn a_holder_passes_a_lend_s_part_only_by_the_record_check() {
+    let at = lent().await;
+    let hash = at.placed().await;
+    let (cy, _dir) = cy(&at).await;
+    at.ben
+        .host()
+        .asked_lends(&at.ben.host().rail.standings().unwrap(), None)
+        .await;
+    let ben = hex::encode(at.ben.net().id().as_bytes());
+    let part = || GetRequest::blob_ranges(hash, ChunkRanges::chunks(512..1024));
+    assert!(
+        cy.folders().fetch(&ben, part()).await.is_ok(),
+        "Ben passes Cy, in films, a part he holds"
+    );
+    let listed = |change: &dyn Fn(&mut OnList)| {
+        at.ben
+            .host()
+            .on_list
+            .send_modify(|m| m.values_mut().for_each(change));
+    };
+    listed(&|l| {
+        if let OnList::Listed { groups, .. } = l {
+            *groups = vec!["elsewhere".into()]
+        }
+    });
+    assert!(
+        cy.folders().fetch(&ben, part()).await.is_err(),
+        "not when the lend goes not through films (B2)"
+    );
+    let films = at.films.clone();
+    listed(&|l| {
+        if let OnList::Listed {
+            groups, asked_at, ..
+        } = l
+        {
+            (*groups, *asked_at) = (
+                vec![films.clone()],
+                Instant::now() - Duration::from_secs(61),
+            );
+        }
+    });
+    assert!(
+        cy.folders().fetch(&ben, part()).await.is_err(),
+        "nor 61 s after its list was asked, at the next get (B7, B17)"
+    );
+}
+
+/// **A lend's list read is a closed set: no answer keeps the last on_list and the bytes, left out ends it** (g 4). Red:
+/// no answer taken as left out.
+#[tokio::test]
+async fn a_list_with_no_answer_keeps_a_placement_and_one_without_it_ends_it() {
+    let at = lent().await;
+    let hash = at.placed().await;
+    let ana = hex::encode(at.ana.net().id().as_bytes());
+    let host = at.ben.host();
+    let listed = OnList::Listed {
+        groups: vec![at.films.clone()],
+        since: None,
+        asked_at: Instant::now(),
+    };
+    host.on_list
+        .send_modify(|m| _ = m.insert(hash, listed.clone()));
+    host.listed(&ana, None, Instant::now());
+    assert!(
+        host.placements.borrow().contains_key(&hash),
+        "no answer keeps the placement"
+    );
+    assert_eq!(
+        host.on_list.borrow().get(&hash),
+        Some(&listed),
+        "and the on_list it had, to lapse in 60 s"
+    );
+    host.listed(&ana, Some(&[]), Instant::now());
+    assert!(
+        host.placements.borrow().is_empty(),
+        "a list without the lend ends it"
+    );
+}
+
+/// **A lend's seeders are named only among those told it through the same group, computers all** (B18, B14). Red:
+/// seeders named across groups.
+#[tokio::test]
+async fn seeders_are_named_only_through_the_same_group() {
+    let at = lent().await;
+    let hash = at.placed().await;
+    let (_cy, _dir) = cy(&at).await;
+    let ana = at.ana.folders();
+    let (ben, cy) = (actor_of(&signing(2)), actor_of(&signing(3)));
+    ana.seeders(hash, (&ben, "elsewhere"));
+    let named = ana.seeders(hash, (&cy, &at.films));
+    assert!(
+        named.is_empty(),
+        "Ben, told it through another group, carries for no one in films: {named:?}"
+    );
+    ana.seeders(hash, (&ben, &at.films));
+    assert_eq!(
+        ana.seeders(hash, (&cy, &at.films)),
+        [ben.clone()],
+        "told it through films, Ben carries for Cy"
+    );
+}
+
+/// **A reader's computer fetches the whole answer to the end, whatever the player asks** (B21). Red: no fetch to
+/// the end.
+#[tokio::test]
+async fn a_reader_fetches_the_whole_answer_to_the_end() {
+    let at = lent().await;
+    let hash = at.placed().await;
+    let store = &at.ben.folders().store;
+    let whole = || async {
+        store
+            .observe(hash)
+            .await
+            .unwrap()
+            .is_complete()
+            .then_some(())
+            .ok_or("not yet")
+    };
+    timing::until(
+        "Ben holds the whole film, though his player asked two ranges",
+        whole,
+    )
+    .await;
 }
