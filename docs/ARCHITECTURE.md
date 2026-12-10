@@ -442,10 +442,11 @@ a task owning `limit::Counts` and the clock, told by messages, the answer's
 body holding a use until it ends. A lender using their own lend keeps
 `<data dir>/mine/<lend>.json` beside the declaration (`lend::keep_mine`,
 under the lend's lock; read by `lend::mine` alone), and `door/mine.rs`
-meets it at each request: `Held::of` the limit, a lock or one place,
-`lenders_own` the lender's person by the group the request came through,
-`past_grace` the sweeps' fact that cuts a lock's other uses after
-`WINDOW`; `Offered` carries it as `mine`, and `holds` in the lender's own
+meets it at each request by Eudoxia's rules: `lend::Held::of` the limit,
+a lock or one place, `lend::facing` how a request meets it, and
+`lend::cut`, in `past_grace`, the sweeps' fact that cuts a lock's other
+uses after `WINDOW`; `lenders_own` reads the lender's person by the group
+the request came through; `Offered` carries it as `mine`, and `holds` in the lender's own
 list.
 
 A lend may also open to keys its lender trusts (DESIGN §3, "A lend opens

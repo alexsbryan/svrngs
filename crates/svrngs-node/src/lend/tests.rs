@@ -1383,3 +1383,65 @@ fn which_groups_a_lend_reaches_is_eudoxia_s_and_as_before() {
         }
     }
 }
+
+/// Eudoxia's hold rules judge as the node's own did, kept here as the witness: what a hold does by limit, its wire
+/// words in the lists, how a request meets it, and when a lock cuts a use.
+#[test]
+fn a_lenders_hold_is_eudoxia_s_and_as_before() {
+    use eudoxia_community::lend::{self as rules, Facing};
+    let old_of = |limit: Option<NonZeroU16>| {
+        let others = limit.and_then(|l| NonZeroU16::new(l.get() - 1));
+        others.map_or(Held::Lock, Held::OnePlace)
+    };
+    let limits = [
+        None,
+        NonZeroU16::new(1),
+        NonZeroU16::new(2),
+        NonZeroU16::new(9),
+    ];
+    for limit in limits {
+        assert_eq!(Held::of(limit), old_of(limit), "{limit:?}");
+    }
+    let wire = serde_json::to_string(&limits.map(Held::of)).unwrap();
+    assert_eq!(wire, r#"["lock","lock",{"place":1},{"place":8}]"#);
+    // The old door's match, its answers named: counted, own, waits, kept.
+    let old = |hold: &Result<Option<Held>, ()>, own: bool| match (hold, own) {
+        (Ok(None), _) => "counted".to_string(),
+        (Ok(Some(_)) | Err(_), true) => "own".into(),
+        (Ok(Some(Held::Lock)), false) | (Err(_), false) => "waits".into(),
+        (Ok(Some(Held::OnePlace(n))), false) => format!("kept {n}"),
+    };
+    let holds = [
+        Ok(None),
+        Ok(Some(Held::Lock)),
+        Ok(Some(Held::of(NonZeroU16::new(3)))),
+        Err(()),
+    ];
+    for hold in &holds {
+        for own in [false, true] {
+            let new = match rules::facing(hold.map(|h| h.map(|h| ((), h))), own) {
+                Facing::Counted => "counted".to_string(),
+                Facing::Own => "own".into(),
+                Facing::Waits(_) => "waits".into(),
+                Facing::Kept(n) => format!("kept {n}"),
+            };
+            assert_eq!(new, old(hold, own), "{hold:?} {own}");
+        }
+    }
+    let old_cut = |held: Held, own: bool, end: Option<i64>, now: Option<i64>| {
+        let past = end.zip(now).is_none_or(|(e, now)| now >= e);
+        !own && held == Held::Lock && past
+    };
+    for held in [Held::Lock, Held::of(NonZeroU16::new(3))] {
+        for own in [false, true] {
+            for end in [None, Some(99), Some(100), Some(101)] {
+                for now in [None, Some(100)] {
+                    assert_eq!(
+                        rules::cut(held, own, end, now),
+                        old_cut(held, own, end, now)
+                    );
+                }
+            }
+        }
+    }
+}

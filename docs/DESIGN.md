@@ -247,7 +247,7 @@ groups, keys and limit are untouched; its end is the lender's pick, an
 hour, a time or until they say, and once it passes the lend is shared
 again with nothing to do, the door reading the hold at each request
 (`lend::mine`). What it does is decided once, from the limit
-(`lend::Held::of`): with none, or 1, others wait, and what they had open
+(Eudoxia's `lend::Held::of`): with none, or 1, others wait, and what they had open
 is cut 30 s (`WINDOW`) after the hold began; with more, the lender keeps
 one place and others share the rest. Who waits is decided by how the
 door resolved the request: the lender's own person never; a key's and a
