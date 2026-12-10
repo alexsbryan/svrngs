@@ -119,6 +119,12 @@ def main(step, output, cmd, root=ROOT):
         print(f"not run again: {len(keys)} tests failed, over the {MOST} a flake is taken for")
         return 1
     print(f"run again alone, one at a time: {', '.join(keys)}", flush=True)
+    # A scene's rerun starts its people afresh: the failed run's svrngs.logs, each computer's decisions, kept first.
+    scenes, logs = root / "target/scenes", root / "target/again" / f"{step}-scenes"
+    shutil.rmtree(logs, ignore_errors=True)
+    if scenes.is_dir():
+        unlogged = lambda at, names: [n for n in names if not n.endswith(".log") and not (Path(at) / n).is_dir()]
+        shutil.copytree(scenes, logs, symlinks=True, ignore=unlogged)
     with tempfile.TemporaryDirectory() as ahead:
         cargo = Path(ahead) / "cargo"
         cargo.write_text(f'#!/bin/sh\nexec python3 {shlex.quote(str(Path(__file__).resolve()))} --shim "$@"\n')

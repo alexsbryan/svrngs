@@ -227,7 +227,7 @@ one at a time, through the step's own command:
 
 | The failed tests | The step |
 |---|---|
-| each fragile, each passes alone | could-not-judge, each named; the failed run's output kept in `target/again/<step>.log` |
+| each fragile, each passes alone | could-not-judge, each named; the failed run's output kept in `target/again/<step>.log`, and its scenes' logs in `target/again/<step>-scenes/` before the run alone writes over them |
 | one fails again | failed |
 | one not fragile by seams.tsv, or more than 5 | failed, nothing run again |
 | not cargo's list (a Node suite, a limit reached) | failed, nothing run again |
