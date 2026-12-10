@@ -1,8 +1,9 @@
 # When a release is published, each issue it ships goes in the milestone
-# named as the release and is told once where to get it
-# (scripts/release_issues.py; docs/DESIGN.md §7). Asked by hand with a tag,
-# it does the same for a release already out, so a run again changes
-# nothing.
+# named as the release, labelled `released`, and is told once where to get
+# it (scripts/release_issues.py; docs/DESIGN.md §7). Asked by hand with a
+# tag, it does the same for a release already out, so a run again changes
+# nothing. As an issue is closed by a fix main holds, it is labelled
+# `merged to main` until a release ships it; reopened, it loses the label.
 #
 # It writes issues and milestones alone, and runs main's script, never a
 # pull request's code: a release is published only by the operator
@@ -12,6 +13,8 @@ name: release-issues
 on:
   release:
     types: [published]
+  issues:
+    types: [closed, reopened]
   workflow_dispatch:
     inputs:
       tag:
@@ -27,6 +30,7 @@ defaults:
 
 jobs:
   mark:
+    if: github.event_name != 'issues'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -44,3 +48,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: python3 scripts/release_issues.py "$TAG"
+
+  in-main:
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # Main with every tag: whether main holds the fix, and whether a release does.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          ref: main
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: python3 scripts/release_issues.py --issue "$ISSUE"
