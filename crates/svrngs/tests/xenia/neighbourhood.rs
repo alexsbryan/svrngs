@@ -24,7 +24,7 @@ struct World {
     group: String,
 }
 
-/// The notebook's containers on `who`'s computer, by svrngs's label (keep/render.rs `LABEL`): none listed is absence;
+/// The notebook's containers on `who`'s computer, by svrngs's label (Keeper's render.rs `LABEL`): none listed is absence;
 /// Podman's own error is not.
 fn pod(who: &Person) -> Value {
     let label = format!("label=svrngs.keep={}give-notebook", who.labels);

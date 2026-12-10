@@ -74,7 +74,7 @@ pub fn save(dir: &Path, name: &Name, program: &Program) -> Result<(), String> {
 /// `name`'s file gone, where there was one.
 pub fn forget(dir: &Path, name: &Name) -> Result<(), String> {
     let path = file(dir, name);
-    crate::declared::gone(&path)
+    super::os::gone(&path)
         .map(drop)
         .map_err(|e| format!("remove {}: {e}", path.display()))
 }
@@ -84,9 +84,7 @@ fn program(text: &str) -> Result<Program, String> {
     let saved: Saved = serde_json::from_str(text).map_err(|e| e.to_string())?;
     let card = |text: &str| Card::parse(text).map_err(|e| e.to_string());
     let source = match saved.runs {
-        Runs::Native { card: text } => {
-            Source::Native(Native::of(card(&text)?).map_err(|e| e.to_string())?)
-        }
+        Runs::Native { card: text } => Source::Native(Native::of(card(&text)?).map_err(|e| e.to_string())?),
         Runs::Images {
             card: text,
             at,

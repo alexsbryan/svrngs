@@ -10,7 +10,10 @@ use std::path::Path;
 use std::path::PathBuf;
 
 #[cfg(target_os = "macos")]
-pub(crate) const PREFIX: &str = "svrngs-keeper-"; // keeper's launchd::label wire name
+pub(crate) use crate::keep::launchd::PREFIX;
+use svrngs_keeper::launchctl::field;
+#[cfg(target_os = "macos")]
+use svrngs_keeper::launchctl::{launchctl, overridden, print};
 
 #[cfg(target_os = "macos")]
 pub fn door_at_login(pid: Option<u32>) -> Option<()> {
@@ -40,54 +43,10 @@ fn registered_agent(base: &str, pid: Option<u32>) -> Result<(PathBuf, String), &
         .ok_or("it has no verified login registration")
 }
 
-/// What `launchctl` prints asked `args`, or what it said failing.
-#[cfg(target_os = "macos")]
-pub(crate) fn launchctl(args: &[&str]) -> Result<String, String> {
-    ask(args).and_then(|out| crate::keep::os::answer("launchctl", args, out))
-}
-
-#[cfg(target_os = "macos")]
-fn ask(args: &[&str]) -> Result<std::process::Output, String> {
-    let out = std::process::Command::new("/bin/launchctl")
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .output();
-    tracing::debug!(target: "job", ?args, code = out.as_ref().ok().and_then(|o| o.status.code()), "job: asked launchd");
-    out.map_err(|e| format!("launchctl {}: {e}", args.join(" ")))
-}
-
-/// What launchd prints of service `target`; none where it knows no such service (exit 113). Any other failure is an
-/// error, never an absence.
-#[cfg(target_os = "macos")]
-pub(crate) fn print(target: &str) -> Result<Option<String>, String> {
-    let out = ask(&["print", target])?;
-    let absent = out.status.code() == Some(113);
-    tracing::debug!(target: "job", service = target, absent, "job: whether launchd knows a service");
-    match absent {
-        true => Ok(None),
-        false => crate::keep::os::answer("launchctl", &["print", target], out).map(Some),
-    }
-}
-
-/// Each override `launchctl print-disabled` lists for `label`: `enabled` or `disabled`.
-#[cfg(target_os = "macos")]
-pub(crate) fn overridden<'a>(overrides: &'a str, label: &str) -> impl Iterator<Item = &'a str> {
-    let key = format!("\"{label}\" => ");
-    overrides
-        .lines()
-        .filter_map(move |l| l.trim().strip_prefix(&key))
-}
-
 fn registered(show: &str, path: &Path, pid: Option<u32>) -> bool {
     field(show, "path = ").is_some_and(|p| Path::new(p) == path)
         && field(show, "properties = ").is_some_and(|p| p.split(" | ").any(|v| v == "runatload"))
         && pid.is_none_or(|pid| running(show) == Some(pid))
-}
-
-/// A top-level property `launchctl print` shows, one tab in: `key` is its name and ` = `.
-pub(crate) fn field<'a>(show: &'a str, key: &str) -> Option<&'a str> {
-    show.lines()
-        .find_map(|l| l.strip_prefix('\t')?.strip_prefix(key))
 }
 
 fn running(show: &str) -> Option<u32> {

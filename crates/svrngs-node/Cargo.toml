@@ -208,6 +208,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # The scale instrument (tests/scale.rs) reads its own processor time with
 # `getrusage`, which std does not offer; libc is already in the lock.
 libc = "0.2"
+# Keeper's model service manager, for the tests of what svrngs layers over its controller (keep/adopt, keep/mine).
+svrngs-keeper = { path = "../../apps/svrngs-keeper", features = ["model"] }
 
 # The same instrument on Windows: GetProcessTimes and the peak working set,
 # by the windows-sys the lock already holds; and Ctrl-Break, by which

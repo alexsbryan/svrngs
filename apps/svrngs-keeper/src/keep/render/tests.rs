@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-use svrngs_keeper::rules::Memory;
+use crate::rules::Memory;
 
 use super::super::{Card, Invocation, State};
 use super::*;
@@ -17,15 +17,9 @@ fn running(memory: Option<u64>) -> State {
 #[test]
 fn only_most_cores_and_a_most_memory_it_fits_under_reach_a_running_unit_unstarted() {
     let cores = UNIT.replace("CPUQuota=50%", "CPUQuota=150%");
-    assert_eq!(
-        takes(UNIT, &cores, Kind::Unit, &running(Some(10))),
-        Takes::Reload
-    );
+    assert_eq!(takes(UNIT, &cores, Kind::Unit, &running(Some(10))), Takes::Reload);
     let smaller = UNIT.replace("MemoryMax=1000", "MemoryMax=100");
-    assert_eq!(
-        takes(UNIT, &smaller, Kind::Unit, &running(Some(10))),
-        Takes::Reload
-    );
+    assert_eq!(takes(UNIT, &smaller, Kind::Unit, &running(Some(10))), Takes::Reload);
     assert_eq!(
         takes(UNIT, &smaller, Kind::Unit, &running(Some(500))),
         Takes::Start,
@@ -37,19 +31,13 @@ fn only_most_cores_and_a_most_memory_it_fits_under_reach_a_running_unit_unstarte
         "what it holds unread"
     );
     let command = UNIT.replace("/bin/a", "/bin/b");
-    assert_eq!(
-        takes(UNIT, &command, Kind::Unit, &running(Some(10))),
-        Takes::Start
-    );
+    assert_eq!(takes(UNIT, &command, Kind::Unit, &running(Some(10))), Takes::Start);
     assert_eq!(
         takes(UNIT, &cores, Kind::Container, &running(Some(10))),
         Takes::Start,
         "a container's every line"
     );
-    assert_eq!(
-        takes(UNIT, &cores, Kind::Agent, &running(Some(10))),
-        Takes::Start
-    );
+    assert_eq!(takes(UNIT, &cores, Kind::Agent, &running(Some(10))), Takes::Start);
 }
 
 #[test]
@@ -180,7 +168,7 @@ fn a_mac_agent_of_images_runs_its_container_attached_in_podman() {
 /// Planted: `Nice=11` in `container`.
 #[test]
 fn every_file_rendered_is_the_one_pinned() {
-    use svrngs_keeper::rules::{Cores, First};
+    use crate::rules::{Cores, First};
     let full = "services:\n  web:\n    image: docker.io/library/nginx:1@sha256:d12aed7e35981dfe259b60fbfee77d23a19b5898a7a31dca298d18b47b7b5776\n    ports: [80:80/tcp]\n    volumes: [data:/srv, /cache]\n    environment: { GREETING: 'say \"100%\" <hi> $HOME' }\n    user: '1000'\n    working_dir: /srv\n    platform: linux/amd64\n    entrypoint: [/bin/sh, -c]\n    command: [nginx, -g, 'daemon off;']\n    healthcheck:\n      test: [CMD, wget, -q, 'http://127.0.0.1:80/']\n      interval: 1s\n      retries: 3\nvolumes:\n  data: {}\nx-svrngs:\n  title: a\n  about: A page\n  door: { port: 80, protocol: http }\n  state: [data]\n";
     let native = "x-svrngs:\n  title: a\n  about: Run\n  door: { port: 8080, protocol: http }\n  state: []\n  native: { command: [~/bin/run, '<x>', '100%'], folder: '~/srv' }\n";
     let rules = Rules {
@@ -253,11 +241,7 @@ fn every_file_rendered_is_the_one_pinned() {
         ),
     ];
     for (program, host, pinned) in cases {
-        assert_eq!(
-            text(&name, &program, host),
-            pinned,
-            "{program:?} on {host:?}"
-        );
+        assert_eq!(text(&name, &program, host), pinned, "{program:?} on {host:?}");
     }
     assert_eq!(SLICE, include_str!("golden/kept.slice.txt"));
 }

@@ -12,8 +12,8 @@ ROOT = Path(sys.argv[1]) if sys.argv[1:] and not sys.argv[1].startswith("--") el
 FOREIGN = re.compile(r'^name = "(commonwealth-[\w-]+|sovereign-[\w-]+|oicp-[\w-]+|kernel-types|oplog(-types)?|corpus-engine|host-kit|mesh-[\w-]+)"$', re.M)
 UNSAFE_HOMES = {"crates/svrngs-node/src/uid.rs"}
 PLAN_PURE = {"crates/svrngs-node/src/plan.rs", "crates/svrngs-node/src/plan/words.rs"}
-KEEP_PURE = {"crates/svrngs-node/src/keep.rs": "", "crates/svrngs-node/src/keep/render.rs":
-             'include_str!("../../../../apps/svrngs-keeper/src/launchd.plist")'}
+KEEPER = "apps/svrngs-keeper/src"
+KEEP_PURE = {f"{KEEPER}/keep.rs": "", f"{KEEPER}/keep/render.rs": 'include_str!("../launchd.plist")'}
 PLAN_IO = re.compile(
     r"\b(?:async|await|SystemTime|Instant|SystemRandom|Command)\b"
     r"|\b(?:fs|io|net|env|process|thread|time|rand|tokio|reqwest|run)\s*(?:::|[,}])"
@@ -22,9 +22,6 @@ PLAN_IO = re.compile(
 )
 NODE_COMMAND = {
     "job.rs": 'Command::new("/usr/bin/systemctl").args(["--user","show","-p",asked,"--",unit])',
-    "job/mac.rs": 'Command::new("/bin/launchctl").args(args)',
-    "keep/systemd.rs": ('Command::new("/usr/bin/systemctl").arg("--user")',
-                        'Command::new("/usr/bin/journalctl")'),
     "home.rs": "Command::new(opener);",
     "network.rs": 'Command::new("/usr/sbin/scutil");',
     "update.rs": 'Command::new("tar")',
@@ -253,7 +250,7 @@ def main():
         crate = manifest.parent.name
         if crate != "svrngs" and re.search(r'^anyhow\s*=', manifest.read_text(), re.M):
             broken.append(f"{crate} depends on anyhow: crates carry typed errors; anyhow is the command's and the app's")
-    for f in sorted((ROOT / "crates").glob("*/src/**/*.rs")):
+    for f in sorted([*(ROOT / "crates").glob("*/src/**/*.rs"), *(ROOT / KEEPER).rglob("*.rs")]):
         rel = f.relative_to(ROOT).as_posix()
         text = f.read_text(errors="replace")
         shared = re.search(r"Arc<\s*([\w:]+::)?(Mutex|RwLock)\s*<|Rc<\s*([\w:]+::)?RefCell\s*<", text)
@@ -277,16 +274,16 @@ def main():
                 if "Command::new(" in code:
                     broken.append(f"{rel}: an unlisted process call; the node may only read app jobs (KEEP_IT_RUNNING_RELEASE O3)")
     broken.extend(process_signals(sorted([*(ROOT / "crates").glob("*/src/**/*.rs"),
-                                         *(ROOT / "apps/svrngs-keeper/src").rglob("*.rs")])))
+                                         *(ROOT / KEEPER).rglob("*.rs")])))
     core_lib = ROOT / "crates" / "svrngs-core" / "src" / "lib.rs"
     if core_lib.exists() and "#![cfg_attr(not(test), no_std)]" not in core_lib.read_text():
         broken.append("crates/svrngs-core/src/lib.rs lost #![cfg_attr(not(test), no_std)]: the core is no_std")
     roots = [*(ROOT / "crates").glob("*/src/lib.rs"), *(ROOT / "crates").glob("*/src/main.rs"),
-             ROOT / "web" / "src" / "lib.rs", ROOT / "apps/svrngs-keeper/src/lib.rs"]
+             ROOT / "web" / "src" / "lib.rs", ROOT / KEEPER / "lib.rs"]
     for root in sorted(roots):
         if root.exists() and "#![deny(unsafe_code)]" not in root.read_text():
             broken.append(f"{root.relative_to(ROOT).as_posix()} lost #![deny(unsafe_code)]: every product crate root denies it (DESIGN §5)")
-    for f in [*files(ROOT / "crates"), *files(ROOT / "web" / "src"), *files(ROOT / "apps" / "svrngs-keeper" / "src")]:
+    for f in [*files(ROOT / "crates"), *files(ROOT / "web" / "src"), *files(ROOT / KEEPER)]:
         rel = f.relative_to(ROOT).as_posix()
         if f.suffix != ".rs" or not f.is_file():
             continue

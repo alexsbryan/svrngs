@@ -102,7 +102,7 @@ struct Here<'a> {
     report: Report,
     me: String,
     /// The Podman the controller runs programs of images by here
-    /// (keep/os.rs `Os::podman`), or why there is none.
+    /// (svrngs-keeper keep/os.rs `Os::podman`), or why there is none.
     podman: Result<Podman, String>,
     now: u64,
 }

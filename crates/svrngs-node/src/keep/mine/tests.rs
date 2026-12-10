@@ -9,9 +9,9 @@
 use std::collections::BTreeSet;
 use std::sync::Mutex;
 
-use super::super::tests::{name, native, Model, RUN};
 use super::super::{Applied, Effect, Intent, Observed};
 use super::*;
+use svrngs_keeper::keep::model::{name, native, Model, RUN};
 
 struct Modeled(Mutex<Model>);
 

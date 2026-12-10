@@ -402,7 +402,7 @@ fn keeping() -> Result<Env, String> {
     }
 }
 
-/// [`keeping`] on a Mac: in a scene's HOME Podman finds no machine, so svrngs is given the machine's socket (keep/os.rs
+/// [`keeping`] on a Mac: in a scene's HOME Podman finds no machine, so svrngs is given the machine's socket (svrngs-keeper keep/os.rs
 /// `podman_runs`).
 #[cfg(target_os = "macos")]
 fn keeping() -> Result<Env, String> {
