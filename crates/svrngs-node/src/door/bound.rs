@@ -369,7 +369,11 @@ pub(crate) fn decided(dir: &Path, lend: &Lend, read: PortRead) -> Result<(), Uns
 /// Judges a share's port against its approval, writing nothing, traced; unread is [`Hold::Unjudged`].
 fn checked(lend: &Lend, read: &PortRead) -> Result<(), Unsent> {
     let approved = lend.terms.approved.as_ref();
+    // An approval of another boot sees no program on an empty port: away, as in its own boot, not held.
+    let empty =
+        |now: &Read| approved.is_some_and(|a| !a.held) && now.sockets.is_empty() && !now.unlisted;
     let checked = match read {
+        Ok((now, _)) if empty(now) => Err(Unsent::Away),
         Ok((now, took)) => binding::check(approved, now, took).map_err(|held| match held {
             Held::Unapproved => Unsent::Held(Hold::Unapproved),
             Held::Another => Unsent::Held(Hold::Another),

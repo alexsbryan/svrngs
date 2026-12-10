@@ -565,7 +565,10 @@ can-d1d1e715a03f, B). Any other program stays held: its lender's line says a pro
 its port, so svrngs closed it, names what answers now, and offers one
 button, Share this program instead, the approve route above; friends are
 told it is closed for now. svrngs never adds to an approval from traffic
-otherwise.
+otherwise. An approval from an earlier boot meets an empty port as one of
+this boot does: away, not held, as no program was seen there, so a game
+stopped across a reboot is followed or renewed once it runs again
+(`door/bound.rs` `checked`).
 **A lend kept to a unit is renewed through its restarts** (svrn-docs
 `rings/current/SHARE_BINDING.md` §11; ruling can-d1d1e715a03f, reviewed in
 `LEND_FOLLOWS_REVIEW.md`). On Linux a holder that runs
