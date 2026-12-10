@@ -147,11 +147,15 @@ async fn fresh(
         opens(who, &list, "notes").await;
         if set {
             let also = lent(&list, "notes-also").expect("the companion is listed to every release");
-            assert_eq!(
-                (also["part_of"].as_str(), also["usual"].is_u64()),
-                (Some("notes"), true),
-                "{also:#}"
-            );
+            // An older svrngs passes over fields it doesn't know (lend.rs `Offered`), so its list carries none of them.
+            let knows = who.name != on_last;
+            let set_of = (also["part_of"].as_str(), also["usual"].is_u64());
+            let expected = if knows {
+                (Some("notes"), true)
+            } else {
+                (None, false)
+            };
+            assert_eq!(set_of, expected, "{}'s list: {also:#}", who.name);
             opens(who, &list, "notes-also").await;
         }
     }
