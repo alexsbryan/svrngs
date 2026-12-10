@@ -232,7 +232,11 @@ impl Folders {
         tracing::info!(target: "folder", namespace = group, folder, dir = %dir.display(), "synced: the directory kept in step with the group's folder");
         let f = self.clone();
         let mut woken = self.woken.subscribe();
-        tokio::spawn(self.host.stopping.clone().run_until_cancelled_owned(async move {
+        // Stopping ends the loop between steps, never inside one, so an act sent always has its kept state written.
+        let stop = self.host.stopping.child_token();
+        let stopped = stop.clone();
+        let key = (group.clone(), folder.clone());
+        let run = tokio::spawn(self.host.stopping.clone().run_until_cancelled_owned(async move {
             let count = |m: &BTreeMap<String, u64>| m.get(&group).copied().unwrap_or(0);
             // `tx` lives with the loop, so a watcher that could not start
             // leaves the channel open and the sweep its only waker.
@@ -261,12 +265,19 @@ impl Folders {
             // while every file is, so an idle directory wakes nothing.
             let mut retry: Option<Duration> = None;
             loop {
+                if stopped.is_cancelled() {
+                    tracing::debug!(target: "folder", namespace = group, folder, "synced: the loop ends between steps, its kept state kept");
+                    break;
+                }
                 if matches!(look, Look::Everything) {
                     due = Instant::now() + every;
                 }
                 // Read before the step, so an act taken during it wakes the next.
                 let seen = count(&woken.borrow_and_update());
-                match f.step(&dir, &group, &folder, &mut held, &look).await {
+                let stepped = f.step(&dir, &group, &folder, &mut held, &look).await;
+                let gone = matches!(stepped, Err(FolderError::Vanished(_)));
+                f.vanished.send_if_modified(|v| if gone { v.insert(dir.clone()) } else { v.remove(&dir) });
+                match stepped {
                     Ok(0) => retry = None,
                     Ok(unwritten) => {
                         let next = retry.map_or(RETRY_FIRST, |d| (d * 2).min(RETRY_UP_TO));
@@ -319,9 +330,51 @@ impl Folders {
                         Look::Paths(BTreeSet::new())
                     }
                     _ = tokio::time::sleep_until(due.into()) => Look::Everything,
+                    () = stopped.cancelled() => continue,
                 };
             }
         }));
+        self.loops.send_modify(|m| drop(m.insert(key, (stop, run))));
+    }
+
+    /// Stops sharing `dir` on this computer alone (canon can-9694ce11928b): no act, no file deleted, its kept state kept
+    /// so sharing again resends nothing.
+    pub(crate) async fn stop(&self, dir: &Path) -> Result<(String, String), FolderError> {
+        let mut stopped = Err(FolderError::NotShared(dir.to_path_buf()));
+        self.syncing.send_if_modified(|kept| {
+            let kept = match kept {
+                Ok(kept) => kept,
+                Err((at, why)) => {
+                    stopped = Err(FolderError::Kept(at.clone(), why.clone()));
+                    return false;
+                }
+            };
+            let Some(key) = kept
+                .iter()
+                .find(|(_, d)| d.as_path() == dir)
+                .map(|(k, _)| k.clone())
+            else {
+                return false;
+            };
+            let rest = kept
+                .iter()
+                .filter(|(k, _)| **k != key)
+                .map(|((g, _), d)| (g, d));
+            stopped = self.write_kept(rest).map(|()| key.clone());
+            stopped.is_ok() && kept.remove(&key).is_some()
+        });
+        let key = stopped.inspect_err(|why| tracing::debug!(target: "folder", dir = %dir.display(), %why, "synced: not stopped"))?;
+        let mut run = None;
+        self.loops.send_modify(|m| run = m.remove(&key));
+        if let Some((stop, run)) = run {
+            stop.cancel();
+            // Answered once the loop has ended, so sharing again never runs two loops on one directory.
+            drop(run.await);
+        }
+        self.waiting.send_modify(|m| drop(m.remove(&key)));
+        self.vanished.send_modify(|v| drop(v.remove(dir)));
+        tracing::info!(target: "folder", namespace = key.0, folder = key.1, dir = %dir.display(), "synced: stopped sharing here — no act written, no file deleted");
+        Ok(key)
     }
 
     /// Writers whose files no member gave in `group`'s folders here, with counts, as last found, for `/v1/groups`;
@@ -335,6 +388,12 @@ impl Folders {
             here.flat_map(|(_, on)| on.iter().map(|(k, n)| (who(k), *n)))
                 .collect(),
         )
+    }
+
+    /// Which of `dirs` last refused a step, every file held there gone at once, for `/v1/groups`.
+    pub(crate) fn vanished_of(&self, dirs: &[PathBuf]) -> Vec<PathBuf> {
+        let gone = self.vanished.borrow();
+        dirs.iter().filter(|d| gone.contains(*d)).cloned().collect()
     }
 
     /// Who stands in `group`, as [`crate::RingRail::standings`] reads it;
@@ -503,6 +562,12 @@ impl Folders {
                     base: Some(h.p.entry.clone()),
                 }),
         );
+        // A vanished folder is not a delete: an unplugged disk's empty mount point would delete every file for everyone.
+        let deletes = changes.iter().filter(|c| c.now.is_none()).count();
+        if deletes > 1 && deletes == held.len() {
+            tracing::warn!(target: "folder", folder, deletes, "synced: refused — every file held here is gone at once, so nothing is deleted for the group");
+            return Err(FolderError::Vanished(dir.into()));
+        }
         let (take_ms, t) = (ms(t), Instant::now());
         let sent = changes.len();
         if !changes.is_empty() {

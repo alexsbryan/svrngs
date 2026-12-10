@@ -33,6 +33,7 @@ import { Badge } from '../ui/badge.js?v=__VERSION__';
  * @property {{ name: string, maker: string | null, since: number | null } | null} made who made it, `null` for this computer's key, and since when it is held here (group.rs `Namesake`)
  * @property {string[] | null} folders
  * @property {[string | null, number][] | null} waiting a fetch that found no holder, by writer's person
+ * @property {string[]} [vanished] its folders whose every file is gone at once, so nothing was deleted (synced.rs `step`)
  * @property {Visit[] | null} visiting
  * @property {number | null} [slots] how many each computer can have visiting at once, the keeper's say or the default
  * @property {'fallback' | 'unanswered' | 'emergency' | null} fallback why it is met the backup way (svrngs-core relay.rs `Tier`), `null` at its own

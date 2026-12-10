@@ -11,10 +11,12 @@ import { Folder } from './group-folder.js?v=__VERSION__';
 /** @import { PlaceProps } from './group.js?v=__VERSION__' */
 
 /** @param {PlaceProps} props */
-export function Folders({ g: group, s: state }) {
+export function Folders({ g: group, s: state, home }) {
   if (!state.people) return null;
   if (group.folders === null) return html`<p>This computer cannot say where ${its(group)} is.</p>`;
-  const folders = group.folders.map((dir) => html`<${Folder} key=${dir} g=${group} dir=${dir} />`);
+  const folders = group.folders.map(
+    (dir) => html`<${Folder} key=${dir} g=${group} dir=${dir} home=${home} />`,
+  );
   const waiting = group.waiting?.map(([who, files]) => {
     const [count, they] = files === 1 ? ['1 file is', 'It'] : [`${files} files are`, 'They'];
     return html`<p>${count} still only on ${who ?? 'someone'}’s computer. ${they}’ll arrive when it’s back on.</p>`;

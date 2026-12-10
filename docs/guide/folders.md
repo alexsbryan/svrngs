@@ -112,9 +112,32 @@ when it starts and sends them then.
 
 ## Stop sharing a folder
 
-There's no way to stop yet: no command takes a folder back out. Don't
-empty the folder to stop sharing it, since what you delete there is
+On your home page, under the folder, open **Stop sharing** and press
+**Stop sharing on this computer**. Or type:
+
+```
+svrngs share --folder ~/Music/rehearsals --stop
+```
+
+This stops only your computer. Your files stay where they are, nothing is
+deleted anywhere, and everyone else's folder keeps syncing. Nothing new
+reaches your folder, and nothing you change there reaches them.
+
+To share it again, run the same `svrngs share --folder … --group …` line
+as before. svrngs picks up where it stopped: it sends only what you
+changed meanwhile and fetches what the others changed. A file you deleted
+meanwhile is deleted for everyone then, as any delete is.
+
+Don't empty the folder to stop sharing it: what you delete there is
 deleted for everyone.
+
+## If every file disappears at once
+
+If every file in a shared folder is gone at once, svrngs deletes nothing
+for the group. This happens when the folder is on a disk that's unplugged.
+Your home page says so under the folder. Plug the disk back in, or put the
+files back, and syncing carries on. If you meant to stop, stop sharing
+the folder instead.
 
 ## If something goes wrong
 
@@ -123,6 +146,9 @@ deleted for everyone.
   applications menu), then run the line again.
 - *"you are in no group called Band on this computer"*: check the group's
   name as your home page shows it.
+- *"the folder was refused: … is not a folder this computer shares"*:
+  `--stop` takes the folder exactly as you shared it. Your home page lists
+  each one under its group.
 - *"the folder was refused: … is not synced: one directory keeps one
   group's folder, and this folder or this directory is kept already"*: this
   group already has a folder of that name, or that folder is already

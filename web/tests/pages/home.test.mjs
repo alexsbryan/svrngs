@@ -642,6 +642,38 @@ test('where the group’s folder is on this computer is said', async () => {
   assert.ok(page.text('#home details > summary').includes('Folder location'));
 });
 
+// Stop sharing (canon can-9694ce11928b, choice 2): what stopping keeps is
+// said before its button, which asks /folder/stop for that folder alone and
+// has the groups read again; a refusal is said beside it. A folder whose
+// every file is gone at once is said with what to do (/v1/groups'
+// `vanished`). Planted, watched failing: not run yet (the operator stopped
+// every run on this Mac), so its plant is owed.
+test('a folder is stopped on this computer alone, said first, and a vanished one is said', async () => {
+  const stops = [];
+  const dir = '/home/ada/house';
+  const page = await home(
+    ada({
+      groups: [group({ name: 'house', folders: [dir], vanished: [dir] })],
+      'POST /folder/stop': (body) => (stops.push(body), {}),
+    }),
+  );
+  const said = page.text('#home p').join('\n');
+  assert.ok(said.includes(`This computer stops sharing ${dir}. Its files stay here`), said);
+  assert.ok(said.includes(`svrngs share --folder ${dir} --group house`), said);
+  assert.ok(
+    said.includes('Every file in /home/ada/house is gone from this computer at once'),
+    said,
+  );
+  assert.ok(page.text('#home details > summary').includes('Stop sharing'));
+  await page.press('#home button', 'Stop sharing on this computer');
+  assert.deepEqual(stops, [{ group: 'house', dir }]);
+  const kept = await home(
+    ada({ groups: [group({ folders: [dir] })], 'POST /folder/stop': refused(403, 'nope') }),
+  );
+  await kept.press('#home button', 'Stop sharing on this computer');
+  assert.ok(kept.text('#home p').join('\n').includes('It was not stopped: nope.'));
+});
+
 // browser::the_home_page_says_a_refusal_apart_from_no_answer: the
 // computers whose lends are not listed are said in one line for them all,
 // a sentence for each how, from /v1/lends' `unanswered`, `unheard`,

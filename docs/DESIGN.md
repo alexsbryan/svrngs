@@ -2477,7 +2477,14 @@ Seven calls:
    of `svrngs-core/src/never_synced.txt` (Obsidian's plugins, themes and
    snippets first), at any depth, ignoring case (`SyncPath::never_synced`,
    applied once in a step to what it held, walked and was placed), since a
-   member could plant code that runs on everyone's computer.
+   member could plant code that runs on everyone's computer. Stopping a folder
+   (`share --folder <dir> --stop`, or the home page) is this computer's
+   alone: it takes the directory out of `synced.json` and ends its loop
+   between steps, writes no act, deletes no file, and keeps the directory's
+   kept state, so sharing again sends only what changed. A step that would
+   delete every file it holds, more than one, is refused and said on the
+   home page (`vanished` in `/v1/groups`): an unplugged disk's empty mount
+   point is not a delete.
    The bytes move by iroh-blobs: a computer serves a hash only to a dialer
    standing in a group whose folder, or an app, placed it there, and fetches
    what it lacks by verified range from the group's members, passing over a

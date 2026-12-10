@@ -719,6 +719,172 @@ async fn an_app_s_plugin_code_is_never_sent_taken_or_deleted_and_its_settings_sy
     group.close().await;
 }
 
+// ── Stopping a folder on one computer (canon can-9694ce11928b, choice 2) ──
+
+/// `node` asked to stop sharing `dir`, as `share --folder <dir> --stop` asks: its status and its answer's text.
+async fn stop_sharing(node: &Node, dir: &Path) -> (u16, String) {
+    let answer = http()
+        .post(format!(
+            "http://{}{}",
+            node.api_addr(),
+            svrngs_node::folder::STOP_ROUTE
+        ))
+        .asked_as_you()
+        .json(&serde_json::json!({ "dir": dir }))
+        .send()
+        .await
+        .unwrap();
+    (answer.status().as_u16(), answer.text().await.unwrap())
+}
+
+/// The entry key `node`'s record places at `path` in films's folder, or none.
+fn writer_of(node: &Node, path: &str) -> Option<String> {
+    let layout = node
+        .rail()
+        .admission(&seed("films", 9).id())
+        .unwrap()
+        .layout();
+    layout
+        .into_iter()
+        .find(|p| p.path.as_str() == path && !p.beside)
+        .map(|p| p.entry.key)
+}
+
+/// **Stopping writes no act and deletes nothing; sharing again resends nothing.** Red with the loop left running: c.bin
+/// reaches Ana.
+#[tokio::test]
+async fn a_stopped_folder_writes_no_act_deletes_nothing_and_resumes_without_resending() {
+    let group = Group::new().await;
+    let (ra, rb, rc) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    let cy = both_ways(&group.cy, rc.path()).await;
+    let first = noise(20_000, b"before the stop");
+    std::fs::write(ana.join("a.bin"), &first).unwrap();
+    until("Ana's file reaches Ben", &group, || {
+        ben.join("a.bin").exists()
+    })
+    .await;
+
+    let (status, said) = stop_sharing(&group.ben, &ben).await;
+    assert_eq!(status, 200, "{said}");
+    assert!(said.contains("\"Shared\""), "{said}");
+    let id = seed("films", 9).id();
+    let ben_key = actor_of(&signing(2));
+    let mark = |n: &Node| n.rail().digest(&id).unwrap().get(&ben_key).cloned();
+    let stopped_at = mark(&group.ana);
+    std::fs::write(ben.join("c.bin"), b"written while stopped").unwrap();
+    std::fs::write(ana.join("b.bin"), b"written by Ana meanwhile").unwrap();
+    until("control: Ana's new file reaches Cy", &group, || {
+        cy.join("b.bin").exists()
+    })
+    .await;
+    group.settle().await;
+    assert!(
+        !ben.join("b.bin").exists(),
+        "a stopped folder takes nothing"
+    );
+    assert!(!ana.join("c.bin").exists(), "nor sends anything");
+    assert_eq!(mark(&group.ana), stopped_at, "stopping wrote no act");
+    assert_eq!(
+        std::fs::read(ben.join("a.bin")).unwrap(),
+        first,
+        "nor deleted a file here"
+    );
+    assert!(
+        ana.join("a.bin").exists() && cy.join("a.bin").exists(),
+        "nor anywhere else"
+    );
+    let again = stop_sharing(&group.ben, &ben).await;
+    assert_eq!(again.0, 409, "a folder not shared is said so: {}", again.1);
+    assert!(
+        again.1.contains("is not a folder this computer shares"),
+        "{}",
+        again.1
+    );
+
+    both_ways(&group.ben, rb.path()).await;
+    let caught_up = || ben.join("b.bin").exists() && ana.join("c.bin").exists();
+    until(
+        "sharing again takes and sends what changed meanwhile",
+        &group,
+        caught_up,
+    )
+    .await;
+    group.settle().await;
+    assert_eq!(
+        writer_of(&group.ana, "a.bin"),
+        Some(actor_of(&signing(1))),
+        "a.bin is not resent"
+    );
+    let conflicted = |d: &Path| {
+        names(d)
+            .into_iter()
+            .filter(|n| n.contains("(conflict"))
+            .count()
+    };
+    assert_eq!(
+        (conflicted(&ana), conflicted(&ben)),
+        (0, 0),
+        "{:?} {:?}",
+        names(&ana),
+        names(&ben)
+    );
+    group.close().await;
+}
+
+/// **A folder whose every file is gone at once deletes nothing for the group, and says so.** Red with no refusal: Ana
+/// loses both.
+#[tokio::test]
+async fn a_folder_whose_every_file_is_gone_at_once_deletes_nothing_for_the_group() {
+    let group = Group::new().await;
+    let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    for name in ["a.bin", "b.bin"] {
+        std::fs::write(ana.join(name), noise(10_000, name.as_bytes())).unwrap();
+    }
+    let both = || ben.join("a.bin").exists() && ben.join("b.bin").exists();
+    until("Ana's files reach Ben", &group, both).await;
+    // The plant: Ben's directory empty as his node takes it up again, as a disk unplugged while svrngs was off.
+    assert_eq!(stop_sharing(&group.ben, &ben).await.0, 200);
+    for name in ["a.bin", "b.bin"] {
+        std::fs::remove_file(ben.join(name)).unwrap();
+    }
+    both_ways(&group.ben, rb.path()).await;
+    let said = || async {
+        let answer = http()
+            .get(format!("http://{}/v1/groups", group.ben.api_addr()))
+            .asked_as_you()
+            .send()
+            .await;
+        let groups: serde_json::Value = answer.unwrap().json().await.unwrap();
+        let vanished = groups["groups"][0]["vanished"].clone();
+        let named = vanished
+            .as_array()
+            .is_some_and(|v| v.iter().any(|d| d.as_str() == ben.to_str()));
+        named
+            .then_some(())
+            .ok_or_else(|| format!("vanished: {vanished}"))
+    };
+    timing::until("Ben's home page says his folder's files are all gone", said).await;
+    group.settle().await;
+    assert!(
+        ana.join("a.bin").exists() && ana.join("b.bin").exists(),
+        "Ana keeps both: {:?}",
+        names(&ana)
+    );
+    group.close().await;
+}
+
 // ── A synced folder is one group's (syp-4 a) ──────────────────────────
 
 /// Whether `at` holds `bytes`; else what it holds, and how often `held` was asked.

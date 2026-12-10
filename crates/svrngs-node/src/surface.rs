@@ -226,6 +226,8 @@ struct Held {
     /// Files no member gave, by writer and count (synced.rs `waiting_in`); `null` when the register can't be read, said
     /// at warn, never read as none waiting.
     waiting: Option<Vec<(Option<Person>, usize)>>,
+    /// Its directories whose last step was refused, every file held there gone at once (synced.rs `step`).
+    vanished: Vec<std::path::PathBuf>,
     /// Who is visiting now (guests-pages; [`crate::rail::visiting`]): `null`
     /// beside `removed`'s, or when this computer's clock cannot be read.
     visiting: Option<Vec<serde_json::Value>>,
@@ -313,6 +315,8 @@ async fn groups(State(at): State<Asking>) -> Result<Response, Response> {
             .inspect_err(|e| tracing::warn!(target: "surface", namespace = id, error = %e, "surface: groups — where its folders are kept cannot be read"))
             .ok();
         let waiting = at.door.folders.waiting_in(&id);
+        let dirs = folders.as_deref().unwrap_or_default();
+        let vanished = at.door.folders.vanished_of(dirs);
         tracing::debug!(target: "surface", namespace = id, name = ?name, person = ?group.person, removed = ?group.removed, left = ?group.left, keeps = ?group.keeps, offered = ?group.offered, older = older.is_some(),
             removals = ?group.removals.as_ref().map(Vec::len), folders = ?folders, "surface: groups — a group held");
         held.push(Held {
@@ -322,6 +326,7 @@ async fn groups(State(at): State<Asking>) -> Result<Response, Response> {
             made,
             folders,
             waiting,
+            vanished,
             older,
             ..group
         });
