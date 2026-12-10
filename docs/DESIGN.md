@@ -3821,13 +3821,13 @@ typed as they are, so the page carries its release's signature
 1. `scripts/release.sh build` builds the commit that set Cargo.toml's
    version, though main has moved on (`build <commit>` names another), by
    that commit's own build scripts under the gate lock, in one worktree kept
-   from release to release, `../svrngs-release`. It refuses a commit whose
-   notes (every `refs/notes/checks*`) hold no whole check from macOS and
-   none from Linux that exited 0, or whose two could each judge only what
-   the other could not judge either, naming what is missing and the command
-   that makes it. It refuses a tree with
-   changes of its own, deploys nothing, and saves the tag, commit and site
-   publish reads. Windows comes from GitHub's `windows-release` run of the
+   from release to release, `../svrngs-release`. Its commit's notes (every
+   `refs/notes/checks*`) must hold a whole check from macOS and one from
+   Linux that exited 0, with no step that neither system could judge. They
+   must also hold a passed `fresh jump walk` canonical group gate from each
+   system. A missing verdict names the command that makes it. It refuses a
+   tree with changes of its own, deploys nothing, and saves the tag, commit and
+   site publish reads. Windows comes from GitHub's `windows-release` run of the
    commit, which build starts when none passed or is running, and waits
    for; a failed run stops the release (RELEASES.md, "Signing Windows");
 2. `scripts/release.sh publish`, the operator's, does every step after,

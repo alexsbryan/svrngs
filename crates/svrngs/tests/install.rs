@@ -1868,7 +1868,7 @@ fn packaged(prefix: &Path, marker: bool) -> PathBuf {
     ] {
         std::fs::create_dir_all(dir).unwrap();
     }
-    std::fs::copy(BUILT, version.join("bin/svrngs")).unwrap();
+    install_binary(&version.join("bin/svrngs"));
     if marker {
         std::fs::write(
             version.join("lib/svrngs/updated-by"),
@@ -1879,6 +1879,16 @@ fn packaged(prefix: &Path, marker: bool) -> PathBuf {
     std::os::unix::fs::symlink(version.join("lib"), prefix.join("lib")).unwrap();
     std::os::unix::fs::symlink(version.join("bin/svrngs"), prefix.join("bin/svrngs")).unwrap();
     prefix.join("bin/svrngs")
+}
+
+// A concurrent test can fork while this test writes a binary and inherit its write handle until exec (ETXTBSY).
+fn install_binary(to: &Path) {
+    let put = std::process::Command::new("install")
+        .args(["-m", "0755", BUILT])
+        .arg(to)
+        .status()
+        .unwrap();
+    assert!(put.success(), "install {}: {put}", to.display());
 }
 
 /// `svrngs open --print` in `home` as a first run off PATH, stubs first and no node started: what it said and what it
@@ -2110,7 +2120,7 @@ fn an_older_entry_is_put_in_today_s_form_for_the_program_it_runs() {
     let svrngs = packaged(prefix.path(), true);
     let theirs = home.path().join("dev/svrngs/target/dev/svrngs");
     std::fs::create_dir_all(theirs.parent().unwrap()).unwrap();
-    std::fs::copy(BUILT, &theirs).unwrap();
+    install_binary(&theirs);
     stubs(home.path(), None);
     starts_no_node(home.path());
     kept_at_login_as(home.path(), false, &theirs);
@@ -2189,7 +2199,7 @@ fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
         let file = file.unwrap();
         std::fs::copy(file.path(), new.join(file.file_name())).unwrap();
     }
-    std::fs::copy(BUILT, at.join("svrngs")).unwrap();
+    install_binary(&at.join("svrngs"));
     std::fs::copy(repo.join("svrngs-release-key.asc"), at.join("key.asc")).unwrap();
     std::fs::copy(
         repo.join("crates/svrngs/tests/arch-update.sh"),

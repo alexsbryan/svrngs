@@ -409,6 +409,12 @@ def image():
 
 
 def main():
+    if os.environ.get('SVRNGS_RUN'):
+        said = Path('target/could-not-judge')
+        said.mkdir(parents=True, exist_ok=True)
+        (said / f"{os.environ.get('SVRNGS_STEP', 'gate image')}.step").write_text(
+            'the touched tier starts no real computer: the whole check runs this gate-image step')
+        return
     if sys.argv[1:2] == ['--image']:
         return image()
     if sys.argv[1:2] == ['--by-name']:

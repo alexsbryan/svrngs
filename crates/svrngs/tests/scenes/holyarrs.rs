@@ -66,6 +66,9 @@ mod phone {
 }
 async fn holyarrs(engine: Engine) {
     let scene = Scene::new("holyarrs", engine).await;
+    if let Some(why) = crate::podman::unavailable() {
+        return scene.never_ran(&why);
+    }
     let jf = match Jellyfin::up(scene.scratch("jellyfin")).await {
         Ok(jf) => jf,
         Err(why) => return scene.never_ran(&why),

@@ -853,10 +853,73 @@ impl Person {
         serde_json::from_slice(&got).unwrap_or(Value::Null)
     }
 
+    /// `GET` on this person's home page with the proof its page sends.
+    pub async fn on_home_get(&self, path: &str) -> Value {
+        let proof =
+            crate::common::prove(self.api, &self.session, "GET", &self.page, path, "", false);
+        let proof = crate::common::headers(&proof.await);
+        let got = self
+            .http
+            .get(format!("http://{}{path}", self.page))
+            .header("origin", format!("http://{}", self.page))
+            .header("sec-fetch-site", "same-origin")
+            .headers(proof)
+            .send()
+            .await
+            .unwrap();
+        let status = got.status();
+        let body = got.bytes().await.unwrap();
+        assert!(
+            status.is_success(),
+            "{}'s home page answered {path} {status}: {}",
+            self.name,
+            String::from_utf8_lossy(&body)
+        );
+        serde_json::from_slice(&body).unwrap()
+    }
+
+    /// A ranged film GET through this computer's lend, as its signed-in Jellyfin client asks.
+    pub async fn on_lend_get(&self, url: &str, token: &str) -> (u16, Vec<u8>) {
+        let url = reqwest::Url::parse(url).unwrap();
+        let name = url.host_str().expect("a lend host");
+        let host = format!("{name}:{}", url.port_or_known_default().unwrap());
+        let lend = name.strip_suffix(".localhost").expect("a lend's host");
+        let path = url
+            .query()
+            .map_or_else(|| url.path().to_string(), |q| format!("{}?{q}", url.path()));
+        let key = crate::common::opened_at(self.api, self.token().trim(), Some(lend)).await;
+        let proof = crate::common::prove(self.api, &key, "GET", &host, &path, "", false);
+        let proof = crate::common::headers(&proof.await);
+        let http = reqwest::Client::builder()
+            .no_proxy()
+            .resolve(name, self.api)
+            .build()
+            .unwrap();
+        let got = http.get(url)
+            .header("origin", format!("http://{host}"))
+            .header("sec-fetch-site", "same-origin")
+            .header("range", "bytes=0-65535")
+            .header("x-emby-authorization", format!("MediaBrowser Client=\"svrngs usage\", Device=\"Alex computer\", DeviceId=\"svrngs-usage\", Version=\"1\", Token=\"{token}\""))
+            .headers(proof).send().await.unwrap();
+        let status = got.status().as_u16();
+        (status, got.bytes().await.unwrap().to_vec())
+    }
+
     /// `POST <path>` of `body` at the lend at `origin`, as its own page sends it: Host, Origin and session (origin.rs
     /// `fetch`). Only the xenia worlds use it.
     #[allow(dead_code)]
     pub async fn on_lend(&self, origin: &str, path: &str, body: &Value) -> Value {
+        let (status, got) = self.on_lend_response(origin, path, body).await;
+        assert!(
+            (200..300).contains(&status),
+            "{}'s lend at {origin} answered {path} {status}: {got}",
+            self.name,
+        );
+        got
+    }
+
+    /// The answer including a temporary `away`, for a friend's redial after its lender restarts.
+    pub async fn on_lend_response(&self, origin: &str, path: &str, body: &Value) -> (u16, Value) {
         let origin = origin.trim_end_matches('/');
         let host = origin.trim_start_matches("http://");
         let name = host.split(':').next().unwrap_or_default();
@@ -876,15 +939,9 @@ impl Person {
             .header("content-type", "application/json")
             .body(body);
         let got = sent.send().await.unwrap();
-        let status = got.status();
+        let status = got.status().as_u16();
         let got = got.bytes().await.unwrap();
-        assert!(
-            status.is_success(),
-            "{}'s lend at {origin} answered {path} {status}: {}",
-            self.name,
-            String::from_utf8_lossy(&got)
-        );
-        serde_json::from_slice(&got).unwrap_or(Value::Null)
+        (status, serde_json::from_slice(&got).unwrap_or(Value::Null))
     }
 
     /// The link the home page makes to invite someone to `group`.
