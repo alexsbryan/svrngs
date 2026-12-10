@@ -8,6 +8,8 @@ cd "$(dirname "$0")/.."
 # scripts/schedule.py runs each (below); the run's notes, its cleaning and
 # its board are the check.sh's that started it.
 one=${SVRNGS_ONE:-}
+# One check a checkout: two whole runs 28 s apart in one worktree emptied each other's scenes (2026-12-10; docs/CHECKS.md).
+[ -n "$one" ] || { mkdir -p target && exec 9<>target/check.lock && python3 scripts/one_check.py take $$; } || exit 1
 # One Node, .nvmrc's (scripts/tests/test_node.py). A shell whose node is
 # another gets nvm's copy of it, where nvm has one, and is told: the check
 # and the commit hook read the same from any shell, with nothing to set.
@@ -137,9 +139,10 @@ step() {  # step <name> <command...>
   rm -f "$unjudged" "$unran"
   git ls-files --others --exclude-standard >/tmp/svrngs-check.$$.untracked
   times >/tmp/svrngs-check.$$.cpu
-  SVRNGS_STEP=$name "$@" >/tmp/svrngs-check.$$ 2>&1 & running=$!
-  (sleep "$limit"; kill -TERM -$running) 2>/dev/null & watch=$!
-  (while kill -0 $running; do date +'at %s'; ps -axo pgid=,pid=,rss=,time= | awk -v g=$running '$1 == g { print $2, $3, $4 }'; sleep 2; done) >/tmp/svrngs-check.$$.ps 2>/dev/null & sampler=$!
+  # Without fd 9, the lock, so it goes when this shell does, whatever a step leaves running (docs/CHECKS.md).
+  SVRNGS_STEP=$name "$@" 9>&- >/tmp/svrngs-check.$$ 2>&1 & running=$!
+  (sleep "$limit"; kill -TERM -$running) 2>/dev/null 9>&- & watch=$!
+  (while kill -0 $running; do date +'at %s'; ps -axo pgid=,pid=,rss=,time= | awk -v g=$running '$1 == g { print $2, $3, $4 }'; sleep 2; done) >/tmp/svrngs-check.$$.ps 2>/dev/null 9>&- & sampler=$!
   wait $running; status=$?; { kill -TERM -$watch -$sampler; kill -TERM -$running && sleep 2; kill -KILL -$running; } 2>/dev/null
   times >>/tmp/svrngs-check.$$.cpu
   # A file git doesn't ignore, new in the checkout since the step began, fails it: a program a test starts runs in a
@@ -150,7 +153,7 @@ step() {  # step <name> <command...>
   # A failed test docs/seams.tsv calls fragile is run again alone, once: passing there, the step is could-not-judge with
   # the test named, never passed; any other failure stands (scripts/again.py; docs/CHECKS.md, "A fragile test is run again alone").
   if [ $status != 0 ] && [ -z "$left" ] && ((SECONDS - began < limit)); then
-    SVRNGS_STEP=$name timeout "$limit" python3 scripts/again.py "$name" /tmp/svrngs-check.$$ "$@" >/tmp/svrngs-check.$$.again 2>&1 && status=0
+    SVRNGS_STEP=$name timeout "$limit" python3 scripts/again.py "$name" /tmp/svrngs-check.$$ "$@" 9>&- >/tmp/svrngs-check.$$.again 2>&1 && status=0
     cat /tmp/svrngs-check.$$.again >>/tmp/svrngs-check.$$
   fi
   if [ $status = 0 ] && [ -s "$unran" ]; then verdict=never-ran; echo "never-ran  $name ($((SECONDS - began)) s): $(cat "$unran")"; failed=1
