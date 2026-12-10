@@ -110,6 +110,53 @@ pub fn past_header(out: &mut impl BufRead) {
     }
 }
 
+/// `svrngs relay --at <at> --open` of build `exe` ([`installed_from`]) over `dir`: the child, killed on drop, and its URL.
+pub async fn relaying(exe: &Path, dir: &Path, at: &str) -> (tokio::process::Child, String) {
+    use tokio::io::AsyncBufReadExt;
+    std::fs::create_dir_all(dir).unwrap();
+    // The relay reads no build relay, but `main` names one before any verb.
+    let svrngs = installed_from(dir, exe, "http://127.0.0.1:9/");
+    let log = std::fs::File::create(dir.join("relay.log")).unwrap();
+    let mut child = tokio::process::Command::new(&svrngs)
+        .args(["relay", "--at", at, "--open"])
+        .current_dir(dir)
+        .env_clear()
+        .env("HOME", dir)
+        .env("SVRNGS_DIR", dir.join(".svrngs"))
+        .env("PATH", "/usr/bin:/bin")
+        .env("RUST_LOG", "relay=debug,iroh_relay=debug")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(log)
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut lines = tokio::io::BufReader::new(child.stdout.take().unwrap()).lines();
+    // relay.rs `run` says where once it serves: "Relaying at <url> for ...".
+    let said = async {
+        while let Some(line) = lines.next_line().await.unwrap() {
+            let url = line
+                .strip_prefix("Relaying at ")
+                .and_then(|l| l.split(' ').next());
+            if let Some(url) = url {
+                return Some(url.to_string());
+            }
+        }
+        None
+    };
+    // A hang guard (timing.rs HANG_GUARD's 120 s), never the claim.
+    let said = tokio::time::timeout(std::time::Duration::from_secs(120), said).await;
+    let url = said.ok().flatten().unwrap_or_else(|| {
+        let log = std::fs::read_to_string(dir.join("relay.log")).unwrap_or_default();
+        panic!(
+            "{} never said where it relays; its log:\n{log}",
+            exe.display()
+        )
+    });
+    tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
+    (child, url)
+}
+
 /// src/main.rs's `main` but for the build's relays, args after `--`, and an exit (so libtest says nothing after); a
 /// restart starts this binary.
 pub fn main() -> ! {
