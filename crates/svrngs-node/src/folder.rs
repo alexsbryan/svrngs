@@ -653,8 +653,10 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
     let (conns_in, mut accepted) = mpsc::unbounded_channel::<iroh::endpoint::Connection>();
     tokio::spawn(async move {
         let (mut dialers, mut conns) = (BTreeMap::<u64, String>::new(), BTreeMap::new());
-        let mut sends =
-            pace::Sends::<irpc::channel::oneshot::Sender<EventResult>>::new(Instant::now());
+        let mut sends = pace::Sends::<
+            irpc::channel::oneshot::Sender<EventResult>,
+            oneshot::Sender<()>,
+        >::new(Instant::now());
         let (ended, mut gets_ended) = mpsc::channel::<u64>(32);
         let mut ticks = tokio::time::interval(pace::TICK);
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -672,6 +674,7 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
                 }
                 Some(conn) = gets_ended.recv() => {
                     sends.ended(conn);
+                    sends.next().into_iter().for_each(|go| _ = go.send(()));
                     continue;
                 }
                 _ = ticks.tick(), if sends.busy() => {
@@ -681,10 +684,11 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
                     for asker in sends.tick(now) {
                         asker.send(Ok(())).await.ok();
                     }
+                    sends.next().into_iter().for_each(|go| _ = go.send(()));
                     if now.duration_since(said) >= SENDS_SAID_EVERY {
                         said = now;
-                        let (rate, queue, serving, waiting) = sends.said();
-                        tracing::debug!(target: "folder", rate, ?queue, serving, waiting, "folder: the pace, learned from the uplink's queue");
+                        let (rate, queue, [serving, queued, waiting]) = sends.said();
+                        tracing::debug!(target: "folder", rate, ?queue, serving, queued, waiting, "folder: the pace, learned from the uplink's queue");
                     }
                     continue;
                 }
@@ -730,17 +734,33 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
             };
             let hash = asked.inner.request.hash;
             let (conn, request) = (asked.inner.connection_id, asked.inner.request_id);
-            if !sends.admit(conn) {
-                // The asker goes to another holder, or back here once rested (B5); nothing is said of the hash.
-                tracing::debug!(target: "folder", %hash, conn, request, queue = ?sends.delay(), "folder: turned away — the uplink's queue is past its bound");
-                asked.tx.send(Err(AbortReason::RateLimited)).await.ok();
-                continue;
+            // Earliest part first, as the spike's source served its seeders' pulls; the last chunk, asked alone, first of all.
+            let ranges = &asked.inner.request.ranges;
+            let first = ranges.iter().next().and_then(|r| r.boundaries().first());
+            let part = first.map(|c| c.0).filter(|c| *c != u64::MAX).unwrap_or(0);
+            let (go, turn) = oneshot::channel();
+            match sends.admit(conn, part, go) {
+                pace::Admit::Now(go) => _ = go.send(()),
+                pace::Admit::Queued => {
+                    tracing::debug!(target: "folder", %hash, conn, request, part, queue = ?sends.delay(), "folder: queued by its part — two gets served, or the uplink's queue past its bound");
+                }
+                pace::Admit::Away => {
+                    // The asker goes to another holder, or back here once rested (B5); nothing is said of the hash.
+                    tracing::debug!(target: "folder", %hash, conn, request, queue = ?sends.delay(), "folder: turned away — more wait than the pace answers within a get's bound");
+                    asked.tx.send(Err(AbortReason::RateLimited)).await.ok();
+                    continue;
+                }
             }
             // Each get is checked against the record in its own task, so concurrent gets are answered at once (perf-2
             // g).
             let (dialer, folders, ended) =
                 (dialers.get(&conn).cloned(), folders.clone(), ended.clone());
             tokio::spawn(async move {
+                // Dropped only as its connection closed: no get was let in, so none ends.
+                if turn.await.is_err() {
+                    asked.tx.send(Err(AbortReason::RateLimited)).await.ok();
+                    return;
+                }
                 let t0 = Instant::now();
                 // One blob per get, the one `serves` is asked of: ranges past the root's own are refused (`is_blob`).
                 let blob = asked.inner.request.ranges.is_blob();

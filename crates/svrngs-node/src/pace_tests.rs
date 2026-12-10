@@ -10,23 +10,28 @@ const PART: u64 = 512 * 1024;
 const PEER: Peer = [1; 32];
 
 /// A holder serving one get on connection 1, to [`PEER`], whose RTT is 40 ms at its least; its clock.
-fn serving() -> (Sends<u64>, Instant) {
+fn serving() -> (Sends<u64, u64>, Instant) {
     let t0 = Instant::now();
     let mut s = Sends::new(t0);
     s.measured([(1, PEER, 40 * MS)]);
-    assert!(s.admit(1), "serving none, a get is admitted");
+    assert!(let_in(&mut s, 1), "serving none, a get is admitted");
     (s, t0)
 }
 
+/// Whether a get on `conn` is let in now.
+fn let_in(s: &mut Sends<u64, u64>, conn: u64) -> bool {
+    matches!(s.admit(conn, 0, conn), Admit::Now(_))
+}
+
 /// One part's writes on connection 1 at `now`: how many went at once.
-fn part(s: &mut Sends<u64>, now: Instant) -> usize {
+fn part(s: &mut Sends<u64, u64>, now: Instant) -> usize {
     (0..PART / WRITE as u64)
         .filter_map(|i| s.write(true, WRITE as u64, i, now))
         .count()
 }
 
 /// Ticks for `secs` with the queue at `delay` and a part's writes waiting throughout: the rate learned, bytes a second.
-fn learned(s: &mut Sends<u64>, t0: Instant, delay: Duration, secs: u32) -> f64 {
+fn learned(s: &mut Sends<u64, u64>, t0: Instant, delay: Duration, secs: u32) -> f64 {
     let mut now = t0;
     for _ in 0..secs * 100 {
         now += TICK;
@@ -45,7 +50,7 @@ fn a_part_s_first_writes_wait_on_the_pace() {
     let (mut s, t0) = serving();
     let went = part(&mut s, t0);
     assert_eq!(went, 1, "one write in the bucket, the other 31 wait");
-    assert_eq!(s.said().3, 31);
+    assert_eq!(s.said().2[2], 31);
 }
 
 /// **A burst is at most rate x the bound**, however long it was idle. Planted: the bucket unbounded.
@@ -99,19 +104,19 @@ fn the_pace_falls_past_the_bound() {
 fn a_get_is_admitted_within_the_bound_or_when_none_is_served() {
     let (mut s, _) = serving();
     s.measured([(1, PEER, 40 * MS + QUEUE_WITHIN + MS)]);
-    assert!(!s.admit(2), "turned away past the bound");
+    assert!(!let_in(&mut s, 2), "turned away past the bound");
     s.measured([(1, PEER, 40 * MS + QUEUE_WITHIN)]);
-    assert!(s.admit(2), "admitted at the bound");
+    assert!(let_in(&mut s, 2), "admitted at the bound");
     s.measured([(1, PEER, Duration::from_secs(1))]);
     s.ended(1);
     s.ended(2);
-    assert!(s.admit(1), "serving none, whatever the queue");
+    assert!(let_in(&mut s, 1), "serving none, whatever the queue");
 }
 
 /// A write on a connection the provider holds none of is let through: only the in-process wire has one.
 #[test]
 fn a_write_on_a_connection_never_measured_is_not_paced() {
-    let mut s = Sends::new(Instant::now());
+    let mut s = Sends::<u64, u64>::new(Instant::now());
     let now = Instant::now();
     assert!((0..64).all(|i| s.write(false, WRITE as u64, i, now).is_some()));
 }
@@ -138,8 +143,8 @@ fn writes_wait_in_the_order_they_asked() {
 #[test]
 fn a_third_get_is_turned_away_however_short_the_queue() {
     let (mut s, _) = serving();
-    assert!(s.admit(2), "a second, the queue empty");
-    assert!(!s.admit(3), "a third, turned away");
+    assert!(let_in(&mut s, 2), "a second, the queue empty");
+    assert!(!let_in(&mut s, 3), "a third, turned away");
 }
 
 /// **A peer first met under load hides no queue**: one served peer learned at 40 ms, one at 240, both now 240.
@@ -147,7 +152,7 @@ fn a_third_get_is_turned_away_however_short_the_queue() {
 #[test]
 fn a_peer_first_met_under_load_hides_no_queue() {
     let (mut s, _) = serving();
-    assert!(s.admit(2));
+    assert!(let_in(&mut s, 2));
     s.measured([(1, PEER, 240 * MS), (2, [2; 32], 240 * MS)]);
     assert_eq!(s.delay(), Some(200 * MS));
 }
@@ -169,4 +174,42 @@ fn a_redial_keeps_its_peer_s_baseline() {
     s.measured([]);
     s.measured([(1, PEER, 240 * MS)]);
     assert_eq!(s.delay(), Some(200 * MS));
+}
+
+/// Serving its two gets, its rate `rate`: queued gets past them wait.
+fn full(rate: f64) -> Sends<u64, u64> {
+    let (mut s, _) = serving();
+    assert!(let_in(&mut s, 2));
+    s.rate = rate;
+    s
+}
+
+/// **Gets past the two served queue by their part and go earliest first**, as the spike's source served its seeders'
+/// pulls. Planted: by arrival.
+#[test]
+fn queued_gets_go_earliest_part_first() {
+    let mut s = full(1_000_000.0);
+    assert!(matches!(s.admit(3, 9 * 512, 9), Admit::Queued));
+    assert!(matches!(s.admit(4, 2 * 512, 2), Admit::Queued));
+    s.ended(1);
+    assert_eq!(s.next(), [2], "part 2 before part 9");
+}
+
+/// **No more wait than the pace answers within a get's bound**: three at 1 MB/s, none at the start. Planted: a queue
+/// of any length.
+#[test]
+fn gets_past_what_the_pace_answers_within_its_bound_are_turned_away() {
+    let mut s = full(1_000_000.0);
+    for conn in 3..6 {
+        assert!(matches!(s.admit(conn, 0, conn), Admit::Queued));
+    }
+    assert!(
+        matches!(s.admit(6, 0, 6), Admit::Away),
+        "ANSWER_WITHIN x rate / part, less the two served"
+    );
+    let mut s = full(PACE_START);
+    assert!(
+        matches!(s.admit(3, 0, 3), Admit::Away),
+        "the start's pace answers none in time"
+    );
 }

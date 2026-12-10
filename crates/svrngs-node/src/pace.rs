@@ -4,6 +4,9 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
+use crate::iroh::BLOBS_RECEIVE_WINDOW;
+use crate::node::ANSWER_WITHIN;
+
 /// The most queue a holder keeps at its uplink: v4 pinged p95 99.9 and 127.0 ms against a 140 ms bar, 512 KiB windows.
 pub(super) const QUEUE_WITHIN: Duration = Duration::from_millis(60);
 
@@ -28,16 +31,25 @@ const MOVES_EVERY: Duration = Duration::from_millis(200);
 /// A peer, by its key: its least RTT outlives a connection, so a redial under load keeps the baseline it learned quiet.
 pub(super) type Peer = [u8; 32];
 
+/// How a get is answered: let in now, queued by the part it asks, or turned away (`RateLimited`).
+pub(super) enum Admit<G> {
+    Now(G),
+    Queued,
+    Away,
+}
+
 /// A holder's sends: the pace it learned, the writes waiting on it, each peer's RTTs and each connection's gets.
-pub(super) struct Sends<A> {
+pub(super) struct Sends<A, G> {
     /// Bytes a second, kept through idle spells: a new ask starts at what the uplink took last.
     rate: f64,
     tokens: f64,
     /// Each peer's least RTT ever, and each connection's peer and RTT now.
     least: BTreeMap<Peer, Duration>,
     rtts: BTreeMap<u64, (Peer, Duration)>,
-    /// Gets served on each connection.
+    /// Gets served on each connection, and those queued, earliest part first, then by arrival.
     serving: BTreeMap<u64, usize>,
+    queued: BTreeMap<(u64, u64), (u64, G)>,
+    arrived: u64,
     /// Writes waiting on the pace, in the order they asked.
     waiting: VecDeque<(f64, A)>,
     /// What was let out in the last second, by when, so the pace rises only while it is what holds writes back.
@@ -46,7 +58,7 @@ pub(super) struct Sends<A> {
     last_grant: Instant,
 }
 
-impl<A> Sends<A> {
+impl<A, G> Sends<A, G> {
     pub(super) fn new(now: Instant) -> Self {
         Sends {
             rate: PACE_START,
@@ -54,6 +66,8 @@ impl<A> Sends<A> {
             least: BTreeMap::new(),
             rtts: BTreeMap::new(),
             serving: BTreeMap::new(),
+            queued: BTreeMap::new(),
+            arrived: 0,
             waiting: VecDeque::new(),
             let_out: VecDeque::new(),
             last_tick: now,
@@ -63,7 +77,7 @@ impl<A> Sends<A> {
 
     /// Whether a get is served or a write waits: only then does the pace tick.
     pub(super) fn busy(&self) -> bool {
-        !self.serving.is_empty() || !self.waiting.is_empty()
+        !self.serving.is_empty() || !self.queued.is_empty() || !self.waiting.is_empty()
     }
 
     /// Each connection's peer and RTT now, on its selected path.
@@ -88,16 +102,45 @@ impl<A> Sends<A> {
             .max()
     }
 
-    /// Whether a get on `conn` is served now: when none is, or while fewer than [`SERVING_MOST`] are and the queue is
-    /// within [`QUEUE_WITHIN`]; counted if so.
-    pub(super) fn admit(&mut self, conn: u64) -> bool {
-        let serving: usize = self.serving.values().sum();
-        let room = serving < SERVING_MOST && self.delay().is_none_or(|d| d <= QUEUE_WITHIN);
-        let open = serving == 0 || room;
-        if open {
+    /// A get on `conn` asking `part` first, `go` handed back to serve it: now, once its turn comes, or never.
+    pub(super) fn admit(&mut self, conn: u64, part: u64, go: G) -> Admit<G> {
+        if self.queued.is_empty() && self.room() {
             *self.serving.entry(conn).or_default() += 1;
+            return Admit::Now(go);
         }
-        open
+        if self.queued.len() >= self.answered_within() {
+            return Admit::Away;
+        }
+        self.arrived += 1;
+        self.queued.insert((part, self.arrived), (conn, go));
+        Admit::Queued
+    }
+
+    /// Whether one more get is let in: when none is, or while fewer than [`SERVING_MOST`] are and the queue at the
+    /// uplink is within [`QUEUE_WITHIN`].
+    fn room(&self) -> bool {
+        let serving: usize = self.serving.values().sum();
+        serving == 0 || (serving < SERVING_MOST && self.delay().is_none_or(|d| d <= QUEUE_WITHIN))
+    }
+
+    /// How many gets may wait: each waits out a part per get ahead of it at the pace, within its asker's
+    /// [`ANSWER_WITHIN`].
+    fn answered_within(&self) -> usize {
+        let parts = self.rate * ANSWER_WITHIN.as_secs_f64() / f64::from(BLOBS_RECEIVE_WINDOW);
+        (parts as usize).saturating_sub(self.serving.values().sum())
+    }
+
+    /// The queued gets let in now, earliest part first, as gets end and the queue at the uplink allows.
+    pub(super) fn next(&mut self) -> Vec<G> {
+        let mut gone = Vec::new();
+        while self.room() {
+            let Some((_, (conn, go))) = self.queued.pop_first() else {
+                break;
+            };
+            *self.serving.entry(conn).or_default() += 1;
+            gone.push(go);
+        }
+        gone
     }
 
     /// A get on `conn` ended, however it ended.
@@ -108,9 +151,10 @@ impl<A> Sends<A> {
         }
     }
 
-    /// `conn` closed: none of its gets is served.
+    /// `conn` closed: none of its gets is served or waits.
     pub(super) fn closed(&mut self, conn: u64) {
         self.serving.remove(&conn);
+        self.queued.retain(|_, (c, _)| *c != conn);
     }
 
     /// A write of `size`, handed back if it goes now; one on a connection the provider holds none of is not paced.
@@ -169,10 +213,11 @@ impl<A> Sends<A> {
         go
     }
 
-    /// What the pace says of itself: its rate in bytes a second, the queue, gets served and writes waiting.
-    pub(super) fn said(&self) -> (u64, Option<Duration>, usize, usize) {
+    /// What the pace says of itself: its rate in bytes a second, the queue, gets served and queued, writes waiting.
+    pub(super) fn said(&self) -> (u64, Option<Duration>, [usize; 3]) {
         let served = self.serving.values().sum();
-        (self.rate as u64, self.delay(), served, self.waiting.len())
+        let counts = [served, self.queued.len(), self.waiting.len()];
+        (self.rate as u64, self.delay(), counts)
     }
 }
 
