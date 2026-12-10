@@ -14,6 +14,7 @@ use axum::routing::get;
 use axum::{Form, Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::num::NonZeroU16;
 use std::path::PathBuf;
@@ -36,6 +37,7 @@ use crate::plan::{self, run, Availability, Done};
 use crate::publication::Request as InGroup;
 use crate::redeem::AskTerms;
 use crate::share::{self, Share, ShareRefusal};
+use crate::source::disk;
 
 /// The home page's host, before its port.
 const HOST: &str = "svrngs.localhost";
@@ -414,10 +416,26 @@ async fn lent(State(at): State<Asking>) -> Response {
     let signing: Vec<_> = (all.iter().filter(|l| l.terms.sign_in_with_svrngs.is_some()))
         .map(|l| l.name.to_string())
         .collect();
-    // How apps read each, by its groups' own terms as well as svrngs's; a
-    // lend whose groups' terms can't be read says why in their place.
     let (mut readers, mut headers) = (serde_json::Map::new(), serde_json::Map::new());
+    let (mut borrowing, mut sharing, mut proposed) =
+        (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+    let (home, dir) = (crate::folder::home(), &at.door.data_dir);
     for l in &all {
+        // Each group a lend's keys let in, with its limit and use, `null` when unreadable; never a key or a computer
+        // (B7); plus each unallowed `sends:` path.
+        let unsent = share::unsent(l);
+        for k in &l.terms.keys {
+            let used = at.door.using.used((l.name.clone(), Some(k.since())));
+            let line = serde_json::json!({ "name": k.name, "at_once": k.at_once, "used": used.await, "unsent": unsent });
+            borrowing.entry(&l.name).or_insert_with(Vec::new).push(line);
+        }
+        sharing.extend(plan::shared_while(l).map(|said| (&l.name, said)));
+        // What an agent's share proposed for a lend's code not shown, by its folder: in its lender's own list alone.
+        let offer = (l.terms.source.is_none()).then(|| disk::proposed(dir, &l.name));
+        let shown = |p: crate::source::Proposed| disk::shown(&p.folder, home.as_deref());
+        proposed.extend(offer.flatten().map(|p| (&l.name, shown(p))));
+        // How apps read each, by its groups' own terms as well as svrngs's; a
+        // lend whose groups' terms can't be read says why in their place.
         let (terms, by) = match terms_of(&at, l).await {
             Ok(read) => read,
             Err(why) => {
@@ -444,21 +462,6 @@ async fn lent(State(at): State<Asking>) -> Response {
         tracing::debug!(target: "home", lend = %l.name, read, by, "home: how apps read a lend, by its groups' terms and svrngs's, or why those can't be read");
         readers.extend(read.then(|| (l.name.to_string(), said)));
     }
-    // Each group a lend's keys let in, with its limit and use, `null` when unreadable; never a key or a computer (B7);
-    // plus each unallowed `sends:` path.
-    let mut borrowing = std::collections::BTreeMap::<_, Vec<_>>::new();
-    for l in &all {
-        let unsent = share::unsent(l);
-        for k in &l.terms.keys {
-            let used = at.door.using.used((l.name.clone(), Some(k.since())));
-            let line = serde_json::json!({ "name": k.name, "at_once": k.at_once, "used": used.await, "unsent": unsent });
-            borrowing.entry(&l.name).or_default().push(line);
-        }
-    }
-    let sharing: std::collections::BTreeMap<_, _> = all
-        .iter()
-        .filter_map(|l| plan::shared_while(l).map(|said| (&l.name, said)))
-        .collect();
     let usage = at
         .door
         .using
@@ -468,18 +471,6 @@ async fn lent(State(at): State<Asking>) -> Response {
             tracing::warn!(target: "home", why, "home: shared HTTP activity cannot be read");
         })
         .ok();
-    // What an agent's share proposed for a lend's code not shown, by its folder: in its lender's own list alone.
-    let home = crate::folder::home();
-    let proposed: std::collections::BTreeMap<_, _> =
-        (all.iter().filter(|l| l.terms.source.is_none()))
-            .filter_map(|l| {
-                Some((
-                    &l.name,
-                    crate::source::disk::proposed(&at.door.data_dir, &l.name)?,
-                ))
-            })
-            .map(|(name, p)| (name, crate::source::disk::shown(&p.folder, home.as_deref())))
-            .collect();
     Json(serde_json::json!({ "lent": lent, "signing": signing, "readers": readers, "headers": headers, "sharing": sharing, "borrowing": borrowing, "usage": usage, "proposed": proposed }))
         .into_response()
 }
