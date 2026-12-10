@@ -181,10 +181,11 @@ Now when anyone lends a program by that name to House, from a terminal or the ho
 svrngs share 11434 --program ollama --group House
 ```
 
-`share` says one line for each path the file keeps back:
+`share` says who can open it, then everything the file keeps back, in one line:
 
 ```
-They cannot open /api/delete: your groups' programs/ollama.txt keeps it back.
+You lend ollama (port 11434) to House, as many at once as want it. …
+They cannot open /api/delete, /api/pull, /api/create, /api/copy, /api/push, /api/blobs: your groups' programs/ollama.txt keeps them back.
 ```
 
 Good to know:

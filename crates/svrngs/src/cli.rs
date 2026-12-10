@@ -2086,10 +2086,15 @@ impl std::fmt::Display for Said {
                 }
                 let (table, group) = (share::kept_of(kind, ""), share::kept_of(kind, theirs));
                 let (kept, typed): (Vec<_>, Vec<_>) = lend.terms.refused.iter().partition(|p| table.contains(p));
-                let said = format!(": your groups' programs/{kind}.txt keeps it back");
-                for path in typed {
-                    let why = if group.contains(path) { said.as_str() } else { "" };
-                    writeln!(f, "They cannot open {}{why}.", path.as_str())?;
+                // One line for each reason paths are kept back, never one line a path.
+                let (filed, own): (Vec<&RefusedPath>, Vec<_>) = typed.into_iter().partition(|p| group.contains(p));
+                let listed = |paths: &[&RefusedPath]| paths.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", ");
+                if !own.is_empty() {
+                    writeln!(f, "They cannot open {}.", listed(&own))?;
+                }
+                if !filed.is_empty() {
+                    let them = if filed.len() == 1 { "it" } else { "them" };
+                    writeln!(f, "They cannot open {}: your groups' programs/{kind}.txt keeps {them} back.", listed(&filed))?;
                 }
                 if !kept.is_empty() {
                     let paths: Vec<&str> = kept.iter().map(|p| p.as_str()).collect();

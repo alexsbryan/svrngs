@@ -1080,18 +1080,19 @@ async fn share_keeps_what_a_group_s_programs_file_adds_and_says_so() {
 
     std::fs::write(
         lab.join("kokoro.txt"),
-        "# Lab's kokoro\n- kokoro keeps: /admin\n",
+        "# Lab's kokoro\n- kokoro keeps: /admin /setup\n",
     )
     .unwrap();
-    until_read(&sam, &ids["Lab"], "kokoro", "/admin").await;
+    until_read(&sam, &ids["Lab"], "kokoro", "/setup").await;
     let said = shares(&lender, &["9011", "--program", "kokoro", "--group", "Lab"]).await;
     let said = said.expect("kokoro is lent");
+    // The file's paths are said in one line, not one line each.
     assert!(
-        said.lines().any(
-            |l| l == "They cannot open /admin: your groups' programs/kokoro.txt keeps it back."
-        ),
+        said.lines().any(|l| l
+            == "They cannot open /admin, /setup: your groups' programs/kokoro.txt keeps them back."),
         "{said}"
     );
+    assert_eq!(said.matches("They cannot open").count(), 2, "{said}");
     assert!(
         said.lines().any(
             |l| l.starts_with("They cannot open /docs, /openapi.json: svrngs keeps these back")
