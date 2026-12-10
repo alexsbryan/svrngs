@@ -1726,7 +1726,7 @@ unfolded, one wide column, and says so plainly when the name is not lent
 here, as an old bookmark's may not be (`home/page/lent-row.js` `LendPage`).
 A lend going with another (GIVE §6.1) says Follows it there, in place of
 who can open it and how many at once, with Stand alone under More
-settings; a lend alone has Goes with… there, and each says what changes
+settings; a lend alone has Goes with there, and each says what changes
 before its yes (`GoesWith`). **What you can use**: each
 group a cell linking to its page, with how many apps it shares once its
 section has read, and what was borrowed by a link (`home/page/join-form.js`

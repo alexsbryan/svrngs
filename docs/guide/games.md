@@ -55,7 +55,7 @@ setting it had from the set. `svrngs approve valheim` and `svrngs unshare valhei
 A friend on an older svrngs sees two rows and connects each.
 
 On the home page, open the second lend's **Configure**, then **More
-settings**, and press `valheim` under **Goes with…**. It says what changes;
+settings**, and press `valheim` under **Goes with**. It says what changes;
 **Yes, go with valheim** makes it so. Its page then says *Follows valheim.*,
 and **Stand alone** takes it out again.
 

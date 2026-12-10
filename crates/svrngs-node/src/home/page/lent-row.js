@@ -357,7 +357,7 @@ function HowMany({ lend, state, doing, send }) {
 }
 
 // Goes with (GIVE §6.1 #7): a companion stands alone; a lend alone goes with another alone, which then decides
-// who can open it and how many at once. Each asks first what changes (`Asking`).
+// who can open it and how many at once. Each asks first what changes (`Asking`). No "…": here it means still at work.
 /** @param {{ lend: Lend, can: string[], doing: { state: string }, send: (message: Message) => void }} props */
 function GoesWith({ lend, can, doing, send }) {
   /** @param {string | null} main */
@@ -366,7 +366,7 @@ function GoesWith({ lend, can, doing, send }) {
     return html`<${Act} words="Stand alone" doing=${doing} on=${to(null)} send=${send} />`;
   const each = (/** @type {string} */ main) =>
     html`<${Act} words=${main} aria=${{ 'aria-label': `Go with ${main}` }} doing=${doing} on=${to(main)} send=${send} />`;
-  return can.length > 0 && html`<p>Goes with…</p>${can.map(each)}`;
+  return can.length > 0 && html`<p>Goes with</p>${can.map(each)}`;
 }
 
 // What a change the node asked about first says (home.rs `change`): its
