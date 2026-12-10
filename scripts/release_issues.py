@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""Each issue a release ships, marked with it (docs/DESIGN.md §7, `scripts/release.sh`, step 2).
+"""Each issue a release ships, marked with it, and each fixed on main before then (docs/DESIGN.md §7, step 2).
 
 An issue closed as done by a pull request or a commit that the release's tag holds, and the tag before it does not,
 goes in the milestone named as the release ("V1.22.0"), made closed with the release's page as its description, and
 is told once, in a comment, where to get it. One closed with nothing named as what closed it (closed by hand) is
 listed for a person to place, never guessed at. An issue already in the release's milestone is left as it is, so a
-run again changes nothing.
+run again changes nothing. Its label `in main` is taken off and `released` put on.
+
+Before then, an issue closed as done by what main holds and no release's tag does carries `in main`: GitHub closes
+an issue as its fix merges, so closed alone says nothing of whether anyone can get the fix yet. Reopened, it loses it.
 
 `release_issues.py <tag> [--plan]`: .github/workflows/release-issues.yml runs it when a release is published, or
-for a tag asked by workflow_dispatch. `--plan` says what it would do and does nothing. It reads git and GitHub
-through `gh`, from a checkout holding every tag.
+for a tag asked by workflow_dispatch. `release_issues.py --issue <number> [--plan]`: the same workflow, as an
+issue is closed or reopened, puts `in main` on it or takes it off. `--plan` says what it would do and does nothing.
+It reads git and GitHub through `gh`, from a checkout of main holding every tag.
 """
 import json
 import re
@@ -18,11 +22,16 @@ import sys
 
 REPO = "alexsbryan/svrngs"
 VERSION = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+IN_MAIN, RELEASED = "in main", "released"
+LABELS = {IN_MAIN: ("fbca04", "Fixed on main, in no release yet"),
+          RELEASED: ("0e8a16", "In a published release: its milestone names which")}
+CLOSER = """timelineItems(itemTypes: [CLOSED_EVENT], last: 1) { nodes { ... on ClosedEvent { closer {
+      __typename ... on PullRequest { mergeCommit { oid } } ... on Commit { oid } } } } }"""
+ONE = """query($n: Int!) { repository(owner: "alexsbryan", name: "svrngs") { issue(number: $n) {
+    number state stateReason labels(first: 50) { nodes { name } } %s } } }""" % CLOSER
 CLOSED = """query($after: String) { repository(owner: "alexsbryan", name: "svrngs") {
   issues(states: CLOSED, first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes {
-    number stateReason milestone { title }
-    timelineItems(itemTypes: [CLOSED_EVENT], last: 1) { nodes { ... on ClosedEvent { closer {
-      __typename ... on PullRequest { mergeCommit { oid } } ... on Commit { oid } } } } } } } } }"""
+    number stateReason milestone { title } %s } } } }""" % CLOSER
 
 
 def run(*args):
@@ -66,16 +75,62 @@ def shipped(issues, title, holds):
     return sorted(ships), sorted(by_hand)
 
 
+def waiting(issue, on_main, released):
+    """Whether `issue` is fixed on main and in no release yet: closed as done by a commit main holds, no tag does."""
+    sha = closer(issue) if issue["state"] == "CLOSED" and issue["stateReason"] == "COMPLETED" else None
+    return sha is not None and on_main(sha) and not released(sha)
+
+
 def told(title, url):
     """The comment an issue is told, once."""
     return f"This shipped in {title}: {url}"
 
 
+def within(ref, sha):
+    """Whether `ref` holds the commit, by git; one git does not hold is not."""
+    return subprocess.run(["git", "merge-base", "--is-ancestor", sha, ref], capture_output=True).returncode == 0
+
+
 def held_by(tag, before):
-    """Whether a commit is in `tag` and not in `before`, by git; a commit git does not hold is not."""
-    def within(ref, sha):
-        return subprocess.run(["git", "merge-base", "--is-ancestor", sha, ref], capture_output=True).returncode == 0
+    """Whether a commit is in `tag` and not in `before`."""
     return lambda sha: within(tag, sha) and not (before and within(before, sha))
+
+
+def in_a_release(sha):
+    """Whether any release's tag holds the commit."""
+    return any(VERSION.match(t) for t in run("git", "tag", "--contains", sha).split())
+
+
+def labels():
+    """The two labels, made where the repository has neither."""
+    have = {label["name"] for label in json.loads(run("gh", "api", "--paginate", f"repos/{REPO}/labels?per_page=100"))}
+    for name, (colour, says) in LABELS.items():
+        if name not in have:
+            made = ["-f", f"name={name}", "-f", f"color={colour}", "-f", f"description={says}"]
+            run("gh", "api", f"repos/{REPO}/labels", *made)
+
+
+def label(n, name, on):
+    """`name` put on issue `n`, or taken off: off where it is not is no change, any other refusal stops the run."""
+    if on:
+        return run("gh", "api", f"repos/{REPO}/issues/{n}/labels", "-f", f"labels[]={name}")
+    done = subprocess.run(["gh", "api", "-X", "DELETE", f"repos/{REPO}/issues/{n}/labels/{name.replace(' ', '%20')}"],
+                          capture_output=True, text=True)
+    if done.returncode != 0 and "404" not in done.stderr:
+        sys.exit(f"release_issues: {name} not taken off #{n}: {done.stderr.strip()}")
+
+
+def one(n, plan=False):
+    """`in main` on issue `n` where it is fixed on main and in no release, off where it is not."""
+    issue = json.loads(run("gh", "api", "graphql", "-f", f"query={ONE}", "-F", f"n={n}"))["data"]["repository"]["issue"]
+    wants = waiting(issue, lambda sha: within("HEAD", sha), in_a_release)
+    has = IN_MAIN in {label["name"] for label in issue["labels"]["nodes"]}
+    print(f"#{n}: {'in main, in no release yet' if wants else 'not waiting on a release'}; `{IN_MAIN}` "
+          f"{'stays' if wants == has else ('put on' if wants else 'taken off')}")
+    if wants != has and not plan:
+        labels()
+        label(n, IN_MAIN, wants)
+    return 0
 
 
 def closed_issues():
@@ -117,8 +172,11 @@ def main(tag, plan=False):
     if plan or not ships:
         return 0
     number = milestone(title, url)
+    labels()
     for n in ships:
         run("gh", "api", "-X", "PATCH", f"repos/{REPO}/issues/{n}", "-F", f"milestone={number}")
+        label(n, IN_MAIN, False)
+        label(n, RELEASED, True)
         run("gh", "api", f"repos/{REPO}/issues/{n}/comments", "-f", f"body={told(title, url)}")
         print(f"#{n}: in {title}, told")
     return 0
@@ -127,6 +185,8 @@ def main(tag, plan=False):
 if __name__ == "__main__":
     flags = [a for a in sys.argv[1:] if a.startswith("--")]
     names = [a for a in sys.argv[1:] if not a.startswith("--")]
-    if len(names) != 1 or set(flags) - {"--plan"}:
-        sys.exit("usage: release_issues.py <tag> [--plan]")
+    if len(names) != 1 or set(flags) - {"--plan", "--issue"} or ("--issue" in flags and not names[0].isdigit()):
+        sys.exit("usage: release_issues.py <tag> [--plan], or release_issues.py --issue <number> [--plan]")
+    if "--issue" in flags:
+        sys.exit(one(int(names[0]), plan="--plan" in flags))
     sys.exit(main(names[0], plan="--plan" in flags))

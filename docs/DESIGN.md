@@ -3867,10 +3867,13 @@ typed as they are, so the page carries its release's signature
    below, whose script reads the GitHub release back. The GitHub release,
    once published, starts `release-issues.yml`: each issue closed as done
    by a pull request or commit the tag holds, and the tag before does not,
-   goes in the closed milestone named as the release ("V1.22.0") and is
-   told once where to get it (`scripts/release_issues.py`). An issue
-   closed by hand names nothing that closed it, so the run lists it for
-   the operator to place, never guessing its release.
+   goes in the closed milestone named as the release ("V1.22.0"), its
+   label `in main` swapped for `released`, and is told once where to get
+   it (`scripts/release_issues.py`). GitHub closes an issue as its fix
+   merges, so the same workflow labels it `in main` then, until a release
+   ships it; reopened, it loses the label. An issue closed by hand names
+   nothing that closed it, so the run lists it for the operator to place,
+   never guessing its release.
 
 Between build and publish, each release records svrngs-db's tests on each of
 the four targets it ships, since the gate runs on one computer and the
