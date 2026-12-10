@@ -17,9 +17,9 @@ fn main() -> ExitCode {
     let command = match cli::parse(std::env::args()) {
         Ok(c) => c,
         Err(why) => {
+            // The whole help after one wrong word buried the error under ~290 lines (svrn-docs first-home-run, B5).
             eprintln!("svrngs: {why}");
-            eprintln!();
-            eprintln!("{}", cli::USAGE);
+            eprintln!("Type `svrngs help` to see every command.");
             // Usage is a refusal, not an abstention: the command ran and
             // said no to what was typed.
             return ExitCode::from(1);

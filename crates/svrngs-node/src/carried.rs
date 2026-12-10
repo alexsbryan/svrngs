@@ -260,7 +260,7 @@ fn brought(at: &Asking, group: &str, asker: &str, apps: &[String]) -> Given {
 
 /// `group`'s own folder under `data_dir`, the one its name places, never another it shares; none where it keeps none of
 /// its own.
-fn own_folder(
+pub(super) fn own_folder(
     data_dir: &Path,
     group: &str,
     seed: Option<&Seed>,
@@ -326,9 +326,8 @@ fn says(at: &Asking, (group, app): (&str, &str), asker: &str) -> Result<Value, W
     let standing = at.host.rail.standing(group).map_err(|e| unread(&e))?;
     standing.member(asker).ok_or(NOT_IN)?;
     let read = at.door.folders.layout(group).map_err(|e| unread(&e))?;
-    let files = now(&read.placed, app);
-    (!files.is_empty()).then_some(()).ok_or(NOT_HERE)?;
-    Ok(json!({ "op": "runs", "app": app, "files": files }))
+    let act = svrngs_core::Runs::yes(app, now(&read.placed, app)).ok_or(NOT_HERE)?;
+    Ok(json!(act))
 }
 
 /// The files of the app `kind` that `placed` places now, under its path.

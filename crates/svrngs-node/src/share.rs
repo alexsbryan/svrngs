@@ -533,6 +533,91 @@ pub fn unrecognized(kind: &Program) -> Option<String> {
     ))
 }
 
+/// Whether lending `kind` asks its lender which paths to keep back (can-73253e18435e): a page of a program svrngs ships
+/// no terms for.
+pub fn asks_paths(kind: &Program, raw: Option<Raw>) -> bool {
+    let asks = raw.is_none() && !rows().any(|(_, known, _)| known == *kind);
+    tracing::debug!(target: "share", %kind, ?raw, asks, "share: whether its lender is asked which paths to keep back");
+    asks
+}
+
+/// What a lend keeps back unless its lender says otherwise: `given`, and what `last`, their last lend of it, kept that
+/// `given` leaves open.
+pub fn stronger(
+    given: &[RefusedPath],
+    last: &[RefusedPath],
+) -> (Vec<RefusedPath>, Vec<RefusedPath>) {
+    let open = |p: &&RefusedPath| !given.iter().any(|g| g.covers(p.as_str()));
+    let reopened: Vec<RefusedPath> = last.iter().filter(open).cloned().collect();
+    let kept = given.iter().chain(&reopened).cloned().collect();
+    tracing::debug!(target: "share", given = given.len(), last = last.len(), reopened = reopened.len(), "share: the stronger of a lend's paths and its last lend's");
+    (kept, reopened)
+}
+
+/// Paths as a person reads them, a space between each.
+pub fn spaced(paths: &[RefusedPath]) -> String {
+    let paths: Vec<&str> = paths.iter().map(RefusedPath::as_str).collect();
+    paths.join(" ")
+}
+
+/// The one question lending `kind` asks (can-73253e18435e), `kept` what it keeps back unless its lender says otherwise.
+pub fn keep_back_question(kind: &Program, kept: &[RefusedPath]) -> String {
+    let but = match kept {
+        [] => String::new(),
+        _ => format!(" except {}", spaced(kept)),
+    };
+    format!("Friends can reach every part of {kind}{but}. Keep any paths back? e.g. /api/delete")
+}
+
+/// What its lender is told of `reopened`, paths their last lend of `kind` kept that its terms leave open, `by` whom.
+pub fn reopened_words(kind: &Program, reopened: &[RefusedPath], by: &str) -> Option<String> {
+    let it = match reopened {
+        [] => return None,
+        [_] => "it",
+        _ => "them",
+    };
+    let whose = Some(by).filter(|b| !b.is_empty());
+    let whose = whose.map_or(String::new(), |by| {
+        format!(", which your groups' terms leave open{by}")
+    });
+    let paths = spaced(reopened);
+    Some(format!("Your last lend of {kind} kept back {paths}{whose}. svrngs keeps {it} back unless you say otherwise."))
+}
+
+/// A lender's answer to [`keep_back_question`]: nothing typed keeps `kept`, `-` keeps nothing back, else the paths
+/// typed.
+pub fn kept_answer(answer: &str, kept: Vec<RefusedPath>) -> Result<Vec<RefusedPath>, LendError> {
+    let typed = answer.split(|c: char| c.is_whitespace() || c == ',');
+    let typed: Vec<&str> = typed.filter(|p| !p.is_empty()).collect();
+    tracing::debug!(target: "share", typed = typed.len(), "share: its lender's answer to which paths to keep back");
+    match typed.as_slice() {
+        [] => Ok(kept),
+        ["-"] => Ok(Vec::new()),
+        _ => typed.iter().map(|p| RefusedPath::parse(p)).collect(),
+    }
+}
+
+/// Whether `kept` differs from what `terms`, a group's file, keeps back of `kind`: only then is it offered as theirs.
+pub fn offers(kind: &Program, kept: &[RefusedPath], terms: &str) -> bool {
+    let suggested = kept_of(kind, terms);
+    kept.iter().any(|p| !suggested.contains(p)) || suggested.iter().any(|p| !kept.contains(p))
+}
+
+/// `terms`, a group's file for `kind` that fits, with its `keeps:` rows made `kept`: the text saved as the group's
+/// terms.
+pub fn with_kept(kind: &Program, terms: &str, kept: &[RefusedPath]) -> String {
+    let keeps = |l: &&str| {
+        let parsed = row(l.split('#').next().unwrap_or("").trim());
+        parsed.is_some_and(|(_, k, how)| k == *kind && how.split(':').next() == Some("keeps"))
+    };
+    let rest = terms.lines().filter(|l| !keeps(l));
+    let mut text: String = rest.map(|l| format!("{l}\n")).collect();
+    if !kept.is_empty() {
+        text += &format!("- {kind} keeps: {}\n", spaced(kept));
+    }
+    text
+}
+
 /// Whether `said` is `known` with the case changed or a letter or two
 /// slipped: what the two share, each end, leaves at most two letters over.
 fn slipped(known: &str, said: &str) -> bool {
@@ -779,7 +864,7 @@ pub async fn sign_in_readers(
 /// Whether something on this computer accepts a TCP connection on `port`:
 /// upstream's `probe_origin`, over each port [`listening`] asks.
 #[expect(clippy::disallowed_methods, reason = "dial: unwritten probe")]
-fn answers(port: &NonZeroU16) -> bool {
+pub fn answers(port: &NonZeroU16) -> bool {
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port.get()));
     std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok()
 }

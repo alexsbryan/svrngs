@@ -179,20 +179,23 @@ test('the phone’s yes to a new version runs it, one act at a time', () => {
   assert.ok(acts.takes.yes(step.state, { app: 'Money' }).refused, 'a second while one is out');
 });
 
-// The phone's yes to a new version (web/page/acts.js `running`): the act
-// named at the computer (/runs), signed here as the chain's next line after
-// the last kept, kept unsent, then carried (/carry), none unsent after; a
-// carry refused keeps the line unsent, said why.
+// The phone's yes to a new version (web/page/acts.js `running`): the files
+// named at the computer (/runs), signed here as a yes to the app the page
+// asked, the chain's next line after the last kept, kept unsent, then
+// carried (/carry), none unsent after; a carry refused keeps the line
+// unsent, said why. Planted: the computer names another app; red with its
+// act signed as it came.
 test('the phone’s yes to a new version is signed as its next line and carried', async () => {
-  const sign = { act: 'runs', app: 'Money' };
+  const files = { 'apps/Money/index.html': 'ab'.repeat(32) };
+  const sign = { op: 'runs', app: 'Other', files };
   const run = (carryAnswer) => {
     const asked = [];
     const signed = [];
     const { running } = cut('../../page/acts.js', ['carry', 'running'], {
       wasm: async () => ({
-        sign_line: (key, id, now, seq, prev, act) => {
-          signed.push([key, id, seq, prev, JSON.parse(act)]);
-          return JSON.stringify({ seq, id: `line-${seq}`, act });
+        sign_yes: (key, id, now, seq, prev, app, named) => {
+          signed.push([key, id, seq, prev, app, JSON.parse(named)]);
+          return JSON.stringify({ seq, id: `line-${seq}` });
         },
       }),
       store: { unseal: async () => 'KEY', opened: async (group) => group },
@@ -207,7 +210,7 @@ test('the phone’s yes to a new version is signed as its next line and carried'
   const group = { id: 'house', line: { seq: 4, id: 'line-4' }, unsent: [] };
   const done = run(async () => ({}));
   const acted = await done.running(group, 'Money');
-  assert.deepEqual(data(done.signed), [['KEY', 'house', 5, 'line-4', sign]]);
+  assert.deepEqual(data(done.signed), [['KEY', 'house', 5, 'line-4', 'Money', files]]);
   assert.deepEqual(
     done.asked.map(([path]) => path),
     ['/runs', '/carry'],

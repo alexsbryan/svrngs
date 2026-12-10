@@ -469,7 +469,11 @@ impl Flow {
         first: Vec<u8>,
         more: &mut tokio::sync::mpsc::Receiver<Vec<u8>>,
     ) -> Result<(), Unsent> {
-        self.check(judged).await?;
+        if let Err(unsent) = self.check(judged).await {
+            let queued = more.len();
+            tracing::debug!(target: "door", port = self.port, len = first.len(), queued, ?unsent, "udp: a packet dropped unsent — the port's check before it held it; the queued wait");
+            return Err(unsent);
+        }
         let sweep = tokio::time::Instant::now() + super::udp::SWEEP;
         let mut batch = vec![first];
         while !batch.is_empty() {

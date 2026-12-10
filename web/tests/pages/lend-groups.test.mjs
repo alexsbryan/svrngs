@@ -67,9 +67,38 @@ test('a new lend chooses its groups and sends exactly those stable ids', () => {
       terms: null,
       pid: null,
       start: null,
+      keeps: null,
+      save: false,
       failed: 'refused',
     },
   ]);
+});
+
+// A program svrngs ships no terms for asks which paths to keep back
+// (can-73253e18435e): its review fills the box with what it offers, a path
+// typed keeps the review, and Yes posts the paths and the tick. Planted:
+// the effect's `keeps` always null.
+test('the paths to keep back are offered filled, typed, and posted with Yes', () => {
+  const question = 'Friends can reach every part of ollama. Keep any paths back? e.g. /api/delete';
+  const ask = { question, reopened: null, kept: '/api/delete' };
+  const review = { token: 'reviewed', keeps: [], sends: [] };
+  const drawn = { type: 'drawn', drawn: { terms: '', said: '', review, ask } };
+  const [s, out] = run(
+    LEND,
+    NEW,
+    { type: 'choose', id: 'house', on: true },
+    { type: 'lend' },
+    drawn,
+    { type: 'typed', field: 'keeps', value: '/api/delete /api/pull' },
+    { type: 'save', on: true },
+    { type: 'lend' },
+  );
+  assert.equal(out[1][0].keeps, null, 'nothing asked before the review');
+  assert.equal(s.review?.token, 'reviewed', 'typing a path keeps the review');
+  const yes = out[5][0];
+  assert.deepEqual([yes.keeps, yes.save, yes.token], ['/api/delete /api/pull', true, 'reviewed']);
+  const [filled] = run(LEND, NEW, drawn);
+  assert.equal(filled.keeps, '/api/delete', 'offered filled');
 });
 
 // The program the look showed on the port is sent with its start, so the

@@ -2154,7 +2154,19 @@ the file is found by its word, so a port can't name it before the word is
 known, and the word a lend goes under is its lender's, never another
 member's file's. The lend copies what is
 kept, so its door reads its own file alone, and a changed `programs/` file
-changes nothing until it is lent again. With svrngs stopped, `share` keeps
+changes nothing until it is lent again. A word svrngs ships no terms for
+asks its lender one question, which paths friends can't reach
+(`share::asks_paths`, can-73253e18435e), its answer the lend's own terms:
+the group's `keeps:` and the paths this person's last lend of the program
+kept (`last/<word>.json`, `lend::last_kept`, the one home, outlasting an
+unshare) are what Enter keeps, a path the group's file dropped said with
+who wrote it (`share::stronger`); `-` keeps none. Asked nowhere, as with
+no terminal or `--plan`, the lend keeps that stronger set and says how to
+keep more. The home page asks it with its review, the box filled with
+that set, and its Yes posts the paths (`home.rs` `asked_paths`). The
+answer is then offered as the group's file
+(`folder::save_terms`): a group's file for such a word is a suggestion its
+lender confirms. With svrngs stopped, `share` keeps
 what ships and says so. For a program known to describe itself, the table also
 ships where: `service-desc:`, `service-doc:` and `status:` rows, advice read
 only where the service links none on `/` itself (`described::shipped`),
@@ -2495,7 +2507,30 @@ Seven calls:
    so a symlink parent cannot carry an operation outside that root. A blob
    streams to a fresh exclusive partial, its length checked and bytes synced;
    installation rechecks local metadata before the capability-relative rename.
-   Failure never marks a file as successfully exported.
+   Failure never marks a file as successfully exported. An app's plugin
+   code is never synced: no copy sends, takes or deletes a path under a line
+   of `svrngs-core/src/never_synced.txt` (Obsidian's plugins, themes and
+   snippets first), at any depth, ignoring case (`SyncPath::never_synced`,
+   applied once in a step to what it held, walked and was placed), since a
+   member could plant code that runs on everyone's computer. Stopping a folder
+   (`share --folder <dir> --stop`, or the home page) is this computer's
+   alone: it takes the directory out of `synced.json` and ends its loop
+   between steps, writes no act, deletes no file, and keeps the directory's
+   kept state, so sharing again sends only what changed. A step whose
+   directory is gone, or on another device than the one kept when it was
+   shared (`synced-<group>-<folder>.device`, an empty mount point's), is
+   refused, looked for again within 15 s, walked whole and watched again
+   once back, and said on the home page
+   (`vanished` in `/v1/groups`): an unplugged disk is not a delete of every
+   file in it, whatever their number. Emptying a folder leaves its
+   directory, so it syncs as deletes. Every path with several versions is listed on the
+   home page (`conflicts` in `/v1/groups`), whatever the file's type, with
+   Keep this one and Keep both: one act this computer writes as its person
+   (`Folders::keep_versions`), served on the home page's own origin alone, never
+   on the members' protocol. Keep this one writes the chosen bytes at the
+   path and deletes every other version; Keep both makes each copy beside
+   it a file of its own. Nothing merges, and the conflict's name is
+   unchanged, so every release's copies agree.
    The bytes move by iroh-blobs: a computer serves one blob per get, and a
    hash only to a dialer standing in a group whose folder, or an app, placed
    it there, never a get of many (`folder.rs` `provider`), and fetches

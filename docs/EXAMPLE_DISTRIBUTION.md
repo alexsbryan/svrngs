@@ -3,7 +3,8 @@
 Agreed 2026-12-02. Start after the current push; see [PLAN §1](PLAN.md#1-order-of-work).
 
 Someone who heard about an app can download just that app and get a real
-result on their own computer within 15 minutes. The next example should
+result on their own computer within 15 minutes, and open that same result
+on a phone with nothing installed. The next example should
 need only its folder and a small declaration to get the same download
 and the same place on the svrngs shelf.
 

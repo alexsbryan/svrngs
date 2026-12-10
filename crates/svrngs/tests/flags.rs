@@ -109,6 +109,7 @@ fn every_refusal_keeps_its_exit_code() {
         U::PortsUnread("no".into()),
         U::Api(svrngs_node::api::ApiError::NoAddress(path())),
         U::IssuerAway,
+        U::Offline,
         U::Prompt(io()),
         U::SignIn(svrngs_node::oidc::KeyFailure::Store(path(), io())),
         U::CannotCheck("https://svrnme.sh".into()),

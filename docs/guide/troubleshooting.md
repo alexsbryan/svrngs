@@ -54,11 +54,18 @@ front of what it refuses.
   The link is more than a day old, or a newer link replaced it. Ask for a
   new one.
 - ***"The computer that sent this link did not answer, so it may be off. Try again later."***
-  (phone), *"The computer that sent this link cannot be reached. It may be
-  off: try again later."* (home page), or `svrngs: the computer that sent
-  this link cannot be reached; it may be off, so try again later`.
+  (phone), *"This computer is online, but the computer that sent this link
+  did not answer. It may be off: try again later."* (home page), or
+  `svrngs: this computer is online, but the computer that sent this link
+  did not answer; …`.
   The computer that made the link did not answer. Ask its owner to check
   it is on and awake, then try again.
+- ***"This computer isn’t online yet, so it couldn’t reach the computer that sent this link. …"***
+  (home page), or `svrngs: this computer isn't online yet, …`.
+  Your computer waited 10 seconds and still had no connection to the
+  server it finds other computers through, so the link's computer had no
+  way to answer. Check your internet connection (a phone's hotspot can be
+  slow to start), then try again.
 - ***"Someone in Lab already goes by Bo. …"***
   Someone in the group has that name. If it's you, on your computer press
   **Add your phone or another computer** and open that link here.
@@ -133,6 +140,11 @@ front of what it refuses.
 - **`svrngs: nothing answers on port 8096 on this computer: start it, then share it`**,
   or *"Nothing answers at http://localhost:8096 now: start it, then lend
   it."* on the home page. Start the program, then lend it again.
+- **`svrngs: beszel.orb.local looks like a container on this Mac. svrngs lends what this computer serves on itself: …`**
+  Give the container a port here when you start it, such as
+  `-p 127.0.0.1:8090:8090`, then type `svrngs share 8090`.
+- **`svrngs: 192.168.1.20 is another computer. Install svrngs there and lend it from that one.`**
+  On that computer, type `svrngs share` with the program's port.
 - **The terminal waits after `svrngs share`**, its last line asking about a
   password. Press Enter if the program takes none.
 - ***"No other apps found. Start one, then look again."***
@@ -193,6 +205,10 @@ front of what it refuses.
   The address was opened in a browser, or reached by another name such
   as `localhost`. Give the program the address exactly as copied; open
   the app in a browser from its name on your group's page.
+- **The pantry, or another example you run with `node`, stops with an
+  error from Node itself.** The examples need Node 24 or later.
+  Run `node --version`, and if it's older, get Node from
+  [nodejs.org](https://nodejs.org) ([Examples](examples.md#3-run-one)).
 
 ## Removing someone, and leaving
 

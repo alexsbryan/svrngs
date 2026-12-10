@@ -603,7 +603,7 @@ async fn an_app_asks_the_groups_this_computer_holds_on_the_wire() {
     let made = made_by_alex(&body);
     assert_eq!(
         body,
-        serde_json::json!({ "groups": [{ "id": house.id, "name": "house", "made": made, "person": "alex", "removed": false, "removals": [], "left": false, "keeps": true, "visiting": [], "slots": 2, "folders": [], "waiting": [], "fallback": null, "vacates": true }], "key": actor_of(&signing(1)), "share": null, "answered": 0 }),
+        serde_json::json!({ "groups": [{ "id": house.id, "name": "house", "made": made, "person": "alex", "removed": false, "removals": [], "left": false, "keeps": true, "visiting": [], "slots": 2, "folders": [], "waiting": [], "vanished": [], "conflicts": [], "fallback": null, "vacates": true }], "key": actor_of(&signing(1)), "share": null, "answered": 0 }),
     );
     house.close().await;
 }
@@ -616,8 +616,8 @@ fn made_by_alex(body: &serde_json::Value) -> serde_json::Value {
     serde_json::json!({ "name": "house", "maker": null, "since": made["since"] })
 }
 
-/// **A register that cannot be read is said as itself** (#123): `/v1/groups` answers null for removed, removals, left,
-/// keeps and visiting.
+/// **A register that cannot be read is said as itself** (#123): `/v1/groups` answers null for what it decides;
+/// `vanished`, held in memory, is still read.
 #[cfg(unix)]
 #[tokio::test]
 async fn an_unreadable_register_is_not_read_as_not_removed() {
@@ -640,7 +640,7 @@ async fn an_unreadable_register_is_not_read_as_not_removed() {
         body,
         // `answered` is the record's rounds since svrngs came up, whatever
         // they are when it is asked: not what this test is about.
-        serde_json::json!({ "answered": body["answered"], "groups": [{ "id": house.id, "name": "house", "made": made, "person": null, "removed": null, "removals": null, "left": null, "keeps": null, "visiting": null, "slots": null, "folders": [], "waiting": null, "fallback": null }], "key": actor_of(&signing(1)), "share": null }),
+        serde_json::json!({ "answered": body["answered"], "groups": [{ "id": house.id, "name": "house", "made": made, "person": null, "removed": null, "removals": null, "left": null, "keeps": null, "visiting": null, "slots": null, "folders": [], "waiting": null, "vanished": [], "conflicts": null, "fallback": null }], "key": actor_of(&signing(1)), "share": null }),
     );
     house.close().await;
 }

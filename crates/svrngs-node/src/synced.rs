@@ -12,8 +12,10 @@ use n0_future::{BufferedStreamExt as _, StreamExt as _};
 use notify::event::{AccessKind::Close, AccessMode, EventKind::Access};
 use notify::{RecursiveMode, Watcher as _};
 use serde::{Deserialize, Serialize};
-use svrngs_core::{Change, ContentHash, Person, Placed, SyncFolder, SyncPath};
+use svrngs_core::{folded, Change, ContentHash, Person, Placed, SyncFolder, SyncPath};
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 
 use super::{FolderAsk, FolderError, Folders};
 
@@ -24,12 +26,30 @@ type Holders = BTreeSet<String>;
 /// the folder's group and name: what a step last found no member gave.
 pub(super) type Waiting = BTreeMap<(String, String), BTreeMap<String, usize>>;
 
+/// Each synced directory's loop, by group and folder: its stop and its task, so stopping waits for it to end.
+pub(super) type Loops = BTreeMap<(String, String), (CancellationToken, JoinHandle<Option<()>>)>;
+
 /// Why a file the layout places here was not written (AGENTS 9).
 enum Unfetched {
     /// No member gave it: it is still only on its writer's computer.
     NoHolder,
     /// It arrived or could have, but the store or the disk would not take it.
     NotWritten,
+}
+
+/// Each known path by its name as a disk that ignores case compares it.
+type Folds = BTreeMap<String, SyncPath>;
+
+fn folds<'a>(paths: impl Iterator<Item = &'a SyncPath>) -> Folds {
+    paths.map(|p| (folded(p.as_str()), p.clone())).collect()
+}
+
+/// The known path `rel` at `path` names under `dir`, if both are one file: a disk that keeps case may hold both apart.
+fn received(dir: &Path, (rel, path): (SyncPath, &Path), known: &Folds) -> SyncPath {
+    let one = |p: &&SyncPath| same_file::is_same_file(dir.join(p.as_str()), path).unwrap_or(false);
+    let at = known.get(&folded(rel.as_str())).filter(one);
+    tracing::debug!(target: "folder", path = %rel, ?at, "synced: found on disk; the known path it is where the disk ignores case, or itself");
+    at.cloned().unwrap_or(rel)
 }
 
 /// Where the directories this computer syncs are kept.
@@ -109,6 +129,29 @@ fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), FolderError> {
     crate::declared::write_whole(path, bytes).map_err(|(at, e)| FolderError::Read(at, e))
 }
 
+/// A path with several versions in a folder this computer shares, as the home page lists it: each version's place,
+/// the one at the path first.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct Conflict {
+    dir: PathBuf,
+    path: SyncPath,
+    copies: Vec<SyncPath>,
+}
+
+/// The device `dir` is on: `None` when it is not a directory here, `Some(None)` where std cannot say, as on Windows.
+fn device_of(dir: &Path) -> Option<Option<u64>> {
+    let meta = std::fs::metadata(dir).ok().filter(|m| m.is_dir())?;
+    #[cfg(unix)]
+    let on = Some(std::os::unix::fs::MetadataExt::dev(&meta));
+    // Windows: std's volume serial is unstable (`windows_by_handle`), so there only a directory gone is caught.
+    #[cfg(not(unix))]
+    let on = {
+        drop(meta);
+        None
+    };
+    Some(on)
+}
+
 /// What this computer last took or wrote at a path: the record's entry, and
 /// the file's mtime then.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -171,22 +214,22 @@ impl Folders {
                     Err(FolderError::Synced(dir.clone()))
                 }
                 Ok(kept) => {
-                    let asks: Vec<FolderAsk> = (kept.iter().map(|((g, _), d)| (g, d)))
-                        .chain([(&group, &dir)])
-                        .map(|(group, dir)| FolderAsk {
-                            dir: dir.clone(),
-                            group: group.clone(),
-                        })
-                        .collect();
-                    let bytes = serde_json::to_vec(&asks).unwrap_or_default();
-                    write_whole(&self.data_dir.join(SYNCED), &bytes)
+                    let asks = (kept.iter().map(|((g, _), d)| (g, d))).chain([(&group, &dir)]);
+                    self.write_kept(asks)
                         .map(|()| kept.insert(key, dir.clone()).is_none())
                 }
             };
             matches!(added, Ok(true))
         });
         match added {
-            Ok(true) => self.keep_in_step(dir, group, folder.clone()),
+            Ok(true) => {
+                // Shared now, on the disk the person chose: a device kept from an earlier share gives way.
+                // Unkept, the first step keeps it instead.
+                if let Some(Some(on)) = device_of(&dir) {
+                    drop(self.keep_device(&group, &folder, on));
+                }
+                self.keep_in_step(dir, group, folder.clone())
+            }
             Ok(false) => {
                 tracing::debug!(target: "folder", namespace = group, folder, "synced: kept in step already, as asked")
             }
@@ -196,6 +239,38 @@ impl Folders {
             }
         }
         Ok(folder)
+    }
+
+    /// The device a folder's directory was on when shared, kept beside its kept state; none before it was kept.
+    fn kept_device(&self, group: &str, folder: &str) -> Option<u64> {
+        let at = self
+            .data_dir
+            .join(format!("synced-{group}-{folder}.device"));
+        std::fs::read_to_string(at).ok()?.trim().parse().ok()
+    }
+
+    /// Keeps the device a folder's directory is on, so a step on an unplugged disk's empty mount point is refused.
+    fn keep_device(&self, group: &str, folder: &str, on: u64) -> Result<(), FolderError> {
+        let at = self
+            .data_dir
+            .join(format!("synced-{group}-{folder}.device"));
+        tracing::debug!(target: "folder", namespace = group, folder, on, "synced: the device the folder's directory is on, kept");
+        write_whole(&at, on.to_string().as_bytes())
+    }
+
+    /// `synced.json` written whole as `asks`, each a group and the directory that keeps one of its folders.
+    fn write_kept<'a>(
+        &self,
+        asks: impl Iterator<Item = (&'a String, &'a PathBuf)>,
+    ) -> Result<(), FolderError> {
+        let asks: Vec<FolderAsk> = asks
+            .map(|(group, dir)| FolderAsk {
+                dir: dir.clone(),
+                group: group.clone(),
+            })
+            .collect();
+        let bytes = serde_json::to_vec(&asks).unwrap_or_default();
+        write_whole(&self.data_dir.join(SYNCED), &bytes)
     }
 
     /// Every directory kept as synced resumed, at the node's start; none
@@ -224,20 +299,27 @@ impl Folders {
         tracing::info!(target: "folder", namespace = group, folder, dir = %dir.display(), "synced: the directory kept in step with the group's folder");
         let f = self.clone();
         let mut woken = self.woken.subscribe();
-        tokio::spawn(self.host.stopping.clone().run_until_cancelled_owned(async move {
+        // Stopping ends the loop between steps, never inside one, so an act sent always has its kept state written.
+        let stop = self.host.stopping.child_token();
+        let stopped = stop.clone();
+        let key = (group.clone(), folder.clone());
+        let run = tokio::spawn(self.host.stopping.clone().run_until_cancelled_owned(async move {
             let count = |m: &BTreeMap<String, u64>| m.get(&group).copied().unwrap_or(0);
             // `tx` lives with the loop, so a watcher that could not start
             // leaves the channel open and the sweep its only waker.
             let (tx, mut events) = mpsc::unbounded_channel();
-            let told = tx.clone();
             // An open changes no file, but notify 8.2.0 reports inotify's `OPEN` and a step opens its directory, so
             // each woke the next (phone-home/2026-11-20, 3).
             let opened = |e: &notify::Event| e.kind.is_access() && e.kind != Access(Close(AccessMode::Write));
-            let watching = notify::recommended_watcher(move |e: notify::Result<notify::Event>| match e {
-                Ok(e) if opened(&e) => tracing::trace!(target: "folder", paths = ?e.paths, "synced: not woken by an open"),
-                e => drop(told.send(e)),
-            })
-                .and_then(|mut w| w.watch(&dir, RecursiveMode::Recursive).map(|()| w));
+            let arm = || {
+                let told = tx.clone();
+                notify::recommended_watcher(move |e: notify::Result<notify::Event>| match e {
+                    Ok(e) if opened(&e) => tracing::trace!(target: "folder", paths = ?e.paths, "synced: not woken by an open"),
+                    e => drop(told.send(e)),
+                })
+                .and_then(|mut w| w.watch(&dir, RecursiveMode::Recursive).map(|()| w))
+            };
+            let mut watching = arm();
             let every = match &watching {
                 Ok(_) => {
                     tracing::debug!(target: "folder", namespace = group, folder, "synced: the OS's file events watched, the directory walked whole each {SWEEP_EVERY:?}");
@@ -252,13 +334,26 @@ impl Folders {
             // When the step is woken again for a file not written; none
             // while every file is, so an idle directory wakes nothing.
             let mut retry: Option<Duration> = None;
+            let mut was_gone = false;
             loop {
+                if stopped.is_cancelled() {
+                    tracing::debug!(target: "folder", namespace = group, folder, "synced: the loop ends between steps, its kept state kept");
+                    break;
+                }
                 if matches!(look, Look::Everything) {
                     due = Instant::now() + every;
                 }
                 // Read before the step, so an act taken during it wakes the next.
                 let seen = count(&woken.borrow_and_update());
-                match f.step(&dir, &group, &folder, &mut held, &look).await {
+                let stepped = f.step(&dir, &group, &folder, &mut held, &look).await;
+                let gone = matches!(stepped, Err(FolderError::Vanished(_)));
+                f.vanished.send_if_modified(|v| if gone { v.insert(dir.clone()) } else { v.remove(&dir) });
+                // Back, its disk plugged in again: the watch on the directory that went is dead, so it is set again now.
+                if std::mem::replace(&mut was_gone, gone) && !gone {
+                    drop(std::mem::replace(&mut watching, arm()));
+                    tracing::info!(target: "folder", namespace = group, folder, watched = watching.is_ok(), "synced: the directory is back, its file events watched again");
+                }
+                match stepped {
                     Ok(0) => retry = None,
                     Ok(unwritten) => {
                         let next = retry.map_or(RETRY_FIRST, |d| (d * 2).min(RETRY_UP_TO));
@@ -269,6 +364,10 @@ impl Folders {
                         // Read again from the last whole kept state, as each
                         // step read it before: what this one changed is not kept.
                         held = None;
+                        // A folder gone is looked for again soon, not at the next sweep, so its return is found.
+                        if gone {
+                            retry = Some(retry.map_or(RETRY_FIRST, |d| (d * 2).min(RETRY_UP_TO)));
+                        }
                         tracing::warn!(target: "folder", namespace = group, folder, %why, "synced: the step stopped short; the next one tries again, its kept state read again");
                     }
                 }
@@ -307,13 +406,58 @@ impl Folders {
                             None => std::future::pending().await,
                         }
                     } => {
-                        tracing::debug!(target: "folder", namespace = group, folder, "synced: the step woken again, a file the layout places here not written");
-                        Look::Paths(BTreeSet::new())
+                        tracing::debug!(target: "folder", namespace = group, folder, was_gone, "synced: the step woken again, for a file not written or a directory gone");
+                        // A directory back from a disk unplugged may hold anything, so it is walked whole.
+                        if was_gone { Look::Everything } else { Look::Paths(BTreeSet::new()) }
                     }
                     _ = tokio::time::sleep_until(due.into()) => Look::Everything,
+                    () = stopped.cancelled() => continue,
                 };
             }
         }));
+        self.loops.send_modify(|m| drop(m.insert(key, (stop, run))));
+    }
+
+    /// Stops sharing `dir` on this computer alone (canon can-9694ce11928b): no act, no file deleted, its kept state kept
+    /// so sharing again resends nothing.
+    pub(crate) async fn stop(&self, dir: &Path) -> Result<(String, String), FolderError> {
+        let mut stopped = Err(FolderError::NotShared(dir.to_path_buf()));
+        self.syncing.send_if_modified(|kept| {
+            let kept = match kept {
+                Ok(kept) => kept,
+                Err((at, why)) => {
+                    stopped = Err(FolderError::Kept(at.clone(), why.clone()));
+                    return false;
+                }
+            };
+            let Some(key) = kept
+                .iter()
+                .find(|(_, d)| d.as_path() == dir)
+                .map(|(k, _)| k.clone())
+            else {
+                return false;
+            };
+            let rest = kept
+                .iter()
+                .filter(|(k, _)| **k != key)
+                .map(|((g, _), d)| (g, d));
+            stopped = self.write_kept(rest).map(|()| key.clone());
+            stopped.is_ok() && kept.remove(&key).is_some()
+        });
+        let key = stopped.inspect_err(|why| tracing::debug!(target: "folder", dir = %dir.display(), %why, "synced: not stopped"))?;
+        let mut run = None;
+        self.loops.send_modify(|m| run = m.remove(&key));
+        if let Some((stop, run)) = run {
+            stop.cancel();
+            // Answered once the loop has ended, so sharing again never runs two loops on one directory.
+            drop(run.await);
+        }
+        self.waiting.send_modify(|m| drop(m.remove(&key)));
+        self.vanished.send_modify(|v| {
+            v.remove(dir);
+        });
+        tracing::info!(target: "folder", namespace = key.0, folder = key.1, dir = %dir.display(), "synced: stopped sharing here — no act written, no file deleted");
+        Ok(key)
     }
 
     /// Writers whose files no member gave in `group`'s folders here, with counts, as last found, for `/v1/groups`;
@@ -327,6 +471,79 @@ impl Folders {
             here.flat_map(|(_, on)| on.iter().map(|(k, n)| (who(k), *n)))
                 .collect(),
         )
+    }
+
+    /// Every path with more than one version in `group`'s folders kept in `dirs`, for `/v1/groups`; `None` when its
+    /// record cannot be read.
+    pub(crate) fn conflicts_in(&self, group: &str, dirs: &[PathBuf]) -> Option<Vec<Conflict>> {
+        let read = self.layout(group).ok()?;
+        let mut out = Vec::new();
+        for dir in dirs {
+            let folder = folder_of(dir, group);
+            let mut heads: BTreeMap<&SyncPath, Vec<SyncPath>> = BTreeMap::new();
+            for p in read
+                .placed
+                .iter()
+                .filter(|p| p.folder == folder && !p.path.never_synced())
+            {
+                heads.entry(&p.entry.path).or_default().push(p.path.clone());
+            }
+            // The layout's order: each path's first version is the one at it.
+            let several = heads.into_iter().filter(|(_, copies)| copies.len() > 1);
+            out.extend(several.map(|(path, copies)| Conflict {
+                dir: dir.clone(),
+                path: path.clone(),
+                copies,
+            }));
+        }
+        tracing::debug!(target: "folder", namespace = group, conflicts = out.len(), "synced: paths with several versions, for the home page");
+        Some(out)
+    }
+
+    /// Settles `k.path`'s versions as this computer's person: `keep` at the path, others deleted; none chosen, each
+    /// copy beside it its own file.
+    pub(crate) async fn keep_versions(&self, k: &super::Keeping) -> Result<(), FolderError> {
+        let folder = folder_of(&k.dir, &k.group);
+        let read = self.layout(&k.group)?;
+        let heads = read
+            .placed
+            .iter()
+            .filter(|p| p.folder == folder && p.entry.path == k.path);
+        let heads: Vec<&Placed> = heads.collect();
+        let chosen = k.keep.as_ref().map(|c| heads.iter().find(|p| p.path == *c));
+        let change = |p: &Placed, path: &SyncPath, now: bool| Change {
+            path: path.clone(),
+            now: now.then_some((p.hash, p.size)),
+            base: Some(p.entry.clone()),
+        };
+        let changes: Vec<Change> = match chosen {
+            _ if heads.len() < 2 => return Err(FolderError::Settled(k.path.to_string())),
+            Some(None) => return Err(FolderError::Settled(k.path.to_string())),
+            // Each copy beside the path stays where it is on every disk, now a file of its own.
+            None => heads
+                .iter()
+                .filter(|p| p.beside)
+                .map(|&p| change(p, &p.path, true))
+                .collect(),
+            // The chosen version's bytes at the path, unless already there; every other version deleted.
+            Some(Some(c)) => (heads.iter())
+                .filter(|p| p.entry != c.entry || p.beside)
+                .map(|&p| change(p, &k.path, p.entry == c.entry))
+                .collect(),
+        };
+        tracing::info!(target: "folder", namespace = k.group, folder, path = %k.path, keep = ?k.keep, changes = changes.len(), "synced: a path's versions settled by this computer's person");
+        let files = changes.len();
+        let act = SyncFolder {
+            folder: folder.clone(),
+            changes,
+        };
+        self.write(&act, &k.group, &folder, files).await.map(drop)
+    }
+
+    /// Which of `dirs` last refused a step, the directory itself gone or unreadable, for `/v1/groups`.
+    pub(crate) fn vanished_of(&self, dirs: &[PathBuf]) -> Vec<PathBuf> {
+        let gone = self.vanished.borrow();
+        dirs.iter().filter(|d| gone.contains(*d)).cloned().collect()
     }
 
     /// Who stands in `group`, as [`crate::RingRail::standings`] reads it;
@@ -389,6 +606,16 @@ impl Folders {
     ) -> Result<usize, FolderError> {
         let t0 = Instant::now();
         let ms = |t: Instant| t.elapsed().as_millis() as u64;
+        // A directory gone, or on another device than kept, is an unplugged disk, not a delete of its files.
+        let on = device_of(dir);
+        let kept_on = self.kept_device(group, folder);
+        if on.is_none() || kept_on.is_some_and(|k| on != Some(Some(k))) {
+            tracing::warn!(target: "folder", folder, dir = %dir.display(), ?on, ?kept_on, "synced: refused — the folder's directory is gone, or not on its disk, so nothing is deleted for the group");
+            return Err(FolderError::Vanished(dir.into()));
+        }
+        if let (None, Some(Some(on))) = (kept_on, on) {
+            self.keep_device(group, folder, on)?;
+        }
         // Read before anything is sent or deleted, so a group that cannot
         // be read stops the step by its name.
         let (holders, placed) = (self.holders(group)?, self.layout(group)?);
@@ -398,13 +625,17 @@ impl Folders {
         // or every file would resend without a base.
         let held = match held {
             Some(held) => held,
-            None => held.insert(
-                crate::declared::read_json(&kept)
-                    .map_err(|e| FolderError::Kept(kept.clone(), e))?
-                    .unwrap_or_default(),
-            ),
+            None => {
+                let read: Option<BTreeMap<SyncPath, Held>> = crate::declared::read_json(&kept)
+                    .map_err(|e| FolderError::Kept(kept.clone(), e))?;
+                // A never-synced path is out of the copy's reach: held, walked or placed, never sent, taken or deleted.
+                let read = read.unwrap_or_default().into_iter();
+                held.insert(read.filter(|(rel, _)| !rel.never_synced()).collect())
+            }
         };
         let was = held.clone();
+        // An older record's `Apps/`-style path is let go, never deleted: its file stays, unsynced.
+        held.retain(|rel, _| !rel.apps_by_case());
         let mut changes = Vec::new();
         let mut taken = BTreeMap::new();
         // What the record places at each path of this folder, so a file never held with those bytes is adopted.
@@ -413,7 +644,7 @@ impl Folders {
             .iter()
             .filter(|p| p.folder == folder && !p.beside);
         let at: BTreeMap<&SyncPath, &Placed> = here.map(|p| (&p.path, p)).collect();
-        let (mut seen, mut found) = (BTreeSet::new(), Vec::new());
+        let (mut seen, mut found, mut known) = (BTreeSet::new(), Vec::new(), None);
         // What this step took or fetched, held from the store's sweep until
         // the kept state names it.
         let mut hold: Vec<TempTag> = Vec::new();
@@ -428,13 +659,23 @@ impl Folders {
         for (rel, path, meta) in walked {
             // Parsed on the write that makes it (syp-4 c): a name this
             // computer's disk holds that no folder carries is not sent.
-            let rel = match SyncPath::parse(&rel) {
+            let mut rel = match SyncPath::parse(&rel) {
+                Ok(rel) if rel.never_synced() => continue,
                 Ok(rel) => rel,
                 Err(why) => {
                     tracing::debug!(target: "folder", folder, path = rel, %why, "synced: not shared — not a path a folder carries");
                     continue;
                 }
             };
+            if rel.apps_by_case() {
+                tracing::debug!(target: "folder", folder, path = %rel, "synced: not shared — its first part reads as `apps` where case is ignored, yet is not `apps`");
+                continue;
+            }
+            // A disk that ignores case names a path it was given its own way; held as given, it is never sent as new.
+            if !held.contains_key(&rel) && !at.contains_key(&rel) {
+                let all = || folds(held.keys().chain(at.keys().copied()));
+                rel = received(dir, (rel, &path), known.get_or_insert_with(all));
+            }
             // Judged by the walk's stat of the file, as `take` judges what it
             // took against (folder.rs, its `was`).
             let same = |h: &Held| meta.len() == h.p.size && meta.modified().ok() == Some(h.mtime);
@@ -515,7 +756,7 @@ impl Folders {
         let placed: Vec<&Placed> = placed
             .placed
             .iter()
-            .filter(|p| p.folder == folder)
+            .filter(|p| p.folder == folder && !p.path.never_synced())
             .collect();
         let (fetched, unwritten, waiting) = self
             .apply(dir, folder, &placed, &holders, held, &taken)

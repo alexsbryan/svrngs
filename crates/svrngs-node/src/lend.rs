@@ -71,11 +71,6 @@ macro_rules! header_named {
                 Self::parse(&raw)
             }
         }
-        impl From<$name> for String {
-            fn from(name: $name) -> String {
-                name.0
-            }
-        }
         svrngs_core::text_newtype!($name);
     )+};
 }
@@ -873,11 +868,31 @@ pub enum LendError {
     Pauses,
     #[error("{0} is not a readable share revision: {1}")]
     BadRevision(PathBuf, String),
+    #[error("{0} can't be read, so what your last lend of it kept back is unknown: {1}. Delete it, then lend it again.")]
+    LastUnread(PathBuf, String),
 }
 
 /// Where a computer keeps its lends' declarations.
 pub fn lends_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("lends")
+}
+
+/// Where this computer keeps the paths its last page lend of `kind` kept back: written with each declaration, left
+/// when one is withdrawn.
+pub fn last_path(data_dir: &Path, kind: &Program) -> PathBuf {
+    data_dir.join("last").join(format!("{kind}.json"))
+}
+
+/// The paths this person's last lend of `kind` kept back ([`last_path`], the one home), none for no lend of it yet.
+pub fn last_kept(data_dir: &Path, kind: &Program) -> Result<Vec<RefusedPath>, LendError> {
+    let path = last_path(data_dir, kind);
+    let read = crate::declared::read_json::<Vec<String>>(&path);
+    let read = read.map_err(|why| LendError::LastUnread(path.clone(), why))?;
+    let kept: Vec<RefusedPath> = (read.unwrap_or_default().iter())
+        .map(|p| RefusedPath::parse(p))
+        .collect::<Result<_, _>>()?;
+    tracing::debug!(target: "lend", %kind, kept = kept.len(), "lend: the paths the last lend of the program kept back, read");
+    Ok(kept)
 }
 
 /// Where the lend `name`'s door keeps each person's choices
@@ -1389,6 +1404,15 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
         crate::declared::write_whole(&path, text.as_bytes())
     };
     write.map_err(|(path, source)| LendError::Unwritable { path, source })?;
+    if raw.is_none() {
+        let last = last_path(data_dir, &lend.kind);
+        let paths = serde_json::to_vec(&lend.terms.refused).expect("paths always serialize");
+        let dir = last.parent().expect("a file in last/");
+        std::fs::create_dir_all(dir).map_err(unwritable(dir))?;
+        let kept = crate::declared::write_whole(&last, &paths);
+        kept.map_err(|(path, source)| LendError::Unwritable { path, source })?;
+        tracing::debug!(target: "lend", kind = %lend.kind, kept = lend.terms.refused.len(), "lend: the paths its lender's last lend of the program keeps back");
+    }
     let approved = Change::of(had.flatten().as_ref(), lend.terms.approved.as_ref());
     let lend = lend.name.clone();
     tracing::debug!(target: "lend", %lend, code, ?approved, "lend: written, kept with the code that asked for it");

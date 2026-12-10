@@ -4,7 +4,7 @@
 
 use std::net::Ipv4Addr;
 
-use super::{hardware_in, lan, service_on, Face, HardwareAddress, Unread};
+use super::{hardware_in, lan, service_on, shared, Face, HardwareAddress, Unread};
 
 /// The router's hardware address as each platform keeps it (macOS `scutil`, Linux `/proc/net/arp`), octets read to one
 /// spelling; absent or zeros, none.
@@ -224,4 +224,21 @@ fn on_macos_the_router_is_read_from_the_service_on_the_interface_chosen() {
     let router: Ipv4Addr = "192.168.1.1".parse().unwrap();
     let read = service_on("en0", scutil("VPN-1")).and_then(|t| hardware_in(&t, router));
     assert_eq!(read, HardwareAddress::parse("e4:f4:c6:0a:5e:a1"));
+}
+
+/// 100.64.0.0/10 and nothing beside it: Tailscale's address in, the addresses just outside each end out.
+#[test]
+fn the_shared_range_is_100_64_through_100_127() {
+    let at = |a: &str| shared(a.parse().unwrap());
+    for inside in ["100.64.0.0", "100.112.63.51", "100.127.255.255"] {
+        assert!(at(inside), "{inside}");
+    }
+    for outside in [
+        "100.63.255.255",
+        "100.128.0.0",
+        "192.168.1.7",
+        "10.100.64.1",
+    ] {
+        assert!(!at(outside), "{outside}");
+    }
 }

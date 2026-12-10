@@ -2030,6 +2030,18 @@ async fn free_here(from: u16) -> tokio::net::TcpListener {
     panic!("no port free from {from} on this host");
 }
 
+/// A port from `from` up bound here and never listened on, so a dial there is refused and no other socket can listen
+/// at it while held.
+fn unheard_here(from: u16) -> tokio::net::TcpSocket {
+    for port in from..30000 {
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        if socket.bind(([127, 0, 0, 1], port).into()).is_ok() {
+            return socket;
+        }
+    }
+    panic!("no port free from {from} on this host");
+}
+
 in_chromium!(
     /// Lend from the page (v1ui-lend (b); V1_UI_BUILD §3.2): looks only when asked, offers only what listens. Planted:
     /// dead ports offered; looks on load.
@@ -2059,11 +2071,9 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
         free_here(20000).await,
         "<!doctype html><title>chores</title>",
     );
-    let gone = free_here(chores.port() + 1)
-        .await
-        .local_addr()
-        .unwrap()
-        .port();
+    // Bound, never listening, for the whole test: a port let go was taken by a test beside it before the look (20002).
+    let unheard = unheard_here(chores.port() + 1);
+    let gone = unheard.local_addr().unwrap().port();
     let relay = relay().await;
     let (ada_dir, bo_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let ada = node(ada_dir.path(), &relay, &signing(7)).await;
@@ -2149,6 +2159,13 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     lent(2, "Lent to this group.");
     lent(3, "Give it a name and say which program it is first");
     lent(4, "Yes, lend it");
+    // A program svrngs ships no terms for asks which paths to keep back; one it ships terms for asks nothing.
+    lent(
+        4,
+        "Friends can reach every part of chore-wheel. Keep any paths back? e.g. /api/delete",
+    );
+    let jellyfin = after[1].to_string();
+    assert!(!jellyfin.contains("Keep any paths back?"), "{seen:#}");
     // Each lent row and its one line, as `all` reads both: jellyfin's and chores'.
     let both = after[5].to_string().matches("Lent to this group.").count();
     assert_eq!(

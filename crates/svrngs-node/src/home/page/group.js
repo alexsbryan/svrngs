@@ -33,12 +33,21 @@ import { Badge } from '../ui/badge.js?v=__VERSION__';
  * @property {{ name: string, maker: string | null, since: number | null } | null} made who made it, `null` for this computer's key, and since when it is held here (group.rs `Namesake`)
  * @property {string[] | null} folders
  * @property {[string | null, number][] | null} waiting a fetch that found no holder, by writer's person
+ * @property {string[]} [vanished] its folders whose directory is gone from this computer, so nothing was deleted (synced.rs `step`)
+ * @property {Conflict[] | null} [conflicts] each file with several versions in its folders here, `null` when unread
  * @property {Visit[] | null} visiting
  * @property {number | null} [slots] how many each computer can have visiting at once, the keeper's say or the default
  * @property {'fallback' | 'unanswered' | 'emergency' | null} fallback why it is met the backup way (svrngs-core relay.rs `Tier`), `null` at its own
  * @property {true} [vacates] whether they keep its order of removals and leaving without handing it on leaves nobody keeping it
  * @property {{ to_you: boolean, person: string | null }} [offered] a hand-on of its order of removals waiting on its Accept, to this computer or from it, and who is at its other end
  * @property {string} [older] what is said of a group an older svrngs made, which nothing in changes now (svrngs-core `made_older`)
+ */
+
+/**
+ * A file with several versions, as /v1/groups lists it (synced.rs
+ * `Conflict`): its folder here, its path, and each version's place, the one
+ * at the path first.
+ * @typedef {{ dir: string, path: string, copies: string[] }} Conflict
  */
 
 /**

@@ -65,7 +65,7 @@ pub use sig::{
     source_redemption_message, unsigned_act, verify_hex, visit_consent_message,
 };
 pub use sync::{ops_missing_from_within, DigestFold, Same, NO_BUDGET};
-pub use synced::{Change, Entry, Files, NotASyncPath, Placed, Runs, SyncFolder, SyncPath};
+pub use synced::{folded, Change, Entry, Files, NotASyncPath, Placed, Runs, SyncFolder, SyncPath};
 pub use view::{Digest, View, DIGEST_V};
 
 /// The journal envelope, re-exported so the rail is one crate to name: `Op<SignedOp>` crosses the ring-sync wire, and a
@@ -78,8 +78,8 @@ pub use op::{Journaled, Op, OpId, SkippedLine};
 
 // ── People ───────────────────────────────────────────────────
 
-/// A name kept as text: `as_str` and `Display` write its bytes. For a newtype over `String` or another of these; never
-/// a secret, which nothing prints.
+/// A name kept as text: `as_str`, `Display` and `String::from` give its bytes. For a newtype over `String` or one of
+/// these; never a secret.
 #[macro_export]
 macro_rules! text_newtype {
     ($($name:ty),+) => {$(
@@ -91,6 +91,11 @@ macro_rules! text_newtype {
         impl core::fmt::Display for $name {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
                 f.write_str(self.as_str())
+            }
+        }
+        impl From<$name> for String {
+            fn from(text: $name) -> String {
+                text.0.into()
             }
         }
     )+};
@@ -133,12 +138,6 @@ impl TryFrom<String> for Name {
     type Error = NotAName;
     fn try_from(raw: String) -> Result<Self, NotAName> {
         Self::kept(raw)
-    }
-}
-
-impl From<Name> for String {
-    fn from(name: Name) -> Self {
-        name.0
     }
 }
 

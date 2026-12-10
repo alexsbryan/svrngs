@@ -181,6 +181,31 @@ fn an_act_naming_a_path_outside_the_folder_is_a_malformed_line() {
     );
 }
 
+/// **An app's plugin code is never synced, in any case; its other settings are** (canon can-fa9142f80bf9). Red with
+/// `never_synced` always false.
+#[test]
+fn an_app_s_plugin_code_is_never_synced_in_any_case_and_its_settings_are() {
+    let never = |raw: &str| SyncPath::parse(raw).unwrap().never_synced();
+    for raw in [
+        ".obsidian/plugins/x/main.js",
+        ".OBSIDIAN/Plugins/x/main.js",
+        ".obsidian/themes/Minimal/theme.css",
+        ".Obsidian/SNIPPETS/wide.css",
+        ".obsidian/plugins",
+        "Work/.obsidian/plugins/x/main.js",
+    ] {
+        assert!(never(raw), "{raw:?} is never synced");
+    }
+    for raw in [
+        ".obsidian/app.json",
+        ".obsidian/workspace.json",
+        "notes/.obsidian/plugins.md",
+        "plugins/x.js",
+    ] {
+        assert!(!never(raw), "{raw:?} syncs");
+    }
+}
+
 /// **A conflict's name makes no part of its writer's person** (syp-4 c): a `/` in the name is in no part of its own.
 /// Red with the name written as it is.
 #[test]
@@ -354,4 +379,52 @@ fn two_people_of_one_name_keep_their_own_yes() {
         (Some(&new), Some(&brought)),
         "(the first dee's, the other's)"
     );
+}
+
+/// **Only `apps` itself is the apps folder** (`SyncPath::apps_by_case`): `Apps`, `appſ` and `ap<ZWNJ>ps` are cases of
+/// it.
+#[test]
+fn only_apps_itself_is_the_apps_folder() {
+    for raw in [
+        "Apps/x/index.html",
+        "APPS/x",
+        "appſ/x",
+        "ap\u{200C}ps/x",
+        "Apps",
+    ] {
+        assert!(SyncPath::parse(raw).unwrap().apps_by_case(), "{raw:?}");
+    }
+    for raw in ["apps/x/index.html", "notes/Apps/x", "Appsx/y", "ａpps/x"] {
+        assert!(!SyncPath::parse(raw).unwrap().apps_by_case(), "{raw:?}");
+    }
+}
+
+/// **A record holding an `Apps/` line reads whole**, never placing it nor an app. Planted: `Apps/x/index.html` then
+/// `notes.md`; red: unreadable.
+#[test]
+fn a_record_holding_an_apps_case_line_reads_whole() {
+    let acts = [
+        synced("Apps/x/index.html", now(7), None),
+        synced("notes.md", now(8), None),
+    ];
+    let line = |op: &Op<SignedOp>| serde_json::to_string(op).unwrap();
+    let read: Vec<Op<SignedOp>> = (run(&key(1), 1_000, acts).iter())
+        .map(|op| serde_json::from_str(&line(op)).unwrap())
+        .collect();
+    let a = admitted(&read);
+    assert!(a.gaps().is_empty(), "{:?}", a.gaps());
+    assert_eq!(placed(&read), vec![("notes.md".into(), 8, false)]);
+    assert!(a.runs().brought.is_empty() && a.runs().brought_by.is_empty());
+}
+
+/// **A yes names only its own app's files** (`Runs::yes`). Planted: Money's yes naming `apps/Other/`; red with every
+/// yes built.
+#[test]
+fn a_yes_names_only_its_own_app_s_files() {
+    let other = SyncPath::parse("apps/Other/index.html").unwrap();
+    let other = Files::from([(other, ContentHash::from_bytes([7; 32]))]);
+    let money = money([("index.html", 7), ("app.js", 9)]);
+    assert_eq!(Runs::yes("Money", money.clone()), Some(yes(&money)));
+    assert_eq!(Runs::yes("Money", other), None);
+    assert_eq!(Runs::yes("Money", Files::new()), None);
 }

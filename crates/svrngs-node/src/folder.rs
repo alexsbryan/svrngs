@@ -46,6 +46,7 @@ pub(crate) use carried::{bring, shelf, yes};
 mod confined;
 #[path = "synced.rs"]
 mod synced;
+pub(crate) use synced::Conflict;
 
 /// How long a holder that missed [`ANSWER_WITHIN`] is taken as asleep, asked last (syp-4 f); the one decider of who is
 /// asleep.
@@ -91,6 +92,12 @@ pub enum FolderError {
     Kept(PathBuf, String),
     #[error("{0} is not synced: one directory keeps one group's folder, and this folder or this directory is kept already")]
     Synced(PathBuf),
+    #[error("{0} is not a folder this computer shares")]
+    NotShared(PathBuf),
+    #[error("{0} has one version now, so there is nothing to choose")]
+    Settled(String),
+    #[error("{0} is gone from this computer, as when its disk is unplugged, so nothing was deleted for the group: plug it back in, or stop sharing the folder")]
+    Vanished(PathBuf),
 }
 
 /// This computer's folders and its fetches' memory: one per node.
@@ -127,6 +134,10 @@ pub struct Folders {
     fresh: watch::Sender<Vec<TempTag>>,
     /// How many files no member gave, by each folder's writer (synced.rs).
     waiting: watch::Sender<synced::Waiting>,
+    /// Each synced directory's loop, by group and folder: its stop and its task, so stopping waits for it to end.
+    loops: watch::Sender<synced::Loops>,
+    /// The directories whose last step was refused, the directory itself gone or unreadable (synced.rs `step`).
+    vanished: watch::Sender<BTreeSet<PathBuf>>,
     /// Each person's app writes' and reads' due time, by group, app, first
     /// key and budget (carried.rs `Folders::refill`).
     sealed: watch::Sender<BTreeMap<(Asker, &'static str), i64>>,
@@ -200,6 +211,8 @@ impl Folders {
             carried: watch::Sender::new(BTreeMap::new()),
             fresh: watch::Sender::new(Vec::new()),
             waiting: watch::Sender::new(BTreeMap::new()),
+            loops: watch::Sender::new(BTreeMap::new()),
+            vanished: watch::Sender::new(BTreeSet::new()),
             sealed: watch::Sender::new(BTreeMap::new()),
             opened: watch::Sender::new(BTreeMap::new()),
         };
@@ -746,6 +759,41 @@ pub(crate) fn dirs_of(data_dir: &Path, group: &str) -> Result<Vec<PathBuf>, Stri
         .collect())
 }
 
+/// Writes `terms`, the file `lend` was lent with, holding its kept paths, as `programs/<kind>.txt` in each group's own
+/// folder ([`carried::own_folder`]).
+pub fn save_terms(data_dir: &Path, lend: &crate::lend::Lend, terms: &str) -> String {
+    let (kind, text) = (
+        &lend.kind,
+        crate::share::with_kept(&lend.kind, terms, &lend.terms.refused),
+    );
+    let (seeds, at) = (
+        crate::group::groups(data_dir),
+        Path::new("programs").join(format!("{kind}.txt")),
+    );
+    let none = "this computer keeps no folder of the group's own: `svrngs share --folder ~/svrngs/<group> --group <group>`";
+    let saved = |group: &String| -> Result<(), String> {
+        let seed = seeds.iter().find(|s| s.id() == *group);
+        let dir = carried::own_folder(data_dir, group, seed)?.ok_or(none)?;
+        let unwritten =
+            |e: std::io::Error| format!("{} can't be written: {e}", dir.join(&at).display());
+        confined::Root::open(&dir)
+            .and_then(|root| root.write(&at, text.as_bytes()))
+            .map_err(unwritten)
+    };
+    let saved = lend
+        .terms
+        .audience
+        .ids()
+        .unwrap_or_default()
+        .iter()
+        .try_for_each(saved);
+    tracing::debug!(target: "folder", lend = %lend.name, ?saved, "folder: a lend's paths saved as its groups' terms in each one's own folder, or why not");
+    match saved {
+        Ok(()) => format!("Saved as your group's terms for {kind}."),
+        Err(why) => format!("Not saved as your group's terms: {why}."),
+    }
+}
+
 /// `rel` as the folder names it: parts joined by `/` on every system; Windows's `\` is refused by `SyncPath::parse`
 /// (issue #6).
 fn as_synced(rel: &Path) -> String {
@@ -771,6 +819,7 @@ pub(crate) fn router(folders: Folders) -> Router {
     let put = axum::routing::put(blob::put).layer(axum::extract::DefaultBodyLimit::disable());
     Router::new()
         .route("/v1/folders", post(ask))
+        .route(STOP_ROUTE, post(stop))
         .route(PROGRAMS_ROUTE, post(carried::terms))
         .route("/v1/blob", put)
         .route("/v1/blob/{hash}", axum::routing::get(blob::get))
@@ -795,6 +844,35 @@ pub struct FolderAsk {
 async fn ask(State(f): State<Folders>, Json(asked): Json<FolderAsk>) -> Response {
     match f.both_ways(asked.dir, asked.group) {
         Ok(name) => Json(serde_json::json!({ "name": name })).into_response(),
+        Err(why) => (StatusCode::CONFLICT, why.to_string()).into_response(),
+    }
+}
+
+/// What the home page's Keep this one and Keep both ask of a path with several versions: the one to keep at it, or
+/// none.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub(crate) struct Keeping {
+    pub group: String,
+    pub dir: PathBuf,
+    pub path: svrngs_core::SyncPath,
+    pub keep: Option<svrngs_core::SyncPath>,
+}
+
+/// Where `svrngs share --folder <dir> --stop` asks the node running here to stop sharing `dir` on this computer.
+pub const STOP_ROUTE: &str = "/v1/folders/stop";
+
+/// What `svrngs share --folder <dir> --stop` asks: the directory, absolute.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct FolderStop {
+    pub dir: PathBuf,
+}
+
+/// The group and the folder `dir` kept, or why it was not stopped.
+async fn stop(State(f): State<Folders>, Json(asked): Json<FolderStop>) -> Response {
+    match f.stop(&asked.dir).await {
+        Ok((group, name)) => {
+            Json(serde_json::json!({ "group": group, "name": name })).into_response()
+        }
         Err(why) => (StatusCode::CONFLICT, why.to_string()).into_response(),
     }
 }

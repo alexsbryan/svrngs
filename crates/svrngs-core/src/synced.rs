@@ -51,19 +51,45 @@ impl SyncPath {
         tracing::debug!(target: "rail:folder", raw, %why, "synced: not a path under the folder");
         Err(why)
     }
+
+    /// Whether its first part reads as `apps` where case is ignored, yet is not `apps`: never written, and in an older
+    /// line counted, never placed.
+    pub fn apps_by_case(&self) -> bool {
+        let first = self.0.split('/').next().unwrap_or_default();
+        first != "apps" && folded(first) == "apps"
+    }
+
+    /// Whether no copy sends, takes or deletes this path: a line of `never_synced.txt` at any depth, ignoring case.
+    pub fn never_synced(&self) -> bool {
+        let lines = NEVER_SYNCED.lines().map(str::trim);
+        let mut lines = lines.filter(|l| !l.is_empty() && !l.starts_with('#'));
+        // At any depth, so a vault kept in a subfolder of a shared folder is covered too.
+        let at = format!("/{}/", self.0.to_lowercase());
+        let line =
+            lines.find(|l| at.contains(&format!("/{}/", l.trim_end_matches('/').to_lowercase())));
+        if let Some(line) = line {
+            tracing::debug!(target: "rail:folder", path = self.0.as_str(), line, "synced: never synced — under a line of the shipped list");
+        }
+        line.is_some()
+    }
 }
 crate::text_newtype!(SyncPath);
+
+/// `name` as a disk that ignores case compares it: each char upper- then lower-cased (`ſ` is `s`), HFS+'s ignored
+/// marks dropped.
+pub fn folded(name: &str) -> String {
+    let kept = |c: &char| !matches!(c, '\u{200C}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{206A}'..='\u{206F}' | '\u{FEFF}');
+    let upper = name.chars().filter(kept).flat_map(char::to_uppercase);
+    upper.flat_map(char::to_lowercase).collect()
+}
+
+/// Paths an app runs as code from a folder, so a member could plant it in everyone's (canon can-fa9142f80bf9).
+const NEVER_SYNCED: &str = include_str!("never_synced.txt");
 
 impl TryFrom<String> for SyncPath {
     type Error = NotASyncPath;
     fn try_from(raw: String) -> Result<Self, NotASyncPath> {
         Self::parse(&raw)
-    }
-}
-
-impl From<SyncPath> for String {
-    fn from(path: SyncPath) -> String {
-        path.0
     }
 }
 
@@ -147,6 +173,16 @@ impl Runs {
         tracing::debug!(target: "rail:folder", kind, first, said = said.is_some(), "synced: what runs as the person, by their first key, their yes, else as it was brought");
         said.or_else(|| self.brought.get(kind))
     }
+
+    /// A person's yes to the app `kind` at `files`, or none: at least one file, each under `apps/<kind>/`. A page signs
+    /// no other yes.
+    pub fn yes(kind: &str, files: Files) -> Option<crate::RailAct> {
+        let under = format!("apps/{kind}/");
+        let ok = !files.is_empty() && files.keys().all(|p| p.as_str().starts_with(&under));
+        tracing::debug!(target: "rail:folder", kind, files = files.len(), ok, "synced: a yes names only files under its app, or is no act");
+        let app = String::from(kind);
+        ok.then_some(crate::RailAct::Runs { app, files })
+    }
 }
 
 /// Every change in admission order: entries named as a base, files written unplaced with their writer, and app runs.
@@ -173,6 +209,10 @@ pub(crate) fn written<'a>(
         };
         for c in changes {
             out.0.extend(c.base.clone());
+            if c.path.apps_by_case() {
+                tracing::debug!(target: "rail:folder", path = %c.path, "synced: counted, never placed nor an app — its first part reads as `apps` where case is ignored");
+                continue;
+            }
             let Some((hash, size)) = c.now else {
                 continue;
             };
@@ -211,14 +251,11 @@ pub(crate) fn written<'a>(
 /// cannot name a directory.
 fn beside(path: &SyncPath, person: &Person) -> SyncPath {
     let person = person.as_str().replace(['/', '\\'], "∕");
-    let (dir, file) = path.0.rsplit_once('/').unwrap_or(("", &path.0));
-    let named = match file.rsplit_once('.') {
-        Some((stem, ext)) if !stem.is_empty() => format!("{stem} (conflict {person}).{ext}"),
-        _ => format!("{file} (conflict {person})"),
-    };
-    SyncPath(match dir {
-        "" => named,
-        dir => format!("{dir}/{named}"),
+    // Split after the last `/`, so `dir` keeps it and is empty at the top.
+    let (dir, file) = path.0.split_at(path.0.rfind('/').map_or(0, |at| at + 1));
+    SyncPath(match file.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => format!("{dir}{stem} (conflict {person}).{ext}"),
+        _ => format!("{dir}{file} (conflict {person})"),
     })
 }
 

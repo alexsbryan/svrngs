@@ -60,6 +60,9 @@ cap-std = "3"
 # A lend's code, shown (source.rs): which files `.gitignore`, git's excludes and global excludes leave out, read by
 # a library, never by running git. Unlicense OR MIT.
 ignore = "0.4.25"
+# Whether a name a disk that ignores case reads is a known path's file (synced.rs `received`), on every system; ignore's
+# own. Unlicense OR MIT.
+same-file = "1.0.6"
 # A node's folders' tasks ended with it (node.rs `Stop`): tokio's
 # cancellation token, at the version the lock already holds through iroh;
 # and `io`'s StreamReader, a blob's one export read in order (synced.rs

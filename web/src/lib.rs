@@ -597,24 +597,29 @@ pub fn link(pass: String, to: String, sig: Option<Vec<u8>>) -> Result<Vec<u8>, J
     }
 }
 
-/// The line `key` signs for `act` in `group` at `seq` after `prev`, at `ts` Unix seconds: a phone's own yes, carried
-/// unchanged (svrngs-core `sign_act`).
+/// The line `key` signs in `group` at `seq` after `prev`, at `ts`: a phone's own yes to `app` at `files`, built here
+/// (`Runs::yes`).
 #[wasm_bindgen]
-pub fn sign_line(
+pub fn sign_yes(
     key: Vec<u8>,
     group: String,
     ts: f64,
     seq: f64,
     prev: Option<String>,
-    act: String,
+    app: String,
+    files: String,
 ) -> Result<String, JsError> {
     let key = signing(key)?;
+    let files = serde_json::from_str(&files).ok();
+    let yes = files.and_then(|files| svrngs_core::Runs::yes(&app, files));
+    let unsaid = format!("{app}’s new version wasn’t opened: the computer named none of its files. Try again.");
+    let act = serde_json::to_string(&yes.ok_or_else(|| JsError::new(&unsaid))?)?;
     let mut line = unsigned(svrngs_core::actor_of(&key), group, (ts, seq, prev), act, None)?;
     line.kind.sig = svrngs_core::sign_ring_op(&key, &line.id);
     Ok(serde_json::to_string(&line)?)
 }
 
-/// [`sign_line`]'s line for `actor` (64 hex) before its signature, under the pass `grant`, and the bytes its holder
+/// The line for `act` by `actor` (64 hex) before its signature, under the pass `grant`, and the bytes its holder
 /// signs (svrngs-core `unsigned_act`).
 #[wasm_bindgen]
 pub fn unsigned_line(

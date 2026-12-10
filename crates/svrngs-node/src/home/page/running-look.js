@@ -30,6 +30,7 @@ import { get } from './routes.js?v=__VERSION__';
  * @property {string | null} name
  * @property {Signs | null} signs
  * @property {string[] | null} keeps
+ * @property {string | null} [saved] once lent from the page, what became of its lender's yes to saving its paths
  * @property {string | null} [unknown]
  * @property {Answer | null} [answer] what answers on it, as svrngs read it
  *   (SHARE_BINDING §5.1): a program of this account's, or another account

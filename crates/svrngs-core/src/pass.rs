@@ -139,12 +139,6 @@ impl TryFrom<String> for Label {
     }
 }
 
-impl From<Label> for String {
-    fn from(label: Label) -> Self {
-        label.0
-    }
-}
-
 /// App `kind`'s name in `group`: kind plus the group id's first 16 letters, so one app in two groups gets two labels
 /// (COMMUNITY_APPS §7). One decider.
 pub fn carried_name(kind: &str, group: &str) -> String {

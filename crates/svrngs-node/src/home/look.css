@@ -82,7 +82,7 @@ pre:empty, p.bad:empty { display: none; }
 /* A person's own words, quoted: the lender's, when an app asks. */
 blockquote { margin: 1rem 0; padding: 0.5rem 1rem; border-left: 0.5rem solid var(--ink); font-size: 1.25rem; font-style: italic; }
 
-details > summary { font-weight: 700; cursor: pointer; }
+details > summary { min-height: 1.5rem; font-weight: 700; cursor: pointer; }
 /* A heading folded under its own summary ("Security"), on its line. */
 summary > h2 { display: inline; }
 
