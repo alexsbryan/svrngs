@@ -78,6 +78,8 @@ async fn a_burst_ending_in_a_lost_piece_is_swept_and_said() {
         .with_writer(move || writer.clone())
         .with_ansi(false)
         .finish();
+    // Two dispatchers, so a line's interest isn't cached from whichever thread hits it first (tracing-core callsite.rs:555).
+    let _second = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
     let _kept = tracing::subscriber::set_default(kept);
     let burst = (1..=3u8).flat_map(|n| frames(5, u32::from(n), &[n; 4_000]));
     let mut burst: Vec<Bytes> = burst.collect();
