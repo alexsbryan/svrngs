@@ -68,22 +68,18 @@ pub(crate) async fn bound((net, dir, lend): Judged<'_>) -> Result<Bound, Unsent>
     judged((net, dir, lend), read).await.map(|()| Bound(stream))
 }
 
-/// [`decided`], and where held, approved afresh as its lender would: by its unit ([`renewed`]) or by what answers
-/// ([`adopted`], [`followed`]).
+/// [`checked`]; where held, approved afresh as its lender would ([`renewed`], [`adopted`]), else a UDP share held in its file.
 pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Result<(), Unsent> {
-    let checked = decided(dir, lend, read.clone());
-    let tcp = lend.raw() == Raw::Tcp;
-    let keep = lend.terms.keep.as_ref().filter(|_| tcp);
+    let checked = checked(lend, &read);
+    // Only its lender lifts a hold (`renewed`, `adopted`), so a held lend's checks, a UDP one's each packet, read no more.
+    let held = lend.terms.approved.as_ref().is_some_and(|a| a.held);
     let unread = lend.terms.follows.is_none();
-    let follows = tcp && !unread && lend.terms.follows != Some(Follows::Nothing);
+    let follows = !unread && lend.terms.follows != Some(Follows::Nothing);
     let port = lend.port().map_or(0, NonZeroU16::get);
-    match (checked, keep, read) {
+    let judged = match (checked, &lend.terms.keep, read) {
+        (checked, ..) if held => checked,
         (Err(Unsent::Held(Hold::Another)), Some(keep), Ok(read)) => {
-            let took = match read.1 {
-                Took::Cgroup(c) => Some(c),
-                _ => None,
-            };
-            let job = net.job(keep.unit.clone(), took).await;
+            let job = net.job(keep.unit.clone(), cgroup(&read)).await;
             renewed(dir, lend, keep, (&read, job))
         }
         (Err(Unsent::Held(held)), _, Ok(read))
@@ -92,7 +88,7 @@ pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Resu
             let answering = net.answering(lend.raw(), port, None).await;
             adopted(dir, lend, &read, answering)
         }
-        (Ok(()), _, Ok((_, took))) if tcp && unread => {
+        (Ok(()), _, Ok((_, took))) if unread => {
             followed(
                 dir,
                 lend,
@@ -102,10 +98,24 @@ pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Resu
             Ok(())
         }
         (checked, ..) => checked,
+    };
+    tracing::debug!(target: "door", lend = %lend.name, held, ?judged, "door: a lend's port judged, approved afresh unless its approval is held");
+    held_in_file(dir, lend, judged)
+}
+
+/// The cgroup a unit's read is kept by ([`Net::job`]): what took the connection, else the one a datagram's sockets share.
+fn cgroup((now, took): &(Read, Took)) -> Option<u64> {
+    let mut of = now.sockets.iter().map(|s| s.cgroup);
+    match took {
+        Took::Cgroup(c) => Some(*c),
+        Took::Datagram | Took::Flow { .. } => {
+            of.next().flatten().filter(|c| of.all(|o| o == Some(*c)))
+        }
+        Took::Lineage(_) | Took::Waiting => None,
     }
 }
 
-/// Approves a unit-kept lend held [`Hold::Another`] afresh from its unit as now (KEEP_SHARING_ON_RESTART §2), only
+/// Approves a unit-kept lend held [`Hold::Another`] afresh from its unit as now (SHARE_BINDING §11, DESIGN.md), only
 /// while judged ([`written`]); traced.
 pub(crate) fn renewed(
     dir: &Path,
@@ -119,7 +129,7 @@ pub(crate) fn renewed(
         let before = before.ok_or(another("held: only its lender approves again"))?;
         let job = Some(job.map_err(another)?).filter(|job| job.grants(keep));
         let job = job.ok_or((Hold::Changed, "its files changed since its lender kept it"))?;
-        let new = job_approval(&job, now, took).filter(|n| n.at == before.at);
+        let new = job_approval(&job, now, took, lend.raw()).filter(|n| n.at == before.at);
         let new = new.ok_or(another("not all the service's, or moved"))?;
         Ok((new, job.keep))
     };
@@ -213,18 +223,20 @@ fn written(
     (stands.then_some(()).ok_or(Unsent::Held(held)), why)
 }
 
-pub(super) fn job_approval(job: &Now, read: &Read, took: &Took) -> Option<Approved> {
+pub(super) fn job_approval(job: &Now, read: &Read, took: &Took, raw: Raw) -> Option<Approved> {
+    // A datagram has no taker to judge, so every UDP socket must be the unit's; a TCP read must name its taker.
+    let datagram = raw == Raw::Udp;
     let approved = match (&job.scope, took) {
-        (Scope::Cgroups(ids), Took::Cgroup(_)) => {
+        (Scope::Cgroups(ids), took) if datagram || matches!(took, Took::Cgroup(_)) => {
             binding::approve(read, Some(&Chosen::Cgroups(ids.clone()))).ok()?
         }
         #[cfg(target_os = "macos")]
-        (Scope::Agent(root), Took::Lineage(up)) if up.contains(root) => {
+        (Scope::Agent(root), took)
+            if datagram || matches!(took, Took::Lineage(up) if up.contains(root)) =>
+        {
             let approved = binding::approve(read, None).ok()?;
-            let on = read
-                .sockets
-                .iter()
-                .filter(|s| approved.sockets.contains(&s.id));
+            // A Mac's UDP socket has no lasting id to approve it by, so each is judged by its holders.
+            let on = (read.sockets.iter()).filter(|s| datagram || approved.sockets.contains(&s.id));
             let held = |s: &binding::Socket| {
                 crate::job::holds(&job.scope, s.cgroup, &s.holders, crate::uid::descends)
             };
@@ -240,27 +252,31 @@ pub(super) fn job_approval(job: &Now, read: &Read, took: &Took) -> Option<Approv
         .map(|()| approved)
 }
 
-pub(crate) fn witnesses_job(port: u16, approved: &Approved, keep: &crate::job::Keep) -> bool {
+/// Whether `keep`'s unit holds `port` as `approved` now: read through a connection made to it, or for UDP its sockets.
+pub(crate) fn witnesses_job((port, raw): (u16, Raw), approved: &Approved, keep: &Keep) -> bool {
     let peer = SocketAddr::new(approved.at, port);
     #[expect(
         clippy::disallowed_methods,
         reason = "dial: witness the unit before saving access"
     )]
-    let socket = std::net::TcpStream::connect_timeout(&peer, CONNECT_WITHIN);
+    let socket =
+        (raw == Raw::Tcp).then(|| std::net::TcpStream::connect_timeout(&peer, CONNECT_WITHIN));
     let fresh = || {
-        let socket = socket.ok()?;
-        let conn = Conn {
-            local: socket.local_addr().ok()?,
-            peer,
+        let conn = match &socket {
+            Some(socket) => Some(Conn {
+                local: socket.as_ref().ok()?.local_addr().ok()?,
+                peer,
+            }),
+            None => None,
         };
-        let (read, took) = crate::uid::port(Raw::Tcp, port, Some(conn)).ok()?;
+        let (read, took) = crate::uid::port(raw, port, conn).ok()?;
         let job = crate::job::now(&keep.unit)
             .ok()
             .filter(|j| j.grants(keep))?;
-        job_approval(&job, &read, &took)
+        job_approval(&job, &read, &took, raw)
     };
     let witnessed = fresh().as_ref() == Some(approved);
-    tracing::debug!(target: "door", port, ?keep, witnessed, "door: unit witnessed at share save");
+    tracing::debug!(target: "door", port, ?raw, ?keep, witnessed, "door: unit witnessed at share save");
     witnessed
 }
 
@@ -428,7 +444,8 @@ impl Flow {
 
     /// The share's port read and checked against `lend`'s approval now.
     pub(crate) async fn check(&self, (net, dir, lend): Judged<'_>) -> Result<(), Unsent> {
-        decided(dir, lend, udp_port(net, self.port, self.open.of()).await)
+        let read = udp_port(net, self.port, self.open.of()).await;
+        judged((net, dir, lend), read).await
     }
 }
 

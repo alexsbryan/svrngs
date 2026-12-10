@@ -128,11 +128,11 @@ lend on that port counts as explaining it.
       A lend is kept to what answers on its port when you share it, and
       says what that is. svrngs checks the port before each connection it
       carries there, and before and after each batch of datagrams it sends
-      to a UDP port. When the same program starts again on a TCP port,
-      the lend follows it. When another program takes the port, the lend
+      to a UDP port. When the same program starts again on its port, the
+      lend follows it. When another program takes the port, the lend
       closes until you approve what runs there: `svrngs approve <name>`,
-      or Share this program instead on your home page. A UDP lend closes
-      when its program starts again, and stays closed until you approve. --pid lends it only if that process, or a child of
+      or Share this program instead on your home page. A UDP lend stays
+      closed then, even once its own program is back. --pid lends it only if that process, or a child of
       it, holds every socket that takes what svrngs sends to the port;
       <start> is its start, as /proc/<id>/stat's 22nd field says on Linux.
       A name you share from another port, or as another protocol, is

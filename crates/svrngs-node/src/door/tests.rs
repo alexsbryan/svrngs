@@ -2029,21 +2029,21 @@ fn a_job_approval_requires_both_its_listeners_and_its_taker() {
         scope: crate::job::Scope::Cgroups([4, 5].into()),
     };
     let (read, _) = in_unit(1, 4, 1);
-    assert!(bound::job_approval(&job, &read, &binding::Took::Cgroup(4)).is_some());
+    assert!(bound::job_approval(&job, &read, &binding::Took::Cgroup(4), Raw::Tcp).is_some());
     assert_eq!(
-        bound::job_approval(&job, &read, &binding::Took::Cgroup(9)),
+        bound::job_approval(&job, &read, &binding::Took::Cgroup(9), Raw::Tcp),
         None,
         "a foreign taker"
     );
     assert_eq!(
-        bound::job_approval(&job, &read, &binding::Took::Waiting),
+        bound::job_approval(&job, &read, &binding::Took::Waiting, Raw::Tcp),
         None,
         "an unknown taker"
     );
     let mut mixed = read;
     mixed.sockets.extend(in_unit(2, 9, 1).0.sockets);
     assert_eq!(
-        bound::job_approval(&job, &mixed, &binding::Took::Cgroup(4)),
+        bound::job_approval(&job, &mixed, &binding::Took::Cgroup(4), Raw::Tcp),
         None,
         "a foreign listener beside the unit's"
     );
@@ -2553,17 +2553,17 @@ async fn a_udp_lend_kept_to_a_unit_is_renewed_after_it_restarts() {
         scope: Scope::Cgroups([5].into()),
     };
     wire.jobs(key, unit, Ok(job));
-    let pasta = |cgroup| {
-        let (mut read, took) = in_unit(2, cgroup, 1);
+    let pasta = |id, cgroup| {
+        let (mut read, took) = in_unit(id, cgroup, 1);
         let socket = binding::Socket {
             peer: binding::Peer::To(from),
-            ..in_unit(3, cgroup, 1).0.sockets[0].clone()
+            ..in_unit(id + 1, cgroup, 1).0.sockets[0].clone()
         };
         read.sockets.push(socket);
         wire.reads(key, port, Ok((read, took)));
     };
     let net: &dyn crate::iroh::Net = &net;
-    pasta(5);
+    pasta(2, 5);
     let check = flow.check((net, dir.path(), &now())).await;
     assert_eq!(check, Ok(()), "renewed by its unit");
     let approved = now().terms.approved.unwrap();
@@ -2572,7 +2572,7 @@ async fn a_udp_lend_kept_to_a_unit_is_renewed_after_it_restarts() {
         ([2, 3].into(), [5].into())
     );
     assert_eq!(wire.asked_jobs(key), [(unit.to_string(), Some(5))]);
-    pasta(9);
+    pasta(4, 9);
     let check = flow.check((net, dir.path(), &now())).await;
     assert_eq!(check, Err(Unsent::Held(Hold::Another)), "another unit's");
     assert!(now().terms.approved.unwrap().held, "held in its file");

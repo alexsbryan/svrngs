@@ -479,7 +479,8 @@ check asks for; elsewhere it is read as unknown, which no flow names.
 Clippy refuses every other way to dial or send to an address, and to
 build an HTTP client, where `door/tests.rs` doesn't name it. For a
 UDP share, a program not approved seen there, by any check or by the
-lender's list, holds the share in its file until its lender approves again,
+lender's list, that svrngs does not approve afresh (below) holds the share
+in its file until its lender approves again,
 through the program going and svrngs starting again, and each flow open on
 it stops within a second. A TCP connection is judged alone; a read that
 fails, a socket there whose holder can't be read, or nothing there, holds
@@ -546,24 +547,26 @@ An approval made before svrngs recorded this has it recorded as svrngs
 starts, and a lend approved for nothing is approved then: each such lend is
 judged once in the background, as a list judges it, waited on by nothing
 (`door.rs` `judge_at_start`), so both are recorded while the program approved is
-still the one running. Missed there, it is recorded from the first TCP
-request or list that carries it: the door reads what answers then and
+still the one running. Missed there, it is recorded from the first
+request, UDP check or list that carries it: the door reads what answers then and
 records what it follows only where that read carries the approval too,
 or, where nothing can be followed, `Follows::Nothing`, so it is read once
 (`door/bound.rs` `followed`, the same compare-and-set write, kept in
 events.jsonl). Its program's next restart is then followed; one before
 either stays held until its lender shares it again.
-Where a TCP share following a program is held as another's, the door reads what answers
-and approves it afresh only when it is not held, what it follows is the
-same, and it answers at the address approved before; never for UDP, and
-a lend kept to a unit renews as that unit instead. Any other program
-stays held: its lender's line says a program they haven't chosen took
+Where a share following a program, TCP or UDP, is held as another's, the
+door reads what answers and approves it afresh only when it is not held,
+what it follows is the same, and it answers at the address approved
+before; a lend kept to a unit renews as that unit instead. Both are tried
+before a UDP share is held in its file, and never once it is (ruling
+can-d1d1e715a03f, B). Any other program stays held: its lender's line says a program they haven't chosen took
 its port, so svrngs closed it, names what answers now, and offers one
 button, Share this program instead, the approve route above; friends are
 told it is closed for now. svrngs never adds to an approval from traffic
 otherwise.
 **A lend kept to a unit is renewed through its restarts** (svrn-docs
-`rings/current/KEEP_SHARING_ON_RESTART.md` §2). On Linux a holder that runs
+`rings/current/SHARE_BINDING.md` §11; ruling can-d1d1e715a03f, reviewed in
+`LEND_FOLLOWS_REVIEW.md`). On Linux a holder that runs
 in a service of this account's user manager is handed to the front ends as
 that job (its name and `Description`, `job.rs`), not its executable. The
 home page uses the job's description or name without the manager's terms
@@ -596,20 +599,21 @@ svrngs keeps is written by the node's one controller, which writes a
 program's unit again whenever its rules or its card change and starts it
 again only while it runs (`keep.rs` `plan`), so its lends are renewed with
 nothing asked.
-Where a kept TCP lend's request is held as another's,
+Where a kept lend's request or UDP check is held as another's,
 the door reads the unit now (`/usr/bin/systemctl`, never `PATH`) and
 approves afresh from that same read with `Chosen::Cgroups`, its subtree's
 cgroups this boot: only when the lend isn't held, the unit's files hash to
-the grant (else `Hold::Changed`, and its lender is asked again), a
+the grant (else `Hold::Changed`, and its lender is asked again), a TCP
 connection's taker was read, every socket there and that taker are the
-unit's, at the address approved before, and only over the revision and
-approval it judged (`lend::mutate`). Never on unjudged or away, never for UDP; a
-stopped lend stays stopped.
+unit's (a datagram has no taker, so a UDP port's every socket alone), at
+the address approved before, and only over the revision and approval it
+judged (`lend::mutate`). Never on unjudged or away; a stopped lend stays
+stopped. On Linux a Quadlet container's UDP lend, Give's, renews so: pasta
+holds its port in the unit's cgroup.
 On macOS, Share and an approval (Keep sharing it, `svrngs approve`) look
 for the keeper's exact label from the lend's name, and grant renewal by
 one check (`job::mac::kept`): the lender keeps sharing it through restarts
-(Share's Keep, or an approval), it is no UDP
-share, the app's regular plist is registered in the GUI domain, set to
+(Share's Keep, or an approval), the app's regular plist is registered in the GUI domain, set to
 start at sign-in and not disabled (`job/mac.rs`), and every process the
 approval names, one at least, descends from that agent's current PID and
 start time. Share grants it only with the svrngs door's own login
@@ -618,8 +622,8 @@ door's login plist and checks that its `EnvironmentVariables.SVRNGS_DIR`
 names the same canonical data directory; only a parsed plist without that
 key may use `~/.svrngs` (`login.rs` `kept_over`). The grant pins
 the label and plist hash. The same door check at Share and renewal requires
-every listener holder and the connection taker to trace to the current
-agent PID and start time. The name alone never confers access. Mac
+every listener holder and the connection taker (for UDP, every holder) to
+trace to the current agent PID and start time. The name alone never confers access. Mac
 containers and other launch agents share only the current run.
 The pure decisions are Eudoxia's (`eudoxia-community`'s `binding`); the
 readers are `uid.rs`.

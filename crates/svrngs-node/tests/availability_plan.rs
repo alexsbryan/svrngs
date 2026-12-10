@@ -171,8 +171,8 @@ fn p1_every_prefix_replays_and_material_changes_invalidate_the_token() {
     );
 }
 
-/// Every deployment, return and availability as cases.json writes it; a program run by hand or another account's is
-/// said followed (`Plan::follows`).
+/// Every deployment, return and availability as cases.json writes it, UDP as TCP; one run by hand or another account's
+/// is followed.
 #[test]
 fn p2_host_product_matches_the_written_plans_and_words() {
     use Return::*;
@@ -216,7 +216,6 @@ fn p2_host_product_matches_the_written_plans_and_words() {
                             let (method, arrival, why) =
                                 match (availability, raw, deployment, point) {
                                     (Availability::ThisRun, _, _, _) => ("run", "run", None),
-                                    (_, Some(Raw::Udp), _, _) => ("run", "run", Some("udp")),
                                     (_, _, "reuse", "login") => ("reuse", point, None),
                                     (_, _, "reuse", reason) => (
                                         "run",

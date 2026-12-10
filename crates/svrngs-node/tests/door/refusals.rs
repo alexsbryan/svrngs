@@ -1001,7 +1001,7 @@ async fn a_udp_lend_with_nothing_on_its_port_is_listed_away() {
         std::fs::create_dir_all(&lends).unwrap();
         let approved = svrngs_node::node::approved();
         let body = format!(
-            r#"{{"port":9001,"raw":"udp","kind":"k","groups":["{NS}"],"approved":{approved}}}"#
+            r#"{{"port":9001,"raw":"udp","kind":"k","groups":["{NS}"],"approved":{approved},"follows":"nothing"}}"#
         );
         std::fs::write(lends.join("radio.json"), body).unwrap();
     })

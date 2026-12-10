@@ -693,7 +693,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
 pub(crate) async fn judge_at_start(door: Door) {
     let all = lend::all(&door.data_dir).inspect_err(|e| tracing::debug!(target: "door", error = %e, "door: start — the lends can't be read, so none is judged"));
     let unsettled = |l: &Lend| {
-        let follows = l.raw() == Raw::Tcp && l.terms.follows.is_none();
+        let follows = l.terms.follows.is_none();
         l.port().is_some() && (l.terms.approved.is_none() || follows)
     };
     for lend in all

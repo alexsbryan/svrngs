@@ -304,10 +304,12 @@ async fn flowing(
     mut packets: mpsc::Receiver<Vec<u8>>,
     held: Option<InFlight>,
 ) {
-    let (mut number, mut last) = (0, now());
+    let (mut number, mut last, mut lend) = (0, now(), lend);
     let mut every = tokio::time::interval(SWEEP);
-    let judged = (door.folders.host.transport.as_ref(), &*door.data_dir, &lend);
     loop {
+        // Judged by its file as last read: an approval svrngs renewed for one flow is not judged afresh by each other.
+        let judged = (door.folders.host.transport.as_ref(), &*door.data_dir, &lend);
+        let mut read = None;
         tokio::select! {
             got = packets.recv() => {
                 let Some(packet) = got else { break };
@@ -329,13 +331,18 @@ async fn flowing(
                 }
             },
             _ = every.tick() => {
-                let kept = live(&door, &lend).map(|l| l.terms.approved.is_some_and(|a| !a.held));
+                let now_kept = live(&door, &lend);
+                let kept = now_kept.as_ref().map(|l| l.terms.approved.as_ref().is_some_and(|a| !a.held));
                 let actor = key_actor(&conn.remote_id());
                 let cut = super::mine::past_grace(&door, &lend, Some(&actor)).is_some();
-                if past(last, IDLE, now()) || kept != Ok(true) || cut { break } else { continue }
+                if past(last, IDLE, now()) || kept != Ok(true) || cut { break }
+                read = now_kept.ok();
             }
         };
-        last = now();
+        match read {
+            Some(kept) => lend = kept,
+            None => last = now(),
+        }
     }
     tracing::debug!(target: "door", flow, idle = past(last, IDLE, now()), counted = held.is_some(), "udp: a flow closed, idle past its expiry, its connection gone, its port held, or its lender's lock past its grace");
 }
