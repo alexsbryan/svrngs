@@ -193,6 +193,10 @@ front of what it refuses.
   The address was opened in a browser, or reached by another name such
   as `localhost`. Give the program the address exactly as copied; open
   the app in a browser from its name on your group's page.
+- **The pantry, or another example you run with `node`, stops with an
+  error from Node itself.** The examples need Node 24 or later.
+  Run `node --version`, and if it's older, get Node from
+  [nodejs.org](https://nodejs.org) ([Examples](examples.md#3-run-one)).
 
 ## Removing someone, and leaving
 
