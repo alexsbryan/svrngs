@@ -30,8 +30,6 @@ use std::convert::Infallible;
 
 use svrngs_core::{Command, ContentHash, Digest, Placed, Recorded, Runs};
 use tokio::sync::{mpsc, oneshot, watch, Notify};
-use tokio::task::JoinHandle;
-use tokio_util::sync::CancellationToken;
 
 use crate::iroh::{key_actor, Alpn, Unsent, BLOBS_RECEIVE_WINDOW};
 use crate::node::{Host, ANSWER_WITHIN};
@@ -137,7 +135,7 @@ pub struct Folders {
     /// How many files no member gave, by each folder's writer (synced.rs).
     waiting: watch::Sender<synced::Waiting>,
     /// Each synced directory's loop, by group and folder: its stop and its task, so stopping waits for it to end.
-    loops: watch::Sender<BTreeMap<(String, String), (CancellationToken, JoinHandle<Option<()>>)>>,
+    loops: watch::Sender<synced::Loops>,
     /// The directories whose last step was refused, the directory itself gone or unreadable (synced.rs `step`).
     vanished: watch::Sender<BTreeSet<PathBuf>>,
     /// Each person's app writes' and reads' due time, by group, app, first

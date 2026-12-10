@@ -14,6 +14,8 @@ use notify::{RecursiveMode, Watcher as _};
 use serde::{Deserialize, Serialize};
 use svrngs_core::{folded, Change, ContentHash, Person, Placed, SyncFolder, SyncPath};
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 
 use super::{FolderAsk, FolderError, Folders};
 
@@ -23,6 +25,9 @@ type Holders = BTreeSet<String>;
 /// How many files each writer's key leaves unfetched in a group's folder, by
 /// the folder's group and name: what a step last found no member gave.
 pub(super) type Waiting = BTreeMap<(String, String), BTreeMap<String, usize>>;
+
+/// Each synced directory's loop, by group and folder: its stop and its task, so stopping waits for it to end.
+pub(super) type Loops = BTreeMap<(String, String), (CancellationToken, JoinHandle<Option<()>>)>;
 
 /// Why a file the layout places here was not written (AGENTS 9).
 enum Unfetched {
