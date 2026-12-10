@@ -81,8 +81,8 @@ impl Counts {
         let counted = |v: &Viewer| v.counted(now, window);
         let using = viewers.values().filter(|v| counted(v)).count();
         let known = viewers.get(actor).is_some_and(counted);
-        let at_most = |l: &NonZeroU16| !known && using >= usize::from(l.get());
-        if let Some(limit) = by.map_or(lend.terms.limit, |k| k.at_once).filter(at_most) {
+        let limit = by.map_or(lend.terms.limit, |k| k.at_once);
+        if let Some(limit) = eudoxia_community::lend::full(known, using, limit) {
             return Verdict::Full {
                 using: u32::try_from(using).unwrap_or(u32::MAX),
                 limit,
