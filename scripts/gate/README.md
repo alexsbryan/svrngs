@@ -87,6 +87,7 @@ From a svrngs checkout:
       --security-opt label=disable --shm-size=2g --pids-limit=-1 \
       --security-opt unmask=ALL --security-opt seccomp=unconfined \
       --device /dev/net/tun \
+      --hostname "gate-$(hostname -s)-$(nproc)-core" \
       --sysctl net.ipv4.ip_local_port_range="49152 65535" \
       -v "$w:/work" \
       -v svrngs-gate-cargo-registry:/home/gate/.cargo/registry \
@@ -110,6 +111,9 @@ step that leaves a file in the checkout. Each flag is for a reason:
   as root: one that makes a file unreadable and expects it unread would
   pass as root for the wrong reason. `label=disable` lets the container
   read the checkout without relabelling it for SELinux.
+- The hostname stays the same for later gate runs on this computer with
+  the same core count. Without it podman gives each run a new container id,
+  so `schedule.py` sees no earlier cost rows and runs every slow step alone.
 - Eudoxia comes from its public repository at the rev the crates'
   Cargo.toml pin, fetched once into the cargo-git volume.
 - Chromium wants more shared memory than podman's 64 MB, and a test run
