@@ -30,7 +30,7 @@ pub enum Standing {
 }
 
 /// One fold of a group's register (U7): who stands, who was cut, the keeper, every removal and ask, and each visit with
-/// its cuts ([`Guest::span`], judged by Eudoxia's `lend::live`).
+/// its cuts.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Register {
     pub members: BTreeMap<String, Member>,

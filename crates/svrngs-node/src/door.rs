@@ -1569,8 +1569,8 @@ pub fn as_guest(
     Some(guest_of(rail, rail.visit_anywhere(key)?, key, lend, now))
 }
 
-/// Lets a visit key's guest in as their host's guest only while the visit is live and names this host's lend, never a
-/// carried app (GUESTS §3.4-§5): Eudoxia's `lend::visit` decides, from what this computer reads of the visit here.
+/// Lets a visit key's guest in as their host's guest by Eudoxia's `lend::visit`, from what is read of it here (GUESTS
+/// §3.4-§5).
 fn guest_of(
     rail: &RingRail,
     v: Visiting,

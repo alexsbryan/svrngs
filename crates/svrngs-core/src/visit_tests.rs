@@ -270,8 +270,7 @@ fn another_member_s_copy_of_a_guest_s_key_takes_nothing() {
     assert!(!m.counts(&ops[1].id), "Bo's copy counts nowhere");
 }
 
-/// The move of the time check to Eudoxia (`lend::live`) judges every visit as the core's own formula did: the old
-/// formula, kept here as the witness, over begun, end, Stop, cut and clock at and around each boundary.
+/// Eudoxia's `lend::live` judges every visit as the core's old formula, kept here as witness, did at each boundary.
 #[test]
 fn a_visit_s_time_check_is_eudoxia_s_and_judges_as_before() {
     use crate::command::AHEAD_SECS;

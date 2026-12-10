@@ -297,13 +297,13 @@ pub enum RailAct {
         url: Option<String>,
     },
     /// A member's computer says this person is its guest until then (guests-visit), in the host's slots
-    /// ([`Guest::span`], Eudoxia's `lend::live`); the host's Correct stops it.
+    /// (`lend::live`); the host's Correct stops it.
     Visit(Visit),
-    /// An older build's keeper cutover (capability-signed): held, ordering history by `through` and deciding nothing,
-    /// since every group is read as cut over from its start: Eudoxia counts no line signed for another person.
+    /// An older build's keeper cutover: orders history by `through`, decides nothing; Eudoxia counts no line signed for
+    /// another.
     Signers { through: Vec<OpId> },
-    /// An older build's freeze of holder entries: held, ordering history by `through` and deciding nothing, since a
-    /// holder's line counts only with its person's approval of its exact content (Eudoxia's `pass::entry`).
+    /// An older build's freeze of holder entries: orders history by `through`, decides nothing (`pass::entry`
+    /// approves).
     Holders { through: Vec<OpId> },
     /// The keeper says the group meets at these relays (GROUP_RELAYS.md §7); keeper's only, newest wins
     /// ([`Membership::meets_at`]). Carries no [`Payload`].

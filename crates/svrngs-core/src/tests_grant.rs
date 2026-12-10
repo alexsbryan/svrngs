@@ -454,8 +454,7 @@ fn an_unheld_correction_does_not_hide_an_invalid_or_wrong_content_grant() {
     }
 }
 
-/// **A holder's line naming no approved content is refused by the pass rules alone** (EUDOXIA_JUDGE §2c, G3):
-/// Eudoxia's `pass::entry` refuses it Unapproved when the line is judged, once, so nothing after needs to ask again.
+/// **A holder's line naming no approved content is refused once, by Eudoxia's `pass::entry`** (G3).
 #[test]
 fn a_holder_s_line_its_person_approved_no_content_of_is_refused_once_by_the_pass_rules() {
     use crate::grant::Why;
