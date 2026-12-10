@@ -568,7 +568,10 @@ told it is closed for now. svrngs never adds to an approval from traffic
 otherwise. An approval from an earlier boot meets an empty port as one of
 this boot does: away, not held, as no program was seen there, so a game
 stopped across a reboot is followed or renewed once it runs again
-(`door/bound.rs` `checked`).
+(`door/bound.rs` `checked`). A bundled lend (GIVE §6.1), a game's second
+port, keeps its own approval and follows its own program as any lend
+does: what svrngs writes of it is judged against its file as read, with
+its main's groups and limit (`door/bound.rs` `written`).
 **A lend kept to a unit is renewed through its restarts** (svrn-docs
 `rings/current/SHARE_BINDING.md` §11; ruling can-d1d1e715a03f, reviewed in
 `LEND_FOLLOWS_REVIEW.md`). On Linux a holder that runs

@@ -259,7 +259,8 @@ fn written(
 ) -> (Result<(), Unsent>, &'static str) {
     let mut carried = false;
     let kept = mutated(dir, &lend.name, |l| {
-        let judged = lend.terms.revision.is_some() && &*l == lend;
+        // Compared as read: a bundled lend is judged with its main's terms, which its own file doesn't hold.
+        let judged = lend.terms.revision.is_some() && crate::lend::through(dir, l.clone()) == *lend;
         if judged {
             edit(&mut l.terms);
         }

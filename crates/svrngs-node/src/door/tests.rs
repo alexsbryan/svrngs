@@ -2523,6 +2523,54 @@ async fn a_udp_lend_follows_its_program_through_restarts() {
     );
 }
 
+/// **A bundled UDP lend records its program and follows it through restarts and a reboot**: a game's second port.
+#[tokio::test]
+async fn a_bundled_udp_lend_records_its_program_and_follows_it_through_restarts() {
+    let (wire, dir) = (crate::node::Wire::default(), tempfile::tempdir().unwrap());
+    let key = crate::iroh::SecretKey::from_bytes(&[32; 32]).public();
+    let net = wire.net(key);
+    let mut main = Lend::carried("valheim", "house").unwrap();
+    main.source = Source::Raw(Raw::Udp, std::num::NonZeroU16::new(2456).unwrap());
+    crate::lend::declare(dir.path(), &main, None).unwrap();
+    let bundled = |t: &mut crate::lend::Terms| t.part_of = Some(main.name.clone());
+    let (game, flow, ..) = a_udp_lend("valheim-2457", (&wire, key), dir.path(), bundled).await;
+    let port = game.port().unwrap().get();
+    let now = || crate::lend::read(dir.path(), &game.name).unwrap().unwrap();
+    let net: &dyn crate::iroh::Net = &net;
+    let first = in_unit(1, 4, 1);
+    wire.answers(key, port, answering_as(&first, program(1000, "serve")));
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Ok(()), "carried as approved");
+    assert_eq!(
+        now().terms.follows,
+        program(1000, "serve"),
+        "the program it follows recorded"
+    );
+    let restarted = in_unit(2, 5, 1);
+    wire.answers(key, port, answering_as(&restarted, program(1000, "serve")));
+    wire.reads(key, port, Ok(restarted));
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Ok(()), "the same program started again");
+    let approved = now().terms.approved.unwrap();
+    assert_eq!((approved.sockets, approved.held), ([2].into(), false));
+    let (mut empty, _) = in_unit(9, 9, 2);
+    empty.sockets.clear();
+    wire.reads(key, port, Ok((empty, binding::Took::Datagram)));
+    wire.answers(key, port, Ok(crate::uid::Answering::default()));
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Err(bound::Unsent::Away), "stopped across a reboot");
+    let back = in_unit(3, 6, 2);
+    wire.answers(key, port, answering_as(&back, program(1000, "serve")));
+    wire.reads(key, port, Ok(back));
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Ok(()), "back in the new boot");
+    let approved = now().terms.approved.unwrap();
+    assert_eq!(
+        (approved.sockets, approved.boot, approved.held),
+        ([3].into(), Some(2), false)
+    );
+}
+
 /// **A flow judged against an approval svrngs has since renewed writes its lend's file no more**, however steady its
 /// traffic: no revision, no event.
 #[tokio::test]

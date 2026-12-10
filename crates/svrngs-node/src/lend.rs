@@ -942,7 +942,7 @@ pub fn read(data_dir: &Path, name: &LendName) -> Result<Option<Lend>, LendError>
 
 /// A companion with its main's [`SHARED`] terms now; with no main to read, or a chain, it reaches nobody and stays
 /// listed to its lender.
-fn through(data_dir: &Path, mut lend: Lend) -> Lend {
+pub(crate) fn through(data_dir: &Path, mut lend: Lend) -> Lend {
     let Some(main) = lend.terms.part_of.clone() else {
         return lend;
     };
