@@ -8,13 +8,6 @@ files yet: it opens what your group lends in its browser. For something
 your group changes together from phones too, like a list or a board, use
 an app on [the group's database](database.md).
 
-For a folder of Markdown notes, [Notes](../../apps/notes/README.md) is an
-example you run beside the folder and lend: from your phone's or e-reader's
-browser you open a note, edit it, and save it to the file on your computer.
-It works only while that computer is on and awake, edits only `.md` files
-(not a board or canvas), and has no offline editing. It hasn't been tried
-on an e-ink tablet yet.
-
 ## Use your group's folder
 
 Every group already has one. When you make a group or join one, svrngs
