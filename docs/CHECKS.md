@@ -423,9 +423,10 @@ declares a step that always runs so: `playback`, whose decoding is what
 varies with load. `after` declares one that waits for another to end:
 `typed lint` reads the wasm declaration `types` builds into
 target/web/site/. Those that run alone go first, then the longest first.
-The manual Linux gate command in `scripts/gate/README.md` pins a hostname
-to the host and core count, so a second run in the same clone sees those
-costs; podman's random container id would make every run look like the first.
+For manual Linux gate runs, add
+`--hostname "gate-$(hostname -s)-$(nproc)-core"` to the command in
+`scripts/gate/README.md` so a second run in the same clone sees those costs;
+podman's random container id makes every run look like the first.
 CI pins its runner kind's hostname and restores the board across clones.
 Give's acceptance cases and HolyArrs's scenes check Podman's own `info`
 before making their computers or film fixture. If it cannot answer, their
