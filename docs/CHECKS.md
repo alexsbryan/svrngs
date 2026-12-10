@@ -409,6 +409,10 @@ The manual Linux gate command in `scripts/gate/README.md` pins a hostname
 to the host and core count, so a second run in the same clone sees those
 costs; podman's random container id would make every run look like the first.
 CI pins its runner kind's hostname and restores the board across clones.
+Give's acceptance cases and HolyArrs's scenes check Podman's own `info`
+before making their computers or film fixture. If it cannot answer, their
+claims say never-ran with Podman's error; the other cases still run. This
+is a failed gate, never a passing replacement for a capable Linux host.
 Every start and every change in why a step waits is a line.
 
 Why build first, though cargo does not hold its build lock while tests

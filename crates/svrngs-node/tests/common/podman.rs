@@ -11,6 +11,7 @@ pub fn podman() -> std::process::Command {
 }
 
 /// Why Podman cannot run an app on this computer, or none when it answers.
+#[allow(dead_code, reason = "only Give and HolyArrs need the preflight")]
 pub fn unavailable() -> Option<String> {
     let ready = podman()
         .args(["info", "--format", "{{.Host.Security.Rootless}}"])

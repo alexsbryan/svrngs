@@ -155,7 +155,11 @@ pub(crate) fn published(at: &Computer, image: &str) -> u64 {
 /// The stand-in's image, where this computer can run Give's pods; else
 /// none, the scenario `world` said never-ran with what is missing.
 pub(crate) fn can_give(world: &World) -> Option<String> {
-    match image().and_then(|image| pods().map(|()| image)) {
+    let ready = image().and_then(|image| {
+        pods()?;
+        crate::podman::unavailable().map_or(Ok(image), Err)
+    });
+    match ready {
         Ok(image) => Some(image),
         Err(why) => {
             crate::unjudged::never_ran(&format!("{}: {why}", world.name()));
