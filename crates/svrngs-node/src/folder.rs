@@ -548,19 +548,20 @@ impl Folders {
             return;
         };
         let seen = self.host.transport.observe(&peer, &self.store, hash).await;
-        let mut seen = match seen {
-            Ok(seen) => seen,
-            Err(why) => {
-                tracing::debug!(target: "folder", %hash, holder = %key, %why, "folder: a holder's bitfield unread, so it is asked as the record names it");
-                told.send((h, None)).ok();
-                return;
+        // One silent may hold nothing yet; an older version ends its observe unanswered (upgrade journey), so is unread.
+        let mut told_any = false;
+        if let Ok(mut seen) = seen {
+            while let Some(Ok(bits)) = seen.next().await {
+                tracing::debug!(target: "folder", %hash, holder = %key, ranges = ?bits.ranges, size = bits.size(), "folder: a holder told what it holds, or how it grew");
+                told_any = true;
+                if told.send((h, Some(bits))).is_err() {
+                    return;
+                }
             }
-        };
-        while let Some(Ok(bits)) = seen.next().await {
-            tracing::debug!(target: "folder", %hash, holder = %key, ranges = ?bits.ranges, size = bits.size(), "folder: a holder told what it holds, or how it grew");
-            if told.send((h, Some(bits))).is_err() {
-                return;
-            }
+        }
+        if !told_any {
+            tracing::debug!(target: "folder", %hash, holder = %key, "folder: a holder's observe failed or ended untold, so it is asked as the record names it");
+            told.send((h, None)).ok();
         }
     }
 
