@@ -11,7 +11,8 @@
    names, in its command or a file the command runs, which builds it: a
    crate of its own that no step built broke three ways unseen
    (the phone tunnel spike, e1ce2353). A crate no host can build is
-   named in `ELSEWHERE`, with why.
+   named in `ELSEWHERE`, with why, and locks the crates of `WIRE` at the
+   workspace's versions, so a device built there speaks svrngs's iroh.
 
 Its laws: scripts/tests/test_reach.py, which plants each refusal.
 """
@@ -133,6 +134,31 @@ ELSEWHERE = {
 }
 
 
+# The crates on the wire between svrngs and a device: a crate built elsewhere locks each at the workspace's version.
+WIRE = ("iroh", "iroh-base", "iroh-dns", "iroh-relay", "noq", "noq-proto", "noq-udp")
+
+
+def locked(lock):
+    """Each crate's versions in the Cargo.lock at `lock`, none where it is absent."""
+    found = collections.defaultdict(set)
+    for name, version in re.findall(r'^name = "([^"]+)"\nversion = "([^"]+)"', lock.read_text() if lock.is_file() else "", re.M):
+        found[name].add(version)
+    return found
+
+
+def off_wire(tree):
+    ours = locked(ROOT / "Cargo.lock")
+    for folder in ELSEWHERE:
+        if f"{folder}/Cargo.lock" not in tree.files:
+            continue
+        theirs = locked(ROOT / folder / "Cargo.lock")
+        for name in WIRE:
+            for version in sorted(theirs[name] - ours[name]):
+                want = ", ".join(sorted(ours[name])) or "none"
+                yield (f"{folder}/Cargo.lock: {name} {version}, where the workspace locks {want}, so the device and svrngs "
+                       f"may not speak one iroh: in {folder}, run `cargo update -p {name} --precise {want}`")
+
+
 def strays(tree):
     members = set(re.findall(r'"([^"]+)"', re.search(r"^members = \[(.*?)\]", (ROOT / "Cargo.toml").read_text(), re.M | re.S)[1]))
     members |= set(ELSEWHERE)
@@ -152,6 +178,7 @@ def main():
     broken += strays(tree)
     if (ROOT / "crates/svrngs-node/tests/door").is_dir():
         broken += seams_check(ROOT)
+    broken += off_wire(tree)
     for b in broken:
         print(f"BROKEN  {b}")
     print(f"{len(tree.tests)} ignored tests and every crate and package: {len(broken)} unreached" if broken else

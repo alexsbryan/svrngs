@@ -168,7 +168,10 @@ changes had broken (e1ce2353). The cheap step `reach`
   and `doc bundle` (`apps/doc/bundle/build.sh --check`, the vendored bytes
   held to what the pins build).
   A crate no host can build, such as an ESP32's firmware, is named in
-  `ELSEWHERE` in `reach.py`, with why; no other folder is let off.
+  `ELSEWHERE` in `reach.py`, with why; no other folder is let off. Its
+  Cargo.lock holds iroh, iroh-base, iroh-dns, iroh-relay and noq's crates
+  (`WIRE`) at the workspace's versions, so a bump of svrngs's iroh names
+  each device lock to update.
 
 The touched tier reaches such a step from a file in the folder it builds,
 and the tunnel's from svrngs-node, which it builds on.
