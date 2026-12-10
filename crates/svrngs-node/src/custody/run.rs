@@ -890,10 +890,12 @@ impl Here<'_> {
             // A stop written down here is never lent again, though its lend ended with the run that made it
             // (G-STOP-03).
             let stopping = dir(&self.at.door.data_dir).join("stopping").join(app);
-            if program.want == Want::Stopped
-                || stopping.exists()
-                || lent(&self.at.door.data_dir, app, r.at, &r.group)
-            {
+            let lent = lent(&self.at.door.data_dir, app, r.at, &r.group);
+            #[cfg(target_os = "macos")]
+            if lent && card.door.protocol == Protocol::Udp {
+                self.forwarded(app, &name, r.at);
+            }
+            if program.want == Want::Stopped || stopping.exists() || lent {
                 tracing::debug!(target: "custody", app, stopping = stopping.exists(), "custody: not lent: stopped, stopping, or lent already");
                 continue;
             }
@@ -912,6 +914,40 @@ impl Here<'_> {
                 Err(_) => {}
             }
         }
+    }
+
+    /// A Mac's held UDP lend of `app` approved again where gvproxy alone holds its port for custody's own container
+    /// (ruling can-fbff7f52417d).
+    #[cfg(target_os = "macos")]
+    fn forwarded(&self, app: &str, name: &Name, port: u16) {
+        use crate::{door::bound, lend::Raw};
+        let dir = &self.at.door.data_dir;
+        let lend = crate::lend::LendName::parse(app).ok();
+        let lend = lend.and_then(|n| crate::lend::read(dir, &n).ok().flatten());
+        let held = |l: &crate::lend::Lend| l.terms.approved.as_ref().is_some_and(|a| a.held);
+        let Some(lend) = lend.filter(held) else {
+            return;
+        };
+        let answering = crate::uid::answering(Raw::Udp, port, None);
+        let gvproxy = answering.as_ref().is_ok_and(crate::keep::launchd::gvproxy);
+        let ports = self
+            .podman()
+            .and_then(|p| crate::keep::launchd::ports(p, name));
+        let ours = ports.as_deref().is_ok_and(|p| published(p, port));
+        let approved = match answering {
+            Ok(a) if gvproxy && ours => {
+                let read = (a.read.clone(), eudoxia_community::binding::Took::Datagram);
+                Some(bound::vouched(
+                    dir,
+                    &lend,
+                    &read,
+                    Ok(a),
+                    bound::Vouch::Started,
+                ))
+            }
+            _ => None,
+        };
+        tracing::debug!(target: "custody", app, port, gvproxy, ?ports, ?approved, "custody: a held UDP lend of an app kept here approved again, gvproxy forwarding to its container, or why not");
     }
 
     /// Moves `app` on the yes to its offer: unlent, stopped, copied, said. A failed step is said, the app restarted and
@@ -1387,6 +1423,23 @@ fn raw_of(protocol: Protocol) -> Option<crate::lend::Raw> {
         Protocol::Tcp => Some(crate::lend::Raw::Tcp),
         Protocol::Udp => Some(crate::lend::Raw::Udp),
     }
+}
+
+/// Whether `ports`, each line a container's `NetworkSettings.Ports`, publish `port` over UDP at 127.0.0.1, as custody's
+/// agent does (keep/render.rs).
+#[cfg(target_os = "macos")]
+fn published(ports: &str, port: u16) -> bool {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "PascalCase")]
+    struct Host {
+        host_ip: String,
+        host_port: String,
+    }
+    let ours = |h: &Host| h.host_ip == "127.0.0.1" && h.host_port.parse() == Ok(port);
+    let read = |line| serde_json::from_str::<BTreeMap<String, Option<Vec<Host>>>>(line).ok();
+    let each = ports.lines().filter_map(read).flatten();
+    each.filter(|(to, _)| to.ends_with("/udp"))
+        .any(|(_, hosts)| hosts.unwrap_or_default().iter().any(ours))
 }
 
 #[cfg(test)]

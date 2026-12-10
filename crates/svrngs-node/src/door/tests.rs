@@ -2529,6 +2529,39 @@ async fn another_program_on_a_udp_lend_s_port_holds_it_in_its_file() {
     assert!(now().terms.approved.unwrap().held, "still held");
 }
 
+/// **A held lend of a program svrngs started is approved again by its record**, as custody's container behind gvproxy
+/// (ruling can-fbff7f52417d).
+#[test]
+fn a_held_lend_of_what_svrngs_started_is_approved_again_by_its_record() {
+    use bound::{Unsent, Vouch};
+    let dir = tempfile::tempdir().unwrap();
+    let mut game = Lend::carried("game", "house").unwrap();
+    game.source = Source::Raw(Raw::Udp, std::num::NonZeroU16::new(9001).unwrap());
+    game.terms.approved = binding::approve(&in_unit(1, 4, 1).0, None).ok();
+    game.terms.approved.as_mut().unwrap().held = true;
+    game.terms.follows = program(1000, "gvproxy");
+    crate::lend::declare(dir.path(), &game, None).unwrap();
+    let now = || crate::lend::read(dir.path(), &game.name).unwrap().unwrap();
+    let moved = in_unit(2, 5, 1);
+    let vouched = |vouch| {
+        let answering = answering_as(&moved, program(1000, "gvproxy-6"));
+        bound::vouched(dir.path(), &now(), &moved, answering, vouch)
+    };
+    let held = vouched(Vouch::Follows);
+    assert_eq!(held, Err(Unsent::Held(Hold::Another)), "followed");
+    assert_eq!(vouched(Vouch::Started), Ok(()), "started by svrngs");
+    let terms = now().terms;
+    assert_eq!(
+        terms.approved.map(|a| (a.sockets, a.held)),
+        Some(([2].into(), false))
+    );
+    assert_eq!(
+        terms.follows,
+        program(1000, "gvproxy-6"),
+        "followed from here on"
+    );
+}
+
 /// **A UDP lend kept to a unit is renewed after it restarts**, as Give's Quadlet container on Linux: pasta's sockets
 /// are the unit's.
 #[tokio::test]

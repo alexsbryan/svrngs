@@ -624,7 +624,12 @@ key may use `~/.svrngs` (`login.rs` `kept_over`). The grant pins
 the label and plist hash. The same door check at Share and renewal requires
 every listener holder and the connection taker (for UDP, every holder) to
 trace to the current agent PID and start time. The name alone never confers access. Mac
-containers and other launch agents share only the current run.
+containers and other launch agents share only the current run, but for
+Give's: gvproxy, which no agent starts, holds a container's port, so a
+held UDP lend of an app Give keeps is approved again by svrngs's record of
+what it started (ruling can-fbff7f52417d), only where gvproxy alone holds
+the port and `podman inspect` shows the container it labelled publishing
+it over UDP at 127.0.0.1 (`custody::run` `forwarded`, `bound::vouched`).
 The pure decisions are Eudoxia's (`eudoxia-community`'s `binding`); the
 readers are `uid.rs`.
 

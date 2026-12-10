@@ -145,13 +145,33 @@ pub(crate) fn renewed(
     renewed
 }
 
+/// Why svrngs approves what answers on a lend's port itself, where its lender's approval would be taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Vouch {
+    /// A lend from before approvals, or the program its approval follows started again (ruling can-d1d1e715a03f).
+    Follows,
+    /// What svrngs started there itself, by its own record, though held (ruling can-fbff7f52417d).
+    Started,
+}
+
 /// svrngs's own approval of what answers on `lend`'s port where its lender's would be taken: an unapproved old lend, or
 /// a followed program restarted.
 pub(crate) fn adopted(
     dir: &Path,
     lend: &Lend,
+    read: &(Read, Took),
+    answering: PortAnswer,
+) -> Result<(), Unsent> {
+    vouched(dir, lend, read, answering, Vouch::Follows)
+}
+
+/// What answers on `lend`'s port approved by svrngs for what `vouch` says it knows of it, over the lend as judged.
+pub(crate) fn vouched(
+    dir: &Path,
+    lend: &Lend,
     (now, took): &(Read, Took),
     answering: PortAnswer,
+    vouch: Vouch,
 ) -> Result<(), Unsent> {
     let before = lend.terms.approved.as_ref();
     let held = before.map_or(Hold::Unapproved, |_| Hold::Another);
@@ -165,7 +185,8 @@ pub(crate) fn adopted(
             _ => not("what answers isn't what its lender could approve"),
         })?;
         let ours = |b: &Approved| !b.held && b.at == new.at && follows.is_some();
-        let same = before.is_none_or(|b| ours(b) && lend.terms.follows == follows);
+        let same = vouch == Vouch::Started
+            || before.is_none_or(|b| ours(b) && lend.terms.follows == follows);
         same.then_some(())
             .ok_or(not("held, moved, or another program"))?;
         binding::check(Some(&new), now, took).map_err(|_| not("not what was judged"))?;
@@ -179,7 +200,7 @@ pub(crate) fn adopted(
             written(dir, lend, (now, took), held, edit)
         }
     };
-    tracing::debug!(target: "door", lend = %lend.name, ?held, ?follows, why, ?adopted, "door: what answers on a lend's port approved by svrngs itself, for a lend from before approvals or the program its approval follows, or why not");
+    tracing::debug!(target: "door", lend = %lend.name, ?vouch, ?held, ?follows, why, ?adopted, "door: what answers on a lend's port approved by svrngs itself, for a lend from before approvals, the program its approval follows or one svrngs started, or why not");
     adopted
 }
 

@@ -327,8 +327,28 @@ impl Os for Launchd {
     }
 }
 
+/// The ports the running container labelled `name` publishes, as `podman inspect` gives them: a line of JSON each.
+pub(crate) fn ports(podman: &Podman, name: &Name) -> Result<String, String> {
+    let label = format!("label={}={}", super::render::LABEL, name.as_str());
+    let running = [
+        "ps",
+        "--quiet",
+        "--filter",
+        &label,
+        "--filter",
+        "status=running",
+    ];
+    let ids = podman.run(&running).map_err(|e| e.to_string())?;
+    let mut inspect = vec!["inspect", "--format", "{{json .NetworkSettings.Ports}}"];
+    inspect.extend(ids.split_whitespace());
+    match ids.trim().is_empty() {
+        true => Ok(String::new()),
+        false => podman.run(&inspect).map_err(|e| e.to_string()),
+    }
+}
+
 /// Whether every socket in `read` is held, and only by gvproxy, by its executable's name.
-fn gvproxy(read: &crate::uid::Answering) -> bool {
+pub(crate) fn gvproxy(read: &crate::uid::Answering) -> bool {
     let held = read.read.sockets.iter().all(|s| !s.holders.is_empty());
     let named = |(_, a): &(u64, crate::lend::Answer)| matches!(a, crate::lend::Answer::Program { program, .. } if program == "gvproxy");
     let gvproxy = held && !read.shown.is_empty() && read.shown.iter().all(named);

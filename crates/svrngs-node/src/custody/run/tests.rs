@@ -137,3 +137,18 @@ fn an_app_s_card_texts_are_give_s_own_and_its_copies_in_the_folder() {
     got.sort();
     assert_eq!(got, ["nine", "seven"]);
 }
+
+/// Custody approves a held UDP lend again only where its container publishes that port over UDP at 127.0.0.1.
+#[cfg(target_os = "macos")]
+#[test]
+fn custody_s_container_publishes_its_udp_port_at_127_0_0_1_alone() {
+    let published = super::published;
+    let ports = r#"{"2456/udp":[{"HostIp":"127.0.0.1","HostPort":"34567"}],"80/tcp":null}"#;
+    assert!(published(ports, 34567));
+    assert!(!published(ports, 34568), "another port");
+    let tcp = r#"{"2456/tcp":[{"HostIp":"127.0.0.1","HostPort":"34567"}]}"#;
+    assert!(!published(tcp, 34567), "over TCP");
+    let wide = r#"{"2456/udp":[{"HostIp":"0.0.0.0","HostPort":"34567"}]}"#;
+    assert!(!published(wide, 34567), "on every address");
+    assert!(!published("", 34567), "no container running");
+}
