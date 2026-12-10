@@ -43,6 +43,7 @@ pub mod choices;
 pub(crate) mod feed;
 pub mod limit;
 pub(crate) mod mine;
+pub(crate) mod named;
 pub mod tcp;
 pub mod udp;
 pub(crate) mod usage;
@@ -382,6 +383,8 @@ enum Use {
     /// The flows a check of a lend names, given the peers its read found connected: those named, and those opened
     /// within [`udp::AWAITED`].
     Flows(LendName, Option<Open>, oneshot::Sender<(Open, Open)>),
+    /// An app's ask read into the lend store, counted as one more ask of its rate: whether the rate allows it.
+    Read((LendName, String, Label), oneshot::Sender<bool>),
     /// A person reads a file of a lend's code: none when they may, else how long before they may.
     Code(LendName, String, oneshot::Sender<Option<Duration>>),
     /// What a lend's page answered a person's `GET /`: the approval it said 503 under, none for any other answer.
@@ -438,6 +441,7 @@ impl Using {
                         let _ = answer.send((verdict, held));
                     }
                     Use::Ended(lend, actor) => counts.end(&lend, &actor, now),
+                    Use::Read(at, answer) => drop(answer.send(reads.read(at, now).is_none())),
                     Use::Used(of, answer) => drop(answer.send(counts.used(&of, now))),
                     // Said again under the same approval, it is since the first; any other answer drops it.
                     Use::Page(lend, under) => {
@@ -500,6 +504,13 @@ impl Using {
         let asked = Use::Ask(lend, actor, whereabouts, app.cloned(), answer);
         self.0.send(asked).ok()?;
         told.await.ok()
+    }
+
+    /// Whether `app`'s rate on `lend` for `actor` allows a read into the lend store, counted as one more of its asks.
+    pub(crate) async fn reads(&self, lend: &LendName, actor: &str, app: &Label) -> bool {
+        let (answer, told) = oneshot::channel();
+        let at = (lend.clone(), actor.to_string(), app.clone());
+        self.0.send(Use::Read(at, answer)).ok().is_some() && told.await.unwrap_or(false)
     }
 
     /// Who the count `of` counts now, their open answers, and seconds since the last began or ended; `None` when the
@@ -1530,7 +1541,7 @@ async fn carry_vouched(
         path,
         req,
         carried,
-        true,
+        (true, None),
     )
     .await
 }
@@ -1910,6 +1921,11 @@ pub(crate) async fn lend_for(
         (_, None) => Some((Watched::Member(asker.device.to_string()), asker.until)),
     };
     let told = person_headers(door, &lend, &asker)?;
+    // Only a member's computer takes a hash, never a guest's visit nor the lender's own page (§13.4 a).
+    let takes =
+        matches!(who, Who::Member(_)) && asker.host.is_none() && req.method() == Method::GET;
+    let takes = takes && req.headers().contains_key(named::BLOB_HEADER);
+    let named = takes.then(|| reading.cloned());
     let Asker { group, person, .. } = &asker;
     let known = (group.clone(), person.clone(), asker.actor.clone());
     forward(
@@ -1919,7 +1935,7 @@ pub(crate) async fn lend_for(
         service_path,
         req,
         (share, held, watched, secret),
-        !matches!(who, Who::Own(_)),
+        (!matches!(who, Who::Own(_)), named),
     )
     .await
 }
@@ -2205,7 +2221,7 @@ async fn forward(
     path: String,
     mut req: Request,
     (share, held, watched, secret): Told,
-    shared: bool,
+    (shared, takes): (bool, Option<Option<Label>>),
 ) -> Result<Response, Response> {
     let relay = via.as_ref().and_then(Via::observe).and_then(|o| o.relay);
     let over_build = relay.is_some_and(|r| door.folders.host.build.contains(&r.into()));
@@ -2269,6 +2285,7 @@ async fn forward(
         })?;
     tell_share(&mut parts.headers, share);
     *request.headers_mut() = parts.headers;
+    let takes = takes.map(|reading| named::Asked::of(door, lend, &mut request, reading));
     // The answer's body holds the use until the member has it whole or leaves. A use withdrawn before the service's
     // head ends the ask and its connection.
     let watching = watched.is_some();
@@ -2277,9 +2294,10 @@ async fn forward(
         sent = send_to((door, lend), request) => sent,
         cut = &mut cut => return Err(carriage.refused(cut.said(door, lend))),
     };
-    let mut answer = match sent {
-        Ok(answer) => answer,
-        Err(unsent) => {
+    let mut answer = match (sent.map(|a| a.map(Body::new)), takes) {
+        (Ok(answer), Some(takes)) => takes.answered((door, lend, actor), answer).await,
+        (Ok(answer), None) => answer,
+        (Err(unsent), _) => {
             let words = match unsent {
                 Unsent::Away => away,
                 Unsent::Held(held) => held_words(named, name, held),

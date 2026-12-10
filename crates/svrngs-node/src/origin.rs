@@ -15,6 +15,7 @@ use std::num::NonZeroU32;
 use svrngs_core::pass::{Label, Pass, Whose};
 
 use crate::door::feed::{Direction, Outcome};
+use crate::door::named::BLOB_HEADER;
 use crate::door::REFUSED_HEADER;
 use crate::door::{self, choices::Said, LendRefusal, Who, LEND_ROUTE, PASS_HEADER};
 use crate::events::{Event, Got};
@@ -509,11 +510,52 @@ pub(crate) async fn reach(
         .ok_or_else(|| LendRefusal::fault("this computer could not say which app asks"))?;
     req.headers_mut().insert(PASS_HEADER, pass);
     tracing::debug!(target: "origin", %label, %app, lender, "origin: another computer's lend, through the dial to its door, the app in this computer's own pass");
+    // A page's own word never asks for a hash: only this computer's, over a direct path to the lender (B4).
+    req.headers_mut().remove(BLOB_HEADER);
+    let takes = req.method() == Method::GET && at.door.folders.takes_hash(&contact).await;
+    let again = takes.then(|| req.headers().clone());
+    if takes {
+        req.headers_mut()
+            .insert(BLOB_HEADER, HeaderValue::from_static("1"));
+    }
     let name = at.lenders.named(&label);
     let lent = (&label, (name.as_ref(), None));
     let answer = carried(at, req, &contact, &target, lent, Alpn::Member).await;
+    let answer = match (answer, again) {
+        (Ok(named), Some(again)) => by_hash(at, (&contact, lent, &target), named, again).await,
+        (answer, _) => answer,
+    };
     let answer = answer.inspect_err(|_| at.lenders.away(&label, &lender))?;
     appended(at, &label, &Serving::At(contact, lender), answer, appending).await
+}
+
+/// A door's answer naming `<hash> <size> <since>`, served from the lend store; else, its source not proving it, the
+/// bytes asked of the door again (B19).
+async fn by_hash(
+    at: &Asking,
+    (contact, lent, target): (&Contact, (&Label, Named<'_>), &str),
+    named: Response,
+    head: HeaderMap,
+) -> Result<Response, Response> {
+    let said = named.headers().get(BLOB_HEADER);
+    let said = said.and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let mut said = said.split(' ');
+    let hash = said.next().and_then(|h| h.parse::<iroh_blobs::Hash>().ok());
+    let size = said.next().and_then(|s| s.parse().ok());
+    let since = said.next().map(|s| s.parse().ok());
+    tracing::debug!(target: "origin", label = %lent.0, ?hash, ?size, "origin: the lender's door named its answer by hash, or carried it");
+    let (Some(hash), Some(size), Some(since)) = (hash, size, since) else {
+        return Ok(named);
+    };
+    let asked = (head.get(header::RANGE), named.headers().clone());
+    let lent_by = (contact, lent.0, since);
+    let served = (at.door.folders).played(lent_by, (hash, size), asked);
+    if let Some(served) = served.await {
+        return Ok(served);
+    }
+    let mut again = Request::new(Body::empty());
+    *again.headers_mut() = head;
+    carried(at, again, contact, target, lent, Alpn::Member).await
 }
 
 /// The header in which a lent app's answer names, as a JSON array, the acts it writes as the asker: `{group, op}` or

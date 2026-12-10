@@ -277,4 +277,4 @@ pub(super) async fn asked(
 
 #[cfg(test)]
 #[path = "blob_tests.rs"]
-mod tests;
+pub(super) mod tests;

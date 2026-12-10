@@ -26,11 +26,11 @@ use crate::node::Node;
 use crate::seed::Seed;
 use crate::{actor_of, Name, SigningKey};
 
-fn signing(seed: u8) -> SigningKey {
+pub(crate) fn signing(seed: u8) -> SigningKey {
     SigningKey::from_bytes(&[seed; 32])
 }
 
-fn seed_file(dir: &FsPath) -> Result<Option<String>, String> {
+pub(crate) fn seed_file(dir: &FsPath) -> Result<Option<String>, String> {
     match std::fs::read_to_string(dir.join("seed.json")) {
         Ok(t) => Ok(Some(t)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -82,7 +82,7 @@ async fn ana_and_ben_over_quic(dirs: [&FsPath; 2]) -> (Node, Node, String) {
 
 /// `nodes`, Ana's and Ben's, in the group `films` Ana founds and Ben is
 /// let in to, each having run a round: its id.
-async fn in_films(mut nodes: Vec<Node>) -> (Node, Node, String) {
+pub(crate) async fn in_films(mut nodes: Vec<Node>) -> (Node, Node, String) {
     let ana = Name::parse("ana").unwrap();
     let seed = Seed::from_parts(
         Name::parse("films").unwrap(),

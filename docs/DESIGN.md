@@ -2517,6 +2517,28 @@ in three homes on Sam's library at once is the normal evening.
   share is one fewer, and a change that would make it a pause asks first.
 - *The same room* counts as one person, whoever holds the remote ("The
   room").
+- *A large answer that does not change is passed on by its hash.* A `GET`
+  answered 200 or 206, 512 KiB or more, its whole length known, ranges
+  allowed, and shown unchanging by a strong `ETag`, `Cache-Control:
+  immutable` or a `Last-Modified` a second or more before its `Date`, is
+  decided by that shape alone, never the app. Beside a member computer's
+  first ask that takes a hash, the door reads that person's own answer whole
+  into the store, one read at a time a lend, counted as one ask of an app's
+  rate; that person's later asks carry a conditional on its validator, and
+  an unchanged answer tells their computer the hash and size
+  (`door/named.rs`). Two people share only bytes that are the same. The
+  copy is held under a tag of its own, `lend/<lender>/<since>/<label>/<hash>`,
+  which no group arm serves; a part of it goes, one part a get and never
+  over the relay, only to a computer whose person the door would let in to
+  that lend now (`named::admits`). The reader places the answer under the
+  same tag, one lender to a hash and never one it holds for a group, asks
+  only over a direct path to the lender (resting one without 5 s, doubling
+  to 300 s), takes the last chunk first, and answers its player's ranges
+  from its store (`lent.rs`). A copy is let go 24 h after it was last
+  asked, at once when its lend leaves the lender's list or is lent anew, and
+  on the reader's when it and the lender stand together nowhere; a layout
+  naming its hash keeps it only under that group's own tag. There is no
+  size cap yet.
 
 **The room: a lend opened to this WiFi, for any device's own app.** A film
 from a library across town plays on the TV in the room, a phone there opens

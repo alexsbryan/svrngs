@@ -284,6 +284,8 @@ pub struct Host {
     /// Each carried app's database here, by group and app, at its origin's
     /// `/svrngs/sql` (`crate::folder::carried`).
     pub(crate) states: Arc<svrngs_db::States>,
+    /// The lends' answers this computer holds, by hash (folder/lent.rs): ended by a list read here, swept there.
+    pub(crate) placements: tokio::sync::watch::Sender<crate::folder::lent::Placements>,
 }
 
 impl Node {
@@ -401,8 +403,9 @@ impl Node {
             stopping: Default::default(),
             stop_asked: Default::default(),
             states: Arc::new(svrngs_db::States::new(&data_dir, rail.signer().clone())),
+            placements: Default::default(),
         });
-        let (folders, blobs, store) =
+        let (folders, blobs, store, door_in) =
             crate::folder::Folders::start((&data_dir, places), host.clone(), nudge.clone())
                 .await
                 .map_err(NodeError::Endpoint)?;
@@ -448,6 +451,7 @@ impl Node {
             folders: folders.clone(),
             oidc: oidc.clone(),
         };
+        door_in.send_replace(Some(door.clone()));
         // Each lend judged while the program it approves still runs, then Keep, which may move Keeper's (K-UP-03).
         crate::door::judge_at_start(door.clone()).await;
         let keep = keep();
@@ -822,6 +826,10 @@ impl Host {
                 tracing::warn!(target: "node", actor = key, error = %e, "node: lends — the ask ended without the computer's answer, so it is named unanswered");
                 Answered::Unanswered
             });
+            if let Answered::Lends(lends, version) = &answer {
+                let label = |o: &Offered| Some((o.label(&key, *version)?, o.since));
+                self.listed(&key, &lends.iter().filter_map(label).collect::<Vec<_>>());
+            }
             answers.insert(key, answer);
         }
         answers

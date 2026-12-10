@@ -31,6 +31,7 @@ use std::convert::Infallible;
 use svrngs_core::{Command, ContentHash, Digest, Placed, Recorded, Runs};
 use tokio::sync::{mpsc, oneshot, watch, Notify};
 
+use crate::door::Door;
 use crate::iroh::{key_actor, Alpn, Conns, Unsent};
 use crate::node::{Host, ANSWER_WITHIN};
 
@@ -44,6 +45,8 @@ pub use carried::shelve;
 pub(crate) use carried::{bring, shelf, yes};
 #[path = "confined.rs"]
 mod confined;
+#[path = "lent.rs"]
+pub(crate) mod lent;
 #[path = "pace.rs"]
 mod pace;
 #[path = "swarm.rs"]
@@ -149,6 +152,10 @@ pub struct Folders {
     /// How many subscriptions each person has opened of an app here
     /// (carried.rs `SUBSCRIPTIONS_MOST`).
     pub(crate) opened: watch::Sender<BTreeMap<Asker, u64>>,
+    /// The door's reads of a lend's answers and their grants (lent.rs).
+    answers: watch::Sender<lent::Answers>,
+    /// Each lender whose path was not direct: until when it rests, and the wait it rested (lent.rs `takes_hash`).
+    resting: watch::Sender<BTreeMap<String, (Instant, Duration)>>,
 }
 
 /// A group, an app of it, and a person's first key.
@@ -183,7 +190,7 @@ impl Folders {
         (data_dir, places): (&Path, Option<PathBuf>),
         host: Arc<Host>,
         nudge: Arc<Notify>,
-    ) -> Result<(Self, (Store, EventSender, Conns), FsStore), String> {
+    ) -> Result<(Self, (Store, EventSender, Conns), FsStore, DoorIn), String> {
         // The sweep runs on the store's own runtime and asks this node what
         // to keep ([`protect`]), answered by its keeper ([`Self::keeper`]).
         let (ask_keep, keep_asked) = mpsc::unbounded_channel::<KeepAsk>();
@@ -201,7 +208,9 @@ impl Folders {
         // Nothing else of the folders' is tagged since syp-4 (b): a tag a spike's take left would keep its version
         // past every layout.
         let (tags, gone) = (store.tags(), |e| format!("the blob store's tags: {e}"));
-        let untagged = tags.delete_range(..OURS).await.map_err(gone)?
+        let lends_to_ours = tags.delete_range(lent::LEND_END..OURS).await;
+        let untagged = tags.delete_range(..lent::LEND).await.map_err(gone)?
+            + lends_to_ours.map_err(gone)?
             + tags.delete_range(OURS_END..).await.map_err(gone)?;
         let folders = Folders {
             store: store.clone(),
@@ -219,18 +228,22 @@ impl Folders {
             waiting: watch::Sender::new(BTreeMap::new()),
             sealed: watch::Sender::new(BTreeMap::new()),
             opened: watch::Sender::new(BTreeMap::new()),
+            answers: Default::default(),
+            resting: Default::default(),
         };
+        folders.placed_again().await;
         tracing::info!(target: "folder", untagged, "folder: the store is open");
         let stopping = folders.host.stopping.clone();
         tokio::spawn(stopping.run_until_cancelled_owned(folders.clone().keeper(keep_asked)));
-        let blobs = provider(&store, folders.clone());
-        Ok((folders, blobs, fs))
+        let (door_in, door) = watch::channel(None);
+        let blobs = provider(&store, folders.clone(), door);
+        Ok((folders, blobs, fs, door_in))
     }
 
     /// Answers each store sweep with what it keeps, `None` to keep all; a put's tag is let go only here, after the
     /// first ask following its put (`run_gc`).
     async fn keeper(self, mut keep_asked: mpsc::UnboundedReceiver<KeepAsk>) {
-        let (mut last, mut read_at) = (None, None);
+        let (mut last, mut read_at, mut let_go) = (None, None, false);
         while let Some(answer) = keep_asked.recv().await {
             // Taken before what is kept is read, so this answer carries each
             // one's put; let go as this ask ends.
@@ -241,6 +254,11 @@ impl Folders {
                 reason = "the sweep's adapter reads when it asks, so a lapse is read against it"
             )]
             let now = Instant::now();
+            // A lend's tag let go was marked by the sweep that asked, so this one and the next sweep, though nothing moved.
+            let gone = self.ended(now).await;
+            if std::mem::replace(&mut let_go, gone) || gone {
+                (last, read_at) = (None, None);
+            }
             let at = self.read_at(now);
             if at.is_some() && at == read_at {
                 tracing::debug!(target: "folder", puts_let_go = fresh.len(), "folder: the store's sweep drops nothing — no record and no directory moved since what it keeps was read");
@@ -254,7 +272,11 @@ impl Folders {
                 Ok(tagged) => tagged.filter_map(Result::ok).collect().await,
                 Err(_) => Vec::new(),
             };
-            let keep = self.keep(now);
+            // A layout naming a lend's let-go hash keeps it only under that group's own tag (B22).
+            let let_go = self.answers.borrow().let_go.clone();
+            let ours = |h: &Hash| !let_go.contains(h) || tagged.iter().any(|t| t.hash == *h);
+            let keep: Option<HashSet<Hash>> =
+                self.keep(now).map(|k| k.into_iter().filter(ours).collect());
             read_at = at.filter(|_| keep.is_some());
             let sweep = keep.is_some() && keep != last;
             if let Some(kept) = keep.as_ref().filter(|_| sweep) {
@@ -731,7 +753,7 @@ enum Nothing {
     clippy::disallowed_methods,
     reason = "the pace's adapter: it reads the clock at each tick, write and get, and times each get's read of the record"
 )]
-fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
+fn provider(store: &Store, folders: Folders, door: DoorOut) -> (Store, EventSender, Conns) {
     let mask = EventMask {
         connected: ConnectMode::Intercept,
         get: RequestMode::InterceptLog,
@@ -847,6 +869,7 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
             // g).
             let (dialer, folders, ended) =
                 (dialers.get(&conn).cloned(), folders.clone(), ended.clone());
+            let (path, door) = (conns.get(&conn).cloned(), door.clone());
             tokio::spawn(async move {
                 // Dropped only as its connection closed: no get was let in, so none ends.
                 if turn.await.is_err() {
@@ -856,15 +879,34 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
                 let t0 = Instant::now();
                 // One blob per get, the one `serves` is asked of: ranges past the root's own are refused (`is_blob`).
                 let blob = asked.inner.request.ranges.is_blob();
-                let shares = blob && folders.serves(hash, dialer.as_deref(), t0).await;
+                // A lend's bytes never ride the relay (B4); a pipe the provider was not handed is a test's, direct.
+                let root = asked.inner.request.ranges.iter().next();
+                let root = root.cloned().unwrap_or_default();
+                let lent = folders.lent_of(hash, &root);
+                let relayed = lent.is_some() && path.as_ref().is_some_and(|c| on_relay(&c.paths()));
+                let via = path.clone().map(crate::iroh::Via);
+                let at = via.and_then(|v| v.observe()?.addr);
+                let door = door.borrow().clone();
+                let shares = match (&lent, dialer.as_deref(), door) {
+                    (Some(lend), Some(d), Some(door)) if blob && !relayed => {
+                        crate::door::named::admits(&door, lend, d, crate::network::guess(at)).await
+                    }
+                    (Some(_), ..) => false,
+                    (None, ..) => blob && folders.serves(hash, dialer.as_deref(), t0).await,
+                };
                 let record_ms = t0.elapsed().as_micros() as f64 / 1000.0;
                 if !shares {
-                    tracing::info!(target: "folder", %hash, conn, request, ?dialer, ranges = ?asked.inner.request.ranges, blob, record_ms, "folder: refused — a get past one blob, or no synced folder or app of a group the dialer stands in places the hash, or it lapsed");
+                    tracing::info!(target: "folder", %hash, conn, request, ?dialer, ranges = ?asked.inner.request.ranges, blob, ?lent, relayed, record_ms, "folder: refused — a get past one blob, or no synced folder or app of a group the dialer stands in places the hash, or it lapsed, or a lend's rides the relay");
                     asked.tx.send(Err(AbortReason::Permission)).await.ok();
                 } else {
                     tracing::info!(target: "folder", %hash, conn, request, ?dialer, ranges = ?asked.inner.request.ranges, record_ms, "folder: serving — a synced folder or app of a group the dialer stands in places the hash");
                     asked.tx.send(Ok(())).await.ok();
                     let (mut updates, mut last) = (asked.rx, 0);
+                    // A lend's get watches its path while it sends, the watch dropped with the get.
+                    let switch = path
+                        .filter(|_| lent.is_some())
+                        .map(|c| tokio::spawn(switched(c)));
+                    let _switch = switch.map(n0_future::task::AbortOnDropHandle::new);
                     while let Ok(Some(update)) = updates.recv().await {
                         let (stats, done) = match update {
                             RequestUpdate::Progress(p) => {
@@ -883,6 +925,26 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
         }
     });
     (store.clone(), events, conns_in)
+}
+
+/// Where the node hands its door to the provider, which asks it who gets a lend's part (B23).
+pub(crate) type DoorIn = watch::Sender<Option<Door>>;
+type DoorOut = watch::Receiver<Option<Door>>;
+
+/// Whether `paths`' selected path rides the relay.
+fn on_relay(paths: &iroh::endpoint::PathList) -> bool {
+    paths.iter().any(|p| p.is_selected() && p.is_relay())
+}
+
+/// Closes `conn` once its selected path switches to the relay: abort alone let 813 KB cross (§13.4 f, B4).
+async fn switched(conn: iroh::endpoint::Connection) {
+    let mut paths = std::pin::pin!(conn.paths_stream());
+    while let Some(l) = paths.next().await {
+        if on_relay(&l) {
+            tracing::info!(target: "folder", conn = conn.stable_id(), "folder: a lend's get cut — its path switched to the relay, so its connection is closed");
+            return conn.close(0u32.into(), b"switched to the relay");
+        }
+    }
 }
 
 /// Connection `id`, its peer and its RTT on the path iroh selected; `None` while none is.
