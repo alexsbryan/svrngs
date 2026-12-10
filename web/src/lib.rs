@@ -598,7 +598,7 @@ pub fn link(pass: String, to: String, sig: Option<Vec<u8>>) -> Result<Vec<u8>, J
 }
 
 /// The line `key` signs in `group` at `seq` after `prev`, at `ts` Unix seconds: a phone's own yes to the app `app` at
-/// `files`, built here, so a computer's answer is never signed as another act.
+/// `files`, built here (svrngs-core `Runs::yes`), so a computer's answer is never signed as another act.
 #[wasm_bindgen]
 pub fn sign_yes(
     key: Vec<u8>,
@@ -610,12 +610,10 @@ pub fn sign_yes(
     files: String,
 ) -> Result<String, JsError> {
     let key = signing(key)?;
-    let files = serde_json::from_str(&files).map_err(|_| {
-        JsError::new(&format!(
-            "{app}’s new version wasn’t opened: no files were named. Try again."
-        ))
-    })?;
-    let act = serde_json::to_string(&svrngs_core::RailAct::Runs { app, files })?;
+    let files = serde_json::from_str(&files).ok();
+    let yes = files.and_then(|files| svrngs_core::Runs::yes(&app, files));
+    let unsaid = format!("{app}’s new version wasn’t opened: the computer named none of its files. Try again.");
+    let act = serde_json::to_string(&yes.ok_or_else(|| JsError::new(&unsaid))?)?;
     let mut line = unsigned(svrngs_core::actor_of(&key), group, (ts, seq, prev), act, None)?;
     line.kind.sig = svrngs_core::sign_ring_op(&key, &line.id);
     Ok(serde_json::to_string(&line)?)

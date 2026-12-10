@@ -326,9 +326,8 @@ fn says(at: &Asking, (group, app): (&str, &str), asker: &str) -> Result<Value, W
     let standing = at.host.rail.standing(group).map_err(|e| unread(&e))?;
     standing.member(asker).ok_or(NOT_IN)?;
     let read = at.door.folders.layout(group).map_err(|e| unread(&e))?;
-    let files = now(&read.placed, app);
-    (!files.is_empty()).then_some(()).ok_or(NOT_HERE)?;
-    Ok(json!({ "op": "runs", "app": app, "files": files }))
+    let act = svrngs_core::Runs::yes(app, now(&read.placed, app)).ok_or(NOT_HERE)?;
+    Ok(json!(act))
 }
 
 /// The files of the app `kind` that `placed` places now, under its path.

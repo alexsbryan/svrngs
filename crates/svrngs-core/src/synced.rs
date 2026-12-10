@@ -153,6 +153,16 @@ impl Runs {
         tracing::debug!(target: "rail:folder", kind, first, said = said.is_some(), "synced: what runs as the person, by their first key, their yes, else as it was brought");
         said.or_else(|| self.brought.get(kind))
     }
+
+    /// A person's yes to the app `kind` at `files`, or none: at least one file, each under `apps/<kind>/`. A page signs
+    /// only this act for a yes, whatever a computer answers.
+    pub fn yes(kind: &str, files: Files) -> Option<crate::RailAct> {
+        let under = format!("apps/{kind}/");
+        let ok = !files.is_empty() && files.keys().all(|p| p.as_str().starts_with(&under));
+        tracing::debug!(target: "rail:folder", kind, files = files.len(), ok, "synced: a yes names only files under its app, or is no act");
+        let app = String::from(kind);
+        ok.then_some(crate::RailAct::Runs { app, files })
+    }
 }
 
 /// Every change in admission order: entries named as a base, files written unplaced with their writer, and app runs.

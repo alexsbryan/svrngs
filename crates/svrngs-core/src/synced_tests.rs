@@ -381,3 +381,15 @@ fn only_apps_itself_is_the_apps_folder() {
         );
     }
 }
+
+/// **A yes names only its own app's files** (`Runs::yes`): none, or another app's, make no act. Planted: Money's yes
+/// naming `apps/Other/`; red with every yes built.
+#[test]
+fn a_yes_names_only_its_own_app_s_files() {
+    let other = SyncPath::parse("apps/Other/index.html").unwrap();
+    let other = Files::from([(other, ContentHash::from_bytes([7; 32]))]);
+    let money = money([("index.html", 7), ("app.js", 9)]);
+    assert_eq!(Runs::yes("Money", money.clone()), Some(yes(&money)));
+    assert_eq!(Runs::yes("Money", other), None);
+    assert_eq!(Runs::yes("Money", Files::new()), None);
+}
