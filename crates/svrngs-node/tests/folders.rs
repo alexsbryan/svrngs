@@ -750,6 +750,51 @@ async fn a_get_asks_one_blob_never_what_a_sequence_names() {
     );
 }
 
+/// What Ana's provider tells `who` of `hash`: its first bitfield's size and whether it is whole, or why none came.
+async fn observed(at: &Beside, who: &Node, hash: iroh_blobs::Hash) -> Result<(u64, bool), String> {
+    use n0_future::StreamExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let store = iroh_blobs::store::fs::FsStore::load(dir.path())
+        .await
+        .unwrap();
+    let ana = at.group.ana.endpoint().id();
+    let conn = who.endpoint().connect(ana, iroh_blobs::ALPN).await;
+    let conn = conn.map_err(|e| format!("the dial: {e}"))?;
+    let asked = iroh_blobs::protocol::ObserveRequest::new(hash);
+    let mut told = std::pin::pin!(store.remote().observe(conn, asked));
+    match tokio::time::timeout(timing::HANG_GUARD, told.next()).await {
+        Ok(Some(Ok(bits))) => Ok((bits.size(), bits.is_complete())),
+        Ok(Some(Err(e))) => Err(e.kind().to_string()),
+        Ok(None) => Err("no bitfield".into()),
+        Err(_) => Err("no answer inside the hang guard".into()),
+    }
+}
+
+/// **A bitfield is told only as a get would be served**, refused alike held or not. Red: the observe answered without
+/// `serves`.
+#[tokio::test]
+async fn a_bitfield_is_told_only_as_a_get_would_be_served() {
+    let at = films_beside_house().await;
+    let ben = observed(&at, &at.group.ben, at.films).await;
+    let cy = observed(&at, &at.group.cy, at.films).await;
+    let unheld = iroh_blobs::Hash::from_bytes(*blake3::hash(b"held by no one").as_bytes());
+    let cy_unheld = observed(&at, &at.group.cy, unheld).await;
+    at.group.close().await;
+    assert_eq!(
+        ben,
+        Ok((300_000, true)),
+        "Ana tells Ben, in films, that she holds it whole"
+    );
+    assert!(
+        cy.is_err(),
+        "Ana refuses Cy, in no group placing it: {cy:?}"
+    );
+    assert_eq!(
+        cy, cy_unheld,
+        "and says the same of a hash she does not hold"
+    );
+}
+
 /// **A group whose record cannot be read is said so, never read as none**; steps stop, files stay. Red:
 /// `admission(ns).ok()` (#119) deleted the file.
 #[cfg(unix)]

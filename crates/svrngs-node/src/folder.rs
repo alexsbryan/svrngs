@@ -663,7 +663,7 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender) {
                     continue;
                 }
             };
-            // An observe is refused by its answer dropped; a get of many never comes here, the mask refuses it.
+            // A get of many never comes here: the mask refuses it.
             let asked = match message {
                 ProviderMessage::ClientConnected(c) => {
                     let (conn, id) = (c.inner.connection_id, c.inner.endpoint_id);
@@ -683,6 +683,20 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender) {
                     continue;
                 }
                 ProviderMessage::GetRequestReceived(asked) => asked,
+                ProviderMessage::ObserveRequestReceived(asked) => {
+                    let (hash, conn) = (asked.inner.request.hash, asked.inner.connection_id);
+                    let (dialer, folders) = (dialers.get(&conn).cloned(), folders.clone());
+                    tokio::spawn(async move {
+                        // Who may not get a hash may not learn what is held of it (B2), refused as a get is (B13).
+                        let shares = dialer
+                            .as_ref()
+                            .is_some_and(|d| folders.serves(hash, d, Instant::now()));
+                        tracing::debug!(target: "folder", %hash, conn, ?dialer, shares, "folder: an observe, told only as a get of the hash would be served");
+                        let answer = shares.then_some(()).ok_or(AbortReason::Permission);
+                        asked.tx.send(answer).await.ok();
+                    });
+                    continue;
+                }
                 _ => continue,
             };
             let hash = asked.inner.request.hash;
