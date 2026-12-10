@@ -242,6 +242,13 @@ pub(crate) async fn carry(
         let why = format!("This entry was not signed by anyone in {group}.");
         return refused(&group, "not_signed", why);
     }
+    // A folder change is sent by the computer holding its bytes (synced.rs `step`); no device carries one here.
+    if matches!(line.kind.act, svrngs_core::RailAct::Synced { .. }) {
+        tracing::debug!(target: "rails", group, %id, signer = %line.actor, "rail: refused — a folder change, which only its own computer sends");
+        let why =
+            "A change to a shared folder is sent by the computer that holds its files.".into();
+        return refused(&group, "not_carried", why);
+    }
     if line.kind.grant.as_ref().is_some_and(|p| p.op.is_none())
         && read.as_ref().is_none_or(|a| !a.membership().counts(&id))
     {

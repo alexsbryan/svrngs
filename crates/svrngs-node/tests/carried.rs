@@ -4391,3 +4391,36 @@ async fn a_value_far_past_any_bound_is_refused_at_write() {
         node.net().close().await;
     }
 }
+
+/// **A folder change is never carried**: `/carry` takes a device's own line, and no device sends a `Synced` one there.
+/// Planted: Ben's `Synced` line naming bytes no computer holds; red took it, 200.
+#[tokio::test]
+async fn a_folder_change_is_never_carried() {
+    let (nodes, _dirs) = computers().await;
+    let (ana, ben) = (&nodes[0], &nodes[1]);
+    let group = found("house", 42, ana, &[(ben, 2)]);
+    let bridge = bridge_as(&signing(2), ana, svrngs_core::alpn::Alpn::Member).await;
+    let act = json!({ "op": "synced", "folder": "Shared", "changes": [
+        { "path": "notes/x.md", "now": ["ab".repeat(32), 4], "base": null }
+    ] });
+    let act = RailAct::from_json(act).unwrap();
+    let line = svrngs_core::sign_act(&signing(2), &group, 1, 0, None, act, None, None, None);
+    let at = format!("http://{}/carry", bridge.local_addr());
+    let took = http()
+        .post(at)
+        .json(&json!([group, line]))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(took.status(), 422);
+    assert!(!ana
+        .rail()
+        .admission(&group)
+        .unwrap()
+        .layout()
+        .iter()
+        .any(|p| p.folder == "Shared"));
+    for node in &nodes {
+        node.net().close().await;
+    }
+}
