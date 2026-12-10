@@ -617,8 +617,8 @@ impl<A> Sends<A> {
     }
 }
 
-/// The provider: every get asked of the record for its dialer, its bytes logged; each connection's dialer is kept by id
-/// from its connect.
+/// The provider: one blob per get, asked of the record for its dialer, its bytes logged; each connection's dialer is
+/// kept by id from its connect.
 #[expect(
     clippy::disallowed_methods,
     reason = "times each get's read of the record for its trace (perf-1); no decision reads it"
@@ -627,6 +627,8 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender) {
     let mask = EventMask {
         connected: ConnectMode::Intercept,
         get: RequestMode::InterceptLog,
+        // svrngs never asks a get of many (`hold` asks one blob), so each is refused before it is read.
+        get_many: RequestMode::Disabled,
         observe: ObserveMode::Intercept,
         throttle: ThrottleMode::Intercept,
         ..EventMask::DEFAULT
@@ -661,8 +663,7 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender) {
                     continue;
                 }
             };
-            // Every other request, an observe or a get of many, is refused by
-            // its answer dropped.
+            // An observe is refused by its answer dropped; a get of many never comes here, the mask refuses it.
             let asked = match message {
                 ProviderMessage::ClientConnected(c) => {
                     let (conn, id) = (c.inner.connection_id, c.inner.endpoint_id);
@@ -685,7 +686,6 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender) {
                 _ => continue,
             };
             let hash = asked.inner.request.hash;
-            let ranges = format!("{:?}", asked.inner.request.ranges);
             let (conn, request) = (asked.inner.connection_id, asked.inner.request_id);
             // Each get is checked against the record in its own task, so concurrent gets are answered at once (perf-2
             // g).
@@ -693,14 +693,16 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender) {
                 (dialers.get(&conn).cloned(), folders.clone(), ended.clone());
             tokio::spawn(async move {
                 let t0 = Instant::now();
-                let shares = dialer.as_ref().is_some_and(|d| folders.serves(hash, d, t0));
+                // One blob per get, the one `serves` is asked of: ranges past the root's own are refused (`is_blob`).
+                let blob = asked.inner.request.ranges.is_blob();
+                let shares = blob && dialer.as_ref().is_some_and(|d| folders.serves(hash, d, t0));
                 let record_ms = t0.elapsed().as_micros() as f64 / 1000.0;
                 if !shares {
-                    tracing::info!(target: "folder", %hash, conn, request, ?dialer, ranges, record_ms, "folder: refused — no synced folder or app of a group the dialer stands in places the hash, or it lapsed");
+                    tracing::info!(target: "folder", %hash, conn, request, ?dialer, ranges = ?asked.inner.request.ranges, blob, record_ms, "folder: refused — a get past one blob, or no synced folder or app of a group the dialer stands in places the hash, or it lapsed");
                     asked.tx.send(Err(AbortReason::Permission)).await.ok();
                     return;
                 }
-                tracing::info!(target: "folder", %hash, conn, request, ?dialer, ranges, record_ms, "folder: serving — a synced folder or app of a group the dialer stands in places the hash");
+                tracing::info!(target: "folder", %hash, conn, request, ?dialer, ranges = ?asked.inner.request.ranges, record_ms, "folder: serving — a synced folder or app of a group the dialer stands in places the hash");
                 asked.tx.send(Ok(())).await.ok();
                 let (mut updates, mut last) = (asked.rx, 0);
                 while let Ok(Some(update)) = updates.recv().await {
