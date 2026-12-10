@@ -99,8 +99,10 @@ impl Swarm {
                 false
             }
             (Some(bits), Have::Told(have)) => have.update(bits).changed(),
+            // A holder that tells what it holds is back in the fetch, though an unread ask of it failed.
             (Some(bits), have) => {
                 *have = Have::Told(bits.clone());
+                holder.gone = false;
                 true
             }
         };

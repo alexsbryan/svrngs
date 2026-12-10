@@ -551,8 +551,6 @@ impl Folders {
                     return self.anew(hash, group, &order).await.map(Some);
                 }
                 tracing::info!(target: "folder", %hash, holder = ?from, "folder: fetched, verified");
-                // Given none of it now, it was held for the group already.
-                self.ours_in(group, from.as_ref().map(|_| hash)).await;
                 return Ok(from);
             }
             for (part, h, want) in swarm.asks(&local, Instant::now()) {
@@ -579,7 +577,10 @@ impl Folders {
                         Ok(stats) => {
                             tracing::debug!(target: "folder", %hash, part, holder = %key, payload = stats.payload_bytes_read, "folder: a part fetched, verified");
                             self.unanswered.send_if_modified(|m| m.remove(key).is_some());
-                            from = Some(key.clone());
+                            // Its own holder's verified part makes it the group's, so its parts pass on from now on.
+                            if from.replace(key.clone()).is_none() {
+                                self.ours_in(group.unwrap_or_default(), group.map(|_| hash)).await;
+                            }
                             swarm::Got::Part
                         }
                         Err(Nothing::TurnedAway) => {
@@ -647,21 +648,25 @@ impl Folders {
             told.send((h, None)).ok();
             return;
         };
-        let seen = self.host.transport.observe(&peer, &self.store, hash).await;
-        // One silent may hold nothing yet; an older version ends its observe unanswered (upgrade journey), so is unread.
-        let mut told_any = false;
-        if let Ok(mut seen) = seen {
-            while let Some(Ok(bits)) = seen.next().await {
-                tracing::debug!(target: "folder", %hash, holder = %key, ranges = ?bits.ranges, size = bits.size(), "folder: a holder told what it holds, or how it grew");
-                told_any = true;
-                if told.send((h, Some(bits))).is_err() {
-                    return;
+        // Asked again while the fetch runs: a member refuses until its own group's first part makes the hash its own.
+        loop {
+            let seen = self.host.transport.observe(&peer, &self.store, hash).await;
+            // One silent may hold nothing yet; an older version ends its observe unanswered (upgrade journey), so is unread.
+            let mut told_any = false;
+            if let Ok(mut seen) = seen {
+                while let Some(Ok(bits)) = seen.next().await {
+                    tracing::debug!(target: "folder", %hash, holder = %key, ranges = ?bits.ranges, size = bits.size(), "folder: a holder told what it holds, or how it grew");
+                    told_any = true;
+                    if told.send((h, Some(bits))).is_err() {
+                        return;
+                    }
                 }
             }
-        }
-        if !told_any {
-            tracing::debug!(target: "folder", %hash, holder = %key, "folder: a holder's observe failed or ended untold, so it is asked as the record names it");
-            told.send((h, None)).ok();
+            if !told_any {
+                tracing::debug!(target: "folder", %hash, holder = %key, "folder: a holder's observe failed or ended untold, so it is asked as the record names it, and observed again");
+                told.send((h, None)).ok();
+            }
+            tokio::time::sleep(ANSWER_WITHIN).await;
         }
     }
 

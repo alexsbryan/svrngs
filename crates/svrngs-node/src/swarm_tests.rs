@@ -159,6 +159,24 @@ fn a_gap_rests_a_holder_that_told_and_drops_one_unread() {
     );
 }
 
+/// **A holder dropped unread is back once it tells what it holds**, as a member refused until its first part is.
+/// Planted: `told` leaves `gone` as it was.
+#[test]
+fn a_holder_dropped_unread_is_back_once_it_tells() {
+    let t0 = Instant::now();
+    let mut s = swarm(1, t0);
+    s.told(0, None, t0);
+    let part = s.asks(&holding(0..1), t0)[0].0;
+    s.done(part, 0, Got::Gap, t0);
+    assert!(s.asks(&holding(0..1), t0).is_empty(), "dropped at its gap");
+    s.told(0, Some(&holding(0..11)), t0);
+    let back = by(s.asks(&holding(0..1), t0));
+    assert!(
+        !back.is_empty() && back.iter().all(|a| a.1 == 0),
+        "asked again: {back:?}"
+    );
+}
+
 /// The writer whole, two empty peers and this computer, holding part 0: seeders h1, h2, this, in turn by part.
 fn carried(t0: Instant) -> (Swarm, Bitfield) {
     let mut s = swarm(3, t0);
