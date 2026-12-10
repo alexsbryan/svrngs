@@ -36,8 +36,8 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     "crates/svrngs-core": 3626,
 
-    # Main's 43,637 (#44) and broadcast's 1,273 lines within its own cap (44,381 on its base): 44,910 measured.
-    ".": 44911,
+    # Main's 43,637 (#44) and broadcast's 1,282 lines, within its approved +1,302 (44,410 on 470243d29): 44,919 measured.
+    ".": 44920,
 
     "js": 12312,
 
