@@ -260,7 +260,7 @@ fn brought(at: &Asking, group: &str, asker: &str, apps: &[String]) -> Given {
 
 /// `group`'s own folder under `data_dir`, the one its name places, never another it shares; none where it keeps none of
 /// its own.
-fn own_folder(
+pub(super) fn own_folder(
     data_dir: &Path,
     group: &str,
     seed: Option<&Seed>,

@@ -745,18 +745,19 @@ pub(crate) fn dirs_of(data_dir: &Path, group: &str) -> Result<Vec<PathBuf>, Stri
 }
 
 /// Saves what `lend` keeps back as its groups' `programs/<kind>.txt`, `terms` the file it was lent with, in each one's
-/// folder here, which carries it (CONTRACTS §2).
+/// own folder here ([`carried::own_folder`]), where `agreed` reads it.
 pub fn save_terms(data_dir: &Path, lend: &crate::lend::Lend, terms: &str) -> String {
     let (kind, text) = (&lend.kind, crate::share::with_kept(&lend.kind, terms, &lend.terms.refused));
-    let none = "this computer keeps no folder of the group: `svrngs share --folder <dir> --group <group>` makes one";
+    let (seeds, at) = (crate::group::groups(data_dir), Path::new("programs").join(format!("{kind}.txt")));
+    let none = "this computer keeps no folder of the group's own: `svrngs share --folder ~/svrngs/<group> --group <group>`";
     let saved = |group: &String| -> Result<(), String> {
-        let programs = dirs_of(data_dir, group)?.first().ok_or(none)?.join("programs");
-        let unmade = |e: std::io::Error| format!("{} can't be written: {e}", programs.display());
-        std::fs::create_dir_all(&programs).map_err(unmade)?;
-        std::fs::write(programs.join(format!("{kind}.txt")), &text).map_err(unmade)
+        let seed = seeds.iter().find(|s| s.id() == *group);
+        let dir = carried::own_folder(data_dir, group, seed)?.ok_or(none)?;
+        let unwritten = |e: std::io::Error| format!("{} can't be written: {e}", dir.join(&at).display());
+        confined::Root::open(&dir).and_then(|root| root.write(&at, text.as_bytes())).map_err(unwritten)
     };
     let saved = lend.terms.audience.ids().unwrap_or_default().iter().try_for_each(saved);
-    tracing::debug!(target: "folder", lend = %lend.name, ?saved, "folder: a lend's paths saved as its groups' terms, or why not");
+    tracing::debug!(target: "folder", lend = %lend.name, ?saved, "folder: a lend's paths saved as its groups' terms in each one's own folder, or why not");
     match saved {
         Ok(()) => format!("Saved as your group's terms for {kind}."),
         Err(why) => format!("Not saved as your group's terms: {why}."),

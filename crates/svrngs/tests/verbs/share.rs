@@ -490,6 +490,10 @@ async fn a_program_svrngs_ships_no_terms_for_asks_which_paths_to_keep_back() {
     let (sam, _held) = sams_lab(&wire).await;
     let name = LendName::parse("ollama").unwrap();
     let lab = svrngs::group::groups(sam.dir.path())[0].id();
+    // Lab also syncs a folder that sorts before its own: the save lands in Lab's own folder, never this one.
+    let other = sam.dir.path().join("elsewhere/Aaa");
+    std::fs::create_dir_all(&other).unwrap();
+    sam.node.folders().both_ways(other.clone(), lab.clone()).expect("Lab syncs a second folder");
     let mut lender = Lender::of(&sam, "y");
     lender.terminal = true;
     lender.answers = Some(answering(11, (4321, 77), "ollama", None));
@@ -516,6 +520,7 @@ async fn a_program_svrngs_ships_no_terms_for_asks_which_paths_to_keep_back() {
     let programs = sam.dir.path().join("svrngs/Lab/programs");
     let saved = std::fs::read_to_string(programs.join("ollama.txt")).unwrap();
     assert_eq!(saved, "- ollama keeps: /api/delete\n");
+    assert!(!other.join("programs").exists(), "not in the other folder Lab syncs");
     until_read(&sam, &lab, "ollama", "/api/delete").await;
 
     // Lent again with Enter alone, it keeps Lab's and the last lend's, and the question says which.
