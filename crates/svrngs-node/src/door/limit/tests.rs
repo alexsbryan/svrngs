@@ -38,6 +38,8 @@ fn shelf(upload: Option<u64>) -> Lend {
             follows: None,
             links: None,
             source: None,
+            part_of: None,
+            usual: None,
             revision: None,
         },
     }

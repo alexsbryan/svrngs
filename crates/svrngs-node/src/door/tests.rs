@@ -584,6 +584,8 @@ fn port_lend(name: &str, groups: &[&str]) -> Lend {
             follows: None,
             links: None,
             source: None,
+            part_of: None,
+            usual: None,
             revision: None,
         },
     }
@@ -2557,4 +2559,39 @@ async fn an_answer_cut_mid_stream_ends_in_the_cuts_words() {
     let ended = cut_by(never, said, "films".into()).collect().await;
     let ended = ended.map(|_| ()).unwrap_err();
     assert_eq!(ended.to_string(), "ada is using films until they’re done.");
+}
+
+/// **One count across a set (GIVE §6.1 #3)**: a person on the main holds the place a companion's newcomer is refused.
+/// Planted: counted by `lend.name`.
+#[tokio::test]
+async fn a_set_counts_a_person_once_under_its_main() {
+    let mut main = port_lend("valheim", &["house"]);
+    main.terms.limit = NonZeroU16::new(1);
+    let mut companion = main.clone();
+    companion.name = LendName::parse("valheim-2457").unwrap();
+    companion.terms.part_of = Some(main.name.clone());
+    let using = Using::spawn(None).0;
+    let ask = async |lend: &Lend, who: u8| {
+        let who = actor(who);
+        using
+            .ask((lend, None), &who, Whereabouts::Away, None)
+            .await
+            .unwrap()
+    };
+    let (first, _held) = ask(&main, 7).await;
+    assert!(matches!(first, Verdict::In { .. }), "{first:?}");
+    let (other, _) = ask(&companion, 8).await;
+    assert!(
+        matches!(other, Verdict::Full { using: 1, .. }),
+        "the set's one place is taken: {other:?}"
+    );
+    let (again, _also) = ask(&companion, 7).await;
+    assert!(
+        matches!(again, Verdict::In { people, .. } if people.get() == 1),
+        "the same person, counted once: {again:?}"
+    );
+    assert_eq!(
+        using.used((main.name.clone(), None)).await.map(|u| u.0),
+        Some(1)
+    );
 }

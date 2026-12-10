@@ -88,7 +88,7 @@ fn lender(door: &Door) -> String {
 /// The hold on `lend` now and what it does, or none; a hold that can't be
 /// read is said as a fault by [`refused`], never read as none.
 pub(crate) fn held_on(door: &Door, lend: &Lend) -> Result<Option<(Mine, Held)>, lend::LendError> {
-    let mine = lend::mine(&door.data_dir, &lend.name, unix_now())?;
+    let mine = lend::mine(&door.data_dir, lend.counted_as(), unix_now())?;
     Ok(mine.map(|m| (m, Held::of(lend.terms.limit))))
 }
 

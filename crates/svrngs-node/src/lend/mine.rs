@@ -99,6 +99,7 @@ pub fn limit(
     limit: Option<NonZeroU16>,
     pauses: bool,
 ) -> Result<Limited, LendError> {
+    let name = &super::deciding(data_dir, name)?;
     let mut asked = Limited::Unlent;
     changed(data_dir, name, None, Credentials::Keep, |had, _| {
         let mut lend = had?;
@@ -140,6 +141,7 @@ pub fn keep_mine(
     back: Option<Back>,
     now: i64,
 ) -> Result<bool, LendError> {
+    let name = &super::deciding(data_dir, name)?;
     let _held = lock_lend(data_dir, name, true)?;
     if !lends_dir(data_dir).join(format!("{name}.json")).exists() {
         tracing::debug!(target: "lend", lend = %name, "lend: not kept as its lender's — none declared by that name");

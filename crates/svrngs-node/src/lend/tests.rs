@@ -4,6 +4,8 @@ use super::*;
 /// A type's serde field names, for any test of this crate that holds the
 /// parts of a flattened object to names of their own.
 pub(crate) mod fields;
+/// Linked lends (GIVE §6.1): a set's one decider, its count, and its file.
+mod set;
 
 fn refused(raw: &str) -> RefusedPath {
     RefusedPath::parse(raw).unwrap()
@@ -154,6 +156,8 @@ fn lend(name: &str, port: u16) -> Lend {
             follows: None,
             links: None,
             source: None,
+            part_of: None,
+            usual: None,
             revision: None,
         },
     }
@@ -538,6 +542,8 @@ fn offered(groups: Option<Vec<String>>, carried: Option<&str>) -> Offered {
         release: None,
         answers: None,
         unread: None,
+        part_of: None,
+        usual: None,
     }
 }
 
@@ -608,7 +614,28 @@ fn no_two_parts_of_a_flattened_object_share_a_name() {
     let written = serde_json::to_value(&lend).unwrap();
     let mut lent = fields::<Offered>().to_vec();
     lent.extend(written.as_object().unwrap().keys().map(String::as_str));
-    disjoint(&[("Lending", &own), ("Offered", &lent)]);
+    // What lists add beside a lend's names: surface.rs `told`, carried.rs `said`, and the page's spreads of it.
+    // Planted: `usual` here.
+    let page = [
+        "origin",
+        "check",
+        "reading",
+        "title",
+        "about",
+        "brought",
+        "label",
+        "called",
+        "yours",
+        "sharing",
+        "proposed",
+        "borrowing",
+        "activity",
+    ];
+    assert!(
+        ["part_of", "usual"].iter().all(|n| lent.contains(n)),
+        "a set's two names are Offered's: {lent:?}"
+    );
+    disjoint(&[("Lending", &own), ("Offered", &lent), ("the page's", &page)]);
     // A lend's file, its parts tied to Declared the same way.
     let _ = |declared: Declared<'_>| {
         let Declared {
