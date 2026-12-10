@@ -328,7 +328,12 @@ impl Folders {
                 .values_mut()
                 .for_each(|t| t.retain(|_, (_, at)| now < *at + HOLD));
         });
-        let groups = self.host.rail.standings().unwrap_or_default();
+        // The record read only with a placement to judge, so a sweep with none costs no admission (syp-4 canary).
+        let placed = !self.host.placements.borrow().is_empty();
+        let groups = placed
+            .then(|| self.host.rail.standings())
+            .flatten()
+            .unwrap_or_default();
         let both = |l: &[u8; 32], m: &BTreeMap<String, _>| m.contains_key(&hex::encode(l));
         let both =
             |l: &[u8; 32], m: &BTreeMap<String, _>| both(l, m) && m.contains_key(&self.host.actor);
