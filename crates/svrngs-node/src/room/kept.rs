@@ -18,17 +18,23 @@ pub(crate) enum Turn<On> {
     Read,
 }
 
+/// How an owner tells lends on apart: the lender's key, the lend's name, and the main lend it goes with, if any.
+pub(crate) type Id<On> = fn(&On) -> (&String, &LendName, Option<&LendName>);
+
 impl<On: Clone> Turn<On> {
-    /// The lends `on` once turned, each lend, as `id` tells them apart, on
-    /// once; `None` for a read, which changes nothing.
-    fn made(self, on: &[On], id: fn(&On) -> (&String, &LendName)) -> Option<Vec<On>> {
+    /// The lends `on` once turned, each lend, as `id` tells them apart, on once; off, a main with its set (GIVE §6.1
+    /// #5); `None` for a read.
+    fn made(self, on: &[On], id: Id<On>) -> Option<Vec<On>> {
         let mut on = on.to_vec();
         match self {
             Turn::On(lends) => lends.into_iter().for_each(|l| {
-                on.retain(|o| id(o) != id(&l));
+                on.retain(|o| id(o).0 != id(&l).0 || id(o).1 != id(&l).1);
                 on.push(l);
             }),
-            Turn::Off(key, name) => on.retain(|o| id(o) != (&key, &name)),
+            Turn::Off(key, name) => on.retain(|o| {
+                let (k, n, main) = id(o);
+                *k != key || (*n != name && main != Some(&name))
+            }),
             Turn::Read => return None,
         }
         Some(on)
@@ -73,7 +79,7 @@ impl<T, A> Owner<T, A> {
 pub(crate) async fn run<A, On: Clone + Serialize + DeserializeOwned>(
     file: PathBuf,
     mut asked: Asks<Turn<On>, A>,
-    id: fn(&On) -> (&String, &LendName),
+    id: Id<On>,
     mut serve: impl AsyncFnMut(&[On]) -> Vec<A>,
 ) {
     // None before the first is turned on; why, when it cannot be read or
@@ -100,3 +106,6 @@ pub(crate) async fn run<A, On: Clone + Serialize + DeserializeOwned>(
         done.map(|d| d.send(on.as_ref().map(|_| served).map_err(String::clone)));
     }
 }
+
+#[cfg(test)]
+mod tests;

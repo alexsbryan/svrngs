@@ -36,7 +36,7 @@ pub(crate) type Room = kept::Owner<Turn, InRoom>;
 
 /// How the room's store tells its lends apart: by the lender's key and the
 /// lend's name.
-const ID: fn(&On) -> (&String, &LendName) = |o| (&o.key, &o.name);
+const ID: kept::Id<On> = |o| (&o.key, &o.name, None);
 
 /// The room's one owner for the node's life: lends on, read from [`ROOM_FILE`] at start, written at each turn, served
 /// each [`LOOK_EVERY`] and each ask.
