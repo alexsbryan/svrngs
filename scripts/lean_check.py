@@ -39,7 +39,7 @@ BUDGET = {
     # Main's 43,136 (f7a054fc3, #43) and issue #41's lines: 43,637 measured, once bundle words fit a line each.
     ".": 43638,
 
-    "js": 12305,
+    "js": 12312,
 
     "swift": 1,
 }

@@ -207,7 +207,7 @@ async fn the_home_page_lends_a_game_s_udp_and_tcp_ports(engine: Engine) {
 }
 
 in_both_engines!(
-    /// **Bundle with, on a lend's Change** (GIVE §6.1 #7): said, one yes; a companion's groups and limit hidden;
+    /// **Bundle with** (GIVE §6.1 #7): picked from one list, said, one yes; a companion's groups and limit hidden;
     /// Unbundle leaves. Plant: boxes drawn.
     a_lend_goes_with_another_and_stands_alone_on_its_page
 );
@@ -242,7 +242,7 @@ async fn a_lend_goes_with_another_and_stands_alone_on_its_page(engine: Engine) {
         &ada,
         json!({
             "at": page, "all": "#lent",
-            "do": [more, [format!("button:text-is('Bundle with {set}')"), null, true, "bundled with"],
+            "do": [more, ["#lent select[name=with]", set], ["#lent button:text-is('Bundle')", null, true, "bundled with"],
                    [format!("button:has-text('Yes, bundle with {set}')"), null, true, format!("Bundled with {set},")]],
             "text": true,
         }),

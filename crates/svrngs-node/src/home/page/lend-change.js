@@ -74,6 +74,7 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  * @property {Record<string, number>} [asked]
  * @property {string} said
  * @property {string} [many]
+ * @property {string} [with] the lend chosen to bundle with, before Bundle is pressed
  * @property {string} [account]
  * @property {string} [password]
  * @property {string} [header]

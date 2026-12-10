@@ -358,15 +358,20 @@ function HowMany({ lend, state, doing, send }) {
 
 // Bundles (GIVE §6.1 #7): a companion unbundles; a lend alone bundles with another alone, which then decides
 // who can open it and how many at once. Each asks first what changes (`Asking`). No "…": here it means still at work.
-/** @param {{ lend: Lend, can: string[], doing: { state: string }, send: (message: Message) => void }} props */
-function GoesWith({ lend, can, doing, send }) {
+/** @param {{ lend: Lend, can: string[], state: State, doing: { state: string }, send: (message: Message) => void }} props */
+function GoesWith({ lend, can, state, doing, send }) {
   /** @param {string | null} main */
   const to = (main) => ({ type: 'change', to: { with: main } });
   if (lend.part_of)
     return html`<${Act} words="Unbundle" doing=${doing} on=${to(null)} send=${send} />`;
-  const each = (/** @type {string} */ main) =>
-    html`<${Act} words=${`Bundle with ${main}`} doing=${doing} on=${to(main)} send=${send} />`;
-  return can.length > 0 && html`<p>${can.map(each)}</p>`;
+  // One list however many lends there are, its likeliest first (what-you-lend.js `can`), as typed into `state.with`.
+  const main = state.with && can.includes(state.with) ? state.with : can[0];
+  const options = can.map((name) => /** @type {[string, string]} */ ([name, name]));
+  return (
+    main !== undefined &&
+    html`<p><${Field} name="with" words="Bundle with " value=${main} options=${options} send=${send} />
+      <${Act} words="Bundle" doing=${doing} on=${to(main)} send=${send} /></p>`
+  );
 }
 
 // What a change the node asked about first says (home.rs `change`): its
@@ -478,7 +483,7 @@ export function LendPage({
     <details>
       <summary>More settings</summary>
       <${HowMany} lend=${lend} state=${state} doing=${doing} send=${send} />
-      <${GoesWith} lend=${lend} can=${can} doing=${doing} send=${send} />
+      <${GoesWith} lend=${lend} can=${can} state=${state} doing=${doing} send=${send} />
       <${Asking} state=${state} doing=${doing} send=${send} />
       <${Headers} name=${lend.name} kept=${headers} state=${state} doing=${doing} send=${send} />
       ${signIn}
