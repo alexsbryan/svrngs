@@ -21,7 +21,8 @@ if [ "${1:-}" = --touched ]; then
 fi
 sh crates/svrngs/tests/scenes/last-release.sh >/dev/null
 SVRNGS_TEST_PREVIOUS=$(sh crates/svrngs/tests/scenes/last-release.sh last)
-export SVRNGS_TEST_PREVIOUS
+SVRNGS_TEST_PREVIOUS_TAG=$(sh crates/svrngs/tests/scenes/last-release.sh last tag)
+export SVRNGS_TEST_PREVIOUS SVRNGS_TEST_PREVIOUS_TAG
 SVRNGS_RELEASE_KEY=$(cat crates/svrngs/tests/upgrade/release-key)
 CARGO_TARGET_DIR=$root/target/upgrade
 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0

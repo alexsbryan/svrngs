@@ -23,12 +23,25 @@ root=$(git rev-parse --show-toplevel)
 cd "$root"
 out=target/canonical
 mkdir -p "$out"
+began=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+parts=${*:-fresh jump walk}
+candidate=
 said() {
+    if [ -n "$candidate" ]; then
+        python3 scripts/verdicts.py canonical-note "$candidate" "$began" "$1" "$parts" || {
+            [ "$1" != passed ] || { echo "canonical gate: never-ran: its exact-commit verdict could not be recorded"; exit 1; }
+        }
+    fi
     echo "canonical gate: $1: $2"
     [ "$1" = passed ]
     exit $?
 }
-parts=${*:-fresh jump walk}
+# Only the no-argument gate proves all three parts, in order, for a release.
+if [ "$#" -eq 0 ]; then
+    python3 scripts/verdicts.py clean >/dev/null ||
+        said never-ran "the checkout has tracked or untracked changes, so no commit can be attested"
+    candidate=$(git rev-parse HEAD)
+fi
 for part in $parts; do
     case $part in
     fresh | jump | walk) ;;

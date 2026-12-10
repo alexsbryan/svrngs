@@ -35,8 +35,8 @@ failed=0
 [ "${1:-}" != --steps ] || export SVRNGS_STEPS=$2
 # A whole run notes its verdict on its commit as it ends (scripts/verdicts.py
 # `note`; DESIGN §7, "A computer updates only from a signed release"): HEAD
-# as it begins, where no tracked file has changed.
-[ -n "$one" ] || [ -n "${1:-}" ] || ! git diff --quiet HEAD || whole=$(git rev-parse HEAD)
+# as it begins, where no tracked or untracked file differs from HEAD.
+[ -n "$one" ] || [ -n "${1:-}" ] || ! python3 scripts/verdicts.py clean || whole=$(git rev-parse HEAD)
 # Each step's time limit, so a hung step fails in minutes, not when the
 # loop's budget ends (capability-step-limit: `app laws` held 2h35m, its
 # runner kept open by a page test's server). The limit is 5 times the step's
@@ -209,7 +209,7 @@ step "workflows" cargo xtask workflows
 # one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler;
 # what the gate reaches; a whole run's verdict on its commit; what a release
 # leaves out of the tree it builds; a pull request's report).
-step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts scripts.tests.test_lean_check scripts.tests.test_pr_report scripts.tests.test_again
+step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts scripts.tests.test_lean_check scripts.tests.test_pr_report scripts.tests.test_again scripts.tests.test_ci_tier
 # All of the above takes under a minute, but for lean_check's first run in a
 # checkout: its cargo check of what the release builds into target/lean-check
 # took 53 s cold on an M-series Mac under load, then 0.3 to 4.4 s (2026-12-05).
