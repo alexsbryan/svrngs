@@ -886,7 +886,12 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             };
             let (observed, witness) = intent(&lend, names).observe(read)?;
             let reviewed = plan::plan(&observed).expect("share names its audience");
-            let set = set_changed(&root, &lend, had.as_ref(), main.as_ref());
+            let set = share::set_changed(
+                &root,
+                (&lend.name, &lend.terms.audience),
+                had.as_ref(),
+                main.as_ref(),
+            );
             let words = set + &share_review(&reviewed, &witness.answers);
             if preview {
                 return Ok(words);
@@ -2279,49 +2284,6 @@ fn sends_said(here: &impl Here, lend: &Lend) -> Result<bool, Refusal> {
 fn said_yes(here: &impl Here, name: &LendName, words: &str) -> Result<bool, Refusal> {
     let said = here.prompt(name, words, true)?.unwrap_or_default();
     Ok(["y", "yes"].contains(&said.to_lowercase().as_str()))
-}
-
-/// What joining or leaving a set changes, said before the yes (GIVE §6.1 #7): who could open it, who can now, and
-/// the limit.
-fn set_changed(root: &Path, lend: &Lend, had: Option<&Lend>, main: Option<&Lend>) -> String {
-    let was_in = had.and_then(|h| h.terms.part_of.as_ref());
-    tracing::debug!(target: "cli", lend = %lend.name, ?was_in, now_in = ?lend.terms.part_of, "cli: share — the set it was in and the one it goes in");
-    if was_in == lend.terms.part_of.as_ref() {
-        return String::new();
-    }
-    let held = group::groups(root);
-    let named = |audience: &Audience| {
-        let ids = audience.ids().unwrap_or_default();
-        let name = |id: &String| {
-            held.iter()
-                .find(|s| s.id() == *id)
-                .map_or(id.clone(), |s| s.name().to_string())
-        };
-        let names: Vec<_> = ids.iter().map(name).collect();
-        if names.is_empty() {
-            "nobody yet".to_string()
-        } else {
-            names.join(", ")
-        }
-    };
-    let (name, now) = (&lend.name, named(&lend.terms.audience));
-    match (main, was_in) {
-        (Some(main), _) => {
-            let was = had.map_or("nobody yet".to_string(), |h| named(&h.terms.audience));
-            let limit = main
-                .terms
-                .limit
-                .map_or(String::new(), |l| format!(", {l} at once"));
-            format!(
-                "{name} was for {was}; it now follows {}: {now}{limit}.\n",
-                main.name
-            )
-        }
-        (None, Some(old)) => {
-            format!("{name} goes with {old} no more, and keeps what it had: {now}.\n")
-        }
-        (None, None) => String::new(),
-    }
 }
 
 /// Ports near `lend`'s its program holds, each with the line lending it in this set: a hint, never automatic, as

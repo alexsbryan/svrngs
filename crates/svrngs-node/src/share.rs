@@ -292,6 +292,55 @@ pub fn set_of(
     }
 }
 
+/// What joining or leaving a set changes, said before its yes (GIVE §6.1 #7): who could open `name`, who can `now`, and
+/// the limit.
+pub fn set_changed(
+    root: &Path,
+    (name, now): (&LendName, &Audience),
+    had: Option<&Lend>,
+    main: Option<&Lend>,
+) -> String {
+    let was_in = had.and_then(|h| h.terms.part_of.as_ref());
+    let now_in = main.map(|m| &m.name);
+    tracing::debug!(target: "share", lend = %name, ?was_in, ?now_in, "share: the set it was in and the one it goes in");
+    if was_in == now_in {
+        return String::new();
+    }
+    let held = crate::group::groups(root);
+    let named = |audience: &Audience| {
+        let ids = audience.ids().unwrap_or_default();
+        let name = |id: &String| {
+            held.iter()
+                .find(|s| s.id() == *id)
+                .map_or(id.clone(), |s| s.name().to_string())
+        };
+        let names: Vec<_> = ids.iter().map(name).collect();
+        if names.is_empty() {
+            "nobody yet".to_string()
+        } else {
+            names.join(", ")
+        }
+    };
+    let now = named(now);
+    match (main, was_in) {
+        (Some(main), _) => {
+            let was = had.map_or("nobody yet".to_string(), |h| named(&h.terms.audience));
+            let limit = main
+                .terms
+                .limit
+                .map_or(String::new(), |l| format!(", {l} at once"));
+            format!(
+                "{name} was for {was}; it now follows {}: {now}{limit}.\n",
+                main.name
+            )
+        }
+        (None, Some(old)) => {
+            format!("{name} goes with {old} no more, and keeps what it had: {now}.\n")
+        }
+        (None, None) => String::new(),
+    }
+}
+
 /// An approval, and the grant it makes ([`kept`]).
 pub type Granted = (Approved, Option<Keep>);
 
