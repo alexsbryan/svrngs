@@ -892,10 +892,7 @@ impl Here<'_> {
             let stopping = dir(&self.at.door.data_dir).join("stopping").join(app);
             let lent = lent(&self.at.door.data_dir, app, r.at, &r.group);
             #[cfg(target_os = "macos")]
-            if let Some(lend) = lent
-                .as_ref()
-                .filter(|_| card.door.protocol == Protocol::Udp)
-            {
+            if let Some(lend) = lent.as_ref().filter(|l| l.raw() == crate::lend::Raw::Udp) {
                 self.forwarded(lend, &name, r.at);
             }
             if program.want == Want::Stopped || stopping.exists() || lent.is_some() {
