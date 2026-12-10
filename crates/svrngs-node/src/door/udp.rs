@@ -114,6 +114,15 @@ pub(crate) async fn reassembled<E>(
 /// connection carries no datagram or it needs more than 255.
 fn carry(conn: &Connection, flow: u32, number: &mut u32, packet: &[u8]) {
     *number = number.wrapping_add(1);
+    if tracing::enabled!(target: "door", tracing::Level::DEBUG) {
+        // The first packet's path, and any sent with none selected: shows whether a burst lost after a join beat the
+        // direct path.
+        let path = Via(conn.clone()).observe();
+        if *number == 1 || path.is_none() {
+            let (direct, relay) = path.map_or((None, None), |p| (p.addr, p.relay));
+            tracing::debug!(target: "door", flow, number = *number, ?direct, ?relay, "udp: the path a packet is sent on — the first here, or one with no path selected yet");
+        }
+    }
     let max = conn.max_datagram_size();
     let frames = max.and_then(|max| framed(flow, *number, packet, max));
     let sent = (frames.iter().flatten()).try_for_each(|d| conn.send_datagram(d.clone()));
