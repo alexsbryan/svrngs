@@ -54,6 +54,7 @@ fn each_join_outcome_keeps_its_bytes() {
             Outcome::Not(NotJoined::IssuerAway),
             r#"{"outcome":"issuer_away"}"#,
         ),
+        (Outcome::Not(NotJoined::Offline), r#"{"outcome":"offline"}"#),
         (
             Outcome::Not(NotJoined::Keep { group: group() }),
             r#"{"outcome":"keep","group":"house"}"#,

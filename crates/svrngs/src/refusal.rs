@@ -145,10 +145,10 @@ pub enum Unjudged {
         "svrngs can't read which ports your lends use ({0}), so it moved nothing: run it again"
     )]
     PortsUnread(String),
-    #[error(
-        "the computer that sent this link cannot be reached; it may be off, so try again later"
-    )]
+    #[error("this computer is online, but the computer that sent this link did not answer; it may be off, so try again later")]
     IssuerAway,
+    #[error("this computer isn't online yet, so it couldn't reach the computer that sent this link: check your internet connection, then try again")]
+    Offline,
     #[error("cannot keep {0} on this computer (RUST_LOG=debug says why)")]
     Keep(String),
     /// A lend's keys, as `trust` or `unshare --key` left them: `{0} {1}`.

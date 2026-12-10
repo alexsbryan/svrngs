@@ -2772,16 +2772,10 @@ async fn serve(
     relay: &RelayConfig,
 ) -> Result<(), Refusal> {
     let stays = !matches!(command, Verb::Join { run: false, .. });
-    if let Verb::Join { link, person, .. } = &mut command {
+    // The wait for a relay before the exchange is Host::join's, so the home page and a running svrngs wait as this does.
+    if let Verb::Join { person, .. } = &mut command {
         let named = person.take().or_else(user_name);
         *person = Some(named.ok_or(Refused::NoNameToJoin)?);
-        // Reach the home relay before the exchange, so the joiner says it there and the issuer can dial back (else 60
-        // s); a dead relay is named before dialling.
-        let carried: Vec<String> = link.token.relays.iter().map(ToString::to_string).collect();
-        node.host().meet_at(&link.token.relays).await;
-        let online = node.host().online().await;
-        tracing::debug!(target: "cli", online, tried = ?carried, "cli: join — waited for a relay");
-        unreached(online, &carried);
     }
     let said = match command {
         Verb::Run => running(root, node).await.to_string(),
@@ -2806,6 +2800,7 @@ impl From<NotJoined> for Refusal {
             NotJoined::LinkRefused => Refused::LinkRefused.into(),
             NotJoined::NameTaken { holder, group } => Refused::NameTaken { holder, group }.into(),
             NotJoined::IssuerAway => Unjudged::IssuerAway.into(),
+            NotJoined::Offline => Unjudged::Offline.into(),
             NotJoined::Keep { group } => Unjudged::Keep(group.to_string()).into(),
             NotJoined::Left { group } => Refused::Left(group).into(),
             NotJoined::Older { group } => Refused::MadeOlder(group).into(),

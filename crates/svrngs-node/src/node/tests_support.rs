@@ -810,8 +810,8 @@ impl Net for OnWire {
             )))
         })
     }
-    /// Asked of `to`'s router for this computer on `alpn`, as a fresh connection's one stream is: a link's issuer, a
-    /// join's redeem. An asker with no direct address and no home yet is never answered, as no reply can reach it.
+    /// Asked of `to`'s router on `alpn`, as a fresh connection's one stream is; an asker with no direct address and no
+    /// home gets no reply.
     fn ask_once(
         &self,
         to: EndpointAddr,

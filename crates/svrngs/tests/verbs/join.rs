@@ -390,6 +390,7 @@ async fn three_people_open_one_link_and_each_is_let_in_once() {
         Refusal::Refused(Refused::NoNameToJoin),
         Refusal::Refused(Refused::LinkRefused),
         Refusal::Unjudged(Unjudged::IssuerAway),
+        Refusal::Unjudged(Unjudged::Offline),
     ] {
         said.push(r.to_string());
     }
@@ -1190,7 +1191,10 @@ async fn a_member_given_an_ended_link_is_shown_the_groups_held_with_its_sender_o
 
 /// A computer on `wire` that meets at `relay` alone and has no direct address, as one behind a phone's hotspot.
 async fn behind(wire: &Wire, seed: u8, relay: &RelayUrl) -> Computer {
-    let (dir, key) = (tempfile::tempdir().unwrap(), SigningKey::from_bytes(&[seed; 32]));
+    let (dir, key) = (
+        tempfile::tempdir().unwrap(),
+        SigningKey::from_bytes(&[seed; 32]),
+    );
     let config = svrngs_node::iroh::RelayConfig {
         relay_urls: vec![relay.to_string()],
         ..no_relay()
@@ -1203,8 +1207,8 @@ async fn behind(wire: &Wire, seed: u8, relay: &RelayUrl) -> Computer {
     Computer { node, key, dir }
 }
 
-/// `POST /v1/joins` waits for this computer's relay before it dials the link's computer, and says which side wasn't
-/// reached. Planted: the relay held down for the ask (svrn-docs first-home-run 2026-12-09, B1).
+/// `POST /v1/joins` waits for this computer's relay before it dials, and says which side wasn't reached. Planted: the
+/// relay held down (B1).
 #[tokio::test(start_paused = true)]
 async fn a_join_asked_of_svrngs_running_here_waits_until_this_computer_is_online() {
     let wire = Wire::default();
@@ -1225,5 +1229,9 @@ async fn a_join_asked_of_svrngs_running_here_waits_until_this_computer_is_online
     let dee = behind(&wire, 5, &never).await;
     let join = serde_json::json!({ "link": printed.client, "person": "Dee" });
     let (status, said) = ask_to_join(&dee.node, join).await;
-    assert_eq!((status, &said["outcome"]), (409, &"offline".into()), "{said}");
+    assert_eq!(
+        (status, &said["outcome"]),
+        (409, &"offline".into()),
+        "{said}"
+    );
 }

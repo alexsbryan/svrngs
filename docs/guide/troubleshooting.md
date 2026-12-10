@@ -54,11 +54,18 @@ front of what it refuses.
   The link is more than a day old, or a newer link replaced it. Ask for a
   new one.
 - ***"The computer that sent this link did not answer, so it may be off. Try again later."***
-  (phone), *"The computer that sent this link cannot be reached. It may be
-  off: try again later."* (home page), or `svrngs: the computer that sent
-  this link cannot be reached; it may be off, so try again later`.
+  (phone), *"This computer is online, but the computer that sent this link
+  did not answer. It may be off: try again later."* (home page), or
+  `svrngs: this computer is online, but the computer that sent this link
+  did not answer; …`.
   The computer that made the link did not answer. Ask its owner to check
   it is on and awake, then try again.
+- ***"This computer isn’t online yet, so it couldn’t reach the computer that sent this link. …"***
+  (home page), or `svrngs: this computer isn't online yet, …`.
+  Your computer waited 10 seconds and still had no connection to the
+  server it finds other computers through, so the link's computer had no
+  way to answer. Check your internet connection (a phone's hotspot can be
+  slow to start), then try again.
 - ***"Someone in Lab already goes by Bo. …"***
   Someone in the group has that name. If it's you, on your computer press
   **Add your phone or another computer** and open that link here.
