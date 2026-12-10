@@ -663,7 +663,7 @@ pub async fn sign_in_readers(
 /// Whether something on this computer accepts a TCP connection on `port`:
 /// upstream's `probe_origin`, over each port [`listening`] asks.
 #[expect(clippy::disallowed_methods, reason = "dial: unwritten probe")]
-fn answers(port: &NonZeroU16) -> bool {
+pub fn answers(port: &NonZeroU16) -> bool {
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port.get()));
     std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok()
 }

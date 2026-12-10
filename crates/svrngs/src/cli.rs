@@ -647,7 +647,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         Verb::Version => format!("svrngs {}\n", build()),
         Verb::Guide => svrngs_node::surface::GUIDE.to_string(),
         Verb::Check(dir, was) => {
-            let port = dir.to_str().and_then(|p| share::resolve_target(p).ok());
+            let port = dir.to_str().and_then(|p| share::target(p, |_| false).ok());
             let port = port.filter(|_| was.is_none() && !dir.exists());
             tracing::debug!(target: "cli", ?port, "cli: check — a port when no folder of that name is here, its service judged; else the folder");
             let mut report = match port {

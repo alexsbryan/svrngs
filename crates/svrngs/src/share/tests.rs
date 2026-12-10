@@ -36,30 +36,47 @@ fn a_routable_or_nonsense_target_is_refused_by_name() {
     }
 }
 
-/// A host that isn't this computer is named with the one step that works: a container gets a port here, another
-/// computer gets svrngs; a port that already answers here is offered.
+/// Another host is named with the step that works: a port here for a container, svrngs there for a computer; a port
+/// answering here is offered.
 #[test]
 fn a_target_on_another_host_is_named_with_the_step_that_works() {
     let none = |_: &NonZeroU16| false;
     let on_8090 = |p: &NonZeroU16| p.get() == 8090;
-    let container = "give the container a port here (`-p 127.0.0.1:8090:8090` when you start it), then `svrngs share 8090`.";
+    let container =
+        "give the container a port here (`-p 127.0.0.1:8090:8090` when you start it), then `svrngs share 8090`.";
     for name in ["beszel.orb.local", "beszel.local", "beszel"] {
         let said = target(&format!("{name}:8090"), none).unwrap_err();
-        assert!(said.starts_with(&format!("{name} looks like a container on this ")), "{said}");
+        assert!(
+            said.starts_with(&format!("{name} looks like a container on this ")),
+            "{said}"
+        );
         assert!(said.ends_with(container), "{said}");
     }
     for host in ["192.168.1.1", "nas.example.org", "[fd00::5]"] {
         let said = target(&format!("{host}:8090"), none).unwrap_err();
-        let want = format!("{host} is another computer. Install svrngs there and lend it from that one.");
+        let want =
+            format!("{host} is another computer. Install svrngs there and lend it from that one.");
         assert_eq!(said, want);
     }
     for here in ["127.0.0.1", "localhost", "[::1]", "0.0.0.0"] {
         let said = target(&format!("{here}:8090"), on_8090).unwrap_err();
-        assert_eq!(said, format!("{here}:8090 is this computer: give the port alone, `svrngs share 8090`."));
+        assert_eq!(
+            said,
+            format!("{here}:8090 is this computer: give the port alone, `svrngs share 8090`.")
+        );
     }
     let said = target("192.168.1.1:8090", on_8090).unwrap_err();
-    assert!(said.ends_with(" Something on this computer already answers at port 8090: `svrngs share 8090`."), "{said}");
-    assert_eq!(target("8090", none).unwrap(), port(8090), "the loopback-only rule stands");
+    assert!(
+        said.ends_with(
+            " Something on this computer already answers at port 8090: `svrngs share 8090`."
+        ),
+        "{said}"
+    );
+    assert_eq!(
+        target("8090", none).unwrap(),
+        port(8090),
+        "the loopback-only rule stands"
+    );
 }
 
 fn share(p: u16) -> Share {

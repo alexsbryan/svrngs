@@ -412,8 +412,8 @@ fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
 
-/// A wrong argument says why and where the help is, not the whole help, and exits 1; `version` exits 0; no place for
-/// data exits 3 saying where to set one (cli.rs module docs, "Exit codes").
+/// A wrong argument says why and points at the help, exit 1; `version` exits 0; no place for data exits 3 naming
+/// where to set one (cli.rs, "Exit codes").
 #[test]
 fn the_command_exits_and_says_as_its_help_promises() {
     let home = tempfile::tempdir().unwrap();
@@ -427,7 +427,10 @@ fn the_command_exits_and_says_as_its_help_promises() {
     let lent = svrngs(&["share", "beszel.orb.local:8090"], Some(home.path()), None);
     assert_eq!(lent.status.code(), Some(1), "{lent:?}");
     let said = text(&lent.stderr);
-    assert!(said.starts_with("svrngs: beszel.orb.local looks like a container"), "{said}");
+    assert!(
+        said.starts_with("svrngs: beszel.orb.local looks like a container"),
+        "{said}"
+    );
     assert!(said.ends_with(pointer), "{said}");
     assert_eq!(said.lines().count(), 2, "{said}");
 

@@ -133,6 +133,12 @@ front of what it refuses.
 - **`svrngs: nothing answers on port 8096 on this computer: start it, then share it`**,
   or *"Nothing answers at http://localhost:8096 now: start it, then lend
   it."* on the home page. Start the program, then lend it again.
+- **`svrngs: beszel.orb.local looks like a container on this Mac. …`**
+  svrngs lends what this computer serves on itself. Give the container a
+  port here when you start it, such as `-p 127.0.0.1:8090:8090`, then
+  type `svrngs share 8090`.
+- **`svrngs: 192.168.1.20 is another computer. …`**
+  Install svrngs on that computer and lend it from there.
 - **The terminal waits after `svrngs share`**, its last line asking about a
   password. Press Enter if the program takes none.
 - ***"No other apps found. Start one, then look again."***
