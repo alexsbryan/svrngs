@@ -157,6 +157,7 @@ pub(crate) enum Vouch {
     Follows,
     /// What svrngs started there, though held: forwarded by the process its own record names, Podman's gvproxy by pid
     /// (ruling can-fbff7f52417d).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Started(u32),
 }
 
