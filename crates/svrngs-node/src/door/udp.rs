@@ -197,11 +197,8 @@ async fn opened(lent: &Lending<'_>, flow: u32) -> Result<(Opening, Option<String
     let held = admitted(lent, &format!("udp: flow {flow}")).await?;
     let live = live(door, lend)?;
     let unreached = |e: std::io::Error| format!("{} cannot be reached here: {e}", lend.name);
-    let at = live
-        .terms
-        .approved
-        .as_ref()
-        .map_or(Ipv4Addr::LOCALHOST.into(), |a| a.at);
+    let approved = live.terms.approved.as_ref();
+    let at = approved.map_or(Ipv4Addr::LOCALHOST.into(), |a| a.at);
     let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await;
     let to = (SocketAddr::new(at, port.get()), &door.using, &lend.name);
     let socket = Flow::open(socket.map_err(unreached)?, to).await;
@@ -304,10 +301,12 @@ async fn flowing(
     mut packets: mpsc::Receiver<Vec<u8>>,
     held: Option<InFlight>,
 ) {
-    let (mut number, mut last) = (0, now());
+    let (mut number, mut last, mut lend) = (0, now(), lend);
     let mut every = tokio::time::interval(SWEEP);
-    let judged = (door.folders.host.transport.as_ref(), &*door.data_dir, &lend);
     loop {
+        // Judged by its file as last read: an approval svrngs renewed for one flow is not judged afresh by each other.
+        let judged = (door.folders.host.transport.as_ref(), &*door.data_dir, &lend);
+        let mut read = None;
         tokio::select! {
             got = packets.recv() => {
                 let Some(packet) = got else { break };
@@ -329,13 +328,20 @@ async fn flowing(
                 }
             },
             _ = every.tick() => {
-                let kept = live(&door, &lend).map(|l| l.terms.approved.is_some_and(|a| !a.held));
+                // Moved to another port or protocol, it is no longer the lend this flow was opened to.
+                let kept = live(&door, &lend).ok().filter(|l| l.source == lend.source);
+                let kept = kept.filter(|l| l.terms.approved.as_ref().is_some_and(|a| !a.held));
+                tracing::debug!(target: "door", flow, lend = %lend.name, swapped = ?kept.as_ref().map(|l| l.terms.revision), "udp: a flow's lend re-read at its sweep, taken while not held and at its port, else the flow ends");
                 let actor = key_actor(&conn.remote_id());
                 let cut = super::mine::past_grace(&door, &lend, Some(&actor)).is_some();
-                if past(last, IDLE, now()) || kept != Ok(true) || cut { break } else { continue }
+                if past(last, IDLE, now()) || kept.is_none() || cut { break }
+                read = kept;
             }
         };
-        last = now();
+        match read {
+            Some(kept) => lend = kept,
+            None => last = now(),
+        }
     }
     tracing::debug!(target: "door", flow, idle = past(last, IDLE, now()), counted = held.is_some(), "udp: a flow closed, idle past its expiry, its connection gone, its port held, or its lender's lock past its grace");
 }

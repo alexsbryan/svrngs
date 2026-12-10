@@ -57,7 +57,10 @@ fn a_mac_lend_is_kept_only_to_its_agent_and_only_for_the_agent_s_processes() {
         terms: Default::default(),
     };
     let port = std::num::NonZeroU16::new(21000).unwrap();
-    let (tcp, udp) = (lend(Source::Port(port)), lend(Source::Raw(Raw::Udp, port)));
+    let (tcp, udp) = (
+        lend(Source::Port(port)),
+        lend(Source::Raw(crate::lend::Raw::Udp, port)),
+    );
     let approved = |held: &[(u32, u64)]| Approved {
         boot: None,
         sockets: BTreeSet::new(),
@@ -96,10 +99,11 @@ fn a_mac_lend_is_kept_only_to_its_agent_and_only_for_the_agent_s_processes() {
         None,
         "asked again after each restart"
     );
+    let udp = kept(this_agent, &udp, &approved(&[me, under]), true);
     assert_eq!(
-        kept(unasked, &udp, &approved(&[me]), true),
-        None,
-        "a UDP share"
+        udp.map(|k| k.unit).as_deref(),
+        Some("svrngs-keeper-notes"),
+        "a UDP share, as a TCP one"
     );
     let gone: fn(&str) -> Read = |_| Err("it isn't running");
     assert_eq!(kept(gone, &tcp, &approved(&[me]), true), None, "no agent");
