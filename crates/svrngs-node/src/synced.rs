@@ -448,7 +448,9 @@ impl Folders {
             drop(run.await);
         }
         self.waiting.send_modify(|m| drop(m.remove(&key)));
-        self.vanished.send_modify(|v| drop(v.remove(dir)));
+        self.vanished.send_modify(|v| {
+            v.remove(dir);
+        });
         tracing::info!(target: "folder", namespace = key.0, folder = key.1, dir = %dir.display(), "synced: stopped sharing here — no act written, no file deleted");
         Ok(key)
     }

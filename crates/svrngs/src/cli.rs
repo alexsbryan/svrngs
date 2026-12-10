@@ -16,7 +16,7 @@ use std::os::unix::process::CommandExt as _;
 
 use svrngs_node::api::{build, ApiError, Withheld, API_FILE, PROVE_WITHIN, TOKEN_FILE};
 use svrngs_node::door::bound::{Bound, Unsent};
-use svrngs_node::folder::{FolderAsk, FolderStop, PROGRAMS_ROUTE, STOP_ROUTE};
+use svrngs_node::folder::{FolderAsk, FolderStop, PROGRAMS_ROUTE};
 use svrngs_node::home::{LinkMade, Linking, LINKS_ROUTE, WHEN};
 use svrngs_node::iroh::{RelayConfig, RelayUrl};
 use svrngs_node::job::{self, LOGIN_AGENT, LOGIN_UNIT};
@@ -1029,7 +1029,7 @@ async fn folder(here: &impl Here, dir: PathBuf, reference: &str) -> Result<Strin
 /// copies untouched.
 async fn stop_folder(here: &impl Here, dir: PathBuf) -> Result<String, Refusal> {
     let asked = FolderStop { dir: dir.clone() };
-    let (ok, text) = here.ask(STOP_ROUTE, &asked).await?;
+    let (ok, text) = here.ask(svrngs_node::folder::STOP_ROUTE, &asked).await?;
     tracing::debug!(target: "cli", dir = %dir.display(), ok, "cli: the folder's stop answered");
     let read = serde_json::from_str(&text).ok().filter(|_| ok);
     let stopped: serde_json::Value = read.ok_or(Refused::Folder(text))?;
