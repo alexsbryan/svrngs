@@ -217,11 +217,17 @@ pub fn hardware_in(text: &str, router: Ipv4Addr) -> Option<HardwareAddress> {
     HardwareAddress::parse(word)
 }
 
-/// The private IPv4 address a room's devices reach this computer at, the outward route's first; never loopback,
-/// link-local, tailscale's or public.
+/// Whether `a` is in 100.64.0.0/10, the carrier-shared range (RFC 6598) Tailscale gives its addresses from.
+pub(crate) fn shared(a: Ipv4Addr) -> bool {
+    let [first, second, ..] = a.octets();
+    first == 100 && (second & 0b1100_0000) == 0b0100_0000
+}
+
+/// The private IPv4 address a room's devices reach this computer at, the route's first; never loopback,
+/// link-local, tailscale's ([`shared`]) or public.
 pub fn pick(listed: &[IpAddr], route: Option<IpAddr>) -> Option<Ipv4Addr> {
     let v4 = |a: &IpAddr| match a.to_canonical() {
-        IpAddr::V4(v4) if v4.is_private() => Some(v4),
+        IpAddr::V4(v4) if v4.is_private() && !shared(v4) => Some(v4),
         _ => None,
     };
     let private: Vec<Ipv4Addr> = listed.iter().filter_map(v4).collect();

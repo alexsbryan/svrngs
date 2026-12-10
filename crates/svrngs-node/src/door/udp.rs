@@ -72,15 +72,20 @@ pub(crate) fn past(at: Instant, after: Duration, now: Instant) -> bool {
     now.saturating_duration_since(at) >= after
 }
 
-/// The flow and packet the datagram `d` completes in `whole`, at `now`;
-/// each packet still missing a fragment past [`WHOLE_WITHIN`] dropped,
-/// traced.
-pub(crate) fn take(whole: &mut Fragments, d: Bytes, now: Instant) -> Option<(u32, Vec<u8>)> {
+/// Packets in `whole` missing a fragment past [`WHOLE_WITHIN`] at `now`: dropped, pieces freed, each traced with what
+/// came and what did not.
+pub(crate) fn sweep(whole: &mut Fragments, now: Instant) {
     let lost = whole.extract_if(.., |_, (at, _)| past(*at, WHOLE_WITHIN, now));
-    let lost: Vec<(u32, u32)> = lost.map(|(at, _)| at).collect();
-    if !lost.is_empty() {
-        tracing::debug!(target: "door", ?lost, "udp: packets dropped — a fragment of each was lost");
+    for ((flow, number), (_, parts)) in lost {
+        let got: usize = parts.iter().flatten().map(Bytes::len).sum();
+        let missing = parts.iter().filter(|p| p.is_none()).count();
+        tracing::debug!(target: "door", flow, number, got, missing, pieces = parts.len(), "udp: a packet dropped — a piece of it was lost on the way");
     }
+}
+
+/// The flow and packet the datagram `d` completes in `whole`, at `now`, swept first ([`sweep`]).
+pub(crate) fn take(whole: &mut Fragments, d: Bytes, now: Instant) -> Option<(u32, Vec<u8>)> {
+    sweep(whole, now);
     let Frame(flow, n, i, count, part) = Frame::parse(d)?;
     let (_, parts) = (whole.entry((flow, n))).or_insert((now, vec![None; count.into()]));
     *parts.get_mut(usize::from(i))? = Some(part);
@@ -89,10 +94,35 @@ pub(crate) fn take(whole: &mut Fragments, d: Bytes, now: Instant) -> Option<(u32
     Some((flow, parts.into_iter().flatten().flatten().collect()))
 }
 
+/// The packet the datagram `read` brings completes, or a [`sweep`] at `every`'s tick, so a burst's last lost piece is
+/// still dropped and said.
+pub(crate) async fn reassembled<E>(
+    whole: &mut Fragments,
+    every: &mut tokio::time::Interval,
+    read: impl std::future::Future<Output = Result<Bytes, E>>,
+) -> Result<Option<(u32, Vec<u8>)>, E> {
+    tokio::select! {
+        got = read => Ok(take(whole, got?, now())),
+        _ = every.tick() => {
+            sweep(whole, now());
+            Ok(None)
+        }
+    }
+}
+
 /// `packet`, the next of `flow` on `conn`: dropped, at debug, when the
 /// connection carries no datagram or it needs more than 255.
 fn carry(conn: &Connection, flow: u32, number: &mut u32, packet: &[u8]) {
     *number = number.wrapping_add(1);
+    if tracing::enabled!(target: "door", tracing::Level::DEBUG) {
+        // The first packet's path, and any sent with none selected: shows whether a burst lost after a join beat the
+        // direct path.
+        let path = Via(conn.clone()).observe();
+        if *number == 1 || path.is_none() {
+            let (direct, relay) = path.map_or((None, None), |p| (p.addr, p.relay));
+            tracing::debug!(target: "door", flow, number = *number, ?direct, ?relay, "udp: the path a packet is sent on — the first here, or one with no path selected yet");
+        }
+    }
     let max = conn.max_datagram_size();
     let frames = max.and_then(|max| framed(flow, *number, packet, max));
     let sent = (frames.iter().flatten()).try_for_each(|d| conn.send_datagram(d.clone()));
@@ -159,12 +189,10 @@ async fn carrying(lent: Lending<'_>, raw: Option<Raw>, mut send: SendStream) {
     if raw == Some(Raw::Tcp) {
         return super::tcp::serve(lent).await;
     }
-    let mut flows = Flows::new();
-    let mut whole = Fragments::new();
-    while let Ok(d) = conn.read_datagram().await {
-        let Some((flow, packet)) = take(&mut whole, d, now()) else {
-            continue;
-        };
+    let (mut flows, mut whole) = (Flows::new(), Fragments::new());
+    let mut every = tokio::time::interval(SWEEP);
+    while let Ok(got) = reassembled(&mut whole, &mut every, conn.read_datagram()).await {
+        let Some((flow, packet)) = got else { continue };
         let ask = match flows.get(&flow) {
             Some(Ok(packets)) => packets.is_closed(),
             Some(Err(at)) => past(*at, IDLE, now()),
@@ -413,14 +441,18 @@ pub(super) async fn opening(
 #[expect(clippy::disallowed_methods, reason = "dial: member's programs")]
 async fn member(conn: Connection, local: UdpSocket, (_send, mut lines): Opened, tell: Tell) {
     let (mut whole, mut number, mut buf) = (Fragments::new(), 0, vec![0; LARGEST]);
+    let mut every = tokio::time::interval(SWEEP);
     loop {
         tokio::select! {
             Ok((n, from)) = local.recv_from(&mut buf) => {
                 carry(&conn, u32::from(from.port()), &mut number, &buf[..n]);
             }
-            got = conn.read_datagram() => {
-                let Ok(d) = got else { break };
-                let Some((flow, packet)) = take(&mut whole, d, now()) else { continue };
+            got = reassembled(&mut whole, &mut every, conn.read_datagram()) => {
+                let (flow, packet) = match got {
+                    Ok(Some(made)) => made,
+                    Ok(None) => continue,
+                    Err(_) => break,
+                };
                 let to = (Ipv4Addr::LOCALHOST, u16::try_from(flow).unwrap_or_default());
                 if let Err(e) = local.send_to(&packet, to).await {
                     tracing::debug!(target: "door", flow, error = %e, "udp: an answer not passed to its program");

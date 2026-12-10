@@ -30,6 +30,12 @@ svrngs share 34197 --udp --program factorio --name factorio --group <group>
 
 For any other game, use its port and whichever of the two it speaks.
 
+Keep a UDP game's packets small. svrngs sends a UDP packet larger than about
+1,200 bytes in pieces, and if one piece is lost, the whole packet is lost:
+nothing sends it again. Most games already send small packets. To see the
+drops, start svrngs with `RUST_LOG=door=debug`: each lost packet is logged
+with its size and how many pieces were missing.
+
 ## Join a friend's game
 
 Ana opens the home page. Sam's row reads *Sam’s minecraft*, with
