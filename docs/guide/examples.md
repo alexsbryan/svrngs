@@ -56,4 +56,5 @@ svrngs's source at your version.
 ## 4. Make your own
 
 [Build an app](build.md) starts from two files: a carried guestbook, or a
-lent server. `svrngs guide` prints that page in your terminal.
+lent server. [Build a tool on your group](build-a-tool.md) adds the group's
+database, and opens the result on your phone. `svrngs guide` prints that page in your terminal.

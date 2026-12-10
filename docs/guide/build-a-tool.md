@@ -115,8 +115,20 @@ svrngs check ~/svrngs/Test/apps/shopping
 ```
 
 Nothing in it signs anyone in, yet the list shows who wants what, and a
-page that tries to take off someone else's item is refused. It works the
-same from a phone.
+page that tries to take off someone else's item is refused.
+
+## Open it on your phone
+
+On your home page, open Test and press **Add your phone or another
+computer** ([People](people.md#add-your-phone-or-another-computer)). Open
+that link on your phone, with nothing installed, then tap **shopping** on
+the group's page. Add an item there, and it appears on your computer's
+list.
+
+The phone keeps no copy of the list: it reads and writes through a
+computer in the group, so one has to be on and awake. When none is, the
+`live.onerror` line above says **Your group’s computers can’t be reached
+right now.**, never an empty list.
 
 ## Next
 
