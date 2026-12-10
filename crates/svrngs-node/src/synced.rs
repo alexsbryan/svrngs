@@ -407,6 +407,12 @@ impl Folders {
         let was = held.clone();
         let mut changes = Vec::new();
         let mut taken = BTreeMap::new();
+        // What the record places at each path of this folder, so a file never held with those bytes is adopted.
+        let here = placed
+            .placed
+            .iter()
+            .filter(|p| p.folder == folder && !p.beside);
+        let at: BTreeMap<&SyncPath, &Placed> = here.map(|p| (&p.path, p)).collect();
         let (mut seen, mut found) = (BTreeSet::new(), Vec::new());
         // What this step took or fetched, held from the store's sweep until
         // the kept state names it.
@@ -461,25 +467,21 @@ impl Folders {
             tracing::debug!(target: "folder", folder, path = %rel, %hash, ms = took_ms, "synced: taken into the store");
             let hash = ContentHash::from_bytes(hash.into());
             let mtime = meta.modified().map_err(io(&path))?;
-            match held.get_mut(&rel) {
-                Some(h) if h.p.hash == hash => {
-                    tracing::debug!(target: "folder", folder, path = %rel, "synced: not sent — the bytes held, touched; its new mtime held");
-                    h.mtime = mtime;
-                }
-                before => {
-                    let base = before.map(|h| h.p.entry.clone());
-                    if base.is_none() {
-                        self.root(group, &placed, (&rel, hash)).await;
-                    }
-                    let now = Some((hash, meta.len()));
-                    changes.push(Change {
-                        path: rel.clone(),
-                        now,
-                        base,
-                    });
-                    taken.insert(rel, (hash, mtime));
-                }
+            // Never held, a file with the bytes placed there is adopted: sent with no base, it would be a conflict copy.
+            let had = held.get(&rel).map(|h| &h.p).or(at.get(&rel).copied());
+            if let Some(p) = had.filter(|p| p.hash == hash).cloned() {
+                tracing::debug!(target: "folder", folder, path = %rel, held = held.contains_key(&rel), "synced: not sent — the bytes held or placed there, touched; held with its new mtime");
+                held.insert(rel, Held { p, mtime });
+                continue;
             }
+            let base = held.get(&rel).map(|h| h.p.entry.clone());
+            if base.is_none() {
+                self.root(group, &placed, (&rel, hash)).await;
+            }
+            let now = Some((hash, meta.len()));
+            let path = rel.clone();
+            changes.push(Change { path, now, base });
+            taken.insert(rel, (hash, mtime));
         }
         changes.extend(
             held.iter()
