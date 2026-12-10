@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use svrngs_core::pass::Label;
 
+use crate::declared::present;
 use crate::events::{Change, Event, Svrngs};
 use crate::origin::OWN_PASS_FOR;
 
@@ -907,13 +908,10 @@ fn stored(
     revision: Option<u64>,
 ) -> Result<Option<Lend>, LendError> {
     let path = lends_dir(data_dir).join(format!("{name}.json"));
-    let text = match std::fs::read_to_string(&path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            tracing::debug!(target: "lend", lend = %name, "lend: none declared by that name");
-            return Ok(None);
-        }
-        Err(source) => return Err(LendError::Unreadable { path, source }),
+    let read = present(std::fs::read_to_string(&path)).map_err(unreadable(&path))?;
+    let Some(text) = read else {
+        tracing::debug!(target: "lend", lend = %name, "lend: none declared by that name");
+        return Ok(None);
     };
     let parsed = parse(&text).map_err(|source| LendError::Malformed { path, source });
     let (Head { port, raw, kind }, mut terms, _) = parsed?;
@@ -977,13 +975,9 @@ pub fn stamp(data_dir: &Path, groups: &[String]) {
 /// unreadable entry at warn.
 pub fn all(data_dir: &Path) -> Result<Vec<Result<Lend, LendError>>, LendError> {
     let dir = lends_dir(data_dir);
-    let entries = match std::fs::read_dir(&dir) {
-        Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(source) => return Err(LendError::Unreadable { path: dir, source }),
-    };
+    let entries = present(std::fs::read_dir(&dir)).map_err(unreadable(&dir))?;
     let mut names: Vec<LendName> = Vec::new();
-    let listed = entries.filter_map(|e| {
+    let listed = entries.into_iter().flatten().filter_map(|e| {
         e.inspect_err(|e| tracing::warn!(target: "lend", dir = %dir.display(), error = %e, "lend: a declaration cannot be listed, so it is passed over")).ok()
     });
     for entry in listed {
@@ -1207,13 +1201,10 @@ fn lock_lend(data_dir: &Path, name: &LendName, writing: bool) -> Result<Option<L
         std::fs::create_dir_all(dir).map_err(unwritable(dir))?;
         std::fs::File::create(&path).map_err(unwritable(&path))?
     } else {
-        match std::fs::File::open(&path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            read => read.map_err(|source| LendError::Unreadable {
-                path: path.clone(),
-                source,
-            })?,
-        }
+        let Some(file) = present(std::fs::File::open(&path)).map_err(unreadable(&path))? else {
+            return Ok(None);
+        };
+        file
     };
     match if writing {
         file.try_lock()
@@ -1339,17 +1330,21 @@ pub fn withdraw(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
 /// Whether `path` was there for `removed`, its removal, to take: none
 /// there is no error, any other is [`unwritable`].
 fn removed(removed: std::io::Result<()>, path: &Path) -> Result<bool, LendError> {
-    match removed {
-        Ok(()) => Ok(true),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(source) => Err(unwritable(path)(source)),
-    }
+    present(removed)
+        .map(|had| had.is_some())
+        .map_err(unwritable(path))
 }
 
 /// A change's refusal where `path` could not be written or removed.
 fn unwritable(path: &Path) -> impl FnOnce(std::io::Error) -> LendError {
     let path = path.to_path_buf();
     move |source| LendError::Unwritable { path, source }
+}
+
+/// A read's refusal where `path` is there and could not be read.
+fn unreadable(path: &Path) -> impl FnOnce(std::io::Error) -> LendError {
+    let path = path.to_path_buf();
+    move |source| LendError::Unreadable { path, source }
 }
 
 // Its tests, and `tests::fields`, which any test of this crate may use.

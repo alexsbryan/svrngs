@@ -120,13 +120,10 @@ pub fn mine_path(data_dir: &Path, name: &LendName) -> PathBuf {
 /// a time counts as not yet passed.
 pub fn mine(data_dir: &Path, name: &LendName, now: Option<i64>) -> Result<Option<Mine>, LendError> {
     let path = mine_path(data_dir, name);
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            tracing::debug!(target: "lend", lend = %name, "lend: no hold kept by its lender");
-            return Ok(None);
-        }
-        Err(source) => return Err(LendError::Unreadable { path, source }),
+    let read = super::present(std::fs::read_to_string(&path)).map_err(super::unreadable(&path))?;
+    let Some(text) = read else {
+        tracing::debug!(target: "lend", lend = %name, "lend: no hold kept by its lender");
+        return Ok(None);
     };
     let kept: Mine =
         serde_json::from_str(&text).map_err(|source| LendError::Malformed { path, source })?;

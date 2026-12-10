@@ -53,12 +53,18 @@ pub fn read_declared_in(dir: &Path) -> Vec<(String, String)> {
     out
 }
 
+/// What a file's read, open or removal gave, `None` where no file was there: the one reading of an absence as none;
+/// any other failure stays the error.
+pub(crate) fn present<T>(done: std::io::Result<T>) -> std::io::Result<Option<T>> {
+    match done {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        done => done.map(Some),
+    }
+}
+
 /// `path` removed: true if it was there, false if it wasn't; any other failure is the error.
 pub(crate) fn gone(path: impl AsRef<Path>) -> std::io::Result<bool> {
-    match std::fs::remove_file(path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        removed => removed.map(|()| true),
-    }
+    present(std::fs::remove_file(path)).map(|removed| removed.is_some())
 }
 
 /// Stores a declared header's value in `dir`, hardening file and directory. An empty value deletes it, so unpublish or
@@ -154,13 +160,9 @@ pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf, std
 /// The JSON at `path`, or `None` when no file is there: the one reader of files [`write_whole`] keeps. Unreadable or
 /// unparsable is an error, never none.
 pub(crate) fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {
-    let bytes = match std::fs::read(path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        read => read.map_err(|e| e.to_string())?,
-    };
-    serde_json::from_slice(&bytes)
-        .map(Some)
-        .map_err(|e| e.to_string())
+    let read = present(std::fs::read(path)).map_err(|e| e.to_string())?;
+    let parsed = read.map(|bytes| serde_json::from_slice(&bytes).map_err(|e| e.to_string()));
+    parsed.transpose()
 }
 
 #[cfg(test)]
