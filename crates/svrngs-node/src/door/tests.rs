@@ -2556,6 +2556,37 @@ async fn a_stale_flow_under_steady_traffic_writes_its_lend_s_file_at_most_once()
     assert_eq!(written, 2, "declared, then renewed");
 }
 
+/// **A flow's send under steady traffic yields at its sweep**, so its loop re-reads its lend (`udp::SWEEP`).
+#[tokio::test(start_paused = true)]
+async fn a_flow_s_send_under_steady_traffic_yields_at_its_sweep() {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    let (wire, dir) = (crate::node::Wire::default(), tempfile::tempdir().unwrap());
+    let key = crate::iroh::SecretKey::from_bytes(&[15; 32]).public();
+    let net = wire.net(key);
+    let read = |t: &mut crate::lend::Terms| t.follows = Some(crate::lend::Follows::Nothing);
+    let (game, flow, ..) = a_udp_lend("game", (&wire, key), dir.path(), read).await;
+    let (queue, mut more) = tokio::sync::mpsc::channel(4);
+    let fed = std::sync::Arc::new(AtomicUsize::new(0));
+    let feeding = fed.clone();
+    let feeder = tokio::spawn(async move {
+        while feeding.load(SeqCst) < 1000 && queue.send(vec![1]).await.is_ok() {
+            feeding.fetch_add(1, SeqCst);
+            tokio::time::advance(std::time::Duration::from_millis(10)).await;
+        }
+    });
+    let net: &dyn crate::iroh::Net = &net;
+    let sent = flow
+        .send((net, dir.path(), &game), vec![0], &mut more)
+        .await;
+    assert_eq!(sent, Ok(()));
+    let fed = fed.load(SeqCst);
+    assert!(
+        fed < 1000,
+        "sent until its traffic stopped: {fed} packets fed"
+    );
+    feeder.abort();
+}
+
 /// **Another program on a UDP lend's port holds it in its file until its lender approves again**, its own program back
 /// too (SHARE_BINDING_REVIEWS §6 #3).
 #[tokio::test]

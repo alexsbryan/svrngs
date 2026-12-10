@@ -449,8 +449,8 @@ impl Flow {
         checked.map(|()| &self.buf[..got])
     }
 
-    /// Sends `first` and queued `more`, checking sockets just before the first and after each batch (SHARE_BINDING
-    /// §5.2); a failed check sends no more.
+    /// Sends `first` and queued `more`, checking sockets before the first and after each batch (SHARE_BINDING §5.2),
+    /// until a check fails or a sweep passes.
     pub(crate) async fn send(
         &self,
         judged: Judged<'_>,
@@ -458,6 +458,7 @@ impl Flow {
         more: &mut tokio::sync::mpsc::Receiver<Vec<u8>>,
     ) -> Result<(), Unsent> {
         self.check(judged).await?;
+        let sweep = tokio::time::Instant::now() + super::udp::SWEEP;
         let mut batch = vec![first];
         while !batch.is_empty() {
             for datagram in batch.drain(..) {
@@ -466,7 +467,11 @@ impl Flow {
                 }
             }
             self.check(judged).await?;
-            batch.extend(std::iter::from_fn(|| more.try_recv().ok()));
+            // So the flow's loop re-reads its lend each sweep, which a steady stream of packets kept from it.
+            let due = tokio::time::Instant::now() < sweep;
+            batch.extend(std::iter::from_fn(|| {
+                due.then(|| more.try_recv().ok()).flatten()
+            }));
         }
         Ok(())
     }
