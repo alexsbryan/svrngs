@@ -879,6 +879,11 @@ impl Net for OnWire {
             Ok(store.remote().execute_get(asked, request))
         })
     }
+    /// Direct unless a test made it reached by relay alone ([`Wire::relay_only`]).
+    fn direct<'a>(&'a self, peer: &'a Contact, _: Duration) -> crate::iroh::Later<'a, bool> {
+        let only = (self.wire.0.lock().unwrap().relay_only).contains(peer.key.as_bytes());
+        Box::pin(async move { !only })
+    }
     fn observe<'a>(
         &'a self,
         _: &'a Contact,

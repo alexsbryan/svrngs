@@ -227,6 +227,9 @@ pub trait Net: Fetch + std::any::Any {
         store: &'a Store,
         request: GetRequest,
     ) -> Sent<'a, GetProgress>;
+    /// Whether the Blobs connection kept to `peer` has a selected direct path within `within`; one without is closed and
+    /// let go (B4).
+    fn direct<'a>(&'a self, peer: &'a Contact, within: Duration) -> Later<'a, bool>;
     /// What `peer` holds of `hash`, verified: its bitfield, then each time it grows, on the Blobs connection kept to it.
     fn observe<'a>(&'a self, peer: &'a Contact, store: &'a Store, hash: Hash) -> Sent<'a, Seen>;
     fn let_go(&self, peer: &PublicKey, alpn: Alpn);
@@ -338,6 +341,34 @@ impl Net for IrohTransport {
             tracing::debug!(target: "folder", holder = %peer.key.fmt_short(), ?relayed, addr, rtt_ms, "folder: the path iroh selected for the fetch");
             drop(paths);
             Ok(store.remote().execute_get(conn, request))
+        })
+    }
+    fn direct<'a>(&'a self, peer: &'a Contact, within: Duration) -> Later<'a, bool> {
+        Box::pin(async move {
+            let kept = self.kept(peer, Alpn::Blobs, crate::node::ANSWER_WITHIN);
+            let Ok(conn) = kept.await else {
+                return false;
+            };
+            let direct =
+                |l: &iroh::endpoint::PathList| l.iter().any(|p| p.is_selected() && !p.is_relay());
+            let went = async {
+                use n0_future::StreamExt as _;
+                let mut paths = std::pin::pin!(conn.paths_stream());
+                while let Some(l) = paths.next().await {
+                    if direct(&l) {
+                        return true;
+                    }
+                }
+                false
+            };
+            let went = tokio::time::timeout(within, went).await;
+            let went = went.unwrap_or(direct(&conn.paths()));
+            if !went {
+                conn.close(0u32.into(), b"not direct");
+                self.let_go(&peer.key, Alpn::Blobs);
+            }
+            tracing::debug!(target: "transport", peer = %peer.key.fmt_short(), went, "iroh: the Blobs connection's path direct, else closed and let go (B4)");
+            went
         })
     }
     fn observe<'a>(&'a self, peer: &'a Contact, store: &'a Store, hash: Hash) -> Sent<'a, Seen> {
