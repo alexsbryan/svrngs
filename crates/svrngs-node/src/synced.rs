@@ -109,6 +109,15 @@ fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), FolderError> {
     crate::declared::write_whole(path, bytes).map_err(|(at, e)| FolderError::Read(at, e))
 }
 
+/// A path with several versions in a folder this computer shares, as the home page lists it: each version's place,
+/// the one at the path first.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct Conflict {
+    dir: PathBuf,
+    path: SyncPath,
+    copies: Vec<SyncPath>,
+}
+
 /// What this computer last took or wrote at a path: the record's entry, and
 /// the file's mtime then.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -388,6 +397,73 @@ impl Folders {
             here.flat_map(|(_, on)| on.iter().map(|(k, n)| (who(k), *n)))
                 .collect(),
         )
+    }
+
+    /// Every path with more than one version in `group`'s folders kept in `dirs`, for `/v1/groups`; `None` when its
+    /// record cannot be read.
+    pub(crate) fn conflicts_in(&self, group: &str, dirs: &[PathBuf]) -> Option<Vec<Conflict>> {
+        let read = self.layout(group).ok()?;
+        let mut out = Vec::new();
+        for dir in dirs {
+            let folder = folder_of(dir, group);
+            let mut heads: BTreeMap<&SyncPath, Vec<SyncPath>> = BTreeMap::new();
+            for p in read
+                .placed
+                .iter()
+                .filter(|p| p.folder == folder && !p.path.never_synced())
+            {
+                heads.entry(&p.entry.path).or_default().push(p.path.clone());
+            }
+            // The layout's order: each path's first version is the one at it.
+            let several = heads.into_iter().filter(|(_, copies)| copies.len() > 1);
+            out.extend(several.map(|(path, copies)| Conflict {
+                dir: dir.clone(),
+                path: path.clone(),
+                copies,
+            }));
+        }
+        tracing::debug!(target: "folder", namespace = group, conflicts = out.len(), "synced: paths with several versions, for the home page");
+        Some(out)
+    }
+
+    /// Settles `k.path`'s versions as this computer's person: `keep` at the path, others deleted; none chosen, each
+    /// copy beside it its own file.
+    pub(crate) async fn settle(&self, k: &super::Keeping) -> Result<(), FolderError> {
+        let folder = folder_of(&k.dir, &k.group);
+        let read = self.layout(&k.group)?;
+        let heads = read
+            .placed
+            .iter()
+            .filter(|p| p.folder == folder && p.entry.path == k.path);
+        let heads: Vec<&Placed> = heads.collect();
+        let chosen = k.keep.as_ref().map(|c| heads.iter().find(|p| p.path == *c));
+        let change = |p: &Placed, path: &SyncPath, now: bool| Change {
+            path: path.clone(),
+            now: now.then_some((p.hash, p.size)),
+            base: Some(p.entry.clone()),
+        };
+        let changes: Vec<Change> = match chosen {
+            _ if heads.len() < 2 => return Err(FolderError::Settled(k.path.to_string())),
+            Some(None) => return Err(FolderError::Settled(k.path.to_string())),
+            // Each copy beside the path stays where it is on every disk, now a file of its own.
+            None => heads
+                .iter()
+                .filter(|p| p.beside)
+                .map(|&p| change(p, &p.path, true))
+                .collect(),
+            // The chosen version's bytes at the path, unless already there; every other version deleted.
+            Some(Some(c)) => (heads.iter())
+                .filter(|p| p.entry != c.entry || p.beside)
+                .map(|&p| change(p, &k.path, p.entry == c.entry))
+                .collect(),
+        };
+        tracing::info!(target: "folder", namespace = k.group, folder, path = %k.path, keep = ?k.keep, changes = changes.len(), "synced: a path's versions settled by this computer's person");
+        let files = changes.len();
+        let act = SyncFolder {
+            folder: folder.clone(),
+            changes,
+        };
+        self.write(&act, &k.group, &folder, files).await.map(drop)
     }
 
     /// Which of `dirs` last refused a step, every file held there gone at once, for `/v1/groups`.

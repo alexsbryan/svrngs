@@ -642,6 +642,32 @@ test('where the group’s folder is on this computer is said', async () => {
   assert.ok(page.text('#home details > summary').includes('Folder location'));
 });
 
+// A file with several versions (canon can-9694ce11928b, choice 1), from
+// /v1/groups' `conflicts` (synced.rs `Conflict`): said plainly by its name,
+// whatever its type, each version with Keep this one, and Keep both, each
+// asking /folder/keep for that file alone. Planted, watched failing: not
+// run yet (the operator stopped every run on this Mac), so its plant is owed.
+test('a file changed on two computers is listed with Keep this one and Keep both', async () => {
+  const keeps = [];
+  const dir = '/home/ada/house';
+  const copies = ['Ideas/board.json', 'Ideas/board (conflict Air).json'];
+  const page = await home(
+    ada({
+      groups: [group({ folders: [dir], conflicts: [{ dir, path: copies[0], copies }] })],
+      'POST /folder/keep': (body) => (keeps.push(body), {}),
+    }),
+  );
+  assert.deepEqual(page.text('#home legend'), ['board.json changed on two computers']);
+  const buttons = page.text('#home fieldset button');
+  assert.deepEqual(buttons, ['Keep this one', 'Keep this one', 'Keep both']);
+  await page.press('#home fieldset button', 'Keep this one');
+  await page.press('#home fieldset button', 'Keep both');
+  assert.deepEqual(keeps, [
+    { group: 'house', dir, path: copies[0], keep: copies[0] },
+    { group: 'house', dir, path: copies[0], keep: null },
+  ]);
+});
+
 // Stop sharing (canon can-9694ce11928b, choice 2): what stopping keeps is
 // said before its button, which asks /folder/stop for that folder alone and
 // has the groups read again; a refusal is said beside it. A folder whose

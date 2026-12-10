@@ -83,8 +83,20 @@ each of them has everyone's, sent straight between their computers.
 Bo and Cy both edit `setlist.txt` before either sees the other's change.
 Neither edit is lost: one keeps the name `setlist.txt`, and the other is
 kept beside it as `setlist (conflict Cy).txt`, named after whoever wrote
-it. Every computer ends up with the same two files. Open both, merge them
-by hand, and delete the one you don't need.
+it. Every computer ends up with the same two files.
+
+Your home page lists each one under the group's folder, whatever kind of
+file it is, such as "setlist.txt changed on two computers". Some apps never
+open a renamed copy, such as a `board (conflict Cy).json` beside a
+`board.json`, so choose there:
+
+- **Keep this one** puts that version at `setlist.txt` on every computer
+  and removes the other.
+- **Keep both** keeps each as a file of its own, under the names they
+  have now.
+
+Only you can choose, on your own computer's home page. Or open both, merge
+them by hand, and delete the one you don't need.
 
 svrngs never writes over a file you've changed on your computer since it
 last put it there.

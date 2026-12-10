@@ -48,6 +48,7 @@ pub(crate) use carried::{bring, shelf, yes};
 mod confined;
 #[path = "synced.rs"]
 mod synced;
+pub(crate) use synced::Conflict;
 
 /// How long a holder that missed [`ANSWER_WITHIN`] is taken as asleep, asked last (syp-4 f); the one decider of who is
 /// asleep.
@@ -95,6 +96,8 @@ pub enum FolderError {
     Synced(PathBuf),
     #[error("{0} is not a folder this computer shares")]
     NotShared(PathBuf),
+    #[error("{0} has one version now, so there is nothing to choose")]
+    Settled(String),
     #[error("every file in {0} is gone at once, as when a disk is unplugged, so nothing was deleted for the group: put the files back, or stop sharing the folder")]
     Vanished(PathBuf),
 }
@@ -808,6 +811,16 @@ async fn ask(State(f): State<Folders>, Json(asked): Json<FolderAsk>) -> Response
         Ok(name) => Json(serde_json::json!({ "name": name })).into_response(),
         Err(why) => (StatusCode::CONFLICT, why.to_string()).into_response(),
     }
+}
+
+/// What the home page's Keep this one and Keep both ask of a path with several versions: the one to keep at it, or
+/// none.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub(crate) struct Keeping {
+    pub group: String,
+    pub dir: PathBuf,
+    pub path: svrngs_core::SyncPath,
+    pub keep: Option<svrngs_core::SyncPath>,
 }
 
 /// Where `svrngs share --folder <dir> --stop` asks the node running here to stop sharing `dir` on this computer.

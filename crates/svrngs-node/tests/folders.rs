@@ -885,6 +885,116 @@ async fn a_folder_whose_every_file_is_gone_at_once_deletes_nothing_for_the_group
     group.close().await;
 }
 
+// ── Several versions of a file, settled on the home page (canon can-9694ce11928b, choice 1) ──
+
+/// `body` posted to `node`'s home page at `path`, as its own page posts it, with its origin's proof: status and text.
+async fn on_home(node: &Node, path: &str, body: &serde_json::Value) -> (u16, String) {
+    let home = format!("svrngs.localhost:{}", node.api_addr().port());
+    let text = body.to_string();
+    let answer = http()
+        .post(format!("http://{}{path}", node.api_addr()))
+        .header("host", &home)
+        .headers(on_wire::proved(node, None, "POST", path, &text).await)
+        .header("sec-fetch-site", "same-origin")
+        .header("sec-fetch-mode", "cors")
+        .header("origin", format!("http://{home}"))
+        .header("content-type", "application/json")
+        .body(text)
+        .send()
+        .await
+        .unwrap();
+    (answer.status().as_u16(), answer.text().await.unwrap())
+}
+
+/// The paths with several versions `node`'s /v1/groups lists for films, each with its versions' places.
+async fn conflicts(node: &Node) -> serde_json::Value {
+    let answer = http()
+        .get(format!("http://{}/v1/groups", node.api_addr()))
+        .asked_as_you()
+        .send()
+        .await;
+    let groups: serde_json::Value = answer.unwrap().json().await.unwrap();
+    groups["groups"][0]["conflicts"].clone()
+}
+
+/// **Keep this one and Keep both settle a file's versions everywhere, on the home page alone.** Red with the route
+/// on the members' protocol.
+#[tokio::test]
+async fn a_file_s_versions_are_settled_on_the_home_page_and_never_over_the_network() {
+    let group = Group::new().await;
+    let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    for name in ["c.json", "d.json"] {
+        std::fs::write(ana.join(name), noise(9_000, name.as_bytes())).unwrap();
+    }
+    until("Ana's files reach Ben", &group, || {
+        ben.join("c.json").exists() && ben.join("d.json").exists()
+    })
+    .await;
+    for name in ["c.json", "d.json"] {
+        std::fs::write(ana.join(name), noise(9_100, b"ana")).unwrap();
+        std::fs::write(ben.join(name), noise(9_200, b"ben")).unwrap();
+    }
+    let four = || names(&ana).len() == 4 && names(&ben).len() == 4;
+    until("both versions of each in both directories", &group, four).await;
+    let listed = conflicts(&group.ana).await;
+    let listed = listed.as_array().unwrap();
+    assert_eq!(listed.len(), 2, "{listed:?}");
+    let c = listed.iter().find(|c| c["path"] == "c.json").unwrap();
+    let beside = c["copies"][1].as_str().unwrap().to_string();
+    assert_eq!(c["copies"][0], "c.json", "the one at the path first: {c}");
+    assert_eq!(c["dir"], ana.to_str().unwrap());
+    let chosen = std::fs::read(ana.join(&beside)).unwrap();
+
+    let keep = |path: &str, keep: Option<&str>| serde_json::json!({ "group": seed("films", 9).id(), "dir": ana, "path": path, "keep": keep });
+    // Over the members' protocol, as Ben's computer could ask Ana's: never answered.
+    let bridge = on_wire::bridge_as(&signing(2), &group.ana, svrngs_core::alpn::Alpn::Member).await;
+    let asked = http()
+        .post(format!("http://{}/folder/keep", bridge.local_addr()))
+        .json(&keep("c.json", Some(&beside)));
+    let refused = asked.send().await.unwrap().status();
+    assert!(
+        !refused.is_success(),
+        "the members' protocol settles nothing: {refused}"
+    );
+    assert_eq!(
+        conflicts(&group.ana).await.as_array().unwrap().len(),
+        2,
+        "still both"
+    );
+
+    let kept = on_home(&group.ana, "/folder/keep", &keep("c.json", Some(&beside))).await;
+    assert_eq!(kept.0, 204, "{}", kept.1);
+    let both = on_home(&group.ana, "/folder/keep", &keep("d.json", None)).await;
+    assert_eq!(both.0, 204, "{}", both.1);
+    let settled = || {
+        let one = |d: &Path| {
+            std::fs::read(d.join("c.json")).ok() == Some(chosen.clone())
+                && !d.join(&beside).exists()
+        };
+        one(&ana) && one(&ben) && names(&ana).len() == 3 && names(&ben).len() == 3
+    };
+    until(
+        "c.json is the chosen version everywhere, d.json's two kept",
+        &group,
+        settled,
+    )
+    .await;
+    group.settle().await;
+    assert_eq!(
+        conflicts(&group.ana).await,
+        serde_json::json!([]),
+        "nothing left to choose"
+    );
+    let again = on_home(&group.ana, "/folder/keep", &keep("c.json", Some("c.json"))).await;
+    assert_eq!(again.0, 403, "{}", again.1);
+    assert!(again.1.contains("has one version now"), "{}", again.1);
+    group.close().await;
+}
+
 // ── A synced folder is one group's (syp-4 a) ──────────────────────────
 
 /// Whether `at` holds `bytes`; else what it holds, and how often `held` was asked.
