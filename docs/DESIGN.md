@@ -2131,7 +2131,19 @@ the file is found by its word, so a port can't name it before the word is
 known, and the word a lend goes under is its lender's, never another
 member's file's. The lend copies what is
 kept, so its door reads its own file alone, and a changed `programs/` file
-changes nothing until it is lent again. With svrngs stopped, `share` keeps
+changes nothing until it is lent again. A word svrngs ships no terms for
+asks its lender one question, which paths friends can't reach
+(`share::asks_paths`, can-73253e18435e), its answer the lend's own terms:
+the group's `keeps:` and the paths this person's last lend of the program
+kept (`last/<word>.json`, `lend::last_kept`, the one home, outlasting an
+unshare) are what Enter keeps, a path the group's file dropped said with
+who wrote it (`share::stronger`); `-` keeps none. Asked nowhere, as with
+no terminal or `--plan`, the lend keeps that stronger set and says how to
+keep more. The home page asks it with its review, the box filled with
+that set, and its Yes posts the paths (`home.rs` `asked_paths`). The
+answer is then offered as the group's file
+(`folder::save_terms`): a group's file for such a word is a suggestion its
+lender confirms. With svrngs stopped, `share` keeps
 what ships and says so. For a program known to describe itself, the table also
 ships where: `service-desc:`, `service-doc:` and `status:` rows, advice read
 only where the service links none on `/` itself (`described::shipped`),

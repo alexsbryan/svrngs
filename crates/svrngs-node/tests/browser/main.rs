@@ -2147,6 +2147,10 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     lent(2, "Lent to this group.");
     lent(3, "Give it a name and say which program it is first");
     lent(4, "Yes, lend it");
+    // A program svrngs ships no terms for asks which paths to keep back; one it ships terms for asks nothing.
+    lent(4, "Friends can reach every part of chore-wheel. Keep any paths back? e.g. /api/delete");
+    let jellyfin = after[1].to_string();
+    assert!(!jellyfin.contains("Keep any paths back?"), "{seen:#}");
     // Each lent row and its one line, as `all` reads both: jellyfin's and chores'.
     let both = after[5].to_string().matches("Lent to this group.").count();
     assert_eq!(

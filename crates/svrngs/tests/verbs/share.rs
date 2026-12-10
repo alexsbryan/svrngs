@@ -398,6 +398,10 @@ struct Lender<'a> {
     keeps: Option<&'a str>,
     /// What is typed at each question of showing a lend's code, in turn, the last at each after; else `typed`.
     code: std::cell::RefCell<Vec<&'a str>>,
+    /// What is typed when asked which paths to keep back, and whether to save them as the group's: Enter alone unless
+    /// a test says.
+    paths: &'a str,
+    saves: &'a str,
 }
 
 impl<'a> Lender<'a> {
@@ -412,6 +416,8 @@ impl<'a> Lender<'a> {
             terminal: false,
             keeps: None,
             code: Default::default(),
+            paths: "",
+            saves: "",
         }
     }
 }
@@ -451,6 +457,13 @@ impl cli::Here for Lender<'_> {
     }
     fn prompt(&self, _: &svrngs_node::lend::LendName, asked: &str, _: bool) -> cli::Prompted {
         self.asked.borrow_mut().push(asked.to_string());
+        let typed = |t: &str| Ok(Some(t.to_string()).filter(|t| !t.is_empty()));
+        if asked.contains("Keep any paths back?") {
+            return typed(self.paths);
+        }
+        if asked.contains("Save this as your groups' terms") {
+            return typed(self.saves);
+        }
         let mut code = self.code.borrow_mut();
         let typed = match code.len() {
             _ if !asked.contains("'s code") && !asked.contains("every file") => self.typed,
@@ -512,6 +525,85 @@ async fn terminal_review_is_read_only_and_refuses_a_listener_that_changed_after_
     assert!(lender.asked.borrow()[0].contains("Share navidrome"));
     assert!(lend::read(sam.dir.path(), &name).unwrap().is_none());
     assert_eq!(lend::revision(sam.dir.path(), &name).unwrap(), 0);
+}
+
+/// A program with no shipped terms asks which paths to keep back, the answer the lend's; the next keeps the last's
+/// unless told otherwise.
+#[tokio::test]
+async fn a_program_svrngs_ships_no_terms_for_asks_which_paths_to_keep_back() {
+    use svrngs_node::lend::{self, LendName, RefusedPath};
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let name = LendName::parse("ollama").unwrap();
+    let lab = svrngs::group::groups(sam.dir.path())[0].id();
+    // Lab also syncs a folder that sorts before its own: the save lands in Lab's own folder, never this one.
+    let other = sam.dir.path().join("elsewhere/Aaa");
+    std::fs::create_dir_all(&other).unwrap();
+    sam.node.folders().both_ways(other.clone(), lab.clone()).expect("Lab syncs a second folder");
+    let mut lender = Lender::of(&sam, "y");
+    lender.terminal = true;
+    lender.answers = Some(answering(11, (4321, 77), "ollama", None));
+    (lender.paths, lender.saves) = ("/api/delete", "y");
+    let args = ["11434", "--program", "ollama", "--group", "Lab"];
+    shares(&lender, &args).await.unwrap();
+    let asked = |words: &str| {
+        let asked = lender.asked.borrow();
+        asked.iter().filter(|a| a.contains(words)).cloned().collect::<Vec<_>>()
+    };
+    let question = asked("Keep any paths back?");
+    assert_eq!(question.len(), 1, "one question: {question:?}");
+    assert!(
+        question[0].starts_with(
+            "Friends can reach every part of ollama. Keep any paths back? e.g. /api/delete\n"
+        ),
+        "{question:?}"
+    );
+    let path = |p: &str| RefusedPath::parse(p).unwrap();
+    let kept = || lend::read(sam.dir.path(), &name).unwrap().unwrap().terms.refused;
+    assert_eq!(kept(), [path("/api/delete")], "the answer is the lend's own terms");
+    // Offered as Lab's terms, and saved on its yes.
+    assert_eq!(asked("Save this as your groups' terms for ollama").len(), 1);
+    let programs = sam.dir.path().join("svrngs/Lab/programs");
+    let saved = std::fs::read_to_string(programs.join("ollama.txt")).unwrap();
+    assert_eq!(saved, "- ollama keeps: /api/delete\n");
+    assert!(!other.join("programs").exists(), "not in the other folder Lab syncs");
+    until_read(&sam, &lab, "ollama", "/api/delete").await;
+
+    // Lent again with Enter alone, it keeps Lab's and the last lend's, and the question says which.
+    (lender.paths, lender.saves) = ("", "");
+    shares(&lender, &args).await.unwrap();
+    let again = asked("Keep any paths back?");
+    assert!(
+        again[1].starts_with("Friends can reach every part of ollama except /api/delete."),
+        "{again:?}"
+    );
+    assert!(
+        again[1].contains("(Enter alone keeps /api/delete, - keeps none back)"),
+        "{again:?}"
+    );
+    assert_eq!(kept(), [path("/api/delete")]);
+
+    // Lab's edit drops /api/delete: said, by whom, and kept back unless Sam says otherwise.
+    std::fs::write(programs.join("ollama.txt"), "- ollama keeps: /api/pull\n").unwrap();
+    until_read(&sam, &lab, "ollama", "/api/pull").await;
+    shares(&lender, &args).await.unwrap();
+    let edited = asked("Keep any paths back?");
+    assert!(
+        edited[2].starts_with(
+            "Your last lend of ollama kept back /api/delete, which your groups' terms leave open, as Sam wrote in Lab's programs/ollama.txt. svrngs keeps it back unless you say otherwise.\n"
+        ),
+        "{edited:?}"
+    );
+    assert_eq!(kept(), [path("/api/pull"), path("/api/delete")]);
+
+    // - says otherwise; with no terminal nothing is asked, and Lab's suggestion stands.
+    lender.paths = "-";
+    shares(&lender, &args).await.unwrap();
+    assert!(kept().is_empty(), "its lender said otherwise");
+    lender.terminal = false;
+    shares(&lender, &args).await.unwrap();
+    assert_eq!(asked("Keep any paths back?").len(), 4, "no terminal, no question");
+    assert_eq!(kept(), [path("/api/pull")]);
 }
 
 /// Plant: Enter read as a yes. A port's code is shown on y alone, from its program's folder; Enter keeps it private.

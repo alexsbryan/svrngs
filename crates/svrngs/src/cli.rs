@@ -811,8 +811,13 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 }
             };
             let theirs = terms.as_ref().map_or("", |(t, _)| *t);
-            let lend = share::lend_of(&asked, known, theirs)?;
+            let mut lend = share::lend_of(&asked, known, theirs)?;
             let terminal = here.terminal();
+            let asks = share::asks_paths(&lend.kind, asked.raw);
+            if asks {
+                let by = terms.as_ref().map_or("", |(_, by)| by.as_str());
+                keep_back(here, &mut lend, terminal && !preview, (by, asked.port))?;
+            }
             let availability = if !(preview || terminal) {
                 Availability::ThisRun
             } else {
@@ -887,6 +892,9 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 return Err(Refused::Said(line).into());
             }
             eprintln!("{line}");
+            if let Some((theirs, _)) = terms.as_ref().filter(|_| asks && terminal) {
+                offer_terms(here, &lend, theirs)?;
+            }
             let mut lend = lend::read(&root, &lend.name)
                 .ok()
                 .flatten()
@@ -2244,6 +2252,43 @@ fn sends_said(here: &impl Here, lend: &Lend) -> Result<bool, Refusal> {
         eprintln!("Apps your friends open on their computers can only read {name}, not send to it at {at}; people in your group still use all of it that isn't kept back. To let apps send, run this again in a terminal and type y.");
     }
     Ok(yes)
+}
+
+/// `share`'s one question for a program with no shipped terms (can-73253e18435e): its answer if `asked`, else the
+/// stronger set.
+fn keep_back(here: &impl Here, lend: &mut Lend, asked: bool, (by, port): (&str, NonZeroU16)) -> Result<(), Refusal> {
+    let unread = |e: lend::LendError| Refused::Said(e.to_string());
+    let last = lend::last_kept(here.root(), &lend.kind).map_err(unread)?;
+    let (kept, reopened) = share::stronger(&lend.terms.refused, &last);
+    let reopened = share::reopened_words(&lend.kind, &reopened, by).map(|w| w + "\n");
+    let question = reopened.unwrap_or_default() + &share::keep_back_question(&lend.kind, &kept);
+    let enter = match kept.as_slice() {
+        [] => "Enter alone for none".to_string(),
+        _ => format!("Enter alone keeps {}, - keeps none back", share::spaced(&kept)),
+    };
+    let answer = if asked {
+        let words = format!("{question}\nType them with a space between, then press Enter ({enter}): ");
+        here.prompt(&lend.name, &words, true)?
+    } else {
+        let kind = &lend.kind;
+        eprintln!("{question} To keep a path back, run this again in a terminal, or add it: `svrngs share {port} --program {kind} --refuse /api/delete`.");
+        None
+    };
+    tracing::debug!(target: "cli", lend = %lend.name, asked, answered = answer.is_some(), kept = kept.len(), "cli: share — which paths friends can't reach, its lender's answer or the stronger set");
+    lend.terms.refused = share::kept_answer(answer.as_deref().unwrap_or(""), kept).map_err(unread)?;
+    Ok(())
+}
+
+/// Offers to save what `lend` keeps back as its groups' `programs/<kind>.txt` (can-73253e18435e), when it differs from
+/// `theirs`.
+fn offer_terms(here: &impl Here, lend: &Lend, theirs: &str) -> Result<(), Refusal> {
+    let offers = share::offers(&lend.kind, &lend.terms.refused, theirs);
+    tracing::debug!(target: "cli", lend = %lend.name, offers, "cli: share — its paths offered as its groups' terms where they differ");
+    let asked = format!("Save this as your groups' terms for {}, so whoever lends it next is offered the same? Type y, then press Enter: ", lend.kind);
+    if offers && said_yes(here, &lend.name, &asked)? {
+        eprintln!("{}", svrngs_node::folder::save_terms(here.root(), lend, theirs));
+    }
+    Ok(())
 }
 
 /// Whether its lender, asked `words` at this terminal of the lend `name`,

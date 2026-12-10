@@ -817,6 +817,12 @@ struct ToLend {
     pid: Option<u32>,
     start: Option<u64>,
     token: Option<String>,
+    /// Its lender's answer to which paths friends can't reach, as typed (`share::kept_answer`); none before it's asked.
+    #[serde(default)]
+    keeps: Option<String>,
+    /// Its lender's yes to saving that answer as its groups' `programs/<word>.txt` (can-73253e18435e).
+    #[serde(default)]
+    save: bool,
 }
 
 /// `POST /running` reviews a new share; `/running/confirm` replays that
@@ -834,7 +840,7 @@ async fn lend_one(
     };
     // What the page sent: a port that is none, 0 or past 65535, else a
     // body the page never sends.
-    let Json(ToLend { port, name, kind, groups, terms, pid, start, token }) = asked.map_err(|e| match e {
+    let Json(ToLend { port, name, kind, groups, terms, pid, start, token, keeps, save }) = asked.map_err(|e| match e {
         JsonRejection::JsonDataError(_) => refused("That is not something running on this computer: look again, then lend it from the list.", &e),
         _ => refused("This computer could not read what the page sent: reload the page, then try again.", &e),
     })?;
@@ -892,7 +898,10 @@ async fn lend_one(
         ShareRefusal::NoKind(_) => refused(unknown, &e),
         _ => refused(&e.to_string(), &e),
     };
-    let lend = share::lend_of(&asked, known, &terms).map_err(said)?;
+    let mut lend = share::lend_of(&asked, known, &terms).map_err(said)?;
+    // A program with no shipped terms asks which paths to keep back; the answer is the lend's own (can-73253e18435e).
+    let ask = share::asks_paths(&lend.kind, None).then(|| asked_paths(dir, &mut lend, keeps.as_deref(), &by));
+    let ask = ask.transpose().map_err(|why| refused(&why, &"its paths kept back"))?;
     let pid = crate::surface::process(pid, start)?;
     let read = (at.host.transport).answering(Raw::Tcp, port.get(), pid.map(|p| p.pid));
     let wire = read.await;
@@ -938,7 +947,11 @@ async fn lend_one(
                 if let Some(published) = published {
                     crate::described::keep(dir, &published).await;
                 }
-                return Ok(Json(shown(port, Some(&lend.kind), Some(name), &terms)).into_response());
+                let offers = ask.is_some() && save && share::offers(&lend.kind, &lend.terms.refused, &terms);
+                tracing::debug!(target: "home", %name, offers, "home: its paths saved as its groups' terms, on a yes where they differ");
+                let mut lent = shown(port, Some(&lend.kind), Some(name), &terms);
+                lent["saved"] = Value::from(offers.then(|| crate::folder::save_terms(dir, &lend, &terms)));
+                return Ok(Json(lent).into_response());
             }
             return Err(LendRefusal::closed(reviewed.report_words(&report)));
         }
@@ -951,7 +964,23 @@ async fn lend_one(
     let rows: Vec<&str> = rows.filter(listed).collect();
     tracing::debug!(target: "home", %name, sends = sends.len(), keeps = lend.terms.refused.len(), rows = rows.len(), "home: reviewed; nothing lent until its lender confirms");
     let said = confirming.then_some(plan::REVIEW_AGAIN);
-    Ok(Json(serde_json::json!({"token": reviewed.token, "said": said, "terms": terms, "review": reviewed.words(), "details": {"sends": sends, "keeps": lend.terms.refused, "rows": rows, "by": by}})).into_response())
+    Ok(Json(serde_json::json!({"token": reviewed.token, "said": said, "terms": terms, "review": reviewed.words(), "ask": ask, "details": {"sends": sends, "keeps": lend.terms.refused, "rows": rows, "by": by}})).into_response())
+}
+
+/// The one question of a lend of a program with no shipped terms: `lend` keeps `keeps`, its lender's answer, else the
+/// stronger set the question offers.
+fn asked_paths(dir: &std::path::Path, lend: &mut lend::Lend, keeps: Option<&str>, by: &str) -> Result<Value, String> {
+    let last = lend::last_kept(dir, &lend.kind).map_err(|e| e.to_string())?;
+    let (kept, reopened) = share::stronger(&lend.terms.refused, &last);
+    let question = share::keep_back_question(&lend.kind, &kept);
+    let reopened = share::reopened_words(&lend.kind, &reopened, by);
+    let offered = share::spaced(&kept);
+    tracing::debug!(target: "home", lend = %lend.name, answered = keeps.is_some(), offered, "home: which paths friends can't reach, its lender's answer or what is offered");
+    lend.terms.refused = match keeps {
+        Some(typed) => share::kept_answer(typed, Vec::new()).map_err(|e| e.to_string())?,
+        None => kept,
+    };
+    Ok(serde_json::json!({ "question": question, "reopened": reopened, "kept": offered }))
 }
 
 /// The terms `lend`'s groups agree on for its program, and who wrote them where, read now
