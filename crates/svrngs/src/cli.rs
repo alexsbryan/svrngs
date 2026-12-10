@@ -1034,9 +1034,7 @@ async fn stop_folder(here: &impl Here, dir: PathBuf) -> Result<String, Refusal> 
     let read = serde_json::from_str(&text).ok().filter(|_| ok);
     let stopped: serde_json::Value = read.ok_or(Refused::Folder(text))?;
     let id = stopped["group"].as_str().unwrap_or_default();
-    let held = group::groups(here.root());
-    let seed = held.iter().find(|s| s.id() == id);
-    let group = seed.map_or(id.to_string(), |s| s.name().to_string());
+    let group = called(&group::groups(here.root()), id);
     let dir = dir.display();
     Ok(format!("This computer no longer shares {dir}. Its files stay here, and nothing changed on anyone else's computer. To share it again: svrngs share --folder {dir} --group {group}\n"))
 }
@@ -2705,18 +2703,18 @@ pub fn untrust(root: &Path, name: &LendName, named: &[String]) -> Result<Said, R
     Ok(Said::Untrusted(name.clone(), words))
 }
 
+/// A group this computer holds, of `held`, by its name; any other by its id.
+fn called(held: &[Seed], id: &str) -> String {
+    let seed = held.iter().find(|s| s.id() == id);
+    seed.map_or(id.to_string(), |s| s.name().to_string())
+}
+
 /// Who `lend` is open to, as its lender is told it: its groups by name,
 /// then whoever holds a pass from a key it trusts, by its lender's words.
 pub fn open_to(root: &Path, lend: &Lend) -> String {
     let held = group::groups(root);
-    // A group this computer holds by its name, any other by its id.
-    let named = |id: &String| {
-        held.iter()
-            .find(|s| s.id() == *id)
-            .map_or(id.clone(), |s| s.name().to_string())
-    };
     let ids = lend.terms.audience.ids().unwrap_or_default();
-    let groups: Vec<String> = ids.iter().map(named).collect();
+    let groups: Vec<String> = ids.iter().map(|id| called(&held, id)).collect();
     let keys: Vec<&str> = lend.terms.keys.iter().map(|k| k.name.as_str()).collect();
     let mut said = groups.join(", ");
     if !keys.is_empty() {
