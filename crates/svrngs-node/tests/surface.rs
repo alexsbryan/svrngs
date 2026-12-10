@@ -358,6 +358,8 @@ async fn an_app_asks_what_the_group_s_people_lend_its_own_included_and_none_stal
 async fn a_lend_whose_program_is_not_running_is_said_so() {
     let house = House::new().await;
     let running = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    // A listing dials through the wire (door/bound.rs `listed`), which reaches a real port only forwarded.
+    on_wire::forward(&house.alex, running.local_addr().unwrap().port());
     let stopped = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let stopped_port = stopped.local_addr().unwrap().port();
     drop(stopped);

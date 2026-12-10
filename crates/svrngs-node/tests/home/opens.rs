@@ -26,6 +26,10 @@ fn echoing(node: &Node, port: u16) -> Heads {
             let n = tokio::io::AsyncReadExt::read(&mut sock, &mut head)
                 .await
                 .unwrap_or(0);
+            // A listing's probe of the port, dropped unwritten (door/bound.rs `listed`), is no request.
+            if n == 0 {
+                return;
+            }
             let head = String::from_utf8_lossy(&head[..n]).into_owned();
             let auth = (head.lines())
                 .find(|l| l.to_ascii_lowercase().starts_with("authorization: "))

@@ -1373,7 +1373,6 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
         ("crates/svrngs-node/src/door/bound.rs", "dial: checked by bound"),
         ("crates/svrngs-node/src/door/bound.rs", "dial: a checked flow"),
         ("crates/svrngs-node/src/door/bound.rs", "dial: witness the unit before saving access"),
-        ("crates/svrngs-node/src/door.rs", "dial: unwritten probe"),
         ("crates/svrngs-node/src/door/udp.rs", "dial: member's programs"),
         ("crates/svrngs-node/src/share.rs", "dial: unwritten probe"),
         // Its person's own service, asked by `svrngs check <port>` as any program of theirs may.

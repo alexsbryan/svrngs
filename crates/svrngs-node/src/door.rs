@@ -707,10 +707,8 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
 /// Judges once at start each lend svrngs may approve or complete ([`bound::adopted`]), before Keep may move its program.
 pub(crate) async fn judge_at_start(door: Door) {
     let all = lend::all(&door.data_dir).inspect_err(|e| tracing::debug!(target: "door", error = %e, "door: start — the lends can't be read, so none is judged"));
-    let unsettled = |l: &Lend| {
-        let follows = l.terms.follows.is_none();
-        l.port().is_some() && (l.terms.approved.is_none() || follows)
-    };
+    let unsettled =
+        |l: &Lend| l.port().is_some() && (l.terms.approved.is_none() || l.terms.follows.is_none());
     for lend in all
         .unwrap_or_default()
         .into_iter()
@@ -722,33 +720,21 @@ pub(crate) async fn judge_at_start(door: Door) {
     }
 }
 
-/// How long a lend's port has to take a connection to be said running.
-/// A refused one says so at once; this bounds a port that drops it.
-const ANSWER_WAIT: Duration = Duration::from_millis(300);
-
 /// Whether a lend's TCP port takes a connection (dropped unwritten), and why it is held: nothing approved, or the port
 /// changed. UDP: only the second.
-#[expect(clippy::disallowed_methods, reason = "dial: unwritten probe")]
 async fn answering(door: &Door, lend: &Lend) -> (Option<bool>, Option<Hold>) {
     let Some(port) = lend.port() else {
         return (None, None);
     };
-    let approved = lend.terms.approved.as_ref();
     let net = door.folders.host.transport.as_ref();
-    let (took, read) = match lend.raw() {
-        Raw::Tcp => {
-            let at = approved.map_or(std::net::Ipv4Addr::LOCALHOST.into(), |a| a.at);
-            let dialed = tokio::net::TcpStream::connect((at, port.get()));
-            let took = tokio::time::timeout(ANSWER_WAIT, dialed).await;
-            let read = net.read_port(Raw::Tcp, port.get(), None).await;
-            (Some(took.is_ok_and(|d| d.is_ok())), read)
-        }
+    let at = (net, &*door.data_dir, lend);
+    let (took, judgment) = match lend.raw() {
+        Raw::Tcp => bound::listed(at).await,
         Raw::Udp => {
             let read = bound::udp_port(net, port.get(), (&door.using, &lend.name)).await;
-            (None, read)
+            (None, bound::judged(at, read).await)
         }
     };
-    let judgment = bound::judged((net, &door.data_dir, lend), read).await;
     let held = match judgment {
         Err(Unsent::Held(held)) => Some(held),
         _ => None,
@@ -756,10 +742,9 @@ async fn answering(door: &Door, lend: &Lend) -> (Option<bool>, Option<Hold>) {
     tracing::debug!(target: "door", lend = %lend.name, ?took, ?judgment, ?held, "door: lends — whether a lend's port takes a connection, and whether what is there is what its lender approved");
     // Its verdict is the one its requests are judged by: nothing on a UDP
     // port, which no connection tries, is away too.
-    let checked = match (held, judgment, took) {
-        (Some(held), ..) => Err(Unsent::Held(held)),
-        (None, Err(Unsent::Away), _) | (None, _, Some(false)) => Err(Unsent::Away),
-        (None, ..) => Ok(()),
+    let checked = match (judgment, took) {
+        (Ok(()), Some(false)) => Err(Unsent::Away),
+        (judgment, _) => judgment,
     };
     judged(door, lend, checked);
     (took, held)

@@ -31,13 +31,18 @@ async fn held_origin() -> (SocketAddr, tokio::sync::oneshot::Sender<()>) {
     let addr = listener.local_addr().unwrap();
     let (release, released) = tokio::sync::oneshot::channel::<()>();
     tokio::spawn(async move {
-        let (mut sock, _) = listener.accept().await.unwrap();
-        let mut head = Vec::new();
-        while !head.ends_with(b"\r\n\r\n") {
+        // A listing's probe of the port, dropped unwritten (door/bound.rs `listed`), is passed over.
+        let mut sock = loop {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut head = Vec::new();
             let mut byte = [0u8; 1];
-            sock.read_exact(&mut byte).await.unwrap();
-            head.push(byte[0]);
-        }
+            while !head.ends_with(b"\r\n\r\n") && sock.read_exact(&mut byte).await.is_ok() {
+                head.push(byte[0]);
+            }
+            if head.ends_with(b"\r\n\r\n") {
+                break sock;
+            }
+        };
         sock.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n")
             .await
             .unwrap();
