@@ -613,9 +613,15 @@ through a small bridge on a computer running svrngs:
 | Device | Joins through |
 |---|---|
 | speaks HTTP on your home network | a forwarder, a few lines: [`apps/forwarder/`](../../apps/forwarder/) |
+| runs iroh, and prints a ticket | [`apps/iroh-forwarder/`](../../apps/iroh-forwarder/), which dials it by its ticket |
 | USB, serial or Bluetooth | a small HTTP bridge |
 | MQTT or CoAP | a raw lend (`--tcp` or `--udp`) for a group you trust, or an HTTP bridge |
 | Matter or Zigbee | its controller, such as Home Assistant |
+
+A device that runs iroh serves HTTP on an ALPN of its own and lets in one
+key, the one `iroh-forwarder` prints; then it can trust the `x-svrngs-`
+headers, as a program on localhost does. One that refuses the key, or is
+off, is a 502 with words, never a blank page.
 
 The bridge, or the device if it speaks HTTP, serves the description and the
 link; svrngs serves neither. A Thing Description fits on a device as a file.
