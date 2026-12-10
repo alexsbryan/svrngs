@@ -71,11 +71,6 @@ macro_rules! header_named {
                 Self::parse(&raw)
             }
         }
-        impl From<$name> for String {
-            fn from(name: $name) -> String {
-                name.0
-            }
-        }
         svrngs_core::text_newtype!($name);
     )+};
 }

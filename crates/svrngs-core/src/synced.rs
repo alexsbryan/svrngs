@@ -61,12 +61,6 @@ impl TryFrom<String> for SyncPath {
     }
 }
 
-impl From<SyncPath> for String {
-    fn from(path: SyncPath) -> String {
-        path.0
-    }
-}
-
 /// One change in the record: whose, which act, which path.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Entry {
@@ -211,14 +205,11 @@ pub(crate) fn written<'a>(
 /// cannot name a directory.
 fn beside(path: &SyncPath, person: &Person) -> SyncPath {
     let person = person.as_str().replace(['/', '\\'], "∕");
-    let (dir, file) = path.0.rsplit_once('/').unwrap_or(("", &path.0));
-    let named = match file.rsplit_once('.') {
-        Some((stem, ext)) if !stem.is_empty() => format!("{stem} (conflict {person}).{ext}"),
-        _ => format!("{file} (conflict {person})"),
-    };
-    SyncPath(match dir {
-        "" => named,
-        dir => format!("{dir}/{named}"),
+    // Split after the last `/`, so `dir` keeps it and is empty at the top.
+    let (dir, file) = path.0.split_at(path.0.rfind('/').map_or(0, |at| at + 1));
+    SyncPath(match file.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => format!("{dir}{stem} (conflict {person}).{ext}"),
+        _ => format!("{dir}{file} (conflict {person})"),
     })
 }
 
