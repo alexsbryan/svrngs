@@ -398,11 +398,13 @@ impl Folders {
         // or every file would resend without a base.
         let held = match held {
             Some(held) => held,
-            None => held.insert(
-                crate::declared::read_json(&kept)
-                    .map_err(|e| FolderError::Kept(kept.clone(), e))?
-                    .unwrap_or_default(),
-            ),
+            None => {
+                let read: Option<BTreeMap<SyncPath, Held>> = crate::declared::read_json(&kept)
+                    .map_err(|e| FolderError::Kept(kept.clone(), e))?;
+                // A never-synced path is out of the copy's reach: held, walked or placed, never sent, taken or deleted.
+                let read = read.unwrap_or_default().into_iter();
+                held.insert(read.filter(|(rel, _)| !rel.never_synced()).collect())
+            }
         };
         let was = held.clone();
         let mut changes = Vec::new();
@@ -429,6 +431,7 @@ impl Folders {
             // Parsed on the write that makes it (syp-4 c): a name this
             // computer's disk holds that no folder carries is not sent.
             let rel = match SyncPath::parse(&rel) {
+                Ok(rel) if rel.never_synced() => continue,
                 Ok(rel) => rel,
                 Err(why) => {
                     tracing::debug!(target: "folder", folder, path = rel, %why, "synced: not shared — not a path a folder carries");
@@ -515,7 +518,7 @@ impl Folders {
         let placed: Vec<&Placed> = placed
             .placed
             .iter()
-            .filter(|p| p.folder == folder)
+            .filter(|p| p.folder == folder && !p.path.never_synced())
             .collect();
         let (fetched, unwritten, waiting) = self
             .apply(dir, folder, &placed, &holders, held, &taken)

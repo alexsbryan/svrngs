@@ -89,6 +89,16 @@ by hand, and delete the one you don't need.
 svrngs never writes over a file you've changed on your computer since it
 last put it there.
 
+## What never syncs
+
+Some apps keep code in a folder and run it when you open the folder. In a
+shared folder, anyone in the group could put code there that runs on your
+computer. So svrngs never sends, receives or deletes an app's plugin code.
+For Obsidian that's `.obsidian/plugins`, `.obsidian/themes` and
+`.obsidian/snippets`, wherever the vault sits in the shared folder. Your
+other Obsidian settings sync as usual. Install your plugins on each
+computer yourself.
+
 ## When a computer is off
 
 A new file reaches you once your computer and some computer that holds it

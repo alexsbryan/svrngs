@@ -51,8 +51,25 @@ impl SyncPath {
         tracing::debug!(target: "rail:folder", raw, %why, "synced: not a path under the folder");
         Err(why)
     }
+
+    /// Whether no copy sends, takes or deletes this path: a line of `never_synced.txt` at any depth, ignoring case.
+    pub fn never_synced(&self) -> bool {
+        let lines = NEVER_SYNCED.lines().map(str::trim);
+        let mut lines = lines.filter(|l| !l.is_empty() && !l.starts_with('#'));
+        // At any depth, so a vault kept in a subfolder of a shared folder is covered too.
+        let at = format!("/{}/", self.0.to_lowercase());
+        let line =
+            lines.find(|l| at.contains(&format!("/{}/", l.trim_end_matches('/').to_lowercase())));
+        if let Some(line) = line {
+            tracing::debug!(target: "rail:folder", path = self.0.as_str(), line, "synced: never synced — under a line of the shipped list");
+        }
+        line.is_some()
+    }
 }
 crate::text_newtype!(SyncPath);
+
+/// Paths an app runs as code from a folder, so a member could plant it in everyone's (canon can-fa9142f80bf9).
+const NEVER_SYNCED: &str = include_str!("never_synced.txt");
 
 impl TryFrom<String> for SyncPath {
     type Error = NotASyncPath;

@@ -572,6 +572,153 @@ async fn a_file_already_on_disk_with_the_placed_bytes_is_adopted_not_resent() {
     group.close().await;
 }
 
+/// Appends `who`'s next act after their last in `on`'s journal, signed as theirs, as an older build could write it:
+/// the act.
+fn act_as(on: &Node, who: u8, act: RailAct) -> svrngs_core::Op<svrngs_core::SignedOp> {
+    use svrngs_core::{tests_support::after_in, Op, SignedOp};
+    let ns = seed("films", 9).id();
+    let journal = on.rail().group_dir(&ns).unwrap().join("ring_oplog.jsonl");
+    let key = actor_of(&signing(who));
+    let last: Op<SignedOp> = std::fs::read_to_string(&journal)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str::<Op<SignedOp>>(l).unwrap())
+        .rfind(|op| op.actor == key)
+        .unwrap();
+    let held = after_in(&ns, &signing(who), &last, last.ts_unix + 1, act);
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&journal)
+        .unwrap();
+    let line = serde_json::to_string(&held).unwrap();
+    std::io::Write::write_all(&mut file, format!("{line}\n").as_bytes()).unwrap();
+    held
+}
+
+/// **Plugin code is never sent, taken or deleted; other settings sync.** Red always syncing: Ana sends hers, takes
+/// Cy's; unfiltered, Ben's held one goes.
+#[tokio::test]
+async fn an_app_s_plugin_code_is_never_sent_taken_or_deleted_and_its_settings_sync() {
+    use svrngs_core::{Change, ContentHash, Entry, Placed, SyncPath};
+    let group = Group::new().await;
+    let (ra, rb, rc) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let (ana, cy) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.cy, rc.path()).await,
+    );
+    let at = |dir: &Path, rel: &str, bytes: &[u8]| {
+        std::fs::create_dir_all(dir.join(rel).parent().unwrap()).unwrap();
+        std::fs::write(dir.join(rel), bytes).unwrap();
+    };
+    at(&ana, ".obsidian/app.json", b"{\"theme\":\"dark\"}");
+    at(&ana, ".obsidian/plugins/p/main.js", b"plugin code");
+    at(&ana, ".obsidian/Snippets/s.css", b"a snippet");
+    let code = noise(4_000, b"bytes a plugin path is placed with");
+    at(&cy, "c.md", &code);
+    let settings = || cy.join(".obsidian/app.json").exists() && ana.join("c.md").exists();
+    until(
+        "Ana's settings reach Cy, and Cy's note Ana",
+        &group,
+        settings,
+    )
+    .await;
+
+    // The plant: Cy's act placing plugin code, its bytes the note's, so any copy that takes it can fetch them.
+    let path = SyncPath::parse(".obsidian/Plugins/x/main.js").unwrap();
+    let hash = ContentHash::from_bytes(*blake3::hash(&code).as_bytes());
+    let now = Some((hash, code.len() as u64));
+    let change = Change {
+        path: path.clone(),
+        now,
+        base: None,
+    };
+    let act = RailAct::Synced {
+        folder: "Shared".into(),
+        changes: vec![change],
+    };
+    let placed = act_as(&group.ana, 3, act);
+    // Ben held that version before this release: on his disk, and in his kept state.
+    let ben = rb.path().join("Shared");
+    at(&ben, path.as_str(), &code);
+    let entry = Entry {
+        key: actor_of(&signing(3)),
+        seq: placed.kind.seq,
+        path: path.clone(),
+    };
+    let p = Placed {
+        folder: "Shared".into(),
+        path: path.clone(),
+        hash,
+        size: code.len() as u64,
+        entry,
+        beside: false,
+    };
+    let mtime = std::fs::metadata(ben.join(path.as_str()))
+        .unwrap()
+        .modified()
+        .unwrap();
+    let kept = serde_json::json!({ path.as_str(): { "p": p, "mtime": mtime } });
+    let id = seed("films", 9).id();
+    let state = group
+        .ben
+        .rail()
+        .root()
+        .join(format!("synced-{id}-Shared.json"));
+    std::fs::write(&state, kept.to_string()).unwrap();
+    both_ways(&group.ben, rb.path()).await;
+
+    // A step ends before the next starts: once Ana's second file lands, her first step after the plant has ended.
+    for name in ["later.md", "last.md"] {
+        at(&ana, name, name.as_bytes());
+        let landed = || ben.join(name).exists() && cy.join(name).exists();
+        until("Ana's later file reaches Ben and Cy", &group, landed).await;
+    }
+    group.settle().await;
+    let layout = group.ana.rail().admission(&id).unwrap().layout();
+    let paths: Vec<String> = layout
+        .iter()
+        .map(|p| p.path.as_str().to_lowercase())
+        .collect();
+    assert!(
+        !paths
+            .iter()
+            .any(|p| p.contains("/p/main.js") || p.contains("s.css")),
+        "never sent: {paths:?}"
+    );
+    assert!(
+        paths.contains(&path.as_str().to_lowercase()),
+        "Ben's held copy is not sent as a delete: {paths:?}"
+    );
+    assert!(
+        !ana.join(path.as_str()).exists(),
+        "Ana never takes the placed plugin"
+    );
+    for dir in [&ben, &cy] {
+        assert!(
+            dir.join(".obsidian/app.json").exists(),
+            "settings sync to {dir:?}"
+        );
+        assert!(
+            !dir.join(".obsidian/plugins/p/main.js").exists(),
+            "{dir:?} gets no plugin"
+        );
+        assert!(
+            !dir.join(".obsidian/Snippets/s.css").exists(),
+            "{dir:?} gets no snippet"
+        );
+    }
+    assert_eq!(
+        std::fs::read(ben.join(path.as_str())).unwrap(),
+        code,
+        "Ben's own copy is never deleted"
+    );
+    group.close().await;
+}
+
 // ── A synced folder is one group's (syp-4 a) ──────────────────────────
 
 /// Whether `at` holds `bytes`; else what it holds, and how often `held` was asked.
