@@ -13,8 +13,12 @@ mod as_main;
 #[allow(unused_macros, dead_code)]
 mod harness;
 mod journey;
+// Relays across versions: computers of both builds through each build's `svrngs relay`.
+mod relays;
 #[path = "../common/release.rs"]
 mod release;
+#[path = "../../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;

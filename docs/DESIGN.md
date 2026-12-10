@@ -2781,13 +2781,13 @@ with 429, `x-svrngs-refused: share` and words in the lender's name
 (`door.rs` `over_share`, `spent_words`), and its home page says the day.
 Nothing over a direct path or a group's own relay is refused, and the
 refusal holds until the connection to the relay ends of itself: iroh
-1.4.2 cannot remake one, and nothing may clear it silently. Only the
+1.6.0 cannot remake one, and nothing may clear it silently. Only the
 commons' relay is held; a group's own, and anyone's, is not. At a name the
 relay serves its counters on loopback (`metrics_addr`) and logs at warn,
 so a host's capped journal keeps what went wrong and never the debug
 decisions' keys and addresses.
 
-The stock iroh-relay 1.4.2 binary carries a group too, served over HTTPS
+The stock iroh-relay 1.6.0 binary carries a group too, served over HTTPS
 at a name whose certificate a public authority signed (computers trust the
 public roots alone): `svrngs relay` is that server with group-only
 admission and its own certificates; a bare one admits whoever finds it.

@@ -29,9 +29,9 @@ http = "1"
 # (u5-10), and `share --folder` the node running here (gf-1): the one
 # client svrngs-node's `http` builds, iroh's reqwest 0.13.
 # `svrngs relay` (relay-verb): iroh's own relay server, at the version
-# iroh =1.4.2 resolves, so the relay anyone runs is the one the computers
+# iroh =1.6.0 resolves, so the relay anyone runs is the one the computers
 # that dial it were built with; the tests run it on 127.0.0.1 too.
-iroh-relay = { version = "=1.4.2", features = ["server"] }
+iroh-relay = { version = "=1.6.0", features = ["server"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -71,7 +71,7 @@ axum = "0.8"
 tower = { version = "0.5", features = ["util"] }
 # relay.rs dials the verb's relay as iroh's relay client does, which asks a
 # resolver: iroh's, at the version svrngs-node pins.
-iroh = "=1.4.2"
+iroh = "=1.6.0"
 # relay.rs's share test sends through that client: the Sink and Stream the
 # client is built on, as iroh names them, at the version the lock holds.
 n0-future = "0.3"

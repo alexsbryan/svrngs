@@ -203,7 +203,7 @@ pub trait Net: Fetch + std::any::Any {
     /// Whether `relay` answers this computer's ask ([`crate::tiers`]).
     fn answers<'a>(&'a self, relay: &'a svrngs_core::relay::Url) -> Later<'a, bool>;
     fn online(&self) -> Later<'_, ()>;
-    /// Relay connections reported rate limited, `relay_conns_ratelimited`, at most once per connection (iroh 1.4.2);
+    /// Relay connections reported rate limited, `relay_conns_ratelimited`, at most once per connection (iroh 1.6.0);
     /// watched by the share (RELAY_COMMONS 3).
     fn ratelimited(&self) -> u64;
     /// `add` given to the endpoint as relays, and `drop` taken from it.

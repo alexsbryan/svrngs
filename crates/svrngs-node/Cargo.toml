@@ -31,24 +31,24 @@ getrandom = "0.3"
 # svrn-docs rings/demo/runs/relay-commons/SURVEY.md, "The chosen versions"), whose relay fixes
 # and `Status::RateLimited` the queue's rows need; scripts/advisories.py checks
 # both workspaces. `unstable-custom-transports` is the WebRTC path's slot
-# (webrtc-node; iroh-1.4.2 src/socket/transports/custom.rs).
-iroh = { version = "=1.4.2", features = ["unstable-custom-transports"] }
+# (webrtc-node; iroh-1.6.0 src/socket/transports/custom.rs).
+iroh = { version = "=1.6.0", features = ["unstable-custom-transports"] }
 # The carrier's custom address and its datagram meta, as iroh's own traits
 # spell them (webrtc-node; `webrtc/carrier.rs`): iroh-base and the two n0
-# crates iroh 1.4.2 resolves, so no new crate joins the lock.
-iroh-base = "=1.4.2"
-n0-watcher = "=1.0.0"
-noq-udp = "=1.4.1"
+# crates iroh 1.6.0 resolves, so no new crate joins the lock.
+iroh-base = "=1.6.0"
+n0-watcher = "=1.0.1"
+noq-udp = "=1.6.0"
 # The node's WebRTC half (webrtc-node): the str0m peer that answers a
 # page's offer, rust-crypto as the relay-survey resolved it (its
-# curve25519-dalek 5.0.0 agrees with iroh 1.4.2's).
+# curve25519-dalek 5.0.0 agrees with iroh 1.6.0's).
 str0m = { version = "=0.25.0", default-features = false, features = ["rust-crypto"] }
 # The stream an address lookup answers with, as iroh names it (src/relay.rs):
 # iroh's own, at the version the lock already holds.
 n0-future = "0.3"
 # The room's network (room.rs `look`): the default route's interface, its
 # addresses and its router's, at the version room.rs was written against.
-# iroh 1.4.2's netwatch brings its own netdev 0.47.0 beside this one, so the
+# iroh 1.6.0's netwatch brings its own netdev 0.48.1 beside this one, so the
 # lock holds both; this pin does not move with iroh's.
 netdev = "=0.45.0"
 # A synced directory's changes as the OS reports them (FSEvents, inotify),
@@ -77,10 +77,10 @@ tokio = { version = "1", features = ["net", "rt", "sync", "time", "io-util", "ma
 rustls = { version = "0.23", default-features = false, features = ["ring", "aws_lc_rs"] }
 # The type a connection's handshake data is, to read the key exchange group
 # it settled on (dial.rs `kx_group`): iroh hands the data back as `dyn Any`
-# (iroh-1.4.2 src/endpoint/connection.rs:1080) and re-exports no name for
+# (iroh-1.6.0 src/endpoint/connection.rs:1080) and re-exports no name for
 # it, downcasting to this one itself (the same file, :279). The version
-# iroh =1.4.2 resolves, so no new crate joins the lock.
-noq-proto = { version = "=1.4.0", default-features = false, features = ["rustls"] }
+# iroh =1.6.0 resolves, so no new crate joins the lock.
+noq-proto = { version = "=1.6.0", default-features = false, features = ["rustls"] }
 hex = { workspace = true }
 rand = "0.9"
 # The lender's sign-in key: ES256 through `ring`, already in the lock
@@ -115,7 +115,7 @@ tower = { version = "0.5", features = ["util"] }
 # retried or rewritten but what the door names ("client"); and to a member,
 # a request on a bi-stream of the iroh connection (arch-peer).
 # A group's folders (gf-1, sy-1): the store, its provider and verified range
-# fetch, without the rpc default, over the lock's iroh 1.4.2. 0.104.1 is the
+# fetch, without the rpc default, over the lock's iroh 1.6.0. 0.104.1 is the
 # newest that keeps irpc 0.17.0 (0.105.0 needs irpc 1.0.0; relay-survey,
 # "Why iroh-blobs 0.104.0 and not 0.105.0"). 0.104.1's sweep asks what to
 # keep only after it marks what it found (its CHANGELOG, #240).
@@ -156,7 +156,7 @@ libc = "0.2"
 
 # sock_diag's dump of a share's port (uid.rs `diag`), its answer parsed in
 # safe Rust: the netlink socket the lock already holds through the room's
-# netdev 0.45.0 (iroh 1.4.2's netwatch holds 0.9.0 beside it).
+# netdev 0.45.0 (iroh 1.6.0's netwatch holds 0.9.0 beside it).
 [target.'cfg(target_os = "linux")'.dependencies]
 netlink-sys = "=0.8.8"
 # ::1 held at the API's port even while it is off (api.rs `listening`):
@@ -201,8 +201,8 @@ tokio = { version = "1", features = ["full"] }
 sha2 = "0.10"
 # The browser tests (tests/browser) run a relay on 127.0.0.1, plain HTTP, so
 # a page in a headless browser reaches a node with nothing from the
-# internet: iroh's own relay server, at the version iroh =1.4.2 resolves.
-iroh-relay = { version = "=1.4.2", features = ["server"] }
+# internet: iroh's own relay server, at the version iroh =1.6.0 resolves.
+iroh-relay = { version = "=1.6.0", features = ["server"] }
 # The conformance canary keeps the door's `carriage` lines beside what the
 # browser saw (u5-11): the subscriber the command itself uses.
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

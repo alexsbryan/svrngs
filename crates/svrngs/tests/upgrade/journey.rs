@@ -160,7 +160,7 @@ async fn a_home_page_left_open_comes_back_after_svrngs_update(engine: Engine) {
     );
 }
 
-fn previous() -> PathBuf {
+pub(crate) fn previous() -> PathBuf {
     PathBuf::from(std::env::var_os("SVRNGS_TEST_PREVIOUS").expect("run upgrade/gate.sh"))
 }
 

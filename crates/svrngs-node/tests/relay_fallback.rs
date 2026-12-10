@@ -185,6 +185,69 @@ async fn a_fallback_home_reaches_the_issuer_and_the_local_primary_takes_over() {
     bo.endpoint().close().await;
 }
 
+/// **A dead relay mutes no other**: iroh 1.4.2 held all relay sends behind a dead relay's full queue (actor.rs:1183-1221).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dead_relay_mutes_no_other() {
+    use svrngs_node::iroh::{build_relayed_endpoint, EndpointAddr, RelayConfig, SecretKey};
+    let any: SocketAddr = "127.0.0.1:0".parse().unwrap();
+    let (_live, live) = relay(any).await;
+    // A stopped relay: bound and held, never listening, so a dial is refused at once and its sends are never drained.
+    let stopped = tokio::net::TcpSocket::new_v4().unwrap();
+    stopped.bind(any).unwrap();
+    let dead: RelayUrl = format!("http://{}/", stopped.local_addr().unwrap())
+        .parse()
+        .unwrap();
+    let alpn = b"svrngs/test/0";
+    let endpoint = |seed: u8| {
+        let at = RelayConfig {
+            relay_urls: vec![live.clone()],
+            n0_services: false,
+            loopback_only: true,
+        };
+        async move {
+            let key = SecretKey::from_bytes(&[seed; 32]);
+            let endpoint = build_relayed_endpoint(key, vec![alpn.to_vec()], &at).await;
+            let endpoint = endpoint.expect("an endpoint on the live relay");
+            endpoint.online().await;
+            endpoint
+        }
+    };
+    let sam = endpoint(1).await;
+    let answering = sam.clone();
+    let _answers = tokio::spawn(async move {
+        while let Some(incoming) = answering.accept().await {
+            tokio::spawn(async move {
+                if let Ok(conn) = incoming.await {
+                    conn.closed().await;
+                }
+            });
+        }
+    });
+    // Members only the stopped relay reaches, dialled on as rounds do: past 1.4.2's 64-deep queue (actor.rs:1408).
+    let dialling = (100..140u8).map(|seed| {
+        let (sam, dead) = (sam.clone(), dead.clone());
+        tokio::spawn(async move {
+            let member = SecretKey::from_bytes(&[seed; 32]).public();
+            loop {
+                let at = EndpointAddr::new(member).with_relay_url(dead.clone());
+                drop(sam.connect(at, alpn).await);
+            }
+        })
+    });
+    let dialling: Vec<_> = dialling.collect();
+
+    let bo = endpoint(4).await;
+    let at = EndpointAddr::new(sam.id()).with_relay_url(live.parse().unwrap());
+    let reached = tokio::time::timeout(svrngs_node::dial::LINK_WITHIN, bo.connect(at, alpn)).await;
+    assert!(
+        matches!(reached, Ok(Ok(_))),
+        "a joiner reaches Sam over the live relay within a link's wait, its dials at the stopped one going on: {reached:?}"
+    );
+    dialling.iter().for_each(tokio::task::JoinHandle::abort);
+    bo.close().await;
+    sam.close().await;
+}
+
 /// **A fresh contribution syncs after the public reach is cut**: both move to the group's own relay A and the record
 /// arrives; every dial is relayed.
 #[tokio::test(flavor = "multi_thread")]

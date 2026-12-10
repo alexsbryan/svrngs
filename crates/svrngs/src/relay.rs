@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `svrngs relay` (DESIGN §3): iroh-relay 1.4.2 at a name with Let's Encrypt, plain HTTP at an address; only group
+//! `svrngs relay` (DESIGN §3): iroh-relay 1.6.0 at a name with Let's Encrypt, plain HTTP at an address; only group
 //! members and their workers, or all.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
