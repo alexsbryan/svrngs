@@ -124,19 +124,38 @@ fn a_holder_that_turned_a_get_away_rests_and_one_that_failed_is_out() {
     assert!(s.ended(), "every holder out");
 }
 
-/// **A holder whose observe hasn't answered is not asked** before [`ANSWER_WITHIN`]. Planted: waiting asked as unread.
+/// **A holder whose observe hasn't answered is never asked**, however long. Planted: waiting asked after
+/// [`ANSWER_WITHIN`], as the first fix had it.
 #[test]
-fn a_holder_whose_observe_is_waiting_is_not_asked() {
+fn a_holder_whose_observe_is_waiting_is_never_asked() {
     let t0 = Instant::now();
     let mut s = swarm(2, t0);
     s.told(0, Some(&whole()), t0);
     let local = holding(0..1);
-    let asks = s.asks(&local, t0);
-    assert!(asks.iter().all(|a| a.1 == 0), "only who told: {asks:?}");
-    let later = s.asks(&local, t0 + ANSWER_WITHIN);
+    for at in [t0, t0 + ANSWER_WITHIN, t0 + SEEDER_QUIET * 2] {
+        let asks = s.asks(&local, at);
+        assert!(asks.iter().all(|a| a.1 == 0), "only who told: {asks:?}");
+    }
+}
+
+/// **A gap rests a holder that told what it holds, and drops one unread**, asked blind. Planted: a gap drops every
+/// holder.
+#[test]
+fn a_gap_rests_a_holder_that_told_and_drops_one_unread() {
+    let t0 = Instant::now();
+    let mut s = swarm(2, t0);
+    s.told(0, Some(&whole()), t0);
+    s.told(1, None, t0);
+    let asks = s.asks(&holding(0..1), t0);
+    for h in 0..2 {
+        let part = asks.iter().find(|a| a.1 == h).unwrap().0;
+        s.done(part, h, Got::Gap, t0);
+    }
+    assert_eq!(s.wakes(t0), Some(t0 + REST), "the one that told rests");
+    let again = by(s.asks(&holding(0..1), t0 + REST));
     assert!(
-        later.iter().any(|a| a.1 == 1),
-        "then the one that never answered: {later:?}"
+        again.iter().all(|a| a.1 == 0) && !again.is_empty(),
+        "and is asked again, never the unread: {again:?}"
     );
 }
 

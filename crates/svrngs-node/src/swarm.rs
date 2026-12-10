@@ -29,6 +29,8 @@ pub(super) enum Got {
     Part,
     /// Its holder's queue was past its bound: asked again once it rests.
     TurnedAway,
+    /// Reset at a gap in what its holder holds: one that told rests, its bitfield behind; one unread, asked blind, leaves.
+    Gap,
     /// Refused, failed or silent: its holder is left out for the rest of the fetch.
     Nothing,
 }
@@ -36,7 +38,7 @@ pub(super) enum Got {
 /// What a holder said it holds.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Have {
-    /// Its observe not answered yet: not asked for [`ANSWER_WITHIN`], as a get of what it lacks fails at the gap.
+    /// Its observe not answered yet: never asked, as it holds nothing it would tell of, and a get of it fails at the gap.
     Waiting,
     /// Its verified bitfield, grown each time it says more.
     Told(Bitfield),
@@ -177,7 +179,8 @@ impl Swarm {
                 Some(Some(c)) => c != *at && self.carrying(c, now),
             };
             let held = match &h.have {
-                Have::Waiting => now >= h.grew + ANSWER_WITHIN,
+                // A store tells nothing of a blob it holds none of (slice1-fixes run: m9 asked such peers, all reset).
+                Have::Waiting => false,
                 Have::Told(b) => b.ranges.is_superset(want),
                 Have::Unread => true,
             };
@@ -218,7 +221,8 @@ impl Swarm {
         holder.out -= 1;
         match got {
             Got::Part => {}
-            Got::TurnedAway => holder.rests_until = Some(now + REST),
+            Got::Gap if holder.have == Have::Unread => holder.gone = true,
+            Got::TurnedAway | Got::Gap => holder.rests_until = Some(now + REST),
             Got::Nothing => holder.gone = true,
         }
     }

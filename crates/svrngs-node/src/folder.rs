@@ -17,7 +17,7 @@ use axum::{Json, Router};
 use iroh_blobs::api::blobs::{AddPathOptions, ImportMode};
 use iroh_blobs::api::remote::GetProgressItem;
 use iroh_blobs::api::{proto::Bitfield, Store, TempTag};
-use iroh_blobs::protocol::{GetRequest, ERR_LIMIT};
+use iroh_blobs::protocol::{GetRequest, ERR_INTERNAL, ERR_LIMIT};
 use iroh_blobs::provider::events::{
     AbortReason, ConnectMode, EventMask, EventResult, EventSender, ObserveMode, ProviderMessage,
     RequestMode, RequestUpdate, ThrottleMode,
@@ -511,6 +511,11 @@ impl Folders {
                             tracing::debug!(target: "folder", %hash, part, holder = %key, "folder: a holder turned a part away, its queue past its bound; it rests");
                             swarm::Got::TurnedAway
                         }
+                        Err(Nothing::Gap(e)) => {
+                            tracing::debug!(target: "folder", %hash, part, holder = %key, why = %e, "folder: a holder lacked some of a part; it rests if it told what it holds, else leaves");
+                            why.push((key.clone(), e));
+                            swarm::Got::Gap
+                        }
                         Err(nothing) => {
                             let said = self.gave_nothing(key, nothing, Instant::now());
                             tracing::warn!(target: "folder", %hash, part, holder = %key, why = %said, "folder: a holder gave nothing of what the store lacks");
@@ -552,6 +557,7 @@ impl Folders {
             }
         };
         while let Some(Ok(bits)) = seen.next().await {
+            tracing::debug!(target: "folder", %hash, holder = %key, ranges = ?bits.ranges, size = bits.size(), "folder: a holder told what it holds, or how it grew");
             if told.send((h, Some(bits))).is_err() {
                 return;
             }
@@ -561,7 +567,7 @@ impl Folders {
     /// What a holder that gave nothing said; one silent is taken as asleep for [`ASLEEP_FOR`] from `at`, new or not.
     fn gave_nothing(&self, key: &str, nothing: Nothing, at: Instant) -> String {
         match nothing {
-            Nothing::Said(e) => e,
+            Nothing::Said(e) | Nothing::Gap(e) => e,
             Nothing::TurnedAway => "turned away".into(),
             Nothing::Silent => {
                 self.unanswered
@@ -609,6 +615,10 @@ impl Folders {
                 Some(GetProgressItem::Error(e)) if e.iroh_error_code() == Some(ERR_LIMIT) => {
                     break Err(Nothing::TurnedAway)
                 }
+                // A get for ranges its holder lacks fails at the gap (iroh-blobs provider.rs `handle_get`).
+                Some(GetProgressItem::Error(e)) if e.iroh_error_code() == Some(ERR_INTERNAL) => {
+                    break Err(Nothing::Gap(format!("{e:?}")))
+                }
                 Some(GetProgressItem::Error(e)) => break Err(Nothing::Said(format!("{e:?}"))),
                 None => break Err(Nothing::Said("the get ended without a result".into())),
             }
@@ -631,6 +641,8 @@ enum Nothing {
     Said(String),
     /// Its queue past its bound (`RateLimited`): asked again once it rests.
     TurnedAway,
+    /// A reset at a gap in what it holds (`ERR_INTERNAL`), by what it said.
+    Gap(String),
 }
 
 /// The provider: one blob per get, asked of the record for its dialer; writes paced, gets admitted by the uplink's
