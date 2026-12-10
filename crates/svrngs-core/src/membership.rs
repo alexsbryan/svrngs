@@ -56,8 +56,8 @@ pub struct Membership {
     /// counting `Correct` voids. Everything else is held and reported,
     /// never counted.
     pub counted: BTreeSet<OpId>,
-    /// The void set — the targets of counting corrections, never an act
-    /// that moves membership.
+    /// The void set: Eudoxia's `Facts::voided`, the targets of counting corrections, never an act that moves the
+    /// register.
     pub voided: BTreeSet<OpId>,
     /// Every `Invite` held, by derived id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -298,57 +298,12 @@ pub(crate) fn invites(ops: &[(&OpId, &Op<SignedOp>)]) -> BTreeMap<OpId, Invited>
     ops.iter().filter_map(invited).collect()
 }
 
-/// Rule 3, the void set: targets of counting corrections, except acts that move membership, which nothing undoes;
-/// voided acts leave `counted`.
-pub(crate) fn voids(ops: &[(&OpId, &Op<SignedOp>)], m: &mut Membership) {
-    let moves: BTreeSet<&OpId> = ops
-        .iter()
-        .filter(|(_, op)| op.kind.act.moves_membership())
-        .map(|(id, _)| *id)
-        .collect();
-    for (id, op) in ops.iter().filter(|(id, _)| m.counted.contains(*id)) {
-        if let RailAct::Correct { corrects, .. } = &op.kind.act {
-            if moves.contains(corrects) {
-                tracing::debug!(target: "rail:membership", id = %id, target = %corrects,
-                    "membership: a Correct of an act that moves membership voids nothing");
-                continue;
-            }
-            m.voided.insert(corrects.clone());
-        }
-    }
-    m.counted.retain(|id| !m.voided.contains(id));
-}
-
 impl RailAct {
     /// The key a `Remove` names, asked or cut; `None` for any other act.
     pub fn names(&self) -> Option<&str> {
         match self {
             RailAct::Remove { key, .. } => Some(key),
             _ => None,
-        }
-    }
-
-    /// Whether this act moves membership, carried in the register beside the keys; `Correct` does not (U7). No
-    /// wildcard: a new act kind must be placed here.
-    pub const fn moves_membership(&self) -> bool {
-        match self {
-            RailAct::Authority { .. }
-            | RailAct::Accept { .. }
-            | RailAct::Admit { .. }
-            | RailAct::Remove { .. }
-            | RailAct::HandOn { .. }
-            | RailAct::Invite { .. }
-            | RailAct::Relay { .. }
-            | RailAct::Visit(_)
-            | RailAct::Signers { .. }
-            | RailAct::Holders { .. }
-            | RailAct::Meets { .. }
-            | RailAct::GuestSlots { .. } => true,
-            RailAct::Record { .. }
-            | RailAct::Correct { .. }
-            | RailAct::Seal
-            | RailAct::Synced { .. }
-            | RailAct::Runs { .. } => false,
         }
     }
 }
