@@ -143,12 +143,17 @@ fn an_app_s_card_texts_are_give_s_own_and_its_copies_in_the_folder() {
 #[test]
 fn custody_s_container_publishes_its_udp_port_at_127_0_0_1_alone() {
     let published = super::published;
-    let ports = r#"{"2456/udp":[{"HostIp":"127.0.0.1","HostPort":"34567"}],"80/tcp":null}"#;
+    let ports = "2456/udp 127.0.0.1:34567\n80/tcp 127.0.0.1:8080\n";
     assert!(published(ports, 34567));
     assert!(!published(ports, 34568), "another port");
-    let tcp = r#"{"2456/tcp":[{"HostIp":"127.0.0.1","HostPort":"34567"}]}"#;
-    assert!(!published(tcp, 34567), "over TCP");
-    let wide = r#"{"2456/udp":[{"HostIp":"0.0.0.0","HostPort":"34567"}]}"#;
-    assert!(!published(wide, 34567), "on every address");
+    assert!(
+        !published(ports, 4567),
+        "another port, the same digits after"
+    );
+    assert!(!published("2456/tcp 127.0.0.1:34567", 34567), "over TCP");
+    assert!(
+        !published("2456/udp 0.0.0.0:34567", 34567),
+        "on every address"
+    );
     assert!(!published("", 34567), "no container running");
 }

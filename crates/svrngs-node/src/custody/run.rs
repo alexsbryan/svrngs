@@ -1425,21 +1425,12 @@ fn raw_of(protocol: Protocol) -> Option<crate::lend::Raw> {
     }
 }
 
-/// Whether `ports`, each line a container's `NetworkSettings.Ports`, publish `port` over UDP at 127.0.0.1, as custody's
-/// agent does (keep/render.rs).
+/// Whether `ports`, a line each as `launchd::ports` gives them, publish `port` over UDP at 127.0.0.1, as custody's agent
+/// does (keep/render.rs).
 #[cfg(target_os = "macos")]
 fn published(ports: &str, port: u16) -> bool {
-    #[derive(serde::Deserialize)]
-    #[serde(rename_all = "PascalCase")]
-    struct Host {
-        host_ip: String,
-        host_port: String,
-    }
-    let ours = |h: &Host| h.host_ip == "127.0.0.1" && h.host_port.parse() == Ok(port);
-    let read = |line| serde_json::from_str::<BTreeMap<String, Option<Vec<Host>>>>(line).ok();
-    let each = ports.lines().filter_map(read).flatten();
-    each.filter(|(to, _)| to.ends_with("/udp"))
-        .any(|(_, hosts)| hosts.unwrap_or_default().iter().any(ours))
+    let ours = format!("/udp 127.0.0.1:{port}");
+    ports.lines().any(|line| line.ends_with(&ours))
 }
 
 #[cfg(test)]

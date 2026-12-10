@@ -317,10 +317,12 @@ impl Os for Launchd {
     }
 }
 
-/// The ports the running container labelled `name` publishes, as `podman inspect` gives them: a line of JSON each.
+/// The ports the running container labelled `name` publishes, as `podman inspect` gives them: a line each, as
+/// `2456/udp 127.0.0.1:34567`.
 pub(crate) fn ports(podman: &Podman, name: &Name) -> Result<String, String> {
     let ids = running(podman, name)?;
-    let mut inspect = vec!["inspect", "--format", "{{json .NetworkSettings.Ports}}"];
+    let each = "{{range $to, $on := .NetworkSettings.Ports}}{{range $on}}{{$to}} {{.HostIP}}:{{.HostPort}}\n{{end}}{{end}}";
+    let mut inspect = vec!["inspect", "--format", each];
     inspect.extend(ids.split_whitespace());
     match ids.trim().is_empty() {
         true => Ok(String::new()),
