@@ -127,7 +127,13 @@ async fn fresh(
     );
     let (ana, house) = scene.founds("Ana", "House").await;
     let cy = scene.joins("Cy", &ana.invites(&house).await, "House").await;
-    let _notes = notes(&scene, &ana).await;
+    let _notes = notes(&scene, &ana, &[]).await;
+    // A set (GIVE §6.1), where Ana's build makes one: an older svrngs lists and opens its companion as a lend alone.
+    let set = on_last != "Ana";
+    let _also = match set {
+        true => Some(notes(&scene, &ana, &["--name", "notes-also", "--with", "notes"]).await),
+        false => None,
+    };
     for who in [&ana, &cy] {
         let (list, kept) = listed(&scene, who, &house, &build(&who.name)).await;
         for (release, site) in &pages {
@@ -138,7 +144,20 @@ async fn fresh(
                 &format!("{}'s computer ({})", who.name, build(&who.name)),
             );
         }
-        opens(who, &list).await;
+        opens(who, &list, "notes").await;
+        if set {
+            let also = lent(&list, "notes-also").expect("the companion is listed to every release");
+            // An older svrngs passes over fields it doesn't know (lend.rs `Offered`), so its list carries none of them.
+            let knows = who.name != on_last;
+            let set_of = (also["part_of"].as_str(), also["usual"].is_u64());
+            let expected = if knows {
+                (Some("notes"), true)
+            } else {
+                (None, false)
+            };
+            assert_eq!(set_of, expected, "{}'s list: {also:#}", who.name);
+            opens(who, &list, "notes-also").await;
+        }
     }
     eprintln!("round {round}: each list read three ways, notes opened on both computers");
 }
@@ -244,9 +263,9 @@ fn page(site: &Path, list: &Path) -> Result<Vec<Value>, String> {
         .map_err(|e| format!("{e}: {printed}"))
 }
 
-/// Notes, a page on Ana's computer answering GET with [`NOTES`] and echoing POST, lent to House by `svrngs share`: the
-/// program, killed on drop.
-async fn notes(scene: &Scene, ana: &Person) -> tokio::process::Child {
+/// Notes, a page on Ana's computer answering GET with [`NOTES`] and echoing POST, lent to House, or as `set` says:
+/// the program, killed on drop.
+async fn notes(scene: &Scene, ana: &Person, set: &[&str]) -> tokio::process::Child {
     let app = "const [notes] = process.argv.slice(1); \
         const s = require('node:http').createServer((q, r) => { const got = []; \
         q.on('data', (c) => got.push(c)); \
@@ -263,9 +282,9 @@ async fn notes(scene: &Scene, ana: &Person) -> tokio::process::Child {
     let mut printed = tokio::io::BufReader::new(served.stdout.take().unwrap()).lines();
     let port = printed.next_line().await.unwrap();
     let port = port.expect("notes prints its port");
-    let args = [
-        "share", &port, "--kind", "notes", "--name", "notes", "--group", "House",
-    ];
+    let alone = ["--name", "notes", "--group", "House"];
+    let terms = if set.is_empty() { &alone[..] } else { set };
+    let args = [&["share", &port, "--kind", "notes"][..], terms].concat();
     let shared = scene.command(ana, &args, "\n").await;
     assert!(shared.contains("You lend notes"), "{shared}");
     served
@@ -329,13 +348,17 @@ fn as_a_page(release: &str, site: &Path, kept: &Path, whose: &str) {
     }
 }
 
-/// `who`'s computer opens Ana's notes at its origin there, as a program on
-/// it does (apps/client/svrngs.mjs): a GET gets [`NOTES`], a POST its body.
-async fn opens(who: &Person, list: &Value) {
+/// Ana's lend `name` in `list`, if listed.
+fn lent<'a>(list: &'a Value, name: &str) -> Option<&'a Value> {
     let lent = list["lent"].as_array().into_iter().flatten();
-    let notes = lent
-        .into_iter()
-        .find(|l| l["person"] == "Ana" && l["name"] == "notes");
+    lent.into_iter()
+        .find(|l| l["person"] == "Ana" && l["name"] == name)
+}
+
+/// `who`'s computer opens Ana's `name` at its origin there, as a program on
+/// it does (apps/client/svrngs.mjs): a GET gets [`NOTES`], a POST its body.
+async fn opens(who: &Person, list: &Value, name: &str) {
+    let notes = lent(list, name);
     let origin = notes
         .and_then(|l| l["origin"].as_str())
         .expect("notes has an origin");

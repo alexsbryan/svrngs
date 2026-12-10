@@ -52,15 +52,32 @@ $computers") ;;
     # their 4 s rules, a different test each run. A step that names its own
     # --test-threads keeps it.
     export RUST_TEST_THREADS=2
-    # The HolyArrs scene says never-ran without its images, which it never
-    # pulls itself (apps/holyarrs/README.md); a fresh runner has none. Pulled
-    # beside the build, which runs long before the scenes: lscr.io took 16 min
-    # for one in run 47687846233, 8 s for all three in the run before.
+    # HolyArrs never pulls its images itself. Build the scenes while they pull,
+    # then await every image before scheduling any scene (run 48452100219:
+    # scenes started first, and qBittorrent arrived 16 min later).
     : >"$out/pulls.log"
-    [ "$shard" != computers ] || sed -n "/^const images = {/,/^};/s/^  [a-z]*: '\(.*\)',$/\1/p" apps/holyarrs/check/services.mjs |
-      { xargs -rn1 podman pull -q >"$out/pulls.log" 2>&1; echo "pulled     HolyArrs's images, exit $? ($SECONDS s in)" >>"$out/pulls.log"; } &
+    pull_status=0
+    if [ "$shard" = computers ]; then
+      images=$(sed -n "/^const images = {/,/^};/s/^  [a-z]*: '\(.*\)',$/\1/p" apps/holyarrs/check/services.mjs)
+      if [ -z "$images" ]; then
+        echo "never-ran  HolyArrs's images: services.mjs named none for the CI pull" >"$out/pulls.log"
+        pull_status=1
+      else
+        printf '%s\n' "$images" | {
+          xargs -n1 podman pull -q >"$out/pulls.log" 2>&1
+          status=$?
+          echo "pulled     HolyArrs's images, exit $status ($SECONDS s in)" >>"$out/pulls.log"
+          exit "$status"
+        } &
+        pull=$!
+        cargo test --locked --quiet --no-run -p svrngs --test scenes >"$out/scenes-build.log" 2>&1 ||
+          echo "note       scenes prebuild did not finish; check.sh judges it (see $out/scenes-build.log)"
+        wait "$pull"; pull_status=$?
+      fi
+      cat "$out/pulls.log"
+    fi
     scripts/check.sh --steps "$steps"; e=$?
-    wait; cat "$out/pulls.log" ;;
+    [ "$pull_status" = 0 ] || e=1 ;;
   ui)
     e=0
     for scale in house large; do

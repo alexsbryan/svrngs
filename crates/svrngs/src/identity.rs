@@ -14,19 +14,16 @@ use svrngs_node::actor_of;
 pub const NODE_KEY_FILE: &str = "identity";
 
 fn load_key(path: &Path) -> std::io::Result<Option<SigningKey>> {
-    match fs::read(path) {
-        Ok(bytes) => {
-            let seed: [u8; 32] = bytes.as_slice().try_into().map_err(|_| {
-                std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    format!("it is {} bytes long, not 32", bytes.len()),
-                )
-            })?;
-            Ok(Some(SigningKey::from_bytes(&seed)))
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
-    }
+    let Some(bytes) = svrngs_node::declared::present(fs::read(path))? else {
+        return Ok(None);
+    };
+    let seed: [u8; 32] = bytes.as_slice().try_into().map_err(|_| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("it is {} bytes long, not 32", bytes.len()),
+        )
+    })?;
+    Ok(Some(SigningKey::from_bytes(&seed)))
 }
 
 /// Why this computer has no key to run as.

@@ -114,11 +114,11 @@ for (const engine of ['chromium', 'webkit']) {
       await page
         .getByRole('button', { name: 'Make this how your house decides', exact: true })
         .click();
-      // A save says "Saving…" first; wait for the house's answer, not the first change.
+      // A save says "Saving…", then "Saved.", before the house's record is read again and drawn; wait for that.
       await page.waitForFunction(
         (b) => {
           const now = document.querySelector('main').innerText;
-          return now !== b && !now.includes('Saving…');
+          return now !== b && now.includes('How your house decides');
         },
         before,
         { timeout: HANG_GUARD_MS },

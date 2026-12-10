@@ -197,6 +197,8 @@ async fn a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking(
             tells_origin: false,
             links: None,
             source: None,
+            part_of: None,
+            usual: None,
             revision: None,
         },
     };
@@ -505,6 +507,8 @@ async fn phone_joins_through(
             tells_origin: false,
             links: None,
             source: None,
+            part_of: None,
+            usual: None,
             revision: None,
         },
     };

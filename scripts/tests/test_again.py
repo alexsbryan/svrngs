@@ -2,6 +2,7 @@
 reads of cargo's output, what it narrows a `cargo test` to, and its verdict,
 with a `cargo` of the test's own that fails or passes as it is told."""
 import os
+import shlex
 import shutil
 import sys
 import tempfile
@@ -93,10 +94,35 @@ class Verdict(unittest.TestCase):
         return TWO[:TWO.index("failures:\n    t::unit_bad")]
 
     def test_a_fragile_test_that_passes_alone_is_could_not_judge_and_named(self):
+        stale = self.at / "target/acceptance/old/cy/svrngs.log"
+        stale.parent.mkdir(parents=True)
+        stale.write_text("old acceptance run\n")
         self.assertEqual(self.run_again(self.one()), 0)
         self.assertEqual((self.at / "asked").read_text(), "test --quiet -p svrngs --test play -- --exact m::bad_one --test-threads=1\n")
         self.assertIn("play::m::bad_one", (self.at / "target/could-not-judge/tests.step").read_text())
         self.assertEqual((self.at / "target/again/tests.log").read_text(), self.one())
+        self.assertFalse((self.at / "target/again/first/acceptance").exists())
+
+    def test_the_failed_run_s_computer_logs_survive_the_rerun(self):
+        log = self.at / "target/acceptance/g_crash_02/cy/svrngs.log"
+        log.parent.mkdir(parents=True)
+        log.write_text("failed run\n")
+        self.out.write_text(self.one())
+        cmd = ["sh", "-c", f"printf 'rerun\\n' > {shlex.quote(str(log))}; cargo test --quiet --no-fail-fast"]
+        self.assertEqual(again.main("acceptance", self.out, cmd, root=self.at), 0)
+        self.assertEqual(log.read_text(), "rerun\n")
+        kept = self.at / "target/again/first/acceptance/g_crash_02/cy/svrngs.log"
+        self.assertEqual(kept.read_text(), "failed run\n")
+
+    def test_the_failed_run_s_scene_logs_are_kept_before_the_rerun_writes_over_them(self):
+        lin = self.at / "target/scenes/hold-chromium/lin"
+        (lin / "svrngs/store").mkdir(parents=True)
+        (lin / "svrngs.log").write_text("the failed run's decisions")
+        (lin / "svrngs/store/blob").write_text("no log")
+        self.assertEqual(self.run_again(self.one()), 0)
+        kept = self.at / "target/again/tests-scenes/hold-chromium/lin"
+        self.assertEqual((kept / "svrngs.log").read_text(), "the failed run's decisions")
+        self.assertFalse((kept / "svrngs/store/blob").exists())
 
     def test_a_fragile_test_that_fails_again_stays_failed(self):
         os.environ["CARGO_ENDS"] = "101"

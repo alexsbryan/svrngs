@@ -227,6 +227,116 @@ pub enum ShareRefusal {
     NotShared(LendName),
     #[error("{0} can't be changed on this computer: {1}")]
     Unkept(LendName, String),
+    #[error(transparent)]
+    Set(#[from] SetRefusal),
+    #[error(
+        "{0}-{1} is longer than a lend's name may be (64 letters): give this one a shorter --name"
+    )]
+    LongName(LendName, NonZeroU16),
+    #[error("{0} is bundled with {1}, which decides its groups and limit: change them on {1}, or unbundle {0} with --with none")]
+    Follows(LendName, LendName),
+}
+
+/// Why a lend can't join or leave a set ([`set_of`]): said here in the CLI's flags, on the home page in its buttons
+/// (home.rs `set_said`).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SetRefusal {
+    #[error("nothing is lent here by the name {0}, so nothing can bundle with it: lend it first, then run this again")]
+    NoMain(LendName),
+    #[error("{0} is in {1}'s bundle itself, and a bundle has one lead: add --with {1} instead")]
+    MainGoesWith(LendName, LendName),
+    #[error("{0} has {1} bundled with it, and a bundle has one lead: unbundle each with `svrngs share <its port> --with none` first")]
+    HasCompanions(LendName, String),
+    #[error("a lend can't bundle with itself: --with names another lend")]
+    Itself(LendName),
+    #[error("{0} isn't bundled with another lend, so there is nothing to unbundle")]
+    Alone(LendName),
+    #[error("{0} can't be changed on this computer: {1}")]
+    Unkept(LendName, String),
+}
+
+/// Which set a share puts its lend in (GIVE §6.1 #7): `--with <main>` joins one, `--with none` leaves its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum With {
+    Main(LendName),
+    Alone,
+}
+
+/// A companion's name when none is given, `<main>-<port>`: what a friend on an older svrngs sees (GIVE §6.1).
+pub fn companion_name(main: &LendName, port: NonZeroU16) -> Result<LendName, ShareRefusal> {
+    LendName::parse(&format!("{main}-{port}"))
+        .map_err(|_| ShareRefusal::LongName(main.clone(), port))
+}
+
+/// The main lend `name` goes with after this share, read now, or none: `with` said, else the set `had` is in. Refused
+/// with the fix, never chained.
+pub fn set_of(
+    data_dir: &Path,
+    (name, had): (&LendName, Option<&Lend>),
+    with: Option<&With>,
+) -> Result<Option<Lend>, SetRefusal> {
+    let main = match (with, had.and_then(|h| h.terms.part_of.as_ref())) {
+        (Some(With::Alone), None) => return Err(SetRefusal::Alone(name.clone())),
+        (Some(With::Alone), Some(_)) | (None, None) => return Ok(None),
+        (Some(With::Main(main)), _) | (None, Some(main)) => main,
+    };
+    let read = crate::lend::read(data_dir, main)
+        .map_err(|e| SetRefusal::Unkept(main.clone(), e.to_string()))?;
+    let going = crate::lend::companions(data_dir, name)
+        .map_err(|e| SetRefusal::Unkept(name.clone(), e.to_string()))?;
+    let going: Vec<_> = going.iter().map(LendName::as_str).collect();
+    let its = read.as_ref().and_then(|m| m.terms.part_of.clone());
+    tracing::debug!(target: "share", lend = %name, %main, found = read.is_some(), ?going, "share: the set it goes in, refused where the main is missing, a companion or itself, or it has companions");
+    match (read, its) {
+        (None, _) => Err(SetRefusal::NoMain(main.clone())),
+        (Some(_), _) if main == name => Err(SetRefusal::Itself(name.clone())),
+        // Its companions first: a main asked to go with its own is told to take them out, never to go with itself.
+        _ if !going.is_empty() => Err(SetRefusal::HasCompanions(name.clone(), going.join(", "))),
+        (Some(_), Some(its)) => Err(SetRefusal::MainGoesWith(main.clone(), its)),
+        (m, None) => Ok(m),
+    }
+}
+
+/// What joining or leaving a set changes, said before its yes (GIVE §6.1 #7): who could open `name`, who can `now`, and
+/// the limit.
+pub fn set_changed(
+    root: &Path,
+    (name, now): (&LendName, &Audience),
+    had: Option<&Lend>,
+    main: Option<&Lend>,
+) -> String {
+    let was_in = had.and_then(|h| h.terms.part_of.as_ref());
+    let now_in = main.map(|m| &m.name);
+    tracing::debug!(target: "share", lend = %name, ?was_in, ?now_in, "share: the set it was in and the one it goes in");
+    if was_in == now_in {
+        return String::new();
+    }
+    let held = crate::group::groups(root);
+    let named = |audience: &Audience| {
+        let ids = audience.ids().unwrap_or_default();
+        let name = |id: &String| {
+            held.iter()
+                .find(|s| s.id() == *id)
+                .map_or(id.clone(), |s| s.name().to_string())
+        };
+        let names: Vec<_> = ids.iter().map(name).collect();
+        if names.is_empty() {
+            "nobody yet".to_string()
+        } else {
+            names.join(", ")
+        }
+    };
+    let now = named(now);
+    match (main, was_in) {
+        (Some(main), _) => {
+            let was = had.map_or("nobody yet".to_string(), |h| named(&h.terms.audience));
+            let (limit, main) = (main.terms.limit, &main.name);
+            let limit = limit.map_or(String::new(), |l| format!(", {l} at once"));
+            format!("{name} was for {was}; bundled with {main}, it is for {now}{limit}.\n")
+        }
+        (None, Some(old)) => format!("{name} leaves {old}'s bundle, still for {now}.\n"),
+        (None, None) => String::new(),
+    }
 }
 
 /// An approval, and the grant it makes ([`kept`]).
@@ -307,7 +417,7 @@ pub fn approve(
         Err(Refused::Another) => Err(ShareRefusal::AlsoListens(port)),
         Err(Refused::Elsewhere(at)) => Err(ShareRefusal::Elsewhere(port, at)),
         Ok(a) if raw == Raw::Udp && a.at.is_ipv6() => Err(ShareRefusal::UdpOnIpv6(port)),
-        Ok(_) if raw == Raw::Udp && read.beside => Err(ShareRefusal::UdpBeside(port)),
+        Ok(_) if !alone(raw, &read) => Err(ShareRefusal::UdpBeside(port)),
         Ok(a) if shown.is_some_and(|t| t != token(&a)) => Err(ShareRefusal::Changed(port)),
         Ok(a) => covered(&a)
             .map(|said| (a, said))
@@ -315,6 +425,12 @@ pub fn approve(
     };
     tracing::debug!(target: "share", port, ?raw, ?pid, ?shown, read = ?read.read, answers = ?read.shown, ?approved, "share: what answers on the port, approved with what each socket it covers is shown as, or why not");
     approved
+}
+
+/// Whether no other account could listen beside what answers unseen: Share's refusal and a kept lend's renewal
+/// ([`crate::door::bound`]) both ask it.
+pub(crate) fn alone(raw: Raw, read: &Answering) -> bool {
+    raw != Raw::Udp || !read.beside
 }
 
 /// The grant an approval of `lend` makes (KEEP_SHARING_ON_RESTART §2): the unit whose job answers, not transient, with
@@ -668,10 +784,13 @@ fn answers(port: &NonZeroU16) -> bool {
     std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok()
 }
 
-/// Ports listening here, 1024..=49151 (below: system services; above: IANA's dynamic range, RFC 6335 §6), so what is
-/// offered is what a person started.
+/// The ports Lend apps offers: past system services, short of IANA's dynamic range (RFC 6335 §6), so what is offered
+/// is what a person started.
+pub const OFFERED: std::ops::RangeInclusive<u16> = 1024..=49151;
+
+/// Ports listening here, of those [`OFFERED`].
 pub fn listening() -> Vec<NonZeroU16> {
-    let range = 1024..=49151;
+    let range = OFFERED;
     // Windows answers a closed port only after retrying (500 ms each; tests/home.rs, run 46458319055): probe only what
     // its table lists, or every port, said.
     #[cfg(windows)]

@@ -193,8 +193,14 @@ fn netlink(kind: u16, body: &[u8]) -> Vec<u8> {
 /// v6only, end, errors. Plants failed.
 #[test]
 fn sock_diag_s_answer_is_read_where_it_holds_it() {
-    let asked = diag::request(10, Raw::Udp, u32::MAX, 34197);
+    let asked = diag::request(10, Raw::Udp, u32::MAX, Some(34197));
     assert_eq!(asked.len(), 84);
+    let every = diag::request(2, Raw::Udp, u32::MAX, None);
+    assert_eq!(
+        (every.len(), &every[..4]),
+        (72, &72u32.to_ne_bytes()[..]),
+        "every port: no filter"
+    );
     assert_eq!((asked[16], asked[17]), (10, 17), "IPv6, UDP");
     let filter = [12, 0, 1, 0, 11, 8, 12, 0, 0, 0, 0x95, 0x85];
     assert_eq!(

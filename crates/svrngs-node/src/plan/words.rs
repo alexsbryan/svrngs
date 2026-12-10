@@ -125,7 +125,6 @@ impl Plan<'_> {
         let promise = self.promise(&self.audience());
         let reason = self.reason.map(|reason| {
             let why = match reason {
-                Reason::Udp => "this program shares a UDP port".into(),
                 Reason::OtherAccount(account) => format!("{name} runs as the account {account}"),
                 Reason::Transient => format!("{name} has no saved setup to start it again"),
                 Reason::ByHand => format!("{name} was started by hand"),

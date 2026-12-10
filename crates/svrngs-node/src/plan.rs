@@ -100,7 +100,6 @@ pub enum Method<'a> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Reason<'a> {
-    Udp,
     OtherAccount(&'a str),
     Transient,
     ByHand,
@@ -127,7 +126,6 @@ pub fn plan(state: &State) -> Option<Plan<'_>> {
         return None;
     };
     let proposed = match (nature.raw, &nature.runs) {
-        (Some(Raw::Udp), _) => Err(Reason::Udp),
         (_, Runs::Kept(job) | Runs::OwnService(job)) => Ok(Method::Reuse(job)),
         (_, Runs::ByHand) => Err(Reason::ByHand),
         (_, Runs::OtherAccount(account)) => Err(Reason::OtherAccount(account)),

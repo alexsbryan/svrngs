@@ -60,3 +60,13 @@ test('unknown or empty selections are never-ran, not passing tests', () => {
   assert.equal(child.status, 3);
   assert.match(child.stderr, /never-ran: unknown/);
 });
+
+test('the catalog gives the touched runner its test timeout', () => {
+  const child = spawnSync(
+    process.execPath,
+    [new URL('./run.mjs', import.meta.url).pathname, 'integration', '--test-args'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(child.status, 0);
+  assert.equal(child.stdout, '--test-timeout=240000\n');
+});

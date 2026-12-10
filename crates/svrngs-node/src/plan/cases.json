@@ -16,7 +16,6 @@
   },
   "button": {"reuse": "Share Coder", "run": "Share this run", "follow": "Share Coder"},
   "reason": {
-    "udp": "this program shares a UDP port",
     "by-hand": "Coder was started by hand",
     "account": "Coder runs as the account other",
     "transient": "Coder has no saved setup to start it again",

@@ -72,13 +72,25 @@ export function Lending({ s, home }) {
     run: runs.rows.find((row) => row.name === lend.name),
     runs,
     me: s.key,
+    // What it may bundle with: lends alone, not itself, its own program's first; none for a bundle's lead (GIVE §6.1 #7).
+    can: lent.some((one) => one.part_of === lend.name)
+      ? []
+      : lent
+          .filter((one) => !one.part_of && one.name !== lend.name)
+          .sort((one, next) => Number(next.kind === lend.kind) - Number(one.kind === lend.kind))
+          .map((one) => one.name),
   });
   const shown = lendShown(s);
   if (shown) return html`<section id="lent" class="lend">${own(state, shown, of)}</section>`;
   // In no group, with nothing lent or run here and lending from this
   // computer off, there is nothing to say.
   if (groups.length + lent.length + runs.rows.length === 0 && !runs.lending) return null;
-  const rows = lent.map((lend) => html`<${Lent} key=${lend.name} ...${of(lend)} />`);
+  // A set's companions under its main, a line each (GIVE §6.1); one whose main is gone stands alone, to unshare.
+  const mains = lent.filter((lend) => !lent.some((main) => main.name === lend.part_of));
+  const going = (/** @type {Lend} */ main) => lent.filter((lend) => lend.part_of === main.name);
+  const rows = mains.map(
+    (lend) => html`<${Lent} key=${lend.name} ...${of(lend)} going=${going(lend).map(of)} />`,
+  );
   // A program svrngs runs that no lend names: its Lend looks for it, as
   // a program is lent from what the look finds.
   const looking = { state: look.at.running === 'looking' ? 'busy' : 'idle' };
@@ -94,7 +106,7 @@ export function Lending({ s, home }) {
     });
   const found = (look.at.running === 'looked' ? /** @type {Shown[]} */ (look.found) : []).map(
     (row) =>
-      html`<${Found} key=${`${look.asked?.running}:${row.port}`} r=${row} groups=${groups} home=${home} />`,
+      html`<${Found} key=${`${look.asked?.running}:${row.raw ?? ''}${row.port}`} r=${row} groups=${groups} home=${home} />`,
   );
   // The programs svrngs runs are listed whether or not the lends are read;
   // a list is drawn only with something in it, as an empty one is announced.

@@ -48,6 +48,9 @@ import { get } from './routes.js?v=__VERSION__';
  * @typedef {{ run: 'read', n: number, failed: 'unread' }} Effect
  */
 
+// A lend's HTTP activity where nobody has asked it anything since `usage.since`.
+const UNASKED = { requests: 0, errors: 0, in_bytes: 0, out_bytes: 0, last_at: 0 };
+
 /** @type {Machine<State, Message, Effect>} */
 export const LENDING = {
   states: { lent: ['reading', 'read', 'unread'] },
@@ -69,13 +72,7 @@ export const LENDING = {
                 ? undefined
                 : usage && {
                     since: usage.since,
-                    ...(usage.lends[lend.name] ?? {
-                      requests: 0,
-                      errors: 0,
-                      in_bytes: 0,
-                      out_bytes: 0,
-                      last_at: 0,
-                    }),
+                    ...(usage.lends[lend.name] ?? UNASKED),
                   },
             })),
           signing,

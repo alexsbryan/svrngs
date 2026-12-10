@@ -44,11 +44,15 @@ export function catalog(tier) {
 
 function main(args) {
   const [tier = 'unit', option] = args;
-  if (args.length > 2 || (option && option !== '--list'))
-    throw new Error('never-ran: run.mjs <unit|integration|apps> [--list]');
+  if (args.length > 2 || (option && !['--list', '--test-args'].includes(option)))
+    throw new Error('never-ran: run.mjs <unit|integration|apps> [--list|--test-args]');
   const files = catalog(tier);
   if (option === '--list') {
     console.log(files.join('\n'));
+    return 0;
+  }
+  if (option === '--test-args') {
+    console.log(`--test-timeout=${TEST_TIMEOUT_MS}`);
     return 0;
   }
   console.log(`${tier}: ${files.length} test files`);

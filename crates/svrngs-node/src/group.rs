@@ -112,14 +112,10 @@ fn keep(dir: &Path, path: PathBuf, contents: &str) -> Result<(), SeedError> {
 /// What `path` holds, `None` when there is no file; any other failure is a [`SeedError::Read`] naming the file, never
 /// an absence (ARCH 6).
 pub(crate) fn kept(path: &Path) -> Result<Option<String>, SeedError> {
-    match std::fs::read_to_string(path) {
-        Ok(raw) => Ok(Some(raw)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(SeedError::Read {
-            path: path.to_path_buf(),
-            why: e.to_string(),
-        }),
-    }
+    crate::declared::present(std::fs::read_to_string(path)).map_err(|e| SeedError::Read {
+        path: path.to_path_buf(),
+        why: e.to_string(),
+    })
 }
 
 impl crate::node::Host {

@@ -192,13 +192,10 @@ pub const NO_PODMAN: &str = "Podman isn't installed on this computer, and a prog
 
 /// Each `<name>.json` in `folder` whose name is a program's, with its path and text; none for a missing folder.
 pub fn each_json(folder: &Path) -> Result<Vec<(Name, std::path::PathBuf, String)>, String> {
-    let entries = match std::fs::read_dir(folder) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("read {}: {e}", folder.display())),
-    };
+    let entries = crate::declared::present(std::fs::read_dir(folder));
+    let entries = entries.map_err(|e| format!("read {}: {e}", folder.display()))?;
     let mut each = Vec::new();
-    for entry in entries {
+    for entry in entries.into_iter().flatten() {
         let path = entry
             .map_err(|e| format!("read {}: {e}", folder.display()))?
             .path();
@@ -217,9 +214,6 @@ pub fn each_json(folder: &Path) -> Result<Vec<(Name, std::path::PathBuf, String)
 /// The text of the file at `path`; none where there is none, and why where
 /// it can't be read.
 pub fn read(path: &Path) -> Result<Option<String>, String> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("read {}: {e}", path.display())),
-    }
+    let read = crate::declared::present(std::fs::read_to_string(path));
+    read.map_err(|e| format!("read {}: {e}", path.display()))
 }

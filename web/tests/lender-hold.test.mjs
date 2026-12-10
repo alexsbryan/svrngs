@@ -72,7 +72,7 @@ test('Until a time sends the instant the typed time names when pressed', () => {
   assert.ok(until.to.mine.at > Date.now() / 1000, JSON.stringify(until));
 });
 
-// Planted, watched failing: `pause` sent without `pauses`.
+// Planted, watched failing: `pause` sent without `yes`.
 test('the row holds for an hour from the press, and asks before it pauses sharing', () => {
   const { step } = CHANGE('films', () => {});
   const idle = { at: { change: 'idle' }, said: '', groups: [] };
@@ -92,7 +92,7 @@ test('the row holds for an hour from the press, and asks before it pauses sharin
   const {
     effects: [paused],
   } = step(asked, { type: 'pause', to });
-  assert.deepEqual(paused, { run: 'change', to, pauses: true, failed: 'refused' });
+  assert.deepEqual(paused, { run: 'change', to, yes: true, failed: 'refused' });
   const { state: cancelled } = step(asked, { type: 'changed', why: 'not paused' });
   assert.equal(cancelled.asking, undefined);
 });

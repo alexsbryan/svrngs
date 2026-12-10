@@ -4,6 +4,9 @@
 # with changes not going in is left for those steps, so nothing else is swept.
 # A trust floor change staged whole is said could-not-judge there, and its
 # reason judged by commit-msg, which reads the message this hook cannot.
+# A check running in this checkout refuses the commit at once, before anything is formatted: a commit mid-run changes
+# the files it is judging, and `cargo fmt --all` rewrites the workspace (docs/CHECKS.md, "One check a checkout").
+python3 scripts/one_check.py free || exit 1
 files=$(git diff --cached --name-only --diff-filter=ACM)
 for file in $files; do
   git diff --quiet -- "$file" || continue

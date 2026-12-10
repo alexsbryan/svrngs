@@ -2,9 +2,7 @@
 //! What svrngs reads of this computer's sockets, now, never kept: whose a socket is (LEND_OWNER.md §2) and a share's
 //! port (SHARE_BINDING §5.1, §5.2).
 
-use std::collections::BTreeMap;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 
@@ -313,7 +311,7 @@ fn waited<T, E>(mut look: impl FnMut() -> Result<Option<T>, E>) -> Result<Option
 #[cfg(target_os = "linux")]
 fn read(at: SocketAddr, to: SocketAddr) -> Result<Owner, &'static str> {
     let states = !(1 << 6);
-    let listed = diag::dump(Raw::Tcp, states, at.port())?;
+    let listed = diag::dump(Raw::Tcp, states, Some(at.port()))?;
     let end = |d: &&diag::Diag| same(d.local, at) && same(d.peer, to);
     let mut uids = listed.iter().filter(end).map(|d| d.uid);
     match uids.next() {
@@ -339,7 +337,7 @@ fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unre
     let Some(conn) = conn else {
         return Ok((read, Took::Datagram));
     };
-    let end = || diag::dump(Raw::Tcp, diag::ESTABLISHED | diag::SYN_RECV, port);
+    let end = || diag::dump(Raw::Tcp, diag::ESTABLISHED | diag::SYN_RECV, Some(port));
     let found = waited(|| Ok(end()?.into_iter().find(|d| same(d.peer, conn.local))));
     let found = found.map_err(Unread::Failed)?;
     let found = found.ok_or(Unread::Failed("the connection's server end isn't listed"))?;
@@ -423,7 +421,7 @@ mod linux {
             Raw::Tcp => diag::LISTEN | diag::BOUND,
             Raw::Udp => u32::MAX,
         };
-        let listed = diag::dump(raw, on, port).map_err(Unread::Failed)?;
+        let listed = diag::dump(raw, on, Some(port)).map_err(Unread::Failed)?;
         let inodes = || listed.iter().map(|d| d.inode).collect();
         let procs = if held { procs(&inodes()) } else { Procs::new() };
         let holders = |d: &diag::Diag| -> BTreeSet<Process> {
@@ -573,9 +571,13 @@ mod diag {
     #[cfg(target_os = "linux")]
     pub(super) const SYN_RECV: u32 = 1 << 3;
 
-    /// The sockets of `raw` in `states` whose local port is `port`.
+    /// The sockets of `raw` in `states` whose local port is `port`, or on any port for none.
     #[cfg(target_os = "linux")]
-    pub(super) fn dump(raw: Raw, states: u32, port: u16) -> Result<Vec<Diag>, &'static str> {
+    pub(super) fn dump(
+        raw: Raw,
+        states: u32,
+        port: Option<u16>,
+    ) -> Result<Vec<Diag>, &'static str> {
         use netlink_sys::{protocols::NETLINK_SOCK_DIAG, Socket, SocketAddr as Kernel};
         let failed = |e: std::io::Error| {
             tracing::debug!(target: "uid", error = %e, "uid: sock_diag failed");
@@ -597,20 +599,20 @@ mod diag {
         Ok(found)
     }
 
-    /// The dump request: netlink head, `inet_diag_req_v2`, and a bytecode filter on local port `port`
+    /// The dump request: netlink head, `inet_diag_req_v2`, and for `port` a bytecode filter on it
     /// (`INET_DIAG_BC_S_EQ`); jumping 12 refuses a socket.
-    pub(super) fn request(family: u8, raw: Raw, states: u32, port: u16) -> Vec<u8> {
-        let mut asked = [0; 84];
+    pub(super) fn request(family: u8, raw: Raw, states: u32, port: Option<u16>) -> Vec<u8> {
+        let (mut asked, len) = ([0; 84], if port.is_some() { 84u8 } else { 72 });
         let mut put = |at: usize, bytes: &[u8]| asked[at..at + bytes.len()].copy_from_slice(bytes);
-        put(0, &84u32.to_ne_bytes());
+        put(0, &u32::from(len).to_ne_bytes());
         put(4, &[20u16.to_ne_bytes(), 0x301u16.to_ne_bytes()].concat());
         put(16, &[family, if raw == Raw::Tcp { 6 } else { 17 }]);
         put(20, &states.to_ne_bytes());
         put(72, &[12u16.to_ne_bytes(), 1u16.to_ne_bytes()].concat());
         put(76, &[11, 8]);
         put(78, &12u16.to_ne_bytes());
-        put(82, &port.to_ne_bytes());
-        asked.to_vec()
+        put(82, &port.unwrap_or(0).to_ne_bytes());
+        asked[..usize::from(len)].to_vec()
     }
 
     /// Puts each socket in `answer`, one receive's messages, into `found`; whether the dump is done (`NLMSG_DONE`); or
@@ -757,14 +759,7 @@ fn scanned(me: u32, raw: Raw, port: u16, end: Option<Ends>) -> Result<mac::Scan,
 /// IPv6-any taken as dual (ntstat.c).
 #[cfg(target_os = "macos")]
 fn datagrams(me: u32, port: u16) -> Result<Read, Unread> {
-    let pid = std::process::id();
-    let own =
-        mac::bsd(pid as i32).ok_or(Unread::Failed("this process's own record can't be read"))?;
-    let answer = mac::kernel(mac::Ask::Stats).map_err(|e| {
-        tracing::debug!(target: "uid", port, error = %e, "uid: ntstat didn't answer");
-        Unread::Failed("this Mac's UDP sockets can't be listed")
-    })?;
-    let listed = record::stats(&answer, (pid, me, own.2)).map_err(Unread::Failed)?;
+    let listed = stats(me)?;
     let socket = |s: &record::Stat| binding::Socket {
         id: s.srcref,
         cgroup: None,
@@ -785,6 +780,49 @@ fn datagrams(me: u32, port: u16) -> Result<Read, Unread> {
         sockets,
         unlisted: false,
     })
+}
+
+/// Every UDP socket on this Mac as ntstat lists it ([`record::stats`]), or why not.
+#[cfg(target_os = "macos")]
+fn stats(me: u32) -> Result<Vec<record::Stat>, Unread> {
+    let pid = std::process::id();
+    let own =
+        mac::bsd(pid as i32).ok_or(Unread::Failed("this process's own record can't be read"))?;
+    let answer = mac::kernel(mac::Ask::Stats).map_err(|e| {
+        tracing::debug!(target: "uid", error = %e, "uid: ntstat didn't answer");
+        Unread::Failed("this Mac's UDP sockets can't be listed")
+    })?;
+    record::stats(&answer, (pid, me, own.2)).map_err(Unread::Failed)
+}
+
+/// The UDP ports this account's programs hold, as Lend apps offers a game's (GIVE §6.1); Linux's unconnected alone.
+#[cfg(target_os = "macos")]
+pub fn datagram_ports() -> Result<BTreeSet<u16>, Unread> {
+    let me = mine().map_err(Unread::Failed)?;
+    Ok((stats(me)?.iter().filter(|s| s.uid == me))
+        .map(|s| s.local.port())
+        .collect())
+}
+
+#[cfg(target_os = "linux")]
+pub fn datagram_ports() -> Result<BTreeSet<u16>, Unread> {
+    let me = mine().map_err(Unread::Failed)?;
+    let listed = diag::dump(Raw::Udp, u32::MAX, None).map_err(Unread::Failed)?;
+    let open = listed.iter().filter(|d| d.uid == me && d.peer.port() == 0);
+    Ok(open.map(|d| d.local.port()).collect())
+}
+
+#[cfg(windows)]
+pub fn datagram_ports() -> Result<BTreeSet<u16>, Unread> {
+    let rows = rows(false).map_err(Unread::Failed)?;
+    Ok((rows.iter().filter(|r| ours(r.pid).is_some()))
+        .map(|r| r.local.port())
+        .collect())
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+pub fn datagram_ports() -> Result<BTreeSet<u16>, Unread> {
+    Err(Unread::NoReader)
 }
 
 /// The process that last used `stat`'s socket, if the process at that pid `now` is the same one: pids are reused,

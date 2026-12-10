@@ -33,10 +33,11 @@ export const SAID = {
   looking: () => 'Looking for apps on this computer…',
   unread: (state) => `You looked, and what runs on this computer cannot be read: ${state.why}`,
   // `state.found` is the look's, which set 'looked' with it.
-  looked: (state) =>
-    /** @type {Shown[]} */ (state.found).length
-      ? ''
-      : 'No other apps found. Start one, then look again.',
+  looked: (state) => {
+    const missed = state.unlisted ? ` UDP ports can’t be listed here: ${state.unlisted}.` : '';
+    const found = /** @type {Shown[]} */ (state.found).length > 0;
+    return `${found ? '' : 'No other apps found. Start one, then look again.'}${missed}`;
+  },
 };
 
 // A program found running here, one line under "What you lend": what
@@ -57,6 +58,12 @@ const FIELDS = [
   ['name', 'Its name: '],
   ['kind', 'Which program: '],
 ];
+// A TCP port's choice, which a connect can't make: a page, or a port as it is (GIVE §6.1).
+/** @type {[string, string][]} */
+const AS = [
+  ['', 'A page, opened in a browser'],
+  ['tcp', 'A port, for a program to connect to'],
+];
 
 /**
  * A program found: it, HOME's groups to lend it to, and HOME's
@@ -72,16 +79,34 @@ const FIELDS = [
 const chosen = (groups, ticked) =>
   groups.filter((group) => ticked.includes(group.id)).map((group) => group.name ?? 'this group');
 
-// The process the look showed on a port and its start, which the lend
-// sends, so a program that changed since is refused (SHARE_BINDING §5.1).
-/** @param {Shown} shown */
-const shownProcess = ({ answer }) => ({ pid: answer?.pid ?? null, start: answer?.start ?? null });
+// A program found, unlent: its fields filled with the program the table knows by name, a UDP port a port, and the
+// process the look showed and its start, so one that changed since is refused (SHARE_BINDING §5.1).
+/** @param {Shown} shown @returns {import('./lend-found.js?v=__VERSION__').State} */
+const unlent = ({ port, raw, program, answer }) => ({
+  at: { lend: 'unlent' },
+  port,
+  raw: raw ?? '',
+  name: program ?? '',
+  kind: program ?? '',
+  said: '',
+  groups: [],
+  pid: answer?.pid ?? null,
+  start: answer?.start ?? null,
+});
+
+// A TCP port svrngs doesn't know asks which it is, page or port; a UDP one is a port (GIVE §6.1).
+/** @param {{ shown: Shown, raw: string, send: (message: import('./lend-found.js?v=__VERSION__').Message) => void }} props */
+const PageOrPort = ({ shown, raw, send }) =>
+  !shown.kind &&
+  !shown.raw &&
+  html`<${Field} name="raw" words="What is it? " value=${raw} options=${AS} send=${send} />`;
 // A program found's line: the kind svrngs knows, else the program the look
 // read answering on its port, by name, and its address.
 /** @param {Shown} shown */
-const line = ({ kind, answer, port }) => {
+const line = ({ kind, answer, port, raw }) => {
   const what = kind ?? answer?.program ?? (answer && answered(answer));
-  return what ? `${what}, at localhost:${port}` : `Something at localhost:${port}`;
+  const at = raw ? `UDP port ${port}` : `localhost:${port}`;
+  return what ? `${what}, at ${at}` : `Something at ${at}`;
 };
 
 // What svrngs keeps private of it and, once reviewed, the paths apps may
@@ -99,16 +124,7 @@ const Details = ({ keeps, sends, rows = [], by = '' }) =>
 
 /** @param {FoundProps} props */
 export function Found({ r: shown, groups, home }) {
-  const program = shown.program ?? '';
-  const [state, send] = useMachine('LEND', LEND(home), {
-    at: { lend: 'unlent' },
-    port: shown.port,
-    name: program,
-    kind: program,
-    said: '',
-    groups: [],
-    ...shownProcess(shown),
-  });
+  const [state, send] = useMachine('LEND', LEND(home), unlent(shown));
   const names = chosen(groups, state.groups).join(' and ');
   const done = useRef(/** @type {HTMLParagraphElement | null} */ (null));
   useEffect(() => done.current?.focus(), [state.at.lend]);
@@ -130,7 +146,7 @@ export function Found({ r: shown, groups, home }) {
     <li>
       <details>
         <summary>${line(shown)}</summary>
-        ${fields}
+        <${PageOrPort} shown=${shown} raw=${state.raw} send=${send} /> ${fields}
         <p>${needs(shown)} Who can open ${kind}?</p>
         <${GroupChoice}
           groups=${groups}

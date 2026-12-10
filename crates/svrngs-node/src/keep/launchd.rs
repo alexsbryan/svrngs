@@ -291,18 +291,8 @@ impl Os for Launchd {
         let alone = |s| crate::job::alone(&read.read, s, crate::uid::descends);
         let owned = scope.as_ref().is_some_and(alone);
         // Podman's machine forwards a container's port by gvproxy, which no agent starts: the one branch past `alone`.
-        let forwarded = || -> Result<bool, String> {
-            let label = format!("label={}={}", super::render::LABEL, name.as_str());
-            let filter = [
-                "ps",
-                "--quiet",
-                "--filter",
-                &label,
-                "--filter",
-                "status=running",
-            ];
-            let runs = (self.podman()?).run(&filter).map_err(|e| e.to_string())?;
-            Ok(gvproxy(&read) && !runs.trim().is_empty())
+        let forwarded = || {
+            Ok::<_, String>(gvproxy(&read) && !running(&self.podman()?, name)?.trim().is_empty())
         };
         let forwarded = !owned && forwarded()?;
         tracing::debug!(target: "keep", name = name.as_str(), port, pid, owned, forwarded, "keep: whether its agent alone answers on its port");
@@ -325,6 +315,36 @@ impl Os for Launchd {
         let said = std::fs::read_to_string(log).ok().and_then(|t| tail(&t));
         (ended, said)
     }
+}
+
+/// The ports the running container labelled `name` publishes, as `podman inspect` gives them: a line each, as
+/// `2456/udp 127.0.0.1:34567`.
+pub(crate) fn ports(podman: &Podman, name: &Name) -> Result<String, String> {
+    let ids = running(podman, name)?;
+    let each = "{{range $to, $on := .NetworkSettings.Ports}}{{range $on}}{{$to}} {{.HostIP}}:{{.HostPort}}\n{{end}}{{end}}";
+    let mut inspect = vec!["inspect", "--format", each];
+    inspect.extend(ids.split_whitespace());
+    match ids.trim().is_empty() {
+        true => Ok(String::new()),
+        false => podman.run(&inspect).map_err(|e| e.to_string()),
+    }
+}
+
+/// The pid of Podman's machine's gvproxy, from the file Podman keeps beside its API socket: its own record, not a name.
+pub(crate) fn forwarder(podman: &Podman) -> Result<u32, String> {
+    let format = "{{.ConnectionInfo.PodmanSocket.Path}}";
+    let api = podman.run(&["machine", "inspect", "--format", format]);
+    let file = Path::new(&api.map_err(|e| e.to_string())?).with_file_name("gvproxy.pid");
+    let pid = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let unread = |_| format!("{} names no process", file.display());
+    pid.trim().parse().map_err(unread)
+}
+
+/// The ids of the running containers labelled `name`, as `podman ps` lists them: none where none runs.
+fn running(podman: &Podman, name: &Name) -> Result<String, String> {
+    let label = format!("label={}={}", super::render::LABEL, name.as_str());
+    let running = ["ps", "--quiet", "-f", &label, "-f", "status=running"];
+    podman.run(&running).map_err(|e| e.to_string())
 }
 
 /// Whether every socket in `read` is held, and only by gvproxy, by its executable's name.

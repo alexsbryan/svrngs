@@ -8,6 +8,8 @@ cd "$(dirname "$0")/.."
 # scripts/schedule.py runs each (below); the run's notes, its cleaning and
 # its board are the check.sh's that started it.
 one=${SVRNGS_ONE:-}
+# One check a checkout: two whole runs 28 s apart in one worktree emptied each other's scenes (2026-12-10; docs/CHECKS.md).
+[ -n "$one" ] || { mkdir -p target && exec 9<>target/check.lock && python3 scripts/one_check.py take $$; } || exit 1
 # One Node, .nvmrc's (scripts/tests/test_node.py). A shell whose node is
 # another gets nvm's copy of it, where nvm has one, and is told: the check
 # and the commit hook read the same from any shell, with nothing to set.
@@ -33,8 +35,8 @@ failed=0
 [ "${1:-}" != --steps ] || export SVRNGS_STEPS=$2
 # A whole run notes its verdict on its commit as it ends (scripts/verdicts.py
 # `note`; DESIGN §7, "A computer updates only from a signed release"): HEAD
-# as it begins, where no tracked file has changed.
-[ -n "$one" ] || [ -n "${1:-}" ] || ! git diff --quiet HEAD || whole=$(git rev-parse HEAD)
+# as it begins, where no tracked or untracked file differs from HEAD.
+[ -n "$one" ] || [ -n "${1:-}" ] || ! python3 scripts/verdicts.py clean || whole=$(git rev-parse HEAD)
 # Each step's time limit, so a hung step fails in minutes, not when the
 # loop's budget ends (capability-step-limit: `app laws` held 2h35m, its
 # runner kept open by a page test's server). The limit is 5 times the step's
@@ -137,9 +139,10 @@ step() {  # step <name> <command...>
   rm -f "$unjudged" "$unran"
   git ls-files --others --exclude-standard >/tmp/svrngs-check.$$.untracked
   times >/tmp/svrngs-check.$$.cpu
-  SVRNGS_STEP=$name "$@" >/tmp/svrngs-check.$$ 2>&1 & running=$!
-  (sleep "$limit"; kill -TERM -$running) 2>/dev/null & watch=$!
-  (while kill -0 $running; do date +'at %s'; ps -axo pgid=,pid=,rss=,time= | awk -v g=$running '$1 == g { print $2, $3, $4 }'; sleep 2; done) >/tmp/svrngs-check.$$.ps 2>/dev/null & sampler=$!
+  # Without fd 9, the lock, so it goes when this shell does, whatever a step leaves running (docs/CHECKS.md).
+  SVRNGS_STEP=$name "$@" 9>&- >/tmp/svrngs-check.$$ 2>&1 & running=$!
+  (sleep "$limit"; kill -TERM -$running) 2>/dev/null 9>&- & watch=$!
+  (while kill -0 $running; do date +'at %s'; ps -axo pgid=,pid=,rss=,time= | awk -v g=$running '$1 == g { print $2, $3, $4 }'; sleep 2; done) >/tmp/svrngs-check.$$.ps 2>/dev/null 9>&- & sampler=$!
   wait $running; status=$?; { kill -TERM -$watch -$sampler; kill -TERM -$running && sleep 2; kill -KILL -$running; } 2>/dev/null
   times >>/tmp/svrngs-check.$$.cpu
   # A file git doesn't ignore, new in the checkout since the step began, fails it: a program a test starts runs in a
@@ -150,7 +153,7 @@ step() {  # step <name> <command...>
   # A failed test docs/seams.tsv calls fragile is run again alone, once: passing there, the step is could-not-judge with
   # the test named, never passed; any other failure stands (scripts/again.py; docs/CHECKS.md, "A fragile test is run again alone").
   if [ $status != 0 ] && [ -z "$left" ] && ((SECONDS - began < limit)); then
-    SVRNGS_STEP=$name timeout "$limit" python3 scripts/again.py "$name" /tmp/svrngs-check.$$ "$@" >/tmp/svrngs-check.$$.again 2>&1 && status=0
+    SVRNGS_STEP=$name timeout "$limit" python3 scripts/again.py "$name" /tmp/svrngs-check.$$ "$@" 9>&- >/tmp/svrngs-check.$$.again 2>&1 && status=0
     cat /tmp/svrngs-check.$$.again >>/tmp/svrngs-check.$$
   fi
   if [ $status = 0 ] && [ -s "$unran" ]; then verdict=never-ran; echo "never-ran  $name ($((SECONDS - began)) s): $(cat "$unran")"; failed=1
@@ -206,7 +209,7 @@ step "workflows" cargo xtask workflows
 # one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler;
 # what the gate reaches; a whole run's verdict on its commit; what a release
 # leaves out of the tree it builds; a pull request's report).
-step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts scripts.tests.test_lean_check scripts.tests.test_pr_report scripts.tests.test_again
+step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts scripts.tests.test_lean_check scripts.tests.test_pr_report scripts.tests.test_again scripts.tests.test_ci_tier
 # All of the above takes under a minute, but for lean_check's first run in a
 # checkout: its cargo check of what the release builds into target/lean-check
 # took 53 s cold on an M-series Mac under load, then 0.3 to 4.4 s (2026-12-05).

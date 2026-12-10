@@ -190,22 +190,7 @@ scene!(
     /// runs and lends the stand-in too.
     give
 );
-/// Why Podman can't run an app here, or none when it answers.
-pub(crate) fn no_podman() -> Option<String> {
-    let ready = crate::podman::podman()
-        .args(["info", "--format", "{{.Host.Security.Rootless}}"])
-        .output();
-    match ready {
-        Ok(o) if o.status.success() => None,
-        Ok(o) => Some(format!(
-            "podman does not answer here: {}",
-            String::from_utf8_lossy(&o.stderr).trim()
-        )),
-        Err(e) => Some(format!(
-            "podman is not installed here ({e}), so no app can be kept"
-        )),
-    }
-}
+pub(crate) use crate::podman::unavailable as no_podman;
 
 /// Elm made by `founder`, `member` joined by link, Give brought with the stand-in's card and turned on on both: the two
 /// people and Elm's id.
