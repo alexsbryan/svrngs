@@ -19,11 +19,10 @@ use iroh_tickets::endpoint::EndpointTicket;
 use log::{info, warn};
 
 mod insecure_verifier;
-mod lamp;
 mod quic_crypto_provider;
 mod std_dns_resolver;
 
-use lamp::{Lamp, LetIn};
+use iroh_device::lamp::{self, Lamp, LetIn};
 
 const WIFI_CONFIG: &str = match option_env!("WIFI_CONFIG") {
     Some(value) => value,

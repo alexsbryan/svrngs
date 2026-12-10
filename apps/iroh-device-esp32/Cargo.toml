@@ -46,6 +46,8 @@ esp-idf-svc = "0.51"
 iroh = { version = "=1.4.2", default-features = false }
 iroh-relay = { version = "=1.4.2", default-features = false }
 iroh-tickets = "1.0.0"
+# The device contract, lamp and all (../iroh-device): one home for what svrngs expects of a device.
+iroh-device = { path = "../iroh-device" }
 tokio = { version = "1", features = ["rt", "time"] }
 rustls-rustcrypto = { git = "https://github.com/n0-computer/rustls-rustcrypto", branch = "feature-flag-algorithms-v0.0.2", default-features = false, features = ["std", "p256"] }
 rustls = { version = "0.23", default-features = false }

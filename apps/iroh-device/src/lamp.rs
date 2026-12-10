@@ -1,4 +1,4 @@
-//! The lamp's HTTP and the one key it lets in, with no radio: iroh-forwarder's tests run this file on a computer.
+//! The lamp's HTTP and the one key it lets in, with no radio, so iroh-forwarder's tests run it on a computer.
 
 use iroh::EndpointId;
 use iroh::endpoint::Connection;

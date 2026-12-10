@@ -2008,6 +2008,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "iroh-device"
+version = "0.1.0"
+dependencies = [
+ "iroh",
+]
+
+[[package]]
 name = "iroh-device-esp32"
 version = "0.1.0"
 dependencies = [
@@ -2016,6 +2023,7 @@ dependencies = [
  "embuild",
  "esp-idf-svc",
  "iroh",
+ "iroh-device",
  "iroh-relay",
  "iroh-tickets",
  "log",

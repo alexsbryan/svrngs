@@ -130,7 +130,7 @@ def refused(tree, test):
 # refused as a stray until it is named here.
 ELSEWHERE = {
     "apps/iroh-device-esp32": "an ESP32's firmware, built by the esp toolchain (its README); "
-                              "its HTTP and admission, src/lamp.rs, run in iroh-forwarder's tests",
+                              "the device contract it builds on, apps/iroh-device, is a member",
 }
 
 

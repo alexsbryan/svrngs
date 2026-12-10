@@ -1,11 +1,8 @@
-//! The ESP32 lamp's own HTTP and admission (apps/iroh-device-esp32/src/lamp.rs) behind the forwarder, on a computer.
-
-#[path = "../../iroh-device-esp32/src/lamp.rs"]
-mod lamp;
+//! The device contract's lamp (apps/iroh-device/src/lamp.rs), as the ESP32 runs it, behind the forwarder, on a computer.
 
 use iroh::endpoint::presets;
 use iroh::{Endpoint, EndpointId, RelayMode};
-use lamp::{Lamp, LetIn};
+use iroh_device::lamp::{self, Lamp, LetIn};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};

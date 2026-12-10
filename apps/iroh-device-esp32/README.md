@@ -103,15 +103,15 @@ shows the page, `GET /state` answers `{"on":false,"asked_by":"Bo"}`, and
 
 ## Make it yours
 
-- The page and its routes are in `src/lamp.rs`, in `answer`. The protocol
-  name is `ALPN` there. Use a name of your own, and give it to
-  `svrngs share --alpn`.
+- The page and its routes are in `../iroh-device/src/lamp.rs`, in
+  `answer`. The protocol name is `ALPN` there. Use a name of your own, and
+  give it to `svrngs share --alpn`.
 - Keep reading each request to its blank line before you answer, as `serve`
   does. A request can arrive in pieces, and a header such as
   `x-svrngs-person` can be in a later piece.
 - `RELAY` names another relay at build time. It is `https://relay.svrnme.sh`
   unless you set it.
-- iroh-forwarder's tests run `src/lamp.rs` on a computer, behind the
+- iroh-forwarder's tests run that `lamp.rs` on a computer, behind the
   forwarder svrngs uses: `cargo test -p iroh-forwarder --test esp32_lamp`
   from the svrngs checkout.
 
