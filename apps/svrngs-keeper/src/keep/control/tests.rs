@@ -16,13 +16,6 @@ use super::super::model::{Model, RUN, name, native};
 use super::super::{Applied, Effect, Intent, Name, Observed, Status, Want};
 use super::*;
 
-#[allow(
-    clippy::duplicate_mod,
-    reason = "the one hang guard; the other unit tests load it too"
-)]
-#[path = "../../../../../crates/svrngs-node/tests/common/timing.rs"]
-mod timing;
-
 struct Modeled(Mutex<Model>);
 
 impl Os for Modeled {
@@ -37,15 +30,22 @@ impl Os for Modeled {
     }
 }
 
-/// The loop's report, asked until `done` holds of it, inside the hang guard alone (timing.rs `until_sync`).
+/// The loop's report, asked until `done` holds of it, inside a 120 s hang guard alone, never the claim (as timing.rs's).
+#[expect(clippy::disallowed_methods, reason = "a hang guard reads the clock")]
 fn until(control: &Control, done: impl Fn(&Report) -> bool) -> Report {
-    timing::until_sync("the loop's report", || {
+    let began = std::time::Instant::now();
+    loop {
         let report = control.report().unwrap();
-        match done(&report) {
-            true => Ok(report),
-            false => Err(format!("{report:?}")),
+        if done(&report) {
+            return report;
         }
-    })
+        let waited = began.elapsed();
+        assert!(
+            waited < Duration::from_secs(120),
+            "the loop's report: not within the hang guard; last seen:\n{report:?}"
+        );
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }
 
 /// A program asked for before its slice exists: slice and unit written and read in one round, started in the next, from

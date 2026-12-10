@@ -37,6 +37,3 @@ model = []
 [dev-dependencies]
 # The forked systemd tests' scratch folder (src/systemd/tests.rs).
 tempfile = "3"
-# The workspace's one hang guard (svrngs-node tests/common/timing.rs), which the controller's tests load; its async
-# wait takes tokio, as svrngs-node's tests have it.
-tokio = { version = "1", features = ["full"] }
