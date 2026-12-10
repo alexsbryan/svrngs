@@ -1351,3 +1351,35 @@ fn each_write_of_a_lend_keeps_its_code_and_what_became_of_its_approval() {
         "each with its time"
     );
 }
+
+/// Eudoxia's `lend::reaches` judges every audience and group as the node's own rule did, kept here as the witness.
+#[test]
+fn which_groups_a_lend_reaches_is_eudoxia_s_and_as_before() {
+    let old = |lend: &Lend, group: &str| match &lend.source {
+        Source::Carried(_, own) => own == group,
+        Source::Port(_) | Source::Raw(..) => {
+            matches!(&lend.terms.audience, Audience::Selected(ids) if ids.iter().any(|id| id == group))
+        }
+    };
+    let mut lends = vec![Lend::carried("money", "house").unwrap()];
+    for audience in [
+        Audience::Legacy,
+        Audience::Selected(vec![]),
+        Audience::Selected(vec!["house".into(), "trip".into()]),
+    ] {
+        let mut lend = Lend::carried("money", "house").unwrap();
+        lend.source = Source::Port(NonZeroU16::new(8096).unwrap());
+        lend.terms.audience = audience;
+        lends.push(lend);
+    }
+    for lend in &lends {
+        for group in ["house", "trip", "yard", ""] {
+            assert_eq!(
+                lend.reaches(group),
+                old(lend, group),
+                "{:?} {group}",
+                lend.source
+            );
+        }
+    }
+}
