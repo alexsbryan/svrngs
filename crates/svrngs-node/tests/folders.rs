@@ -839,27 +839,23 @@ async fn a_stopped_folder_writes_no_act_deletes_nothing_and_resumes_without_rese
     group.close().await;
 }
 
-/// **A folder whose every file is gone at once deletes nothing for the group, and says so.** Red with no refusal: Ana
-/// loses both.
+/// **A folder whose directory is gone deletes nothing for the group, and says so**, one file or many. Red with no
+/// refusal: Ana loses a.bin.
 #[tokio::test]
-async fn a_folder_whose_every_file_is_gone_at_once_deletes_nothing_for_the_group() {
+async fn a_folder_whose_directory_is_gone_deletes_nothing_for_the_group() {
     let group = Group::new().await;
     let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (ana, ben) = (
         both_ways(&group.ana, ra.path()).await,
         both_ways(&group.ben, rb.path()).await,
     );
-    for name in ["a.bin", "b.bin"] {
-        std::fs::write(ana.join(name), noise(10_000, name.as_bytes())).unwrap();
-    }
-    let both = || ben.join("a.bin").exists() && ben.join("b.bin").exists();
-    until("Ana's files reach Ben", &group, both).await;
-    // The plant: Ben's directory empty as his node takes it up again, as a disk unplugged while svrngs was off.
-    assert_eq!(stop_sharing(&group.ben, &ben).await.0, 200);
-    for name in ["a.bin", "b.bin"] {
-        std::fs::remove_file(ben.join(name)).unwrap();
-    }
-    both_ways(&group.ben, rb.path()).await;
+    std::fs::write(ana.join("a.bin"), noise(10_000, b"the only file")).unwrap();
+    until("Ana's file reaches Ben", &group, || {
+        ben.join("a.bin").exists()
+    })
+    .await;
+    // The plant: a one-file folder's directory gone while svrngs runs, as an unplugged disk's.
+    std::fs::remove_dir_all(&ben).unwrap();
     let said = || async {
         let answer = http()
             .get(format!("http://{}/v1/groups", group.ben.api_addr()))
@@ -875,11 +871,11 @@ async fn a_folder_whose_every_file_is_gone_at_once_deletes_nothing_for_the_group
             .then_some(())
             .ok_or_else(|| format!("vanished: {vanished}"))
     };
-    timing::until("Ben's home page says his folder's files are all gone", said).await;
+    timing::until("Ben's home page says his folder is gone", said).await;
     group.settle().await;
     assert!(
-        ana.join("a.bin").exists() && ana.join("b.bin").exists(),
-        "Ana keeps both: {:?}",
+        ana.join("a.bin").exists(),
+        "Ana keeps it: {:?}",
         names(&ana)
     );
     group.close().await;

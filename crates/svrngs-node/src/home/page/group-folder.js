@@ -34,7 +34,7 @@ export function Folder({ g: group, dir, home }) {
       <button onClick=${open}>Open shared files${which} in ${where}</button>
       ${state.said}
     </p>
-    ${group.vanished?.includes(dir) && html`<p>Every file in ${dir} is gone from this computer at once, as when a disk is unplugged, so svrngs deleted nothing for the group. Put the files back, or stop sharing this folder.</p>`}
+    ${group.vanished?.includes(dir) && html`<p>${dir} is gone from this computer, as when its disk is unplugged, so svrngs deleted nothing for the group. Plug it back in, or stop sharing this folder.</p>`}
     <details><summary>Folder location</summary><p class="folder">${its(group)} is on this computer at ${dir}</p></details>
     <details>
       <summary>Stop sharing${which}</summary>

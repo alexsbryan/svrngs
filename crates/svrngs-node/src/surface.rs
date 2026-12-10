@@ -226,7 +226,7 @@ struct Held {
     /// Files no member gave, by writer and count (synced.rs `waiting_in`); `null` when the register can't be read, said
     /// at warn, never read as none waiting.
     waiting: Option<Vec<(Option<Person>, usize)>>,
-    /// Its directories whose last step was refused, every file held there gone at once (synced.rs `step`).
+    /// Its directories whose last step was refused, the directory itself gone or unreadable (synced.rs `step`).
     vanished: Vec<std::path::PathBuf>,
     /// Every path with several versions in its folders here (synced.rs `conflicts_in`); `null` when its record can't
     /// be read, never read as none.

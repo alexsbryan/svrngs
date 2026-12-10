@@ -98,7 +98,7 @@ pub enum FolderError {
     NotShared(PathBuf),
     #[error("{0} has one version now, so there is nothing to choose")]
     Settled(String),
-    #[error("every file in {0} is gone at once, as when a disk is unplugged, so nothing was deleted for the group: put the files back, or stop sharing the folder")]
+    #[error("{0} is gone from this computer, as when its disk is unplugged, so nothing was deleted for the group: plug it back in, or stop sharing the folder")]
     Vanished(PathBuf),
 }
 
@@ -138,7 +138,7 @@ pub struct Folders {
     waiting: watch::Sender<synced::Waiting>,
     /// Each synced directory's loop, by group and folder: its stop and its task, so stopping waits for it to end.
     loops: watch::Sender<BTreeMap<(String, String), (CancellationToken, JoinHandle<Option<()>>)>>,
-    /// The directories whose last step was refused, every file held gone at once (synced.rs `step`).
+    /// The directories whose last step was refused, the directory itself gone or unreadable (synced.rs `step`).
     vanished: watch::Sender<BTreeSet<PathBuf>>,
     /// Each person's app writes' and reads' due time, by group, app, first
     /// key and budget (carried.rs `Folders::refill`).

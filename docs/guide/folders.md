@@ -143,13 +143,14 @@ meanwhile is deleted for everyone then, as any delete is.
 Don't empty the folder to stop sharing it: what you delete there is
 deleted for everyone.
 
-## If every file disappears at once
+## If the folder itself disappears
 
-If every file in a shared folder is gone at once, svrngs deletes nothing
-for the group. This happens when the folder is on a disk that's unplugged.
-Your home page says so under the folder. Plug the disk back in, or put the
-files back, and syncing carries on. If you meant to stop, stop sharing
-the folder instead.
+If a shared folder itself is gone from your computer, svrngs deletes
+nothing for the group. This happens when the folder is on a disk that's
+unplugged. Your home page says so under the folder. Plug the disk back
+in, and syncing carries on. If you meant to stop, stop sharing the folder
+instead. Emptying the folder is different: what you delete there is
+deleted for everyone.
 
 ## If something goes wrong
 

@@ -2481,10 +2481,11 @@ Seven calls:
    (`share --folder <dir> --stop`, or the home page) is this computer's
    alone: it takes the directory out of `synced.json` and ends its loop
    between steps, writes no act, deletes no file, and keeps the directory's
-   kept state, so sharing again sends only what changed. A step that would
-   delete every file it holds, more than one, is refused and said on the
-   home page (`vanished` in `/v1/groups`): an unplugged disk's empty mount
-   point is not a delete. Every path with several versions is listed on the
+   kept state, so sharing again sends only what changed. A step whose
+   directory is gone or unreadable is refused and said on the home page
+   (`vanished` in `/v1/groups`): an unplugged disk is not a delete of every
+   file in it, whatever their number. Emptying a folder leaves its
+   directory, so it syncs as deletes. Every path with several versions is listed on the
    home page (`conflicts` in `/v1/groups`), whatever the file's type, with
    Keep this one and Keep both: one act this computer writes as its person
    (`Folders::settle`), served on the home page's own origin alone, never

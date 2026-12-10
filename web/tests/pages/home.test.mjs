@@ -671,7 +671,7 @@ test('a file changed on two computers is listed with Keep this one and Keep both
 // Stop sharing (canon can-9694ce11928b, choice 2): what stopping keeps is
 // said before its button, which asks /folder/stop for that folder alone and
 // has the groups read again; a refusal is said beside it. A folder whose
-// every file is gone at once is said with what to do (/v1/groups'
+// directory is gone is said with what to do (/v1/groups'
 // `vanished`). Planted, watched failing: not run yet (the operator stopped
 // every run on this Mac), so its plant is owed.
 test('a folder is stopped on this computer alone, said first, and a vanished one is said', async () => {
@@ -687,7 +687,7 @@ test('a folder is stopped on this computer alone, said first, and a vanished one
   assert.ok(said.includes(`This computer stops sharing ${dir}. Its files stay here`), said);
   assert.ok(said.includes(`svrngs share --folder ${dir} --group house`), said);
   assert.ok(
-    said.includes('Every file in /home/ada/house is gone from this computer at once'),
+    said.includes('/home/ada/house is gone from this computer, as when its disk is unplugged'),
     said,
   );
   assert.ok(page.text('#home details > summary').includes('Stop sharing'));

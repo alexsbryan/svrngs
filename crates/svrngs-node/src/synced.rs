@@ -466,7 +466,7 @@ impl Folders {
         self.write(&act, &k.group, &folder, files).await.map(drop)
     }
 
-    /// Which of `dirs` last refused a step, every file held there gone at once, for `/v1/groups`.
+    /// Which of `dirs` last refused a step, the directory itself gone or unreadable, for `/v1/groups`.
     pub(crate) fn vanished_of(&self, dirs: &[PathBuf]) -> Vec<PathBuf> {
         let gone = self.vanished.borrow();
         dirs.iter().filter(|d| gone.contains(*d)).cloned().collect()
@@ -532,6 +532,11 @@ impl Folders {
     ) -> Result<usize, FolderError> {
         let t0 = Instant::now();
         let ms = |t: Instant| t.elapsed().as_millis() as u64;
+        // A folder whose root is gone, as an unplugged disk's, is not a delete of every file in it: nothing is looked at.
+        if !std::fs::metadata(dir).is_ok_and(|m| m.is_dir()) {
+            tracing::warn!(target: "folder", folder, dir = %dir.display(), "synced: refused — the folder's directory is gone or unreadable, so nothing is deleted for the group");
+            return Err(FolderError::Vanished(dir.into()));
+        }
         // Read before anything is sent or deleted, so a group that cannot
         // be read stops the step by its name.
         let (holders, placed) = (self.holders(group)?, self.layout(group)?);
@@ -638,12 +643,6 @@ impl Folders {
                     base: Some(h.p.entry.clone()),
                 }),
         );
-        // A vanished folder is not a delete: an unplugged disk's empty mount point would delete every file for everyone.
-        let deletes = changes.iter().filter(|c| c.now.is_none()).count();
-        if deletes > 1 && deletes == held.len() {
-            tracing::warn!(target: "folder", folder, deletes, "synced: refused — every file held here is gone at once, so nothing is deleted for the group");
-            return Err(FolderError::Vanished(dir.into()));
-        }
         let (take_ms, t) = (ms(t), Instant::now());
         let sent = changes.len();
         if !changes.is_empty() {
