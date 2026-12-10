@@ -60,6 +60,70 @@ refused. Record the run under svrn-docs `rings/demo/runs/`.
 
 ## Unreleased
 
+V1.22.0 lends a game's ports as one and keeps a lend working through
+restarts and reboots, lets your group agree on what stays closed of a
+program, lets you stop sharing a folder and settle a conflict from your
+home page, and gives each engineer on a team the same kind of address for
+a dev server.
+
+**Lend a game with all its ports.** Sam runs a Valheim server, which takes
+two UDP ports, 2456 and 2457. He lends the first, then the second with it:
+
+```
+svrngs share 2456 --udp --program valheim --name valheim --group House
+svrngs share 2457 --udp --with valheim
+```
+
+On Ana's home page that's one row, *Sam’s valheim*, with one **Connect**.
+It says "Connect to 127.0.0.1:2456." and, smaller, "also 2457 (UDP)":
+both ports open, one apart as on Sam's computer, so the game finds its
+second port where it looks. One **Stop** closes both. When `share` sees
+the game listening on a port next to the one Sam lent, it says the line to
+type. On the home page, **Lend apps** now lists UDP ports, and a lend's
+**More settings** has **Goes with**; **Stand alone** takes it out again.
+A friend on an older svrngs sees two rows and connects each. See [Lend a
+game with more than one
+port](docs/guide/games.md#lend-a-game-with-more-than-one-port).
+
+**A lend comes back after a restart or a reboot.** Overnight Sam's
+computer restarts for an update, and in the morning Valheim starts after
+svrngs does. Ana's next game reaches both ports, with nothing for Sam to
+approve: a UDP game follows its program through a restart now, as a TCP
+one already did. A program svrngs keeps running for you stays lent after
+its restart too, where before your group could find it closed. If
+another program has taken the port, the lend stays closed and Ana is told
+why. On **This computer**, **Lend** on the line of a program svrngs keeps
+but doesn't lend opens the lend for that program, named and ready, where
+it used to list everything running.
+
+**Keep part of a program back for your whole group.** Sam lends Ollama to
+House. svrngs ships no terms for Ollama, so `share` asks him: "Friends can
+reach every part of ollama. Keep any paths back? e.g. /api/delete". He
+types the paths for deleting, downloading and making models, and saves
+them as House's terms, `programs/ollama.txt` in House's folder, one line
+reading `- ollama keeps: /api/delete /api/pull /api/create`. When Bo lends
+Ollama to House next week, the same question starts from Sam's list, and
+`share` says in one line what friends can't open. The home page asks the
+same in its lend flow, with **Save these as your group’s terms**. Bo can
+chat with Sam's model; when he asks to delete one, Sam's computer refuses
+before Ollama sees it. See [Share what you keep back with your
+group](docs/guide/lend.md#share-what-you-keep-back-with-your-group).
+
+**Stop sharing a folder, and settle a conflict.** Lin shares her notes
+between her two Macs. She copied the folder across by hand first, and
+sharing it on both sends nothing twice: a file that's already the same
+stays as it is. One evening she edits the same note on each before they
+catch up. Her home page lists it under the folder, "changed on two
+computers", with **Keep this one** beside each version and **Keep both**.
+Later she takes the laptop out with **Stop sharing**, or `svrngs share
+--folder ~/Notes --stop`; nothing is deleted anywhere, and the other Mac
+keeps syncing. A folder on a disk that's unplugged deletes nothing for the
+group either, and syncing carries on when the disk is back. An app's
+plugin code never syncs, such as Obsidian's plugins, themes and snippets,
+so no one in the group can put code in your vault that runs on your
+computer. See [Stop sharing a
+folder](docs/guide/folders.md#stop-sharing-a-folder).
+
 **One address for your team's dev servers.** Mai, Jo and Ravi build a web
 app that signs people in through Auth0. Each runs the app on port 3000
 and lends it to their team: `svrngs share 3000 --name web --tells-origin
@@ -76,6 +140,28 @@ as Jo's svrngs starts. svrngs starts anyway, at a free port, and his home page n
 the program, says his callbacks won't match for now, and offers `svrngs
 restart` for once it lets go. The next start goes back to 7876 on its
 own.
+
+Also in this release:
+
+- When one of your group's meeting points stops, your computer keeps
+  reaching your friends through the others, where it could go quiet to
+  everyone for a while.
+- Joining from a link waits until your computer is online, and if it
+  isn't, says "This computer isn’t online yet" and to check your
+  connection, rather than blaming the computer that sent the link.
+- A mistyped command says what stopped and "Type `svrngs help` to see
+  every command.", rather than printing the whole help.
+- `svrngs share` with a container's name or another computer's address
+  says which it is and what to do: give the container a port on this
+  computer, or install svrngs on the other one and lend from there.
+- New guides: [svrngs next to Tailscale](docs/guide/tailscale.md), and
+  [Build a tool on your group](docs/guide/build-a-tool.md), for a small
+  tool backed by your group rather than Supabase or Firebase.
+
+Update as you always do, with **Update and restart** on your home page or
+`svrngs update`; a package manager updates the package. Your phone's page
+updates itself. A lend that a restart closed before this release stays
+closed until you press **Share this program instead** on its line once.
 
 ## V1.21.1, 9 December 2026
 
