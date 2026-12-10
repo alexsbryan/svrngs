@@ -800,10 +800,18 @@ fn unread(why: &str, error: &dyn std::fmt::Display) -> Response {
     LendRefusal::fault(why)
 }
 
+/// The one TCP port `GET /running` is asked about, a kept program's Lend's (#45); none, every port.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Only {
+    port: Option<NonZeroU16>,
+}
+
 /// `GET /running`: what answers here, TCP and UDP, less svrngs's own and what it lends, each [`shown`], and the kinds
 /// the table knows by name.
-async fn running(State(at): State<Asking>) -> Response {
-    let found = tokio::task::spawn_blocking(|| (share::listening(), crate::uid::datagram_ports()));
+async fn running(State(at): State<Asking>, Query(only): Query<Only>) -> Response {
+    let look = move || (share::listening(only.port), crate::uid::datagram_ports());
+    let found = tokio::task::spawn_blocking(look);
     let (all, (found, datagrams)) = match (lend::all(&at.door.data_dir), found.await) {
         (Ok(all), Ok(found)) => (all, found),
         (Err(e), _) => return unread("it cannot read what you lend already", &e),
@@ -819,7 +827,7 @@ async fn running(State(at): State<Asking>) -> Response {
     };
     let unlisted = datagrams.as_ref().err().map(ToString::to_string);
     let udp = (datagrams.unwrap_or_default().into_iter())
-        .filter(|p| share::OFFERED.contains(p) && !own.contains(p));
+        .filter(|p| only.port.is_none() && share::OFFERED.contains(p) && !own.contains(p));
     let ports: Vec<(Raw, NonZeroU16)> = (found.into_iter().map(|p| (Raw::Tcp, p)))
         .chain(udp.filter_map(NonZeroU16::new).map(|p| (Raw::Udp, p)))
         .filter(|row| !taken(row))

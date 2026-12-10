@@ -788,8 +788,8 @@ fn answers(port: &NonZeroU16) -> bool {
 /// is what a person started.
 pub const OFFERED: std::ops::RangeInclusive<u16> = 1024..=49151;
 
-/// Ports listening here, of those [`OFFERED`].
-pub fn listening() -> Vec<NonZeroU16> {
+/// Ports listening here, of those [`OFFERED`], or of `only`.
+pub fn listening(only: Option<NonZeroU16>) -> Vec<NonZeroU16> {
     let range = OFFERED;
     // Windows answers a closed port only after retrying (500 ms each; tests/home.rs, run 46458319055): probe only what
     // its table lists, or every port, said.
@@ -802,6 +802,7 @@ pub fn listening() -> Vec<NonZeroU16> {
         }
     };
     let ports: Vec<NonZeroU16> = range.into_iter().filter_map(NonZeroU16::new).collect();
+    let ports = only.map_or(ports, |port| vec![port]);
     let found: Vec<NonZeroU16> = std::thread::scope(|s| {
         let asked: Vec<_> = (ports.chunks(1000))
             .map(|c| s.spawn(|| c.iter().copied().filter(answers).collect::<Vec<_>>()))

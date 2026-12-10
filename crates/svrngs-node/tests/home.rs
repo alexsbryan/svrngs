@@ -2054,6 +2054,54 @@ async fn keep_sharing_it_is_offered_only_where_approving_it_would_be_taken() {
     alex.net().close().await;
 }
 
+/// **Asked about one port, the look reads it alone** (#45): a kept program's Lend gets its port's row.
+/// Red: every listener the whole look finds.
+#[tokio::test]
+async fn running_asked_about_one_port_reads_that_port_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let alex = on_wire::start(1, dir.path()).await;
+    // Ports Lend apps offers (share.rs `OFFERED`), held while the test runs.
+    let listen = |from: u16| {
+        (from..40_000)
+            .find_map(|p| std::net::TcpListener::bind(("127.0.0.1", p)).ok())
+            .expect("a free TCP port among those offered")
+    };
+    let kept = listen(20_000 + u16::try_from(std::process::id() % 10_000).unwrap());
+    let port = kept.local_addr().unwrap().port();
+    let other = listen(port + 1);
+    let other = u64::from(other.local_addr().unwrap().port());
+    let home = format!("svrngs.localhost:{}", alex.api_addr().port());
+    let own = "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\n";
+    let browser = Browser::of(&alex);
+    let look = |path: String| {
+        let (browser, home) = (&browser, &home);
+        async move { ask(browser, "GET", home, &path, own, "").await }
+    };
+    let ports = |got: &Got| {
+        let rows = got.json()["running"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        rows.iter()
+            .map(|r| r["port"].as_u64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    let all = look("/running".into()).await;
+    assert!(
+        ports(&all).contains(&other),
+        "the look finds the other: {}",
+        all.body
+    );
+    let one = look(format!("/running?port={port}")).await;
+    assert_eq!(
+        (one.status, ports(&one)),
+        (200, vec![u64::from(port)]),
+        "{}",
+        one.body
+    );
+    alex.net().close().await;
+}
+
 /// **Looking for what runs here, a failed read said and traced by which** (v1ui-findings (d); #160). Red: "could not be
 /// asked", no read or error named.
 #[tokio::test]
