@@ -2257,20 +2257,11 @@ fn keep_back(here: &impl Here, lend: &mut Lend, asked: bool, (by, port): (&str, 
 /// Offers to save what `lend` keeps back as its groups' `programs/<kind>.txt` (can-73253e18435e), when it differs from
 /// `theirs`.
 fn offer_terms(here: &impl Here, lend: &Lend, theirs: &str) -> Result<(), Refusal> {
-    let (kind, kept) = (&lend.kind, &lend.terms.refused);
-    let suggested = share::kept_of(kind, theirs);
-    let same = kept.iter().all(|p| suggested.contains(p)) && suggested.iter().all(|p| kept.contains(p));
-    tracing::debug!(target: "cli", lend = %lend.name, same, "cli: share — whether its paths are offered as its groups' terms");
-    let asked = format!("Save this as your groups' terms for {kind}, so whoever lends it next is offered the same? Type y, then press Enter: ");
-    if same || !said_yes(here, &lend.name, &asked)? {
-        return Ok(());
-    }
-    let text = share::with_kept(kind, theirs, kept);
-    for group in lend.terms.audience.ids().unwrap_or_default() {
-        match svrngs_node::folder::save_terms(here.root(), group, kind, &text) {
-            Ok(path) => eprintln!("Saved as {}.", path.display()),
-            Err(why) => eprintln!("Not saved: {why}."),
-        }
+    let offers = share::offers(&lend.kind, &lend.terms.refused, theirs);
+    tracing::debug!(target: "cli", lend = %lend.name, offers, "cli: share — its paths offered as its groups' terms where they differ");
+    let asked = format!("Save this as your groups' terms for {}, so whoever lends it next is offered the same? Type y, then press Enter: ", lend.kind);
+    if offers && said_yes(here, &lend.name, &asked)? {
+        eprintln!("{}", svrngs_node::folder::save_terms(here.root(), lend, theirs));
     }
     Ok(())
 }

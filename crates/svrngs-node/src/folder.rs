@@ -744,19 +744,23 @@ pub(crate) fn dirs_of(data_dir: &Path, group: &str) -> Result<Vec<PathBuf>, Stri
         .collect())
 }
 
-/// Saves `text` as `group`'s `programs/<kind>.txt` in its folder here, which carries it to the group (CONTRACTS §2);
-/// or why not.
-pub fn save_terms(data_dir: &Path, group: &str, kind: &crate::lend::Program, text: &str) -> Result<PathBuf, String> {
-    let dirs = dirs_of(data_dir, group)?;
-    tracing::debug!(target: "folder", group, %kind, dirs = dirs.len(), "folder: a lend's paths saved as its group's terms, or no folder to save them in");
+/// Saves what `lend` keeps back as its groups' `programs/<kind>.txt`, `terms` the file it was lent with, in each one's
+/// folder here, which carries it (CONTRACTS §2).
+pub fn save_terms(data_dir: &Path, lend: &crate::lend::Lend, terms: &str) -> String {
+    let (kind, text) = (&lend.kind, crate::share::with_kept(&lend.kind, terms, &lend.terms.refused));
     let none = "this computer keeps no folder of the group: `svrngs share --folder <dir> --group <group>` makes one";
-    let programs = dirs.first().ok_or(none)?.join("programs");
-    let unmade = |e: std::io::Error| format!("{} can't be made: {e}", programs.display());
-    std::fs::create_dir_all(&programs).map_err(unmade)?;
-    let path = programs.join(format!("{kind}.txt"));
-    let unwritten = |e: std::io::Error| format!("{} can't be written: {e}", path.display());
-    std::fs::write(&path, text).map_err(unwritten)?;
-    Ok(path)
+    let saved = |group: &String| -> Result<(), String> {
+        let programs = dirs_of(data_dir, group)?.first().ok_or(none)?.join("programs");
+        let unmade = |e: std::io::Error| format!("{} can't be written: {e}", programs.display());
+        std::fs::create_dir_all(&programs).map_err(unmade)?;
+        std::fs::write(programs.join(format!("{kind}.txt")), &text).map_err(unmade)
+    };
+    let saved = lend.terms.audience.ids().unwrap_or_default().iter().try_for_each(saved);
+    tracing::debug!(target: "folder", lend = %lend.name, ?saved, "folder: a lend's paths saved as its groups' terms, or why not");
+    match saved {
+        Ok(()) => format!("Saved as your group's terms for {kind}."),
+        Err(why) => format!("Not saved as your group's terms: {why}."),
+    }
 }
 
 /// `rel` as the folder names it: parts joined by `/` on every system; Windows's `\` is refused by `SyncPath::parse`

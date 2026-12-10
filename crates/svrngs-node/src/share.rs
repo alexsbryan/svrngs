@@ -476,6 +476,12 @@ pub fn kept_answer(answer: &str, kept: Vec<RefusedPath>) -> Result<Vec<RefusedPa
     }
 }
 
+/// Whether `kept` differs from what `terms`, a group's file, keeps back of `kind`: only then is it offered as theirs.
+pub fn offers(kind: &Program, kept: &[RefusedPath], terms: &str) -> bool {
+    let suggested = kept_of(kind, terms);
+    kept.iter().any(|p| !suggested.contains(p)) || suggested.iter().any(|p| !kept.contains(p))
+}
+
 /// `terms`, a group's file for `kind` that fits, with its `keeps:` rows made `kept`: the text saved as the group's
 /// terms.
 pub fn with_kept(kind: &Program, terms: &str, kept: &[RefusedPath]) -> String {
