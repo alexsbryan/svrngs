@@ -68,7 +68,8 @@ def files(base):
         print(f"lean_check: {ROOT} is not a git tree, so every file counts, build output included",
               file=sys.stderr)
         return base.rglob("*")
-    return (ROOT / p for p in r.stdout.decode().split("\0") if p)
+    # An unmerged file is listed once per stage, so a count mid-merge read it three times (2026-12-10).
+    return (ROOT / p for p in dict.fromkeys(r.stdout.decode().split("\0")) if p)
 
 
 def code(text, suffix=""):
