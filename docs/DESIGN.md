@@ -3864,7 +3864,13 @@ typed as they are, so the page carries its release's signature
    GitHub release, publishes the page, leaving none of the Vercel CLI's
    files in the site, and reads it back: the page's sums, their signature
    and `install.sh` must be what was signed. Last come pacman's packages,
-   below, whose script reads the GitHub release back.
+   below, whose script reads the GitHub release back. The GitHub release,
+   once published, starts `release-issues.yml`: each issue closed as done
+   by a pull request or commit the tag holds, and the tag before does not,
+   goes in the closed milestone named as the release ("V1.22.0") and is
+   told once where to get it (`scripts/release_issues.py`). An issue
+   closed by hand names nothing that closed it, so the run lists it for
+   the operator to place, never guessing its release.
 
 Between build and publish, each release records svrngs-db's tests on each of
 the four targets it ships, since the gate runs on one computer and the
