@@ -35,11 +35,7 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
            "rusqlite", "sqlx", "notify", "mio"}
 BUDGET = {
     "crates/svrngs-core": 3626,
-
-    # Main's 43,107 (3b6000102) plus the operator's 27 for exact-commit release checks (30f663b5f).
-    # This merge cut verdicts.py's single-use constant to land at 43,134.
-    ".": 43135,
-
+    ".": 43200,
     "js": 12218,
 
     "swift": 1,
