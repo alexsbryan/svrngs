@@ -171,15 +171,8 @@ impl Folders {
                     Err(FolderError::Synced(dir.clone()))
                 }
                 Ok(kept) => {
-                    let asks: Vec<FolderAsk> = (kept.iter().map(|((g, _), d)| (g, d)))
-                        .chain([(&group, &dir)])
-                        .map(|(group, dir)| FolderAsk {
-                            dir: dir.clone(),
-                            group: group.clone(),
-                        })
-                        .collect();
-                    let bytes = serde_json::to_vec(&asks).unwrap_or_default();
-                    write_whole(&self.data_dir.join(SYNCED), &bytes)
+                    let asks = (kept.iter().map(|((g, _), d)| (g, d))).chain([(&group, &dir)]);
+                    self.write_kept(asks)
                         .map(|()| kept.insert(key, dir.clone()).is_none())
                 }
             };
@@ -196,6 +189,21 @@ impl Folders {
             }
         }
         Ok(folder)
+    }
+
+    /// `synced.json` written whole as `asks`, each a group and the directory that keeps one of its folders.
+    fn write_kept<'a>(
+        &self,
+        asks: impl Iterator<Item = (&'a String, &'a PathBuf)>,
+    ) -> Result<(), FolderError> {
+        let asks: Vec<FolderAsk> = asks
+            .map(|(group, dir)| FolderAsk {
+                dir: dir.clone(),
+                group: group.clone(),
+            })
+            .collect();
+        let bytes = serde_json::to_vec(&asks).unwrap_or_default();
+        write_whole(&self.data_dir.join(SYNCED), &bytes)
     }
 
     /// Every directory kept as synced resumed, at the node's start; none
