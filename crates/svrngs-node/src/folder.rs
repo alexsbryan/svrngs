@@ -464,7 +464,11 @@ impl Folders {
         let mut order: Vec<&String> = holders.iter().filter(|k| **k != self.host.actor).collect();
         let lately = self.unanswered.borrow().clone();
         order.sort_by_key(|k| lately.get(*k).is_some_and(|t| t.elapsed() < ASLEEP_FOR));
-        let (mut swarm, mut why, mut from) = (swarm::Swarm::new(order.len()), Vec::new(), None);
+        let (mut swarm, mut why, mut from) = (
+            swarm::Swarm::new(order.len(), Instant::now()),
+            Vec::new(),
+            None,
+        );
         let (told, mut bits) = mpsc::unbounded_channel();
         let (mut observes, mut gets) = (tokio::task::JoinSet::new(), tokio::task::JoinSet::new());
         for (h, key) in order.iter().enumerate() {
@@ -489,12 +493,12 @@ impl Folders {
                 gets.spawn(async move { (part, h, get.await) });
             }
             let now = Instant::now();
-            let rested = swarm.rested(now);
-            if gets.is_empty() && rested.is_none() && swarm.ended() {
+            let wakes = swarm.wakes(now);
+            if gets.is_empty() && wakes.is_none() && swarm.ended() {
                 return Err(why);
             }
-            // With no get out and none resting, only a holder saying it holds more can move it, within the bound.
-            let wake = rested.unwrap_or(now + ANSWER_WITHIN);
+            // With no get out and nothing to wait for, only a holder saying it holds more can move it, within the bound.
+            let wake = wakes.unwrap_or(now + ANSWER_WITHIN);
             tokio::select! {
                 Some(Ok((part, h, got))) = gets.join_next() => {
                     let key = order[h];
@@ -518,9 +522,9 @@ impl Folders {
                     };
                     swarm.done(part, h, got, Instant::now());
                 }
-                Some((h, b)) = bits.recv() => swarm.told(h, &b),
+                Some((h, b)) = bits.recv() => swarm.told(h, b.as_ref()),
                 () = tokio::time::sleep_until(wake.into()) => {
-                    if gets.is_empty() && rested.is_none() {
+                    if gets.is_empty() && wakes.is_none() {
                         tracing::warn!(target: "folder", %hash, "folder: no holder asked holds what the store lacks");
                         return Err(why);
                     }
@@ -534,9 +538,10 @@ impl Folders {
         self,
         hash: Hash,
         (h, key): (usize, String),
-        told: mpsc::UnboundedSender<(usize, Bitfield)>,
+        told: mpsc::UnboundedSender<(usize, Option<Bitfield>)>,
     ) {
         let Some(peer) = self.host.contact(&key) else {
+            told.send((h, None)).ok();
             return;
         };
         let seen = self.host.transport.observe(&peer, &self.store, hash).await;
@@ -544,11 +549,12 @@ impl Folders {
             Ok(seen) => seen,
             Err(why) => {
                 tracing::debug!(target: "folder", %hash, holder = %key, %why, "folder: a holder's bitfield unread, so it is asked as the record names it");
+                told.send((h, None)).ok();
                 return;
             }
         };
         while let Some(Ok(bits)) = seen.next().await {
-            if told.send((h, bits)).is_err() {
+            if told.send((h, Some(bits))).is_err() {
                 return;
             }
         }

@@ -28,7 +28,8 @@ fn whole() -> Bitfield {
 /// **Until the size is proved here, one get: the first part and the last chunk.** Planted: the last chunk not asked.
 #[test]
 fn the_first_get_is_the_first_part_and_the_last_chunk() {
-    let mut s = Swarm::new(2);
+    let mut s = Swarm::new(2, Instant::now());
+    (0..2).for_each(|h| s.told(h, None));
     let asks = s.asks(&Bitfield::empty(), Instant::now());
     let first = ChunkRanges::chunks(0..PART) | ChunkRanges::last_chunk();
     assert_eq!(asks, [(0, 0, first)]);
@@ -42,8 +43,8 @@ fn the_first_get_is_the_first_part_and_the_last_chunk() {
 /// every part's ranges asked as one.
 #[test]
 fn a_get_is_one_part_less_what_is_held() {
-    let mut s = Swarm::new(3);
-    (0..3).for_each(|h| s.told(h, &whole()));
+    let mut s = Swarm::new(3, Instant::now());
+    (0..3).for_each(|h| s.told(h, Some(&whole())));
     let local = Bitfield::new(ChunkRanges::chunks(0..PART + 10) | last(), SIZE);
     let asks = s.asks(&local, Instant::now());
     assert_eq!(asks.len(), 6, "{asks:?}");
@@ -66,9 +67,10 @@ fn a_get_is_one_part_less_what_is_held() {
 /// bitfield unread.
 #[test]
 fn a_part_goes_to_a_holder_whose_bitfield_covers_it() {
-    let mut s = Swarm::new(3);
-    s.told(0, &holding(0..2));
-    s.told(1, &holding(2..11));
+    let mut s = Swarm::new(3, Instant::now());
+    s.told(0, Some(&holding(0..2)));
+    s.told(1, Some(&holding(2..11)));
+    s.told(2, None);
     let local = holding(0..1);
     let asks = s.asks(&local, Instant::now());
     let by: Vec<(u64, usize)> = asks.iter().map(|a| (a.0, a.1)).collect();
@@ -88,8 +90,8 @@ fn a_part_goes_to_a_holder_whose_bitfield_covers_it() {
 #[test]
 fn a_holder_that_turned_a_get_away_rests_and_one_that_failed_is_out() {
     let t0 = Instant::now();
-    let mut s = Swarm::new(2);
-    (0..2).for_each(|h| s.told(h, &whole()));
+    let mut s = Swarm::new(2, Instant::now());
+    (0..2).for_each(|h| s.told(h, Some(&whole())));
     let local = holding(0..1);
     let mut out = s.asks(&local, t0);
     assert_eq!(out.len(), 4, "two to each: {out:?}");
@@ -97,7 +99,7 @@ fn a_holder_that_turned_a_get_away_rests_and_one_that_failed_is_out() {
     let (a, b) = (out.remove(of(&out, 0)), out.remove(of(&out, 1)));
     s.done(a.0, 0, Got::TurnedAway, t0);
     s.done(b.0, 1, Got::Nothing, t0);
-    assert_eq!(s.rested(t0), Some(t0 + REST));
+    assert_eq!(s.wakes(t0), Some(t0 + REST));
     assert!(
         s.asks(&local, t0).is_empty(),
         "the one rests, the other is out"
@@ -113,4 +115,20 @@ fn a_holder_that_turned_a_get_away_rests_and_one_that_failed_is_out() {
         s.done(part, h, Got::Nothing, t0);
     }
     assert!(s.ended(), "every holder out");
+}
+
+/// **A holder whose observe hasn't answered is not asked** before [`ANSWER_WITHIN`]. Planted: waiting asked as unread.
+#[test]
+fn a_holder_whose_observe_is_waiting_is_not_asked() {
+    let t0 = Instant::now();
+    let mut s = Swarm::new(2, t0);
+    s.told(0, Some(&whole()));
+    let local = holding(0..1);
+    let asks = s.asks(&local, t0);
+    assert!(asks.iter().all(|a| a.1 == 0), "only who told: {asks:?}");
+    let later = s.asks(&local, t0 + ANSWER_WITHIN);
+    assert!(
+        later.iter().any(|a| a.1 == 1),
+        "then the one that never answered: {later:?}"
+    );
 }

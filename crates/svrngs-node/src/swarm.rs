@@ -8,6 +8,7 @@ use iroh_blobs::api::proto::Bitfield;
 use iroh_blobs::protocol::{ChunkRanges, ChunkRangesExt};
 
 use crate::iroh::BLOBS_RECEIVE_WINDOW;
+use crate::node::ANSWER_WITHIN;
 
 /// A part in chunks of 1 KiB: one receive window, so one get of a part is what one window carries.
 const PART: u64 = BLOBS_RECEIVE_WINDOW as u64 / 1024;
@@ -29,11 +30,20 @@ pub(super) enum Got {
     Nothing,
 }
 
+/// What a holder said it holds.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Have {
+    /// Its observe not answered yet: not asked for [`ANSWER_WITHIN`], as a get of what it lacks fails at the gap.
+    Waiting,
+    /// Its verified bitfield, grown each time it says more.
+    Told(Bitfield),
+    /// Its observe refused or failed, as an older version's is: asked as the record names it, after those that told.
+    Unread,
+}
+
 /// One holder as a fetch sees it.
-#[derive(Default)]
 struct Holder {
-    /// What it said it holds, verified on its side; `None` before it says or when it can't, as an old one can't.
-    have: Option<Bitfield>,
+    have: Have,
     out: usize,
     rests_until: Option<Instant>,
     gone: bool,
@@ -43,23 +53,33 @@ struct Holder {
 pub(super) struct Swarm {
     holders: Vec<Holder>,
     out: BTreeSet<u64>,
+    since: Instant,
 }
 
 impl Swarm {
-    pub(super) fn new(holders: usize) -> Self {
-        let holders = std::iter::repeat_with(Holder::default)
-            .take(holders)
-            .collect();
-        let out = BTreeSet::new();
-        Swarm { holders, out }
+    pub(super) fn new(holders: usize, now: Instant) -> Self {
+        let holder = || Holder {
+            have: Have::Waiting,
+            out: 0,
+            rests_until: None,
+            gone: false,
+        };
+        let holders = std::iter::repeat_with(holder).take(holders).collect();
+        Swarm {
+            holders,
+            out: BTreeSet::new(),
+            since: now,
+        }
     }
 
-    /// Holder `h` said it holds `bits` more.
-    pub(super) fn told(&mut self, h: usize, bits: &Bitfield) {
-        self.holders[h]
-            .have
-            .get_or_insert_with(Bitfield::empty)
-            .update(bits);
+    /// Holder `h` said it holds `bits` more, or, `None`, that it can't say.
+    pub(super) fn told(&mut self, h: usize, bits: Option<&Bitfield>) {
+        let have = &mut self.holders[h].have;
+        match (bits, have) {
+            (None, have) => *have = Have::Unread,
+            (Some(bits), Have::Told(have)) => drop(have.update(bits)),
+            (Some(bits), have) => *have = Have::Told(bits.clone()),
+        }
     }
 
     /// The gets to ask now, `(part, holder, ranges)`. Until the size is proved here, one: part 0 and the last chunk,
@@ -107,12 +127,16 @@ impl Swarm {
             !h.gone
                 && h.out < PER_HOLDER
                 && h.rests_until.is_none_or(|t| t <= now)
-                && h.have.as_ref().is_none_or(|b| b.ranges.is_superset(want))
+                && match &h.have {
+                    Have::Waiting => now >= self.since + ANSWER_WITHIN,
+                    Have::Told(b) => b.ranges.is_superset(want),
+                    Have::Unread => true,
+                }
         };
         let holders = self.holders.iter().enumerate().filter(askable);
         let turn = |at: usize| (at + n - (part as usize % n.max(1))) % n.max(1);
         holders
-            .min_by_key(|(at, h)| (h.have.is_none(), h.out, turn(*at)))
+            .min_by_key(|(at, h)| (!matches!(h.have, Have::Told(_)), h.out, turn(*at)))
             .map(|(at, _)| at)
     }
 
@@ -128,14 +152,15 @@ impl Swarm {
         }
     }
 
-    /// When the next holder that rests may be asked again; `None` when none rests.
-    pub(super) fn rested(&self, now: Instant) -> Option<Instant> {
-        let rests = self
-            .holders
-            .iter()
-            .filter(|h| !h.gone)
-            .filter_map(|h| h.rests_until);
-        rests.filter(|t| *t > now).min()
+    /// When the fetch may ask what it can't now: a holder's rest ends, or one whose observe hasn't answered is asked.
+    pub(super) fn wakes(&self, now: Instant) -> Option<Instant> {
+        let live = self.holders.iter().filter(|h| !h.gone);
+        let waiting = live
+            .clone()
+            .filter(|h| h.have == Have::Waiting)
+            .map(|_| self.since + ANSWER_WITHIN);
+        let rests = live.filter_map(|h| h.rests_until);
+        rests.chain(waiting).filter(|t| *t > now).min()
     }
 
     /// Whether every holder is out of this fetch.
