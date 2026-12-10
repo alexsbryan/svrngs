@@ -167,6 +167,8 @@ changes had broken (e1ce2353). The cheap step `reach`
   names, in its command or a file it runs, which builds it: `canon's page` (`apps/canon/build.sh --check`)
   and `doc bundle` (`apps/doc/bundle/build.sh --check`, the vendored bytes
   held to what the pins build).
+  A crate no host can build, such as an ESP32's firmware, is named in
+  `ELSEWHERE` in `reach.py`, with why; no other folder is let off.
 
 The touched tier reaches such a step from a file in the folder it builds,
 and the tunnel's from svrngs-node, which it builds on.

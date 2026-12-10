@@ -10,7 +10,8 @@
    is a member of the workspace or in a folder a step of scripts/check.sh
    names, in its command or a file the command runs, which builds it: a
    crate of its own that no step built broke three ways unseen
-   (the phone tunnel spike, e1ce2353).
+   (the phone tunnel spike, e1ce2353). A crate no host can build is
+   named in `ELSEWHERE`, with why.
 
 Its laws: scripts/tests/test_reach.py, which plants each refusal.
 """
@@ -124,8 +125,17 @@ def refused(tree, test):
     return rule(tree, test) if rule else f'"{test.reason}" opens as no row of WHY: {FIX}'
 
 
+# A crate no host can build, by its folder, and why. Closed: one more is
+# refused as a stray until it is named here.
+ELSEWHERE = {
+    "apps/iroh-device-esp32": "an ESP32's firmware, built by the esp toolchain (its README); "
+                              "its HTTP and admission, src/lamp.rs, run in iroh-forwarder's tests",
+}
+
+
 def strays(tree):
     members = set(re.findall(r'"([^"]+)"', re.search(r"^members = \[(.*?)\]", (ROOT / "Cargo.toml").read_text(), re.M | re.S)[1]))
+    members |= set(ELSEWHERE)
     for f in tree.files:
         folder = Path(f).parent
         if Path(f).name not in ("Cargo.toml", "package.json") or {"vendor", "node_modules"} & set(folder.parts):

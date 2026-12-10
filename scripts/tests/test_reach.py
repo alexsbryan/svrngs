@@ -120,6 +120,14 @@ class Reach(unittest.TestCase):
         self.assertEqual(reached(tree(**{"r/package.json": "{}", "scripts/check.sh": runs, "scripts/run.mjs": "['r/']"})), (0, []))
         self.assertEqual(reached(tree(**{"web/vendor/x/package.json": "{}", "a/node_modules/y/package.json": "{}"})), (0, []))
 
+    def test_a_crate_built_elsewhere_holds_only_in_its_named_folder(self):
+        named = "apps/iroh-device-esp32/Cargo.toml"
+        self.assertEqual(reached(tree(**{named: "[package]\n"})), (0, []))
+        for unnamed in ("apps/iroh-device-esp32x/Cargo.toml", "apps/iroh-device-esp32/inner/Cargo.toml"):
+            status, broken = reached(tree(**{unnamed: "[package]\n"}))
+            self.assertEqual(status, 1, unnamed)
+            self.assertIn(f"{unnamed}: no step of scripts/check.sh builds it", broken[0])
+
     def test_a_file_a_step_only_names_runs_nothing(self):
         # A step whose message names docs/seams.tsv, a file naming the test,
         # with --ignored for another test: the named file runs nothing.
