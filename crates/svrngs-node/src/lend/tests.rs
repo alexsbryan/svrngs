@@ -236,8 +236,8 @@ fn a_lend_declared_is_read_back_and_withdrawn_whole() {
     );
 }
 
-/// What a person's last page lend of a program kept back outlasts its withdrawal, and the next lend of it replaces it
-/// (can-73253e18435e). Planted, watched failing by reading only: `write` keeping no `last/` file.
+/// What the last lend of a program kept back outlasts its withdrawal; the next lend of it replaces it
+/// (can-73253e18435e).
 #[test]
 fn the_last_lend_of_a_program_keeps_its_paths_past_its_withdrawal() {
     let root = tempfile::tempdir().unwrap();

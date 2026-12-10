@@ -144,6 +144,14 @@ svrngs share 8000 --program wiki --refuse /admin --refuse /settings --group <gro
 
 Each path, and everything under it, stays closed to your friends: `/admin` closes `/admin/users` too, but not `/administer`. They see *"wiki is lent without /admin"*.
 
+When svrngs doesn't know the program, `share` asks you one question in the terminal: *"Friends can reach every part of ollama. Keep any paths back? e.g. /api/delete"*. Type the paths with a space between, or press Enter for none. Your answer is that lend's own terms, and its door holds friends to them.
+
+svrngs then offers to save your answer as your group's `programs/ollama.txt`, so whoever lends it next starts from the same paths. A group's file is only a suggestion: the question shows its paths, and Enter keeps them. Changing the file never changes a lend you've made.
+
+If someone in your group takes a path out of that file, and your last lend of the program kept it back, svrngs says so, names who wrote the file, and keeps the path back. Type `-` to keep nothing back, or type the paths you want instead.
+
+With no terminal, or with `--plan`, `share` asks nothing. It keeps back the paths you gave with `--refuse`, the group's, and the ones your last lend kept, then prints one line saying how to keep others back.
+
 For some programs svrngs keeps parts back on its own, the ones that would show one person's use to the others or change it for everyone, and `share` lists them. Today that's llama-server; [models.md](models.md#what-svrngs-keeps-back-and-why) says what each part is.
 
 ## Sign people in with svrngs

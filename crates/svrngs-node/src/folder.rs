@@ -744,6 +744,21 @@ pub(crate) fn dirs_of(data_dir: &Path, group: &str) -> Result<Vec<PathBuf>, Stri
         .collect())
 }
 
+/// Saves `text` as `group`'s `programs/<kind>.txt` in its folder here, which carries it to the group (CONTRACTS §2);
+/// or why not.
+pub fn save_terms(data_dir: &Path, group: &str, kind: &crate::lend::Program, text: &str) -> Result<PathBuf, String> {
+    let dirs = dirs_of(data_dir, group)?;
+    tracing::debug!(target: "folder", group, %kind, dirs = dirs.len(), "folder: a lend's paths saved as its group's terms, or no folder to save them in");
+    let none = "this computer keeps no folder of the group: `svrngs share --folder <dir> --group <group>` makes one";
+    let programs = dirs.first().ok_or(none)?.join("programs");
+    let unmade = |e: std::io::Error| format!("{} can't be made: {e}", programs.display());
+    std::fs::create_dir_all(&programs).map_err(unmade)?;
+    let path = programs.join(format!("{kind}.txt"));
+    let unwritten = |e: std::io::Error| format!("{} can't be written: {e}", path.display());
+    std::fs::write(&path, text).map_err(unwritten)?;
+    Ok(path)
+}
+
 /// `rel` as the folder names it: parts joined by `/` on every system; Windows's `\` is refused by `SyncPath::parse`
 /// (issue #6).
 fn as_synced(rel: &Path) -> String {

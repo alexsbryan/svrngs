@@ -644,6 +644,33 @@ fn a_misspelled_program_is_told_at_share_time() {
     }
 }
 
+/// A lender's answer (can-73253e18435e): Enter keeps what is offered, `-` none, paths replace it; a saved file keeps
+/// its other rows.
+#[test]
+fn a_lender_s_answer_replaces_the_paths_and_a_saved_file_keeps_its_other_rows() {
+    use svrngs_node::lend::RefusedPath;
+    let path = |p: &str| RefusedPath::parse(p).unwrap();
+    let offered = vec![path("/api/delete")];
+    assert_eq!(share::kept_answer("", offered.clone()).unwrap(), offered);
+    assert!(share::kept_answer(" - ", offered.clone()).unwrap().is_empty());
+    let typed = share::kept_answer("/a, /b", offered.clone()).unwrap();
+    assert_eq!(typed, [path("/a"), path("/b")]);
+    assert!(share::kept_answer("api", offered).is_err(), "a path starts with /");
+    let ollama = LentProgram::parse("ollama").unwrap();
+    let file = "# Lab's\n- ollama keeps: /old\n- ollama sends: POST /api/chat\n";
+    assert_eq!(
+        share::with_kept(&ollama, file, &[path("/api/delete")]),
+        "# Lab's\n- ollama sends: POST /api/chat\n- ollama keeps: /api/delete\n"
+    );
+    let last = [path("/api/delete"), path("/admin")];
+    let (kept, reopened) = share::stronger(&[path("/api")], &last);
+    assert_eq!(kept, [path("/api"), path("/admin")]);
+    assert_eq!(reopened, [path("/admin")], "/api covers /api/delete");
+    assert!(share::asks_paths(&ollama, None));
+    let llama = LentProgram::parse("llama-server").unwrap();
+    assert!(!share::asks_paths(&llama, None), "svrngs ships its terms");
+}
+
 /// A 127.0.0.1 listener that accepts and holds each connection: on a Mac share reads a program's owner from a socket it
 /// accepted (svrngs-node uid.rs).
 fn accepting() -> std::net::TcpListener {
