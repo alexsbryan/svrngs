@@ -111,7 +111,7 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
 
 /**
  * The effects a row's step answers: the change posted, and signing on.
- * @typedef {{ run: 'change', to: To, pauses?: boolean, failed: 'refused' }
+ * @typedef {{ run: 'change', to: To, yes?: boolean, failed: 'refused' }
  *   | { run: 'sign', failed: 'refused' }
  *   | { run: 'approve', shown: Shown, failed: 'refused' }} Effect
  */
@@ -167,8 +167,8 @@ export const CHANGE = (lend, home) => ({
   io: {
     // A limit that would pause sharing while its lender uses it is asked
     // about first: the node's words, kept until Pause sharing (home.rs `change`).
-    change: ({ to, pauses }) =>
-      post('/lent', { lend, to, pauses }).then((answer) => {
+    change: ({ to, yes }) =>
+      post('/lent', { lend, to, yes }).then((answer) => {
         if (typeof answer?.confirm === 'string') return { type: 'ask', words: answer.confirm, to };
         if (to !== 'stop') return again(home, changed('the groups read again'))(answer);
         // Stopped, its page has nothing left to show: HOME opens This
@@ -211,7 +211,7 @@ export const CHANGE = (lend, home) => ({
       case 'ask':
         return go(state, { change: 'idle' }, { asking: { words: message.words, to: message.to } });
       case 'pause':
-        return changing(state, { run: 'change', to: message.to, pauses: true, failed: 'refused' });
+        return changing(state, { run: 'change', to: message.to, yes: true, failed: 'refused' });
       case 'sign':
         return changing(state, { run: 'sign', failed: 'refused' });
       case 'approve':

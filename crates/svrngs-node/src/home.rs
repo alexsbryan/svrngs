@@ -352,10 +352,10 @@ async fn update_apply(State(at): State<Asking>) -> Response {
 struct Changing {
     lend: LendName,
     to: LendChange,
-    /// Its lender's yes to a limit that pauses sharing while they use it
-    /// ([`lend::pauses`]), after being asked.
+    /// Its lender's yes to what the change asked first (`{"confirm": words}`): a limit that pauses sharing while
+    /// they use it ([`lend::pauses`]).
     #[serde(default)]
-    pauses: bool,
+    yes: bool,
 }
 
 /// A closed set (AGENTS 9) of lend changes: limit, groups (LENDING_SCOPE), readers' account, or unlent. No `Debug`, so
@@ -482,7 +482,7 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
     let done = match c.to {
         // Its limit, under its lock like every change, so it never restores an audience another narrowed
         // (LENDING_SCOPE); asked first if it would pause sharing.
-        LendChange::Limit(limit) => match lend::limit(dir, &c.lend, limit, c.pauses) {
+        LendChange::Limit(limit) => match lend::limit(dir, &c.lend, limit, c.yes) {
             Ok(lend::Limited::Asks(words)) => {
                 return Ok(Json(serde_json::json!({ "confirm": words })).into_response())
             }
