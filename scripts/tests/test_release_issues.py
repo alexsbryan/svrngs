@@ -9,9 +9,10 @@ import release_issues as r  # noqa: E402
 
 
 def issue(number, closer=None, reason="COMPLETED", milestone=None, kind="PullRequest"):
-    by = {"__typename": kind, "mergeCommit": {"oid": closer}} if kind == "PullRequest" else {"__typename": kind, "oid": closer}
+    sha = {"mergeCommit": {"oid": closer}} if kind == "PullRequest" else {"oid": closer}
+    by = {"__typename": kind, **sha}
     events = [{"closer": by if closer else None}]
-    return {"number": number, "stateReason": reason, "milestone": milestone and {"title": milestone},
+    return {"number": number, "state": "CLOSED", "stateReason": reason, "milestone": milestone and {"title": milestone},
             "timelineItems": {"nodes": events}}
 
 
@@ -41,6 +42,23 @@ class Shipped(unittest.TestCase):
     def test_an_issue_closed_with_no_event_read_is_by_hand(self):
         lone = {"number": 5, "stateReason": "COMPLETED", "milestone": None, "timelineItems": {"nodes": []}}
         self.assertEqual(r.shipped([lone], "V1.22.0", lambda sha: True), ([], [5]))
+
+
+class InMain(unittest.TestCase):
+    # Planted, watched failing: `released` ignored, so #25, whose fix V1.19.0 holds, was said to wait on a release.
+    def test_closed_by_what_main_holds_and_no_release_waits(self):
+        on_main, released = (lambda sha: sha in {"new", "old"}), (lambda sha: sha == "old")
+        self.assertTrue(r.waiting(issue(41, "new"), on_main, released))
+        self.assertFalse(r.waiting(issue(25, "old"), on_main, released))
+
+    # Off main: a fix merged to a feature or v2 branch, which main does not hold.
+    def test_by_hand_not_planned_reopened_or_off_main_does_not(self):
+        on_main = lambda sha: sha == "new"  # noqa: E731
+        never = lambda sha: False  # noqa: E731
+        self.assertFalse(r.waiting(issue(6), on_main, never))
+        self.assertFalse(r.waiting(issue(8, "new", reason="NOT_PLANNED"), on_main, never))
+        self.assertFalse(r.waiting({**issue(9, "new"), "state": "OPEN", "stateReason": "REOPENED"}, on_main, never))
+        self.assertFalse(r.waiting(issue(10, "branch"), on_main, never))
 
 
 class Told(unittest.TestCase):
