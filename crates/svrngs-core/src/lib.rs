@@ -297,7 +297,7 @@ pub enum RailAct {
         url: Option<String>,
     },
     /// A member's computer says this person is its guest until then (guests-visit), in the host's slots
-    /// ([`Guest::live`]); the host's Correct stops it.
+    /// ([`Guest::span`], Eudoxia's `lend::live`); the host's Correct stops it.
     Visit(Visit),
     /// The keeper's cutover (capability-signed; DESIGN §1): a line naming a person not its signer counts only where
     /// this covers it by ancestry. Keeper only.

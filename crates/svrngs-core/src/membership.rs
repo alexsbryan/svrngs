@@ -85,7 +85,7 @@ pub struct Membership {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub relays: BTreeMap<String, String>,
     /// Each `Visit` that is one, by its id (guests-visit); ask each
-    /// [`Guest::live`] whether it is on. Skipped when empty.
+    /// Eudoxia's `lend::live` of its [`Guest::span`] whether it is on. Skipped when empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub visits: BTreeMap<OpId, Guest>,
     /// The relays the keeper's newest counting [`RailAct::Meets`] names, as written (relay fallbacks); `None` until
@@ -121,6 +121,9 @@ impl Office {
     }
 }
 
+/// How far ahead of a clock a visit's fill may be timed and be on: [`AHEAD_SECS`] and one second more, as since #214.
+pub const VISIT_AHEAD: i64 = AHEAD_SECS + 1;
+
 /// A guest, as a counting [`RailAct::Visit`] names them, hosted by the key
 /// that signed it, from the act's time `at`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -133,12 +136,14 @@ pub struct Guest {
 }
 
 impl Guest {
-    /// Whether the visit is on at `at`: begun, before its `until`, its host's Stop and its host key's cut. Begun allows
-    /// a line [`AHEAD_SECS`] ahead (#214).
-    pub fn live(&self, cut: &BTreeMap<String, Cut>, at: i64) -> bool {
-        let cut = cut.get(&self.host).map(|c| c.at);
-        let ends = [Some(self.visit.until), self.stopped, cut];
-        self.at <= at.saturating_add(AHEAD_SECS + 1) && ends.iter().flatten().all(|&e| at < e)
+    /// The visit's times as Eudoxia's check of whether it is on reads them (`lend::live`, with [`VISIT_AHEAD`]).
+    pub fn span(&self, cut: &BTreeMap<String, Cut>) -> eudoxia_community::lend::Span {
+        eudoxia_community::lend::Span::new(
+            self.at,
+            self.visit.until,
+            self.stopped,
+            cut.get(&self.host).map(|c| c.at),
+        )
     }
 }
 

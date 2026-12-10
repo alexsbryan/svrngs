@@ -1583,7 +1583,7 @@ fn guest_of(
         tracing::debug!(target: "door", guest = key, host = guest.host, "door: refused — a visit whose host is bound to nobody here");
         return Err(LendRefusal::closed("nobody here hosts your visit"));
     };
-    let live = guest.live(&register.cut, now);
+    let live = rules::live(guest.span(&register.cut), now, svrngs_core::VISIT_AHEAD);
     let gone = register.cut.get(&guest.host).is_some_and(|c| c.at <= now);
     let stopped = guest.stopped.is_some_and(|s| s <= now);
     // A carried app is its group's, never its host's own.
