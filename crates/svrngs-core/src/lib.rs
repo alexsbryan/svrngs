@@ -78,8 +78,8 @@ pub use op::{Journaled, Op, OpId, SkippedLine};
 
 // ── People ───────────────────────────────────────────────────
 
-/// A name kept as text: `as_str`, `Display` and `String::from` give its bytes. For a newtype over `String` or another
-/// of these; never a secret, which nothing prints.
+/// A name kept as text: `as_str`, `Display` and `String::from` give its bytes. For a newtype over `String` or one of
+/// these; never a secret.
 #[macro_export]
 macro_rules! text_newtype {
     ($($name:ty),+) => {$(

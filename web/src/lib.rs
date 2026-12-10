@@ -597,8 +597,8 @@ pub fn link(pass: String, to: String, sig: Option<Vec<u8>>) -> Result<Vec<u8>, J
     }
 }
 
-/// The line `key` signs in `group` at `seq` after `prev`, at `ts` Unix seconds: a phone's own yes to the app `app` at
-/// `files`, built here (svrngs-core `Runs::yes`), so a computer's answer is never signed as another act.
+/// The line `key` signs in `group` at `seq` after `prev`, at `ts`: a phone's own yes to `app` at `files`, built here
+/// (`Runs::yes`).
 #[wasm_bindgen]
 pub fn sign_yes(
     key: Vec<u8>,

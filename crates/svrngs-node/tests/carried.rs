@@ -4392,8 +4392,8 @@ async fn a_value_far_past_any_bound_is_refused_at_write() {
     }
 }
 
-/// **A folder change is never carried**: `/carry` takes a device's own line, and no device sends a `Synced` one there.
-/// Planted: Ben's `Synced` line naming bytes no computer holds; red took it, 200.
+/// **A folder change is never carried** (`/carry`). Planted: Ben's `Synced` line naming bytes no computer holds; red:
+/// 200.
 #[tokio::test]
 async fn a_folder_change_is_never_carried() {
     let (nodes, _dirs) = computers().await;

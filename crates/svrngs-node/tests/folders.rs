@@ -572,8 +572,8 @@ async fn a_file_already_on_disk_with_the_placed_bytes_is_adopted_not_resent() {
     group.close().await;
 }
 
-/// **A file received is held at the path it came by**: a disk naming it with another case sends nothing as a new path.
-/// Planted: Ben's `Notes` named `notes`; red sent `notes/x.md` with no base and `Notes/x.md` as a delete.
+/// **A file received is held at the path it came by**, however the disk cases it. Planted: Ben's `Notes` named
+/// `notes`; red sent `notes/x.md`.
 #[tokio::test]
 async fn a_file_received_is_held_at_the_path_it_came_by() {
     let group = Group::new().await;
