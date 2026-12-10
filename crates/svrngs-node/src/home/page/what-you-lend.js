@@ -52,9 +52,7 @@ export function Lending({ s, home }) {
   const [state, send] = useMachine('LENDING', LENDING, { at: { lent: 'reading' } });
   const [look, ask] = useMachine('RUNNING', RUNNING, { at: { running: 'unlooked' } });
   const runs = useRuns(round);
-  useEffect(() => {
-    send({ type: 'read' });
-  }, [round]);
+  useEffect(() => send({ type: 'read' }), [round]);
   useEffect(() => {
     if (s.lentRead || state.at.lent === 'reading') return;
     home({ type: 'told', flow: 'lending', why: `what you lend is ${state.at.lent}` });

@@ -646,9 +646,7 @@ async fn declared(at: &Asking, label: &Label, serving: &Serving) -> Option<Offer
             _ => return None,
         },
     };
-    lends
-        .into_iter()
-        .find(|o| o.label(lender, version).as_ref() == Some(label))
+    (lends.into_iter()).find(|o| o.label(lender, version).as_ref() == Some(label))
 }
 
 /// Who serves the lend `label` to this computer: its own door, or the

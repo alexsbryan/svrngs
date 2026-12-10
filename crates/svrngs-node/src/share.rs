@@ -806,8 +806,7 @@ pub fn listening() -> Vec<NonZeroU16> {
         let asked: Vec<_> = (ports.chunks(1000))
             .map(|c| s.spawn(|| c.iter().copied().filter(answers).collect::<Vec<_>>()))
             .collect();
-        asked
-            .into_iter()
+        (asked.into_iter())
             .flat_map(|h| h.join().expect("a probe does not panic"))
             .collect()
     });

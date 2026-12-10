@@ -333,8 +333,7 @@ fn leave_told<'a>(
     let due = !computers.is_empty() && !lines.is_empty();
     due.then_some(async move {
         let answered = crate::removal::tell(host, ns, computers).await;
-        answered
-            .into_iter()
+        (answered.into_iter())
             .map(|actor| (ns.to_string(), actor))
             .collect()
     })

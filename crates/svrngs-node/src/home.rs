@@ -250,8 +250,7 @@ async fn reaching(State(at): State<Asking>, Form(o): Form<Opening>) -> Response 
     // A word no label parses (a tab from before a yes named lends, posting
     // kinds) names no lend: the yes covers less, never more.
     let labels = |field: Option<String>| -> Vec<Label> {
-        field
-            .iter()
+        (field.iter())
             .flat_map(|f| f.split_whitespace())
             .filter_map(Label::parse)
             .collect()

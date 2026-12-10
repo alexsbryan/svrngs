@@ -169,8 +169,7 @@ fn shelved(name: &str) -> Option<String> {
 /// The file `file` the shelf's app `name` brings, as this build ships it.
 pub(crate) fn shipped(name: &str, file: &str) -> Option<&'static str> {
     let (_, files) = SHELF.iter().find(|(n, _)| *n == name)?;
-    files
-        .iter()
+    (files.iter())
         .find(|(f, _)| *f == file)
         .map(|(_, text)| *text)
 }
