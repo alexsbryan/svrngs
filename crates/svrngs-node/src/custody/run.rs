@@ -828,7 +828,7 @@ impl Here<'_> {
             asks: None,
             sign_in: false,
             readers: false,
-            raw: raw_of(protocol),
+            raw: protocol.raw(),
             audience: crate::lend::Audience::Selected(vec![group.into()]),
             pid: None,
             replace: false,
@@ -1378,15 +1378,6 @@ pub(super) fn write(path: &Path, text: &str) -> bool {
         tracing::warn!(target: "custody", %why, "custody: a file of its own could not be written");
     }
     written.is_ok()
-}
-
-/// A door's protocol, as a lend carries it.
-fn raw_of(protocol: Protocol) -> Option<crate::lend::Raw> {
-    match protocol {
-        Protocol::Http => None,
-        Protocol::Tcp => Some(crate::lend::Raw::Tcp),
-        Protocol::Udp => Some(crate::lend::Raw::Udp),
-    }
 }
 
 #[cfg(test)]

@@ -213,3 +213,23 @@ fn a_card_is_named_by_its_bytes() {
     let other = Card::parse(&with("interval: 1s", "interval: 2s")).unwrap();
     assert_ne!(other.version, card.version);
 }
+
+/// A raw lend's file and Give's shelf spell both as before (svrngs `lend::Raw`). Planted: `rename_all` off `Transport`.
+#[test]
+fn a_transport_and_a_door_are_spelled_lowercase() {
+    use svrngs_keeper::card::{Protocol, Transport};
+    for (transport, said) in [(Transport::Udp, "\"udp\""), (Transport::Tcp, "\"tcp\"")] {
+        assert_eq!(serde_json::to_string(&transport).unwrap(), said);
+        assert_eq!(serde_json::from_str::<Transport>(said).unwrap(), transport);
+    }
+    let doors = [Protocol::Http, Protocol::Tcp, Protocol::Udp].map(|p| (serde_json::json!(p), p.raw()));
+    let raws = [Some(Transport::Tcp), Some(Transport::Udp)];
+    assert_eq!(
+        doors,
+        [
+            (serde_json::json!("http"), None),
+            (serde_json::json!("tcp"), raws[0]),
+            (serde_json::json!("udp"), raws[1])
+        ]
+    );
+}
