@@ -2560,8 +2560,7 @@ pub fn trust(
         lend::Trusting::Listed => return Err(Refused::Listed(name.clone()).into()),
         lend::Trusting::NotAPage => return Err(Refused::NotAPage(name.clone()).into()),
     }
-    let lend = lend::read(root, name).map_err(unkept(name, "trusts that key now"))?;
-    let open = open_to(root, &lend.ok_or_else(|| not_lent(root, name))?);
+    let open = open_to(root, &lent_here(root, name, "trusts that key now")?);
     Ok(Said::Trusted(name.clone(), open, words))
 }
 
@@ -2592,9 +2591,7 @@ pub fn lend_to(
         Err(lend::Trusting::NotAPage) => return Err(Refused::NotAPage(name.clone()).into()),
         Err(lend::Trusting::Unlent | lend::Trusting::Added) => return Err(not_lent(root, name)),
     };
-    let lend = lend::read(root, name).map_err(unkept(name, "lends to them now"))?;
-    let lend = lend.ok_or_else(|| not_lent(root, name))?;
-    let open = open_to(root, &lend);
+    let open = open_to(root, &lent_here(root, name, "lends to them now")?);
     Ok(Said::Lent(name.clone(), open, to, link))
 }
 
@@ -2602,8 +2599,7 @@ pub fn lend_to(
 /// are unique ([`lend::trust`]).
 pub fn untrust(root: &Path, name: &LendName, named: &[String]) -> Result<Said, Refusal> {
     let still = "still trusts every key it did";
-    let had = lend::read(root, name).map_err(unkept(name, still))?;
-    let keys = had.ok_or_else(|| not_lent(root, name))?.terms.keys;
+    let keys = lent_here(root, name, still)?.terms.keys;
     let is = |k: &lend::Key, raw: &String| k.key.as_str() == raw || &k.name == raw;
     let any = |k: &lend::Key| named.iter().any(|raw| is(k, raw));
     if let Some(raw) = named.iter().find(|raw| !keys.iter().any(|k| is(k, raw))) {
@@ -2690,8 +2686,7 @@ pub fn mine(
         .ok_or(Refused::Said("this computer's clock can't be read".into()))?;
     let at = |m: ForSpan| lend::Back::At(now + 60 * i64::from(m.minutes()));
     let back = span.map(|m| m.map_or(lend::Back::Done, at));
-    let lent = lend::read(root, name).map_err(unkept(name, still))?;
-    let limit = lent.ok_or_else(|| not_lent(root, name))?.terms.limit;
+    let limit = lent_here(root, name, still)?.terms.limit;
     lend::keep_mine(root, name, back, now).map_err(unkept(name, still))?;
     tracing::debug!(target: "cli", lend = %name, ?back, ?limit, "cli: mine — its lender using it, or done");
     let until = match span {
@@ -2705,6 +2700,12 @@ pub fn mine(
             format!("You keep one place of {name} {until}. Your group shares the rest.\n")
         }
     })
+}
+
+/// Lend `name` as declared here; refused as [`unkept`] with what `still` holds, or as [`not_lent`].
+fn lent_here(root: &Path, name: &LendName, still: &'static str) -> Result<Lend, Refusal> {
+    let read = lend::read(root, name).map_err(unkept(name, still))?;
+    read.ok_or_else(|| not_lent(root, name))
 }
 
 fn not_lent(root: &Path, name: &LendName) -> Refusal {
