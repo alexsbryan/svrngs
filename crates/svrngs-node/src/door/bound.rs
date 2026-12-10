@@ -175,8 +175,11 @@ pub(crate) fn adopted(
         let port = lend.port().ok_or(not("no port"))?;
         let approving = share::approve((port, lend.raw()), answering, None, None);
         let (new, _) = approving.map_err(|refused| match refused {
-            ShareRefusal::NothingListens(_) => (Unsent::Away, "nothing answers"),
-            _ => not("what answers isn't what its lender could approve"),
+            // Where the check saw another program, nothing answering now leaves its hold standing.
+            ShareRefusal::NothingListens(_) if held == Hold::Unapproved => {
+                (Unsent::Away, "nothing answers")
+            }
+            _ => not("what answers isn't what its lender could approve, or nothing does"),
         })?;
         let ours = |b: &Approved| !b.held && b.at == new.at && follows.is_some();
         let program = lend.terms.follows == follows;

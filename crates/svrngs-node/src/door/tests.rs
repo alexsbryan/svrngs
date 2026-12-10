@@ -2618,6 +2618,30 @@ async fn a_stale_flow_that_sees_another_program_holds_its_lend_in_its_file() {
     assert!(now().terms.approved.unwrap().held, "held in its file");
 }
 
+/// **Another program a UDP lend's check sees holds it in its file**, though nothing answers by the read that would
+/// follow it.
+#[tokio::test]
+async fn another_program_seen_holds_a_udp_lend_though_gone_by_the_read_that_would_follow_it() {
+    use bound::Unsent;
+    let (wire, dir) = (crate::node::Wire::default(), tempfile::tempdir().unwrap());
+    let key = crate::iroh::SecretKey::from_bytes(&[17; 32]).public();
+    let net = wire.net(key);
+    let follows = |t: &mut crate::lend::Terms| t.follows = program(1000, "serve");
+    let (game, flow, ..) = a_udp_lend("game", (&wire, key), dir.path(), follows).await;
+    let port = game.port().unwrap().get();
+    let now = || crate::lend::read(dir.path(), &game.name).unwrap().unwrap();
+    wire.reads(key, port, Ok(in_unit(3, 6, 1)));
+    wire.answers(key, port, Ok(crate::uid::Answering::default()));
+    let net: &dyn crate::iroh::Net = &net;
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(
+        check,
+        Err(Unsent::Held(Hold::Another)),
+        "the check's hold stands"
+    );
+    assert!(now().terms.approved.unwrap().held, "held in its file");
+}
+
 /// **Another program on a UDP lend's port holds it in its file until its lender approves again**, its own program back
 /// too (SHARE_BINDING_REVIEWS §6 #3).
 #[tokio::test]
