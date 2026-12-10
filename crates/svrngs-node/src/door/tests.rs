@@ -1291,10 +1291,10 @@ fn a_hold_is_kept_in_the_lend_s_file_until_its_lender_approves_again() {
     );
     let since = binding::approve(&alone(3), None).unwrap();
     crate::share::reapproved(dir.path(), &shelf.name, (since, None), None).unwrap();
-    let stale = decided(&shelf, 2);
+    let stale = decided(&shelf, 3);
     assert!(
         stale.is_err(),
-        "a check judged against the approval before it"
+        "a check judged against the approval before it, of what the one since approves"
     );
     assert_eq!(
         decided(&now(), 3),
@@ -2585,6 +2585,37 @@ async fn a_flow_s_send_under_steady_traffic_yields_at_its_sweep() {
         "sent until its traffic stopped: {fed} packets fed"
     );
     feeder.abort();
+}
+
+/// **A flow judging an approval svrngs has since renewed holds the lend where another program is on its port**, judged
+/// by the file's own approval.
+#[tokio::test]
+async fn a_stale_flow_that_sees_another_program_holds_its_lend_in_its_file() {
+    use bound::Unsent;
+    let (wire, dir) = (crate::node::Wire::default(), tempfile::tempdir().unwrap());
+    let key = crate::iroh::SecretKey::from_bytes(&[16; 32]).public();
+    let net = wire.net(key);
+    let follows = |t: &mut crate::lend::Terms| t.follows = program(1000, "serve");
+    let (game, flow, ..) = a_udp_lend("game", (&wire, key), dir.path(), follows).await;
+    let port = game.port().unwrap().get();
+    let now = || crate::lend::read(dir.path(), &game.name).unwrap().unwrap();
+    let runs = |id, cgroup, follows| {
+        let read = in_unit(id, cgroup, 1);
+        wire.answers(key, port, answering_as(&read, follows));
+        wire.reads(key, port, Ok(read));
+    };
+    let net: &dyn crate::iroh::Net = &net;
+    let before = now();
+    runs(2, 5, program(1000, "serve"));
+    assert_eq!(
+        flow.check((net, dir.path(), &now())).await,
+        Ok(()),
+        "renewed"
+    );
+    runs(3, 6, program(1000, "other"));
+    let check = flow.check((net, dir.path(), &before)).await;
+    assert_eq!(check, Err(Unsent::Held(Hold::Another)), "another program");
+    assert!(now().terms.approved.unwrap().held, "held in its file");
 }
 
 /// **Another program on a UDP lend's port holds it in its file until its lender approves again**, its own program back
