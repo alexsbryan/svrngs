@@ -328,12 +328,14 @@ async fn flowing(
                 }
             },
             _ = every.tick() => {
-                let now_kept = live(&door, &lend);
-                let kept = now_kept.as_ref().map(|l| l.terms.approved.as_ref().is_some_and(|a| !a.held));
+                // Moved to another port or protocol, it is no longer the lend this flow was opened to.
+                let kept = live(&door, &lend).ok().filter(|l| l.source == lend.source);
+                let kept = kept.filter(|l| l.terms.approved.as_ref().is_some_and(|a| !a.held));
+                tracing::debug!(target: "door", flow, lend = %lend.name, swapped = ?kept.as_ref().map(|l| l.terms.revision), "udp: a flow's lend re-read at its sweep, taken while not held and at its port, else the flow ends");
                 let actor = key_actor(&conn.remote_id());
                 let cut = super::mine::past_grace(&door, &lend, Some(&actor)).is_some();
-                if past(last, IDLE, now()) || kept != Ok(true) || cut { break }
-                read = now_kept.ok();
+                if past(last, IDLE, now()) || kept.is_none() || cut { break }
+                read = kept;
             }
         };
         match read {
