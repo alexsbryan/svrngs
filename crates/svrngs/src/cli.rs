@@ -794,7 +794,8 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let main = named
                 .as_ref()
                 .map(|n| share::set_of(&root, (n, had.as_ref()), with.as_ref()));
-            let main = main.transpose()?.flatten();
+            let main = main.transpose().map_err(share::ShareRefusal::Set)?;
+            let main = main.flatten();
             // A lend grouped or let go is the program it was; a new companion, its main's.
             let program = had.as_ref().or(main.as_ref()).filter(|_| with.is_some());
             asked.kind = asked

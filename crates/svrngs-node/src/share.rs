@@ -227,6 +227,20 @@ pub enum ShareRefusal {
     NotShared(LendName),
     #[error("{0} can't be changed on this computer: {1}")]
     Unkept(LendName, String),
+    #[error(transparent)]
+    Set(#[from] SetRefusal),
+    #[error(
+        "{0}-{1} is longer than a lend's name may be (64 letters): give this one a shorter --name"
+    )]
+    LongName(LendName, NonZeroU16),
+    #[error("{0} follows {1}'s groups and limit: change them on {1}, or take {0} out of its set with --with none")]
+    Follows(LendName, LendName),
+}
+
+/// Why a lend can't join or leave a set ([`set_of`]): said here in the CLI's flags, on the home page in its buttons
+/// (home.rs `set_said`).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SetRefusal {
     #[error("nothing is lent here by the name {0}, so nothing can go with it: lend it first, then run this again")]
     NoMain(LendName),
     #[error("{0} goes with {1} itself, and a set has one main: add --with {1} instead")]
@@ -235,14 +249,10 @@ pub enum ShareRefusal {
     HasCompanions(LendName, String),
     #[error("a lend can't go with itself: --with names another lend")]
     Itself(LendName),
-    #[error(
-        "{0}-{1} is longer than a lend's name may be (64 letters): give this one a shorter --name"
-    )]
-    LongName(LendName, NonZeroU16),
-    #[error("{0} follows {1}'s groups and limit: change them on {1}, or take {0} out of its set with --with none")]
-    Follows(LendName, LendName),
     #[error("{0} goes with no other lend, so there is no set to take it out of")]
     Alone(LendName),
+    #[error("{0} can't be changed on this computer: {1}")]
+    Unkept(LendName, String),
 }
 
 /// Which set a share puts its lend in (GIVE §6.1 #7): `--with <main>` joins one, `--with none` leaves its own.
@@ -264,24 +274,25 @@ pub fn set_of(
     data_dir: &Path,
     (name, had): (&LendName, Option<&Lend>),
     with: Option<&With>,
-) -> Result<Option<Lend>, ShareRefusal> {
+) -> Result<Option<Lend>, SetRefusal> {
     let main = match (with, had.and_then(|h| h.terms.part_of.as_ref())) {
-        (Some(With::Alone), None) => return Err(ShareRefusal::Alone(name.clone())),
+        (Some(With::Alone), None) => return Err(SetRefusal::Alone(name.clone())),
         (Some(With::Alone), Some(_)) | (None, None) => return Ok(None),
         (Some(With::Main(main)), _) | (None, Some(main)) => main,
     };
     let read = crate::lend::read(data_dir, main)
-        .map_err(|e| ShareRefusal::Unkept(main.clone(), e.to_string()))?;
+        .map_err(|e| SetRefusal::Unkept(main.clone(), e.to_string()))?;
     let going = crate::lend::companions(data_dir, name)
-        .map_err(|e| ShareRefusal::Unkept(name.clone(), e.to_string()))?;
+        .map_err(|e| SetRefusal::Unkept(name.clone(), e.to_string()))?;
     let going: Vec<_> = going.iter().map(LendName::as_str).collect();
     let its = read.as_ref().and_then(|m| m.terms.part_of.clone());
     tracing::debug!(target: "share", lend = %name, %main, found = read.is_some(), ?going, "share: the set it goes in, refused where the main is missing, a companion or itself, or it has companions");
     match (read, its) {
-        (None, _) => Err(ShareRefusal::NoMain(main.clone())),
-        (Some(_), _) if main == name => Err(ShareRefusal::Itself(name.clone())),
-        (Some(_), Some(its)) => Err(ShareRefusal::MainGoesWith(main.clone(), its)),
-        _ if !going.is_empty() => Err(ShareRefusal::HasCompanions(name.clone(), going.join(", "))),
+        (None, _) => Err(SetRefusal::NoMain(main.clone())),
+        (Some(_), _) if main == name => Err(SetRefusal::Itself(name.clone())),
+        // Its companions first: a main asked to go with its own is told to take them out, never to go with itself.
+        _ if !going.is_empty() => Err(SetRefusal::HasCompanions(name.clone(), going.join(", "))),
+        (Some(_), Some(its)) => Err(SetRefusal::MainGoesWith(main.clone(), its)),
         (m, None) => Ok(m),
     }
 }

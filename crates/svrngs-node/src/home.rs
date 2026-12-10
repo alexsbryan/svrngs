@@ -517,7 +517,7 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
             };
             let with = main.map_or(share::With::Alone, share::With::Main);
             let set = share::set_of(dir, (&c.lend, Some(&had)), Some(&with));
-            let set = set.map_err(|e| LendRefusal::closed(e.to_string()))?;
+            let set = set.map_err(|e| set_said(&c.lend, e))?;
             let now = set.as_ref().map_or(&had.terms.audience, |m| &m.terms.audience);
             tracing::debug!(target: "home", lend = %c.lend, main = ?set.as_ref().map(|m| &m.name), yes = c.yes, "home: the set a lend goes with, said first, changed on its yes");
             if !c.yes {
@@ -621,6 +621,21 @@ fn unchanged_said(name: &LendName, done: Result<bool, lend::LendError>) -> Respo
             LendRefusal::fault(UNCHANGED)
         }
     }
+}
+
+/// [`share::set_of`]'s refusal in the page's words, its buttons where the CLI says its flags: what stopped, and the fix.
+fn set_said(name: &LendName, refused: share::SetRefusal) -> Response {
+    use share::SetRefusal as S;
+    tracing::debug!(target: "home", lend = %name, ?refused, "home: refused — it can't go with that set, said in the page's words");
+    let words = match refused {
+        S::NoMain(main) => format!("{main} isn't lent here now: lend it first."),
+        S::Itself(_) => "A lend can't go with itself: choose another.".to_string(),
+        S::MainGoesWith(main, its) => format!("{main} follows {its}: press Go with {its} instead."),
+        S::HasCompanions(_, going) => format!("Others go with it: press Stand alone on {going}."),
+        S::Alone(_) => "It goes with no other lend already.".to_string(),
+        S::Unkept(..) => return LendRefusal::fault(UNCHANGED),
+    };
+    LendRefusal::Closed.say(StatusCode::CONFLICT, words)
 }
 
 /// A short name for a change, for the trace: only the kind is kept, never a

@@ -146,11 +146,14 @@ async fn a_lend_goes_with_another_and_stands_alone_from_its_change() {
         r#"{"lend":"valheim","to":{"with":"query"}}"#,
     )
     .await;
-    assert_eq!(chained.status, 403, "a chain refused: {}", chained.body);
-    assert!(
-        chained.body.contains("a set has one main"),
-        "in set_of's words: {}",
-        chained.body
+    assert_eq!(chained.status, 409, "a chain refused: {}", chained.body);
+    let said = chained.json()["error"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    assert_eq!(
+        said, "Others go with it: press Stand alone on query.",
+        "in the page's words, no flag"
     );
 
     let leaving = post(r#""to":{"with":null}"#).await.json();
