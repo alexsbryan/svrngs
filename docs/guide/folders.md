@@ -83,11 +83,33 @@ each of them has everyone's, sent straight between their computers.
 Bo and Cy both edit `setlist.txt` before either sees the other's change.
 Neither edit is lost: one keeps the name `setlist.txt`, and the other is
 kept beside it as `setlist (conflict Cy).txt`, named after whoever wrote
-it. Every computer ends up with the same two files. Open both, merge them
-by hand, and delete the one you don't need.
+it. Every computer ends up with the same two files.
+
+Your home page lists each one under the group's folder, whatever kind of
+file it is, such as "setlist.txt changed on two computers". Some apps never
+open a renamed copy, such as a `board (conflict Cy).json` beside a
+`board.json`, so choose there:
+
+- **Keep this one** puts that version at `setlist.txt` on every computer
+  and removes the other.
+- **Keep both** keeps each as a file of its own, under the names they
+  have now.
+
+Only you can choose, on your own computer's home page. Or open both, merge
+them by hand, and delete the one you don't need.
 
 svrngs never writes over a file you've changed on your computer since it
 last put it there.
+
+## What never syncs
+
+Some apps keep code in a folder and run it when you open the folder. In a
+shared folder, anyone in the group could put code there that runs on your
+computer. So svrngs never sends, receives or deletes an app's plugin code.
+For Obsidian that's `.obsidian/plugins`, `.obsidian/themes` and
+`.obsidian/snippets`, wherever the vault sits in the shared folder. Your
+other Obsidian settings sync as usual. Install your plugins on each
+computer yourself.
 
 ## When a computer is off
 
@@ -102,9 +124,36 @@ when it starts and sends them then.
 
 ## Stop sharing a folder
 
-There's no way to stop yet: no command takes a folder back out. Don't
-empty the folder to stop sharing it, since what you delete there is
+On your home page, under the folder, open **Stop sharing** and press
+**Stop sharing on this computer**. Or type:
+
+```
+svrngs share --folder ~/Music/rehearsals --stop
+```
+
+This stops only your computer. Your files stay where they are, nothing is
+deleted anywhere, and everyone else's folder keeps syncing. Nothing new
+reaches your folder, and nothing you change there reaches them.
+
+To share it again, run the same `svrngs share --folder … --group …` line
+as before. svrngs picks up where it stopped: it sends only what you
+changed meanwhile and fetches what the others changed. A file you deleted
+meanwhile is deleted for everyone then, as any delete is.
+
+Don't empty the folder to stop sharing it: what you delete there is
 deleted for everyone.
+
+## If the folder itself disappears
+
+If a shared folder itself is gone from your computer, svrngs deletes
+nothing for the group. This happens when the folder is on a disk that's
+unplugged. Your home page says so under the folder. Plug the disk back
+in, and syncing carries on. If you meant to stop, stop sharing the folder
+instead. Emptying the folder is different: what you delete there is
+deleted for everyone.
+
+If you moved the folder to another disk on purpose, svrngs takes it for an
+unplugged disk too. Stop sharing it, then share it again where it is now.
 
 ## If something goes wrong
 
@@ -113,6 +162,9 @@ deleted for everyone.
   applications menu), then run the line again.
 - *"you are in no group called Band on this computer"*: check the group's
   name as your home page shows it.
+- *"the folder was refused: … is not a folder this computer shares"*:
+  `--stop` takes the folder exactly as you shared it. Your home page lists
+  each one under its group.
 - *"the folder was refused: … is not synced: one directory keeps one
   group's folder, and this folder or this directory is kept already"*: this
   group already has a folder of that name, or that folder is already

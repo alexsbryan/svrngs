@@ -30,6 +30,8 @@ use std::convert::Infallible;
 
 use svrngs_core::{Command, ContentHash, Digest, Placed, Recorded, Runs};
 use tokio::sync::{mpsc, oneshot, watch, Notify};
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 
 use crate::iroh::{key_actor, Alpn, Unsent, BLOBS_RECEIVE_WINDOW};
 use crate::node::{Host, ANSWER_WITHIN};
@@ -46,6 +48,7 @@ pub(crate) use carried::{bring, shelf, yes};
 mod confined;
 #[path = "synced.rs"]
 mod synced;
+pub(crate) use synced::Conflict;
 
 /// How long a holder that missed [`ANSWER_WITHIN`] is taken as asleep, asked last (syp-4 f); the one decider of who is
 /// asleep.
@@ -91,6 +94,12 @@ pub enum FolderError {
     Kept(PathBuf, String),
     #[error("{0} is not synced: one directory keeps one group's folder, and this folder or this directory is kept already")]
     Synced(PathBuf),
+    #[error("{0} is not a folder this computer shares")]
+    NotShared(PathBuf),
+    #[error("{0} has one version now, so there is nothing to choose")]
+    Settled(String),
+    #[error("{0} is gone from this computer, as when its disk is unplugged, so nothing was deleted for the group: plug it back in, or stop sharing the folder")]
+    Vanished(PathBuf),
 }
 
 /// This computer's folders and its fetches' memory: one per node.
@@ -127,6 +136,10 @@ pub struct Folders {
     fresh: watch::Sender<Vec<TempTag>>,
     /// How many files no member gave, by each folder's writer (synced.rs).
     waiting: watch::Sender<synced::Waiting>,
+    /// Each synced directory's loop, by group and folder: its stop and its task, so stopping waits for it to end.
+    loops: watch::Sender<BTreeMap<(String, String), (CancellationToken, JoinHandle<Option<()>>)>>,
+    /// The directories whose last step was refused, the directory itself gone or unreadable (synced.rs `step`).
+    vanished: watch::Sender<BTreeSet<PathBuf>>,
     /// Each person's app writes' and reads' due time, by group, app, first
     /// key and budget (carried.rs `Folders::refill`).
     sealed: watch::Sender<BTreeMap<(Asker, &'static str), i64>>,
@@ -200,6 +213,8 @@ impl Folders {
             carried: watch::Sender::new(BTreeMap::new()),
             fresh: watch::Sender::new(Vec::new()),
             waiting: watch::Sender::new(BTreeMap::new()),
+            loops: watch::Sender::new(BTreeMap::new()),
+            vanished: watch::Sender::new(BTreeSet::new()),
             sealed: watch::Sender::new(BTreeMap::new()),
             opened: watch::Sender::new(BTreeMap::new()),
         };
@@ -769,6 +784,7 @@ pub(crate) fn router(folders: Folders) -> Router {
     let put = axum::routing::put(blob::put).layer(axum::extract::DefaultBodyLimit::disable());
     Router::new()
         .route("/v1/folders", post(ask))
+        .route(STOP_ROUTE, post(stop))
         .route(PROGRAMS_ROUTE, post(carried::terms))
         .route("/v1/blob", put)
         .route("/v1/blob/{hash}", axum::routing::get(blob::get))
@@ -793,6 +809,35 @@ pub struct FolderAsk {
 async fn ask(State(f): State<Folders>, Json(asked): Json<FolderAsk>) -> Response {
     match f.both_ways(asked.dir, asked.group) {
         Ok(name) => Json(serde_json::json!({ "name": name })).into_response(),
+        Err(why) => (StatusCode::CONFLICT, why.to_string()).into_response(),
+    }
+}
+
+/// What the home page's Keep this one and Keep both ask of a path with several versions: the one to keep at it, or
+/// none.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub(crate) struct Keeping {
+    pub group: String,
+    pub dir: PathBuf,
+    pub path: svrngs_core::SyncPath,
+    pub keep: Option<svrngs_core::SyncPath>,
+}
+
+/// Where `svrngs share --folder <dir> --stop` asks the node running here to stop sharing `dir` on this computer.
+pub const STOP_ROUTE: &str = "/v1/folders/stop";
+
+/// What `svrngs share --folder <dir> --stop` asks: the directory, absolute.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct FolderStop {
+    pub dir: PathBuf,
+}
+
+/// The group and the folder `dir` kept, or why it was not stopped.
+async fn stop(State(f): State<Folders>, Json(asked): Json<FolderStop>) -> Response {
+    match f.stop(&asked.dir).await {
+        Ok((group, name)) => {
+            Json(serde_json::json!({ "group": group, "name": name })).into_response()
+        }
         Err(why) => (StatusCode::CONFLICT, why.to_string()).into_response(),
     }
 }

@@ -27,6 +27,7 @@ use crate::borrow::Borrow;
 use crate::door::choices::{own_choices, own_choose, Said, Saying};
 use crate::door::{LendRefusal, PASS_HEADER, REFUSED_HEADER};
 use crate::folder::carried::Handled;
+use crate::folder::FolderAsk;
 use crate::iroh::Contact;
 use crate::join::{Entered, NotJoined};
 use crate::lend::Raw;
@@ -144,6 +145,8 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
     .route("/asks", get(waiting).post(let_in))
     .route("/asks/terms", get(terms).post(set_terms))
     .route("/folder", axum::routing::post(open))
+    .route("/folder/stop", axum::routing::post(unshare_folder))
+    .route("/folder/keep", axum::routing::post(keep_version))
     .route("/update", get(update_check).post(update_apply))
     .route("/port", get(port))
     .route("/shelf", axum::routing::post(crate::folder::bring))
@@ -1370,7 +1373,7 @@ pub fn opened(what: &OsStr) -> Option<&'static str> {
 
 /// `POST /folder`: opens `dir` only if `/v1/groups` lists it for the group ([`crate::folder::dirs_of`]), so the page
 /// opens nothing else.
-async fn open(State(at): State<Asking>, Json(o): Json<crate::folder::FolderAsk>) -> Response {
+async fn open(State(at): State<Asking>, Json(o): Json<FolderAsk>) -> Response {
     let listed =
         crate::folder::dirs_of(&at.door.data_dir, &o.group).is_ok_and(|d| d.contains(&o.dir));
     let by = listed.then(|| opened(o.dir.as_os_str())).flatten();
@@ -1379,6 +1382,28 @@ async fn open(State(at): State<Asking>, Json(o): Json<crate::folder::FolderAsk>)
         (true, Some(_)) => StatusCode::NO_CONTENT.into_response(),
         (false, _) => LendRefusal::closed("that is not this group's folder"),
         _ => LendRefusal::fault("no program opens it"),
+    }
+}
+
+/// `POST /folder/stop`: this computer stops sharing a folder (canon can-9694ce11928b): no act, no file deleted anywhere.
+async fn unshare_folder(State(at): State<Asking>, Json(o): Json<FolderAsk>) -> Response {
+    match at.door.folders.stop(&o.dir).await {
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Err(why) => LendRefusal::closed(why.to_string()),
+    }
+}
+
+/// `POST /folder/keep`: a path's versions settled as this computer's person in a folder `/v1/groups` lists; never on
+/// the members' protocol.
+async fn keep_version(State(at): State<Asking>, Json(k): Json<crate::folder::Keeping>) -> Response {
+    let listed =
+        crate::folder::dirs_of(&at.door.data_dir, &k.group).is_ok_and(|d| d.contains(&k.dir));
+    if !listed {
+        return LendRefusal::closed("that is not this group's folder");
+    }
+    match at.door.folders.settle(&k).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(why) => LendRefusal::closed(why.to_string()),
     }
 }
 

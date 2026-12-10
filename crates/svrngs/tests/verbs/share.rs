@@ -298,6 +298,52 @@ async fn a_folder_is_synced_by_asking_svrngs_running_here() {
     assert_eq!(refused.unwrap_err().exit_code(), 3);
 }
 
+/// `share --folder <dir> --stop` stops it here and says how to share it again; a folder not shared is refused by name.
+/// Red with `--stop` unknown.
+#[tokio::test]
+async fn a_folder_is_stopped_on_this_computer_by_asking_svrngs_running_here() {
+    use svrngs::cli::Verb;
+    let argv = |rest: &[&str]| {
+        let rest = rest.iter().map(|s| s.to_string());
+        std::iter::once("svrngs".to_string())
+            .chain(rest)
+            .collect::<Vec<_>>()
+    };
+    let cwd = std::env::current_dir().unwrap();
+    let stop = cli::parse(argv(&["share", "--folder", "films", "--stop"]));
+    assert_eq!(stop, Ok(Verb::StopFolder(cwd.join("films"))));
+    assert!(cli::parse(argv(&["share", "--stop"])).is_err());
+    assert!(cli::parse(argv(&["unshare", "--folder", "films", "--stop"])).is_err());
+
+    let wire = Wire::default();
+    let sam = computer(&wire, 5).await;
+    let relay = no_relay();
+    let films = tempfile::tempdir().unwrap();
+    made::new_group(&sam.node, name("house"), name("Sam"), None, &[])
+        .await
+        .unwrap();
+    let running = crate::Running(&sam);
+    let dir = films.path().to_path_buf();
+    let shared = Verb::Folder {
+        dir: dir.clone(),
+        group: "house".into(),
+    };
+    assert!(cli::answer(shared, &running, &relay).await.is_ok());
+    let said = cli::answer(Verb::StopFolder(dir.clone()), &running, &relay)
+        .await
+        .unwrap();
+    assert!(
+        said.contains(&format!("This computer no longer shares {}", dir.display())),
+        "{said}"
+    );
+    assert!(said.contains("--group house"), "{said}");
+    let again = cli::answer(Verb::StopFolder(dir), &running, &relay).await;
+    assert!(
+        matches!(&again, Err(Refusal::Refused(Refused::Folder(why))) if why.contains("is not a folder this computer shares")),
+        "{again:?}"
+    );
+}
+
 /// `unshare` of a name nothing is lent by says what is lent, or nothing
 /// more when nothing is.
 #[test]

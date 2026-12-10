@@ -2472,7 +2472,30 @@ Seven calls:
    so a symlink parent cannot carry an operation outside that root. A blob
    streams to a fresh exclusive partial, its length checked and bytes synced;
    installation rechecks local metadata before the capability-relative rename.
-   Failure never marks a file as successfully exported.
+   Failure never marks a file as successfully exported. An app's plugin
+   code is never synced: no copy sends, takes or deletes a path under a line
+   of `svrngs-core/src/never_synced.txt` (Obsidian's plugins, themes and
+   snippets first), at any depth, ignoring case (`SyncPath::never_synced`,
+   applied once in a step to what it held, walked and was placed), since a
+   member could plant code that runs on everyone's computer. Stopping a folder
+   (`share --folder <dir> --stop`, or the home page) is this computer's
+   alone: it takes the directory out of `synced.json` and ends its loop
+   between steps, writes no act, deletes no file, and keeps the directory's
+   kept state, so sharing again sends only what changed. A step whose
+   directory is gone, or on another device than the one kept when it was
+   shared (`synced-<group>-<folder>.device`, an empty mount point's), is
+   refused, looked for again within 15 s, walked whole and watched again
+   once back, and said on the home page
+   (`vanished` in `/v1/groups`): an unplugged disk is not a delete of every
+   file in it, whatever their number. Emptying a folder leaves its
+   directory, so it syncs as deletes. Every path with several versions is listed on the
+   home page (`conflicts` in `/v1/groups`), whatever the file's type, with
+   Keep this one and Keep both: one act this computer writes as its person
+   (`Folders::settle`), served on the home page's own origin alone, never
+   on the members' protocol. Keep this one writes the chosen bytes at the
+   path and deletes every other version; Keep both makes each copy beside
+   it a file of its own. Nothing merges, and the conflict's name is
+   unchanged, so every release's copies agree.
    The bytes move by iroh-blobs: a computer serves a hash only to a dialer
    standing in a group whose folder, or an app, placed it there, and fetches
    what it lacks by verified range from the group's members, passing over a

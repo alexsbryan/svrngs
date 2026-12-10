@@ -181,6 +181,31 @@ fn an_act_naming_a_path_outside_the_folder_is_a_malformed_line() {
     );
 }
 
+/// **An app's plugin code is never synced, in any case; its other settings are** (canon can-fa9142f80bf9). Red with
+/// `never_synced` always false.
+#[test]
+fn an_app_s_plugin_code_is_never_synced_in_any_case_and_its_settings_are() {
+    let never = |raw: &str| SyncPath::parse(raw).unwrap().never_synced();
+    for raw in [
+        ".obsidian/plugins/x/main.js",
+        ".OBSIDIAN/Plugins/x/main.js",
+        ".obsidian/themes/Minimal/theme.css",
+        ".Obsidian/SNIPPETS/wide.css",
+        ".obsidian/plugins",
+        "Work/.obsidian/plugins/x/main.js",
+    ] {
+        assert!(never(raw), "{raw:?} is never synced");
+    }
+    for raw in [
+        ".obsidian/app.json",
+        ".obsidian/workspace.json",
+        "notes/.obsidian/plugins.md",
+        "plugins/x.js",
+    ] {
+        assert!(!never(raw), "{raw:?} syncs");
+    }
+}
+
 /// **A conflict's name makes no part of its writer's person** (syp-4 c): a `/` in the name is in no part of its own.
 /// Red with the name written as it is.
 #[test]

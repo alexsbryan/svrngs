@@ -243,6 +243,11 @@ lend on that port counts as explaining it.
       of its name, whenever svrngs runs here, from now on: anyone in it may
       add, change and delete in it, and nobody outside it receives a byte.
 
+  svrngs share --folder <dir> --stop
+      Stop sharing <dir> from this computer. Its files stay here, nothing
+      changes on anyone else's computer, and sharing it again later sends
+      only what changed meanwhile.
+
   svrngs room <name>...
       Open the lends named <name> to this computer's WiFi, so a TV, a phone
       or another computer here can open them as you. They stay open on that

@@ -16,7 +16,7 @@ use std::os::unix::process::CommandExt as _;
 
 use svrngs_node::api::{build, ApiError, Withheld, API_FILE, PROVE_WITHIN, TOKEN_FILE};
 use svrngs_node::door::bound::{Bound, Unsent};
-use svrngs_node::folder::{FolderAsk, PROGRAMS_ROUTE};
+use svrngs_node::folder::{FolderAsk, FolderStop, PROGRAMS_ROUTE, STOP_ROUTE};
 use svrngs_node::home::{LinkMade, Linking, LINKS_ROUTE, WHEN};
 use svrngs_node::iroh::{RelayConfig, RelayUrl};
 use svrngs_node::job::{self, LOGIN_AGENT, LOGIN_UNIT};
@@ -132,6 +132,8 @@ pub enum Verb {
         dir: PathBuf,
         group: String,
     },
+    /// `share --folder --stop`, asked of svrngs running here: the directory, absolute.
+    StopFolder(PathBuf),
     /// The lends named, served to this computer's network.
     Room(Vec<LendName>),
     /// `remove` or `handover` (U7), asked of svrngs running here: which, the person, the group as typed, and when the
@@ -236,7 +238,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let (mut open, mut staging, mut here) = (false, false, None);
     let mut joined = None;
     let mut more = Vec::new();
-    let (mut minutes, mut done, mut pause) = (None, false, false);
+    let (mut minutes, mut done, mut pause, mut stop) = (None, false, false, false);
     while let Some(arg) = it.next() {
         // Every valued flag is read here and refused one way, `not`; `--relay` and `--joined` only where they are
         // flags. A pattern, never split text (#147).
@@ -311,6 +313,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             }
             "--done" if verb == "mine" => done = true,
             "--pause" if verb == "share" => pause = true,
+            "--stop" if verb == "share" => stop = true,
             "--no-run" if verb == "join" => run = false,
             "--device" if verb == "link" => device = true,
             "--print" if verb == "open" => print = true,
@@ -386,6 +389,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     }
     match (verb.as_str(), folder, group) {
         ("share", Some(_), _) if preview => return Err("--plan reviews a port, not a folder".into()),
+        ("share", Some(dir), _) if stop => {
+            let dir = std::path::absolute(&dir).map_err(|e| format!("--folder `{dir}`: {e}"))?;
+            return Ok(Verb::StopFolder(dir));
+        }
+        ("share", None, _) if stop => return Err("--stop stops sharing a folder: `svrngs share --folder <dir> --stop`".into()),
         ("share", Some(dir), Some(group)) => {
             let dir = std::path::absolute(&dir).map_err(|e| format!("--folder `{dir}`: {e}"))?;
             return Ok(Verb::Folder { dir, group });
@@ -727,6 +735,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         Verb::Keep(port, args) => keep(here, &port, &args).await?,
         Verb::Rules(name, flags) => rules(here, name, &flags).await? + "\n",
         Verb::Folder { dir, group } => format!("{}\n", folder(here, dir, &group).await?),
+        Verb::StopFolder(dir) => stop_folder(here, dir).await?,
         Verb::Remove {
             kind,
             person,
@@ -1006,6 +1015,22 @@ async fn folder(here: &impl Here, dir: PathBuf, reference: &str) -> Result<Strin
     tracing::debug!(target: "cli", ?asked, ok, "cli: the folder's ask answered");
     ok.then_some(text.clone())
         .ok_or(Refused::Folder(text).into())
+}
+
+/// `share --folder --stop`, asked of the running node: this computer stops sharing `dir`, its files kept, the group's
+/// copies untouched.
+async fn stop_folder(here: &impl Here, dir: PathBuf) -> Result<String, Refusal> {
+    let asked = FolderStop { dir: dir.clone() };
+    let (ok, text) = here.ask(STOP_ROUTE, &asked).await?;
+    tracing::debug!(target: "cli", dir = %dir.display(), ok, "cli: the folder's stop answered");
+    let read = serde_json::from_str(&text).ok().filter(|_| ok);
+    let stopped: serde_json::Value = read.ok_or(Refused::Folder(text))?;
+    let id = stopped["group"].as_str().unwrap_or_default();
+    let held = group::groups(here.root());
+    let seed = held.iter().find(|s| s.id() == id);
+    let group = seed.map_or(id.to_string(), |s| s.name().to_string());
+    let dir = dir.display();
+    Ok(format!("This computer no longer shares {dir}. Its files stay here, and nothing changed on anyone else's computer. To share it again: svrngs share --folder {dir} --group {group}\n"))
 }
 
 /// `svrngs room`: the lends `names` names turned on for the room by svrngs running here ([`room::ROUTE`]), and the room
