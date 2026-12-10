@@ -39,7 +39,7 @@ const words = (v) =>
         : words(v.props?.children);
 
 const LEND = lent(() => {}),
-  NEW = { at: { lend: 'unlent' }, port: 8096, name: '', kind: '', said: '', groups: [] };
+  NEW = { at: { lend: 'unlent' }, port: 8096, raw: '', name: '', kind: '', said: '', groups: [] };
 const run = (m, s, ...ms) =>
   ms.reduce(
     ([s, out], msg) => ((r) => [r.state, [...out, r.refused ?? r.effects]])(m.step(s, msg)),
@@ -60,6 +60,7 @@ test('a new lend chooses its groups and sends exactly those stable ids', () => {
     {
       run: 'lend',
       port: 8096,
+      raw: null,
       name: null,
       kind: null,
       groups: ['house'],
@@ -118,6 +119,23 @@ test('terms drawn are posted back with the next press, and a tick lets them go',
   );
   assert.equal(after.terms, undefined);
   assert.equal(again[2][0].terms, null, 'read again for the groups ticked now');
+});
+
+// A UDP row is lent as a port, and a TCP row as one once its lender says so, which lets a review go
+// (home.rs `ToLend`, GIVE §6.1). Planted, watched failing: the effect's `raw` always null.
+test('a game port is lent as a port: UDP always, TCP as chosen', () => {
+  const house = { type: 'choose', id: 'house', on: true };
+  const [, udp] = run(LEND, { ...NEW, raw: 'udp' }, house, { type: 'lend' });
+  assert.equal(udp[1][0].raw, 'udp');
+  const review = { token: 'reviewed', keeps: [], sends: [] };
+  const [s, tcp] = run(
+    LEND,
+    { ...NEW, review },
+    house,
+    { type: 'typed', field: 'raw', value: 'tcp' },
+    { type: 'lend' },
+  );
+  assert.deepEqual([tcp[2][0].raw, tcp[2][0].token, s.review], ['tcp', undefined, undefined]);
 });
 
 test('a new lend with no group chosen is refused, never made to everyone', () => {
@@ -238,4 +256,21 @@ test('a row names every audience id, unheld ones by their id, namesakes apart', 
   const both = lentTo({ groups: ['a', 'b'] }, trips);
   assert.ok(both.startsWith('lent to Trip (sam’s'), both);
   assert.ok(both.endsWith(' and Trip'), both);
+});
+
+// Goes with is asked first, its words kept, and its yes posts the same set again (home.rs `change`, GIVE §6.1
+// #7). Planted, watched failing: the yes posted without `yes`.
+test('a set joined or left is asked first, and its yes posts it again', () => {
+  for (const to of [{ with: 'valheim' }, { with: null }]) {
+    const [s, out] = run(
+      rows,
+      ROW,
+      { type: 'change', to },
+      { type: 'ask', words: 'query was for nobody yet.', to },
+      { type: 'pause', to },
+    );
+    assert.deepEqual(out[0], [{ run: 'change', to, failed: 'refused' }]);
+    assert.deepEqual(out[2], [{ run: 'change', to, yes: true, failed: 'refused' }]);
+    assert.equal(s.asking?.words, 'query was for nobody yet.');
+  }
 });

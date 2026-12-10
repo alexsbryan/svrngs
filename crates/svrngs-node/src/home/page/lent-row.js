@@ -20,8 +20,9 @@
 // by side where there is room (look.css `.parts`), who can open it, one box
 // a group of HOME's, each by its stable id, and whether it is for programs,
 // so friends see its address first; and lending by a link (lent-borrow.js);
-// then the apps' account, a button for each change (lend-change.js CHANGE). What is seldom changed
-// is folded under More settings: how many at once, a header, and
+// then the apps' account, a button for each change (lend-change.js CHANGE). A lend going with
+// another says Follows it, in place of I'm using it, who can open it and how many at once. What is seldom changed
+// is folded under More settings: how many at once, the set it goes with (`GoesWith`), a header, and
 // signing people in with svrngs, with the app form's fill once that is
 // turned on (`SigningOn`). Then Stop lending, the offer to keep its
 // program running, where it is shared only while that runs
@@ -62,6 +63,7 @@ import { address } from './grouped.js?v=__VERSION__';
  * @property {import('./running-here.js?v=__VERSION__').Runs} runs
  * @property {string} [me] this computer's key, for its code as its group reads it
  * @property {LentProps[]} [going] the lends going with it, each drawn as it is
+ * @property {string[]} [can] the lends it may go with (what-you-lend.js `of`)
  */
 
 /** @import { Signed } from './lend-change.js?v=__VERSION__' */
@@ -336,14 +338,48 @@ function Mine({ lend: { name, mine, holds }, shut, state, doing, send }) {
   `;
 }
 
+// How many people at once, on a lend's page: a companion's is its main's, so not shown (GIVE §6.1 #2).
+/** @param {{ lend: Lend, state: State, doing: { state: string }, send: (message: Message) => void }} props */
+function HowMany({ lend, state, doing, send }) {
+  if (lend.part_of) return null;
+  const value = state.many ?? String(lend.limit ?? '');
+  const everyone = { type: 'change', to: { limit: null } };
+  return html`
+    <${Field}
+      words="How many people at once: "
+      value=${value}
+      attrs=${{ type: 'number', min: 1 }}
+      send=${send}
+    />
+    <${Act} words="Let in this many" doing=${doing} on=${{ type: 'many', value }} send=${send} />
+    ${(lend.limit ?? 0) > 0 && html`<${Act} words="Let everyone in" doing=${doing} on=${everyone} send=${send} />`}
+  `;
+}
+
+// Goes with (GIVE §6.1 #7): a companion stands alone; a lend alone goes with another alone, which then decides
+// who can open it and how many at once. Each asks first what changes (`Asking`).
+/** @param {{ lend: Lend, can: string[], doing: { state: string }, send: (message: Message) => void }} props */
+function GoesWith({ lend, can, doing, send }) {
+  /** @param {string | null} main */
+  const to = (main) => ({ type: 'change', to: { with: main } });
+  if (lend.part_of)
+    return html`<${Act} words="Stand alone" doing=${doing} on=${to(null)} send=${send} />`;
+  const each = (/** @type {string} */ main) =>
+    html`<${Act} words=${main} aria=${{ 'aria-label': `Go with ${main}` }} doing=${doing} on=${to(main)} send=${send} />`;
+  return can.length > 0 && html`<p>Goes with…</p>${can.map(each)}`;
+}
+
 // What a change the node asked about first says (home.rs `change`): its
-// words, Pause sharing, and Cancel.
+// words, its yes, and Cancel: Pause sharing for a limit, for a set the set it goes with.
 /** @param {{ state: State, doing: { state: string }, send: (message: Message) => void }} props */
 function Asking({ state: { asking }, doing, send }) {
   if (!asking) return null;
   const pause = { type: 'pause', to: asking.to };
+  const set = typeof asking.to === 'object' && 'with' in asking.to ? asking.to.with : undefined;
+  const yes =
+    set === undefined ? 'Pause sharing' : `Yes, ${set ? `go with ${set}` : 'stand alone'}`;
   return html`<p>${asking.words}</p>
-    <${Act} words="Pause sharing" doing=${doing} on=${pause} send=${send} />
+    <${Act} words=${yes} doing=${doing} on=${pause} send=${send} />
     <${Act} words="Cancel" doing=${doing} on=${{ type: 'changed', why: 'not paused' }} send=${send} />`;
 }
 
@@ -393,15 +429,21 @@ export function Lent({ l: lend, account, groups, home, run, runs, going = [] }) 
 }
 
 /** @param {LentProps} props */
-export function LendPage({ l: lend, signs, account, headers, groups, home, run, runs, me }) {
+export function LendPage({
+  l: lend,
+  signs,
+  account,
+  headers,
+  groups,
+  home,
+  run,
+  runs,
+  me,
+  can = [],
+}) {
   const { state, send, doing } = useChange(lend, home);
-  const value = state.many ?? String(lend.limit ?? '');
-  // What three of the page's acts send, named so each act is one line.
-  const everyone = { type: 'change', to: { limit: null } };
+  // What two of the page's acts send, named so each act is one line.
   const [sign, audience] = [{ type: 'sign' }, { type: 'audience' }];
-  const letEveryone =
-    (lend.limit ?? 0) > 0 &&
-    html`<${Act} words="Let everyone in" doing=${doing} on=${everyone} send=${send} />`;
   const signIn = signs
     ? html`Sign-in credentials created; app setup still required. Follow the app’s OpenID Connect setup guide, then test sign-in through your group’s app list. <a href="https://github.com/alexsbryan/svrngs/tree/main/apps">App setup guides</a>. `
     : html`<${Act} words="Sign people in with svrngs" doing=${doing} on=${sign} send=${send} />`;
@@ -409,37 +451,34 @@ export function LendPage({ l: lend, signs, account, headers, groups, home, run, 
     <h1>${line(lend, groups)}</h1>
     ${
       lend.part_of
-        ? html`<p>Goes with ${lend.part_of}: who can open it and how many at once change there, for all of them.</p>`
+        ? html`<p>Follows ${lend.part_of}.</p>`
         : html`<${Mine} lend=${lend} shut=${why(lend)} state=${state} doing=${doing} send=${send} />`
     }
     <p hidden=${!why(lend)}>${why(lend)}</p>
     <${Keep} lend=${lend} doing=${doing} send=${send} />
     <div class="parts">
-      <div>
-        <h3>Who can open it</h3>
-        <${GroupChoice}
-          groups=${groups}
-          ticked=${state.groups}
-          waiting=${state.at.change === 'changing'}
-          send=${send}
-        />
-        <${Act} words="Save who can open this" doing=${doing} on=${audience} send=${send} />
-        <${Programs} lend=${lend} doing=${doing} send=${send} />
-      </div>
+      ${
+        !lend.part_of &&
+        html`<div>
+          <h3>Who can open it</h3>
+          <${GroupChoice}
+            groups=${groups}
+            ticked=${state.groups}
+            waiting=${state.at.change === 'changing'}
+            send=${send}
+          />
+          <${Act} words="Save who can open this" doing=${doing} on=${audience} send=${send} />
+          <${Programs} lend=${lend} doing=${doing} send=${send} />
+        </div>`
+      }
       <${Borrowing} lend=${lend} groups=${groups} state=${state} doing=${doing} send=${send} />
       <${LendCode} lend=${lend} who=${groupNames(lend, groups)} me=${me} home=${home} />
     </div>
     <${Apps} name=${lend.name} account=${account} state=${state} doing=${doing} send=${send} />
     <details>
       <summary>More settings</summary>
-      <${Field}
-        words="How many people at once: "
-        value=${value}
-        attrs=${{ type: 'number', min: 1 }}
-        send=${send}
-      />
-      <${Act} words="Let in this many" doing=${doing} on=${{ type: 'many', value }} send=${send} />
-      ${letEveryone}
+      <${HowMany} lend=${lend} state=${state} doing=${doing} send=${send} />
+      <${GoesWith} lend=${lend} can=${can} doing=${doing} send=${send} />
       <${Asking} state=${state} doing=${doing} send=${send} />
       <${Headers} name=${lend.name} kept=${headers} state=${state} doing=${doing} send=${send} />
       ${signIn}

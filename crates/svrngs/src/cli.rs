@@ -779,12 +779,8 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 let source = asked
                     .raw
                     .map_or(Source::Port(asked.port), |r| Source::Raw(r, asked.port));
-                let lent = lend::all(&root)
-                    .into_iter()
-                    .flatten()
-                    .flatten()
-                    .find(|l| l.source == source);
-                asked.name = match (lent, with) {
+                let mut lent = lend::all(&root).into_iter().flatten().flatten();
+                asked.name = match (lent.find(|l| l.source == source), with) {
                     (Some(lent), _) => Some(lent.name),
                     (None, share::With::Main(main)) => {
                         Some(share::companion_name(main, asked.port)?)
@@ -798,23 +794,22 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let main = named
                 .as_ref()
                 .map(|n| share::set_of(&root, (n, had.as_ref()), with.as_ref()));
-            let main = main.transpose()?.flatten();
+            let main = main.transpose().map_err(share::ShareRefusal::Set)?;
+            let main = main.flatten();
             // A lend grouped or let go is the program it was; a new companion, its main's.
             let program = had.as_ref().or(main.as_ref()).filter(|_| with.is_some());
             asked.kind = asked
                 .kind
                 .take()
                 .or_else(|| program.map(|l| l.kind.clone()));
-            if let (Some(main), Some(name)) = (&main, &named) {
+            // Published in the set it was in, then moved by `lend::regroup`, as the home page moves it: one decider.
+            let was = had.as_ref().and_then(|h| h.terms.part_of.clone());
+            let now = main.as_ref().map(|m| m.name.clone());
+            if let (Some(set), Some(name)) = (now.as_ref().or(was.as_ref()), &named) {
                 if !groups.is_empty() || asked.limit.is_some() {
-                    return Err(
-                        share::ShareRefusal::Follows(name.clone(), main.name.clone()).into(),
-                    );
+                    return Err(share::ShareRefusal::Follows(name.clone(), set.clone()).into());
                 }
-                asked.limit = main.terms.limit;
-            } else if with == Some(share::With::Alone) {
-                // Leaving, it keeps its main's terms as they are, so nobody gains or loses it now.
-                asked.limit = asked.limit.or(had.as_ref().and_then(|h| h.terms.limit));
+                asked.limit = main.as_ref().or(had.as_ref()).and_then(|l| l.terms.limit);
             }
             let pauses = named
                 .as_ref()
@@ -852,7 +847,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             };
             let theirs = terms.as_ref().map_or("", |(t, _)| *t);
             let mut lend = share::lend_of(&asked, known, theirs)?;
-            lend.terms.part_of = main.as_ref().map(|m| m.name.clone());
+            lend.terms.part_of = was.clone();
             let lend = lend;
             let terminal = here.terminal();
             let availability = if !(preview || terminal) {
@@ -886,7 +881,12 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             };
             let (observed, witness) = intent(&lend, names).observe(read)?;
             let reviewed = plan::plan(&observed).expect("share names its audience");
-            let set = set_changed(&root, &lend, had.as_ref(), main.as_ref());
+            let set = share::set_changed(
+                &root,
+                (&lend.name, &lend.terms.audience),
+                had.as_ref(),
+                main.as_ref(),
+            );
             let words = set + &share_review(&reviewed, &witness.answers);
             if preview {
                 return Ok(words);
@@ -929,6 +929,9 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             if !matches!(report, Done::Published { .. }) {
                 return Err(Refused::Said(line).into());
             }
+            let unmoved = unkept(&lend.name, "keeps the set it was in");
+            let moved = with.as_ref().map(|_| lend::regroup(&root, &lend.name, now));
+            moved.transpose().map_err(unmoved)?;
             eprintln!("{line}");
             eprint!("{}", also_listens(here, &lend, &witness.answers));
             let mut lend = lend::read(&root, &lend.name)
@@ -2281,49 +2284,6 @@ fn said_yes(here: &impl Here, name: &LendName, words: &str) -> Result<bool, Refu
     Ok(["y", "yes"].contains(&said.to_lowercase().as_str()))
 }
 
-/// What joining or leaving a set changes, said before the yes (GIVE §6.1 #7): who could open it, who can now, and
-/// the limit.
-fn set_changed(root: &Path, lend: &Lend, had: Option<&Lend>, main: Option<&Lend>) -> String {
-    let was_in = had.and_then(|h| h.terms.part_of.as_ref());
-    tracing::debug!(target: "cli", lend = %lend.name, ?was_in, now_in = ?lend.terms.part_of, "cli: share — the set it was in and the one it goes in");
-    if was_in == lend.terms.part_of.as_ref() {
-        return String::new();
-    }
-    let held = group::groups(root);
-    let named = |audience: &Audience| {
-        let ids = audience.ids().unwrap_or_default();
-        let name = |id: &String| {
-            held.iter()
-                .find(|s| s.id() == *id)
-                .map_or(id.clone(), |s| s.name().to_string())
-        };
-        let names: Vec<_> = ids.iter().map(name).collect();
-        if names.is_empty() {
-            "nobody yet".to_string()
-        } else {
-            names.join(", ")
-        }
-    };
-    let (name, now) = (&lend.name, named(&lend.terms.audience));
-    match (main, was_in) {
-        (Some(main), _) => {
-            let was = had.map_or("nobody yet".to_string(), |h| named(&h.terms.audience));
-            let limit = main
-                .terms
-                .limit
-                .map_or(String::new(), |l| format!(", {l} at once"));
-            format!(
-                "{name} was for {was}; it now follows {}: {now}{limit}.\n",
-                main.name
-            )
-        }
-        (None, Some(old)) => {
-            format!("{name} goes with {old} no more, and keeps what it had: {now}.\n")
-        }
-        (None, None) => String::new(),
-    }
-}
-
 /// Ports near `lend`'s its program holds, each with the line lending it in this set: a hint, never automatic, as
 /// games hold admin ports too.
 fn also_listens(here: &impl Here, lend: &Lend, answers: &[Answer]) -> String {
@@ -2489,12 +2449,8 @@ fn approve_set(
         lend::companions(here.root(), name).map_err(unkept(name, "is approved as before"))?;
     tracing::debug!(target: "cli", lend = %name, ?going, "cli: approve — a lend and each going with it");
     if !going.is_empty() && (pid.is_some() || token.is_some()) {
-        let each = going
-            .iter()
-            .map(LendName::as_str)
-            .collect::<Vec<_>>()
-            .join(", ");
-        let words = format!("--token and --pid each name one port's program, and {each} go with {name}: approve each by its own name with them, or run `svrngs approve {name}` at a terminal");
+        let each: Vec<_> = going.iter().map(LendName::as_str).collect();
+        let words = format!("--token and --pid each name one port's program, and {} go with {name}: approve each by its own name with them, or run `svrngs approve {name}` at a terminal", each.join(", "));
         return Err(Refused::Said(words).into());
     }
     let mut said = approve(here, name, (pid, token), Keeping::Shown)?;

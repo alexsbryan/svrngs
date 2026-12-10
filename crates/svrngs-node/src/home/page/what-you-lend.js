@@ -72,6 +72,10 @@ export function Lending({ s, home }) {
     run: runs.rows.find((row) => row.name === lend.name),
     runs,
     me: s.key,
+    // What it may go with: lends alone, not itself; none for a main with its own set (GIVE §6.1 #7).
+    can: lent.some((one) => one.part_of === lend.name)
+      ? []
+      : lent.filter((one) => !one.part_of && one.name !== lend.name).map((one) => one.name),
   });
   const shown = lendShown(s);
   if (shown) return html`<section id="lent" class="lend">${own(state, shown, of)}</section>`;
@@ -99,7 +103,7 @@ export function Lending({ s, home }) {
     });
   const found = (look.at.running === 'looked' ? /** @type {Shown[]} */ (look.found) : []).map(
     (row) =>
-      html`<${Found} key=${`${look.asked?.running}:${row.port}`} r=${row} groups=${groups} home=${home} />`,
+      html`<${Found} key=${`${look.asked?.running}:${row.raw ?? ''}${row.port}`} r=${row} groups=${groups} home=${home} />`,
   );
   // The programs svrngs runs are listed whether or not the lends are read;
   // a list is drawn only with something in it, as an empty one is announced.
