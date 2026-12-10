@@ -78,6 +78,8 @@ mod life;
 mod keeping;
 // Films (svrn-docs rings/demo/a.md): two people stream Sam's lent Jellyfin at once, each as themselves.
 mod films;
+// The model and film's shared HTTP counts, before and after their lender restarts.
+mod usage;
 // Movie night (svrn-docs rings/demo/b.md): a newcomer from the link to the film on a TV.
 mod night;
 // Movie Night (apps/movie-night): a newcomer searches a friend's films.

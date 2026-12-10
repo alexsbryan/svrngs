@@ -2,8 +2,10 @@
 //! lender's sign-in.
 
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
 use serde_json::{json, Value};
+use tokio::io::AsyncBufReadExt as _;
 
 use crate::harness::{browsers, repo, Engine};
 use crate::people::Scene;
@@ -201,6 +203,38 @@ async fn films(engine: Engine) {
     let (alex_lend, alex_at) = opened(alex.lent_by(&group, "Sam", "jellyfin").await);
     let (bo_lend, bo_at) = opened(bo.lent_by(&group, "Sam", "jellyfin").await);
 
+    // Sam's own app client listens before either friend starts a film.
+    let script = r#"
+        import { svrngs } from './apps/client/svrngs.mjs';
+        const answer = await svrngs(process.argv[1]).fetch('/v1/activity');
+        if (!answer.ok) throw new Error(`activity answered ${answer.status}`);
+        console.log('ready');
+        for await (const chunk of answer.body) process.stdout.write(Buffer.from(chunk));
+    "#;
+    let mut activity = tokio::process::Command::new("node")
+        .current_dir(repo())
+        .args(["--input-type=module", "-e", script, "--"])
+        .arg(sam.home.join(".svrngs"))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .kill_on_drop(true)
+        .spawn()
+        .expect("Sam's app client starts");
+    let mut lines = tokio::io::BufReader::new(activity.stdout.take().unwrap()).lines();
+    let ready = tokio::time::timeout(crate::timing::HANG_GUARD, lines.next_line())
+        .await
+        .expect("Sam's client opens the activity feed")
+        .unwrap();
+    assert_eq!(ready.as_deref(), Some("ready"), "activity: {ready:?}");
+    let (sent, mut events) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Ok(Some(line)) = lines.next_line().await {
+            if sent.send(line).is_err() {
+                break;
+            }
+        }
+    });
+
     // 4. Each signs in and plays a film of their own, the other's still
     // open.
     let dump = scene.scratch("received");
@@ -255,6 +289,55 @@ async fn films(engine: Engine) {
         "Alex and Bo are each a device of their own: {seen:#}"
     );
 
+    // The stream reports both friends' asks while they play, with body bytes out of Sam's door.
+    let mut began = std::collections::HashMap::new();
+    let mut streamed = std::collections::HashSet::new();
+    let mut sampled = Vec::new();
+    while streamed.len() < 2 {
+        let line = tokio::time::timeout(crate::timing::HANG_GUARD, events.recv())
+            .await
+            .unwrap_or_else(|_| panic!("Sam's feed says each film ask: {sampled:?}"))
+            .expect("Sam's feed remains open");
+        let event: Value = serde_json::from_str(&line).expect("activity is a JSON line");
+        if event["direction"] != "asked-of-you" || event["lend"] != "jellyfin" {
+            continue;
+        }
+        if sampled.len() < 12 {
+            sampled.push((
+                event["state"].clone(),
+                event["person"].clone(),
+                event["status"].clone(),
+                event["out"].clone(),
+            ));
+        }
+        let person = event["person"]["name"]
+            .as_str()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if !["alex", "bo"].contains(&person.as_str()) {
+            continue;
+        }
+        assert!(!event["id"].is_null(), "an activity id: {event}");
+        let id = event["id"].to_string();
+        if event["state"] == "began" {
+            began.insert(id, person.clone());
+        } else if event["state"] == "ended"
+            && event["outcome"] == "answered"
+            && event["status"] == seen["people"][person.as_str()]["streamed"]["status"]
+            && event["in"] == 0
+            && began.get(&id).is_some_and(|who| who == &person)
+        {
+            let mut out = event["out"].as_u64().expect("activity counts body bytes");
+            if std::env::var("SCENES_PLANT").as_deref() == Ok("films:activity") {
+                out = 0;
+            }
+            assert!(out > 0, "Sam's feed counts an answered body: {event}");
+            streamed.insert(person);
+        }
+    }
+    activity.kill().await.expect("the app client stops");
+    let _ = activity.wait().await;
+
     // Sam's password is in nothing they received, nor in their logs.
     let password = jf.read("secrets/sam_pw");
     let mut held = holding(&dump, password.as_bytes());
@@ -262,5 +345,6 @@ async fn films(engine: Engine) {
         held.extend(holding(&who.home, password.as_bytes()));
     }
     assert!(held.is_empty(), "Sam's password reached them: {held:?}");
+    let sam = crate::usage::demo(&scene, sam, &alex, &group, &seen).await;
     drop((sam, alex, bo, jf));
 }
