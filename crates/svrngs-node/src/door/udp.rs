@@ -72,15 +72,20 @@ pub(crate) fn past(at: Instant, after: Duration, now: Instant) -> bool {
     now.saturating_duration_since(at) >= after
 }
 
-/// The flow and packet the datagram `d` completes in `whole`, at `now`;
-/// each packet still missing a fragment past [`WHOLE_WITHIN`] dropped,
-/// traced.
-pub(crate) fn take(whole: &mut Fragments, d: Bytes, now: Instant) -> Option<(u32, Vec<u8>)> {
+/// Packets in `whole` missing a fragment past [`WHOLE_WITHIN`] at `now`: dropped, pieces freed, each traced with what
+/// came and what did not.
+pub(crate) fn sweep(whole: &mut Fragments, now: Instant) {
     let lost = whole.extract_if(.., |_, (at, _)| past(*at, WHOLE_WITHIN, now));
-    let lost: Vec<(u32, u32)> = lost.map(|(at, _)| at).collect();
-    if !lost.is_empty() {
-        tracing::debug!(target: "door", ?lost, "udp: packets dropped — a fragment of each was lost");
+    for ((flow, number), (_, parts)) in lost {
+        let got: usize = parts.iter().flatten().map(Bytes::len).sum();
+        let missing = parts.iter().filter(|p| p.is_none()).count();
+        tracing::debug!(target: "door", flow, number, got, missing, pieces = parts.len(), "udp: a packet dropped — a piece of it was lost on the way");
     }
+}
+
+/// The flow and packet the datagram `d` completes in `whole`, at `now`, swept first ([`sweep`]).
+pub(crate) fn take(whole: &mut Fragments, d: Bytes, now: Instant) -> Option<(u32, Vec<u8>)> {
+    sweep(whole, now);
     let Frame(flow, n, i, count, part) = Frame::parse(d)?;
     let (_, parts) = (whole.entry((flow, n))).or_insert((now, vec![None; count.into()]));
     *parts.get_mut(usize::from(i))? = Some(part);
