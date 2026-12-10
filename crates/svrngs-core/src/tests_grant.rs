@@ -483,3 +483,27 @@ fn a_holder_s_line_its_person_approved_no_content_of_is_refused_once_by_the_pass
         .collect();
     assert_eq!(refusals, [Why::Unapproved], "{:?}", admission.gaps());
 }
+
+/// **A carried app that read friends' lends gets no live approval; one approved before still counts**: an older page
+/// (v1.7) named both reads and an approver, and the record judges those entries as it did.
+#[test]
+fn a_reading_carried_app_is_approved_nothing_live_but_its_earlier_entries_count() {
+    let shelf = Label::of(&key(3).verifying_key().to_bytes(), "shelf");
+    let reading = Pass::approvable(
+        &key(2),
+        &actor_of(&key(HOLDER)),
+        (Label::carried("money", NS), vec![shelf]),
+        2000,
+        Some(actor_of(&key(APPROVER))),
+    );
+    let draft = held_as(HOLDER, &reading, 100, None, act("money/expense", "read, then saved"));
+    let approver = actor_of(&key(APPROVER));
+    let live = crate::approve_in_open(&approver, NS, &reading, &reading, &draft, 100);
+    assert_eq!(live.err(), Some(crate::ApprovalFault::Reads));
+    // As a v1.7 signer approved it, before the rule.
+    let mut exact = reading.clone();
+    exact.op = Some(crate::grant::bare_id(&draft, NS));
+    exact.approval = Some(sign_message(&key(APPROVER), &exact.approval_message()));
+    let line = held_as(HOLDER, &exact, 100, None, act("money/expense", "read, then saved"));
+    assert_eq!(whose(&admitted(&[line])), vec![mine("read, then saved", "bo")]);
+}
