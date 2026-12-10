@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>t.svrngs-keeper-a</string>
+  <key>Program</key><string>/opt/podman/bin/podman</string>
+  <key>ProgramArguments</key><array><string>podman</string><string>run</string><string>--rm</string><string>--replace</string><string>--name</string><string>a-web</string><string>--label=svrngs.keep=a</string><string>--publish=127.0.0.1:9000:80/tcp</string><string>--add-host=web:127.0.0.1</string><string>--stop-timeout=10</string><string>--volume=a-data:/srv</string><string>--volume=/cache</string><string>--env=GREETING=say "100%" &lt;hi&gt; $HOME</string><string>--health-cmd=["wget","-q","http://127.0.0.1:80/"]</string><string>--health-interval=1000ms</string><string>--health-timeout=30000ms</string><string>--health-start-period=0ms</string><string>--health-retries=3</string><string>--memory=1073741824</string><string>--memory-swap=1073741824</string><string>--cpus=1.5</string><string>--user=1000</string><string>--workdir=/srv</string><string>--platform=linux/amd64</string><string>--entrypoint=["/bin/sh","-c"]</string><string>--</string><string>docker.io/library/nginx:1@sha256:d12aed7e35981dfe259b60fbfee77d23a19b5898a7a31dca298d18b47b7b5776</string><string>nginx</string><string>-g</string><string>daemon off;</string></array>
+  <key>WorkingDirectory</key><string>/Users/a</string>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/usr/bin:/bin</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ExitTimeOut</key><integer>40</integer>
+  <key>Nice</key><integer>10</integer>
+  <key>StandardOutPath</key><string>/Users/a/k/a/program.log</string>
+  <key>StandardErrorPath</key><string>/Users/a/k/a/program.log</string>
+</dict></plist>

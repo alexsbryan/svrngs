@@ -175,3 +175,89 @@ fn a_mac_agent_of_images_runs_its_container_attached_in_podman() {
         assert!(text.contains(part), "{part} in\n{text}");
     }
 }
+
+/// Each file whole, byte for byte: changed text restarts its program (`takes`) and asks a lend again (job.rs `runs`).
+/// Planted: `Nice=11` in `container`.
+#[test]
+fn every_file_rendered_is_the_one_pinned() {
+    use svrngs_keeper::rules::{Cores, First};
+    let full = "services:\n  web:\n    image: docker.io/library/nginx:1@sha256:d12aed7e35981dfe259b60fbfee77d23a19b5898a7a31dca298d18b47b7b5776\n    ports: [80:80/tcp]\n    volumes: [data:/srv, /cache]\n    environment: { GREETING: 'say \"100%\" <hi> $HOME' }\n    user: '1000'\n    working_dir: /srv\n    platform: linux/amd64\n    entrypoint: [/bin/sh, -c]\n    command: [nginx, -g, 'daemon off;']\n    healthcheck:\n      test: [CMD, wget, -q, 'http://127.0.0.1:80/']\n      interval: 1s\n      retries: 3\nvolumes:\n  data: {}\nx-svrngs:\n  title: a\n  about: A page\n  door: { port: 80, protocol: http }\n  state: [data]\n";
+    let native = "x-svrngs:\n  title: a\n  about: Run\n  door: { port: 8080, protocol: http }\n  state: []\n  native: { command: [~/bin/run, '<x>', '100%'], folder: '~/srv' }\n";
+    let rules = Rules {
+        first: First::Off,
+        cores: Some(Cores::parse("1.5").unwrap()),
+        memory: Some(Memory::parse("1g").unwrap()),
+    };
+    let program = |text: &str, images: bool, rules: Rules, want: Want, boot: Boot| Program {
+        source: match images {
+            true => Source::Images {
+                images: Images::of(Card::parse(text).unwrap(), 9000, false).unwrap(),
+                from: None,
+                when_stopped: None,
+            },
+            false => Source::Native(super::super::Native::of(Card::parse(text).unwrap()).unwrap()),
+        },
+        rules,
+        boot,
+        want,
+        origin: super::super::Origin("a test".into()),
+    };
+    let systemd = Host::Systemd {
+        containers: Ok(()),
+        slice: None,
+        weighted: false,
+        occupied: false,
+        lingers: None,
+    };
+    let mac = Host::Launchd(Agents {
+        home: "/Users/a".into(),
+        path: "/usr/bin:/bin".into(),
+        labels: "t.svrngs-keeper-".into(),
+        logs: "/Users/a/k".into(),
+        podman: Ok("/opt/podman/bin/podman".into()),
+        arch: "aarch64".into(),
+        rosetta: Ok(()),
+    });
+    let run = Want::Running { starts: 1 };
+    let name = Name::new("a").unwrap();
+    let cases = [
+        (
+            program(native, false, Rules::default(), run, Boot::AtLogin),
+            &systemd,
+            include_str!("golden/native.service.txt"),
+        ),
+        (
+            program(native, false, rules, run, Boot::AtBoot),
+            &systemd,
+            include_str!("golden/native-ruled.service.txt"),
+        ),
+        (
+            program(full, true, rules, run, Boot::AtLogin),
+            &systemd,
+            include_str!("golden/images.container.txt"),
+        ),
+        (
+            program(full, true, Rules::default(), Want::Stopped, Boot::WhenAsked),
+            &systemd,
+            include_str!("golden/images-stopped.container.txt"),
+        ),
+        (
+            program(native, false, rules, run, Boot::AtLogin),
+            &mac,
+            include_str!("golden/native.plist.txt"),
+        ),
+        (
+            program(full, true, rules, run, Boot::AtLogin),
+            &mac,
+            include_str!("golden/images.plist.txt"),
+        ),
+    ];
+    for (program, host, pinned) in cases {
+        assert_eq!(
+            text(&name, &program, host),
+            pinned,
+            "{program:?} on {host:?}"
+        );
+    }
+    assert_eq!(SLICE, include_str!("golden/kept.slice.txt"));
+}
