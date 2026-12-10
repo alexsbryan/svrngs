@@ -6,7 +6,7 @@ run one, then make your own.
 | Shape | What runs | Examples |
 |---|---|---|
 | **Carried** | A page in each person's browser. The group keeps its data. | Money, Events, House rules, Movie Night, Magnets, Taste |
-| **Lent** | A program on your computer. Your group opens it through svrngs. | Spot, [Scout](../../apps/scout/README.md), Doc, [Drop](../../apps/drop/README.md) |
+| **Lent** | A program on your computer. Your group opens it through svrngs. | Spot, [Scout](../../apps/scout/README.md), Doc, [Drop](../../apps/drop/README.md), [Notes](../../apps/notes/README.md) |
 | **Yours alone** | A program on your computer, for you, that asks svrngs. | The pantry, the grapevine |
 
 Each example's README has the same four parts: **Shape**, **Run it**, **How

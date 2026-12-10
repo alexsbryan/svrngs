@@ -21,7 +21,8 @@ open up, run and change one: [Examples](../docs/guide/examples.md).
 `spot/` (a provider's model for a night, your key kept by svrngs),
 `scout/` (a search page on your search account and your model, a day's
 searches for each friend), `doc/` (a document written together), [`drop/`](drop/) (short notes and
-files), and `club/` (one model lent to whole rings, each by its own key;
+files), [`notes/`](notes/) (your folder of Markdown notes, read and edited
+from your phone), and `club/` (one model lent to whole rings, each by its own key;
 its fixture backend so far).
 
 **Yours alone**: a program on your computer, for you, that asks svrngs.

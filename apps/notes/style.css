@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* For e-ink as well as phones: black on white, solid lines, nothing that moves. */
+:root { color-scheme: light; color: black; background: white; font: 112.5%/1.5 system-ui, sans-serif; }
+main { max-width: 40rem; margin: 1.5rem auto; padding: 0 1rem; overflow-wrap: anywhere; }
+h1, h2 { line-height: 1.15; }
+a { color: black; text-decoration-thickness: 2px; }
+ul { padding: 0; list-style: none; }
+li { border-top: 2px solid black; padding: 0.6rem 0; }
+li a { display: inline-block; min-height: 2.75rem; padding-block: 0.4rem; font-weight: 600; }
+form { display: grid; gap: 0.5rem; }
+textarea, button { font: inherit; color: black; background: white; border: 2px solid black; }
+textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+button { justify-self: start; min-height: 2.75rem; padding: 0.3rem 1.4rem; font-weight: 600; }
+:focus-visible { outline: 3px solid black; outline-offset: 2px; }
+#listing:empty, #opening:empty, #saving:empty { display: none; }
