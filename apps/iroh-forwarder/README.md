@@ -6,7 +6,8 @@ it dials the device by its ticket and takes requests on 127.0.0.1, so you
 share it like any port. Your group opens the device's page from the chat
 link, phones included, and svrngs's door still decides who gets in and tells
 the device who is asking. The device needs to let in one key, this
-forwarder's.
+forwarder's. For an ESP32, start from
+[iroh-device-esp32](../iroh-device-esp32/README.md).
 
 ## Run it
 
@@ -51,3 +52,5 @@ its own, so nothing can dial in to it. Its test (`tests/forward.rs`) runs a
 device and the forwarder in one process: one request round-trips with its
 person, and a device that lets in another key comes back as a 502 with
 words.
+`tests/esp32_lamp.rs` runs the ESP32 starter's own HTTP and admission
+(`../iroh-device-esp32/src/lamp.rs`) behind it the same way.
