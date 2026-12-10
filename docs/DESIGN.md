@@ -525,7 +525,9 @@ executable file, by its path, the account running it, and its command
 line, that holds every socket on the port (on Linux only where the file
 at that path is the one the process runs, by device and inode, so neither
 a file replaced since nor a sandbox's own file at that path is taken for
-it). The command line is each argument after the executable, one naming a
+it; on a Mac an app of the same account, sandboxed, running that same
+executable is followed as it, UDP as TCP, as the operator accepted on
+2026-12-05, svrn-docs `LEND_FOLLOWS_REVIEW.md` §2 2b). The command line is each argument after the executable, one naming a
 file or folder by a relative path made absolute against the folder the
 process runs in, hashed so no argument is kept (`uid::command`, read from
 `/proc/<pid>/cmdline` and `cwd` on Linux, `KERN_PROCARGS2` and
