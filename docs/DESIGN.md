@@ -565,7 +565,13 @@ can-d1d1e715a03f, B). Any other program stays held: its lender's line says a pro
 its port, so svrngs closed it, names what answers now, and offers one
 button, Share this program instead, the approve route above; friends are
 told it is closed for now. svrngs never adds to an approval from traffic
-otherwise.
+otherwise. An approval from an earlier boot meets an empty port as one of
+this boot does: away, not held, as no program was seen there, so a game
+stopped across a reboot is followed or renewed once it runs again
+(`door/bound.rs` `checked`). A bundled lend (GIVE §6.1), a game's second
+port, keeps its own approval and follows its own program as any lend
+does: what svrngs writes of it is judged against its file as read, with
+its main's groups and limit (`door/bound.rs` `written`).
 **A lend kept to a unit is renewed through its restarts** (svrn-docs
 `rings/current/SHARE_BINDING.md` §11; ruling can-d1d1e715a03f, reviewed in
 `LEND_FOLLOWS_REVIEW.md`). On Linux a holder that runs
@@ -601,12 +607,13 @@ svrngs keeps is written by the node's one controller, which writes a
 program's unit again whenever its rules or its card change and starts it
 again only while it runs (`keep.rs` `plan`), so its lends are renewed with
 nothing asked.
-Where a kept lend's request or UDP check is held as another's,
+Where a kept lend's request, its listing or UDP check is held as another's,
 the door reads the unit now (`/usr/bin/systemctl`, never `PATH`) and
 approves afresh from that same read with `Chosen::Cgroups`, its subtree's
 cgroups this boot: only when the lend isn't held, the unit's files hash to
 the grant (else `Hold::Changed`, and its lender is asked again), a TCP
-connection's taker was read, every socket there and that taker are the
+connection's taker was read (a listing reads through its own probe's,
+`door/bound.rs` `listed`; a read without one names no taker), every socket there and that taker are the
 unit's (a datagram has no taker, so a UDP port's every socket alone), at
 the address approved before, and only over the revision and approval it
 judged (`lend::mutate`). Never on unjudged or away; a stopped lend stays

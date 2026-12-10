@@ -671,11 +671,17 @@ impl Net for OnWire {
         conn: Option<Conn>,
     ) -> crate::iroh::Later<'_, crate::iroh::PortRead> {
         let met = self.wire.0.lock().unwrap();
-        let said = met.reads.get(&(*self.key.as_bytes(), port)).cloned();
         let took = match conn {
             Some(_) => binding::Took::Waiting,
             None => binding::Took::Datagram,
         };
+        // A TCP read with no connection names no taker: Linux's uid::port says Took::Datagram there.
+        let untaken = |(read, said)| match (raw, conn) {
+            (crate::lend::Raw::Tcp, None) => (read, binding::Took::Datagram),
+            _ => (read, said),
+        };
+        let said = met.reads.get(&(*self.key.as_bytes(), port)).cloned();
+        let said = said.map(|r| r.map(untaken));
         let read = said.unwrap_or_else(|| Ok(real(raw, port).unwrap_or((read(), took))));
         let slow = met.slow.get(&(*self.key.as_bytes(), port)).copied();
         Box::pin(async move {

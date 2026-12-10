@@ -206,6 +206,59 @@ test('What you lend is headed so, and a list that cannot be read says why', asyn
   assert.ok(!at.text('#lent').join().includes('Nothing yet.'));
 });
 
+// Lend on a program svrngs keeps looks at its own port alone, never the
+// whole machine, and opens the form its find opens, its name the kept
+// one's, its groups to choose, and lends that port (#45). Planted, watched
+// failing: what-you-lend.js's kept line's Lend as Lend apps' look.
+test('Lend on a kept program’s line lends that program, not a look at the machine', async () => {
+  const posted = [];
+  const answer = { pid: 7, start: 9, program: 'llama-server' };
+  const at = await page(
+    house({
+      'GET /run': {
+        rows: [{ name: 'models', port: 8114, text: 'running', presses: [['stop', 'Stop models']] }],
+        lending: false,
+      },
+      'GET /running?port=8114': {
+        running: [{ port: 8114, kind: null, name: null, signs: null, keeps: null, answer }],
+        named: [],
+      },
+      'POST /running': (body) => (posted.push(body), { name: 'models', port: 8114 }),
+    }),
+  );
+  await at.press('#lent > ul button', 'Lend');
+  const asked = at.asked.map(([method, path]) => `${method} ${path}`);
+  assert.ok(!asked.includes('GET /running'), `the machine is not looked at: ${asked}`);
+  assert.deepEqual(at.text('#running summary'), ['llama-server, at localhost:8114']);
+  assert.notEqual(at.all('#running details')[0]?.attributes.open, undefined, 'its form open');
+  assert.equal(at.all('#running input[name=name]')[0]?.value, 'models');
+  await at.tick('#running input[type=checkbox]');
+  await at.press('#running details button', 'Lend it to house');
+  assert.deepEqual(
+    posted.map(({ port, name, groups, pid }) => ({ port, name, groups, pid })),
+    [{ port: 8114, name: 'models', groups: ['house'], pid: 7 }],
+  );
+});
+
+// Lend on a kept program with nothing on its port says so and what to do,
+// never Lend apps' words (#45). Planted, watched failing: running-here.js
+// SAID `looked` without its kept program's words.
+test('Lend on a kept program with nothing on its port says to start it', async () => {
+  const at = await page(
+    house({
+      'GET /run': {
+        rows: [{ name: 'notes', port: 8115, text: 'stopped', presses: [['start', 'Start notes']] }],
+        lending: false,
+      },
+      'GET /running?port=8115': { running: [], named: [] },
+    }),
+  );
+  await at.press('#lent > ul button', 'Lend');
+  assert.deepEqual(at.text('#running p[role=status]'), [
+    'Nothing on port 8115 can be lent now. Start notes, then press Lend again.',
+  ]);
+});
+
 // A program svrngs runs is listed with its Stop; while a Stop is answered
 // no second press is taken, and a refusal is said in the node's words.
 // Planted, watched failing: running-here.js `useRuns` saying '' for a

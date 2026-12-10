@@ -457,8 +457,7 @@ pub fn names<'a>(root: &Path, ids: impl IntoIterator<Item = &'a String>) -> Stri
 /// (commonwealth-discovery membership.rs:62-68).
 pub fn named<'a>(groups: &'a [Seed], reference: &str) -> Vec<&'a Seed> {
     let needle = reference.trim().to_lowercase();
-    groups
-        .iter()
+    (groups.iter())
         .filter(|s| {
             !needle.is_empty()
                 && (called(s, &needle) || (needle.len() >= 8 && s.id().starts_with(&needle)))

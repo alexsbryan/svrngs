@@ -36,7 +36,10 @@ export const SAID = {
   looked: (state) => {
     const missed = state.unlisted ? ` UDP ports can’t be listed here: ${state.unlisted}.` : '';
     const found = /** @type {Shown[]} */ (state.found).length > 0;
-    return `${found ? '' : 'No other apps found. Start one, then look again.'}${missed}`;
+    const none = state.kept
+      ? `Nothing on port ${state.kept.port} can be lent now. Start ${state.kept.name}, then press Lend again.`
+      : 'No other apps found. Start one, then look again.';
+    return `${found ? '' : none}${missed}`;
   },
 };
 
@@ -68,7 +71,7 @@ const AS = [
 /**
  * A program found: it, HOME's groups to lend it to, and HOME's
  * `dispatch`, told once it is lent.
- * @typedef {{ r: Shown, groups: Choice[], home: Home }} FoundProps
+ * @typedef {{ r: Shown, groups: Choice[], home: Home, open?: boolean }} FoundProps
  */
 
 // The names of the groups ticked, "House and Trip", for the lend's button.
@@ -82,11 +85,11 @@ const chosen = (groups, ticked) =>
 // A program found, unlent: its fields filled with the program the table knows by name, a UDP port a port, and the
 // process the look showed and its start, so one that changed since is refused (SHARE_BINDING §5.1).
 /** @param {Shown} shown @returns {import('./lend-found.js?v=__VERSION__').State} */
-const unlent = ({ port, raw, program, answer }) => ({
+const unlent = ({ port, raw, name, program, answer }) => ({
   at: { lend: 'unlent' },
   port,
   raw: raw ?? '',
-  name: program ?? '',
+  name: name ?? program ?? '',
   kind: program ?? '',
   said: '',
   groups: [],
@@ -161,7 +164,7 @@ const Lit = ({ state, names, done }) => {
 };
 
 /** @param {FoundProps} props */
-export function Found({ r: shown, groups, home }) {
+export function Found({ r: shown, groups, home, open = false }) {
   const [state, send] = useMachine('LEND', LEND(home), unlent(shown));
   const names = chosen(groups, state.groups).join(' and ');
   const done = useRef(/** @type {HTMLParagraphElement | null} */ (null));
@@ -178,7 +181,7 @@ export function Found({ r: shown, groups, home }) {
   const words = names ? `Lend ${kind} to ${names}` : `Lend ${kind}`;
   return html`
     <li>
-      <details>
+      <details open=${open}>
         <summary>${line(shown)}</summary>
         <${PageOrPort} shown=${shown} raw=${state.raw} send=${send} /> ${fields}
         <p>${needs(shown)} Who can open ${kind}?</p>

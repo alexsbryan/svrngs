@@ -742,8 +742,7 @@ pub fn status(
 ) -> BTreeMap<Name, Status> {
     let effects = plan(intent, observed, applied);
     let changing: BTreeSet<&Name> = effects.iter().filter_map(Effect::name).collect();
-    intent
-        .iter()
+    (intent.iter())
         .map(|(name, program)| {
             let seen = observed.programs.get(name).unwrap_or(&Seen::NONE);
             let was = applied.get(name);

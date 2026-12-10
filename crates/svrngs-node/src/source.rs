@@ -363,10 +363,7 @@ impl Yes {
         walked: &Walked,
         groups: BTreeSet<String>,
     ) -> Self {
-        let files = walked
-            .shown()
-            .0
-            .into_iter()
+        let files = (walked.shown().0.into_iter())
             .map(|f| f.path.clone())
             .collect();
         Self {

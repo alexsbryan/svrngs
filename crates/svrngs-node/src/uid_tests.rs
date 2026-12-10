@@ -1895,3 +1895,20 @@ fn program_of_self() -> Option<Follows> {
         theirs => Some(theirs),
     }
 }
+
+/// A test's boot stands for the kernel's, as named; its file unread is no boot, never the kernel's (AGENTS.md 6).
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn a_test_s_boot_stands_for_the_kernel_s_and_unread_is_no_boot() {
+    let kernel = Some("11111111-2222-3333-4444-555555555555\n".to_string());
+    let dir = tempfile::tempdir().unwrap();
+    let test = dir.path().join("boot_id");
+    std::fs::write(&test, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\n").unwrap();
+    assert_eq!(this_boot(None, kernel.clone()), Some(0x1111_1111_2222_3333));
+    let named = this_boot(Some(test.into()), kernel.clone());
+    assert_eq!(named, Some(0xaaaa_aaaa_bbbb_cccc));
+    assert_eq!(
+        this_boot(Some(dir.path().join("none").into()), kernel),
+        None
+    );
+}

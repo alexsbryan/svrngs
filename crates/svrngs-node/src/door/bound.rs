@@ -72,6 +72,23 @@ pub(crate) async fn bound((net, dir, lend): Judged<'_>) -> Result<Bound, Unsent>
     judged((net, dir, lend), read).await.map(|()| Bound(stream))
 }
 
+/// How long a lend's port has to take a connection to be said running.
+/// A refused one says so at once; this bounds a port that drops it.
+const ANSWER_WAIT: Duration = Duration::from_millis(300);
+
+/// `lend`'s TCP port as listed: whether it takes a connection within [`ANSWER_WAIT`], and [`judged`] by a read through it.
+pub(crate) async fn listed((net, dir, lend): Judged<'_>) -> (Option<bool>, Result<(), Unsent>) {
+    let Ok(at) = reached(lend) else {
+        return (None, Err(Unsent::Away));
+    };
+    let dialed = tokio::time::timeout(ANSWER_WAIT, net.service(at));
+    let taken = dialed.await.ok().and_then(Result::ok);
+    // Held open until read: what took it is known only while the connection stands.
+    let conn = taken.as_ref().map(|Unchecked(_, conn)| *conn);
+    let read = net.read_port(Raw::Tcp, at.port(), conn).await;
+    (Some(conn.is_some()), judged((net, dir, lend), read).await)
+}
+
 /// [`checked`]; where held, approved afresh as its lender would ([`renewed`], [`adopted`]), else [`held_in_file`].
 pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Result<(), Unsent> {
     let checked = checked(lend, &read);
@@ -242,7 +259,8 @@ fn written(
 ) -> (Result<(), Unsent>, &'static str) {
     let mut carried = false;
     let kept = mutated(dir, &lend.name, |l| {
-        let judged = lend.terms.revision.is_some() && &*l == lend;
+        // Compared as read: a bundled lend is judged with its main's terms, which its own file doesn't hold.
+        let judged = lend.terms.revision.is_some() && crate::lend::through(dir, l.clone()) == *lend;
         if judged {
             edit(&mut l.terms);
         }
@@ -352,7 +370,11 @@ pub(crate) fn decided(dir: &Path, lend: &Lend, read: PortRead) -> Result<(), Uns
 /// Judges a share's port against its approval, writing nothing, traced; unread is [`Hold::Unjudged`].
 fn checked(lend: &Lend, read: &PortRead) -> Result<(), Unsent> {
     let approved = lend.terms.approved.as_ref();
+    // An approval of another boot sees no program on an empty port: away, as in its own boot, not held.
+    let empty =
+        |now: &Read| approved.is_some_and(|a| !a.held) && now.sockets.is_empty() && !now.unlisted;
     let checked = match read {
+        Ok((now, _)) if empty(now) => Err(Unsent::Away),
         Ok((now, took)) => binding::check(approved, now, took).map_err(|held| match held {
             Held::Unapproved => Unsent::Held(Hold::Unapproved),
             Held::Another => Unsent::Held(Hold::Another),
