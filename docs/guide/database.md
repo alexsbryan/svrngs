@@ -12,6 +12,14 @@ list. For a record of who said what, use the group's entries
 ([`svrngs/acts`](build.md#what-svrngsacts-gives-you)). For a program that
 runs on one computer, [lend it](build.md#or-lend-a-server-on-a-port).
 
+An app you already run on a plain SQLite file can't be synced as it is.
+It assumes it holds the only copy: it numbers rows one after another,
+counts on its unique rules, and upgrades its tables in place. With a copy
+on each computer, two rows get the same number and one is lost, a unique
+rule can't hold, and an upgrade can stop a table syncing or the app
+starting. If it's a server app, [lend it](lend.md). If it's a small tool,
+build it on the group's database, as below.
+
 On this page: [start from Magnets](#start-from-magnets) ·
 [write schema.sql](#write-schemasql) · [read](#read) ·
 [write](#write) · [whose row it is](#whose-row-it-is) ·
