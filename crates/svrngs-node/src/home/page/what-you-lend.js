@@ -78,7 +78,12 @@ export function Lending({ s, home }) {
   // In no group, with nothing lent or run here and lending from this
   // computer off, there is nothing to say.
   if (groups.length + lent.length + runs.rows.length === 0 && !runs.lending) return null;
-  const rows = lent.map((lend) => html`<${Lent} key=${lend.name} ...${of(lend)} />`);
+  // A set's companions under its main, a line each (GIVE §6.1); one whose main is gone stands alone, to unshare.
+  const mains = lent.filter((lend) => !lent.some((main) => main.name === lend.part_of));
+  const going = (/** @type {Lend} */ main) => lent.filter((lend) => lend.part_of === main.name);
+  const rows = mains.map(
+    (lend) => html`<${Lent} key=${lend.name} ...${of(lend)} going=${going(lend).map(of)} />`,
+  );
   // A program svrngs runs that no lend names: its Lend looks for it, as
   // a program is lent from what the look finds.
   const looking = { state: look.at.running === 'looking' ? 'busy' : 'idle' };

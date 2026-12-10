@@ -26,6 +26,7 @@ import {
   notReady,
   notRunning,
   inUse,
+  main,
   opens,
 } from '../question.js?v=__VERSION__';
 import { Turn } from './play.js?v=__VERSION__';
@@ -43,13 +44,31 @@ import { CodeLink } from './code-view.js?v=__VERSION__';
 // A port, or a lend for programs: its name, then the Play that opens it
 // for a program here and copies its address, else, this computer's own,
 // said so; one for programs keeps its Address too.
-/** @param {{ l: Lent, by?: string, id: string, round: number, address: unknown }} props */
-function Played({ l: lend, by, id, round, address }) {
+/** @param {{ l: Lent, by?: string, id: string, round: number, address: unknown, set: Lent[] }} props */
+function Played({ l: lend, by, id, round, address, set }) {
   const how = by
-    ? html`<${Turn} l=${lend} round=${round} by=${by} id=${`at-${id}`} />`
+    ? html`<${Turn} l=${lend} round=${round} by=${by} id=${`at-${id}`} set=${set} />`
     : 'A port this computer lends.';
   return html`${named(lend)} ${how}${!lend.raw && html` ${address}`}`;
 }
+
+// The lends going with `lend`, one cell with it: its Connect opens every port of them (GIVE §6.1).
+/** @param {LendNameProps['s']} state @param {Lent} lend */
+const going = (state, lend) => (state.lends?.lent ?? []).filter((one) => main([lend], one));
+
+// Whether its cell leads with Connect: a port, a lend for programs, or a set with a port in it.
+/** @param {Lent} lend @param {Lent[]} set */
+const played = (lend, set) => lend.raw || lend.for_programs || set.some((one) => one.raw);
+
+// A set's pages beside its Connect, each an Open (GIVE §6.1 #6).
+/** @param {Lent[]} set */
+const pages = (set) =>
+  set
+    .filter((one) => !one.raw)
+    .map(
+      (one) =>
+        html` <a href=${`/to?${new URLSearchParams({ lend: label(one) })}`} target="_blank">Open ${one.name}</a>`,
+    );
 
 /** @param {LendNameProps} props */
 export function LendName({ l: lend, by, g: group, s: state, me }) {
@@ -59,8 +78,9 @@ export function LendName({ l: lend, by, g: group, s: state, me }) {
   const id = `${group.id}-${label(lend)}`;
   // Its code, where its lender shows it, after Address, which is for getting in.
   const address = html`<${Address} l=${lend} id=${`address-${id}`} round=${round} me=${me} /><${CodeLink} l=${lend} g=${group} />`;
-  if (lend.raw || lend.for_programs)
-    return html`<${Played} l=${lend} by=${by} id=${id} round=${round} address=${address} />`;
+  const set = going(state, lend);
+  if (played(lend, set))
+    return html`<${Played} l=${lend} by=${by} id=${id} round=${round} address=${address} set=${set} />${pages(set)}`;
   // A lend reading friends' lends opens by the form posting its yes; any
   // other through `/to` (home.rs), which gives its origin a code of its
   // own that becomes its session there. Each way in is described by its

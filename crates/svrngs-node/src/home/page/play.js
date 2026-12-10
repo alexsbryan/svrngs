@@ -35,6 +35,8 @@ import { get, post } from './routes.js?v=__VERSION__';
  * @property {string} at
  * @property {{ is: 'at', words: string | null } | { is: 'apart' | 'unread' | 'taken' } | { is: 'unopened', words: string }} open
  * @property {string} said
+ * @property {string} [part_of] the main it was turned on with (play.rs `On::part_of`)
+ * @property {'tcp' | 'udp'} [raw]
  */
 
 /**
@@ -129,11 +131,38 @@ export const PLAYS = `${CONNECT} opens one on this computer, for a program here 
 /** @param {State} state */
 const active = (state) => (state.at.play === 'unread' ? [] : (state.plays ?? []));
 
+// A set (GIVE §6.1): what Play has on with `port`, and, smaller, each port of it, "also 2457 (UDP)".
+/** @param {Playing[]} on @param {Port} port */
+const going = (on, port) => on.filter((one) => one.key === port.key && one.part_of === port.name);
+/** @param {Playing[]} set */
+const also = (set) =>
+  set
+    .filter((one) => one.raw)
+    .map(
+      (one) => html` <small>also ${one.at.split(':').pop()} (${one.raw?.toUpperCase()})</small>`,
+    );
+// A set's names, to tell whether the lender's set listed now is the one turned on: fixed at Connect (GIVE §6.1 #5).
+/** @param {Port[]} set */
+const names = (set) =>
+  set
+    .map((one) => one.name)
+    .sort()
+    .join();
+
+// What a set on says after its address: its other ports, and where the lender's set changed since, what to do.
+/** @param {Playing[]} on @param {Port} lend @param {string} whose @param {Port[] | undefined} set */
+export const setSaid = (on, lend, whose, set) => {
+  if (!on.some(same(lend))) return '';
+  const ports = going(on, lend);
+  const changed = set && names(ports) !== names(set);
+  return html`${also(ports)}${changed && ` ${whose} changed its ports. Stop, then Connect. `}`;
+};
+
 /**
  * A port's Play or Stop: the port; in "On your network", what is said of
- * it before its Stop; in the index, the round of its group's reads, and
- * the id of the caption that says what Play does.
- * @typedef {{ l: Port, words?: (l: Port) => Drawn, round?: number, by?: string, id?: string }} TurnProps
+ * it before its Stop; in the index, the round of its group's reads, the
+ * id of the caption that says what Play does, and the lends listed going with it.
+ * @typedef {{ l: Port, words?: (l: Port) => Drawn, round?: number, by?: string, id?: string, set?: Port[] }} TurnProps
  */
 
 // A port's Play or Stop, in either list, drawn from PLAY alone: what has
@@ -144,7 +173,7 @@ const active = (state) => (state.at.play === 'unread' ? [] : (state.plays ?? [])
 // nothing. It stays beside PLAY, whose store it reads, as `plays` draws it,
 // and web/tests/pages/play.test.mjs imports PLAY and `plays` from this file.
 /** @param {TurnProps} props */
-export function Turn({ l: lend, words, round, by, id }) {
+export function Turn({ l: lend, words, round, by, id, set }) {
   const fixed = useRef(/** @type {HTMLInputElement | null} */ (null));
   useEffect(() => {
     if (round !== undefined) play.dispatch({ type: 'read', round });
@@ -166,7 +195,7 @@ export function Turn({ l: lend, words, round, by, id }) {
   const whose = `${lend.person ? `${lend.person}’s ` : ''}${lend.name}`;
   return html`
     <${Tag}>
-      ${before}
+      ${before}${setSaid(active(state), lend, whose, set)}
       ${lend.raw && !open && html`<label>Local port (optional) <input ref=${fixed} type="number" min="1" max="65535" aria-label=${`Local port for ${whose} (optional)`} /></label> `}
       <${Act}
         words=${act}
@@ -196,9 +225,12 @@ const stop = (port) => {
  */
 export function plays(state) {
   if (state.at.play === 'unread') return [html`<li>${state.why}</li>`];
-  return active(state).map(
-    (port) => html`<li key=${keyOf(port)}><${Turn} l=${port} words=${stop} /></li>`,
+  // A set is one row, its main's, with one Stop.
+  const on = active(state);
+  const mains = on.filter(
+    (port) => !on.some((main) => main.key === port.key && main.name === port.part_of),
   );
+  return mains.map((port) => html`<li key=${keyOf(port)}><${Turn} l=${port} words=${stop} /></li>`);
 }
 
 // A hook: page/acts.js `Network` calls it on each of its draws, so the list is drawn

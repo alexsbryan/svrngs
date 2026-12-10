@@ -9,7 +9,9 @@
 // a lend's settings opened in place made This computer thousands of
 // pixels tall at scale, and nothing said whose they were); and I'm using
 // it (`Mine`), shown and not offered where nobody can open the lend (the
-// operator, 2026-12-06: no act that leads nowhere). Just lent from its found row, whose line still holds the
+// operator, 2026-12-06: no act that leads nowhere). A lend going with it
+// (GIVE §6.1) is a line under it: its name and whether it is held, as
+// the groups, count and hold are its main's. Just lent from its found row, whose line still holds the
 // focus (running-here.js `Found`), its Configure takes the focus: the way to
 // its settings and the offer to keep its program running, and the page
 // is not moved from under the person.
@@ -59,6 +61,7 @@ import { address } from './grouped.js?v=__VERSION__';
  * @property {import('./running-here.js?v=__VERSION__').RunRow} [run] svrngs's run of it
  * @property {import('./running-here.js?v=__VERSION__').Runs} runs
  * @property {string} [me] this computer's key, for its code as its group reads it
+ * @property {LentProps[]} [going] the lends going with it, each drawn as it is
  */
 
 /** @import { Signed } from './lend-change.js?v=__VERSION__' */
@@ -220,8 +223,16 @@ const answering = ({ answers = [], unread }) => {
 const line = (lend, groups) => {
   const state = lend.held ? 'Closed' : why(lend) && (notReady(lend) ? 'Not ready' : 'Not running');
   const using = (lend.limit ?? 0) > 0 ? `${lend.using} of ${lend.limit}` : lend.using;
-  return html`<span><strong>${lend.name}</strong>${state && html` · <strong class="bad">${state}</strong>`}${whoOf(lend, groups)}${!state && ` · ${using} using`}${codeOf(lend)}</span>`;
+  const own = !lend.part_of;
+  return html`<span><strong>${lend.name}</strong>${state && html` · <strong class="bad">${state}</strong>`}${own && whoOf(lend, groups)}${own && !state && ` · ${using} using`}${codeOf(lend)}</span>`;
 };
+
+// What a set of pages and ports says once: raw admission lets in members alone (door/udp.rs `admitted`).
+/** @param {Lend[]} set */
+const linked = (set) =>
+  set.some((lend) => lend.raw) &&
+  set.some((lend) => !lend.raw) &&
+  html`<p>A guest with a link opens its pages, not its ports.</p>`;
 
 // Whether a lend's code is shown, or an agent's share suggested showing
 // it (lend-code.js), said inside its line; nothing else lit by it.
@@ -359,8 +370,8 @@ const useChange = (lend, home) => {
   return { state, send, doing: { state: state.at.change === 'changing' ? 'busy' : 'idle' } };
 };
 
-/** @param {Pick<LentProps, 'l' | 'account' | 'groups' | 'home' | 'run' | 'runs'>} props */
-export function Lent({ l: lend, account, groups, home, run, runs }) {
+/** @param {Pick<LentProps, 'l' | 'account' | 'groups' | 'home' | 'run' | 'runs' | 'going'>} props */
+export function Lent({ l: lend, account, groups, home, run, runs, going = [] }) {
   const { state, send, doing } = useChange(lend, home);
   const change = useRef(/** @type {HTMLAnchorElement | null} */ (null));
   useEffect(() => {
@@ -374,7 +385,9 @@ export function Lent({ l: lend, account, groups, home, run, runs }) {
       ${line(lend, groups)}
       ${start && html`<button disabled=${runs.busy} onClick=${() => runs.act(lend.name, 'start')}>${start[1]}</button>`}
       <a ref=${change} class=${words === 'Needs you' ? 'lit' : ''} href=${address('computer', '', lend.name)} aria-label=${`${words}: ${lend.name}`}>${words}</a>
-      <${Mine} lend=${lend} shut=${why(lend)} state=${state} doing=${doing} send=${send} />
+      ${!lend.part_of && html`<${Mine} lend=${lend} shut=${why(lend)} state=${state} doing=${doing} send=${send} />`}
+      ${going.length > 0 && html`<ul>${going.map((props) => html`<${Lent} key=${props.l.name} ...${props} />`)}</ul>`}
+      ${linked([lend, ...going.map((props) => props.l)])}
     </li>
   `;
 }
@@ -394,7 +407,11 @@ export function LendPage({ l: lend, signs, account, headers, groups, home, run, 
     : html`<${Act} words="Sign people in with svrngs" doing=${doing} on=${sign} send=${send} />`;
   return html`
     <h1>${line(lend, groups)}</h1>
-    <${Mine} lend=${lend} shut=${why(lend)} state=${state} doing=${doing} send=${send} />
+    ${
+      lend.part_of
+        ? html`<p>Goes with ${lend.part_of}: who can open it and how many at once change there, for all of them.</p>`
+        : html`<${Mine} lend=${lend} shut=${why(lend)} state=${state} doing=${doing} send=${send} />`
+    }
     <p hidden=${!why(lend)}>${why(lend)}</p>
     <${Keep} lend=${lend} doing=${doing} send=${send} />
     <div class="parts">
