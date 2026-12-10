@@ -464,11 +464,9 @@ impl Folders {
         let mut order: Vec<&String> = holders.iter().filter(|k| **k != self.host.actor).collect();
         let lately = self.unanswered.borrow().clone();
         order.sort_by_key(|k| lately.get(*k).is_some_and(|t| t.elapsed() < ASLEEP_FOR));
-        let (mut swarm, mut why, mut from) = (
-            swarm::Swarm::new(order.len(), Instant::now()),
-            Vec::new(),
-            None,
-        );
+        let keys: Vec<&str> = order.iter().map(|k| k.as_str()).collect();
+        let swarm = swarm::Swarm::new(&keys, &self.host.actor, Instant::now());
+        let (mut swarm, mut why, mut from) = (swarm, Vec::new(), None);
         let (told, mut bits) = mpsc::unbounded_channel();
         let (mut observes, mut gets) = (tokio::task::JoinSet::new(), tokio::task::JoinSet::new());
         for (h, key) in order.iter().enumerate() {
@@ -522,7 +520,7 @@ impl Folders {
                     };
                     swarm.done(part, h, got, Instant::now());
                 }
-                Some((h, b)) = bits.recv() => swarm.told(h, b.as_ref()),
+                Some((h, b)) = bits.recv() => swarm.told(h, b.as_ref(), Instant::now()),
                 () = tokio::time::sleep_until(wake.into()) => {
                     if gets.is_empty() && wakes.is_none() {
                         tracing::warn!(target: "folder", %hash, "folder: no holder asked holds what the store lacks");
