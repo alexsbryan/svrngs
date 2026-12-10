@@ -84,7 +84,9 @@ that cuts nobody. The cut names the removed key's acts by id
 (`Remove::through`) and covers them and their ancestors by `prev`; any
 other act of the key is `Removed`, and a cut naming an act a copy lacks is
 `UnheldCut`. A `Correct` voids nothing that moves
-membership, so nothing undoes a cut; voids fold after the walk. Each
+the register, so nothing undoes a cut: Eudoxia's `Facts::voided` decides,
+with a relay's word and an older keeper's cutover as acts of their own
+(`Act::Relay`, `Act::Cutover`, `authority/evidence.rs`). Each
 key's relay is its own newest `Relay` act (relay-in-record): the fold
 answers it for a standing key (`Membership::relay`, read by `relay::parse`),
 and `RelayAt` writes it only when the record says otherwise.
@@ -95,7 +97,8 @@ entry's id without its grant (`op`), and the approver signs pass and id
 (`approval`). The holder signs the resulting line; `admit` verifies all
 three. The signer checks expiry by its own clock at approval, so a later
 delivery doesn't trust the holder's clock. Every group starts cut over:
-`admit` drops a holder's entry no approver approved before voids or
+Eudoxia's `pass::entry` refuses a holder's entry no approver approved
+(`NoApproval`), as `admit` judges each granted line, before voids or
 membership can depend on it, and `/carry` refuses one (`not_approved`). The
 approved shape uses line version 13.
 The node/page protocol is v4.
@@ -439,10 +442,11 @@ a task owning `limit::Counts` and the clock, told by messages, the answer's
 body holding a use until it ends. A lender using their own lend keeps
 `<data dir>/mine/<lend>.json` beside the declaration (`lend::keep_mine`,
 under the lend's lock; read by `lend::mine` alone), and `door/mine.rs`
-meets it at each request: `Held::of` the limit, a lock or one place,
-`lenders_own` the lender's person by the group the request came through,
-`past_grace` the sweeps' fact that cuts a lock's other uses after
-`WINDOW`; `Offered` carries it as `mine`, and `holds` in the lender's own
+meets it at each request by Eudoxia's rules: `lend::Held::of` the limit,
+a lock or one place, `lend::facing` how a request meets it, and
+`lend::cut`, in `past_grace`, the sweeps' fact that cuts a lock's other
+uses after `WINDOW`; `lenders_own` reads the lender's person by the group
+the request came through; `Offered` carries it as `mine`, and `holds` in the lender's own
 list.
 
 A lend may also open to keys its lender trusts (DESIGN §3, "A lend opens

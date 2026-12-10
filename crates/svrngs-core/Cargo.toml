@@ -12,8 +12,8 @@ description = "A group's record: signed acts, admission into one total order, me
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 blake3 = { workspace = true }
 ed25519-dalek = { workspace = true }
-eudoxia = { git = "https://github.com/alexsbryan/eudoxia", rev = "aa757a49b8f6b71013e9dc16b63638ddee952f19", default-features = false }
-eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "aa757a49b8f6b71013e9dc16b63638ddee952f19" }
+eudoxia = { git = "https://github.com/alexsbryan/eudoxia", rev = "d460fbd5f5c6467e3c7767a5a68895472fc4018d", default-features = false }
+eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "d460fbd5f5c6467e3c7767a5a68895472fc4018d" }
 # A borrow link's names are form-encoded (borrow.rs), as the node read them; `alloc` alone, as the core is no_std.
 form_urlencoded = { version = "1", default-features = false, features = ["alloc"] }
 hex = { workspace = true }

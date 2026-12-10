@@ -43,9 +43,11 @@ fn visit(host: u8, guest: &str, fresh: u8, until: i64) -> RailAct {
 /// key and until when.
 fn visiting(a: &Admission, at: i64) -> Vec<(String, String, i64)> {
     let m = a.membership();
-    (m.visits.values().filter(|g| g.live(&m.cut, at)))
-        .map(|g| (g.visit.guest.to_string(), g.host.clone(), g.visit.until))
-        .collect()
+    (m.visits
+        .values()
+        .filter(|g| eudoxia_community::lend::live(g.span(&m.cut), at, VISIT_AHEAD)))
+    .map(|g| (g.visit.guest.to_string(), g.host.clone(), g.visit.until))
+    .collect()
 }
 
 /// **A guest, asked** (part (a)): Kim hosts Sam until Sunday and the fold says so; Sam's key never stands. Red at HEAD:
@@ -266,4 +268,70 @@ fn another_member_s_copy_of_a_guest_s_key_takes_nothing() {
         "Kim's alone"
     );
     assert!(!m.counts(&ops[1].id), "Bo's copy counts nowhere");
+}
+
+/// Eudoxia's `lend::live` judges every visit as the core's old formula, kept here as witness, did at each boundary.
+#[test]
+fn a_visit_s_time_check_is_eudoxia_s_and_judges_as_before() {
+    use crate::command::AHEAD_SECS;
+    let old = |g: &Guest, cut: &BTreeMap<String, Cut>, at: i64| {
+        let cut = cut.get(&g.host).map(|c| c.at);
+        let ends = [Some(g.visit.until), g.stopped, cut];
+        g.at <= at.saturating_add(AHEAD_SECS + 1) && ends.iter().flatten().all(|&e| at < e)
+    };
+    let (begun, until) = (10_000, 20_000);
+    let near = |t: i64| [t.saturating_sub(1), t, t.saturating_add(1)];
+    let ends = [None, Some(15_000), Some(25_000), Some(begun)];
+    let mut times: Vec<i64> = [
+        begun - AHEAD_SECS - 1,
+        begun,
+        until,
+        15_000,
+        25_000,
+        i64::MIN,
+        i64::MAX - 1,
+    ]
+    .into_iter()
+    .flat_map(near)
+    .collect();
+    times.push(i64::MIN);
+    let mut judged = 0;
+    for stopped in ends {
+        for cut_at in ends {
+            let guest = Guest {
+                host: "h".into(),
+                at: begun,
+                visit: crate::Visit {
+                    guest: p("g"),
+                    key: "k".into(),
+                    opens: BTreeMap::new(),
+                    until,
+                    consent: String::new(),
+                    under: None,
+                },
+                stopped,
+            };
+            let mut cut = BTreeMap::new();
+            if let Some(at) = cut_at {
+                cut.insert(
+                    "h".into(),
+                    Cut {
+                        by: crate::OpId::from_hash(crate::ContentHash::of(b"cut")),
+                        at,
+                        unheld: Vec::new(),
+                        left: false,
+                    },
+                );
+            }
+            for &at in &times {
+                assert_eq!(
+                    eudoxia_community::lend::live(guest.span(&cut), at, VISIT_AHEAD),
+                    old(&guest, &cut, at),
+                    "{stopped:?} {cut_at:?} {at}"
+                );
+                judged += 1;
+            }
+        }
+    }
+    assert_eq!(judged, 16 * times.len());
 }

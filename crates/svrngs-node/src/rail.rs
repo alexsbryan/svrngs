@@ -23,7 +23,8 @@ use crate::node::dialled;
 use crate::register::{Member, Standing};
 use crate::ring_routes::err;
 use crate::{actor_of, Person, RailAct, RailError, RingRail};
-use svrngs_core::{Admission, Append};
+use eudoxia_community::lend::live;
+use svrngs_core::{Admission, Append, VISIT_AHEAD};
 
 /// What the doors read: the journals and the live lane's buffer, filled by [`crate::ring_routes::ring_live`].
 /// Journal-change notices are startup's.
@@ -114,7 +115,7 @@ pub(crate) fn standing_json(s: &BTreeMap<String, Member>) -> serde_json::Value {
 /// clock can't be read, never nobody.
 pub(crate) fn visiting(r: &crate::register::Register, me: &str) -> Option<Vec<serde_json::Value>> {
     let now = crate::door::unix_now()?;
-    let live = (r.visits.iter()).filter(|(_, g)| g.live(&r.cut, now));
+    let live = (r.visits.iter()).filter(|(_, g)| live(g.span(&r.cut), now, VISIT_AHEAD));
     let on: Vec<_> = live.map(|(id, g)| { let host = r.members.get(&g.host); serde_json::json!({ "id": id, "guest": g.visit.guest, "host": host.map(|m| &m.person), "host_key": host.map(|m| &m.person_key), "until": g.visit.until, "yours": g.host == me }) }).collect();
     tracing::debug!(target: "rails", visits = r.visits.len(), on = on.len(), "rail: who is visiting now, the fold's visits live at this computer's time");
     Some(on)

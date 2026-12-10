@@ -975,7 +975,7 @@ pub(crate) fn guest_admitted(rail: &RingRail, key: &str, lend: &Lend) -> bool {
         return false;
     };
     let label = lend.label(&rail.signer().verifying_key().to_bytes());
-    guest_of(visit, key, (&label, Some(lend)), now).is_ok()
+    guest_of(rail, visit, key, (&label, Some(lend)), now).is_ok()
 }
 
 /// Carries `body` in its own task until done or `cut` fires, then drops the answer and its use and errors the body, so
@@ -1566,12 +1566,13 @@ pub fn as_guest(
         tracing::debug!(target: "door", signer = key, lend = %lend.0, "door: refused — the pass's signer was removed from a group held here");
         return Some(Err(gone()));
     }
-    Some(guest_of(rail.visit_anywhere(key)?, key, lend, now))
+    Some(guest_of(rail, rail.visit_anywhere(key)?, key, lend, now))
 }
 
-/// Lets a visit key's guest in as their host's guest only while the visit is live and names this host's lend, never a
-/// carried app (GUESTS §3.4-§5).
+/// Lets a visit key's guest in as their host's guest by Eudoxia's `lend::visit`, from what is read of it here (GUESTS
+/// §3.4-§5).
 fn guest_of(
+    rail: &RingRail,
     v: Visiting,
     key: &str,
     (label, lend): (&Label, Option<&Lend>),
@@ -1579,39 +1580,39 @@ fn guest_of(
 ) -> Result<(String, Person, Person), Response> {
     let ((group, register, guest), name) = (v, lend.map_or(label.as_str(), |l| l.name.as_str()));
     let member = register.members.get(&guest.host).map(|m| &m.person);
-    let Some(host) = member.or(register.removed.get(&guest.host)).cloned() else {
-        tracing::debug!(target: "door", guest = key, host = guest.host, "door: refused — a visit whose host is bound to nobody here");
-        return Err(LendRefusal::closed("nobody here hosts your visit"));
-    };
-    let live = guest.live(&register.cut, now);
-    let gone = register.cut.get(&guest.host).is_some_and(|c| c.at <= now);
-    let stopped = guest.stopped.is_some_and(|s| s <= now);
+    let host = member.or(register.removed.get(&guest.host)).cloned();
     // A carried app is its group's, never its host's own.
     let hosts = matches!(label.whose(), Whose::Computer(k) if hex::encode(k) == guest.host);
-    let own = hosts && lend.is_none_or(|l| matches!(l.source, Source::Port(_)));
     // The visit names each lend it opens at its host by name, so by the
     // label that name has there, which a door and a relay both read.
     let mut opened = guest.visit.opens.get(&guest.host).into_iter().flatten();
-    let named = opened.any(|n| Label::of_hex(&guest.host, n).as_ref() == Some(label));
-    let ended = |w| Some((LendRefusal::Ended, w));
-    let closed = |w| Some((LendRefusal::Closed, w));
     // The visit's group must still be one the lend is lent to, its host a member: a visit in an excluded group reaches
     // nothing here (LENDING_SCOPE).
-    let in_scope = lend.is_none_or(|l| l.reaches(&group)) && member.is_some();
-    let refused = match () {
-        _ if gone => ended(format!("{host} is no longer a member, so your visit ended")),
-        _ if stopped => ended(format!("{host} ended your visit")),
-        _ if !live => ended(format!("your visit with {host} is over: its time is up")),
-        _ if !own => closed(format!("{name} is not {host}'s to open to you")),
-        _ if !in_scope => closed(format!("{name} is no longer lent to your visit's group")),
-        _ if !named => closed(format!("{host} did not open {name} to you")),
-        _ => None,
+    let visit = rules::Visit {
+        span: guest.span(&register.cut),
+        hosted: host.is_some(),
+        own: hosts && lend.is_none_or(|l| matches!(l.source, Source::Port(_))),
+        lent: lend.is_none_or(|l| l.reaches(&group)) && member.is_some(),
+        named: opened.any(|n| Label::of_hex(&guest.host, n).as_ref() == Some(label)),
     };
-    tracing::debug!(target: "door", guest = key, %host, lend = name, live, own, in_scope, named, ?refused, "door: a visit's key — let in as its host's guest only while the visit is live, in a group the lend reaches, and names this lend, its host's own, never a carried app");
-    if let Some((kind, words)) = refused {
-        return Err(kind.say(StatusCode::FORBIDDEN, words));
-    }
-    Ok((group, host, guest.visit.guest))
+    let node = rail.signer().verifying_key().to_bytes();
+    let decided = rules::visit(&node, label.as_str(), now, svrngs_core::VISIT_AHEAD, visit);
+    tracing::debug!(target: "door", guest = key, host = guest.host, lend = name, ?visit, ?decided, "door: a visit's key — let in as its host's guest only while the visit is live, in a group the lend reaches, and names this lend, its host's own, never a carried app, by the community profile's rules");
+    let (ended, closed) = (|w| (LendRefusal::Ended, w), |w| (LendRefusal::Closed, w));
+    use rules::Unvisited as U;
+    let (kind, words) = match (decided, host) {
+        (Ok(()), Some(h)) => return Ok((group, h, guest.visit.guest)),
+        (Err(U::Gone), Some(h)) => ended(format!("{h} is no longer a member, so your visit ended")),
+        (Err(U::Stopped), Some(h)) => ended(format!("{h} ended your visit")),
+        (Err(U::Over), Some(h)) => ended(format!("your visit with {h} is over: its time is up")),
+        (Err(U::NotOwn), Some(h)) => closed(format!("{name} is not {h}'s to open to you")),
+        (Err(U::NotLent), Some(_)) => {
+            closed(format!("{name} is no longer lent to your visit's group"))
+        }
+        (Err(U::Unnamed), Some(h)) => closed(format!("{h} did not open {name} to you")),
+        (Err(U::Unhosted), _) | (_, None) => closed("nobody here hosts your visit".into()),
+    };
+    Err(kind.say(StatusCode::FORBIDDEN, words))
 }
 
 /// The app a member's own pass names (sup-1), as a phone's request carries it. `None` with no pass; a pass not opening

@@ -29,28 +29,9 @@ pub struct Mine {
     pub back: Back,
 }
 
-/// What a hold does to everyone else, by the lend's limit now: one
-/// decision, which the door, the lists, the pages and the CLI all read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Held {
-    /// No limit, or a limit of 1: the lender's alone. Others wait, and
-    /// what they had open is cut once its grace ends.
-    Lock,
-    /// A limit of N > 1: the lender keeps one place, and others share
-    /// these N−1; nothing is cut.
-    #[serde(rename = "place")]
-    OnePlace(NonZeroU16),
-}
-
-impl Held {
-    /// A lock with no limit or a limit of 1 (the operator's call: an unset
-    /// limit is the lender's machine whole); one place of any more.
-    pub fn of(limit: Option<NonZeroU16>) -> Self {
-        let others = limit.and_then(|l| NonZeroU16::new(l.get() - 1));
-        others.map_or(Held::Lock, Held::OnePlace)
-    }
-}
+/// What a hold does to everyone else, by the lend's limit now: Eudoxia's, which the door, the lists, the pages and the
+/// CLI all read.
+pub use eudoxia_community::lend::Held;
 
 /// A hold as a list tells it: when it is back (`null` when unreadable, which the door takes as a lock) and what it does
 /// to others; never when it began.
