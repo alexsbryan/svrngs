@@ -217,10 +217,10 @@ async fn a_group_meets_at(relay: Build, host: Build) {
 
     let said = sam
         .runs(&["new", "house", "--as", "sam"], |l| {
-            l.starts_with("svrngs://join/")
+            l.trim_start().starts_with("svrngs://join/")
         })
         .await;
-    let link = said.last().unwrap().clone();
+    let link = said.last().unwrap().trim().to_owned();
     let house = sam.stands_in("house").await;
     bo.runs(&["join", &link, "--as", "bo"], |l| {
         l.starts_with("Leave this running")
