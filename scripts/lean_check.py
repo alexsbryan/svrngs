@@ -26,6 +26,11 @@ NODE_COMMAND = {
     "network.rs": 'Command::new("/usr/sbin/scutil");',
     "update.rs": 'Command::new("tar")',
 }
+# The node's executors, moved to Keeper (its keep/ and launchctl.rs), held to the calls they had in the node.
+KEEPER_COMMAND = {
+    "keep/systemd.rs": ('Command::new("/usr/bin/systemctl").arg("--user")', 'Command::new("/usr/bin/journalctl")'),
+    "launchctl.rs": 'Command::new("/bin/launchctl").args(args)',
+}
 PROCESS_SIGNAL = re.compile(r'\b(?:pidfd_send_signal|kill_process(?:_group)?)\b|\bkill\s*\(|\bCommand\s*::\s*new\s*\(\s*"(?:[^"\n]*/)?kill"')
 EXEMPT = re.compile(r"\b(allow|expect|warn)\s*\(([^()]*[,\s])?unsafe_code\b")
 IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "tower",
@@ -266,9 +271,11 @@ def main():
         if rel in KEEP_PURE and (site := PLAN_IO.search(text.replace(KEEP_PURE[rel], "", 1) if KEEP_PURE[rel] else text)):
             broken.append(f"{rel} uses {site[0]}: the keep plan is pure; put effects in keep/systemd.rs or keep/launchd.rs")
         if not TEST_FILE.search(rel) and '/tests/' not in rel:
-            if (node := rel.removeprefix("crates/svrngs-node/src/")) != rel:
+            node = rel.removeprefix("crates/svrngs-node/src/")
+            kept = rel.removeprefix(f"{KEEPER}/")
+            if node != rel or kept.startswith("keep") or kept == "launchctl.rs":
                 code = re.sub(r"\s+", "", text)
-                allowed = NODE_COMMAND.get(node, ())
+                allowed = NODE_COMMAND.get(node, ()) if node != rel else KEEPER_COMMAND.get(kept, ())
                 for call in (allowed,) if isinstance(allowed, str) else allowed:
                     code = code.replace(call, "", 1)
                 if "Command::new(" in code:
