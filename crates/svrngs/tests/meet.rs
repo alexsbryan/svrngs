@@ -173,14 +173,22 @@ async fn the_program_joins_at_home_with_the_public_relay_gone() {
 
     let mut old = link.clone();
     old.token.relays.retain(|r| r.to_string() == at_public);
-    let late = computer(dirs[1].path(), 82, &ours).await;
+    // Online at the home relay, so the control's refusal is the link's relay gone, never this computer offline.
+    let at_home = RelayConfig {
+        relay_urls: vec![home.clone()],
+        ..cli::reach(MeetAt::Svrngs)
+    };
+    let late = computer(dirs[1].path(), 82, &at_home).await;
     let lee = group::Name::parse("Lee").unwrap();
     let refused = made::join_group(&late, &old, &lee);
     let refused = tokio::time::timeout(timing::HANG_GUARD, refused)
         .await
         .expect("bounded");
     assert!(
-        matches!(refused, Err(cli::Refusal::Unjudged(cli::Unjudged::Offline))),
+        matches!(
+            refused,
+            Err(cli::Refusal::Unjudged(cli::Unjudged::IssuerAway))
+        ),
         "{refused:?}"
     );
 
