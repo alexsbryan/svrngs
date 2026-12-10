@@ -2139,7 +2139,9 @@ kept (`last/<word>.json`, `lend::last_kept`, the one home, outlasting an
 unshare) are what Enter keeps, a path the group's file dropped said with
 who wrote it (`share::stronger`); `-` keeps none. Asked nowhere, as with
 no terminal or `--plan`, the lend keeps that stronger set and says how to
-keep more. The answer is then offered as the group's file
+keep more. The home page asks it with its review, the box filled with
+that set, and its Yes posts the paths (`home.rs` `asked_paths`). The
+answer is then offered as the group's file
 (`folder::save_terms`): a group's file for such a word is a suggestion its
 lender confirms. With svrngs stopped, `share` keeps
 what ships and says so. For a program known to describe itself, the table also

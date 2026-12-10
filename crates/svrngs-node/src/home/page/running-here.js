@@ -17,7 +17,7 @@ import { answered, needs } from './running-look.js?v=__VERSION__';
 import { again, get, post } from './routes.js?v=__VERSION__';
 /** @import { Home } from './group.js?v=__VERSION__' */
 /** @import { Choice } from './group-choice.js?v=__VERSION__' */
-/** @import { Paths } from './lend-found.js?v=__VERSION__' */
+/** @import { Ask, Message as Lending, Paths } from './lend-found.js?v=__VERSION__' */
 /** @import { Shown, State } from './running-look.js?v=__VERSION__' */
 /** @import { Drawn, Targeted } from '../ui/view.js?v=__VERSION__' */
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
@@ -97,6 +97,33 @@ const Details = ({ keeps, sends, rows = [], by = '' }) =>
     ${rows.length > 0 && html`<p>Your group’s terms${by}: ${rows.join('; ')}.</p>`}
   </details>`;
 
+// The one question of a program svrngs ships no terms for (lend-found.js
+// `Ask`): what its group's file dropped, the paths to keep back, filled with
+// what it offers and named by the question, and a tick to save them as the
+// group's terms.
+/** @param {{ ask: Ask, keeps: string, save: boolean, kind: string, port: number, waiting: boolean, send: (m: Lending) => void }} props */
+const KeepBack = ({ ask, keeps, save, kind, port, waiting, send }) => {
+  const hint = `keeps-${port}`;
+  const ticked = (/** @type {Targeted<HTMLInputElement>} */ t) =>
+    send({ type: 'save', on: t.currentTarget.checked });
+  return html`
+    ${ask.reopened && html`<p>${ask.reopened}</p>`}
+    <p>
+      <${Field}
+        name="keeps"
+        words=${`${ask.question} `}
+        value=${keeps}
+        attrs=${{ disabled: waiting, 'aria-describedby': hint }}
+        send=${send}
+      />
+    </p>
+    <p id=${hint}>Paths with a space between. Leave it empty to keep nothing back.</p>
+    <${Tick} on=${save} disabled=${waiting} change=${ticked}>
+      Save these as your group’s terms for ${kind}, so whoever lends it next starts from them
+    </${Tick}>
+  `;
+};
+
 /** @param {FoundProps} props */
 export function Found({ r: shown, groups, home }) {
   const program = shown.program ?? '';
@@ -115,7 +142,8 @@ export function Found({ r: shown, groups, home }) {
   if (state.at.lend === 'lent') {
     // `state.l` is the lend 'lent' made, which set 'lent' with it.
     const lent = /** @type {Shown} */ (state.l);
-    return html`<li><p class="lit" tabindex="-1" data-lent=${lent.name} ref=${done}>Lent to ${names}.</p></li>`;
+    const saved = state.saved ? ` ${state.saved}` : '';
+    return html`<li><p class="lit" tabindex="-1" data-lent=${lent.name} ref=${done}>Lent to ${names}.${saved}</p></li>`;
   }
   const fields =
     !shown.kind &&
@@ -138,6 +166,16 @@ export function Found({ r: shown, groups, home }) {
           waiting=${busy === 'busy'}
           send=${send}
         />
+        ${state.ask &&
+        html`<${KeepBack}
+          ask=${state.ask}
+          keeps=${state.keeps ?? ''}
+          save=${state.save ?? false}
+          kind=${state.kind.trim() || kind}
+          port=${state.port}
+          waiting=${busy === 'busy'}
+          send=${send}
+        />`}
         <${Act}
           words=${state.review ? 'Yes, lend it' : words}
           doing=${{ state: busy }}

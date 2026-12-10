@@ -17,6 +17,8 @@ The first press lends nothing yet: the row says who can use it and when, such as
 
 If svrngs doesn't know the program, fill in **Its name:** and **Which program:** (for example `actual` and `actual`) before you press **Lend it to House**. For a program svrngs knows by name, such as llama-server, both are filled in for you.
 
+When svrngs ships no terms for the program, the review also asks *"Friends can reach every part of ollama. Keep any paths back? e.g. /api/delete"*. The box starts with the paths your group's file or your last lend of it kept back. Change them, or empty the box to keep nothing back, then press **Yes, lend it**. Tick **Save these as your group's terms for ollama** to save them as your group's file ([Keep part of it back](#keep-part-of-it-back)).
+
 For a program apps may also send to, such as llama-server, the review adds *"Apps your friends open can also send it requests, each after that friend says yes."* ([models.md](models.md#lend-your-llama-server)).
 
 If apps read the program, as Movie Night reads Jellyfin, its line under **What you lend** says **Needs you**. Press **Configure** on it: its page says *"Apps can’t read your jellyfin yet. To let them, make one account for your group."* Unfold **How to make the account**, make it that way, type its name and password, and press **Save the account**. svrngs signs in once and keeps only what the program gives back, not the password. The page then says *"Apps your friends open can read your jellyfin with the account you made. They can’t change anything."*
@@ -144,7 +146,7 @@ svrngs share 8000 --program wiki --refuse /admin --refuse /settings --group <gro
 
 Each path, and everything under it, stays closed to your friends: `/admin` closes `/admin/users` too, but not `/administer`. They see *"wiki is lent without /admin"*.
 
-When svrngs doesn't know the program, `share` asks you one question in the terminal: *"Friends can reach every part of ollama. Keep any paths back? e.g. /api/delete"*. Type the paths with a space between, or press Enter for none. Your answer is that lend's own terms, and its door holds friends to them.
+When svrngs doesn't know the program, `share` asks you the same question in the terminal: *"Friends can reach every part of ollama. Keep any paths back? e.g. /api/delete"*. Type the paths with a space between, or press Enter for none. Your answer is that lend's own terms, and its door holds friends to them.
 
 svrngs then offers to save your answer as your group's `programs/ollama.txt`, so whoever lends it next starts from the same paths. A group's file is only a suggestion: the question shows its paths, and Enter keeps them. Changing the file never changes a lend you've made.
 

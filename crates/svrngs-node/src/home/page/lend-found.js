@@ -14,7 +14,10 @@
 // second press while one lends is refused. Once lent, HOME reads the groups
 // again, so the index lists it and "What you lend" with it. Each refusal is
 // said beside the button, after the ones before it, and kept there while it
-// lends again; a review says its own lines in their place.
+// lends again; a review says its own lines in their place. A program svrngs
+// ships no terms for asks one question with its review, which paths friends
+// can't reach, filled with what it offers; the paths typed and a tick to save
+// them as the group's terms go with Yes (can-73253e18435e).
 import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { groupsAgain, post } from './routes.js?v=__VERSION__';
 import { chosen } from './group-choice.js?v=__VERSION__';
@@ -38,7 +41,18 @@ import { chosen } from './group-choice.js?v=__VERSION__';
  * @property {number | null} [start] its start, so one that changed since is refused
  * @property {string} [terms] the text of its groups' own terms, drawn
  * @property {{ token: string } & Paths} [review] its token, and what its Details say
+ * @property {Ask} [ask] its one question, where svrngs ships no terms for it
+ * @property {string} [keeps] the paths typed to keep back, offered filled
+ * @property {boolean} [save] its lender's yes to saving them as the group's terms
+ * @property {string | null} [saved] what became of that yes, once lent
  * @property {Shown} [l]
+ */
+
+/**
+ * The one question a program svrngs ships no terms for asks (home.rs
+ * `asked_paths`, can-73253e18435e): what a group's file dropped and who
+ * wrote it, the question, and the paths offered.
+ * @typedef {{ question: string, reopened: string | null, kept: string }} Ask
  */
 
 /**
@@ -51,11 +65,12 @@ import { chosen } from './group-choice.js?v=__VERSION__';
  * The messages a program found takes: its name or what it is typed; a
  * group ticked or unticked, by its stable id; Lend pressed; it lent; HOME
  * told; or the lend refused, with why.
- * @typedef {{ type: 'typed', field: 'name' | 'kind', value: string }
+ * @typedef {{ type: 'typed', field: 'name' | 'kind' | 'keeps', value: string }
  *   | { type: 'choose', id: string, on: boolean }
+ *   | { type: 'save', on: boolean }
  *   | { type: 'lend' }
- *   | { type: 'lent', l: Shown, why: string }
- *   | { type: 'drawn', drawn: { terms: string, said: string, review: State['review'] } }
+ *   | { type: 'lent', l: Shown, why: string, saved: string | null }
+ *   | { type: 'drawn', drawn: { terms: string, said: string, review: State['review'], ask?: Ask } }
  *   | { type: 'told', why: string }
  *   | { type: 'refused', why: string }} Message
  */
@@ -64,12 +79,12 @@ import { chosen } from './group-choice.js?v=__VERSION__';
  * The effects its step answers: the port lent, by the name and kind
  * typed, `null` where none is, to the groups chosen, by their stable ids;
  * and HOME told to read the groups again.
- * @typedef {{ run: 'lend', port: number, name: string | null, kind: string | null, groups: string[], terms: string | null, pid: number | null, start: number | null, token?: string, failed: 'refused' }
+ * @typedef {{ run: 'lend', port: number, name: string | null, kind: string | null, groups: string[], terms: string | null, pid: number | null, start: number | null, token?: string, keeps: string | null, save: boolean, failed: 'refused' }
  *   | { run: 'again', failed: 'told' }} Effect
  */
 
 // A lend's review, let go when a word is typed or a tick changes.
-const UNSAID = { said: '', terms: undefined, review: undefined };
+const UNSAID = { said: '', terms: undefined, review: undefined, ask: undefined, keeps: undefined };
 // Said under a review whose terms let apps send to it.
 const SENDS = 'Apps your friends open can also send it requests, each after that friend says yes.';
 
@@ -84,7 +99,7 @@ export const LEND = (home) => ({
     lend: ({ run, failed, ...body }) =>
       post(body.token ? '/running/confirm' : '/running', body).then((lend) =>
         lend.terms === undefined
-          ? { type: 'lent', l: lend, why: lend.name }
+          ? { type: 'lent', l: lend, why: lend.name, saved: lend.saved ?? null }
           : {
               type: 'drawn',
               drawn: {
@@ -93,6 +108,7 @@ export const LEND = (home) => ({
                   .filter(Boolean)
                   .join(' '),
                 review: { token: lend.token, ...lend.details },
+                ...(lend.ask && { ask: lend.ask }),
               },
             },
       ),
@@ -101,7 +117,11 @@ export const LEND = (home) => ({
   step: (state, message) => {
     switch (message.type) {
       case 'typed':
+        // The paths typed are posted with the next press; its review stands.
+        if (message.field === 'keeps') return go(state, {}, { keeps: message.value });
         return go(state, {}, { [message.field]: message.value, ...UNSAID });
+      case 'save':
+        return go(state, {}, { save: message.on });
       case 'choose':
         return go(state, {}, { groups: chosen(state.groups, message), ...UNSAID });
       case 'lend':
@@ -123,13 +143,25 @@ export const LEND = (home) => ({
             pid: state.pid ?? null,
             start: state.start ?? null,
             ...(state.review && { token: state.review.token }),
+            keeps: state.ask ? (state.keeps ?? '') : null,
+            save: Boolean(state.ask && state.save),
             failed: 'refused',
           },
         );
       case 'lent':
-        return go(state, { lend: 'lent' }, { l: message.l }, { run: 'again', failed: 'told' });
+        return go(
+          state,
+          { lend: 'lent' },
+          { l: message.l, saved: message.saved },
+          { run: 'again', failed: 'told' },
+        );
       case 'drawn':
-        return go(state, { lend: 'unlent' }, message.drawn);
+        // What its lender typed outlasts a fresh review; else the paths offered.
+        return go(
+          state,
+          { lend: 'unlent' },
+          { ...message.drawn, keeps: state.keeps ?? message.drawn.ask?.kept },
+        );
       case 'told':
         return go(state, {});
       case 'refused':
