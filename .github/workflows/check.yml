@@ -336,8 +336,9 @@ jobs:
           [ ! -f ci/tier-fast/lean-head.txt ] || args+=(--lean-head ci/tier-fast/lean-head.txt)
           for s in house large; do [ ! -d "ci/ui-diff/$s" ] || args+=(--renders "ci/ui-diff/$s"); done
           mkdir -p out
-          python3 scripts/pr_report.py --base "$BASE" --head "$HEAD_SHA" "${args[@]}" >out/report.md
-          cat out/report.md >>"$GITHUB_STEP_SUMMARY"
+          # Everything on the run's page; the pull request's comment is the brief: what stands, and the pictures.
+          python3 scripts/pr_report.py --base "$BASE" --head "$HEAD_SHA" "${args[@]}" >>"$GITHUB_STEP_SUMMARY"
+          python3 scripts/pr_report.py --base "$BASE" --head "$HEAD_SHA" "${args[@]}" --brief >out/report.md
           echo "${PR:-}" >out/pr; echo "$HEAD_SHA" >out/head
           [ ! -d ci/ui-diff ] || cp -r ci/ui-diff out/ui
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

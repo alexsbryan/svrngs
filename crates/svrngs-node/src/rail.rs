@@ -40,6 +40,8 @@ pub struct RailApi {
     /// n0's public relays, the emergency tier behind the build's ([`crate::tiers::behind`]): the fan-out dials the
     /// group as the node's own tiers hold it.
     pub emergency: Vec<svrngs_core::relay::Url>,
+    /// What the node's endpoint holds now, its tier the one the fan-out dials from ([`crate::tiers::Held`]).
+    pub held: tokio::sync::watch::Receiver<crate::tiers::Held>,
 }
 
 // ── The doors ────────────────────────────────────────────────
@@ -451,7 +453,8 @@ pub async fn live_push(
     })?;
     let standing = standing_of(&api.rail, namespace)?;
     let meeting = crate::group::meeting(&api.rail, namespace, &api.build, &api.emergency);
-    let peers = live_peers(&actor_of(api.rail.signer()), namespace, &standing, &meeting);
+    let at = (&meeting, api.held.borrow().tier);
+    let peers = live_peers(&actor_of(api.rail.signer()), namespace, &standing, at);
     let peers = push_ephemeral(&*api.transport, peers, namespace, payload).await;
     let delivered = peers.iter().filter(|p| p.delivered).count();
     tracing::debug!(
@@ -476,7 +479,7 @@ fn live_peers(
     this: &str,
     namespace: &str,
     standing: &BTreeMap<String, Member>,
-    meeting: &svrngs_core::relay::Meeting,
+    meeting: (&svrngs_core::relay::Meeting, svrngs_core::relay::Tier),
 ) -> Vec<LivePeer> {
     let mut peers = Vec::new();
     let relay = |a: &str| standing.get(a)?.relay.as_ref();

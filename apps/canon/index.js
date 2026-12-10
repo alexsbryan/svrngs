@@ -11,19 +11,19 @@
 import { bind } from './vendor/call.mjs';
 import * as build from './vendor/canon.js';
 import { CHOICES, agree, decide, fold, object, payload, propose } from './house.js';
+import { button, el, poll, reader, writer } from './kit.js';
 
-const ACTS = 'svrngs/acts';
 const call = bind(build);
 // Each decision the page and house.js make, at debug in the console, never
 // on the page (AGENTS.md 1; #210), as web/app.js traces the phone's page.
 const trace = (what, fields = {}) => console.debug('House rules:', what, JSON.stringify(fields));
 const app = document.getElementById('app');
-const el = (tag, text, ...kids) => {
-  const e = document.createElement(tag);
-  e.append(text ?? '', ...kids);
-  return e;
-};
-const button = (text, act) => Object.assign(el('button', text), { onclick: act });
+// Someone choosing a way, writing a rule or an objection, whose words a redraw would lose.
+const filling = () =>
+  document.activeElement?.matches('#app input') ||
+  [...app.querySelectorAll('input')].some((i) => (i.type === 'radio' ? i.checked : i.value));
+const read = reader({ name: 'House rules', words: 'Your house’s rules', filling, onRead: draw });
+const { said, write } = writer({ name: 'House rules', onSaved: () => read() });
 const day = (t) =>
   new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const cap = (s) => `${s[0].toUpperCase()}${s.slice(1)}`;
@@ -64,21 +64,7 @@ function ways(name) {
   });
 }
 
-async function show() {
-  const r = await fetch(ACTS);
-  // A body that is not JSON is said as that, never read as an empty answer (#209).
-  const read = await r
-    .json()
-    .catch((e) => (trace('the answer is not JSON', { status: r.status, error: String(e) }), null));
-  trace('svrngs/acts answered', { status: r.status, ops: read?.ops?.length ?? null });
-  if (!r.ok)
-    return down(
-      `Your house’s rules can’t be read just now: ${read?.error ?? `it answered ${r.status}`}.`,
-    );
-  if (read === null || typeof read !== 'object')
-    return down(
-      'Your house’s rules can’t be read just now: this computer answered in a way House rules can’t read.',
-    );
+function draw(read) {
   let view;
   try {
     view = fold(call, read, Math.floor(Date.now() / 1000), trace);
@@ -91,40 +77,21 @@ async function show() {
       'This computer can’t yet say who is in your house, so it can’t say what your house agreed. Open this page again in a minute.',
     );
   const { you } = read;
-  const said = Object.assign(el('p'), { id: 'said' });
   const who = (by, via) => {
     const name = by === you ? 'you' : by;
     return via ? `${name}, through ${via === you ? 'your' : `${via}’s`} computer` : name;
   };
-  // An entry checked by house.js, then sent; the page drawn again once it
-  // is saved, or why not said.
+  // An entry checked by house.js, then saved.
   const send = (act) => {
-    let body;
+    let op;
     try {
-      body = JSON.stringify({ op: payload(act) });
+      op = payload(act);
     } catch (e) {
       trace('not sent', { op: act?.op, error: e.message });
       return said.replaceChildren(`That isn’t saved: ${e.message}.`);
     }
     trace('sent', { op: act.op });
-    return fetch(ACTS, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body,
-    })
-      .then(async (w) =>
-        w.ok
-          ? show()
-          : Promise.reject(
-              new Error((await w.json().catch(() => ({}))).error ?? `it answered ${w.status}`),
-            ),
-      )
-      .catch(
-        (e) => (
-          trace('not saved', { op: act.op, error: e.message }),
-          said.replaceChildren(`That isn’t saved: ${e.message}.`)
-        ),
-      );
+    return write([{ op }]);
   };
   const ticked = (name) => app.querySelector(`input[name=${name}]:checked`)?.value;
   // The way ticked under `name`, sent as how the house decides; or asked for first.
@@ -300,4 +267,6 @@ async function show() {
   );
 }
 
-show();
+read();
+// Every 5 s while in view, as Money's page: a proposal shows while you look, and a page that couldn't read tries again.
+poll(() => read(true), 5000);

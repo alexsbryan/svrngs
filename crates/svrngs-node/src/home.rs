@@ -80,6 +80,36 @@ pub fn address(port: u16) -> String {
     format!("http://{HOST}:{port}/")
 }
 
+/// What the home page and the command say when svrngs is at `bound`, not its `chosen` port: the line, and its command.
+// An older install's own port is said nowhere: no nag for a person lending to no team.
+pub fn elsewhere(chosen: u16, bound: u16, holder: Option<&str>) -> Option<(String, String)> {
+    if chosen != bound {
+        let holder = holder.unwrap_or("another program");
+        return Some((format!("Port {chosen}, where you keep svrngs, is held by {holder}, so svrngs is at {} for now, and so is what you lend: sign-in callbacks set for port {chosen} won't match. Choose another port with `svrngs port <n>`, or once {holder} lets go of it, go back with:", address(bound)), "svrngs restart".into()));
+    }
+    None
+}
+
+/// `GET /port`: [`elsewhere`]'s line, naming what holds the chosen port, or none; a choice that can't be read is said.
+async fn port(State(at): State<Asking>) -> Response {
+    let (bound, chosen) = (at.host.api_port, crate::api::CHOSEN_FILE);
+    let chosen = match crate::api::read_address(&at.door.data_dir.join(chosen)) {
+        Ok(chosen) => chosen.map_or(bound, |c| c.port()),
+        Err(e) => {
+            tracing::warn!(target: "home", error = %e, "home: refused — where its person chose svrngs listens cannot be read");
+            return LendRefusal::fault("it cannot read where you chose svrngs listens");
+        }
+    };
+    let holder = match chosen != bound {
+        true => Some(at.host.transport.answering(Raw::Tcp, chosen, None).await),
+        false => None,
+    };
+    let holder = holder.and_then(|read| read.ok()?.holder());
+    let said = elsewhere(chosen, bound, holder.as_deref());
+    tracing::debug!(target: "home", chosen, bound, ?holder, said = said.is_some(), "home: where svrngs listens, said only when not at its chosen port");
+    Json(said.map(|(said, run)| serde_json::json!({ "said": said, "run": run }))).into_response()
+}
+
 /// The home page's routes and the lends' origins beside them; the API's one dispatch by host picks between them
 /// ([`crate::api::router`]).
 pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) -> (Router, Router) {
@@ -113,6 +143,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
     .route("/asks/terms", get(terms).post(set_terms))
     .route("/folder", axum::routing::post(open))
     .route("/update", get(update_check).post(update_apply))
+    .route("/port", get(port))
     .route("/shelf", axum::routing::post(crate::folder::bring))
     .route("/runs", axum::routing::post(crate::folder::yes))
     .route("/group", get(namesakes).post(found))
@@ -847,6 +878,7 @@ async fn lend_one(
         audience: Audience::Selected(groups.clone()),
         pid: None,
         replace: false,
+        tells_origin: false,
     };
     // The terms kept: those the page drew, posted back, so a file changed since changes nothing (CONTRACTS §6.8); else
     // its groups', read now, for review.

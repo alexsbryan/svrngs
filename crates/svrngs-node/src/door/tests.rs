@@ -379,7 +379,7 @@ fn a_refusal_s_kind_is_read_back_from_its_one_spelling_and_no_other_word() {
 /// Planted: `unready` without the approval; `Page` keeping no first time.
 #[tokio::test]
 async fn a_page_s_503_is_said_since_it_began_under_the_approval_it_was_seen_under() {
-    let (using, _ended) = Using::spawn_with(None);
+    let (using, _ended) = Using::spawn(None);
     let approval = |socket: u64| -> lend::Approved {
         let approved =
             serde_json::json!({ "sockets": [socket], "processes": [[1, 1]], "at": "127.0.0.1" });
@@ -568,6 +568,7 @@ fn port_lend(name: &str, groups: &[&str]) -> Lend {
         terms: crate::lend::Terms {
             since: None,
             for_programs: false,
+            tells_origin: false,
             audience: lend::Audience::Selected(groups.iter().map(|g| g.to_string()).collect()),
             keys: Vec::new(),
             limit: NonZeroU16::new(3),
@@ -1154,7 +1155,7 @@ fn one_person_s_two_devices_resolve_to_one_person_key() {
 async fn an_app_past_its_rate_is_refused_with_the_words_and_when_to_read_again() {
     let shelf = port_lend("shelf", &["house"]);
     let app = Label::of(&[1; 32], "page");
-    let using = Using::spawn_with(None).0;
+    let using = Using::spawn(None).0;
     let (mut taken, mut refused) = (0u64, None);
     while refused.is_none() && taken <= u64::from(READS_A_MINUTE) {
         let (verdict, held) = using
@@ -1382,12 +1383,12 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
         ("crates/svrngs-node/src/publication.rs", "dial: the short invitation resolver"),
         ("crates/svrngs-node/src/http.rs", "dial: the one client"),
         ("crates/svrngs-node/src/http.rs", "dial: the one client"),
-        ("apps/svrngs-keeper/src/host.rs", "dial: local readiness, without share credentials"),
+        ("crates/svrngs-node/src/keep/ready.rs", "dial: local readiness, without share credentials"),
         // svrngs's own API, asked only once it proves it holds the token.
         ("crates/svrngs-node/src/api.rs", "dial: svrngs's own API, proved before it is asked"),
         ("crates/svrngs/src/cli.rs", "dial: a group's page"),
         // The clock and randomness, at their adapters (clippy.toml).
-        ("apps/svrngs-keeper/src/host.rs", "the local readiness probe waits at the edge"),
+        ("crates/svrngs-node/src/keep/ready.rs", "the local readiness probe waits at the edge"),
         ("apps/svrngs-keeper/src/runtime.rs", "a snapshot is named for when it was taken"),
         ("apps/svrngs-keeper/src/runtime.rs", "a snapshot times its pause"),
         ("crates/svrngs-node/src/api.rs", "draws the record's token"),
@@ -1514,7 +1515,7 @@ async fn a_flow() -> (
     shelf.terms.approved = binding::approve(&read.unwrap().0, None).ok();
     let dir = tempfile::tempdir().unwrap();
     let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-    let using = Using::spawn_with(None).0;
+    let using = Using::spawn(None).0;
     let flow = bound::Flow::open(socket, (at, &using, &shelf.name))
         .await
         .unwrap();
@@ -1540,7 +1541,7 @@ async fn a_server_s_socket_for_a_flow_in_the_approved_cgroup_is_carried() {
     shelf.terms.approved = binding::approve(&alone(1), None).ok();
     let dir = tempfile::tempdir().unwrap();
     let (using, judged) = (
-        Using::spawn_with(None).0,
+        Using::spawn(None).0,
         (&net as &dyn crate::iroh::Net, dir.path(), &shelf),
     );
     let pasta = |answering: Vec<(std::net::SocketAddr, u64)>| {
@@ -1597,7 +1598,7 @@ async fn a_server_s_socket_for_a_closed_flow_is_carried_until_it_closes() {
     shelf.terms.approved = binding::approve(&alone(1), None).ok();
     let dir = tempfile::tempdir().unwrap();
     let (using, judged) = (
-        Using::spawn_with(None).0,
+        Using::spawn(None).0,
         (&net as &dyn crate::iroh::Net, dir.path(), &shelf),
     );
     let pasta = |answering: Option<std::net::SocketAddr>| {
@@ -1668,7 +1669,7 @@ async fn a_flow_checked_while_another_s_socket_is_made_keeps_its_socket() {
             .held
     };
     let (using, judged) = (
-        Using::spawn_with(None).0,
+        Using::spawn(None).0,
         (&net as &dyn crate::iroh::Net, dir.path(), &shelf),
     );
     let pasta = |peer: binding::Peer, cgroup| {
@@ -1747,7 +1748,7 @@ async fn the_program_made_again_in_its_cgroup_is_another_s_beside_no_new_flow() 
         kept.terms.approved.unwrap().held
     };
     let (using, judged) = (
-        Using::spawn_with(None).0,
+        Using::spawn(None).0,
         (&net as &dyn crate::iroh::Net, dir.path(), &shelf),
     );
     // The approved socket, where `kept`, and each of `again` connected to

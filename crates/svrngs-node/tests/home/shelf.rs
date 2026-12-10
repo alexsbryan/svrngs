@@ -56,6 +56,8 @@ async fn the_shelf_brings_each_app_with_its_look_and_house_rules_with_canon() {
     for app in ["Money", "Events", "House-rules"] {
         let look = folder.join("apps").join(app).join("look.css");
         assert!(look.is_file(), "{app} brings the look: {}", look.display());
+        let kit = folder.join("apps").join(app).join("kit.js");
+        assert!(kit.is_file(), "{app} brings the kit: {}", kit.display());
     }
     let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     assert_eq!(

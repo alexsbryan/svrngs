@@ -1,10 +1,9 @@
 //! Every refusal and answer the command prints, pinned word for word (AGENTS 6; DESIGN §1); enums match with no
 //! wildcard, so new variants fail the build.
 
-use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use svrngs::cli::{Refusal, Refused as R, Said, Unjudged as U};
+use svrngs::cli::{Refusal, Refused as R, Said, Unjudged as U, Unmoved as M};
 use svrngs::group::Name;
 use svrngs_node::lend::LendName;
 use svrngs_node::removal::Outcome as O;
@@ -68,6 +67,11 @@ fn refused() -> Vec<R> {
         R::Newer("99.0.0".into()),
         R::Unrestarted(AT.into()),
         R::Asked("/v1/groups".into(), 403, "no".into()),
+        R::Unmoved(M::Range(80)),
+        R::Unmoved(M::Lent(8080, lend("wiki"))),
+        R::Unmoved(M::Connect(20001, lend("wiki"))),
+        R::Unmoved(M::Taken(9000, Some("python3".into()))),
+        R::Unmoved(M::Taken(9000, None)),
     ]
 }
 
@@ -109,12 +113,16 @@ fn refused_words(r: &R) -> &'static str {
         R::Newer(_) => "The svrngs running here (99.0.0) is newer than this command ({build}), so it was asked nothing: run `svrngs update`, then this again",
         R::Unrestarted(_) => "svrngs restarted the svrngs your login service runs, and what answers at http://127.0.0.1:1 is still another build than this one ({build}), so svrngs sent it none of your token: your login service runs another svrngs than this one, so update that one, or use it",
         R::Asked(..) => "svrngs refused /v1/groups: 403 no",
+        R::Unmoved(M::Range(_)) => "svrngs listens at a port from 1024 to 65535, not 80: below 1024 a program needs the system's leave. Choose another, as `svrngs port 7876`",
+        R::Unmoved(M::Lent(..)) => "you lend wiki from port 8080, so svrngs can't listen there: choose another port",
+        R::Unmoved(M::Connect(..)) => "Connect opens wiki at port 20001 on this computer, so svrngs can't listen there: choose another port",
+        R::Unmoved(M::Taken(_, Some(_))) => "python3 holds port 9000 on this computer: stop it, or choose another port",
+        R::Unmoved(M::Taken(_, None)) => "another program holds port 9000 on this computer: stop it, or choose another port",
     }
 }
 
 /// One of every could-not-judge [`U`] holds.
 fn unjudged() -> Vec<U> {
-    let at = SocketAddr::from(([127, 0, 0, 1], 9000));
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join(svrngs::identity::NODE_KEY_FILE), b"short").unwrap();
     let _key = svrngs::identity::load_or_generate_node_key(dir.path()).unwrap_err();
@@ -122,7 +130,7 @@ fn unjudged() -> Vec<U> {
         U::NoDataDir,
         U::DataDir(lock(), io()),
         U::Start,
-        U::Taken(at, PathBuf::from("/home/sam/.svrngs/api")),
+        U::PortsUnread("no".into()),
         U::Api(svrngs_node::api::ApiError::NoAddress(PathBuf::from(
             "/home/sam/.svrngs/api",
         ))),
@@ -149,7 +157,7 @@ fn unjudged_words(u: &U) -> &'static str {
         // This computer's key, refused in identity.rs's words: its own tests'.
         U::Key(_) => unreachable!("identity_tests.rs pins its words"),
         U::Start => "this computer cannot be reached from here yet (RUST_LOG=debug says why)",
-        U::Taken(..) => "TAKEN",
+        U::PortsUnread(_) => "svrngs can't read which ports your lends use (no), so it moved nothing: run it again",
         U::Api(_) => "/home/sam/.svrngs/api names no address svrngs listens at: delete it, and svrngs takes a new one as it starts",
         U::IssuerAway => "the computer that sent this link cannot be reached; it may be off, so try again later",
         U::Keep(_) => "cannot keep wiki on this computer (RUST_LOG=debug says why)",
@@ -313,7 +321,6 @@ fn every_refusal_says_its_own_words() {
     }
     for u in unjudged() {
         let want = match unjudged_words(&u) {
-            "TAKEN" => format!("Another program on this computer holds 127.0.0.1:9000, where svrngs keeps your home page, {}, and what your groups lend: stop that program, then start svrngs again. Or delete /home/sam/.svrngs/api, and svrngs takes a new address as it starts, which bookmarks and programs set to this one do not reach", svrngs_node::home::address(9000)),
             "UNANSWERED" => format!("Nothing at http://127.0.0.1:1, where svrngs listens, proved it is your svrngs within {} seconds, so svrngs sent it none of your token. Try again in a moment; if this keeps happening, run `svrngs restart`", svrngs_node::api::PROVE_WITHIN.as_secs()),
             w => fill(w),
         };
@@ -334,10 +341,10 @@ fn argv(args: &[&str]) -> Vec<String> {
 
 /// Each verb the command takes, as typed first; the help says each as ` svrngs <verb>` at a line's start, but `guide`,
 /// `check`, `help` in its opening.
-const VERBS: [&str; 24] = [
+const VERBS: [&str; 25] = [
     "new", "join", "link", "keep", "rules", "run", "share", "approve", "unshare", "mine", "trust",
-    "borrow", "open", "ask", "card", "update", "version", "restart", "room", "remove", "handover",
-    "accept", "leave", "relay",
+    "borrow", "open", "ask", "card", "update", "version", "restart", "port", "room", "remove",
+    "handover", "accept", "leave", "relay",
 ];
 
 /// The help says every verb, and each `--flag` it names is read by its verb (DESIGN §1, rule 2), never refused as

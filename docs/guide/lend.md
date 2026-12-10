@@ -158,6 +158,18 @@ Or press **Configure** on its line under **What you lend**, then **More settings
 
 For Jellyfin: install its SSO plugin and add an OpenID provider with those three values. In the plugin's settings, allow plain http (`DisableHttps`) and turn off its endpoint check (`DoNotValidateEndpoints`). In Jellyfin's networking settings, set the known proxies (`KnownProxies`) to `127.0.0.1`. Each friend then signs in with one press, on a computer or a phone.
 
+## Lend a dev server to your team
+
+Each engineer on your team lends their own dev server, and each signs in through your app's OAuth provider, such as Auth0. svrngs keeps every home page at port 7876 unless you choose another, so your server opens at the same kind of address on each computer: `http://<label>.localhost:7876/`. Share it so the server is told that address, and sends each person back to it after they sign in:
+
+```
+svrngs share 3000 --name web --tells-origin --group <group>
+```
+
+In your provider, add one callback for each engineer's lend: `http://<label>.localhost:7876/callback`, the label from **Address** beside it on their home page. Auth0 takes no wildcard for a `localhost` address, so it's one entry per engineer, added once.
+
+A computer that ran svrngs before 7876 keeps its own port: run `svrngs port 7876` there once. When another program holds the port as svrngs starts, svrngs runs at a free one until it starts again, and the callbacks won't match until then: the page names the program, and `svrngs restart` takes svrngs back once it lets go.
+
 ## More options
 
 - `--upload 40`: your upload speed in Mbit/s, as a speed test shows it. Each person's browser, and the app, are told their share of it.

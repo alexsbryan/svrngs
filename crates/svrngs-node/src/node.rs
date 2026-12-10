@@ -16,7 +16,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
-use svrngs_core::relay::{Meeting, Url};
+use svrngs_core::relay::{Meeting, Tier, Url};
 
 use crate::door::LENDS_ROUTE;
 use crate::iroh::{
@@ -287,7 +287,7 @@ pub struct Host {
 }
 
 impl Node {
-    /// A node over `data_dir`, signing with `key`, serving on loopback `api` (port `0` picks one), rounds every `every`.
+    /// A node over `data_dir`, signing with `key`, serving on loopback `api`, a free port where it is held, rounds every `every`.
     pub async fn start_every(
         (data_dir, places): (PathBuf, Option<PathBuf>),
         key: SigningKey,
@@ -306,7 +306,7 @@ impl Node {
         let token = crate::api::kept_token(&data_dir)?;
         // Bound before the endpoint, so a refused address leaves no endpoint
         // dropped open.
-        let api = crate::api::bind(api).await?;
+        let api = crate::api::bind_or_free(api).await?;
         // Built at the tier its groups' own relays answer at; the first ask
         // moves it to the build's at once if none does (crate::tiers).
         let asked: std::collections::BTreeSet<Url> = asked.iter().cloned().collect();
@@ -339,7 +339,7 @@ impl Node {
         let (port, dir) = (api.addr.port(), data_dir.clone());
         let serve = move |routes| {
             let api = crate::api::serve(routes, api);
-            crate::api::write_address(&dir, api.addr).map(|()| api)
+            crate::api::write_address(&dir, crate::api::API_FILE, api.addr).map(|()| api)
         };
         // One transport: the round dials through it, and so does the live
         // lane's fan-out, which the record API runs (u3-3).
@@ -437,7 +437,7 @@ impl Node {
         // One provider, its key and its code store, shared by the door that
         // mints a code and the API that redeems it.
         let oidc = crate::oidc::Provider::new(data_dir.clone(), host.api_port, rail.clone())?;
-        let (using, usage) = crate::door::Using::spawn_at(&data_dir);
+        let (using, usage) = crate::door::Using::spawn(Some(data_dir.clone()));
         let door = crate::door::Door {
             ring: AskRound::new(nudge.clone(), &rounds),
             rail: rail.clone(),
@@ -478,6 +478,7 @@ impl Node {
             transport: transport.clone(),
             build: host.build.clone(),
             emergency: host.emergency.clone(),
+            held: host.held.subscribe(),
         };
         let routes = crate::api::router(
             rail_api.clone(),
@@ -722,7 +723,8 @@ impl Host {
             .map(|(ns, _)| self.meeting(ns))
             .reduce(Meeting::join)?;
         let key = actor_key(actor)?;
-        Some(Contact::named(key, &meeting, relay_of(&groups, actor)))
+        let at = (&meeting, self.held.borrow().tier);
+        Some(Contact::named(key, at, relay_of(&groups, actor)))
     }
 
     /// Where this computer's browser opens `lender`'s lend `offered`: the lend's origin ([`Offered::label`]), or `None`
@@ -764,7 +766,8 @@ impl Host {
         let relay = |a: &str| relay_of(groups, a);
         for (namespace, standing) in groups {
             let meeting = self.meeting(namespace);
-            for (actor, person, key) in dialled(&self.actor, namespace, standing, &meeting, relay) {
+            let at = (&meeting, self.held.borrow().tier);
+            for (actor, person, key) in dialled(&self.actor, namespace, standing, at, relay) {
                 if keys.contains_key(actor) {
                     continue;
                 }
@@ -882,7 +885,7 @@ pub(crate) fn dialled<'a, 'r>(
     this: &str,
     namespace: &str,
     standing: &'a BTreeMap<String, Member>,
-    meeting: &Meeting,
+    meeting: (&Meeting, Tier),
     relay: impl Fn(&str) -> Option<&'r Url>,
 ) -> Vec<(&'a String, &'a Person, Contact)> {
     let mut out = Vec::new();

@@ -114,7 +114,6 @@ export const ASK = (asked) => ({
           },
         );
       case 'not':
-        if (!state.lend) return no(state, 'nothing is asked');
         return go(
           state,
           {},

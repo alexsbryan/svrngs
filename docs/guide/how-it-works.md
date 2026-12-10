@@ -17,9 +17,11 @@ link works for a day, while the computer that made it is on.
 
 ## Your home page, and the group's page
 
-**Your home page** is on your own computer, at an address like
-`http://svrngs.localhost:63742/`. The number stays the same each time
-svrngs starts, so bookmark it. Only your computer opens it. From it you
+**Your home page** is on your own computer, at
+`http://svrngs.localhost:7876/`. Every svrngs uses that port unless you
+choose another with `svrngs port <port>`; a computer that ran svrngs
+before keeps the port it had. It stays the same each time svrngs starts,
+so bookmark it. Only your computer opens it. From it you
 make groups, invite people, lend things and open what others lend. To open
 it again, open svrngs from your Applications (on Linux, your applications
 menu; on Windows, Start).

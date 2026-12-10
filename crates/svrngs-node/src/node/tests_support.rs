@@ -293,6 +293,8 @@ struct Met {
     admits: std::collections::BTreeMap<[u8; 32], crate::iroh::Admitting>,
     parted: std::collections::BTreeSet<([u8; 32], [u8; 32])>,
     asleep: std::collections::BTreeSet<[u8; 32]>,
+    /// Computers with no direct address ([`Wire::relay_only`]): met only at a relay of theirs a dial names.
+    relay_only: std::collections::BTreeSet<[u8; 32]>,
     panics: std::collections::BTreeSet<[u8; 32]>,
     services: std::collections::BTreeMap<([u8; 32], u16), Listening>,
     /// Whose each computer's socket at a port is, where a test says
@@ -367,6 +369,12 @@ impl Wire {
     /// [`Unsent::Asleep`], as [`IrohTransport`]'s is.
     pub fn asleep(&self, key: PublicKey) {
         self.0.lock().unwrap().asleep.insert(*key.as_bytes());
+    }
+
+    /// `key`'s computer has no direct address: a dial reaches it only at a home of its the contact names, else
+    /// [`Unsent::NoPath`].
+    pub fn relay_only(&self, key: PublicKey) {
+        self.0.lock().unwrap().relay_only.insert(*key.as_bytes());
     }
 
     /// A fault in the asker: each [`Fetch`] of `key` panics in its task before sending, so a fan-out's join is watched
@@ -780,7 +788,15 @@ impl Net for OnWire {
         alpn: Alpn,
         req: crate::iroh::Request,
     ) -> crate::iroh::Sent<'a, crate::iroh::Streamed> {
-        Box::pin(self.ask(&peer.key, alpn, req))
+        let only = (self.wire.0.lock().unwrap().relay_only).contains(peer.key.as_bytes());
+        let homes = self.wire.homes_of(&peer.key);
+        let met = !only || homes.into_iter().any(|h| peer.relays.contains(&h.into()));
+        Box::pin(async move {
+            if !met {
+                return Err(Unsent::NoPath);
+            }
+            self.ask(&peer.key, alpn, req).await
+        })
     }
     fn dial(
         &self,
@@ -921,7 +937,7 @@ impl Node {
         let (port, dir) = (bound.addr.port(), data_dir.clone());
         let serve: Serve = Box::new(move |routes| {
             let api = crate::api::serve(routes, bound);
-            crate::api::write_address(&dir, api.addr).map(|()| api)
+            crate::api::write_address(&dir, crate::api::API_FILE, api.addr).map(|()| api)
         });
         Self::on_wire_serving(wire, (data_dir, key, seeds), (port, serve), every).await
     }

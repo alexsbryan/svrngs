@@ -162,6 +162,19 @@ comment cannot say in 150 characters, a type, a test or a doc it points to
 says. The planted input: a 151-character `//` line at the end of
 `crates/svrngs-core/src/sig.rs` fails the step; 150 passes.
 
+### Workflows
+
+Every file in `.github/workflows` parses as YAML. The cheap step
+`workflows` (`cargo xtask workflows`, `xtask/src/tasks.rs`) reads each one
+with serde_yaml, the reader Cargo.lock already pins for svrngs-keeper, so
+it runs wherever cargo does, and names a file that does not parse with its
+line and column; a folder with no workflow fails. GitHub fails a workflow
+it cannot parse on every push, while every check of a pull request stays
+green: windows-probe.yml did so from 89e524d59. The planted input: that
+commit's line 410, a plain `run:` scalar holding `'^exit: 0$'`, fails the
+step ("mapping values are not allowed in this context at line 410 column
+74"); as `run: |` it passes.
+
 ### Times are readings
 
 A test claims that a thing happens, never how soon (the operator,
@@ -201,6 +214,11 @@ dropped: its row is the list of what to move to a deterministic path
 next (§"Seam migration ledger"). The plants: a fragile test that fails
 once then passes, and one that always fails (`scripts/tests/test_again.py`,
 and each in `crates/svrngs-node/tests/room.rs` against cargo itself).
+Before an acceptance rerun, `again.py` copies `target/acceptance/**/*.log` into
+`target/again/first/acceptance/`, preserving the failed run's
+computer logs even when the same scenario overwrites them in the rerun.
+The plant overwrites a computer log during the rerun and reads its first copy
+(`scripts/tests/test_again.py`).
 
 ### The group of 25
 
@@ -479,7 +497,8 @@ alone.
 
 The whole check runs as three jobs, each on a runner of its own
 (`scripts/ci/tier.sh`'s shards): `browsers`, `computers` (scenes, upgrade
-and acceptance, with HolyArrs's images pulled beside its build) and
+and acceptance; its scenes compile while HolyArrs's images pull, and no
+scene starts until every pull ends; a failed pull fails the shard) and
 `rest`, which runs every step the other two do not name, so a new step is
 never left out. Each runs `check.sh --steps` with its step names, and
 all three share one start (`SVRNGS_RUN_BEGAN`, from the plan job), so the
@@ -504,7 +523,9 @@ budget on both trees, and any count past its cap, which only the
 operator raises; what needs the operator's yes (the trust floor or a
 page's served policy or a listener's binds, a cap raised, `docs/DESIGN.md`,
 `.canon/`, a package new to a lockfile); and the home page before and
-after, with the pictures of each view that changed. Words, screens and
+after, with the pictures of each view whose picture changed. That is the
+run's page; the pull request's comment is its first line and the
+pictures alone, since the pictures are what saves a reviewer time. Words, screens and
 controls are readings for the reviewer and fail nothing; a view where
 controls with no name, or under 24 px, grew fails the ui-diff job, as
 an accessibility fault is one whatever the design.
@@ -904,7 +925,11 @@ helper appear in several targets, and browser or scene macros generate
 compiled names. The custom `xenia` harness rejects `--list` as an unknown
 world, so compiled-name equivalence has not been checked for it. This check
 establishes row coverage, not whether each row's seam classification is
-right. The Node catalog lists 77 isolated-law files, 2
+right. After current main was merged, 12 new test names brought the source
+inventory to 797 and the changed held-port behavior removed one obsolete
+row; the scanner again reports zero missing or stale rows. Compiled-name
+equivalence on the merged tree still needs a new `cargo test -- --list` run.
+The Node catalog lists 77 isolated-law files, 2
 integration files and 54 app files. Both integration files and all 54 app
 files have seam rows; 18 app files had none at the start of this audit. App
 rows intentionally aggregate calls under names such as
@@ -1202,9 +1227,10 @@ the relays registered at, as URLs, since iroh's `RelayStatus` has no
 public constructor. On a `Wire`, `Wire::relay` says what each relay does
 (`Relaying`: Up, Pings, Cut, Down), a computer's homes are the relays it
 holds that are Up, it is online (`Net::online`) once it has one, and
-`Node::on_wire_relayed` starts a node at a build's relay. relay_tiers'
-six decisions and relay_fallback's public-only group run there on a
-paused clock.
+`Node::on_wire_relayed` starts a node at a build's relay. A computer
+`Wire::relay_only` names has no direct address: a dial reaches it only
+at one of its homes that the contact names. relay_tiers' decisions and
+relay_fallback's public-only group run there on a paused clock.
 What it does not claim: iroh's own choice among relays held and its
 registration (the dial at a relay not held, and the relay that carried
 an action, kept over real relays).

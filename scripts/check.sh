@@ -200,11 +200,13 @@ step "page laws" node web/tests/run.mjs unit
 step "rustfmt"  cargo fmt --all --check
 # No comment in a tracked Rust file is over 150 characters (AGENTS.md 3; docs/CHECKS.md, "Comments").
 step "comments" cargo xtask comments
+# Each file in .github/workflows parses as YAML: windows-probe.yml did not from 89e524d59, and GitHub failed every push to main.
+step "workflows" cargo xtask workflows
 # The scripts' own laws (scripts/tests: advisories, the touched tier's plans,
 # one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler;
 # what the gate reaches; a whole run's verdict on its commit; what a release
 # leaves out of the tree it builds; a pull request's report).
-step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts scripts.tests.test_lean_check scripts.tests.test_pr_report scripts.tests.test_again
+step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts scripts.tests.test_lean_check scripts.tests.test_pr_report scripts.tests.test_again scripts.tests.test_ci_tier
 # All of the above takes under a minute, but for lean_check's first run in a
 # checkout: its cargo check of what the release builds into target/lean-check
 # took 53 s cold on an M-series Mac under load, then 0.3 to 4.4 s (2026-12-05).

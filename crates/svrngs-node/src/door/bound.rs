@@ -225,9 +225,10 @@ pub(super) fn job_approval(job: &Now, read: &Read, took: &Took) -> Option<Approv
                 .sockets
                 .iter()
                 .filter(|s| approved.sockets.contains(&s.id));
-            if !on.into_iter().all(|s| {
-                !s.holders.is_empty() && s.holders.iter().all(|&p| crate::uid::descends(p, *root))
-            }) {
+            let held = |s: &binding::Socket| {
+                crate::job::holds(&job.scope, s.cgroup, &s.holders, crate::uid::descends)
+            };
+            if !on.into_iter().all(held) {
                 return None;
             }
             approved

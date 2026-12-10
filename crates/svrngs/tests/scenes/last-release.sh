@@ -32,12 +32,20 @@
 # newest tag this clone happens to hold: `git describe` in a clone with no
 # v1.18.0 tag named v1.17.0, whose Keeper wrote units without the slice's
 # lines, so K-UP-01 saw pad started again to take them (2026-12-05). A
-# tag missing here stops this, said. `last-release.sh last tag` prints the
-# tag alone (the canonical gate's).
+# tag missing here stops this, said. A fix landed past a release's own
+# commit, before its tag, builds as that release too: then the last release
+# is the version before it, where Cargo.toml's last changed (V1.21.1's
+# folders fix, 2026-12-09). `last-release.sh last tag` prints the tag alone
+# (the canonical gate's).
 set -eu
 tag=${1:-v1.13.3}
 if [ "$tag" = last ]; then
-    tag=v$(git show HEAD^:Cargo.toml | sed -n 's/^version = "\(.*\)"$/\1/p')
+    at() { git show "$1:Cargo.toml" | sed -n 's/^version = "\(.*\)"$/\1/p'; }
+    rev=HEAD^
+    while ! git rev-parse -q --verify "refs/tags/v$(at "$rev")" >/dev/null && [ "$(at "$rev")" = "$(at HEAD)" ]; do
+        rev=$rev^
+    done
+    tag=v$(at "$rev")
     git rev-parse -q --verify "refs/tags/$tag" >/dev/null || {
         echo "last-release.sh: $tag, the release HEAD^ builds as (its Cargo.toml), is no tag in this clone: git fetch --tags" >&2
         exit 1

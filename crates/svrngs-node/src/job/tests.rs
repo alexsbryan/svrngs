@@ -642,3 +642,72 @@ fn the_service_a_cgroup_lies_in_is_the_deepest_and_never_a_user_manager() {
         assert_eq!(service(path), unit, "{path}");
     }
 }
+
+/// A socket on a port, made in `cgroup` and held by `holders`, at 127.0.0.1.
+fn socket(cgroup: Option<u64>, holders: &[Process]) -> binding::Socket {
+    binding::Socket {
+        id: 7,
+        cgroup,
+        holders: holders.iter().copied().collect(),
+        at: std::net::Ipv4Addr::LOCALHOST.into(),
+        dual: false,
+        peer: binding::Peer::Unread,
+    }
+}
+
+/// A unit alone answers only where every socket on its port, one at least, was made in its cgroups. Planted: none.
+#[test]
+fn a_unit_alone_answers_only_where_every_socket_was_made_in_its_cgroups() {
+    let scope = Scope::Cgroups([4, 5].into());
+    let read = |sockets: Vec<binding::Socket>, unlisted| binding::Read {
+        sockets,
+        unlisted,
+        ..binding::Read::default()
+    };
+    let never = |_: Process, _: Process| unreachable!("a unit is judged by its cgroups");
+    let cases = [
+        (
+            read(vec![socket(Some(4), &[]), socket(Some(5), &[])], false),
+            true,
+        ),
+        (
+            read(vec![socket(Some(4), &[]), socket(Some(9), &[])], false),
+            false,
+        ),
+        (read(vec![socket(None, &[(1, 1)])], false), false),
+        (read(vec![], false), false),
+        (read(vec![], true), false),
+        (read(vec![socket(Some(4), &[])], true), false),
+    ];
+    for (n, (read, alone_)) in cases.into_iter().enumerate() {
+        assert_eq!(alone(&read, &scope, never), alone_, "case {n}");
+    }
+}
+
+/// A Mac agent alone answers only where every socket is held, only below it. Planted: `holds` true with no holder.
+#[cfg(target_os = "macos")]
+#[test]
+fn an_agent_alone_answers_only_where_each_socket_is_held_below_it() {
+    let root = (10, 100);
+    let below = |p: Process, r: Process| r == root && [(10, 100), (11, 110)].contains(&p);
+    let read = |sockets| binding::Read {
+        sockets,
+        ..binding::Read::default()
+    };
+    let scope = Scope::Agent(root);
+    assert!(alone(
+        &read(vec![socket(None, &[(11, 110)]), socket(None, &[(10, 100)])]),
+        &scope,
+        below
+    ));
+    assert!(!alone(
+        &read(vec![socket(None, &[(11, 110), (12, 120)])]),
+        &scope,
+        below
+    ));
+    assert!(!alone(&read(vec![socket(None, &[])]), &scope, below));
+    assert!(
+        !holds(&scope, None, &BTreeSet::new(), below),
+        "a grant approving no process holds none"
+    );
+}

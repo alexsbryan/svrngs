@@ -15,7 +15,7 @@
 # Podman is needed only to keep a program from images, as Give's apps are.
 pkgbase=svrngs-bin
 pkgname=(svrngs-bin svrngs-give-bin)
-pkgver=1.20.0
+pkgver=1.21.1
 pkgrel=1
 pkgdesc="Keep what your group shares on your own computers"
 arch=('x86_64' 'aarch64')
@@ -35,10 +35,10 @@ sha256sums=('156550c74ba7b2f43db0ffc4774f02919a9cd5583de4f83982dda870cbfe742c'
             '167affad6218b4d1cf3aa15c3c9a427f474e0e71795a6f8d8ecc3f6e7e98c603')
 # Each tarball's sum is its line in the release's SHA256SUMS; each .sig's is
 # the sum of that asset as the release serves it, so none is SKIP.
-sha256sums_x86_64=('8d670e15e0a88149d75d28231d8fbc229ccca6315319fae88b7fb159b6d1edc8'
-                   '0724e2bbe8144426023895138a90c1268ce6298b19653ce9adaf595ced2d890e')
-sha256sums_aarch64=('be8657984e56dd6872b89e2583304fe3fffb39e23d4d72b1f57fd0f83deb3710'
-                    '8a8556fcc064bde0e627640f69f9e60e855c3fdafbadb4b88fba394606e286dd')
+sha256sums_x86_64=('2962d664f5e3cc53ef6008cdc6ad99b2b8bb689aab9febc7af66de3358d0de00'
+                   '25806bbc2497fb31f6b7a1b836e07faba31c188042357d410fccae5972756f35')
+sha256sums_aarch64=('8086044c873bf4eafa85d137fcb821584f753a3329da1ab001cf888e8edb91f4'
+                    '87907714304b577603dd21ecb6031557fac52cc71c191f92bc36f38126b958a9')
 
 package_svrngs-bin() {
   provides=('svrngs')

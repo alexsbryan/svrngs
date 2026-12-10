@@ -496,7 +496,18 @@ library. The library's door judges it as any listed key's. A refusal kind
 `pass` (no such key listed) marks the link stopped
 (`borrowed/stopped-<key>`), and the library is not dialled for it again;
 `unvouched` (a listed key's pass refused, most often a clock) marks nothing.
-No route, listener or ALPN is added; phones do not borrow.
+No route, listener or ALPN is added.
+
+A phone borrows from the group's page (`web/page/borrow.js`): a pasted link
+is read by the core's one reader (`svrngs_core::borrow::Link`, through the
+wasm `borrow_of`) and kept in the page's `seal` store under
+`borrow <group> <label>`, the link sealed, never in a group's row. Open signs
+one pass with the link's key (`borrow_key`) for the open, a minute short of
+`borrow::LINK_PASS_FOR`, to a holder whose bytes the lend's worker dials as
+(hand.js `holderOf`, raw), since the library's door refuses a holder's link
+for a listed key. The worker reaches the library at the relays the link
+carries; one that admits only its groups' keys refuses the phone, an open
+one such as svrngs's takes it.
 
 A lend may be a port, not a page (give-udp, give-tcp): its declaration's
 `"raw": "udp"` or `"raw": "tcp"` makes its source `lend::Source::Raw`, and
@@ -1148,14 +1159,17 @@ the card a start names from the group's folder, as this computer's
 person said yes to it. Nothing runs until its person lends from this
 computer (`custody/lending` in the data dir).
 `src/given.rs` checks the command a person gives before anything is
-written; `src/host.rs` reads which program holds a port, which
-`src/promote.rs` parses; nothing reads how a program was started, so the
-person gives the command and folder. `scripts/lean_check.py` guards
-against direct process signaling (svrn-docs `KEEP_IT_RUNNING_RELEASE.md`
-N1). On macOS, `src/host/mac.rs` uses a system-wide TCP listener read for
-the busy check and `lsof` and `ps` for holder, working folder and lineage
-observations; the node verifies its own and the app's login registrations
-in `job/mac.rs` and reads sockets via libproc.
+written; nothing reads how a program was started, so the person gives the
+command and folder. `scripts/lean_check.py` guards against direct process
+signaling (svrn-docs `KEEP_IT_RUNNING_RELEASE.md` N1). Whether a kept
+program alone answers on its port is one decision, `job.rs` `alone`, over
+the kernel's sockets as `uid.rs` reads them (sock_diag on Linux, libproc on
+a Mac): every socket made in the unit's cgroups, or held below the launch
+agent; a Mac's program of images is held by gvproxy, its one branch
+(`keep/launchd.rs`). Keep's witness and a lend's grant both ask it. The
+node verifies its own and the app's login registrations in `job/mac.rs`,
+which reads `launchctl print` for both, a failed read never taken as no
+agent.
 
 Demos and their recorded runs are not here: they live in svrn-docs
 `rings/demo/`, and `/demo/` is ignored. Nor are the work loop's queues:

@@ -23,6 +23,8 @@ mod carried;
 mod tabs;
 // A visit made with a link (guests-link).
 mod guests;
+// A phone borrowing from a library by link.
+mod borrowed;
 // A navigation into a lend, judged as a fetch is (capability-navigation).
 mod navigations;
 

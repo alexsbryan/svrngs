@@ -31,7 +31,7 @@ pub use crate::guest::{build_relayed_endpoint, RelayConfig};
 // dependency — keeps the version pin in exactly one place.
 use iroh::TransportAddr;
 pub use iroh::{Endpoint, EndpointAddr, PublicKey, RelayUrl, SecretKey};
-use svrngs_core::relay::{Meeting, Url};
+use svrngs_core::relay::{Meeting, Tier, Url};
 // svrngs: iroh's address book in memory, so a test tells a joiner the
 // loopback addresses a link's bare key resolves to (u2-8).
 pub use iroh::address_lookup::MemoryLookup;
@@ -49,10 +49,10 @@ pub struct Contact {
 }
 
 impl Contact {
-    /// A member by key, dialled at every relay its group meets at (GROUP_RELAYS §7) and at its recorded relay; with
-    /// neither, only an address lookup finds it.
-    pub fn named(key: PublicKey, meeting: &Meeting, recorded: Option<&Url>) -> Self {
-        let relays: BTreeSet<Url> = meeting.relays().chain(recorded).cloned().collect();
+    /// A member by key, dialled where its group meets `at` this computer's tier (GROUP_RELAYS §7) and at its recorded
+    /// relay; else by lookup.
+    pub fn named(key: PublicKey, at: (&Meeting, Tier), recorded: Option<&Url>) -> Self {
+        let relays: BTreeSet<Url> = at.0.dialled(at.1).chain(recorded).cloned().collect();
         tracing::debug!(target: "transport", peer = %key.fmt_short(), relays = relays.len(), ?recorded,
             "transport: a member dialled at every relay its group meets at and the one its record names, its key alone with none");
         Self {

@@ -13,6 +13,8 @@ mod people;
 // 127.0.0.1 (people.rs `program`; docs/CHECKS.md harness 8).
 #[path = "../common/as_main.rs"]
 mod as_main;
+// people.rs's, as xenia's is its own.
+use as_main::fresh;
 // The one helper that proves a request as home/session-worker.js does,
 // for what a scene writes before a person's browser arrives (people.rs).
 #[path = "../../../svrngs-node/tests/common/mod.rs"]

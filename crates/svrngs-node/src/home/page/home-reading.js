@@ -113,16 +113,12 @@ export const FILES = /** @type {const} */ ([
   'visits',
   'leave',
   'group-screen',
-  'join',
   'join-form',
-  'make',
   'make-form',
   'group-links',
   'link-box',
   'acts',
   'asked',
-  'wifi',
-  'play',
   'update-line',
 ]);
 

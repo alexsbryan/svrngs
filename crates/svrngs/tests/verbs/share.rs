@@ -34,6 +34,7 @@ fn share_of(port: u16, kind: &str) -> Share {
         audience: svrngs_node::lend::Audience::Legacy,
         pid: None,
         replace: false,
+        tells_origin: false,
     }
 }
 

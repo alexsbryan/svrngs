@@ -21,6 +21,8 @@ winapi-util = "0.1.11"
 [dev-dependencies]
 svrngs-core = { workspace = true, features = ["test-support"] }
 tempfile = "3"
+# Only for the tests' shared timing.rs, whose until waits on tokio's clock.
+tokio = { version = "1", default-features = false, features = ["time"] }
 
 [lints.clippy]
 empty_line_after_doc_comments = "allow"

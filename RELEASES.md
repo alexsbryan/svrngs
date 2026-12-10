@@ -33,16 +33,21 @@ For the early Windows preview, the usual release key signs the download
 and update archive. The executable itself has no Authenticode signature,
 so Windows may warn about it or block it.
 
-To release it: with the release commit at the tip of `main`, dispatch
-`windows-release` on `main`, then pass its successful run ID, from a run
-that built that commit, as
-`SVRNGS_WINDOWS_RUN=<id> scripts/release.sh build <commit>`. The build
-gives the page the versioned download and its SHA-256 checksum, and packs
-the same executable in `svrngs-windows-x86_64.tar.gz` for self-update.
-`scripts/release.sh publish` signs the executable and archive before they go
-to GitHub, and publishes setup on the page only once they are there. Without a
-Windows run, the page offers browser joining on Windows; the unsigned
-`windows-probe` builds are for testers.
+Every release carries it, with no step of its own. `scripts/release.sh
+build` takes the `windows-release` run on `main` that built the release
+commit and passed, or one still running; with neither, it starts one,
+which builds the tip of `main`, so then the release commit must be there.
+The run builds while the Mac and Linux downloads do, and the build waits
+for it, showing its progress. A failed run stops the release and names the
+run's page; build again to start another.
+`SVRNGS_WINDOWS_RUN=<id> scripts/release.sh build` names a run instead. The
+build gives the page the versioned download and its SHA-256 checksum, and
+packs the same executable in `svrngs-windows-x86_64.tar.gz` for
+self-update. `scripts/release.sh publish` signs the executable and archive
+before they go to GitHub, and publishes setup on the page only once they
+are there. A page built without a Windows run, as a development build is,
+offers browser joining on Windows; the unsigned `windows-probe` builds are
+for testers.
 
 Before publishing the setup page, try the staged command on desktop
 Windows 11 x64 as a standard user, with Windows protections unchanged.
@@ -52,6 +57,167 @@ from a chat link and from a short address, open a shared file, rerun
 without duplicating membership, sign out and in, and open svrngs from
 Start. Check that a tampered download and an expired invitation are
 refused. Record the run under svrn-docs `rings/demo/runs/`.
+
+## Unreleased
+
+**One address for your team's dev servers.** Mai, Jo and Ravi build a web
+app that signs people in through Auth0. Each runs the app on port 3000
+and lends it to their team: `svrngs share 3000 --name web --tells-origin
+--group team`. Every svrngs now keeps its home page at port 7876, so each
+lend opens at `http://<label>.localhost:7876/`, and with `--tells-origin`
+the app knows the address it was opened at and sends each person back
+there after they sign in. Mai adds one callback per engineer in Auth0,
+`http://<label>.localhost:7876/callback`, since Auth0 takes no wildcard
+for `localhost`. Ravi's computer ran svrngs before, at port 63742, so
+he runs `svrngs port 7876` once; svrngs restarts there and prints his
+new home page and, for a lend that signs people in with svrngs, its new
+issuer. One morning a forgotten test server holds 7876
+as Jo's svrngs starts. svrngs starts anyway, at a free port, and his home page names
+the program, says his callbacks won't match for now, and offers `svrngs
+restart` for once it lets go. The next start goes back to 7876 on its
+own.
+
+## V1.21.1, 9 December 2026
+
+**Start a group from a Windows PC.** Ana opens group.svrnme.sh on her
+Windows PC to start a group. The page says **Start a group**, where it
+used to tell her to open it from a group's link. Under it: open PowerShell
+from Start, paste and press Enter, with the setup command on one line and
+**Copy Windows setup command** beside it. On a Mac or Linux computer the
+page says **Start a group** above the line to paste into Terminal.
+
+![group.svrnme.sh on a Windows PC: the heading Start a group, then Open PowerShell from Start, paste and press Enter, the setup command on one line, and the Copy Windows setup command button.](docs/pictures/windows/start.png)
+
+Update as you always do, with **Update and restart** on your home page or
+`svrngs update`. Your phone's page updates itself.
+
+## V1.21.0, 9 December 2026
+
+V1.21.0 lets your group search together on one friend's search account,
+read the code of what a friend lends, point any program on your computer
+at a friend's model, and open from a phone what a library lends your
+group.
+
+**Search together with Scout.** Lin has a Tavily search key and a model
+running on her computer, so she starts Scout, an example in svrngs's
+source: `node apps/scout/server.mjs`. Its page, at
+`http://localhost:8091/` on her computer, says what's missing and opens
+**Settings**: she pastes her key and the model's address, and says how
+many searches one question, one person and everyone may spend in a day.
+Settings shows only there, never to anyone she lends Scout to. She lends
+it to House. Bo types a question. The model on Lin's computer picks a few
+searches, spends them from the day's count, and comes back with the
+results worth opening and a short answer that cites them, with a weather,
+price or currency card when he asks for one. Bo presses **Keep for the
+group** on a result, and the next person who asks the same question sees
+it: "Nothing was spent to show it." When Scout has no key, or its model
+isn't answering, its page says why, and its line on House's page says
+"Wasn’t ready when opened at 9:00 PM: open it to see why." Lin's own line
+says **Not ready**. Any program you lend gets the same line when its page
+answers 503 Service Unavailable. See [Scout](apps/scout/README.md).
+
+![Lin's Scout, at its own address on her computer, with Settings open: a search key, the model's address, and how many searches a question, a person and everyone may spend. Then Bo, in Lin's Scout: he types a question, and the page shows the searches it ran, the results worth opening and a short answer citing them. He presses Keep for the group. Last, a second Scout, lent as scout-2, with no key: on Bo's House page its line says Wasn’t ready when opened, open it to see why, and on Lin's home page its line says Not ready.](docs/pictures/scout/search.gif)
+
+**Read the code of what a friend lends.** Lin lends menu, a small program
+she wrote. On menu's own page, a new part, **Its code**, suggests the
+folder menu runs from. **See what would be shown** lists every file House
+would read, and what's held back: what git ignores, history, what a
+package manager installed, files named like secrets such as `.env`, data
+such as databases and logs, pictures, and files over 1 MB. She presses
+**Show this code to House**, and menu's line ends "· code shown". On Bo's
+home page, **Code** beside Lin's menu opens its files in a table, the
+README first, each file as text; his programs and agents can read it
+too, to learn how to use menu. Nothing is copied: Bo's computer asks
+Lin's for a file each time, while hers is on. A file she adds later, or a
+group she lends menu to later, waits until she shows it too, and **Stop
+showing the code** ends it. `svrngs share` asks the same at a terminal,
+where Enter alone keeps your code to yourself. When an agent shares a
+program for you, nothing is shown: the line ends "· code suggested"
+until you answer it on the lend's page. `svrngs check <port>` says
+whether a service of yours tells programs how to use it, by its code or
+a linked description. See [Or show its
+code](docs/guide/build.md#or-show-its-code).
+
+![Lin's home page, menu's own page: under Its code, the folder menu runs from, and See what would be shown. The list that follows: What they can read, its files with their sizes, and What’s held back, with .env and menu.db. She presses Show this code to House, and the part says House can read menu’s code from that folder, and that nothing is copied to them. Then Bo's home page: Code beside Lin's menu, and Code of Lin’s menu, its files in a table with README.md open as text.](docs/pictures/code/its-code.gif)
+
+**Point any program at a friend's model.** Sam lends a model to House, and
+Bo wants a Python script on his computer to use it. On his home page, Bo
+presses **Connect** beside Sam's model; the button that read **Play**
+reads **Connect** now, for a game too. The line says "Connect to
+http://127.0.0.1:…/." and copies that address, which Bo gives his script
+as its OpenAI base URL, with `v1` on the end. A program in any language
+reaches it, with nothing to look up and no line to add to `/etc/hosts`.
+The address stays the same across restarts. While Connect is on, the
+port stays held for Sam's model even when Sam's computer is off, so no
+other program takes it in the meantime. Only Bo's own programs get in,
+never a web page, and **Stop** closes it. An address Connect gave before
+still works where it did. See [Use a friend's model from a
+program](docs/guide/models.md#use-a-friends-model-from-a-program).
+
+![Bo's home page: under House, Sam's model, with Connect beside it. Bo presses Connect, and the line says Connect to http://127.0.0.1: and its port, with the address to copy. Then a terminal on Bo's computer: a short Python script, shown, given that address asks the model a question, and the answer prints below it.](docs/pictures/connect/connect.gif)
+
+**Open a library's lend on a phone.** Elm Street Library lends its model
+to Film Club and sends the club a link. Mei, in Film Club, has only her
+phone with her. On Film Club's page she opens **Bring more to Film
+Club**, pastes the link into **A link a library sent your group:** and
+presses **Add**. Under **Lent to your group** the page says "model, lent
+to “Film Club” by “Elm Street Library”.", and **Open model** opens it on
+her phone. The link stays on that phone until she presses **Remove** or
+the library sends a new one, and the library isn't told her name. When
+the library presses **Stop lending** or **New link**, what her phone has
+open ends, as it does on a computer. See [Borrow from a
+library](docs/guide/borrow.md#borrow-each-member-of-the-group).
+
+![Mei's phone, Film Club's page. She opens Bring more to Film Club, pastes Elm Street Library's link into A link a library sent your group, and presses Add. Under Lent to your group, the page says model, lent to Film Club by Elm Street Library, with Open model and Remove. She presses Open model, and the library's model page opens on her phone.](docs/pictures/borrow/phone.gif)
+
+**Your group's apps say when svrngs isn't answering.** Ana has House
+rules open while svrngs restarts after an update. The page no longer
+shows rules from before as if they were current. It says "Your house’s
+rules can’t be read just now: svrngs on this computer isn’t answering.
+This page will try again by itself.", and it does, coming back once
+svrngs answers. Money and Events do the same now, as Give already did. A
+press that reaches nothing says "That isn’t saved: svrngs on this
+computer isn’t answering, so nothing reached your group. Press again in
+a moment.", and what you typed stays in the form. House rules also reads
+again every 5 seconds while it's in view, so a rule someone else adds
+shows without reloading, and a save says "Saving…", then "Saved.". If you
+make an app of your own, copy `kit.js` beside it for the same behavior;
+[apps/README.md](apps/README.md) says how.
+
+![Ana's House rules, open in a tab. svrngs stops on her computer, and the page says Your house’s rules can’t be read just now: svrngs on this computer isn’t answering. This page will try again by itself. Then Money, in another window: she presses Add it, paid by you, and the line under the form says That isn’t saved, nothing reached your group, press again in a moment, her payment still typed in. svrngs starts again, both pages come back by themselves, and her second press says Saved.](docs/pictures/apps/not-answering.gif)
+
+Also in this release:
+
+- When relay.svrnme.sh doesn't answer and your group has no meeting
+  point of its own, your computers move to n0's and now reach each other
+  there.
+- A home page or group page left open checks again every 10 seconds while
+  you're looking at it, so someone whose computer went to sleep stops
+  showing as on, with no reload. A tab you aren't looking at asks
+  nothing.
+- Someone removed from a group stops getting its apps' updates within a
+  second, even with an app left open, rather than when someone next
+  changes something.
+- A computer that wakes from sleep catches up with its groups at once,
+  rather than up to a minute later, so someone removed while it slept is
+  shut out as it wakes.
+- In Firefox, a lent page whose answer takes longer than 30 seconds, as a
+  model's can, gets the whole answer, where it ended with "Error in input
+  stream".
+- The Doc example opens a document of 20,000 typed words or more, where
+  it stopped before it could open.
+- On Windows, another account on the same computer can't take svrngs's
+  port, or the ports Connect holds.
+- The pantry lists a tool server that speaks only MCP's newest version,
+  2026-07-28, as a tool.
+
+Update as you always do, with **Update and restart** on your home page or
+`svrngs update`; a package manager updates the package. Your phone's page
+updates itself. Your groups, lends and kept apps carry on as they were,
+and no code is shown until you say yes. For a phone to open what a
+library lends, the library updates too and makes its link again: on the
+lend's page, **New link**, then send it. A link made before still opens
+on a computer.
 
 ## V1.20.0, 7 December 2026
 

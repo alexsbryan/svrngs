@@ -523,6 +523,21 @@ async fn stopped_is_not_said_of_a_clock_a_few_seconds_ahead() {
     assert_eq!(reply.status, 200, "a clock 5 s ahead: {}", reply.text);
 }
 
+/// **A phone's open lasts its pass:** a link's key takes a pass as long as a phone's page signs (hand.js `PASS_LIFE`).
+/// Planted: `OWN_PASS_FOR`.
+#[tokio::test]
+async fn a_phones_pass_lasts_its_open() {
+    let (world, _heads, made) = library(&[]).await;
+    let label = world.label("model");
+    let nora = actor_of(&super::signing(NORA));
+    let until = unix_now() + 12 * 60 * 60 - 60;
+    let pass = Pass::sign(&made.token.key(), &nora, (label.clone(), Vec::new()), until);
+    let pass = format!("x-svrngs-pass: {}\r\n", pass.encode());
+    let on = world.as_key(NORA, Alpn::Lend).await;
+    let reply = ask(on, "GET", &format!("/lend/{label}/x"), &pass).await;
+    assert_eq!(reply.status, 200, "a pass for the open: {}", reply.text);
+}
+
 /// **A listed key's pass refused is not a stop (B5, B6):** `unvouched`, never `pass`; B is told to check its clock.
 /// Planted: `pass`-like refusals a stop.
 #[tokio::test]

@@ -19,7 +19,8 @@ HEAD left its upstream) and every untracked one. A file reaches:
   names: that step; a crate such a manifest names by its path: that step;
 - any other file: each binary whose sources, and each step whose command,
   name it; docs/, .github/ and *.md the cheap steps alone
-  read (.github/ is how CI runs check.sh, never what it checks).
+  read (.github/ is how CI runs check.sh; of it the cheap `workflows` step
+  alone reads anything, that its workflows parse).
 
 A file nothing above places reaches every step: what the graph cannot prove
 unaffected runs. A step running named test binaries is folded into `tests`,
@@ -107,7 +108,12 @@ def main(base, given=None):
         heads = [(ROOT / f).parent.joinpath(h.split("${")[0]).resolve() for u, h in literal if "${" in h and not u and not h.startswith("/")]
         return len(literal) < src.count("import(") or any(h.is_relative_to(ROOT / "web/tests") or not h.is_relative_to(ROOT) for h in heads)
 
-    imports = {f: ({g for g in tests if g != f and Path(g).name in src}, unknown(f, src)) for f, src in tests.items()}
+    # A name as a whole word: owed.mjs is not named by borrowed.mjs.
+    def names(src, f):  # the substring first: a regex for every pair took script laws from 22 s to 288 s
+        name = Path(f).name
+        return name in src and re.search(r"(?<![\w.-])" + re.escape(name), src) is not None
+
+    imports = {f: ({g for g in tests if g != f and names(src, g)}, unknown(f, src)) for f, src in tests.items()}
 
     def reached_from(start):  # the files named, and whether it may reach any
         seen, todo, more = set(), [start], False
@@ -122,7 +128,7 @@ def main(base, given=None):
     # Each binary's web/tests files: from the drivers it names, None for any.
     drives = {}
     for b, (_, body, _) in bins.items():
-        froms = [reached_from(d) for d in tests if not d.endswith(".test.mjs") and Path(d).name in body]
+        froms = [reached_from(d) for d in tests if not d.endswith(".test.mjs") and names(body, d)]
         drives[b] = None if any(more for _, more in froms) else set().union(*(seen for seen, _ in froms))
 
     crates, reached, why = set(), set(), {}

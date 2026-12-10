@@ -88,7 +88,7 @@ lend on that port counts as explaining it.
       To stop the app, choose Stop under What you lend on your home page
       (`svrngs open`). Stop leaves its setup and files in place.
 
-  svrngs share <port> [--group <group>]... [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--readers] [--udp | --tcp] [--pause]
+  svrngs share <port> [--group <group>]... [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--tells-origin] [--readers] [--udp | --tcp] [--pause]
       Lend what runs on <port> on this computer to everyone in each
       --group, by its name or the start of its id; say it again for more.
       With no --group, a lend keeps the groups it has, and a new one opens
@@ -116,6 +116,9 @@ lend on that port counts as explaining it.
       Connect sign each person in as themselves, with nothing typed: it
       creates credentials, not the app's configuration. Follow the app's
       OpenID Connect setup guide; the secret stays on this computer.
+      --tells-origin tells the app the address each person opened it at,
+      as a proxy does, so an app with its own sign-in, such as a dev
+      server's OAuth callback, sends them back there.
       --readers asks for an account you made in it for your groups, or a
       key you made in it: apps that read it see what that account or key
       sees, and only look.
@@ -224,6 +227,16 @@ lend on that port counts as explaining it.
       Stop svrngs and start it again, or start it if it isn't running.
       Any command that finds an older svrngs running here restarts it
       onto itself first.
+
+  svrngs port <port>
+      Keep your home page, and what you lend, at <port> from now on, from
+      1024 to 65535, and restart svrngs there. svrngs uses 7876 unless you
+      choose, so an app you lend has the same address on each of your
+      team's computers. It refuses a port a lend of yours or Connect uses,
+      or one another program holds, naming it. It prints the new address,
+      and each lend that signs people in with svrngs and its new issuer.
+      When another program holds your port as svrngs starts, svrngs runs
+      at a free one until it starts again, and says so.
 
   svrngs share --folder <dir> --group <group>
       Keep <dir> the same on every computer in <group> that shares a folder

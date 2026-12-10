@@ -634,6 +634,11 @@ an emergency: keep its own stop, its time limits and its hardware switch.
 - [`apps/expenses/`](../../apps/expenses/): Money, a carried app. The page
   is `index.html` and `index.js`; the arithmetic, one validator and its
   tests are in `expenses.js`.
+- `kit.js`, beside every app brought from the shelf (its source is
+  [`apps/kit/kit.js`](../../apps/kit/kit.js)): reads and writes
+  `svrngs/acts` the way Money does, says when svrngs isn't answering, and
+  reads again while the tab is open. Copy it beside your `index.js` and
+  `import { el, reader, writer, poll } from './kit.js'`.
 - [`apps/events/`](../../apps/events/): Events, both shapes. `index.js` is
   the carried page; `server.mjs` and `store.mjs` are a lent server that
   writes with `x-svrngs-append`.

@@ -49,9 +49,9 @@ svrngs crate and no Give (`tests/surface.rs`).
   says who goes when it runs short: `OOMScoreAdjust=1000`, the most there
   is, and `OOMPolicy=kill`, so what is kept stops whole and its person's
   own programs stay.
-- `src/host.rs` and `src/promote.rs`: read which program holds a port,
-  with `ss` on Linux and `lsof`, `ps` and `netstat` on a Mac
-  (`src/host/mac.rs`). Keeper never reads how a program was started: you
+- Which program holds a port is not read here: svrngs reads it from the
+  kernel (`crates/svrngs-node/src/uid.rs`) and judges it once
+  (`job.rs` `alone`). Keeper never reads how a program was started: you
   give `run` its command and folder.
 - `src/given.rs`: what `run` is given, checked before anything is written
   (`tests/given.rs`). The page's line is split as a shell would split it,
@@ -273,7 +273,7 @@ again says it by its count: "3 restarts, the last for memory".
 
 Its tests now read cards (`tests/card.rs`, `cards.rs`, `native.rs`),
 what a person gives Keep it running (`given.rs`), Podman's machine
-(`machine.rs`), the listener parser (`promote.rs`), that it links no
+(`machine.rs`), that it links no
 svrngs crate (`surface.rs`), and the runtime over tests/fake's Podman and
 once against real Podman (`runtime.rs`).
 

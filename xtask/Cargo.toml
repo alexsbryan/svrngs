@@ -7,3 +7,5 @@ publish = false
 
 [dependencies]
 serde_json.workspace = true
+# `workflows` reads YAML by the reader apps/svrngs-keeper already pins, so Cargo.lock holds one.
+serde_yaml = "0.9"

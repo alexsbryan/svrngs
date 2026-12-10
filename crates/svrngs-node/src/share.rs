@@ -168,6 +168,8 @@ pub struct Share {
     /// `--replace`: its name moves here from another port (SHARE_BINDING
     /// §5.8); without it a name shared from another port is refused.
     pub replace: bool,
+    /// `--tells-origin`: its service is told the browser's origin ([`lend::Terms::tells_origin`]).
+    pub tells_origin: bool,
 }
 
 /// A process its lender chose, `--pid <pid>@<start>`: the start is Linux's /proc stat field 22, a Mac's in
@@ -752,6 +754,7 @@ pub fn lend_of(
             asks: share.asks.clone(),
             sends,
             drops,
+            tells_origin: share.tells_origin,
             ..lend::Terms::default()
         },
     })

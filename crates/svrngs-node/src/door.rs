@@ -338,7 +338,7 @@ pub(crate) fn reached(rail: &RingRail, lend: &Lend, group: &str) -> bool {
 /// and a lend's code shown.
 pub fn router(door: Door) -> axum::Router {
     axum::Router::new()
-        .route("/lend/{*rest}", any(through))
+        .route("/lend/{*rest}", any(through::<false>))
         .route(LENDS_ROUTE, get(lends))
         .route(CHOICES, get(choices::choices_of).post(choices::choose))
         .route(
@@ -353,7 +353,7 @@ pub fn router(door: Door) -> axum::Router {
 /// a lend, every method, and nothing else.
 pub fn holders_router(door: Door) -> axum::Router {
     axum::Router::new()
-        .route("/lend/{*rest}", any(through_pass))
+        .route("/lend/{*rest}", any(through::<true>))
         .route(CHOICES, axum::routing::post(choices::stop_with_pass))
         .layer(axum::middleware::from_fn(paged))
         .with_state(door)
@@ -403,15 +403,9 @@ fn now() -> Instant {
 }
 
 impl Using {
-    /// The product's live count and kept HTTP activity, and the end of the thread keeping the activity, which the node
-    /// holds until it stops.
-    pub(crate) fn spawn_at(data_dir: &std::path::Path) -> (Self, usage::Ended) {
-        Self::spawn_with(Some(data_dir.to_path_buf()))
-    }
-
-    /// The task that keeps the count, ending when the last handle drops; its
-    /// HTTP activity kept in the data directory `dir`, or nowhere for a test's.
-    fn spawn_with(dir: Option<PathBuf>) -> (Self, usage::Ended) {
+    /// The live count, its task ending as the last handle drops, and the end of what keeps its HTTP activity in `dir`
+    /// (none: a test's), held by the node.
+    pub(crate) fn spawn(dir: Option<PathBuf>) -> (Self, usage::Ended) {
         let (tx, mut rx) = mpsc::unbounded_channel::<Use>();
         let hold = tx.downgrade();
         tokio::spawn(async move {
@@ -1075,16 +1069,16 @@ pub(crate) fn scheme_of(host: &str) -> &'static str {
     }
 }
 
-/// Tells a sign-in service the browser's origin in `X-Forwarded-Host`/`-Proto`, clients' displaced; others get none, as
-/// Rails refuses mismatched posts.
-fn tell_origin(headers: &mut HeaderMap, signs_in: bool) {
+/// Tells a service that signs in, or lent `--tells-origin`, the browser's origin in `X-Forwarded-*`, clients' displaced;
+/// others none (Rails).
+fn tell_origin(headers: &mut HeaderMap, tells: bool) {
     let (forwarded_host, forwarded_proto) = ("x-forwarded-host", "x-forwarded-proto");
     headers.remove(forwarded_host);
     headers.remove(forwarded_proto);
-    let Some((value, host)) = (headers.get(header::HOST).filter(|_| signs_in))
+    let Some((value, host)) = (headers.get(header::HOST).filter(|_| tells))
         .and_then(|h| Some((h.clone(), h.to_str().ok()?.to_owned())))
     else {
-        tracing::debug!(target: "door", signs_in, "door: the service is told no forwarded origin: it signs nobody in, or the browser's Host cannot be read");
+        tracing::debug!(target: "door", tells, "door: the service is told no forwarded origin: it signs nobody in and was not lent to be told, or the browser's Host cannot be read");
         return;
     };
     let scheme = scheme_of(&host);
@@ -1266,17 +1260,6 @@ impl Asker {
             until: None,
         }
     }
-}
-
-/// One request through the door on the pass holders' protocol.
-async fn through_pass(
-    State(door): State<Door>,
-    dialer: Option<Extension<Dialer>>,
-    via: Option<Extension<Via>>,
-    req: Request,
-) -> Result<Response, Response> {
-    let dialer = dialed(dialer, "you can open this only through your group")?;
-    asked_by(&door, (Who::Holder, dialer), via, req).await
 }
 
 /// A dialer's lend request as its protocol's `who`; a refusal before carrying is said to the feed, one after has ended
@@ -1666,18 +1649,21 @@ fn own_app(
     Ok(app)
 }
 
-/// One request through the door on the members' protocol.
-async fn through(
+/// One request through the door, on the pass holders' protocol where `HOLDER`, else the members'.
+async fn through<const HOLDER: bool>(
     State(door): State<Door>,
     dialer: Option<Extension<Dialer>>,
     via: Option<Extension<Via>>,
     req: Request,
 ) -> Result<Response, Response> {
-    let dialer = dialed(
-        dialer,
-        "you can open this only from a computer in its group",
-    )?;
-    asked_by(&door, (Who::Member, dialer), via, req).await
+    let (who, words): (fn(Dialer) -> Who, _) = match HOLDER {
+        true => (Who::Holder, "you can open this only through your group"),
+        false => (
+            Who::Member,
+            "you can open this only from a computer in its group",
+        ),
+    };
+    asked_by(&door, (who, dialed(dialer, words)?), via, req).await
 }
 
 /// The person this computer's key stands as, by whom a refusal names the
@@ -2261,7 +2247,11 @@ async fn forward(
         tracing::info!(target: "door", actor, lend = %lend.name, displaced,
             "door: dropped headers the client typed in the door's or the secret's name before setting them");
     }
-    tell_origin(&mut parts.headers, lend.terms.sign_in_with_svrngs.is_some());
+    let terms = &lend.terms;
+    tell_origin(
+        &mut parts.headers,
+        terms.sign_in_with_svrngs.is_some() || terms.tells_origin,
+    );
     parts.headers.insert(header::HOST, own_address(port));
     own_origin(&mut parts.headers, &label, (lend, port));
     if let Some(protocol) = upgrade.clone() {

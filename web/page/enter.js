@@ -13,7 +13,7 @@ import { named as saidOf } from '../question.js?v=__VERSION__';
 import * as store from '../store.js?v=__VERSION__';
 import { actor, hold, lends, trace, wasm, when } from './dial.js?v=__VERSION__';
 import { sending } from './page.js?v=__VERSION__';
-import { lines } from './computer.js?v=__VERSION__';
+import { lines, offers } from './computer.js?v=__VERSION__';
 import { windowsSetup } from './windows-release.js?v=__VERSION__';
 /** @import { Group, Computer } from '../store.js?v=__VERSION__' */
 /** @import * as Wasm from '../wasm/svrngs_web.js?v=__VERSION__' */
@@ -163,6 +163,7 @@ export const states = /** @type {const} */ ({
 
 // The parts of a fragment this page reads, besides a link's token.
 const READ = ['open', 'at', 'anew', 'cold', 'ask', 'app', 'native'];
+const NO_PAGE = 'There’s no page at this address. Open your group’s link to reach your group.';
 const say = (/** @type {string | undefined} */ said) => sending('failed', { said, why: said });
 // The browser's locks: absent where the page is not a secure context (Web
 // Locks, `navigator.locks` is `[SecureContext]`), and in a browser before them.
@@ -303,12 +304,12 @@ const addressed = (state, { kept }, parts, token) => {
  */
 const ungrouped = (state, wants) => {
   if (wants?.open && state.fine) return go(state, {}, {}, sending('opens', { wants }));
-  // Offered with no token only when the address asks nothing.
-  const offer = wants ? [] : [sending('offer', { token: '' })];
+  // A computer is offered a founder's line when the address asks nothing; a phone is told what's missing.
+  if (!wants && offers(state)) return go(state, {}, {}, sending('offer', { token: '' }));
   const said = wants?.open
     ? 'This browser hasn’t joined your group yet, so it can’t open this. Open your group’s link from the chat here first, then this again.'
     : 'Open this page from your group’s link.';
-  return go(state, {}, {}, ...offer, say(said));
+  return go(state, {}, {}, say(said));
 };
 
 /** @type {Takes<State, Message, Effect | Send>} */
@@ -321,13 +322,7 @@ export const takes = {
   looked: (state, message) => {
     const { fragment, cold, missing, linked } = message;
     if (cold) return go(state, {}, {}, sending('cold'));
-    if (missing)
-      return go(
-        state,
-        {},
-        {},
-        say('There’s no page at this address. Open your group’s link to reach your group.'),
-      );
+    if (missing) return go(state, {}, {}, say(NO_PAGE));
     if (fragment.startsWith('visit='))
       return go(state, {}, {}, sending('visit', { token: fragment.slice('visit='.length) }));
     const parts = new URLSearchParams(fragment);

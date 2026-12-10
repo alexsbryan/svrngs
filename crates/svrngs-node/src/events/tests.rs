@@ -26,7 +26,7 @@ async fn a_lend_s_verdict_is_kept_once_each_time_it_changes() {
     let root = tempfile::tempdir().unwrap();
     let held = Opens::Held(Hold::Unapproved);
     let judged = [held, held, held, Opens::Open, Opens::Open, held, held];
-    let (using, ended) = Using::spawn_at(root.path());
+    let (using, ended) = Using::spawn(Some(root.path().into()));
     for state in judged {
         using.1.usage.changed(Event::Verdict {
             lend: shelf(),
@@ -34,7 +34,7 @@ async fn a_lend_s_verdict_is_kept_once_each_time_it_changes() {
         });
     }
     drop((using, ended));
-    let (using, ended) = Using::spawn_at(root.path());
+    let (using, ended) = Using::spawn(Some(root.path().into()));
     using.1.usage.changed(Event::Verdict {
         lend: shelf(),
         state: held,
@@ -59,7 +59,7 @@ async fn a_friend_s_lend_refused_after_it_opened_is_kept_once() {
         state,
     };
     let refused = || Got::Refused(LendRefusal::Away);
-    let (using, ended) = Using::spawn_at(root.path());
+    let (using, ended) = Using::spawn(Some(root.path().into()));
     for state in [Got::Opened, Got::Opened, refused(), refused(), refused()] {
         using.1.usage.changed(got("k1", state));
     }

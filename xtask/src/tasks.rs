@@ -1,4 +1,4 @@
-//! `cargo xtask build | test | check | fmt | lint`: each a step people already run, under one name, from the checkout.
+//! `cargo xtask build | test | check | fmt | lint | workflows`: each a step people run, under one name, from the checkout.
 
 use std::path::Path;
 use std::process::Command;
@@ -86,4 +86,31 @@ pub fn fmt(root: &Path) -> Result<bool, String> {
 /// The gate's own lint and clippy steps, by name, so their flags stay check.sh's alone.
 pub fn lint(root: &Path) -> Result<bool, String> {
     Ok(check_sh(root, &["--steps".into(), "lint\nclippy".into()]))
+}
+
+/// Each file in .github/workflows read as YAML: one that doesn't parse, GitHub fails on every push (windows-probe.yml, 89e524d59).
+pub fn workflows(root: &Path) -> Result<bool, String> {
+    let dir = root.join(".github/workflows");
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| matches!(path.extension().and_then(|e| e.to_str()), Some("yml" | "yaml")))
+        .collect();
+    files.sort();
+    if files.is_empty() {
+        return Err(format!("no workflow in {}, so none was read", dir.display()));
+    }
+    let mut parsed = true;
+    for file in &files {
+        let name = file.strip_prefix(root).unwrap_or(file).display();
+        let text = std::fs::read_to_string(file).map_err(|e| format!("{name}: {e}"))?;
+        match serde_yaml::from_str::<serde_yaml::Value>(&text) {
+            Ok(_) => println!("{name}: parses"),
+            Err(e) => {
+                parsed = false;
+                println!("{name}: not YAML, so GitHub runs none of it: {e}");
+            }
+        }
+    }
+    Ok(parsed)
 }

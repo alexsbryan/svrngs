@@ -50,6 +50,15 @@
 # temporary folder, which macOS empties. The builds' output goes to stderr
 # and the log, so stdout is only the next command.
 #
+# Every release carries Windows, which GitHub builds
+# (.github/workflows/windows-release.yml). build takes that workflow's run
+# that built the commit and passed, or one still running; with neither it
+# starts one, which builds main's head, so it refuses a commit that is not
+# main's head on origin. The run builds while the Mac and Linux downloads
+# do, and build waits for it before the page, its progress shown; a failed
+# run stops the release, naming the run's page. SVRNGS_WINDOWS_RUN=<id>
+# names the run instead.
+#
 # A page is published only with its release's signature beside its sums,
 # since every svrngs updates only from sums the release key signed (DESIGN
 # §7, "A computer updates only from a signed release"). publish refuses
@@ -88,44 +97,62 @@ meets() {
   esac
 }
 
-# The release uses one Windows build: pack it for self-update and pin the
-# standalone download in the page. The release key signs both in sign().
+# RUN, COMMIT's Windows build: SVRNGS_WINDOWS_RUN, else a run that passed or is running,
+# else one started, which builds main's head, so only for it.
+windows_run() {
+  RUN=${SVRNGS_WINDOWS_RUN:-$(runs)} || unlisted
+  [ -z "$RUN" ] || return 0
+  [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$COMMIT" ] ||
+    stop "no Windows build of ${COMMIT:0:8} passed or is running, and windows-release builds only main's head on origin, which ${COMMIT:0:8} is not, so nothing was built. Build a release while its commit is main's head, else set the next version"
+  gh workflow run windows-release.yml --ref main >&2 || stop "GitHub did not start windows-release, as above, so nothing was built"
+  say "started windows-release for ${COMMIT:0:8}; waiting for GitHub to list it"
+  for _ in {1..40}; do sleep 3; RUN=$(runs) || unlisted; [ -z "$RUN" ] || return 0; done
+  stop "GitHub has not listed the windows-release run started 2 minutes ago, so nothing was built. Find its id at https://github.com/alexsbryan/svrngs/actions/workflows/windows-release.yml, then SVRNGS_WINDOWS_RUN=<id> scripts/release.sh build"
+}
+# A windows-release run of COMMIT that passed, else one still running; none, nothing.
+runs() {
+  gh run list --workflow windows-release.yml --branch main --event workflow_dispatch --commit "$COMMIT" --json databaseId,headSha,status,conclusion \
+      --jq '.[] | "\(.databaseId) \(.headSha) \(.status) \(.conclusion)"' |
+    awk -v c="$COMMIT" '$2 != c { next } $4 == "success" && won == "" { won = $1 } $3 != "completed" && busy == "" { busy = $1 } END { print (won != "" ? won : busy) }'
+}
+unlisted() { stop "GitHub did not list windows-release's runs, so whether ${COMMIT:0:8} has a Windows build is unknown, and nothing was built. Check gh auth status, then build again"; }
+
+# Waits for RUN, packs its build into $1/get for self-update and pins its download in
+# $1/setup.json for the page; sign() signs both.
 windows() {
-  local run="$1" out="$2" exe=svrngs-windows-x86_64.exe archive=svrngs-windows-x86_64.tar.gz
-  [ "$(gh api "repos/{owner}/{repo}/actions/runs/$run" --jq '[.path,.head_branch,.event,.conclusion,.head_sha]|join(" ")')" \
+  local out="$1/get" url="https://github.com/alexsbryan/svrngs/actions/runs/$RUN" exe=svrngs-windows-x86_64.exe archive=svrngs-windows-x86_64.tar.gz
+  say "waiting for the Windows build of ${COMMIT:0:8}, $url"
+  # Progress only: what the run's state reads next decides.
+  gh run watch "$RUN" --interval 15 >&2 || true
+  [ "$(gh api "repos/{owner}/{repo}/actions/runs/$RUN" --jq '[.path,.head_branch,.event,.conclusion,.head_sha]|join(" ")')" \
       = ".github/workflows/windows-release.yml main workflow_dispatch success $COMMIT" ] ||
-    stop "Windows build $run did not succeed on main for this release commit"
-  gh run download "$run" --name windows-x86_64 --dir "$out"
+    stop "Windows build $RUN did not succeed on main for this release commit, and every release carries Windows, so $TAG was not finished. $url says why; scripts/release.sh build again starts another"
+  gh run download "$RUN" --name windows-x86_64 --dir "$out"
   tar -czf "$out/$archive" -C "$out" svrngs.exe
   mv "$out/svrngs.exe" "$out/$exe"
-  python3 - "$out" "$TAG" "$exe" "$archive" <<'PY'
-import hashlib, json, sys
-from pathlib import Path
-
-out, tag, exe, archive = sys.argv[1:]
-out = Path(out)
-
-def digest(name):
-    with (out / name).open("rb") as payload:
-        return hashlib.file_digest(payload, "sha256").hexdigest()
-
-lines = Path("web/install-windows.ps1").read_text().splitlines()
-script = " ".join(line.strip() for line in lines if not line.lstrip().startswith("#"))
-url = f"https://github.com/alexsbryan/svrngs/releases/download/{tag}/{exe}"
-command = f"& {{ {script} }} '{url}' '{digest(exe)}' '{digest(archive)}'"
-(out / "setup.json").write_text(json.dumps(command))
-PY
+  # The installer on one line, its comments dropped, given the download and both files' sums.
+  local script sums
+  script=$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^#/d' web/install-windows.ps1 | paste -sd ' ' -)
+  sums=($(cd "$out" && shasum -a 256 "$exe" "$archive" | tee -a SHA256SUMS | cut -d' ' -f1))
+  python3 -c 'import json, sys; print(json.dumps(sys.argv[1]), end="")' >"$1/setup.json" \
+    "& { $script } 'https://github.com/alexsbryan/svrngs/releases/download/$TAG/$exe' '${sums[0]}' '${sums[1]}'"
 }
+
+# A heavy run, under the Mac's one gate lock, as check.sh takes it.
+heavy() { lockf -k /tmp/svrngs-gate.lock "$@"; }
+unbuilt() { stop "$TAG did not build, so there is nothing to sign. Its log, $LOG, says what failed; fix that, then scripts/release.sh build again"; }
 
 build() {
   COMMIT="$(git rev-parse --quiet --verify "${1:-$(git log -1 --format=%H -G"^version = \"$(version HEAD)\"\$" -- Cargo.toml)}^{commit}")" \
     || stop "${1:-the commit that set version $(version HEAD)} is not a commit here, so nothing was built. Name one this checkout has: scripts/release.sh build <commit>"
   TAG="v$(version "$COMMIT")" SITE="$WORK/target/release-site" LOG="$WORK/target/release.log"
+  local bins="$WORK/target/release-bins"
   python3 -I scripts/verdicts.py judge "$COMMIT" >&2 || stop "$TAG at ${COMMIT:0:8} has not passed the whole check and canonical group gate on both systems, as above, so nothing was built"
+  windows_run
   [ -e "$WORK" ] || git worktree add --quiet --detach "$WORK" "$COMMIT"
   [ -z "$(git -C "$WORK" status --porcelain)" ] || stop "$WORK, where releases are built, has changes of its own, so a build there would not be ${COMMIT:0:8}'s alone. See them with git -C $WORK status; keep what you need elsewhere, then git -C $WORK stash --include-untracked and build again"
   git -C "$WORK" checkout --quiet --detach "$COMMIT"
-  rm -rf "$STATE" "$SITE" "$WORK/target/debug"
+  rm -rf "$STATE" "$SITE" "$bins" "$WORK/target/debug"
   mkdir -p "$WORK/target"
   cd "$WORK"
   # A release is built only from what the size budget counts as shipping or
@@ -141,22 +168,14 @@ build() {
     || stop "${COMMIT:0:8}'s scripts/lean_check.py did not say which files of scripts/ and apps/ the release leaves out, so nothing was built"
   trap 'git -C "$WORK" checkout --quiet -- scripts apps' EXIT
   printf '%s\n' "$unshipped" | while IFS= read -r file; do [ -z "$file" ] || rm -f -- "$file"; done
-  local staged=""
-  unset SVRNGS_WINDOWS_RELEASE
-  if [ -n "${SVRNGS_WINDOWS_RUN:-}" ]; then
-    staged="$(mktemp -d "$WORK/target/windows.XXXXXXXX")"
-    windows "$SVRNGS_WINDOWS_RUN" "$staged"
-    export SVRNGS_WINDOWS_RELEASE="$staged/setup.json"
-  fi
   say "building $TAG from ${COMMIT:0:8} in $WORK, under the gate lock: if another heavy run holds it, this waits (lsof /tmp/svrngs-gate.lock names it)"
-  { npm ci --prefix web && lockf -k /tmp/svrngs-gate.lock bash -c 'scripts/build-web.sh --out "$1" && scripts/build-release.sh --out "$1"' _ "$SITE"; } 2>&1 | tee "$LOG" >&2 \
-    || stop "$TAG did not build, so there is nothing to sign. Its log, $LOG, says what failed; fix that, then scripts/release.sh build again"
-  if [ -n "$staged" ]; then
-    mv "$staged"/svrngs-windows-x86_64.* "$SITE/get/"
-    (cd "$SITE/get" && shasum -a 256 svrngs-windows-x86_64.* >>SHA256SUMS)
-    rm "$staged/setup.json"
-    rmdir "$staged"
-  fi
+  # The downloads, the heavy part, first and apart (build-web.sh empties the
+  # site), while GitHub builds Windows; then the page, which offers it.
+  { npm ci --prefix web && heavy scripts/build-release.sh --out "$bins"; } 2>&1 | tee "$LOG" >&2 || unbuilt
+  windows "$bins"
+  SVRNGS_WINDOWS_RELEASE="$bins/setup.json" heavy scripts/build-web.sh --out "$SITE" 2>&1 | tee -a "$LOG" >&2 || unbuilt
+  mv "$bins/get" "$SITE/get"
+  rm -r "$bins"
   cp web/vercel.json "$SITE/vercel.json"
   printf 'TAG=%q\nCOMMIT=%q\nSITE=%q\nLOG=%q\n' "$TAG" "$COMMIT" "$SITE" "$LOG" >"$STATE"
   say "$TAG is built from ${COMMIT:0:8} into $SITE, not published yet (its log: $LOG). Next, publish it, typing the release key's passphrase when gpg asks:"
@@ -176,8 +195,7 @@ sign() {
   # The release key at the commit, the one its signatures are checked against.
   key=$(git show "$COMMIT:svrngs-release-key.asc" | gpg --show-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')
   # Bind the installer and both archives to the same signed manifest.
-  local downloads=("$get"/*.tar.gz "$get"/install.sh)
-  [ ! -f "$get/svrngs-windows-x86_64.exe" ] || downloads+=("$get/svrngs-windows-x86_64.exe")
+  local downloads=("$get"/*.tar.gz "$get"/install.sh "$get"/svrngs-windows-x86_64.exe)
   local signatures=("${downloads[@]/%/.sig}" "$get"/SHA256SUMS.sig)
   if git rev-parse --quiet --verify "refs/tags/$TAG" >/dev/null; then
     # A version is signed once: a tag that exists stands only for this build, signed.
@@ -249,11 +267,9 @@ page() {
   # And what the Vercel CLI leaves in the site, its link and a token
   # (.env.local) among them, deleted however this ends.
   trap 'rm -rf "$KEYRING" "$SITE/.vercel" "$SITE/.env.local" "$SITE/.gitignore"' EXIT
-  if [ -f "$SITE/get/svrngs-windows-x86_64.exe" ]; then
-    gh release download "$TAG" --pattern svrngs-windows-x86_64.exe --dir "$KEYRING"
-    cmp -s "$SITE/get/svrngs-windows-x86_64.exe" "$KEYRING/svrngs-windows-x86_64.exe" ||
-      stop "the public Windows executable does not match what the page offers"
-  fi
+  gh release download "$TAG" --pattern svrngs-windows-x86_64.exe --dir "$KEYRING"
+  cmp -s "$SITE/get/svrngs-windows-x86_64.exe" "$KEYRING/svrngs-windows-x86_64.exe" ||
+    stop "the public Windows executable does not match what the page offers"
   if served get/SHA256SUMS; then say "$TAG's page is published already"; else
     say "$TAG, its sums signed by the release key, to svrngs-page (svrnmesh)"
     vercel link --yes --project svrngs-page --scope svrnmesh --cwd "$SITE" >/dev/null

@@ -295,3 +295,28 @@ fn bound_reads_the_office_s_cut_from_the_group_s_register() {
     assert_eq!(judged(&after, Change::Delete), Verdict::Taken);
     assert!(matches!(judged(&after, Change::Write), Verdict::Refused(_)));
 }
+
+/// **A computer that slept rounds within a check of waking** (`between_rounds`): its wall clock jumps an hour past the
+/// held one.
+#[tokio::test(start_paused = true)]
+async fn a_round_begins_within_a_check_of_waking_from_sleep() {
+    use std::time::Duration;
+    let at = |ran: Duration| Some(1_800_000_000 + ran.as_secs() as i64);
+    let lid = Duration::from_secs(10);
+    let began = tokio::time::Instant::now();
+    let slept = move || {
+        let ran = began.elapsed();
+        at(ran).map(|t| t + if ran >= lid { 3600 } else { 0 })
+    };
+    let ended = between_rounds(DEFAULT_RING_SYNC_INTERVAL, &Notify::new(), slept).await;
+    assert_eq!((ended, began.elapsed()), (Between::Woke, lid));
+
+    // Control: a wall clock that keeps with the held one waits the interval out.
+    let began = tokio::time::Instant::now();
+    let steady = move || at(began.elapsed());
+    let ended = between_rounds(DEFAULT_RING_SYNC_INTERVAL, &Notify::new(), steady).await;
+    assert_eq!(
+        (ended, began.elapsed()),
+        (Between::Interval, DEFAULT_RING_SYNC_INTERVAL)
+    );
+}

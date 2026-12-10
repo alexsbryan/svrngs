@@ -118,6 +118,15 @@ def main(step, output, cmd, root=ROOT):
     if len(keys) > MOST:
         print(f"not run again: {len(keys)} tests failed, over the {MOST} a flake is taken for")
         return 1
+    kept = root / "target/again"
+    if step == "acceptance":
+        first = kept / "first" / "acceptance"
+        if first.exists():
+            shutil.rmtree(first)
+        for log in (root / "target/acceptance").rglob("*.log"):
+            at = first / log.relative_to(root / "target/acceptance")
+            at.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(log, at)
     print(f"run again alone, one at a time: {', '.join(keys)}", flush=True)
     with tempfile.TemporaryDirectory() as ahead:
         cargo = Path(ahead) / "cargo"
@@ -127,7 +136,6 @@ def main(step, output, cmd, root=ROOT):
         if subprocess.run(cmd, env=env).returncode:
             print(f"failed again alone, so the failure stands: among {', '.join(keys)}")
             return 1
-    kept = root / "target/again"
     kept.mkdir(parents=True, exist_ok=True)
     shutil.copy(output, kept / f"{step}.log")
     note = root / "target/could-not-judge" / f"{step}.step"

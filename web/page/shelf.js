@@ -5,6 +5,7 @@
 import { html } from '../ui/view.js?v=__VERSION__';
 import { Shelf } from '../ui/shelf.js?v=__VERSION__';
 import { through } from './dial.js?v=__VERSION__';
+import { BorrowForm } from './borrow.js?v=__VERSION__';
 /** @import { Group } from '../store.js?v=__VERSION__' */
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { Props } from './page.js?v=__VERSION__' */
@@ -27,6 +28,7 @@ function GroupShelf({ s: state, send }) {
         joined=${state.joined}
         bring=${bring}
         after=${() => send({ type: 'reread' })}
+        more=${html`<${BorrowForm} s=${state} send=${send} />`}
       />
     `;
   return html`<div id="shelf">${shelf}</div>`;

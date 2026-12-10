@@ -65,19 +65,18 @@ export const LENDING = {
               sharing: sharing?.[lend.name],
               proposed: proposed?.[lend.name],
               borrowing: borrowing?.[lend.name],
-              activity:
-                lend.raw || usage === undefined
-                  ? undefined
-                  : usage && {
-                      since: usage.since,
-                      ...(usage.lends[lend.name] ?? {
-                        requests: 0,
-                        errors: 0,
-                        in_bytes: 0,
-                        out_bytes: 0,
-                        last_at: 0,
-                      }),
-                    },
+              activity: lend.raw
+                ? undefined
+                : usage && {
+                    since: usage.since,
+                    ...(usage.lends[lend.name] ?? {
+                      requests: 0,
+                      errors: 0,
+                      in_bytes: 0,
+                      out_bytes: 0,
+                      last_at: 0,
+                    }),
+                  },
             })),
           signing,
           readers,

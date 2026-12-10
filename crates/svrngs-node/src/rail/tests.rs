@@ -4,6 +4,8 @@
 
 use std::sync::Arc;
 
+use svrngs_core::relay::Meeting;
+
 use axum::http::StatusCode;
 
 use crate::{actor_of, Person, RingRail, Roster, SigningKey};
@@ -331,6 +333,10 @@ fn api_of(rail: &Arc<RingRail>) -> RailApi {
         transport: Arc::new(crate::iroh::tests::InProcess::asked_by(rail.signer())),
         build: Vec::new(),
         emergency: Vec::new(),
+        held: tokio::sync::watch::channel(
+            crate::tiers::Held::built(Meeting::of([], &[], &[]), Default::default()).0,
+        )
+        .1,
     }
 }
 
@@ -425,7 +431,7 @@ fn the_live_fan_out_never_offers_a_browser() {
         &actor_of(&key(7)),
         "ledger",
         &standing,
-        &svrngs_core::relay::Meeting::of([], &[], &[]),
+        (&Meeting::of([], &[], &[]), svrngs_core::relay::Tier::Own),
     );
     let named: Vec<_> = peers.iter().map(|p| p.name.as_deref()).collect();
     assert_eq!(named, [Some("bo")]);

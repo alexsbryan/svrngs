@@ -92,6 +92,20 @@ test('a new svrngs is offered with where it comes from, Update and restart, and 
   assert.ok(!at.asked.some(([method, path]) => method === 'POST' && path === '/update'));
 });
 
+// Not at its chosen port this run, the line says where svrngs is and the
+// command, with its Copy, while the update is current; else nothing is drawn. Planted,
+// watched failing: update-line.js drawing the section only for an update.
+test('svrngs not at its chosen port says where it is, with the command to copy', async () => {
+  const said =
+    'Port 7876, where you keep svrngs, is held by node, so svrngs is at port 4000 for now. Go back with:';
+  const at = await page(alone({ 'GET /port': { said, run: 'svrngs restart' } }));
+  assert.deepEqual(at.text('#port'), [`${said} svrngs restart Copy the command`]);
+  assert.deepEqual(at.text('#port code'), ['svrngs restart']);
+  assert.equal(at.text('#update p').length, 1);
+  const shared = await page(alone({}));
+  assert.deepEqual(shared.all('#update'), []);
+});
+
 // A check that cannot be judged as the page opens (home.rs `update_check`,
 // `unknown` and its why) says so, with Try again, which checks again.
 // Before, the line was drawn only after its own Try again (update-line.js

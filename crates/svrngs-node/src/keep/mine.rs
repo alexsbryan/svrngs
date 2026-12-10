@@ -10,6 +10,8 @@ use serde::Serialize;
 use svrngs_keeper::given::Given;
 use svrngs_keeper::rules::{Change, First, Rule, Typed, Under};
 
+use crate::lend::Raw;
+
 use super::control::{Control, Report};
 use super::os::Os;
 use super::{
@@ -140,7 +142,7 @@ impl Keep {
         then: &str,
     ) -> Result<String, String> {
         let n = name.as_str();
-        if let Some(by) = svrngs_keeper::host::busy(port)? {
+        if let Some(by) = held(port)? {
             let busy = "the copy you started: stop it, then";
             return Err(format!("Port {port} is in use by {by}, {busy} {then}."));
         }
@@ -183,8 +185,8 @@ impl Keep {
             Some(Status::Waits(waits)) => Some(waiting(n, waits)),
             _ => report.failed.get(name).map(|why| format!("svrngs couldn't start {n}: {why}.")),
         };
-        let ready = waits.is_none()
-            && svrngs_keeper::host::wait_for_answer(port, llama, Duration::from_secs(30));
+        let ready =
+            waits.is_none() && super::ready::wait_for_answer(port, llama, Duration::from_secs(30));
         let witness = ready.then(|| self.os.answers(name, port));
         tracing::debug!(target: "keep", name = n, port, ?waits, ready, ?witness, "keep: whether a run is verified");
         if let Some(Ok(true)) = witness {
@@ -413,6 +415,19 @@ fn unverified(port: u16, ready: bool, ended: Option<String>, said: Option<String
         |w| format!("Its last words:\n{w}"),
     );
     format!("{what}{ended}, so nothing was kept. Check the command and folder, then start your own copy again. {said}")
+}
+
+/// What holds `port` now, as its person reads it, from the kernel's sockets; none where nothing does.
+fn held(port: u16) -> Result<Option<String>, String> {
+    let read = crate::uid::answering(Raw::Tcp, port, None).map_err(|e| e.to_string())?;
+    let held = !read.read.sockets.is_empty() || read.read.unlisted;
+    let by = read
+        .shown
+        .first()
+        .map(|(_, a)| a.to_string().chars().filter(|c| !c.is_control()).collect());
+    let by = held.then(|| by.unwrap_or_else(|| "another program".into()));
+    tracing::debug!(target: "keep", port, held, ?by, "keep: whether a program holds the port before a run");
+    Ok(by)
 }
 
 /// Why a program waits, in its person's words.

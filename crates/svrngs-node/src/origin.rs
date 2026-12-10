@@ -476,7 +476,7 @@ pub(crate) async fn reach(
                 req.headers_mut().insert(PASS_HEADER, pass);
                 let lent = (&label, (Some(&link.lend), Some(link.from.as_str())));
                 let mut answer =
-                    carried(at, req, &link.lender(), &target, lent, Alpn::Lend).await?;
+                    carried(at, req, &link.lender(&at.host), &target, lent, Alpn::Lend).await?;
                 // A pass the link's key just signed, refused as a pass: the library no longer lists that key (B5, B6).
                 // Refused as unvouched, it still does.
                 let kind = answer.headers().get(REFUSED_HEADER);

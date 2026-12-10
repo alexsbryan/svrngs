@@ -385,7 +385,9 @@ its signer or holder is removed by a group held here, at the next sweep,
 so Stop lending ends it within the bound above; a new request on a lapsed
 pass is refused as before. A borrower's computer signs each request a pass
 of four minutes (`origin::BORROWED_PASS_FOR`), which would otherwise end
-every answer longer than that.
+every answer longer than that. A link's key takes a pass of up to twelve
+hours (`borrow::LINK_PASS_FOR`), a phone's open: whoever holds the link
+signs a fresh pass at will, so a shorter one bounds nothing.
 A member's own page's pass only names
 its app (`own_app`); the member stands by dial, and is watched so. An
 owner's are never watched: the owner never loses their own lend. What already reached the app, or an app's own
@@ -2173,8 +2175,9 @@ Seven calls:
    trust our host runs on any static host that answers every name under it
    (§7). The service is still asked at its own address
    (`Host: localhost:<port>`), and the door tells a lend that signs people
-   in with svrngs the browser's origin as a reverse proxy does, and any
-   other lend none, so a service has one address for itself, which Rails's
+   in with svrngs, or one its lender shared `--tells-origin` for an app's
+   own sign-in callback (`Terms::tells_origin`), the browser's origin as a
+   reverse proxy does, and any other lend none, so a service has one address for itself, which Rails's
    post check needs: `X-Forwarded-Host` the host the browser asked,
    `X-Forwarded-Proto` `http` for a `*.localhost` host or an address (the
    room's, "The room", call 3) and `https` for a page host's name, and any
@@ -3599,15 +3602,24 @@ organization's account (guideline 5.4); the store waits in PLAN §2.
 
 **On a computer** each app opens at `http://<label>.localhost:<port>/` on its
 own loopback (`crates/svrngs-node/src/origin.rs`). Its port is the record
-API's, taken at the first start and kept in the data dir (`<data dir>/api`,
-`svrngs_node::api::kept_address`), so a bookmark and a program's address
-survive a restart; another program holding it is said by the command, exit
-3, with what to do, never a new port taken in silence. It listens on
+API's, its person's choice kept in the data dir (`<data dir>/port`,
+`svrngs_node::api::chosen`): 7876 on a fresh install, so a lend has one
+address on every teammate's computer and an app's sign-in callback is the
+same for each; where it last listened on one from before choices; another
+by `svrngs port <port>`, which refuses a lend's port, a Connect port and
+one another program holds, by name. A bookmark and a program's address
+survive a restart. Where another program holds the choice as svrngs
+starts, svrngs listens at a free port that run and says so on the home
+page and at the command line, naming the holder (`api::bind_or_free`,
+home.rs `elsewhere`); it never writes that port to the choice, so the
+next start returns by itself. Where it listens this run is `<data dir>/api`
+(`api::kept_address`), which every program reading svrngs's address
+reads. It listens on
 127.0.0.1 and on ::1 at that one port (`svrngs_node::api::bind`), since a
 Mac and Linux (systemd's `myhostname`) name `<label>.localhost` ::1 first,
 then 127.0.0.1, to a program's lookup, in Python and in Node, and a
 program that asks the first address alone reaches nothing else; another program
-holding either is refused as above. ::1 at that port is svrngs's while it
+holding either moves svrngs to a free port that run, as above. ::1 at that port is svrngs's while it
 runs, so no other account answers a `<label>.localhost` there: Linux binds
 it even while ::1 is off (`IPV6_FREEBIND`), so it is svrngs's as it comes
 on; svrngs starts without it only on a computer with no IPv6 at all, on
@@ -3694,9 +3706,10 @@ relay` running instead: a LaunchAgent of its own on macOS; on Linux, where
 only the system gives ports 80 and 443, it prints a system unit for whoever
 runs the server to install as root, and installs none.
 
-**Windows x64 setup.** The release page offers a PowerShell command only
-when the release build has pulled the successful Windows build for that
-exact commit. The preview uses the project's signed release manifest.
+**Windows x64 setup.** Every release carries Windows: the release build
+pulls the successful Windows build of that exact commit, starting it on
+GitHub when none ran, and stops rather than release without it. The
+release page offers a PowerShell command only from that build. The preview uses the project's signed release manifest.
 The command checks the executable against the release page's SHA-256
 before running it. Windows may still refuse it because the executable
 has no Authenticode signature. Download location and checksum come from
@@ -3812,8 +3825,10 @@ typed as they are, so the page carries its release's signature
    Linux that exited 0, with no step that neither system could judge. They
    must also hold a passed `fresh jump walk` canonical group gate from each
    system. A missing verdict names the command that makes it. It refuses a
-   tree with changes of its own, deploys nothing, and saves the tag, commit and site
-   publish reads;
+   tree with changes of its own, deploys nothing, and saves the tag, commit and
+   site publish reads. Windows comes from GitHub's `windows-release` run of the
+   commit, which build starts when none passed or is running, and waits
+   for; a failed run stops the release (RELEASES.md, "Signing Windows");
 2. `scripts/release.sh publish`, the operator's, does every step after,
    each skipped when it is done already, so a publish that stopped is run
    again as it is. It refuses a commit not on `origin/main`, signs into the

@@ -228,6 +228,8 @@ const EVERY = {
   'GET /run': { rows: [], lending: false },
   'GET /join': [],
   'GET /asks/terms': { days: 7, at_once: 5 },
+  // At the shared port: no line (home.rs `elsewhere`).
+  'GET /port': null,
   // The epoch of the svrngs answering (home.js's `.catch`, update.js).
   'GET /svrngs-session-epoch': 'e1',
 };

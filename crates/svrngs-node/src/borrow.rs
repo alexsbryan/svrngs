@@ -9,11 +9,10 @@ use crate::lend::{self, LendError, LendName, Trusting};
 use svrngs_core::link::{Link, Token};
 use svrngs_core::pass::Label;
 
-/// A borrow link's prefix, before its token.
-pub const PREFIX: &str = "svrngs://borrow/";
+pub use svrngs_core::borrow::{said, PREFIX};
 
-/// A borrow link, as made and as read back: its token, the lend it
-/// opens, and the names the librarian typed, the library's and the group's.
+/// A borrow link with its lend's name typed; read and written as the core does ([`svrngs_core::borrow::Link`]), as a
+/// phone's page reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Borrow {
     pub token: Token,
@@ -22,38 +21,32 @@ pub struct Borrow {
     pub to: String,
 }
 
-/// Whether `words` are a typed name ([`svrngs_core::Name::parse`]) with no character that hides or reverses text, which
-/// could make names read alike.
-pub fn said(words: &str) -> bool {
-    let hides = |c| matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
-    let hides = |c: char| c.is_control() || hides(c);
-    svrngs_core::Name::parse(words).is_ok() && !words.chars().any(hides)
-}
-
 impl Borrow {
+    fn words(&self) -> svrngs_core::borrow::Link {
+        let (token, lend) = (self.token.clone(), self.lend.to_string());
+        let (from, to) = (self.from.clone(), self.to.clone());
+        svrngs_core::borrow::Link {
+            token,
+            lend,
+            from,
+            to,
+        }
+    }
+
     pub fn encode(&self) -> String {
-        let said = |w: &str| form_urlencoded::byte_serialize(w.as_bytes()).collect::<String>();
-        let (lend, from, to) = (said(self.lend.as_str()), said(&self.from), said(&self.to));
-        let token = self.token.encode();
-        format!("{PREFIX}{token}?lend={lend}&from={from}&to={to}")
+        self.words().encode()
     }
 
     /// The link [`Self::encode`] wrote, or `None`: another kind, cut short, or not naming a lend, a library and a
     /// group, in that order.
     pub fn parse(raw: &str) -> Option<Self> {
-        let (token, query) = raw.trim().strip_prefix(PREFIX)?.split_once('?')?;
-        let named: Vec<_> = form_urlencoded::parse(query.as_bytes()).collect();
-        let named: Vec<(&str, &str)> = named.iter().map(|(k, v)| (&**k, &**v)).collect();
-        let (lend, from, to) = match named[..] {
-            [("lend", l), ("from", f), ("to", t)] if said(f) && said(t) => (l, f, t),
-            _ => {
-                tracing::debug!(target: "borrow", "borrow: refused — a link naming other than a lend, a library and a group");
-                return None;
-            }
-        };
-        let (token, lend) = (Token::decode(token)?, LendName::parse(lend).ok()?);
-        tracing::debug!(target: "borrow", %lend, "borrow: a link read");
-        let (from, to) = (from.to_string(), to.to_string());
+        let svrngs_core::borrow::Link {
+            token,
+            lend,
+            from,
+            to,
+        } = svrngs_core::borrow::Link::parse(raw)?;
+        let lend = LendName::parse(&lend).ok()?;
         Some(Self {
             token,
             lend,
@@ -75,6 +68,11 @@ pub fn said_unvouched(from: &str, to: &str, lend: &LendName) -> String {
     format!("{from} did not take this computer's ask for {lend}, though it still lends it to {to}. Check that this computer sets its date and time automatically, then try again. If it goes on, tell {from}.")
 }
 
+/// A link key's longest pass: a phone's open (hand.js `PASS_LIFE`). Its holder signs one at will, so shorter bounds
+/// nothing.
+pub const LINK_PASS_FOR: std::num::NonZeroU32 =
+    std::num::NonZeroU32::new(12 * 60 * 60).expect("not zero");
+
 /// Draws the link for `to` to borrow `name` from this computer, its key listed on that lend alone; refused if unlent,
 /// not a page, or `to` already listed.
 pub fn lend_to(
@@ -86,7 +84,7 @@ pub fn lend_to(
 ) -> Result<Result<Borrow, Trusting>, LendError> {
     let token = crate::invite::draw(issuer, relays.into_iter().take(2).collect());
     let key = lend::Signer::parse(&crate::actor_of(&token.key()))?;
-    let found = lend::trust(data_dir, name, key, to.clone())?;
+    let found = lend::trust_for(data_dir, name, key, to.clone(), LINK_PASS_FOR)?;
     tracing::debug!(target: "borrow", lend = %name, ?found, "borrow: a link made, or why not");
     let lend = name.clone();
     let made = Borrow {
@@ -105,13 +103,15 @@ const KEPT: &str = "borrowed";
 impl Borrow {
     /// The label of the lend this link opens, as its library's door names it.
     pub fn label(&self) -> Label {
-        Label::of(self.token.issuer.as_bytes(), self.lend.as_str())
+        self.words().label()
     }
 
-    /// The library, dialled by its key at the relays the link carries.
-    pub(crate) fn lender(&self) -> Contact {
-        let meets = svrngs_core::relay::Meeting::of(self.token.relays.clone(), &[], &[]);
-        Contact::named(crate::join::key(&self.token), &meets, None)
+    /// The library, dialled by its key at the relays the link carries, and at n0's while `host` meets there.
+    pub(crate) fn lender(&self, host: &crate::node::Host) -> Contact {
+        let meets =
+            svrngs_core::relay::Meeting::of(self.token.relays.clone(), &[], &host.emergency);
+        let at = (&meets, host.held.borrow().tier);
+        Contact::named(crate::join::key(&self.token), at, None)
     }
 
     /// Where this link is marked stopped: a file named by its key's public half, so a new link for that lend isn't

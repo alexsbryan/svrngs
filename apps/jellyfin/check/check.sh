@@ -213,6 +213,8 @@ up() {
   say "the page: $PAGE"
 
   # --- Sam makes House, its links on the page; Alex joins by the client's --
+  # Each at a free port, never 7876, where this host's own svrngs may be.
+  node "$REPO/web/tests/fresh.mjs" "$R/sam"; node "$REPO/web/tests/fresh.mjs" "$R/alex"
   SVRNGS_DIR="$R/sam" RUST_LOG=info,carriage=debug NO_COLOR=1 nohup "$B" new House --as Sam --origin "$PAGE" >"$R/sam/new.out" 2>"$R/sam/run.log" &
   echo $! >"$R/sam.pid"
   for _ in $(seq 1 60); do grep -q "$PAGE#" "$R/sam/new.out" 2>/dev/null && break; sleep 1; done
@@ -444,7 +446,7 @@ mw() {
     local who at computers="${COMPUTERS:-alex bo}"
     for who in $computers; do
       [ "$who" != alex ] && [ ! -d "$R/$who/rings" ] || continue
-      mkdir -p "$R/$who"
+      mkdir -p "$R/$who"; node "$REPO/web/tests/fresh.mjs" "$R/$who"
       HOME="$R/$who" SVRNGS_DIR="$R/$who" RUST_LOG=info NO_COLOR=1 nohup "$B" join "$client" --as "$(printf '%s' "${who:0:1}" | tr a-z A-Z)${who:1}" \
         >"$R/$who/join.out" 2>"$R/$who/join.log" &
       echo $! >"$R/$who.pid"

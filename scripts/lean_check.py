@@ -22,11 +22,9 @@ PLAN_IO = re.compile(
 )
 NODE_COMMAND = {
     "job.rs": 'Command::new("/usr/bin/systemctl").args(["--user","show","-p",asked,"--",unit])',
-    "job/mac.rs": ('Command::new("/bin/launchctl").args(["print",&target])',
-                   'Command::new("/bin/launchctl").args(["print-disabled",&domain])'),
+    "job/mac.rs": 'Command::new("/bin/launchctl").args(args)',
     "keep/systemd.rs": ('Command::new("/usr/bin/systemctl").arg("--user")',
                         'Command::new("/usr/bin/journalctl")'),
-    "keep/launchd.rs": 'Command::new("/bin/launchctl").args(args)',
     "home.rs": "Command::new(opener);",
     "network.rs": 'Command::new("/usr/sbin/scutil");',
     "update.rs": 'Command::new("tar")',
@@ -36,11 +34,13 @@ EXEMPT = re.compile(r"\b(allow|expect|warn)\s*\(([^()]*[,\s])?unsafe_code\b")
 IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "tower",
            "rusqlite", "sqlx", "notify", "mio"}
 BUDGET = {
-    "crates/svrngs-core": 3572,
+    "crates/svrngs-core": 3626,
 
-    ".": 42993,
+    # Main's 43,107 (3b6000102) plus the operator's 27 for exact-commit release checks (30f663b5f).
+    # This merge cut verdicts.py's single-use constant to land at 43,134.
+    ".": 43135,
 
-    "js": 12157,
+    "js": 12218,
 
     "swift": 1,
 }

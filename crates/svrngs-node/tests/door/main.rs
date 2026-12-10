@@ -889,6 +889,29 @@ async fn a_forged_identity_header_is_replaced_by_the_verified_one() {
         assert_eq!(header_values(&head, "host"), vec![own.as_str()], "{head}");
     }
 
+    // A lend shared `--tells-origin` is told the browser's origin with no sign-in; shelf, above, is told none.
+    // Plant: the flag ignored.
+    let (dev, dev_heads) = origins::head_origin().await;
+    world.lend(
+        "dev",
+        serde_json::json!({ "port": dev.port(), "kind": "k", "groups": [NS], "tells_origin": true }),
+    );
+    let host = format!("{}.localhost:7876", world.label("dev"));
+    let request =
+        format!("GET /lend/dev/whoami HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+    assert_eq!(raw_to(bo, request).await.status, 200);
+    let head = last(&dev_heads);
+    assert_eq!(
+        header_values(&head, "x-forwarded-host"),
+        vec![host.as_str()],
+        "{head}"
+    );
+    assert_eq!(
+        header_values(&head, "x-forwarded-proto"),
+        vec!["http"],
+        "{head}"
+    );
+
     // a_pass_opens_only_the_lend_it_names_to_the_key_holding_it (main.rs:1153-1172).
     let (holder, endpoint) = (
         world.as_key(19, Alpn::Lend).await,

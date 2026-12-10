@@ -13,6 +13,8 @@ use tokio::process::{Child, Command};
 
 use crate::harness::{browsers, relay, relay_url, repo, site, Engine};
 
+use crate::fresh;
+
 /// The traces each person's svrngs keeps in `svrngs.log` in its HOME, at debug; the canonical gate reads which relay
 /// tier it met (`at_n0`).
 const TRACED: &str =
@@ -371,6 +373,10 @@ impl Scene {
         let mut given = vec![("RUST_LOG", traced), ("NO_COLOR", "1".to_string())];
         given.extend(env.iter().map(|(k, v)| (k.as_str(), v.clone())));
         let (root, log) = (home.join(".svrngs"), home.join("svrngs.log"));
+        // This build's, not a pinned older one's, which reads no choice and would leave one its upgrade then takes.
+        if build == program().0 {
+            fresh::free_choice(&root);
+        }
         let kept = os.keeps_svrngs(&build, &root, &log, &given);
         kept.unwrap_or_else(|why| panic!("{name}'s computer keeps no svrngs: {why}"));
         let env = os.env();
@@ -564,6 +570,10 @@ fn printed(out: &[u8]) -> String {
 /// nothing else of this computer's environment but its `PATH`, and `env`
 /// after those.
 fn svrngs(program: &Path, home: &Path, name: &str, args: &[&str], env: &Env) -> Command {
+    // As in `computer`: this build only.
+    if program == self::program().0 {
+        fresh::free_choice(&home.join(".svrngs"));
+    }
     let mut c = Command::new(program);
     // In its home, as a terminal's there: a podman it starts in the checkout leaves `oom` there (scripts/check.sh `step`).
     c.args(args)

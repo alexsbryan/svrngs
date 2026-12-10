@@ -12,6 +12,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
+import { freeChoice } from '../../../../../web/tests/fresh.mjs';
 import { person } from './doc-people.mjs';
 
 const [BIN, W, DOC] = process.argv.slice(2);
@@ -59,6 +60,7 @@ const commands = {
   now: async () => ({ now: Date.now() }),
   async lend() {
     const t0 = Date.now();
+    await freeChoice(`${W}/alex/.svrngs`);
     run('alex', BIN, ['new', 'House', '--as', 'Alex', '--origin', 'https://group.svrnme.sh/']);
     link = await until(
       async () => said.alex.match(/https:\/\/group\.svrnme\.sh\/#\S+/)?.[0],
@@ -96,6 +98,7 @@ const commands = {
   },
   async cy() {
     const t0 = Date.now();
+    await freeChoice(`${W}/cy/.svrngs`);
     run('cy', BIN, ['join', link, '--as', 'Cy']);
     const lend = await until(async () => {
       const a = api('cy');

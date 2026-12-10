@@ -15,11 +15,10 @@ Utilities), paste this line, and press Enter:
 curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- 'https://group.svrnme.sh/'
 ```
 
-The same line is on `https://group.svrnme.sh/`, with a **Copy** button.
-That page also says, in red, *"Open this page from your group’s link."*:
-that's for phones. On a computer, the line is all you need. The installer
-checks the release's signature before it installs anything; to check the
-installer itself first, see [Signed releases](../../RELEASES.md#signed-releases).
+The same line is on `https://group.svrnme.sh/`, under *"Start a group"*,
+with a **Copy** button. The installer checks the release's signature
+before it installs anything; to check the installer itself first, see
+[Signed releases](../../RELEASES.md#signed-releases).
 
 Within a few seconds it prints where it put svrngs and your home page's
 address, and your browser opens your **home page**. Bookmark it: the

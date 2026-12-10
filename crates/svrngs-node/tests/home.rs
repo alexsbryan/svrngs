@@ -2235,3 +2235,32 @@ async fn an_audience_names_only_groups_the_lender_stands_in() {
     assert_eq!(house.status, 204, "{}", house.body);
     alex.net().close().await;
 }
+
+/// **Off the shared port the home page says where svrngs is**: by choice, the command; held, the holder. Plant:
+/// `elsewhere` naming none.
+#[tokio::test]
+async fn the_home_page_says_where_svrngs_is_and_what_holds_its_port() {
+    let dir = tempfile::tempdir().unwrap();
+    let alex = on_wire::start(1, dir.path()).await;
+    let bound = alex.api_addr().port();
+    let home = format!("svrngs.localhost:{bound}");
+    let own = "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\n";
+    let said = async || {
+        ask(&Browser::of(&alex), "GET", &home, "/port", own, "")
+            .await
+            .json()
+    };
+    let off = said().await;
+    assert!(
+        off.is_null(),
+        "a port kept from before is said nowhere: {off}"
+    );
+    let chosen = if bound == 7877 { 7878 } else { 7877 };
+    let at = std::net::SocketAddr::from(([127, 0, 0, 1], chosen));
+    svrngs_node::api::write_address(dir.path(), svrngs_node::api::CHOSEN_FILE, at).unwrap();
+    let held = said().await;
+    assert_eq!(held["run"], "svrngs restart", "{held}");
+    let words = held["said"].as_str().unwrap();
+    assert!(words.starts_with(&format!("Port {chosen}, where you keep svrngs, is held by test in ~/test, so svrngs is at http://svrngs.localhost:{bound}/ for now")), "{words}");
+    alex.net().close().await;
+}

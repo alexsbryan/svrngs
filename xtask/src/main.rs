@@ -427,6 +427,7 @@ const USAGE: &str = "usage: cargo xtask <task>
   check [args]           the whole gate: scripts/check.sh
   fmt                    lay out Rust and JavaScript as the gate wants
   lint                   the gate's lint and clippy steps
+  workflows              each file in .github/workflows parses as YAML
   comments [dump <out.jsonl> | apply <in.jsonl>]";
 
 /// A task, as `cargo xtask` is asked for it.
@@ -442,6 +443,7 @@ enum Task {
     Check(Vec<String>),
     Fmt,
     Lint,
+    Workflows,
 }
 
 /// The task `args` name, or the usage.
@@ -459,13 +461,16 @@ fn parse(args: &[String]) -> Result<Task, String> {
         ["check", ..] => Task::Check(rest()),
         ["fmt"] => Task::Fmt,
         ["lint"] => Task::Lint,
+        ["workflows"] => Task::Workflows,
         _ => return Err(USAGE.into()),
     })
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    // cargo run sets it at run time: a binary another worktree built into a shared target names that tree, not this.
+    let dir = std::env::var_os("CARGO_MANIFEST_DIR").map_or_else(|| env!("CARGO_MANIFEST_DIR").into(), PathBuf::from);
+    let root = dir.join("..");
     let root = root.canonicalize().unwrap_or(root);
     let run = parse(&args).and_then(|task| match task {
         Task::Comments => check(&root),
@@ -478,6 +483,7 @@ fn main() -> ExitCode {
         Task::Check(args) => tasks::check(&root, &args),
         Task::Fmt => tasks::fmt(&root),
         Task::Lint => tasks::lint(&root),
+        Task::Workflows => tasks::workflows(&root),
     });
     match run {
         Ok(true) => ExitCode::SUCCESS,
@@ -570,6 +576,7 @@ mod tests {
         assert_eq!(parse(&args("check --fast")), Ok(Task::Check(args("--fast"))));
         assert_eq!(parse(&args("fmt")), Ok(Task::Fmt));
         assert_eq!(parse(&args("lint")), Ok(Task::Lint));
+        assert_eq!(parse(&args("workflows")), Ok(Task::Workflows));
         assert_eq!(parse(&args("comments")), Ok(Task::Comments));
         assert_eq!(parse(&args("comments dump x")), Ok(Task::Dump("x".into())));
         for wrong in ["", "dev on", "dev --mine on", "build --release", "fmt --check", "nope"] {

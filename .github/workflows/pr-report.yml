@@ -1,5 +1,5 @@
-# Posts check.yml's report on its pull request, as one comment it keeps
-# up to date, with the home page's before-and-after pictures on the
+# Posts check.yml's brief report on its pull request, as one comment it
+# keeps up to date, with the home page's before-and-after pictures on the
 # ui-renders branch, one folder per pull request, removed when it closes;
 # and takes the `whole-check` label off a pull request pushed to.
 #
@@ -76,7 +76,7 @@ jobs:
           PR: ${{ steps.pr.outputs.number }}
         run: |
           mark='<!-- svrngs check report -->'
-          { echo "$mark"; head -c 60000 report.md; [ "$(wc -c <report.md)" -le 60000 ] || echo "*(cut at 60,000 characters: the rest is in [the run]($RUN_URL))*"; echo; echo "[The run]($RUN_URL)"; } >body.md
+          { echo "$mark"; head -c 60000 report.md; [ "$(wc -c <report.md)" -le 60000 ] || echo "*(cut at 60,000 characters: the rest is in [the run]($RUN_URL))*"; echo; echo "Verdicts, the line budget and the counts: [the run]($RUN_URL)."; } >body.md
           id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$mark\"))) | .id" | head -1)
           if [ -n "$id" ]; then gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@body.md >/dev/null
           else gh api "repos/$REPO/issues/$PR/comments" -F body=@body.md >/dev/null; fi

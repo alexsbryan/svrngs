@@ -5,7 +5,10 @@
 // says nothing while it is current or before it has asked. A check that
 // could not be judged is said, with Try again, which stays in place, said
 // busy, while the check it asked for runs, so the focus stays on it.
-import { html, useMachine } from '../ui/view.js?v=__VERSION__';
+// Below it, when svrngs is not at its chosen port this run, home.rs `elsewhere`'s line.
+import { html, useEffect, useMachine, useState } from '../ui/view.js?v=__VERSION__';
+import { Copy } from '../ui/copy.js?v=__VERSION__';
+import { get } from './routes.js?v=__VERSION__';
 import { START, UPDATE } from './update.js?v=__VERSION__';
 /** @import { State } from './update.js?v=__VERSION__' */
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
@@ -39,14 +42,29 @@ const said = (state) => {
   }
 };
 
+// Where svrngs is, said once as the page opens: GET /port's line, or none at
+// the shared port. Unread, the line is not drawn; svrngs's other reads say so.
+const usePort = () => {
+  const [port, setPort] = useState(/** @type {{ said: string, run: string } | null} */ (null));
+  useEffect(() => void get('/port').then(setPort, () => setPort(null)), []);
+  return port;
+};
+
+/** @param {{ port: { said: string, run: string } | null }} props */
+const Port = ({ port }) =>
+  port &&
+  html`<p id="port">${port.said} <code>${port.run}</code> <${Copy} text=${port.run} words=${{ copy: 'Copy the command', copied: 'Copied.' }} /></p>`;
+
 export function Update() {
   const [state, send] = useMachine('UPDATE', UPDATE, { at: { update: 'checking' } }, START);
+  const port = usePort();
   const at = state.at.update;
-  if (QUIET.has(at)) return false;
+  if (QUIET.has(at) && !port) return false;
   return html`
     <section id="update">
       <h2>This computer’s svrngs</h2>
-      <p aria-live="polite">${said(state)}</p>
+      <${Port} port=${port} />
+      ${!QUIET.has(at) && html`<p aria-live="polite">${said(state)}</p>`}
       ${
         (at === 'available' || at === 'refused') &&
         html`

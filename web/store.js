@@ -5,7 +5,9 @@
 //   seal     `key`: the page's sealing key, AES-GCM 256, made once with
 //            `extractable: false`, so no script can read its bytes out,
 //            by the page when it first keeps a group, never by its worker;
-//            and beside it each visit made here, `visit <token>` (below).
+//            and beside it each visit made here, `visit <token>`, and each
+//            library's link pasted for a group, `borrow <group> <label>`
+//            (below).
 //   groups   by `id`: the group's name, the person's name in it, the link's
 //            token it was joined by, when it was last opened, and the
 //            person's key — 32 bytes — sealed: `iv` and `sealed`,
@@ -94,6 +96,12 @@ const VERSION = 2;
  * `visiting`): whose guest, until when, in seconds, and what it opens, each
  * lend's kind by its name.
  * @typedef {{ host: string, until: number, lent: Record<string, string>, version?: number }} Visit
+ */
+
+/**
+ * What a borrow link names (svrngs-core `borrow::Link`): the lend's label
+ * and name, its library's key, and the library's and the group's names.
+ * @typedef {{ label: string, lend: string, issuer: string, from: string, to: string }} Borrowed
  */
 
 /** @returns {Promise<IDBDatabase>} */
@@ -268,6 +276,48 @@ export async function visitOf(token) {
   if (!visit) return undefined;
   return { ...visit, key: await unseal({ ...visit, id: token }) };
 }
+
+// A library's borrow link pasted for `group` (svrn-docs LENDING_CLUB_BORROW.md),
+// never a group's record: beside the sealing key, what it names in the
+// clear and the link, which is its key, sealed, bound to where it is kept.
+// A new link for that lend replaces the old.
+/**
+ * @param {string} group
+ * @param {Borrowed} row
+ * @param {string} link
+ */
+export async function keepBorrow(group, row, link) {
+  const id = `borrow ${group} ${row.label}`;
+  const kept = await sealed(id, new TextEncoder().encode(link));
+  return run('seal', 'readwrite', (objects) => objects.put({ ...row, ...kept }, id));
+}
+
+// Every borrow link kept for `group`, its names alone; their links stay sealed.
+/** @param {string} group */
+export const borrowsOf = (group) =>
+  run('seal', 'readonly', (objects) => {
+    const kept = IDBKeyRange.bound(`borrow ${group} `, `borrow ${group} \uffff`);
+    return /** @type {IDBRequest<Borrowed[]>} */ (objects.getAll(kept));
+  });
+
+// The link kept for `group`'s `label`, unsealed, held only in memory.
+/**
+ * @param {string} group
+ * @param {string} label
+ */
+export async function borrowLink(group, label) {
+  const id = `borrow ${group} ${label}`;
+  const kept = await inSeal(id);
+  return new TextDecoder().decode(await unseal({ ...kept, id }));
+}
+
+// The link kept for `group`'s `label` taken off this phone; its library is told nothing.
+/**
+ * @param {string} group
+ * @param {string} label
+ */
+export const unborrow = (group, label) =>
+  run('seal', 'readwrite', (objects) => objects.delete(`borrow ${group} ${label}`));
 
 // The holder a lend's origin keeps, its public key by the lend's label
 // (DESIGN §3), beside the sealing key, apart from

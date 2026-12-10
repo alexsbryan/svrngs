@@ -8,16 +8,14 @@ import { Visiting } from '../ui/visitors.js?v=__VERSION__';
 /** @import { State } from './page.js?v=__VERSION__' */
 
 /**
- * Whether a guest visiting is yours: by your first key, or by your name
- * when the computer that made their link names its host only so.
+ * Whether a guest visiting is yours, by your first key: each computer
+ * names a host by key beside their name, or neither (rail.rs `visiting`).
  * @param {State} state
  * @param {Visitor[]} visiting
  */
 const yours = (state, visiting) => {
   const you = state.people.find((row) => row.key === state.me)?.person_key;
-  return visiting.some((visit) =>
-    visit.host_key ? visit.host_key === you : visit.host === state.group.person,
-  );
+  return visiting.some((visit) => visit.host_key === you);
 };
 
 /**

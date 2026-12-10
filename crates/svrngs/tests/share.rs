@@ -54,6 +54,7 @@ fn share_of(origin: SocketAddr, kind: &str) -> Share {
         audience: svrngs_node::lend::Audience::Legacy,
         pid: None,
         replace: false,
+        tells_origin: false,
     }
 }
 
@@ -192,6 +193,7 @@ async fn sam_shares_and_alex_reaches_it_as_alex_until_sam_stops() {
         audience: lent_to,
         pid: None,
         replace: false,
+        tells_origin: false,
         ..share_of(origin, "pad")
     };
     let mut lend = share::lend_of(&asked, share::well_known_kind(asked.port), "")
@@ -337,6 +339,7 @@ async fn llama_server_lent_by_its_kind_keeps_back_what_shows_one_person_s_chats(
         audience: lent_to,
         pid: None,
         replace: false,
+        tells_origin: false,
         ..share_of(origin, "llama-server")
     };
     let mut lend = share::lend_of(&asked, share::well_known_kind(asked.port), "")

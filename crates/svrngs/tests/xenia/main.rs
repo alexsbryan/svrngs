@@ -26,6 +26,9 @@ mod os;
 #[path = "../../../svrngs-node/tests/common/mod.rs"]
 #[allow(dead_code)]
 mod common;
+// people.rs's: a fresh data dir's port.
+#[path = "../common/fresh.rs"]
+mod fresh;
 #[path = "../scenes/people.rs"]
 #[allow(dead_code)]
 mod people;

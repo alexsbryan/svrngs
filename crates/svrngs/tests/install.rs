@@ -1739,6 +1739,8 @@ const BUILT: &str = env!("CARGO_BIN_EXE_svrngs");
 /// An unreadable key in `home`'s data dir, so this build's svrngs stops before meeting anyone: it would meet at
 /// svrngs's own relay, off this computer.
 fn starts_no_node(home: &Path) {
+    // Never at 7876 all the same, where this computer's own svrngs may be.
+    as_main::fresh::free_choice(&home.join(".svrngs"));
     std::fs::create_dir_all(home.join(".svrngs/identity")).unwrap();
 }
 

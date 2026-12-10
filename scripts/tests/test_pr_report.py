@@ -4,6 +4,7 @@ never read as a pass, and each thing the operator says yes to is named.
 It runs no git."""
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -156,14 +157,41 @@ SUMMARY = {"scale": "house", "views": {"1-overview": "All your groups", "4-join"
 
 class Renders(unittest.TestCase):
     def test_regressions_first_then_changed_views_then_the_summary_a_level_down(self):
-        text = "\n".join(r.renders("ignored", SUMMARY, "## Home page, before and after\n\n| view |\n"))
+        text = "\n".join(r.renders("ignored", SUMMARY, "## Home page, before and after\n\n| view |\n", ["1-overview"]))
         self.assertIn("**Assistive technology is given less in 1 place:** All your groups, controls with no name 0 → 1", text)
-        self.assertIn("- All your groups: ![before](ui/house/before/1-overview.png) ![after](ui/house/after/1-overview.png)", text)
+        self.assertIn("**All your groups**", text)
+        self.assertIn("| ![before](ui/house/before/1-overview.png) | ![after](ui/house/after/1-overview.png) |", text)
         self.assertNotIn("4-join.png", text)
         self.assertIn("### Home page, before and after", text)
 
+    def test_a_view_is_changed_by_its_pictures_bytes_not_its_counts(self):
+        with tempfile.TemporaryDirectory() as d:
+            for side, view, data in (("before", "1-overview", b"a"), ("after", "1-overview", b"a"),
+                                     ("before", "4-join", b"a"), ("after", "4-join", b"b"), ("after", "4-make", b"c")):
+                (Path(d) / side).mkdir(exist_ok=True)
+                (Path(d) / side / f"{view}.png").write_bytes(data)
+            views = {"1-overview": "", "4-join": "", "4-make": "", "4-open": ""}
+            self.assertEqual(r.changed_pictures(d, views), ["4-join", "4-make"])
+
+    def test_no_changed_view_is_said(self):
+        self.assertEqual(r.pictures("house", {}, []), ["Every view looks the same before and after."])
+
     def test_an_unread_summary_is_said(self):
         self.assertEqual(r.renders("large", "no summary.json in x", None)[-1], "Could not be read: no summary.json in x.")
+
+
+class Brief(unittest.TestCase):
+    def test_the_comment_is_the_first_line_and_pictures_alone(self):
+        text = "\n".join(r.brief("**Everything passed.**", [("house", SUMMARY["views"], ["4-join"]),
+                                                               ("large", SUMMARY["views"], [])]))
+        self.assertTrue(text.startswith("**Everything passed.**"))
+        self.assertIn("![after](ui/house/after/4-join.png)", text)
+        self.assertIn("<details><summary>At the large scale: 0 views changed</summary>", text)
+        self.assertNotIn("Line budget", text)
+
+    def test_no_render_is_said_and_an_unread_one_too(self):
+        self.assertEqual(r.brief("x", [])[-1], "This push changes no file the home page is drawn from.")
+        self.assertIn("Could not be read: no summary.json in y.", r.brief("x", ["no summary.json in y"]))
 
 
 class Headline(unittest.TestCase):

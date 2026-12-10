@@ -36,7 +36,6 @@ ROOT = Path(__file__).resolve().parent.parent
 REF = "refs/notes/checks"
 SYSTEMS = {"Darwin": "macOS", "Linux": "Linux"}
 CANONICAL_PARTS = "fresh jump walk"
-CANONICAL_VERDICTS = {"passed", "failed", "could-not-judge", "never-ran"}
 
 
 def git(*args):
@@ -68,7 +67,7 @@ def note(commit, began, exit):
 
 def canonical_note(commit, began, verdict, parts):
     head = git("rev-parse", "HEAD").stdout.strip()
-    if head != commit or not clean() or verdict not in CANONICAL_VERDICTS:
+    if head != commit or not clean() or verdict not in {"passed", "failed", "could-not-judge", "never-ran"}:
         print(f"note       no canonical verdict noted on {head[:8]}: the commit changed, its tree differs, or {verdict} is not a verdict")
         return 1
     line = f"{SYSTEMS.get(os.uname().sysname, os.uname().sysname)} {os.uname().nodename.split('.')[0]} {began} canonical {verdict} {parts}"

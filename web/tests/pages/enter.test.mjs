@@ -68,10 +68,22 @@ test('each fragment is routed as web/app.js opening routes it', () => {
     ],
     'a new link joins',
   );
-  assert.deepEqual(looked('', { kept: [] }), [
-    ['send', 'offer', ''],
-    ['send', 'failed', 'Open this page from your group’s link.'],
-  ]);
+  assert.deepEqual(
+    looked('', { kept: [] }),
+    [['send', 'failed', 'Open this page from your group’s link.']],
+    'no link and no group, on a phone: what is missing is said',
+  );
+  const computer = parts.step(parts.first({ fine: true }), {
+    type: 'looked',
+    fragment: '',
+    kept: [],
+    linked: true,
+  });
+  assert.deepEqual(
+    computer.effects.map((f) => [f.run, f.m?.type, f.m?.token]),
+    [['send', 'offer', '']],
+    'no link and no group, on a computer: a founder’s line, nothing said missing',
+  );
   assert.deepEqual(looked('TOKEN&x=1&y=2'), [
     [
       'send',

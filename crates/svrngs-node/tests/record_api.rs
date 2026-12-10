@@ -263,6 +263,14 @@ fn api_alone(dir: &tempfile::TempDir) -> axum::Router {
             transport: std::sync::Arc::new(Nobody),
             build: Vec::new(),
             emergency: Vec::new(),
+            held: tokio::sync::watch::channel(
+                svrngs_node::tiers::Held::built(
+                    svrngs_core::relay::Meeting::of([], &[], &[]),
+                    Default::default(),
+                )
+                .0,
+            )
+            .1,
         },
         axum::Router::new(),
         axum::Router::new(),
@@ -705,7 +713,12 @@ async fn the_token_is_owner_only_beside_the_api_file_with_no_listener() {
     let kept = svrngs_node::api::kept_token(dir.path()).expect("kept");
     drop(kept);
     assert_eq!(token_in(dir.path()), token, "read again, never replaced");
-    svrngs_node::api::write_address(dir.path(), "127.0.0.1:4000".parse().unwrap()).unwrap();
+    svrngs_node::api::write_address(
+        dir.path(),
+        svrngs_node::api::API_FILE,
+        "127.0.0.1:4000".parse().unwrap(),
+    )
+    .unwrap();
     assert!(dir.path().join("api").exists(), "beside the api file");
     node.net().close().await;
 }

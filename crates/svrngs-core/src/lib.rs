@@ -13,6 +13,7 @@ mod admit;
 pub mod alpn;
 pub mod app;
 pub mod authority;
+pub mod borrow;
 mod command;
 pub mod grant;
 mod hash;
@@ -95,6 +96,16 @@ macro_rules! text_newtype {
     )+};
 }
 crate::text_newtype!(Name, Person);
+
+/// A header name, as a lend's is (svrngs-node `LendName`): RFC 9110 token chars the wire carries and no path escapes.
+/// Rejects, never sanitizes.
+pub fn header_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
 
 /// A name a person reads, a group's or person's: trimmed, 1..=64 bytes, no control characters (REVIEW_FINDINGS #23).
 /// [`Self::parse`] is the rule.

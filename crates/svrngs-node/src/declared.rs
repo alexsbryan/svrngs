@@ -8,15 +8,8 @@ use std::path::{Path, PathBuf};
 const SECRET_MODE: u32 = 0o600;
 const DIRECTORY_MODE: u32 = 0o700;
 
-/// A header name the wire carries and no path escapes: RFC 9110 token chars minus unused ones, lowercased. Rejects,
-/// never sanitizes a name nobody meant.
-pub fn valid_header_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 64
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-}
+/// A header name the wire carries and no path escapes, as the core reads one (a borrow link's lend is read there too).
+pub use svrngs_core::header_name as valid_header_name;
 
 /// Every declared header, as the member door adds them; empty when the directory is absent, the common case. Sorted by
 /// name so a head is reproducible.

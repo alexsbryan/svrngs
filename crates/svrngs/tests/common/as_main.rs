@@ -12,6 +12,9 @@ use std::sync::OnceLock;
 use svrngs::cli;
 use svrngs_node::iroh::RelayConfig;
 
+#[path = "fresh.rs"]
+pub mod fresh;
+
 /// The ignored test that runs [`main`].
 pub const NAME: &str = "svrngs_here";
 /// Where [`main`] reads the build's relay: set by [`svrngs`] and
@@ -144,6 +147,13 @@ fn run(command: cli::Verb) -> u8 {
         Ok(r) => r,
         Err(e) => return refuse(e),
     };
+    use cli::Verb::{Join, New, Room, Run, Share};
+    if matches!(
+        command,
+        Run | New { .. } | Join { .. } | Room(_) | Share(..)
+    ) {
+        fresh::free_choice(&root);
+    }
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(rt) => rt,
         Err(e) => {

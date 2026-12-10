@@ -53,6 +53,8 @@ async fn ours_answers() -> Result<(), String> {
 
 // The claim not judged, `why`: said where check.sh says it as the
 // `internet` step's verdict, the one way every test binary says it.
+#[path = "common/fresh.rs"]
+mod fresh;
 #[path = "../../svrngs-node/tests/common/unjudged.rs"]
 mod unjudged;
 use unjudged::unjudged;
@@ -63,6 +65,7 @@ mod timing;
 /// traced to `home/svrngs.log`.
 fn shipped(home: &Path, user: &str, args: &[&str]) -> Command {
     std::fs::create_dir_all(home).unwrap();
+    fresh::free_choice(&home.join(".svrngs"));
     let log = std::fs::File::create(home.join("svrngs.log")).unwrap();
     let mut c = Command::new(env!("CARGO_BIN_EXE_svrngs"));
     c.args(args)

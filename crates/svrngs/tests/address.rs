@@ -197,7 +197,7 @@ fn a_second_bare_command_reminds_without_starting_or_opening() {
     let running = cli::claim(dir.path()).expect("the data dir is free");
     let port = 47_999;
     let at = SocketAddr::from(([127, 0, 0, 1], port));
-    svrngs_node::api::write_address(dir.path(), at).unwrap();
+    svrngs_node::api::write_address(dir.path(), svrngs_node::api::API_FILE, at).unwrap();
     let token = "a-token-svrngs-keeps-here";
     std::fs::write(dir.path().join(svrngs_node::api::TOKEN_FILE), token).unwrap();
     let home = format!("http://svrngs.localhost:{port}/");
@@ -357,6 +357,7 @@ fn the_home_page_and_a_lend_answer_at_one_address_across_a_restart() {
         audience: svrngs_node::lend::Audience::Legacy,
         pid: None,
         replace: false,
+        tells_origin: false,
     };
     let mut lend = share::lend_of(&asked, None, "").expect("pad listens");
     svrngs_node::node::approve(&mut lend);
@@ -401,52 +402,57 @@ fn the_home_page_and_a_lend_answer_at_one_address_across_a_restart() {
     drop(pad);
 }
 
-/// svrngs started again after another program took its address says so in the command's words and stops, never starting
-/// elsewhere in silence.
+/// Its chosen port held, svrngs runs at a free one, names the holder, keeps the choice and returns to it. Plant: the
+/// fallback kept.
 #[cfg(unix)]
 #[test]
-fn another_program_holding_the_address_is_said_and_svrngs_stops() {
+fn another_program_holding_the_chosen_port_is_said_and_svrngs_runs_elsewhere_this_run() {
     let dir = tempfile::tempdir().unwrap();
     let logs = tempfile::tempdir().unwrap();
-    let mut first = Program::start(dir.path(), &logs.path().join("first"), &[]);
-    first.until("//svrngs.localhost:");
-    drop(first);
-    // An address the test already holds: freed and bound again, its port went to another process (run 47739861221).
     let held = TcpListener::bind("127.0.0.1:0").unwrap();
-    svrngs_node::api::write_address(dir.path(), held.local_addr().unwrap()).unwrap();
     let port = held.local_addr().unwrap().port();
-    let home = format!("http://svrngs.localhost:{port}/");
+    let chosen = dir.path().join(svrngs_node::api::CHOSEN_FILE);
+    let at = held.local_addr().unwrap();
+    svrngs_node::api::write_address(dir.path(), svrngs_node::api::CHOSEN_FILE, at).unwrap();
+    let kept = std::fs::read(&chosen).unwrap();
 
-    let log = logs.path().join("again");
-    let mut again = Program::start(dir.path(), &log, &[]);
-    let deadline = Instant::now() + timing::HANG_GUARD;
-    let code = loop {
-        if let Some(status) = again.child.try_wait().unwrap() {
-            break status.code();
-        }
-        if let Ok(l) = again.lines.recv_timeout(Duration::from_millis(200)) {
-            again.seen.push(l);
-        }
-        assert!(
-            Instant::now() < deadline,
-            "svrngs ran on with another program at {port}, past the hang guard: {:?}",
-            again.seen
-        );
-    };
-    let said = std::fs::read_to_string(&log).unwrap();
-    let refusal = said
-        .lines()
-        .find(|l| l.starts_with("svrngs: "))
-        .unwrap_or_else(|| panic!("nothing said: {:?} {said}", again.seen));
-    assert_eq!(code, Some(3), "{refusal}");
-    assert!(
-        refusal.contains(&format!(
-            "Another program on this computer holds 127.0.0.1:{port}"
-        )),
-        "{refusal}"
+    let log = logs.path().join("held");
+    let mut elsewhere = Program::start(dir.path(), &log, &[]);
+    let home = address_in(&elsewhere.until("//svrngs.localhost:"));
+    assert_ne!(
+        home,
+        format!("http://svrngs.localhost:{port}/"),
+        "it listened at the held port"
     );
-    assert!(refusal.contains(&home), "{refusal}");
+    let api = std::fs::read_to_string(dir.path().join(svrngs_node::api::API_FILE)).unwrap();
+    assert!(
+        !api.contains(&format!(":{port}")),
+        "the api file names the held port: {api}"
+    );
+    drop(elsewhere);
+    assert_eq!(
+        std::fs::read(&chosen).unwrap(),
+        kept,
+        "the fallback was kept as the choice"
+    );
+    let said = std::fs::read_to_string(&log).unwrap();
+    let exe = std::env::current_exe().unwrap();
+    let holder = exe.file_name().unwrap().to_string_lossy();
+    let line = said
+        .lines()
+        .find(|l| l.starts_with(&format!("Port {port}, where you keep svrngs")));
+    let line = line.unwrap_or_else(|| panic!("the fallback was not said: {said}"));
+    assert!(line.contains(&format!("is held by {holder}")), "{line}");
+    assert!(line.ends_with("go back with: `svrngs restart`"), "{line}");
+
     drop(held);
+    let mut back = Program::start(dir.path(), &logs.path().join("back"), &[]);
+    let home = address_in(&back.until("//svrngs.localhost:"));
+    assert_eq!(
+        home,
+        format!("http://svrngs.localhost:{port}/"),
+        "it did not return to its choice"
+    );
 }
 
 /// The token each data dir [`data_dir_at`] makes keeps.
@@ -995,8 +1001,8 @@ async fn a_data_dir_with_no_token_is_svrngs_not_running_and_nothing_is_asked() {
     );
 }
 
-/// `svrngs open` with no svrngs running starts it apart from its terminal, waits for this build to answer, then opens
-/// it, one line. Plant: 0ba18ef9.
+/// `svrngs open` starts svrngs apart from its terminal, at the harness's port, and opens it.
+/// Plants: 0ba18ef9; `free_choice` writing nothing.
 // Unix: lsof finds the svrngs it started, and kill stops it.
 #[cfg(unix)]
 #[test]
@@ -1010,7 +1016,14 @@ fn open_starts_svrngs_where_none_runs_and_opens_it() {
         .output()
         .unwrap();
     let holder = holding(dir.path());
+    // At the port the harness chose (common/fresh.rs), never 7876, where this computer's own svrngs may be.
+    let kept = |file: &str| std::fs::read_to_string(dir.path().join(file)).unwrap_or_default();
+    let (bound, chosen) = (kept("api"), kept("port"));
     let _ = Process::new("kill").arg(&holder).status();
+    assert!(
+        bound == chosen && !chosen.contains(":7876"),
+        "bound {bound:?}, chosen {chosen:?}"
+    );
     let said = String::from_utf8_lossy(&out.stdout);
     let said = said.lines().filter(|l| !as_main::HEADER.contains(l));
     let said: Vec<&str> = said.collect();
@@ -1242,4 +1255,80 @@ fn a_newer_svrngs_running_is_asked_nothing_and_nothing_restarts() {
         let more: Vec<String> = heard.try_iter().collect();
         assert_eq!(more, Vec::<String>::new(), "{build}: another connection");
     }
+}
+
+/// `svrngs port` refuses out of range, a lend's, Connect's and a held port, choice kept byte for byte. Plant: the lend
+/// check skipped.
+#[cfg(unix)]
+#[test]
+fn svrngs_port_refuses_a_port_it_cannot_take_and_keeps_the_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    let chosen = dir.path().join(svrngs_node::api::CHOSEN_FILE);
+    std::fs::write(&chosen, "http://127.0.0.1:7876\n").unwrap();
+    let free = || {
+        TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port()
+    };
+    let (lent, played) = (free(), free());
+    let lend = svrngs_node::lend::Lend {
+        name: svrngs_node::lend::LendName::parse("wiki").unwrap(),
+        source: svrngs_node::lend::Source::Port(std::num::NonZeroU16::new(lent).unwrap()),
+        kind: LentProgram::parse("wiki").unwrap(),
+        terms: svrngs_node::lend::Terms::default(),
+    };
+    svrngs_node::lend::declare(dir.path(), &lend, None).unwrap();
+    let on = format!(
+        r#"[{{"key":"{}","name":"game","raw":"udp","local_port":{played}}}]"#,
+        "ab".repeat(32)
+    );
+    std::fs::write(dir.path().join(svrngs_node::play::PLAY_FILE), on).unwrap();
+    let held = TcpListener::bind("127.0.0.1:0").unwrap();
+    let taken = held.local_addr().unwrap().port();
+    let exe = std::env::current_exe().unwrap();
+    let holder = exe.file_name().unwrap().to_string_lossy().into_owned();
+    for (port, said) in [
+        (
+            80,
+            "svrngs listens at a port from 1024 to 65535, not 80".to_string(),
+        ),
+        (
+            lent,
+            format!("you lend wiki from port {lent}, so svrngs can't listen there"),
+        ),
+        (
+            played,
+            format!("Connect opens game at port {played} on this computer"),
+        ),
+        (
+            taken,
+            format!(
+                "{holder} in {} holds port {taken} on",
+                env!("CARGO_MANIFEST_DIR")
+            ),
+        ),
+    ] {
+        let ran = Process::new(env!("CARGO_BIN_EXE_svrngs"))
+            .args(["port", &port.to_string()])
+            .env("SVRNGS_DIR", dir.path())
+            .env("HOME", dir.path())
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&ran.stderr);
+        assert_eq!(ran.status.code(), Some(1), "{port}: {err}");
+        assert!(err.contains(&said), "{port}: {err}");
+        let kept = std::fs::read_to_string(&chosen).unwrap();
+        assert_eq!(
+            kept, "http://127.0.0.1:7876\n",
+            "{port}: the choice changed"
+        );
+        assert!(
+            !dir.path().join(svrngs_node::api::API_FILE).exists(),
+            "{port}: svrngs started"
+        );
+    }
+    drop(held);
 }

@@ -414,6 +414,10 @@ pub struct Terms {
     /// Play. Older svrngs refuses it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub for_programs: bool,
+    /// `share --tells-origin`: its service is told the browser's origin, as one signing in with svrngs is, for an app's
+    /// own callback.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tells_origin: bool,
     /// Its service's links, read at its person's yes and dated ([`crate::described::keep`]): pointers, never a
     /// description. Older svrngs refuses.
     #[serde(
@@ -1086,7 +1090,18 @@ pub fn trust(
     key: Signer,
     words: String,
 ) -> Result<Trusting, LendError> {
-    let longest = OWN_PASS_FOR;
+    trust_for(data_dir, name, key, words, OWN_PASS_FOR)
+}
+
+/// [`trust`], for passes ending within `longest`.
+#[track_caller]
+pub fn trust_for(
+    data_dir: &Path,
+    name: &LendName,
+    key: Signer,
+    words: String,
+    longest: NonZeroU32,
+) -> Result<Trusting, LendError> {
     let mut found = Trusting::Unlent;
     changed(data_dir, name, None, Credentials::Keep, |had, taking| {
         let mut lend = had?;

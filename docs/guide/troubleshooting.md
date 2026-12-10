@@ -44,10 +44,10 @@ front of what it refuses.
 ## Joining a group
 
 - ***"Open this page from your group’s link."***, in red, on
-  `group.svrnme.sh`.
+  `group.svrnme.sh`, on a phone.
   You opened the page without a link. To join a group, open the link you
-  were sent. On a computer, the line below it installs svrngs, so you can
-  make a group of your own.
+  were sent. On a computer, the same page offers the line that installs
+  svrngs, so you can make a group of your own.
 - ***"This link lets nobody in. Ask for a new one."*** (phone), or
   *"This link lets nobody new in: ask whoever sent it for a new one."*
   (home page or terminal).

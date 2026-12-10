@@ -18,6 +18,9 @@ const SAYS = {
 };
 
 const WORDS = { copy: 'Copy', copied: 'Copied', unwritten: 'Select the line and copy it' };
+// A founder's line, on either system: it carries no link (`#`).
+export const founds = (/** @type {State['line']} */ line) =>
+  Boolean(line && ['founds', 'windows'].includes(line[0]) && !line[1].includes('#'));
 
 /** @param {State} state @param {string} address */
 function forWindows(state, address) {
@@ -34,9 +37,11 @@ export function ComputerLine({ s: state }) {
   const [says, offered = ''] = state.line ?? [];
   const text = says === 'windows' ? forWindows(state, offered) : offered;
   const words = says === 'windows' ? { ...WORDS, copy: 'Copy Windows setup command' } : WORDS;
+  // A Windows founder's command is a screenful, so it scrolls on one line (look.css `pre.code`).
+  const one = says === 'windows' && founds(state.line) ? 'code' : undefined;
   return html`
     <section id="computer" hidden=${!text}>
-      ${text && says && html`<p id=${says}>${SAYS[says]}</p><pre id="line">${text}</pre><${Copy} id="copy" text=${text} words=${words} />`}
+      ${text && says && html`<p id=${says}>${SAYS[says]}</p><pre id="line" class=${one}>${text}</pre><${Copy} id="copy" text=${text} words=${words} />`}
     </section>
   `;
 }
