@@ -45,6 +45,14 @@ mod os;
 /// A scene played once in `target/scenes/<scene>-chromium`: each person in their device's engine, computers Chromium
 /// and phones WebKit as an iPhone.
 macro_rules! scene {
+    ($(#[$doc:meta])* $test:ident => $body:block) => {
+        $(#[$doc])*
+        mod $test {
+            use $crate::harness::Engine;
+            #[tokio::test(flavor = "multi_thread")]
+            async fn chromium() $body
+        }
+    };
     ($(#[$doc:meta])* $test:ident) => {
         $(#[$doc])*
         mod $test {

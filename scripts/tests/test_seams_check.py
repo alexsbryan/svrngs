@@ -160,6 +160,18 @@ class Seams(unittest.TestCase):
                 seams.write("scenes::films::films::chromium\tB\tfragile\tseam\ta film\tstays\tnone\n")
             self.assertEqual(check(root), [])
 
+    def test_a_scene_with_a_registered_body_needs_its_chromium_case(self):
+        tmp, root = tree()
+        with tmp:
+            scenes = root / "crates/svrngs/tests/scenes"
+            scenes.mkdir(parents=True)
+            (scenes / "main.rs").write_text("mod films;\n")
+            (scenes / "films.rs").write_text("scene!(films => { answer().await });\n")
+            self.assertIn("scenes::films::films::chromium: no current row", "\n".join(check(root)))
+            with (root / "docs/seams.tsv").open("a") as seams:
+                seams.write("scenes::films::films::chromium\tB\tfragile\tseam\ta film\tstays\tnone\n")
+            self.assertEqual(check(root), [])
+
     def test_a_join_page_engine_macro_needs_its_case(self):
         tmp, root = tree()
         with tmp:

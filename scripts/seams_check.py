@@ -32,7 +32,7 @@ TREE_TARGETS = {"svrngs": "verbs"}
 INLINE_MOD = re.compile(r"^mod (\w+) \{[\s\S]*?^\}", re.M)
 MACRO_DEF = re.compile(r"^macro_rules! \w+ \{[\s\S]*?^\}", re.M)
 ENGINE_CASE = re.compile(r"^[ \t]*in_(both_engines|chromium|webkit)!\(\s*(?:///[^\n]*\n\s*)*(\w+)\s*\);", re.M)
-SCENE_CASE = re.compile(r"^[ \t]*(?:scene|picture)!\(\s*(?:///[^\n]*\n\s*)*(\w+)\s*\);", re.M)
+SCENE_CASE = re.compile(r"^[ \t]*(?:scene|picture)!\(\s*(?:///[^\n]*\n\s*)*(\w+)\s*(?:\)|=>)", re.M)
 
 
 UPGRADE_ENGINE = re.compile(

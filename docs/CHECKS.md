@@ -889,7 +889,8 @@ rows, duplicate names and a `now` outside those four words. It compares
 source test names in all 60 standard Rust integration targets in these two
 crates against their current exact-name rows. It reads `#[path]` imports,
 inline modules, multiline attributes, and the named browser-engine, page and
-scene macros that these targets use. It also requires one current row per file
+scene macros that these targets use, including a scene's registered test body.
+It also requires one current row per file
 in the apps tier's `*.test.mjs` catalog. A new test in these targets or a new
 app test file cannot silently enter the touched tier as deterministic.
 

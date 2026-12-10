@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use tokio::io::AsyncBufReadExt as _;
 
 use crate::harness::{browsers, repo, Engine};
-use crate::people::Scene;
+use crate::people::{Person, Scene};
 
 /// check.sh `<step> <scratch> <out>`, with Jellyfin on `port`, its films
 /// `media`'s when one is named (check.sh `MEDIA`), else its own.
@@ -140,16 +140,35 @@ pub fn holding(dir: &Path, secret: &[u8]) -> Vec<PathBuf> {
     found
 }
 
+struct Played {
+    scene: Scene,
+    sam: Person,
+    alex: Person,
+    bo: Person,
+    group: String,
+    seen: Value,
+    jf: Jellyfin,
+}
+
 scene!(
     /// Planted, watched failing: `SCENES_PLANT=films:token`, Sam's own Jellyfin token kept as the lend's secret, sent
     /// by the door on every request.
-    films
+    films => {
+        let Some(super::Played { scene, sam, alex, bo, group, seen, jf }) = super::films(Engine::Chromium).await else {
+            return;
+        };
+        let sam = crate::usage::demo(&scene, sam, &alex, &group, &seen).await;
+        drop((sam, alex, bo, jf));
+    }
 );
-async fn films(engine: Engine) {
+async fn films(engine: Engine) -> Option<Played> {
     let scene = Scene::new("films", engine).await;
     let jf = match Jellyfin::up(scene.scratch("jellyfin")).await {
         Ok(jf) => jf,
-        Err(why) => return scene.never_ran(&why),
+        Err(why) => {
+            scene.never_ran(&why);
+            return None;
+        }
     };
     let secrets = jf.scratch.join("r/secrets");
 
@@ -345,6 +364,13 @@ async fn films(engine: Engine) {
         held.extend(holding(&who.home, password.as_bytes()));
     }
     assert!(held.is_empty(), "Sam's password reached them: {held:?}");
-    let sam = crate::usage::demo(&scene, sam, &alex, &group, &seen).await;
-    drop((sam, alex, bo, jf));
+    Some(Played {
+        scene,
+        sam,
+        alex,
+        bo,
+        group,
+        seen,
+        jf,
+    })
 }
