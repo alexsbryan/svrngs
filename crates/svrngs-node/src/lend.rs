@@ -968,6 +968,18 @@ pub fn deciding(data_dir: &Path, name: &LendName) -> Result<LendName, LendError>
     Ok(main.unwrap_or_else(|| name.clone()))
 }
 
+/// `name` joined to `main`'s set, or out of its own with a copy of its main's terms, so nobody gains or loses it then
+/// (GIVE §6.1 #7).
+pub fn regroup(dir: &Path, name: &LendName, main: Option<LendName>) -> Result<bool, LendError> {
+    mutate(dir, name, |lend| {
+        tracing::debug!(target: "lend", lend = %name, was = ?lend.terms.part_of, now = ?main, "lend: the set it goes with changed; leaving, its main's terms copied");
+        if main.is_none() {
+            *lend = through(dir, lend.clone());
+        }
+        lend.terms.part_of = main;
+    })
+}
+
 /// The lends going with `main` (GIVE §6.1), by name; none for a lend alone or a companion.
 pub fn companions(data_dir: &Path, main: &LendName) -> Result<Vec<LendName>, LendError> {
     let going = all(data_dir)?.into_iter().flatten();

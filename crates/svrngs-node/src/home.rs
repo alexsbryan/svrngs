@@ -401,6 +401,8 @@ enum LendChange {
     AtOnce(String, Option<NonZeroU16>),
     /// Its lender using it themselves until then, or done ([`lend::Mine`]).
     Mine(Option<lend::Back>),
+    /// The lend whose set it goes with, or none to stand alone (GIVE §6.1 #7): asked first, then its yes.
+    With(Option<LendName>),
 }
 
 /// `GET /lent`: what this computer lends, each limit and use as a member is told it, and which sign in with svrngs;
@@ -506,6 +508,23 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
         LendChange::Groups(groups) => {
             chosen(&at, &groups)?;
             lend::set_audience(dir, &c.lend, groups)
+        }
+        // Goes with: joined to `main`'s set or alone, by `share --with`'s rules ([`share::set_of`]); said first.
+        LendChange::With(main) => {
+            let found = lend::read(dir, &c.lend);
+            let Ok(Some(had)) = found else {
+                return Err(unchanged_said(&c.lend, found.map(|_| false)));
+            };
+            let with = main.map_or(share::With::Alone, share::With::Main);
+            let set = share::set_of(dir, (&c.lend, Some(&had)), Some(&with));
+            let set = set.map_err(|e| LendRefusal::closed(e.to_string()))?;
+            let now = set.as_ref().map_or(&had.terms.audience, |m| &m.terms.audience);
+            tracing::debug!(target: "home", lend = %c.lend, main = ?set.as_ref().map(|m| &m.name), yes = c.yes, "home: the set a lend goes with, said first, changed on its yes");
+            if !c.yes {
+                let words = share::set_changed(dir, (&c.lend, now), Some(&had), set.as_ref());
+                return Ok(Json(serde_json::json!({ "confirm": words })).into_response());
+            }
+            lend::regroup(dir, &c.lend, set.map(|m| m.name))
         }
         LendChange::Stop => {
             let off = |key, name| crate::room::owner::off(&at.room, key, name);
@@ -620,6 +639,7 @@ fn kind_of(change: &LendChange) -> &'static str {
         LendChange::Borrow(..) => "borrow",
         LendChange::AtOnce(..) => "at-once",
         LendChange::Mine(_) => "mine",
+        LendChange::With(_) => "with",
     }
 }
 

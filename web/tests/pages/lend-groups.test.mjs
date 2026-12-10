@@ -257,3 +257,20 @@ test('a row names every audience id, unheld ones by their id, namesakes apart', 
   assert.ok(both.startsWith('lent to Trip (sam’s'), both);
   assert.ok(both.endsWith(' and Trip'), both);
 });
+
+// Goes with is asked first, its words kept, and its yes posts the same set again (home.rs `change`, GIVE §6.1
+// #7). Planted, watched failing: the yes posted without `yes`.
+test('a set joined or left is asked first, and its yes posts it again', () => {
+  for (const to of [{ with: 'valheim' }, { with: null }]) {
+    const [s, out] = run(
+      rows,
+      ROW,
+      { type: 'change', to },
+      { type: 'ask', words: 'query was for nobody yet.', to },
+      { type: 'pause', to },
+    );
+    assert.deepEqual(out[0], [{ run: 'change', to, failed: 'refused' }]);
+    assert.deepEqual(out[2], [{ run: 'change', to, yes: true, failed: 'refused' }]);
+    assert.equal(s.asking?.words, 'query was for nobody yet.');
+  }
+});

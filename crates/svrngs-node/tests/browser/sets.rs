@@ -205,3 +205,73 @@ async fn the_home_page_lends_a_game_s_udp_and_tcp_ports(engine: Engine) {
     }
     drop(ada);
 }
+
+in_both_engines!(
+    /// **Goes with, on a lend's Change** (GIVE §6.1 #7): said, one yes; a companion's groups and limit hidden; Stand
+    /// alone leaves. Plant: boxes drawn.
+    a_lend_goes_with_another_and_stands_alone_on_its_page
+);
+async fn a_lend_goes_with_another_and_stands_alone_on_its_page(engine: Engine) {
+    let relay = relay().await;
+    let dir = tempfile::tempdir().unwrap();
+    let ada = node(dir.path(), &relay, &signing(7)).await;
+    let (port, _echoes) = echoes().await;
+    let lends = svrngs_node::lend::lends_dir(dir.path());
+    std::fs::create_dir_all(&lends).unwrap();
+    // Both engines run at once in one process: a name each.
+    let set = match engine {
+        Engine::Chromium => "heim",
+        Engine::Webkit => "heim-w",
+    };
+    let query = format!("{set}-query");
+    let main = json!({ "port": port, "raw": "udp", "kind": "valheim", "limit": 4, "groups": [NS] });
+    let alone = json!({ "port": port + 1, "raw": "udp", "kind": "valheim", "groups": [] });
+    for (name, body) in [(set, main), (query.as_str(), alone)] {
+        let file = lends.join(format!("{name}.json"));
+        std::fs::write(file, svrngs_node::node::approving(&body)).unwrap();
+    }
+    let part_of = || {
+        let name = LendName::parse(&query).unwrap();
+        let lent = svrngs_node::lend::read(dir.path(), &name).unwrap().unwrap();
+        lent.terms.part_of.map(|m| m.to_string())
+    };
+    let more = json!(["#lent summary:has-text('More settings')", null, "opens"]);
+    let page = format!("{COMPUTER}&lend={query}");
+    let joined = home_page(
+        engine,
+        &ada,
+        json!({
+            "at": page, "all": "#lent",
+            "do": [more, [format!("button[aria-label='Go with {set}']"), null, true, "it now follows"],
+                   [format!("button:has-text('Yes, go with {set}')"), null, true, format!("Follows {set}.")]],
+            "text": true,
+        }),
+    )
+    .await;
+    let asked = joined["after"][0].to_string();
+    assert!(
+        asked.contains(&format!(
+            "{query} was for nobody yet; it now follows {set}: "
+        )) && asked.contains("4 at once"),
+        "what changes, said before the yes: {joined:#}"
+    );
+    assert_eq!(part_of(), Some(set.to_string()), "{joined:#}");
+    let shown = joined["text"].as_str().unwrap_or_default();
+    assert!(
+        !shown.contains("Who can open it") && !shown.contains("How many people at once"),
+        "a companion's groups and limit are its main's, not shown: {shown}"
+    );
+
+    let left = home_page(
+        engine,
+        &ada,
+        json!({
+            "at": page, "all": "#lent",
+            "do": [more, ["button:text-is('Stand alone')", null, true, "no more"],
+                   ["button:has-text('Yes, stand alone')", null, true, "Who can open it"]],
+        }),
+    )
+    .await;
+    assert_eq!(part_of(), None, "{left:#}");
+    drop(ada);
+}

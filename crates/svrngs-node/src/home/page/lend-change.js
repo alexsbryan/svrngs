@@ -45,7 +45,8 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  * computers at once (lent-borrow.js). An audience-only change preserves
  * every other setting (SCOPE_PARALLEL.md, `POST /lent`).
  * Or its lender using it until a Unix second, until done, or done (`null`).
- * @typedef {{ limit: number | null } | { groups: string[] } | 'stop' | 'sends'
+ * Or the lend whose set it goes with, or alone (`null`).
+ * @typedef {{ limit: number | null } | { groups: string[] } | 'stop' | 'sends' | { with: string | null }
  *   | { mine: { at: number } | 'done' | null }
  *   | { readers: { name: string, password: string } } | { key: string }
  *   | { header: { name: string, value: string } } | { 'for-programs': boolean }

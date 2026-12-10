@@ -1,4 +1,5 @@
-//! A game's ports from the home page (GIVE §6.1, "The home page"): Lend apps lists and lends a UDP port as a port.
+//! A game's ports from the home page (GIVE §6.1): Lend apps lends a UDP port as a port; a lend's Change joins a set
+//! or leaves it.
 
 use svrngs_node::lend::{self, LendName, Raw, Source};
 
@@ -74,5 +75,100 @@ async fn a_game_s_udp_port_is_listed_and_lent_from_the_home_page() {
     let name = LendName::parse("valheim").unwrap();
     let source = lend::read(dir.path(), &name).unwrap().unwrap().source;
     assert_eq!(source, Source::Raw(Raw::Udp, port.try_into().unwrap()));
+    alex.net().close().await;
+}
+
+/// **Goes with, from a lend's Change** (GIVE §6.1 #7): asked first, its yes joins; leaving keeps the main's groups.
+/// Plant: the yes not written.
+#[tokio::test]
+async fn a_lend_goes_with_another_and_stands_alone_from_its_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let alex = on_wire::start(1, dir.path()).await;
+    let lends = lend::lends_dir(dir.path());
+    std::fs::create_dir_all(&lends).unwrap();
+    for (name, port, limit, groups) in [("valheim", 2456, 4, vec![NS]), ("query", 2457, 9, vec![])]
+    {
+        let body = serde_json::json!({ "port": port, "raw": "udp", "kind": "valheim", "limit": limit, "groups": groups });
+        std::fs::write(
+            lends.join(format!("{name}.json")),
+            svrngs_node::node::approving(&body),
+        )
+        .unwrap();
+    }
+    let read = |name: &str| {
+        let name = LendName::parse(name).unwrap();
+        lend::read(dir.path(), &name).unwrap().unwrap().terms
+    };
+    let post = async |to: &str| {
+        page(
+            &alex,
+            "POST",
+            "/lent",
+            &format!(r#"{{"lend":"query",{to}}}"#),
+        )
+        .await
+    };
+
+    let asked = post(r#""to":{"with":"valheim"}"#).await;
+    assert_eq!(asked.status, 200, "{}", asked.body);
+    let words = asked.json()["confirm"].as_str().unwrap().to_owned();
+    assert!(
+        words.starts_with("query was for nobody yet; it now follows valheim: ")
+            && words.contains("4 at once"),
+        "{words}"
+    );
+    assert_eq!(
+        read("query").part_of,
+        None,
+        "nothing written before the yes"
+    );
+    assert_eq!(
+        post(r#""to":{"with":"valheim"},"yes":true"#).await.status,
+        204
+    );
+    let joined = read("query");
+    assert_eq!(
+        joined.part_of.as_ref().map(LendName::as_str),
+        Some("valheim")
+    );
+    assert_eq!(
+        (
+            joined.audience.ids().map(<[_]>::to_vec),
+            joined.limit.map(|l| l.get())
+        ),
+        (Some(vec![NS.to_string()]), Some(4)),
+        "read through its main"
+    );
+    let chained = page(
+        &alex,
+        "POST",
+        "/lent",
+        r#"{"lend":"valheim","to":{"with":"query"}}"#,
+    )
+    .await;
+    assert_eq!(chained.status, 403, "a chain refused: {}", chained.body);
+    assert!(
+        chained.body.contains("a set has one main"),
+        "in set_of's words: {}",
+        chained.body
+    );
+
+    let leaving = post(r#""to":{"with":null}"#).await.json();
+    let words = leaving["confirm"].as_str().unwrap();
+    assert!(
+        words.starts_with("query goes with valheim no more, and keeps what it had: "),
+        "{words}"
+    );
+    assert_eq!(post(r#""to":{"with":null},"yes":true"#).await.status, 204);
+    let alone = read("query");
+    assert_eq!(
+        (
+            alone.part_of,
+            alone.audience.ids().map(<[_]>::to_vec),
+            alone.limit.map(|l| l.get())
+        ),
+        (None, Some(vec![NS.to_string()]), Some(4)),
+        "nobody gains or loses it as it leaves"
+    );
     alex.net().close().await;
 }

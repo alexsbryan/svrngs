@@ -54,6 +54,11 @@ press **Connect** once. It says *Connect to 127.0.0.1:2456.* and, smaller,
 groups. `svrngs approve valheim` and `svrngs unshare valheim` act on both.
 A friend on an older svrngs sees two rows and connects each.
 
+On the home page, open the second lend's **Configure**, then **More
+settings**, and press `valheim` under **Goes with…**. It says what changes;
+**Yes, go with valheim** makes it so. Its page then says *Follows valheim.*,
+and **Stand alone** takes it out again.
+
 ## Join a friend's game
 
 Ana opens the home page. Sam's row reads *Sam’s minecraft*, with

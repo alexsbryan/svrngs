@@ -72,6 +72,10 @@ export function Lending({ s, home }) {
     run: runs.rows.find((row) => row.name === lend.name),
     runs,
     me: s.key,
+    // What it may go with: lends alone, not itself; none for a main with its own set (GIVE §6.1 #7).
+    can: lent.some((one) => one.part_of === lend.name)
+      ? []
+      : lent.filter((one) => !one.part_of && one.name !== lend.name).map((one) => one.name),
   });
   const shown = lendShown(s);
   if (shown) return html`<section id="lent" class="lend">${own(state, shown, of)}</section>`;
