@@ -2473,8 +2473,9 @@ Seven calls:
    streams to a fresh exclusive partial, its length checked and bytes synced;
    installation rechecks local metadata before the capability-relative rename.
    Failure never marks a file as successfully exported.
-   The bytes move by iroh-blobs: a computer serves a hash only to a dialer
-   standing in a group whose folder, or an app, placed it there, and fetches
+   The bytes move by iroh-blobs: a computer serves one blob per get, and a
+   hash only to a dialer standing in a group whose folder, or an app, placed
+   it there, never a get of many (`folder.rs` `provider`), and fetches
    what it lacks by verified range from the group's members, passing over a
    holder that does not answer within 3 s; who is taken as asleep is decided
    once (`ASLEEP_FOR`), and who stands where is the round's
