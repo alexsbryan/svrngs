@@ -7,9 +7,14 @@ wrong, as a person's programs do:
 
   --exit <code>       exit with <code> at once, answering nothing
   --exit-if <file>    exit 1 at once while <file> is there, else answer
+  --udp [<port>...]   answer UDP instead, as a game's server does, on its
+                      port and each named after: each datagram sent back
+                      after the port it came to and a colon
 """
 import http.server
 import os
+import selectors
+import socket
 import sys
 
 port, rest = int(sys.argv[1]), sys.argv[2:]
@@ -19,6 +24,17 @@ if rest[:1] == ["--exit"]:
 if rest[:1] == ["--exit-if"] and os.path.exists(rest[1]):
     print(f"standin: {rest[1]} is there, so exiting 1", flush=True)
     sys.exit(1)
+if rest[:1] == ["--udp"]:
+    heard = selectors.DefaultSelector()
+    for each in [port, *map(int, rest[1:])]:
+        server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        server.bind(("127.0.0.1", each))
+        heard.register(server, selectors.EVENT_READ, each)
+    print(f"standin: answering UDP on {sys.argv[1:]}", flush=True)
+    while True:
+        for key, _ in heard.select():
+            said, back = key.fileobj.recvfrom(65535)
+            key.fileobj.sendto(f"{key.data}:".encode() + said, back)
 
 
 class Answer(http.server.BaseHTTPRequestHandler):
