@@ -2793,6 +2793,54 @@ async fn a_udp_lend_kept_to_a_unit_is_renewed_after_it_restarts() {
     assert!(now().terms.approved.unwrap().held, "held in its file");
 }
 
+/// **A TCP lend kept to a unit is renewed when listed after the unit restarts**, as at start and on a home page.
+#[tokio::test]
+async fn a_tcp_lend_kept_to_a_unit_is_renewed_when_listed_after_it_restarts() {
+    use crate::job::{Keep, Now, Scope};
+    use bound::Unsent;
+    let (wire, dir) = (crate::node::Wire::default(), tempfile::tempdir().unwrap());
+    let key = crate::iroh::SecretKey::from_bytes(&[12; 32]).public();
+    let net = wire.net(key);
+    let mut embed = Lend::carried("embed", "house").unwrap();
+    embed.source = Source::Port(std::num::NonZeroU16::new(8101).unwrap());
+    embed.terms.approved = binding::approve(&in_unit(1, 4, 1).0, None).ok();
+    let unit = "svrngs-keeper-embed.service";
+    let keep = Keep {
+        unit: unit.into(),
+        files: "f1".into(),
+    };
+    embed.terms.keep = Some(keep.clone());
+    crate::lend::declare(dir.path(), &embed, None).unwrap();
+    let now = || crate::lend::read(dir.path(), &embed.name).unwrap().unwrap();
+    let _service = wire.listen(key, 8101);
+    let job = Now {
+        keep,
+        whole: "f1".into(),
+        scope: Scope::Cgroups([5].into()),
+    };
+    wire.jobs(key, unit, Ok(job));
+    let net: &dyn crate::iroh::Net = &net;
+    wire.reads(key, 8101, Ok(in_unit(2, 9, 2)));
+    let listed = bound::listed((net, dir.path(), &now())).await;
+    assert_eq!(
+        listed,
+        (Some(true), Err(Unsent::Held(Hold::Another))),
+        "another unit's"
+    );
+    wire.reads(key, 8101, Ok(in_unit(3, 5, 2)));
+    let listed = bound::listed((net, dir.path(), &now())).await;
+    assert_eq!(
+        listed,
+        (Some(true), Ok(())),
+        "renewed by its unit, restarted"
+    );
+    let approved = now().terms.approved.unwrap();
+    assert_eq!(
+        (approved.sockets, approved.cgroups, approved.held),
+        ([3].into(), [5].into(), false)
+    );
+}
+
 /// **A kept UDP lend whose program starts again letting another account listen beside it isn't renewed**, as Share
 /// refuses it.
 #[tokio::test]

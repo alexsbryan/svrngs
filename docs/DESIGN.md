@@ -601,12 +601,13 @@ svrngs keeps is written by the node's one controller, which writes a
 program's unit again whenever its rules or its card change and starts it
 again only while it runs (`keep.rs` `plan`), so its lends are renewed with
 nothing asked.
-Where a kept lend's request or UDP check is held as another's,
+Where a kept lend's request, its listing or UDP check is held as another's,
 the door reads the unit now (`/usr/bin/systemctl`, never `PATH`) and
 approves afresh from that same read with `Chosen::Cgroups`, its subtree's
 cgroups this boot: only when the lend isn't held, the unit's files hash to
 the grant (else `Hold::Changed`, and its lender is asked again), a TCP
-connection's taker was read, every socket there and that taker are the
+connection's taker was read (a listing reads through its own probe's,
+`door/bound.rs` `listed`; a read without one names no taker), every socket there and that taker are the
 unit's (a datagram has no taker, so a UDP port's every socket alone), at
 the address approved before, and only over the revision and approval it
 judged (`lend::mutate`). Never on unjudged or away; a stopped lend stays

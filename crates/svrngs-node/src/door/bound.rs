@@ -76,16 +76,17 @@ pub(crate) async fn bound((net, dir, lend): Judged<'_>) -> Result<Bound, Unsent>
 /// A refused one says so at once; this bounds a port that drops it.
 const ANSWER_WAIT: Duration = Duration::from_millis(300);
 
-/// `lend`'s TCP port as its lends are listed: whether it takes a connection within [`ANSWER_WAIT`], dropped unwritten,
-/// and [`judged`].
+/// `lend`'s TCP port as listed: whether it takes a connection within [`ANSWER_WAIT`], and [`judged`] by a read through it.
 pub(crate) async fn listed((net, dir, lend): Judged<'_>) -> (Option<bool>, Result<(), Unsent>) {
     let Ok(at) = reached(lend) else {
         return (None, Err(Unsent::Away));
     };
     let dialed = tokio::time::timeout(ANSWER_WAIT, net.service(at));
-    let took = dialed.await.is_ok_and(|d| d.is_ok());
-    let read = net.read_port(Raw::Tcp, at.port(), None).await;
-    (Some(took), judged((net, dir, lend), read).await)
+    let taken = dialed.await.ok().and_then(Result::ok);
+    // Held open until read: what took it is known only while the connection stands.
+    let conn = taken.as_ref().map(|Unchecked(_, conn)| *conn);
+    let read = net.read_port(Raw::Tcp, at.port(), conn).await;
+    (Some(conn.is_some()), judged((net, dir, lend), read).await)
 }
 
 /// [`checked`]; where held, approved afresh as its lender would ([`renewed`], [`adopted`]), else [`held_in_file`].
