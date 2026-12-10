@@ -3,7 +3,7 @@
 # it (scripts/release_issues.py; docs/DESIGN.md §7). Asked by hand with a
 # tag, it does the same for a release already out, so a run again changes
 # nothing. As an issue is closed by a fix main holds, it is labelled
-# `in main` until a release ships it; reopened, it loses the label.
+# `merged to main` until a release ships it; reopened, it loses the label.
 #
 # It writes issues and milestones alone, and runs main's script, never a
 # pull request's code: a release is published only by the operator

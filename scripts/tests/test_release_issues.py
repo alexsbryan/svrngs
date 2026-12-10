@@ -51,6 +51,7 @@ class InMain(unittest.TestCase):
         self.assertTrue(r.waiting(issue(41, "new"), on_main, released))
         self.assertFalse(r.waiting(issue(25, "old"), on_main, released))
 
+    # Off main: a fix merged to a feature or v2 branch, which main does not hold.
     def test_by_hand_not_planned_reopened_or_off_main_does_not(self):
         on_main = lambda sha: sha == "new"  # noqa: E731
         never = lambda sha: False  # noqa: E731

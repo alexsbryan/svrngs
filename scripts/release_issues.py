@@ -5,15 +5,16 @@ An issue closed as done by a pull request or a commit that the release's tag hol
 goes in the milestone named as the release ("V1.22.0"), made closed with the release's page as its description, and
 is told once, in a comment, where to get it. One closed with nothing named as what closed it (closed by hand) is
 listed for a person to place, never guessed at. An issue already in the release's milestone is left as it is, so a
-run again changes nothing. Its label `in main` is taken off and `released` put on.
+run again changes nothing. Its label `merged to main` is taken off and `released` put on.
 
-Before then, an issue closed as done by what main holds and no release's tag does carries `in main`: GitHub closes
-an issue as its fix merges, so closed alone says nothing of whether anyone can get the fix yet. Reopened, it loses it.
+Before then, an issue closed as done by what main holds and no release's tag does carries `merged to main`, never
+one merged to another branch: GitHub closes an issue as its fix merges, so closed alone says nothing of whether
+anyone can get the fix yet. Reopened, it loses it.
 
 `release_issues.py <tag> [--plan]`: .github/workflows/release-issues.yml runs it when a release is published, or
 for a tag asked by workflow_dispatch. `release_issues.py --issue <number> [--plan]`: the same workflow, as an
-issue is closed or reopened, puts `in main` on it or takes it off. `--plan` says what it would do and does nothing.
-It reads git and GitHub through `gh`, from a checkout of main holding every tag.
+issue is closed or reopened, puts `merged to main` on it or takes it off. `--plan` says what it would do and does
+nothing. It reads git and GitHub through `gh`, from a checkout of main holding every tag.
 """
 import json
 import re
@@ -22,8 +23,8 @@ import sys
 
 REPO = "alexsbryan/svrngs"
 VERSION = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
-IN_MAIN, RELEASED = "in main", "released"
-LABELS = {IN_MAIN: ("fbca04", "Fixed on main, in no release yet"),
+MERGED, RELEASED = "merged to main", "released"
+LABELS = {MERGED: ("fbca04", "Merged to main, in no release yet"),
           RELEASED: ("0e8a16", "In a published release: its milestone names which")}
 CLOSER = """timelineItems(itemTypes: [CLOSED_EVENT], last: 1) { nodes { ... on ClosedEvent { closer {
       __typename ... on PullRequest { mergeCommit { oid } } ... on Commit { oid } } } } }"""
@@ -121,15 +122,15 @@ def label(n, name, on):
 
 
 def one(n, plan=False):
-    """`in main` on issue `n` where it is fixed on main and in no release, off where it is not."""
+    """`merged to main` on issue `n` where it is fixed on main and in no release, off where it is not."""
     issue = json.loads(run("gh", "api", "graphql", "-f", f"query={ONE}", "-F", f"n={n}"))["data"]["repository"]["issue"]
     wants = waiting(issue, lambda sha: within("HEAD", sha), in_a_release)
-    has = IN_MAIN in {label["name"] for label in issue["labels"]["nodes"]}
-    print(f"#{n}: {'in main, in no release yet' if wants else 'not waiting on a release'}; `{IN_MAIN}` "
+    has = MERGED in {label["name"] for label in issue["labels"]["nodes"]}
+    print(f"#{n}: {'merged to main, in no release yet' if wants else 'not waiting on a release'}; `{MERGED}` "
           f"{'stays' if wants == has else ('put on' if wants else 'taken off')}")
     if wants != has and not plan:
         labels()
-        label(n, IN_MAIN, wants)
+        label(n, MERGED, wants)
     return 0
 
 
@@ -175,7 +176,7 @@ def main(tag, plan=False):
     labels()
     for n in ships:
         run("gh", "api", "-X", "PATCH", f"repos/{REPO}/issues/{n}", "-F", f"milestone={number}")
-        label(n, IN_MAIN, False)
+        label(n, MERGED, False)
         label(n, RELEASED, True)
         run("gh", "api", f"repos/{REPO}/issues/{n}/comments", "-f", f"body={told(title, url)}")
         print(f"#{n}: in {title}, told")
