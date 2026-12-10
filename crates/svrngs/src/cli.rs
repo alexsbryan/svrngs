@@ -2095,9 +2095,8 @@ impl std::fmt::Display for Said {
                     writeln!(f, "They cannot open {}: your groups' programs/{kind}.txt keeps {them} back.", listed(&filed))?;
                 }
                 if !kept.is_empty() {
-                    let paths: Vec<&str> = kept.iter().map(|p| p.as_str()).collect();
                     writeln!(f, "They cannot open {}: svrngs keeps these back whenever a {} is lent, since they show one person's use of it to the others or change it for everyone.",
-                        paths.join(", "), lend.kind)?;
+                        listed(&kept), lend.kind)?;
                 }
                 if let Some(words) = &lend.terms.asks {
                     writeln!(
