@@ -297,11 +297,15 @@ fn away(lend: &Lend) -> impl FnOnce(std::io::Error) -> Unsent + '_ {
     }
 }
 
-/// Judges a share's port against its approval, traced; unread is [`Hold::Unjudged`]. An unapproved program seen holds a
-/// UDP share until reapproved.
+/// [`checked`], an unapproved program seen then holding a UDP share until reapproved ([`held_in_file`]).
 pub(crate) fn decided(dir: &Path, lend: &Lend, read: PortRead) -> Result<(), Unsent> {
+    held_in_file(dir, lend, checked(lend, &read))
+}
+
+/// Judges a share's port against its approval, writing nothing, traced; unread is [`Hold::Unjudged`].
+fn checked(lend: &Lend, read: &PortRead) -> Result<(), Unsent> {
     let approved = lend.terms.approved.as_ref();
-    let checked = match &read {
+    let checked = match read {
         Ok((now, took)) => binding::check(approved, now, took).map_err(|held| match held {
             Held::Unapproved => Unsent::Held(Hold::Unapproved),
             Held::Another => Unsent::Held(Hold::Another),
@@ -311,8 +315,13 @@ pub(crate) fn decided(dir: &Path, lend: &Lend, read: PortRead) -> Result<(), Uns
         Err(_) => Err(Unsent::Held(Hold::Unjudged)),
     };
     tracing::debug!(target: "door", lend = %lend.name, ?approved, ?read, ?checked, "door: what is on the lend's port, carried when it is what its lender approved, else held");
+    checked
+}
+
+/// `checked`, a UDP share held as another's then held in its file until reapproved ([`hold`]).
+fn held_in_file(dir: &Path, lend: &Lend, checked: Result<(), Unsent>) -> Result<(), Unsent> {
     let seen = checked == Err(Unsent::Held(Hold::Another)) && lend.raw() == Raw::Udp;
-    if seen && approved.is_some_and(|a| !a.held) {
+    if seen && lend.terms.approved.as_ref().is_some_and(|a| !a.held) {
         hold(dir, lend);
     }
     checked
