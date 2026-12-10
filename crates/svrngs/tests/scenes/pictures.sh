@@ -14,6 +14,11 @@
 #   connect         docs/pictures/connect/connect.gif (V1.21.0), with python3
 #   phone-library   docs/pictures/borrow/phone.gif (V1.21.0), a phone in WebKit
 #   not-answering   docs/pictures/apps/not-answering.gif (V1.21.0)
+#   game-ports      docs/pictures/lend/game-ports.gif (V1.22.0)
+#   comes-back      docs/pictures/lend/comes-back.gif (V1.22.0), game-ports's scene again
+#   keep-back       docs/pictures/keep/keep-back.gif (V1.22.0)
+#   conflict        docs/pictures/folders/conflict.gif (V1.22.0)
+#   dev-servers     docs/pictures/lend/dev-servers.gif (V1.22.0)
 #
 # The scene runs under the gate lock, so this waits for any other heavy
 # suite on this computer. It needs ffmpeg. A few minutes each.
@@ -31,7 +36,12 @@ its-code) test=pictures::its_code::chromium story=code out=code ;;
 connect) test=pictures::connect::chromium story=connect out=connect ;;
 phone-library) test=pictures::phone_library::chromium story=phone out=borrow gif=phone ;;
 not-answering) test=pictures::not_answering::chromium story=apps out=apps ;;
-*) echo "which picture: this-computer, lend-from-here, follows, ask-to-join, what-you-lend, scout, its-code, connect, phone-library or not-answering" >&2; exit 2 ;;
+game-ports) test=pictures::game::chromium story=ports out=lend scene=game ;;
+comes-back) test=pictures::game::chromium story=back out=lend scene=game ;;
+keep-back) test=pictures::keep_back::chromium story=keep out=keep ;;
+conflict) test=pictures::conflict::chromium story=conflict out=folders ;;
+dev-servers) test=pictures::dev_servers::chromium story=dev out=lend ;;
+*) echo "which picture: this-computer, lend-from-here, follows, ask-to-join, what-you-lend, scout, its-code, connect, phone-library, not-answering, game-ports, comes-back, keep-back, conflict or dev-servers" >&2; exit 2 ;;
 esac
 root=$(git rev-parse --show-toplevel)
 shots=$root/target/pictures/$1

@@ -887,3 +887,472 @@ async fn not_answering(engine: Engine) {
     eprintln!("not answering: House rules and Money said svrngs wasn't answering, then came back");
     drop(ana);
 }
+
+/// A game's server as a person runs one: `node server.mjs <port>...` answers each datagram on each port with
+/// `<port>:<what came>`.
+const GAME: &str = "import { createSocket } from 'node:dgram';
+const ports = process.argv.slice(2).map(Number);
+let up = 0;
+for (const port of ports) {
+  const socket = createSocket('udp4');
+  socket.on('message', (said, from) => socket.send(`${port}:${said}`, from.port, from.address));
+  socket.bind(port, '127.0.0.1', () => (up += 1) === ports.length && console.log('ready'));
+}
+";
+
+/// Two UDP ports one apart on 127.0.0.1 nothing holds now: the first.
+fn udp_pair() -> u16 {
+    loop {
+        let one = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let port = one.local_addr().unwrap().port();
+        if port < u16::MAX && std::net::UdpSocket::bind(("127.0.0.1", port + 1)).is_ok() {
+            return port;
+        }
+    }
+}
+
+/// The game's server on `port` and the one after, started the same way each time, in its own folder.
+async fn valheim(port: u16) -> Child {
+    let dir = PathBuf::from(PROGRAMS).join("valheim");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("server.mjs"), GAME).unwrap();
+    let mut node = tokio::process::Command::new("node");
+    node.arg(dir.join("server.mjs"))
+        .args([port.to_string(), (port + 1).to_string()])
+        .current_dir(&dir);
+    let (child, ready) = started(node).await;
+    assert_eq!(ready, "ready", "the game on {port} and {}", port + 1);
+    child
+}
+
+/// Until a game on this computer sending to `play` hears back from the lender's port `port`, within the hang guard.
+async fn heard(play: &str, port: u16) {
+    let to: std::net::SocketAddr = play.parse().expect("Play's address");
+    let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let mut buf = [0; 512];
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
+        socket.send_to(b"hello", to).await.unwrap();
+        let back = tokio::time::timeout(Duration::from_millis(500), socket.recv_from(&mut buf));
+        if let Ok(Ok((n, _))) = back.await {
+            if buf[..n].starts_with(format!("{port}:").as_bytes()) {
+                return;
+            }
+        }
+    }
+    panic!("nothing from the game's {port} reached {play} within the hang guard")
+}
+
+/// Where `who`'s Play opened `name`, as their home page reads it, once it has.
+async fn played_at(who: &Person, name: &str) -> String {
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
+        let plays = who.get("/v1/play").await;
+        let rows = plays.as_array().cloned().unwrap_or_default();
+        let row = rows
+            .iter()
+            .find(|r| r["name"] == name && r["open"]["is"] == "at");
+        if let Some(at) = row.and_then(|r| r["at"].as_str()) {
+            return at.to_string();
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    panic!(
+        "{}'s Play never opened {name}; its log is {}",
+        who.name,
+        who.log().display()
+    )
+}
+
+picture!(
+    /// docs/pictures/lend/game-ports.gif and comes-back.gif: a game's two ports lent as one, through a reboot.
+    game
+);
+async fn game(engine: Engine) {
+    let scene = Scene::new("pictures-game", engine).await;
+    let people = [("sam", Engine::Chromium), ("ana", Engine::Chromium)];
+    let mut browsers = Browsers::driven(DRIVER, engine, &people).await;
+    let (mut sam, house) = scene.founds("Sam", HOUSE).await;
+    let ana = scene.joins("Ana", &sam.invites(&house).await, HOUSE).await;
+    let port = udp_pair();
+    let (first, then) = (port.to_string(), (port + 1).to_string());
+    let mut running = valheim(port).await;
+
+    // The two lines the notes give, at this game's ports.
+    let main = [
+        "share",
+        &first,
+        "--udp",
+        "--program",
+        "valheim",
+        "--name",
+        "valheim",
+        "--group",
+        HOUSE,
+    ];
+    let with = ["share", &then, "--udp", "--with", "valheim"];
+    let mut said = String::new();
+    for args in [&main[..], &with[..]] {
+        let printed = scene.command(&sam, args, "\n").await;
+        said += &format!("$ svrngs {}\n{printed}", args.join(" "));
+    }
+    steps(
+        &mut browsers,
+        "sam",
+        json!([
+            { "goto": terminal(&said) },
+            { "shot": "ports-share", "say": format!("Sam’s game server takes two UDP ports, {first} and {then}. He lends the first, then the second with it.") },
+        ]),
+    )
+    .await;
+
+    let second = format!("valheim-{then}");
+    listed(&ana, &house, ("Sam", "valheim"), |_| true).await;
+    listed(&ana, &house, ("Sam", &second), |_| true).await;
+    let connect = "button[aria-label=\"Connect Sam’s valheim\"]";
+    let stop = "button[aria-label=\"Stop Sam’s valheim\"]";
+    steps(
+        &mut browsers,
+        "ana",
+        json!([
+            { "goto": ana.group_page(&house) },
+            { "see": connect, "within": 60_000 },
+            { "shot": "ports-row", "say": "On Ana’s home page that’s one row, Sam’s valheim, with one Connect.", "at": connect },
+            { "click": "Connect Sam’s valheim", "until": r"Connect to 127\.0\.0\.1:\d+\.", "within": 60_000 },
+            { "wait": r"Also open: \d+ \(UDP\)\.", "within": 60_000 },
+            { "shot": "ports-connect", "say": "She presses Connect: both ports open on her computer, one apart as on Sam’s, so her game finds the second where it looks.", "at": stop },
+        ]),
+    )
+    .await;
+    let (at, also) = (
+        played_at(&ana, "valheim").await,
+        played_at(&ana, &second).await,
+    );
+    heard(&at, port).await;
+    heard(&also, port + 1).await;
+    eprintln!(
+        "game: Ana's game reaches {port} at {at} and {} at {also}",
+        port + 1
+    );
+
+    // Back: Sam's computer restarts, svrngs before the game; the same game started again carries the lend.
+    let line = open_line("valheim", &[HOUSE]);
+    let row = "#lent li:has(> a[href$=\"lend=valheim\"])";
+    steps(
+        &mut browsers,
+        "sam",
+        json!([
+            { "goto": computer(&sam) },
+            { "wait": line, "within": 60_000 },
+            { "shot": "back-open", "say": "Sam lends Valheim to House, its two ports as one, and Ana is playing.", "at": row },
+        ]),
+    )
+    .await;
+    running.kill().await.unwrap();
+    sam.cut_power().await;
+    sam.boots().await;
+    steps(
+        &mut browsers,
+        "sam",
+        json!([
+            { "goto": computer(&sam) },
+            { "wait": exact("valheim · Not running"), "within": 60_000 },
+            { "shot": "back-away", "say": "Overnight his computer restarts for an update. svrngs starts before Valheim does, so its line says Not running.", "at": row },
+        ]),
+    )
+    .await;
+    let _running = valheim(port).await;
+    steps(
+        &mut browsers,
+        "sam",
+        json!([
+            { "poll": computer(&sam), "re": line, "within": 60_000, "every": 2_000 },
+            { "shot": "back-again", "say": "In the morning Valheim starts. It’s the same program, so the lend is open again, with nothing for Sam to approve.", "at": row },
+        ]),
+    )
+    .await;
+    heard(&at, port).await;
+    heard(&also, port + 1).await;
+    steps(
+        &mut browsers,
+        "ana",
+        json!([
+            { "goto": ana.group_page(&house) },
+            { "see": stop, "within": 60_000 },
+            { "shot": "back-ana", "say": "Ana’s next game reaches both ports, at the same addresses on her computer as last night.", "at": stop },
+        ]),
+    )
+    .await;
+    eprintln!("game: after Sam's reboot, Ana's game reaches both ports again");
+    steps(
+        &mut browsers,
+        "ana",
+        json!([
+            { "click": "Stop Sam’s valheim", "until": r"^(?![\s\S]*Also open:)", "within": 60_000 },
+            { "see": connect, "within": 60_000 },
+            { "shot": "ports-stop", "say": "One Stop closes both ports.", "at": connect },
+        ]),
+    )
+    .await;
+    drop((sam, ana));
+}
+
+/// What Sam keeps back of Ollama: deleting, downloading and making models.
+const KEPT: &str = "/api/delete /api/pull /api/create";
+
+/// `who`'s Lend apps at the program on `port`, named ollama, their group ticked, until it asks what to keep back; and its row.
+fn lends_ollama(who: &Person, port: u16) -> (Value, String) {
+    let row = format!("#running li:has-text('localhost:{port}')");
+    let steps = json!([
+        { "goto": computer(who) },
+        { "click": "Lend apps", "at": "#lent > header", "until": format!("localhost:{port}"), "within": 60_000 },
+        { "unfold": format!("{row} details") },
+        { "fill": format!("{row} input[name=name]"), "value": "ollama" },
+        { "fill": format!("{row} input[name=kind]"), "value": "ollama" },
+        { "check": format!("{row} input[type=checkbox]") },
+        { "pick": "^Lend ", "at": row, "until": "Keep any paths back\\?", "within": 60_000 },
+    ]);
+    (steps, row)
+}
+
+picture!(
+    /// docs/pictures/keep/keep-back.gif: Sam keeps three of Ollama's paths back and saves them as House's terms; Bo's
+    /// lend of it starts from them.
+    keep_back
+);
+async fn keep_back(engine: Engine) {
+    let scene = Scene::new("pictures-keep-back", engine).await;
+    let people = [("sam", Engine::Chromium), ("bo", Engine::Chromium)];
+    let mut browsers = Browsers::driven(DRIVER, engine, &people).await;
+    let (sam, house) = scene.founds("Sam", HOUSE).await;
+    let bo = scene.joins("Bo", &sam.invites(&house).await, HOUSE).await;
+    let dir = programs();
+    let port = free_port();
+    let _ollama = serve(&dir, "menu.mjs", port, "Ollama", "Ollama is running").await;
+
+    let (lend, row) = lends_ollama(&sam, port);
+    steps(&mut browsers, "sam", lend).await;
+    let question = "Friends can reach every part of ollama. Keep any paths back? e.g. /api/delete";
+    steps(
+        &mut browsers,
+        "sam",
+        json!([
+            { "wait": exact(question) },
+            { "fill": format!("{row} input[name=keeps]"), "value": KEPT },
+            { "check": format!("{row} label:has-text('Save these') input") },
+            { "shot": "keep-ask", "say": "Sam lends Ollama to House from his home page. svrngs ships no terms for Ollama, so it asks what to keep back. He types the paths for deleting, downloading and making models, and ticks Save these as your group’s terms.", "at": row },
+            { "click": "Yes, lend it", "at": row, "until": "Lent to House\\.", "within": 60_000 },
+            { "shot": "keep-lent", "say": "Lent, and saved as House’s terms for ollama.", "at": "p.lit" },
+        ]),
+    )
+    .await;
+
+    let terms = Path::new("programs/ollama.txt");
+    let file = sam.folder(&house).await.join(terms);
+    let saved =
+        std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    assert_eq!(
+        saved,
+        format!("- ollama keeps: {KEPT}\n"),
+        "Sam's saved terms"
+    );
+    let said = format!("$ cat programs/ollama.txt\n{saved}");
+    steps(
+        &mut browsers,
+        "sam",
+        json!([
+            { "goto": terminal(&said) },
+            { "shot": "keep-file", "say": "In House’s folder, programs/ollama.txt now holds one line." },
+        ]),
+    )
+    .await;
+
+    // Bo's copy of House's folder carries the line before his lend asks.
+    let theirs = bo.folder(&house).await.join(terms);
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
+        if std::fs::read_to_string(&theirs).is_ok_and(|t| t == saved) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let arrived = std::fs::read_to_string(&theirs).unwrap_or_default();
+    assert_eq!(
+        arrived, saved,
+        "House's terms reach Bo's folder within the hang guard"
+    );
+    let port = free_port();
+    let _his = serve(&dir, "menu.mjs", port, "Ollama", "Ollama is running").await;
+    let (lend, row) = lends_ollama(&bo, port);
+    steps(&mut browsers, "bo", lend).await;
+    let starts =
+        format!("Friends can reach every part of ollama except {KEPT}. Keep any paths back?");
+    steps(
+        &mut browsers,
+        "bo",
+        json!([
+            { "wait": exact(&starts), "within": 60_000 },
+            { "shot": "keep-bo", "say": "The next week Bo lends Ollama to House. The same question starts from Sam’s list.", "at": row },
+        ]),
+    )
+    .await;
+    eprintln!("keep back: Sam saved House's terms for ollama; Bo's lend starts from them");
+    drop((sam, bo));
+}
+
+/// Until `file` holds `words`, within the hang guard.
+async fn holds(file: &Path, words: &str) {
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
+        if std::fs::read_to_string(file).is_ok_and(|w| w == words) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    panic!(
+        "{} never held {words:?} within the hang guard",
+        file.display()
+    )
+}
+
+picture!(
+    /// docs/pictures/folders/conflict.gif: a note edited on two computers before they catch up, both kept; then Stop
+    /// sharing.
+    conflict
+);
+async fn conflict(engine: Engine) {
+    let scene = Scene::new("pictures-conflict", engine).await;
+    let mut browsers = Browsers::driven(DRIVER, engine, &[("lin", Engine::Chromium)]).await;
+    let (lin, house) = scene.founds("Lin", HOUSE).await;
+    let mut bo = scene.joins("Bo", &lin.invites(&house).await, HOUSE).await;
+    let (hers, his) = (lin.folder(&house).await, bo.folder(&house).await);
+    let before = "Shopping: lentils\n";
+    std::fs::write(hers.join("notes.md"), before).unwrap();
+    holds(&his.join("notes.md"), before).await;
+
+    // Each computer edits the note while the other's svrngs is off, so neither saw the other's first.
+    bo.cut_power().await;
+    std::fs::write(hers.join("notes.md"), "Shopping: lentils, rice\n").unwrap();
+    std::fs::write(his.join("notes.md"), "Shopping: lentils, onions\n").unwrap();
+    bo.boots().await;
+    let two = "notes.md changed on two computers";
+    steps(
+        &mut browsers,
+        "lin",
+        json!([
+            { "poll": lin.group_page(&house), "re": exact(two), "within": 120_000, "every": 3_000 },
+            { "shot": "conflict-versions", "say": "The same note was edited on two computers before they caught up. Lin’s home page lists it under House’s folder, with Keep this one beside each version, and Keep both.", "at": "fieldset" },
+            { "click": "Keep both", "until": format!("^(?![\\s\\S]*{})", exact(two)), "within": 60_000 },
+        ]),
+    )
+    .await;
+    let mut names: Vec<String> = std::fs::read_dir(&hers)
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| n.starts_with("notes"))
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 2, "Keep both keeps two files: {names:?}");
+    let said = format!("$ ls\n{}\n", names.join("\n"));
+    let stop = "details:has(> summary:text-is(\"Stop sharing\"))";
+    steps(
+        &mut browsers,
+        "lin",
+        json!([
+            { "goto": terminal(&said) },
+            { "shot": "conflict-both", "say": "Keep both keeps each version as a file of its own, on every computer." },
+            { "goto": lin.group_page(&house) },
+            { "unfold": stop },
+            { "shot": "conflict-stop", "say": "Later Lin takes this computer out with Stop sharing. Nothing is deleted anywhere, and the other computer keeps syncing.", "at": stop },
+            { "click": "Stop sharing on this computer", "until": "^(?![\\s\\S]*Stop sharing on this computer)", "within": 60_000 },
+        ]),
+    )
+    .await;
+    assert!(
+        hers.join("notes.md").exists(),
+        "Lin's files stay on her computer"
+    );
+    eprintln!("conflict: notes.md kept both ways; Lin stopped sharing House's folder");
+    drop((lin, bo));
+}
+
+/// A dev server signing in through Auth0: it says where Auth0 sends a person back, from svrngs's `x-forwarded-host`.
+const DEV: &str = r#"import { createServer } from 'node:http';
+const [port] = process.argv.slice(2);
+createServer((asked, answer) => {
+  const host = (asked.headers['x-forwarded-host'] ?? '').replace(/[^\w.:-]/g, '');
+  const back = host ? `http://${host}/callback` : 'nowhere yet: it wasn’t told its address';
+  answer.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  answer.end(`<!doctype html><title>web</title><h1>web</h1><p><button>Sign in</button></p><p>After you sign in, Auth0 sends you back to ${back}</p>`);
+}).listen(Number(port), '127.0.0.1', () => console.log('ready'));
+"#;
+
+picture!(
+    /// docs/pictures/lend/dev-servers.gif: Jo opens Mai's dev server at his svrngs's port, then a test server holds it.
+    dev_servers
+);
+async fn dev_servers(engine: Engine) {
+    let scene = Scene::new("pictures-dev-servers", engine).await;
+    let mut browsers = Browsers::driven(DRIVER, engine, &[("jo", Engine::Chromium)]).await;
+    let (mai, team) = scene.founds("Mai", "team").await;
+    let mut jo = scene.joins("Jo", &mai.invites(&team).await, "team").await;
+    let dir = scene.scratch("web");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("server.mjs"), DEV).unwrap();
+    let port = free_port().to_string();
+    let _web = serve(&dir, "server.mjs", port.parse().unwrap(), "", "").await;
+    let args = [
+        "share",
+        &port,
+        "--name",
+        "web",
+        "--tells-origin",
+        "--group",
+        "team",
+    ];
+    let shared = scene.command(&mai, &args, "\n").await;
+    assert!(shared.contains("You lend web"), "Mai lends web: {shared}");
+    let said = format!("$ svrngs {}\n{shared}", args.join(" "));
+    let back = r"sends you back to http://[a-z0-9]+\.localhost:\d+/callback";
+    let at = jo.lent_by(&team, "Mai", "web").await;
+    steps(
+        &mut browsers,
+        "jo",
+        json!([
+            { "goto": terminal(&said) },
+            { "shot": "dev-share", "say": "Mai runs her team’s web app on her computer and lends it with --tells-origin." },
+            { "goto": at },
+            { "wait": back, "within": 60_000 },
+            { "shot": "dev-open", "say": format!("Jo opens it at {at}/, his svrngs’s port. The app is told that address, so Auth0 sends Jo back to it after he signs in.") },
+        ]),
+    )
+    .await;
+
+    // A forgotten test server holds the port Jo keeps svrngs at as his svrngs starts.
+    let chosen = std::fs::read_to_string(jo.home.join(".svrngs/port")).unwrap();
+    let chosen = chosen.trim().rsplit(':').next().unwrap().parse().unwrap();
+    jo.cut_power().await;
+    let tests = programs();
+    let _test = serve(
+        &tests,
+        "menu.mjs",
+        chosen,
+        "Tests",
+        "A test run, left running",
+    )
+    .await;
+    jo.boots().await;
+    let moved = jo.lent_by(&team, "Mai", "web").await;
+    assert_ne!(moved, at, "Jo's svrngs moved");
+    steps(
+        &mut browsers,
+        "jo",
+        json!([
+            { "goto": jo.home_page() },
+            { "wait": format!("Port {chosen}, where you keep svrngs, is held by"), "within": 60_000 },
+            { "shot": "dev-held", "say": "One morning a forgotten test server holds that port as Jo’s svrngs starts. svrngs starts anyway, at a free port; his home page names the program, says his callbacks won’t match for now, and offers svrngs restart.", "at": "#port" },
+            { "goto": moved },
+            { "wait": back, "within": 60_000 },
+            { "shot": "dev-moved", "say": "Until then, Mai’s app sends Jo back to the new port, where the callback Mai added for him doesn’t match." },
+        ]),
+    )
+    .await;
+    eprintln!("dev servers: Jo opened Mai's web at {at}, then at {moved} while a test server held {chosen}");
+    drop((mai, jo));
+}
