@@ -30,6 +30,25 @@ svrngs share 34197 --udp --program factorio --name factorio --group <group>
 
 For any other game, use its port and whichever of the two it speaks.
 
+## Lend a game with more than one port
+
+A Valheim server takes two UDP ports, 2456 and 2457. Lend the first, then
+the second with it:
+
+```
+svrngs share 2456 --udp --program valheim --name valheim --group <group>
+svrngs share 2457 --udp --with valheim
+```
+
+The second follows `valheim`'s groups and limit, and is named
+`valheim-2457`. When `share` sees the program also listening on a port next
+to it, it says the line to type. Friends see one row, *Sam’s valheim*, and
+press **Connect** once. It says *Connect to 127.0.0.1:2456.* and, smaller,
+*also 2457 (UDP)*: both ports open, one apart as on Sam's computer.
+`svrngs share 2457 --udp --with none` takes it out again, keeping its
+groups. `svrngs approve valheim` and `svrngs unshare valheim` act on both.
+A friend on an older svrngs sees two rows and connects each.
+
 ## Join a friend's game
 
 Ana opens the home page. Sam's row reads *Sam’s minecraft*, with

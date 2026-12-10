@@ -107,9 +107,9 @@ pub enum Verb {
         /// when its keeper changes it; empty leaves it.
         relays: Vec<RelayUrl>,
     },
-    /// No secret: read from a prompt. Each `--group` as typed (who can open it), `--plan`, and `--pause`
-    /// ([`lend::pauses`]).
-    Share(Share, Vec<String>, bool, bool),
+    /// No secret: read from a prompt. Each `--group` as typed (who can open it), `--plan`, `--pause`
+    /// ([`lend::pauses`]), and `--with`.
+    Share(Share, Vec<String>, bool, bool, Option<share::With>),
     /// `mine`: its lender using it for so long, until they say (`None`),
     /// or done (`--done`).
     Mine(LendName, Option<Option<ForSpan>>),
@@ -237,6 +237,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let mut joined = None;
     let mut more = Vec::new();
     let (mut minutes, mut done, mut pause) = (None, false, false);
+    let mut with = None;
     while let Some(arg) = it.next() {
         // Every valued flag is read here and refused one way, `not`; `--relay` and `--joined` only where they are
         // flags. A pattern, never split text (#147).
@@ -248,6 +249,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--key" => verb == "unshare",
             "--from" => verb == "trust",
             "--for" => verb == "mine",
+            "--with" => verb == "share",
             "--as" | "--origin" | "--name" | "--program" | "--kind" | "--pid" | "--limit"
             | "--refuse" | "--upload" | "--reads" | "--sign-in" | "--folder" | "--group"
             | "--ask" => true,
@@ -308,6 +310,10 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--for" if valued => {
                 let span = ForSpan::parse(&raw).ok_or_else(|| not("a time: 1h, or 90m, up to a year"));
                 minutes = Some(span?);
+            }
+            "--with" if valued => {
+                let main = (raw != "none").then(|| lend_name(&raw).map_err(|why| format!("--with {why}")));
+                with = Some(main.transpose()?.map_or(share::With::Alone, share::With::Main));
             }
             "--done" if verb == "mine" => done = true,
             "--pause" if verb == "share" => pause = true,
@@ -455,6 +461,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                 groups,
                 preview,
                 pause,
+                with,
             ))
         }
         "mine" if done && minutes.is_some() => Err("--for and --done: give one".into()),
@@ -684,7 +691,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let stopped = link.stopped(&root).then(|| link.said_stopped() + "\n");
             stopped.unwrap_or_else(|| Said::Borrowed(link, new).to_string())
         }
-        Verb::Approve(name, pid, token) => approve(here, &name, (pid, token), Keeping::Shown)?,
+        Verb::Approve(name, pid, token) => approve_set(here, &name, (pid, token))?,
         Verb::Open(at, print) => open(here, at.as_deref(), print).await?,
         #[cfg(windows)]
         Verb::Setup(setup) => setup.install(&root).await?,
@@ -764,20 +771,62 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let group = seed.name().clone();
             said(&seed, answer, |outcome| Said::Left { group, outcome })?.to_string()
         }
-        Verb::Share(mut asked, groups, preview, pause) => {
+        Verb::Share(mut asked, groups, preview, pause, with) => {
             let known = share::well_known_kind(asked.port);
-            // A lend already made keeps its groups where none is named,
-            // so a forgotten flag closes nothing; a new one has none.
+            // Grouping a lend unnamed names the one lent on this port, else `<main>-<port>`: the row a friend on an
+            // older svrngs sees (GIVE §6.1).
+            if let (Some(with), None) = (&with, &asked.name) {
+                let source = asked
+                    .raw
+                    .map_or(Source::Port(asked.port), |r| Source::Raw(r, asked.port));
+                let lent = lend::all(&root)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .find(|l| l.source == source);
+                asked.name = match (lent, with) {
+                    (Some(lent), _) => Some(lent.name),
+                    (None, share::With::Main(main)) => {
+                        Some(share::companion_name(main, asked.port)?)
+                    }
+                    (None, share::With::Alone) => None,
+                };
+            }
             let kind = || LendName::parse(share::kind_of(&asked, known.clone())?.as_str()).ok();
-            let pauses = (asked.name.clone().or_else(kind))
-                .and_then(|n| lend::pauses(&root, &n, asked.limit));
+            let named = asked.name.clone().or_else(kind);
+            let had = named.as_ref().and_then(|n| lend::read(&root, n).ok()?);
+            let main = named
+                .as_ref()
+                .map(|n| share::set_of(&root, (n, had.as_ref()), with.as_ref()));
+            let main = main.transpose()?.flatten();
+            // A lend grouped or let go is the program it was; a new companion, its main's.
+            let program = had.as_ref().or(main.as_ref()).filter(|_| with.is_some());
+            asked.kind = asked
+                .kind
+                .take()
+                .or_else(|| program.map(|l| l.kind.clone()));
+            if let (Some(main), Some(name)) = (&main, &named) {
+                if !groups.is_empty() || asked.limit.is_some() {
+                    return Err(
+                        share::ShareRefusal::Follows(name.clone(), main.name.clone()).into(),
+                    );
+                }
+                asked.limit = main.terms.limit;
+            } else if with == Some(share::With::Alone) {
+                // Leaving, it keeps its main's terms as they are, so nobody gains or loses it now.
+                asked.limit = asked.limit.or(had.as_ref().and_then(|h| h.terms.limit));
+            }
+            let pauses = named
+                .as_ref()
+                .and_then(|n| lend::pauses(&root, n, asked.limit));
             if let Some(words) = pauses.filter(|_| !pause) {
                 return Err(Refused::Said(format!("{words} Run it again with --pause.")).into());
             }
-            let held = (asked.name.clone().or_else(kind)).filter(|_| groups.is_empty());
-            let held = held.and_then(|n| lend::read(&root, &n).ok()?);
+            // A lend already made keeps its groups where none is named, so a forgotten flag closes nothing; a new one
+            // has none. A companion's are its main's.
+            let held = main.as_ref().or(had.as_ref().filter(|_| groups.is_empty()));
             let kept = held.and_then(|l| l.terms.audience.ids().map(<[_]>::to_vec));
-            tracing::debug!(target: "cli", port = asked.port, ?kept, "cli: share — the groups a lend already made keeps, where no group is named; none for a new one, lent to no one yet");
+            tracing::debug!(target: "cli", port = asked.port, ?kept, main = ?main.as_ref().map(|m| &m.name), "cli: share — the groups a lend already made keeps, where no group is named, or its main's; none for a new one, lent to no one yet");
             let groups = kept.unwrap_or(groups);
             let chosen = || audience_of(&root, &groups);
             let (audience, names) = chosen()?;
@@ -802,7 +851,9 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 }
             };
             let theirs = terms.as_ref().map_or("", |(t, _)| *t);
-            let lend = share::lend_of(&asked, known, theirs)?;
+            let mut lend = share::lend_of(&asked, known, theirs)?;
+            lend.terms.part_of = main.as_ref().map(|m| m.name.clone());
+            let lend = lend;
             let terminal = here.terminal();
             let availability = if !(preview || terminal) {
                 Availability::ThisRun
@@ -835,7 +886,8 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             };
             let (observed, witness) = intent(&lend, names).observe(read)?;
             let reviewed = plan::plan(&observed).expect("share names its audience");
-            let words = share_review(&reviewed, &witness.answers);
+            let set = set_changed(&root, &lend, had.as_ref(), main.as_ref());
+            let words = set + &share_review(&reviewed, &witness.answers);
             if preview {
                 return Ok(words);
             }
@@ -878,6 +930,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 return Err(Refused::Said(line).into());
             }
             eprintln!("{line}");
+            eprint!("{}", also_listens(here, &lend, &witness.answers));
             let mut lend = lend::read(&root, &lend.name)
                 .ok()
                 .flatten()
@@ -2228,6 +2281,89 @@ fn said_yes(here: &impl Here, name: &LendName, words: &str) -> Result<bool, Refu
     Ok(["y", "yes"].contains(&said.to_lowercase().as_str()))
 }
 
+/// What joining or leaving a set changes, said before the yes (GIVE §6.1 #7): who could open it, who can now, and
+/// the limit.
+fn set_changed(root: &Path, lend: &Lend, had: Option<&Lend>, main: Option<&Lend>) -> String {
+    let was_in = had.and_then(|h| h.terms.part_of.as_ref());
+    tracing::debug!(target: "cli", lend = %lend.name, ?was_in, now_in = ?lend.terms.part_of, "cli: share — the set it was in and the one it goes in");
+    if was_in == lend.terms.part_of.as_ref() {
+        return String::new();
+    }
+    let held = group::groups(root);
+    let named = |audience: &Audience| {
+        let ids = audience.ids().unwrap_or_default();
+        let name = |id: &String| {
+            held.iter()
+                .find(|s| s.id() == *id)
+                .map_or(id.clone(), |s| s.name().to_string())
+        };
+        let names: Vec<_> = ids.iter().map(name).collect();
+        if names.is_empty() {
+            "nobody yet".to_string()
+        } else {
+            names.join(", ")
+        }
+    };
+    let (name, now) = (&lend.name, named(&lend.terms.audience));
+    match (main, was_in) {
+        (Some(main), _) => {
+            let was = had.map_or("nobody yet".to_string(), |h| named(&h.terms.audience));
+            let limit = main
+                .terms
+                .limit
+                .map_or(String::new(), |l| format!(", {l} at once"));
+            format!(
+                "{name} was for {was}; it now follows {}: {now}{limit}.\n",
+                main.name
+            )
+        }
+        (None, Some(old)) => {
+            format!("{name} goes with {old} no more, and keeps what it had: {now}.\n")
+        }
+        (None, None) => String::new(),
+    }
+}
+
+/// Ports near `lend`'s its program holds, each with the line lending it in this set: a hint, never automatic, as
+/// games hold admin ports too.
+fn also_listens(here: &impl Here, lend: &Lend, answers: &[Answer]) -> String {
+    let ours = |a: &Answer| match a {
+        Answer::Program { pid, program, .. } => Some((*pid, program.clone())),
+        _ => None,
+    };
+    let (Some(port), Some((pid, program))) = (lend.port(), answers.iter().find_map(ours)) else {
+        return String::new();
+    };
+    let lent = lend::all(here.root()).into_iter().flatten().flatten();
+    let lent: Vec<_> = lent.map(|l| (l.port(), l.raw())).collect();
+    let near = (port.get().saturating_sub(NEAR)..=port.get().saturating_add(NEAR))
+        .filter_map(NonZeroU16::new);
+    let mut said = String::new();
+    for (at, raw) in near
+        .filter(|p| *p != port)
+        .flat_map(|p| [(p, Raw::Udp), (p, Raw::Tcp)])
+    {
+        let read = (!lent.contains(&(Some(at), raw)))
+            .then(|| here.answering(raw, at, None).ok())
+            .flatten();
+        let same = read.is_some_and(|a| {
+            a.shown
+                .iter()
+                .filter_map(|(_, a)| ours(a))
+                .any(|(p, _)| p == pid)
+        });
+        tracing::debug!(target: "cli", lend = %lend.name, at, ?raw, same, "cli: share — whether its program also listens on a port near its own, unlent");
+        if same {
+            let (flag, main) = (raw.said().to_lowercase(), lend.counted_as());
+            said += &format!("{program} also listens on {at} ({}). To lend it with this: svrngs share {at} --{flag} --with {main}\n", raw.said());
+        }
+    }
+    said
+}
+
+/// How far from a lend's port [`also_listens`] looks: Steam servers take the next one or two (GIVE §6.1).
+const NEAR: u16 = 2;
+
 fn share_review(reviewed: &plan::Plan<'_>, answers: &[Answer]) -> String {
     let words = reviewed.words();
     let mut lines = vec![words.promise];
@@ -2342,6 +2478,32 @@ pub fn approve(
     Ok(format!("{name} is kept to {kept} now{again}.\n"))
 }
 
+/// `svrngs approve`: lend `name`, then each going with it (GIVE §6.1 #8); a token or pid names one port's program, so
+/// a set refuses them.
+fn approve_set(
+    here: &impl Here,
+    name: &LendName,
+    (pid, token): (Option<share::Pid>, Option<String>),
+) -> Result<String, Refusal> {
+    let going =
+        lend::companions(here.root(), name).map_err(unkept(name, "is approved as before"))?;
+    tracing::debug!(target: "cli", lend = %name, ?going, "cli: approve — a lend and each going with it");
+    if !going.is_empty() && (pid.is_some() || token.is_some()) {
+        let each = going
+            .iter()
+            .map(LendName::as_str)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let words = format!("--token and --pid each name one port's program, and {each} go with {name}: approve each by its own name with them, or run `svrngs approve {name}` at a terminal");
+        return Err(Refused::Said(words).into());
+    }
+    let mut said = approve(here, name, (pid, token), Keeping::Shown)?;
+    for each in &going {
+        said += &approve(here, each, (None, None), Keeping::Shown)?;
+    }
+    Ok(said)
+}
+
 /// `svrngs keep <port> -- <command>`: the lend on `port` kept running from the command, then approved only as that kept
 /// job's grant; else nothing.
 async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, Refusal> {
@@ -2349,6 +2511,16 @@ async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, R
     let lent = lend::all(here.root()).map_err(|e| Refused::Said(e.to_string()))?;
     let on = |l: Lend| Some((l.port().filter(|p| p.to_string() == port)?, l));
     let (at, lend) = lent.into_iter().flatten().find_map(on).ok_or_else(unlent)?;
+    if let Some(main) = &lend.terms.part_of {
+        // One program serves a set: it is kept by its main's port.
+        let at = lend::read(here.root(), main)
+            .ok()
+            .flatten()
+            .and_then(|m| m.port());
+        let at = at.map_or("its port".to_string(), |p| p.to_string());
+        let words = format!("{} goes with {main}, so it runs as {main} does: `svrngs keep {at} -- <command>` keeps {main} running", lend.name);
+        return Err(Refused::Said(words).into());
+    }
     // Its folder is the one this runs in, which it starts in too.
     let argv = args
         .strip_prefix(&["--".to_owned()])
@@ -2529,7 +2701,11 @@ pub async fn unshare(
     tracing::debug!(target: "cli", lend = %name, groups = ids.len(), "cli: unshare — those groups only, or none named and it is withdrawn");
     let (done, said): (_, fn(LendName) -> Said) = match ids.is_empty() {
         true => (withdrawn(here, name).await?, Said::Unshared),
-        false => (lend::mutate(root, name, narrowed), Said::Narrowed),
+        // A companion's groups are its main's, so they are narrowed there.
+        false => (
+            lend::deciding(root, name).and_then(|n| lend::mutate(root, &n, narrowed)),
+            Said::Narrowed,
+        ),
     };
     if done.map_err(keep)? {
         return Ok(said(name.clone()));
@@ -2737,7 +2913,7 @@ async fn withdrawn(
     tracing::debug!(target: "cli", lend = %name, running, "cli: unshare — the room told by svrngs running here, else by its own owner here");
     if running {
         // svrngs's refusal in its words, or why it was not asked.
-        let off = async |key, name| {
+        let off = |key, name| async move {
             let asked = here
                 .ask(room::ROUTE, &room::RoomAsk::Off { key, name })
                 .await;

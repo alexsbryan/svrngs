@@ -492,9 +492,12 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
             let now = crate::door::unix_now().ok_or_else(|| LendRefusal::fault(UNCHANGED))?;
             lend::keep_mine(dir, &c.lend, back, now)
         }
-        LendChange::ForPrograms(on) => lend::mutate(dir, &c.lend, |lend| {
-            tracing::debug!(target: "lend", lend = %c.lend, was = lend.terms.for_programs, now = on, "lend: whether it is for programs changed");
-            lend.terms.for_programs = on;
+        // A set's is its main's, as its groups and limit are (lend.rs `deciding`).
+        LendChange::ForPrograms(on) => lend::deciding(dir, &c.lend).and_then(|name| {
+            lend::mutate(dir, &name, |lend| {
+                tracing::debug!(target: "lend", lend = %name, was = lend.terms.for_programs, now = on, "lend: whether it is for programs changed");
+                lend.terms.for_programs = on;
+            })
         }),
         LendChange::Sends => lend::mutate(dir, &c.lend, |lend| {
             tracing::debug!(target: "lend", lend = %c.lend, had = lend.terms.sends.len(), "lend: its lender's yes to the sends its shipped terms say, added in place");
@@ -505,7 +508,7 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
             lend::set_audience(dir, &c.lend, groups)
         }
         LendChange::Stop => {
-            let off = async |key, name| crate::room::owner::off(&at.room, key, name).await;
+            let off = |key, name| crate::room::owner::off(&at.room, key, name);
             crate::room::withdraw(dir, &at.host.actor, &c.lend, off).await
         }
         LendChange::SignIn => return sign_in(&at, &c.lend).await,
