@@ -197,11 +197,8 @@ async fn opened(lent: &Lending<'_>, flow: u32) -> Result<(Opening, Option<String
     let held = admitted(lent, &format!("udp: flow {flow}")).await?;
     let live = live(door, lend)?;
     let unreached = |e: std::io::Error| format!("{} cannot be reached here: {e}", lend.name);
-    let at = live
-        .terms
-        .approved
-        .as_ref()
-        .map_or(Ipv4Addr::LOCALHOST.into(), |a| a.at);
+    let approved = live.terms.approved.as_ref();
+    let at = approved.map_or(Ipv4Addr::LOCALHOST.into(), |a| a.at);
     let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await;
     let to = (SocketAddr::new(at, port.get()), &door.using, &lend.name);
     let socket = Flow::open(socket.map_err(unreached)?, to).await;

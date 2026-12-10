@@ -892,10 +892,13 @@ impl Here<'_> {
             let stopping = dir(&self.at.door.data_dir).join("stopping").join(app);
             let lent = lent(&self.at.door.data_dir, app, r.at, &r.group);
             #[cfg(target_os = "macos")]
-            if lent && card.door.protocol == Protocol::Udp {
-                self.forwarded(app, &name, r.at);
+            if let Some(lend) = lent
+                .as_ref()
+                .filter(|_| card.door.protocol == Protocol::Udp)
+            {
+                self.forwarded(lend, &name, r.at);
             }
-            if program.want == Want::Stopped || stopping.exists() || lent {
+            if program.want == Want::Stopped || stopping.exists() || lent.is_some() {
                 tracing::debug!(target: "custody", app, stopping = stopping.exists(), "custody: not lent: stopped, stopping, or lent already");
                 continue;
             }
@@ -916,18 +919,15 @@ impl Here<'_> {
         }
     }
 
-    /// A Mac's held UDP lend of `app` approved again where gvproxy alone holds its port for custody's own container
-    /// (ruling can-fbff7f52417d).
+    /// A Mac's held UDP `lend` of an app kept here approved again where gvproxy alone holds its port for custody's own
+    /// container (ruling can-fbff7f52417d).
     #[cfg(target_os = "macos")]
-    fn forwarded(&self, app: &str, name: &Name, port: u16) {
+    fn forwarded(&self, lend: &crate::lend::Lend, name: &Name, port: u16) {
         use crate::{door::bound, keep::launchd, lend::Raw};
         let dir = &self.at.door.data_dir;
-        let lend = crate::lend::LendName::parse(app).ok();
-        let lend = lend.and_then(|n| crate::lend::read(dir, &n).ok().flatten());
-        let held = |l: &crate::lend::Lend| l.terms.approved.as_ref().is_some_and(|a| a.held);
-        let Some(lend) = lend.filter(held) else {
+        if !lend.terms.approved.as_ref().is_some_and(|a| a.held) {
             return;
-        };
+        }
         let answering = crate::uid::answering(Raw::Udp, port, None);
         let gvproxy = self.podman().and_then(launchd::forwarder);
         let ports = self.podman().and_then(|p| launchd::ports(p, name));
@@ -936,11 +936,11 @@ impl Here<'_> {
             (Ok(a), Ok(pid)) if ours => {
                 let read = (a.read.clone(), eudoxia_community::binding::Took::Datagram);
                 let vouch = bound::Vouch::Started(*pid);
-                Some(bound::adopted(dir, &lend, &read, Ok(a), vouch))
+                Some(bound::adopted(dir, lend, &read, Ok(a), vouch))
             }
             _ => None,
         };
-        tracing::debug!(target: "custody", app, port, ?gvproxy, ?ports, ?approved, "custody: a held UDP lend of an app kept here approved again, the gvproxy Podman names forwarding to its container, or why not");
+        tracing::debug!(target: "custody", lend = %lend.name, port, ?gvproxy, ?ports, ?approved, "custody: a held UDP lend of an app kept here approved again, the gvproxy Podman names forwarding to its container, or why not");
     }
 
     /// Moves `app` on the yes to its offer: unlent, stopped, copied, said. A failed step is said, the app restarted and
@@ -1257,14 +1257,12 @@ fn images_of(program: &Program) -> Option<&Images> {
     }
 }
 
-/// Whether this computer lends `app` from `at` to `group` alone.
-fn lent(data_dir: &Path, app: &str, at: u16, group: &str) -> bool {
-    let Ok(name) = crate::lend::LendName::parse(app) else {
-        return false;
-    };
+/// The lend of `app` where this computer lends it from `at` to `group` alone.
+fn lent(data_dir: &Path, app: &str, at: u16, group: &str) -> Option<crate::lend::Lend> {
+    let name = crate::lend::LendName::parse(app).ok()?;
     let lend = crate::lend::read(data_dir, &name).ok().flatten();
     let only = crate::lend::Audience::Selected(vec![group.into()]);
-    lend.is_some_and(|l| l.port().map(|p| p.get()) == Some(at) && l.terms.audience == only)
+    lend.filter(|l| l.port().map(|p| p.get()) == Some(at) && l.terms.audience == only)
 }
 
 /// The state written down at `path`: its keeping's act, its group, and

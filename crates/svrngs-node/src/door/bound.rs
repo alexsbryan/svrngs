@@ -19,8 +19,7 @@ use eudoxia_community::binding::{self, Approved, Chosen, Held, Read, Took};
 
 /// Why a kept UDP lend isn't renewed where its port can't be kept to it alone, as Share refuses it
 /// ([`ShareRefusal::UdpBeside`]).
-const BESIDE: &str =
-    "it listens on every address and lets other programs listen beside it, or can't be read";
+const BESIDE: &str = "it lets other programs listen beside it on every address, or can't be read";
 
 /// How long a share's port has to take a connection; a body then takes as long as it takes.
 pub(crate) const CONNECT_WITHIN: Duration = Duration::from_secs(10);
@@ -294,10 +293,10 @@ pub(crate) fn witnesses_job((port, raw): (u16, Raw), approved: &Approved, keep: 
         (raw == Raw::Tcp).then(|| std::net::TcpStream::connect_timeout(&peer, CONNECT_WITHIN));
     let fresh = || {
         let conn = match &socket {
-            Some(socket) => Some(Conn {
-                local: socket.as_ref().ok()?.local_addr().ok()?,
-                peer,
-            }),
+            Some(socket) => {
+                let local = socket.as_ref().ok()?.local_addr().ok()?;
+                Some(Conn { local, peer })
+            }
             None => None,
         };
         let (read, took) = crate::uid::port(raw, port, conn).ok()?;
