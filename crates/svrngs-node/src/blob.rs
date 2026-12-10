@@ -206,7 +206,7 @@ pub(super) async fn get(
     // failed fetch then keeps (#148).
     let given = match f.held(hash, &group, Instant::now()) {
         Holds::Lapsed => return Err(refused(hash, lapsed, json!({}))),
-        Holds::For { .. } if matches!(f.lacks(hash).await, Ok(None)) => {
+        Holds::For { .. } if matches!(f.store.has(hash).await, Ok(true)) => {
             tracing::debug!(target: "blob", %hash, group, "blob: held here, not lapsed");
             return Ok(f.answer(hash, &f.host.actor).await);
         }

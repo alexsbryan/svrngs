@@ -10,7 +10,8 @@ use std::net::{IpAddr, SocketAddr};
 use eudoxia_community::binding;
 use iroh::endpoint::Connection;
 use iroh_blobs::api::{remote::GetProgress, Store};
-use iroh_blobs::protocol::GetRequest;
+use iroh_blobs::protocol::{GetRequest, ObserveRequest};
+use iroh_blobs::Hash;
 use n0_future::boxed::BoxStream;
 use tokio::time::timeout;
 
@@ -226,6 +227,8 @@ pub trait Net: Fetch + std::any::Any {
         store: &'a Store,
         request: GetRequest,
     ) -> Sent<'a, GetProgress>;
+    /// What `peer` holds of `hash`, verified: its bitfield, then each time it grows, on the Blobs connection kept to it.
+    fn observe<'a>(&'a self, peer: &'a Contact, store: &'a Store, hash: Hash) -> Sent<'a, Seen>;
     fn let_go(&self, peer: &PublicKey, alpn: Alpn);
     fn add_known_peer(&self, pubkey: PublicKey, addrs: Vec<SocketAddr>);
     fn endpoint_addr_for(&self, peer: &Contact) -> Option<EndpointAddr>;
@@ -248,6 +251,9 @@ pub trait Net: Fetch + std::any::Any {
     /// held lend asks its user manager once.
     fn job(&self, unit: String, took: Option<u64>) -> Later<'_, crate::job::Read>;
 }
+
+/// A holder's bitfields of a hash as [`Net::observe`] reads them.
+pub type Seen = BoxStream<std::io::Result<iroh_blobs::api::proto::Bitfield>>;
 
 /// A share's port as [`Net::answering`] reads it.
 pub type PortAnswer = Result<crate::uid::Answering, crate::uid::Unread>;
@@ -332,6 +338,12 @@ impl Net for IrohTransport {
             tracing::debug!(target: "folder", holder = %peer.key.fmt_short(), ?relayed, addr, rtt_ms, "folder: the path iroh selected for the fetch");
             drop(paths);
             Ok(store.remote().execute_get(conn, request))
+        })
+    }
+    fn observe<'a>(&'a self, peer: &'a Contact, store: &'a Store, hash: Hash) -> Sent<'a, Seen> {
+        Box::pin(async move {
+            let conn = (self.kept(peer, Alpn::Blobs, crate::node::ANSWER_WITHIN)).await?;
+            Ok(Box::pin(store.remote().observe(conn, ObserveRequest::new(hash))) as Seen)
         })
     }
     /// The connection kept to `peer` on `alpn` let go, a request on it

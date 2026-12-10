@@ -2477,8 +2477,9 @@ Seven calls:
    hash only to a dialer standing in a group whose folder, or an app, placed
    it there, never a get of many, and tells what it holds of a hash (an
    observe) only to whom it would serve it (`folder.rs` `provider`), and fetches
-   what it lacks by verified range from the group's members, passing over a
-   holder that does not answer within 3 s; who is taken as asleep is decided
+   what it lacks a part of 512 KiB at a time, from several members at once,
+   each part from the least busy that holds it, passing over a holder that
+   does not answer within 3 s (`swarm.rs`); who is taken as asleep is decided
    once (`ASLEEP_FOR`), and who stands where is the round's
    (`Host::standings`). A file no member gave waits, and the home page says
    whose computer it is still only on and how many (`waiting` in

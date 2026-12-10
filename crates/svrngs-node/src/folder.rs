@@ -16,8 +16,8 @@ use axum::routing::post;
 use axum::{Json, Router};
 use iroh_blobs::api::blobs::{AddPathOptions, ImportMode};
 use iroh_blobs::api::remote::GetProgressItem;
-use iroh_blobs::api::{Store, TempTag};
-use iroh_blobs::protocol::GetRequest;
+use iroh_blobs::api::{proto::Bitfield, Store, TempTag};
+use iroh_blobs::protocol::{GetRequest, ERR_LIMIT};
 use iroh_blobs::provider::events::{
     AbortReason, ConnectMode, EventMask, EventResult, EventSender, ObserveMode, ProviderMessage,
     RequestMode, RequestUpdate, ThrottleMode,
@@ -46,6 +46,8 @@ pub(crate) use carried::{bring, shelf, yes};
 mod confined;
 #[path = "pace.rs"]
 mod pace;
+#[path = "swarm.rs"]
+mod swarm;
 #[path = "synced.rs"]
 mod synced;
 
@@ -448,8 +450,8 @@ impl Folders {
         false
     }
 
-    /// Make `hash` held here whole, verified, asking holders in turn, a lately silent one last (perf-2 a). `Ok` names
-    /// the source; `Err` each holder and why.
+    /// Make `hash` held here whole, verified, by parts from several holders at once ([`swarm`]), the lately silent
+    /// last. `Ok` names who gave last.
     #[expect(
         clippy::disallowed_methods,
         reason = "the fetch is an adapter: it times what a holder takes, and when one did not answer"
@@ -459,49 +461,110 @@ impl Folders {
         hash: Hash,
         holders: &[String],
     ) -> Result<Option<String>, Vec<(String, String)>> {
-        let mut lacks = self.lacks(hash).await?;
         let mut order: Vec<&String> = holders.iter().filter(|k| **k != self.host.actor).collect();
         let lately = self.unanswered.borrow().clone();
         order.sort_by_key(|k| lately.get(*k).is_some_and(|t| t.elapsed() < ASLEEP_FOR));
-        let mut why = Vec::new();
-        for key in order {
-            let Some(missing) = lacks else {
-                return Ok(None);
-            };
-            let t0 = Instant::now();
-            let said = match self.fetch(key, missing).await {
-                Ok(stats) => {
-                    self.unanswered
-                        .send_if_modified(|m| m.remove(key).is_some());
-                    tracing::info!(target: "folder", hash = %hash, holder = %key, payload = stats.payload_bytes_read, other = stats.other_bytes_read, ms = t0.elapsed().as_millis() as u64, "folder: fetched, verified");
-                    return Ok(Some(key.clone()));
-                }
-                Err(Nothing::Said(e)) => e,
-                Err(Nothing::Silent) => {
-                    // Kept whether new or not; nothing waits on a change.
-                    let at = Instant::now();
-                    self.unanswered
-                        .send_if_modified(|m| m.insert(key.clone(), at).is_none());
-                    format!("did not answer within {ANSWER_WITHIN:?}")
-                }
-            };
-            tracing::warn!(target: "folder", hash = %hash, holder = %key, why = %said, "folder: a holder gave nothing of what the store lacks");
-            why.push((key.clone(), said));
-            lacks = self.lacks(hash).await?;
+        let (mut swarm, mut why, mut from) = (swarm::Swarm::new(order.len()), Vec::new(), None);
+        let (told, mut bits) = mpsc::unbounded_channel();
+        let (mut observes, mut gets) = (tokio::task::JoinSet::new(), tokio::task::JoinSet::new());
+        for (h, key) in order.iter().enumerate() {
+            observes.spawn(self.clone().told(hash, (h, key.to_string()), told.clone()));
         }
-        lacks.map_or(Ok(None), |_| Err(why))
+        loop {
+            let local = self.store.observe(hash).await;
+            let local =
+                local.map_err(|e| vec![(self.host.actor.clone(), format!("the store: {e}"))])?;
+            if local.is_complete() {
+                tracing::info!(target: "folder", %hash, holder = ?from, "folder: fetched, verified");
+                return Ok(from);
+            }
+            for (part, h, want) in swarm.asks(&local, Instant::now()) {
+                let (folders, key) = (self.clone(), order[h].clone());
+                tracing::debug!(target: "folder", %hash, part, holder = %key, "folder: a part asked of a holder that holds it, or said nothing");
+                let get = async move {
+                    folders
+                        .fetch(&key, GetRequest::blob_ranges(hash, want))
+                        .await
+                };
+                gets.spawn(async move { (part, h, get.await) });
+            }
+            let now = Instant::now();
+            let rested = swarm.rested(now);
+            if gets.is_empty() && rested.is_none() && swarm.ended() {
+                return Err(why);
+            }
+            // With no get out and none resting, only a holder saying it holds more can move it, within the bound.
+            let wake = rested.unwrap_or(now + ANSWER_WITHIN);
+            tokio::select! {
+                Some(Ok((part, h, got))) = gets.join_next() => {
+                    let key = order[h];
+                    let got = match got {
+                        Ok(stats) => {
+                            tracing::debug!(target: "folder", %hash, part, holder = %key, payload = stats.payload_bytes_read, "folder: a part fetched, verified");
+                            self.unanswered.send_if_modified(|m| m.remove(key).is_some());
+                            from = Some(key.clone());
+                            swarm::Got::Part
+                        }
+                        Err(Nothing::TurnedAway) => {
+                            tracing::debug!(target: "folder", %hash, part, holder = %key, "folder: a holder turned a part away, its queue past its bound; it rests");
+                            swarm::Got::TurnedAway
+                        }
+                        Err(nothing) => {
+                            let said = self.gave_nothing(key, nothing, Instant::now());
+                            tracing::warn!(target: "folder", %hash, part, holder = %key, why = %said, "folder: a holder gave nothing of what the store lacks");
+                            why.push((key.clone(), said));
+                            swarm::Got::Nothing
+                        }
+                    };
+                    swarm.done(part, h, got, Instant::now());
+                }
+                Some((h, b)) = bits.recv() => swarm.told(h, &b),
+                () = tokio::time::sleep_until(wake.into()) => {
+                    if gets.is_empty() && rested.is_none() {
+                        tracing::warn!(target: "folder", %hash, "folder: no holder asked holds what the store lacks");
+                        return Err(why);
+                    }
+                }
+            }
+        }
     }
 
-    /// What of `hash` the store lacks, as a get; `None` when it holds it whole.
-    async fn lacks(&self, hash: Hash) -> Result<Option<GetRequest>, Vec<(String, String)>> {
-        let local = self
-            .store
-            .remote()
-            .local_for_request(GetRequest::blob(hash))
-            .await;
-        let local =
-            local.map_err(|e| vec![(self.host.actor.clone(), format!("the store: {e}"))])?;
-        Ok((!local.is_complete()).then(|| local.missing()))
+    /// What `key`, `h` in a fetch's order, says it holds of `hash` each time it grows, sent `told` until the fetch ends.
+    async fn told(
+        self,
+        hash: Hash,
+        (h, key): (usize, String),
+        told: mpsc::UnboundedSender<(usize, Bitfield)>,
+    ) {
+        let Some(peer) = self.host.contact(&key) else {
+            return;
+        };
+        let seen = self.host.transport.observe(&peer, &self.store, hash).await;
+        let mut seen = match seen {
+            Ok(seen) => seen,
+            Err(why) => {
+                tracing::debug!(target: "folder", %hash, holder = %key, %why, "folder: a holder's bitfield unread, so it is asked as the record names it");
+                return;
+            }
+        };
+        while let Some(Ok(bits)) = seen.next().await {
+            if told.send((h, bits)).is_err() {
+                return;
+            }
+        }
+    }
+
+    /// What a holder that gave nothing said; one silent is taken as asleep for [`ASLEEP_FOR`] from `at`, new or not.
+    fn gave_nothing(&self, key: &str, nothing: Nothing, at: Instant) -> String {
+        match nothing {
+            Nothing::Said(e) => e,
+            Nothing::TurnedAway => "turned away".into(),
+            Nothing::Silent => {
+                self.unanswered
+                    .send_if_modified(|m| m.insert(key.into(), at).is_none());
+                format!("did not answer within {ANSWER_WITHIN:?}")
+            }
+        }
     }
 
     /// `request` asked of `key`, its dial, first and last byte traced (perf-1); each byte waits [`ANSWER_WITHIN`] after
@@ -539,12 +602,16 @@ impl Folders {
                     by = Instant::now() + ANSWER_WITHIN;
                 }
                 Some(GetProgressItem::Done(stats)) => break Ok(stats),
+                Some(GetProgressItem::Error(e)) if e.iroh_error_code() == Some(ERR_LIMIT) => {
+                    break Err(Nothing::TurnedAway)
+                }
                 Some(GetProgressItem::Error(e)) => break Err(Nothing::Said(format!("{e:?}"))),
                 None => break Err(Nothing::Said("the get ended without a result".into())),
             }
         };
         tracing::debug!(target: "folder", holder = %key, dial_ms, first_ms, last_ms = ms(t0), ok = done.is_ok(), "folder: the fetch's phases");
-        if done.is_err() {
+        // A turn-away says the holder is busy, not that its connection failed.
+        if matches!(done, Err(Nothing::Said(_) | Nothing::Silent)) {
             self.host.transport.let_go(&peer.key, Alpn::Blobs);
         }
         done
@@ -558,6 +625,8 @@ enum Nothing {
     Silent,
     /// An answer refused, or a dial that failed, by what it said.
     Said(String),
+    /// Its queue past its bound (`RateLimited`): asked again once it rests.
+    TurnedAway,
 }
 
 /// The provider: one blob per get, asked of the record for its dialer; writes paced, gets admitted by the uplink's

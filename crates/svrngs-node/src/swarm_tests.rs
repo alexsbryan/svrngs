@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! Which holder a fetch asks for which part ([`super::Swarm`]), on a clock the test moves.
+
+#![allow(clippy::disallowed_methods)]
+
+use super::*;
+
+/// A blob of ten parts and a bit, in bytes.
+const SIZE: u64 = 10 * 512 * 1024 + 100;
+
+/// [`SIZE`]'s last chunk, which proves its size.
+fn last() -> ChunkRanges {
+    ChunkRanges::chunk(SIZE.div_ceil(1024) - 1)
+}
+
+/// What a store holding `parts` of [`SIZE`], its last chunk among them, says.
+fn holding(parts: std::ops::Range<u64>) -> Bitfield {
+    Bitfield::new(
+        ChunkRanges::chunks(parts.start * PART..parts.end * PART) | last(),
+        SIZE,
+    )
+}
+
+fn whole() -> Bitfield {
+    Bitfield::complete(SIZE)
+}
+
+/// **Until the size is proved here, one get: the first part and the last chunk.** Planted: the last chunk not asked.
+#[test]
+fn the_first_get_is_the_first_part_and_the_last_chunk() {
+    let mut s = Swarm::new(2);
+    let asks = s.asks(&Bitfield::empty(), Instant::now());
+    let first = ChunkRanges::chunks(0..PART) | ChunkRanges::last_chunk();
+    assert_eq!(asks, [(0, 0, first)]);
+    assert!(
+        s.asks(&Bitfield::empty(), Instant::now()).is_empty(),
+        "and no other until it ends"
+    );
+}
+
+/// **A get is one part less what is held, never the whole remainder**, six at once, two to a holder. Planted:
+/// every part's ranges asked as one.
+#[test]
+fn a_get_is_one_part_less_what_is_held() {
+    let mut s = Swarm::new(3);
+    (0..3).for_each(|h| s.told(h, &whole()));
+    let local = Bitfield::new(ChunkRanges::chunks(0..PART + 10) | last(), SIZE);
+    let asks = s.asks(&local, Instant::now());
+    assert_eq!(asks.len(), 6, "{asks:?}");
+    assert_eq!(asks[0].0, 1, "part 0 is held");
+    assert_eq!(
+        asks[0].2,
+        ChunkRanges::chunks(PART + 10..2 * PART),
+        "part 1 less its held 10 KiB"
+    );
+    for h in 0..3 {
+        assert_eq!(
+            asks.iter().filter(|a| a.1 == h).count(),
+            2,
+            "two to each of three holders"
+        );
+    }
+}
+
+/// **A part goes to who said it holds it, before who said nothing**; who holds none is never asked. Planted: the
+/// bitfield unread.
+#[test]
+fn a_part_goes_to_a_holder_whose_bitfield_covers_it() {
+    let mut s = Swarm::new(3);
+    s.told(0, &holding(0..2));
+    s.told(1, &holding(2..11));
+    let local = holding(0..1);
+    let asks = s.asks(&local, Instant::now());
+    let by: Vec<(u64, usize)> = asks.iter().map(|a| (a.0, a.1)).collect();
+    assert_eq!(
+        &by[..3],
+        [(1, 0), (2, 1), (3, 1)],
+        "each from who holds it, Cy's unknown last"
+    );
+    assert!(
+        by[3..].iter().all(|(_, h)| *h == 2),
+        "the rest, nobody saying, of Cy: {by:?}"
+    );
+}
+
+/// **A holder that turns a get away rests, then is asked again; one that gave nothing is out.** Planted: a turn-away
+/// taken as nothing.
+#[test]
+fn a_holder_that_turned_a_get_away_rests_and_one_that_failed_is_out() {
+    let t0 = Instant::now();
+    let mut s = Swarm::new(2);
+    (0..2).for_each(|h| s.told(h, &whole()));
+    let local = holding(0..1);
+    let mut out = s.asks(&local, t0);
+    assert_eq!(out.len(), 4, "two to each: {out:?}");
+    let of = |out: &[(u64, usize, ChunkRanges)], h| out.iter().position(|a| a.1 == h).unwrap();
+    let (a, b) = (out.remove(of(&out, 0)), out.remove(of(&out, 1)));
+    s.done(a.0, 0, Got::TurnedAway, t0);
+    s.done(b.0, 1, Got::Nothing, t0);
+    assert_eq!(s.rested(t0), Some(t0 + REST));
+    assert!(
+        s.asks(&local, t0).is_empty(),
+        "the one rests, the other is out"
+    );
+    let again = s.asks(&local, t0 + REST);
+    assert_eq!(
+        again.iter().map(|a| a.1).collect::<Vec<_>>(),
+        [0],
+        "holder 0 again, never 1"
+    );
+    assert!(!s.ended());
+    for (part, h, _) in out.into_iter().chain(again) {
+        s.done(part, h, Got::Nothing, t0);
+    }
+    assert!(s.ended(), "every holder out");
+}

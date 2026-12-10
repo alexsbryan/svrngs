@@ -178,6 +178,27 @@ async fn a_change_by_any_member_reaches_another_s_directory() {
     group.close().await;
 }
 
+/// **A file of many parts reaches two members whole over QUIC**, each part paced and asked of who holds it. Red:
+/// the pace's tick never runs.
+#[tokio::test]
+async fn a_file_of_many_parts_reaches_two_members_whole() {
+    let group = Group::over_quic().await;
+    let roots: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+    let ana = both_ways(&group.ana, roots[0].path()).await;
+    let (ben, cy) = (
+        both_ways(&group.ben, roots[1].path()).await,
+        both_ways(&group.cy, roots[2].path()).await,
+    );
+    let bytes = noise(3 << 20, b"many parts");
+    std::fs::write(ana.join("big.bin"), &bytes).unwrap();
+    let at = |d: &Path| std::fs::read(d.join("big.bin")).ok().as_ref() == Some(&bytes);
+    until("Ana's six parts reach Ben and Cy", &group, || {
+        at(&ben) && at(&cy)
+    })
+    .await;
+    group.close().await;
+}
+
 /// **A synced file is served by a member who did not write it, and to no one outside the group.** Red: provider asking
 /// own folders only; an open gate.
 #[tokio::test]
