@@ -1334,7 +1334,7 @@ fn a_hold_is_kept_in_the_lend_s_file_until_its_lender_approves_again() {
     );
 }
 
-/// A hold waits a moment for another change holding the lend's lock (SHARE_BINDING_REVIEWS §7 #5). Planted: `hold`
+/// A hold waits a moment for another change holding the lend's lock (SHARE_BINDING_REVIEWS §7 #5). Planted: `held_in_file`
 /// asking once.
 #[test]
 fn a_hold_waits_a_moment_for_another_change_holding_the_lend_s_lock() {

@@ -72,7 +72,7 @@ pub(crate) async fn bound((net, dir, lend): Judged<'_>) -> Result<Bound, Unsent>
     judged((net, dir, lend), read).await.map(|()| Bound(stream))
 }
 
-/// [`checked`]; where held, approved afresh as its lender would ([`renewed`], [`adopted`]), else a UDP share held in its file.
+/// [`checked`]; where held, approved afresh as its lender would ([`renewed`], [`adopted`]), else [`held_in_file`].
 pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Result<(), Unsent> {
     let checked = checked(lend, &read);
     // Only its lender lifts a hold (`renewed`, `adopted`), so a held lend's checks, a UDP one's each packet, read no more.
@@ -97,12 +97,8 @@ pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Resu
             adopted(dir, lend, &read, answering, Vouch::Follows)
         }
         (Ok(()), _, Ok((_, took))) if unread => {
-            followed(
-                dir,
-                lend,
-                &took,
-                net.answering(lend.raw(), port, None).await,
-            );
+            let answering = net.answering(lend.raw(), port, None).await;
+            followed(dir, lend, &took, answering);
             Ok(())
         }
         (checked, ..) => checked,
@@ -364,25 +360,20 @@ fn checked(lend: &Lend, read: &PortRead) -> Result<(), Unsent> {
     checked
 }
 
-/// `checked`, a UDP share held as another's then held in its file until reapproved ([`hold`]).
+/// `checked`; a UDP share held as another's held in its file until reapproved (SHARE_BINDING_REVIEWS §6 #3), only
+/// while its approval is the one judged.
 fn held_in_file(dir: &Path, lend: &Lend, checked: Result<(), Unsent>) -> Result<(), Unsent> {
     let seen = checked == Err(Unsent::Held(Hold::Another)) && lend.raw() == Raw::Udp;
     if seen && lend.terms.approved.as_ref().is_some_and(|a| !a.held) {
-        hold(dir, lend);
+        let kept = mutated(dir, &lend.name, |now| {
+            let judged = now.terms.approved == lend.terms.approved;
+            if let Some(approved) = now.terms.approved.as_mut().filter(|_| judged) {
+                approved.held = true;
+            }
+        });
+        tracing::warn!(target: "door", lend = %lend.name, ?kept, "door: held until its lender approves again — a program not approved was seen where the door reaches it");
     }
     checked
-}
-
-/// Holds `lend` in its file until reapproved, across restarts (SHARE_BINDING_REVIEWS §6 #3), only while its approval is
-/// the one judged ([`mutated`]).
-fn hold(dir: &Path, lend: &Lend) {
-    let kept = mutated(dir, &lend.name, |now| {
-        let judged = now.terms.approved == lend.terms.approved;
-        if let Some(approved) = now.terms.approved.as_mut().filter(|_| judged) {
-            approved.held = true;
-        }
-    });
-    tracing::warn!(target: "door", lend = %lend.name, ?kept, "door: held until its lender approves again — a program not approved was seen where the door reaches it");
 }
 
 /// `edit` made to the lend `name`'s file ([`crate::lend::mutate`]) unless it changes nothing; a lock held waited on 20 ms.
