@@ -89,6 +89,27 @@ const UNSAID = { said: '', terms: undefined, review: undefined, ask: undefined, 
 const SENDS = 'Apps your friends open can also send it requests, each after that friend says yes.';
 
 /**
+ * What Lend posts: the name and kind typed, `null` where none is, and the
+ * paths to keep back and the tick to save them only where it was asked.
+ * @param {State} state
+ * @returns {Effect}
+ */
+const lendOf = (state) => ({
+  run: 'lend',
+  port: state.port,
+  name: state.name.trim() || null,
+  kind: state.kind.trim() || null,
+  groups: state.groups,
+  terms: state.terms ?? null,
+  pid: state.pid ?? null,
+  start: state.start ?? null,
+  ...(state.review && { token: state.review.token }),
+  keeps: state.ask ? (state.keeps ?? '') : null,
+  save: Boolean(state.ask && state.save),
+  failed: 'refused',
+});
+
+/**
  * @param {Home} home
  * @returns {Machine<State, Message, Effect>}
  */
@@ -129,25 +150,7 @@ export const LEND = (home) => ({
           return no(state, 'a lend is under way, and is answered first');
         if (state.groups.length === 0)
           return go(state, {}, { said: 'Choose which groups can open this first.' });
-        return go(
-          state,
-          { lend: 'lending' },
-          {},
-          {
-            run: 'lend',
-            port: state.port,
-            name: state.name.trim() || null,
-            kind: state.kind.trim() || null,
-            groups: state.groups,
-            terms: state.terms ?? null,
-            pid: state.pid ?? null,
-            start: state.start ?? null,
-            ...(state.review && { token: state.review.token }),
-            keeps: state.ask ? (state.keeps ?? '') : null,
-            save: Boolean(state.ask && state.save),
-            failed: 'refused',
-          },
-        );
+        return go(state, { lend: 'lending' }, {}, lendOf(state));
       case 'lent':
         return go(
           state,

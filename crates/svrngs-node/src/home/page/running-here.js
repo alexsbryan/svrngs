@@ -17,7 +17,7 @@ import { answered, needs } from './running-look.js?v=__VERSION__';
 import { again, get, post } from './routes.js?v=__VERSION__';
 /** @import { Home } from './group.js?v=__VERSION__' */
 /** @import { Choice } from './group-choice.js?v=__VERSION__' */
-/** @import { Ask, Message as Lending, Paths } from './lend-found.js?v=__VERSION__' */
+/** @import { Message as Lending, Paths, State as Lend } from './lend-found.js?v=__VERSION__' */
 /** @import { Shown, State } from './running-look.js?v=__VERSION__' */
 /** @import { Drawn, Targeted } from '../ui/view.js?v=__VERSION__' */
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
@@ -98,30 +98,41 @@ const Details = ({ keeps, sends, rows = [], by = '' }) =>
   </details>`;
 
 // The one question of a program svrngs ships no terms for (lend-found.js
-// `Ask`): what its group's file dropped, the paths to keep back, filled with
-// what it offers and named by the question, and a tick to save them as the
-// group's terms.
-/** @param {{ ask: Ask, keeps: string, save: boolean, kind: string, port: number, waiting: boolean, send: (m: Lending) => void }} props */
-const KeepBack = ({ ask, keeps, save, kind, port, waiting, send }) => {
-  const hint = `keeps-${port}`;
-  const ticked = (/** @type {Targeted<HTMLInputElement>} */ t) =>
-    send({ type: 'save', on: t.currentTarget.checked });
+// `Ask`), none where it asks none: what its group's file dropped, the paths
+// to keep back, filled with what it offers and named by the question, and a
+// tick to save them as the group's terms.
+/** @param {{ state: Lend, kind: string, waiting: boolean, send: (m: Lending) => void }} props */
+const KeepBack = ({ state, kind, waiting, send }) => {
+  const { ask } = state;
+  if (!ask) return null;
+  const hint = `keeps-${state.port}`;
+  const ticked = (/** @type {Targeted<HTMLInputElement>} */ event) =>
+    send({ type: 'save', on: event.currentTarget.checked });
   return html`
     ${ask.reopened && html`<p>${ask.reopened}</p>`}
     <p>
       <${Field}
         name="keeps"
         words=${`${ask.question} `}
-        value=${keeps}
+        value=${state.keeps ?? ''}
         attrs=${{ disabled: waiting, 'aria-describedby': hint }}
         send=${send}
       />
     </p>
     <p id=${hint}>Paths with a space between. Leave it empty to keep nothing back.</p>
-    <${Tick} on=${save} disabled=${waiting} change=${ticked}>
-      Save these as your group’s terms for ${kind}, so whoever lends it next starts from them
+    <${Tick} on=${state.save ?? false} disabled=${waiting} change=${ticked}>
+      Save these as your group’s terms for ${state.kind.trim() || kind}, so whoever lends it next starts from them
     </${Tick}>
   `;
+};
+
+// A lend made, said in its line with what became of a save of its paths.
+/** @param {{ state: Lend, names: string, done: { current: HTMLParagraphElement | null } }} props */
+const Lit = ({ state, names, done }) => {
+  // `state.l` is the lend 'lent' made, which set 'lent' with it.
+  const lent = /** @type {Shown} */ (state.l);
+  const saved = state.saved ? ` ${state.saved}` : '';
+  return html`<li><p class="lit" tabindex="-1" data-lent=${lent.name} ref=${done}>Lent to ${names}.${saved}</p></li>`;
 };
 
 /** @param {FoundProps} props */
@@ -139,12 +150,7 @@ export function Found({ r: shown, groups, home }) {
   const names = chosen(groups, state.groups).join(' and ');
   const done = useRef(/** @type {HTMLParagraphElement | null} */ (null));
   useEffect(() => done.current?.focus(), [state.at.lend]);
-  if (state.at.lend === 'lent') {
-    // `state.l` is the lend 'lent' made, which set 'lent' with it.
-    const lent = /** @type {Shown} */ (state.l);
-    const saved = state.saved ? ` ${state.saved}` : '';
-    return html`<li><p class="lit" tabindex="-1" data-lent=${lent.name} ref=${done}>Lent to ${names}.${saved}</p></li>`;
-  }
+  if (state.at.lend === 'lent') return html`<${Lit} state=${state} names=${names} done=${done} />`;
   const fields =
     !shown.kind &&
     FIELDS.map(
@@ -166,16 +172,7 @@ export function Found({ r: shown, groups, home }) {
           waiting=${busy === 'busy'}
           send=${send}
         />
-        ${state.ask &&
-        html`<${KeepBack}
-          ask=${state.ask}
-          keeps=${state.keeps ?? ''}
-          save=${state.save ?? false}
-          kind=${state.kind.trim() || kind}
-          port=${state.port}
-          waiting=${busy === 'busy'}
-          send=${send}
-        />`}
+        <${KeepBack} state=${state} kind=${kind} waiting=${busy === 'busy'} send=${send} />
         <${Act}
           words=${state.review ? 'Yes, lend it' : words}
           doing=${{ state: busy }}
