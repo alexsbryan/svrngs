@@ -759,8 +759,8 @@ pub(crate) fn dirs_of(data_dir: &Path, group: &str) -> Result<Vec<PathBuf>, Stri
         .collect())
 }
 
-/// Saves what `lend` keeps back as its groups' `programs/<kind>.txt`, `terms` the file it was lent with, in each one's
-/// own folder here ([`carried::own_folder`]), where `agreed` reads it.
+/// Writes `terms`, the file `lend` was lent with, holding its kept paths, as `programs/<kind>.txt` in each group's own
+/// folder ([`carried::own_folder`]).
 pub fn save_terms(data_dir: &Path, lend: &crate::lend::Lend, terms: &str) -> String {
     let (kind, text) = (
         &lend.kind,

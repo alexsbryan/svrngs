@@ -1808,8 +1808,8 @@ async fn what_the_page_lends_is_what_it_showed() {
     alex.net().close().await;
 }
 
-/// **The page asks which paths of a program with no shipped terms to keep back** (can-73253e18435e): its review offers
-/// the last lend's, and the answer posted is the lend's own.
+/// **The page asks which paths to keep back of a program with no shipped terms**: it offers the last lend's, and the
+/// answer is the lend's.
 #[tokio::test]
 async fn the_page_asks_which_paths_to_keep_back() {
     let dir = tempfile::tempdir().unwrap();

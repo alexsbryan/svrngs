@@ -485,8 +485,8 @@ impl std::io::Write for Traced {
     }
 }
 
-/// **A node dropped leaves nothing of its folders running** (node.rs `Stop`): the `folder` target says only its loop's
-/// end. Red: `Host::stopping` uncancelled.
+/// **A node dropped leaves nothing of its folders running** (node.rs `Stop`): `folder` says only its loop ended. Red:
+/// `Host::stopping` uncancelled.
 #[tokio::test]
 async fn a_node_dropped_leaves_no_task_of_its_folders_running() {
     let root = tempfile::tempdir().unwrap();
