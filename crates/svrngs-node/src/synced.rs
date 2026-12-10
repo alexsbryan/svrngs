@@ -502,7 +502,7 @@ impl Folders {
 
     /// Settles `k.path`'s versions as this computer's person: `keep` at the path, others deleted; none chosen, each
     /// copy beside it its own file.
-    pub(crate) async fn settle(&self, k: &super::Keeping) -> Result<(), FolderError> {
+    pub(crate) async fn keep_versions(&self, k: &super::Keeping) -> Result<(), FolderError> {
         let folder = folder_of(&k.dir, &k.group);
         let read = self.layout(&k.group)?;
         let heads = read

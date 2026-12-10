@@ -2503,7 +2503,7 @@ Seven calls:
    directory, so it syncs as deletes. Every path with several versions is listed on the
    home page (`conflicts` in `/v1/groups`), whatever the file's type, with
    Keep this one and Keep both: one act this computer writes as its person
-   (`Folders::settle`), served on the home page's own origin alone, never
+   (`Folders::keep_versions`), served on the home page's own origin alone, never
    on the members' protocol. Keep this one writes the chosen bytes at the
    path and deletes every other version; Keep both makes each copy beside
    it a file of its own. Nothing merges, and the conflict's name is

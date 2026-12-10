@@ -20,20 +20,20 @@ import { post } from './routes.js?v=__VERSION__';
 function Versions({ g: group, c, home }) {
   const [refused, refuse] = useState('');
   /** @param {string | null} keep */
-  const settle = (keep) =>
+  const choose = (keep) =>
     post('/folder/keep', { group: group.id, dir: c.dir, path: c.path, keep }).then(
       () => home({ type: 'again' }),
       (/** @type {Error} */ why) => refuse(` It was not settled: ${why.message}.`),
     );
   const two = c.copies.length === 2;
   const keep = (/** @type {string} */ copy) =>
-    html`<li key=${copy}>${copy} <button onClick=${() => settle(copy)} aria-label=${`Keep this one: ${copy}`}>Keep this one</button></li>`;
+    html`<li key=${copy}>${copy} <button onClick=${() => choose(copy)} aria-label=${`Keep this one: ${copy}`}>Keep this one</button></li>`;
   return html`
     <fieldset>
       <legend>${c.path.split('/').pop()} changed on ${two ? 'two' : c.copies.length} computers</legend>
       <p>svrngs kept every version. Keep this one puts that version at ${c.path} for everyone and removes the others. ${two ? 'Keep both' : 'Keep all'} keeps each as a file of its own.</p>
       <ul>${c.copies.map(keep)}</ul>
-      <p><button onClick=${() => settle(null)}>${two ? 'Keep both' : 'Keep all'}</button>${refused}</p>
+      <p><button onClick=${() => choose(null)}>${two ? 'Keep both' : 'Keep all'}</button>${refused}</p>
     </fieldset>
   `;
 }

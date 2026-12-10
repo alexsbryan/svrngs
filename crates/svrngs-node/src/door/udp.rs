@@ -79,7 +79,7 @@ pub(crate) fn sweep(whole: &mut Fragments, now: Instant) {
     for ((flow, number), (_, parts)) in lost {
         let got: usize = parts.iter().flatten().map(Bytes::len).sum();
         let missing = parts.iter().filter(|p| p.is_none()).count();
-        tracing::debug!(target: "door", flow, number, got, missing, pieces = parts.len(), "udp: a packet dropped — a piece of it was lost on the way");
+        tracing::debug!(target: "door", flow, number, got, missing, cut_into = parts.len(), "udp: a packet dropped — a fragment of it was lost on the way");
     }
 }
 

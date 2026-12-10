@@ -111,7 +111,7 @@ async fn a_burst_ending_in_a_lost_piece_is_swept_and_said() {
         .filter(|l| l.contains("udp: a packet dropped"))
         .collect();
     assert_eq!(dropped.len(), 1, "{traced}");
-    for field in ["flow=5", "number=3", "got=3570", "missing=1", "pieces=4"] {
+    for field in ["flow=5", "number=3", "got=3570", "missing=1", "cut_into=4"] {
         assert!(dropped[0].contains(field), "{field}: {traced}");
     }
     drop(sent);

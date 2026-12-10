@@ -1440,7 +1440,7 @@ async fn keep_version(State(at): State<Asking>, Json(k): Json<crate::folder::Kee
     if !listed {
         return LendRefusal::closed("that is not this group's folder");
     }
-    match at.door.folders.settle(&k).await {
+    match at.door.folders.keep_versions(&k).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(why) => LendRefusal::closed(why.to_string()),
     }
