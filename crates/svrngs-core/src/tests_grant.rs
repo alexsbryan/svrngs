@@ -453,3 +453,34 @@ fn an_unheld_correction_does_not_hide_an_invalid_or_wrong_content_grant() {
         );
     }
 }
+
+/// **A holder's line naming no approved content is refused by the pass rules alone** (EUDOXIA_JUDGE §2c, G3):
+/// Eudoxia's `pass::entry` refuses it Unapproved when the line is judged, once, so nothing after needs to ask again.
+#[test]
+fn a_holder_s_line_its_person_approved_no_content_of_is_refused_once_by_the_pass_rules() {
+    use crate::grant::Why;
+    let broad = Pass::approvable(
+        &key(2),
+        &actor_of(&key(HOLDER)),
+        (app("money"), vec![]),
+        2000,
+        Some(actor_of(&key(APPROVER))),
+    );
+    assert!(broad.signed() && broad.op.is_none());
+    let line = held_as(
+        HOLDER,
+        &broad,
+        100,
+        None,
+        act("money/expense", "unapproved"),
+    );
+    let admission = admitted(std::slice::from_ref(&line));
+    assert!(admission.ops().is_empty());
+    let refusals: Vec<_> = (admission.gaps().iter())
+        .filter_map(|gap| match gap {
+            RailGap::Ungranted { id, why, .. } if id == &line.id => Some(*why),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(refusals, [Why::Unapproved], "{:?}", admission.gaps());
+}
