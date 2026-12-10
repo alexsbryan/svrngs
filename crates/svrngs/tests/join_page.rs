@@ -10,6 +10,9 @@ mod common;
 
 #[path = "common/made.rs"]
 mod made;
+// A build's `svrngs relay` as a person runs it, the last release's too.
+#[path = "common/as_main.rs"]
+mod as_main;
 use common::timing;
 use std::num::NonZeroU16;
 use std::process::Stdio;
@@ -742,4 +745,81 @@ async fn a_group_meets_at_a_stock_iroh_relay(engine: harness::Engine) {
     assert_eq!(home.as_deref(), Some(plain.as_str()), "{seen:#}");
     assert!(in_house(&seen["first"], "Pia"), "{seen:#}");
     assert_eq!(seen["opened"]["text"], "hi", "{seen:#}");
+}
+
+/// Whose `svrngs relay` a group meets at.
+#[derive(Debug, Clone, Copy)]
+enum Relayed {
+    /// The last release's (iroh-relay 1.4.2), its test binary from scenes/last-release.sh.
+    Last,
+    /// This build's (iroh-relay 1.6.0), [`svrngs::relay::spawn`] in this test.
+    This,
+}
+
+/// The last release's svrngs test binary, made once a checkout by scenes/last-release.sh as the upgrade gate makes it.
+fn last_release() -> std::path::PathBuf {
+    let made = std::process::Command::new("sh")
+        .arg("crates/svrngs/tests/scenes/last-release.sh")
+        .arg("last")
+        .current_dir(harness::repo())
+        .output()
+        .expect("sh runs");
+    let said = String::from_utf8_lossy(&made.stdout);
+    let why = String::from_utf8_lossy(&made.stderr);
+    assert!(
+        made.status.success(),
+        "the last release's svrngs was not made: {said}{why}"
+    );
+    said.lines()
+        .last()
+        .expect("last-release.sh prints the binary")
+        .into()
+}
+
+/// A phone joins Sam's house at `relayed`'s `svrngs relay --open` alone: Sam plainly, the page by the harness's TLS front.
+async fn a_phone_joins_at_a_svrngs_relay_of(engine: harness::Engine, relayed: Relayed) {
+    use svrngs_core::relay::Url;
+    let dir = tempfile::tempdir().unwrap();
+    let (_last, _this, plain) = match relayed {
+        Relayed::Last => {
+            let (child, url) = as_main::relaying(&last_release(), dir.path(), "127.0.0.1:0").await;
+            (Some(child), None, url)
+        }
+        Relayed::This => {
+            let at = svrngs::relay::At::Here("127.0.0.1:0".parse().unwrap());
+            let asked = svrngs::relay::Relay { at, open: true };
+            let server = svrngs::relay::spawn(&asked, dir.path()).await.unwrap();
+            let url = format!("http://{}/", server.http_addr().unwrap());
+            (None, Some(server), url)
+        }
+    };
+    let inner = plain.trim_start_matches("http://").trim_end_matches('/');
+    let https = format!("https://{}/", harness::front(inner.parse().unwrap()).await);
+    let dead = format!("http://127.0.0.1:{}/", free());
+    let (plain, https) = (Url::parse(&plain).unwrap(), Url::parse(&https).unwrap());
+    let (seen, _, home) = phone_joins_through(engine, plain.clone(), &dead, vec![https]).await;
+    assert_eq!(
+        home.as_deref(),
+        Some(plain.as_str()),
+        "{relayed:?}: {seen:#}"
+    );
+    assert!(in_house(&seen["first"], "Pia"), "{relayed:?}: {seen:#}");
+    assert_eq!(seen["opened"]["text"], "hi", "{relayed:?}: {seen:#}");
+}
+
+in_webkit!(
+    /// The page joins a this-build computer at the last release's `svrngs relay`, not yet updated. Plant: the link at
+    /// a dead relay.
+    a_phone_joins_at_the_last_release_s_relay
+);
+async fn a_phone_joins_at_the_last_release_s_relay(engine: harness::Engine) {
+    a_phone_joins_at_a_svrngs_relay_of(engine, Relayed::Last).await;
+}
+
+in_webkit!(
+    /// As `a_phone_joins_at_the_last_release_s_relay`, at this build's `svrngs relay`.
+    a_phone_joins_at_this_build_s_relay
+);
+async fn a_phone_joins_at_this_build_s_relay(engine: harness::Engine) {
+    a_phone_joins_at_a_svrngs_relay_of(engine, Relayed::This).await;
 }
