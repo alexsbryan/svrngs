@@ -307,7 +307,7 @@ pub fn approve(
         Err(Refused::Another) => Err(ShareRefusal::AlsoListens(port)),
         Err(Refused::Elsewhere(at)) => Err(ShareRefusal::Elsewhere(port, at)),
         Ok(a) if raw == Raw::Udp && a.at.is_ipv6() => Err(ShareRefusal::UdpOnIpv6(port)),
-        Ok(_) if raw == Raw::Udp && read.beside => Err(ShareRefusal::UdpBeside(port)),
+        Ok(_) if !alone(raw, &read) => Err(ShareRefusal::UdpBeside(port)),
         Ok(a) if shown.is_some_and(|t| t != token(&a)) => Err(ShareRefusal::Changed(port)),
         Ok(a) => covered(&a)
             .map(|said| (a, said))
@@ -315,6 +315,12 @@ pub fn approve(
     };
     tracing::debug!(target: "share", port, ?raw, ?pid, ?shown, read = ?read.read, answers = ?read.shown, ?approved, "share: what answers on the port, approved with what each socket it covers is shown as, or why not");
     approved
+}
+
+/// Whether no other account could listen beside what answers unseen: Share's refusal and a kept lend's renewal
+/// ([`crate::door::bound`]) both ask it.
+pub(crate) fn alone(raw: Raw, read: &Answering) -> bool {
+    raw != Raw::Udp || !read.beside
 }
 
 /// The grant an approval of `lend` makes (KEEP_SHARING_ON_RESTART §2): the unit whose job answers, not transient, with

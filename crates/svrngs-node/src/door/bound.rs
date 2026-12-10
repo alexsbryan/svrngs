@@ -13,9 +13,14 @@ use crate::door::Using;
 use crate::iroh::{Duplex, Net, PortAnswer, PortRead};
 use crate::job::{Keep, Now, Scope};
 use crate::lend::{Follows, Hold, Lend, LendError, LendName, Raw, Terms};
-use crate::share::ShareRefusal;
+use crate::share::{self, ShareRefusal};
 use crate::uid::{Conn, Unread};
 use eudoxia_community::binding::{self, Approved, Chosen, Held, Read, Took};
+
+/// Why a kept UDP lend isn't renewed where its port can't be kept to it alone, as Share refuses it
+/// ([`ShareRefusal::UdpBeside`]).
+const BESIDE: &str =
+    "it listens on every address and lets other programs listen beside it, or can't be read";
 
 /// How long a share's port has to take a connection; a body then takes as long as it takes.
 pub(crate) const CONNECT_WITHIN: Duration = Duration::from_secs(10);
@@ -80,6 +85,10 @@ pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Resu
         (checked, ..) if held => checked,
         (Err(Unsent::Held(Hold::Another)), Some(keep), Ok(read)) => {
             let job = net.job(keep.unit.clone(), cgroup(&read)).await;
+            let read_alone = |a: PortAnswer| a.is_ok_and(|a| share::alone(Raw::Udp, &a));
+            let alone =
+                lend.raw() == Raw::Tcp || read_alone(net.answering(Raw::Udp, port, None).await);
+            let job = alone.then_some(()).ok_or(BESIDE).and(job);
             renewed(dir, lend, keep, (&read, job))
         }
         (Err(Unsent::Held(held)), _, Ok(read))
@@ -168,7 +177,7 @@ pub(crate) fn adopted(
     let fresh = || {
         let not = |why| (Unsent::Held(held), why);
         let port = lend.port().ok_or(not("no port"))?;
-        let approving = crate::share::approve((port, lend.raw()), answering, None, None);
+        let approving = share::approve((port, lend.raw()), answering, None, None);
         let (new, _) = approving.map_err(|refused| match refused {
             ShareRefusal::NothingListens(_) => (Unsent::Away, "nothing answers"),
             _ => not("what answers isn't what its lender could approve"),

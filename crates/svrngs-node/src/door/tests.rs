@@ -2636,6 +2636,37 @@ async fn a_udp_lend_kept_to_a_unit_is_renewed_after_it_restarts() {
     assert!(now().terms.approved.unwrap().held, "held in its file");
 }
 
+/// **A kept UDP lend whose program starts again letting another account listen beside it isn't renewed**, as Share
+/// refuses it.
+#[tokio::test]
+async fn a_kept_udp_lend_another_account_could_listen_beside_is_not_renewed() {
+    use crate::job::{Keep, Now, Scope};
+    use bound::Unsent;
+    let (wire, dir) = (crate::node::Wire::default(), tempfile::tempdir().unwrap());
+    let key = crate::iroh::SecretKey::from_bytes(&[13; 32]).public();
+    let net = wire.net(key);
+    let keep = Keep {
+        unit: "game.service".into(),
+        files: "f1".into(),
+    };
+    let kept = |t: &mut crate::lend::Terms| t.keep = Some(keep.clone());
+    let (game, flow, ..) = a_udp_lend("game", (&wire, key), dir.path(), kept).await;
+    let port = game.port().unwrap().get();
+    let now = || crate::lend::read(dir.path(), &game.name).unwrap().unwrap();
+    let scope = Scope::Cgroups([5].into());
+    let whole = "f1".into();
+    wire.jobs(key, "game.service", Ok(Now { keep, whole, scope }));
+    let restarted = in_unit(2, 5, 1);
+    let mut beside = answering_as(&restarted, None).unwrap();
+    beside.beside = true;
+    wire.answers(key, port, Ok(beside));
+    wire.reads(key, port, Ok(restarted));
+    let net: &dyn crate::iroh::Net = &net;
+    let check = flow.check((net, dir.path(), &now())).await;
+    assert_eq!(check, Err(Unsent::Held(Hold::Another)), "not renewed");
+    assert!(now().terms.approved.unwrap().held, "held in its file");
+}
+
 /// A grant is renewed by what runs or as the last release made it, else `Changed`; the last release's grant is taken
 /// once and rewritten as one made now.
 #[test]
