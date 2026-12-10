@@ -617,12 +617,7 @@ impl Host {
         loop {
             every.tick().await;
             let count = self.transport.ratelimited();
-            let at_build = self
-                .held
-                .borrow()
-                .relays
-                .iter()
-                .any(|r| self.build.contains(r));
+            let at_build = (self.held.borrow().relays.iter()).any(|r| self.build.contains(r));
             let spent = at_build && (count > seen || self.share.borrow().limited);
             self.share
                 .send_if_modified(|s| std::mem::replace(&mut s.limited, spent) != spent);
