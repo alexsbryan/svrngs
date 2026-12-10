@@ -59,6 +59,18 @@ const ASLEEP_FOR: Duration = Duration::from_secs(60);
 /// what it no longer keeps if so (syp-4 b).
 const SWEEP: Duration = Duration::from_secs(1);
 
+/// A group's record of what it holds here: a tag `ours/<group>/<hash>`, set only as its own sync, fetch or
+/// app put the hash here.
+const OURS: &str = "ours/";
+
+/// The first tag name past every [`OURS`] one.
+const OURS_END: &str = "ours0";
+
+/// The tag that records `hash` held here for `group`.
+fn ours(group: &str, hash: Hash) -> String {
+    format!("{OURS}{group}/{hash}")
+}
+
 /// What the store's sweep asks the node: what to keep, or `None` to keep
 /// everything this time.
 type KeepAsk = oneshot::Sender<Option<HashSet<Hash>>>;
@@ -186,10 +198,11 @@ impl Folders {
             .await
             .map_err(|e| format!("the blob store: {e}"))?;
         let store: Store = (*fs).clone();
-        // Nothing of the folders' is tagged since syp-4 (b): a tag a spike's
-        // take left would keep its version past every layout.
-        let untagged = store.tags().delete_all().await;
-        let untagged = untagged.map_err(|e| format!("the blob store's tags: {e}"))?;
+        // Nothing else of the folders' is tagged since syp-4 (b): a tag a spike's take left would keep its version
+        // past every layout.
+        let (tags, gone) = (store.tags(), |e| format!("the blob store's tags: {e}"));
+        let untagged = tags.delete_range(..OURS).await.map_err(gone)?
+            + tags.delete_range(OURS_END..).await.map_err(gone)?;
         let folders = Folders {
             store: store.clone(),
             inline,
@@ -234,13 +247,25 @@ impl Folders {
                 answer.send(None).ok();
                 continue;
             }
+            // Listed before what is kept is read, so a group's tag set since is never dropped.
+            let tagged = self.store.tags().list_prefix(OURS).await;
+            let tagged = tagged.inspect_err(|e| tracing::warn!(target: "folder", error = %e, "folder: the groups' tags cannot be listed, so none is dropped this time"));
+            let tagged: Vec<_> = match tagged {
+                Ok(tagged) => tagged.filter_map(Result::ok).collect().await,
+                Err(_) => Vec::new(),
+            };
             let keep = self.keep(now);
             read_at = at.filter(|_| keep.is_some());
             let sweep = keep.is_some() && keep != last;
-            if sweep {
-                let kept = keep.as_ref().map_or(0, HashSet::len);
-                tracing::debug!(target: "folder", kept, puts_let_go = fresh.len(), "folder: what the store keeps changed, so it drops every other version");
-                last.clone_from(&keep);
+            if let Some(kept) = keep.as_ref().filter(|_| sweep) {
+                let stale: Vec<_> = tagged.iter().filter(|t| !kept.contains(&t.hash)).collect();
+                for tag in &stale {
+                    self.store.tags().delete(&tag.name).await.ok();
+                }
+                tracing::debug!(target: "folder", kept = kept.len(), stale = stale.len(), puts_let_go = fresh.len(), "folder: what the store keeps changed, so it drops every other version, and each group's tag of one");
+                // This sweep marked those tags before it asked, so the next drops their bytes.
+                last = keep.clone().filter(|_| stale.is_empty());
+                read_at = read_at.filter(|_| stale.is_empty());
             }
             answer.send(keep.filter(|_| sweep)).ok();
         }
@@ -427,11 +452,31 @@ impl Folders {
         Ok(done)
     }
 
-    /// Whether a group `dialer` stands in places `hash` by synced folder, running app or unlapsed placement: the one
-    /// rule of who receives a group's bytes.
-    fn serves(&self, hash: Hash, dialer: &str, now: Instant) -> bool {
+    /// `hashes` held here for `group`, by its own sync, fetch or app: tagged ([`OURS`]), so it outlives a
+    /// restart.
+    async fn ours_in(&self, group: &str, hashes: impl IntoIterator<Item = Hash>) {
+        for hash in hashes {
+            let set = self.store.tags().set(ours(group, hash), hash).await;
+            set.inspect_err(|e| tracing::warn!(target: "folder", %hash, namespace = group, error = %e, "folder: not tagged as held for the group, so not served to it")).ok();
+        }
+    }
+
+    /// Whether `hash` is held here for `group` ([`Self::ours_in`]); an unread tag is none.
+    async fn ours_of(&self, group: &str, hash: Hash) -> bool {
+        let tag = self.store.tags().get(ours(group, hash)).await;
+        tag.inspect_err(|e| tracing::warn!(target: "folder", %hash, namespace = group, error = %e, "folder: the group's tag cannot be read, so the hash is not held for it")).is_ok_and(|t| t.is_some())
+    }
+
+    /// Whether a group `dialer` stands in holds `hash` here and places it (folder, app or placement): the one
+    /// rule of who gets a group's bytes.
+    async fn serves(&self, hash: Hash, dialer: Option<&str>, now: Instant) -> bool {
+        let Some(dialer) = dialer else { return false };
         let groups = self.host.rail.standings().unwrap_or_default();
         for (ns, _) in groups.iter().filter(|(_, m)| m.contains_key(dialer)) {
+            if !self.ours_of(ns, hash).await {
+                tracing::debug!(target: "folder", namespace = ns, dialer, "folder: not served by this group — its own sync and apps never placed the hash here");
+                continue;
+            }
             if matches!(self.held(hash, ns, now), blob::Holds::For { .. }) {
                 tracing::debug!(target: "folder", namespace = ns, dialer, "folder: the dialer stands in a group an app placed the hash in, not lapsed");
                 return true;
@@ -450,8 +495,8 @@ impl Folders {
         false
     }
 
-    /// Make `hash` held here whole, verified, by parts from several holders at once ([`swarm`]), the lately silent
-    /// last. `Ok` names who gave last.
+    /// Make `hash` held here whole for `group`, verified, by parts from its holders at once ([`swarm`]), the lately
+    /// silent last. `Ok` names who gave last.
     #[expect(
         clippy::disallowed_methods,
         reason = "the fetch is an adapter: it times what a holder takes, and when one did not answer"
@@ -459,8 +504,9 @@ impl Folders {
     async fn hold(
         &self,
         hash: Hash,
+        group: &str,
         holders: &[String],
-    ) -> Result<Option<String>, Vec<(String, String)>> {
+    ) -> Result<Option<String>, Unheld> {
         let mut order: Vec<&String> = holders.iter().filter(|k| **k != self.host.actor).collect();
         let lately = self.unanswered.borrow().clone();
         order.sort_by_key(|k| lately.get(*k).is_some_and(|t| t.elapsed() < ASLEEP_FOR));
@@ -477,7 +523,12 @@ impl Folders {
             let local =
                 local.map_err(|e| vec![(self.host.actor.clone(), format!("the store: {e}"))])?;
             if local.is_complete() {
+                if from.is_none() && !self.ours_of(group, hash).await {
+                    return self.anew(hash, group, &order).await.map(Some);
+                }
                 tracing::info!(target: "folder", %hash, holder = ?from, "folder: fetched, verified");
+                // Given none of it now, it was held for the group already.
+                self.ours_in(group, from.as_ref().map(|_| hash)).await;
                 return Ok(from);
             }
             for (part, h, want) in swarm.asks(&local, Instant::now()) {
@@ -534,6 +585,31 @@ impl Folders {
                 }
             }
         }
+    }
+
+    /// `hash`, held whole here for another group alone, asked whole again of `group`'s holders in turn: never taken as
+    /// its own.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an adapter: it marks when a holder did not answer"
+    )]
+    async fn anew(&self, hash: Hash, group: &str, order: &[&String]) -> Result<String, Unheld> {
+        tracing::debug!(target: "folder", %hash, namespace = group, "folder: held whole, but not for this group, so asked whole again of its holders");
+        let mut why = Vec::new();
+        for key in order {
+            match self.fetch(key, GetRequest::blob(hash)).await {
+                Ok(_) => {
+                    tracing::info!(target: "folder", %hash, holder = %key, "folder: fetched whole again for the group, verified");
+                    self.ours_in(group, [hash]).await;
+                    return Ok(key.to_string());
+                }
+                Err(nothing) => why.push((
+                    key.to_string(),
+                    self.gave_nothing(key, nothing, Instant::now()),
+                )),
+            }
+        }
+        Err(why)
     }
 
     /// What `key`, `h` in a fetch's order, says it holds of `hash` each time it grows, sent `told` until the fetch ends.
@@ -632,6 +708,9 @@ impl Folders {
         done
     }
 }
+
+/// Each holder asked for a hash and why it gave nothing, or the store's own fault by this computer's key.
+type Unheld = Vec<(String, String)>;
 
 /// Why a holder gave nothing of a fetch.
 enum Nothing {
@@ -734,9 +813,9 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
                     let (dialer, folders) = (dialers.get(&conn).cloned(), folders.clone());
                     tokio::spawn(async move {
                         // Who may not get a hash may not learn what is held of it (B2), refused as a get is (B13).
-                        let shares = dialer
-                            .as_ref()
-                            .is_some_and(|d| folders.serves(hash, d, Instant::now()));
+                        let shares = folders
+                            .serves(hash, dialer.as_deref(), Instant::now())
+                            .await;
                         tracing::debug!(target: "folder", %hash, conn, ?dialer, shares, "folder: an observe, told only as a get of the hash would be served");
                         let answer = shares.then_some(()).ok_or(AbortReason::Permission);
                         asked.tx.send(answer).await.ok();
@@ -777,7 +856,7 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
                 let t0 = Instant::now();
                 // One blob per get, the one `serves` is asked of: ranges past the root's own are refused (`is_blob`).
                 let blob = asked.inner.request.ranges.is_blob();
-                let shares = blob && dialer.as_ref().is_some_and(|d| folders.serves(hash, d, t0));
+                let shares = blob && folders.serves(hash, dialer.as_deref(), t0).await;
                 let record_ms = t0.elapsed().as_micros() as f64 / 1000.0;
                 if !shares {
                     tracing::info!(target: "folder", %hash, conn, request, ?dialer, ranges = ?asked.inner.request.ranges, blob, record_ms, "folder: refused — a get past one blob, or no synced folder or app of a group the dialer stands in places the hash, or it lapsed");

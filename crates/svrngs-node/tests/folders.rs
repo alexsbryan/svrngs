@@ -816,6 +816,47 @@ async fn a_bitfield_is_told_only_as_a_get_would_be_served() {
     );
 }
 
+/// **A group's folder serves only what its own sync placed**: films' file, named in house, reaches neither Cy
+/// nor Ana's house.
+#[tokio::test]
+async fn a_group_s_folder_serves_only_what_its_own_sync_placed() {
+    use iroh_blobs::protocol::GetRequest;
+    use svrngs_core::{Change, ContentHash, SyncFolder, SyncPath};
+    let at = films_beside_house().await;
+    let house = seed("house", 7).id();
+    let named = Change {
+        path: SyncPath::parse("named.bin").unwrap(),
+        now: Some((ContentHash::from_bytes(*at.films.as_bytes()), 300_000)),
+        base: None,
+    };
+    let act = SyncFolder {
+        folder: "Shared".into(),
+        changes: vec![named],
+    };
+    at.group.cy.rail().commit(&house, &act).unwrap().unwrap();
+    let layout = || at.group.ana.rail().admission(&house).unwrap().layout();
+    let placed = || layout().iter().any(|p| p.path.as_str() == "named.bin");
+    until("Cy's act reaches Ana", &at.group, placed).await;
+    // Three steps more, for what Ana's house step would write.
+    for _ in 0..3 {
+        at.group.settle().await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let (store, conn) = cy_to_ana(&at, dir.path()).await;
+    let asked = store.remote().execute_get(conn, GetRequest::blob(at.films));
+    let got = tokio::time::timeout(timing::HANG_GUARD, asked).await;
+    let got = got
+        .expect("an answer inside the hang guard")
+        .map(|s| s.payload_bytes_read);
+    let kept = held(&store, at.films).await;
+    let written = at.ana_house.join("named.bin").exists();
+    at.group.close().await;
+    assert!(got.is_err(), "Ana refuses Cy her films file: {got:?}");
+    assert!(kept.is_empty(), "no byte of it reaches Cy: {kept:?}");
+    assert!(!written, "Ana's house directory never holds her films file");
+}
+
 /// **A group whose record cannot be read is said so, never read as none**; steps stop, files stay. Red:
 /// `admission(ns).ok()` (#119) deleted the file.
 #[cfg(unix)]
