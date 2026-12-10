@@ -68,7 +68,7 @@ pub const ONLINE_WAIT: Duration = Duration::from_secs(10);
 const SHARE_ASKED_EVERY: Duration = Duration::from_secs(1);
 
 /// The link to the build's relay (RELAY_COMMONS 3): once rate-limited, the share stays spent for that connection, since
-/// iroh 1.4.2 cannot remake one.
+/// iroh 1.6.0 cannot remake one.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Share {
     /// Whether the relay has reported this computer's connection rate
