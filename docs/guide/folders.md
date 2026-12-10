@@ -3,8 +3,9 @@
 svrngs can keep a folder the same on everyone's computer in a group: drop a
 file in yours, and it appears in theirs.
 
-Folders reach computers only. A phone or an e-reader can't hold a folder's
-files yet: it opens what your group lends in its browser. For something
+Folders reach computers only. Today a phone or an e-reader reaches what
+your group lends and the group's database, in its browser, not the files
+in a shared folder. For something
 your group changes together from phones too, like a list or a board, use
 an app on [the group's database](database.md).
 

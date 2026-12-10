@@ -18,10 +18,8 @@ no account. He opens the group's link Sam sent him in Safari and taps
 reaches nothing else on Sam's Mac. Someone not in the group gets nothing,
 and Sam opened no port on his router. ([Lend what you run](lend.md))
 
-Sam's notes can open the same way: [Notes](../../apps/notes/README.md)
-runs beside a folder of Markdown files and lends it, so he can read and
-edit them from his phone's browser. Only while the Mac is awake, Markdown
-only, and no offline editing; it hasn't been tried on an e-ink tablet.
+Today a phone reaches what you lend and your group's
+[database](database.md), not the files in a [shared folder](folders.md).
 
 ## The boundary is yours to write
 
