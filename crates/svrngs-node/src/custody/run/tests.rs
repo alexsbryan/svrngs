@@ -157,3 +157,31 @@ fn custody_s_container_publishes_its_udp_port_at_127_0_0_1_alone() {
     );
     assert!(!published("", 34567), "no container running");
 }
+
+/// Podman's gvproxy is the pid in the file Podman keeps beside its machine's API socket, never one named so.
+#[cfg(target_os = "macos")]
+#[test]
+fn podman_s_gvproxy_is_the_pid_podman_keeps_beside_its_api_socket() {
+    #[derive(Debug)]
+    struct Inspect(String);
+    impl svrngs_keeper::podman::Runs for Inspect {
+        fn run(
+            &self,
+            args: &[&str],
+            _: &[(OsString, OsString)],
+        ) -> Result<(i32, String, String), String> {
+            assert_eq!(args[..2], ["machine", "inspect"]);
+            Ok((0, self.0.clone(), String::new()))
+        }
+    }
+    use std::ffi::OsString;
+    let dir = tempfile::tempdir().unwrap();
+    let api = dir.path().join("podman-machine-default-api.sock");
+    let podman =
+        svrngs_keeper::podman::Podman::by(std::sync::Arc::new(Inspect(api.display().to_string())));
+    let forwarder = crate::keep::launchd::forwarder;
+    std::fs::write(dir.path().join("gvproxy.pid"), "56812\n").unwrap();
+    assert_eq!(forwarder(&podman), Ok(56812));
+    std::fs::remove_file(dir.path().join("gvproxy.pid")).unwrap();
+    assert!(forwarder(&podman).is_err(), "no file, no forwarder");
+}

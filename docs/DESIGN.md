@@ -627,9 +627,15 @@ trace to the current agent PID and start time. The name alone never confers acce
 containers and other launch agents share only the current run, but for
 Give's: gvproxy, which no agent starts, holds a container's port, so a
 held UDP lend of an app Give keeps is approved again by svrngs's record of
-what it started (ruling can-fbff7f52417d), only where gvproxy alone holds
-the port and `podman inspect` shows the container it labelled publishing
-it over UDP at 127.0.0.1 (`custody::run` `forwarded`, `bound::vouched`).
+what it started (ruling can-fbff7f52417d). gvproxy is known by the pid
+in the `gvproxy.pid` Podman keeps beside its machine's API socket (`podman
+machine inspect`), never by its name. svrngs approves again only where one
+socket, at 127.0.0.1, is held by that process alone, a process the held
+approval didn't name, so a hold another program made while gvproxy ran
+stays; where its executable is the one the approval followed; and where
+`podman inspect` shows the container custody labelled publishing the port
+over UDP at 127.0.0.1 (`custody::run` `forwarded`, `bound::adopted`
+`Vouch::Started`).
 The pure decisions are Eudoxia's (`eudoxia-community`'s `binding`); the
 readers are `uid.rs`.
 

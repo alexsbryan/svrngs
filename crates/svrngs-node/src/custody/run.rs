@@ -920,7 +920,7 @@ impl Here<'_> {
     /// (ruling can-fbff7f52417d).
     #[cfg(target_os = "macos")]
     fn forwarded(&self, app: &str, name: &Name, port: u16) {
-        use crate::{door::bound, lend::Raw};
+        use crate::{door::bound, keep::launchd, lend::Raw};
         let dir = &self.at.door.data_dir;
         let lend = crate::lend::LendName::parse(app).ok();
         let lend = lend.and_then(|n| crate::lend::read(dir, &n).ok().flatten());
@@ -929,25 +929,18 @@ impl Here<'_> {
             return;
         };
         let answering = crate::uid::answering(Raw::Udp, port, None);
-        let gvproxy = answering.as_ref().is_ok_and(crate::keep::launchd::gvproxy);
-        let ports = self
-            .podman()
-            .and_then(|p| crate::keep::launchd::ports(p, name));
+        let gvproxy = self.podman().and_then(launchd::forwarder);
+        let ports = self.podman().and_then(|p| launchd::ports(p, name));
         let ours = ports.as_deref().is_ok_and(|p| published(p, port));
-        let approved = match answering {
-            Ok(a) if gvproxy && ours => {
+        let approved = match (answering, &gvproxy) {
+            (Ok(a), Ok(pid)) if ours => {
                 let read = (a.read.clone(), eudoxia_community::binding::Took::Datagram);
-                Some(bound::adopted(
-                    dir,
-                    &lend,
-                    &read,
-                    Ok(a),
-                    bound::Vouch::Started,
-                ))
+                let vouch = bound::Vouch::Started(*pid);
+                Some(bound::adopted(dir, &lend, &read, Ok(a), vouch))
             }
             _ => None,
         };
-        tracing::debug!(target: "custody", app, port, gvproxy, ?ports, ?approved, "custody: a held UDP lend of an app kept here approved again, gvproxy forwarding to its container, or why not");
+        tracing::debug!(target: "custody", app, port, ?gvproxy, ?ports, ?approved, "custody: a held UDP lend of an app kept here approved again, the gvproxy Podman names forwarding to its container, or why not");
     }
 
     /// Moves `app` on the yes to its offer: unlent, stopped, copied, said. A failed step is said, the app restarted and

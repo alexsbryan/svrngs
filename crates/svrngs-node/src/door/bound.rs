@@ -159,8 +159,9 @@ pub(crate) fn renewed(
 pub(crate) enum Vouch {
     /// A lend from before approvals, or the program its approval follows started again (ruling can-d1d1e715a03f).
     Follows,
-    /// What svrngs started there itself, by its own record, though held (ruling can-fbff7f52417d).
-    Started,
+    /// What svrngs started there, though held: forwarded by the process its own record names, Podman's gvproxy by pid
+    /// (ruling can-fbff7f52417d).
+    Started(u32),
 }
 
 /// svrngs's own approval of what answers on `lend`'s port, for what `vouch` knows of it, over the lend as judged.
@@ -183,8 +184,11 @@ pub(crate) fn adopted(
             _ => not("what answers isn't what its lender could approve"),
         })?;
         let ours = |b: &Approved| !b.held && b.at == new.at && follows.is_some();
-        let same = vouch == Vouch::Started
-            || before.is_none_or(|b| ours(b) && lend.terms.follows == follows);
+        let program = lend.terms.follows == follows;
+        let same = match vouch {
+            Vouch::Follows => before.is_none_or(|b| ours(b) && program),
+            Vouch::Started(pid) => program && before.is_some_and(|b| restarted(b, now, pid)),
+        };
         same.then_some(())
             .ok_or(not("held, moved, or another program"))?;
         binding::check(Some(&new), now, took).map_err(|_| not("not what was judged"))?;
@@ -200,6 +204,14 @@ pub(crate) fn adopted(
     };
     tracing::debug!(target: "door", lend = %lend.name, ?vouch, ?held, ?follows, why, ?adopted, "door: what answers on a lend's port approved by svrngs itself, for a lend from before approvals, the program its approval follows or one svrngs started, or why not");
     adopted
+}
+
+/// Whether `now` is one socket on 127.0.0.1 held by `pid` alone, a process `before` didn't approve, so a hold made
+/// while it ran stays.
+fn restarted(before: &Approved, now: &Read, pid: u32) -> bool {
+    let anew = |h: &binding::Process| h.0 == pid && !before.processes.contains(h);
+    let alone = |s: &binding::Socket| s.holders.len() == 1 && s.holders.iter().all(anew);
+    matches!(now.sockets.as_slice(), [s] if s.at == Ipv4Addr::LOCALHOST && alone(s))
 }
 
 /// Records what an approval made before svrngs recorded it follows, only from a read the approval carries; else

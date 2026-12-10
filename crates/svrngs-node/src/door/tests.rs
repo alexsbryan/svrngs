@@ -2554,36 +2554,72 @@ async fn another_program_on_a_udp_lend_s_port_holds_it_in_its_file() {
     assert!(now().terms.approved.unwrap().held, "still held");
 }
 
-/// **A held lend of a program svrngs started is approved again by its record**, as custody's container behind gvproxy
-/// (ruling can-fbff7f52417d).
+/// A Mac's UDP read: a socket at 127.0.0.1 for each of `holders`, judged by its holder, as ntstat gives it.
+fn by_holders(holders: &[(u32, u64)]) -> (binding::Read, binding::Took) {
+    let socket = |(id, holder): (usize, &(u32, u64))| binding::Socket {
+        id: id as u64,
+        cgroup: None,
+        holders: [*holder].into(),
+        ..alone(0).sockets[0].clone()
+    };
+    let sockets = holders.iter().enumerate().map(socket).collect();
+    let read = binding::Read {
+        lasting: false,
+        sockets,
+        ..alone(0)
+    };
+    (read, binding::Took::Datagram)
+}
+
+/// **A held lend is approved again by svrngs's record only for the forwarder Podman names, started again alone**
+/// (can-fbff7f52417d).
 #[test]
-fn a_held_lend_of_what_svrngs_started_is_approved_again_by_its_record() {
+fn a_held_lend_is_approved_again_by_svrngs_s_record_only_for_its_forwarder_started_again_alone() {
     use bound::{Unsent, Vouch};
     let dir = tempfile::tempdir().unwrap();
     let mut game = Lend::carried("game", "house").unwrap();
     game.source = Source::Raw(Raw::Udp, std::num::NonZeroU16::new(9001).unwrap());
-    game.terms.approved = binding::approve(&in_unit(1, 4, 1).0, None).ok();
+    game.terms.approved = binding::approve(&by_holders(&[(70, 1)]).0, None).ok();
     game.terms.approved.as_mut().unwrap().held = true;
-    game.terms.follows = program(1000, "gvproxy");
+    game.terms.follows = program(501, "gvproxy");
     crate::lend::declare(dir.path(), &game, None).unwrap();
     let now = || crate::lend::read(dir.path(), &game.name).unwrap().unwrap();
-    let moved = in_unit(2, 5, 1);
-    let vouched = |vouch| {
-        let answering = answering_as(&moved, program(1000, "gvproxy-6"));
-        bound::adopted(dir.path(), &now(), &moved, answering, vouch)
+    let vouched = |read: &(binding::Read, binding::Took), follows, vouch| {
+        bound::adopted(dir.path(), &now(), read, answering_as(read, follows), vouch)
     };
-    let held = vouched(Vouch::Follows);
-    assert_eq!(held, Err(Unsent::Held(Hold::Another)), "followed");
-    assert_eq!(vouched(Vouch::Started), Ok(()), "started by svrngs");
-    let terms = now().terms;
+    let (held, gvproxy) = (Err(Unsent::Held(Hold::Another)), || program(501, "gvproxy"));
+    let restarted = by_holders(&[(77, 1)]);
     assert_eq!(
-        terms.approved.map(|a| (a.sockets, a.held)),
-        Some(([2].into(), false))
+        vouched(&restarted, gvproxy(), Vouch::Follows),
+        held,
+        "followed"
     );
+    let other = Vouch::Started(78);
     assert_eq!(
-        terms.follows,
-        program(1000, "gvproxy-6"),
-        "followed from here on"
+        vouched(&restarted, gvproxy(), other),
+        held,
+        "not the forwarder Podman names"
+    );
+    let beside = by_holders(&[(77, 1), (90, 1)]);
+    assert_eq!(
+        vouched(&beside, gvproxy(), Vouch::Started(77)),
+        held,
+        "another beside it"
+    );
+    let approved = by_holders(&[(70, 1)]);
+    let made = vouched(&approved, gvproxy(), Vouch::Started(70));
+    assert_eq!(
+        made, held,
+        "the forwarder it approved runs on: another program made the hold"
+    );
+    let theirs = vouched(&restarted, program(501, "other"), Vouch::Started(77));
+    assert_eq!(theirs, held, "an approval that wasn't the forwarder's");
+    let again = vouched(&restarted, gvproxy(), Vouch::Started(77));
+    assert_eq!(again, Ok(()), "its forwarder started again, alone");
+    let approved = now().terms.approved.unwrap();
+    assert_eq!(
+        (approved.processes, approved.held),
+        ([(77, 1)].into(), false)
     );
 }
 

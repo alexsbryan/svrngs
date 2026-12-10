@@ -330,6 +330,16 @@ pub(crate) fn ports(podman: &Podman, name: &Name) -> Result<String, String> {
     }
 }
 
+/// The pid of Podman's machine's gvproxy, from the file Podman keeps beside its API socket: its own record, not a name.
+pub(crate) fn forwarder(podman: &Podman) -> Result<u32, String> {
+    let format = "{{.ConnectionInfo.PodmanSocket.Path}}";
+    let api = podman.run(&["machine", "inspect", "--format", format]);
+    let file = Path::new(&api.map_err(|e| e.to_string())?).with_file_name("gvproxy.pid");
+    let pid = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let unread = |_| format!("{} names no process", file.display());
+    pid.trim().parse().map_err(unread)
+}
+
 /// The ids of the running containers labelled `name`, as `podman ps` lists them: none where none runs.
 fn running(podman: &Podman, name: &Name) -> Result<String, String> {
     let label = format!("label={}={}", super::render::LABEL, name.as_str());
@@ -345,7 +355,7 @@ fn running(podman: &Podman, name: &Name) -> Result<String, String> {
 }
 
 /// Whether every socket in `read` is held, and only by gvproxy, by its executable's name.
-pub(crate) fn gvproxy(read: &crate::uid::Answering) -> bool {
+fn gvproxy(read: &crate::uid::Answering) -> bool {
     let held = read.read.sockets.iter().all(|s| !s.holders.is_empty());
     let named = |(_, a): &(u64, crate::lend::Answer)| matches!(a, crate::lend::Answer::Program { program, .. } if program == "gvproxy");
     let gvproxy = held && !read.shown.is_empty() && read.shown.iter().all(named);
