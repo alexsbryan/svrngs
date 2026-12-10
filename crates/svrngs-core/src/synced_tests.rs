@@ -356,8 +356,8 @@ fn two_people_of_one_name_keep_their_own_yes() {
     );
 }
 
-/// **Only `apps` itself is the apps folder** (`SyncPath::parse`): a first part a disk that ignores case reads as `apps` is
-/// refused, `ſ` (long s) and an ignorable mark included. Planted: `Apps/x/index.html`; red with parse taking it.
+/// **Only `apps` itself is the apps folder** (`SyncPath::apps_by_case`): `Apps`, `appſ` and `ap<ZWNJ>ps` are cases of
+/// it.
 #[test]
 fn only_apps_itself_is_the_apps_folder() {
     for raw in [
@@ -367,23 +367,33 @@ fn only_apps_itself_is_the_apps_folder() {
         "ap\u{200C}ps/x",
         "Apps",
     ] {
-        assert_eq!(
-            SyncPath::parse(raw),
-            Err(NotASyncPath::AppsByCase(raw.into())),
-            "{raw:?}"
-        );
+        assert!(SyncPath::parse(raw).unwrap().apps_by_case(), "{raw:?}");
     }
     for raw in ["apps/x/index.html", "notes/Apps/x", "Appsx/y", "ａpps/x"] {
-        assert_eq!(
-            SyncPath::parse(raw).map(String::from),
-            Ok(raw.into()),
-            "{raw:?}"
-        );
+        assert!(!SyncPath::parse(raw).unwrap().apps_by_case(), "{raw:?}");
     }
 }
 
-/// **A yes names only its own app's files** (`Runs::yes`): none, or another app's, make no act. Planted: Money's yes
-/// naming `apps/Other/`; red with every yes built.
+/// **A record holding an `Apps/` line reads whole**, never placing it nor an app. Planted: `Apps/x/index.html` then
+/// `notes.md`; red: unreadable.
+#[test]
+fn a_record_holding_an_apps_case_line_reads_whole() {
+    let acts = [
+        synced("Apps/x/index.html", now(7), None),
+        synced("notes.md", now(8), None),
+    ];
+    let line = |op: &Op<SignedOp>| serde_json::to_string(op).unwrap();
+    let read: Vec<Op<SignedOp>> = (run(&key(1), 1_000, acts).iter())
+        .map(|op| serde_json::from_str(&line(op)).unwrap())
+        .collect();
+    let a = admitted(&read);
+    assert!(a.gaps().is_empty(), "{:?}", a.gaps());
+    assert_eq!(placed(&read), vec![("notes.md".into(), 8, false)]);
+    assert!(a.runs().brought.is_empty() && a.runs().brought_by.is_empty());
+}
+
+/// **A yes names only its own app's files** (`Runs::yes`). Planted: Money's yes naming `apps/Other/`; red with every
+/// yes built.
 #[test]
 fn a_yes_names_only_its_own_app_s_files() {
     let other = SyncPath::parse("apps/Other/index.html").unwrap();

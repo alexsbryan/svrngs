@@ -420,6 +420,8 @@ impl Folders {
             ),
         };
         let was = held.clone();
+        // An older record's `Apps/`-style path is let go, never deleted: its file stays, unsynced.
+        held.retain(|rel, _| !rel.apps_by_case());
         let mut changes = Vec::new();
         let mut taken = BTreeMap::new();
         // What the record places at each path of this folder, so a file never held with those bytes is adopted.
@@ -450,6 +452,10 @@ impl Folders {
                     continue;
                 }
             };
+            if rel.apps_by_case() {
+                tracing::debug!(target: "folder", folder, path = %rel, "synced: not shared — its first part reads as `apps` where case is ignored, yet is not `apps`");
+                continue;
+            }
             // A disk that ignores case names a path it was given its own way; held as given, it is never sent as new.
             if !held.contains_key(&rel) && !at.contains_key(&rel) {
                 let all = || folds(held.keys().chain(at.keys().copied()));
