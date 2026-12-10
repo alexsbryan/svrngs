@@ -65,7 +65,7 @@ pub use sig::{
     source_redemption_message, unsigned_act, verify_hex, visit_consent_message,
 };
 pub use sync::{ops_missing_from_within, DigestFold, Same, NO_BUDGET};
-pub use synced::{Change, Entry, Files, NotASyncPath, Placed, Runs, SyncFolder, SyncPath};
+pub use synced::{folded, Change, Entry, Files, NotASyncPath, Placed, Runs, SyncFolder, SyncPath};
 pub use view::{Digest, View, DIGEST_V};
 
 /// The journal envelope, re-exported so the rail is one crate to name: `Op<SignedOp>` crosses the ring-sync wire, and a

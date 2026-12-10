@@ -33,6 +33,8 @@ pub enum NotASyncPath {
     Separator(String),
     #[error("`{0}` is not under the folder: it starts with a drive")]
     Prefix(String),
+    #[error("`{0}` is not under the folder: its first part reads as `apps` where case is ignored")]
+    AppsByCase(String),
 }
 
 impl SyncPath {
@@ -40,12 +42,14 @@ impl SyncPath {
     pub fn parse(raw: &str) -> Result<Self, NotASyncPath> {
         let parts: Vec<&str> = raw.split('/').collect();
         let drive = |p: &str| matches!(p.as_bytes(), [d, b':', ..] if d.is_ascii_alphabetic());
+        let apps = parts[0] != "apps" && folded(parts[0]) == "apps";
         let why = match () {
             _ if raw.is_empty() => NotASyncPath::Empty,
             _ if parts.contains(&"") => NotASyncPath::EmptyPart(raw.into()),
             _ if parts.iter().any(|p| matches!(*p, "." | "..")) => NotASyncPath::Climbs(raw.into()),
             _ if raw.contains(['\\', '\0']) => NotASyncPath::Separator(raw.into()),
             _ if drive(parts[0]) => NotASyncPath::Prefix(raw.into()),
+            _ if apps => NotASyncPath::AppsByCase(raw.into()),
             _ => return Ok(Self(raw.into())),
         };
         tracing::debug!(target: "rail:folder", raw, %why, "synced: not a path under the folder");
@@ -53,6 +57,14 @@ impl SyncPath {
     }
 }
 crate::text_newtype!(SyncPath);
+
+/// `name` as a disk that ignores case compares it: each char upper- then lower-cased (`ſ` is `s`), and the marks HFS+
+/// ignores dropped (git's `is_hfs_dotgit` list).
+pub fn folded(name: &str) -> String {
+    let kept = |c: &char| !matches!(c, '\u{200C}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{206A}'..='\u{206F}' | '\u{FEFF}');
+    let upper = name.chars().filter(kept).flat_map(char::to_uppercase);
+    upper.flat_map(char::to_lowercase).collect()
+}
 
 impl TryFrom<String> for SyncPath {
     type Error = NotASyncPath;

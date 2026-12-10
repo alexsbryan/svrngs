@@ -355,3 +355,29 @@ fn two_people_of_one_name_keep_their_own_yes() {
         "(the first dee's, the other's)"
     );
 }
+
+/// **Only `apps` itself is the apps folder** (`SyncPath::parse`): a first part a disk that ignores case reads as `apps` is
+/// refused, `ſ` (long s) and an ignorable mark included. Planted: `Apps/x/index.html`; red with parse taking it.
+#[test]
+fn only_apps_itself_is_the_apps_folder() {
+    for raw in [
+        "Apps/x/index.html",
+        "APPS/x",
+        "appſ/x",
+        "ap\u{200C}ps/x",
+        "Apps",
+    ] {
+        assert_eq!(
+            SyncPath::parse(raw),
+            Err(NotASyncPath::AppsByCase(raw.into())),
+            "{raw:?}"
+        );
+    }
+    for raw in ["apps/x/index.html", "notes/Apps/x", "Appsx/y", "ａpps/x"] {
+        assert_eq!(
+            SyncPath::parse(raw).map(String::from),
+            Ok(raw.into()),
+            "{raw:?}"
+        );
+    }
+}
