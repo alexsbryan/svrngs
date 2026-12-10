@@ -427,7 +427,10 @@ pub fn asks_paths(kind: &Program, raw: Option<Raw>) -> bool {
 
 /// What a lend keeps back unless its lender says otherwise: `given`, and what `last`, their last lend of it, kept that
 /// `given` leaves open.
-pub fn stronger(given: &[RefusedPath], last: &[RefusedPath]) -> (Vec<RefusedPath>, Vec<RefusedPath>) {
+pub fn stronger(
+    given: &[RefusedPath],
+    last: &[RefusedPath],
+) -> (Vec<RefusedPath>, Vec<RefusedPath>) {
     let open = |p: &&RefusedPath| !given.iter().any(|g| g.covers(p.as_str()));
     let reopened: Vec<RefusedPath> = last.iter().filter(open).cloned().collect();
     let kept = given.iter().chain(&reopened).cloned().collect();
@@ -458,7 +461,9 @@ pub fn reopened_words(kind: &Program, reopened: &[RefusedPath], by: &str) -> Opt
         _ => "them",
     };
     let whose = Some(by).filter(|b| !b.is_empty());
-    let whose = whose.map_or(String::new(), |by| format!(", which your groups' terms leave open{by}"));
+    let whose = whose.map_or(String::new(), |by| {
+        format!(", which your groups' terms leave open{by}")
+    });
     let paths = spaced(reopened);
     Some(format!("Your last lend of {kind} kept back {paths}{whose}. svrngs keeps {it} back unless you say otherwise."))
 }

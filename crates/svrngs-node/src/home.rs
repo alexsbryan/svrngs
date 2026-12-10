@@ -900,8 +900,11 @@ async fn lend_one(
     };
     let mut lend = share::lend_of(&asked, known, &terms).map_err(said)?;
     // A program with no shipped terms asks which paths to keep back; the answer is the lend's own (can-73253e18435e).
-    let ask = share::asks_paths(&lend.kind, None).then(|| asked_paths(dir, &mut lend, keeps.as_deref(), &by));
-    let ask = ask.transpose().map_err(|why| refused(&why, &"its paths kept back"))?;
+    let ask = share::asks_paths(&lend.kind, None)
+        .then(|| asked_paths(dir, &mut lend, keeps.as_deref(), &by));
+    let ask = ask
+        .transpose()
+        .map_err(|why| refused(&why, &"its paths kept back"))?;
     let pid = crate::surface::process(pid, start)?;
     let read = (at.host.transport).answering(Raw::Tcp, port.get(), pid.map(|p| p.pid));
     let wire = read.await;
@@ -947,10 +950,12 @@ async fn lend_one(
                 if let Some(published) = published {
                     crate::described::keep(dir, &published).await;
                 }
-                let offers = ask.is_some() && save && share::offers(&lend.kind, &lend.terms.refused, &terms);
+                let offers =
+                    ask.is_some() && save && share::offers(&lend.kind, &lend.terms.refused, &terms);
                 tracing::debug!(target: "home", %name, offers, "home: its paths saved as its groups' terms, on a yes where they differ");
                 let mut lent = shown(port, Some(&lend.kind), Some(name), &terms);
-                lent["saved"] = Value::from(offers.then(|| crate::folder::save_terms(dir, &lend, &terms)));
+                lent["saved"] =
+                    Value::from(offers.then(|| crate::folder::save_terms(dir, &lend, &terms)));
                 return Ok(Json(lent).into_response());
             }
             return Err(LendRefusal::closed(reviewed.report_words(&report)));
@@ -969,7 +974,12 @@ async fn lend_one(
 
 /// The one question of a lend of a program with no shipped terms: `lend` keeps `keeps`, its lender's answer, else the
 /// stronger set the question offers.
-fn asked_paths(dir: &std::path::Path, lend: &mut lend::Lend, keeps: Option<&str>, by: &str) -> Result<Value, String> {
+fn asked_paths(
+    dir: &std::path::Path,
+    lend: &mut lend::Lend,
+    keeps: Option<&str>,
+    by: &str,
+) -> Result<Value, String> {
     let last = lend::last_kept(dir, &lend.kind).map_err(|e| e.to_string())?;
     let (kept, reopened) = share::stronger(&lend.terms.refused, &last);
     let question = share::keep_back_question(&lend.kind, &kept);

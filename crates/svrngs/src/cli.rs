@@ -2261,7 +2261,12 @@ fn sends_said(here: &impl Here, lend: &Lend) -> Result<bool, Refusal> {
 
 /// `share`'s one question for a program with no shipped terms (can-73253e18435e): its answer if `asked`, else the
 /// stronger set.
-fn keep_back(here: &impl Here, lend: &mut Lend, asked: bool, (by, port): (&str, NonZeroU16)) -> Result<(), Refusal> {
+fn keep_back(
+    here: &impl Here,
+    lend: &mut Lend,
+    asked: bool,
+    (by, port): (&str, NonZeroU16),
+) -> Result<(), Refusal> {
     let unread = |e: lend::LendError| Refused::Said(e.to_string());
     let last = lend::last_kept(here.root(), &lend.kind).map_err(unread)?;
     let (kept, reopened) = share::stronger(&lend.terms.refused, &last);
@@ -2269,10 +2274,14 @@ fn keep_back(here: &impl Here, lend: &mut Lend, asked: bool, (by, port): (&str, 
     let question = reopened.unwrap_or_default() + &share::keep_back_question(&lend.kind, &kept);
     let enter = match kept.as_slice() {
         [] => "Enter alone for none".to_string(),
-        _ => format!("Enter alone keeps {}, - keeps none back", share::spaced(&kept)),
+        _ => format!(
+            "Enter alone keeps {}, - keeps none back",
+            share::spaced(&kept)
+        ),
     };
     let answer = if asked {
-        let words = format!("{question}\nType them with a space between, then press Enter ({enter}): ");
+        let words =
+            format!("{question}\nType them with a space between, then press Enter ({enter}): ");
         here.prompt(&lend.name, &words, true)?
     } else {
         let kind = &lend.kind;
@@ -2280,7 +2289,8 @@ fn keep_back(here: &impl Here, lend: &mut Lend, asked: bool, (by, port): (&str, 
         None
     };
     tracing::debug!(target: "cli", lend = %lend.name, asked, answered = answer.is_some(), kept = kept.len(), "cli: share — which paths friends can't reach, its lender's answer or the stronger set");
-    lend.terms.refused = share::kept_answer(answer.as_deref().unwrap_or(""), kept).map_err(unread)?;
+    lend.terms.refused =
+        share::kept_answer(answer.as_deref().unwrap_or(""), kept).map_err(unread)?;
     Ok(())
 }
 
@@ -2291,7 +2301,10 @@ fn offer_terms(here: &impl Here, lend: &Lend, theirs: &str) -> Result<(), Refusa
     tracing::debug!(target: "cli", lend = %lend.name, offers, "cli: share — its paths offered as its groups' terms where they differ");
     let asked = format!("Save this as your groups' terms for {}, so whoever lends it next is offered the same? Type y, then press Enter: ", lend.kind);
     if offers && said_yes(here, &lend.name, &asked)? {
-        eprintln!("{}", svrngs_node::folder::save_terms(here.root(), lend, theirs));
+        eprintln!(
+            "{}",
+            svrngs_node::folder::save_terms(here.root(), lend, theirs)
+        );
     }
     Ok(())
 }

@@ -1814,18 +1814,28 @@ async fn what_the_page_lends_is_what_it_showed() {
 async fn the_page_asks_which_paths_to_keep_back() {
     let dir = tempfile::tempdir().unwrap();
     let alex = on_wire::start(1, dir.path()).await;
-    let alex_is = (svrngs_node::Person::parse("alex").unwrap(), vec![svrngs_node::actor_of(&signing(1))]);
-    alex.rail().set_seed(NS, &Roster::new([alex_is].into_iter().collect())).unwrap();
+    let alex_is = (
+        svrngs_node::Person::parse("alex").unwrap(),
+        vec![svrngs_node::actor_of(&signing(1))],
+    );
+    alex.rail()
+        .set_seed(NS, &Roster::new([alex_is].into_iter().collect()))
+        .unwrap();
     let home = format!("svrngs.localhost:{}", alex.api_addr().port());
     let own =
         format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{home}\r\n");
     let running = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = running.local_addr().unwrap().port();
     on_wire::answers(&alex, port, Ok(svrngs_node::node::answering()));
-    let (pad, kind) = (lend::LendName::parse("pad").unwrap(), lend::Program::parse("pad").unwrap());
+    let (pad, kind) = (
+        lend::LendName::parse("pad").unwrap(),
+        lend::Program::parse("pad").unwrap(),
+    );
     std::fs::create_dir_all(dir.path().join("last")).unwrap();
     std::fs::write(lend::last_path(dir.path(), &kind), r#"["/api/delete"]"#).unwrap();
-    let body = format!(r#"{{"port":{port},"name":"pad","kind":"pad","groups":["{NS}"],"pid":1,"start":1}}"#);
+    let body = format!(
+        r#"{{"port":{port},"name":"pad","kind":"pad","groups":["{NS}"],"pid":1,"start":1}}"#
+    );
     let review = ask(&Browser::of(&alex), "POST", &home, "/running", &own, &body).await;
     let reviewed = review.json();
     let asked = &reviewed["ask"];
@@ -1840,13 +1850,32 @@ async fn the_page_asks_which_paths_to_keep_back() {
     );
     let token = reviewed["token"].as_str().expect("a review").to_owned();
     let answered = r#""keeps":"/api/delete /api/pull""#;
-    let confirm = format!(r#"{},"token":"{token}",{answered}}}"#, body.trim_end_matches('}'));
-    let lent = ask(&Browser::of(&alex), "POST", &home, "/running/confirm", &own, &confirm).await;
+    let confirm = format!(
+        r#"{},"token":"{token}",{answered}}}"#,
+        body.trim_end_matches('}')
+    );
+    let lent = ask(
+        &Browser::of(&alex),
+        "POST",
+        &home,
+        "/running/confirm",
+        &own,
+        &confirm,
+    )
+    .await;
     assert_eq!(lent.status, 200, "{}", lent.json());
     let path = |p: &str| lend::RefusedPath::parse(p).unwrap();
     let kept = lend::read(dir.path(), &pad).unwrap().unwrap().terms.refused;
-    assert_eq!(kept, [path("/api/delete"), path("/api/pull")], "the answer is the lend's own terms");
-    assert_eq!(lent.json()["saved"], serde_json::Value::Null, "no yes, nothing saved");
+    assert_eq!(
+        kept,
+        [path("/api/delete"), path("/api/pull")],
+        "the answer is the lend's own terms"
+    );
+    assert_eq!(
+        lent.json()["saved"],
+        serde_json::Value::Null,
+        "no yes, nothing saved"
+    );
     drop(running);
     alex.net().close().await;
 }

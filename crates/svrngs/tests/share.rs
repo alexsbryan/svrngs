@@ -652,10 +652,15 @@ fn a_lender_s_answer_replaces_the_paths_and_a_saved_file_keeps_its_other_rows() 
     let path = |p: &str| RefusedPath::parse(p).unwrap();
     let offered = vec![path("/api/delete")];
     assert_eq!(share::kept_answer("", offered.clone()).unwrap(), offered);
-    assert!(share::kept_answer(" - ", offered.clone()).unwrap().is_empty());
+    assert!(share::kept_answer(" - ", offered.clone())
+        .unwrap()
+        .is_empty());
     let typed = share::kept_answer("/a, /b", offered.clone()).unwrap();
     assert_eq!(typed, [path("/a"), path("/b")]);
-    assert!(share::kept_answer("api", offered).is_err(), "a path starts with /");
+    assert!(
+        share::kept_answer("api", offered).is_err(),
+        "a path starts with /"
+    );
     let ollama = LentProgram::parse("ollama").unwrap();
     let file = "# Lab's\n- ollama keeps: /old\n- ollama sends: POST /api/chat\n";
     assert_eq!(

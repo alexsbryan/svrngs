@@ -539,7 +539,10 @@ async fn a_program_svrngs_ships_no_terms_for_asks_which_paths_to_keep_back() {
     // Lab also syncs a folder that sorts before its own: the save lands in Lab's own folder, never this one.
     let other = sam.dir.path().join("elsewhere/Aaa");
     std::fs::create_dir_all(&other).unwrap();
-    sam.node.folders().both_ways(other.clone(), lab.clone()).expect("Lab syncs a second folder");
+    sam.node
+        .folders()
+        .both_ways(other.clone(), lab.clone())
+        .expect("Lab syncs a second folder");
     let mut lender = Lender::of(&sam, "y");
     lender.terminal = true;
     lender.answers = Some(answering(11, (4321, 77), "ollama", None));
@@ -548,7 +551,11 @@ async fn a_program_svrngs_ships_no_terms_for_asks_which_paths_to_keep_back() {
     shares(&lender, &args).await.unwrap();
     let asked = |words: &str| {
         let asked = lender.asked.borrow();
-        asked.iter().filter(|a| a.contains(words)).cloned().collect::<Vec<_>>()
+        asked
+            .iter()
+            .filter(|a| a.contains(words))
+            .cloned()
+            .collect::<Vec<_>>()
     };
     let question = asked("Keep any paths back?");
     assert_eq!(question.len(), 1, "one question: {question:?}");
@@ -559,14 +566,27 @@ async fn a_program_svrngs_ships_no_terms_for_asks_which_paths_to_keep_back() {
         "{question:?}"
     );
     let path = |p: &str| RefusedPath::parse(p).unwrap();
-    let kept = || lend::read(sam.dir.path(), &name).unwrap().unwrap().terms.refused;
-    assert_eq!(kept(), [path("/api/delete")], "the answer is the lend's own terms");
+    let kept = || {
+        lend::read(sam.dir.path(), &name)
+            .unwrap()
+            .unwrap()
+            .terms
+            .refused
+    };
+    assert_eq!(
+        kept(),
+        [path("/api/delete")],
+        "the answer is the lend's own terms"
+    );
     // Offered as Lab's terms, and saved on its yes.
     assert_eq!(asked("Save this as your groups' terms for ollama").len(), 1);
     let programs = sam.dir.path().join("svrngs/Lab/programs");
     let saved = std::fs::read_to_string(programs.join("ollama.txt")).unwrap();
     assert_eq!(saved, "- ollama keeps: /api/delete\n");
-    assert!(!other.join("programs").exists(), "not in the other folder Lab syncs");
+    assert!(
+        !other.join("programs").exists(),
+        "not in the other folder Lab syncs"
+    );
     until_read(&sam, &lab, "ollama", "/api/delete").await;
 
     // Lent again with Enter alone, it keeps Lab's and the last lend's, and the question says which.
@@ -602,7 +622,11 @@ async fn a_program_svrngs_ships_no_terms_for_asks_which_paths_to_keep_back() {
     assert!(kept().is_empty(), "its lender said otherwise");
     lender.terminal = false;
     shares(&lender, &args).await.unwrap();
-    assert_eq!(asked("Keep any paths back?").len(), 4, "no terminal, no question");
+    assert_eq!(
+        asked("Keep any paths back?").len(),
+        4,
+        "no terminal, no question"
+    );
     assert_eq!(kept(), [path("/api/pull")]);
 }
 
@@ -1088,8 +1112,10 @@ async fn share_keeps_what_a_group_s_programs_file_adds_and_says_so() {
     let said = said.expect("kokoro is lent");
     // The file's paths are said in one line, not one line each.
     assert!(
-        said.lines().any(|l| l
-            == "They cannot open /admin, /setup: your groups' programs/kokoro.txt keeps them back."),
+        said.lines().any(|l| {
+            l
+            == "They cannot open /admin, /setup: your groups' programs/kokoro.txt keeps them back."
+        }),
         "{said}"
     );
     assert_eq!(said.matches("They cannot open").count(), 2, "{said}");

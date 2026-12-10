@@ -242,7 +242,10 @@ fn a_lend_declared_is_read_back_and_withdrawn_whole() {
 fn the_last_lend_of_a_program_keeps_its_paths_past_its_withdrawal() {
     let root = tempfile::tempdir().unwrap();
     let kind = Program::parse("k").unwrap();
-    assert!(last_kept(root.path(), &kind).unwrap().is_empty(), "no lend of it yet");
+    assert!(
+        last_kept(root.path(), &kind).unwrap().is_empty(),
+        "no lend of it yet"
+    );
     let shelf = lend("shelf", 8096);
     declare(root.path(), &shelf, None).unwrap();
     assert!(withdraw(root.path(), &shelf.name).unwrap());
@@ -253,7 +256,10 @@ fn the_last_lend_of_a_program_keeps_its_paths_past_its_withdrawal() {
     let last = last_kept(root.path(), &kind).unwrap();
     assert!(last.is_empty(), "the last lend's, not the strongest");
     std::fs::write(last_path(root.path(), &kind), "[\"admin\"]").unwrap();
-    assert!(matches!(last_kept(root.path(), &kind), Err(LendError::NotAPath(_))));
+    assert!(matches!(
+        last_kept(root.path(), &kind),
+        Err(LendError::NotAPath(_))
+    ));
 }
 
 /// A V1.12.2 lend written again keeps its unread `owner`, `sandbox` and `command`, so V1.12.2 restarted finds its own
