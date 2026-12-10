@@ -919,7 +919,7 @@ fn ring_settings() -> (usize, usize) {
     (n, setting("SVRNGS_RING_ASLEEP", 0).min(n - 2))
 }
 
-/// IP bytes sent and connections opened, summed over `nodes`, from iroh's counters (iroh 1.4.2 transports/ip.rs:343,
+/// IP bytes sent and connections opened, summed over `nodes`, from iroh's counters (iroh 1.6.0 transports/ip.rs:343,
 /// remote_state.rs:393).
 fn wire(nodes: &[Node]) -> (u64, u64) {
     (nodes.iter()).fold((0, 0), |(b, c), n| {
