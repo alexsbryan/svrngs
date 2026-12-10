@@ -277,13 +277,14 @@ Game servers and other programs that speak UDP or TCP rather than web pages are 
 
 ## Use it yourself for a while
 
-When you want your model or your films to yourself, press **I'm using it** on its line under **What you lend**, and pick **For an hour**, **Until** a time, or **Until I'm done**. Or:
+This is what makes lending from the computer you sit at work: the
+computer stays yours. When you want your model or your films to yourself, press **I'm using it** on its line under **What you lend**, and pick **For an hour**, **Until** a time, or **Until I'm done**. Or:
 
 ```
 svrngs mine films --for 1h
 ```
 
-With no limit on how many at once, sharing pauses: your friends are told you're using it and when it's back, and what they had open gets 30 seconds to finish. With a limit of more than one, you keep one place and they share the rest. When the time is up it's shared again on its own; **I'm done**, or `svrngs mine films --done`, does it sooner.
+With no limit on how many at once, sharing pauses: your friends are told you're using it and when it's back, and what they had open gets 30 seconds to finish. With a limit of more than one, you keep one place and they share the rest. When the time is up it's shared again on its own; **I'm done**, or `svrngs mine films --done`, does it sooner. Your friends don't press anything: what they open answers again, lent to the same groups as before.
 
 ## Stop lending something
 
