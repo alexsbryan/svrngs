@@ -104,7 +104,7 @@ Every lend has a program name, such as `jellyfin`, `immich` or `actual`. Apps fi
 svrngs share 5006 --program actual --group <group>
 ```
 
-If svrngs doesn't recognize the name, it lends it anyway and says *"svrngs doesn't know wiki, so your friends can reach every part of it that its own sign-in allows."* A slip like `Jellyfin` gets *"Did you mean jellyfin?"*, since a misspelled name loses what svrngs keeps back of that program.
+If svrngs doesn't recognize the name, it lends it anyway and says *"svrngs doesn't know wiki, so your friends can reach every part of it that its own sign-in allows."* Take that literally: everyone you lend it to can do whatever the program lets anyone do, its admin pages and settings included. A program with no sign-in of its own lets them do everything. Lend Ollama this way, and anyone in the group can delete your models or download new ones. Close those parts with [`--refuse`](#keep-part-of-it-back) for one lend, and [share the list with your group](#share-what-you-keep-back-with-your-group) so others who lend it keep the same parts back. A slip like `Jellyfin` gets *"Did you mean jellyfin?"*, since a misspelled name loses what svrngs keeps back of that program.
 
 Immich keeps its own accounts, so svrngs asks for no password and tells you how to make each friend one. Actual asks everyone for the one server password you set.
 
@@ -155,6 +155,91 @@ If someone in your group takes a path out of that file, and your last lend of th
 With no terminal, or with `--plan`, `share` asks nothing. It keeps back the paths you gave with `--refuse`, the group's, and the ones your last lend kept, then prints one line saying how to keep others back.
 
 For some programs svrngs keeps parts back on its own, the ones that would show one person's use to the others or change it for everyone, and `share` lists them. Today that's llama-server; [models.md](models.md#what-svrngs-keeps-back-and-why) says what each part is.
+
+## Share what you keep back with your group
+
+Sam lends Ollama, at port 11434, and keeps back its paths for deleting, downloading, making, copying and uploading models, so those stay Sam's:
+
+```
+svrngs share 11434 --program ollama --refuse /api/delete --refuse /api/pull --refuse /api/create --refuse /api/copy --refuse /api/push --refuse /api/blobs --group House
+```
+
+A friend who asks for one of those parts is refused; chatting with the model still works.
+
+Bo lends Ollama to House too. So Bo, and anyone else in House who lends it, doesn't have to work out the same list, Sam writes it in a file in House's folder, `~/svrngs/House/programs/ollama.txt`:
+
+```
+# What House keeps back of every Ollama lent to it.
+- ollama keeps: /api/delete /api/pull /api/create /api/copy /api/push /api/blobs
+```
+
+The file is named for the program, the word after `--program`. A line starts with `-`, then that word, then `keeps:` and the paths. Each path closes everything under it, as with `--refuse`. A `#` starts a note.
+
+Now when anyone lends a program by that name to House, from a terminal or the home page, the lend keeps back what the file says, with no `--refuse` typed:
+
+```
+svrngs share 11434 --program ollama --group House
+```
+
+`share` says one line for each path the file keeps back:
+
+```
+They cannot open /api/delete: your groups' programs/ollama.txt keeps it back.
+```
+
+Good to know:
+
+- **A lend copies the file when it's made.** Editing the file later changes nothing for a lend already made. To take up an edit, lend it again with the same `share` line.
+- **svrngs reads the file from your group, not from your disk.** It has to be running, and the file has to have reached this computer. If it hasn't yet, `share` says it is still being fetched: wait a moment and run it again. If svrngs wasn't running, `share` keeps only what svrngs ships and says to share it again once it runs.
+- **Two groups must agree.** Lend it to two groups that each have a `programs/ollama.txt`, and the two must say the same, or `share` refuses: *"House and Lab say different things in programs/ollama.txt, so svrngs can't tell which to keep: make them the same, or lend it to one of them at a time."*
+- **A file svrngs can't use stops the lend.** Two copies in conflict, a file last written by someone who has left the group, or a line svrngs can't hold anyone to: `share` names the problem and lends nothing until it's fixed.
+- **For a program svrngs already has terms for,** such as llama-server, your group's file can only add to them.
+
+## Containers and other computers
+
+svrngs lends a port on the computer it runs on, which it reaches at `127.0.0.1`. It can't lend another computer's address, or a name like `beszel.orb.local`.
+
+**A container,** from Podman, Docker, OrbStack or any other tool: publish its port to `127.0.0.1` on this computer, then lend that port.
+
+```
+podman run -d -p 127.0.0.1:8090:8090 henrygd/beszel
+svrngs share 8090 --program beszel --refuse /_/ --group House
+```
+
+`docker run` takes the same `-p`. The `127.0.0.1:` keeps the port off your WiFi, so your group reaches it only through svrngs. On a Mac, svrngs lends only programs that run as you: if `share` says the program there doesn't run as you, run the container tool as yourself.
+
+**A service on another computer,** such as a Mac mini in a closet: install svrngs on that computer too, add it to your group with **Add your phone or another computer** ([People](people.md#add-your-phone-or-another-computer)), and lend from there.
+
+**A Mac with no screen:** on a Mac, svrngs and the programs it keeps running start when you sign in. After a restart, the Mac waits at the sign-in screen and lends nothing. To have it come back on its own, turn on automatic login: System Settings, Users & Groups, **Automatically log in as**. macOS offers it only with FileVault off. That's the trade: whoever can restart the Mac is signed in as you.
+
+### SSH on a Mac
+
+`svrngs share 22 --tcp` refuses macOS's own Remote Login: it runs as root, and on a Mac svrngs can see, and so lend, only programs that run as you. It says *"svrngs can't share port 22: the program there doesn't run as you, …"*.
+
+Run an SSH server as yourself instead, on another port, letting in only keys:
+
+```
+mkdir -p ~/.ssh/sshd
+ssh-keygen -t ed25519 -N '' -f ~/.ssh/sshd/host_key
+cat > ~/.ssh/sshd/config <<EOF
+Port 2222
+ListenAddress 127.0.0.1
+HostKey $HOME/.ssh/sshd/host_key
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+PidFile none
+EOF
+/usr/sbin/sshd -D -e -f ~/.ssh/sshd/config
+```
+
+Leave that running, and in another terminal:
+
+```
+svrngs share 2222 --tcp --program ssh --group House
+```
+
+It lets in only the keys in your `~/.ssh/authorized_keys`, and only as you. Anyone whose key is there gets a shell as you, so add a friend's key only if you'd hand them your keyboard. They press **Connect** beside it on their home page and run `ssh -p <port> <your account name>@127.0.0.1` with the port it copied ([games.md](games.md#join-a-friends-game) shows **Connect**).
 
 ## Sign people in with svrngs
 

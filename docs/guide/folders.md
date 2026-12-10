@@ -3,6 +3,11 @@
 svrngs can keep a folder the same on everyone's computer in a group: drop a
 file in yours, and it appears in theirs.
 
+Folders reach computers only. A phone or an e-reader can't hold a folder's
+files yet: it opens what your group lends in its browser. For something
+your group changes together from phones too, like a list or a board, use
+an app on [the group's database](database.md).
+
 ## Use your group's folder
 
 Every group already has one. When you make a group or join one, svrngs
@@ -97,6 +102,12 @@ open a renamed copy, such as a `board (conflict Cy).json` beside a
 
 Only you can choose, on your own computer's home page. Or open both, merge
 them by hand, and delete the one you don't need.
+
+An app that reads files by their exact name never sees a conflict copy.
+If two people change a `board.json` that a canvas app keeps beside your
+notes, the app opens `board.json` and ignores `board (conflict Cy).json`,
+so one person's change goes missing from the app. Look in the folder for
+`(conflict` after two people edit at once.
 
 svrngs never writes over a file you've changed on your computer since it
 last put it there.
