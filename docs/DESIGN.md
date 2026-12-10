@@ -2508,8 +2508,9 @@ Seven calls:
    path and deletes every other version; Keep both makes each copy beside
    it a file of its own. Nothing merges, and the conflict's name is
    unchanged, so every release's copies agree.
-   The bytes move by iroh-blobs: a computer serves a hash only to a dialer
-   standing in a group whose folder, or an app, placed it there, and fetches
+   The bytes move by iroh-blobs: a computer serves one blob per get, and a
+   hash only to a dialer standing in a group whose folder, or an app, placed
+   it there, never a get of many (`folder.rs` `provider`), and fetches
    what it lacks by verified range from the group's members, passing over a
    holder that does not answer within 3 s; who is taken as asleep is decided
    once (`ASLEEP_FOR`), and who stands where is the round's

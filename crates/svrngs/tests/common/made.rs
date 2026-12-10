@@ -73,11 +73,8 @@ pub async fn link_to(
     Ok((seed, printed(made.client, made.https), made.device))
 }
 
-/// `svrngs join`: `link` redeemed as `person`, once a relay it carries is
-/// waited for.
+/// `svrngs join`: `link` redeemed as `person`, the wait for a relay Host::join's own, as the command's.
 pub async fn join_group(node: &Node, link: &Link, person: &Name) -> Result<Said, Refusal> {
-    node.host().meet_at(&link.token.relays).await;
-    node.host().online().await;
     Ok(match node.host().join(link, person).await? {
         Entered::In { seed, person } => Said::Joined { seed, person },
         Entered::AlreadyIn(seed) => Said::AlreadyIn(seed),

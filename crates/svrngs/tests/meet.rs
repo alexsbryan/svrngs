@@ -101,10 +101,7 @@ async fn every_relay_down_a_join_ends_bounded_and_leaves_nothing_running() {
     timing::timing("every-relay-down-refused", began.elapsed(), Some(BOUND));
     let tried = tried.unwrap_or_else(|_| panic!("the join still waits past the hang guard"));
     assert!(
-        matches!(
-            tried,
-            Err(cli::Refusal::Unjudged(cli::Unjudged::IssuerAway))
-        ),
+        matches!(tried, Err(cli::Refusal::Unjudged(cli::Unjudged::Offline))),
         "{tried:?}"
     );
 
@@ -183,10 +180,7 @@ async fn the_program_joins_at_home_with_the_public_relay_gone() {
         .await
         .expect("bounded");
     assert!(
-        matches!(
-            refused,
-            Err(cli::Refusal::Unjudged(cli::Unjudged::IssuerAway))
-        ),
+        matches!(refused, Err(cli::Refusal::Unjudged(cli::Unjudged::Offline))),
         "{refused:?}"
     );
 

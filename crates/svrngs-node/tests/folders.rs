@@ -51,6 +51,14 @@ impl Group {
 
     /// [`Self::new`] over QUIC on loopback: Q's contained test.
     async fn over_quic() -> Self {
+        let group = Group::computers_over_quic().await;
+        found("films", 9, &group.ana, &[(&group.ben, 2), (&group.cy, 3)]);
+        group.settle().await;
+        group
+    }
+
+    /// [`Self::computers`] over QUIC on loopback, each knowing where the others listen.
+    async fn computers_over_quic() -> Self {
         let dirs: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
         let ana = start_quic(1, dirs[0].path()).await;
         let ben = start_quic(2, dirs[1].path()).await;
@@ -59,15 +67,12 @@ impl Group {
         for node in [&ana, &ben, &cy] {
             on_wire::served(node);
         }
-        let group = Group {
+        Group {
             ana,
             ben,
             cy,
             _dirs: dirs,
-        };
-        found("films", 9, &group.ana, &[(&group.ben, 2), (&group.cy, 3)]);
-        group.settle().await;
-        group
+        }
     }
 
     /// Ana's, Ben's and Cy's computers, in no group yet.
@@ -1165,6 +1170,135 @@ async fn a_synced_folder_is_one_group_s() {
     let to_ben = get(&group.ben, &group.ana, hash, &asked.path().join("ben")).await;
     assert_eq!(to_ben, Ok(30_000), "Ana serves Ben her films file");
     group.close().await;
+}
+
+// ── One blob per get, the one `serves` allows ─────────────────────────
+
+/// Ana in `films` with Ben, in `house` with Cy, over QUIC: her films file, which `serves` refuses Cy, and both house
+/// directories.
+struct Beside {
+    group: Group,
+    films: iroh_blobs::Hash,
+    ana_house: std::path::PathBuf,
+    cy_house: std::path::PathBuf,
+    _roots: Vec<tempfile::TempDir>,
+}
+
+async fn films_beside_house() -> Beside {
+    let group = Group::computers_over_quic().await;
+    let films_ns = found("films", 9, &group.ana, &[(&group.ben, 2)]);
+    let house = found("house", 7, &group.ana, &[(&group.cy, 3)]);
+    group.settle().await;
+    let roots: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+    let ana_films = synced_in(&group.ana, roots[0].path(), &films_ns).await;
+    let ana_house = synced_in(&group.ana, roots[1].path(), &house).await;
+    let cy_house = synced_in(&group.cy, roots[2].path(), &house).await;
+    let bytes = noise(300_000, b"films alone");
+    std::fs::write(ana_films.join("f.bin"), &bytes).unwrap();
+    let films = iroh_blobs::Hash::from_bytes(*blake3::hash(&bytes).as_bytes());
+    let placed = || {
+        let layout = group.ana.rail().admission(&films_ns).unwrap().layout();
+        layout.iter().any(|p| p.path.as_str() == "f.bin")
+    };
+    until("Ana's act places her films file", &group, placed).await;
+    Beside {
+        group,
+        films,
+        ana_house,
+        cy_house,
+        _roots: roots,
+    }
+}
+
+/// A fresh store of Cy's under `dir`, and her own connection to Ana's provider.
+async fn cy_to_ana(
+    at: &Beside,
+    dir: &Path,
+) -> (iroh_blobs::store::fs::FsStore, iroh::endpoint::Connection) {
+    let store = iroh_blobs::store::fs::FsStore::load(dir).await.unwrap();
+    let ana = at.group.ana.endpoint().id();
+    let conn = at.group.cy.endpoint().connect(ana, iroh_blobs::ALPN).await;
+    (store, conn.expect("Cy, in Ana's house, is admitted"))
+}
+
+/// What of `hash` `store` holds, verified, as chunk ranges.
+async fn held(
+    store: &iroh_blobs::store::fs::FsStore,
+    hash: iroh_blobs::Hash,
+) -> iroh_blobs::protocol::ChunkRanges {
+    store.observe(hash).await.unwrap().ranges
+}
+
+/// **A get of many is refused, whatever it names**: svrngs never asks one. Red with `get_many` at the mask's default.
+#[tokio::test]
+async fn a_get_of_many_is_refused_whatever_it_names() {
+    use iroh_blobs::protocol::{ChunkRanges, ChunkRangesSeq, GetManyRequest};
+    let at = films_beside_house().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (store, conn) = cy_to_ana(&at, dir.path()).await;
+    let many = GetManyRequest::new(
+        vec![at.films],
+        ChunkRangesSeq::from_ranges([ChunkRanges::all()]),
+    );
+    let got = tokio::time::timeout(
+        timing::HANG_GUARD,
+        store.remote().execute_get_many(conn, many),
+    )
+    .await;
+    let got = got.expect("an answer inside the hang guard");
+    let kept = held(&store, at.films).await;
+    at.group.close().await;
+    assert!(got.is_err(), "Ana refuses Cy a get of many: {got:?}");
+    assert!(
+        kept.is_empty(),
+        "no byte of the films file reaches Cy: {kept:?}"
+    );
+}
+
+/// **A get asks one blob, never what a sequence names**, its root placed or not. Red with the ranges unread.
+#[tokio::test]
+async fn a_get_asks_one_blob_never_what_a_sequence_names() {
+    use iroh_blobs::protocol::{ChunkRanges, ChunkRangesSeq, GetRequest};
+    let at = films_beside_house().await;
+    std::fs::write(at.cy_house.join("seq.bin"), at.films.as_bytes()).unwrap();
+    let at_ana = || {
+        std::fs::read(at.ana_house.join("seq.bin")).ok().as_deref()
+            == Some(&at.films.as_bytes()[..])
+    };
+    until("Cy's sequence reaches Ana", &at.group, at_ana).await;
+    let seq = iroh_blobs::Hash::from_bytes(*blake3::hash(at.films.as_bytes()).as_bytes());
+
+    let (dir, whole) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (store, conn) = cy_to_ana(&at, dir.path()).await;
+    let ranges = ChunkRangesSeq::from_ranges([ChunkRanges::all(), ChunkRanges::all()]);
+    let asked = store
+        .remote()
+        .execute_get(conn, GetRequest::new(seq, ranges));
+    let got = tokio::time::timeout(timing::HANG_GUARD, asked).await;
+    let got = got
+        .expect("an answer inside the hang guard")
+        .map(|s| s.payload_bytes_read);
+    let kept = held(&store, at.films).await;
+    let (blob, conn) = cy_to_ana(&at, whole.path()).await;
+    let one = tokio::time::timeout(
+        timing::HANG_GUARD,
+        blob.remote().execute_get(conn, GetRequest::blob(seq)),
+    )
+    .await;
+    let one = one
+        .expect("an answer inside the hang guard")
+        .map(|s| s.payload_bytes_read);
+    at.group.close().await;
+    assert!(got.is_err(), "Ana refuses Cy a get past the root: {got:?}");
+    assert!(
+        kept.is_empty(),
+        "no byte of the films file reaches Cy: {kept:?}"
+    );
+    assert_eq!(
+        one.ok(),
+        Some(32),
+        "the root alone, which house places, is Cy's to get"
+    );
 }
 
 /// **A group whose record cannot be read is said so, never read as none**; steps stop, files stay. Red:
