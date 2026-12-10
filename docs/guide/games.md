@@ -50,8 +50,8 @@ The second follows `valheim`'s groups and limit, and is named
 to it, it says the line to type. Friends see one row, *Sam’s valheim*, and
 press **Connect** once. It says *Connect to 127.0.0.1:2456.* and, smaller,
 *also 2457 (UDP)*: both ports open, one apart as on Sam's computer.
-`svrngs share 2457 --udp --with none` takes it out again, keeping its
-groups. `svrngs approve valheim` and `svrngs unshare valheim` act on both.
+`svrngs share 2457 --udp --with none` takes it out again, keeping every
+setting it had from the set. `svrngs approve valheim` and `svrngs unshare valheim` act on both.
 A friend on an older svrngs sees two rows and connects each.
 
 On the home page, open the second lend's **Configure**, then **More

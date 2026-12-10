@@ -130,8 +130,9 @@ lend on that port counts as explaining it.
       set: a game on more than one port, such as Valheim on 2456 and
       2457. It follows <name>'s groups and limit, a person counts once
       across the set, and a friend's Connect opens all of it. Unnamed, it
-      is <name>-<port>. --with none takes it out of its set, keeping the
-      groups and limit it had. With neither, it stays in the set it is in.
+      is <name>-<port>. --with none takes it out of its set, keeping every
+      setting it had from the set, as Stand alone on your home page does;
+      it takes no --group or --limit. With neither, it stays in its set.
       When the program on <port> also listens on a port next to it,
       share says the line that lends that one with it.
       A lend is kept to what answers on its port when you share it, and

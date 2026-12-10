@@ -805,16 +805,14 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 .kind
                 .take()
                 .or_else(|| program.map(|l| l.kind.clone()));
-            if let (Some(main), Some(name)) = (&main, &named) {
+            // Published in the set it was in, then moved by `lend::regroup`, as the home page moves it: one decider.
+            let was = had.as_ref().and_then(|h| h.terms.part_of.clone());
+            let now = main.as_ref().map(|m| m.name.clone());
+            if let (Some(set), Some(name)) = (now.as_ref().or(was.as_ref()), &named) {
                 if !groups.is_empty() || asked.limit.is_some() {
-                    return Err(
-                        share::ShareRefusal::Follows(name.clone(), main.name.clone()).into(),
-                    );
+                    return Err(share::ShareRefusal::Follows(name.clone(), set.clone()).into());
                 }
-                asked.limit = main.terms.limit;
-            } else if with == Some(share::With::Alone) {
-                // Leaving, it keeps its main's terms as they are, so nobody gains or loses it now.
-                asked.limit = asked.limit.or(had.as_ref().and_then(|h| h.terms.limit));
+                asked.limit = main.as_ref().or(had.as_ref()).and_then(|l| l.terms.limit);
             }
             let pauses = named
                 .as_ref()
@@ -852,7 +850,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             };
             let theirs = terms.as_ref().map_or("", |(t, _)| *t);
             let mut lend = share::lend_of(&asked, known, theirs)?;
-            lend.terms.part_of = main.as_ref().map(|m| m.name.clone());
+            lend.terms.part_of = was.clone();
             let lend = lend;
             let terminal = here.terminal();
             let availability = if !(preview || terminal) {
@@ -934,6 +932,9 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             if !matches!(report, Done::Published { .. }) {
                 return Err(Refused::Said(line).into());
             }
+            let unmoved = unkept(&lend.name, "keeps the set it was in");
+            let moved = with.as_ref().map(|_| lend::regroup(&root, &lend.name, now));
+            moved.transpose().map_err(unmoved)?;
             eprintln!("{line}");
             eprint!("{}", also_listens(here, &lend, &witness.answers));
             let mut lend = lend::read(&root, &lend.name)

@@ -87,6 +87,73 @@ async fn share_with_joins_a_set_and_a_re_share_keeps_it() {
     );
 }
 
+/// **Leaving keeps what the page's leave keeps (GIVE §6.1 #7)**: `--with none` and Stand alone are one `lend::regroup`.
+#[tokio::test]
+async fn share_with_none_keeps_what_the_pages_leave_keeps() {
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let mut lender = Lender::of(&sam, "y");
+    lender.answers = Some(answering(11, (4321, 77), "valheim_server", None));
+    let dir = sam.dir.path();
+    let name = |n: &str| LendName::parse(n).unwrap();
+    let main = [
+        "2456",
+        "--udp",
+        "--program",
+        "valheim",
+        "--group",
+        "Lab",
+        "--limit",
+        "4",
+    ];
+    shares(&lender, &main).await.unwrap();
+    // Set as the page's ticks set them, terms no flag of a UDP share gives.
+    lend::mutate(dir, &name("valheim"), |l| {
+        l.terms.for_programs = true;
+        l.terms.upload = Some(lend::Upload::from_mbit(
+            std::num::NonZeroU32::new(8).unwrap(),
+        ));
+    })
+    .unwrap();
+    for port in ["2457", "2458"] {
+        shares(&lender, &[port, "--udp", "--with", "valheim"])
+            .await
+            .unwrap();
+    }
+    lend::regroup(dir, &name("valheim-2457"), None).unwrap();
+    let limited = shares(
+        &lender,
+        &["2458", "--udp", "--with", "none", "--limit", "2"],
+    )
+    .await;
+    let words = limited.unwrap_err().to_string();
+    assert!(
+        words.starts_with("valheim-2458 follows valheim's groups and limit"),
+        "{words}"
+    );
+    shares(&lender, &["2458", "--udp", "--with", "none"])
+        .await
+        .unwrap();
+    let terms = |n: &str| {
+        let t = lend::read(dir, &name(n)).unwrap().unwrap().terms;
+        (
+            t.part_of,
+            t.audience,
+            t.limit,
+            t.upload,
+            t.for_programs,
+            t.links,
+            t.source,
+        )
+    };
+    assert_eq!(
+        terms("valheim-2458"),
+        terms("valheim-2457"),
+        "the CLI's leave copies what the page's does"
+    );
+    assert!(terms("valheim-2458").4, "for programs, as its main was");
+}
+
 /// **No chains (GIVE §6.1 #7)**: a main missing or a companion, a main joining another set, a companion's own groups,
 /// a long name: refused.
 #[tokio::test]
