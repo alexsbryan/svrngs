@@ -385,14 +385,22 @@ fn hold(dir: &Path, lend: &Lend) {
     tracing::warn!(target: "door", lend = %lend.name, ?kept, "door: held until its lender approves again — a program not approved was seen where the door reaches it");
 }
 
-/// `edit` made to the lend `name`'s file ([`crate::lend::mutate`]): another
-/// change holding its lock is waited on a moment, up to 20 ms.
+/// `edit` made to the lend `name`'s file ([`crate::lend::mutate`]) unless it changes nothing; a lock held waited on 20 ms.
 #[track_caller]
 fn mutated(
     dir: &Path,
     name: &LendName,
     mut edit: impl FnMut(&mut Lend),
 ) -> Result<bool, LendError> {
+    // Read unlocked, so a stale flow's each batch takes no lock; what the edit leaves as it is was so at this read.
+    let mut now = crate::lend::read(dir, name).ok().flatten();
+    let had = now.clone();
+    now.iter_mut().for_each(&mut edit);
+    let unchanged = now.is_some() && now == had;
+    tracing::debug!(target: "door", lend = %name, unchanged, "door: a lend's file edited, unless the edit changes nothing there");
+    if unchanged {
+        return Ok(true);
+    }
     let (mut kept, mut tries) = (crate::lend::mutate(dir, name, &mut edit), 0..20);
     while matches!(kept, Err(LendError::Busy { .. })) && tries.next().is_some() {
         std::thread::sleep(Duration::from_millis(1));

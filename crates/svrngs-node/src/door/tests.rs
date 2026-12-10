@@ -2522,6 +2522,40 @@ async fn a_udp_lend_follows_its_program_through_restarts() {
     );
 }
 
+/// **A flow judged against an approval svrngs has since renewed writes its lend's file no more**, however steady its
+/// traffic: no revision, no event.
+#[tokio::test]
+async fn a_stale_flow_under_steady_traffic_writes_its_lend_s_file_at_most_once() {
+    let (wire, dir) = (crate::node::Wire::default(), tempfile::tempdir().unwrap());
+    let key = crate::iroh::SecretKey::from_bytes(&[14; 32]).public();
+    let net = wire.net(key);
+    let follows = |t: &mut crate::lend::Terms| t.follows = program(1000, "serve");
+    let (game, flow, ..) = a_udp_lend("game", (&wire, key), dir.path(), follows).await;
+    let port = game.port().unwrap().get();
+    let before = crate::lend::read(dir.path(), &game.name).unwrap().unwrap();
+    let revision = || crate::lend::revision(dir.path(), &game.name).unwrap();
+    let first = revision();
+    let restarted = in_unit(2, 5, 1);
+    wire.answers(key, port, answering_as(&restarted, program(1000, "serve")));
+    wire.reads(key, port, Ok(restarted));
+    let net: &dyn crate::iroh::Net = &net;
+    let (queue, mut more) = tokio::sync::mpsc::channel(4);
+    for _ in 0..20 {
+        queue.try_send(vec![1]).unwrap();
+        let sent = flow
+            .send((net, dir.path(), &before), vec![0], &mut more)
+            .await;
+        assert_eq!(sent, Ok(()), "carried by the approval renewed");
+    }
+    assert_eq!(revision(), first + 1, "renewed once, then left as it is");
+    let events = std::fs::read_to_string(dir.path().join("events.jsonl")).unwrap_or_default();
+    let written = events
+        .lines()
+        .filter(|l| l.contains("lend-written"))
+        .count();
+    assert_eq!(written, 2, "declared, then renewed");
+}
+
 /// **Another program on a UDP lend's port holds it in its file until its lender approves again**, its own program back
 /// too (SHARE_BINDING_REVIEWS §6 #3).
 #[tokio::test]
