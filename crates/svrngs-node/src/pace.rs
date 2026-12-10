@@ -10,6 +10,9 @@ pub(super) const QUEUE_WITHIN: Duration = Duration::from_millis(60);
 /// How often the pace is learned and waiting writes let out, while any get is served.
 pub(super) const TICK: Duration = Duration::from_millis(10);
 
+/// The most gets served at once: v4 ran with 2, so a get waits behind one other's write, never past its asker's bound.
+pub(super) const SERVING_MOST: usize = 2;
+
 /// The pace before anything is learned, bytes a second: 1 Mbit/s, as a 4.1 Mbit/s start queued 448 ms on 3 (v4 smoke).
 const PACE_START: f64 = 125_000.0;
 
@@ -22,13 +25,17 @@ const WRITE: f64 = 16_384.0;
 /// A write waits at most this long whatever the queue, so every get moves and its asker never takes it as asleep.
 const MOVES_EVERY: Duration = Duration::from_millis(200);
 
-/// A holder's sends: the pace it learned, the writes waiting on it, each connection's RTTs and gets served.
+/// A peer, by its key: its least RTT outlives a connection, so a redial under load keeps the baseline it learned quiet.
+pub(super) type Peer = [u8; 32];
+
+/// A holder's sends: the pace it learned, the writes waiting on it, each peer's RTTs and each connection's gets.
 pub(super) struct Sends<A> {
     /// Bytes a second, kept through idle spells: a new ask starts at what the uplink took last.
     rate: f64,
     tokens: f64,
-    /// Each connection's least RTT and its last, by the id iroh-blobs names it by.
-    rtts: BTreeMap<u64, (Duration, Duration)>,
+    /// Each peer's least RTT ever, and the RTT now of each peer this holder has a connection to.
+    least: BTreeMap<Peer, Duration>,
+    rtts: BTreeMap<Peer, Duration>,
     /// Gets served on each connection.
     serving: BTreeMap<u64, usize>,
     /// Writes waiting on the pace, in the order they asked.
@@ -44,6 +51,7 @@ impl<A> Sends<A> {
         Sends {
             rate: PACE_START,
             tokens: WRITE,
+            least: BTreeMap::new(),
             rtts: BTreeMap::new(),
             serving: BTreeMap::new(),
             waiting: VecDeque::new(),
@@ -58,24 +66,31 @@ impl<A> Sends<A> {
         !self.serving.is_empty() || !self.waiting.is_empty()
     }
 
-    /// `conn`'s RTT now, on its selected path; none selected, nothing is learned.
-    pub(super) fn rtt(&mut self, conn: u64, rtt: Option<Duration>) {
-        let Some(rtt) = rtt else { return };
-        let (least, last) = self.rtts.entry(conn).or_insert((rtt, rtt));
-        (*least, *last) = ((*least).min(rtt), rtt);
+    /// Each connected peer's RTT now, on its selected path: the only peers [`Self::delay`] reads.
+    pub(super) fn measured(&mut self, rtts: impl IntoIterator<Item = (Peer, Duration)>) {
+        self.rtts = rtts.into_iter().collect();
+        for (peer, rtt) in &self.rtts {
+            let least = self.least.entry(*peer).or_insert(*rtt);
+            *least = (*least).min(*rtt);
+        }
     }
 
-    /// The queue at this holder's uplink: the least of each served connection's RTT over its least; `None` unmeasured.
+    /// The queue at this holder's uplink: each peer's RTT over its least, the upper median; `None` unmeasured.
     pub(super) fn delay(&self) -> Option<Duration> {
-        let served = self.serving.keys().filter_map(|c| self.rtts.get(c));
-        served
-            .map(|(least, last)| last.saturating_sub(*least))
-            .min()
+        let mut over: Vec<Duration> = (self.rtts.iter())
+            .map(|(peer, rtt)| rtt.saturating_sub(self.least[peer]))
+            .collect();
+        over.sort();
+        // Not the least: a peer first met under load reads ~0 and hid a 220 ms queue (slice1 run); this holds till half do.
+        over.get(over.len() / 2).copied()
     }
 
-    /// Whether a get on `conn` is served now: when none is, or while the queue is within [`QUEUE_WITHIN`]; counted if so.
+    /// Whether a get on `conn` is served now: when none is, or while fewer than [`SERVING_MOST`] are and the queue is
+    /// within [`QUEUE_WITHIN`]; counted if so.
     pub(super) fn admit(&mut self, conn: u64) -> bool {
-        let open = self.serving.is_empty() || self.delay().is_none_or(|d| d <= QUEUE_WITHIN);
+        let serving: usize = self.serving.values().sum();
+        let room = serving < SERVING_MOST && self.delay().is_none_or(|d| d <= QUEUE_WITHIN);
+        let open = serving == 0 || room;
         if open {
             *self.serving.entry(conn).or_default() += 1;
         }
@@ -90,16 +105,14 @@ impl<A> Sends<A> {
         }
     }
 
-    /// `conn` closed: nothing of it is measured again.
+    /// `conn` closed: none of its gets is served.
     pub(super) fn closed(&mut self, conn: u64) {
-        self.rtts.remove(&conn);
         self.serving.remove(&conn);
     }
 
-    /// A write of `size` on `conn`, handed back if it goes now; one on a connection never measured is not paced.
-    pub(super) fn write(&mut self, conn: u64, size: u64, asker: A, now: Instant) -> Option<A> {
-        let unmeasured = !self.rtts.contains_key(&conn);
-        if unmeasured || (self.waiting.is_empty() && self.grant(size as f64, now)) {
+    /// A write of `size`, handed back if it goes now; one on a connection the provider holds none of is not paced.
+    pub(super) fn write(&mut self, paced: bool, size: u64, asker: A, now: Instant) -> Option<A> {
+        if !paced || (self.waiting.is_empty() && self.grant(size as f64, now)) {
             return Some(asker);
         }
         self.waiting.push_back((size as f64, asker));

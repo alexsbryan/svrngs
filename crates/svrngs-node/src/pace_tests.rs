@@ -7,12 +7,13 @@ use super::*;
 
 const MS: Duration = Duration::from_millis(1);
 const PART: u64 = 512 * 1024;
+const PEER: Peer = [1; 32];
 
-/// A holder serving one get on connection 1, whose RTT is 40 ms at its least; its clock.
+/// A holder serving one get on connection 1, to [`PEER`], whose RTT is 40 ms at its least; its clock.
 fn serving() -> (Sends<u64>, Instant) {
     let t0 = Instant::now();
     let mut s = Sends::new(t0);
-    s.rtt(1, Some(40 * MS));
+    s.measured([(PEER, 40 * MS)]);
     assert!(s.admit(1), "serving none, a get is admitted");
     (s, t0)
 }
@@ -20,7 +21,7 @@ fn serving() -> (Sends<u64>, Instant) {
 /// One part's writes on connection 1 at `now`: how many went at once.
 fn part(s: &mut Sends<u64>, now: Instant) -> usize {
     (0..PART / WRITE as u64)
-        .filter_map(|i| s.write(1, WRITE as u64, i, now))
+        .filter_map(|i| s.write(true, WRITE as u64, i, now))
         .count()
 }
 
@@ -29,7 +30,7 @@ fn learned(s: &mut Sends<u64>, t0: Instant, delay: Duration, secs: u32) -> f64 {
     let mut now = t0;
     for _ in 0..secs * 100 {
         now += TICK;
-        s.rtt(1, Some(40 * MS + delay));
+        s.measured([(PEER, 40 * MS + delay)]);
         if s.waiting.is_empty() {
             part(s, now);
         }
@@ -97,22 +98,22 @@ fn the_pace_falls_past_the_bound() {
 #[test]
 fn a_get_is_admitted_within_the_bound_or_when_none_is_served() {
     let (mut s, _) = serving();
-    s.rtt(1, Some(40 * MS + QUEUE_WITHIN + MS));
+    s.measured([(PEER, 40 * MS + QUEUE_WITHIN + MS)]);
     assert!(!s.admit(2), "turned away past the bound");
-    s.rtt(1, Some(40 * MS + QUEUE_WITHIN));
+    s.measured([(PEER, 40 * MS + QUEUE_WITHIN)]);
     assert!(s.admit(2), "admitted at the bound");
-    s.rtt(1, Some(Duration::from_secs(1)));
+    s.measured([(PEER, Duration::from_secs(1))]);
     s.ended(1);
     s.ended(2);
     assert!(s.admit(1), "serving none, whatever the queue");
 }
 
-/// A write on a connection never measured is let through: only the in-process wire has one, as it has no RTT.
+/// A write on a connection the provider holds none of is let through: only the in-process wire has one.
 #[test]
 fn a_write_on_a_connection_never_measured_is_not_paced() {
     let mut s = Sends::new(Instant::now());
     let now = Instant::now();
-    assert!((0..64).all(|i| s.write(9, WRITE as u64, i, now).is_some()));
+    assert!((0..64).all(|i| s.write(false, WRITE as u64, i, now).is_some()));
 }
 
 /// **Writes wait in the order they asked**, so no get waits out another past its asker's bound (APP_FILES §13.9).
@@ -120,9 +121,9 @@ fn a_write_on_a_connection_never_measured_is_not_paced() {
 #[test]
 fn writes_wait_in_the_order_they_asked() {
     let (mut s, t0) = serving();
-    s.write(1, WRITE as u64, 0, t0);
+    s.write(true, WRITE as u64, 0, t0);
     for i in 1..5 {
-        assert_eq!(s.write(1, WRITE as u64, i, t0), None);
+        assert_eq!(s.write(true, WRITE as u64, i, t0), None);
     }
     let mut now = t0;
     let mut out = Vec::new();
@@ -131,4 +132,33 @@ fn writes_wait_in_the_order_they_asked() {
         out.extend(s.tick(now));
     }
     assert_eq!(out, [1, 2, 3, 4]);
+}
+
+/// **No more than [`SERVING_MOST`] gets at once, however short the queue.** Planted: the count left out.
+#[test]
+fn a_third_get_is_turned_away_however_short_the_queue() {
+    let (mut s, _) = serving();
+    assert!(s.admit(2), "a second, the queue empty");
+    assert!(!s.admit(3), "a third, turned away");
+}
+
+/// **A peer first met under load hides no queue**: three learned at 40 ms, one at 240, all now 240. Planted: the
+/// least, as v4 took it.
+#[test]
+fn a_peer_first_met_under_load_hides_no_queue() {
+    let (mut s, _) = serving();
+    let peers = |at: Duration| [([1; 32], at), ([2; 32], at), ([3; 32], at)];
+    s.measured(peers(40 * MS));
+    s.measured(peers(240 * MS).into_iter().chain([([4; 32], 240 * MS)]));
+    assert_eq!(s.delay(), Some(200 * MS));
+}
+
+/// **A redial keeps its peer's baseline**: met at 40 ms, gone, back at 240 under load. Planted: the least forgotten as
+/// it closes.
+#[test]
+fn a_redial_keeps_its_peer_s_baseline() {
+    let (mut s, _) = serving();
+    s.measured([]);
+    s.measured([(PEER, 240 * MS)]);
+    assert_eq!(s.delay(), Some(200 * MS));
 }

@@ -661,11 +661,9 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
                     Some(message) => message,
                     None => break,
                 },
-                // Before the get that rides it, so its first write is paced by its RTT.
+                // Before the get that rides it, so its first write is paced.
                 Some(conn) = accepted.recv() => {
-                    let id = conn.stable_id() as u64;
-                    sends.rtt(id, rtt(&conn));
-                    conns.insert(id, conn);
+                    conns.insert(conn.stable_id() as u64, conn);
                     continue;
                 }
                 Some(conn) = gets_ended.recv() => {
@@ -675,9 +673,7 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
                 _ = ticks.tick(), if sends.busy() => {
                     let now = Instant::now();
                     conns.retain(|_, c: &mut iroh::endpoint::Connection| c.close_reason().is_none());
-                    for (id, c) in &conns {
-                        sends.rtt(*id, rtt(c));
-                    }
+                    sends.measured(conns.values().filter_map(rtt));
                     for asker in sends.tick(now) {
                         asker.send(Ok(())).await.ok();
                     }
@@ -705,7 +701,8 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
                 }
                 ProviderMessage::Throttle(asked) => {
                     let (conn, size) = (asked.inner.connection_id, asked.inner.size);
-                    if let Some(asker) = sends.write(conn, size, asked.tx, Instant::now()) {
+                    let paced = conns.contains_key(&conn);
+                    if let Some(asker) = sends.write(paced, size, asked.tx, Instant::now()) {
                         asker.send(Ok(())).await.ok();
                     }
                     continue;
@@ -772,12 +769,10 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender, Conns) {
     (store.clone(), events, conns_in)
 }
 
-/// `conn`'s RTT on the path iroh selected, `None` while none is.
-fn rtt(conn: &iroh::endpoint::Connection) -> Option<Duration> {
-    conn.paths()
-        .iter()
-        .find(|p| p.is_selected())
-        .map(|p| p.rtt())
+/// `conn`'s peer and its RTT on the path iroh selected, `None` while none is.
+fn rtt(conn: &iroh::endpoint::Connection) -> Option<(pace::Peer, Duration)> {
+    let path = conn.paths().iter().find(|p| p.is_selected())?.rtt();
+    Some((*conn.remote_id().as_bytes(), path))
 }
 
 /// How often the provider says its pace while it serves.
