@@ -2249,6 +2249,8 @@ name = "iroh-device"
 version = "0.1.0"
 dependencies = [
  "iroh",
+ "svrngs-node",
+ "tokio",
 ]
 
 [[package]]
@@ -2279,7 +2281,6 @@ name = "iroh-forwarder"
 version = "0.1.0"
 dependencies = [
  "iroh",
- "iroh-device",
  "iroh-tickets",
  "serde_json",
  "tokio",

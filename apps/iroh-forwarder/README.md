@@ -52,6 +52,3 @@ its own, so nothing can dial in to it. Its test (`tests/forward.rs`) runs a
 device and the forwarder in one process: one request round-trips with its
 person, and a device that lets in another key comes back as a 502 with
 words.
-`tests/esp32_lamp.rs` runs the device contract's lamp
-(`../iroh-device/src/lamp.rs`), as the ESP32 starter runs it, behind it
-the same way.

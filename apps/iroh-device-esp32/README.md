@@ -2,12 +2,12 @@
 
 This is firmware for an ESP32-S3 with PSRAM. It runs iroh and serves a tiny
 web page for a lamp: an LED you turn on and off. It homes on a relay, so a
-computer running svrngs reaches it from anywhere by its ticket. It lets in
-one key, that computer's. Your group opens the lamp from the chat link, and
+computer running svrngs reaches it from anywhere by its ticket. It pairs
+once with that computer and lets in its key alone. Your group opens the lamp from the chat link, and
 the page says who asked.
 
-Start here when you build your own device. Change the page and the pin; keep
-the parts that let one key in and read each request whole.
+Start here when you build your own device. Change the page and the pin;
+keep the pairing, the one key, and reading each request whole.
 
 ## What you need
 
@@ -47,41 +47,34 @@ The first build downloads ESP-IDF and takes several minutes. If more than
 one board is plugged in, add `--port` with the board's port to the second
 command.
 
-## 3. Copy its ticket
+## 3. Copy its share line
 
-The lamp joins WiFi, homes on its relay and prints three lines:
+The lamp joins WiFi, homes on its relay and prints two lines:
 
 ```
 ticket: endpoint…
-alpn: demo/lamp/0
-lets in: nobody yet: build again with LET_IN=<the key svrngs share prints>
+share: svrngs share endpoint… --alpn demo/lamp/0 --pair <code>
 ```
 
-Once `lets in:` shows, press Ctrl-C. The lamp keeps running. To find the
-ticket later, run `grep '^ticket: ' lamp.log`. The ticket stays the same
-when you flash again, since the lamp keeps its key in its own storage.
+Once `share:` shows, press Ctrl-C. The lamp keeps running. To find the line
+later, run `grep '^share: ' lamp.log`. The code works once. The lamp keeps
+it, and its own key, in its storage, so both stay the same when you flash
+it again until it pairs.
 
-## 4. Share it
+## 4. Pair it and share it
 
-On the computer that runs svrngs:
-
-```
-svrngs share <ticket> --alpn demo/lamp/0 --group <group>
-```
-
-svrngs prints the key the lamp must let in, and the port the lamp is lent
-on.
-
-## 5. Let in that key alone
-
-Build and flash again, with the key svrngs printed:
+On the computer that runs svrngs, with svrngs running, run that line
+without `share: `, and add your group:
 
 ```
-LET_IN=<key> WIFI_CONFIG='MyNetwork:its-password' cargo build --release
-espflash flash --monitor --non-interactive target/xtensa-esp32s3-espidf/release/iroh-device-esp32 | tee lamp.log
+svrngs share <ticket> --alpn demo/lamp/0 --pair <code> --program lamp --group <group>
 ```
 
-Check that it now says `lets in: one key, <key>`. Then:
+svrngs gives the lamp the code, and the lamp lets in that computer's key
+from then on, and no other. svrngs prints the port on 127.0.0.1 where this
+computer reaches the lamp. The lamp's log says `paired with` and the key.
+
+## 5. Check it
 
 ```
 svrngs check <port>
@@ -91,15 +84,22 @@ with the port svrngs printed. Your group can open the lamp now. `GET /`
 shows the page, `GET /state` answers `{"on":false,"asked_by":"Bo"}`, and
 `POST /state` turns the lamp on or off.
 
+## 6. Pair it again
+
+To lend the lamp from another computer, hold the board's BOOT button for 5
+seconds while it runs. It forgets the key it paired with, restarts, and
+prints a new `share:` line. Nothing over the network can do this. Press
+BOOT only once the lamp is running: held while it powers on, BOOT starts
+the board's loader instead.
+
 ## Never do these
 
-- Never build with `LET_IN=anyone` unless you mean it. Anyone who has the
-  ticket could then turn your lamp on, without svrngs's door, and could send
-  any name as the person asking.
+- Never post the `share:` line where others can read it before you run it.
+  Until the lamp pairs, the code is what lets a computer in.
 - Never trust `x-svrngs-person` in a device that lets in more than one key.
-  It is true only because svrngs's computer is the one key let in.
+  The lamp can trust it because svrngs's computer is the one key it lets in.
 - Never erase the board's flash unless you want a new ticket. Erasing
-  removes the lamp's key, and you would share it again from step 4.
+  removes the lamp's own key, and you would pair it again from step 3.
 
 ## Make it yours
 
@@ -111,9 +111,9 @@ shows the page, `GET /state` answers `{"on":false,"asked_by":"Bo"}`, and
   `x-svrngs-person` can be in a later piece.
 - `RELAY` names another relay at build time. It is `https://relay.svrnme.sh`
   unless you set it.
-- iroh-forwarder's tests run that `lamp.rs` on a computer, behind the
-  forwarder svrngs uses: `cargo test -p iroh-forwarder --test esp32_lamp`
-  from the svrngs checkout.
+- `../iroh-device` holds the contract every device keeps: pairing, one
+  key, each request read whole. Its tests run it against svrngs's own
+  endpoint: `cargo test -p iroh-device` from the svrngs checkout.
 
 ## Other boards
 
@@ -145,4 +145,4 @@ Apache-2.0, in `LICENSE-MIT` and `LICENSE-APACHE`; svrngs's AGPL doesn't
 apply here. Each file taken from it says so on its first line. What changed:
 iroh 1.4.2, the version svrngs uses; the lamp's key kept in storage rather
 than built in; the relay `relay.svrnme.sh` and no address lookup; and the
-lamp's HTTP and its one key in place of their echo.
+lamp's HTTP, pairing and one key in place of their echo.
