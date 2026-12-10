@@ -118,6 +118,20 @@ pub(crate) struct Conflict {
     copies: Vec<SyncPath>,
 }
 
+/// The device `dir` is on: `None` when it is not a directory here, `Some(None)` where std cannot say, as on Windows.
+fn device_of(dir: &Path) -> Option<Option<u64>> {
+    let meta = std::fs::metadata(dir).ok().filter(|m| m.is_dir())?;
+    #[cfg(unix)]
+    let on = Some(std::os::unix::fs::MetadataExt::dev(&meta));
+    // Windows: std's volume serial is unstable (`windows_by_handle`), so there only a directory gone is caught.
+    #[cfg(not(unix))]
+    let on = {
+        drop(meta);
+        None
+    };
+    Some(on)
+}
+
 /// What this computer last took or wrote at a path: the record's entry, and
 /// the file's mtime then.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -188,7 +202,14 @@ impl Folders {
             matches!(added, Ok(true))
         });
         match added {
-            Ok(true) => self.keep_in_step(dir, group, folder.clone()),
+            Ok(true) => {
+                // Shared now, on the disk the person chose: a device kept from an earlier share gives way.
+                // Unkept, the first step keeps it instead.
+                if let Some(Some(on)) = device_of(&dir) {
+                    drop(self.keep_device(&group, &folder, on));
+                }
+                self.keep_in_step(dir, group, folder.clone())
+            }
             Ok(false) => {
                 tracing::debug!(target: "folder", namespace = group, folder, "synced: kept in step already, as asked")
             }
@@ -198,6 +219,23 @@ impl Folders {
             }
         }
         Ok(folder)
+    }
+
+    /// The device a folder's directory was on when shared, kept beside its kept state; none before it was kept.
+    fn kept_device(&self, group: &str, folder: &str) -> Option<u64> {
+        let at = self
+            .data_dir
+            .join(format!("synced-{group}-{folder}.device"));
+        std::fs::read_to_string(at).ok()?.trim().parse().ok()
+    }
+
+    /// Keeps the device a folder's directory is on, so a step on an unplugged disk's empty mount point is refused.
+    fn keep_device(&self, group: &str, folder: &str, on: u64) -> Result<(), FolderError> {
+        let at = self
+            .data_dir
+            .join(format!("synced-{group}-{folder}.device"));
+        tracing::debug!(target: "folder", namespace = group, folder, on, "synced: the device the folder's directory is on, kept");
+        write_whole(&at, on.to_string().as_bytes())
     }
 
     /// `synced.json` written whole as `asks`, each a group and the directory that keeps one of its folders.
@@ -250,15 +288,18 @@ impl Folders {
             // `tx` lives with the loop, so a watcher that could not start
             // leaves the channel open and the sweep its only waker.
             let (tx, mut events) = mpsc::unbounded_channel();
-            let told = tx.clone();
             // An open changes no file, but notify 8.2.0 reports inotify's `OPEN` and a step opens its directory, so
             // each woke the next (phone-home/2026-11-20, 3).
             let opened = |e: &notify::Event| e.kind.is_access() && e.kind != Access(Close(AccessMode::Write));
-            let watching = notify::recommended_watcher(move |e: notify::Result<notify::Event>| match e {
-                Ok(e) if opened(&e) => tracing::trace!(target: "folder", paths = ?e.paths, "synced: not woken by an open"),
-                e => drop(told.send(e)),
-            })
-                .and_then(|mut w| w.watch(&dir, RecursiveMode::Recursive).map(|()| w));
+            let arm = || {
+                let told = tx.clone();
+                notify::recommended_watcher(move |e: notify::Result<notify::Event>| match e {
+                    Ok(e) if opened(&e) => tracing::trace!(target: "folder", paths = ?e.paths, "synced: not woken by an open"),
+                    e => drop(told.send(e)),
+                })
+                .and_then(|mut w| w.watch(&dir, RecursiveMode::Recursive).map(|()| w))
+            };
+            let mut watching = arm();
             let every = match &watching {
                 Ok(_) => {
                     tracing::debug!(target: "folder", namespace = group, folder, "synced: the OS's file events watched, the directory walked whole each {SWEEP_EVERY:?}");
@@ -273,6 +314,7 @@ impl Folders {
             // When the step is woken again for a file not written; none
             // while every file is, so an idle directory wakes nothing.
             let mut retry: Option<Duration> = None;
+            let mut was_gone = false;
             loop {
                 if stopped.is_cancelled() {
                     tracing::debug!(target: "folder", namespace = group, folder, "synced: the loop ends between steps, its kept state kept");
@@ -286,6 +328,11 @@ impl Folders {
                 let stepped = f.step(&dir, &group, &folder, &mut held, &look).await;
                 let gone = matches!(stepped, Err(FolderError::Vanished(_)));
                 f.vanished.send_if_modified(|v| if gone { v.insert(dir.clone()) } else { v.remove(&dir) });
+                // Back, its disk plugged in again: the watch on the directory that went is dead, so it is set again now.
+                if std::mem::replace(&mut was_gone, gone) && !gone {
+                    drop(std::mem::replace(&mut watching, arm()));
+                    tracing::info!(target: "folder", namespace = group, folder, watched = watching.is_ok(), "synced: the directory is back, its file events watched again");
+                }
                 match stepped {
                     Ok(0) => retry = None,
                     Ok(unwritten) => {
@@ -297,6 +344,10 @@ impl Folders {
                         // Read again from the last whole kept state, as each
                         // step read it before: what this one changed is not kept.
                         held = None;
+                        // A folder gone is looked for again soon, not at the next sweep, so its return is found.
+                        if gone {
+                            retry = Some(retry.map_or(RETRY_FIRST, |d| (d * 2).min(RETRY_UP_TO)));
+                        }
                         tracing::warn!(target: "folder", namespace = group, folder, %why, "synced: the step stopped short; the next one tries again, its kept state read again");
                     }
                 }
@@ -335,8 +386,9 @@ impl Folders {
                             None => std::future::pending().await,
                         }
                     } => {
-                        tracing::debug!(target: "folder", namespace = group, folder, "synced: the step woken again, a file the layout places here not written");
-                        Look::Paths(BTreeSet::new())
+                        tracing::debug!(target: "folder", namespace = group, folder, was_gone, "synced: the step woken again, for a file not written or a directory gone");
+                        // A directory back from a disk unplugged may hold anything, so it is walked whole.
+                        if was_gone { Look::Everything } else { Look::Paths(BTreeSet::new()) }
                     }
                     _ = tokio::time::sleep_until(due.into()) => Look::Everything,
                     () = stopped.cancelled() => continue,
@@ -532,10 +584,15 @@ impl Folders {
     ) -> Result<usize, FolderError> {
         let t0 = Instant::now();
         let ms = |t: Instant| t.elapsed().as_millis() as u64;
-        // A folder whose root is gone, as an unplugged disk's, is not a delete of every file in it: nothing is looked at.
-        if !std::fs::metadata(dir).is_ok_and(|m| m.is_dir()) {
-            tracing::warn!(target: "folder", folder, dir = %dir.display(), "synced: refused — the folder's directory is gone or unreadable, so nothing is deleted for the group");
+        // A directory gone, or on another device than kept, is an unplugged disk, not a delete of its files.
+        let on = device_of(dir);
+        let kept_on = self.kept_device(group, folder);
+        if on.is_none() || kept_on.is_some_and(|k| on != Some(Some(k))) {
+            tracing::warn!(target: "folder", folder, dir = %dir.display(), ?on, ?kept_on, "synced: refused — the folder's directory is gone, or not on its disk, so nothing is deleted for the group");
             return Err(FolderError::Vanished(dir.into()));
+        }
+        if let (None, Some(Some(on))) = (kept_on, on) {
+            self.keep_device(group, folder, on)?;
         }
         // Read before anything is sent or deleted, so a group that cannot
         // be read stops the step by its name.

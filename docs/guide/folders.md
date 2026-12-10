@@ -152,6 +152,9 @@ in, and syncing carries on. If you meant to stop, stop sharing the folder
 instead. Emptying the folder is different: what you delete there is
 deleted for everyone.
 
+If you moved the folder to another disk on purpose, svrngs takes it for an
+unplugged disk too. Stop sharing it, then share it again where it is now.
+
 ## If something goes wrong
 
 - *"svrngs is not running on this computer: start it with `svrngs`, then

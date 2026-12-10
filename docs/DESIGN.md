@@ -2482,7 +2482,10 @@ Seven calls:
    alone: it takes the directory out of `synced.json` and ends its loop
    between steps, writes no act, deletes no file, and keeps the directory's
    kept state, so sharing again sends only what changed. A step whose
-   directory is gone or unreadable is refused and said on the home page
+   directory is gone, or on another device than the one kept when it was
+   shared (`synced-<group>-<folder>.device`, an empty mount point's), is
+   refused, looked for again within 15 s, walked whole and watched again
+   once back, and said on the home page
    (`vanished` in `/v1/groups`): an unplugged disk is not a delete of every
    file in it, whatever their number. Emptying a folder leaves its
    directory, so it syncs as deletes. Every path with several versions is listed on the

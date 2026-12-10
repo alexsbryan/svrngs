@@ -839,39 +839,105 @@ async fn a_stopped_folder_writes_no_act_deletes_nothing_and_resumes_without_rese
     group.close().await;
 }
 
-/// **A folder whose directory is gone deletes nothing for the group, and says so**, one file or many. Red with no
-/// refusal: Ana loses a.bin.
+/// Whether `node`'s /v1/groups says `dir`, a folder of films here, is gone (surface.rs `vanished`).
+async fn said_gone(node: &Node, dir: &Path) -> Result<(), String> {
+    let answer = http()
+        .get(format!("http://{}/v1/groups", node.api_addr()))
+        .asked_as_you()
+        .send()
+        .await;
+    let groups: serde_json::Value = answer.unwrap().json().await.unwrap();
+    let vanished = groups["groups"][0]["vanished"].clone();
+    let named = vanished
+        .as_array()
+        .is_some_and(|v| v.iter().any(|d| d.as_str() == dir.to_str()));
+    named
+        .then_some(())
+        .ok_or_else(|| format!("vanished: {vanished}"))
+}
+
+/// **A folder whose directory is gone deletes nothing, and syncs again once back.** Red with no refusal: Ana loses
+/// a.bin; unwatched: later.txt.
 #[tokio::test]
-async fn a_folder_whose_directory_is_gone_deletes_nothing_for_the_group() {
+async fn a_folder_whose_directory_is_gone_deletes_nothing_and_syncs_again_once_back() {
     let group = Group::new().await;
     let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (ana, ben) = (
         both_ways(&group.ana, ra.path()).await,
         both_ways(&group.ben, rb.path()).await,
     );
-    std::fs::write(ana.join("a.bin"), noise(10_000, b"the only file")).unwrap();
+    let only = noise(10_000, b"the only file");
+    std::fs::write(ana.join("a.bin"), &only).unwrap();
     until("Ana's file reaches Ben", &group, || {
         ben.join("a.bin").exists()
     })
     .await;
     // The plant: a one-file folder's directory gone while svrngs runs, as an unplugged disk's.
     std::fs::remove_dir_all(&ben).unwrap();
-    let said = || async {
-        let answer = http()
-            .get(format!("http://{}/v1/groups", group.ben.api_addr()))
-            .asked_as_you()
-            .send()
-            .await;
-        let groups: serde_json::Value = answer.unwrap().json().await.unwrap();
-        let vanished = groups["groups"][0]["vanished"].clone();
-        let named = vanished
-            .as_array()
-            .is_some_and(|v| v.iter().any(|d| d.as_str() == ben.to_str()));
-        named
-            .then_some(())
-            .ok_or_else(|| format!("vanished: {vanished}"))
-    };
-    timing::until("Ben's home page says his folder is gone", said).await;
+    timing::until("Ben's home page says his folder is gone", || {
+        said_gone(&group.ben, &ben)
+    })
+    .await;
+    group.settle().await;
+    assert!(
+        ana.join("a.bin").exists(),
+        "Ana keeps it: {:?}",
+        names(&ana)
+    );
+
+    // Plugged in again: the directory back with its file, and one more written while it was away.
+    std::fs::create_dir_all(&ben).unwrap();
+    std::fs::write(ben.join("a.bin"), &only).unwrap();
+    std::fs::write(ben.join("away.txt"), b"written while it was away").unwrap();
+    until("what was written away reaches Ana", &group, || {
+        ana.join("away.txt").exists()
+    })
+    .await;
+    std::fs::write(ben.join("later.txt"), b"written once it was back").unwrap();
+    until(
+        "a file written once back reaches Ana by its file event",
+        &group,
+        || ana.join("later.txt").exists(),
+    )
+    .await;
+    assert!(
+        said_gone(&group.ben, &ben).await.is_err(),
+        "no longer said gone"
+    );
+    group.close().await;
+}
+
+/// **A folder's directory on another device than shared, an empty mount point, deletes nothing.** Red with the
+/// device unchecked: Ana loses a.bin.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_on_another_device_than_shared_deletes_nothing_for_the_group() {
+    use std::os::unix::fs::MetadataExt as _;
+    let group = Group::new().await;
+    let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    std::fs::write(ana.join("a.bin"), noise(10_000, b"on the disk")).unwrap();
+    until("Ana's file reaches Ben", &group, || {
+        ben.join("a.bin").exists()
+    })
+    .await;
+    // The plant: a test can't mount, so the kept device is another, as a mount point's parent disk differs from it.
+    let id = seed("films", 9).id();
+    let kept = group
+        .ben
+        .rail()
+        .root()
+        .join(format!("synced-{id}-Shared.device"));
+    let real = std::fs::metadata(&ben).unwrap().dev();
+    std::fs::write(&kept, (real + 1).to_string()).unwrap();
+    std::fs::remove_file(ben.join("a.bin")).unwrap();
+    timing::until("Ben's home page says his folder's disk is gone", || {
+        said_gone(&group.ben, &ben)
+    })
+    .await;
     group.settle().await;
     assert!(
         ana.join("a.bin").exists(),
