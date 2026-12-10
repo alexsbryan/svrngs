@@ -98,6 +98,91 @@ class Seams(unittest.TestCase):
                 seams.write("answers::joins\t-\tdeterministic\tjoin\tjoins\tstays\tnone\n")
             self.assertEqual(check(root), [])
 
+    def test_a_verbs_module_test_needs_its_compiled_name(self):
+        tmp, root = tree()
+        with tmp:
+            verbs = root / "crates/svrngs/tests/verbs"
+            verbs.mkdir(parents=True)
+            (verbs / "main.rs").write_text("mod share;\n")
+            (verbs / "share.rs").write_text("#[test]\nfn review() {}\n")
+            self.assertIn("verbs::share::review: no current row", "\n".join(check(root)))
+            with (root / "docs/seams.tsv").open("a") as seams:
+                seams.write("verbs::share::review\t-\tdeterministic\tdecision\treview\tstays\tnone\n")
+            self.assertEqual(check(root), [])
+
+    def test_an_inline_module_test_needs_its_compiled_name(self):
+        tmp, root = tree()
+        with tmp:
+            removal = root / "crates/svrngs-node/tests/removal.rs"
+            removal.write_text("mod leave_race {\n    #[test]\n    fn heals() {}\n}\n")
+            self.assertIn("removal::leave_race::heals: no current row", "\n".join(check(root)))
+            with (root / "docs/seams.tsv").open("a") as seams:
+                seams.write("removal::leave_race::heals\t-\tdeterministic\tstate\theals\tstays\tnone\n")
+            self.assertEqual(check(root), [])
+
+    def test_a_browser_engine_macro_needs_each_case(self):
+        tmp, root = tree()
+        with tmp:
+            browser = root / "crates/svrngs-node/tests/browser"
+            browser.mkdir(parents=True)
+            (browser / "main.rs").write_text("mod hold;\n")
+            (browser / "hold.rs").write_text("in_both_engines!(held);\n")
+            broken = "\n".join(check(root))
+            for engine in ("chromium", "webkit"):
+                self.assertIn(f"browser::hold::held::{engine}: no current row", broken)
+            with (root / "docs/seams.tsv").open("a") as seams:
+                for engine in ("chromium", "webkit"):
+                    seams.write(f"browser::hold::held::{engine}\tB\tfragile\tseam\theld\tstays\tnone\n")
+            self.assertEqual(check(root), [])
+
+    def test_a_conformance_inline_macro_needs_each_case(self):
+        tmp, root = tree()
+        with tmp:
+            source = root / "crates/svrngs-node/tests/conformance.rs"
+            source.write_text("mod seeks {\n    in_both_engines!(a_seek);\n}\n")
+            broken = "\n".join(check(root))
+            for engine in ("chromium", "webkit"):
+                self.assertIn(f"conformance::seeks::a_seek::{engine}: no current row", broken)
+            with (root / "docs/seams.tsv").open("a") as seams:
+                for engine in ("chromium", "webkit"):
+                    seams.write(f"conformance::seeks::a_seek::{engine}\tB\tfragile\tseam\ta seek\tstays\tnone\n")
+            self.assertEqual(check(root), [])
+
+    def test_a_scene_macro_needs_its_chromium_case(self):
+        tmp, root = tree()
+        with tmp:
+            scenes = root / "crates/svrngs/tests/scenes"
+            scenes.mkdir(parents=True)
+            (scenes / "main.rs").write_text("mod films;\n")
+            (scenes / "films.rs").write_text("scene!(films);\n")
+            self.assertIn("scenes::films::films::chromium: no current row", "\n".join(check(root)))
+            with (root / "docs/seams.tsv").open("a") as seams:
+                seams.write("scenes::films::films::chromium\tB\tfragile\tseam\ta film\tstays\tnone\n")
+            self.assertEqual(check(root), [])
+
+    def test_a_join_page_engine_macro_needs_its_case(self):
+        tmp, root = tree()
+        with tmp:
+            page = root / "crates/svrngs/tests/join_page.rs"
+            page.parent.mkdir(parents=True)
+            page.write_text("in_webkit!(joins);\n")
+            self.assertIn("join_page::joins::webkit: no current row", "\n".join(check(root)))
+            with (root / "docs/seams.tsv").open("a") as seams:
+                seams.write("join_page::joins::webkit\tB\tfragile\tseam\tjoins\tstays\tnone\n")
+            self.assertEqual(check(root), [])
+
+    def test_a_pages_engine_macro_needs_its_case(self):
+        tmp, root = tree()
+        with tmp:
+            pages = root / "crates/svrngs/tests/pages"
+            pages.mkdir(parents=True)
+            (pages / "main.rs").write_text("mod acts;\n")
+            (pages / "acts.rs").write_text("in_webkit!(carried);\n")
+            self.assertIn("pages::acts::carried::webkit: no current row", "\n".join(check(root)))
+            with (root / "docs/seams.tsv").open("a") as seams:
+                seams.write("pages::acts::carried::webkit\tB\tfragile\tseam\tcarried\tstays\tnone\n")
+            self.assertEqual(check(root), [])
+
     def test_upgrade_engine_cases_each_need_a_row(self):
         tmp, root = tree()
         with tmp:
