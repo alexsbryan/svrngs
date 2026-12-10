@@ -1384,8 +1384,7 @@ fn which_groups_a_lend_reaches_is_eudoxia_s_and_as_before() {
     }
 }
 
-/// Eudoxia's hold rules judge as the node's own did, kept here as the witness: what a hold does by limit, its wire
-/// words in the lists, how a request meets it, and when a lock cuts a use.
+/// Eudoxia's hold rules judge as the node's own did (the witness): by limit, its wire words, facing, cut.
 #[test]
 fn a_lenders_hold_is_eudoxia_s_and_as_before() {
     use eudoxia_community::lend::{self as rules, Facing};
