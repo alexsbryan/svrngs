@@ -58,7 +58,8 @@ const going = (state, lend) => (state.lends?.lent ?? []).filter((one) => main([l
 
 // Whether its cell leads with Connect: a port, a lend for programs, or a set with a port in it.
 /** @param {Lent} lend @param {Lent[]} set */
-const played = (lend, set) => lend.raw || lend.for_programs || set.some((one) => one.raw);
+const played = (lend, set) =>
+  Boolean(lend.raw) || lend.for_programs === true || set.some((one) => Boolean(one.raw));
 
 // A set's pages beside its Connect, each an Open (GIVE §6.1 #6).
 /** @param {Lent[]} set */
