@@ -2,7 +2,7 @@
 //! The member door (DESIGN §3): carries a lend's request to its loopback service and back. Only the door sets who is
 //! asking; the secret never goes back.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -496,7 +496,12 @@ impl Using {
         app: Option<&Label>,
     ) -> Option<(Verdict, Option<InFlight>)> {
         let (answer, told) = oneshot::channel();
-        let (lend, actor) = (Box::new((lend.clone(), by.cloned())), actor.to_string());
+        let mut lend = lend.clone();
+        // A set counts a person once, under its main's name; a key's computers stay its own lend's.
+        if by.is_none() {
+            lend.name = lend.counted_as().clone();
+        }
+        let (lend, actor) = (Box::new((lend, by.cloned())), actor.to_string());
         let asked = Use::Ask(lend, actor, whereabouts, app.cloned(), answer);
         self.0.send(asked).ok()?;
         told.await.ok()
@@ -609,11 +614,16 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
         )
     })?;
     let carried = door.folders.carried().into_iter().map(Ok);
+    // A main is listed with its program's port too, so a friend's Connect spaces its set (GIVE §6.1 #4).
+    let mains: BTreeSet<LendName> = (declared.iter().flatten())
+        .filter_map(|l| l.terms.part_of.clone())
+        .collect();
+    let mains = &mains;
     let each = declared.into_iter().chain(carried).map(|lend| async move {
         let Ok(lend) = lend.inspect_err(|e| tracing::warn!(target: "door", error = %e, "door: lends — a declaration cannot be read, so it is left out")) else {
             return None;
         };
-        let Some((using, ..)) = door.using.used((lend.name.clone(), None)).await else {
+        let Some((using, ..)) = door.using.used((lend.counted_as().clone(), None)).await else {
             tracing::warn!(target: "door", lend = %lend.name, "door: lends — no count of who uses it, so it is left out");
             return None;
         };
@@ -651,6 +661,9 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
         let closed = held.map(|held| lend::Closed { held, first_judged });
         let held_by_lender = mine::listed(door, &lend);
         let holds = lend.port().filter(|_| lender).map(|_| lend::Held::of(lend.terms.limit));
+        let in_set = lend.terms.part_of.is_some() || mains.contains(&lend.name);
+        let usual = lend.usual().filter(|_| in_set);
+        tracing::debug!(target: "door", lend = %lend.name, part_of = ?lend.terms.part_of, in_set, "door: lends — a lend in a set listed with its main and its program's port");
         let (group, groups, raw) = match lend.source {
             Source::Carried(_, group) => (Some(group.clone()), Some(vec![group]), None),
             Source::Port(_) => (None, lend.terms.audience.ids().map(<[String]>::to_vec), None),
@@ -683,6 +696,8 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             holds,
             links: lend.terms.links,
             source: lend.terms.source,
+            usual,
+            part_of: lend.terms.part_of,
         })
     });
     let offered = n0_future::join_all(each).await;
@@ -693,7 +708,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
 pub(crate) async fn judge_at_start(door: Door) {
     let all = lend::all(&door.data_dir).inspect_err(|e| tracing::debug!(target: "door", error = %e, "door: start — the lends can't be read, so none is judged"));
     let unsettled = |l: &Lend| {
-        let follows = l.raw() == Raw::Tcp && l.terms.follows.is_none();
+        let follows = l.terms.follows.is_none();
         l.port().is_some() && (l.terms.approved.is_none() || follows)
     };
     for lend in all

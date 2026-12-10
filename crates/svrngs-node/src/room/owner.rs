@@ -36,7 +36,7 @@ pub(crate) type Room = kept::Owner<Turn, InRoom>;
 
 /// How the room's store tells its lends apart: by the lender's key and the
 /// lend's name.
-const ID: fn(&On) -> (&String, &LendName) = |o| (&o.key, &o.name);
+const ID: kept::Id<On> = |o| (&o.key, &o.name, None);
 
 /// The room's one owner for the node's life: lends on, read from [`ROOM_FILE`] at start, written at each turn, served
 /// each [`LOOK_EVERY`] and each ask.
@@ -46,17 +46,24 @@ pub(crate) fn spawn(at: Asking, asked: kept::Asks<Turn, InRoom>) -> AbortOnDropH
     AbortOnDropHandle::new(tokio::spawn(kept::run(file, asked, ID, served)))
 }
 
-/// Turns lend `name` off for the room, then withdraws it, so a lend shared again starts off this network. The one way
-/// svrngs takes a lend back.
-pub async fn withdraw(
+/// Turns lend `name`, and a main's set (GIVE §6.1 #8), off for the room, then withdraws it: the one way svrngs takes a
+/// lend back.
+pub async fn withdraw<Off: std::future::Future<Output = Result<(), String>>>(
     dir: &Path,
     key: &str,
     name: &LendName,
-    off: impl AsyncFnOnce(String, LendName) -> Result<(), String>,
+    off: impl Fn(String, LendName) -> Off,
 ) -> Result<bool, LendError> {
-    let told = off(key.to_string(), name.clone()).await;
-    tracing::debug!(target: "room", lend = %name, ?told, "room: a lend withdrawn is turned off for the room first, so one lent again under its name starts off this network; refused, nothing withdrawn, while the room's owner can't be told");
-    told.map_err(|why| LendError::Unclosed(name.clone(), why))?;
+    let going = crate::lend::companions(dir, name)?;
+    tracing::debug!(target: "room", lend = %name, ?going, "room: a lend withdrawn with each lend going with it; a companion alone goes alone");
+    for each in going.iter().cloned().chain([name.clone()]) {
+        let told = off(key.to_string(), each.clone()).await;
+        tracing::debug!(target: "room", lend = %each, ?told, "room: a lend withdrawn is turned off for the room first, so one lent again under its name starts off this network; refused, nothing withdrawn, while the room's owner can't be told");
+        told.map_err(|why| LendError::Unclosed(each, why))?;
+    }
+    for each in &going {
+        crate::lend::withdraw(dir, each)?;
+    }
     crate::lend::withdraw(dir, name)
 }
 
@@ -75,7 +82,7 @@ pub async fn withdraw_stopped(dir: &Path, key: &str, name: &LendName) -> Result<
     // Its turn is answered after it is written, so it is let go then.
     let owner = kept::run(dir.join(ROOM_FILE), asked, ID, async |_: &[On]| Vec::new());
     let _owner = AbortOnDropHandle::new(tokio::spawn(owner));
-    withdraw(dir, key, name, async |k, n| off(&room, k, n).await).await
+    withdraw(dir, key, name, |k, n| off(&room, k, n)).await
 }
 
 /// Serves each lend `on` or not, as [`serves`] decides on the network read now: listeners kept, bound or dropped

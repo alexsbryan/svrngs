@@ -548,6 +548,35 @@ async fn both_sides_of_a_conflict_are_kept() {
     group.close().await;
 }
 
+/// **A file on disk with the bytes the record places there is adopted, not resent.** Red sent with no base: `a
+/// (conflict ana).md`.
+#[tokio::test]
+async fn a_file_already_on_disk_with_the_placed_bytes_is_adopted_not_resent() {
+    let group = Group::new().await;
+    let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let note = noise(5_000, b"the same note on both computers");
+    let ana = both_ways(&group.ana, ra.path()).await;
+    std::fs::write(ana.join("a.md"), &note).unwrap();
+    // The plant: Ben holds the same bytes at the same path before he shares, as a vault copied by hand would.
+    std::fs::create_dir_all(rb.path().join("Shared")).unwrap();
+    std::fs::write(rb.path().join("Shared/a.md"), &note).unwrap();
+    let rc = tempfile::tempdir().unwrap();
+    let cy = both_ways(&group.cy, rc.path()).await;
+    let at_cy = || std::fs::read(cy.join("a.md")).ok().as_ref() == Some(&note);
+    until("Ana's note placed, as at Cy", &group, at_cy).await;
+    let ben = both_ways(&group.ben, rb.path()).await;
+    // Ben's later file follows whatever his first step sent; once it reaches Ana, so has any resend of a.md.
+    std::fs::write(ben.join("b.md"), b"later").unwrap();
+    until("Ben's later file reaches Ana", &group, || {
+        ana.join("b.md").exists()
+    })
+    .await;
+    group.settle().await;
+    let both: std::collections::BTreeSet<String> = ["a.md".into(), "b.md".into()].into();
+    assert_eq!((names(&ana), names(&ben)), (both.clone(), both));
+    group.close().await;
+}
+
 // ── A synced folder is one group's (syp-4 a) ──────────────────────────
 
 /// Whether `at` holds `bytes`; else what it holds, and how often `held` was asked.

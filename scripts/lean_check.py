@@ -36,11 +36,10 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     "crates/svrngs-core": 3626,
 
-    # Main's 43,108 (470243d29) plus the operator's 27 for exact-commit release checks (30f663b5f).
-    # The earlier merge cut verdicts.py's single-use constant.
-    ".": 43136,
+    # Main's 43,136 (f7a054fc3, #43) and issue #41's lines: 43,637 measured, once bundle words fit a line each.
+    ".": 43638,
 
-    "js": 12218,
+    "js": 12312,
 
     "swift": 1,
 }
@@ -70,7 +69,8 @@ def files(base):
         print(f"lean_check: {ROOT} is not a git tree, so every file counts, build output included",
               file=sys.stderr)
         return base.rglob("*")
-    return (ROOT / p for p in r.stdout.decode().split("\0") if p)
+    # An unmerged file is listed once per stage, so a count mid-merge read it three times (2026-12-10).
+    return (ROOT / p for p in dict.fromkeys(r.stdout.decode().split("\0")) if p)
 
 
 def code(text, suffix=""):

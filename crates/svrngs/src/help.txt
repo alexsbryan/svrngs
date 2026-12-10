@@ -70,7 +70,8 @@ lend on that port counts as explaining it.
       whether to start it before anyone logs in, which lets your account
       run programs while nobody is logged in; else it comes back when you
       log in. Nothing kept may be in a folder your groups sync, or be a
-      file another account could change.
+      file another account could change. A lend bundled with another
+      runs as that one does: keep that one's port.
 
   svrngs rules <name> [--first on|off] [--cores <n>|none] [--memory <size>|none] [--json]
       Show what a program svrngs keeps running may use of this computer,
@@ -88,7 +89,7 @@ lend on that port counts as explaining it.
       To stop the app, choose Stop under What you lend on your home page
       (`svrngs open`). Stop leaves its setup and files in place.
 
-  svrngs share <port> [--group <group>]... [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--tells-origin] [--readers] [--udp | --tcp] [--pause]
+  svrngs share <port> [--group <group>]... [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--tells-origin] [--readers] [--udp | --tcp] [--with <name> | --with none] [--pause]
       Lend what runs on <port> on this computer to everyone in each
       --group, by its name or the start of its id; say it again for more.
       With no --group, a lend keeps the groups it has, and a new one opens
@@ -125,14 +126,23 @@ lend on that port counts as explaining it.
       --udp or --tcp lends a port that speaks UDP or TCP as it is, not
       as a page: it takes a --program, and --name and --limit as any lend
       does.
+      --with <name> bundles it with <name>, another lend of yours: a
+      game on more than one port, such as Valheim on 2456 and 2457.
+      <name> decides its groups and limit, a person counts once across
+      the bundle, and a friend's Connect opens all of it. Unnamed, it is
+      <name>-<port>. --with none unbundles it, keeping every setting it
+      had from the bundle, as Unbundle on your home page does; it takes
+      no --group or --limit. With neither, it stays in its bundle.
+      When the program on <port> also listens on a port next to it,
+      share says the line that lends that one with it.
       A lend is kept to what answers on its port when you share it, and
       says what that is. svrngs checks the port before each connection it
       carries there, and before and after each batch of datagrams it sends
-      to a UDP port. When the same program starts again on a TCP port,
-      the lend follows it. When another program takes the port, the lend
+      to a UDP port. When the same program starts again on its port, the
+      lend follows it. When another program takes the port, the lend
       closes until you approve what runs there: `svrngs approve <name>`,
-      or Share this program instead on your home page. A UDP lend closes
-      when its program starts again, and stays closed until you approve. --pid lends it only if that process, or a child of
+      or Share this program instead on your home page. A UDP lend stays
+      closed then, even once its own program is back. --pid lends it only if that process, or a child of
       it, holds every socket that takes what svrngs sends to the port;
       <start> is its start, as /proc/<id>/stat's 22nd field says on Linux.
       A name you share from another port, or as another protocol, is
@@ -153,12 +163,15 @@ lend on that port counts as explaining it.
       nothing is approved. Nothing else about it changes. --pid is as
       for `share`. Without a terminal, it approves only with --token, the
       token a program read from the lend's row in svrngs's API, for what
-      that row showed.
+      that row showed. For a bundle's lead (`share --with`), it approves
+      the whole bundle; --token and --pid name one port's program, so
+      give them for each lend by its own name.
 
   svrngs unshare <name> [--group <group>]... [--key <key or name>]...
       Stop lending <name>; with --group, stop lending it to that group
       only, keeping the rest; with --key, stop trusting that key, by the
-      key or the name you gave it.
+      key or the name you gave it. Lends bundled with <name> (`share
+      --with`) stop with it.
 
   svrngs mine <name> [--for <1h or 90m>] [--done]
       You're using <name> yourself: until you say, or --for that long.

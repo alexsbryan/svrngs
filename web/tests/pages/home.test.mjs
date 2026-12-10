@@ -1179,7 +1179,8 @@ test('a lend’s Configure is a link to its own page, which holds its settings',
   assert.deepEqual(shelf.text('#lent h3'), ['Who can open it', 'Lend by link']);
   assert.ok(shelf.text('#lent > button').includes('Stop lending'));
   assert.deepEqual(shelf.all('#lent details[open]'), []);
-  assert.ok(!read(shelf).includes('films'), 'no other lend on its page');
+  // Another lend is named there only as a bundle it may join (GIVE §6.1 #7), under More settings.
+  assert.ok(!read(shelf).replace('Bundle with films', '').includes('films'), read(shelf));
   assert.ok(!read(shelf).includes('On your network'), 'no other place on its page');
   const gone = await home(ada({ lent }), '/?view=computer&lend=tea');
   assert.deepEqual(gone.text('#lent > p.bad'), [

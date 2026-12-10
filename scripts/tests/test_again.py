@@ -114,6 +114,16 @@ class Verdict(unittest.TestCase):
         kept = self.at / "target/again/first/acceptance/g_crash_02/cy/svrngs.log"
         self.assertEqual(kept.read_text(), "failed run\n")
 
+    def test_the_failed_run_s_scene_logs_are_kept_before_the_rerun_writes_over_them(self):
+        lin = self.at / "target/scenes/hold-chromium/lin"
+        (lin / "svrngs/store").mkdir(parents=True)
+        (lin / "svrngs.log").write_text("the failed run's decisions")
+        (lin / "svrngs/store/blob").write_text("no log")
+        self.assertEqual(self.run_again(self.one()), 0)
+        kept = self.at / "target/again/tests-scenes/hold-chromium/lin"
+        self.assertEqual((kept / "svrngs.log").read_text(), "the failed run's decisions")
+        self.assertFalse((kept / "svrngs/store/blob").exists())
+
     def test_a_fragile_test_that_fails_again_stays_failed(self):
         os.environ["CARGO_ENDS"] = "101"
         self.assertEqual(self.run_again(self.one()), 1)

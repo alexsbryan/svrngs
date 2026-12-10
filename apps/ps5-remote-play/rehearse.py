@@ -118,8 +118,10 @@ def rehearse(binary):
             targets.append(server.server_address)
         outbound = start(python + ["-c", f"import asyncio; from bridge import bridge; asyncio.run(bridge({home_ports!r}, {targets!r}))"])
         listen(outbound, home_ports[0])
+        # One set: the session decides who and how many; the rest go with it, so the friend connects once.
         for port, raw, name in zip(home_ports, ("--tcp", "--udp", "--udp", "--udp"), names):
-            run(home, "share", str(port), raw, "--name", name, "--program", "ps5", "--group", group, "--limit", "1")
+            terms = ["--group", group, "--limit", "1"] if name == names[0] else ["--with", names[0]]
+            run(home, "share", str(port), raw, "--name", name, "--program", "ps5", *terms)
 
         def ask(route, msg=None):
             return json.loads(run(client, "ask", route, *([json.dumps(msg)] if msg else [])))
@@ -130,8 +132,8 @@ def rehearse(binary):
             return rows if all(n in rows for n in names) else None
 
         lent = wait_for(offers, "all four lends")
-        for name, port in zip(names, PORTS):
-            ask("/v1/play", {"on": {"key": lent[name]["key"], "name": name, "local_port": port}})
+        # Connect once, at Chiaki's session port: the set's spacing carries the other three to Chiaki's own.
+        ask("/v1/play", {"on": {"key": lent[names[0]]["key"], "name": names[0], "local_port": PORTS[0]}})
 
         def ready():
             rows = {r["name"]: r for r in ask("/v1/play")}

@@ -111,6 +111,30 @@ The complete gate also runs Node integration and the apps' tests.
 another session's work. Unknown reach still runs the complete tier. Shared
 instrument changes are held to all their consumers. The whole gate remains the gate.
 
+### One check a checkout
+
+A run of check.sh, whole, `--touched`, `--fast` or `--steps`, locks
+`target/check.lock` before it deletes or starts anything, and holds it
+until it ends, however it ends: the lock is the shell's open fd 9
+(`scripts/one_check.py take`, `flock`, the same on macOS and Linux), and
+each step, its watcher and its sampler run with fd 9 closed, so a program a
+step leaves running never keeps it. The steps scripts/schedule.py runs
+(`SVRNGS_ONE`) are the run's own and take none. A second run in the same
+checkout refuses at once, never waiting: `never-ran  check: another check
+is running in this checkout (pid N, since T): wait for it, or run in
+another worktree`, and exits 1. On 2026-12-10 two whole runs started 28 s
+apart in one worktree: the scenes empty `target/scenes/<name>-<engine>` as
+they start, check.sh empties `target/scenes/night_played-*` and Jellyfin's
+check its folder, so the second destroyed the first's scenes as they ran.
+Another checkout has a lock of its own; the Mac's one heavy run at a time
+is still `lockf -k /tmp/svrngs-gate.lock` around it.
+
+The pre-commit hook's `check.sh --fast` takes the same lock, and refuses
+the commit while a check holds it, rather than wait: a commit mid-run
+changes the files that run is judging. Commit when the run ends, or work in
+another worktree. `python3 scripts/one_check.py free` asks the lock without
+keeping it: exit 0 when no check runs here, else the refusal.
+
 ### A known failure
 
 A behaviour watched wrong and not yet fixed keeps its test, asserting what
@@ -204,7 +228,7 @@ one at a time, through the step's own command:
 
 | The failed tests | The step |
 |---|---|
-| each fragile, each passes alone | could-not-judge, each named; the failed run's output kept in `target/again/<step>.log` |
+| each fragile, each passes alone | could-not-judge, each named; the failed run's output kept in `target/again/<step>.log`, and its scenes' logs in `target/again/<step>-scenes/` before the run alone writes over them |
 | one fails again | failed |
 | one not fragile by seams.tsv, or more than 5 | failed, nothing run again |
 | not cargo's list (a Node suite, a limit reached) | failed, nothing run again |

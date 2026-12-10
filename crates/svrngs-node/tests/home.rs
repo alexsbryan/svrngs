@@ -49,6 +49,8 @@ mod folder;
 mod opens;
 #[path = "home/publication.rs"]
 mod publication;
+#[path = "home/sets.rs"]
+mod sets;
 #[path = "home/shelf.rs"]
 mod shelf;
 
@@ -1195,7 +1197,7 @@ async fn a_limit_that_would_pause_sharing_asks_first() {
         );
         assert_eq!(limit(), Some(4), "{to}: nothing written before the yes");
     }
-    assert_eq!(post(r#""to":{"limit":1},"pauses":true"#).await.status, 204);
+    assert_eq!(post(r#""to":{"limit":1},"yes":true"#).await.status, 204);
     assert_eq!(limit(), Some(1));
     assert_eq!(
         post(r#""to":{"limit":4}"#).await.status,

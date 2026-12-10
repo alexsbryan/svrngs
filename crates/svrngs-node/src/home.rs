@@ -14,6 +14,7 @@ use axum::routing::get;
 use axum::{Form, Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::num::NonZeroU16;
 use std::path::PathBuf;
@@ -36,6 +37,7 @@ use crate::plan::{self, run, Availability, Done};
 use crate::publication::Request as InGroup;
 use crate::redeem::AskTerms;
 use crate::share::{self, Share, ShareRefusal};
+use crate::source::disk;
 
 /// The home page's host, before its port.
 const HOST: &str = "svrngs.localhost";
@@ -350,10 +352,10 @@ async fn update_apply(State(at): State<Asking>) -> Response {
 struct Changing {
     lend: LendName,
     to: LendChange,
-    /// Its lender's yes to a limit that pauses sharing while they use it
-    /// ([`lend::pauses`]), after being asked.
+    /// Its lender's yes to what the change asked first (`{"confirm": words}`): a limit that pauses sharing while
+    /// they use it ([`lend::pauses`]).
     #[serde(default)]
-    pauses: bool,
+    yes: bool,
 }
 
 /// A closed set (AGENTS 9) of lend changes: limit, groups (LENDING_SCOPE), readers' account, or unlent. No `Debug`, so
@@ -399,6 +401,8 @@ enum LendChange {
     AtOnce(String, Option<NonZeroU16>),
     /// Its lender using it themselves until then, or done ([`lend::Mine`]).
     Mine(Option<lend::Back>),
+    /// The lend whose set it goes with, or none to stand alone (GIVE §6.1 #7): asked first, then its yes.
+    With(Option<LendName>),
 }
 
 /// `GET /lent`: what this computer lends, each limit and use as a member is told it, and which sign in with svrngs;
@@ -414,10 +418,26 @@ async fn lent(State(at): State<Asking>) -> Response {
     let signing: Vec<_> = (all.iter().filter(|l| l.terms.sign_in_with_svrngs.is_some()))
         .map(|l| l.name.to_string())
         .collect();
-    // How apps read each, by its groups' own terms as well as svrngs's; a
-    // lend whose groups' terms can't be read says why in their place.
     let (mut readers, mut headers) = (serde_json::Map::new(), serde_json::Map::new());
+    let (mut borrowing, mut sharing, mut proposed) =
+        (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+    let (home, dir) = (crate::folder::home(), &at.door.data_dir);
     for l in &all {
+        // Each group a lend's keys let in, with its limit and use, `null` when unreadable; never a key or a computer
+        // (B7); plus each unallowed `sends:` path.
+        let unsent = share::unsent(l);
+        for k in &l.terms.keys {
+            let used = at.door.using.used((l.name.clone(), Some(k.since())));
+            let line = serde_json::json!({ "name": k.name, "at_once": k.at_once, "used": used.await, "unsent": unsent });
+            borrowing.entry(&l.name).or_insert_with(Vec::new).push(line);
+        }
+        sharing.extend(plan::shared_while(l).map(|said| (&l.name, said)));
+        // What an agent's share proposed for a lend's code not shown, by its folder: in its lender's own list alone.
+        let offer = (l.terms.source.is_none()).then(|| disk::proposed(dir, &l.name));
+        let shown = |p: crate::source::Proposed| disk::shown(&p.folder, home.as_deref());
+        proposed.extend(offer.flatten().map(|p| (&l.name, shown(p))));
+        // How apps read each, by its groups' own terms as well as svrngs's; a
+        // lend whose groups' terms can't be read says why in their place.
         let (terms, by) = match terms_of(&at, l).await {
             Ok(read) => read,
             Err(why) => {
@@ -444,21 +464,6 @@ async fn lent(State(at): State<Asking>) -> Response {
         tracing::debug!(target: "home", lend = %l.name, read, by, "home: how apps read a lend, by its groups' terms and svrngs's, or why those can't be read");
         readers.extend(read.then(|| (l.name.to_string(), said)));
     }
-    // Each group a lend's keys let in, with its limit and use, `null` when unreadable; never a key or a computer (B7);
-    // plus each unallowed `sends:` path.
-    let mut borrowing = std::collections::BTreeMap::<_, Vec<_>>::new();
-    for l in &all {
-        let unsent = share::unsent(l);
-        for k in &l.terms.keys {
-            let used = at.door.using.used((l.name.clone(), Some(k.since())));
-            let line = serde_json::json!({ "name": k.name, "at_once": k.at_once, "used": used.await, "unsent": unsent });
-            borrowing.entry(&l.name).or_default().push(line);
-        }
-    }
-    let sharing: std::collections::BTreeMap<_, _> = all
-        .iter()
-        .filter_map(|l| plan::shared_while(l).map(|said| (&l.name, said)))
-        .collect();
     let usage = at
         .door
         .using
@@ -468,18 +473,6 @@ async fn lent(State(at): State<Asking>) -> Response {
             tracing::warn!(target: "home", why, "home: shared HTTP activity cannot be read");
         })
         .ok();
-    // What an agent's share proposed for a lend's code not shown, by its folder: in its lender's own list alone.
-    let home = crate::folder::home();
-    let proposed: std::collections::BTreeMap<_, _> =
-        (all.iter().filter(|l| l.terms.source.is_none()))
-            .filter_map(|l| {
-                Some((
-                    &l.name,
-                    crate::source::disk::proposed(&at.door.data_dir, &l.name)?,
-                ))
-            })
-            .map(|(name, p)| (name, crate::source::disk::shown(&p.folder, home.as_deref())))
-            .collect();
     Json(serde_json::json!({ "lent": lent, "signing": signing, "readers": readers, "headers": headers, "sharing": sharing, "borrowing": borrowing, "usage": usage, "proposed": proposed }))
         .into_response()
 }
@@ -491,7 +484,7 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
     let done = match c.to {
         // Its limit, under its lock like every change, so it never restores an audience another narrowed
         // (LENDING_SCOPE); asked first if it would pause sharing.
-        LendChange::Limit(limit) => match lend::limit(dir, &c.lend, limit, c.pauses) {
+        LendChange::Limit(limit) => match lend::limit(dir, &c.lend, limit, c.yes) {
             Ok(lend::Limited::Asks(words)) => {
                 return Ok(Json(serde_json::json!({ "confirm": words })).into_response())
             }
@@ -501,9 +494,12 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
             let now = crate::door::unix_now().ok_or_else(|| LendRefusal::fault(UNCHANGED))?;
             lend::keep_mine(dir, &c.lend, back, now)
         }
-        LendChange::ForPrograms(on) => lend::mutate(dir, &c.lend, |lend| {
-            tracing::debug!(target: "lend", lend = %c.lend, was = lend.terms.for_programs, now = on, "lend: whether it is for programs changed");
-            lend.terms.for_programs = on;
+        // A set's is its main's, as its groups and limit are (lend.rs `deciding`).
+        LendChange::ForPrograms(on) => lend::deciding(dir, &c.lend).and_then(|name| {
+            lend::mutate(dir, &name, |lend| {
+                tracing::debug!(target: "lend", lend = %name, was = lend.terms.for_programs, now = on, "lend: whether it is for programs changed");
+                lend.terms.for_programs = on;
+            })
         }),
         LendChange::Sends => lend::mutate(dir, &c.lend, |lend| {
             tracing::debug!(target: "lend", lend = %c.lend, had = lend.terms.sends.len(), "lend: its lender's yes to the sends its shipped terms say, added in place");
@@ -513,8 +509,25 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
             chosen(&at, &groups)?;
             lend::set_audience(dir, &c.lend, groups)
         }
+        // Goes with: joined to `main`'s set or alone, by `share --with`'s rules ([`share::set_of`]); said first.
+        LendChange::With(main) => {
+            let found = lend::read(dir, &c.lend);
+            let Ok(Some(had)) = found else {
+                return Err(unchanged_said(&c.lend, found.map(|_| false)));
+            };
+            let with = main.map_or(share::With::Alone, share::With::Main);
+            let set = share::set_of(dir, (&c.lend, Some(&had)), Some(&with));
+            let set = set.map_err(|e| set_said(&c.lend, e))?;
+            let now = set.as_ref().map_or(&had.terms.audience, |m| &m.terms.audience);
+            tracing::debug!(target: "home", lend = %c.lend, main = ?set.as_ref().map(|m| &m.name), yes = c.yes, "home: the set a lend goes with, said first, changed on its yes");
+            if !c.yes {
+                let words = share::set_changed(dir, (&c.lend, now), Some(&had), set.as_ref());
+                return Ok(Json(serde_json::json!({ "confirm": words })).into_response());
+            }
+            lend::regroup(dir, &c.lend, set.map(|m| m.name))
+        }
         LendChange::Stop => {
-            let off = async |key, name| crate::room::owner::off(&at.room, key, name).await;
+            let off = |key, name| crate::room::owner::off(&at.room, key, name);
             crate::room::withdraw(dir, &at.host.actor, &c.lend, off).await
         }
         LendChange::SignIn => return sign_in(&at, &c.lend).await,
@@ -610,6 +623,21 @@ fn unchanged_said(name: &LendName, done: Result<bool, lend::LendError>) -> Respo
     }
 }
 
+/// [`share::set_of`]'s refusal in the page's words, its buttons where the CLI says its flags: what stopped, and the fix.
+fn set_said(name: &LendName, refused: share::SetRefusal) -> Response {
+    use share::SetRefusal as S;
+    tracing::debug!(target: "home", lend = %name, ?refused, "home: refused — it can't go with that set, said in the page's words");
+    let words = match refused {
+        S::NoMain(main) => format!("{main} isn't lent here now: lend it first."),
+        S::Itself(_) => "A lend can't bundle with itself: choose another.".to_string(),
+        S::MainGoesWith(main, its) => format!("{main} is in {its}'s bundle: bundle with {its}."),
+        S::HasCompanions(_, going) => format!("Others are bundled with it: unbundle {going}."),
+        S::Alone(_) => "It isn't bundled with another lend.".to_string(),
+        S::Unkept(..) => return LendRefusal::fault(UNCHANGED),
+    };
+    LendRefusal::Closed.say(StatusCode::CONFLICT, words)
+}
+
 /// A short name for a change, for the trace: only the kind is kept, never a
 /// group list a person chose.
 fn kind_of(change: &LendChange) -> &'static str {
@@ -626,6 +654,7 @@ fn kind_of(change: &LendChange) -> &'static str {
         LendChange::Borrow(..) => "borrow",
         LendChange::AtOnce(..) => "at-once",
         LendChange::Mine(_) => "mine",
+        LendChange::With(_) => "with",
     }
 }
 
@@ -772,24 +801,38 @@ fn unread(why: &str, error: &dyn std::fmt::Display) -> Response {
     LendRefusal::fault(why)
 }
 
-/// `GET /running`: what answers on this computer, less svrngs's listener and what it lends, each [`shown`], and the
-/// kinds the table knows by name.
+/// `GET /running`: what answers here, TCP and UDP, less svrngs's own and what it lends, each [`shown`], and the kinds
+/// the table knows by name.
 async fn running(State(at): State<Asking>) -> Response {
-    let found = tokio::task::spawn_blocking(share::listening).await;
-    let (all, found) = match (lend::all(&at.door.data_dir), found) {
+    let found = tokio::task::spawn_blocking(|| (share::listening(), crate::uid::datagram_ports()));
+    let (all, (found, datagrams)) = match (lend::all(&at.door.data_dir), found.await) {
         (Ok(all), Ok(found)) => (all, found),
         (Err(e), _) => return unread("it cannot read what you lend already", &e),
         (_, Err(e)) => return unread("the look stopped before it finished", &e),
     };
     let lent: Vec<_> = all.into_iter().flatten().collect();
-    let taken =
-        |p: &NonZeroU16| p.get() == at.host.api_port || lent.iter().any(|l| l.source == Port(*p));
-    let ports: Vec<NonZeroU16> = found.into_iter().filter(|p| !taken(p)).collect();
-    let read = |p: NonZeroU16| at.host.transport.answering(Raw::Tcp, p.get(), None);
-    let answers = n0_future::join_all(ports.iter().map(|p| read(*p))).await;
+    // svrngs's own UDP sockets, where Linux's ephemeral ports fall among those offered.
+    let addr = at.host.transport.addr();
+    let own: Vec<u16> = addr.ip_addrs().map(|a| a.port()).collect();
+    let taken = |&(raw, p): &(Raw, NonZeroU16)| {
+        let lends = |l: &lend::Lend| l.port() == Some(p) && l.raw() == raw;
+        p.get() == at.host.api_port || lent.iter().any(lends)
+    };
+    let unlisted = datagrams.as_ref().err().map(ToString::to_string);
+    let udp = (datagrams.unwrap_or_default().into_iter())
+        .filter(|p| share::OFFERED.contains(p) && !own.contains(p));
+    let ports: Vec<(Raw, NonZeroU16)> = (found.into_iter().map(|p| (Raw::Tcp, p)))
+        .chain(udp.filter_map(NonZeroU16::new).map(|p| (Raw::Udp, p)))
+        .filter(|row| !taken(row))
+        .collect();
+    let read = |(raw, p): (Raw, NonZeroU16)| at.host.transport.answering(raw, p.get(), None);
+    let answers = n0_future::join_all(ports.iter().map(|row| read(*row))).await;
     let rows: Vec<_> = (ports.iter().zip(answers))
-        .map(|(p, read)| {
-            let mut row = shown(*p, share::well_known_kind(*p).as_ref(), None, "");
+        .map(|((raw, p), read)| {
+            // A table's port is a page's, never a game's UDP one.
+            let known = share::well_known_kind(*p).filter(|_| *raw == Raw::Tcp);
+            let mut row = shown(*p, known.as_ref(), None, "");
+            row["raw"] = serde_json::json!((*raw == Raw::Udp).then_some(raw));
             // Of the programs holding it, the first by its id, which a
             // prefork's master's is; else whose it is; none for none read.
             let first = read.ok().and_then(|a| Some(a.shown.into_iter().next()?.1));
@@ -800,8 +843,9 @@ async fn running(State(at): State<Asking>) -> Response {
     let named: Vec<Program> = (share::rows().filter(|(at, ..)| *at == share::At::Named))
         .map(|(_, kind, _)| kind)
         .collect();
-    tracing::debug!(target: "home", offered = rows.len(), lent = lent.len(), "home: what runs here, offered to lend");
-    Json(serde_json::json!({ "running": rows, "named": named })).into_response()
+    tracing::debug!(target: "home", offered = rows.len(), lent = lent.len(), ?unlisted, "home: what runs here, TCP and UDP, offered to lend; why UDP's are not listed");
+    Json(serde_json::json!({ "running": rows, "named": named, "unlisted": unlisted }))
+        .into_response()
 }
 
 /// What the person lends from the page: a port and, if unknown to the table, its name and description, each parsed
@@ -810,6 +854,8 @@ async fn running(State(at): State<Asking>) -> Response {
 #[serde(deny_unknown_fields)]
 struct ToLend {
     port: NonZeroU16,
+    /// Lent as a port, for a game, not as a page: `udp`, or a TCP port its lender says is one.
+    raw: Option<Raw>,
     name: Option<String>,
     kind: Option<String>,
     /// The groups to lend it to, required (SCOPE_PARALLEL.md): absent is `None` and refused, never all groups; an
@@ -840,7 +886,7 @@ async fn lend_one(
     };
     // What the page sent: a port that is none, 0 or past 65535, else a
     // body the page never sends.
-    let Json(ToLend { port, name, kind, groups, terms, pid, start, token }) = asked.map_err(|e| match e {
+    let Json(ToLend { port, raw, name, kind, groups, terms, pid, start, token }) = asked.map_err(|e| match e {
         JsonRejection::JsonDataError(_) => refused("That is not something running on this computer: look again, then lend it from the list.", &e),
         _ => refused("This computer could not read what the page sent: reload the page, then try again.", &e),
     })?;
@@ -849,8 +895,10 @@ async fn lend_one(
     let name = name.map_err(|e| refused(&format!("Give it a name of {one}"), &e))?;
     let kind = kind.as_deref().map(Program::parse).transpose();
     let kind = kind.map_err(|e| refused(&format!("Say which program it is in {one}"), &e))?;
-    let (known, dir) = (share::well_known_kind(port), &at.door.data_dir);
-    tracing::debug!(target: "home", port, ?known, ?name, ?kind, "home: asked to lend what runs here");
+    // The table's ports are pages' (share.rs `kind_of`).
+    let known = share::well_known_kind(port).filter(|_| raw.is_none());
+    let dir = &at.door.data_dir;
+    tracing::debug!(target: "home", port, ?raw, ?known, ?name, ?kind, "home: asked to lend what runs here");
     let unknown =
         "Give it a name and say which program it is first: svrngs does not know what runs there.";
     let word = kind.clone().or(known.clone());
@@ -874,7 +922,7 @@ async fn lend_one(
         asks: None,
         sign_in: false,
         readers: false,
-        raw: None,
+        raw,
         audience: Audience::Selected(groups.clone()),
         pid: None,
         replace: false,
@@ -892,7 +940,11 @@ async fn lend_one(
     let (terms, by) = terms.map_err(|why| refused(&why, &"its groups' own terms"))?;
     // Each of the lend's refusals in a person's words: a kind is known or
     // given above, so `NoKind` is not met here.
-    let silent = format!("Nothing answers at http://localhost:{port} now: start it, then lend it.");
+    let flag = raw.map_or(String::new(), |r| format!(" --{}", r.said().to_lowercase()));
+    let at_port = raw.map_or(format!("http://localhost:{port}"), |r| {
+        format!("{} port {port}", r.said())
+    });
+    let silent = format!("Nothing answers at {at_port} now: start it, then lend it.");
     let said = |e: ShareRefusal| match e {
         ShareRefusal::NothingListens(_) => refused(&silent, &e),
         ShareRefusal::NoKind(_) => refused(unknown, &e),
@@ -900,7 +952,8 @@ async fn lend_one(
     };
     let lend = share::lend_of(&asked, known, &terms).map_err(said)?;
     let pid = crate::surface::process(pid, start)?;
-    let read = (at.host.transport).answering(Raw::Tcp, port.get(), pid.map(|p| p.pid));
+    let read =
+        (at.host.transport).answering(raw.unwrap_or(Raw::Tcp), port.get(), pid.map(|p| p.pid));
     let wire = read.await;
     let called = |id: &str| crate::surface::seed_of(&at, id).map(|s| s.name().to_string());
     let groups = groups
@@ -922,7 +975,7 @@ async fn lend_one(
         pauses: false,
     };
     let (observed, witness) = intent.observe(|_| wire).map_err(said)?;
-    let unshown = format!("svrngs can’t tell which program answers on port {port}, so it can’t be lent from here: `svrngs share {port} --group <group>` lends it.");
+    let unshown = format!("svrngs can’t tell which program answers on port {port}, so it can’t be lent from here: `svrngs share {port}{flag} --group <group>` lends it.");
     let reviewed = plan::plan(&observed).expect("nonempty audience");
     if pid.is_none() && !matches!(reviewed.method, plan::Method::Reuse(_)) {
         return Err(refused(&unshown, &port));

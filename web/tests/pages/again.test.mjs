@@ -335,9 +335,19 @@ test('a lend from what runs here is in the index and in What you lend at once', 
   assert.deepEqual(at.text('#lent > p'), ['Nothing yet.']);
   await at.press(`${row} button`, 'Yes, lend it');
   assert.deepEqual(posted, [
-    { port, name: 'notes', kind: 'notes', groups: ['house'], terms: null, pid: null, start: null },
     {
       port,
+      raw: null,
+      name: 'notes',
+      kind: 'notes',
+      groups: ['house'],
+      terms: null,
+      pid: null,
+      start: null,
+    },
+    {
+      port,
+      raw: null,
       name: 'notes',
       kind: 'notes',
       groups: ['house'],

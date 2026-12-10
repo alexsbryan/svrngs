@@ -99,6 +99,7 @@ pub fn limit(
     limit: Option<NonZeroU16>,
     pauses: bool,
 ) -> Result<Limited, LendError> {
+    let name = &super::deciding(data_dir, name)?;
     let mut asked = Limited::Unlent;
     changed(data_dir, name, None, Credentials::Keep, |had, _| {
         let mut lend = had?;
@@ -120,13 +121,10 @@ pub fn mine_path(data_dir: &Path, name: &LendName) -> PathBuf {
 /// a time counts as not yet passed.
 pub fn mine(data_dir: &Path, name: &LendName, now: Option<i64>) -> Result<Option<Mine>, LendError> {
     let path = mine_path(data_dir, name);
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            tracing::debug!(target: "lend", lend = %name, "lend: no hold kept by its lender");
-            return Ok(None);
-        }
-        Err(source) => return Err(LendError::Unreadable { path, source }),
+    let read = super::present(std::fs::read_to_string(&path)).map_err(super::unreadable(&path))?;
+    let Some(text) = read else {
+        tracing::debug!(target: "lend", lend = %name, "lend: no hold kept by its lender");
+        return Ok(None);
     };
     let kept: Mine =
         serde_json::from_str(&text).map_err(|source| LendError::Malformed { path, source })?;
@@ -143,6 +141,7 @@ pub fn keep_mine(
     back: Option<Back>,
     now: i64,
 ) -> Result<bool, LendError> {
+    let name = &super::deciding(data_dir, name)?;
     let _held = lock_lend(data_dir, name, true)?;
     if !lends_dir(data_dir).join(format!("{name}.json")).exists() {
         tracing::debug!(target: "lend", lend = %name, "lend: not kept as its lender's — none declared by that name");

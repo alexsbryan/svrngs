@@ -17,7 +17,7 @@ use tokio::net::{TcpListener, UdpSocket};
 
 use crate::door::{tcp, udp, LendRefusal};
 use crate::folder::carried::Handled;
-use crate::lend::{LendName, Raw};
+use crate::lend::{LendName, Offered, Raw};
 use crate::node::Asking;
 use crate::origin::{reach, Appending, Unconsented};
 use crate::room::owner::{asked_for, listen, Listener};
@@ -46,6 +46,9 @@ pub(crate) struct On {
     raw: Option<Raw>,
     #[serde(skip_serializing_if = "Option::is_none")]
     local_port: Option<NonZeroU16>,
+    /// The main lend its set is turned on and off by (GIVE §6.1 #5), fixed at Connect; none for a main or a lend alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    part_of: Option<LendName>,
 }
 
 /// What Play's port for a lend at an address is asked with: the node, the lend, and the port's address.
@@ -98,6 +101,12 @@ pub struct Playing {
     pub at: String,
     pub open: Open,
     pub said: String,
+    /// The main lend it was turned on with ([`On::part_of`]), so its row is drawn under it, its way said: "also 2457
+    /// (UDP)".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_of: Option<LendName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw: Option<Raw>,
 }
 
 /// What Play is asked at [`ROUTE`]: the lend `name` of the computer whose
@@ -155,7 +164,7 @@ pub(crate) type Plays = kept::Owner<Turn, Playing>;
 pub(crate) fn spawn(at: Asking, asked: kept::Asks<Turn, Playing>) -> AbortOnDropHandle<()> {
     let (file, mut held) = (at.door.data_dir.join(PLAY_FILE), Held::default());
     let played = async move |on: &[On]| play(&at, on, &mut held).await;
-    let id: fn(&On) -> (&String, &LendName) = |o| (&o.key, &o.name);
+    let id: kept::Id<On> = |o| (&o.key, &o.name, o.part_of.as_ref());
     AbortOnDropHandle::new(tokio::spawn(kept::run(file, asked, id, played)))
 }
 
@@ -227,6 +236,8 @@ async fn play(at: &Asking, on: &[On], held: &mut Held) -> Vec<Playing> {
             said: now.said(&to),
             at: to,
             open: now,
+            part_of: o.part_of.clone(),
+            raw: o.raw,
         });
     }
     at.played.send_replace(plays.clone());
@@ -326,25 +337,92 @@ async fn turn(State(at): State<Asking>, Json(ask): Json<PlayAsk>) -> Response {
         Ok((groups, Some(_))) => at.host.lends_in(&groups, None).await.lent,
         _ => Vec::new(),
     };
-    let raw = lent
-        .iter()
-        .find(|l| l.key == key && l.offered.name == name && l.offered.group.is_none())
-        .map(|l| l.offered.raw);
-    tracing::debug!(target: "play", key, lend = %name, ?raw, ?local_port, "play: turned on only as its lender lends it now; only a raw lend can open a local port");
+    let theirs: Vec<&Offered> = (lent.iter())
+        .filter(|l| l.key == key && l.offered.group.is_none())
+        .map(|l| &l.offered)
+        .collect();
+    // A companion's Connect is its main's: a set is turned on whole (GIVE §6.1 #5).
+    let asked = theirs.iter().find(|o| o.name == name);
+    let main = asked.and_then(|o| o.part_of.clone()).unwrap_or(name);
+    let set: Vec<&Offered> = (theirs.iter().copied())
+        .filter(|o| o.name == main || o.part_of.as_ref() == Some(&main))
+        .collect();
+    let raw = set.iter().find(|o| o.name == main).map(|o| o.raw);
+    tracing::debug!(target: "play", key, lend = %main, ?raw, ?local_port, set = set.len(), "play: turned on only as its lender lends it now, a set whole; only a raw lend or a set can open a local port");
     let Some(raw) = raw else {
-        let words = format!("{name} is not lent to this computer now");
+        let words = format!("{main} is not lent to this computer now");
         return LendRefusal::Unlent.say(StatusCode::CONFLICT, words);
     };
-    if local_port.is_some() && raw.is_none() {
+    if local_port.is_some() && raw.is_none() && set.len() == 1 {
         return LendRefusal::bad_path("Only a TCP or UDP lend can use a fixed port.");
     }
-    let on = On {
-        key,
-        name,
-        raw,
-        local_port,
+    if let [_] = set[..] {
+        let on = On {
+            key,
+            name: main,
+            raw,
+            local_port,
+            part_of: None,
+        };
+        return turned(&at, Turn::On(vec![on])).await;
+    }
+    // Its own ports are free if each binds now where Play opens it, all at once, then let go.
+    let free = set.iter().map(|o| async {
+        let usual = o.usual?.get();
+        bound(usual, o.raw.unwrap_or(Raw::Tcp), None).await.ok()
+    });
+    let free = n0_future::join_all(free).await.iter().all(Option::is_some);
+    let label = Label::of_hex(&key, main.as_str());
+    let ports = spaced(&set, (&main, local_port), free, label.as_ref().map(port_of));
+    let ports = match ports {
+        Ok(ports) => ports,
+        Err(words) => return LendRefusal::bad_path(words),
     };
-    turned(&at, Turn::On(vec![on])).await
+    let each = set.iter().zip(ports).map(|(o, port)| On {
+        key: key.clone(),
+        name: o.name.clone(),
+        raw: o.raw,
+        local_port: Some(port),
+        part_of: o.part_of.clone(),
+    });
+    turned(&at, Turn::On(each.collect())).await
+}
+
+/// `set`'s local ports in order, spaced as its lender's are (GIVE §6.1 #4): from the port typed, else its own if all
+/// are free, else `hashed`.
+fn spaced(
+    set: &[&Offered],
+    (main, typed): (&LendName, Option<NonZeroU16>),
+    all_free: bool,
+    hashed: Option<u16>,
+) -> Result<Vec<NonZeroU16>, String> {
+    let usual = |o: &&Offered| o.usual.map(|u| i32::from(u.get()));
+    let own = set.iter().find(|o| o.name == *main).and_then(usual);
+    let offsets: Option<Vec<i32>> = set.iter().map(|o| Some(usual(o)? - own?)).collect();
+    let Some(offsets) = offsets else {
+        tracing::debug!(target: "play", lend = %main, "play: refused — a set its lender listed without its program's ports");
+        return Err(format!("{main}'s computer didn't say which ports its set uses, so it can't be connected here yet"));
+    };
+    let base = match (typed, all_free, own, hashed) {
+        (Some(typed), ..) => i32::from(typed.get()),
+        (None, true, Some(own), _) => own,
+        (None, _, _, Some(hashed)) => i32::from(hashed),
+        (None, ..) => {
+            return Err(format!(
+                "{main} can't be connected here: its lender's key isn't one"
+            ))
+        }
+    };
+    let (low, high) = (offsets.iter().min(), offsets.iter().max());
+    let (low, high) = (low.copied().unwrap_or(0), high.copied().unwrap_or(0));
+    let fits = 1024 <= base + low && base + high <= 65535;
+    tracing::debug!(target: "play", lend = %main, ?typed, all_free, base, low, high, fits, "play: a set's base port, typed, its own while free, or its main's label's, each port kept at its spacing");
+    if !fits {
+        let (first, last) = (base + low, base + high);
+        return Err(format!("{main}'s ports would run from {first} to {last}, and a port here is 1024 to 65535: type a local port from {} to {}.", 1024 - low, 65535 - high));
+    }
+    let port = |d: &i32| u16::try_from(base + d).ok().and_then(NonZeroU16::new);
+    Ok(offsets.iter().filter_map(port).collect())
 }
 
 /// Why Play lets in no program at a lend's address it opened, in the words
@@ -430,3 +508,6 @@ async fn turned(at: &Asking, turn: Turn) -> Response {
         None => LendRefusal::Fault.say(StatusCode::INTERNAL_SERVER_ERROR, format!("{} cannot be changed on this computer now", word())),
     }
 }
+
+#[cfg(test)]
+mod tests;

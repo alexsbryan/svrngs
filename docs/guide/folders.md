@@ -46,6 +46,10 @@ From then on the three folders are one. What's in Ana's arrives in Bo's
 and Cy's, and anything they add arrives in Ana's. A folder of a different
 name is a different folder: Bo's `~/Band/recordings` would stay Bo's own.
 
+A file that's already the same in Bo's folder as in Ana's stays as it is.
+So you can copy a folder to a second computer by hand, share it on the
+first, then on the second, and no `(conflict …)` copy appears.
+
 `--group` takes your group's name, or the first 8 letters of its id when
 two of your groups share a name. svrngs has to be running, and keeps the
 folder in step from then on.
