@@ -132,7 +132,7 @@ export const LEND = (home) => ({
                   .filter(Boolean)
                   .join(' '),
                 review: { token: lend.token, ...lend.details },
-                ...(lend.ask && { ask: lend.ask }),
+                ...(/** @type {Ask | undefined} */ (lend.ask) && { ask: lend.ask }),
               },
             },
       ),
