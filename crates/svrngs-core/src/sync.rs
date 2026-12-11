@@ -3,7 +3,7 @@
 //! Replication by digest: a per-actor contiguous high-water mark, ~600 bytes, not snapshot push. A missing actor asks
 //! for all; everyone republishes all.
 
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::string::String;
 use alloc::string::ToString;
 use alloc::vec::Vec;
@@ -138,22 +138,6 @@ pub fn ops_missing_from_within(
         // alone, and the receiver judges it.
         Err(_) => budget_bytes,
     };
-    // Each op onto `out` while it fits the budget (one always fits an empty `out`); `false` at the first that does not.
-    let fill = |ops: Vec<&Op<SignedOp>>, out: &mut Vec<Op<SignedOp>>, spent: &mut usize| {
-        for op in ops {
-            let cost = cost_of(op, budget_bytes);
-            if budget_bytes != NO_BUDGET
-                && !out.is_empty()
-                && spent.saturating_add(cost) > budget_bytes
-            {
-                return false;
-            }
-            *spent = spent.saturating_add(cost);
-            out.push(op.clone());
-        }
-        true
-    };
-
     let trusted = authentic(ops, namespace, verifier);
 
     // Actors in order, ops by `(seq, id)` with the derived id (U2), so equal holdings give byte-identical bodies and
@@ -173,16 +157,13 @@ pub fn ops_missing_from_within(
         .map(|(actor, held)| (actor, held.into_iter().map(|(_, op)| op).collect()))
         .collect();
 
-    let mut out: Vec<Op<SignedOp>> = Vec::new();
-    let mut spent: usize = 0;
-    let mut more = false;
+    // Each writer's offer in pieces sent whole: its lines past the peer's mark one by one, or a mismatch as one
+    // unit.
+    let mut queues: Vec<VecDeque<Vec<&Op<SignedOp>>>> = Vec::new();
     for (actor, held) in &by_actor {
         let Some(view) = theirs.get(*actor) else {
-            // Absent actor: absence asks for everything (module docs) — the
-            // first non-fitting op stops the walk and names `more`.
-            if !fill(held.clone(), &mut out, &mut spent) {
-                return (out, true);
-            }
+            // Absent actor: absence asks for everything (module docs).
+            queues.push(held.iter().map(|op| alloc::vec![*op]).collect());
             continue;
         };
         // What is held in the claimed run, and what is above its mark.
@@ -202,13 +183,9 @@ pub fn ops_missing_from_within(
         .head
             != view.head;
         if !mismatch {
-            if !fill(over, &mut out, &mut spent) {
-                return (out, true);
-            }
+            queues.push(over.into_iter().map(|op| alloc::vec![op]).collect());
             continue;
         }
-        // The mismatching window is one per-actor unit (the termination argument): the claimed run, then above the
-        // mark, all in this call or none.
         let unit: Vec<&Op<SignedOp>> = window.into_iter().chain(over).collect();
         tracing::debug!(
             actor = %crate::actor_prefix(actor),
@@ -217,18 +194,35 @@ pub fn ops_missing_from_within(
             ops = unit.len(),
             "rail sync: window_mismatch — the claimed run folds differently here, sending it as one unit"
         );
-        if unit.is_empty() {
-            continue;
-        }
-        let cost: usize = unit.iter().map(|op| cost_of(op, budget_bytes)).sum();
-        if budget_bytes != NO_BUDGET && !out.is_empty() && spent.saturating_add(cost) > budget_bytes
-        {
-            more = true;
-            continue;
-        }
-        spent = spent.saturating_add(cost);
-        out.extend(unit.into_iter().map(|op| (*op).clone()));
+        queues.extend((!unit.is_empty()).then(|| VecDeque::from([unit])));
     }
+
+    // By turns, a piece a writer: one whose next does not fit sends no more, as a line past it would only wait.
+    let (mut out, mut spent, mut more) = (Vec::new(), 0_usize, false);
+    while !queues.is_empty() {
+        for queue in &mut queues {
+            let Some(piece) = queue.front() else { continue };
+            let cost: usize = piece.iter().map(|op| cost_of(op, budget_bytes)).sum();
+            if budget_bytes != NO_BUDGET
+                && !out.is_empty()
+                && spent.saturating_add(cost) > budget_bytes
+            {
+                more = true;
+                queue.clear();
+                continue;
+            }
+            spent = spent.saturating_add(cost);
+            out.extend(piece.iter().map(|op| (*op).clone()));
+            queue.pop_front();
+        }
+        queues.retain(|queue| !queue.is_empty());
+    }
+    tracing::debug!(
+        sent = out.len(),
+        spent,
+        more,
+        "rail sync: an offer filled by turns across writers"
+    );
     (out, more)
 }
 

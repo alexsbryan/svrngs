@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use super::*;
 
-/// A writer at its bound waits until its hour's oldest line leaves the hour, and writes again then. Plant: a count
-/// that never forgets: still paced an hour on.
+/// A writer at its bound waits until its hour's oldest line leaves the hour. Plant: a count that never forgets: still
+/// paced.
 #[test]
 fn a_writer_at_its_bound_waits_until_its_oldest_line_of_the_hour_leaves_it() {
     let mut recent = Recent::default();
@@ -47,8 +47,8 @@ fn a_day_of_lines_keeps_an_hour() {
     );
 }
 
-/// Eudoxia's mapping decides which acts are data: an app's record, a folder change, a yes, a relay; never a
-/// register act or a correction. Plant: every act data.
+/// Eudoxia's mapping decides which acts are data: a record, a folder change, a relay; never a register act. Plant:
+/// all data.
 #[test]
 fn data_acts_are_those_eudoxia_reads_as_inert() {
     use crate::RailAct;
@@ -83,8 +83,8 @@ fn data_acts_are_those_eudoxia_reads_as_inert() {
     }
 }
 
-/// **A computer's own data lines never pass its bound** (A_RECORD_FOR_YEARS invariant 4): the fourth record of an
-/// hour of three is refused with when to try again, nothing written; an invite goes. Plant: commit with no pace.
+/// A computer's own data lines never pass its bound (invariant 4); an invite still goes. Plant: commit with no
+/// pace.
 #[test]
 fn a_commit_past_the_hour_s_data_lines_writes_nothing_and_says_when() {
     use crate::tests_support::*;
@@ -132,5 +132,75 @@ fn bounds_of_no_data_lines_an_hour_do_not_parse() {
         read("{}").unwrap(),
         Bounds::default(),
         "control: an empty file is the design's"
+    );
+}
+
+/// A bound changes when a line is taken, never whether it counts (invariants 1, 2). Plant: a bucket taking the
+/// highest seqs.
+#[test]
+fn a_bounded_writer_is_taken_as_a_prefix_and_folds_as_if_never_bounded() {
+    use crate::{tests_support::*, RailAct};
+    use alloc::collections::BTreeSet;
+    // Two lines an hour, one each half hour, and 48 at once.
+    let (one, half_hour) = (NonZeroU32::MIN, 1_800_000);
+    let mut acts: Vec<RailAct> = (0..60).map(|n| record(&alloc::format!("a{n}"))).collect();
+    acts[55] = RailAct::Meets {
+        relays: BTreeSet::new(),
+    };
+    assert!(
+        !acts[55].is_data(),
+        "control: an authority act in its chain"
+    );
+    let alex = run(&key(1), 1_000, acts);
+    let bo = run(
+        &key(2),
+        1_000,
+        (0..3).map(|n| record(&alloc::format!("b{n}"))),
+    );
+    let all: Vec<_> = alex.iter().chain(&bo).cloned().collect();
+    let (mut taking, mut held, mut ids) = (Taking::default(), Vec::new(), BTreeSet::new());
+    let mut offers = 0_i64;
+    while held.len() < all.len() {
+        // The sender offers every line not held here, in an order of its own.
+        let fresh = all
+            .iter()
+            .rev()
+            .filter(|op| !ids.contains(&op.id))
+            .collect();
+        for op in taking.take(fresh, offers * half_hour, one) {
+            ids.insert(op.id.clone());
+            held.push(op.clone());
+        }
+        let mut seqs: Vec<u64> = held
+            .iter()
+            .filter(|o| o.actor == alex[0].actor)
+            .map(|o| o.kind.seq)
+            .collect();
+        seqs.sort_unstable();
+        assert_eq!(
+            seqs,
+            (0..seqs.len() as u64).collect::<Vec<_>>(),
+            "offer {offers}: a prefix of alex's chain"
+        );
+        if offers == 0 {
+            assert_eq!(seqs.len(), 48, "a day's worth at once");
+            assert!(
+                bo.iter().all(|op| ids.contains(&op.id)),
+                "bo's lines on time"
+            );
+            assert!(taking.late().contains(&alex[0].actor), "alex said late");
+        }
+        offers += 1;
+    }
+    assert_eq!(offers, 13, "the twelve past the burst, one each half hour");
+    assert!(
+        taking.late().is_empty(),
+        "taken whole at last, late no more"
+    );
+    let wire = |ops: &[Op<SignedOp>]| serde_json::to_value(admitted(ops).wire()).unwrap();
+    assert_eq!(
+        wire(&held),
+        wire(&all),
+        "the fold is the fold of all at once"
     );
 }

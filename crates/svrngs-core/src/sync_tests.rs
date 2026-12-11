@@ -531,3 +531,43 @@ fn missing_nothing_agrees_with_the_slow_path() {
         "both answers exercised: {unread} unread, {slow} slow"
     );
 }
+
+/// One writer's backlog never keeps another's lines out of an offer (invariant 3). Plant: the key-order fill.
+#[test]
+fn a_hot_writer_with_a_backlog_never_keeps_the_others_out_of_an_offer() {
+    let mut writers: Vec<u8> = (1..=4).collect();
+    writers.sort_by_key(|seed| actor(*seed));
+    let (hot, rest) = (writers[0], &writers[1..]);
+    let mut held: Vec<_> = (0..1_000).map(|s| op(hot, s, 100 + s as i64)).collect();
+    held.extend(
+        rest.iter()
+            .flat_map(|w| (0..3).map(|s| op(*w, s, 100 + s as i64))),
+    );
+    let budget = wire_bytes(&held[..40]);
+    let (sent, more) =
+        ops_missing_from_within(&held, NS, &Ed25519Verifier, &Digest::default(), budget);
+    assert!(more, "control: the backlog did not fit");
+    for w in rest {
+        let theirs: Vec<u64> = sent
+            .iter()
+            .filter(|o| o.actor == actor(*w))
+            .map(|o| o.kind.seq)
+            .collect();
+        assert_eq!(theirs, [0, 1, 2], "writer {w} offered whole, in seq order");
+    }
+    let hot_seqs: Vec<u64> = sent
+        .iter()
+        .filter(|o| o.actor == actor(hot))
+        .map(|o| o.kind.seq)
+        .collect();
+    assert_eq!(
+        hot_seqs,
+        (0..hot_seqs.len() as u64).collect::<Vec<_>>(),
+        "the hot writer's lowest seqs"
+    );
+    assert!(
+        hot_seqs.len() > 9,
+        "the share the others left goes to it: {}",
+        hot_seqs.len()
+    );
+}

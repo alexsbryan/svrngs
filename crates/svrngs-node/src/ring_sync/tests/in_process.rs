@@ -753,3 +753,59 @@ async fn only_a_parsed_yes_to_the_ask_ends_an_exchange() {
         assert_eq!(out.pulled, 2, "{answer}: {out:?}");
     }
 }
+
+/// A writer past the bound arrives at it, lowest seqs first, another on time (invariants 2, 3). Plant: `ingest_all`
+/// in the round.
+#[tokio::test]
+async fn a_writer_past_the_bound_arrives_at_it_while_another_arrives_on_time() {
+    let [ana, bo, cy, dee] = [1u8, 2, 3, 4].map(|n| SigningKey::from_bytes(&[n; 32]));
+    let mut seed = solo_roster(&ana);
+    for (name, key) in [("bo", &bo), ("cy", &cy), ("dee", &dee)] {
+        seed.members
+            .insert(Person::parse(name).unwrap(), vec![actor_of(key)]);
+    }
+    let (mine, theirs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let rail = Arc::new(RingRail::new(mine.path(), Arc::new(ana.clone())));
+    // Two lines an hour, so 48 at once.
+    let data_an_hour = std::num::NonZeroU32::MIN;
+    rail.bounded(svrngs_core::Bounds {
+        data_an_hour,
+        ..Default::default()
+    });
+    rail.set_seed(NS, &seed).unwrap();
+    let peer = Arc::new(RingRail::new(theirs.path(), Arc::new(bo.clone())));
+    peer.set_seed(NS, &seed).unwrap();
+    // Written past cy's own pacing, as a computer that paces nothing would.
+    peer.ingest_all(NS, &ops_in(NS, &cy, 60)).unwrap();
+    peer.ingest_all(NS, &ops_in(NS, &dee, 3)).unwrap();
+
+    let served = serve(peer, &ana);
+    let out = exchange(served.to(), rail.as_ref(), NS).await;
+    assert!(out.stop.is_none(), "the exchange failed: {:?}", out.stop);
+    let held = Journal(rail.clone()).read().unwrap().0;
+    let seqs = |key: &SigningKey| -> Vec<u64> {
+        let mut seqs: Vec<u64> = held
+            .iter()
+            .filter(|o| o.actor == actor_of(key))
+            .map(|o| o.kind.seq)
+            .collect();
+        seqs.sort_unstable();
+        seqs
+    };
+    assert_eq!(seqs(&dee), [0, 1, 2], "dee's lines on time");
+    assert_eq!(
+        seqs(&cy),
+        (0..48).collect::<Vec<_>>(),
+        "cy's lowest 48, at the bound"
+    );
+    assert_eq!(
+        rail.late(NS).unwrap(),
+        [actor_of(&cy)].into(),
+        "cy said late"
+    );
+    let again = exchange(served.to(), rail.as_ref(), NS).await;
+    assert!(
+        again.stop.is_none() && again.pulled == 0,
+        "the rest waits: {again:?}"
+    );
+}

@@ -234,6 +234,8 @@ struct Held {
     /// (`RingRail::paced`); absent when it may now.
     #[serde(skip_serializing_if = "Option::is_none")]
     paced: Option<i64>,
+    /// Keys whose lines this computer takes late, their last offer past its bound (`RingRail::late`); `null` unread.
+    late: Option<std::collections::BTreeSet<String>>,
     /// Every path with several versions in its folders here (synced.rs `conflicts_in`); `null` when its record can't
     /// be read, never read as none.
     conflicts: Option<Vec<crate::folder::Conflict>>,
@@ -332,6 +334,7 @@ async fn groups(State(at): State<Asking>) -> Result<Response, Response> {
             .ok()
             .flatten()
             .and_then(|wait| crate::door::unix_now()?.checked_add_unsigned(wait));
+        let late = rail.late(&id).inspect_err(|e| tracing::warn!(target: "surface", namespace = id, error = %e, "surface: groups — whose lines arrive late cannot be read")).ok();
         let conflicts = at.door.folders.conflicts_in(&id, dirs);
         tracing::debug!(target: "surface", namespace = id, name = ?name, person = ?group.person, removed = ?group.removed, left = ?group.left, keeps = ?group.keeps, offered = ?group.offered, older = older.is_some(),
             removals = ?group.removals.as_ref().map(Vec::len), folders = ?folders, "surface: groups — a group held");
@@ -345,6 +348,7 @@ async fn groups(State(at): State<Asking>) -> Result<Response, Response> {
             vanished,
             waits,
             paced,
+            late,
             conflicts,
             older,
             ..group

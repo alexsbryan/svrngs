@@ -36,6 +36,7 @@ import { Badge } from '../ui/badge.js?v=__VERSION__';
  * @property {string[]} [vanished] its folders whose directory is gone from this computer, so nothing was deleted (synced.rs `step`)
  * @property {[string, Waits][]} [waits] its folders whose changes wait, and why (pacing.rs `Waits`)
  * @property {number} [paced] when this computer may write in it again (Unix seconds), having written a lot this hour (`RingRail::paced`)
+ * @property {string[] | null} [late] keys whose lines this computer takes late, sent past its bound (`RingRail::late`)
  * @property {Conflict[] | null} [conflicts] each file with several versions in its folders here, `null` when unread
  * @property {Visit[] | null} visiting
  * @property {number | null} [slots] how many each computer can have visiting at once, the keeper's say or the default

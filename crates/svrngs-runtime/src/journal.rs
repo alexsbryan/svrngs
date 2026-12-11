@@ -41,6 +41,8 @@ struct Held {
     removes: Vec<Op<SignedOp>>,
     /// Each actor's verified data lines of the last hour, by stamp: what pacing reads (svrngs-core `pace`).
     recent: std::collections::HashMap<String, svrngs_core::Recent>,
+    /// This computer's bound on each writer's lines from peers, begun again with what is held (svrngs-core `Taking`).
+    taking: svrngs_core::Taking,
     derived: Derived,
 }
 
@@ -141,7 +143,11 @@ impl Held {
     fn catch_up(&mut self, oplog: &Oplog<SignedOp>, namespace: &str) -> Result<bool, RailError> {
         let tail = oplog.read_since(self.cursor).map_err(io)?;
         if tail.restarted {
+            // A log made where none was begins no group again, so the bound kept on its writers stays.
+            let made = self.cursor == crate::oplog::Cursor::default();
+            let taking = std::mem::take(&mut self.taking);
             *self = Held::default();
+            self.taking = if made { taking } else { Default::default() };
         }
         // Held, but not verified under its claimed actor: no part of the
         // digest (svrngs-core sync.rs `DigestFold`).
@@ -350,28 +356,58 @@ impl RingJournal {
     /// Appends a batch of peer ops not already held; returns how many were new. One append, held ids from the write
     /// index, so catch-up never rereads the log.
     pub fn ingest_all(&self, ops: &[Op<SignedOp>]) -> Result<usize, RailError> {
+        Ok(self.take_in(ops, None)?.0)
+    }
+
+    /// [`Self::ingest_all`] of a peer's offer as each writer's bound allows at `now_ms`: lines taken, and left.
+    pub fn ingest_offered(
+        &self,
+        ops: &[Op<SignedOp>],
+        now_ms: i64,
+        bounds: svrngs_core::Bounds,
+    ) -> Result<(usize, usize), RailError> {
+        self.take_in(ops, Some((now_ms, bounds)))
+    }
+
+    /// Writers whose last offer here was taken only in part.
+    pub fn late(&self) -> Result<std::collections::BTreeSet<String>, RailError> {
+        Ok(self.caught_up()?.0.held.taking.late().clone())
+    }
+
+    fn take_in(
+        &self,
+        ops: &[Op<SignedOp>],
+        bound: Option<(i64, svrngs_core::Bounds)>,
+    ) -> Result<(usize, usize), RailError> {
         if ops.is_empty() {
-            return Ok(0);
+            return Ok((0, 0));
         }
         let (mut guard, _) = self.caught_up()?;
         let log = &mut *guard;
         let mut batch = std::collections::BTreeSet::new();
-        let mut fresh: Vec<Op<SignedOp>> = Vec::new();
+        let mut fresh: Vec<&Op<SignedOp>> = Vec::new();
         for op in ops {
             // Dedupes within the batch too, by the content-derived id (U2), held once a line verified; else by id and
             // signature, so forgeries never stand in (#189).
             let line = (derive_id(op, &self.namespace), op.kind.sig.clone());
             if !log.held.ids.contains(&line.0) && !log.held.forged.contains(&line) && batch.insert(line) {
-                fresh.push(op.clone());
+                fresh.push(op);
             }
         }
+        let offered = fresh.len();
+        if let Some((now_ms, bounds)) = bound {
+            fresh = log.held.taking.take(fresh, now_ms, bounds.data_an_hour);
+        }
+        let fresh: Vec<Op<SignedOp>> = fresh.into_iter().cloned().collect();
+        let left = offered - fresh.len();
         if fresh.is_empty() {
             tracing::debug!(
                 namespace = %self.namespace,
                 offered = ops.len(),
-                "ring rail: peer batch held nothing new"
+                left,
+                "ring rail: peer batch held nothing new, or nothing its writers' bounds here take now"
             );
-            return Ok(0);
+            return Ok((0, left));
         }
         log.oplog.append_all(&fresh).map_err(io)?;
         log.held.after_write(&log.oplog, &self.namespace);
@@ -379,9 +415,10 @@ impl RingJournal {
             namespace = %self.namespace,
             offered = ops.len(),
             ingested = fresh.len(),
+            left,
             "ring rail: ingested a peer batch"
         );
-        Ok(fresh.len())
+        Ok((fresh.len(), left))
     }
 
     /// Seconds until `actor` may write a data line at `now`, `an_hour` an hour; `None` when it may now.
