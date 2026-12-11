@@ -859,6 +859,15 @@ the node links it only in its tests: `tests/interop.rs` holds it to rustls's
 aws-lc group, which a computer offers, in memory, and svrngs-node's
 `tests/hybrid_kx.rs` over QUIC.
 
+**`crates/svrngs-contract`**: the app contract's names in Rust, made by
+`cargo xtask contract` from `contract/svrngs.yaml` (`src/generated.rs`), the
+one home of every header, route and rule an app relies on (svrn-docs
+`INTERFACE.md` §15). A leaf, with no dependency and no I/O. The node
+re-exports its names under the node's own (`door::KEY_HEADER`,
+`surface::READS_PATH`), and `crates/svrngs-node/src/home/contract.js`, made
+beside it, gives the same names to the home page, the phone's page and its
+lend worker.
+
 **`crates/svrngs`**: the command (DESIGN §5), the one crate with a binary.
 `refusal.rs` is why it stops, in a person's words, and each stop's exit code
 (`Refusal`, `Refused`, `Unjudged`), as the node's `update/refusal.rs` is
@@ -1197,7 +1206,9 @@ and lints the page (`web/`).
 **`xtask/`**: the developer's commands, in Rust so they need no installed
 tool: `cargo xtask build`, `test` (check.sh `--touched`), `check`
 (check.sh), `fmt`, `lint` (check.sh's `lint` and `clippy` steps, by
-name) and `comments`, the gate's comment length. `cargo dev` runs this
+name), `comments`, the gate's comment length, and `contract`, which makes
+the app contract's Rust and JavaScript from `contract/svrngs.yaml`
+(`contract.rs`; `--check`, the gate's `contract` step). `cargo dev` runs this
 checkout's svrngs over `~/.svrngs-dev`, its launchd names taking the
 `SVRNGS_TEST_LABELS` prefix `dev-` as a test's computers do (job.rs
 `label`), and builds and restarts it when a file it is built from
