@@ -37,11 +37,11 @@ BUDGET = {
     # Main's 3,643 and record-bounds' 484 (canon can-835d411b7d42, lowered as the receiver's bound went): 4,127.
     "crates/svrngs-core": 4128,
 
-    # Main's 43,637 (cb4948255, #44), first-home-run's 607, a restarted peer's redial 16 and record-bounds' 676: 44,936.
-    ".": 44937,
+    # Main's 43,637 (cb4948255, #44), first-home-run's 607, a restarted peer's redial 16 and record-bounds' 684: 44,944.
+    ".": 44945,
 
-    # Main's 12,387 and record-bounds' 21, the paced rows: 12,408.
-    "js": 12409,
+    # Main's 12,387 and record-bounds' 23, the paced rows: 12,410.
+    "js": 12411,
 
     "swift": 1,
 }
