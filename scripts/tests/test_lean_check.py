@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from lean_check import Unjudged, depinfo  # noqa: E402
+from lean_check import Unjudged, built, depinfo  # noqa: E402
 
 
 def embedded():
@@ -56,6 +56,24 @@ class Record(unittest.TestCase):
             os.utime(read, (later, later))
             with self.assertRaisesRegex(Unjudged, "is older than .*a b.rs, which it names"):
                 depinfo(record, root)
+
+
+class Built(unittest.TestCase):
+    def test_a_dev_dependency_is_never_built_whatever_its_features_spell(self):
+        # A `[` in a dev line's features once ended lean_check's dev section there, so a later dev crate counted.
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            for name, manifest in {
+                "app": '[package]\nname = "app"\n[dependencies]\nlib = { path = "../lib" }\n'
+                       'kit = { workspace = true }\n[target.\'cfg(unix)\'.dependencies]\nnix = { path = "../nix" }\n'
+                       '[dev-dependencies]\nring = { version = "1", features = ["ring"] }\nfirm = { path = "../firm" }\n',
+                "lib": '[package]\nname = "lib"\n', "kit": '[package]\nname = "kit"\n',
+                "nix": '[package]\nname = "nix"\n', "firm": '[package]\nname = "firm"\n',
+            }.items():
+                (root / name).mkdir()
+                (root / name / "Cargo.toml").write_text(manifest)
+            self.assertEqual(sorted(p.name for p in built([root / "app"], {"kit": root / "kit"})),
+                             ["app", "kit", "lib", "nix"])
 
 
 # A container's conmon leaves `oom` in the folder podman started in, a test's being in the checkout (Fedora gate,
