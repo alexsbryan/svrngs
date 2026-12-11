@@ -386,6 +386,27 @@ fn a_request_late_or_failed_on_a_kept_connection_is_sent_again() {
     }
 }
 
+/// A dial asleep, its dial in on no selected path, is redialled; asleep behind a busy one on it, or any other
+/// failure, is not. Planted: `stale` false.
+#[test]
+fn a_dial_asleep_with_its_dial_in_astray_is_redialled_afresh() {
+    let asleep = Unsent::Asleep(crate::dial::DIAL_WITHIN);
+    assert!(stale(&asleep, true), "asleep, its dial in astray");
+    assert!(
+        !stale(&asleep, false),
+        "asleep, its dial in on the selected path"
+    );
+    let others = [
+        Unsent::NoPath,
+        Unsent::NotAdmitted,
+        Unsent::Late(ANSWERED_WITHIN),
+        Unsent::Failed("reset".into()),
+    ];
+    for unsent in &others {
+        assert!(!stale(unsent, true), "{unsent:?} redialled");
+    }
+}
+
 /// A capped dial's handshake dropped by its idle timer is asleep, as by the dial's timeout: one cap ([`not_dialled`]);
 /// other failures said as they are.
 #[test]

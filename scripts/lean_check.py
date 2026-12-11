@@ -36,8 +36,8 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     "crates/svrngs-core": 3644,
 
-    # Main's 43,637 (cb4948255, #44) and first-home-run's 607: 44,244.
-    ".": 44245,
+    # Main's 43,637 (cb4948255, #44), first-home-run's 607 and a restarted peer's redial 16: 44,260.
+    ".": 44261,
 
     "js": 12388,
 
