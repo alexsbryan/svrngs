@@ -41,7 +41,7 @@ import { CodeLink } from './code-view.js?v=__VERSION__';
  * @typedef {Pick<PlaceProps, 'g' | 's' | 'me'> & { l: Lent, by?: string }} LendNameProps
  */
 
-// A port, or a lend for programs: its name, then the Play that opens it
+// A port, or a lend for programs: its name, a line of its own, then the Play that opens it
 // for a program here and copies its address, else, this computer's own,
 // said so; one for programs keeps its Address too.
 /** @param {{ l: Lent, by?: string, id: string, round: number, address: unknown, set: Lent[] }} props */
@@ -49,7 +49,7 @@ function Played({ l: lend, by, id, round, address, set }) {
   const how = by
     ? html`<${Turn} l=${lend} round=${round} by=${by} id=${`at-${id}`} set=${set} />`
     : 'A port this computer lends.';
-  return html`${named(lend)} ${how}${!lend.raw && html` ${address}`}`;
+  return html`<span class="name">${named(lend)}</span> ${how}${!lend.raw && html` ${address}`}`;
 }
 
 // The lends going with `lend`, one cell with it: its Connect opens every port of them (GIVE §6.1).
