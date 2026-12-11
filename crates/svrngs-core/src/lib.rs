@@ -406,7 +406,8 @@ impl Redemption {
 }
 
 impl RailAct {
-    /// Whether this act moves no verdict but its own, what the fold extends by (DESIGN §6). No wildcard: a new kind says.
+    /// Whether this act moves no verdict but its own: a data line, which pace counts and the fold extends by (DESIGN §6).
+    // No wildcard: a new kind says. An authority act, Signers and Holders included, is never data.
     pub fn inert(&self) -> bool {
         match self {
             RailAct::Record { .. }

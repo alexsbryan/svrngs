@@ -199,7 +199,7 @@ fn authored<C: Command>(
             "commit: the decision asks for nothing, so nothing is written");
         return (Authored(Vec::new(), keep(before)), Ok(()));
     }
-    let paced = (acts.iter().any(RailAct::is_data))
+    let paced = (acts.iter().any(RailAct::inert))
         .then(|| held.recent?.paced(a.now, a.data_an_hour))
         .flatten();
     if let Some(retry_after) = paced {

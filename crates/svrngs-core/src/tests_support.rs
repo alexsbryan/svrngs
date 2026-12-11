@@ -268,7 +268,7 @@ impl crate::Store for Memory {
         let mut recent = crate::Recent::default();
         let data = held
             .iter()
-            .filter(|op| op.actor == actor && op.kind.act.is_data());
+            .filter(|op| op.actor == actor && op.kind.act.inert());
         data.for_each(|op| recent.add(op.ts_unix));
         let (authored, answer) = f(crate::Held {
             acts: &held,

@@ -3275,8 +3275,9 @@ from the journal waits in PLAN §2.
   (`crates/svrngs-core/src/command.rs`), so a member's first act sorts after
   the `Admit` it has seen; writes faster than one a second run the stamps
   ahead of the clock. A computer writes at most `DATA_AN_HOUR` (600) data
-  lines an hour in a group, the kinds Eudoxia reads as inert (`Record`,
-  `Relay`, `Synced`, `Runs`; `RailAct::is_data`): a commit of a data act
+  lines an hour in a group, the inert kinds (`Record`, `Seal`, `Relay`,
+  `Synced`, `Runs`; `RailAct::inert`, the one match the kept fold reads
+  too): a commit of a data act
   past it writes nothing and is refused `Paced` with the seconds until it
   may, counted from the stamps of its own lines of the last hour, which the
   journal keeps (`crates/svrngs-core/src/pace.rs`). Authority acts are never

@@ -178,7 +178,7 @@ impl Held {
             if verified && new {
                 self.taking.seen(op);
             }
-            if verified && new && op.kind.act.is_data() {
+            if verified && new && op.kind.act.inert() {
                 self.recent.entry(op.actor.clone()).or_default().add(op.ts_unix);
             }
             if verified {

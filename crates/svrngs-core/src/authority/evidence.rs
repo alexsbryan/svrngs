@@ -165,18 +165,6 @@ fn act_of(namespace: &str, actor: &str, act: &RailAct) -> Act<Native> {
     }
 }
 
-impl RailAct {
-    /// Whether Eudoxia reads this act as inert: an app's statement, or one it does not interpret naming nothing. A data
-    /// line, what [`crate::pace`] counts.
-    pub fn is_data(&self) -> bool {
-        match act_of("", "", self) {
-            Act::Data { .. } => true,
-            Act::Other { through } => through.is_empty(),
-            _ => false,
-        }
-    }
-}
-
 /// The held set's evidence under these roots. Each query asks the profile.
 pub struct NativeAuthority<'a> {
     roots: &'a SourceRoots,

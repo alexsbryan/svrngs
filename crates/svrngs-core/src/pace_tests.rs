@@ -47,10 +47,9 @@ fn a_day_of_lines_keeps_an_hour() {
     );
 }
 
-/// Eudoxia's mapping decides which acts are data: a record, a folder change, a relay; never a register act. Plant:
-/// all data.
+/// The inert acts are data: a record, a folder change or yes, a relay, a seal; never an authority act.
 #[test]
-fn data_acts_are_those_eudoxia_reads_as_inert() {
+fn data_acts_are_the_inert_ones_and_never_an_authority_act() {
     use crate::RailAct;
     let record = crate::tests_support::record("one");
     let synced = RailAct::Synced {
@@ -70,7 +69,30 @@ fn data_acts_are_those_eudoxia_reads_as_inert() {
     let meets = RailAct::Meets {
         relays: Default::default(),
     };
+    let through = alloc::vec::Vec::new;
+    let line = crate::tests_support::stray_id(1);
     for (act, data) in [
+        (RailAct::Seal, true),
+        (RailAct::Signers { through: through() }, false),
+        (RailAct::Holders { through: through() }, false),
+        (RailAct::GuestSlots { per_computer: 1 }, false),
+        (
+            RailAct::Accept {
+                hand_on: line.clone(),
+            },
+            false,
+        ),
+        (
+            RailAct::Correct {
+                corrects: line,
+                replacement: None,
+            },
+            false,
+        ),
+        (
+            crate::tests_support::invite_of(&crate::tests_support::key(9), 1, None),
+            false,
+        ),
         (record, true),
         (synced, true),
         (relay, true),
@@ -79,7 +101,7 @@ fn data_acts_are_those_eudoxia_reads_as_inert() {
         (hand_on, false),
         (meets, false),
     ] {
-        assert_eq!(act.is_data(), data, "{act:?}");
+        assert_eq!(act.inert(), data, "{act:?}");
     }
 }
 
@@ -159,10 +181,7 @@ fn a_bounded_writer_is_taken_as_a_prefix_and_folds_as_if_never_bounded() {
     acts[55] = RailAct::Meets {
         relays: BTreeSet::new(),
     };
-    assert!(
-        !acts[55].is_data(),
-        "control: an authority act in its chain"
-    );
+    assert!(!acts[55].inert(), "control: an authority act in its chain");
     let alex = run(&key(1), 1_000, acts);
     let bo = run(
         &key(2),
