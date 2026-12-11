@@ -12,7 +12,9 @@ use alloc::{
     string::String,
     vec::Vec,
 };
-use eudoxia_community::{Act, Community, Evidence, Redemption, Roots, Statement, Vocabulary};
+use eudoxia_community::{
+    Act, Community, Evidence, Facts, Redemption, Roots, Statement, Vocabulary,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Native;
@@ -80,7 +82,7 @@ impl core::ops::Deref for SourceRoots {
 }
 
 /// One verified line in the profile's terms.
-fn statement(namespace: &str, op: &Op<SignedOp>) -> Statement<Native> {
+pub(crate) fn statement(namespace: &str, op: &Op<SignedOp>) -> Statement<Native> {
     let act = match &op.kind.act {
         RailAct::Invite {
             until, device_of, ..
@@ -177,9 +179,8 @@ impl<'a> NativeAuthority<'a> {
     fn graph(&self) -> Community<'_, Native> {
         Community::new(&self.roots.model, &self.evidence)
     }
-    /// The one projection of one fold of the facts into [`Membership`]: bindings, standing, offices, removals, counted
-    /// statements and visits, relays, voids.
-    fn membership(&self, lines: &Lines<'_>) -> Membership {
+    /// One fold of the facts projected once into [`Membership`], returned with the facts so a kept fold extends them.
+    fn membership(&self, lines: &Lines<'_>) -> (Membership, Facts<Native>) {
         let facts = self.graph().facts();
         let counts = |(id, verdict): &(&OpId, &Judged<()>)| {
             let not = |why: &_| tracing::debug!(target: "rail:source", %id, ?why, "source: a statement that does not count");
@@ -272,25 +273,28 @@ impl<'a> NativeAuthority<'a> {
         }
         m.invites = invites(&all);
         voids(&all, &mut m);
-        m
+        (m, facts)
     }
 }
 
-/// A group's membership by its interpreter (EUDOXIA_JUDGE §2a), folded and projected once. Roots that can't be given
-/// stand nobody, said at warn.
+/// A group's membership and facts by its interpreter (EUDOXIA_JUDGE §2a); roots that can't be given stand nobody.
 pub(crate) fn interpreted(
     lines: &Lines<'_>,
     forged: BTreeSet<OpId>,
     roots: Judged<SourceRoots>,
-) -> Membership {
+) -> (Membership, Option<Facts<Native>>) {
     match roots {
-        Ok(roots) => NativeAuthority::of(&roots, lines, forged).membership(lines),
+        Ok(roots) => {
+            let (m, facts) = NativeAuthority::of(&roots, lines, forged).membership(lines);
+            (m, Some(facts))
+        }
         Err(why) => {
             tracing::warn!(target: "rail:source", ?why, "source: the seed gives no roots, so nobody stands");
-            Membership {
+            let m = Membership {
                 office: Office::Missing,
                 ..Membership::default()
-            }
+            };
+            (m, None)
         }
     }
 }

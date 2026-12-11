@@ -3235,6 +3235,18 @@ from the journal waits in PLAN §2.
   (`crates/svrngs-core/src/command.rs`), so a member's first act sorts after
   the `Admit` it has seen; writes faster than one a second run the stamps
   ahead of the clock.
+- **The kept fold.** A new line that moves no earlier verdict extends the
+  fold kept of the lines before it, equal to the fold of all of them
+  (`Admission::extended`, `crates/svrngs-core/src/extend.rs`; Eudoxia's
+  `Facts::extend`). It is a `Record`, `Seal`, `Relay`, `Synced` or `Runs`
+  of a bound key under no pass, naming no other person, its actor's next
+  seq after its one newest line, which no held line names, and the
+  interpreter counts it. A folder change outside `apps/` extends wherever
+  it sorts: the folder's fold keeps each path's heads by entry, so its
+  place moves nothing (`Written`, `synced.rs`). A relay, a yes, or a change
+  under `apps/` extends only sorting after every act held, as the last
+  of each decides. Anything else, and any line of an older group, folds
+  the whole set again; so a batch extends only whole.
 - **A holder writes only what its pass grants.** A line may carry, inside
   its id, the pass that lets its signer, a holder, act as the person who
   signed the pass: a phone's act in an app it opened. It counts as that

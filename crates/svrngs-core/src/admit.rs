@@ -199,10 +199,10 @@ impl AdmittedOp {
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Admission {
-    ops: Vec<AdmittedOp>,
+    pub(crate) ops: Vec<AdmittedOp>,
     gaps: Vec<RailGap>,
-    held: usize,
-    membership: crate::membership::Membership,
+    pub(crate) held: usize,
+    pub(crate) membership: crate::membership::Membership,
     /// Every synced folder's change (sy-1).
     pub(crate) synced: crate::synced::Written,
     /// Each actor's newest acts held: chained, and named as `prev` by no
@@ -210,6 +210,10 @@ pub struct Admission {
     pub(crate) tips: BTreeMap<String, Vec<OpId>>,
     /// How many lines whose signature verifies are timed at each second: what a commit times its lines after.
     pub(crate) stamps: BTreeMap<i64, usize>,
+    /// Each actor's newest seq among its chained lines, with each line at it: where its next line extends (§6).
+    pub(crate) seqs: BTreeMap<String, (u64, Vec<OpId>)>,
+    /// The interpreter's facts of this fold, kept to extend; none while nobody stands.
+    pub(crate) facts: Option<eudoxia_community::Facts<crate::authority::Native>>,
 }
 
 impl Admission {
@@ -333,6 +337,8 @@ pub fn admit(
             synced: Default::default(),
             tips: BTreeMap::new(),
             stamps,
+            seqs: BTreeMap::new(),
+            facts: None,
         };
     }
     let roots = SourceRoots::seeded(roster, namespace);
@@ -381,6 +387,10 @@ pub fn admit(
             .or_default()
             .insert(id.clone());
     }
+    let mut newest: BTreeMap<String, (u64, Vec<OpId>)> = BTreeMap::new();
+    for ((actor, seq), ids) in &at {
+        newest.insert((*actor).into(), (*seq, ids.iter().cloned().collect()));
+    }
     authentic.retain(|id, op| {
         let seq = op.kind.seq;
         let follows = match (seq.checked_sub(1), op.kind.prev.as_ref()) {
@@ -421,7 +431,7 @@ pub fn admit(
 
     // Membership by Eudoxia's interpreter from the seed's roots (`roster` is the seed; RING_APPLICATIONS.md), so key
     // churn can't re-flip the past.
-    let m = crate::authority::interpreted(&authentic, forged, roots);
+    let (m, facts) = crate::authority::interpreted(&authentic, forged, roots);
     for cut in m.cut.values() {
         gaps.extend(cut.unheld.iter().map(|missing| RailGap::UnheldCut {
             by: cut.by.clone(),
@@ -575,6 +585,8 @@ pub fn admit(
         synced,
         tips,
         stamps,
+        seqs: newest,
+        facts,
     }
 }
 

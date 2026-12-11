@@ -15,6 +15,7 @@ pub mod app;
 pub mod authority;
 pub mod borrow;
 mod command;
+mod extend;
 pub mod grant;
 mod hash;
 pub mod joining;

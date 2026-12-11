@@ -185,13 +185,15 @@ impl Runs {
     }
 }
 
-/// Every change held, kept in an order of its own, so a change folds in wherever it sorts: entries named as a base,
-/// each unreplaced placement, every placed path's bytes, each yes not yet placed, and app runs.
+/// Where one head sorts among an entry's: its act's time and id, and its place in the act.
+type Tie = (i64, crate::OpId, usize);
+
+/// Every change held, kept by entry rather than by admission's order, so a change folds in wherever it sorts.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Written {
     replaced: BTreeSet<Entry>,
     /// Each head by its entry, then by its act's time and id and its place in the act: admission's order of a tie.
-    heads: BTreeMap<Entry, BTreeMap<(i64, crate::OpId, usize), (Placed, Person)>>,
+    heads: BTreeMap<Entry, BTreeMap<Tie, (Placed, Person)>>,
     put: BTreeSet<(SyncPath, ContentHash)>,
     /// Each person's own yes naming bytes no folder act placed, by kind and first key, in admission's order.
     pending: Vec<(String, String, Files)>,
@@ -212,20 +214,28 @@ pub(crate) fn written<'a>(
     let mut out = Written::default();
     let mut yeses = Vec::new();
     for (first, person, id, op) in acts {
-        if let crate::RailAct::Runs { app, files } = &op.kind.act {
-            // Decide is the person's own devices alone (capability-signed):
-            // a yes naming anyone but its signer's person counts nowhere.
-            let named = op.kind.on_behalf_of.as_deref();
-            let own = named.is_none_or(|n| n == person.as_str());
-            tracing::debug!(target: "rail:folder", app, signer = %person, named, own, "synced: a yes counts only from its person's own device");
-            own.then(|| yeses.push((app.clone(), String::from(first), files.clone())));
-        }
+        yeses.extend(own_yes(first, person, op));
         out.place(first, person, id, op);
     }
     for (app, first, files) in yeses {
         out.say(app, first, files);
     }
     out
+}
+
+/// `op`'s yes by kind and first key, if from its person's own device: a yes naming another person counts nowhere.
+fn own_yes(
+    first: &str,
+    person: &Person,
+    op: &crate::Op<crate::SignedOp>,
+) -> Option<(String, String, Files)> {
+    let crate::RailAct::Runs { app, files } = &op.kind.act else {
+        return None;
+    };
+    let named = op.kind.on_behalf_of.as_deref();
+    let own = named.is_none_or(|n| n == person.as_str());
+    tracing::debug!(target: "rail:folder", app, signer = %person, named, own, "synced: a yes counts only from its person's own device");
+    own.then(|| (app.clone(), String::from(first), files.clone()))
 }
 
 impl Written {
@@ -300,6 +310,47 @@ impl Written {
         match placed {
             true => drop(self.runs.said.insert((app, first), files)),
             false => self.pending.push((app, first, files)),
+        }
+    }
+}
+
+impl Written {
+    /// `op` folded in as [`written`] would; false, changing nothing, if its place decides what runs and it is not `last`.
+    pub(crate) fn extend(
+        &mut self,
+        (first, person): (&str, &Person),
+        id: &crate::OpId,
+        op: &crate::Op<crate::SignedOp>,
+        last: bool,
+    ) -> bool {
+        match &op.kind.act {
+            crate::RailAct::Runs { .. } if !last => {
+                tracing::debug!(target: "rail:folder", %id, "synced: a yes that sorts before an act held is folded whole, as the last yes counts");
+                false
+            }
+            crate::RailAct::Synced { changes, .. } => {
+                let put = changes.iter().filter(|c| !c.path.apps_by_case());
+                let mut put = put.filter_map(|c| Some((&c.path, c.now?.0)));
+                let waits = |(path, hash): (&SyncPath, ContentHash)| {
+                    let named =
+                        |(_, _, files): &(String, String, Files)| files.get(path) == Some(&hash);
+                    app_kind(path).is_some() && !last || self.pending.iter().any(named)
+                };
+                let whole = put.any(waits);
+                match whole {
+                    true => {
+                        tracing::debug!(target: "rail:folder", %id, "synced: a change under apps/ that sorts before an act held, or bytes a held yes waits on, is folded whole")
+                    }
+                    false => self.place(first, person, id, op),
+                }
+                !whole
+            }
+            _ => {
+                if let Some((app, first, files)) = own_yes(first, person, op) {
+                    self.say(app, first, files);
+                }
+                true
+            }
         }
     }
 }
