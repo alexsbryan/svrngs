@@ -194,6 +194,14 @@ async fn approve(
     Ok(Json(serde_json::json!({ "name": name, "answers": answers })).into_response())
 }
 
+/// A group's pace on this computer, as `/v1/groups` says it: when it may write data again, or `null` unread.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum Paced {
+    Until(i64),
+    Unread(()),
+}
+
 /// A group as `GET /v1/groups` answers it; the default, for an unreadable register, has every register field `null` and
 /// `vacates` false.
 #[derive(Debug, Default, Serialize)]
@@ -230,10 +238,9 @@ struct Held {
     vanished: Vec<std::path::PathBuf>,
     /// Its directories whose changes wait, and why (pacing.rs `Waits`).
     waits: Vec<(std::path::PathBuf, crate::folder::Waits)>,
-    /// When this computer may write data in it again (Unix seconds), having written its data lines for the hour
-    /// (`RingRail::paced`); absent when it may now.
+    /// When this computer may write data here again (Unix seconds, `RingRail::paced`): absent if now, `null` if unread.
     #[serde(skip_serializing_if = "Option::is_none")]
-    paced: Option<i64>,
+    paced: Option<Paced>,
     /// Every path with several versions in its folders here (synced.rs `conflicts_in`); `null` when its record can't
     /// be read, never read as none.
     conflicts: Option<Vec<crate::folder::Conflict>>,
@@ -327,11 +334,15 @@ async fn groups(State(at): State<Asking>) -> Result<Response, Response> {
         let dirs = folders.as_deref().unwrap_or_default();
         let vanished = at.door.folders.vanished_of(dirs);
         let waits = at.door.folders.waits_of(dirs);
-        let paced = rail.paced(&id).inspect_err(|e| tracing::warn!(target: "surface", namespace = id, error = %e, "surface: groups — whether this computer is paced cannot be read"));
-        let paced = paced
-            .ok()
-            .flatten()
-            .and_then(|wait| crate::door::unix_now()?.checked_add_unsigned(wait));
+        let paced = match rail.paced(&id) {
+            Ok(wait) => wait
+                .and_then(|wait| crate::door::unix_now()?.checked_add_unsigned(wait))
+                .map(Paced::Until),
+            Err(e) => {
+                tracing::warn!(target: "surface", namespace = id, error = %e, "surface: groups — whether this computer is paced cannot be read, said null");
+                Some(Paced::Unread(()))
+            }
+        };
         let conflicts = at.door.folders.conflicts_in(&id, dirs);
         tracing::debug!(target: "surface", namespace = id, name = ?name, person = ?group.person, removed = ?group.removed, left = ?group.left, keeps = ?group.keeps, offered = ?group.offered, older = older.is_some(),
             removals = ?group.removals.as_ref().map(Vec::len), folders = ?folders, "surface: groups — a group held");

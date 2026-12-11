@@ -56,7 +56,9 @@ function Network({ s: state }) {
   useEffect(() => {
     if (said) answer.current?.focus();
   }, []);
-  const paced = /** @type {Group[]} */ (state.groups ?? []).filter((group) => group.paced);
+  const paced = /** @type {Group[]} */ (state.groups ?? []).filter(
+    (group) => typeof group.paced === 'number',
+  );
   const slowed = paced.map(
     (group) =>
       html`<p key=${group.id}>This computer is writing a lot in ${group.name ?? 'a group'}, so its shared folders and apps there wait until ${clock(group.paced ?? 0)} to sync their changes.</p>`,
