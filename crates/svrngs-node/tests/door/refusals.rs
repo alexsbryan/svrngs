@@ -1109,28 +1109,31 @@ async fn a_followed_lend_is_carried_after_its_program_restarts_and_another_gets_
         heard,
         "the service heard nothing"
     );
-    // The same program, now the job svrngs keeps serve as, stays held for ada to approve as that job.
-    let name = svrngs_node::keep::Name::new("serve").unwrap();
-    let unit = svrngs_node::job::kept_as(&name);
-    let keep = svrngs_node::job::Keep {
-        unit: unit.clone(),
-        files: "f1".into(),
-    };
-    let scope = svrngs_node::job::Scope::Cgroups([6].into());
-    let now = svrngs_node::job::Now {
-        keep,
-        whole: "f1".into(),
-        scope,
-    };
-    on_wire::jobs(&world.a, &unit, Ok(now));
-    runs(4, 6, (1000, "/usr/bin/serve", "server.js"));
-    let reply = ask(bo, "GET", "/lend/serve/whoami", "").await;
-    refused(
-        &reply,
-        502,
-        "away",
-        "a program ada didn’t choose was on its port",
-    );
+    // The same program, now the job svrngs keeps serve as, stays held for ada to approve as that job (keep is unix's).
+    #[cfg(unix)]
+    {
+        let name = svrngs_node::keep::Name::new("serve").unwrap();
+        let unit = svrngs_node::job::kept_as(&name);
+        let keep = svrngs_node::job::Keep {
+            unit: unit.clone(),
+            files: "f1".into(),
+        };
+        let scope = svrngs_node::job::Scope::Cgroups([6].into());
+        let now = svrngs_node::job::Now {
+            keep,
+            whole: "f1".into(),
+            scope,
+        };
+        on_wire::jobs(&world.a, &unit, Ok(now));
+        runs(4, 6, (1000, "/usr/bin/serve", "server.js"));
+        let reply = ask(bo, "GET", "/lend/serve/whoami", "").await;
+        refused(
+            &reply,
+            502,
+            "away",
+            "a program ada didn’t choose was on its port",
+        );
+    }
     world.a.net().close().await;
 }
 
