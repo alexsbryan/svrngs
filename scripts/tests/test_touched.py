@@ -58,7 +58,7 @@ class Plans(unittest.TestCase):
     def test_core_reaches_its_dependents_and_the_wasm(self):
         steps, tests = plan("crates/svrngs-core/src/pass.rs")
         self.assertEqual(steps, {"web rustfmt and clippy", "clippy", "tests", "upgrade", "acceptance"})
-        self.assertTrue(tests.startswith("-p iroh-device -p svrngs -p svrngs-core -p svrngs-db -p svrngs-node -p svrngs-runtime --lib --bins --test"))
+        self.assertTrue(tests.startswith("-p iroh-device -p iroh-device-linux -p svrngs -p svrngs-core -p svrngs-db -p svrngs-node -p svrngs-runtime --lib --bins --test"))
         self.assertLessEqual(SITE | {"canaries", "scale", "carried"}, binaries(tests))
 
     def test_the_command_s_crate_leaves_the_node_s_binaries_out(self):

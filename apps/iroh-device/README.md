@@ -2,7 +2,8 @@
 
 `src/lamp.rs` is what a device that runs iroh does to be lent through
 svrngs. The lamp is its example. The starters build on it:
-[the ESP32's](../iroh-device-esp32/README.md).
+[the ESP32's](../iroh-device-esp32/README.md) and
+[any Linux computer's, a Raspberry Pi's included](../iroh-device-linux/README.md).
 
 ## The contract
 

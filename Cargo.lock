@@ -2260,6 +2260,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "iroh-device-linux"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "iroh",
+ "iroh-device",
+ "iroh-tickets",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "iroh-dns"
 version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

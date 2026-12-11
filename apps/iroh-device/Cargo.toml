@@ -1,5 +1,5 @@
 # iroh-device: the device side of svrngs's device contract (README.md), so the
-# contract has one home that each starter (apps/iroh-device-esp32) builds on.
+# contract has one home that each starter (apps/iroh-device-esp32, -linux) builds on.
 # A member of the svrngs workspace so the gate's rustfmt, clippy and tests reach
 # it; unshipped, so the size budget does not count it. MIT OR Apache-2.0, as the
 # starters are, so anyone may build a device from it.
