@@ -42,6 +42,34 @@ struct Actor {
     leaf: ContentHash,
 }
 
+impl Actor {
+    /// A leaf's start: whether there is a view, then the view.
+    fn leaf(view: Option<&View>) -> Vec<u8> {
+        let mut leaf = alloc::vec![u8::from(view.is_some())];
+        if let Some(v) = view {
+            leaf.extend([v.from.to_be_bytes(), v.mark.to_be_bytes()].concat());
+            crate::sig::field(&mut leaf, v.head.as_bytes());
+        }
+        leaf
+    }
+
+    /// The view and leaf with `id` at `seq`, as [`View::fold_pairs`] makes them, when the view ends at `seq - 1`.
+    fn extend(&mut self, actor: &str, seq: u64, id: &OpId) -> bool {
+        let view = self.view.as_mut().filter(|v| v.mark + 1 == seq);
+        let Some((view, head)) = view
+            .and_then(|v| Some((ContentHash::from_hex(&v.head)?, v)))
+            .map(|(h, v)| (v, h))
+        else {
+            return false;
+        };
+        view.head = View::step(head, seq, &id.to_string()).to_hex();
+        view.mark = seq;
+        self.leaf = ContentHash::of(&Self::leaf(Some(view)));
+        tracing::debug!(target: "rail:sync", actor, seq, "digest: the actor's view extended by its next line");
+        true
+    }
+}
+
 /// A copy's verified holdings hashed ([`DigestFold::same`]): equal exactly when two copies hold the same verified
 /// lines. Made by the fold or read as hex.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -52,9 +80,22 @@ impl DigestFold {
     /// Fold in one act already verified under its claimed actor, beside the
     /// id its content derives ([`authentic`]'s pairs).
     pub fn add(&mut self, id: OpId, op: &Op<SignedOp>) {
-        let run = self.runs.entry(op.actor.clone()).or_default();
-        run.entry(op.kind.seq).or_default().insert(id);
-        self.stale.insert(op.actor.clone());
+        let (actor, seq) = (&op.actor, op.kind.seq);
+        let run = self.runs.entry(actor.clone()).or_default();
+        let next = run.last_key_value().map(|(n, _)| n + 1) == Some(seq);
+        let at = run.entry(seq).or_default();
+        if !at.insert(id.clone()) {
+            return;
+        }
+        let entry = self
+            .actors
+            .get_mut(actor)
+            .filter(|_| next && !self.stale.contains(actor));
+        // Next after the actor's newest line: its view extends by it, reading none of the actor's other lines.
+        let extended = entry.is_some_and(|a| a.extend(actor, seq, &id));
+        if !extended {
+            self.stale.insert(actor.clone());
+        }
     }
 
     /// Each stale actor's view and leaf folded again, together.
@@ -72,11 +113,7 @@ impl DigestFold {
             let view = mark.map(|mark| View::fold_pairs(&actor, 0, mark, &run));
             // Whether there is a view, the view, then each line above it by
             // `(seq, id)`: fixed widths, so no two holdings write one leaf.
-            let mut leaf = alloc::vec![u8::from(view.is_some())];
-            if let Some(v) = &view {
-                leaf.extend([v.from.to_be_bytes(), v.mark.to_be_bytes()].concat());
-                crate::sig::field(&mut leaf, v.head.as_bytes());
-            }
+            let mut leaf = Actor::leaf(view.as_ref());
             for (n, id) in above {
                 leaf.extend([&n.to_be_bytes()[..], id.as_bytes()].concat());
             }
