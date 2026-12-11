@@ -200,22 +200,21 @@ pub(crate) struct Written {
     runs: Runs,
 }
 
-/// The acts in admission's order, each with its signer's first key and person and its id.
-pub(crate) fn written<'a>(
-    acts: impl Iterator<
-        Item = (
-            &'a str,
-            &'a Person,
-            &'a crate::OpId,
-            &'a crate::Op<crate::SignedOp>,
-        ),
-    >,
-) -> Written {
+/// An act with its signer's first key and person, and its id.
+pub(crate) type Act<'a> = (
+    &'a str,
+    &'a Person,
+    &'a crate::OpId,
+    &'a crate::Op<crate::SignedOp>,
+);
+
+/// The acts in admission's order.
+pub(crate) fn written<'a>(acts: impl Iterator<Item = Act<'a>>) -> Written {
     let mut out = Written::default();
     let mut yeses = Vec::new();
-    for (first, person, id, op) in acts {
-        yeses.extend(own_yes(first, person, op));
-        out.place(first, person, id, op);
+    for act in acts {
+        yeses.extend(own_yes(act));
+        out.place(act);
     }
     for (app, first, files) in yeses {
         out.say(app, first, files);
@@ -224,11 +223,7 @@ pub(crate) fn written<'a>(
 }
 
 /// `op`'s yes by kind and first key, if from its person's own device: a yes naming another person counts nowhere.
-fn own_yes(
-    first: &str,
-    person: &Person,
-    op: &crate::Op<crate::SignedOp>,
-) -> Option<(String, String, Files)> {
+fn own_yes((first, person, _, op): Act<'_>) -> Option<(String, String, Files)> {
     let crate::RailAct::Runs { app, files } = &op.kind.act else {
         return None;
     };
@@ -241,13 +236,7 @@ fn own_yes(
 impl Written {
     /// A folder act's changes: each base replaced, each placement a head unless replaced, its bytes put, and a file
     /// under `apps/<kind>/` brought and changed.
-    fn place(
-        &mut self,
-        first: &str,
-        person: &Person,
-        id: &crate::OpId,
-        op: &crate::Op<crate::SignedOp>,
-    ) {
+    fn place(&mut self, (first, person, id, op): Act<'_>) {
         let (key, seq, act) = (op.actor.as_str(), op.kind.seq, &op.kind.act);
         let crate::RailAct::Synced { folder, changes } = act else {
             return;
@@ -270,11 +259,9 @@ impl Written {
                 let brought = self.runs.brought.entry(kind.into()).or_default();
                 brought.entry(path.clone()).or_insert(hash);
                 let by = (String::from(first), person.clone(), op.ts_unix);
-                self.runs
-                    .brought_by
-                    .entry(kind.into())
-                    .or_insert(by.clone());
-                self.runs.changed.insert(kind.into(), by);
+                let runs = &mut self.runs;
+                runs.brought_by.entry(kind.into()).or_insert(by.clone());
+                runs.changed.insert(kind.into(), by);
             }
             let entry = Entry {
                 key: key.into(),
@@ -293,36 +280,26 @@ impl Written {
                 beside: false,
             };
             let at = (op.ts_unix, id.clone(), index);
-            self.heads
-                .entry(entry)
-                .or_default()
-                .insert(at, (placed, person.clone()));
+            let heads = self.heads.entry(entry).or_default();
+            heads.insert(at, (placed, person.clone()));
         }
     }
 
     /// A person's own yes: what runs as them if it names only bytes a folder act placed at their paths (shortfall 8),
     /// else held until it does.
     fn say(&mut self, app: String, first: String, files: Files) {
-        let placed = files
-            .iter()
-            .all(|(p, h)| self.put.contains(&(p.clone(), *h)));
+        let put = |(p, h): (&SyncPath, &ContentHash)| self.put.contains(&(p.clone(), *h));
+        let placed = files.iter().all(put);
         tracing::debug!(target: "rail:folder", app, first, placed, "synced: a yes counts only naming bytes a folder act placed at their paths");
         match placed {
             true => drop(self.runs.said.insert((app, first), files)),
             false => self.pending.push((app, first, files)),
         }
     }
-}
 
-impl Written {
     /// `op` folded in as [`written`] would; false, changing nothing, if its place decides what runs and it is not `last`.
-    pub(crate) fn extend(
-        &mut self,
-        (first, person): (&str, &Person),
-        id: &crate::OpId,
-        op: &crate::Op<crate::SignedOp>,
-        last: bool,
-    ) -> bool {
+    pub(crate) fn extend(&mut self, act: Act<'_>, last: bool) -> bool {
+        let (_, _, id, op) = act;
         match &op.kind.act {
             crate::RailAct::Runs { .. } if !last => {
                 tracing::debug!(target: "rail:folder", %id, "synced: a yes that sorts before an act held is folded whole, as the last yes counts");
@@ -337,16 +314,14 @@ impl Written {
                     app_kind(path).is_some() && !last || self.pending.iter().any(named)
                 };
                 let whole = put.any(waits);
-                match whole {
-                    true => {
-                        tracing::debug!(target: "rail:folder", %id, "synced: a change under apps/ that sorts before an act held, or bytes a held yes waits on, is folded whole")
-                    }
-                    false => self.place(first, person, id, op),
+                tracing::debug!(target: "rail:folder", %id, whole, "synced: a change under apps/ that sorts before an act held, or bytes a held yes waits on, folds whole");
+                if !whole {
+                    self.place(act);
                 }
                 !whole
             }
             _ => {
-                if let Some((app, first, files)) = own_yes(first, person, op) {
+                if let Some((app, first, files)) = own_yes(act) {
                     self.say(app, first, files);
                 }
                 true

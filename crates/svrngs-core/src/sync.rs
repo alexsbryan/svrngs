@@ -55,11 +55,10 @@ impl Actor {
 
     /// The view and leaf with `id` at `seq`, as [`View::fold_pairs`] makes them, when the view ends at `seq - 1`.
     fn extend(&mut self, actor: &str, seq: u64, id: &OpId) -> bool {
-        let view = self.view.as_mut().filter(|v| v.mark + 1 == seq);
-        let Some((view, head)) = view
-            .and_then(|v| Some((ContentHash::from_hex(&v.head)?, v)))
-            .map(|(h, v)| (v, h))
-        else {
+        let Some(view) = self.view.as_mut().filter(|v| v.mark + 1 == seq) else {
+            return false;
+        };
+        let Some(head) = ContentHash::from_hex(&view.head) else {
             return false;
         };
         view.head = View::step(head, seq, &id.to_string()).to_hex();
@@ -87,12 +86,13 @@ impl DigestFold {
         if !at.insert(id.clone()) {
             return;
         }
-        let entry = self
-            .actors
-            .get_mut(actor)
-            .filter(|_| next && !self.stale.contains(actor));
+        let fresh = next && !self.stale.contains(actor);
         // Next after the actor's newest line: its view extends by it, reading none of the actor's other lines.
-        let extended = entry.is_some_and(|a| a.extend(actor, seq, &id));
+        let extended = fresh
+            && self
+                .actors
+                .get_mut(actor)
+                .is_some_and(|a| a.extend(actor, seq, &id));
         if !extended {
             self.stale.insert(actor.clone());
         }

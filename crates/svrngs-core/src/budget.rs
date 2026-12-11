@@ -31,19 +31,10 @@ pub fn wait_at(due: i64, (now, per_hour): (i64, i64)) -> i64 {
 }
 
 /// One app's entries as one person, folded as if no stamp were ahead of the clock: the due time and the latest stamp.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Due {
     due: i64,
     latest: i64,
-}
-
-impl Default for Due {
-    fn default() -> Self {
-        Self {
-            due: 0,
-            latest: i64::MIN,
-        }
-    }
 }
 
 impl Due {

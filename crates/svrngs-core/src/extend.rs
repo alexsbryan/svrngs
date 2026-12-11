@@ -61,9 +61,6 @@ impl Admission {
         verifier: &dyn RingVerifier,
     ) -> Result<(), Whole> {
         let id = derive_id(line, namespace);
-        if self.facts.is_none() {
-            return Err(Whole::Older);
-        }
         if id != line.id || !verifier.verify(&line.actor, &id, &line.kind.sig) {
             return Err(Whole::Unsound);
         }
@@ -121,7 +118,7 @@ impl Admission {
         if facts.verdicts().get(&id).is_none_or(Result::is_err) {
             return Err(Whole::Uncounted);
         }
-        if !self.synced.extend((&first, &person), &id, line, last) {
+        if !self.synced.extend((&first, &person, &id, line), last) {
             return Err(Whole::Early);
         }
         let m = &mut self.membership;
