@@ -2243,6 +2243,10 @@ async fn the_home_page_s_modules_are_served_each_as_its_file_and_no_other() {
         }
     }
     assert!(served >= 30, "the page's modules, each read: {served}");
+    // The app contract's names, which the page's modules import from the root (home.rs `served`).
+    let got = ask(browser, "GET", &home, "/contract.js?v=x", own, "").await;
+    let file = std::fs::read_to_string(format!("{root}/src/home/contract.js")).unwrap();
+    assert_eq!((got.status, &got.body), (200, &file), "/contract.js");
     for path in [
         "/page/../home.js",
         "/ui/../question.js",
