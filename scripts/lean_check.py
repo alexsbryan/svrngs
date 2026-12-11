@@ -34,12 +34,14 @@ EXEMPT = re.compile(r"\b(allow|expect|warn)\s*\(([^()]*[,\s])?unsafe_code\b")
 IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "tower",
            "rusqlite", "sqlx", "notify", "mio"}
 BUDGET = {
-    "crates/svrngs-core": 3644,
+    # Main's 3,643 and record-bounds' 587 (canon can-835d411b7d42): 4,230; lowered as the receiver's bound goes.
+    "crates/svrngs-core": 4231,
 
     # Main's 43,637 (cb4948255, #44), first-home-run's 607 and a restarted peer's redial 16: 44,260.
-    ".": 44261,
+    # ... record-bounds' 840 (canon can-835d411b7d42): 45,100.
+    ".": 45101,
 
-    "js": 12388,
+    "js": 12415,
 
     "swift": 1,
 }
