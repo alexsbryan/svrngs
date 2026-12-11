@@ -18,7 +18,7 @@ pub(crate) enum Waits {
 }
 
 /// When each path last went and which wait, and until when the whole folder waits: never a change's bytes.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(super) struct Pace {
     window: Duration,
     went: BTreeMap<SyncPath, Instant>,
@@ -28,12 +28,9 @@ pub(super) struct Pace {
 
 impl Pace {
     pub(super) fn new(window: Duration) -> Self {
-        let (went, waiting, whole) = Default::default();
         Self {
             window,
-            went,
-            waiting,
-            whole,
+            ..Self::default()
         }
     }
 
