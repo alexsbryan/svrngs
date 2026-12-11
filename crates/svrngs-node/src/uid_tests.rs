@@ -338,32 +338,22 @@ fn this_computer_answers_whose_each_end_of_a_connection_made_here_is() {
     assert_eq!(owner(back), Owner::Uid(uid), "and from the other end");
     #[cfg(target_os = "macos")]
     {
-        use std::net::{TcpListener, TcpStream};
-        use std::sync::OnceLock;
-        use tracing_subscriber::layer::{Context, Layer, SubscriberExt as _};
+        use std::net::TcpStream;
 
-        struct AcceptOnMiss(TcpListener, OnceLock<TcpStream>);
-
-        impl<S: tracing::Subscriber> Layer<S> for AcceptOnMiss {
-            fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
-                let meta = event.metadata();
-                // `waited` reports its remaining budget after a missed read.
-                // Accept in that turn so fixture scheduling can't eat the window.
-                if meta.target() == "uid" && meta.fields().field("left").is_some() {
-                    self.1.get_or_init(|| self.0.accept().unwrap().0);
-                }
-            }
-        }
-
+        // The retry driven by hand, not by a trace hook: tracing caches a callsite's interest process-wide, and a
+        // parallel test's first hit can cache it never.
         let client = TcpStream::connect(made.peer).unwrap();
-        let queued = Conn {
-            local: client.local_addr().unwrap(),
-            peer: client.peer_addr().unwrap(),
-        };
-        let accept = AcceptOnMiss(listener.try_clone().unwrap(), OnceLock::new());
-        let subscriber = tracing_subscriber::registry().with(accept);
-        let seen = tracing::subscriber::with_default(subscriber, || owner(queued));
-        assert_eq!(seen, Owner::Uid(uid), "accepted after the first miss");
+        let ends = (client.peer_addr().unwrap(), client.local_addr().unwrap());
+        let (mut looks, mut accepted) = (0, None);
+        let seen = waited(|| {
+            looks += 1;
+            let scan = mac::once(uid, Raw::Tcp, None, Some(ends))?;
+            if scan.took.is_empty() {
+                accepted.get_or_insert_with(|| listener.accept().unwrap().0);
+            }
+            Ok::<_, std::io::Error>((!scan.took.is_empty()).then_some(looks))
+        });
+        assert_eq!(seen.unwrap(), Some(2), "accepted after the first miss");
         // A listener busy a moment: it accepts 300 ms on, past the 100 ms
         // the reader once looked for, and the end is still this account's.
         let late = TcpStream::connect(listener.local_addr().unwrap()).unwrap();

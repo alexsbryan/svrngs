@@ -10,7 +10,8 @@ use std::net::{IpAddr, SocketAddr};
 use eudoxia_community::binding;
 use iroh::endpoint::Connection;
 use iroh_blobs::api::{remote::GetProgress, Store};
-use iroh_blobs::protocol::GetRequest;
+use iroh_blobs::protocol::{GetRequest, ObserveRequest};
+use iroh_blobs::Hash;
 use n0_future::boxed::BoxStream;
 use tokio::time::timeout;
 
@@ -86,6 +87,9 @@ pub struct IrohTransport {
 /// The connections an acceptor took, each by the key its handshake verified
 /// ([`Connection::remote_id`]), shared with the transport that closes them.
 pub type Accepted = tokio::sync::watch::Sender<Vec<Connection>>;
+
+/// Where the acceptor hands each Blobs connection to the provider, which paces its sends by the connection's RTT.
+pub type Conns = tokio::sync::mpsc::UnboundedSender<Connection>;
 
 /// Each connection kept, by the computer's key and the protocol's bytes.
 pub(crate) type Connections = std::collections::BTreeMap<([u8; 32], &'static [u8]), Connection>;
@@ -249,6 +253,11 @@ pub trait Net: Fetch + std::any::Any {
         store: &'a Store,
         request: GetRequest,
     ) -> Sent<'a, GetProgress>;
+    /// Whether the Blobs connection kept to `peer` has a selected direct path within `within`; one without is closed and
+    /// let go (B4).
+    fn direct<'a>(&'a self, peer: &'a Contact, within: Duration) -> Later<'a, bool>;
+    /// What `peer` holds of `hash`, verified: its bitfield, then each time it grows, on the Blobs connection kept to it.
+    fn observe<'a>(&'a self, peer: &'a Contact, store: &'a Store, hash: Hash) -> Sent<'a, Seen>;
     fn let_go(&self, peer: &PublicKey, alpn: Alpn);
     fn add_known_peer(&self, pubkey: PublicKey, addrs: Vec<SocketAddr>);
     fn endpoint_addr_for(&self, peer: &Contact) -> Option<EndpointAddr>;
@@ -271,6 +280,9 @@ pub trait Net: Fetch + std::any::Any {
     /// held lend asks its user manager once.
     fn job(&self, unit: String, took: Option<u64>) -> Later<'_, crate::job::Read>;
 }
+
+/// A holder's bitfields of a hash as [`Net::observe`] reads them.
+pub type Seen = BoxStream<std::io::Result<iroh_blobs::api::proto::Bitfield>>;
 
 /// A share's port as [`Net::answering`] reads it.
 pub type PortAnswer = Result<crate::uid::Answering, crate::uid::Unread>;
@@ -355,6 +367,40 @@ impl Net for IrohTransport {
             tracing::debug!(target: "folder", holder = %peer.key.fmt_short(), ?relayed, addr, rtt_ms, "folder: the path iroh selected for the fetch");
             drop(paths);
             Ok(store.remote().execute_get(conn, request))
+        })
+    }
+    fn direct<'a>(&'a self, peer: &'a Contact, within: Duration) -> Later<'a, bool> {
+        Box::pin(async move {
+            let kept = self.kept(peer, Alpn::Blobs, crate::node::ANSWER_WITHIN);
+            let Ok(conn) = kept.await else {
+                return false;
+            };
+            let direct =
+                |l: &iroh::endpoint::PathList| l.iter().any(|p| p.is_selected() && !p.is_relay());
+            let went = async {
+                use n0_future::StreamExt as _;
+                let mut paths = std::pin::pin!(conn.paths_stream());
+                while let Some(l) = paths.next().await {
+                    if direct(&l) {
+                        return true;
+                    }
+                }
+                false
+            };
+            let went = tokio::time::timeout(within, went).await;
+            let went = went.unwrap_or(direct(&conn.paths()));
+            if !went {
+                conn.close(0u32.into(), b"not direct");
+                self.let_go(&peer.key, Alpn::Blobs);
+            }
+            tracing::debug!(target: "transport", peer = %peer.key.fmt_short(), went, "iroh: the Blobs connection's path direct, else closed and let go (B4)");
+            went
+        })
+    }
+    fn observe<'a>(&'a self, peer: &'a Contact, store: &'a Store, hash: Hash) -> Sent<'a, Seen> {
+        Box::pin(async move {
+            let conn = (self.kept(peer, Alpn::Blobs, crate::node::ANSWER_WITHIN)).await?;
+            Ok(Box::pin(store.remote().observe(conn, ObserveRequest::new(hash))) as Seen)
         })
     }
     /// The connection kept to `peer` on `alpn` let go, a request on it
@@ -651,7 +697,7 @@ pub enum Admit {
     Serve(axum::Router),
     /// Hand the connection to iroh-blobs' provider (gf-1): a shared folder's bytes by hash; each connection and get is
     /// told to the folder's events to decide.
-    Blobs(Store, iroh_blobs::provider::events::EventSender),
+    Blobs(Store, iroh_blobs::provider::events::EventSender, Conns),
     /// Hand the connection to the door's raw half (give-udp, give-tcp): a
     /// lent port's datagrams, or its connections, a stream each.
     Port(Box<crate::door::Door>),
@@ -771,8 +817,9 @@ where
                         conn.close(0u32.into(), NOT_ADMITTED);
                         return;
                     }
-                    Admit::Blobs(store, events) => {
+                    Admit::Blobs(store, events, conns) => {
                         tracing::debug!(target: "transport", dialer = %dialer.actor(), "iroh acceptor: dialer admitted — its connection handed to the blobs provider");
+                        conns.send(conn.clone()).ok();
                         return iroh_blobs::provider::handle_connection(conn, store, events).await;
                     }
                     Admit::Port(door) => {

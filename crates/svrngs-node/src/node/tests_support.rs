@@ -858,7 +858,8 @@ impl Net for OnWire {
                 );
                 return Ok(store.remote().execute_get(asked, request));
             }
-            let Admit::Blobs(theirs, events) = self.admitted(&peer.key, Alpn::Blobs).await? else {
+            let Admit::Blobs(theirs, events, _) = self.admitted(&peer.key, Alpn::Blobs).await?
+            else {
                 return Err(Unsent::Failed("not served on the Blobs protocol".into()));
             };
             // Told to the holder's events as a QUIC connection is, by the
@@ -890,6 +891,20 @@ impl Net for OnWire {
             );
             Ok(store.remote().execute_get(asked, request))
         })
+    }
+    /// Direct unless a test made it reached by relay alone ([`Wire::relay_only`]).
+    fn direct<'a>(&'a self, peer: &'a Contact, _: Duration) -> crate::iroh::Later<'a, bool> {
+        let only = (self.wire.0.lock().unwrap().relay_only).contains(peer.key.as_bytes());
+        Box::pin(async move { !only })
+    }
+    fn observe<'a>(
+        &'a self,
+        _: &'a Contact,
+        _: &'a iroh_blobs::api::Store,
+        _: iroh_blobs::Hash,
+    ) -> crate::iroh::Sent<'a, crate::iroh::Seen> {
+        // One pipe per get: a holder here says nothing of what it holds, and a fetch asks it as an old version's.
+        Box::pin(async { Err(Unsent::Failed("the wire carries no observe".into())) })
     }
     fn let_go(&self, _: &PublicKey, _: Alpn) {}
     fn add_known_peer(&self, _: PublicKey, _: Vec<std::net::SocketAddr>) {}
