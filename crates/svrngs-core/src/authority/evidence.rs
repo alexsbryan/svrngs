@@ -81,7 +81,22 @@ impl core::ops::Deref for SourceRoots {
 
 /// One verified line in the profile's terms.
 fn statement(namespace: &str, op: &Op<SignedOp>) -> Statement<Native> {
-    let act = match &op.kind.act {
+    Statement {
+        author: op.actor.clone(),
+        stands_as: op.stands_as().into(),
+        prev: op.kind.prev.clone(),
+        at: op.ts_unix,
+        // A line parsed here is one this build reads: its version is what its content derives (`line_version`); the
+        // stated `v` is unsigned, so decides nothing.
+        readable: true,
+        delegated: op.kind.on_behalf_of.is_some(),
+        act: act_of(namespace, &op.actor, &op.kind.act),
+    }
+}
+
+/// What `act`, signed by `actor`, says in the profile's terms.
+fn act_of(namespace: &str, actor: &str, act: &RailAct) -> Act<Native> {
+    match act {
         RailAct::Invite {
             until, device_of, ..
         } => Act::Invite {
@@ -124,7 +139,7 @@ fn statement(namespace: &str, op: &Op<SignedOp>) -> Statement<Native> {
             under: v.under.clone(),
             consent: crate::verify_hex(
                 &v.key,
-                &crate::visit_consent_message(&op.actor, &v.key),
+                &crate::visit_consent_message(actor, &v.key),
                 &v.consent,
             ),
         },
@@ -145,17 +160,6 @@ fn statement(namespace: &str, op: &Op<SignedOp>) -> Statement<Native> {
         _ => Act::Other {
             through: Vec::new(),
         },
-    };
-    Statement {
-        author: op.actor.clone(),
-        stands_as: op.stands_as().into(),
-        prev: op.kind.prev.clone(),
-        at: op.ts_unix,
-        // A line parsed here is one this build reads: its version is what its content derives (`line_version`); the
-        // stated `v` is unsigned, so decides nothing.
-        readable: true,
-        delegated: op.kind.on_behalf_of.is_some(),
-        act,
     }
 }
 
