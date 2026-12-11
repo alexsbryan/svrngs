@@ -29,8 +29,7 @@ pub struct Bounds {
 impl Default for Bounds {
     fn default() -> Self {
         Self {
-            data_an_hour: core::num::NonZeroU32::new(DATA_AN_HOUR)
-                .unwrap_or(core::num::NonZeroU32::MIN),
+            data_an_hour: NonZeroU32::new(DATA_AN_HOUR).unwrap_or(NonZeroU32::MIN),
             path_window_secs: 60,
         }
     }
