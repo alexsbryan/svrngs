@@ -37,12 +37,13 @@ pub trait Command {
     }
 }
 
-/// The adapter's facts: who signs, against which seed, in which group, when.
+/// The adapter's facts: who signs, against which seed, in which group, when, and its data lines an hour at most.
 pub struct Author<'a> {
     pub signer: &'a SigningKey,
     pub roster: &'a Roster,
     pub namespace: &'a str,
     pub now: i64,
+    pub data_an_hour: u32,
 }
 
 /// What a store hands a commit under its write lock: lines held and unusable, the signer's [`Tip`], the verifier, its
@@ -53,6 +54,8 @@ pub struct Held<'a> {
     pub tip: Option<Tip>,
     pub verifier: &'a dyn RingVerifier,
     pub kept: Option<(&'a Roster, &'a Admission)>,
+    /// The signer's data lines of the last hour, by stamp; none held yet when absent.
+    pub recent: Option<&'a crate::Recent>,
 }
 
 /// Why a commit wrote nothing.
@@ -66,6 +69,11 @@ pub enum Refused<R> {
     /// The group's interpreter would not count a line the command asks
     /// for, so nothing is written: the write side is the replay.
     Uncounted(Uncounted),
+    /// The signer has written its data lines for the hour ([`Author::data_an_hour`]): nothing is written, and it may
+    /// write again in `retry_after` seconds.
+    Paced {
+        retry_after: u64,
+    },
     Command(R),
 }
 
@@ -179,6 +187,14 @@ fn authored<C: Command>(
         tracing::debug!(target: "rail:door", ns = a.namespace, %actor,
             "commit: the decision asks for nothing, so nothing is written");
         return Ok(Authored(Vec::new(), None));
+    }
+    let paced = (acts.iter().any(RailAct::is_data))
+        .then(|| held.recent?.paced(a.now, a.data_an_hour))
+        .flatten();
+    if let Some(retry_after) = paced {
+        tracing::debug!(target: "rail:door", ns = a.namespace, %actor, retry_after,
+            "commit refused — a data act, and the signer has written its data lines for the hour");
+        return Err(Refused::Paced { retry_after });
     }
     let lines = sign_lines(held.acts, held.tip, acts, a, held.verifier);
     let mut with = held.acts.clone();

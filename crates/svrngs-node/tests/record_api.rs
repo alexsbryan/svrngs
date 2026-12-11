@@ -171,6 +171,50 @@ async fn an_app_appends_on_loopback_and_the_woken_round_carries_it_to_b() {
     }
 }
 
+/// **An app's append past this computer's data lines for the hour is told to wait** (A_RECORD_FOR_YEARS invariants
+/// 4, 5): 429 with Retry-After, nothing written. Plant: commit with no pace, 200.
+#[tokio::test]
+async fn an_append_past_the_hour_s_data_lines_is_told_when_to_try_again() {
+    let da = tempfile::tempdir().unwrap();
+    common::traced();
+    std::fs::write(da.path().join("bounds.json"), r#"{"data_an_hour": 2}"#).unwrap();
+    let a = start(1, &da).await;
+    hold(&a, NS, 1);
+    let append = |n: u32| {
+        app()
+            .post(format!(
+                "http://{}/v1/rail/append?namespace={NS}",
+                a.api_addr()
+            ))
+            .asked_as_you()
+            .json(&serde_json::json!({ "op": "record", "payload": { "n": n } }))
+            .send()
+    };
+    let mut statuses = Vec::new();
+    for n in 0..3 {
+        statuses.push(append(n).await.unwrap());
+    }
+    let last = statuses.pop().unwrap();
+    assert!(
+        statuses.iter().all(|s| s.status().is_success()),
+        "control: two go"
+    );
+    assert_eq!(last.status(), axum::http::StatusCode::TOO_MANY_REQUESTS);
+    let wait: u64 = last.headers()["retry-after"]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(wait > 0 && wait <= 3_600, "{wait}");
+    let held = svrngs_core::tests_support::wire_ops(&a.rail().admission(NS).unwrap());
+    assert_eq!(
+        held.iter().filter(|o| o.payload.is_some()).count(),
+        2,
+        "nothing more written"
+    );
+    a.net().close().await;
+}
+
 /// **A group this computer does not hold is refused** (u3-2): 404 `not_held`, nothing opened on disk, the held group
 /// untouched; gate in `journal_of`.
 #[tokio::test]

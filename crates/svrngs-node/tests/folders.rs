@@ -59,7 +59,7 @@ impl Group {
 
     /// [`Self::computers`] over QUIC on loopback, each knowing where the others listen.
     async fn computers_over_quic() -> Self {
-        let dirs: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+        let dirs: Vec<_> = (0..3).map(|_| unpaced()).collect();
         let ana = start_quic(1, dirs[0].path()).await;
         let ben = start_quic(2, dirs[1].path()).await;
         let cy = start_quic(3, dirs[2].path()).await;
@@ -77,7 +77,7 @@ impl Group {
 
     /// Ana's, Ben's and Cy's computers, in no group yet.
     async fn computers() -> Self {
-        let dirs: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+        let dirs: Vec<_> = (0..3).map(|_| unpaced()).collect();
         let ana = start(1, dirs[0].path()).await;
         let ben = start(2, dirs[1].path()).await;
         let cy = start(3, dirs[2].path()).await;
@@ -94,6 +94,14 @@ impl Group {
             node.net().close().await;
         }
     }
+}
+
+/// A data dir whose `bounds.json` sets no path window: these tests edit a path more than once a minute; pacing.rs tests
+/// the window.
+fn unpaced() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("bounds.json"), r#"{"path_window_secs": 0}"#).unwrap();
+    dir
 }
 
 /// `node`'s record API asked what the command asks it: its status and
@@ -1978,6 +1986,64 @@ async fn a_cut_ahead_of_its_writer_s_lines_deletes_none_of_their_files() {
         names(&cy)
     );
     group.close().await;
+}
+
+/// **A paced folder and a paced computer are said, with when they go again** (A_RECORD_FOR_YEARS invariant 5): Ana's
+/// computer at its two data lines an hour. Plant: no row, the wait never ends.
+#[tokio::test]
+async fn a_paced_folder_is_said_on_its_row_and_its_change_waits_on_the_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let bounds = r#"{"path_window_secs": 0, "data_an_hour": 2}"#;
+    std::fs::write(dir.path().join("bounds.json"), bounds).unwrap();
+    let ana = start(1, dir.path()).await;
+    found("films", 9, &ana, &[]);
+    let root = tempfile::tempdir().unwrap();
+    let shared = both_ways(&ana, root.path()).await;
+    for file in ["one.txt", "two.txt"] {
+        std::fs::write(shared.join(file), file).unwrap();
+        timing::until("Ana's folder takes it", || async {
+            writer_of(&ana, file).ok_or("not yet")
+        })
+        .await;
+    }
+    std::fs::write(shared.join("three.txt"), b"three").unwrap();
+    let groups = || async {
+        let answer = http()
+            .get(format!("http://{}/v1/groups", ana.api_addr()))
+            .asked_as_you()
+            .send();
+        answer
+            .await
+            .unwrap()
+            .json::<serde_json::Value>()
+            .await
+            .unwrap()["groups"][0]
+            .clone()
+    };
+    let said = timing::until("Ana's folder row says it waits", || async {
+        let group = groups().await;
+        let waits = group["waits"][0].clone();
+        (waits[0] == serde_json::json!(shared) && waits[1]["why"] == "paced")
+            .then_some(group)
+            .ok_or(waits)
+    })
+    .await;
+    let at = |v: &serde_json::Value| v.as_i64().filter(|at| *at > 0);
+    assert!(
+        at(&said["waits"][0][1]["at"]).is_some(),
+        "the row says when: {said}"
+    );
+    assert!(
+        at(&said["paced"]).is_some(),
+        "This computer says when too: {said}"
+    );
+    assert_eq!(
+        writer_of(&ana, "three.txt"),
+        None,
+        "the change waits on the disk"
+    );
+    assert!(shared.join("three.txt").exists());
+    ana.net().close().await;
 }
 
 // ── Bytes an app placed, by hash, with a lifetime (onair-blob) ────────

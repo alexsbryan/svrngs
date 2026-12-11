@@ -51,6 +51,8 @@ pub struct RingRail {
     /// Told a group's name after its journal changes, written here or
     /// ingested from a peer. The node owns the reactions to that change.
     on_write: OnceLock<Teller>,
+    /// This computer's bounds, its `bounds.json` read once by the node; the design's when never set.
+    bounds: OnceLock<Bounds>,
 }
 
 /// What [`RingRail::on_write`] tells.
@@ -64,6 +66,7 @@ impl RingRail {
             signer,
             open: Mutex::new(BTreeMap::new()),
             on_write: OnceLock::new(),
+            bounds: OnceLock::new(),
         }
     }
 
@@ -73,6 +76,18 @@ impl RingRail {
         if self.on_write.set(Box::new(tell)).is_err() {
             tracing::warn!("ring rail: a second teller of writes refused; the first is kept");
         }
+    }
+
+    /// `bounds` kept as this computer's for the rail's life; a second refused, the first kept.
+    pub fn bounded(&self, bounds: Bounds) {
+        if self.bounds.set(bounds).is_err() {
+            tracing::warn!("ring rail: second bounds refused; the first are kept");
+        }
+    }
+
+    /// This computer's bounds: its own, else the design's.
+    pub fn bounds(&self) -> Bounds {
+        self.bounds.get().copied().unwrap_or_default()
     }
 
     fn wrote(&self, namespace: &str) {
@@ -165,6 +180,7 @@ impl RingRail {
             roster: &roster,
             namespace,
             now: now_unix(namespace)?,
+            data_an_hour: self.bounds().data_an_hour.get(),
         };
         let done = svrngs_core::commit(&*journal, command, &author);
         if matches!(&done, Ok(Ok(recorded)) if !recorded.is_empty()) {
@@ -189,7 +205,16 @@ impl RingRail {
             }),
             Err(Refused::Older) => Err(RailError::Older),
             Err(Refused::Uncounted(why)) => Err(RailError::Rejected(why.to_string())),
+            Err(Refused::Paced { retry_after }) => Err(RailError::Paced { retry_after }),
         }
+    }
+
+    /// Seconds until this computer may write a data line in `namespace`, by the reading `commit` refuses by; `None` when
+    /// it may now.
+    pub fn paced(&self, namespace: &str) -> Result<Option<u64>, RailError> {
+        let (me, now) = (actor_of(self.signer()), now_unix(namespace)?);
+        self.journal(namespace)?
+            .paced(&me, now, self.bounds().data_an_hour.get())
     }
 
     /// This computer's newest `Invite` naming link key `link`: its group, and for a device link the person it adds a

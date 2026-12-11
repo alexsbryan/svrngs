@@ -21,6 +21,7 @@ pub mod joining;
 pub mod link;
 mod membership;
 mod op;
+pub mod pace;
 pub mod pass;
 mod payload;
 mod project;
@@ -53,6 +54,7 @@ pub use command::{
     commit, Author, Authored, Command, Held, Recorded, Refused, Store, Tip, Uncounted,
 };
 pub use membership::*;
+pub use pace::{Bounds, Recent, DATA_AN_HOUR};
 pub use payload::{Payload, PayloadError, MAX_PAYLOAD_BYTES};
 pub use project::Wire;
 pub use record::{Append, AppendRefusal};
@@ -564,6 +566,10 @@ pub enum RailError {
     /// it is the 422 body an app shows a person.
     #[error("refused: {0}")]
     Rejected(String),
+    /// This computer has written its data lines for the hour ([`Refused::Paced`]): nothing was written; it may write
+    /// again in `retry_after` seconds.
+    #[error("this computer is writing a lot, so it waits {retry_after} seconds before its next change goes")]
+    Paced { retry_after: u64 },
     /// Authoring under a key with no standing in this namespace. A variant, not a Rejected sentence, so renderers match
     /// the type, never the 422 prose (§2.1).
     #[error(

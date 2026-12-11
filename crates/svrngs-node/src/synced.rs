@@ -17,6 +17,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use super::pacing::Pace;
 use super::{FolderAsk, FolderError, Folders};
 
 /// The keys standing in the group a step syncs with.
@@ -331,6 +332,8 @@ impl Folders {
                 }
             };
             let (mut held, mut look, mut due) = (None, Look::Everything, Instant::now());
+            let window = Duration::from_secs(f.host.rail.bounds().path_window_secs.into());
+            let mut pace = Pace::new(window);
             // When the step is woken again for a file not written; none
             // while every file is, so an idle directory wakes nothing.
             let mut retry: Option<Duration> = None;
@@ -345,7 +348,13 @@ impl Folders {
                 }
                 // Read before the step, so an act taken during it wakes the next.
                 let seen = count(&woken.borrow_and_update());
-                let stepped = f.step(&dir, &group, &folder, &mut held, &look).await;
+                let (now, unix) = (Instant::now(), crate::door::unix_now());
+                let stepped = f.step(&dir, &group, &folder, &mut held, (&look, &mut pace, now)).await;
+                let waits = unix.and_then(|unix| pace.waits(now, unix));
+                f.waits.send_if_modified(|w| match waits {
+                    Some(why) => w.insert(dir.clone(), why) != Some(why),
+                    None => w.remove(&dir).is_some(),
+                });
                 let gone = matches!(stepped, Err(FolderError::Vanished(_)));
                 f.vanished.send_if_modified(|v| if gone { v.insert(dir.clone()) } else { v.remove(&dir) });
                 // Back, its disk plugged in again: the watch on the directory that went is dead, so it is set again now.
@@ -409,6 +418,16 @@ impl Folders {
                         tracing::debug!(target: "folder", namespace = group, folder, was_gone, "synced: the step woken again, for a file not written or a directory gone");
                         // A directory back from a disk unplugged may hold anything, so it is walked whole.
                         if was_gone { Look::Everything } else { Look::Paths(BTreeSet::new()) }
+                    }
+                    () = async {
+                        match pace.due() {
+                            Some(at) => tokio::time::sleep_until(at.into()).await,
+                            None => std::future::pending().await,
+                        }
+                    } => {
+                        let paths = pace.take_waiting();
+                        tracing::debug!(target: "folder", namespace = group, folder, paths = paths.len(), "synced: the step woken for changes that waited their window or the hour");
+                        Look::Paths(paths.iter().map(|p| dir.join(p.as_str())).collect())
                     }
                     _ = tokio::time::sleep_until(due.into()) => Look::Everything,
                     () = stopped.cancelled() => continue,
@@ -546,6 +565,14 @@ impl Folders {
         dirs.iter().filter(|d| gone.contains(*d)).cloned().collect()
     }
 
+    /// Which of `dirs` have changes that wait, and why, for `/v1/groups`.
+    pub(crate) fn waits_of(&self, dirs: &[PathBuf]) -> Vec<(PathBuf, super::pacing::Waits)> {
+        let waits = self.waits.borrow();
+        dirs.iter()
+            .filter_map(|d| Some((d.clone(), *waits.get(d)?)))
+            .collect()
+    }
+
     /// Who stands in `group`, as [`crate::RingRail::standings`] reads it;
     /// a group it leaves out is one whose register cannot be read here.
     pub(super) fn holders(&self, group: &str) -> Result<Holders, FolderError> {
@@ -602,7 +629,7 @@ impl Folders {
         group: &str,
         folder: &str,
         held: &mut Option<BTreeMap<SyncPath, Held>>,
-        look: &Look,
+        (look, pace, now): (&Look, &mut Pace, Instant),
     ) -> Result<usize, FolderError> {
         let t0 = Instant::now();
         let ms = |t: Instant| t.elapsed().as_millis() as u64;
@@ -686,6 +713,8 @@ impl Folders {
             tracing::debug!(target: "folder", folder, path = %rel, size = meta.len(), mtime = ?meta.modified().ok(), ?was, "synced: found on disk, changed since it was last held");
             found.push((rel, path, meta));
         }
+        // A path changed again within its window, or while this computer is paced, waits on the disk (pacing.rs).
+        found.retain(|(rel, ..)| pace.goes(rel, now));
         // Taken several at once, each answered in the walk's order, never
         // the order the imports finished: the act names them so (perf-2 e).
         let took = n0_future::stream::iter(found)
@@ -727,6 +756,7 @@ impl Folders {
         changes.extend(
             held.iter()
                 .filter(|(rel, _)| !seen.contains(*rel) && scopes.iter().any(|s| under(rel, s)))
+                .filter(|(rel, _)| pace.goes(rel, now))
                 .map(|(rel, h)| Change {
                     path: rel.clone(),
                     now: None,
@@ -734,13 +764,25 @@ impl Folders {
                 }),
         );
         let (take_ms, t) = (ms(t), Instant::now());
-        let sent = changes.len();
+        let mut sent = changes.len();
         if !changes.is_empty() {
-            let act = SyncFolder {
+            let mut act = SyncFolder {
                 folder: folder.into(),
                 changes,
             };
-            self.write(&act, group, folder, act.changes.len()).await?;
+            match self.write(&act, group, folder, act.changes.len()).await {
+                Ok(_) => pace.went(act.changes.iter().map(|c| &c.path), now),
+                Err(FolderError::Paced(secs)) => {
+                    // Nothing is held as sent, so each change is found again when the hour allows, and goes as one.
+                    pace.paced(
+                        act.changes.iter().map(|c| &c.path),
+                        now + Duration::from_secs(secs),
+                    );
+                    (sent, act.changes) = (0, Vec::new());
+                    taken.clear();
+                }
+                Err(why) => return Err(why),
+            }
             for c in act.changes {
                 tracing::info!(target: "folder", folder, path = %c.path, now = ?c.now, base = ?c.base, "synced: a change sent");
                 held.remove(&c.path);

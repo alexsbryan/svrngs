@@ -24,6 +24,7 @@ impl RingJournal {
             roster,
             namespace: &self.namespace,
             now: now_unix(&self.namespace)?,
+            data_an_hour: svrngs_core::DATA_AN_HOUR,
         };
         match svrngs_core::commit(self, &fixture, &author)? {
             Ok(recorded) => Ok(recorded.lines()[0].clone()),

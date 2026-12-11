@@ -39,6 +39,8 @@ struct Held {
     passed: Passed,
     /// Every `Remove` held, in the log's order.
     removes: Vec<Op<SignedOp>>,
+    /// Each actor's verified data lines of the last hour, by stamp: what pacing reads (svrngs-core `pace`).
+    recent: std::collections::HashMap<String, svrngs_core::Recent>,
     derived: Derived,
 }
 
@@ -163,6 +165,9 @@ impl Held {
                         },
                     );
                 }
+            }
+            if verified && op.kind.act.is_data() {
+                self.recent.entry(op.actor.clone()).or_default().add(op.ts_unix);
             }
             if verified {
                 self.passed.insert((op.actor.clone(), id.clone(), op.kind.sig.clone()));
@@ -379,6 +384,12 @@ impl RingJournal {
         Ok(fresh.len())
     }
 
+    /// Seconds until `actor` may write a data line at `now`, `an_hour` an hour; `None` when it may now.
+    pub fn paced(&self, actor: &str, now: i64, an_hour: u32) -> Result<Option<u64>, RailError> {
+        let (log, _) = self.caught_up()?;
+        Ok(log.held.recent.get(actor).and_then(|r| r.paced(now, an_hour)))
+    }
+
     pub fn roster_file(&self) -> Result<Roster, RailError> {
         Ok(self.seed()?.unwrap_or_default())
     }
@@ -443,6 +454,7 @@ impl svrngs_core::Store for RingJournal {
             tip,
             verifier: &Checked(&log.held.passed),
             kept,
+            recent: log.held.recent.get(actor),
         });
         let Some(authored) = authored.filter(|a| !a.lines().is_empty()) else {
             return Ok(answer);

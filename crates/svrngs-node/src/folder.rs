@@ -44,6 +44,9 @@ pub use carried::shelve;
 pub(crate) use carried::{bring, shelf, yes};
 #[path = "confined.rs"]
 mod confined;
+#[path = "pacing.rs"]
+mod pacing;
+pub(crate) use pacing::Waits;
 #[path = "synced.rs"]
 mod synced;
 pub(crate) use synced::Conflict;
@@ -96,6 +99,8 @@ pub enum FolderError {
     NotShared(PathBuf),
     #[error("{0} has one version now, so there is nothing to choose")]
     Settled(String),
+    #[error("this computer is writing a lot, so its changes wait {0} seconds and then go as one")]
+    Paced(u64),
     #[error("{0} is gone from this computer, as when its disk is unplugged, so nothing was deleted for the group: plug it back in, or stop sharing the folder")]
     Vanished(PathBuf),
 }
@@ -138,6 +143,8 @@ pub struct Folders {
     loops: watch::Sender<synced::Loops>,
     /// The directories whose last step was refused, the directory itself gone or unreadable (synced.rs `step`).
     vanished: watch::Sender<BTreeSet<PathBuf>>,
+    /// The directories whose changes wait, and why (pacing.rs `Waits`), for the home page.
+    waits: watch::Sender<BTreeMap<PathBuf, pacing::Waits>>,
     /// Each person's app writes' and reads' due time, by group, app, first
     /// key and budget (carried.rs `Folders::refill`).
     sealed: watch::Sender<BTreeMap<(Asker, &'static str), i64>>,
@@ -215,6 +222,7 @@ impl Folders {
             waiting: watch::Sender::new(BTreeMap::new()),
             loops: watch::Sender::new(BTreeMap::new()),
             vanished: watch::Sender::new(BTreeSet::new()),
+            waits: watch::Sender::new(BTreeMap::new()),
             sealed: watch::Sender::new(BTreeMap::new()),
             opened: watch::Sender::new(BTreeMap::new()),
         };
@@ -429,6 +437,10 @@ impl Folders {
     ) -> Result<Recorded, FolderError> {
         let done = match self.host.rail.commit(group, act) {
             Ok(Ok(done)) => done,
+            Ok(Err(svrngs_core::Refused::Paced { retry_after })) => {
+                tracing::info!(target: "folder", namespace = group, folder, files, retry_after, "folder: not written — this computer has written its data lines for the hour, so the change waits");
+                return Err(FolderError::Paced(retry_after));
+            }
             Ok(Err(why)) => {
                 tracing::warn!(target: "folder", namespace = group, folder, ?why, "folder: not written — this computer does not stand in the folder's group");
                 return Err(FolderError::NotStanding(group.into()));

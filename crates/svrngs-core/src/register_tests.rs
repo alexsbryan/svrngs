@@ -51,6 +51,7 @@ fn author<'a>(signer: &'a SigningKey, roster: &'a Roster, now: i64) -> Author<'a
         roster,
         namespace: NS,
         now,
+        data_an_hour: crate::DATA_AN_HOUR,
     }
 }
 

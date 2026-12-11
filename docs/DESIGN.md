@@ -951,7 +951,9 @@ another of the group's computers when this one never held it — and from
   `x-svrngs-append` when the person's page asked for it. A program with the
   token is the person, and outside it. Past it the app is refused `limit`,
   429, with `Retry-After` and words naming the limit and the seconds; on a phone the line is let go and its
-  chain rewound (`web/lend.js`, `carried`). A correction that only voids is
+  chain rewound (`web/lend.js`, `carried`). An app writing past this
+  computer's data lines for the hour is refused `limit` the same way
+  (`carried.rs` `paced_refused`). A correction that only voids is
   an entry every member keeps and is counted too, read by what it voids
   (`of_kind`).
 
@@ -2532,7 +2534,15 @@ Seven calls:
    file in it, whatever their number. A file leaves a disk only for a change
    that counts: while a writer's lines wait on lines this copy lacks (a cut
    that arrived ahead of them, `Admission::awaiting`), none of that writer's
-   files is deleted there. Emptying a folder leaves its
+   files is deleted there. A path's first change goes at once; a change to
+   a path taken in the last minute (`path_window_secs`) waits on the disk
+   until that minute ends and goes as one, so a file appended each second
+   is 60 acts an hour (`folder::pacing`). A computer paced in the group
+   (`Paced`, below) leaves every change on the disk and sends the folder's
+   changes as one act when the hour allows; nothing is queued in the
+   record. The folder's row on the home page says which (`waits` in
+   `/v1/groups`), and This computer says when it writes there again
+   (`paced`); Give skips a copy while paced. Emptying a folder leaves its
    directory, so it syncs as deletes. Every path with several versions is listed on the
    home page (`conflicts` in `/v1/groups`), whatever the file's type, with
    Keep this one and Keep both: one act this computer writes as its person
@@ -3237,7 +3247,15 @@ from the journal waits in PLAN §2.
   later of now and one second past the newest act its journal holds
   (`crates/svrngs-core/src/command.rs`), so a member's first act sorts after
   the `Admit` it has seen; writes faster than one a second run the stamps
-  ahead of the clock.
+  ahead of the clock. A computer writes at most `DATA_AN_HOUR` (600) data
+  lines an hour in a group, the kinds Eudoxia reads as inert (`Record`,
+  `Relay`, `Synced`, `Runs`; `RailAct::is_data`): a commit of a data act
+  past it writes nothing and is refused `Paced` with the seconds until it
+  may, counted from the stamps of its own lines of the last hour, which the
+  journal keeps (`crates/svrngs-core/src/pace.rs`). Authority acts are never
+  paced. That number and a folder path's window are each computer's own, in
+  its `bounds.json` (`node.rs` `BOUNDS_FILE`), the design's when absent:
+  flow control, so computers that differ change no verdict.
 - **A holder writes only what its pass grants.** A line may carry, inside
   its id, the pass that lets its signer, a holder, act as the person who
   signed the pass: a phone's act in an app it opened. It counts as that

@@ -118,6 +118,10 @@ impl Host {
                 )))
             }
             Ok(Err(Refused::Command(never))) => match never {},
+            // An invite is an authority act, which commit never paces.
+            Ok(Err(Refused::Paced { .. })) => {
+                return Err(Unminted::Unkept(format!("{group} paced an invite")))
+            }
             Err(e) => return Err(Unminted::Unkept(e.to_string())),
         };
         tracing::debug!(target: "link", group, invite = %recorded.lines()[0].id, until = mint.until, "link: minted");

@@ -1081,6 +1081,14 @@ pub(crate) fn budget_refused(app: &str, wait: i64) -> Response {
     ([(header::RETRY_AFTER, wait.to_string())], refused).into_response()
 }
 
+/// An act refused as this computer has written its data lines for the hour (svrngs-core `Refused::Paced`): `who`
+/// waits `wait` seconds.
+pub(crate) fn paced_refused(who: &str, wait: u64) -> Response {
+    let words = format!("{who} is writing faster than the group allows, so this computer waits before it writes more. It can write again in {wait} seconds.");
+    let refused = LendRefusal::Limit.say(StatusCode::TOO_MANY_REQUESTS, words);
+    ([(header::RETRY_AFTER, wait.to_string())], refused).into_response()
+}
+
 /// A device-signed line taken at [`crate::rail::carry`] past its app's budget, the only door for a phone's lines. A
 /// line already counted is never over.
 pub(crate) fn line_spent(read: &Admission, line: &Op<SignedOp>) -> Option<Response> {
