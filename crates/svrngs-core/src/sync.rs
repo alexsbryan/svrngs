@@ -238,8 +238,8 @@ pub fn ops_missing_from_within(
     let (mut out, mut spent, mut more) = (Vec::new(), 0_usize, false);
     while !queues.is_empty() {
         for queue in &mut queues {
-            let Some(piece) = queue.front() else { continue };
-            let cost: usize = piece.iter().map(|op| cost_of(op, budget_bytes)).sum();
+            let Some(next) = queue.front() else { continue };
+            let cost: usize = next.iter().map(|op| cost_of(op, budget_bytes)).sum();
             if budget_bytes != NO_BUDGET
                 && !out.is_empty()
                 && spent.saturating_add(cost) > budget_bytes
@@ -249,7 +249,7 @@ pub fn ops_missing_from_within(
                 continue;
             }
             spent = spent.saturating_add(cost);
-            out.extend(piece.iter().map(|op| (*op).clone()));
+            out.extend(next.iter().map(|op| (*op).clone()));
             queue.pop_front();
         }
         queues.retain(|queue| !queue.is_empty());
