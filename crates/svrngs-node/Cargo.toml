@@ -11,7 +11,7 @@ svrngs-core = { workspace = true }
 # An app database's calls between members, as svrngs-db writes them.
 postcard = { version = "1.1.3", default-features = false, features = ["alloc"] }
 # The community profile decides who may use a lend and what an app may write.
-eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "aa757a49b8f6b71013e9dc16b63638ddee952f19" }
+eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "0bdf9cd4a983d1128d99e4abb12a42830ff217d8" }
 svrngs-runtime = { workspace = true }
 # Each carried app's database in each group, which the node owns as it owns
 # the runtime (svrn-docs rings/current/APP_STATE.md §10).
