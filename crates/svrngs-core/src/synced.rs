@@ -185,30 +185,67 @@ impl Runs {
     }
 }
 
-/// Every change in admission order: entries named as a base, files written unplaced with their writer, and app runs.
-/// Read by layout and runs.
-pub(crate) type Written = (BTreeSet<Entry>, Vec<(Placed, Person)>, Runs);
+/// Where one head sorts among an entry's: its act's time and id, and its place in the act.
+type Tie = (i64, crate::OpId, usize);
 
-pub(crate) fn written<'a>(
-    acts: impl Iterator<Item = (&'a str, &'a Person, &'a crate::Op<crate::SignedOp>)>,
-) -> Written {
+/// Every change held, kept by entry rather than by admission's order, so a change folds in wherever it sorts.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Written {
+    replaced: BTreeSet<Entry>,
+    /// Each head by its entry, then by its act's time and id and its place in the act: admission's order of a tie.
+    heads: BTreeMap<Entry, BTreeMap<Tie, (Placed, Person)>>,
+    put: BTreeSet<(SyncPath, ContentHash)>,
+    /// Each person's own yes naming bytes no folder act placed, by kind and first key, in admission's order.
+    pending: Vec<(String, String, Files)>,
+    runs: Runs,
+}
+
+/// An act with its signer's first key and person, and its id.
+pub(crate) type Act<'a> = (
+    &'a str,
+    &'a Person,
+    &'a crate::OpId,
+    &'a crate::Op<crate::SignedOp>,
+);
+
+/// The acts in admission's order.
+pub(crate) fn written<'a>(acts: impl Iterator<Item = Act<'a>>) -> Written {
     let mut out = Written::default();
-    let (mut yeses, mut put) = (Vec::new(), BTreeSet::new());
-    for (first, person, op) in acts {
+    let mut yeses = Vec::new();
+    for act in acts {
+        yeses.extend(own_yes(act));
+        out.place(act);
+    }
+    for (app, first, files) in yeses {
+        out.say(app, first, files);
+    }
+    out
+}
+
+/// `op`'s yes by kind and first key, if from its person's own device: a yes naming another person counts nowhere.
+fn own_yes((first, person, _, op): Act<'_>) -> Option<(String, String, Files)> {
+    let crate::RailAct::Runs { app, files } = &op.kind.act else {
+        return None;
+    };
+    let named = op.kind.on_behalf_of.as_deref();
+    let own = named.is_none_or(|n| n == person.as_str());
+    tracing::debug!(target: "rail:folder", app, signer = %person, named, own, "synced: a yes counts only from its person's own device");
+    own.then(|| (app.clone(), String::from(first), files.clone()))
+}
+
+impl Written {
+    /// A folder act's changes: each base replaced, each placement a head unless replaced, its bytes put, and a file
+    /// under `apps/<kind>/` brought and changed.
+    fn place(&mut self, (first, person, id, op): Act<'_>) {
         let (key, seq, act) = (op.actor.as_str(), op.kind.seq, &op.kind.act);
-        if let crate::RailAct::Runs { app, files } = act {
-            // Decide is the person's own devices alone (capability-signed):
-            // a yes naming anyone but its signer's person counts nowhere.
-            let named = op.kind.on_behalf_of.as_deref();
-            let own = named.is_none_or(|n| n == person.as_str());
-            tracing::debug!(target: "rail:folder", app, signer = %person, named, own, "synced: a yes counts only from its person's own device");
-            own.then(|| yeses.push((app, first, files)));
-        }
         let crate::RailAct::Synced { folder, changes } = act else {
-            continue;
+            return;
         };
-        for c in changes {
-            out.0.extend(c.base.clone());
+        for (index, c) in changes.iter().enumerate() {
+            if let Some(base) = &c.base {
+                self.heads.remove(base);
+                self.replaced.insert(base.clone());
+            }
             if c.path.apps_by_case() {
                 tracing::debug!(target: "rail:folder", path = %c.path, "synced: counted, never placed nor an app — its first part reads as `apps` where case is ignored");
                 continue;
@@ -216,35 +253,89 @@ pub(crate) fn written<'a>(
             let Some((hash, size)) = c.now else {
                 continue;
             };
-            let (path, key) = (c.path.clone(), key.into());
-            put.insert((path.clone(), hash));
-            if let ["apps", kind, _, ..] = path.as_str().split('/').collect::<Vec<_>>()[..] {
-                let brought = out.2.brought.entry(kind.into()).or_default();
+            let path = c.path.clone();
+            self.put.insert((path.clone(), hash));
+            if let Some(kind) = app_kind(&path) {
+                let brought = self.runs.brought.entry(kind.into()).or_default();
                 brought.entry(path.clone()).or_insert(hash);
                 let by = (String::from(first), person.clone(), op.ts_unix);
-                out.2.brought_by.entry(kind.into()).or_insert(by.clone());
-                (out.2.changed).insert(kind.into(), by);
+                let runs = &mut self.runs;
+                runs.brought_by.entry(kind.into()).or_insert(by.clone());
+                runs.changed.insert(kind.into(), by);
             }
-            let entry = Entry { key, seq, path };
+            let entry = Entry {
+                key: key.into(),
+                seq,
+                path,
+            };
+            if self.replaced.contains(&entry) {
+                continue;
+            }
             let placed = Placed {
                 folder: folder.clone(),
                 path: entry.path.clone(),
                 hash,
                 size,
-                entry,
+                entry: entry.clone(),
                 beside: false,
             };
-            out.1.push((placed, person.clone()));
+            let at = (op.ts_unix, id.clone(), index);
+            let heads = self.heads.entry(entry).or_default();
+            heads.insert(at, (placed, person.clone()));
         }
     }
-    // A yes names only bytes a folder act placed at that path (shortfall 8).
-    for (app, first, files) in yeses {
-        let placed = files.iter().all(|(p, h)| put.contains(&(p.clone(), *h)));
+
+    /// A person's own yes: what runs as them if it names only bytes a folder act placed at their paths (shortfall 8),
+    /// else held until it does.
+    fn say(&mut self, app: String, first: String, files: Files) {
+        let put = |(p, h): (&SyncPath, &ContentHash)| self.put.contains(&(p.clone(), *h));
+        let placed = files.iter().all(put);
         tracing::debug!(target: "rail:folder", app, first, placed, "synced: a yes counts only naming bytes a folder act placed at their paths");
-        let whose = (app.clone(), first.into());
-        placed.then(|| out.2.said.insert(whose, files.clone()));
+        match placed {
+            true => drop(self.runs.said.insert((app, first), files)),
+            false => self.pending.push((app, first, files)),
+        }
     }
-    out
+
+    /// `op` folded in as [`written`] would; false, changing nothing, if its place decides what runs and it is not `last`.
+    pub(crate) fn extend(&mut self, act: Act<'_>, last: bool) -> bool {
+        let (_, _, id, op) = act;
+        match &op.kind.act {
+            crate::RailAct::Runs { .. } if !last => {
+                tracing::debug!(target: "rail:folder", %id, "synced: a yes that sorts before an act held is folded whole, as the last yes counts");
+                false
+            }
+            crate::RailAct::Synced { changes, .. } => {
+                let put = changes.iter().filter(|c| !c.path.apps_by_case());
+                let mut put = put.filter_map(|c| Some((&c.path, c.now?.0)));
+                let waits = |(path, hash): (&SyncPath, ContentHash)| {
+                    let named =
+                        |(_, _, files): &(String, String, Files)| files.get(path) == Some(&hash);
+                    app_kind(path).is_some() && !last || self.pending.iter().any(named)
+                };
+                let whole = put.any(waits);
+                tracing::debug!(target: "rail:folder", %id, whole, "synced: a change under apps/ that sorts before an act held, or bytes a held yes waits on, folds whole");
+                if !whole {
+                    self.place(act);
+                }
+                !whole
+            }
+            _ => {
+                if let Some((app, first, files)) = own_yes(act) {
+                    self.say(app, first, files);
+                }
+                true
+            }
+        }
+    }
+}
+
+/// The kind of app a path under `apps/<kind>/` is a file of.
+fn app_kind(path: &SyncPath) -> Option<&str> {
+    match path.as_str().split('/').collect::<Vec<_>>()[..] {
+        ["apps", kind, _, ..] => Some(kind),
+        _ => None,
+    }
 }
 
 /// `dir/notes.txt` by Ben becomes `dir/notes (conflict Ben).txt`; a `/` or `\` in the name becomes `∕`, so a person
@@ -262,7 +353,7 @@ fn beside(path: &SyncPath, person: &Person) -> SyncPath {
 impl Admission {
     /// What runs of each app the group carries ([`Runs`]).
     pub fn runs(&self) -> &Runs {
-        &self.synced.2
+        &self.synced.runs
     }
 
     /// Keys with a line not judged yet for want of a line this copy lacks, as a cut ahead of its writer's lines: no
@@ -290,11 +381,10 @@ impl Admission {
     /// Every synced file where the record places it: each path's live heads, the first at its path, others beside it;
     /// all-delete heads are absent.
     pub fn layout(&self) -> Vec<Placed> {
-        let (replaced, written, _) = &self.synced;
-        let mut heads: Vec<&(Placed, Person)> = written
-            .iter()
-            .filter(|(p, _)| !replaced.contains(&p.entry))
-            .collect();
+        let Written {
+            replaced, heads, ..
+        } = &self.synced;
+        let mut heads: Vec<&(Placed, Person)> = heads.values().flat_map(|at| at.values()).collect();
         heads.sort_by_key(|(p, _)| (&p.folder, &p.entry.path, &p.entry));
         let mut out: Vec<Placed> = Vec::new();
         for (p, person) in heads {
@@ -307,7 +397,7 @@ impl Admission {
             }
             out.push(p);
         }
-        tracing::debug!(target: "rail:folder", written = written.len(), replaced = replaced.len(), placed = out.len(),
+        tracing::debug!(target: "rail:folder", replaced = replaced.len(), placed = out.len(),
             conflicts = out.iter().filter(|p| p.beside).count(), "synced: each path's heads placed, a second beside as a conflict");
         out
     }

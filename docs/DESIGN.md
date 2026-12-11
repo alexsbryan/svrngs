@@ -942,10 +942,12 @@ another of the group's computers when this one never held it — and from
   An app writes up to `WRITES_AN_HOUR` entries (200) as one person at once,
   then one every 18 seconds (3600 / 200, the one number), so a loop's long
   run is still 200 an hour and a mistaken stop costs seconds: a refill, as
-  GCRA walks it in integers over that person's entries of that app, read
-  from the record, so a restart forgets nothing and no store is added
-  (`carried.rs`, `spent`, the number's one home; a stamp ahead of this
-  computer's clock counts as now, since nothing refuses one): counted
+  GCRA walks it in integers over that person's entries of that app in the
+  record, so a restart forgets nothing and no store is added. The fold
+  keeps each person's due time per app and steps it as an entry extends
+  the fold (`budget.rs`, `Admission::writes_wait`, the number's one home);
+  a stamp ahead of this computer's clock counts as now, since nothing
+  refuses one, so the record is walked again at the clock: counted
   under the group's write lock at this route (`Budgeted`), before a phone's
   line is taken at `/carry`, and act by act on a lent app's
   `x-svrngs-append` when the person's page asked for it. A program with the
@@ -955,7 +957,7 @@ another of the group's computers when this one never held it — and from
   computer's data lines for the hour is refused `limit` the same way
   (`carried.rs` `paced_refused`). A correction that only voids is
   an entry every member keeps and is counted too, read by what it voids
-  (`of_kind`).
+  (`of_kind`, `Admission::app_of`).
 
 **What it reads beside its own.** A carried app reads its group's lends of
 the kinds its `reads.txt` names, a file beside its `index.html`, each kind
@@ -3285,6 +3287,23 @@ from the journal waits in PLAN §2.
   names no lines an hour, is said at start at warn with the file, the field
   and the value used instead (`Bounds::read`): flow control, so computers
   that differ change no verdict.
+- **The kept fold.** A new line that moves no earlier verdict extends the
+  fold kept of the lines before it, equal to the fold of all of them
+  (`Admission::extended`, `crates/svrngs-core/src/extend.rs`; Eudoxia's
+  `Facts::extend`). It is a `Record`, `Seal`, `Relay`, `Synced` or `Runs`
+  of a bound key under no pass, naming no other person, its actor's next
+  seq after its one newest line, which no held line names, and the
+  interpreter counts it. A folder change outside `apps/` extends wherever
+  it sorts: the folder's fold keeps each path's heads by entry, so its
+  place moves nothing (`Written`, `synced.rs`). A relay, a yes, or a change
+  under `apps/` extends only sorting after every act held, as the last
+  of each decides. Anything else, and any line of an older group, folds
+  the whole set again; so a batch extends only whole. A journal keeps one
+  fold and extends it by each line it takes, so a commit decides over it
+  and extends it by its own lines, and every reader shares it, never a
+  copy (`journal.rs`, `Derived::kept`). The digest extends an actor's
+  view by its next line, and folds the actor's lines again only past a
+  hole or a fork (`DigestFold::add`, `sync.rs`).
 - **A holder writes only what its pass grants.** A line may carry, inside
   its id, the pass that lets its signer, a holder, act as the person who
   signed the pass: a phone's act in an app it opened. It counts as that

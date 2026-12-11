@@ -6,7 +6,8 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::{actor_of, RingVerifier, Roster, SigningKey};
-use crate::{admit, derive_id, sign_act, ActSet, Admission, Op, OpId, RailAct, SignedOp};
+use crate::{admit, sign_act, ActSet, Admission, Op, OpId, RailAct, SignedOp};
+use alloc::sync::Arc;
 
 /// A request to change a group's record. A type implements this once, so a
 /// command has exactly one decider.
@@ -46,14 +47,16 @@ pub struct Author<'a> {
     pub data_an_hour: u32,
 }
 
-/// What a store hands a commit under its write lock: lines held and unusable, the signer's [`Tip`], the verifier, its
-/// kept fold and seed, if any.
+/// A group's fold under the seed it was folded from, shared with readers rather than copied.
+pub type Kept = (Roster, Arc<Admission>);
+
+/// What a store hands a commit under its write lock: lines held and unusable, its [`Tip`], the verifier, the kept fold.
 pub struct Held<'a> {
     pub acts: &'a ActSet,
     pub skipped: &'a [crate::SkippedLine],
     pub tip: Option<Tip>,
     pub verifier: &'a dyn RingVerifier,
-    pub kept: Option<(&'a Roster, &'a Admission)>,
+    pub kept: Option<Kept>,
     /// The signer's data lines of the last hour, by stamp; none held yet when absent.
     pub recent: Option<&'a crate::Recent>,
 }
@@ -85,16 +88,16 @@ pub enum Refused<R> {
 /// ```compile_fail
 /// let lines = svrngs_core::Authored(Vec::new(), None);
 /// ```
-pub struct Authored(Vec<Op<SignedOp>>, Option<(Roster, Admission)>);
+pub struct Authored(Vec<Op<SignedOp>>, Option<Kept>);
 
 impl Authored {
     pub fn lines(&self) -> &[Op<SignedOp>] {
         &self.0
     }
 
-    /// The group's fold with these lines in it, for a store to keep as the
-    /// fold of what it now holds: one fold per write (P8).
-    pub fn after(self) -> Option<(Roster, Admission)> {
+    /// The group's fold with these lines in it, for a store to keep as the fold of what it then holds; with no
+    /// lines, the fold decided over, held as before.
+    pub fn after(self) -> Option<Kept> {
         self.1
     }
 }
@@ -151,42 +154,50 @@ pub fn commit<C: Command, S: Store>(
     author: &Author<'_>,
 ) -> Result<Result<Recorded, Refused<C::Refusal>>, S::Error> {
     let actor = actor_of(author.signer);
-    store.append_with(&actor, |held| match authored(held, command, author) {
-        Ok(authored) => {
-            let recorded = Recorded(authored.0.clone());
-            (Some(authored), Ok(recorded))
-        }
-        Err(why) => (None, Err(why)),
+    store.append_with(&actor, |held| {
+        let (authored, done) = authored(held, command, author);
+        let done = done.map(|()| Recorded(authored.0.clone()));
+        (Some(authored), done)
     })
 }
 
+/// What to append and keep, and whether the command was refused; a refusal appends nothing and keeps the fold it
+/// decided over when that still holds.
 fn authored<C: Command>(
     held: Held<'_>,
     command: &C,
     a: &Author<'_>,
-) -> Result<Authored, Refused<C::Refusal>> {
+) -> (Authored, Result<(), Refused<C::Refusal>>) {
     let actor = actor_of(a.signer);
+    let refused = |why, kept| (Authored(Vec::new(), kept), Err(why));
     if a.roster.older() {
         tracing::debug!(target: "rail:door", ns = a.namespace, %actor,
             "commit refused — an older svrngs made the group, so nothing in it changes");
-        return Err(Refused::Older);
+        return refused(Refused::Older, held.kept);
     }
     let fold = |acts: &ActSet| admit(acts, held.skipped, a.roster, a.namespace, held.verifier);
     // The interpreter reads every line, so the store's kept fold of what it
     // holds is this decision's, and the write folds once (P8).
-    let kept = held.kept.filter(|(seed, _)| *seed == a.roster);
-    let before = kept.map_or_else(|| fold(held.acts), |(_, kept)| kept.clone());
+    let kept = held
+        .kept
+        .filter(|(seed, _)| seed == a.roster)
+        .map(|(_, kept)| kept);
     tracing::debug!(target: "rail:door", ns = a.namespace, %actor, kept = kept.is_some(), "commit: the fold decided over, the store's kept one when it keeps one");
+    let before = kept.unwrap_or_else(|| Arc::new(fold(held.acts)));
+    let keep = |before| Some((a.roster.clone(), before));
     if !before.membership().standing.contains(&actor) {
         tracing::debug!(target: "rail:door", ns = a.namespace, %actor,
             "commit refused — the signer holds no standing in the group");
-        return Err(Refused::NoStanding);
+        return refused(Refused::NoStanding, keep(before));
     }
-    let acts = command.decide(&before).map_err(Refused::Command)?;
+    let acts = match command.decide(&before) {
+        Ok(acts) => acts,
+        Err(why) => return refused(Refused::Command(why), keep(before)),
+    };
     if acts.is_empty() {
         tracing::debug!(target: "rail:door", ns = a.namespace, %actor,
             "commit: the decision asks for nothing, so nothing is written");
-        return Ok(Authored(Vec::new(), None));
+        return (Authored(Vec::new(), keep(before)), Ok(()));
     }
     let paced = (acts.iter().any(RailAct::is_data))
         .then(|| held.recent?.paced(a.now, a.data_an_hour))
@@ -194,25 +205,33 @@ fn authored<C: Command>(
     if let Some(retry_after) = paced {
         tracing::debug!(target: "rail:door", ns = a.namespace, %actor, retry_after,
             "commit refused — a data act, and the signer has written its data lines for the hour");
-        return Err(Refused::Paced { retry_after });
+        return refused(Refused::Paced { retry_after }, keep(before));
     }
-    let lines = sign_lines(held.acts, held.tip, acts, a, held.verifier);
-    let mut with = held.acts.clone();
-    for line in &lines {
-        with.insert(line.clone());
-    }
-    let after = fold(&with);
+    let lines = sign_lines(&before, held.tip, acts, a, held.verifier);
+    // A reader still holding the fold leaves this commit a copy to extend; the store holds it alone otherwise.
+    let shared = Arc::strong_count(&before) > 1;
+    tracing::debug!(target: "rail:door", ns = a.namespace, %actor, shared, "commit: extending the fold decided over");
+    let extended = Arc::unwrap_or_clone(before).extended(&lines, a.namespace, held.verifier);
+    let after = extended.unwrap_or_else(|| {
+        let mut with = held.acts.clone();
+        for line in &lines {
+            with.insert(line.clone());
+        }
+        fold(&with)
+    });
     let ids: Vec<OpId> = lines.iter().map(|l| l.id.clone()).collect();
-    command.confirm(&after, &ids).map_err(Refused::Command)?;
+    if let Err(why) = command.confirm(&after, &ids) {
+        return refused(Refused::Command(why), None);
+    }
     // Write side equals replay (EUDOXIA_JUDGE §2): past the command's refusals, the group's interpreter decides whether
     // each line counts, never a rule here.
     if let Some(line) = lines.iter().find(|l| !after.membership().counts(&l.id)) {
         let why = after.membership().uncounted.get(&line.id).cloned();
         tracing::debug!(target: "rail:door", ns = a.namespace, %actor, id = %line.id, ?why,
             "commit refused — the group's interpreter would not count the line");
-        return Err(Refused::Uncounted(Uncounted::of(&after, line, why)));
+        return refused(Refused::Uncounted(Uncounted::of(&after, line, why)), None);
     }
-    Ok(Authored(lines, Some((a.roster.clone(), after))))
+    (Authored(lines, keep(Arc::new(after))), Ok(()))
 }
 
 /// Seconds past the writer's clock a held line may be timed and still followed: further out is wrong, not skewed (krb5
@@ -222,7 +241,7 @@ pub const AHEAD_SECS: i64 = 300;
 /// Signs `acts` as the signer's next lines: after its newest seq, timed past its held lines up to [`AHEAD_SECS`] ahead
 /// (#188); no view (arch-view).
 fn sign_lines(
-    held: &ActSet,
+    before: &Admission,
     tip: Option<Tip>,
     acts: Vec<RailAct>,
     a: &Author<'_>,
@@ -238,19 +257,18 @@ fn sign_lines(
             .map(|(id, _)| id.clone())
     });
     let reach = a.now.saturating_add(AHEAD_SECS);
-    let signed =
-        |op: &Op<SignedOp>| verifier.verify(&op.actor, &derive_id(op, a.namespace), &op.kind.sig);
-    let (followed, passed): (Vec<_>, Vec<_>) = (held.iter().filter(|op| op.ts_unix >= a.now))
-        .partition(|op| op.ts_unix <= reach && signed(op));
-    let after = followed
-        .iter()
-        .map(|op| op.ts_unix.saturating_add(1))
-        .max()
-        .unwrap_or(i64::MIN);
+    // The fold counts each verified line by its time, so following them reads the seconds ahead, not every line.
+    let stamps = &before.stamps;
+    let followed = stamps.range(a.now..=reach).next_back();
+    let after = followed.map_or(i64::MIN, |(ts, _)| ts.saturating_add(1));
     let ts_unix = a.now.max(after);
+    let passed: usize = stamps
+        .range(reach.saturating_add(1)..)
+        .map(|(_, n)| n)
+        .sum();
     tracing::debug!(target: "rail:door", ns = a.namespace, %actor, first_seq, ?prev,
-        now = a.now, after, ts_unix, passed = passed.len(),
-        "commit: follows the signer's newest act, timed after every act held its signer signed and at most AHEAD_SECS on, signing no view; `passed` lines ahead of the clock are not followed");
+        now = a.now, after, ts_unix, passed,
+        "commit: follows the signer's newest act, timed after every act held its signer signed and at most AHEAD_SECS on, signing no view; `passed` verified lines past that are not followed");
     let mut lines = Vec::with_capacity(acts.len());
     for (seq, act) in (first_seq..).zip(acts) {
         let op = sign_act(

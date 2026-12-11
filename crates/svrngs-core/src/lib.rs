@@ -14,7 +14,9 @@ pub mod alpn;
 pub mod app;
 pub mod authority;
 pub mod borrow;
+pub mod budget;
 mod command;
+mod extend;
 pub mod grant;
 mod hash;
 pub mod joining;
@@ -51,7 +53,7 @@ pub use act_set::ActSet;
 pub use admit::{admit, body_json, Admission, AdmittedOp, GapClass, RailGap};
 pub use authority::{approve_in_open, ApprovalFault};
 pub use command::{
-    commit, Author, Authored, Command, Held, Recorded, Refused, Store, Tip, Uncounted,
+    commit, Author, Authored, Command, Held, Kept, Recorded, Refused, Store, Tip, Uncounted,
 };
 pub use membership::*;
 pub use pace::{Bounds, Recent, Taking, DATA_AN_HOUR};
