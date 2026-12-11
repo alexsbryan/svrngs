@@ -905,6 +905,32 @@ entry. A program must explicitly accept the lend's kind in the request's
 A read capability grants reach, never signing a target's reply. The response
 header never reaches the page.
 
+**Or a device that runs iroh.** `svrngs share <ticket> --alpn <alpn>`
+lends a device, such as a lamp on an ESP32, as a page. The running node
+dials it outward by the ticket's key on the device's ALPN, with this
+computer's key, and the device serves HTTP there and lets in that key
+alone (`crates/svrngs-node/src/device.rs`, `Source::Device`). The lend file
+names the device by its ticket and ALPN beside a port; `Offered` carries
+neither, so to every other computer and phone it is a page lend like any
+other, and its door lets people in by the same standing, limit and holds.
+The invariant: a device lend's bytes go only to the endpoint its file
+names, over a connection the node dialled, whose QUIC handshake proves
+that key. The door reaches it there and never through its port, reads no
+program on that port, and records no approval, follow or hold for it
+(`door/bound.rs` `bound`, `Lend::program_port`), so no process holding a
+port can stand in for a device. The port is the device's pipe: a listener
+on 127.0.0.1 the node holds while it runs, each connection one stream to
+the device, bytes untouched, for a program of this computer (`svrngs
+check`).
+The node accepts no stream a device opens, and its key stands in no group.
+The key changes only when its lender shares it again. After a restart the
+node binds each pipe at its recorded port, or a fresh one written in its
+place, and dials on the first request. An older svrngs reads `device` as
+an unknown term and refuses that one lend, lending the rest. A device that
+refuses the key, or is off, is a closed lend that says which; `share`
+prints the key to let in, and says once if the device lets in anyone who
+has its ticket.
+
 **Or a folder the group carries.** A lend goes with its lender; a carried
 app stays with the group. It is a folder `apps/<kind>/` holding an
 `index.html` in one of the group's synced folders, so its files are already

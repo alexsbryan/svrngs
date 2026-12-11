@@ -59,6 +59,8 @@
  *   its lender shows it: since when, and the route its list is read at
  * @property {string} [proposed] the folder an agent's share suggested showing its
  *   code from, in its lender's own list alone (home.rs `lent`)
+ * @property {string} [device] the key, short, of the device it is lent from
+ *   by its ticket, in its lender's own list alone (home.rs `lent`)
  * @property {number} [since] when a lend was first lent, in seconds, where
  *   its lender's declaration says (lend.rs `Terms::since`)
  * @property {boolean} [for_programs] its lender's choice that it is for

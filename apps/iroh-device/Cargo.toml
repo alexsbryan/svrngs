@@ -16,7 +16,7 @@ rustcrypto = ["dep:rustls-rustcrypto", "dep:rustls", "dep:aes", "dep:aes-gcm"]
 
 [dependencies]
 # The iroh svrngs pins; reach.py holds the ESP32's Cargo.lock to the workspace's.
-iroh = { version = "=1.4.2", default-features = false }
+iroh = { version = "=1.6.0", default-features = false }
 # P-256 and P-384 check a Let's Encrypt ECDSA chain, as relay.svrnme.sh serves (tests/contract.rs).
 rustls-rustcrypto = { git = "https://github.com/n0-computer/rustls-rustcrypto", rev = "dac85e6417fade379267579b32068f4e3df9681f", default-features = false, features = ["std", "p256", "p384"], optional = true }
 rustls = { version = "0.23", default-features = false, optional = true }

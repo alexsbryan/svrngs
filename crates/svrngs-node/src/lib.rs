@@ -90,6 +90,8 @@ pub mod door;
 pub mod events;
 pub mod http;
 pub mod lend;
+// A device that runs iroh, lent by its ticket through a pipe of the node's.
+pub mod device;
 // A borrow link: the key a group borrows one lend by (borrow-link).
 pub mod borrow;
 

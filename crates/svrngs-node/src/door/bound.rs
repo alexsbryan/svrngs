@@ -53,6 +53,8 @@ pub enum Unsent {
     Away,
     /// Something answers that the share doesn't carry to.
     Held(Hold),
+    /// A device lend's device didn't answer, and what a fresh dial of it found.
+    Device(crate::device::Admits),
 }
 
 /// What a share's port is judged with: the transport that reads it, the
@@ -62,6 +64,14 @@ pub(crate) type Judged<'a> = (&'a dyn Net, &'a Path, &'a Lend);
 /// `lend`'s TCP port, connected within [`CONNECT_WITHIN`] at the approved address and checked: [`Bound`] if what is
 /// there was approved, else why not.
 pub(crate) async fn bound((net, dir, lend): Judged<'_>) -> Result<Bound, Unsent> {
+    if let Some((_, device)) = lend.device() {
+        let opened = net.device(device).await;
+        tracing::debug!(target: "door", lend = %lend.name, device = device.short(), opened = opened.is_some(), "door: a device lend reached over QUIC by the key its file names, no port read");
+        return match opened {
+            Some(stream) => Ok(Bound(stream)),
+            None => Err(device_away(net, lend).await),
+        };
+    }
     let at = reached(lend)?;
     let taken = tokio::time::timeout(CONNECT_WITHIN, net.service(at)).await;
     // Past it, `Elapsed` is read as `std::io::ErrorKind::TimedOut` (tokio's
@@ -364,10 +374,20 @@ pub async fn here(dir: &Path, lend: &Lend) -> Result<Bound, Unsent> {
     decided(dir, lend, read).map(|()| Bound(stream))
 }
 
+/// Why `lend`'s device took nothing, from a fresh dial ([`crate::device::admits`]); [`Unsent::Away`] for any other lend.
+pub(crate) async fn device_away(net: &dyn Net, lend: &Lend) -> Unsent {
+    let Some((_, device)) = lend.device() else {
+        return Unsent::Away;
+    };
+    let (admits, why) = net.device_admits(device).await;
+    tracing::warn!(target: "door", lend = %lend.name, device = device.short(), ?admits, why, "door: a device lend's device didn't answer, and what a fresh dial of it found");
+    Unsent::Device(admits)
+}
+
 /// Where `lend`'s TCP service is dialled: its port at the approved address, or 127.0.0.1 if approved for nothing
 /// ([`adopted`]). Another kind is refused.
 fn reached(lend: &Lend) -> Result<SocketAddr, Unsent> {
-    let port = lend.port().filter(|_| lend.raw() == Raw::Tcp);
+    let port = lend.program_port().filter(|_| lend.raw() == Raw::Tcp);
     let approved = lend.terms.approved.as_ref();
     let ip = approved.map_or(Ipv4Addr::LOCALHOST.into(), |a| a.at);
     let at = port

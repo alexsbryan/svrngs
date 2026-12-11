@@ -470,6 +470,8 @@ impl Node {
             played: Default::default(),
             sessions: crate::session::Sessions::new(token.clone(), host.api_port),
             lenders: crate::origin::Lenders::default(),
+            pipes: crate::device::Pipes::start(transport.clone(), data_dir.clone(), relay.clone())
+                .await,
             #[cfg(unix)]
             keep: Arc::new(keep),
         };
@@ -1020,6 +1022,8 @@ pub(crate) struct Asking {
     pub(crate) sessions: crate::session::Sessions,
     /// Which computers carry each carried app ([`crate::origin::Lenders`]).
     pub(crate) lenders: crate::origin::Lenders,
+    /// Each device lend's pipe on 127.0.0.1 ([`crate::device::Pipes`]).
+    pub(crate) pipes: crate::device::Pipes,
     /// What this computer keeps running, or why nothing ([`KeepStart`]).
     #[cfg(unix)]
     pub(crate) keep: Arc<KeepStart>,

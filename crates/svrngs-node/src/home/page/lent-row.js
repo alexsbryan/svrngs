@@ -226,7 +226,7 @@ const line = (lend, groups) => {
   const state = lend.held ? 'Closed' : why(lend) && (notReady(lend) ? 'Not ready' : 'Not running');
   const using = (lend.limit ?? 0) > 0 ? `${lend.using} of ${lend.limit}` : lend.using;
   const own = !lend.part_of;
-  return html`<span><strong>${lend.name}</strong>${state && html` · <strong class="bad">${state}</strong>`}${own && whoOf(lend, groups)}${own && !state && ` · ${using} using`}${codeOf(lend)}</span>`;
+  return html`<span>${titled(lend)}${state && html` · <strong class="bad">${state}</strong>`}${own && whoOf(lend, groups)}${own && !state && ` · ${using} using`}${codeOf(lend)}</span>`;
 };
 
 // What a set of pages and ports says once: raw admission lets in members alone (door/udp.rs `admitted`).
@@ -235,6 +235,11 @@ const linked = (set) =>
   set.some((lend) => lend.raw) &&
   set.some((lend) => !lend.raw) &&
   html`<p>A guest with a link opens its pages, not its ports.</p>`;
+
+// A lend's name, and a device lent by its ticket said so by its key (home.rs `lent`).
+/** @param {Lend} lend */
+const titled = ({ name, device }) =>
+  html`<strong>${name}</strong>${device && ` · a device, ${device}`}`;
 
 // Whether a lend's code is shown, or an agent's share suggested showing
 // it (lend-code.js), said inside its line; nothing else lit by it.

@@ -15,6 +15,7 @@ use iroh_blobs::Hash;
 use n0_future::boxed::BoxStream;
 use tokio::time::timeout;
 
+use crate::device::{Admits, Device, DeviceAlpn};
 use crate::door::bound::Unchecked;
 use crate::lend::Raw;
 use crate::uid::{Conn, Owner};
@@ -82,6 +83,9 @@ pub struct IrohTransport {
     /// The connections this computer's acceptor took, which [`Self::close_every`]
     /// closes with those it dialled.
     pub(crate) accepted: Accepted,
+    /// One connection per device and ALPN, dialled outward alone: the node accepts no stream a device opens on it.
+    devices:
+        tokio::sync::watch::Sender<std::collections::BTreeMap<(PublicKey, DeviceAlpn), Connection>>,
 }
 
 /// The connections an acceptor took, each by the key its handshake verified
@@ -103,6 +107,7 @@ impl IrohTransport {
             conns: tokio::sync::watch::Sender::new(Connections::new()),
             accepted: Accepted::default(),
             jobs: Default::default(),
+            devices: Default::default(),
         }
     }
 
@@ -279,6 +284,12 @@ pub trait Net: Fetch + std::any::Any {
     /// The user unit `unit` now, to renew a lend kept to it: read off the runtime, kept per cgroup `took` names, so one
     /// held lend asks its user manager once.
     fn job(&self, unit: String, took: Option<u64>) -> Later<'_, crate::job::Read>;
+    /// A bi-stream to `device` on its ALPN, on the connection kept to it, else one dialled within the door's wait; none
+    /// where none was made.
+    fn device<'a>(&'a self, device: &'a Device) -> Later<'a, Option<Box<dyn Duplex>>>;
+    /// What this computer's key finds dialling `device` afresh, and the device's words ([`crate::device::admits`]), the
+    /// one kept let go.
+    fn device_admits<'a>(&'a self, device: &'a Device) -> Later<'a, (Admits, String)>;
 }
 
 /// A holder's bitfields of a hash as [`Net::observe`] reads them.
@@ -476,6 +487,33 @@ impl Net for IrohTransport {
         let stopped = crate::uid::Unread::Failed("the read stopped");
         Box::pin(async move { read.await.unwrap_or(Err(stopped)) })
     }
+    fn device<'a>(&'a self, device: &'a Device) -> Later<'a, Option<Box<dyn Duplex>>> {
+        Box::pin(async move {
+            let at = (device.ticket.0.id, device.alpn.clone());
+            let kept = self.devices.borrow().get(&at).cloned();
+            let conn = match kept.filter(|c| c.close_reason().is_none()) {
+                Some(conn) => conn,
+                None => {
+                    // A device's key stands in no group, so no dial in of its is ever astray to dial afresh for.
+                    let (to, alpn) = (device.ticket.0.clone(), device.alpn.as_str().as_bytes());
+                    let within = Some(crate::door::bound::CONNECT_WITHIN);
+                    let conn = dialled(&self.endpoint, to, alpn, within).await.ok()?;
+                    self.devices
+                        .send_modify(|m| drop(m.insert(at, conn.clone())));
+                    conn
+                }
+            };
+            let opened = conn.open_bi().await;
+            let opened = opened.inspect_err(|e| tracing::debug!(target: "device", device = device.short(), error = %e, "device: no stream opened on the connection kept to it"));
+            let (send, recv) = opened.ok()?;
+            Some(Box::new(tokio::io::join(recv, send)) as Box<dyn Duplex>)
+        })
+    }
+    fn device_admits<'a>(&'a self, device: &'a Device) -> Later<'a, (Admits, String)> {
+        let at = (device.ticket.0.id, device.alpn.clone());
+        self.devices.send_if_modified(|m| m.remove(&at).is_some());
+        Box::pin(crate::device::admits(&self.endpoint, device))
+    }
     fn job(&self, unit: String, took: Option<u64>) -> Later<'_, crate::job::Read> {
         let (at, jobs) = (took.map(|c| (unit.clone(), c)), &self.jobs);
         let cached = |at: &(String, u64)| jobs.lock().ok()?.get(at).cloned();
@@ -582,7 +620,7 @@ pub(crate) async fn whole(
 pub(crate) async fn dialled(
     e: &Endpoint,
     to: EndpointAddr,
-    alpn: &'static [u8],
+    alpn: &[u8],
     within: Option<Duration>,
 ) -> Result<Connection, Unsent> {
     let (peer, cap) = (to.id.fmt_short(), within.unwrap_or(Duration::MAX));

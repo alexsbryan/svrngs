@@ -114,6 +114,9 @@ the board's loader instead.
 - `../iroh-device` holds the contract every device keeps: pairing, one
   key, each request read whole. Its tests run it against svrngs's own
   endpoint: `cargo test -p iroh-device` from the svrngs checkout.
+- svrngs's tests run the lamp (`../iroh-device/src/lamp.rs`) on a computer,
+  behind svrngs's own pipe to a device: `cargo test -p svrngs-node --test
+  esp32_lamp` from the svrngs checkout.
 
 ## Other boards
 

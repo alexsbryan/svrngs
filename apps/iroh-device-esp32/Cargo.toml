@@ -43,7 +43,7 @@ experimental = ["esp-idf-svc/experimental"]
 log = "0.4"
 esp-idf-svc = "0.51"
 # The iroh svrngs pins (crates/svrngs-node/Cargo.toml); Cargo.lock holds noq at svrngs's versions too.
-iroh = { version = "=1.4.2", default-features = false }
+iroh = { version = "=1.6.0", default-features = false }
 iroh-tickets = "1.0.0"
 # The device contract, lamp and all (../iroh-device): one home for what svrngs expects of a device.
 iroh-device = { path = "../iroh-device", features = ["rustcrypto"] }
