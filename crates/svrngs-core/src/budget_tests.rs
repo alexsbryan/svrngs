@@ -9,6 +9,12 @@ use super::*;
 use crate::tests_support::*;
 use crate::{Admission, Op, RailAct, SignedOp};
 
+/// Seconds before an entry after `stamps` is in budget at `now`: the budget folded whole, the kept due times' oracle.
+fn wait_after(stamps: impl Iterator<Item = i64>, now: i64) -> i64 {
+    let at = (now, WRITES_AN_HOUR);
+    wait_at(stamps.fold(0, |due, ts| due_after(due, ts, at)), at)
+}
+
 /// The wait as the door read it off the wire before the fold kept due times.
 fn read_whole(read: &Admission, app: &str, key: &str, more: usize, now: i64) -> i64 {
     let first = read.membership().person_of(key).map_or(key, |(f, _)| f);
@@ -88,5 +94,32 @@ fn the_kept_wait_is_the_wait_of_the_record_read_whole() {
     assert!(
         waited > 0 && waited < asked,
         "{waited} of {asked} asks waited: both sides reached"
+    );
+}
+
+/// A token holder's entries can overdraw the budget; the app's next write waits one refill, not one each.
+// The rest is held at svrngs-node's tests/carried.rs.
+#[test]
+fn an_overdrawn_write_budget_waits_one_refill_and_no_more() {
+    let at = 1_000_000;
+    assert_eq!(
+        wait_after(core::iter::repeat_n(at, 199), at),
+        0,
+        "room left"
+    );
+    assert_eq!(
+        wait_after(core::iter::repeat_n(at, 200), at),
+        18,
+        "just empty"
+    );
+    assert_eq!(
+        wait_after(core::iter::repeat_n(at, 5_000), at),
+        18,
+        "overdrawn"
+    );
+    assert_eq!(
+        wait_after(core::iter::repeat_n(at, 5_000), at + 18),
+        0,
+        "refilled"
     );
 }

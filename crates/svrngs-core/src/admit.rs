@@ -591,7 +591,7 @@ pub fn admit(
         );
     }
 
-    let dues = crate::budget::dues(&out);
+    let dues = crate::budget::dues(&out, i64::MAX);
     Admission {
         ops: out,
         gaps,
