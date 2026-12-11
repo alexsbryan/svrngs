@@ -1124,8 +1124,10 @@ fn lands(at: &Path, bytes: &[u8], held: &Held) -> Result<(), String> {
 /// The names of the files in `dir`.
 fn names(dir: &Path) -> std::collections::BTreeSet<String> {
     let files = std::fs::read_dir(dir).unwrap().flatten();
-    files
-        .map(|e| e.file_name().to_string_lossy().into_owned())
+    let names = files.map(|e| e.file_name().to_string_lossy().into_owned());
+    // A fetch half written is no file yet (confined.rs names it `.svrngs-<nonce>.partial` beside its path).
+    names
+        .filter(|n| !(n.starts_with(".svrngs-") && n.ends_with(".partial")))
         .collect()
 }
 
