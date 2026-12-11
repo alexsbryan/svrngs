@@ -154,6 +154,8 @@ impl Held {
         let mut unverified = 0usize;
         let mut fresh = Vec::new();
         for op in &tail.ops {
+            // A line the log holds twice is one line: the fold, the bound and the pace each see it once.
+            let new = self.lines.acts.insert(op.clone());
             let id = derive_id(op, namespace);
             let line = (id.clone(), op.kind.sig.clone());
             let verified = Ed25519Verifier.verify(&op.actor, &id, &op.kind.sig);
@@ -173,10 +175,10 @@ impl Held {
                     );
                 }
             }
-            if verified {
+            if verified && new {
                 self.taking.seen(op);
             }
-            if verified && op.kind.act.is_data() {
+            if verified && new && op.kind.act.is_data() {
                 self.recent.entry(op.actor.clone()).or_default().add(op.ts_unix);
             }
             if verified {
@@ -190,7 +192,7 @@ impl Held {
             if matches!(op.kind.act, RailAct::Remove { .. }) {
                 self.removes.push(op.clone());
             }
-            if self.lines.acts.insert(op.clone()) {
+            if new {
                 fresh.push(op);
             }
         }

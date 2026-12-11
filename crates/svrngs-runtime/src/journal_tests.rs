@@ -247,3 +247,26 @@ fn a_group_begun_again_begins_each_writer_s_bound_again() {
         "the group begun again, its bound with it"
     );
 }
+
+/// A line the log holds twice paces its writer once, as the fold holds it once (DESIGN §6). Plant: `Recent` counting
+/// every line read.
+#[test]
+fn a_line_held_twice_paces_its_writer_once() {
+    use std::io::Write;
+    use svrngs_core::tests_support::*;
+    let dir = tempfile::tempdir().unwrap();
+    let journal = RingJournal::open(dir.path(), NS).unwrap();
+    let line = signed(&key(2), 1_000, 0, record("once"));
+    assert_eq!(journal.ingest_all(std::slice::from_ref(&line)).unwrap(), 1);
+    let path = journal.dir().join("ring_oplog.jsonl");
+    let mut file = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+    writeln!(file, "{}", serde_json::to_string(&line).unwrap()).unwrap();
+    let actor = actor_of(&key(2));
+    let two = journal.read().unwrap().0.iter().filter(|o| o.id == line.id).count();
+    assert_eq!(two, 2, "control: the log holds the line twice");
+    assert_eq!(
+        journal.paced(&actor, 1_000, 2).unwrap(),
+        None,
+        "one line of two an hour"
+    );
+}
