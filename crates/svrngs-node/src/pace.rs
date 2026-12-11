@@ -22,6 +22,9 @@ const PACE_START: f64 = 125_000.0;
 /// The most the pace rises in a second, at no queue: 70% ran 0.3 s past a 3 Mbit/s uplink to 250-320 ms (v4 smoke).
 const RISE: f64 = 0.3;
 
+/// The share of its ceiling the pace rises to at [`RISE`], then at a tenth: at RISE it queued 107-196 ms (silent-rests run).
+const NEAR: f64 = 0.9;
+
 /// One write as iroh-blobs throttles it, "usually 16 KiB" (provider/events.rs `Throttle`).
 const WRITE: f64 = 16_384.0;
 
@@ -42,6 +45,9 @@ pub(super) enum Admit<G> {
 pub(super) struct Sends<A, G> {
     /// Bytes a second, kept through idle spells: a new ask starts at what the uplink took last.
     rate: f64,
+    /// The rate the queue last went past the bound at, raised as a slow rise passes it; whether it is past now.
+    ceiling: Option<f64>,
+    over: bool,
     tokens: f64,
     /// Each peer's least RTT ever, and each connection's peer and RTT now.
     least: BTreeMap<Peer, Duration>,
@@ -62,6 +68,8 @@ impl<A, G> Sends<A, G> {
     pub(super) fn new(now: Instant) -> Self {
         Sends {
             rate: PACE_START,
+            ceiling: None,
+            over: false,
             tokens: WRITE,
             least: BTreeMap::new(),
             rtts: BTreeMap::new(),
@@ -181,11 +189,17 @@ impl<A, G> Sends<A, G> {
             // How far from the bound: -1 (twice it or more) to 1 (no queue). Down up to 100% a second, up to RISE.
             let target = QUEUE_WITHIN.as_secs_f64();
             let off = ((target - d.as_secs_f64()) / target).clamp(-1.0, 1.0);
+            if off < 0.0 && !self.over {
+                self.ceiling = Some(self.rate);
+            }
+            self.over = off < 0.0;
             if off < 0.0 {
                 self.rate *= 1.0 + off * dt;
             } else if !self.waiting.is_empty() && sent >= 0.6 * self.rate {
                 // Up only while the pace holds writes back, most of it let out lately: it can't run ahead of few asks.
-                self.rate *= 1.0 + RISE * off * dt;
+                let near = self.ceiling.is_some_and(|c| self.rate >= NEAR * c);
+                self.rate *= 1.0 + RISE * off * dt / if near { 10.0 } else { 1.0 };
+                self.ceiling = self.ceiling.map(|c| c.max(self.rate));
             }
         }
         self.rate = self.rate.max(WRITE * 4.0);

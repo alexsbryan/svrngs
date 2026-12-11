@@ -213,3 +213,29 @@ fn gets_past_what_the_pace_answers_within_its_bound_are_turned_away() {
         "the start's pace answers none in time"
     );
 }
+
+/// **The pace nears the rate the queue last went past the bound at by a tenth of [`RISE`].** Planted: RISE near it.
+#[test]
+fn the_pace_nears_its_ceiling_slowly() {
+    let (mut s, t0) = serving();
+    s.rate = 1_000_000.0;
+    let rate = learned(&mut s, t0, QUEUE_WITHIN * 2, 1);
+    assert_eq!(s.ceiling, Some(1_000_000.0), "the rate as it went past");
+    s.rate = 1_000_000.0;
+    let mut now = t0 + Duration::from_secs(1);
+    part(&mut s, now);
+    for _ in 0..100 {
+        now += TICK;
+        s.measured([(1, PEER, 40 * MS)]);
+        s.let_out.push_back((now, s.rate));
+        s.tick(now);
+    }
+    assert!(rate < 1_000_000.0);
+    let most = 1_000_000.0 * 0.03_f64.exp();
+    assert!(
+        s.rate > 1_000_000.0 && s.rate <= most * 1.001,
+        "{} after a second near it",
+        s.rate
+    );
+    assert_eq!(s.ceiling, Some(s.rate), "raised as the rise passes it");
+}
