@@ -29,7 +29,7 @@ fn an_hour_of_a_logger(
     acts
 }
 
-/// A logger's path changed each second makes one act a window (invariant 4). Plant: the loop with no pacing, 3,600.
+/// A logger's path changed each second makes one act a window (DESIGN §3, item 7). Plant: the loop with no pacing, 3,600.
 #[test]
 fn a_path_changed_each_second_goes_once_a_window() {
     let mut pace = Pace::new(Duration::from_secs(60));

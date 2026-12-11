@@ -1988,7 +1988,7 @@ async fn a_cut_ahead_of_its_writer_s_lines_deletes_none_of_their_files() {
     group.close().await;
 }
 
-/// A paced folder and a paced computer are said, with when they go again (invariant 5). Plant: no row.
+/// A paced folder and a paced computer are said, with when they go again (DESIGN §3, item 7). Plant: no row.
 #[tokio::test]
 async fn a_paced_folder_is_said_on_its_row_and_its_change_waits_on_the_disk() {
     let dir = tempfile::tempdir().unwrap();

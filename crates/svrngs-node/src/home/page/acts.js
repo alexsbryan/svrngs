@@ -48,7 +48,7 @@ export const holds = (state) => /** @type {Group[]} */ (state.groups).length > 0
 // its button (`CHECKED`) and takes the focus as the page opens again with
 // it. Its button is not yellow (look.css): a check for when something is
 // wrong. Above all, each group this computer has written a lot in this hour,
-// and when its folders and apps write there again (A_RECORD_FOR_YEARS §5).
+// and when its folders and apps write there again (DESIGN §3, item 7).
 /** @param {HOME.PlaceProps} props */
 function Network({ s: state }) {
   const answer = useRef(/** @type {HTMLSpanElement | null} */ (null));

@@ -19,7 +19,7 @@ import { post } from './routes.js?v=__VERSION__';
 /** @param {number} at Unix seconds */
 export const clock = (at) => new Date(at * 1000).toLocaleTimeString([], { timeStyle: 'short' });
 
-// Why a folder's changes wait, said on its row (A_RECORD_FOR_YEARS §5); '' when none waits.
+// Why a folder's changes wait, said on its row (DESIGN §3, item 7); '' when none waits.
 /** @param {Group} group @param {string} dir */
 function said(group, dir) {
   const name = dir.split(/[\\/]/).pop() ?? dir;

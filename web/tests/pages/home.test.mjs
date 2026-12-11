@@ -2311,7 +2311,7 @@ test('the shared folder opened twice is said opened once', async () => {
   assert.deepEqual(page.went, []);
 });
 
-// Paced and bounded, said with when (A_RECORD_FOR_YEARS §5, invariant 5;
+// Paced and bounded, said with when (DESIGN §3, item 7, and §6;
 // surface.rs `Held` `waits`, `paced`, `late`): a folder that changes often,
 // one waiting on this computer's hour with the time it goes, This
 // computer's line for the group, and a person whose computer sends past

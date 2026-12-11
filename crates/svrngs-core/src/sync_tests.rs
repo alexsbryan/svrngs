@@ -532,7 +532,7 @@ fn missing_nothing_agrees_with_the_slow_path() {
     );
 }
 
-/// One writer's backlog never keeps another's lines out of an offer (invariant 3). Plant: the key-order fill.
+/// One writer's backlog never keeps another's lines out of an offer (DESIGN §6). Plant: the key-order fill.
 #[test]
 fn a_hot_writer_with_a_backlog_never_keeps_the_others_out_of_an_offer() {
     let mut writers: Vec<u8> = (1..=4).collect();
