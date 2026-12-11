@@ -31,7 +31,7 @@ const HOLD: &str =
 const CHANGE: &str =
     "#lent li:has(> a[href$=\"lend=model\"]) > details:has(> summary:text-is(\"Change end time\"))";
 /// The door's trace on every sweep (door/mine.rs `past_grace`): it cuts only where the trace says `own=false`,
-/// `held=Lock` and `past=true`.
+/// `held=Lock` and `cut=true`.
 const CUT: &str = "a use cut once its lender's lock is past its grace";
 /// How long a wait reads before it says what it did not see: the hang
 /// guard (common/timing.rs), never a claim about time.
@@ -308,7 +308,7 @@ fn cuts<'a>(log: &'a str, lend: &str) -> Vec<&'a str> {
     log.lines()
         .filter(|l| l.contains(CUT) && l.contains(&of))
         .filter(|l| {
-            [" own=false", " held=Lock", " past=true"]
+            [" own=false", " held=Lock", " cut=true"]
                 .iter()
                 .all(|w| l.contains(w))
         })
