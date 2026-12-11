@@ -213,6 +213,15 @@ The planted inputs: a word in the document and not in `LendRefusal`;
 `/svrngs-to` taken out of the document while `AppRoute::To` stays; a word
 in the guide's table and not in the document. Each fails a test.
 
+The size budget counts neither the document nor a generated file, and
+counts what makes one (ruling B, `can-1b38c6ff0615`). Each row of
+`GENERATED` in `scripts/lean_check.py` names its generator: a file or
+folder here, counted wherever it lives, `xtask/` and `scripts/` included,
+or another project's release, `<crate> at <project> <version>`. A row that
+names neither is broken. The planted input: `web/lend.js` listed as made
+`by hand`, which also took its 1,038 lines out of the count
+(`script laws`, test_lean_check.py `Generated`).
+
 ### Times are readings
 
 A test claims that a thing happens, never how soon (the operator,
