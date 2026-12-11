@@ -14,8 +14,7 @@ use serde::{Deserialize, Serialize};
 use svrngs_core::app::App;
 use svrngs_core::pass::{Label, Whose};
 
-use crate::door::choices;
-use crate::door::LendRefusal;
+use crate::door::{choices, refuse, Kind};
 use crate::folder::carried::{Handled, ACTS, SENDS, SQL};
 use crate::group::Namesake;
 use crate::lend::{Program, SendRow, Source};
@@ -154,10 +153,14 @@ async fn approve(
     let dir = &at.door.data_dir;
     let refused = |e: crate::share::ShareRefusal| {
         tracing::debug!(target: "share", lend = name, error = %e, "share: refused — nothing approved");
-        LendRefusal::closed(e.to_string())
+        refuse(Kind::Closed, e.to_string())
     };
-    let name = crate::lend::LendName::parse(&name)
-        .map_err(|_| LendRefusal::closed(format!("Nothing is shared here by the name {name}.")))?;
+    let name = crate::lend::LendName::parse(&name).map_err(|_| {
+        refuse(
+            Kind::Closed,
+            format!("Nothing is shared here by the name {name}."),
+        )
+    })?;
     let (lend, port) = crate::share::shared(dir, &name).map_err(refused)?;
     // Half a process is refused, never approved as the token alone.
     let pid = process(asked.pid, asked.start)?;
@@ -503,7 +506,7 @@ async fn read_by(
     groups.retain(|(_, s)| s.contains_key(&host.actor));
     let Some(own) = own else {
         tracing::debug!(target: "surface", %app, "surface: reads refused — its lender and this computer share no group");
-        return Err(LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here"));
+        return Err(refuse(Kind::Unlent, "nothing is lent here"));
     };
     let (lent, unlisted) = at.lent(&groups, &own, None, false).await?;
     let silent: Vec<String> = (groups.iter().flat_map(|(_, s)| s.iter()))
@@ -516,7 +519,7 @@ async fn read_by(
             return Err(crate::origin::away());
         }
         tracing::debug!(target: "surface", %app, "surface: reads refused — the lend is not lent now");
-        return Err(LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here"));
+        return Err(refuse(Kind::Unlent, "nothing is lent here"));
     };
     let read: Vec<_> = reads_among(app, reading, &lent, &groups).cloned().collect();
     tracing::debug!(target: "surface", %app, group = ?reading.offered.group, read = read.len(), "surface: what the page reads, its kinds, a carried app's only in its own group");
@@ -624,7 +627,7 @@ pub(crate) async fn reaches(
             lend::Refusal::Silent => return crate::origin::away(),
             lend::Refusal::NotRead => {
                 let words = "this page does not read that; only what its lender declared it reads";
-                return LendRefusal::closed(words);
+                return refuse(Kind::Closed, words);
             }
             lend::Refusal::Unopened => "Open it from your home page first.",
             lend::Refusal::Unsent => {
@@ -632,7 +635,7 @@ pub(crate) async fn reaches(
             }
             _ => "only an app its person said yes to uses it",
         };
-        LendRefusal::Unasked.say(StatusCode::FORBIDDEN, words)
+        refuse(Kind::Unasked, words)
     })
 }
 
@@ -702,9 +705,9 @@ struct To {
 /// `GET /svrngs-to`: redirects to the lend's plain origin, whose session decides; the URL holds no code. `whether`: 204
 /// only. Unlent 404; unsaid `away`.
 pub(crate) async fn to(at: &Asking, app: &Label, uri: Uri) -> Handled {
-    let unlent = || LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here");
+    let unlent = || refuse(Kind::Unlent, "nothing is lent here");
     let Ok(Query(to)) = Query::<To>::try_from_uri(&uri) else {
-        return Err(LendRefusal::bad_path("name a lender and a lend"));
+        return Err(refuse(Kind::Path, "name a lender and a lend"));
     };
     let carried = (at.door.folders.carried().into_iter()).find_map(|l| match l.source {
         Source::Carried(a, g) if Label::carried(a.as_str(), &g) == *app => Some(g),
@@ -712,7 +715,7 @@ pub(crate) async fn to(at: &Asking, app: &Label, uri: Uri) -> Handled {
     });
     let Some(group) = carried else {
         tracing::debug!(target: "surface", %app, "surface: to refused — not an app a group carries here");
-        return Err(LendRefusal::closed("only a carried app opens this"));
+        return Err(refuse(Kind::Closed, "only a carried app opens this"));
     };
     let mut standing = standing_of(&at.host.rail, &group)?;
     let own = standing.get(&at.host.actor).map(|m| m.person.clone());

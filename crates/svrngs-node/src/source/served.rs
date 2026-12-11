@@ -13,7 +13,7 @@ use tokio::sync::Semaphore;
 
 use super::disk::{self, Unread};
 use super::{Held, Listed, Read, Refused, SourcePath, Why, Yes};
-use crate::door::{self, Door, LendRefusal};
+use crate::door::{self, refuse, refuse_at, Door, Kind};
 use crate::iroh::Dialer;
 use crate::lend::{Lend, LendName};
 
@@ -70,13 +70,12 @@ pub(crate) async fn lender(
         Ok(Some(lend)) => lend,
         Ok(None) => {
             tracing::debug!(target: "source", actor, lend = raw, "source: refused — nothing lent here by that name");
-            return Err(
-                LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here by that name")
-            );
+            return Err(refuse(Kind::Unlent, "nothing is lent here by that name"));
         }
         Err(e) => {
             tracing::warn!(target: "source", lend = raw, error = %e, "source: refused — the lend's file can't be read");
-            return Err(LendRefusal::fault(
+            return Err(refuse(
+                Kind::Fault,
                 "the computer you reached can't read what it lends",
             ));
         }
@@ -88,7 +87,7 @@ pub(crate) async fn lender(
     let Some((group, _)) = member else {
         let words =
             format!("You're not in a group {by} lends {name} to, so its code isn't open to you.");
-        return Err(LendRefusal::closed(words));
+        return Err(refuse(Kind::Closed, words));
     };
     let yes = yes_of(&door.data_dir, &lend, &by)?;
     let reached = |g: &str| door::reached(&door.rail, &lend, g) && yes.groups.contains(g);
@@ -105,7 +104,7 @@ pub(crate) async fn lender(
         );
         let yours = named(crate::group::names(&door.data_dir, [&group]), "your group");
         let words = format!("{name}'s code is shown to {shown} only: {by} can show it to {yours} too on their home page.");
-        return Err(LendRefusal::closed(words));
+        return Err(refuse(Kind::Closed, words));
     }
     let path = parsed(asked.path.as_deref())?;
     // A list walks the folder, so it counts as a read too.
@@ -115,7 +114,7 @@ pub(crate) async fn lender(
         let words = format!(
             "You've read a lot of {name}'s code in the last minute. Wait a moment, then try again."
         );
-        return Err(LendRefusal::Limit.say(StatusCode::TOO_MANY_REQUESTS, words));
+        return Err(refuse(Kind::Limit, words));
     }
     Ok(answer(&lend.name, yes, path, &by).await?.into_response())
 }
@@ -125,7 +124,7 @@ fn yes_of(data_dir: &Path, lend: &Lend, by: &str) -> Result<Yes, Response> {
     let yes = disk::kept(data_dir, &lend.name, lend.terms.source.is_some());
     yes.ok_or_else(|| {
         let words = format!("{by} doesn't show {}'s code now.", lend.name);
-        LendRefusal::Path.say(StatusCode::NOT_FOUND, words)
+        refuse_at(Kind::Path, StatusCode::NOT_FOUND, words)
     })
 }
 
@@ -147,7 +146,12 @@ pub(super) async fn at_once<T: Send + 'static>(
 /// `raw` as a path in a shown folder, refused as `path` before any lookup.
 fn parsed(raw: Option<&str>) -> Result<Option<SourcePath>, Response> {
     let path = raw.map(SourcePath::parse).transpose();
-    path.map_err(|why| LendRefusal::bad_path(format!("that isn't a file svrngs could show: {why}")))
+    path.map_err(|why| {
+        refuse(
+            Kind::Path,
+            format!("that isn't a file svrngs could show: {why}"),
+        )
+    })
 }
 
 /// Lend `name`'s code under `yes` as its lender's computer reads it now: the list, or the file at `path`; refused in the
@@ -184,10 +188,10 @@ async fn answer(
     tracing::debug!(target: "source", lend = %name, ?why, "source: refused — the code not read now");
     let file = path.map_or("That file".into(), |p| p.to_string());
     Err(match why {
-        Unread::NotListed => LendRefusal::Path.say(StatusCode::NOT_FOUND, format!("{file} isn't one of the files {by} shows. The list is what {by} shows.")),
-        Unread::Held(held) => LendRefusal::Path.say(StatusCode::FORBIDDEN, format!("{file} isn't shown: {}.", unshown(held, by))),
-        Unread::Folder(Refused::Elsewhere) => LendRefusal::fault(format!("{by}'s computer can't show code: showing it isn't available on Windows yet.")),
-        Unread::Folder(_) | Unread::Unreadable => LendRefusal::fault(format!("{by}'s computer can't read {name}'s code now: its folder may have moved. {by} can fix it on their home page.")),
+        Unread::NotListed => refuse_at(Kind::Path, StatusCode::NOT_FOUND, format!("{file} isn't one of the files {by} shows. The list is what {by} shows.")),
+        Unread::Held(held) => refuse_at(Kind::Path, StatusCode::FORBIDDEN, format!("{file} isn't shown: {}.", unshown(held, by))),
+        Unread::Folder(Refused::Elsewhere) => refuse(Kind::Fault, format!("{by}'s computer can't show code: showing it isn't available on Windows yet.")),
+        Unread::Folder(_) | Unread::Unreadable => refuse(Kind::Fault, format!("{by}'s computer can't read {name}'s code now: its folder may have moved. {by} can fix it on their home page.")),
     })
 }
 
@@ -234,19 +238,18 @@ pub(crate) async fn borrower(
     let (groups, _) = crate::surface::held_in(&at, &q.namespace)?;
     let Some(person) = groups[0].1.get(&q.key).map(|m| m.person.to_string()) else {
         tracing::debug!(target: "source", key = q.key, "source: refused — the key stands in no group asked");
-        return Err(LendRefusal::closed(
+        return Err(refuse(
+            Kind::Closed,
             "nobody in this group lends from that computer",
         ));
     };
-    let name = LendName::parse(&q.name).map_err(|e| LendRefusal::bad_path(e.to_string()))?;
+    let name = LendName::parse(&q.name).map_err(|e| refuse(Kind::Path, e.to_string()))?;
     let path = parsed(q.path.as_deref())?;
     let own = q.key == at.host.actor;
     tracing::debug!(target: "source", key = q.key, lend = %name, own, file = path.is_some(), "source: a lend's code asked, read here when it is this computer's own, else from its lender's computer");
     let listed = if own {
         let lend = crate::lend::read(&at.door.data_dir, &name).ok().flatten();
-        let lend = lend.ok_or_else(|| {
-            LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here by that name")
-        })?;
+        let lend = lend.ok_or_else(|| refuse(Kind::Unlent, "nothing is lent here by that name"))?;
         let yes = yes_of(&at.door.data_dir, &lend, &person)?;
         match answer(&name, yes, path, &person).await? {
             Answer::List(listed) => listed,
@@ -255,7 +258,7 @@ pub(crate) async fn borrower(
     } else {
         let away = || {
             let words = format!("{person}'s computer didn't answer, so it may be off. The code is read from that computer while it's on: try again then.");
-            LendRefusal::Away.say(StatusCode::BAD_GATEWAY, words)
+            refuse(Kind::Away, words)
         };
         let contact = at.host.contact(&q.key).ok_or_else(away)?;
         let mut asked = format!("/source/{name}");
@@ -315,7 +318,7 @@ pub(super) fn relayed(
     let said = refused.as_ref().and_then(|r| {
         Some((
             r["error"].as_str()?,
-            LendRefusal::read(r["kind"].as_str()?.as_bytes())?,
+            Kind::read(r["kind"].as_str()?.as_bytes())?,
         ))
     });
     tracing::debug!(target: "source", status = status.as_u16(), file, read = read.is_some(), refused = said.is_some(), "source: a lender's answer parsed as a list, a file or a refusal, else a fault");
@@ -324,26 +327,26 @@ pub(super) fn relayed(
     }
     let Some((words, kind)) = said.filter(|_| status.is_client_error() || status.is_server_error())
     else {
-        return Err(LendRefusal::fault(format!("{person}'s computer answered in a way svrngs can't read: it may run another version of svrngs. Try again later.")));
+        return Err(refuse(Kind::Fault, format!("{person}'s computer answered in a way svrngs can't read: it may run another version of svrngs. Try again later.")));
     };
-    Err(kind.say(status_of(kind), words))
+    Err(refuse_at(kind, status_of(kind), words))
 }
 
 /// The status `/v1/source` answers a lender's refusal with, by its kind alone: never a status the lender chose.
-fn status_of(kind: LendRefusal) -> StatusCode {
+fn status_of(kind: Kind) -> StatusCode {
     match kind {
-        LendRefusal::Closed
-        | LendRefusal::Pass
-        | LendRefusal::Unvouched
-        | LendRefusal::Unasked
-        | LendRefusal::Stopped
-        | LendRefusal::Removed
-        | LendRefusal::Ended
-        | LendRefusal::Using => StatusCode::FORBIDDEN,
-        LendRefusal::Unlent | LendRefusal::Path => StatusCode::NOT_FOUND,
-        LendRefusal::Limit | LendRefusal::Share => StatusCode::TOO_MANY_REQUESTS,
-        LendRefusal::Full => StatusCode::SERVICE_UNAVAILABLE,
-        LendRefusal::Away => StatusCode::BAD_GATEWAY,
-        LendRefusal::Fault => StatusCode::INTERNAL_SERVER_ERROR,
+        Kind::Closed
+        | Kind::Pass
+        | Kind::Unvouched
+        | Kind::Unasked
+        | Kind::Stopped
+        | Kind::Removed
+        | Kind::Ended
+        | Kind::Using => StatusCode::FORBIDDEN,
+        Kind::Unlent | Kind::Path => StatusCode::NOT_FOUND,
+        Kind::Limit | Kind::Share => StatusCode::TOO_MANY_REQUESTS,
+        Kind::Full => StatusCode::SERVICE_UNAVAILABLE,
+        Kind::Away => StatusCode::BAD_GATEWAY,
+        Kind::Fault => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }

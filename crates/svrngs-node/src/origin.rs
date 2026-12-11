@@ -16,7 +16,7 @@ use svrngs_core::pass::{Label, Pass, Whose};
 
 use crate::door::feed::{Direction, Outcome};
 use crate::door::REFUSED_HEADER;
-use crate::door::{self, choices::Said, LendRefusal, Who, LEND_ROUTE, PASS_HEADER};
+use crate::door::{self, choices::Said, refuse, refuse_at, Kind, Who, LEND_ROUTE, PASS_HEADER};
 use crate::events::{Event, Got};
 use crate::folder::carried::Handled;
 use crate::iroh::{Alpn, Contact};
@@ -68,7 +68,8 @@ impl Appending {
                 let kind = kind.to_str().ok().and_then(|k| Program::parse(k).ok());
                 Self::Program(kind.ok_or_else(|| {
                     tracing::debug!(target: "origin", "origin: refused — a program named no kind it accepts entries of that svrngs reads");
-                    LendRefusal::Closed.say(
+                    refuse_at(
+                        Kind::Closed,
                         StatusCode::BAD_REQUEST,
                         "name the app in x-svrngs-append to accept its entries",
                     )
@@ -191,7 +192,7 @@ pub(crate) fn router(asking: Asking) -> Router {
 async fn lent(State(at): State<Asking>, mut req: Request) -> Result<Response, Response> {
     let Some(label) = label_of(req.headers().get(header::HOST)) else {
         tracing::debug!(target: "origin", host = ?req.headers().get(header::HOST), "origin: refused — no lend's host");
-        return Err(LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here"));
+        return Err(refuse(Kind::Unlent, "nothing is lent here"));
     };
     if req.uri().path() == crate::session::OPEN_PATH {
         let ours = at.sessions.ours(peer(&req), &*at.host.transport).await;
@@ -214,10 +215,10 @@ async fn lent(State(at): State<Asking>, mut req: Request) -> Result<Response, Re
         shown = crate::play::shown(&at, &label, &mut req).await?;
     }
     let route = AppRoute::of(req.uri().path_and_query().map_or("/", |p| p.as_str()));
-    let refuse = |why: &str| Err(LendRefusal::closed(why));
+    let closed = |why: &str| Err(refuse(Kind::Closed, why));
     if shown == Shown::Played && (cap.is_some() || route != AppRoute::Own) {
         tracing::debug!(target: "origin", %label, ?route, "origin: refused — a program Play let in asked what svrngs answers here, not the lend");
-        return refuse(&crate::play::Unplayed::Svrngs.to_string());
+        return closed(&crate::play::Unplayed::Svrngs.to_string());
     }
     let mut own_proof = shown == Shown::Session;
     let mut appending = Appending::for_request(shown, req.headers())?;
@@ -259,21 +260,21 @@ async fn lent(State(at): State<Asking>, mut req: Request) -> Result<Response, Re
         && !matches!(*req.method(), Method::GET | Method::HEAD)
     {
         tracing::debug!(target: "origin", %label, method = %req.method(), ?appending, "origin: refused — a write with this origin's proof but not from its own page's intent");
-        return refuse("only this origin's client may submit a write");
+        return closed("only this origin's client may submit a write");
     }
     let program = matches!(shown, Shown::Token | Shown::Played).then(|| label.clone());
     let Some(app) = program.or_else(|| app_of(req.headers(), &label)) else {
         tracing::debug!(target: "origin", %label, "origin: refused — from another page that names no origin");
-        return refuse("a page reaches another lend only by fetch, which says where it is from");
+        return closed("a page reaches another lend only by fetch, which says where it is from");
     };
     if own_proof && app != label {
         tracing::debug!(target: "origin", %label, %app, "origin: refused — this origin's proof, from a page its fetch names as another app's");
-        return refuse("an origin's proof cannot name another app");
+        return closed("an origin's proof cannot name another app");
     }
     match route {
         AppRoute::Reads | AppRoute::To if app != label => {
             tracing::debug!(target: "origin", %label, %app, to = route == AppRoute::To, "origin: refused — another app's page asks the lends this one reads, or opens one");
-            return refuse("only an app's own origin may ask its capabilities");
+            return closed("only an app's own origin may ask its capabilities");
         }
         AppRoute::To => return crate::surface::to(&at, &label, req.uri().clone()).await,
         AppRoute::Reads => {
@@ -344,7 +345,7 @@ fn inert(answer: Response) -> Handled {
     tracing::debug!(target: "origin", status = parts.status.as_u16(), ?essence, ?data, "origin: a lend's answer to a carried page: a data type named by svrngs, or refused, or no body");
     if given.is_some() && data.is_none() {
         let why = "a carried app reads data from a lend, nothing a browser runs";
-        return Err(LendRefusal::closed(why.to_string()));
+        return Err(refuse(Kind::Closed, why.to_string()));
     }
     parts
         .headers
@@ -372,7 +373,7 @@ async fn routed(
     (read, tail): (Option<Label>, String),
     req: Request,
 ) -> Handled {
-    let closed = |why: &str| LendRefusal::closed(why.to_string());
+    let closed = |why: &str| refuse(Kind::Closed, why.to_string());
     let read = read.filter(|_| app == label);
     tracing::debug!(target: "origin", %label, %app, read = ?read.as_ref().map(Label::as_str), "origin: a carried app's page reaches a lend at its own origin, refused from another page or naming none");
     let read =
@@ -458,7 +459,7 @@ pub(crate) async fn reach(
             tracing::debug!(target: "origin", %label, %app, stopped, "origin: a borrowed lend, on the connection kept to its library on the pass holders' protocol, unless its library stopped it");
             if !stopped {
                 let pass = own_pass(at, Some(&link.token.key()), &app, &label)
-                    .ok_or_else(|| LendRefusal::fault("this computer could not sign a pass"))?;
+                    .ok_or_else(|| refuse(Kind::Fault, "this computer could not sign a pass"))?;
                 req.headers_mut().insert(PASS_HEADER, pass);
                 let lent = (&label, (Some(&link.lend), Some(link.from.as_str())));
                 let mut answer =
@@ -466,17 +467,17 @@ pub(crate) async fn reach(
                 // A pass the link's key just signed, refused as a pass: the library no longer lists that key (B5, B6).
                 // Refused as unvouched, it still does.
                 let kind = answer.headers().get(REFUSED_HEADER);
-                if kind.is_some_and(|k| k == LendRefusal::Unvouched.as_str()) {
+                if kind.is_some_and(|k| k == Kind::Unvouched.as_str()) {
                     tracing::debug!(target: "origin", %label, "origin: refused — the library lists the link's key but did not take this pass, its clock and this one's apart or another reason of its own; said in the link's names, nothing marked");
                     let words = crate::borrow::said_unvouched(&link.from, &link.to, &link.lend);
-                    return Err(LendRefusal::Unvouched.say(StatusCode::FORBIDDEN, words));
+                    return Err(refuse(Kind::Unvouched, words));
                 }
-                if kind.is_some_and(|k| k == LendRefusal::Full.as_str()) {
+                if kind.is_some_and(|k| k == Kind::Full.as_str()) {
                     tracing::debug!(target: "origin", %label, "origin: refused — the library's limit of computers at once under the link's key is reached; said in the link's names, not asked again");
                     let words = crate::borrow::said_busy(&link.from, &link.to, &link.lend);
-                    return Err(LendRefusal::Full.say(StatusCode::SERVICE_UNAVAILABLE, words));
+                    return Err(refuse(Kind::Full, words));
                 }
-                if kind.is_none_or(|k| k != LendRefusal::Pass.as_str()) {
+                if kind.is_none_or(|k| k != Kind::Pass.as_str()) {
                     // The library is in no group of this computer's: nothing
                     // it answers is written as anyone here.
                     answer.headers_mut().remove(APPEND_HEADER);
@@ -488,11 +489,11 @@ pub(crate) async fn reach(
                     tracing::error!(target: "origin", %label, %error, "origin: a borrow link its library no longer takes could not be marked stopped here, so the next open asks again");
                 }
             }
-            return Err(LendRefusal::closed(link.said_stopped()));
+            return Err(refuse(Kind::Closed, link.said_stopped()));
         }
     };
     let pass = own_pass(at, None, &app, &label)
-        .ok_or_else(|| LendRefusal::fault("this computer could not say which app asks"))?;
+        .ok_or_else(|| refuse(Kind::Fault, "this computer could not say which app asks"))?;
     req.headers_mut().insert(PASS_HEADER, pass);
     tracing::debug!(target: "origin", %label, %app, lender, "origin: another computer's lend, through the dial to its door, the app in this computer's own pass");
     let name = at.lenders.named(&label);
@@ -532,16 +533,16 @@ async fn appended(
     let Some(named) = answer.headers_mut().remove(APPEND_HEADER) else {
         return Ok(answer);
     };
-    let refuse = |why: &str| Err(LendRefusal::closed(why));
+    let closed = |why: &str| Err(refuse(Kind::Closed, why));
     if let Appending::Denied(why) = appending {
         tracing::debug!(target: "origin", %label, ?why, "origin: refused — a lent app's answer named entries this request did not consent to, so none is written and the answer withheld");
-        return refuse("this request did not authorize entries from the app");
+        return closed("this request did not authorize entries from the app");
     }
     let (rail, (contact, lender)) = (&at.host.rail, serving.dialled(&at.host.actor));
     let lend = declared(at, label, serving).await;
     if let Some(l) = lend.as_ref().filter(|l| !appending.permits(&l.kind)) {
         tracing::debug!(target: "origin", %label, kind = %l.kind.as_str(), ?appending, "origin: refused — the lend's declared kind is not the one the program accepts entries of");
-        return refuse("this app is not the one x-svrngs-append named, so no entry was written");
+        return closed("this app is not the one x-svrngs-append named, so no entry was written");
     }
     let who = contact.and_then(|_| rail.standing_anywhere(lender));
     let whose = who.map_or("Your".into(), |(_, m)| format!("{}’s", m.person));
@@ -549,7 +550,7 @@ async fn appended(
     let what = format!("{whose} {name}");
     let acts: Vec<Value> = serde_json::from_slice(named.as_bytes()).map_err(|why| {
         tracing::debug!(target: "origin", %label, %why, "origin: refused a malformed append declaration; no success-shaped substitution");
-        LendRefusal::Closed.say(StatusCode::UNPROCESSABLE_ENTITY, format!("{what} answered with entries svrngs cannot read, so they were not saved."))
+        refuse_at(Kind::Closed, StatusCode::UNPROCESSABLE_ENTITY, format!("{what} answered with entries svrngs cannot read, so they were not saved."))
     })?;
     let judged = |act: &Value| {
         let lend = lend.as_ref().ok_or(Unwritten::Unread)?;
@@ -582,7 +583,7 @@ async fn appended(
     };
     let acts = acts.iter().map(judged).collect::<Result<Vec<_>, _>>().map_err(|why| {
         tracing::debug!(target: "origin", %label, ?why, ?named, "origin: refused — a lent app's act, not written as the person asking, and its answer withheld");
-        LendRefusal::closed(format!("{what} {why}, so it was not saved."))
+        refuse(Kind::Closed, format!("{what} {why}, so it was not saved."))
     })?;
     // An app's bug reaches here as the person; a program with the token is
     // the person, outside the budget (`carried::spent`).
@@ -614,7 +615,7 @@ async fn appended(
         if taken.is_none_or(|t| t["counted"] != true) {
             let said =
                 format!("Saved on this computer. {what} shows it once {whose} computer has it.");
-            return Err(LendRefusal::Away.say(StatusCode::BAD_GATEWAY, said));
+            return Err(refuse(Kind::Away, said));
         }
     }
     Ok(answer)
@@ -679,7 +680,7 @@ pub(crate) async fn serving(at: &Asking, label: &Label) -> Result<Serving, Respo
     let (root, contact) = (at.host.rail.root(), at.host.contact(&key));
     let link = crate::borrow::kept(root, label).map_err(|error| {
         tracing::error!(target: "origin", %label, %error, "origin: refused — the borrow link kept for this lend does not read back");
-        LendRefusal::fault("This computer keeps a borrow link for this lend but cannot read it. Paste the link again on your home page.")
+        refuse(Kind::Fault, "This computer keeps a borrow link for this lend but cannot read it. Paste the link again on your home page.")
     })?;
     let link = link.filter(|l| contact.is_none() || !l.stopped(root));
     tracing::debug!(target: "origin", %label, kept = link.is_some(), contact = contact.is_some(), "origin: a lend a borrow link pasted here opens, or none is kept, or the one kept is stopped and a group held here reaches its computer");
@@ -698,7 +699,7 @@ fn lender_of(at: &Asking, label: &Label, keys: Vec<String>) -> Result<String, Re
     tracing::debug!(target: "origin", %label, ?keys, found, "origin: a carried app, served by the first computer carrying it that is reached from here");
     found
         .cloned()
-        .ok_or_else(|| LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here"))
+        .ok_or_else(|| refuse(Kind::Unlent, "nothing is lent here"))
 }
 
 /// A lend's name and its lender's, where they are known here.
@@ -756,7 +757,7 @@ impl Lenders {
 fn uri_of(target: &str) -> Result<Uri, Response> {
     target
         .parse()
-        .map_err(|_| LendRefusal::bad_path("your computer cannot read that address"))
+        .map_err(|_| refuse(Kind::Path, "your computer cannot read that address"))
 }
 
 /// A lender in no held group is refused, so no page makes this computer dial a stranger; said as a cut where a held
@@ -767,7 +768,7 @@ fn refused(at: &Asking, label: &Label, lender: &str) -> Response {
     let mut held = rail.namespaces().unwrap_or_default().into_iter();
     let Some((r, id)) = held.find_map(|id| Some((rail.register(&id).ok().filter(cut)?, id))) else {
         tracing::debug!(target: "origin", %label, lender, "origin: refused — the label names no computer standing in a group held here");
-        return LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here");
+        return refuse(Kind::Unlent, "nothing is lent here");
     };
     let left = (r.removals.iter()).find(|x| x.key == me && x.said == RemovalSaid::Left);
     tracing::debug!(target: "origin", %label, group = id, left = left.is_some(), "origin: refused — this computer was cut from a group the lender stands in, so the cut is said");
@@ -777,13 +778,13 @@ fn refused(at: &Asking, label: &Label, lender: &str) -> Response {
     let name = seed_of(at, &id).map_or("this group".into(), |s| s.name().as_str().to_string());
     let day = chrono::DateTime::from_timestamp(left.at, 0).map(|t| t.with_timezone(&chrono::Local));
     let on = day.map_or(String::new(), |t| t.format(" on %-d %b").to_string());
-    LendRefusal::Removed.say(StatusCode::FORBIDDEN, format!("You left {name}{on}"))
+    refuse(Kind::Removed, format!("You left {name}{on}"))
 }
 
 /// The lender's computer could not be reached.
 pub(crate) fn away() -> Response {
-    LendRefusal::Away.say(
-        StatusCode::BAD_GATEWAY,
+    refuse(
+        Kind::Away,
         "the computer that lends this did not answer; try again later",
     )
 }
@@ -842,7 +843,7 @@ async fn carried(
     // that is no kind this svrngs knows stays an answer with its status.
     let status = answer.status().as_u16();
     let marked = answer.headers().get(REFUSED_HEADER);
-    let refused = marked.and_then(|kind| LendRefusal::read(kind.as_bytes()));
+    let refused = marked.and_then(|kind| Kind::read(kind.as_bytes()));
     tracing::debug!(target: "origin", label, status, ?marked, ?refused, "origin: the lender's computer answered — said refused by the kind its door marked, or answered where it marked none, or one this svrngs does not know");
     let answered = Outcome::Answered { status };
     ask.outcome = refused.map_or(answered, |refusal| Outcome::Refused { refusal });

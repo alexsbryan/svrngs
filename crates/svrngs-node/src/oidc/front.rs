@@ -11,7 +11,7 @@ use svrngs_core::token::Subject;
 
 use super::provider::S256Challenge;
 use super::{Code, Provider};
-use crate::door::{LendPath, LendRefusal};
+use crate::door::{refuse, refuse_at, Kind, LendPath};
 use crate::lend::{Lend, SignInWithSvrngs};
 
 /// Answer the person's browser at the authorize path, or refuse the ask;
@@ -66,7 +66,10 @@ pub(crate) fn authorize(
         nonce: asked("nonce").map(Into::into),
     });
     let Some(code) = minted else {
-        return LendRefusal::fault("this computer's clock cannot be read, so it signs nobody in");
+        return refuse(
+            Kind::Fault,
+            "this computer's clock cannot be read, so it signs nobody in",
+        );
     };
     let query = [("code", code.as_str())].into_iter();
     let location = back.location(query.chain(asked("state").map(|state| ("state", state))));
@@ -92,5 +95,5 @@ fn refused(lend: &Lend, why: &str) -> Response {
     let name = &lend.name;
     tracing::debug!(target: "oidc", lend = %name, why, "oidc: refused — the app's ask at the authorize path");
     let words = format!("{name} asked to sign you in in a way svrngs does not answer: {why}");
-    LendRefusal::Closed.say(StatusCode::BAD_REQUEST, words)
+    refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, words)
 }

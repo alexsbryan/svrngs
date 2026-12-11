@@ -22,7 +22,8 @@ use svrngs_db::{Db, Refused, Set, Took};
 use tokio::sync::watch;
 
 use super::{blob::People, dirs_of, Asker, Folders};
-use crate::door::LendRefusal::{self, Away, Closed, Fault, Path as Malformed, Unlent};
+use crate::door::Kind::{self, Away, Closed, Fault, Path as Malformed, Unlent};
+use crate::door::{refuse, refuse_at};
 use crate::group::Seed;
 use crate::iroh::Dialer;
 use crate::lend::{AppName, Lend, Program, Source};
@@ -69,7 +70,7 @@ pub(crate) type Said = Result<(String, String), String>;
 
 /// Why the door answers a carried app's request itself: its kind, status
 /// and words, said and traced once ([`Folders::open`]).
-type Withheld = (LendRefusal, u16, &'static str);
+type Withheld = (Kind, u16, &'static str);
 const UNREAD: Withheld = (Fault, 500, "its group cannot be read on this computer");
 const NOT_HERE: Withheld = (Unlent, 404, "nothing is here by that name");
 const NOT_YET: Withheld = (Away, 503, "this computer does not hold it yet");
@@ -93,7 +94,7 @@ const UNWRITTEN: Withheld = (Fault, 500, "your group’s folder can’t be writt
 
 /// svrngs's own answer for `refused`.
 fn said((kind, status, why): Withheld) -> Response {
-    kind.say(StatusCode::from_u16(status).expect("a status"), why)
+    refuse_at(kind, StatusCode::from_u16(status).expect("a status"), why)
 }
 
 /// `refused`, for `group`, its cause traced, which the asker is not told
@@ -677,7 +678,7 @@ impl Folders {
         tracing::debug!(target: "folder", group, %app, %person, elsewhere, "carried: a write as the person, refused from any device but this computer");
         if elsewhere {
             let why = format!("Open {app} from your home page to write in it.");
-            return Ok(LendRefusal::closed(why));
+            return Ok(refuse(Kind::Closed, why));
         }
         let body = (to_bytes(req.into_body(), WRITE_MOST).await).map_err(|_| TOO_LARGE)?;
         let act = app.act(&body).ok_or(NOT_AN_ACT)?;
@@ -1072,7 +1073,7 @@ fn wait_at(due: i64, (now, per_hour): (i64, i64)) -> i64 {
 /// act on, and `Retry-After`, since agents and fetch wrappers read that.
 pub(crate) fn budget_refused(app: &str, wait: i64) -> Response {
     let words = format!("{app} is writing faster than an app may here, about {WRITES_AN_HOUR} entries an hour, because every member keeps each one for good. It can write again in {wait} seconds.");
-    let refused = LendRefusal::Limit.say(StatusCode::TOO_MANY_REQUESTS, words);
+    let refused = refuse(Kind::Limit, words);
     ([(header::RETRY_AFTER, wait.to_string())], refused).into_response()
 }
 

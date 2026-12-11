@@ -1269,7 +1269,8 @@ alike:**
 - *svrngs's word told from the lend's*: every answer svrngs makes in a
   lend's place — the door's refusals, the lend's worker's and the
   computer's — carries `x-svrngs-refused`, naming which, and a lend's own
-  answer never does (`door::LendRefusal`). The words:
+  answer never does (`door::refuse`). The words, each with its one status
+  (`contract/svrngs.yaml`, `Kind`):
   - `away`: the lender's computer, or the lend's service on it, did not
     answer.
   - `pass`: the pass does not open the lend now; its signer is no listed
@@ -2950,7 +2951,7 @@ behind — is each unit's inventory, PLAN §4. How a piece comes over:
 | `svrngs-node` | the adapters: sync and its route over iroh; redemption; the loopback record API and its live lane; the member door, its limit and shares, its sign-in with svrngs and each person's choices; the list of what members lend; each lend's origin on this computer; where this computer is, and on which network, by its router's hardware address; the room, each lend on it served on the network it was turned on at; the home page; the lender's sign-in key and its JWKS | each lend's declaration and secret, and each person's choices for it; who is using each lend now; each lender's sign-in key; the lends on for the room, and the network each was turned on at |
 | `svrngs-web` | the page's dial, wasm only, in `web/` with its static shell, drawn as the home page is ("The pages draw one way", below), and a workspace of its own: a browser's endpoint dialling a group's computer by key over a relay, HTTP over the dial, joining, and the worker that serves each lend at its own origin with a pass | none: the page's store holds the key, sealed; a lend's origin's store holds its pass and its cookies |
 | `svrngs-kx` | the page's key exchange: ring's rustls provider with the hybrid group X25519MLKEM768 offered first, in Rust alone, so it builds for a browser; a crate of the workspace, which `web/` takes by path as it takes `svrngs-core`, so its tests meet a computer's group natively | none |
-| `svrngs-contract` | the app contract's names, made from `contract/svrngs.yaml`, its one home: the headers, routes and rule a lend's answer at a page is rebuilt by, which the node re-exports and the pages read as `contract.js` | none |
+| `svrngs-contract` | the app contract's names, made from `contract/svrngs.yaml`, its one home: the headers, routes, refusal words with their statuses, and rule a lend's answer at a page is rebuilt by, which the node re-exports and the pages read as `contract.js` | serde |
 | `svrngs` | the command and the process: `new`, `join`, `link`, `share`, `unshare`, `room`, `remove`, `handover`, `leave` and `relay`; the bare command runs the node for every group this computer holds and prints where the home page opens | a device's keys; each group's seed |
 
 Every dial the transport makes to a member's computer, and a phone's page's

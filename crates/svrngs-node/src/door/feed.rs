@@ -11,7 +11,7 @@ use serde::Serialize;
 use tokio::sync::broadcast::{self, error::RecvError};
 
 use super::usage::Usage;
-use super::{LendRefusal, PersonKey};
+use super::{Kind, PersonKey};
 use crate::iroh::Via;
 
 /// How many events a listener may fall behind: past it the oldest are gone and it is told how many ([`heard`]); about a
@@ -92,7 +92,7 @@ pub(crate) enum Outcome {
     /// the other computer's door's.
     Answered { status: u16 },
     /// This computer's door answered in the lend's place, by this kind.
-    Refused { refusal: LendRefusal },
+    Refused { refusal: Kind },
     /// It ended with no answer: its asker left first.
     Cut,
     /// The other computer was not reached ([`crate::iroh::Unsent::kind`]).

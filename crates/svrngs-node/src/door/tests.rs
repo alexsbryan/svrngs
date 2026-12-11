@@ -252,7 +252,7 @@ async fn the_totals_count_only_asks_the_door_carried_for_another_computer() {
     drop(carried);
     let mut refused = asked_of_you(&feed, "model");
     refused.outcome = feed::Outcome::Refused {
-        refusal: LendRefusal::Full,
+        refusal: Kind::Full,
     };
     drop(refused);
     drop(
@@ -306,7 +306,7 @@ async fn an_event_says_who_which_lend_and_how_it_ended_and_never_what() {
     let ends = [
         (
             feed::Outcome::Refused {
-                refusal: LendRefusal::Full,
+                refusal: Kind::Full,
             },
             Some(("refusal", "full")),
         ),
@@ -337,7 +337,7 @@ async fn an_event_says_who_which_lend_and_how_it_ended_and_never_what() {
     }
     let mut refused = asked_of_you(&feed, "trees");
     refused.outcome = feed::Outcome::Refused {
-        refusal: LendRefusal::Unlent,
+        refusal: Kind::Unlent,
     };
     drop(refused);
     let once = line(&mut heard).await;
@@ -352,16 +352,16 @@ async fn an_event_says_who_which_lend_and_how_it_ended_and_never_what() {
 /// non-kind read as `Away`; any case read.
 #[test]
 fn a_refusal_s_kind_is_read_back_from_its_one_spelling_and_no_other_word() {
-    for kind in LendRefusal::ALL {
-        let read = LendRefusal::read(kind.as_str().as_bytes());
-        assert_eq!(read.map(LendRefusal::as_str), Some(kind.as_str()));
+    for kind in Kind::ALL {
+        let read = Kind::read(kind.as_str().as_bytes());
+        assert_eq!(read.map(Kind::as_str), Some(kind.as_str()));
         assert_eq!(read.map(|k| format!("{k:?}")), Some(format!("{kind:?}")));
     }
     let spelt: std::collections::BTreeSet<&str> =
-        LendRefusal::ALL.iter().map(|kind| kind.as_str()).collect();
+        Kind::ALL.iter().map(|kind| kind.as_str()).collect();
     assert_eq!(
         spelt.len(),
-        LendRefusal::ALL.len(),
+        Kind::ALL.len(),
         "each kind's own word: {spelt:?}"
     );
     assert!(
@@ -369,7 +369,7 @@ fn a_refusal_s_kind_is_read_back_from_its_one_spelling_and_no_other_word() {
         "{spelt:?}"
     );
     for word in ["", "Using", "using ", "busy", "full-up"] {
-        let read = LendRefusal::read(word.as_bytes());
+        let read = Kind::read(word.as_bytes());
         assert!(read.is_none(), "{word:?} is no kind, read as {read:?}");
     }
 }
@@ -709,24 +709,16 @@ fn a_secret_is_read_from_its_store_at_each_ask_and_sent_verbatim() {
 #[tokio::test]
 async fn svrngs_s_own_answers_are_marked_by_kind_in_header_and_body() {
     for (answer, status, kind) in [
+        (refuse(Kind::Unlent, "nothing"), 404, "unlent"),
         (
-            LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing"),
-            404,
-            "unlent",
-        ),
-        (
-            LendRefusal::Path.say(StatusCode::FORBIDDEN, "refused"),
+            refuse_at(Kind::Path, StatusCode::FORBIDDEN, "refused"),
             403,
             "path",
         ),
-        (LendRefusal::bad_path("steps out"), 400, "path"),
-        (
-            LendRefusal::Away.say(StatusCode::BAD_GATEWAY, "asleep"),
-            502,
-            "away",
-        ),
-        (LendRefusal::closed("not yours"), 403, "closed"),
-        (LendRefusal::fault("unreadable"), 500, "fault"),
+        (refuse(Kind::Path, "steps out"), 400, "path"),
+        (refuse(Kind::Away, "asleep"), 502, "away"),
+        (refuse(Kind::Closed, "not yours"), 403, "closed"),
+        (refuse(Kind::Fault, "unreadable"), 500, "fault"),
         (gone(), 403, "removed"),
     ] {
         assert_eq!(said(&answer).0, status, "{kind}");
@@ -1946,8 +1938,8 @@ fn a_large_answer_over_the_build_s_relay_is_refused_while_its_share_is_spent() {
         "over a direct path it is never refused"
     );
 
-    let refused = LendRefusal::Share.say(
-        StatusCode::TOO_MANY_REQUESTS,
+    let refused = refuse(
+        Kind::Share,
         spent_words(Some(Person::parse("Sam").unwrap())),
     );
     assert_eq!(

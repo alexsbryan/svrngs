@@ -20,7 +20,7 @@
 // - GET /join: the borrow links kept here, `[label, lend, from, to, stopped]`
 //   each, home.rs `row`;
 // - GET and POST /v1/room: `InRoom[]`, room/route.rs, its `said` room.rs `Served::said`;
-// - a refusal: its status and `{ error }`, lend.rs `LendRefusal::say`; a
+// - a refusal: its status and `{ error }`, door.rs `refuse`; a
 //   lapsed session's 401, session.rs `refused`.
 // A route with no recorded answer is answered 404 with its name, and kept
 // in `unanswered`, so a law sees what it did not record.

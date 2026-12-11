@@ -206,10 +206,10 @@ every name, route, word and limit an app relies on (svrn-docs
 `rings/current/INTERFACE.md` §15). The `tests` step holds it two ways
 (`crates/svrngs-node/src/surface_list_tests.rs`, reading it with
 serde_yaml): its folder calls, limits and refusal words are the code's
-(each `AppRoute`, each `LendRefusal`, each limit's const), and the code's
+(each `AppRoute`, each `Kind`, each limit's const), and the code's
 are its; and they are the guide's reference tables (`docs/guide/build.md`,
 "The reference", which `svrngs guide` prints), and the guide's are its.
-The planted inputs: a word in the document and not in `LendRefusal`;
+The planted inputs: a word in the document and not in `Kind`;
 `/svrngs-to` taken out of the document while `AppRoute::To` stays; a word
 in the guide's table and not in the document. Each fails a test.
 
@@ -225,7 +225,8 @@ names neither is broken. The planted input: `web/lend.js` listed as made
 What is made from the document is checked in, and the cheap step
 `contract` (`cargo xtask contract --check`, `xtask/src/contract.rs`) makes
 it again in memory and fails on any difference, naming the file:
-`crates/svrngs-contract/src/generated.rs`, the names the node takes, and
+`crates/svrngs-contract/src/generated.rs`, the names and refusal words the
+node takes, and
 `crates/svrngs-node/src/home/contract.js`, the same names for the home
 page and the phone's page and worker. `cargo xtask contract` writes them.
 The planted input: `REFUSED` edited by hand in `contract.js`.

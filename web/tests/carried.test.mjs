@@ -6,7 +6,7 @@
 // the app answers. Both are a browser's scripts, so their functions are cut
 // from their text (as lost-answer.test.mjs and proxied.test.mjs cut
 // lend.js's), each dial a stand-in answering `/carry` as rail.rs `carry`
-// answers it: `{ id, counted }`, or a refusal in door.rs `LendRefusal::said`'s
+// answers it: `{ id, counted }`, or a refusal in door.rs `refuse_with`'s
 // shape, its kind in `x-svrngs-refused`. Moved from
 // crates/svrngs-node/tests/browser/carried.rs, each test named beside the
 // law that holds it now.

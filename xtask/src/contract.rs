@@ -32,8 +32,10 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
     ];
     let version: String = part(&doc, "info.version")?;
     let head = format!("Made by `cargo xtask contract` from {DOCUMENT} {version}");
+    let about: String = part(&doc, "components.schemas.Kind.description")?;
+    let rust = rust(&head, &sets, &data) + &set("Kind", &about, &words(&doc, "Kind", "status")?, "status(self) -> u16");
     let mut same = true;
-    for (file, made) in [(RUST, rust(&head, &sets, &data)), (JS, js(&head, &sets, &data))] {
+    for (file, made) in [(RUST, rust), (JS, js(&head, &sets, &data))] {
         if std::fs::read_to_string(root.join(file)).is_ok_and(|held| held == made) {
             println!("{file}: what {DOCUMENT} makes");
         } else if check {
@@ -56,6 +58,33 @@ fn part<T: DeserializeOwned>(value: &Value, path: &str) -> Result<T, String> {
 /// `words` as a constant's name: `declared-share-bps` is `DECLARED_SHARE_BPS`.
 fn constant(words: &str) -> String {
     words.replace('-', "_").to_uppercase()
+}
+
+/// A word of an open set: its spelling, what happened, and what it maps to (a status, a word).
+type Word = (String, String, String);
+
+/// `schema`'s words with their `x-svrngs-words` rows' `means` and `to`, in order. surface_list_tests.rs holds them to
+/// its list.
+fn words(doc: &Value, schema: &str, to: &str) -> Result<Vec<Word>, String> {
+    let rows: serde_yaml::Mapping = part(doc, &format!("components.schemas.{schema}.x-svrngs-words"))?;
+    let word = |(word, row): (Value, Value)| -> Result<Word, String> {
+        let value = match row[to].as_str() {
+            Some(kind) => format!("Kind::{}", variant(kind)),
+            None => part::<u16>(&row, to)?.to_string(),
+        };
+        Ok((
+            word.as_str().ok_or("a word is text")?.into(),
+            part(&row, "means")?,
+            value,
+        ))
+    };
+    rows.into_iter().map(word).collect()
+}
+
+/// `word` as a variant's name: `not-here` is `NotHere`.
+fn variant(word: &str) -> String {
+    let cap = |w: &str| w.get(..1).unwrap_or_default().to_uppercase() + w.get(1..).unwrap_or_default();
+    word.split(['-', '_']).map(cap).collect()
 }
 
 /// The headers by name less the prefix, the prefix first.
@@ -109,6 +138,29 @@ fn rust(head: &str, sets: &[(&str, Names); 3], data: &[String]) -> String {
         out += &format!("    ({name:?}, {value:?}),\n");
     }
     out + "];\n"
+}
+
+/// `words` as the enum `name`: `ALL`, `as_str`, what each maps to (`fn {to}`), `read` by spelling alone, serialized as
+/// spelt; laid out as rustfmt does.
+fn set(name: &str, about: &str, words: &[Word], to: &str) -> String {
+    let lines =
+        |of: &dyn Fn(&Word, String) -> String| -> String { words.iter().map(|w| of(w, variant(&w.0))).collect() };
+    let each = lines(&|(_, means, _), v| format!("    /// {means}\n    {v},\n"));
+    let all = lines(&|_, v| format!("        Self::{v},\n"));
+    let spelt = lines(&|(word, ..), v| format!("            Self::{v} => {word:?},\n"));
+    let mapped = lines(&|(.., value), v| format!("            Self::{v} => {value},\n"));
+    let n = words.len();
+    format!(
+        "\n/// {about}\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum {name} {{\n{each}}}\n\nimpl {name} {{\n\
+         \x20   pub const ALL: [Self; {n}] = [\n{all}    ];\n\n\
+         \x20   pub const fn as_str(self) -> &'static str {{\n        match self {{\n{spelt}        }}\n    }}\n\n\
+         \x20   pub const fn {to} {{\n        match self {{\n{mapped}        }}\n    }}\n\n\
+         \x20   pub fn read(word: &[u8]) -> Option<Self> {{\n        \
+         Self::ALL.into_iter().find(|w| w.as_str().as_bytes() == word)\n    }}\n}}\n\n\
+         impl serde::Serialize for {name} {{\n    \
+         fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {{\n        \
+         to.serialize_str(self.as_str())\n    }}\n}}\n"
+    )
 }
 
 /// The names as frozen objects, and the types a lend's answer may be, a list as oxfmt lays one past its width.

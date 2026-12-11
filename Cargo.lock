@@ -4839,6 +4839,9 @@ dependencies = [
 [[package]]
 name = "svrngs-contract"
 version = "1.22.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "svrngs-core"

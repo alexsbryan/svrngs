@@ -25,7 +25,7 @@ use svrngs_core::pass::Label;
 
 use crate::borrow::Borrow;
 use crate::door::choices::{own_choices, own_choose, Said, Saying};
-use crate::door::{LendRefusal, PASS_HEADER, REFUSED_HEADER};
+use crate::door::{refuse, refuse_at, refuse_with, Kind, PASS_HEADER, REFUSED_HEADER};
 use crate::folder::carried::Handled;
 use crate::folder::FolderAsk;
 use crate::iroh::Contact;
@@ -100,7 +100,7 @@ async fn port(State(at): State<Asking>) -> Response {
         Ok(chosen) => chosen.map_or(bound, |c| c.port()),
         Err(e) => {
             tracing::warn!(target: "home", error = %e, "home: refused — where its person chose svrngs listens cannot be read");
-            return LendRefusal::fault("it cannot read where you chose svrngs listens");
+            return refuse(Kind::Fault, "it cannot read where you chose svrngs listens");
         }
     };
     let holder = match chosen != bound {
@@ -185,7 +185,7 @@ async fn only_itself(State(at): State<Asking>, mut req: Request, next: Next) -> 
     tracing::debug!(target: "home", path = %req.uri().path(), method = %req.method(), at_own, ?site, ?mode, ?origin, answers, ?shown, opening,
         "home: answered only to an open, then only with its session or the token, from itself, a typed address or, to read, a navigation");
     let intent = crate::session::text(req.headers(), crate::session::INTENT) == "yes";
-    let closed = || LendRefusal::closed("this page answers only itself");
+    let closed = || refuse(Kind::Closed, "this page answers only itself");
     let answer = if opening {
         let from = crate::session::peer(&req);
         let ours = at.sessions.ours(from, &*at.host.transport).await;
@@ -344,7 +344,7 @@ async fn update_apply(State(at): State<Asking>) -> Response {
             } else {
                 StatusCode::SERVICE_UNAVAILABLE
             };
-            LendRefusal::Closed.say(status, e.to_string())
+            refuse_at(Kind::Closed, status, e.to_string())
         }
     }
 }
@@ -494,7 +494,7 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
             done => done.map(|l| l == lend::Limited::Set),
         },
         LendChange::Mine(back) => {
-            let now = crate::door::unix_now().ok_or_else(|| LendRefusal::fault(UNCHANGED))?;
+            let now = crate::door::unix_now().ok_or_else(|| refuse(Kind::Fault, UNCHANGED))?;
             lend::keep_mine(dir, &c.lend, back, now)
         }
         // A set's is its main's, as its groups and limit are (lend.rs `deciding`).
@@ -544,7 +544,7 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
             return readers(&at, &c.lend, &name, &password).await
         }
         LendChange::Key(key) if key.trim().is_empty() => {
-            return Err(LendRefusal::closed("Paste the key first."));
+            return Err(refuse(Kind::Closed, "Paste the key first."));
         }
         LendChange::Key(key) => {
             let (lent, terms) = lent_with_terms(&at, &c.lend).await?;
@@ -554,7 +554,7 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
                 let to = checked(&at, &lent).await?;
                 let tried = share::tried(to, port, how, key.trim()).await;
                 tracing::debug!(target: "home", lend = %c.lend, path, ?tried, "home: a pasted key tried on the lend's service");
-                share::key_said(&lent.kind, tried).map_err(LendRefusal::closed)?;
+                share::key_said(&lent.kind, tried).map_err(|why| refuse(Kind::Closed, why))?;
             }
             share::keep_key(dir, &c.lend, how, key.trim())
         }
@@ -565,11 +565,12 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
                 || axum::http::HeaderValue::from_str(value.trim()).is_err()
             {
                 tracing::debug!(target: "home", lend = %c.lend, "home: refused — a header svrngs keeps for itself, or a value no header carries");
-                return Err(LendRefusal::closed(format!("svrngs can’t add {name} with that: a header of its own, the browser’s, or a value with a line break.")));
+                return Err(refuse(Kind::Closed, format!("svrngs can’t add {name} with that: a header of its own, the browser’s, or a value with a line break.")));
             }
             let (lent, terms) = lent_with_terms(&at, &c.lend).await?;
             if !share::adds_headers(&lent, &terms) {
-                return Err(LendRefusal::closed(
+                return Err(refuse(
+                    Kind::Closed,
                     "It signs each person in, so svrngs adds no header to it.",
                 ));
             }
@@ -590,7 +591,7 @@ async fn checked(at: &Asking, lent: &lend::Lend) -> Result<crate::door::bound::B
     let judged = (at.host.transport.as_ref(), &*at.door.data_dir, lent);
     crate::door::bound::bound(judged).await.map_err(|unsent| {
         tracing::debug!(target: "home", lend = %lent.name, ?unsent, "home: refused — the lender's credential not sent, the lend's port not what they approved");
-        LendRefusal::closed(share::unsent_words(&lent.name, unsent))
+        refuse(Kind::Closed, share::unsent_words(&lent.name, unsent))
     })
 }
 
@@ -601,7 +602,9 @@ async fn lent_with_terms(at: &Asking, name: &LendName) -> Result<(lend::Lend, St
     let Ok(Some(lent)) = found else {
         return Err(unchanged_said(name, found.map(|_| false)));
     };
-    let (terms, _) = terms_of(at, &lent).await.map_err(LendRefusal::closed)?;
+    let (terms, _) = terms_of(at, &lent)
+        .await
+        .map_err(|why| refuse(Kind::Closed, why))?;
     Ok((lent, terms))
 }
 
@@ -609,19 +612,19 @@ async fn lent_with_terms(at: &Asking, name: &LendName) -> Result<(lend::Lend, St
 /// holding it (409, try again), or a declaration that cannot be changed.
 fn unchanged_said(name: &LendName, done: Result<bool, lend::LendError>) -> Response {
     match done {
-        Ok(_) => LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "you lend nothing by that name"),
+        Ok(_) => refuse(Kind::Unlent, "you lend nothing by that name"),
         Err(e @ lend::LendError::Passed) => {
             tracing::debug!(target: "home", lend = %name, "home: refused — the end picked has passed");
-            LendRefusal::Closed.say(StatusCode::BAD_REQUEST, e.to_string())
+            refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, e.to_string())
         }
         Err(e @ lend::LendError::Busy { .. }) => {
             tracing::debug!(target: "home", lend = %name, error = %e, "home: refused — another change to it is being saved");
             let words = "another change to it is being saved: try again";
-            LendRefusal::Closed.say(StatusCode::CONFLICT, words)
+            refuse_at(Kind::Closed, StatusCode::CONFLICT, words)
         }
         Err(e) => {
             tracing::warn!(target: "home", lend = %name, error = %e, "home: refused — the lend's declaration cannot be changed");
-            LendRefusal::fault(UNCHANGED)
+            refuse(Kind::Fault, UNCHANGED)
         }
     }
 }
@@ -636,9 +639,9 @@ fn set_said(name: &LendName, refused: share::SetRefusal) -> Response {
         S::MainGoesWith(main, its) => format!("{main} is in {its}'s bundle: bundle with {its}."),
         S::HasCompanions(_, going) => format!("Others are bundled with it: unbundle {going}."),
         S::Alone(_) => "It isn't bundled with another lend.".to_string(),
-        S::Unkept(..) => return LendRefusal::fault(UNCHANGED),
+        S::Unkept(..) => return refuse(Kind::Fault, UNCHANGED),
     };
-    LendRefusal::Closed.say(StatusCode::CONFLICT, words)
+    refuse_at(Kind::Closed, StatusCode::CONFLICT, words)
 }
 
 /// A short name for a change, for the trace: only the kind is kept, never a
@@ -670,7 +673,7 @@ async fn borrowing(at: &Asking, name: &LendName, (to, from, stop): Borrowing) ->
     if !said(&to) || from.as_deref().is_some_and(|f| !said(f)) {
         tracing::debug!(target: "home", lend = %name, "home: refused — a group's or library's name left empty, or with a character no line can show");
         let why = "Type the group’s name and your library’s.";
-        return Err(LendRefusal::closed(why));
+        return Err(refuse(Kind::Closed, why));
     }
     let (dir, mut since, mut stopped) = (&at.door.data_dir, None, None);
     if stop {
@@ -693,7 +696,7 @@ async fn borrowing(at: &Asking, name: &LendName, (to, from, stop): Borrowing) ->
         at.host.online().await;
         let reached = (at.host.transport.id(), at.host.made_at());
         let made = crate::borrow::lend_to(dir, reached, name, to.clone(), from);
-        let refused = |why: String| Err(LendRefusal::closed(why));
+        let refused = |why: String| Err(refuse(Kind::Closed, why));
         link = Some(match made.map_err(|e| unchanged_said(name, Err(e)))? {
             Ok(made) => made.encode(),
             Err(lend::Trusting::Listed) => return refused(format!("{name} has a link for {to} already. To make a fresh one, press New link on their line.")),
@@ -713,7 +716,7 @@ async fn borrowing(at: &Asking, name: &LendName, (to, from, stop): Borrowing) ->
 fn chosen(at: &Asking, groups: &[String]) -> Result<(), Response> {
     let held = at.door.rail.namespaces().map_err(|e| {
         tracing::warn!(target: "home", error = %e, "home: refused — the groups held cannot be listed");
-        LendRefusal::fault("this computer cannot read which groups it holds")
+        refuse(Kind::Fault, "this computer cannot read which groups it holds")
     })?;
     let stands = |id: &String| crate::door::stands_here(&at.door.rail, id);
     let Some(unknown) = groups.iter().find(|id| !held.contains(id) || !stands(id)) else {
@@ -723,7 +726,7 @@ fn chosen(at: &Asking, groups: &[String]) -> Result<(), Response> {
     let words = format!(
         "{unknown} is not a group you are in on this computer: choose one of the groups shown."
     );
-    Err(LendRefusal::Closed.say(StatusCode::BAD_REQUEST, words))
+    Err(refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, words))
 }
 
 /// `POST /lent` with `to: "sign-in"`: a client id and secret for `name`, kept at 0600 and shown once
@@ -732,7 +735,7 @@ async fn sign_in(at: &Asking, name: &LendName) -> Handled {
     let dir = &at.door.data_dir;
     let client = crate::oidc::client().map_err(|e| {
         tracing::warn!(target: "home", lend = %name, error = %e, "home: refused — no sign-in client can be made");
-        LendRefusal::fault("this computer cannot make a sign-in for it")
+        refuse(Kind::Fault, "this computer cannot make a sign-in for it")
     })?;
     // Read, changed and written under the lend's lock, as every change is
     // (`lend::mutate`), so it never writes back an audience read stale.
@@ -746,7 +749,8 @@ async fn sign_in(at: &Asking, name: &LendName) -> Handled {
     match done {
         Ok(true) if had => {
             tracing::debug!(target: "home", lend = %name, "home: refused — it signs people in with svrngs already");
-            return Err(LendRefusal::Closed.say(
+            return Err(refuse_at(
+                Kind::Closed,
                 StatusCode::CONFLICT,
                 format!("{name} already signs people in with svrngs: make a new secret with `svrngs share <port> --sign-in-with-svrngs`."),
             ));
@@ -773,13 +777,13 @@ async fn readers(at: &Asking, name: &LendName, account: &str, password: &str) ->
     else {
         tracing::debug!(target: "home", lend = %name, "home: refused — no account can be given for this program");
         let why = format!("svrngs doesn’t know how to sign in to {name}.");
-        return Err(LendRefusal::closed(why));
+        return Err(refuse(Kind::Closed, why));
     };
     let to = checked(at, &lent).await?;
     let line = share::sign_in_readers(to, port, how, account, password).await;
     let line = line.map_err(|why| {
         tracing::debug!(target: "home", lend = %name, why, "home: refused — the account was not let in");
-        LendRefusal::closed(format!("{name} didn’t let that account in: {why}."))
+        refuse(Kind::Closed, format!("{name} didn’t let that account in: {why}."))
     })?;
     tracing::debug!(target: "home", lend = %name, "home: the apps' account signed in once, what it gave kept");
     let kept = lend::keep_readers(&at.door.data_dir, name, (lend::SECRET_HEADER, &line));
@@ -801,7 +805,7 @@ fn shown(port: NonZeroU16, kind: Option<&Program>, name: Option<&LendName>, term
 /// Which read failed, said, and traced with its error (#160).
 fn unread(why: &str, error: &dyn std::fmt::Display) -> Response {
     tracing::warn!(target: "home", why, %error, "home: refused — what runs here not offered, nor lent");
-    LendRefusal::fault(why)
+    refuse(Kind::Fault, why)
 }
 
 /// The one TCP port `GET /running` is asked about, a kept program's Lend's (#45); none, every port.
@@ -899,7 +903,7 @@ async fn lend_one(
     // two closed sets met here each said apart (#161).
     let refused = |why: &str, error: &dyn std::fmt::Display| {
         tracing::debug!(target: "home", why, %error, "home: refused — not lent from the page");
-        LendRefusal::Closed.say(StatusCode::BAD_REQUEST, why)
+        refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, why)
     };
     // What the page sent: a port that is none, 0 or past 65535, else a
     // body the page never sends.
@@ -1004,14 +1008,14 @@ async fn lend_one(
         return Err(refused(&unshown, &port));
     }
     let name = &lend.name;
-    let held = lend::read(dir, name).map_err(|e| LendRefusal::fault(e.to_string()))?;
+    let held = lend::read(dir, name).map_err(|e| refuse(Kind::Fault, e.to_string()))?;
     if held.is_some() {
         let why = format!("You already lend something called {name}: give it another name.");
         return Err(refused(&why, name));
     }
     let confirming = path.as_str() == "/running/confirm";
     if confirming {
-        let token = token.ok_or_else(|| LendRefusal::closed(plan::REVIEW_AGAIN))?;
+        let token = token.ok_or_else(|| refuse(Kind::Closed, plan::REVIEW_AGAIN))?;
         if let Some(report) = run::confirm(&token, &observed, |p| {
             intent.execute(p, &witness, lend::Credentials::Replace(None))
         }) {
@@ -1028,7 +1032,7 @@ async fn lend_one(
                     Value::from(offers.then(|| crate::folder::save_terms(dir, &lend, &terms)));
                 return Ok(Json(lent).into_response());
             }
-            return Err(LendRefusal::closed(reviewed.report_words(&report)));
+            return Err(refuse(Kind::Closed, reviewed.report_words(&report)));
         }
     }
     // The review, nothing lent: when, who, send paths, kept-back paths and other terms rows; terms and token posted
@@ -1113,7 +1117,7 @@ pub enum Unlinked {
 impl IntoResponse for Unlinked {
     fn into_response(self) -> Response {
         match self {
-            Unlinked::Closed(why) => LendRefusal::closed(why),
+            Unlinked::Closed(why) => refuse(Kind::Closed, why),
             Unlinked::Unminted(crate::invite::Unminted::NotIn) => {
                 let why = "you are not in that group on this computer";
                 crate::api::refuse(StatusCode::FORBIDDEN, "not_in", why)
@@ -1187,8 +1191,8 @@ async fn stop(State(at): State<Asking>, Json([group, visit]): Json<[String; 2]>)
                 serde_json::json!({ "op": "correct", "corrects": visit, "replacement": null });
             crate::rail::append_act(&at.host.rail, &group, act, None).await
         }
-        Ok(false) => LendRefusal::closed("you host no such visit here"),
-        Err(e) => LendRefusal::fault(e.to_string()),
+        Ok(false) => refuse(Kind::Closed, "you host no such visit here"),
+        Err(e) => refuse(Kind::Fault, e.to_string()),
     }
 }
 
@@ -1199,7 +1203,7 @@ async fn slots(State(at): State<Asking>, Json((group, n)): Json<(String, u8)>) -
         Ok(()) => Json(n).into_response(),
         Err(why) => {
             tracing::debug!(target: "home", group, why, "home: refused — how many each computer can have visiting stays as it was");
-            LendRefusal::closed(why)
+            refuse(Kind::Closed, why)
         }
     }
 }
@@ -1215,9 +1219,10 @@ async fn set_terms(State(at): State<Asking>, Json(terms): Json<AskTerms>) -> Res
     tracing::debug!(target: "home", ?terms, ?kept, "home: the asks' terms chosen, or why not kept");
     match kept {
         Ok(()) => Json(terms).into_response(),
-        Err(e) => LendRefusal::fault(format!(
-            "This computer could not keep it ({e}). Choose again."
-        )),
+        Err(e) => refuse(
+            Kind::Fault,
+            format!("This computer could not keep it ({e}). Choose again."),
+        ),
     }
 }
 
@@ -1245,7 +1250,10 @@ async fn let_in(State(at): State<Asking>, Json([group, key]): Json<[String; 2]>)
         .filter(|a| a.req.group == group && !a.yes);
     let (Some(ask), Some(now)) = (ask, crate::door::unix_now()) else {
         tracing::debug!(target: "home", group, key, "home: refused Let in — nobody waits by that key, or no clock");
-        return LendRefusal::closed("Nobody waits by that code now: open the group’s page again.");
+        return refuse(
+            Kind::Closed,
+            "Nobody waits by that code now: open the group’s page again.",
+        );
     };
     let until = now + crate::invite::LINK_LIFE_SECS;
     let again = crate::MintInvite {
@@ -1258,7 +1266,10 @@ async fn let_in(State(at): State<Asking>, Json([group, key]): Json<[String; 2]>)
     tracing::debug!(target: "home", group, key, ?written, "home: Let in — their link's key invited again, or why not");
     match ask.yes {
         true => Json(until).into_response(),
-        false => LendRefusal::fault("This computer could not let them in. Press Let in again."),
+        false => refuse(
+            Kind::Fault,
+            "This computer could not let them in. Press Let in again.",
+        ),
     }
 }
 
@@ -1271,7 +1282,7 @@ async fn found(State(at): State<Asking>, Json([name, person]): Json<[String; 2]>
         Ok(((_, placed), seed, beside)) => {
             Json((seed.name().as_str(), placed.err(), beside)).into_response()
         }
-        Err(why) => LendRefusal::Closed.say(StatusCode::CONFLICT, why),
+        Err(why) => refuse_at(Kind::Closed, StatusCode::CONFLICT, why),
     }
 }
 
@@ -1296,17 +1307,19 @@ fn link_of(link: &str) -> Result<Link, Response> {
     crate::borrow::joining(arrival.unwrap_or(link)).map_err(|why| {
         tracing::debug!(target: "home", "home: refused — not a whole group's link");
         let why = why.unwrap_or("That is not a whole link: paste all of it, to its end.".into());
-        LendRefusal::Closed.say(StatusCode::BAD_REQUEST, why)
+        refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, why)
     })
 }
 
 /// Why a link let nobody in, in the page's words ([`NotJoined`]).
 /// Words with the groups they name, each for the page to link (home/page/join.js `check`).
 fn opening(status: StatusCode, words: &str, groups: &[(String, crate::group::Name)]) -> Response {
-    LendRefusal::Closed.said(
-        status,
+    let mut said = refuse_with(
+        Kind::Closed,
         serde_json::json!({ "error": words, "groups": groups }),
-    )
+    );
+    *said.status_mut() = status;
+    said
 }
 
 /// An ended short address: the groups held here, for one of its own to open, and a newcomer told to ask again.
@@ -1342,13 +1355,14 @@ async fn asked(
     let ([site, ..], _) = crate::origin::fetch(&headers);
     if site != Some("same-origin") {
         tracing::debug!(target: "home", ?site, "home: refused — what a link is for asked by no page of this one's, so its issuer is not dialled");
-        return Err(LendRefusal::closed(
+        return Err(refuse(
+            Kind::Closed,
             "Your home page asks what a link is for itself: paste the link under “Join a group from a link” there.",
         ));
     }
     let resolved = crate::publication::resolve(at.host.rail.root(), &link).await;
     let resolved = resolved.map_err(|why| match why {
-        Some(why) => LendRefusal::Closed.say(StatusCode::BAD_REQUEST, why),
+        Some(why) => refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, why),
         None => ended(&at.host),
     })?;
     let checked = link_of(resolved.as_deref().unwrap_or(&link))?;
@@ -1396,7 +1410,7 @@ async fn join(State(at): State<Asking>, Json(j): Json<Joining>) -> Result<Respon
     let joined = link_of(&link)?;
     let name = crate::group::Name::parse(&j.person).map_err(|why| {
         tracing::debug!(target: "home", %why, "home: refused — no name to join as");
-        LendRefusal::Closed.say(StatusCode::BAD_REQUEST, why.to_string())
+        refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, why.to_string())
     })?;
     let entered = at.host.join(&joined, &name).await;
     tracing::debug!(target: "home", ?entered, "home: a group joined by its link, or why not");
@@ -1431,9 +1445,10 @@ const PASTE: &str = "Paste the link again";
 /// or remove, and the `fix`.
 fn unkept(could: &str, fix: &str, error: &std::io::Error) -> Response {
     tracing::error!(target: "home", could, %error, "home: refused — a borrow link not kept here, not read back, or not removed");
-    LendRefusal::fault(format!(
-        "This computer {could} a link a library sent ({error}). {fix}."
-    ))
+    refuse(
+        Kind::Fault,
+        format!("This computer {could} a link a library sent ({error}). {fix}."),
+    )
 }
 
 #[derive(Deserialize)]
@@ -1447,7 +1462,7 @@ async fn namesakes(State(at): State<Asking>, Query(n): Query<Naming>) -> Respons
     let root = at.host.rail.root();
     match crate::group::Name::parse(&n.name) {
         Ok(name) => Json(crate::group::namesakes(root, &name, &at.host.actor)).into_response(),
-        Err(why) => LendRefusal::Closed.say(StatusCode::BAD_REQUEST, why.to_string()),
+        Err(why) => refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, why.to_string()),
     }
 }
 
@@ -1489,8 +1504,8 @@ async fn open(State(at): State<Asking>, Json(o): Json<FolderAsk>) -> Response {
     tracing::debug!(target: "home", group = o.group, dir = %o.dir.display(), listed, ?by, "home: a folder asked opened");
     match (listed, by) {
         (true, Some(_)) => StatusCode::NO_CONTENT.into_response(),
-        (false, _) => LendRefusal::closed("that is not this group's folder"),
-        _ => LendRefusal::fault("no program opens it"),
+        (false, _) => refuse(Kind::Closed, "that is not this group's folder"),
+        _ => refuse(Kind::Fault, "no program opens it"),
     }
 }
 
@@ -1498,7 +1513,7 @@ async fn open(State(at): State<Asking>, Json(o): Json<FolderAsk>) -> Response {
 async fn unshare_folder(State(at): State<Asking>, Json(o): Json<FolderAsk>) -> Response {
     match at.door.folders.stop(&o.dir).await {
         Ok(_) => StatusCode::NO_CONTENT.into_response(),
-        Err(why) => LendRefusal::closed(why.to_string()),
+        Err(why) => refuse(Kind::Closed, why.to_string()),
     }
 }
 
@@ -1508,11 +1523,11 @@ async fn keep_version(State(at): State<Asking>, Json(k): Json<crate::folder::Kee
     let listed =
         crate::folder::dirs_of(&at.door.data_dir, &k.group).is_ok_and(|d| d.contains(&k.dir));
     if !listed {
-        return LendRefusal::closed("that is not this group's folder");
+        return refuse(Kind::Closed, "that is not this group's folder");
     }
     match at.door.folders.keep_versions(&k).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err(why) => LendRefusal::closed(why.to_string()),
+        Err(why) => refuse(Kind::Closed, why.to_string()),
     }
 }
 
@@ -1530,7 +1545,7 @@ async fn choices(State(at): State<Asking>, Query(Of { lend }): Query<Of>) -> Res
     match crate::origin::serving(&at, &lend).await {
         Ok(Serving::Own) => own_choices(&at.door, &lend),
         Ok(Serving::At(contact, _)) => at_door(&at, &contact, &lend, None, None).await,
-        Ok(Serving::Borrowed(..)) => LendRefusal::closed(BORROWED),
+        Ok(Serving::Borrowed(..)) => refuse(Kind::Closed, BORROWED),
         Err(refused) => refused,
     }
 }
@@ -1548,7 +1563,7 @@ pub(crate) async fn say(
     let contact = match crate::origin::serving(at, lend).await {
         Ok(Serving::Own) => return own_choose(&at.door, lend, app, said).await,
         Ok(Serving::At(contact, _)) => contact,
-        Ok(Serving::Borrowed(..)) => return LendRefusal::closed(BORROWED),
+        Ok(Serving::Borrowed(..)) => return refuse(Kind::Closed, BORROWED),
         Err(refused) => return refused,
     };
     let body = match pass {

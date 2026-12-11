@@ -18,7 +18,7 @@ use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use svrngs_core::relay::{Meeting, Tier, Url};
 
-use crate::door::LENDS_ROUTE;
+use crate::door::{refuse, Kind, LENDS_ROUTE};
 use crate::iroh::{
     actor_key, key_actor, Admit, Alpn, Contact, Dialer, EndpointAddr, Fetch, IrohAcceptor,
     IrohTransport, Net, PublicKey, RelayConfig, SecretKey, Unsent,
@@ -744,7 +744,10 @@ impl Host {
     /// Unlistable groups are refused (#103).
     pub(crate) fn shared_with(&self, actor: &str) -> Result<(Groups, Option<Person>), Response> {
         let mut groups = self.rail.standings().ok_or_else(|| {
-            crate::door::LendRefusal::fault("the groups this computer is in cannot be read on it")
+            refuse(
+                Kind::Fault,
+                "the groups this computer is in cannot be read on it",
+            )
         })?;
         groups.retain(|(_, standing)| standing.contains_key(actor));
         let own = groups

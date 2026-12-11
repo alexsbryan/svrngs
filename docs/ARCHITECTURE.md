@@ -398,8 +398,9 @@ request off the stream, a dialer standing in no group held, a path with a
 `..` segment or an encoded `.` or `/` (`route_by_prefix`'s guard), a lend
 not declared, a path the lend refuses, and a newcomer past the lend's
 limit; each answer it makes in a lend's place, the lend's origin's and the
-room's too, carries `x-svrngs-refused` and the body's `kind`, one of
-`door::LendRefusal`, and a service's own `x-svrngs-refused` is dropped (mnp-1).
+room's too, carries `x-svrngs-refused` and the body's `kind`, one of the
+app contract's `Kind` (`door::refuse`), and a service's own
+`x-svrngs-refused` is dropped (mnp-1).
 Each connection to a lend's port is asked whose program answers it
 (LEND_OWNER §3): `Net::service` gives the connection's two ends,
 `Net::owner` the account at its far end (`uid::owner` off the runtime; the
@@ -861,10 +862,11 @@ aws-lc group, which a computer offers, in memory, and svrngs-node's
 
 **`crates/svrngs-contract`**: the app contract's names in Rust, made by
 `cargo xtask contract` from `contract/svrngs.yaml` (`src/generated.rs`), the
-one home of every header, route and rule an app relies on (svrn-docs
-`INTERFACE.md` §15). A leaf, with no dependency and no I/O. The node
+one home of every header, route, refusal word and rule an app relies on
+(svrn-docs `INTERFACE.md` §15). A leaf, serde alone and no I/O. The node
 re-exports its names under the node's own (`door::KEY_HEADER`,
-`surface::READS_PATH`), and `crates/svrngs-node/src/home/contract.js`, made
+`surface::READS_PATH`), and refuses by its `Kind`, each word at its one
+status (`door::refuse`); and `crates/svrngs-node/src/home/contract.js`, made
 beside it, gives the same names to the home page, the phone's page and its
 lend worker.
 

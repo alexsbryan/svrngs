@@ -16,7 +16,7 @@ const PATH = Object.freeze({
 
 /**
  * What stopped an ask this computer's door refused, after "Refused: ". Each
- * is the door's own kind (crates/svrngs-node/src/door.rs `LendRefusal`), said
+ * is the door's own kind (contract/svrngs.yaml `Kind`), said
  * to the lender about the person who asked.
  */
 const REFUSED_HERE = Object.freeze({

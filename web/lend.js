@@ -113,7 +113,7 @@ const scope = /** @type {Scope} */ (self);
 // How a range's trace says what came of it (`ranged`).
 /** @typedef {(what: string) => void} Said */
 // What this worker's own answer says it is: the three of the door's kinds
-// it gives (door.rs, `LendRefusal`).
+// it gives (contract/svrngs.yaml `Kind`).
 /** @typedef {'pass' | 'closed' | 'away'} Refusal */
 
 const SCOPE = new URL(scope.registration.scope);

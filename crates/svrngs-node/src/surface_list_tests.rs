@@ -8,7 +8,7 @@ use serde_yaml::Value;
 use svrngs_core::pass::Label;
 
 use crate::door::limit::READS_A_MINUTE;
-use crate::door::LendRefusal::{self, *};
+use crate::door::Kind;
 use crate::folder::carried::{ACTS, SQL, WRITES_AN_HOUR};
 use crate::origin::SEND_MAX;
 use crate::surface::{AppRoute, GUIDE, LEND_PATH, READS_PATH, STOP_SUFFIX, TO_PATH};
@@ -88,23 +88,10 @@ fn spelled(route: &AppRoute) -> Option<String> {
     }
 }
 
-/// Every refusal's word. Every variant is named, so a new one fails to
-/// compile here until it is listed.
+/// Every refusal's word, as the code reads it ([`Kind`], made from the document; `cargo xtask contract --check` holds
+/// it made again).
 fn words() -> BTreeSet<String> {
-    let every = [
-        Away, Pass, Unvouched, Closed, Unlent, Path, Full, Fault, Unasked, Stopped, Removed, Ended,
-        Limit, Share, Using,
-    ];
-    for r in every {
-        match r {
-            Away | Pass | Unvouched | Closed | Unlent | Path | Full | Fault | Unasked | Stopped
-            | Removed | Ended | Limit | Share | Using => {}
-        }
-    }
-    every
-        .into_iter()
-        .map(|r: LendRefusal| r.as_str().to_string())
-        .collect()
+    Kind::ALL.iter().map(|k| k.as_str().to_string()).collect()
 }
 
 /// The limits, `<name> <number> | <the most>`, as the code's numbers say
@@ -146,7 +133,7 @@ fn reference(header: &str, column: usize) -> BTreeSet<String> {
         .collect()
 }
 
-/// The document is the code's, and the code's the document (INTERFACE §15.1). Planted: a word not in `LendRefusal`;
+/// The document is the code's, and the code's the document (INTERFACE §15.1). Planted: a word not in `Kind`;
 /// `/svrngs-to` taken out.
 #[test]
 fn the_document_is_the_code_s_and_the_code_s_is_the_document() {

@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
 use super::{
-    find, holder_of, own_app, unix_now, Asker, Door, LendRefusal, PersonKey, LENDS_NOTHING,
+    find, holder_of, own_app, refuse, refuse_at, unix_now, Asker, Door, Kind, PersonKey,
+    LENDS_NOTHING,
 };
 use crate::iroh::Dialer;
 use crate::lend::{choices_path, Lend};
@@ -102,7 +103,7 @@ fn file(door: &Door, lend: &Lend) -> PathBuf {
 fn read(door: &Door, lend: &Lend) -> Result<Kept, Response> {
     load(&file(door, lend)).map_err(|why| {
         tracing::warn!(target: "door", lend = %lend.name, why, "door: the lend's choices cannot be read");
-        LendRefusal::fault("who said yes to this cannot be read on the computer that lends it")
+        refuse(Kind::Fault, "who said yes to this cannot be read on the computer that lends it")
     })
 }
 
@@ -126,10 +127,10 @@ pub(super) fn check(
         ?choice, ?judged, "door: the person's choice for the app, by the community profile's rules");
     let (kind, words) = match judged {
         Ok(_) => return Ok(()),
-        Err(Refusal::Stopped) => (LendRefusal::Stopped, "you stopped this app using"),
-        Err(_) => (LendRefusal::Unasked, "only an app you said yes to uses"),
+        Err(Refusal::Stopped) => (Kind::Stopped, "you stopped this app using"),
+        Err(_) => (Kind::Unasked, "only an app you said yes to uses"),
     };
-    Err(kind.say(StatusCode::FORBIDDEN, format!("{words} {}", lend.name)))
+    Err(refuse(kind, format!("{words} {}", lend.name)))
 }
 
 /// The task every choice is written through, so two never interleave
@@ -165,7 +166,7 @@ fn write(path: &Path, said: Kept) -> Result<(), String> {
 pub(super) fn found(door: &Door, raw: &str) -> Result<Lend, Response> {
     let Some(lend) = find(door, raw).map_err(|e| {
         tracing::warn!(target: "door", lend = raw, error = %e, "door: refused — the lend's declaration cannot be read");
-        LendRefusal::fault("this lend cannot be read on the computer that lends it")
+        refuse(Kind::Fault, "this lend cannot be read on the computer that lends it")
     })?
     else {
         // A carried app's label before wire version 6 named this
@@ -174,8 +175,8 @@ pub(super) fn found(door: &Door, raw: &str) -> Result<Lend, Response> {
         let moved = door.folders.carried().into_iter().find(was);
         tracing::debug!(target: "door", lend = raw, moved = ?moved.as_ref().map(|l| l.name.to_string()), "door: refused — no lend declared by that name, or a carried app's label from before it had one in its group");
         return Err(match moved {
-            Some(l) => LendRefusal::Unlent.say(StatusCode::GONE, format!("{} has one address for the whole group now: open it again from your group’s page.", l.kind.as_str())),
-            None => LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here by that name"),
+            Some(l) => refuse_at(Kind::Unlent, StatusCode::GONE, format!("{} has one address for the whole group now: open it again from your group’s page.", l.kind.as_str())),
+            None => refuse(Kind::Unlent, "nothing is lent here by that name"),
         });
     };
     Ok(lend)
@@ -185,7 +186,8 @@ pub(super) fn found(door: &Door, raw: &str) -> Result<Lend, Response> {
 async fn keep(door: &Door, path: PathBuf, person: PersonKey, app: Label, told: Told) -> Response {
     let (said, reads, left, sends) = told;
     let Some(at) = unix_now() else {
-        return LendRefusal::fault(
+        return refuse(
+            Kind::Fault,
             "this computer's clock cannot be read, so the choice is not kept",
         );
     };
@@ -206,7 +208,10 @@ async fn keep(door: &Door, path: PathBuf, person: PersonKey, app: Label, told: T
         }
         failed => {
             tracing::warn!(target: "door", at = %path.display(), ?failed, "door: a choice could not be kept");
-            LendRefusal::fault("this could not be kept on the computer that lends it")
+            refuse(
+                Kind::Fault,
+                "this could not be kept on the computer that lends it",
+            )
         }
     }
 }
@@ -215,7 +220,7 @@ async fn keep(door: &Door, path: PathBuf, person: PersonKey, app: Label, told: T
 async fn stop(door: &Door, lend: &Lend, person: PersonKey, app: Label, body: &[u8]) -> Response {
     if let Err(e) = serde_json::from_slice::<AppBody>(body) {
         tracing::debug!(target: "door", lend = %lend.name, %app, error = %e, "door: refused — an app's pass says only stop");
-        return LendRefusal::closed("an app may only stop; its person says yes");
+        return refuse(Kind::Closed, "an app may only stop; its person says yes");
     }
     say(door, lend, person, app, Said::Stop).await
 }
@@ -239,7 +244,7 @@ fn member(
     dialer: Option<Extension<Dialer>>,
     raw: &str,
 ) -> Result<(Dialer, PersonKey, Lend), Response> {
-    let closed = || LendRefusal::closed(LENDS_NOTHING);
+    let closed = || refuse(Kind::Closed, LENDS_NOTHING);
     let Extension(dialer) = dialer.ok_or_else(closed)?;
     let key = dialer.actor();
     let Some((_, _, person)) = PersonKey::resolved(door, &key) else {
@@ -267,9 +272,7 @@ pub(super) async fn choose(
         Ok(Saying { app, said }) => Ok(say(&door, &lend, person, app, said).await),
         Err(e) => {
             tracing::debug!(target: "door", lend = %lend.name, error = %e, "door: refused — not a choice");
-            Err(LendRefusal::bad_path(
-                "a choice is {app, said: yes or stop}",
-            ))
+            Err(refuse(Kind::Path, "a choice is {app, said: yes or stop}"))
         }
     }
 }
@@ -284,7 +287,7 @@ pub(super) async fn stop_with_pass(
     body: Bytes,
 ) -> Result<Response, Response> {
     let (Some(Extension(dialer)), Ok(lend)) = (dialer, found(&door, &raw)) else {
-        return Err(LendRefusal::closed("nothing is lent to you by that name"));
+        return Err(refuse(Kind::Closed, "nothing is lent to you by that name"));
     };
     let Asker { actor, app, .. } = holder_of(&door, &dialer, &headers, &lend).await?;
     let app = app.expect("a pass names its app");
@@ -328,7 +331,7 @@ pub(crate) fn reachings(door: &Door) -> Result<BTreeMap<Label, Choice>, Response
     let person = own(door)?;
     let mut kept = load(&reaching_path(door)).map_err(|why| {
         tracing::warn!(target: "door", why, "door: the yeses to apps reaching others' lends cannot be read");
-        LendRefusal::fault("whether you said yes to this app cannot be read on this computer")
+        refuse(Kind::Fault, "whether you said yes to this app cannot be read on this computer")
     })?;
     Ok(kept.remove(&person).unwrap_or_default())
 }
@@ -365,7 +368,7 @@ fn own(door: &Door) -> Result<PersonKey, Response> {
     let own = PersonKey::resolved(door, &hex::encode(door.key));
     own.map(|(_, _, person)| person).ok_or_else(|| {
         tracing::debug!(target: "door", "door: choices refused — this computer stands in no group held here");
-        LendRefusal::closed("this computer stands in no group")
+        refuse(Kind::Closed, "this computer stands in no group")
     })
 }
 

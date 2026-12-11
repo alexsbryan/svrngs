@@ -362,6 +362,57 @@ components:
         - limit
         - share
         - using
+      # Each word's one status, and what happened. The list above is their order.
+      x-svrngs-words:
+        away:
+          status: 502
+          means: The lender's computer, or the lend's service on it, did not answer.
+        pass:
+          status: 403
+          means: >-
+            The pass does not open the lend now: ask the page for another. Its signer is no listed
+            key, so for a borrow link its library stopped it.
+        unvouched:
+          status: 403
+          means: >-
+            A listed key signed the pass, refused for the pass itself (its time against this clock,
+            its app, a removal); the key is still listed.
+        closed:
+          status: 403
+          means: Not open to this asker, or not from where it asks.
+        unlent:
+          status: 404
+          means: Nothing is lent here by that name.
+        path:
+          status: 400
+          means: A path the lend refuses, or that no lend can be asked.
+        full:
+          status: 503
+          means: As many people as the lend's limit are using it.
+        fault:
+          status: 500
+          means: The computer that lends it cannot read its own state.
+        unasked:
+          status: 403
+          means: The lend asks, and its person said no yes to the app asking.
+        stopped:
+          status: 403
+          means: The lend asks, and its person stopped the app asking.
+        removed:
+          status: 403
+          means: The asker was removed from the group.
+        ended:
+          status: 403
+          means: "The asker's visit has ended: at its time, by its host's Stop, or as its host left."
+        limit:
+          status: 429
+          means: An app hit its write budget, or its read rate on a lend.
+        share:
+          status: 429
+          means: The lender's computer has spent its share of a shared relay, so a large answer over it waits.
+        using:
+          status: 503
+          means: Its lender is using it whole for now.
     Groups:
       type: object
       description: The groups this computer holds, its key, and its declared share.

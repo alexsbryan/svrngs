@@ -1651,7 +1651,7 @@ test('two groups of one name are headed by who made each and since when', async 
 // reload. A press here never loads the page again: the twin keeps every
 // `location.reload` and form the browser would have followed (`went`).
 
-// A refusal of the node's, as home.rs says one (lend.rs `LendRefusal::say`).
+// A refusal of the node's, as home.rs says one (door.rs `refuse`).
 const refused = (status, error) => ({ status, body: { error } });
 // The words each press left at `selector`, and how often `words` is among them.
 const pressed = async (page, at, holding, selector, words) => {
