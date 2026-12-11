@@ -4837,6 +4837,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "svrngs-contract"
+version = "1.22.0"
+
+[[package]]
 name = "svrngs-core"
 version = "1.22.0"
 dependencies = [
@@ -6257,6 +6261,7 @@ dependencies = [
 name = "xtask"
 version = "1.22.0"
 dependencies = [
+ "serde",
  "serde_json",
  "serde_yaml",
 ]

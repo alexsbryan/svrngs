@@ -53,7 +53,9 @@ BLOCK_COMMENTS = {".html": ("<!--", "-->"), ".css": ("/*", "*/"), ".ps1": ("<#",
 # Each generated file, not counted, by what makes it: a file or folder here, counted wherever it lives, or another
 # project's release, `<crate> at <project> <version>`; then how (ruling B, can-1b38c6ff0615; svrn-docs INTERFACE.md §15.4).
 GENERATED = {"apps/give/page/vendor/fold.js": ("apps/give/fold", "by wasm2js (apps/give/fold.test.mjs)"),
-             "apps/canon/vendor/canon.js": ("canon-core at canon 0.5.0", "by wasm2js (apps/canon/canon.test.mjs)")}
+             "apps/canon/vendor/canon.js": ("canon-core at canon 0.5.0", "by wasm2js (apps/canon/canon.test.mjs)"),
+             "crates/svrngs-contract/src/generated.rs": ("xtask/src/contract.rs", "from contract/svrngs.yaml"),
+             "crates/svrngs-node/src/home/contract.js": ("xtask/src/contract.rs", "from contract/svrngs.yaml")}
 RELEASED = re.compile(r"[\w-]+ at [\w-]+ \d+\.\d+\.\d+")
 RECORD = "target/lean-check"
 

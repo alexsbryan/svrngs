@@ -1,0 +1,8 @@
+[package]
+name = "svrngs-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The app contract's names in Rust, made by `cargo xtask contract` from contract/svrngs.yaml, the one home of every name an app relies on: a leaf, with no dependency and no I/O. svrngs-node re-exports them."
+
+[dependencies]
