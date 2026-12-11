@@ -181,6 +181,33 @@ pub struct AdmittedOp {
 }
 
 impl AdmittedOp {
+    /// `op`, held as `id` and signed by the person whose first key is `first`, as the fold hands it to an app.
+    pub(crate) fn of(
+        id: OpId,
+        op: &Op<SignedOp>,
+        (first, person): (&str, &Person),
+        voided: bool,
+    ) -> Self {
+        // Only a record or a correction carries an app's act: a seal does nothing (arch-seal); register acts mean
+        // something to membership only (no-re-division).
+        let corrects = match &op.kind.act {
+            RailAct::Correct { corrects, .. } => Some(corrects.clone()),
+            _ => None,
+        };
+        AdmittedOp {
+            id,
+            actor: op.actor.clone(),
+            person: person.clone(),
+            person_key: Some(first.into()),
+            seq: op.kind.seq,
+            ts_unix: op.ts_unix,
+            corrects,
+            voided,
+            payload: op.kind.act.payload().cloned(),
+            on_behalf_of: op.kind.on_behalf_of.clone(),
+        }
+    }
+
     /// Whether an app's reducer should see this op. The one definition of
     /// "surviving", so the SDK's fold and any Rust caller agree.
     pub fn applies(&self) -> bool {
@@ -535,24 +562,8 @@ pub fn admit(
     let out: Vec<AdmittedOp> = order
         .into_iter()
         .map(|a| {
-            // Only a record or a correction carries an app's act: a seal does nothing (arch-seal); register acts mean
-            // something to membership only (no-re-division).
-            let corrects = match &a.op.kind.act {
-                RailAct::Correct { corrects, .. } => Some(corrects.clone()),
-                _ => None,
-            };
-            AdmittedOp {
-                id: a.id.clone(),
-                actor: a.op.actor.clone(),
-                person: a.person.clone(),
-                person_key: Some(a.first.clone()),
-                seq: a.op.kind.seq,
-                ts_unix: a.op.ts_unix,
-                corrects,
-                voided: m.voided.contains(&a.id),
-                payload: a.op.kind.act.payload().cloned(),
-                on_behalf_of: a.op.kind.on_behalf_of.clone(),
-            }
+            let voided = m.voided.contains(&a.id);
+            AdmittedOp::of(a.id.clone(), a.op, (&a.first, &a.person), voided)
         })
         .collect();
 

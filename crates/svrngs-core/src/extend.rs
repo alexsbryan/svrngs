@@ -119,19 +119,9 @@ impl Admission {
         self.seqs.insert(actor.into(), (seq, vec![id.clone()]));
         *self.stamps.entry(line.ts_unix).or_default() += 1;
         self.held += 1;
-        let op = AdmittedOp {
-            id,
-            actor: actor.into(),
-            person,
-            person_key: Some(first),
-            seq,
-            ts_unix: line.ts_unix,
-            corrects: None,
-            voided: false,
-            payload: line.kind.act.payload().cloned(),
-            on_behalf_of: None,
-        };
-        self.ops.insert(at, op);
+        // Inert and ungranted (checked above), so `of` reads no correction and nobody it is on behalf of.
+        self.ops
+            .insert(at, AdmittedOp::of(id, line, (&first, &person), false));
         crate::budget::extend(&mut self.dues, &self.ops, at);
         Ok(())
     }
