@@ -544,7 +544,10 @@ approve`) records it; a share's review only
 for a program started by hand or another account's whose lender keeps
 sharing it, and its review says so (`Plan::follows`: "Each time the same
 program starts again on its port, the share follows it", its button
-Share <name>); svrngs's own approval records it and makes no grant.
+Share <name>), and `svrngs share` with no terminal, which shares this
+run, as a script's share follows as a typed one does (`plan/run.rs`
+`execute`; the operator, 2026-12-10); svrngs's own approval records it
+and makes no grant.
 An approval made before svrngs recorded this has it recorded as svrngs
 starts, and a lend approved for nothing is approved then: each such lend is
 judged once in the background, as a list judges it, waited on by nothing

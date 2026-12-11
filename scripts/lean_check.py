@@ -37,8 +37,8 @@ BUDGET = {
     "crates/svrngs-core": 3644,
 
     # Main's 43,637 (cb4948255, #44), first-home-run's 607 and a restarted peer's redial 16: 44,260.
-    # A share's restart said as followed, 2: 44,262.
-    ".": 44263,
+    # A share's restart said as followed, 2, and a script's share following its program, 1: 44,263.
+    ".": 44264,
 
     "js": 12388,
 

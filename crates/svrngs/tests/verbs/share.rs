@@ -1324,10 +1324,9 @@ async fn a_share_is_kept_to_what_answers_on_its_port_and_says_what_that_is() {
         .unwrap_or_default();
     assert!(code.starts_with("crates/svrngs/src/cli.rs:"), "{events}");
 
-    // Kept at a terminal, its program read, the share follows it through a restart and says so; only another program
-    // closes it.
-    let mut kept = Lender::of(&sam, "y");
-    kept.terminal = true;
+    // Its program read, a share from a script follows it through a restart by its own record and says so; only another
+    // program closes it.
+    let mut kept = Lender::of(&sam, SECRET);
     let program = svrngs_node::lend::Follows::Program {
         account: 501,
         path: "/usr/local/bin/navidrome".into(),
@@ -1347,7 +1346,8 @@ async fn a_share_is_kept_to_what_answers_on_its_port_and_says_what_that_is() {
     let lent = lend::read(sam.dir.path(), &navidrome).unwrap().unwrap();
     assert_eq!(lent.terms.follows, Some(program.clone()));
 
-    // UDP: another program on the port closes it until its lender approves.
+    // UDP, kept at a terminal: another program on the port closes it until its lender approves.
+    (kept.typed, kept.terminal) = ("y", true);
     let mut on = answering(0x7010, (4323, 79), "navidrome", None).unwrap();
     on.follows = Some(program);
     kept.answers = Some(Ok(on));
