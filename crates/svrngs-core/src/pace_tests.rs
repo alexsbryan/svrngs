@@ -230,27 +230,32 @@ fn line(writer: u8, seq: u64, ts: i64, act: crate::RailAct) -> Op<SignedOp> {
     op
 }
 
-/// A year of lines at 36 an hour, and the act behind them, pass free in one take (DESIGN §6). Plant: all charged:
-/// 28,800.
+/// History four times the burst at an honest pace, and the act behind it, pass free in one take (DESIGN §6). Plant:
+/// all charged: 288.
 #[test]
-fn a_year_of_honest_history_is_taken_whole_with_the_act_behind_it() {
+fn honest_history_past_the_burst_is_taken_whole_with_the_act_behind_it() {
     use crate::tests_support::record;
-    let start = 1_700_000_000;
-    let mut lines: Vec<_> = (0..300_000)
-        .map(|seq| line(1, seq, start + seq as i64 * 100, record("r")))
+    // Six data lines an hour: twelve a claimed hour free, a burst of 288.
+    let (six, start, n) = (NonZeroU32::new(6).unwrap(), 1_700_000_000, 1_200_u64);
+    let at = |seq: u64| start + seq as i64 * 600;
+    let mut lines: Vec<_> = (0..n)
+        .map(|seq| line(1, seq, at(seq), record("r")))
         .collect();
     let behind = crate::RailAct::Meets {
         relays: Default::default(),
     };
-    lines.push(line(1, 300_000, start + 300_000 * 100, behind));
-    let now_ms = (start + 300_001 * 100) * 1_000;
-    let taken = Taking::default().take(
-        lines.iter().collect(),
-        now_ms,
-        Bounds::default().data_an_hour,
-        &|_| true,
+    lines.push(line(1, n, at(n), behind));
+    let now_ms = at(n + 1) * 1_000;
+    let taken = Taking::default().take(lines.iter().collect(), now_ms, six, &|_| true);
+    assert_eq!(
+        taken.len(),
+        lines.len(),
+        "the whole history and the act behind it"
     );
-    assert_eq!(taken.len(), 300_001, "the whole year and the act behind it");
+    assert!(matches!(
+        taken[taken.len() - 1].kind.act,
+        crate::RailAct::Meets { .. }
+    ));
 }
 
 /// A writer stamping 5,000 lines in one claimed hour is taken at the bound: two free, then a day's worth. Plant: a
