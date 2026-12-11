@@ -58,7 +58,7 @@ without duplicating membership, sign out and in, and open svrngs from
 Start. Check that a tampered download and an expired invitation are
 refused. Record the run under svrn-docs `rings/demo/runs/`.
 
-## Unreleased
+## V1.22.0, 10 December 2026
 
 V1.22.0 lends a game's ports as one and keeps a lend working through
 restarts and reboots, lets your group agree on what stays closed of a
@@ -75,7 +75,7 @@ svrngs share 2457 --udp --with valheim
 ```
 
 On Ana's home page that's one row, *Sam’s valheim*, with one **Connect**.
-It says "Connect to 127.0.0.1:2456." and, smaller, "also 2457 (UDP)":
+It says "Connect to 127.0.0.1:2456." and, smaller, "Also open: 2457 (UDP).":
 both ports open, one apart as on Sam's computer, so the game finds its
 second port where it looks. One **Stop** closes both. When `share` sees
 the game listening on a port next to the one Sam lent, it says the line to
@@ -84,6 +84,8 @@ type. On the home page, **Lend apps** now lists UDP ports, and a lend's
 A friend on an older svrngs sees two rows and connects each. See [Lend a
 game with more than one
 port](docs/guide/games.md#lend-a-game-with-more-than-one-port).
+
+![Sam's two share commands in a terminal, then Ana's home page: one row, Sam’s valheim, with one Connect; after it, Connect to 127.0.0.1 and a port, Also open and the next port (UDP); then one Stop closing both.](docs/pictures/lend/game-ports.gif)
 
 **A lend comes back after a restart or a reboot.** Overnight Sam's
 computer restarts for an update, and in the morning Valheim starts after
@@ -95,6 +97,8 @@ another program has taken the port, the lend stays closed and Ana is told
 why. On **This computer**, **Lend** on the line of a program svrngs keeps
 but doesn't lend opens the lend for that program, named and ready, where
 it used to list everything running.
+
+![Sam's This computer: valheim lent to House, Ana playing; after his computer restarts, before the game starts, Ana's row saying Sam's computer last said nothing answers on its port; once the game starts again, Sam's line lent to House and in use, with nothing pressed.](docs/pictures/lend/comes-back.gif)
 
 **Keep part of a program back for your whole group.** Sam lends Ollama to
 House. svrngs ships no terms for Ollama, so `share` asks him: "Friends can
@@ -108,6 +112,8 @@ same in its lend flow, with **Save these as your group’s terms**. Bo can
 chat with Sam's model; when he asks to delete one, Sam's computer refuses
 before Ollama sees it. See [Share what you keep back with your
 group](docs/guide/lend.md#share-what-you-keep-back-with-your-group).
+
+![Sam's home page lending ollama to House: Friends can reach every part of ollama. Keep any paths back?, with /api/delete /api/pull /api/create typed and Save these as your group’s terms ticked; then Lent to House; programs/ollama.txt holding - ollama keeps: /api/delete /api/pull /api/create; and Bo's lend of ollama starting from that list.](docs/pictures/keep/keep-back.gif)
 
 **Stop sharing a folder, and settle a conflict.** Lin shares her notes
 between her two Macs. She copied the folder across by hand first, and
@@ -124,10 +130,12 @@ so no one in the group can put code in your vault that runs on your
 computer. See [Stop sharing a
 folder](docs/guide/folders.md#stop-sharing-a-folder).
 
+![Lin's House page listing notes.md changed on two computers, Keep this one beside each version and Keep both; the folder then holding both versions as files of their own; and Stop sharing opened, with Stop sharing on this computer.](docs/pictures/folders/conflict.gif)
+
 **One address for your team's dev servers.** Mai, Jo and Ravi build a web
 app that signs people in through Auth0. Each runs the app on port 3000
-and lends it to their team: `svrngs share 3000 --name web --tells-origin
---group team`. Every svrngs now keeps its home page at port 7876, so each
+and lends it to their team: `svrngs share 3000 --program web --name web
+--tells-origin --group team`. Every svrngs now keeps its home page at port 7876, so each
 lend opens at `http://<label>.localhost:7876/`, and with `--tells-origin`
 the app knows the address it was opened at and sends each person back
 there after they sign in. Mai adds one callback per engineer in Auth0,
@@ -140,6 +148,8 @@ as Jo's svrngs starts. svrngs starts anyway, at a free port, and his home page n
 the program, says his callbacks won't match for now, and offers `svrngs
 restart` for once it lets go. The next start goes back to 7876 on its
 own.
+
+![Mai's svrngs share with --tells-origin in a terminal; Jo opening it, the app saying Auth0 sends him back to his own label.localhost address; Jo's home page saying the port where he keeps svrngs is held by another program, with svrngs restart; and the app now sending him back to the new port.](docs/pictures/lend/dev-servers.gif)
 
 Also in this release:
 
