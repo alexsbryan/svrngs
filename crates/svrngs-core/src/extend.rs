@@ -67,25 +67,12 @@ impl Admission {
         if line.kind.grant.is_some() || line.kind.on_behalf_of.is_some() {
             return Err(Whole::Granted);
         }
-        // No wildcard: a new act kind must say whether it moves anything here.
+        if !line.kind.act.inert() {
+            return Err(Whole::Kind);
+        }
         let relay = match &line.kind.act {
-            RailAct::Record { .. }
-            | RailAct::Seal
-            | RailAct::Synced { .. }
-            | RailAct::Runs { .. } => None,
             RailAct::Relay { url } => Some(url),
-            RailAct::Authority { .. }
-            | RailAct::Correct { .. }
-            | RailAct::Admit { .. }
-            | RailAct::Remove { .. }
-            | RailAct::HandOn { .. }
-            | RailAct::Invite { .. }
-            | RailAct::Visit(_)
-            | RailAct::Signers { .. }
-            | RailAct::Holders { .. }
-            | RailAct::Meets { .. }
-            | RailAct::GuestSlots { .. }
-            | RailAct::Accept { .. } => return Err(Whole::Kind),
+            _ => None,
         };
         let actor = line.actor.as_str();
         let (seq, prev) = (line.kind.seq, line.kind.prev.as_ref());

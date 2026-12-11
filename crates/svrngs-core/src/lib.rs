@@ -406,6 +406,29 @@ impl Redemption {
 }
 
 impl RailAct {
+    /// Whether this act moves no verdict but its own, what the fold extends by (DESIGN §6). No wildcard: a new kind says.
+    pub fn inert(&self) -> bool {
+        match self {
+            RailAct::Record { .. }
+            | RailAct::Seal
+            | RailAct::Synced { .. }
+            | RailAct::Runs { .. }
+            | RailAct::Relay { .. } => true,
+            RailAct::Authority { .. }
+            | RailAct::Correct { .. }
+            | RailAct::Admit { .. }
+            | RailAct::Remove { .. }
+            | RailAct::HandOn { .. }
+            | RailAct::Invite { .. }
+            | RailAct::Visit(_)
+            | RailAct::Signers { .. }
+            | RailAct::Holders { .. }
+            | RailAct::Meets { .. }
+            | RailAct::GuestSlots { .. }
+            | RailAct::Accept { .. } => false,
+        }
+    }
+
     /// The app's act it states: a record's, or a correction's replacement.
     pub fn payload(&self) -> Option<&Payload> {
         match self {
