@@ -203,7 +203,7 @@ pub struct Admission {
     gaps: Vec<RailGap>,
     held: usize,
     membership: crate::membership::Membership,
-    /// Every synced folder's change, in admission's order (sy-1).
+    /// Every synced folder's change (sy-1).
     pub(crate) synced: crate::synced::Written,
     /// Each actor's newest acts held: chained, and named as `prev` by no
     /// other act of theirs. What a removal names (U7).
@@ -509,7 +509,11 @@ pub fn admit(
     let mut order: Vec<&Candidate<'_>> = admitted.values().collect();
     order.sort_by_key(|a| (a.op.ts_unix, &a.op.actor, a.op.kind.seq, &a.id));
 
-    let synced = crate::synced::written(order.iter().map(|a| (a.first.as_str(), &a.person, a.op)));
+    let synced = crate::synced::written(
+        order
+            .iter()
+            .map(|a| (a.first.as_str(), &a.person, &a.id, a.op)),
+    );
     let out: Vec<AdmittedOp> = order
         .into_iter()
         .map(|a| {
