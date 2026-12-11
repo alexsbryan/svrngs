@@ -83,7 +83,7 @@ fn data_acts_are_those_eudoxia_reads_as_inert() {
     }
 }
 
-/// A computer's own data lines never pass its bound (invariant 4); an invite still goes. Plant: commit with no
+/// A computer's own data lines never pass its bound (DESIGN §6); an invite still goes. Plant: commit with no
 /// pace.
 #[test]
 fn a_commit_past_the_hour_s_data_lines_writes_nothing_and_says_when() {
@@ -122,27 +122,39 @@ fn a_commit_past_the_hour_s_data_lines_writes_nothing_and_says_when() {
     assert!(later.is_ok(), "{later:?}");
 }
 
-/// A `bounds.json` naming no data lines an hour is refused whole, so the design's bounds stand. Plant: a bare `u32`
-/// reads it, and no writer writes again.
+/// A bounds file's field that does not read, or names no data lines an hour, is said with what holds instead; the rest
+/// is read. Plant: a silent default.
 #[test]
-fn bounds_of_no_data_lines_an_hour_do_not_parse() {
-    let read = |raw| serde_json::from_str::<Bounds>(raw);
-    assert!(read(r#"{"data_an_hour": 0}"#).is_err());
+fn a_bounds_field_that_does_not_read_is_said_with_what_holds() {
+    let read = |raw: &str| Bounds::read(&serde_json::from_str(raw).unwrap());
+    let (bounds, said) = read(r#"{"data_an_hour": 0, "path_window_secs": 5, "window": 1}"#);
     assert_eq!(
-        read("{}").unwrap(),
-        Bounds::default(),
-        "control: an empty file is the design's"
+        bounds.data_an_hour,
+        Bounds::default().data_an_hour,
+        "the design's holds"
+    );
+    assert_eq!(bounds.path_window_secs, 5, "the field that reads is read");
+    let fields: Vec<(&str, &str)> = said
+        .iter()
+        .map(|u| (u.field.as_str(), u.used.as_str()))
+        .collect();
+    assert_eq!(fields, [("data_an_hour", "600"), ("window", "nothing")]);
+    assert_eq!(read("[]").1.len(), 1, "a file that is no object is said");
+    assert_eq!(
+        read("{}"),
+        (Bounds::default(), Vec::new()),
+        "control: an empty file is the design's, unsaid"
     );
 }
 
-/// A bound changes when a line is taken, never whether it counts (invariants 1, 2). Plant: a bucket taking the
-/// highest seqs.
+/// A bound changes when a line is taken, never whether it counts (DESIGN §6). Plant: a bucket taking
+/// the highest seqs.
 #[test]
 fn a_bounded_writer_is_taken_as_a_prefix_and_folds_as_if_never_bounded() {
     use crate::{tests_support::*, RailAct};
     use alloc::collections::BTreeSet;
-    // Two lines an hour, one each half hour, and 48 at once.
-    let (one, half_hour) = (NonZeroU32::MIN, 1_800_000);
+    // Two lines a claimed hour free, then one each half hour, 48 at once; sixty stamped in one hour.
+    let (one, half_hour, start) = (NonZeroU32::MIN, 1_800_000, 2_000_000);
     let mut acts: Vec<RailAct> = (0..60).map(|n| record(&alloc::format!("a{n}"))).collect();
     acts[55] = RailAct::Meets {
         relays: BTreeSet::new(),
@@ -167,7 +179,9 @@ fn a_bounded_writer_is_taken_as_a_prefix_and_folds_as_if_never_bounded() {
             .rev()
             .filter(|op| !ids.contains(&op.id))
             .collect();
-        for op in taking.take(fresh, offers * half_hour, one) {
+        for op in taking.take(fresh, start + offers * half_hour, one, &|_| true) {
+            // Read as the journal reads what it wrote (journal.rs `catch_up`).
+            taking.seen(op);
             ids.insert(op.id.clone());
             held.push(op.clone());
         }
@@ -183,7 +197,11 @@ fn a_bounded_writer_is_taken_as_a_prefix_and_folds_as_if_never_bounded() {
             "offer {offers}: a prefix of alex's chain"
         );
         if offers == 0 {
-            assert_eq!(seqs.len(), 48, "a day's worth at once");
+            assert_eq!(
+                seqs.len(),
+                50,
+                "two free in the hour, and a day's worth at once"
+            );
             assert!(
                 bo.iter().all(|op| ids.contains(&op.id)),
                 "bo's lines on time"
@@ -192,7 +210,7 @@ fn a_bounded_writer_is_taken_as_a_prefix_and_folds_as_if_never_bounded() {
         }
         offers += 1;
     }
-    assert_eq!(offers, 13, "the twelve past the burst, one each half hour");
+    assert_eq!(offers, 11, "the ten past the burst, one each half hour");
     assert!(
         taking.late().is_empty(),
         "taken whole at last, late no more"
@@ -203,4 +221,71 @@ fn a_bounded_writer_is_taken_as_a_prefix_and_folds_as_if_never_bounded() {
         wire(&all),
         "the fold is the fold of all at once"
     );
+}
+
+/// A line at `seq` of `writer`, stamped `ts`, its signature as a test's `verified` says.
+fn line(writer: u8, seq: u64, ts: i64, act: crate::RailAct) -> Op<SignedOp> {
+    let mut op = crate::tests_support::signed(&crate::tests_support::key(writer), 0, 0, act);
+    (op.kind.seq, op.ts_unix) = (seq, ts);
+    op
+}
+
+/// A year of lines at 36 an hour, and the act behind them, pass free in one take (DESIGN §6). Plant: all charged:
+/// 28,800.
+#[test]
+fn a_year_of_honest_history_is_taken_whole_with_the_act_behind_it() {
+    use crate::tests_support::record;
+    let start = 1_700_000_000;
+    let mut lines: Vec<_> = (0..300_000)
+        .map(|seq| line(1, seq, start + seq as i64 * 100, record("r")))
+        .collect();
+    let behind = crate::RailAct::Meets {
+        relays: Default::default(),
+    };
+    lines.push(line(1, 300_000, start + 300_000 * 100, behind));
+    let now_ms = (start + 300_001 * 100) * 1_000;
+    let taken = Taking::default().take(
+        lines.iter().collect(),
+        now_ms,
+        Bounds::default().data_an_hour,
+        &|_| true,
+    );
+    assert_eq!(taken.len(), 300_001, "the whole year and the act behind it");
+}
+
+/// A writer stamping 5,000 lines in one claimed hour is taken at the bound: two free, then a day's worth. Plant: a
+/// bucket that charges nothing.
+#[test]
+fn a_writer_stamping_one_hour_densely_is_taken_at_the_bound() {
+    let lines: Vec<_> = (0..5_000)
+        .map(|seq| line(1, seq, 1_000, crate::tests_support::record("r")))
+        .collect();
+    let mut taking = Taking::default();
+    let taken = taking.take(lines.iter().collect(), 2_000_000, NonZeroU32::MIN, &|_| {
+        true
+    });
+    assert_eq!(taken.len(), 2 + 48);
+    assert!(taking.late().contains(&lines[0].actor));
+}
+
+/// A forged line claiming bo spends no one's bucket, and bo's own dense lines are taken as his bucket allows. Plant:
+/// a charged line paid for unverified.
+#[test]
+fn a_forged_line_claiming_a_writer_spends_none_of_its_bucket() {
+    use crate::tests_support::record;
+    let bo = |seq| line(2, seq, 1_000, record("bo's"));
+    let forged: Vec<_> = (100..148)
+        .map(|seq| line(2, seq, 1_000, record("forged")))
+        .collect();
+    let genuine: Vec<_> = (0..50).map(bo).collect();
+    let is_bo = |op: &Op<SignedOp>| op.kind.seq < 100;
+    let mut taking = Taking::default();
+    let first = taking.take(forged.iter().collect(), 2_000_000, NonZeroU32::MIN, &is_bo);
+    assert_eq!(
+        first.len(),
+        2,
+        "the forged hour's free lines only; the rest dropped, unpaid"
+    );
+    let then = taking.take(genuine.iter().collect(), 2_000_000, NonZeroU32::MIN, &is_bo);
+    assert_eq!(then.len(), 50, "bo's two free and his day's worth, all his");
 }

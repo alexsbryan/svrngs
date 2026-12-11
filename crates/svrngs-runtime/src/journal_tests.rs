@@ -217,31 +217,33 @@ fn an_offer_kept_for_a_digest_is_the_offer_of_the_file_read_whole() {
     assert!(a.log().held.derived.offer.is_none(), "an unbudgeted answer is kept");
 }
 
-/// A group begun again begins each writer's bound again (invariant 2). Plant: a bucket kept across the log's restart.
+/// A group begun again begins each writer's bound again (DESIGN §6). Plant: the bound kept across the
+/// log's restart.
 #[test]
 fn a_group_begun_again_begins_each_writer_s_bound_again() {
     use svrngs_core::tests_support::*;
     let dir = tempfile::tempdir().unwrap();
     let journal = RingJournal::open(dir.path(), NS).unwrap();
-    // Two lines an hour, 48 at once.
+    // Two lines a claimed hour free, then 48 at once; the sixty are stamped in one hour.
+    const NOW_MS: i64 = 2_000_000;
     let bounds = svrngs_core::Bounds {
         data_an_hour: std::num::NonZeroU32::MIN,
         ..Default::default()
     };
     let lines = run(&key(1), 1_000, (0..60).map(|n| record(&format!("a{n}"))));
-    assert_eq!(journal.ingest_offered(&lines, 0, bounds).unwrap(), (48, 12));
+    assert_eq!(journal.ingest_offered(&lines, NOW_MS, bounds).unwrap(), (50, 10));
     assert!(journal.late().unwrap().contains(&lines[0].actor));
     assert_eq!(
-        journal.ingest_offered(&lines, 0, bounds).unwrap(),
-        (0, 12),
+        journal.ingest_offered(&lines, NOW_MS, bounds).unwrap(),
+        (0, 10),
         "control: the bucket is spent"
     );
     crate::oplog::Oplog::<SignedOp>::new(journal.dir().to_path_buf())
         .replace_all(&[])
         .unwrap();
     assert_eq!(
-        journal.ingest_offered(&lines, 0, bounds).unwrap(),
-        (48, 12),
+        journal.ingest_offered(&lines, NOW_MS, bounds).unwrap(),
+        (50, 10),
         "the group begun again, its bound with it"
     );
 }

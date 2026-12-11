@@ -172,6 +172,9 @@ impl Held {
                     );
                 }
             }
+            if verified {
+                self.taking.seen(op);
+            }
             if verified && op.kind.act.is_data() {
                 self.recent.entry(op.actor.clone()).or_default().add(op.ts_unix);
             }
@@ -396,7 +399,9 @@ impl RingJournal {
         }
         let offered = fresh.len();
         if let Some((now_ms, bounds)) = bound {
-            fresh = log.held.taking.take(fresh, now_ms, bounds.data_an_hour);
+            let ns = &self.namespace;
+            let verified = |op: &Op<SignedOp>| Ed25519Verifier.verify(&op.actor, &derive_id(op, ns), &op.kind.sig);
+            fresh = log.held.taking.take(fresh, now_ms, bounds.data_an_hour, &verified);
         }
         let fresh: Vec<Op<SignedOp>> = fresh.into_iter().cloned().collect();
         let left = offered - fresh.len();

@@ -2534,7 +2534,9 @@ Seven calls:
    file in it, whatever their number. A file leaves a disk only for a change
    that counts: while a writer's lines wait on lines this copy lacks (a cut
    that arrived ahead of them, `Admission::awaiting`), none of that writer's
-   files is deleted there. A path's first change goes at once; a change to
+   files is deleted there; during that lag, a copy beside that writer's
+   version may hold the path until their lines arrive. A path's first
+   change goes at once; a change to
    a path taken in the last minute (`path_window_secs`) waits on the disk
    until that minute ends and goes as one, so a file appended each second
    is 60 acts an hour (`folder::pacing`). A computer paced in the group
@@ -3213,14 +3215,24 @@ each in seq order, so one writer's backlog never keeps another's lines
 out; a writer whose next line does not fit sends no more that offer, and
 its share goes to the rest (`ops_missing_from_within`). Every line from
 the network, the round's in both directions and `/carry`'s, comes in by
-`ingest_offered`: each writer's lines are taken lowest seqs first, as
-many as this computer's bound on that writer allows, `2 ×` its data
-lines an hour with a day's worth at once, by its clock, kept in memory
-with what is held and begun again with the group (`Taking`,
-`crates/svrngs-core/src/pace.rs`). The rest is dropped unread and offered
-again, as this copy's mark for that writer did not move; a writer is
-never taken past a line of its own left behind, so a bound changes when
-a line counts, never whether. A writer taken late is said under People;
+`ingest_offered`: each writer's lines are taken in seq order, and a line
+is charged to that writer's bucket here only when it is denser than the
+bound in the writer's own claimed time: its claimed hour already holds
+`2 ×` the writer's data lines an hour (lines held and taken), it is
+stamped past this computer's clock by more than `AHEAD_SECS`, or before
+the writer's previous line, or it forks a seq. Every other line passes
+free, so a year of honest history arrives in one exchange. The bucket
+holds a day's worth and refills at the bound, by this computer's clock,
+in memory, worked out from what is held and begun again with the group
+(`Taking`, `crates/svrngs-core/src/pace.rs`). A charged line is paid only
+if its signature verifies as its writer's; a forged one spends no one's
+bucket and is dropped. A line the bucket cannot pay, and every later line
+of that writer, is dropped unread and offered again, as this copy's mark
+for that writer did not move; a writer is never taken past a line of its
+own left behind, so a bound changes when a line counts, never whether.
+The limit, plainly: a member's modified build that backdates its lines
+across past hours passes the bucket. It bounds a buggy writer; a hostile
+member is the keeper's to cut. A writer taken late is said under People;
 `/carry` past it is `limit`, 429, with `Retry-After`. Upstream's `Seal`
 retired everything its signer wrote before it, on every copy it reached;
 here it does nothing. The variant stays so an older journal still parses,
@@ -3266,9 +3278,13 @@ from the journal waits in PLAN §2.
   past it writes nothing and is refused `Paced` with the seconds until it
   may, counted from the stamps of its own lines of the last hour, which the
   journal keeps (`crates/svrngs-core/src/pace.rs`). Authority acts are never
-  paced. That number and a folder path's window are each computer's own, in
-  its `bounds.json` (`node.rs` `BOUNDS_FILE`), the design's when absent:
-  flow control, so computers that differ change no verdict.
+  paced. A commit of several data lines is judged as one, so it can pass
+  the hour's bound by at most its lines less one. That number and a folder
+  path's window are each computer's own, in its `bounds.json` (`node.rs`
+  `BOUNDS_FILE`), the design's when absent; a field that does not read, or
+  names no lines an hour, is said at start at warn with the file, the field
+  and the value used instead (`Bounds::read`): flow control, so computers
+  that differ change no verdict.
 - **A holder writes only what its pass grants.** A line may carry, inside
   its id, the pass that lets its signer, a holder, act as the person who
   signed the pass: a phone's act in an app it opened. It counts as that

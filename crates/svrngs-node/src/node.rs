@@ -1179,11 +1179,19 @@ fn rail_at(data_dir: &std::path::Path, key: SigningKey) -> Arc<RingRail> {
     rail
 }
 
-/// This computer's bounds, read once at start: [`BOUNDS_FILE`]'s, else the design's, an unreadable file said at warn.
+/// This computer's bounds, read once at start: [`BOUNDS_FILE`]'s, else the design's, each field not read said at warn.
 fn bounds_in(data_dir: &std::path::Path) -> svrngs_core::Bounds {
-    let read = crate::declared::read_json(&data_dir.join(BOUNDS_FILE));
-    let read = read.inspect_err(|why| tracing::warn!(target: "node", why, "node: bounds.json cannot be read, so the design's bounds hold"));
-    let bounds = read.ok().flatten().unwrap_or_default();
+    let file = data_dir.join(BOUNDS_FILE);
+    let read = crate::declared::read_json::<serde_json::Value>(&file);
+    let read = read.inspect_err(|why| tracing::warn!(target: "node", file = %file.display(), why, "node: bounds.json cannot be read, so the design's bounds hold"));
+    let (bounds, unread) = read
+        .ok()
+        .flatten()
+        .map(|v| svrngs_core::Bounds::read(&v))
+        .unwrap_or_default();
+    for svrngs_core::pace::Unread { field, why, used } in unread {
+        tracing::warn!(target: "node", file = %file.display(), field, why, used, "node: a bound in bounds.json not read; the design's value is used");
+    }
     tracing::info!(target: "node", ?bounds, "node: this computer's bounds on its own writing and on what it takes");
     bounds
 }
