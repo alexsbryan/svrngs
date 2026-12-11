@@ -38,7 +38,8 @@ BUDGET = {
 
     # Main's 43,637 (cb4948255, #44), first-home-run's 607 and a restarted peer's redial 16: 44,260.
     # A share's restart said as followed, 2, and a script's share following its program, 1: 44,263.
-    ".": 44264,
+    # svrngs's own copy of a followed lend held for its lender, 17: 44,280.
+    ".": 44281,
 
     "js": 12388,
 
