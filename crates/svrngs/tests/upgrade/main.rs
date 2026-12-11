@@ -13,8 +13,12 @@ mod as_main;
 #[allow(unused_macros, dead_code)]
 mod harness;
 mod journey;
+// Relays across versions: computers of both builds through each build's `svrngs relay`.
+mod relays;
 #[path = "../common/release.rs"]
 mod release;
+#[path = "../../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -46,10 +50,11 @@ fn site(dir: &Path) -> PathBuf {
     release::signed(dir, &std::env::current_exe().unwrap(), SEED)
 }
 
-/// svrngs as the login service started it, stopped when the test ends.
-struct Started(tokio::process::Child);
+/// svrngs as the login service started it, stopped at the end with any by-hand svrngs over its data dir (asked to stop).
+struct Started(tokio::process::Child, std::process::Command);
 impl Drop for Started {
     fn drop(&mut self) {
+        let _ = self.1.output();
         let _ = self.0.start_kill();
     }
 }
@@ -225,7 +230,8 @@ async fn legacy_upgrade(last: PathBuf) {
         .stderr(out)
         .spawn()
         .unwrap();
-    let mut started = Started(started);
+    let stop = run(&["ask", svrngs_node::surface::STOP_ROUTE, "{}"]).into_std();
+    let mut started = Started(started, stop);
     let logged = || std::fs::read_to_string(&log).unwrap_or_default();
 
     // The svrngs running answers: asked until it does, for up to a minute,

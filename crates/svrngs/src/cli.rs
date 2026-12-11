@@ -1648,15 +1648,19 @@ impl Here for PathBuf {
         // restart writes them; with no token, an older one, if one holds
         // the data dir (below).
         let ask = || asked_once(self, route, body.clone());
-        // A starting svrngs holds the lock before writing its token, so a lock with no token is waited on, as long as a
-        // proof is, before calling it too old.
-        let token = self.join(TOKEN_FILE);
-        let busy = |c| matches!(c, Err(Refusal::Refused(Refused::Busy(_))));
-        let starting = !token.exists() && busy(claim(self));
-        if starting {
-            within(async || token.exists().then_some(())).await;
-        }
         let (mut api, mut asked) = ask().await?;
+        // A starting svrngs holds the lock before writing its token, maybe after this ask: so awaited, then asked again.
+        let token = self.join(TOKEN_FILE);
+        let busy = || match claim(self).err() {
+            Some(Refusal::Refused(Refused::Busy(_))) => Ok(true),
+            Some(Refusal::Unjudged(Unjudged::DataDir(at, e))) => Err(Unjudged::Unlooked(at, e)),
+            _ => Ok(false),
+        };
+        let starting = matches!(asked, Err(Withheld::Another(None))) && busy()?;
+        let written = async || token.exists().then_some(());
+        if starting && within(written).await.is_some() {
+            (api, asked) = ask().await?;
+        }
         let tokenless = !token.exists();
         let theirs = match &asked {
             Err(Withheld::Another(theirs)) => theirs.clone(),
@@ -1674,15 +1678,7 @@ impl Here for PathBuf {
         }
         // Another build over this data dir, as an update leaves one: restarted once onto this one (operator,
         // 2026-11-21) and asked again 100 ms apart.
-        let held = theirs.is_some()
-            || another
-                && match claim(self).err() {
-                    Some(Refusal::Refused(Refused::Busy(_))) => true,
-                    Some(Refusal::Unjudged(Unjudged::DataDir(at, e))) => {
-                        Err(Unjudged::Unlooked(at, e))?
-                    }
-                    _ => false,
-                };
+        let held = theirs.is_some() || another && busy()?;
         // `open` where no svrngs runs starts it, as `svrngs restart` does,
         // and waits for it as for a restart.
         let away = asked == Err(Withheld::Away) || tokenless;

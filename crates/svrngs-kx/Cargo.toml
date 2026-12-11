@@ -24,7 +24,7 @@ zeroize = "1"
 tracing = { workspace = true }
 
 # ring's randomness in a browser is `crypto.getRandomValues`, as noq-proto's
-# own manifest turns it on (noq-proto-1.4.0 Cargo.toml:250-252), said here
+# own manifest turns it on (noq-proto-1.6.0 Cargo.toml:247-249), said here
 # too so this crate does not lean on iroh's doing it.
 [target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
 ring = { version = "0.17", features = ["wasm32_unknown_unknown_js"] }

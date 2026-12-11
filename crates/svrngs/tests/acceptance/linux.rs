@@ -17,7 +17,7 @@ const TRACED: &str =
 /// The gate's storage for a computer's podman (scripts/gate/storage.conf).
 const STORAGE: &str = "/usr/lib/svrngs-gate/storage.conf";
 
-/// The file in a computer's runtime whose id svrngs reads as its boot's (uid.rs `TEST_BOOT`), new at each power on.
+/// The file in a computer's runtime whose id svrngs reads as its boot's (uid.rs `TEST_BOOT`), new at each reboot ([`new_boot`]).
 const BOOT_ID: &str = "boot_id";
 
 pub struct Linux {
@@ -108,6 +108,7 @@ impl Linux {
         if !handed.is_empty() {
             std::fs::write(linux.top.join("cgroup.subtree_control"), handed.join(" ")).unwrap();
         }
+        new_boot(&linux.runtime, "boot_id");
         linux.power_on().map_err(Unready::NeverRan)?;
         Ok(linux)
     }
@@ -115,7 +116,6 @@ impl Linux {
     /// Its D-Bus and manager started, the manager in the computer's own
     /// cgroup, and running.
     fn power_on(&mut self) -> Result<(), String> {
-        new_boot(&self.runtime);
         let log = || {
             std::fs::OpenOptions::new()
                 .create(true)
@@ -442,6 +442,7 @@ impl Os for Linux {
         }
         let manager = self.top.join(format!("user@{}.service", self.uid));
         std::fs::create_dir_all(&manager).map_err(|e| format!("{}: {e}", manager.display()))?;
+        new_boot(&self.runtime, "uuid");
         self.power_on()
     }
 
@@ -542,8 +543,9 @@ fn on_path(program: &str) -> bool {
         .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(program).is_file()))
 }
 
-/// A new boot id for this computer, as the kernel makes one at boot: its own `uuid`, in [`BOOT_ID`].
-fn new_boot(runtime: &Path) {
-    let id = std::fs::read_to_string("/proc/sys/kernel/random/uuid").unwrap();
+/// Its boot id in [`BOOT_ID`]: the kernel's `boot_id` at first, which a last release that ignores it reads (K-UP-03); a
+/// fresh `uuid` at each reboot.
+fn new_boot(runtime: &Path, from: &str) {
+    let id = std::fs::read_to_string(Path::new("/proc/sys/kernel/random").join(from)).unwrap();
     std::fs::write(runtime.join(BOOT_ID), id).unwrap();
 }

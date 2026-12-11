@@ -65,7 +65,7 @@ async fn a_dial_reaches_a_member_at_a_relay_this_computer_does_not_hold() {
             .expect("online");
     }
     // Ada takes the first completed handshake; the control's can come first, as iroh sends a dial's packets to every
-    // known path (iroh-1.4.2 remote_state).
+    // known path (iroh-1.6.0 remote_state).
     let taken = tokio::spawn({
         let ada = ada.clone();
         async move {

@@ -79,7 +79,7 @@ pub struct IrohTransport {
     /// One connection per computer and protocol, kept while open (#177): each request a bi-stream, so a round dials a
     /// member once; a failed one is let go.
     pub(crate) conns: tokio::sync::watch::Sender<Connections>,
-    /// The connections this computer's acceptor took, which [`Self::fetch`]
+    /// The connections this computer's acceptor took, which [`Self::close_every`]
     /// closes with those it dialled.
     pub(crate) accepted: Accepted,
 }
@@ -128,7 +128,15 @@ impl IrohTransport {
             .collect();
         tracing::debug!(target: "transport", peer = %peer.key.fmt_short(), ?alpn, ?known, "iroh: dialled by key, iroh holding these addresses for it");
         let to = self.endpoint_addr_for(peer).ok_or(Unsent::NoPath)?;
-        let conn = dialled(&self.endpoint, to, alpn.bytes(), Some(within)).await?;
+        let dial = || dialled(&self.endpoint, to.clone(), alpn.bytes(), Some(within));
+        let conn = match dial().await {
+            Err(unsent) if stale(&unsent, self.astray(&peer.key)) => {
+                tracing::debug!(target: "transport", peer = %peer.key.fmt_short(), ?alpn, "iroh: a dial asleep while its own dial in rides no path iroh selected, as a computer restarted on a new address: every connection to it closed, dialled once more");
+                self.close_every(&peer.key);
+                dial().await?
+            }
+            dialled => dialled?,
+        };
         self.conns.send_modify(|m| drop(m.insert(at, conn.clone())));
         Ok(conn)
     }
@@ -138,6 +146,18 @@ impl IrohTransport {
         let at = (*peer.key.as_bytes(), alpn.bytes());
         let kept = self.conns.borrow().get(&at).cloned();
         kept.filter(|c| c.close_reason().is_none())
+    }
+
+    /// Whether a connection `key` dialled in is open on no path iroh selected for it: an address no live connection
+    /// uses (path_watcher.rs:229-237).
+    fn astray(&self, key: &PublicKey) -> bool {
+        let accepted = self.accepted.borrow();
+        let mine = |c: &&Connection| c.remote_id() == *key && c.close_reason().is_none();
+        let open: Vec<&Connection> = accepted.iter().filter(mine).collect();
+        let on_none = |c: &&&Connection| !c.paths().iter().any(|p| p.is_selected());
+        let astray = open.iter().filter(on_none).count();
+        tracing::debug!(target: "transport", peer = %key.fmt_short(), open = open.len(), astray, "iroh: its own dials into this computer after a dial to it failed, and how many ride no path iroh selected for it");
+        astray > 0
     }
 
     /// Every connection to `key` closed: iroh 1.0.2 keeps a key's old address while any connection is left, so a
@@ -195,6 +215,12 @@ pub(crate) fn sent_again(answered: &Result<Whole, Unsent>) -> bool {
     }
 }
 
+/// Whether a failed dial is redialled after every connection to the key closes: asleep, its dial in astray
+/// (remote_state.rs:486-491).
+pub(crate) fn stale(unsent: &Unsent, astray: bool) -> bool {
+    matches!(unsent, Unsent::Asleep(_)) && astray
+}
+
 /// A node's network half: endpoint, dials and accepted connections, so a test answers each in process (docs/CHECKS.md,
 /// harness 3). One impl in product.
 pub trait Net: Fetch + std::any::Any {
@@ -207,7 +233,7 @@ pub trait Net: Fetch + std::any::Any {
     /// Whether `relay` answers this computer's ask ([`crate::tiers`]).
     fn answers<'a>(&'a self, relay: &'a svrngs_core::relay::Url) -> Later<'a, bool>;
     fn online(&self) -> Later<'_, ()>;
-    /// Relay connections reported rate limited, `relay_conns_ratelimited`, at most once per connection (iroh 1.4.2);
+    /// Relay connections reported rate limited, `relay_conns_ratelimited`, at most once per connection (iroh 1.6.0);
     /// watched by the share (RELAY_COMMONS 3).
     fn ratelimited(&self) -> u64;
     /// `add` given to the endpoint as relays, and `drop` taken from it.

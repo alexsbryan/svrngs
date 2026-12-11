@@ -232,7 +232,12 @@ pub async fn relay_without(but: &str) -> Server {
 async fn fronted(but: Option<String>) -> Server {
     traced();
     let server = spawned(but).await;
-    let inner = server.http_addr().expect("the relay serves HTTP");
+    front(server.http_addr().expect("the relay serves HTTP")).await;
+    server
+}
+
+/// A front on 127.0.0.1 to the relay at `inner`, any build's, ending TLS for a TLS client ([`relay`]); its address.
+pub async fn front(inner: SocketAddr) -> SocketAddr {
     let front = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = front.local_addr().unwrap();
     FRONTS.lock().unwrap().insert(inner, at);
@@ -255,7 +260,7 @@ async fn fronted(but: Option<String>) -> Server {
             });
         }
     });
-    server
+    at
 }
 
 /// Restarts [`relay`] behind the same front at [`relay_url`]'s address, not its old port: Windows held that over a
