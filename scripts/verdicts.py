@@ -3,11 +3,14 @@
 # needs of those notes (docs/DESIGN.md §7, "A computer updates only from a
 # signed release"). The one home of the note's form:
 #
-#     <system> <host> <began> exit <exit>[; <verdict> <step>]...
+#     <system> <host> <began> exit <exit>[; <verdict> <step>]...[; flaked <step> <test>]...
 #
 # a line of the commit's note in refs/notes/checks, each step one the run's
 # rows on the board (target/scoreboard/runs.tsv, scripts/scoreboard.py's
-# form) say did not pass: could-not-judge, failed or never-ran.
+# form) say did not pass: could-not-judge, failed or never-ran. Each test
+# that failed in the run and passed alone is a `flaked` part, from the
+# run's rows in target/scoreboard/flaked.tsv (<began> <step> <test>, the
+# rerun's own); notes before 2026-12-11 name none.
 #
 # `note <commit> <began> <exit>`, scripts/check.sh's last act on a whole run:
 # <commit> is HEAD as the run began, empty where its tree had changes then.
@@ -21,6 +24,8 @@
 # exited 0 and one from Linux that exited 0, with no step that could not be
 # judged on both. Else it says what is missing, and the command that makes
 # it, and exits 1. Its laws: scripts/tests/test_verdicts.py.
+# scripts/flakes.py tallies the flaked parts; it makes no release, so it is
+# the check's tooling, apart from this file.
 # `canonical-note` adds the three-part gate's verdict to that same commit's
 # notes. `judge` also requires a complete pass from Mac and Linux.
 #
@@ -62,6 +67,9 @@ def note(commit, began, exit):
     rows = [r.split("\t") for r in board.read_text().splitlines()] if board.is_file() else []
     line = f"{SYSTEMS.get(os.uname().sysname, os.uname().sysname)} {os.uname().nodename.split('.')[0]} {began} exit {exit}"
     line += "".join(f"; {r[5]} {r[4]}" for r in rows if r[0] == began and r[5:6] != ["passed"])
+    flaked = ROOT / "target/scoreboard/flaked.tsv"
+    reruns = [r.split("\t") for r in flaked.read_text().splitlines()] if flaked.is_file() else []
+    line += "".join(f"; flaked {r[1]} {r[2]}" for r in reruns if r[0] == began and len(r) == 3)
     append(REF, head, line)
 
 
