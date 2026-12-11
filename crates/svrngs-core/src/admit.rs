@@ -208,6 +208,8 @@ pub struct Admission {
     /// Each actor's newest acts held: chained, and named as `prev` by no
     /// other act of theirs. What a removal names (U7).
     pub(crate) tips: BTreeMap<String, Vec<OpId>>,
+    /// How many lines whose signature verifies are timed at each second: what a commit times its lines after.
+    pub(crate) stamps: BTreeMap<i64, usize>,
 }
 
 impl Admission {
@@ -288,6 +290,7 @@ pub fn admit(
     // ── signature ───────────────────────────────────────────
     let mut authentic: BTreeMap<OpId, &Op<SignedOp>> = BTreeMap::new();
     let mut forged = BTreeSet::new();
+    let mut stamps = BTreeMap::new();
     for op in acts.iter() {
         let derived = derive_id(op, namespace);
         if derived != op.id {
@@ -306,6 +309,7 @@ pub fn admit(
             });
             continue;
         }
+        *stamps.entry(op.ts_unix).or_default() += 1;
         // Dedupe: an op arriving twice is normal under gossip, as is one act with two valid signatures, which is one
         // id.
         authentic.insert(derived, op);
@@ -328,6 +332,7 @@ pub fn admit(
             membership,
             synced: Default::default(),
             tips: BTreeMap::new(),
+            stamps,
         };
     }
     let roots = SourceRoots::seeded(roster, namespace);
@@ -569,6 +574,7 @@ pub fn admit(
         membership: m,
         synced,
         tips,
+        stamps,
     }
 }
 

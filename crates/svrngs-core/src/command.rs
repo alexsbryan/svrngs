@@ -6,7 +6,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::{actor_of, RingVerifier, Roster, SigningKey};
-use crate::{admit, derive_id, sign_act, ActSet, Admission, Op, OpId, RailAct, SignedOp};
+use crate::{admit, sign_act, ActSet, Admission, Op, OpId, RailAct, SignedOp};
 
 /// A request to change a group's record. A type implements this once, so a
 /// command has exactly one decider.
@@ -180,7 +180,7 @@ fn authored<C: Command>(
             "commit: the decision asks for nothing, so nothing is written");
         return Ok(Authored(Vec::new(), None));
     }
-    let lines = sign_lines(held.acts, held.tip, acts, a, held.verifier);
+    let lines = sign_lines(&before, held.tip, acts, a, held.verifier);
     let mut with = held.acts.clone();
     for line in &lines {
         with.insert(line.clone());
@@ -206,7 +206,7 @@ pub const AHEAD_SECS: i64 = 300;
 /// Signs `acts` as the signer's next lines: after its newest seq, timed past its held lines up to [`AHEAD_SECS`] ahead
 /// (#188); no view (arch-view).
 fn sign_lines(
-    held: &ActSet,
+    before: &Admission,
     tip: Option<Tip>,
     acts: Vec<RailAct>,
     a: &Author<'_>,
@@ -222,19 +222,18 @@ fn sign_lines(
             .map(|(id, _)| id.clone())
     });
     let reach = a.now.saturating_add(AHEAD_SECS);
-    let signed =
-        |op: &Op<SignedOp>| verifier.verify(&op.actor, &derive_id(op, a.namespace), &op.kind.sig);
-    let (followed, passed): (Vec<_>, Vec<_>) = (held.iter().filter(|op| op.ts_unix >= a.now))
-        .partition(|op| op.ts_unix <= reach && signed(op));
-    let after = followed
-        .iter()
-        .map(|op| op.ts_unix.saturating_add(1))
-        .max()
-        .unwrap_or(i64::MIN);
+    // The fold counts each verified line by its time, so following them reads the seconds ahead, not every line.
+    let stamps = &before.stamps;
+    let followed = stamps.range(a.now..=reach).next_back();
+    let after = followed.map_or(i64::MIN, |(ts, _)| ts.saturating_add(1));
     let ts_unix = a.now.max(after);
+    let passed: usize = stamps
+        .range(reach.saturating_add(1)..)
+        .map(|(_, n)| n)
+        .sum();
     tracing::debug!(target: "rail:door", ns = a.namespace, %actor, first_seq, ?prev,
-        now = a.now, after, ts_unix, passed = passed.len(),
-        "commit: follows the signer's newest act, timed after every act held its signer signed and at most AHEAD_SECS on, signing no view; `passed` lines ahead of the clock are not followed");
+        now = a.now, after, ts_unix, passed,
+        "commit: follows the signer's newest act, timed after every act held its signer signed and at most AHEAD_SECS on, signing no view; `passed` verified lines past that are not followed");
     let mut lines = Vec::with_capacity(acts.len());
     for (seq, act) in (first_seq..).zip(acts) {
         let op = sign_act(
