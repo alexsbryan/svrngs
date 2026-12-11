@@ -2100,11 +2100,17 @@ impl std::fmt::Display for Said {
                     None => writeln!(f, "You lend {name} ({raw}port {port}) to {open}, as many at once as want it. \
                         To let fewer in at once, change it on your home page, or `svrngs share {port} --group <group> --limit <number>`.")?,
                 }
-                let (each, beside, or) = match lend.raw() {
-                    Raw::Tcp => ("before each connection it carries there", " While another program is on the port, it is closed.", ""),
-                    Raw::Udp => ("before and after each batch of datagrams it sends there", "", ", or another one is on the port"),
+                let (each, beside, another) = match lend.raw() {
+                    Raw::Tcp => ("before each connection it carries there", " While another program is on the port, it is closed.", None),
+                    Raw::Udp => ("before and after each batch of datagrams it sends there", "", Some("another program is on the port")),
                 };
-                let restart = match &lend.terms.keep { Some(_) => String::new(), None => format!(" If the program starts again{or}, {name} closes until you approve what runs there: `svrngs approve {name}`.") };
+                let closes = |when: &str| format!(" If {when}, {name} closes until you approve what runs there: `svrngs approve {name}`.");
+                // The same program's restart is carried where its approval records what it follows (door/bound.rs `adopted`).
+                let restart = match (&lend.terms.keep, &lend.terms.follows) {
+                    (Some(_), _) => String::new(),
+                    (None, None | Some(lend::Follows::Nothing)) => closes(&format!("the program starts again{}", another.map(|a| format!(", or {a}")).unwrap_or_default())),
+                    (None, Some(_)) => format!(" If the same program starts again, the share follows it.{}", another.map(closes).unwrap_or_default()),
+                };
                 writeln!(f, "Lent {name}: {}. svrngs checks port {port} {each}.{beside}{restart}", what_answers(answers))?;
                 if raw.is_empty() {
                     writeln!(f, "{}", crate::check::summary(lend.terms.links.as_ref(), *port))?;
