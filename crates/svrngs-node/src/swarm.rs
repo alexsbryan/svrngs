@@ -31,7 +31,9 @@ pub(super) enum Got {
     TurnedAway,
     /// Reset at a gap in what its holder holds: one that told rests, its bitfield behind; one unread, asked blind, leaves.
     Gap,
-    /// Refused, failed or silent: its holder is left out for the rest of the fetch.
+    /// No byte within [`ANSWER_WITHIN`]: one that tells what it holds is awake, its get queued past it, so it rests; else out.
+    Silent,
+    /// Refused or failed: its holder is left out for the rest of the fetch.
     Nothing,
 }
 
@@ -223,9 +225,13 @@ impl Swarm {
         holder.out -= 1;
         match got {
             Got::Part => {}
+            // A writer queued past the bound once left 8 of 9 fetches for good (spike-cubic, svrn-docs slice1 README).
+            Got::Silent if matches!(holder.have, Have::Told(_)) => {
+                holder.rests_until = Some(now + ANSWER_WITHIN);
+            }
             Got::Gap if holder.have == Have::Unread => holder.gone = true,
             Got::TurnedAway | Got::Gap => holder.rests_until = Some(now + REST),
-            Got::Nothing => holder.gone = true,
+            Got::Silent | Got::Nothing => holder.gone = true,
         }
     }
 

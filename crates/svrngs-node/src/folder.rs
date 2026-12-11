@@ -606,10 +606,11 @@ impl Folders {
                             swarm::Got::Gap
                         }
                         Err(nothing) => {
+                            let silent = matches!(nothing, Nothing::Silent);
                             let said = self.gave_nothing(key, nothing, Instant::now());
-                            tracing::warn!(target: "folder", %hash, part, holder = %key, why = %said, "folder: a holder gave nothing of what the store lacks");
+                            tracing::warn!(target: "folder", %hash, part, holder = %key, why = %said, "folder: a holder gave nothing of what the store lacks; a silent one that tells what it holds rests");
                             why.push((key.clone(), said));
-                            swarm::Got::Nothing
+                            if silent { swarm::Got::Silent } else { swarm::Got::Nothing }
                         }
                     };
                     swarm.done(part, h, got, Instant::now());

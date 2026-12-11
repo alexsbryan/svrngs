@@ -177,6 +177,30 @@ fn a_holder_dropped_unread_is_back_once_it_tells() {
     );
 }
 
+/// **A silent get rests a holder that tells what it holds, and drops one unread.** Planted: silence taken as nothing.
+#[test]
+fn a_silent_holder_that_tells_rests_and_one_unread_is_out() {
+    let t0 = Instant::now();
+    let mut s = swarm(2, t0);
+    s.told(0, Some(&whole()), t0);
+    s.told(1, None, t0);
+    let local = holding(0..1);
+    let out = s.asks(&local, t0);
+    for (part, h, _) in out {
+        s.done(part, h, Got::Silent, t0);
+    }
+    assert!(
+        s.asks(&local, t0).is_empty(),
+        "the one rests, the other is out"
+    );
+    assert_eq!(s.wakes(t0), Some(t0 + ANSWER_WITHIN));
+    let again = s.asks(&local, t0 + ANSWER_WITHIN);
+    assert!(
+        !again.is_empty() && again.iter().all(|a| a.1 == 0),
+        "holder 0 again, never 1: {again:?}"
+    );
+}
+
 /// The writer whole, two empty peers and this computer, holding part 0: seeders h1, h2, this, in turn by part.
 fn carried(t0: Instant) -> (Swarm, Bitfield) {
     let mut s = swarm(3, t0);
