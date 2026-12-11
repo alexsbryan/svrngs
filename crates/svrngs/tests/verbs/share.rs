@@ -1323,6 +1323,51 @@ async fn a_share_is_kept_to_what_answers_on_its_port_and_says_what_that_is() {
         .and_then(|l| l.split(r#""code":""#).nth(1))
         .unwrap_or_default();
     assert!(code.starts_with("crates/svrngs/src/cli.rs:"), "{events}");
+
+    // Its program read, a share from a script follows it through a restart by its own record and says so; only another
+    // program closes it.
+    let mut kept = Lender::of(&sam, SECRET);
+    let program = svrngs_node::lend::Follows::Program {
+        account: 501,
+        path: "/usr/local/bin/navidrome".into(),
+        command: "server".into(),
+    };
+    let mut on = answering(0x700f, (4322, 78), "navidrome", None).unwrap();
+    on.follows = Some(program.clone());
+    kept.answers = Some(Ok(on));
+    let said = shares(&kept, &["4533", "--group", "Lab"])
+        .await
+        .expect("navidrome is lent again");
+    assert!(
+        said.contains("Lent navidrome: navidrome in ~/dev/navidrome. svrngs checks port 4533 before each connection it carries there. While another program is on the port, it is closed. If the same program starts again, the share follows it.\n"),
+        "{said}"
+    );
+    assert!(!said.contains("svrngs approve navidrome"), "{said}");
+    let lent = lend::read(sam.dir.path(), &navidrome).unwrap().unwrap();
+    assert_eq!(lent.terms.follows, Some(program.clone()));
+
+    // UDP, kept at a terminal: another program on the port closes it until its lender approves.
+    (kept.typed, kept.terminal) = ("y", true);
+    let mut on = answering(0x7010, (4323, 79), "navidrome", None).unwrap();
+    on.follows = Some(program);
+    kept.answers = Some(Ok(on));
+    let udp = [
+        "4534",
+        "--udp",
+        "--program",
+        "navidrome",
+        "--name",
+        "navidrome-udp",
+        "--group",
+        "Lab",
+    ];
+    let said = shares(&kept, &udp)
+        .await
+        .expect("navidrome's UDP port is lent");
+    assert!(
+        said.contains("svrngs checks port 4534 before and after each batch of datagrams it sends there. If the same program starts again, the share follows it. If another program is on the port, navidrome-udp closes until you approve what runs there: `svrngs approve navidrome-udp`.\n"),
+        "{said}"
+    );
 }
 
 /// A share is kept to the program its lender chose by `--pid` (SHARE_BINDING §5.1); a pid holding no socket, or
