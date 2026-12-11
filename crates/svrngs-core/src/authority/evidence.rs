@@ -83,22 +83,7 @@ impl core::ops::Deref for SourceRoots {
 
 /// One verified line in the profile's terms.
 pub(crate) fn statement(namespace: &str, op: &Op<SignedOp>) -> Statement<Native> {
-    Statement {
-        author: op.actor.clone(),
-        stands_as: op.stands_as().into(),
-        prev: op.kind.prev.clone(),
-        at: op.ts_unix,
-        // A line parsed here is one this build reads: its version is what its content derives (`line_version`); the
-        // stated `v` is unsigned, so decides nothing.
-        readable: true,
-        delegated: op.kind.on_behalf_of.is_some(),
-        act: act_of(namespace, &op.actor, &op.kind.act),
-    }
-}
-
-/// What `act`, signed by `actor`, says in the profile's terms.
-fn act_of(namespace: &str, actor: &str, act: &RailAct) -> Act<Native> {
-    match act {
+    let act = match &op.kind.act {
         RailAct::Invite {
             until, device_of, ..
         } => Act::Invite {
@@ -141,7 +126,7 @@ fn act_of(namespace: &str, actor: &str, act: &RailAct) -> Act<Native> {
             under: v.under.clone(),
             consent: crate::verify_hex(
                 &v.key,
-                &crate::visit_consent_message(actor, &v.key),
+                &crate::visit_consent_message(&op.actor, &v.key),
                 &v.consent,
             ),
         },
@@ -162,6 +147,17 @@ fn act_of(namespace: &str, actor: &str, act: &RailAct) -> Act<Native> {
         _ => Act::Other {
             through: Vec::new(),
         },
+    };
+    Statement {
+        author: op.actor.clone(),
+        stands_as: op.stands_as().into(),
+        prev: op.kind.prev.clone(),
+        at: op.ts_unix,
+        // A line parsed here is one this build reads: its version is what its content derives (`line_version`); the
+        // stated `v` is unsigned, so decides nothing.
+        readable: true,
+        delegated: op.kind.on_behalf_of.is_some(),
+        act,
     }
 }
 
@@ -184,7 +180,7 @@ impl<'a> NativeAuthority<'a> {
         Community::new(&self.roots.model, &self.evidence)
     }
     /// One fold of the facts projected once into [`Membership`], returned with the facts so a kept fold extends them.
-    fn membership(&self, lines: &Lines<'_>) -> (Membership, Facts<Native>) {
+    fn membership(&self, lines: &Lines<'_>) -> (Membership, Option<Facts<Native>>) {
         let facts = self.graph().facts();
         let counts = |(id, verdict): &(&OpId, &Judged<()>)| {
             let not = |why: &_| tracing::debug!(target: "rail:source", %id, ?why, "source: a statement that does not count");
@@ -277,7 +273,7 @@ impl<'a> NativeAuthority<'a> {
         }
         m.invites = invites(&all);
         voids(&all, &mut m);
-        (m, facts)
+        (m, Some(facts))
     }
 }
 
@@ -288,10 +284,7 @@ pub(crate) fn interpreted(
     roots: Judged<SourceRoots>,
 ) -> (Membership, Option<Facts<Native>>) {
     match roots {
-        Ok(roots) => {
-            let (m, facts) = NativeAuthority::of(&roots, lines, forged).membership(lines);
-            (m, Some(facts))
-        }
+        Ok(roots) => NativeAuthority::of(&roots, lines, forged).membership(lines),
         Err(why) => {
             tracing::warn!(target: "rail:source", ?why, "source: the seed gives no roots, so nobody stands");
             let m = Membership {
