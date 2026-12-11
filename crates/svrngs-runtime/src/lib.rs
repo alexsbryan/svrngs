@@ -51,8 +51,8 @@ pub struct RingRail {
     /// Told a group's name after its journal changes, written here or
     /// ingested from a peer. The node owns the reactions to that change.
     on_write: OnceLock<Teller>,
-    /// This computer's bounds, its `bounds.json` read once by the node; the design's when never set.
-    bounds: OnceLock<Bounds>,
+    /// This computer's bounds, its `bounds.json` read once by the node; the design's unless [`Self::bounded`].
+    bounds: Bounds,
 }
 
 /// What [`RingRail::on_write`] tells.
@@ -66,7 +66,7 @@ impl RingRail {
             signer,
             open: Mutex::new(BTreeMap::new()),
             on_write: OnceLock::new(),
-            bounds: OnceLock::new(),
+            bounds: Bounds::default(),
         }
     }
 
@@ -78,16 +78,14 @@ impl RingRail {
         }
     }
 
-    /// `bounds` kept as this computer's for the rail's life; a second refused, the first kept.
-    pub fn bounded(&self, bounds: Bounds) {
-        if self.bounds.set(bounds).is_err() {
-            tracing::warn!("ring rail: second bounds refused; the first are kept");
-        }
+    /// This rail held to `bounds`, this computer's own, for its life: set before it is shared, so never set twice.
+    pub fn bounded(self, bounds: Bounds) -> Self {
+        Self { bounds, ..self }
     }
 
     /// This computer's bounds: its own, else the design's.
     pub fn bounds(&self) -> Bounds {
-        self.bounds.get().copied().unwrap_or_default()
+        self.bounds
     }
 
     fn wrote(&self, namespace: &str) {

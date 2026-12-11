@@ -1174,9 +1174,7 @@ pub const BOUNDS_FILE: &str = "bounds.json";
 
 /// The rail over `data_dir`, signing with `key`, held to this computer's bounds.
 fn rail_at(data_dir: &std::path::Path, key: SigningKey) -> Arc<RingRail> {
-    let rail = Arc::new(RingRail::new(data_dir, Arc::new(key)));
-    rail.bounded(bounds_in(data_dir));
-    rail
+    Arc::new(RingRail::new(data_dir, Arc::new(key)).bounded(bounds_in(data_dir)))
 }
 
 /// This computer's bounds, read once at start: [`BOUNDS_FILE`]'s, else the design's, each field not read said at warn.

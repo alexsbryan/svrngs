@@ -765,13 +765,13 @@ async fn a_writer_past_the_bound_arrives_at_it_while_another_arrives_on_time() {
             .insert(Person::parse(name).unwrap(), vec![actor_of(key)]);
     }
     let (mine, theirs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let rail = Arc::new(RingRail::new(mine.path(), Arc::new(ana.clone())));
     // Two lines a claimed hour free, then 48 at once; ops_in stamps a line a second.
     let data_an_hour = std::num::NonZeroU32::MIN;
-    rail.bounded(svrngs_core::Bounds {
+    let rail = RingRail::new(mine.path(), Arc::new(ana.clone())).bounded(svrngs_core::Bounds {
         data_an_hour,
         ..Default::default()
     });
+    let rail = Arc::new(rail);
     rail.set_seed(NS, &seed).unwrap();
     let peer = Arc::new(RingRail::new(theirs.path(), Arc::new(bo.clone())));
     peer.set_seed(NS, &seed).unwrap();
