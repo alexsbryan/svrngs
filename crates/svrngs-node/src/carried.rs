@@ -1031,9 +1031,7 @@ pub(crate) fn of_kind(ops: &[Value], kind: &str, id: &Value) -> bool {
     ops.iter().any(|o| &o["id"] == id && own(o))
 }
 
-/// Entries an app may write per person at once, and per hour: this number's one home. Ten times the fastest on record;
-/// members keep each for good (G1).
-pub(crate) const WRITES_AN_HOUR: i64 = 200;
+pub(crate) use svrngs_core::budget::{due_after, wait_after, wait_at, WRITES_AN_HOUR};
 
 /// Seconds before `more` entries pass [`WRITES_AN_HOUR`], so an answer's acts fit whole or none: GCRA over the record.
 /// A future stamp counts as now.
@@ -1052,25 +1050,6 @@ pub(crate) fn spent(read: &Admission, app: &str, key: &str, more: usize) -> i64 
     let wait = wait_after(stamps.chain(std::iter::repeat_n(now, more - 1)), now);
     tracing::debug!(target: "folder", app, key, more, wait, "carried: this app's entries as this person, and the seconds before it may write as many more");
     wait
-}
-
-/// Seconds before an entry after `stamps` is in budget at `now`. Token-written entries pass no budget; an empty budget
-/// floors, so imports don't block.
-pub(crate) fn wait_after(stamps: impl Iterator<Item = i64>, now: i64) -> i64 {
-    let at = (now, WRITES_AN_HOUR);
-    wait_at(stamps.fold(0, |due, ts| due_after(due, ts, at)), at)
-}
-
-/// GCRA's due time after `due` and an entry at `ts`, refilling `per_hour`; a future stamp counts as now, and an empty
-/// budget floors ([`wait_after`]).
-fn due_after(due: i64, ts: i64, (now, per_hour): (i64, i64)) -> i64 {
-    let (each, ts) = (3600 / per_hour, ts.min(now));
-    (due.max(ts) + each).min(ts + per_hour * each)
-}
-
-/// The seconds before an entry whose due time is `due` is in budget at `now`.
-fn wait_at(due: i64, (now, per_hour): (i64, i64)) -> i64 {
-    (due - now - (per_hour - 1) * (3600 / per_hour)).max(0)
 }
 
 /// The person told [`WRITES_AN_HOUR`] is spent, in words a developer can

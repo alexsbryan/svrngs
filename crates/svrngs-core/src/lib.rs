@@ -14,6 +14,7 @@ pub mod alpn;
 pub mod app;
 pub mod authority;
 pub mod borrow;
+pub mod budget;
 mod command;
 mod extend;
 pub mod grant;
