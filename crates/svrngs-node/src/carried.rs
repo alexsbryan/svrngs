@@ -654,13 +654,13 @@ impl Folders {
     async fn acts(&self, app: (&AppName, &str), asker: (&People, &str), req: Request) -> Given {
         let ((app, group), (people, key)) = (app, asker);
         let (rail, person) = (&self.host.rail, &people[key].person);
-        let admission = rail.admission(group).ok();
-        let read = admission.as_deref().and_then(crate::rail::ops_json);
-        let ops = read.as_ref().and_then(Value::as_array).ok_or(UNREAD)?;
+        let admission = rail.admission(group).ok().ok_or(UNREAD)?;
         if req.method() == Method::GET {
+            let read = crate::rail::ops_json(&admission);
+            let ops = read.as_ref().and_then(Value::as_array).ok_or(UNREAD)?;
             let all: BTreeSet<_> = people.values().map(|m| &m.person).collect();
             let ops = own_acts(ops, app.as_str());
-            let spans = admission.as_ref().map(|a| a.membership().spans());
+            let spans = Some(admission.membership().spans());
             tracing::debug!(target: "folder", group, %app, spans = ?spans.as_ref().map(Vec::len), "carried: each person's time in the group, or none when its record is unread");
             // The page the group's https links print on, as `link` prints
             // them, so Give names it in its install line (give-page-host).
@@ -686,7 +686,7 @@ impl Folders {
         }
         let body = (to_bytes(req.into_body(), WRITE_MOST).await).map_err(|_| TOO_LARGE)?;
         let act = app.act(&body).ok_or(NOT_AN_ACT)?;
-        if (act.get("corrects")).is_some_and(|id| !of_kind(ops, app.as_str(), id)) {
+        if (act.get("corrects")).is_some_and(|id| !of_kind(&admission, app.as_str(), id)) {
             return Err(NOT_ITS_OWN);
         }
         let answer = crate::rail::append_act(rail, group, act, Some((app, key, 1))).await;
@@ -1023,33 +1023,22 @@ pub(crate) fn own_acts(ops: &[Value], app: &str) -> Vec<Value> {
     ops.collect()
 }
 
-/// Whether act `id` among `ops` is of app `kind`'s own part, `<kind>/…`: what an app's correction may void
-/// (capability-signed).
-pub(crate) fn of_kind(ops: &[Value], kind: &str, id: &Value) -> bool {
-    let prefix = format!("{kind}/");
-    let own = |o: &Value| (o["payload"]["kind"].as_str()).is_some_and(|k| k.starts_with(&prefix));
-    ops.iter().any(|o| &o["id"] == id && own(o))
+/// Whether the act a correction's `corrects` names is of app `kind`'s own part, `<kind>/…`: what an app's correction
+/// may void (capability-signed).
+pub(crate) fn of_kind(read: &Admission, kind: &str, id: &Value) -> bool {
+    let id = serde_json::from_value::<svrngs_core::OpId>(id.clone()).ok();
+    id.is_some_and(|id| read.app_of(&id) == Some(kind))
 }
 
-pub(crate) use svrngs_core::budget::{due_after, wait_after, wait_at, WRITES_AN_HOUR};
+pub(crate) use svrngs_core::budget::{due_after, wait_at, WRITES_AN_HOUR};
 
-/// Seconds before `more` entries pass [`WRITES_AN_HOUR`], so an answer's acts fit whole or none: GCRA over the record.
-/// A future stamp counts as now.
+/// Seconds before `more` entries pass [`WRITES_AN_HOUR`], so an answer's acts fit whole or none: GCRA over the record,
+/// from the due times its fold keeps.
 pub(crate) fn spent(read: &Admission, app: &str, key: &str, more: usize) -> i64 {
-    let first = read.membership().person_of(key).map_or(key, |(f, _)| f);
     // An unreadable clock is said at warn (`unix_secs`) and lets the write
     // through, as the window did: read as far past every stamp, not as 0.
     let now = crate::door::unix_now().unwrap_or(i64::MAX / 2);
-    let all = crate::rail::ops_json(read).unwrap_or_default();
-    let ops = all.as_array().map(Vec::as_slice).unwrap_or_default();
-    let own = |o: &&Value| of_kind(std::slice::from_ref(*o), app, &o["id"]);
-    let voids = |o: &&Value| o.get("corrects").is_some_and(|c| of_kind(ops, app, c));
-    let entry = |o: &&Value| o["person_key"] == first && (own(o) || voids(o));
-    let entries = ops.iter().filter(entry);
-    let stamps = entries.filter_map(|o| o["ts_unix"].as_i64());
-    let wait = wait_after(stamps.chain(std::iter::repeat_n(now, more - 1)), now);
-    tracing::debug!(target: "folder", app, key, more, wait, "carried: this app's entries as this person, and the seconds before it may write as many more");
-    wait
+    read.writes_wait(app, key, more, now)
 }
 
 /// The person told [`WRITES_AN_HOUR`] is spent, in words a developer can
@@ -1063,15 +1052,21 @@ pub(crate) fn budget_refused(app: &str, wait: i64) -> Response {
 /// A device-signed line taken at [`crate::rail::carry`] past its app's budget, the only door for a phone's lines. A
 /// line already counted is never over.
 pub(crate) fn line_spent(read: &Admission, line: &Op<SignedOp>) -> Option<Response> {
-    let body = serde_json::to_value(line).ok()?;
-    let part = |v: &Value| Some(v["kind"].as_str()?.split_once('/')?.0.to_string());
-    let of_corrected = || {
-        let id = body.get("corrects")?;
-        let ops = crate::rail::ops_json(read)?;
-        part(&ops.as_array()?.iter().find(|o| &o["id"] == id)?["payload"])
+    let part = |p: &svrngs_core::Payload| {
+        Some(p.app())
+            .filter(|app| !app.is_empty())
+            .map(str::to_string)
     };
-    let stated = part(&body["payload"]).or_else(|| part(&body["replacement"]));
-    let app = stated.or_else(of_corrected)?;
+    let of_corrected = || match &line.kind.act {
+        RailAct::Correct { corrects, .. } => read.app_of(corrects).map(str::to_string),
+        _ => None,
+    };
+    let app = line
+        .kind
+        .act
+        .payload()
+        .and_then(part)
+        .or_else(of_corrected)?;
     let wait =
         (!read.membership().counts(&line.id)).then(|| spent(read, &app, line.stands_as(), 1));
     (wait.filter(|w| *w > 0)).map(|w| budget_refused(&app, w))

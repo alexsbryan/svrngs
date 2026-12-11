@@ -120,7 +120,7 @@ impl History {
         }
     }
 
-    /// The next line by any of the five keys: mostly a record, relay, folder change or yes; rarely a cut or leave.
+    /// The next line by any of the five keys: mostly a record, app entry, relay, folder change or yes; rarely a cut.
     fn next(&mut self) {
         let k = 1 + self.rng.below(5) as u8;
         let act = match self.rng.below(40) {
@@ -164,10 +164,17 @@ impl History {
                 RailAct::Runs { app, files }
             }
             16..=27 => self.synced(&PATHS),
+            28..=33 => entry(self.rng.below(1000)),
             _ => record(&format!("r{}", self.rng.below(1000))),
         };
         self.write(k, act);
     }
+}
+
+/// An entry of app x's own part, which its write budget counts.
+fn entry(n: usize) -> RailAct {
+    let payload = Payload::new(serde_json::json!({ "kind": "x/note", "n": n })).unwrap();
+    RailAct::Record { payload }
 }
 
 /// Kept, extended by each batch, against a whole fold of what is held after it: equal, or extension refused. The
@@ -223,9 +230,10 @@ fn the_kept_fold_extended_by_a_line_is_the_fold_of_the_set_with_it() {
         let mut history = History::new(1_000 + seed, true);
         for _ in 0..40 {
             let k = 1 + history.rng.below(3) as u8;
-            let act = match history.rng.chance(50) {
-                true => record("plain"),
-                false => history.synced(&PATHS[..3]),
+            let act = match history.rng.below(3) {
+                0 => record("plain"),
+                1 => entry(history.rng.below(1000)),
+                _ => history.synced(&PATHS[..3]),
             };
             history.write(k, act);
         }

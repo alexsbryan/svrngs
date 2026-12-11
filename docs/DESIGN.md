@@ -942,10 +942,12 @@ another of the group's computers when this one never held it — and from
   An app writes up to `WRITES_AN_HOUR` entries (200) as one person at once,
   then one every 18 seconds (3600 / 200, the one number), so a loop's long
   run is still 200 an hour and a mistaken stop costs seconds: a refill, as
-  GCRA walks it in integers over that person's entries of that app, read
-  from the record, so a restart forgets nothing and no store is added
-  (`carried.rs`, `spent`, the number's one home; a stamp ahead of this
-  computer's clock counts as now, since nothing refuses one): counted
+  GCRA walks it in integers over that person's entries of that app in the
+  record, so a restart forgets nothing and no store is added. The fold
+  keeps each person's due time per app and steps it as an entry extends
+  the fold (`budget.rs`, `Admission::writes_wait`, the number's one home);
+  a stamp ahead of this computer's clock counts as now, since nothing
+  refuses one, so the record is walked again at the clock: counted
   under the group's write lock at this route (`Budgeted`), before a phone's
   line is taken at `/carry`, and act by act on a lent app's
   `x-svrngs-append` when the person's page asked for it. A program with the
@@ -953,7 +955,7 @@ another of the group's computers when this one never held it — and from
   429, with `Retry-After` and words naming the limit and the seconds; on a phone the line is let go and its
   chain rewound (`web/lend.js`, `carried`). A correction that only voids is
   an entry every member keeps and is counted too, read by what it voids
-  (`of_kind`).
+  (`of_kind`, `Admission::app_of`).
 
 **What it reads beside its own.** A carried app reads its group's lends of
 the kinds its `reads.txt` names, a file beside its `index.html`, each kind

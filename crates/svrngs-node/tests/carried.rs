@@ -1429,7 +1429,7 @@ async fn an_app_is_told_the_page_its_group_s_links_print_on() {
     }
 }
 
-/// The budget's number (`carried.rs` `WRITES_AN_HOUR`), said here apart so a change to it is a change a test sees.
+/// The budget's number (`budget.rs` `WRITES_AN_HOUR`), said here apart so a change to it is a change a test sees.
 const WRITES_AN_HOUR: usize = 200;
 
 /// A folder app's writes for up to `secs` s from eight loops at once, each stopping at its first refusal when `stops`:
@@ -1526,7 +1526,7 @@ async fn looping(salt: u8) -> (Vec<Node>, Vec<tempfile::TempDir>, String, String
 }
 
 /// The most a run of `elapsed` may have written: the budget at once, and
-/// one for every 18 seconds it took (`carried.rs` `spent`, 3600 / 200).
+/// one for every 18 seconds it took (`budget.rs` `writes_wait`, 3600 / 200).
 fn at_most(elapsed: Duration) -> usize {
     WRITES_AN_HOUR + elapsed.as_secs() as usize / 18 + 1
 }

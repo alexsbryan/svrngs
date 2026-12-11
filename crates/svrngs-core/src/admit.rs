@@ -212,6 +212,8 @@ pub struct Admission {
     pub(crate) stamps: BTreeMap<i64, usize>,
     /// Each actor's newest seq among its chained lines, with each line at it: where its next line extends (§6).
     pub(crate) seqs: BTreeMap<String, (u64, Vec<OpId>)>,
+    /// Each app's entries per person, so a write's budget reads no record.
+    pub(crate) dues: crate::budget::Dues,
     /// The interpreter's facts of this fold, kept to extend; none while nobody stands.
     pub(crate) facts: Option<eudoxia_community::Facts<crate::authority::Native>>,
 }
@@ -338,6 +340,7 @@ pub fn admit(
             tips: BTreeMap::new(),
             stamps,
             seqs: BTreeMap::new(),
+            dues: crate::budget::Dues::new(),
             facts: None,
         };
     }
@@ -577,6 +580,7 @@ pub fn admit(
         );
     }
 
+    let dues = crate::budget::dues(&out);
     Admission {
         ops: out,
         gaps,
@@ -586,6 +590,7 @@ pub fn admit(
         tips,
         stamps,
         seqs: newest,
+        dues,
         facts,
     }
 }

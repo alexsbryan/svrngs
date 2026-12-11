@@ -148,6 +148,7 @@ impl Admission {
             on_behalf_of: None,
         };
         self.ops.insert(at, op);
+        crate::budget::extend(&mut self.dues, &self.ops, at);
         Ok(())
     }
 }

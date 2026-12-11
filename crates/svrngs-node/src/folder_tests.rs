@@ -77,7 +77,7 @@ fn a_get_that_ends_hands_on_its_turn_and_one_that_waited_is_forgotten() {
 /// held at tests/carried.rs.
 #[test]
 fn an_overdrawn_write_budget_waits_one_refill_and_no_more() {
-    use super::carried::wait_after;
+    use svrngs_core::budget::wait_after;
     let at = 1_000_000;
     assert_eq!(wait_after(std::iter::repeat_n(at, 199), at), 0, "room left");
     assert_eq!(
