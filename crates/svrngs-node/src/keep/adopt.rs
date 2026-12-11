@@ -200,13 +200,22 @@ pub fn carry(data_dir: &Path, moved: Vec<Name>, looks: u32) {
     }
 }
 
-/// Grants each lend approved to a program Keeper kept the job svrngs now runs it as, by svrngs's own record of the
+/// Grants the job svrngs now runs a program Keeper kept as to each lend approved to it, by svrngs's own record of the
 /// move, never what holds the port.
 pub fn carried(data_dir: &Path, now: &crate::job::Keep) {
     let lends = crate::lend::all(data_dir).into_iter().flatten().flatten();
     for lend in lends {
         let was = lend.terms.keep.clone();
-        let keepers = was.as_ref().is_some_and(|k| k.unit == now.unit && k != now);
+        // Approved to it: granted Keeper's unit, or following the program it is named for.
+        let named =
+            Name::new(lend.name.as_str()).is_ok_and(|n| crate::job::kept_as(&n) == now.unit);
+        let follows = !matches!(
+            lend.terms.follows,
+            None | Some(crate::lend::Follows::Nothing)
+        );
+        let approved = lend.terms.approved.as_ref().is_some_and(|a| !a.held);
+        let followed = was.is_none() && named && follows && approved;
+        let keepers = followed || was.as_ref().is_some_and(|k| k.unit == now.unit && k != now);
         let written = keepers.then(|| {
             crate::lend::mutate(data_dir, &lend.name, |l| {
                 if l.terms.keep == was {
@@ -214,7 +223,7 @@ pub fn carried(data_dir: &Path, now: &crate::job::Keep) {
                 }
             })
         });
-        tracing::debug!(target: "keep", lend = %lend.name, unit = %now.unit, keepers, ?written, "keep: a lend approved to a program Keeper kept granted the job svrngs runs it as, or left as it is");
+        tracing::debug!(target: "keep", lend = %lend.name, unit = %now.unit, keepers, followed, ?written, "keep: a lend approved to a program Keeper kept granted the job svrngs runs it as, or left as it is");
     }
 }
 

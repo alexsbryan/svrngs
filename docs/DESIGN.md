@@ -3868,7 +3868,8 @@ so a computer still on one of them reaches this release by its own Update.
 svrngs removes what is beside it under that name each time it starts
 (`update.rs` `complete`); what Keeper kept is the controller's by then
 (`keep/adopt.rs`), and a lend approved to a program of images Keeper ran
-is granted the job svrngs runs it as, once it runs, from svrngs's own
+(granted Keeper's unit, or following the program it is named for) is
+granted the job svrngs runs it as, once it runs, from svrngs's own
 record of the move (`carried`), so it opens with nothing asked. The home
 page's Update stops the svrngs running so what keeps it at login starts
 the new one. A svrngs that `svrngs restart`
