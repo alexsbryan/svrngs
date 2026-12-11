@@ -31,18 +31,9 @@ use crate::{register::RemovalSaid, Office, Person};
 /// command (EXTENSION_POINT.md §7, G4).
 pub const GUIDE: &str = include_str!("../../../docs/guide/build.md");
 
-/// Where an app asks which groups this computer holds.
-pub const GROUPS_ROUTE: &str = "/v1/groups";
-
 /// Where svrngs's command asks svrngs, as you, to stop, as Ctrl-C stops
 /// it ([`stop`]): how `svrngs restart` stops one nothing keeps at login.
 pub const STOP_ROUTE: &str = "/v1/stop";
-
-/// Where an app asks what a group's people lend.
-pub const LENDS_ROUTE: &str = "/v1/lends";
-
-/// Where an app asks what the people of each of many groups lend, at once.
-pub const LENDS_EACH_ROUTE: &str = "/v1/lends/each";
 
 /// Where an app has this computer's key sign bytes for it.
 pub const SIGN_ROUTE: &str = "/v1/sign";
@@ -51,21 +42,11 @@ pub const SIGN_ROUTE: &str = "/v1/sign";
 /// neither (422), and `keep`.
 pub const APPROVE_ROUTE: &str = "/v1/lends/{name}/approve";
 
-/// Where a lent page asks, at its own origin, the lends it reads: the one path svrngs answers there in the lend's place
-/// (DESIGN §3, "Lent apps", call 6).
-pub const READS_PATH: &str = "/svrngs-reads";
-
-/// What ends `<READS_PATH>/<label>`, where a page posts its own stop at its origin (`web/lend.js` spells it for a
-/// phone).
-pub const STOP_SUFFIX: &str = "/svrngs-stop";
-
-/// Where a carried app's page opens one lend of its group by lender key and name (docs/APP_ACCESS_AND_STOP.md A4);
-/// svrngs knows nothing of why.
-pub const TO_PATH: &str = "/svrngs-to";
-
-/// Where a carried app's page reaches a lend it reads at its own origin: its CSP lets it ask nowhere else
-/// (COMMUNITY_APPS §6.2), so svrngs carries it.
-pub const LEND_PATH: &str = "/svrngs-lend";
+/// The routes an app asks, each named once in contract/svrngs.yaml: the loopback's, and a page's at its own origin.
+pub use svrngs_contract::route::{
+    GROUPS as GROUPS_ROUTE, LENDS as LENDS_ROUTE, LENDS_EACH as LENDS_EACH_ROUTE,
+    LEND_HEAD as LEND_PATH, READS as READS_PATH, READS_STOP_TAIL as STOP_SUFFIX, TO as TO_PATH,
+};
 
 /// What a page asks of svrngs at its app's own origin, a closed set parsed once from path and query (ARCH 9;
 /// EXTENSION_POINT.md §3, §8); never reparsed.

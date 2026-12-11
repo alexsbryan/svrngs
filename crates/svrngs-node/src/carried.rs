@@ -30,13 +30,8 @@ use crate::node::Asking;
 use crate::register::Standing;
 use crate::surface::AppRoute;
 
-/// Where a carried app's page asks its own acts, and writes one, at its
-/// own origin.
-pub const ACTS: &str = "/svrngs/acts";
-
-/// Where a carried app's page asks its own database in its group, and
-/// writes it, at its own origin.
-pub const SQL: &str = "/svrngs/sql";
+/// Where a carried app's page asks and writes its own acts, and its own database in its group, at its own origin.
+pub use svrngs_contract::route::{ACTS, SQL};
 
 /// The most a carried app's write reads: an act's most, and its envelope.
 const WRITE_MOST: usize = svrngs_core::MAX_PAYLOAD_BYTES + 1024;

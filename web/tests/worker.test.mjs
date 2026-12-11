@@ -256,7 +256,7 @@ test("an app's window goes dark only for a computer that was reached for", async
   const away = runInNewContext(`${cut('away')}\naway;`, {
     QUIET: 'quiet',
     UNSURE: 'unsure',
-    REFUSED: 'x-svrngs-refused',
+    HEADER: { REFUSED: 'x-svrngs-refused' },
     HTML: { 'content-type': 'text/html; charset=utf-8' },
     unreached,
     posts: (request) => request.method === 'POST',

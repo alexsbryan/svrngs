@@ -21,7 +21,7 @@ use crate::lend::{Lend, LendName};
 pub const ROUTE: &str = "/source/{lend}";
 
 /// Where a program or the home page asks, as this computer's person, for a lend's code in a group.
-pub const API_ROUTE: &str = "/v1/source";
+pub use svrngs_contract::route::SOURCE as API_ROUTE;
 
 /// The reads of shown code answered at once; the rest wait their turn.
 static AT_ONCE: LazyLock<Arc<Semaphore>> =

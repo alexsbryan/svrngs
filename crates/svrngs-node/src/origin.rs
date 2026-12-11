@@ -312,15 +312,9 @@ async fn lent(State(at): State<Asking>, mut req: Request) -> Result<Response, Re
     reached
 }
 
-/// The lend types a carried app's page is handed, data a browser runs nothing of: a closed set in svrngs's spelling,
-/// never the lend's (ARCH 9, 10).
-const DATA: [&str; 5] = [
-    "application/json",
-    "text/plain",
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-];
+/// The types a carried page is handed, data a browser runs nothing of, and the headers that keep it inert: one rule,
+/// the phone's too.
+use svrngs_contract::{LEND_DATA as DATA, LEND_INERT as INERT};
 
 /// What a carried app's page may send a lend, by type (CONTRACTS.md §7): its essence matched, svrngs's spelling sent,
 /// as [`DATA`] is.
@@ -339,14 +333,6 @@ fn essence(given: &HeaderValue) -> String {
         .to_ascii_lowercase()
 }
 
-/// Headers every answer through [`routed`] carries: the lend's answer is `'self'` to the browser, so inert, and no
-/// cache outlives a Stop.
-const INERT: [(HeaderName, &str); 3] = [
-    (header::CONTENT_SECURITY_POLICY, "sandbox"),
-    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-    (header::CACHE_CONTROL, "no-store"),
-];
-
 /// `answer` rebuilt for a carried page: status, a [`DATA`] type and body only, so no lend header can set a cookie or
 /// clear storage here.
 fn inert(answer: Response) -> Handled {
@@ -362,7 +348,7 @@ fn inert(answer: Response) -> Handled {
     }
     parts
         .headers
-        .extend(INERT.map(|(n, v)| (n, HeaderValue::from_static(v))));
+        .extend(INERT.map(|(n, v)| (HeaderName::from_static(n), HeaderValue::from_static(v))));
     // svrngs's own refusal keeps its kind, and past a limit when to ask again.
     for name in [REFUSED_HEADER, header::RETRY_AFTER.as_str()] {
         if let Some(value) = lent.get(REFUSED_HEADER).and(lent.get(name)) {
@@ -518,7 +504,7 @@ pub(crate) async fn reach(
 
 /// The header in which a lent app's answer names, as a JSON array, the acts it writes as the asker: `{group, op}` or
 /// `{group, corrects, op}`.
-pub(crate) const APPEND_HEADER: &str = "x-svrngs-append";
+pub(crate) use svrngs_contract::header::APPEND as APPEND_HEADER;
 
 /// Why a lent app's act is not written as the person asking, as they are
 /// told it after the app's name.

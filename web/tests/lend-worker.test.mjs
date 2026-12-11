@@ -52,6 +52,8 @@ const LEND = text('../lend.js');
 const OPEN = text('../open.js').replaceAll('import.meta.url', 'META');
 const STORE = text('../store.js').replaceAll(/^export /gm, '');
 const HAND = text('../page/hand.js').replaceAll(/^export /gm, '');
+// The names lend.js imports from contract.js, as consts beside what is cut from it.
+const CONTRACT = text('../../crates/svrngs-node/src/home/contract.js').replaceAll(/^export /gm, '');
 // The page a lend's worker shows a tab when its computer did not answer, as
 // scripts/build-web.sh:107 copies it beside the worker.
 const AWAY = text('../../crates/svrngs-node/src/home/away.html');
@@ -91,8 +93,9 @@ const WORKER = [
   'const dataLinks = new Map();',
   'let asks = 0;',
   'let endpoint = null;',
-  ...['handedNow', 'PLAIN', 'REOPEN', 'REFUSED', 'say', 'unheld', 'fromHere', 'handsPass'].map(
-    (name) => constant(LEND, name),
+  CONTRACT,
+  ...['handedNow', 'PLAIN', 'REOPEN', 'say', 'unheld', 'fromHere', 'handsPass'].map((name) =>
+    constant(LEND, name),
   ),
   ...['holding', 'lent', 'unheldAt', 'holdPass'].map((name) => defined(LEND, name)),
   listener('message'),
@@ -463,6 +466,7 @@ test('a direct path’s announcement is traced as itself, never as a message ref
 // ── a lend's requests through its door ───────────────────────────────────
 
 const SERVED = [
+  CONTRACT,
   ...[
     'PLAIN',
     'HTML',
@@ -471,10 +475,6 @@ const SERVED = [
     'UNSURE',
     'READS',
     'ASK',
-    'REFUSED',
-    'DATA',
-    'INERT',
-    'APPEND',
     'PAGE_COOKIES',
     'PART',
     'FIRST',
@@ -1023,7 +1023,7 @@ test('a tab whose pass the door refused goes to its start page to ask for anothe
 // told what to do (lend.js `saved`), never a bare network error.
 test('a page file this phone never saved, offline, says to open it once while online', async () => {
   const saved = runInNewContext(
-    `${constant(LEND, 'PLAIN')}${constant(LEND, 'REFUSED')}${constant(LEND, 'say')}${defined(LEND, 'saved')}\nsaved`,
+    `${CONTRACT}${constant(LEND, 'PLAIN')}${constant(LEND, 'say')}${defined(LEND, 'saved')}\nsaved`,
     {
       SITE: '/',
       store: { CACHE: 'c', savedAt: (file) => `${ORIGIN}/${file}?v=__VERSION__` },
@@ -1056,7 +1056,8 @@ test('a file stamped with this build is the page’s from its host, never the le
   const at = (url) => `${url.pathname}${url.search}`;
   runInNewContext(
     [
-      ...['PLAIN', 'REFUSED', 'say', 'shellAt'].map((name) => constant(LEND, name)),
+      CONTRACT,
+      ...['PLAIN', 'say', 'shellAt'].map((name) => constant(LEND, name)),
       defined(LEND, 'saved'),
       defined(LEND, 'ownAnswer'),
       listener('fetch'),

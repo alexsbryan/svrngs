@@ -31,8 +31,14 @@ const constant = (name) => {
   assert.ok(found, `lend.js declares ${name}`);
   return found;
 };
+// The names lend.js imports from contract.js, as consts beside what is cut from it.
+const CONTRACT = readFileSync(
+  new URL('../../crates/svrngs-node/src/home/contract.js', import.meta.url),
+  'utf8',
+).replaceAll(/^export /gm, '');
 const SOURCE = [
-  ...['PLAIN', 'QUIET', 'UNSURE', 'READS', 'APPEND', 'REFUSED', 'DATA', 'INERT'].map(constant),
+  CONTRACT,
+  ...['PLAIN', 'QUIET', 'UNSURE', 'READS'].map(constant),
   ...['say', 'closed', 'unheld', 'posts'].map(constant),
   ...['whereOf', 'toldOf', 'lent', 'proxied', 'bodyFor', 'doorAnswer', 'sent'].map(defined),
   ...['lenderOf', 'dialAt', 'letGo', 'away', 'inert', 'unpacked'].map(defined),

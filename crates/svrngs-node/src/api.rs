@@ -14,6 +14,7 @@ use axum::routing::{get, post};
 use axum::serve::IncomingStream;
 use axum::{Json, Router};
 use n0_future::task::AbortOnDropHandle;
+use svrngs_contract::route::RAIL_PEOPLE;
 use tokio::net::TcpListener;
 
 use crate::rail::RailApi;
@@ -399,7 +400,7 @@ pub fn router(api: RailApi, apps: Router, signin: Router, pages: Pages, token: B
         )
         // svrngs: the group's people with their keys, from the register
         // (DESIGN §3), so an app needs no second source.
-        .route("/v1/rail/people", get(crate::rail::people))
+        .route(RAIL_PEOPLE, get(crate::rail::people))
         .with_state(api)
         .merge(apps)
         .layer(held)

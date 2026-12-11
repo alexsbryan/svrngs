@@ -59,6 +59,9 @@ import init, {
 } from './wasm/svrngs_web.js?v=__VERSION__';
 import * as store from './store.js?v=__VERSION__';
 import { silent, unreached } from './question.js?v=__VERSION__';
+// The names svrngs marks its own answers and a lend's acts with, and what a lend's answer may be at a page's own
+// origin, where it is `'self'` to the browser: the computer's rule, from the one file both read (contract/svrngs.yaml).
+import { HEADER, LEND_DATA, LEND_INERT } from './contract.js?v=__VERSION__';
 import { framing, fromHex, maySign, openMessage, signerFor } from './authority.js?v=__VERSION__';
 import {
   preluded,
@@ -732,28 +735,13 @@ function sent(blob, what) {
 // The header an answer that set cookies carries to the shim (shim.js).
 const PAGE_COOKIES = 'x-svrngs-page-cookies';
 
-// svrngs's own answer in the lend's place, marked with its kind as the
-// door marks its own (door.rs, `LendRefusal`), so a page tells it from the
-// lend's.
-const REFUSED = 'x-svrngs-refused';
-// What a lend's answer may be at a page's own origin, where it is `'self'`
-// to the browser: origin.rs `DATA` and `INERT`, one rule in two languages,
-// held alike by origin_tests.rs `a_phone_and_a_computer_hold_one_rule_for_a_lends_answer_at_a_page`.
-const DATA = ['application/json', 'text/plain', 'image/jpeg', 'image/png', 'image/webp'];
-const INERT = {
-  'content-security-policy': 'sandbox',
-  'x-content-type-options': 'nosniff',
-  'cache-control': 'no-store',
-};
-// The acts a lent app writes as the person asking (`appended`).
-const APPEND = 'x-svrngs-append';
 /**
  * @param {number} status
  * @param {string} words
  * @param {Refusal} kind
  */
 const say = (status, words, kind) =>
-  new Response(words, { status, headers: { ...PLAIN, [REFUSED]: kind } });
+  new Response(words, { status, headers: { ...PLAIN, [HEADER.REFUSED]: kind } });
 // The two refusals a page meets at the pass and the lend, each in one set of
 // words (svrn-docs rings/ralph/REVIEW_FINDINGS.md #111): no pass held, and a lend the pass does not open.
 const unheld = () => say(503, 'Open this again from your group’s page.', 'pass');
@@ -984,7 +972,7 @@ async function keepCookies({ where, jar }, set) {
   await keepJar(where.label, jar);
 }
 
-// The acts the answer names to be written (`APPEND`): refused unless the
+// The acts the answer names to be written (`HEADER.APPEND`): refused unless the
 // request may name them, else each `appended`. None when it names none, or
 // when every one is written.
 /**
@@ -993,7 +981,7 @@ async function keepCookies({ where, jar }, set) {
  * @returns {Promise<Response | null>}
  */
 async function refusedAppend({ lend, signs }, res) {
-  const naming = res.headers.get(APPEND);
+  const naming = res.headers.get(HEADER.APPEND);
   if (!naming) return null;
   if (!signs) return closed();
   return appended(lend, naming);
@@ -1007,7 +995,7 @@ async function refusedAppend({ lend, signs }, res) {
  * @param {Response} res
  */
 function redirected({ request, where, path }, res) {
-  if (res.headers.get(REFUSED) === 'pass' && request.mode === 'navigate') {
+  if (res.headers.get(HEADER.REFUSED) === 'pass' && request.mode === 'navigate') {
     trace(
       `RUNTIME: the pass for ${where.label} is refused: its start page asks the group's page for another`,
     );
@@ -1041,27 +1029,27 @@ function served(asked, res, set) {
   // A share refusal to a tab: the door drew svrngs's own page of the words
   // (door.rs `paged`; share-refusal), shown as it is — no shim of the
   // lend's in svrngs's page, and nothing of the lend's but the status.
-  const share = html && res.headers.get(REFUSED) === 'share';
+  const share = html && res.headers.get(HEADER.REFUSED) === 'share';
   if (share) trace(`RUNTIME: ${asked.path} is svrngs's own share refusal, shown as its page`);
   if (html && !share) return shimmed(asked, res, answer, headed);
   return new Response(answer, { status: res.status, statusText: res.statusText, headers: headed });
 }
 
 // A lend's answer `res` at the page's own origin (origin.rs `inert`), made
-// anew: its status, a type from `DATA` in svrngs's own spelling, and its
+// anew: its status, a type from `LEND_DATA` in svrngs's own spelling, and its
 // body, and svrngs's own refusal's kind and `Retry-After`; nothing else of
 // the lend's, an answer naming acts refused as a read's is (a read never
 // signs). With no type, the status and no body.
 /** @param {Response} res */
 function inert(res) {
   const given = res.headers.get('content-type');
-  const data = DATA.find((type) => type === given?.split(';')[0]?.trim().toLowerCase());
+  const data = LEND_DATA.find((type) => type === given?.split(';')[0]?.trim().toLowerCase());
   trace(`RUNTIME: a read answered ${res.status}, ${given}: ${data ?? 'not data, or no type'}`);
-  if ((given !== null && !data) || res.headers.has(APPEND)) return closed();
+  if ((given !== null && !data) || res.headers.has(HEADER.APPEND)) return closed();
   /** @type {Record<string, string>} */
-  const headers = { ...INERT, ...(data && { 'content-type': data }) };
+  const headers = { ...LEND_INERT, ...(data && { 'content-type': data }) };
   // svrngs's own refusal keeps its kind, and past a limit when to ask again.
-  for (const name of res.headers.has(REFUSED) ? [REFUSED, 'retry-after'] : []) {
+  for (const name of res.headers.has(HEADER.REFUSED) ? [HEADER.REFUSED, 'retry-after'] : []) {
     const value = res.headers.get(name);
     if (value) headers[name] = value;
   }
@@ -1077,7 +1065,7 @@ function unpacked(res) {
   const answer = gzip ? res.body?.pipeThrough(new DecompressionStream('gzip')) : res.body;
   const headed = new Headers(res.headers);
   headed.delete('x-svrngs-set-cookies');
-  headed.delete(APPEND);
+  headed.delete(HEADER.APPEND);
   if (gzip) {
     headed.delete('content-encoding');
     headed.delete('content-length');
@@ -1427,7 +1415,7 @@ async function away(request, lend, error) {
   const who = lend.person.replace(/</g, '&lt;');
   const what = `${who}’s ${lend.name.replace(/</g, '&lt;')}`;
   const filled = page.replaceAll('{who}', who).replaceAll('{what}', what);
-  return new Response(filled, { status: 502, headers: { ...HTML, [REFUSED]: 'away' } });
+  return new Response(filled, { status: 502, headers: { ...HTML, [HEADER.REFUSED]: 'away' } });
 }
 
 // away.html's text, or none, traced, where it cannot be fetched.

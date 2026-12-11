@@ -4959,6 +4959,7 @@ dependencies = [
  "shlex",
  "socket2",
  "str0m",
+ "svrngs-contract",
  "svrngs-core",
  "svrngs-db",
  "svrngs-keeper",

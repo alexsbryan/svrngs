@@ -35,6 +35,7 @@ use bound::Unsent;
 use eudoxia_community::app;
 use eudoxia_community::lend::{self as rules, Admit, Asked};
 use limit::{Counts, Reads, Verdict, READS_A_MINUTE};
+use svrngs_contract::header::{ASK as ASK_HEADER, VOUCHED as VOUCHED_HEADER};
 use svrngs_core::pass::{Label, Pass, Whose};
 use svrngs_core::token::Group;
 
@@ -47,25 +48,13 @@ pub mod tcp;
 pub mod udp;
 pub(crate) mod usage;
 
-/// svrngs's own header prefix: every header under it on a request through
-/// the door is the door's. A client's is stripped whole.
-pub const IDENTITY_PREFIX: &str = "x-svrngs-";
-
-/// The asker's display name from the register. A name is a claim (bash-person): two may share one, so nothing keys on
-/// it; accounts use [`USER_HEADER`].
-pub const PERSON_HEADER: &str = "x-svrngs-person";
-
-/// The person asking, by first key in the group as lowercase hex; the same on every device (bash-devices), so apps key
-/// a person on it. Not a seal key.
-pub const KEY_HEADER: &str = "x-svrngs-key";
-
-/// The device asking, by its key in the group (bash-two-at-once). Key per-device state, like a Jellyfin session, on
-/// this; a person's on [`KEY_HEADER`].
-pub const DEVICE_HEADER: &str = "x-svrngs-device";
-
-/// The name of the account an app makes for the person asking:
-/// [`user_name`]'s, unique by their key.
-pub const USER_HEADER: &str = "x-svrngs-user";
+/// The headers the door sets on what it carries to a lend, and on its own answers: each named once, in
+/// contract/svrngs.yaml, which says what each tells.
+pub use svrngs_contract::header::{
+    APP as APP_HEADER, DECLARED_SHARE_BPS as SHARE_HEADER, DEVICE as DEVICE_HEADER,
+    KEY as KEY_HEADER, LABEL as LABEL_HEADER, PAGES as PAGES_HEADER, PERSON as PERSON_HEADER,
+    PREFIX as IDENTITY_PREFIX, REFUSED as REFUSED_HEADER, USER as USER_HEADER,
+};
 
 /// What the door tells a lend of who asks.
 pub type Identity = Vec<(HeaderName, HeaderValue)>;
@@ -88,32 +77,12 @@ fn told_as(person: &Person, host: Option<&Person>, actor: &str) -> (String, Stri
     (told, user)
 }
 
-/// The app asking: the label of the pass's `app` under the person's signature (sup-1). Absent with no pass and no app
-/// named; a service reads it as none.
-pub const APP_HEADER: &str = "x-svrngs-app";
-
-/// The lend's own label (events-links): its origin's first name, and the `<label>` of `<page>#open=<label>&at=<path>`,
-/// so an app can link to itself.
-pub const LABEL_HEADER: &str = "x-svrngs-label";
-
-/// `<group>=<page>` for each held group the device stands in, `none` or `unread` when absent; every group, as no
-/// request says which it is for.
-pub const PAGES_HEADER: &str = "x-svrngs-pages";
-
-/// A person's share of a lend's declared upload in bits a second, on each request and answer: a declared figure (DESIGN
-/// §3), never a measured one.
-pub const SHARE_HEADER: &str = "x-svrngs-declared-share-bps";
-
 /// The pass a holder presents on the pass holders' protocol (u5-2), in [`Pass::encode`]'s form. Under
 /// [`IDENTITY_PREFIX`], so no service receives it.
 pub const PASS_HEADER: &str = "x-svrngs-pass";
 /// The link a phone's worker presents with its pass (capability-signed), carrying the pass to the worker's dialling
 /// key. Without it the dialer holds it.
 pub const LINK_HEADER: &str = "x-svrngs-link";
-
-/// Marks svrngs's answers in a lend's place, never the lend's own (dropped), with the [`LendRefusal`] kind, so an app
-/// tells the two apart (mnp-1).
-pub const REFUSED_HEADER: &str = "x-svrngs-refused";
 
 /// Said to a computer in none of this one's groups, by the door and the
 /// node alike, in the asker's words: this computer is the one they reached.
@@ -1404,13 +1373,6 @@ struct Vouched {
     by: lend::Key,
     holder: String,
 }
-
-/// What a request a key vouched for tells its service: the key, and a mark
-/// of the ask ([`ASK_HEADER`]).
-const VOUCHED_HEADER: &str = "x-svrngs-vouched";
-/// The holder, the lend and the client's `Idempotency-Key`, hashed: a retry
-/// is told as the same ask whichever listed key's pass it comes with.
-const ASK_HEADER: &str = "x-svrngs-ask";
 
 /// The listed entry (exact text) that signed the presented pass, with the pass: it alone judges the request, so a
 /// listed signer never falls to a group.

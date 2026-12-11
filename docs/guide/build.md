@@ -247,8 +247,9 @@ Magnets does four small things any app can copy:
 This is everything an app in a folder can ask of svrngs. A call here never
 changes or goes away; new ones may be added. svrngs's source declares all
 of it in one file, [`contract/svrngs.yaml`](../../contract/svrngs.yaml),
-in OpenAPI 3.1, with the headers your server gets, so a generator for
-your language can read it.
+in OpenAPI 3.1, with the headers your server gets. svrngs's own code,
+on a computer and on a phone, takes its names from there, and a generator
+for your language can read it too.
 
 | Call | Gives | Refused with |
 |---|---|---|

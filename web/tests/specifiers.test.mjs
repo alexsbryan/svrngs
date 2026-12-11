@@ -1,5 +1,5 @@
 // One URL per module (page-scaffold (g); svrn-docs rings/ralph/next/page/CHARTER.md, "What
-// is settled" 2): every import into vendor/, ui/, page/ or question.js
+// is settled" 2): every import into vendor/, ui/, page/, question.js or contract.js
 // carries `?v=__VERSION__`, since two URLs for one file load it twice, and
 // Preact loaded twice crashed the spike's hooks (`reading '__H'`). And only
 // ui/view.js imports vendor/, so the pages hold one Preact behind one door.
@@ -35,7 +35,8 @@ function strays(file, text) {
     const to = posix.join(posix.dirname(file), spec.split('?')[0]);
     const into =
       /(^|\/)(vendor|ui|page)\//.test(to.replace(/^web\/tests\//, '')) ||
-      to.endsWith('/question.js');
+      to.endsWith('/question.js') ||
+      to.endsWith('/contract.js');
     if (into && !spec.endsWith('?v=__VERSION__'))
       said.push(`${file} imports ${spec} without ?v=__VERSION__`);
     const own = file === VIEW || file.startsWith('web/vendor/') || file.startsWith('web/tests/');
@@ -45,7 +46,7 @@ function strays(file, text) {
   return said;
 }
 
-test('every import into vendor/, ui/, page/ or question.js is versioned, and only ui/view.js imports vendor/', () => {
+test('every import into vendor/, ui/, page/, question.js or contract.js is versioned, and only ui/view.js imports vendor/', () => {
   const files = modules();
   assert.ok(files.includes(VIEW) && files.includes('web/vendor/hooks.js'), files.join(' '));
   assert.deepEqual(

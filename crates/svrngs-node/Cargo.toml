@@ -8,6 +8,8 @@ description = "A group's journal on disk: one append-only JSONL log per group, t
 
 [dependencies]
 svrngs-core = { workspace = true }
+# The app contract's names, made from contract/svrngs.yaml: the headers, routes and rule a lend's answer is rebuilt by.
+svrngs-contract = { workspace = true }
 # An app database's calls between members, as svrngs-db writes them.
 postcard = { version = "1.1.3", default-features = false, features = ["alloc"] }
 # The community profile decides who may use a lend and what an app may write.

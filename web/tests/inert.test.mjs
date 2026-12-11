@@ -1,6 +1,6 @@
 // A lend's answer at a page's own origin on a phone is made anew (web/lend.js
 // `inert`, as crates/svrngs-node/src/origin.rs `inert` makes it on a
-// computer; CARRIED_APP_READS §5): only a type from `DATA`, spelled by
+// computer; CARRIED_APP_READS §5): only a type from `LEND_DATA`, spelled by
 // svrngs, and none of the lend's headers. lend.js is a service worker
 // whose imports are a browser's, so the function is cut from its text (as
 // lend-frames.test.mjs does). Planted, watched failing: `inert` returned
@@ -18,15 +18,15 @@ const defined = (name) => {
   assert.notEqual(at, -1, `lend.js declares ${name}`);
   return LEND.slice(at, LEND.indexOf('\n}\n', at) + 2);
 };
-const line = (name) => {
-  const found = new RegExp(`^const ${name} = [^;]*;`, 'ms').exec(LEND)?.[0];
-  assert.ok(found, `lend.js declares ${name}`);
-  return found;
-};
 const REFUSED_NAME = 'x-svrngs-refused';
+// The names lend.js imports, from the file it imports them from.
+const CONTRACT = readFileSync(
+  new URL('../../crates/svrngs-node/src/home/contract.js', import.meta.url),
+  'utf8',
+).replaceAll(/^export /gm, '');
 const inert = runInNewContext(
-  `${line('DATA')}\n${line('INERT')}\nconst REFUSED = ${JSON.stringify(REFUSED_NAME)};\nconst APPEND = 'x-svrngs-append';\n` +
-    `const trace = () => {};\nconst closed = () => new Response('', { status: 403, headers: { [REFUSED]: 'closed' } });\n` +
+  `${CONTRACT}\n` +
+    `const trace = () => {};\nconst closed = () => new Response('', { status: 403, headers: { [HEADER.REFUSED]: 'closed' } });\n` +
     `const unpacked = (res) => ({ answer: res.body });\n${defined('inert')}\ninert`,
   { Response, Headers },
 );
