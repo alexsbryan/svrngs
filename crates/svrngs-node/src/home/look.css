@@ -134,19 +134,23 @@ body:not(.screen) #home ul.door > li > small { display: inline; }
    page (lent-row.js `LendPage`), so twelve lends are twelve lines however
    many settings each has (the operator, 2026-12-05). It reads Needs you,
    where the lend waits on its lender, lit, as what to do is. Its I'm using
-   it, opened, takes a line of its own. */
+   it, opened, takes a line of its own. A bundle's other lends (lent-row.js
+   `going`) are lines as these are, indented under their main's, so each
+   reads as part of it; the last ends on its main's rule. */
 #lent > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1rem; }
-#lent > ul > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; }
-#lent > ul > li > span { margin-right: auto; }
-#lent > ul > li > button { margin: 0; padding: 0 0.5rem; }
-#lent > ul > li > a.lit { padding: 0 0.3rem; }
-#lent > ul > li > details[open] { flex-basis: 100%; }
+#lent > ul li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; }
+#lent > ul li > span { margin-right: auto; }
+#lent > ul li > button { margin: 0; padding: 0 0.5rem; }
+#lent > ul li > a.lit { padding: 0 0.3rem; }
+#lent li > details[open] { flex-basis: 100%; }
+#lent li > ul { flex-basis: 100%; margin: 0.25rem 0 0 1.5rem; }
+#lent li li:last-child { padding-bottom: 0; border-bottom: 0; }
 /* The look as a link in words, under its button (what-you-lend.js). */
 #running button.link { margin: 0; padding: 0; border: 0; background: none; color: var(--link); font-weight: 400; text-decoration: underline; }
 /* I'm using it where nobody can open the lend: in its place on the line,
    dimmed, with no frame to press (lent-row.js `Mine`); Start, before the
    link, keeps its frame while it is answered. */
-#lent > ul > li > a ~ button:disabled { padding: 0; border: 0; background: none; opacity: 0.5; cursor: default; }
+#lent > ul li > a ~ button:disabled { padding: 0; border: 0; background: none; opacity: 0.5; cursor: default; }
 /* A lend's name, the one thing to find on its line, drawn heaviest. Its
    page is headed by that line, drawn as This computer's heading is; then
    parts side by side where there is room, each under its own heading in a
@@ -189,7 +193,6 @@ body:not(.screen) #home ul.door > li > small { display: inline; }
 #lent .links > ul > li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; }
 #lent .links > ul > li > p { flex: 1 1 14rem; margin: 0.25rem 0; }
 #lent .links > ul > li > details { order: 1; }
-#lent .links > ul > li > details[open] { flex-basis: 100%; }
 #lent .links > ul :is(label, button) { margin: 0; }
 #lent p.activity { max-width: none; margin-bottom: 0; padding-top: 0.5rem; border-top: var(--hair); font-size: 0.9em; }
 /* "did not answer" in the page's own ink: the system's gray on the page is
@@ -211,11 +214,12 @@ div.index > ul > li > :is(span, form) button { margin: 0; }
 div.index > ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: 0.35rem; }
 div.index > ul > li { padding: 0.2rem 0.4rem; overflow-wrap: anywhere; }
 div.index > ul > li > span button { padding: 0 0.6rem; }
-/* A bundle's other ports, a line of their own between its address and its Stop (play.js `also`). */
-.also { display: block; }
-/* A cell's local port, beside its name and Connect: asked lightly, its words small above a box drawn with a hair,
+/* A port's cell: its name a line of its own above what Connect opened, and a bundle's other ports a line of their
+   own between its address and its Stop (lend-name.js `Played`, play.js `also`). */
+.also, div.index .name { display: block; }
+/* A cell's local port, under its Connect: asked lightly, its words small above a box drawn with a hair,
    not a rule, as most leave it empty (play.js `Turn`). */
-#home div.index label.port { --rule: var(--hair); float: right; display: grid; grid-template-columns: auto; gap: 0.1rem; margin: 0 0 0 0.5rem; font-size: 0.8rem; font-style: italic; font-weight: 400; }
+#home div.index label.port { --rule: var(--hair); display: grid; justify-items: start; gap: 0.1rem; margin: 0.25rem 0 0; font-size: 0.8rem; font-style: italic; font-weight: 400; }
 div.index > p { margin: 0.6rem 0 0.4rem; }
 /* The cell that asks a yes says more than a name, and may list what it
    opens, each with a tick: it takes a row of its own, its button beside its

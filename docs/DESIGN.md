@@ -544,7 +544,10 @@ approve`) records it; a share's review only
 for a program started by hand or another account's whose lender keeps
 sharing it, and its review says so (`Plan::follows`: "Each time the same
 program starts again on its port, the share follows it", its button
-Share <name>); svrngs's own approval records it and makes no grant.
+Share <name>), and `svrngs share` with no terminal, which shares this
+run, as a script's share follows as a typed one does (`plan/run.rs`
+`execute`; the operator, 2026-12-10); svrngs's own approval records it
+and makes no grant.
 An approval made before svrngs recorded this has it recorded as svrngs
 starts, and a lend approved for nothing is approved then: each such lend is
 judged once in the background, as a list judges it, waited on by nothing
@@ -559,7 +562,10 @@ either stays held until its lender shares it again.
 Where a share following a program, TCP or UDP, is held as another's, the
 door reads what answers and approves it afresh only when it is not held,
 what it follows is the same, and it answers at the address approved
-before; a lend kept to a unit renews as that unit instead. Both are tried
+before, and it is not the job svrngs keeps the lend's program as
+(`job::kept_as`), which stays held for its lender to approve as that job
+(Keep it running, below; `door/bound.rs` `keepers_copy`); a lend kept to a
+unit renews as that unit instead. Both are tried
 before a UDP share is held in its file, and never once it is (ruling
 can-d1d1e715a03f, B). Any other program stays held: its lender's line says a program they haven't chosen took
 its port, so svrngs closed it, names what answers now, and offers one

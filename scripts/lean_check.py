@@ -35,11 +35,9 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
            "rusqlite", "sqlx", "notify", "mio"}
 BUDGET = {
     "crates/svrngs-core": 3644,
-
     # Main's 44,257 (its cap 44,260: #47, #49, a restarted peer's redial) and broadcast's 1,298 over their merge base,
     # within its approved +1,302 on 470243d29 and +16 of 2026-12-10 (the silent rest, the pace's ceiling): 45,555.
     ".": 45556,
-
     "js": 12388,
 
     "swift": 1,
