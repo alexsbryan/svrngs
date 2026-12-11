@@ -171,8 +171,8 @@ async fn an_app_appends_on_loopback_and_the_woken_round_carries_it_to_b() {
     }
 }
 
-/// **An app's append past this computer's data lines for the hour is told to wait** (A_RECORD_FOR_YEARS invariants
-/// 4, 5): 429 with Retry-After, nothing written. Plant: commit with no pace, 200.
+/// An append past this computer's data lines for the hour is 429 with Retry-After (invariants 4, 5). Plant: no
+/// pace.
 #[tokio::test]
 async fn an_append_past_the_hour_s_data_lines_is_told_when_to_try_again() {
     let da = tempfile::tempdir().unwrap();

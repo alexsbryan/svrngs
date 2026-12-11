@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! When a shared folder's changes go (A_RECORD_FOR_YEARS §3; FOLDERS_FROM_ANYWHERE §8 choice 5): decided with the
-//! clock passed in, so a later move into the core takes it whole. The disk is the queue.
+//! When a shared folder's changes go, decided with the clock passed in, so the core could take it whole. The disk is
+//! the queue.
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -37,8 +37,8 @@ impl Pace {
         }
     }
 
-    /// Whether `path`'s change goes at `now`, else when it may: a path's first at once, one within the window of its
-    /// last at the window's end, none while the writer is paced.
+    /// Whether `path`'s change goes at `now`: a first at once, one within its window at the window's end, none while
+    /// paced.
     pub(super) fn goes(&mut self, path: &SyncPath, now: Instant) -> bool {
         let after = self.went.get(path).map(|at| *at + self.window);
         let due = [after, self.whole]

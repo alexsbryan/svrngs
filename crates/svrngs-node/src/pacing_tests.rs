@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#![allow(clippy::disallowed_methods, reason = "a simulated clock starts at any instant; no test waits on it")]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "a simulated clock starts at any instant; no test waits on it"
+)]
 use super::*;
 
 fn path(p: &str) -> SyncPath {
     SyncPath::parse(p).unwrap()
 }
 
-/// The acts a loop makes in an hour of `readings.csv` changing each second: a step at each change and at each wake
-/// for what waits, as synced.rs `keep_in_step` steps, the clock simulated.
+/// The acts an hour of `readings.csv` changing each second makes, stepped as synced.rs `keep_in_step` steps.
 fn an_hour_of_a_logger(
     pace: &mut Pace,
     goes: impl Fn(&mut Pace, &SyncPath, Instant) -> bool,
@@ -27,8 +29,7 @@ fn an_hour_of_a_logger(
     acts
 }
 
-/// **A logger's path changed each second makes one act a window** (A_RECORD_FOR_YEARS invariant 4): 60 in an hour
-/// at a 60 s window. Plant: the loop with no pacing, 3,600.
+/// A logger's path changed each second makes one act a window (invariant 4). Plant: the loop with no pacing, 3,600.
 #[test]
 fn a_path_changed_each_second_goes_once_a_window() {
     let mut pace = Pace::new(Duration::from_secs(60));
@@ -41,8 +42,7 @@ fn a_path_changed_each_second_goes_once_a_window() {
     );
 }
 
-/// A path's first change goes at once; one within its window waits for the window's end, and another path is not
-/// held by it. Plant: a window over the whole folder.
+/// A change within its path's window waits for the window's end, holding no other path. Plant: one window a folder.
 #[test]
 fn a_change_within_its_path_s_window_waits_for_its_end_alone() {
     let (t0, a, b) = (Instant::now(), path("a.md"), path("b.md"));
