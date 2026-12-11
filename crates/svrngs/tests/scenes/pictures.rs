@@ -1049,35 +1049,35 @@ async fn game(engine: Engine) {
     running.kill().await.unwrap();
     sam.cut_power().await;
     sam.boots().await;
+    // Ana's game keeps sending while Sam's is down; the page shows no Not running for a UDP lend (door.rs `answering`).
+    let to: std::net::SocketAddr = at.parse().expect("Play's address");
+    let sending = tokio::spawn(async move {
+        let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        loop {
+            let _ = socket.send_to(b"anyone there?", to).await;
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    });
+    let away = "valheim cannot be reached here: nothing answers on its port";
     steps(
         &mut browsers,
-        "sam",
+        "ana",
         json!([
-            { "goto": computer(&sam) },
-            { "wait": exact("valheim · Not running"), "within": 60_000 },
-            { "shot": "back-away", "say": "Overnight his computer restarts for an update. svrngs starts before Valheim does, so its line says Not running.", "at": row },
+            { "poll": ana.group_page(&house), "re": exact(away), "within": 60_000, "every": 2_000 },
+            { "shot": "back-away", "say": "Overnight Sam’s computer restarts for an update, and svrngs starts before Valheim does. Ana’s row says what Sam’s computer told her game: nothing answers on its port.", "at": stop },
         ]),
     )
     .await;
+    sending.abort();
     let _running = valheim(port).await;
+    heard(&at, port).await;
+    heard(&also, port + 1).await;
     steps(
         &mut browsers,
         "sam",
         json!([
             { "poll": computer(&sam), "re": line, "within": 60_000, "every": 2_000 },
-            { "shot": "back-again", "say": "In the morning Valheim starts. It’s the same program, so the lend is open again, with nothing for Sam to approve.", "at": row },
-        ]),
-    )
-    .await;
-    heard(&at, port).await;
-    heard(&also, port + 1).await;
-    steps(
-        &mut browsers,
-        "ana",
-        json!([
-            { "goto": ana.group_page(&house) },
-            { "see": stop, "within": 60_000 },
-            { "shot": "back-ana", "say": "Ana’s next game reaches both ports, at the same addresses on her computer as last night.", "at": stop },
+            { "shot": "back-again", "say": "In the morning Valheim starts. It’s the same program, so the lend carries Ana’s next game to both ports, with nothing for Sam to approve.", "at": row },
         ]),
     )
     .await;
@@ -1093,6 +1093,14 @@ async fn game(engine: Engine) {
     )
     .await;
     drop((sam, ana));
+}
+
+/// A port nothing listens on now among those Lend apps offers (share.rs `OFFERED`, 1024 to 49151), past 20000.
+fn offered_port() -> u16 {
+    let from = 20_000 + (std::process::id() % 20_000) as u16;
+    (from..=49_151)
+        .find(|p| std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok())
+        .expect("a free port Lend apps offers")
 }
 
 /// What Sam keeps back of Ollama: deleting, downloading and making models.
@@ -1125,7 +1133,7 @@ async fn keep_back(engine: Engine) {
     let (sam, house) = scene.founds("Sam", HOUSE).await;
     let bo = scene.joins("Bo", &sam.invites(&house).await, HOUSE).await;
     let dir = programs();
-    let port = free_port();
+    let port = offered_port();
     let _ollama = serve(&dir, "menu.mjs", port, "Ollama", "Ollama is running").await;
 
     let (lend, row) = lends_ollama(&sam, port);
@@ -1178,7 +1186,7 @@ async fn keep_back(engine: Engine) {
         arrived, saved,
         "House's terms reach Bo's folder within the hang guard"
     );
-    let port = free_port();
+    let port = offered_port();
     let _his = serve(&dir, "menu.mjs", port, "Ollama", "Ollama is running").await;
     let (lend, row) = lends_ollama(&bo, port);
     steps(&mut browsers, "bo", lend).await;
@@ -1300,6 +1308,8 @@ async fn dev_servers(engine: Engine) {
     let args = [
         "share",
         &port,
+        "--program",
+        "web",
         "--name",
         "web",
         "--tells-origin",
@@ -1328,6 +1338,8 @@ async fn dev_servers(engine: Engine) {
     let chosen = std::fs::read_to_string(jo.home.join(".svrngs/port")).unwrap();
     let chosen = chosen.trim().rsplit(':').next().unwrap().parse().unwrap();
     jo.cut_power().await;
+    // The last run's address, left by the cut: the test server answers there, so `boots` would take it for svrngs.
+    std::fs::remove_file(jo.home.join(".svrngs/api")).unwrap();
     let tests = programs();
     let _test = serve(
         &tests,
