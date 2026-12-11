@@ -214,6 +214,8 @@ libc = "0.2"
 # every system. The product links it only where keep.rs builds, and starts
 # its program from plan/run.rs alone.
 svrngs-keeper = { path = "../../apps/svrngs-keeper" }
+# The app contract, contract/svrngs.yaml, read into a `Value` (src/surface_list_tests.rs) by the reader the keeper pins.
+serde_yaml = "0.9"
 
 # The same instrument on Windows: GetProcessTimes and the peak working set,
 # by the windows-sys the lock already holds; and Ctrl-Break, by which

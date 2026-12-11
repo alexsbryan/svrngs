@@ -199,6 +199,20 @@ commit's line 410, a plain `run:` scalar holding `'^exit: 0$'`, fails the
 step ("mapping values are not allowed in this context at line 410 column
 74"); as `run: |` it passes.
 
+### The app contract
+
+`contract/svrngs.yaml`, OpenAPI 3.1 written by hand, is the one home of
+every name, route, word and limit an app relies on (svrn-docs
+`rings/current/INTERFACE.md` §15). The `tests` step holds it two ways
+(`crates/svrngs-node/src/surface_list_tests.rs`, reading it with
+serde_yaml): its folder calls, limits and refusal words are the code's
+(each `AppRoute`, each `LendRefusal`, each limit's const), and the code's
+are its; and they are the guide's reference tables (`docs/guide/build.md`,
+"The reference", which `svrngs guide` prints), and the guide's are its.
+The planted inputs: a word in the document and not in `LendRefusal`;
+`/svrngs-to` taken out of the document while `AppRoute::To` stays; a word
+in the guide's table and not in the document. Each fails a test.
+
 ### Times are readings
 
 A test claims that a thing happens, never how soon (the operator,

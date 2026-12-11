@@ -1,0 +1,822 @@
+# The app contract: every name, route, word and limit an app relies on, in one place. Written by hand.
+# `cargo xtask contract` makes crates/svrngs-contract/src/generated.rs and
+# crates/svrngs-node/src/home/contract.js from it, and `cargo xtask contract --check` fails when
+# either differs from what it makes. crates/svrngs-node/src/surface_list_tests.rs holds the code
+# to it, and it to the guide's reference (docs/guide/build.md, "The reference"), each way.
+# Design: svrn-docs rings/current/INTERFACE.md §15. docs/CHECKS.md, "The app contract".
+openapi: 3.1.1
+info:
+  title: svrngs app contract
+  # <major>.<revision>. Until 1.0 is released it is 0.<revision>, and nothing here is promised.
+  version: "0.1"
+  description: >-
+    What an app asks of svrngs and what svrngs tells it: the calls a folder app makes at its own
+    origin, the loopback routes a program asks, the headers svrngs sets and reads, the words it
+    refuses with, and the limits on what an app asks.
+  license:
+    name: AGPL-3.0-or-later
+    identifier: AGPL-3.0-or-later
+servers:
+  - url: http://127.0.0.1:{port}
+    description: svrngs's loopback API, on this computer. Any language reaches it with `svrngs ask`.
+    variables:
+      port:
+        default: "7876"
+tags:
+  - name: folder
+    description: >-
+      A folder app's calls, at its own origin: the page asks them by a relative path, on a
+      computer and on a phone alike. `<label>` is a lend's label, and `{path}` any path of it.
+  - name: loopback
+    description: The loopback API's routes, asked as this computer's person.
+paths:
+  /svrngs/acts:
+    servers: &origin
+      - url: /
+        description: the folder app's own origin
+    get:
+      tags: [folder]
+      operationId: readActs
+      summary: This app's entries, and `you`, `you_key`, `group`, `people`, `spans`, `page`, `link`.
+      responses:
+        "200":
+          description: The entries.
+        default:
+          $ref: "#/components/responses/Refused"
+    post:
+      tags: [folder]
+      operationId: writeAct
+      summary: One entry, signed as the person, `{op}`, or `{corrects, op}` for one of its own.
+      responses:
+        "200":
+          description: The entry, signed.
+        default:
+          $ref: "#/components/responses/Refused"
+  /svrngs/sql:
+    servers: *origin
+    get:
+      tags: [folder]
+      operationId: watchSql
+      summary: A read's `{rows, more}` as an event stream, now and again each time they change.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The event stream.
+        default:
+          $ref: "#/components/responses/Refused"
+    post:
+      tags: [folder]
+      operationId: askSql
+      summary: The app's own database in the group, with a `schema.sql` beside its `index.html`.
+      responses:
+        "200":
+          description: A read's `{rows, more}`, or a write's `{count}`.
+        default:
+          $ref: "#/components/responses/Refused"
+  /svrngs-reads:
+    servers: *origin
+    get:
+      tags: [folder]
+      operationId: readLends
+      summary: The lends this person said yes to, and the computers that did not answer.
+      responses:
+        "200":
+          description: "`lends`, each with `kind`, `name`, `lender`, `address` and `stop`; `new`, `unanswered`."
+        default:
+          $ref: "#/components/responses/Refused"
+  /svrngs-reads/{label}/svrngs-stop:
+    servers: *origin
+    post:
+      tags: [folder]
+      operationId: stopLend
+      summary: This person's yes to that lend taken back, as Stop on their home page does.
+      parameters:
+        - $ref: "#/components/parameters/Label"
+      responses:
+        "200":
+          description: Stopped.
+        default:
+          $ref: "#/components/responses/Refused"
+  /svrngs-to:
+    servers: *origin
+    get:
+      tags: [folder]
+      operationId: openLend
+      summary: One lend of this group, opened; with `whether`, only whether it opens.
+      parameters:
+        - name: lender
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: lend
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "303":
+          description: To the lend.
+        "404":
+          description: No such lend in this group.
+  /svrngs-lend/{label}/{path}:
+    servers: *origin
+    description: >-
+      A read of a lend the app reads, at any path of it, its query kept. OpenAPI cannot say "any
+      path": `{path}` stands for the rest of the path, slashes and all.
+    parameters:
+      - $ref: "#/components/parameters/Label"
+      - name: path
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [folder]
+      operationId: readLend
+      summary: That lend's answer at that path, rebuilt as data a browser runs nothing of.
+      responses:
+        default:
+          $ref: "#/components/responses/Rebuilt"
+    post:
+      tags: [folder]
+      operationId: sendLend
+      summary: A send, JSON, where that lend's `sends:` row says and its person ticked it.
+      responses:
+        default:
+          $ref: "#/components/responses/Rebuilt"
+  /v1/groups:
+    get:
+      tags: [loopback]
+      security:
+        - Svrngs: []
+      operationId: groups
+      summary: The groups this computer holds.
+      responses:
+        "200":
+          description: The groups.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Groups"
+  /v1/lends:
+    get:
+      tags: [loopback]
+      security:
+        - Svrngs: []
+      operationId: lends
+      summary: What a group's people lend.
+      parameters:
+        - $ref: "#/components/parameters/Namespace"
+      responses:
+        "200":
+          description: The group's lends.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lends"
+  /v1/lends/each:
+    get:
+      tags: [loopback]
+      security:
+        - Svrngs: []
+      operationId: lendsEach
+      summary: What the people of each of many groups lend, at once.
+      parameters:
+        - name: namespaces
+          in: query
+          required: true
+          description: The groups' ids, joined by commas.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Each group's lends, or its refusal, by its id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LendsEach"
+  /v1/rail/people:
+    get:
+      tags: [loopback]
+      security:
+        - Svrngs: []
+      operationId: people
+      summary: A group's people with their keys, from its register.
+      parameters:
+        - $ref: "#/components/parameters/Namespace"
+      responses:
+        "200":
+          description: The group's people.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/People"
+  /v1/source:
+    get:
+      tags: [loopback]
+      security:
+        - Svrngs: []
+      operationId: source
+      summary: A lend's code, as its lender shows it to the group.
+      parameters:
+        - $ref: "#/components/parameters/Namespace"
+        - name: key
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: name
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The lend's files.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Source"
+components:
+  # The most of what an app asks, each as the guide's limits table says it.
+  x-svrngs-limits:
+    entry:
+      most: 65536
+      said: 64 KiB
+      description: One entry
+    writes:
+      most: 200
+      said: 200 entries at once, then one every 18 seconds
+      description: Entries an app writes as one person
+    reads:
+      most: 600
+      said: 600 reads at once, then 10 a second
+      description: Reads of one lend by an app as one person
+    send:
+      most: 1048576
+      said: 1 MiB
+      description: What an app sends a lend at once
+  parameters:
+    Label:
+      name: label
+      in: path
+      required: true
+      description: A lend's label, the first name of its origin.
+      schema:
+        type: string
+    Namespace:
+      name: namespace
+      in: query
+      required: true
+      description: The group's id.
+      schema:
+        type: string
+  headers:
+    Refused:
+      required: true
+      description: Marks svrngs's answer in a service's or an app's place, with why.
+      schema:
+        $ref: "#/components/schemas/Kind"
+  responses:
+    Refused:
+      description: svrngs held the line, and says why.
+      headers:
+        x-svrngs-refused:
+          $ref: "#/components/headers/Refused"
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error, kind]
+            properties:
+              error:
+                type: string
+                description: What stopped, a short why, and the fix, in a person's words.
+              kind:
+                $ref: "#/components/schemas/Kind"
+    Rebuilt:
+      description: >-
+        The lend's answer, its status kept, rebuilt with one of these types in svrngs's spelling
+        and these headers alone, so nothing the lend sent runs at the page's origin or outlives a
+        Stop. A refusal keeps its `x-svrngs-refused` and `retry-after`.
+      headers:
+        content-security-policy:
+          schema:
+            const: sandbox
+        x-content-type-options:
+          schema:
+            const: nosniff
+        cache-control:
+          schema:
+            const: no-store
+      content:
+        application/json: {}
+        text/plain: {}
+        image/jpeg: {}
+        image/png: {}
+        image/webp: {}
+  schemas:
+    HeaderName:
+      type: string
+      description: >-
+        A header svrngs sets on what it carries to a lent service or reads from its answer. Every
+        one begins with the prefix, and svrngs strips any header under it that a client sends.
+      x-svrngs-prefix: x-svrngs-
+      x-extensible-enum:
+        - x-svrngs-person # the asker's name, as UTF-8 bytes; two people may share one
+        - x-svrngs-key # the asker, by first key in the group: the same on every device
+        - x-svrngs-device # the device asking, by its key in the group
+        - x-svrngs-user # an account name: the name in ASCII, `-`, 16 hex of the key
+        - x-svrngs-app # the app page asking, by its label, where a pass names one
+        - x-svrngs-label # the lend's own label
+        - x-svrngs-pages # `<group>=<page>` for each group the asking device stands in
+        - x-svrngs-declared-share-bps # the asker's share of the lend's declared upload, bits a second
+        - x-svrngs-vouched # the key a lender listed that vouched for the request
+        - x-svrngs-ask # the holder, the lend and the client's Idempotency-Key, hashed
+        - x-svrngs-refused # on svrngs's answer in a service's place: a `Kind`
+        - x-svrngs-append # on a service's answer: the acts it writes as the asker, a JSON list
+    Kind:
+      type: string
+      description: >-
+        Why svrngs answered in an app's or a service's place. An app meeting a word it doesn't know
+        reads it as a refusal and shows its `error`.
+      x-extensible-enum:
+        - away
+        - pass
+        - unvouched
+        - closed
+        - unlent
+        - path
+        - full
+        - fault
+        - unasked
+        - stopped
+        - removed
+        - ended
+        - limit
+        - share
+        - using
+    Groups:
+      type: object
+      description: The groups this computer holds, its key, and its declared share.
+      required: [groups, key, share]
+      properties:
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/Group"
+        key:
+          type: string
+        share:
+          type: [integer, "null"]
+    Group:
+      type: object
+      description: >-
+        A group this computer holds. Each `null` is what this computer cannot read of it, never
+        none.
+      required: [id, name, person, removed, removals, left, keeps, made, folders, waiting, visiting, fallback]
+      properties:
+        id:
+          type: string
+        name:
+          type: [string, "null"]
+        person:
+          type: [string, "null"]
+          description: this computer's person in it, `null` when it stands in it as nobody
+        removed:
+          type: [boolean, "null"]
+          description: whether its keeper removed this computer
+        removals:
+          type: [array, "null"]
+          items:
+            $ref: "#/components/schemas/Removal"
+        left:
+          type: [boolean, "null"]
+          description: whether this computer's person left it
+        keeps:
+          type: [boolean, "null"]
+          description: whether they keep its order of removals
+        made:
+          type: [object, "null"]
+          description: who made it, `null` for this computer's key, and since when it is held here
+          required: [name, maker, since]
+          properties:
+            name:
+              type: string
+            maker:
+              type: [string, "null"]
+            since:
+              type: [integer, "null"]
+        folders:
+          type: [array, "null"]
+          items:
+            type: string
+        waiting:
+          type: [array, "null"]
+          description: a fetch that found no holder, by writer's person
+          items:
+            type: array
+            prefixItems:
+              - type: [string, "null"]
+              - type: integer
+        vanished:
+          type: array
+          description: its folders whose directory is gone from this computer, so nothing was deleted
+          items:
+            type: string
+        conflicts:
+          type: [array, "null"]
+          description: each file with several versions in its folders here, `null` when unread
+          items:
+            $ref: "#/components/schemas/Conflict"
+        visiting:
+          type: [array, "null"]
+          items:
+            $ref: "#/components/schemas/Visit"
+        slots:
+          type: [integer, "null"]
+          description: how many each computer can have visiting at once, the keeper's say or the default
+        fallback:
+          type: [string, "null"]
+          description: why it is met the backup way, `null` at its own relay
+          enum: [fallback, unanswered, emergency, null]
+        vacates:
+          const: true
+          description: whether they keep its order of removals and leaving without handing it on leaves nobody keeping it
+        offered:
+          type: object
+          description: a hand-on of its order of removals waiting on its Accept, to this computer or from it, and who is at its other end
+          required: [to_you, person]
+          properties:
+            to_you:
+              type: boolean
+            person:
+              type: [string, "null"]
+        older:
+          type: string
+          description: what is said of a group an older svrngs made, which nothing changes now
+    Conflict:
+      type: object
+      description: A file with several versions, its folder here, its path, and each version's place, the one at the path first.
+      required: [dir, path, copies]
+      properties:
+        dir:
+          type: string
+        path:
+          type: string
+        copies:
+          type: array
+          items:
+            type: string
+    Visitor:
+      type: object
+      description: A guest visiting now, whose guest, by name and first key, and until when, in seconds.
+      required: [guest, host, until]
+      properties:
+        guest:
+          type: string
+        host:
+          type: string
+        host_key:
+          type: string
+        until:
+          type: integer
+    Visit:
+      description: Someone visiting now, the visit's id, which its host's Stop names, and whether this computer's person hosts them.
+      allOf:
+        - $ref: "#/components/schemas/Visitor"
+        - type: object
+          required: [id, yours]
+          properties:
+            id:
+              type: string
+            yours:
+              type: boolean
+    Joined:
+      description: When someone joined, the group's maker started it, everyone else joined at `at`, in seconds.
+      oneOf:
+        - const: started
+        - type: object
+          required: [at]
+          properties:
+            at:
+              type: integer
+    Named:
+      type: object
+      description: A person, by their name, their first key, and when they joined.
+      required: [person, person_key, joined]
+      properties:
+        person:
+          type: string
+        person_key:
+          type: string
+        joined:
+          $ref: "#/components/schemas/Joined"
+    PeopleRow:
+      description: One key of a person's, a device's, `key`, and the person it is a key of.
+      allOf:
+        - $ref: "#/components/schemas/Named"
+        - type: object
+          required: [key]
+          properties:
+            key:
+              type: string
+            device:
+              enum: [computer, browser]
+    People:
+      type: object
+      description: A group's people, a row for each key.
+      required: [people]
+      properties:
+        people:
+          type: array
+          items:
+            $ref: "#/components/schemas/PeopleRow"
+    Removal:
+      type: object
+      description: A removal, a leave or an ask to remove, by whom and of whom, each by name, key and when they joined, and when, in seconds.
+      required: [said, by, by_key, by_joined, of, of_key, of_joined, at]
+      properties:
+        said:
+          type: string
+          description: "'left', 'removed', or else an ask to remove"
+        by:
+          type: string
+        by_key:
+          type: string
+        by_joined:
+          $ref: "#/components/schemas/Joined"
+        of:
+          type: string
+        of_key:
+          type: string
+        of_joined:
+          $ref: "#/components/schemas/Joined"
+        at:
+          type: integer
+    Lends:
+      type: object
+      description: >-
+        What a group's people lend, the computers that did not say, by how, the group's shelf, and
+        the apps whose files changed, `null` when that cannot be read.
+      required: [lent, unanswered, unheard, refused, older, shelf, changed]
+      properties:
+        lent:
+          type: array
+          items:
+            $ref: "#/components/schemas/Lent"
+        unanswered:
+          type: array
+          items:
+            $ref: "#/components/schemas/Named"
+        unheard:
+          type: array
+          items:
+            $ref: "#/components/schemas/Named"
+        refused:
+          type: array
+          items:
+            $ref: "#/components/schemas/Named"
+        older:
+          type: array
+          items:
+            $ref: "#/components/schemas/Named"
+        shelf:
+          type: array
+          items:
+            $ref: "#/components/schemas/Shelved"
+        changed:
+          type: [array, "null"]
+          items:
+            $ref: "#/components/schemas/Change"
+    LendsEach:
+      type: object
+      description: Each group's lends, or its refusal's words, by the group's id.
+      additionalProperties:
+        oneOf:
+          - $ref: "#/components/schemas/Lends"
+          - type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+    Lent:
+      description: A lend, at its origin here.
+      allOf:
+        - $ref: "#/components/schemas/Lend"
+        - type: object
+          required: [origin]
+          properties:
+            origin:
+              type: string
+    Lend:
+      type: object
+      description: >-
+        A lend, whose computer lends it, its name and kind, and what it declares. `group` is the
+        group's id, for an app the group carries.
+      required: [key, name, kind, person]
+      properties:
+        key:
+          type: string
+          description: the lending computer's key
+        relay:
+          type: [string, "null"]
+        name:
+          type: string
+        kind:
+          type: string
+        person:
+          type: string
+          description: the lender's name
+        group:
+          type: [string, "null"]
+        asks:
+          type: string
+          description: the lender's words, asking for a yes
+        reads:
+          type: array
+          description: the kinds it opens as you (`--reads`)
+          items:
+            type: string
+        reading:
+          type: array
+          description: what its open names, on a computer
+          items:
+            $ref: "#/components/schemas/ReadLend"
+        version:
+          type: [integer, "null"]
+          description: the lending computer's svrngs
+        limit:
+          type: integer
+          description: how many may have it open at once
+        using:
+          type: integer
+          description: how many have it open now
+        answering:
+          type: boolean
+          description: whether its program took a connection as its lender listed it; absent from an svrngs from before
+        unready:
+          type: integer
+          description: since when its own page has answered a person's `GET /` with 503
+        check:
+          type: [string, "null"]
+          description: what `svrngs check` finds in a carried app's folder here, in words for its card
+        title:
+          type: [string, "null"]
+          description: a carried app's own name, its page's `<title>`, plain text in bounds or null
+        about:
+          type: [string, "null"]
+          description: a carried app's own line, its `<meta name="description">`, plain text in bounds or null
+        brought:
+          type: [object, "null"]
+          description: who first placed a carried app's files, by first key, and when, in seconds
+          required: [by_key, at]
+          properties:
+            by_key:
+              type: string
+            at:
+              type: integer
+        source:
+          type: [object, "null"]
+          description: its code, where its lender shows it, since when, and the route its list is read at
+          required: [since, files]
+          properties:
+            since:
+              type: integer
+            files:
+              type: string
+        since:
+          type: integer
+          description: when a lend was first lent, in seconds, where its lender's declaration says
+        for_programs:
+          type: boolean
+          description: "its lender's choice that it is for programs: its cell leads with Play and the address it copies"
+        raw:
+          type: [string, "null"]
+          description: a port's own bytes, not a page's
+          enum: [udp, tcp, null]
+        mine:
+          type: object
+          description: its lender using it themselves, `back` null when that can't be read
+          required: [back, held]
+          properties:
+            back:
+              oneOf:
+                - type: object
+                  required: [at]
+                  properties:
+                    at:
+                      type: integer
+                - const: done
+                - type: "null"
+            held:
+              $ref: "#/components/schemas/Held"
+        part_of:
+          type: string
+          description: the main lend it goes with
+        usual:
+          type: integer
+          description: its program's own port, on every lend in a set
+    ReadLend:
+      type: object
+      description: A lend its open names, `sends`, the rows it may send to, ticked apart, `sending` when the last yes named it.
+      required: [label, person, name, kind, new]
+      properties:
+        label:
+          type: string
+        person:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+        ticked:
+          type: boolean
+        new:
+          type: boolean
+        sends:
+          type: array
+          items:
+            type: string
+        sending:
+          type: boolean
+    Held:
+      description: What a lender's hold does to others.
+      oneOf:
+        - const: lock
+        - type: object
+          required: [place]
+          properties:
+            place:
+              type: integer
+    Shelved:
+      type: object
+      description: An app on the group's shelf, by its kind, and its own page's line, null where its page says none.
+      required: [name]
+      properties:
+        name:
+          type: string
+        words:
+          type: [string, "null"]
+    Change:
+      type: object
+      description: An app whose files changed in a group, who changed them, by name and first key, and when, in seconds.
+      required: [group, app, by, by_key, at]
+      properties:
+        group:
+          type: string
+        app:
+          type: string
+        by:
+          type: string
+        by_key:
+          type: string
+        at:
+          type: integer
+    Source:
+      type: object
+      description: A lend's code, whose it is, the files, and how many wait for its lender's yes.
+      required: [person, name, read_at, files, waiting]
+      properties:
+        person:
+          type: string
+        name:
+          type: string
+        read_at:
+          type: integer
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/SourceFile"
+        waiting:
+          type: integer
+    SourceFile:
+      type: object
+      description: A file of a lend's code, shown, with the route it is read at, or not, and why.
+      required: [path, bytes, changed]
+      properties:
+        path:
+          type: string
+        bytes:
+          type: integer
+        changed:
+          type: integer
+        shown:
+          type: boolean
+        why:
+          enum: [binary, too-big, link, other-name]
+        read:
+          type: string
+  securitySchemes:
+    Svrngs:
+      type: http
+      scheme: bearer
+      description: >-
+        A code bound to the connection's two ends, which no generated client can make. A program
+        reaches these routes with `svrngs ask <route>`, and JavaScript with `apps/client/svrngs.mjs`.
