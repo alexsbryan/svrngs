@@ -50,6 +50,19 @@ fn kinds(doc: &Value) -> BTreeSet<String> {
     strings(&doc["components"]["schemas"]["Kind"]["x-extensible-enum"])
 }
 
+/// Each refusal word with its one status, `<word> <status>`, from its row.
+fn statuses(doc: &Value) -> BTreeSet<String> {
+    let rows = doc["components"]["schemas"]["Kind"]["x-svrngs-words"].as_mapping();
+    let row = |(w, r): (&Value, &Value)| {
+        format!(
+            "{} {}",
+            w.as_str().unwrap_or_default(),
+            r["status"].as_u64().unwrap_or_default()
+        )
+    };
+    rows.expect("each word has a row").iter().map(row).collect()
+}
+
 /// The limits, `<name> <number> | <the most, as the guide says it>`, and each one's name in the guide.
 fn limited(doc: &Value) -> (BTreeSet<String>, BTreeSet<String>) {
     let limits = doc["components"]["x-svrngs-limits"]
@@ -118,9 +131,9 @@ fn limits() -> BTreeSet<String> {
     .collect()
 }
 
-/// The cells of `column` of each row of the guide's reference's tables
-/// whose header's first cell is `header`.
-fn reference(header: &str, column: usize) -> BTreeSet<String> {
+/// The cells of `columns` of each row of the guide's reference's tables whose header's first cell is `header`, apart by
+/// spaces.
+fn reference(header: &str, columns: &[usize]) -> BTreeSet<String> {
     let section = GUIDE
         .split("\n## The reference\n")
         .nth(1)
@@ -129,8 +142,12 @@ fn reference(header: &str, column: usize) -> BTreeSet<String> {
     let head = format!("\n| {header} |");
     let tables = section.split(&head).skip(1);
     let rows = tables.flat_map(|t| t.lines().skip(2).take_while(|l| l.starts_with('|')));
-    rows.filter_map(|r| Some(r.split('|').nth(column + 1)?.trim().to_string()))
-        .collect()
+    let cells = |r: &str| {
+        let cells: Vec<_> = r.split('|').map(str::trim).collect();
+        let picked = columns.iter().map(|c| cells.get(c + 1).copied());
+        Some(picked.collect::<Option<Vec<_>>>()?.join(" "))
+    };
+    rows.filter_map(cells).collect()
 }
 
 /// The document is the code's, and the code's the document (INTERFACE §15.1). Planted: a word not in `Kind`;
@@ -174,12 +191,12 @@ fn the_document_is_the_code_s_and_the_code_s_is_the_document() {
     );
 }
 
-/// The guide's reference is the document, and the document the reference's: calls, limits, words. Planted: a word
-/// only in the guide.
+/// The guide's reference is the document's, each way: calls, limits, words and statuses. Planted: a word only in the
+/// guide; `kept` at 404 there.
 #[test]
 fn the_guide_s_reference_is_the_document_and_the_document_is_the_reference_s() {
     let doc = document();
-    let told = reference("Call", 0).into_iter().filter_map(|c| {
+    let told = reference("Call", &[0]).into_iter().filter_map(|c| {
         let call = c
             .strip_prefix("`GET ")
             .or_else(|| c.strip_prefix("`POST "))?;
@@ -201,20 +218,20 @@ fn the_guide_s_reference_is_the_document_and_the_document_is_the_reference_s() {
         .filter_map(|l| Some(l.split_once(" | ")?.1.to_string()));
     assert_eq!(
         most.collect::<BTreeSet<_>>(),
-        reference("Limit", 1),
+        reference("Limit", &[1]),
         "the document's limits, then the guide's"
     );
     assert_eq!(
         named,
-        reference("Limit", 0),
+        reference("Limit", &[0]),
         "the document's limits' names, then the guide's"
     );
-    let said = reference("Word", 0)
+    let said = reference("Word", &[0, 1])
         .into_iter()
-        .map(|w| w.trim_matches('`').to_string());
+        .map(|w| w.replace('`', ""));
     assert_eq!(
-        kinds(&doc),
+        statuses(&doc),
         said.collect(),
-        "the document's words, then the guide's"
+        "the document's words and their statuses, then the guide's"
     );
 }

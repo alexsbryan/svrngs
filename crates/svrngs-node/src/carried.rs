@@ -22,8 +22,8 @@ use svrngs_db::{Db, Refused, Set, Took};
 use tokio::sync::watch;
 
 use super::{blob::People, dirs_of, Asker, Folders};
+use crate::door::refuse;
 use crate::door::Kind::{self, Away, Closed, Fault, Path as Malformed, Unlent};
-use crate::door::{refuse, refuse_at};
 use crate::group::Seed;
 use crate::iroh::Dialer;
 use crate::lend::{AppName, Lend, Program, Source};
@@ -70,37 +70,30 @@ pub(crate) type Said = Result<(String, String), String>;
 
 /// Why the door answers a carried app's request itself: its kind, status
 /// and words, said and traced once ([`Folders::open`]).
-type Withheld = (Kind, u16, &'static str);
-const UNREAD: Withheld = (Fault, 500, "its group cannot be read on this computer");
-const NOT_HERE: Withheld = (Unlent, 404, "nothing is here by that name");
-const NOT_YET: Withheld = (Away, 503, "this computer does not hold it yet");
-const UNSTORED: Withheld = (Fault, 500, "this computer cannot read it from its store");
-const NOT_AN_ACT: Withheld = (Malformed, 422, "an act is JSON, {op} or {corrects, op}");
-const TOO_LARGE: Withheld = (Malformed, 413, "the act is too large, or came cut short");
-const NOT_ITS_OWN: Withheld = (Closed, 403, "an app corrects only its own acts");
-const NOT_ITS_GROUP: Withheld = (Closed, 403, "this is its own group's alone");
-const NOT_IN: Withheld = (
-    Closed,
-    403,
-    "you can bring things only to a group you’re in",
-);
-const NO_FOLDER: Withheld = (Closed, 409, "this computer keeps no folder of that group");
-const NO_SCHEMA: Withheld = (
-    Unlent,
-    404,
-    "this app keeps no database: it has no schema.sql",
-);
-const UNWRITTEN: Withheld = (Fault, 500, "your group’s folder can’t be written here");
+type Withheld = (Kind, &'static str);
+const UNREAD: Withheld = (Fault, "its group cannot be read on this computer");
+const NOT_HERE: Withheld = (Unlent, "nothing is here by that name");
+const NOT_YET: Withheld = (Away, "this computer does not hold it yet");
+const UNSTORED: Withheld = (Fault, "this computer cannot read it from its store");
+const NOT_AN_ACT: Withheld = (Malformed, "an act is JSON, {op} or {corrects, op}");
+const TOO_LARGE: Withheld = (Malformed, "the act is too large, or came cut short");
+const NOT_ITS_OWN: Withheld = (Closed, "an app corrects only its own acts");
+const NOT_ITS_GROUP: Withheld = (Closed, "this is its own group's alone");
+const NOT_IN: Withheld = (Closed, "you can bring things only to a group you’re in");
+/// svrngs's own route's, the shelf's, so said in its own status, 409 (svrn-docs INTERFACE §15.7).
+const NO_FOLDER: &str = "this computer keeps no folder of that group";
+const NO_SCHEMA: Withheld = (Unlent, "this app keeps no database: it has no schema.sql");
+const UNWRITTEN: Withheld = (Fault, "your group’s folder can’t be written here");
 
 /// svrngs's own answer for `refused`.
-fn said((kind, status, why): Withheld) -> Response {
-    refuse_at(kind, StatusCode::from_u16(status).expect("a status"), why)
+fn said((kind, why): Withheld) -> Response {
+    refuse(kind, why)
 }
 
 /// `refused`, for `group`, its cause traced, which the asker is not told
 /// (#163, #164).
 fn traced(group: &str, refused: Withheld, why: &dyn std::fmt::Display) -> Withheld {
-    tracing::warn!(target: "folder", group, %why, said = refused.2, "carried: refused, and the cause");
+    tracing::warn!(target: "folder", group, %why, said = refused.1, "carried: refused, and the cause");
     refused
 }
 
@@ -129,7 +122,6 @@ pub const READS: &str = "reads.txt";
 pub const SENDS: &str = "sends.txt";
 const NOT_PROGRAMS: Withheld = (
     Fault,
-    500,
     "a word in its reads.txt or sends.txt isn’t a program’s name",
 );
 
@@ -237,9 +229,11 @@ fn brought(at: &Asking, group: &str, asker: &str, apps: &[String]) -> Given {
     stands.then_some(()).ok_or(NOT_IN)?;
     let seed = crate::surface::seed_of(at, group);
     let dir = own_folder(&at.door.folders.data_dir, group, seed.as_ref());
-    let dir = dir
-        .map_err(|e| traced(group, NO_FOLDER, &e))?
-        .ok_or(NO_FOLDER)?;
+    let Ok(Some(dir)) = dir.inspect_err(
+        |e| tracing::warn!(target: "folder", group, %e, "shelf: no folder of its own"),
+    ) else {
+        return Ok(crate::ring_routes::err(StatusCode::CONFLICT, NO_FOLDER));
+    };
     let root = super::confined::Root::open(&dir).map_err(|e| traced(group, UNWRITTEN, &e))?;
     let mut said = Vec::new();
     for (name, files) in SHELF.iter().filter(|(n, _)| apps.iter().any(|a| a == n)) {
@@ -307,7 +301,7 @@ pub(crate) async fn yes(at: State<Asking>, by: Option<Extension<Dialer>>, a: Yes
     let (State(at), Json((group, app))) = (at, a);
     let asker = (by.as_ref()).map_or(at.host.actor.to_string(), |Extension(d)| d.actor());
     let act = says(&at, (&group, &app), &asker);
-    tracing::debug!(target: "folder", group, asker, app, phone = by.is_some(), refused = act.as_ref().err().map(|r| r.2), "carried: a yes to an app's files now, to write here or for a phone to sign, or why not");
+    tracing::debug!(target: "folder", group, asker, app, phone = by.is_some(), refused = act.as_ref().err().map(|r| r.1), "carried: a yes to an app's files now, to write here or for a phone to sign, or why not");
     let act = act.map_err(said)?;
     if by.is_some() {
         return Ok(Json(json!({ "sign": act })).into_response());
@@ -578,7 +572,7 @@ impl Folders {
             Ok(_) => Err(NOT_ITS_GROUP),
             Err(e) => Err(traced(group, UNREAD, &e)),
         };
-        let refused = answered.as_ref().err().map(|r| r.2);
+        let refused = answered.as_ref().err().map(|r| r.1);
         tracing::debug!(target: "folder", lend = %lend.name, group, key, path, ?refused, "carried: answered, or refused and why");
         let mut answer = answered.unwrap_or_else(said);
         let floor = FLOOR.map(|(n, v)| (HeaderName::from_static(n), HeaderValue::from_static(v)));
@@ -730,10 +724,10 @@ impl Folders {
             .collect();
         for app in kinds.into_iter().filter_map(|k| AppName::parse(k).ok()) {
             let kept = (self.database((&app, group), (&people, &self.host.actor))).await;
-            tracing::debug!(target: "folder", group, %app, refused = ?kept.as_ref().map(|k| k.as_ref().err()).map_err(|w| w.2), "carried: an app's database kept here, as the files that run as this computer's person hold its schema; or why not");
+            tracing::debug!(target: "folder", group, %app, refused = ?kept.as_ref().map(|k| k.as_ref().err()).map_err(|w| w.1), "carried: an app's database kept here, as the files that run as this computer's person hold its schema; or why not");
             for key in people.keys().filter(|_| matches!(kept, Ok(Ok(_)))) {
                 let wide = self.database((&app, group), (&people, key)).await;
-                tracing::debug!(target: "folder", group, %app, key, refused = ?wide.as_ref().map(|k| k.as_ref().err()).map_err(|w| w.2), "carried: an app's database made wider by the version a member runs, where it adds to it; or why not");
+                tracing::debug!(target: "folder", group, %app, key, refused = ?wide.as_ref().map(|k| k.as_ref().err()).map_err(|w| w.1), "carried: an app's database made wider by the version a member runs, where it adds to it; or why not");
             }
         }
         let group = group.to_owned();
@@ -764,7 +758,7 @@ impl Folders {
             let q = query
                 .into_iter()
                 .find_map(|(k, q)| (k == "q").then(|| q.into_owned()));
-            let q = q.ok_or((Malformed, 422, "a subscription asks ?q=<a SELECT>"))?;
+            let q = q.ok_or((Malformed, "a subscription asks ?q=<a SELECT>"))?;
             if let Some(wait) = self.read_refill(&asker, app) {
                 return Ok(wait);
             }

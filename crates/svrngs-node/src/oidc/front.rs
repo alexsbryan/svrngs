@@ -11,7 +11,7 @@ use svrngs_core::token::Subject;
 
 use super::provider::S256Challenge;
 use super::{Code, Provider};
-use crate::door::{refuse, refuse_at, Kind, LendPath};
+use crate::door::{refuse, Kind, LendPath};
 use crate::lend::{Lend, SignInWithSvrngs};
 
 /// Answer the person's browser at the authorize path, or refuse the ask;
@@ -95,5 +95,5 @@ fn refused(lend: &Lend, why: &str) -> Response {
     let name = &lend.name;
     tracing::debug!(target: "oidc", lend = %name, why, "oidc: refused — the app's ask at the authorize path");
     let words = format!("{name} asked to sign you in in a way svrngs does not answer: {why}");
-    refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, words)
+    refuse(Kind::Path, words)
 }

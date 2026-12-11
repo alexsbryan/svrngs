@@ -409,7 +409,7 @@ async fn an_app_reads_only_its_own_acts_and_writes_only_as_the_person() {
 
     let bare = json!({ "corrects": theirs });
     let refused = at(cy, &money, "POST", "/svrngs/acts", Some(bare)).await;
-    assert_eq!(refused.status(), 422, "{{corrects}} alone is no act");
+    assert_eq!(refused.status(), 400, "{{corrects}} alone is no act: `path`");
     let read: Value = at(cy, &money, "GET", "/svrngs/acts", None)
         .await
         .json()
@@ -418,7 +418,7 @@ async fn an_app_reads_only_its_own_acts_and_writes_only_as_the_person() {
     assert_eq!(live(&read).len(), 1, "and voids nothing:\n{read:#}");
     let big = json!({ "op": { "kind": "note", "text": "x".repeat(70 * 1024) } });
     let refused = at(cy, &money, "POST", "/svrngs/acts", Some(big)).await;
-    assert_eq!(refused.status(), 413);
+    assert_eq!(refused.status(), 400, "`path`, its one status");
     let said = refused.text().await.unwrap();
     assert!(
         said.contains("too large") && !said.contains("{op}"),
@@ -1255,8 +1255,8 @@ async fn a_member_writes_on_their_own_computer_s_copy_alone() {
     let kept = http().get(kept).send().await.unwrap();
     assert_eq!(
         kept.status(),
-        410,
-        "a page kept at Ana's copy's label from before"
+        404,
+        "a page kept at Ana's copy's label from before: `unlent`, its one status"
     );
     let said: Value = kept.json().await.unwrap();
     assert_eq!(

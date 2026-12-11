@@ -60,7 +60,7 @@ pub enum Kind {
     Closed,
     /// Nothing is lent here by that name.
     Unlent,
-    /// A path the lend refuses, or that no lend can be asked.
+    /// A request svrngs cannot read, or a path no lend can be asked.
     Path,
     /// As many people as the lend's limit are using it.
     Full,
@@ -80,10 +80,12 @@ pub enum Kind {
     Share,
     /// Its lender is using it whole for now.
     Using,
+    /// A path the lend keeps back, or a file of its code its lender does not show.
+    Kept,
 }
 
 impl Kind {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Away,
         Self::Pass,
         Self::Unvouched,
@@ -99,6 +101,7 @@ impl Kind {
         Self::Limit,
         Self::Share,
         Self::Using,
+        Self::Kept,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -118,6 +121,7 @@ impl Kind {
             Self::Limit => "limit",
             Self::Share => "share",
             Self::Using => "using",
+            Self::Kept => "kept",
         }
     }
 
@@ -138,6 +142,7 @@ impl Kind {
             Self::Limit => 429,
             Self::Share => 429,
             Self::Using => 503,
+            Self::Kept => 403,
         }
     }
 

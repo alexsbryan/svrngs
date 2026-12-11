@@ -15,11 +15,12 @@ use serde::{Deserialize, Serialize};
 use svrngs_core::pass::Label;
 use tokio::net::{TcpListener, UdpSocket};
 
-use crate::door::{refuse, refuse_at, tcp, udp, Kind};
+use crate::door::{refuse, tcp, udp, Kind};
 use crate::folder::carried::Handled;
 use crate::lend::{LendName, Offered, Raw};
 use crate::node::Asking;
 use crate::origin::{reach, Appending, Unconsented};
+use crate::ring_routes::err;
 use crate::room::owner::{asked_for, listen, Listener};
 use crate::room::{kept, page_port_of, port_of};
 use crate::session::{peer, Shown};
@@ -351,7 +352,7 @@ async fn turn(State(at): State<Asking>, Json(ask): Json<PlayAsk>) -> Response {
     tracing::debug!(target: "play", key, lend = %main, ?raw, ?local_port, set = set.len(), "play: turned on only as its lender lends it now, a set whole; only a raw lend or a set can open a local port");
     let Some(raw) = raw else {
         let words = format!("{main} is not lent to this computer now");
-        return refuse_at(Kind::Unlent, StatusCode::CONFLICT, words);
+        return err(StatusCode::CONFLICT, words);
     };
     if local_port.is_some() && raw.is_none() && set.len() == 1 {
         return refuse(Kind::Path, "Only a TCP or UDP lend can use a fixed port.");

@@ -208,10 +208,13 @@ every name, route, word and limit an app relies on (svrn-docs
 serde_yaml): its folder calls, limits and refusal words are the code's
 (each `AppRoute`, each `Kind`, each limit's const), and the code's
 are its; and they are the guide's reference tables (`docs/guide/build.md`,
-"The reference", which `svrngs guide` prints), and the guide's are its.
-The planted inputs: a word in the document and not in `Kind`;
-`/svrngs-to` taken out of the document while `AppRoute::To` stays; a word
-in the guide's table and not in the document. Each fails a test.
+"The reference", which `svrngs guide` prints), each word with its one
+status, and the guide's are its. The planted inputs: a word in the
+document and not in `Kind`; `/svrngs-to` taken out of the document while
+`AppRoute::To` stays; a word in the guide's table and not in the
+document; `kept` at 404 in the guide's table. Each fails a test. A
+refusal takes no status (`door::refuse`), so a site that passes one does
+not compile.
 
 The size budget counts neither the document nor a generated file, and
 counts what makes one (ruling B, `can-1b38c6ff0615`). Each row of

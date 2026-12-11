@@ -107,13 +107,6 @@ pub(crate) fn refuse_with(kind: Kind, mut body: serde_json::Value) -> Response {
     (status, head, Extension(words), Extension(kind), Json(body)).into_response()
 }
 
-/// `kind`'s answer at a status not its own, as a site answered before each word had one (svrn-docs INTERFACE §15.7).
-pub(crate) fn refuse_at(kind: Kind, status: StatusCode, words: impl Into<String>) -> Response {
-    let mut said = refuse(kind, words);
-    *said.status_mut() = status;
-    said
-}
-
 /// How long the door waits on the ring for a pass's unknown signer: a knowing member answers well under a second; with
 /// none awake the pass is refused.
 const ASK_WITHIN: Duration = Duration::from_secs(10);
@@ -1361,7 +1354,7 @@ async fn carry_vouched(
     let name = &lend.name;
     let refused = |why: &str, refusal: Kind, words: String| {
         tracing::debug!(target: "door", holder, lend = %name, path, why, "door: refused — a request a listed key vouched for asks what no link opens");
-        Err(refuse_at(refusal, StatusCode::FORBIDDEN, words))
+        Err(refuse(refusal, words))
     };
     let Source::Port(port) = lend.source else {
         return refused(
@@ -1372,7 +1365,7 @@ async fn carry_vouched(
     };
     if let Some(kept) = lend.refusing(&path) {
         let words = format!("{name} is lent without {}", kept.as_str());
-        return refused("a path its lender keeps back", Kind::Path, words);
+        return refused("a path its lender keeps back", Kind::Kept, words);
     }
     if path == crate::oidc::AUTHORIZE_PATH {
         let words = format!("{name} signs in with svrngs only the people of its lender's groups; sign in to it with an account its lender made you");
@@ -1680,7 +1673,7 @@ pub(crate) async fn lend_for(
         tracing::debug!(target: "door", actor, lend = %lend.name, path = service_path, refused = refused.as_str(),
             "door: refused — the lend refuses this path");
         let words = format!("{} is lent without {}", lend.name, refused.as_str());
-        return Err(refuse_at(Kind::Path, StatusCode::FORBIDDEN, words));
+        return Err(refuse(Kind::Kept, words));
     }
     if service_path == crate::oidc::AUTHORIZE_PATH {
         let Some(client) = lend.terms.sign_in_with_svrngs.as_ref() else {

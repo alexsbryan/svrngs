@@ -1434,13 +1434,13 @@ async fn svrngs_s_own_answers_are_readable_by_a_page_that_reads_the_lend_and_no_
             "shows, a refused path",
             label(1, "shows"),
             "/x",
-            readable(403, "path"),
+            readable(403, "kept"),
         ),
         (
             "Sam's films, a refused path",
             label(2, "films"),
             "/x",
-            readable(403, "path"),
+            readable(403, "kept"),
         ),
         (
             "Sam's reels, not listening",

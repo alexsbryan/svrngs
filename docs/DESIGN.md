@@ -1271,28 +1271,35 @@ alike:**
   computer's — carries `x-svrngs-refused`, naming which, and a lend's own
   answer never does (`door::refuse`). The words, each with its one status
   (`contract/svrngs.yaml`, `Kind`):
-  - `away`: the lender's computer, or the lend's service on it, did not
-    answer.
-  - `pass`: the pass does not open the lend now; its signer is no listed
+  - `away`, 502: the lender's computer, or the lend's service on it, did
+    not answer.
+  - `pass`, 403: the pass does not open the lend now; its signer is no listed
     key, so a borrow link's library stopped it.
-  - `unvouched`: a key the lend lists signed the pass, and the pass itself
+  - `unvouched`, 403: a key the lend lists signed the pass, and the pass itself
     was refused (its time, its app, a removal); the key is still listed, so
     a borrow link is not marked stopped on it.
-  - `closed`: not open to this asker, or not from where it asks.
-  - `unlent`: nothing is lent here by that name.
-  - `path`: a path the lend refuses, or that no lend can be asked.
-  - `full`: as many people as the lend's limit are using it.
-  - `fault`: the computer that lends it cannot read its own state.
-  - `unasked`: the lend asks first, and its person has not said yes to the
+  - `closed`, 403: not open to this asker, or not from where it asks.
+  - `unlent`, 404: nothing is lent here by that name.
+  - `path`, 400: a request svrngs cannot read, or a path no lend can be
+    asked.
+  - `full`, 503: as many people as the lend's limit are using it.
+  - `fault`, 500: the computer that lends it cannot read its own state.
+  - `unasked`, 403: the lend asks first, and its person has not said yes to the
     app asking.
-  - `stopped`: the lend asks first, and its person stopped the app asking.
-  - `removed`: the asker was removed from the group.
-  - `ended`: the asker's visit has ended: at its time, by its host's Stop,
+  - `stopped`, 403: the lend asks first, and its person stopped the app asking.
+  - `removed`, 403: the asker was removed from the group.
+  - `ended`, 403: the asker's visit has ended: at its time, by its host's Stop,
     or as its host left.
-  - `limit`: an app hit its write budget or its read rate on a lend.
-  - `share`: the lender's computer has spent its share of our relay, so a
+  - `limit`, 429: an app hit its write budget or its read rate on a lend.
+  - `share`, 429: the lender's computer has spent its share of our relay, so a
     large answer over it waits.
-  - `using`: its lender is using it whole for now.
+  - `using`, 503: its lender is using it whole for now.
+  - `kept`, 403: a path the lend keeps back, or a file of its code its
+    lender does not show.
+
+  svrngs's own routes, the home page's and the lender's own, answer their
+  400s and 409s as `{"error"}` in their own status, with no word: they are
+  no app's, and the home page reads only `error`.
 
   Any of svrngs's refusals to a browser's tab, which asks
   `Accept: text/html`, is drawn as a page of its words; a program is given
@@ -2235,7 +2242,7 @@ Seven calls:
    computer serves it, the computer chosen as it is dialled (`origin.rs`
    `serving`, `lend.js` `lenderOf`). A computer below 6 lists and serves its
    copy at its own label, as before; a page kept at a copy's label from then
-   is told its app's address moved (410). Opened where its worker is not, a browser
+   is told its app's address moved (`unlent`, 404). Opened where its worker is not, a browser
    that never opened it or cleared it, the page's host answers with the
    group's page, which sends the browser on to the group's page at
    `#open=<label>&at=<path>&cold`: holding the group it signs a pass and

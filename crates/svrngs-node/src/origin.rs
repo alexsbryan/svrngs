@@ -16,7 +16,7 @@ use svrngs_core::pass::{Label, Pass, Whose};
 
 use crate::door::feed::{Direction, Outcome};
 use crate::door::REFUSED_HEADER;
-use crate::door::{self, choices::Said, refuse, refuse_at, Kind, Who, LEND_ROUTE, PASS_HEADER};
+use crate::door::{self, choices::Said, refuse, Kind, Who, LEND_ROUTE, PASS_HEADER};
 use crate::events::{Event, Got};
 use crate::folder::carried::Handled;
 use crate::iroh::{Alpn, Contact};
@@ -68,11 +68,7 @@ impl Appending {
                 let kind = kind.to_str().ok().and_then(|k| Program::parse(k).ok());
                 Self::Program(kind.ok_or_else(|| {
                     tracing::debug!(target: "origin", "origin: refused — a program named no kind it accepts entries of that svrngs reads");
-                    refuse_at(
-                        Kind::Closed,
-                        StatusCode::BAD_REQUEST,
-                        "name the app in x-svrngs-append to accept its entries",
-                    )
+                    refuse(Kind::Path, "name the app in x-svrngs-append to accept its entries")
                 })?)
             }
             (Shown::Token, None) => Self::Denied(Unconsented::NoKind),
@@ -550,7 +546,7 @@ async fn appended(
     let what = format!("{whose} {name}");
     let acts: Vec<Value> = serde_json::from_slice(named.as_bytes()).map_err(|why| {
         tracing::debug!(target: "origin", %label, %why, "origin: refused a malformed append declaration; no success-shaped substitution");
-        refuse_at(Kind::Closed, StatusCode::UNPROCESSABLE_ENTITY, format!("{what} answered with entries svrngs cannot read, so they were not saved."))
+        refuse(Kind::Closed, format!("{what} answered with entries svrngs cannot read, so they were not saved."))
     })?;
     let judged = |act: &Value| {
         let lend = lend.as_ref().ok_or(Unwritten::Unread)?;

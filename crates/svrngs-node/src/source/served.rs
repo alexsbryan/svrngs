@@ -13,7 +13,7 @@ use tokio::sync::Semaphore;
 
 use super::disk::{self, Unread};
 use super::{Held, Listed, Read, Refused, SourcePath, Why, Yes};
-use crate::door::{self, refuse, refuse_at, Door, Kind};
+use crate::door::{self, refuse, Door, Kind};
 use crate::iroh::Dialer;
 use crate::lend::{Lend, LendName};
 
@@ -124,7 +124,7 @@ fn yes_of(data_dir: &Path, lend: &Lend, by: &str) -> Result<Yes, Response> {
     let yes = disk::kept(data_dir, &lend.name, lend.terms.source.is_some());
     yes.ok_or_else(|| {
         let words = format!("{by} doesn't show {}'s code now.", lend.name);
-        refuse_at(Kind::Path, StatusCode::NOT_FOUND, words)
+        refuse(Kind::Kept, words)
     })
 }
 
@@ -188,8 +188,8 @@ async fn answer(
     tracing::debug!(target: "source", lend = %name, ?why, "source: refused — the code not read now");
     let file = path.map_or("That file".into(), |p| p.to_string());
     Err(match why {
-        Unread::NotListed => refuse_at(Kind::Path, StatusCode::NOT_FOUND, format!("{file} isn't one of the files {by} shows. The list is what {by} shows.")),
-        Unread::Held(held) => refuse_at(Kind::Path, StatusCode::FORBIDDEN, format!("{file} isn't shown: {}.", unshown(held, by))),
+        Unread::NotListed => refuse(Kind::Kept, format!("{file} isn't one of the files {by} shows. The list is what {by} shows.")),
+        Unread::Held(held) => refuse(Kind::Kept, format!("{file} isn't shown: {}.", unshown(held, by))),
         Unread::Folder(Refused::Elsewhere) => refuse(Kind::Fault, format!("{by}'s computer can't show code: showing it isn't available on Windows yet.")),
         Unread::Folder(_) | Unread::Unreadable => refuse(Kind::Fault, format!("{by}'s computer can't read {name}'s code now: its folder may have moved. {by} can fix it on their home page.")),
     })
@@ -329,24 +329,5 @@ pub(super) fn relayed(
     else {
         return Err(refuse(Kind::Fault, format!("{person}'s computer answered in a way svrngs can't read: it may run another version of svrngs. Try again later.")));
     };
-    Err(refuse_at(kind, status_of(kind), words))
-}
-
-/// The status `/v1/source` answers a lender's refusal with, by its kind alone: never a status the lender chose.
-fn status_of(kind: Kind) -> StatusCode {
-    match kind {
-        Kind::Closed
-        | Kind::Pass
-        | Kind::Unvouched
-        | Kind::Unasked
-        | Kind::Stopped
-        | Kind::Removed
-        | Kind::Ended
-        | Kind::Using => StatusCode::FORBIDDEN,
-        Kind::Unlent | Kind::Path => StatusCode::NOT_FOUND,
-        Kind::Limit | Kind::Share => StatusCode::TOO_MANY_REQUESTS,
-        Kind::Full => StatusCode::SERVICE_UNAVAILABLE,
-        Kind::Away => StatusCode::BAD_GATEWAY,
-        Kind::Fault => StatusCode::INTERNAL_SERVER_ERROR,
-    }
+    Err(refuse(kind, words))
 }

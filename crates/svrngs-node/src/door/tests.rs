@@ -710,11 +710,7 @@ fn a_secret_is_read_from_its_store_at_each_ask_and_sent_verbatim() {
 async fn svrngs_s_own_answers_are_marked_by_kind_in_header_and_body() {
     for (answer, status, kind) in [
         (refuse(Kind::Unlent, "nothing"), 404, "unlent"),
-        (
-            refuse_at(Kind::Path, StatusCode::FORBIDDEN, "refused"),
-            403,
-            "path",
-        ),
+        (refuse(Kind::Kept, "kept back"), 403, "kept"),
         (refuse(Kind::Path, "steps out"), 400, "path"),
         (refuse(Kind::Away, "asleep"), 502, "away"),
         (refuse(Kind::Closed, "not yours"), 403, "closed"),

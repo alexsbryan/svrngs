@@ -275,27 +275,28 @@ The limits:
 
 When svrngs answers in place of your app or your lent server, its answer
 carries `x-svrngs-refused` with one of these words; your own answers never
-do.
+do. Each word has one status, the same wherever svrngs says it.
 A program gets JSON, `{"error": "...", "kind": "..."}`, the words in `error`;
 a browser tab gets a page of the words.
 
-| Word | What happened | What to do |
-|---|---|---|
-| `away` | The lending computer, or the service on it, didn't answer | Try again later; say whose computer is off |
-| `pass` | What a phone showed doesn't open the lend now | Open it again from the group's page |
-| `unvouched` | A library didn't take a borrow link's pass, though it still lends to that group | Check that this computer sets its date and time automatically, then try again |
-| `closed` | Not open to this person, or not from where it asks | Ask only your app's own address, as someone in the group |
-| `unlent` | Nothing is lent by that name | Read `svrngs-reads` again for what's lent now |
-| `path` | A path the lend keeps back, or a request svrngs can't read | Ask another path, or send `{op}` or `{corrects, op}` |
-| `full` | As many people as the lend allows are using it | Try again when someone stops |
-| `fault` | The computer answering can't read its own copy | Try again later; its person sees why with `RUST_LOG=debug` |
-| `unasked` | This person hasn't said yes to your app using the lend | Send them to open your app from their home page |
-| `stopped` | This person stopped your app using the lend | Say so; they can say yes again from their home page |
-| `removed` | This person was removed from the group | Nothing; they're no longer in it |
-| `ended` | This guest's visit ended | Nothing; the visit is over |
-| `limit` | Your app wrote, or read a lend, faster than the limits above | Wait the `Retry-After` seconds; look for a loop |
-| `share` | The lending computer has used its share of a shared relay, such as `relay.svrnme.sh`, and this answer is a range or over 8 MiB | It clears when the lending computer's connection to that relay ends; a film plays on the lender's WiFi, or through the group's own relay |
-| `using` | The person who lends it is using it themselves for now; `back` says when (`{"at": <Unix seconds>}`, or `"done"`: until they say) | Wait until then; the same address works again after |
+| Word | Status | What happened | What to do |
+|---|---|---|---|
+| `away` | 502 | The lending computer, or the service on it, didn't answer | Try again later; say whose computer is off |
+| `pass` | 403 | What a phone showed doesn't open the lend now | Open it again from the group's page |
+| `unvouched` | 403 | A library didn't take a borrow link's pass, though it still lends to that group | Check that this computer sets its date and time automatically, then try again |
+| `closed` | 403 | Not open to this person, or not from where it asks | Ask only your app's own address, as someone in the group |
+| `unlent` | 404 | Nothing is lent by that name | Read `svrngs-reads` again for what's lent now |
+| `path` | 400 | A request svrngs can't read, or a path no lend can be asked | Send `{op}` or `{corrects, op}`, or ask another path |
+| `full` | 503 | As many people as the lend allows are using it | Try again when someone stops |
+| `fault` | 500 | The computer answering can't read its own copy | Try again later; its person sees why with `RUST_LOG=debug` |
+| `unasked` | 403 | This person hasn't said yes to your app using the lend | Send them to open your app from their home page |
+| `stopped` | 403 | This person stopped your app using the lend | Say so; they can say yes again from their home page |
+| `removed` | 403 | This person was removed from the group | Nothing; they're no longer in it |
+| `ended` | 403 | This guest's visit ended | Nothing; the visit is over |
+| `limit` | 429 | Your app wrote, or read a lend, faster than the limits above | Wait the `Retry-After` seconds; look for a loop |
+| `share` | 429 | The lending computer has used its share of a shared relay, such as `relay.svrnme.sh`, and this answer is a range or over 8 MiB | It clears when the lending computer's connection to that relay ends; a film plays on the lender's WiFi, or through the group's own relay |
+| `using` | 503 | The person who lends it is using it themselves for now; `back` says when (`{"at": <Unix seconds>}`, or `"done"`: until they say) | Wait until then; the same address works again after |
+| `kept` | 403 | A path the lend keeps back, or a file of its code its lender doesn't show | Ask another path; read the list of files for what's shown |
 
 ## Or lend a server on a port
 

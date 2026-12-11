@@ -7,15 +7,14 @@ use std::path::{Path, PathBuf};
 
 use axum::body::Bytes;
 use axum::extract::{Path as Segment, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
 use super::{
-    find, holder_of, own_app, refuse, refuse_at, unix_now, Asker, Door, Kind, PersonKey,
-    LENDS_NOTHING,
+    find, holder_of, own_app, refuse, unix_now, Asker, Door, Kind, PersonKey, LENDS_NOTHING,
 };
 use crate::iroh::Dialer;
 use crate::lend::{choices_path, Lend};
@@ -175,7 +174,7 @@ pub(super) fn found(door: &Door, raw: &str) -> Result<Lend, Response> {
         let moved = door.folders.carried().into_iter().find(was);
         tracing::debug!(target: "door", lend = raw, moved = ?moved.as_ref().map(|l| l.name.to_string()), "door: refused — no lend declared by that name, or a carried app's label from before it had one in its group");
         return Err(match moved {
-            Some(l) => refuse_at(Kind::Unlent, StatusCode::GONE, format!("{} has one address for the whole group now: open it again from your group’s page.", l.kind.as_str())),
+            Some(l) => refuse(Kind::Unlent, format!("{} has one address for the whole group now: open it again from your group’s page.", l.kind.as_str())),
             None => refuse(Kind::Unlent, "nothing is lent here by that name"),
         });
     };

@@ -25,7 +25,7 @@ use svrngs_core::pass::Label;
 
 use crate::borrow::Borrow;
 use crate::door::choices::{own_choices, own_choose, Said, Saying};
-use crate::door::{refuse, refuse_at, refuse_with, Kind, PASS_HEADER, REFUSED_HEADER};
+use crate::door::{refuse, Kind, PASS_HEADER, REFUSED_HEADER};
 use crate::folder::carried::Handled;
 use crate::folder::FolderAsk;
 use crate::iroh::Contact;
@@ -37,6 +37,7 @@ use crate::origin::Serving;
 use crate::plan::{self, run, Availability, Done};
 use crate::publication::Request as InGroup;
 use crate::redeem::AskTerms;
+use crate::ring_routes::err;
 use crate::share::{self, Share, ShareRefusal};
 use crate::source::disk;
 
@@ -344,7 +345,7 @@ async fn update_apply(State(at): State<Asking>) -> Response {
             } else {
                 StatusCode::SERVICE_UNAVAILABLE
             };
-            refuse_at(Kind::Closed, status, e.to_string())
+            err(status, e.to_string())
         }
     }
 }
@@ -615,12 +616,12 @@ fn unchanged_said(name: &LendName, done: Result<bool, lend::LendError>) -> Respo
         Ok(_) => refuse(Kind::Unlent, "you lend nothing by that name"),
         Err(e @ lend::LendError::Passed) => {
             tracing::debug!(target: "home", lend = %name, "home: refused — the end picked has passed");
-            refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, e.to_string())
+            err(StatusCode::BAD_REQUEST, e.to_string())
         }
         Err(e @ lend::LendError::Busy { .. }) => {
             tracing::debug!(target: "home", lend = %name, error = %e, "home: refused — another change to it is being saved");
             let words = "another change to it is being saved: try again";
-            refuse_at(Kind::Closed, StatusCode::CONFLICT, words)
+            err(StatusCode::CONFLICT, words)
         }
         Err(e) => {
             tracing::warn!(target: "home", lend = %name, error = %e, "home: refused — the lend's declaration cannot be changed");
@@ -641,7 +642,7 @@ fn set_said(name: &LendName, refused: share::SetRefusal) -> Response {
         S::Alone(_) => "It isn't bundled with another lend.".to_string(),
         S::Unkept(..) => return refuse(Kind::Fault, UNCHANGED),
     };
-    refuse_at(Kind::Closed, StatusCode::CONFLICT, words)
+    err(StatusCode::CONFLICT, words)
 }
 
 /// A short name for a change, for the trace: only the kind is kept, never a
@@ -726,7 +727,7 @@ fn chosen(at: &Asking, groups: &[String]) -> Result<(), Response> {
     let words = format!(
         "{unknown} is not a group you are in on this computer: choose one of the groups shown."
     );
-    Err(refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, words))
+    Err(err(StatusCode::BAD_REQUEST, words))
 }
 
 /// `POST /lent` with `to: "sign-in"`: a client id and secret for `name`, kept at 0600 and shown once
@@ -749,8 +750,7 @@ async fn sign_in(at: &Asking, name: &LendName) -> Handled {
     match done {
         Ok(true) if had => {
             tracing::debug!(target: "home", lend = %name, "home: refused — it signs people in with svrngs already");
-            return Err(refuse_at(
-                Kind::Closed,
+            return Err(err(
                 StatusCode::CONFLICT,
                 format!("{name} already signs people in with svrngs: make a new secret with `svrngs share <port> --sign-in-with-svrngs`."),
             ));
@@ -903,7 +903,7 @@ async fn lend_one(
     // two closed sets met here each said apart (#161).
     let refused = |why: &str, error: &dyn std::fmt::Display| {
         tracing::debug!(target: "home", why, %error, "home: refused — not lent from the page");
-        refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, why)
+        err(StatusCode::BAD_REQUEST, why)
     };
     // What the page sent: a port that is none, 0 or past 65535, else a
     // body the page never sends.
@@ -1282,7 +1282,7 @@ async fn found(State(at): State<Asking>, Json([name, person]): Json<[String; 2]>
         Ok(((_, placed), seed, beside)) => {
             Json((seed.name().as_str(), placed.err(), beside)).into_response()
         }
-        Err(why) => refuse_at(Kind::Closed, StatusCode::CONFLICT, why),
+        Err(why) => err(StatusCode::CONFLICT, why),
     }
 }
 
@@ -1307,19 +1307,18 @@ fn link_of(link: &str) -> Result<Link, Response> {
     crate::borrow::joining(arrival.unwrap_or(link)).map_err(|why| {
         tracing::debug!(target: "home", "home: refused — not a whole group's link");
         let why = why.unwrap_or("That is not a whole link: paste all of it, to its end.".into());
-        refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, why)
+        err(StatusCode::BAD_REQUEST, why)
     })
 }
 
 /// Why a link let nobody in, in the page's words ([`NotJoined`]).
 /// Words with the groups they name, each for the page to link (home/page/join.js `check`).
 fn opening(status: StatusCode, words: &str, groups: &[(String, crate::group::Name)]) -> Response {
-    let mut said = refuse_with(
-        Kind::Closed,
-        serde_json::json!({ "error": words, "groups": groups }),
-    );
-    *said.status_mut() = status;
-    said
+    (
+        status,
+        Json(serde_json::json!({ "error": words, "groups": groups })),
+    )
+        .into_response()
 }
 
 /// An ended short address: the groups held here, for one of its own to open, and a newcomer told to ask again.
@@ -1362,7 +1361,7 @@ async fn asked(
     }
     let resolved = crate::publication::resolve(at.host.rail.root(), &link).await;
     let resolved = resolved.map_err(|why| match why {
-        Some(why) => refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, why),
+        Some(why) => err(StatusCode::BAD_REQUEST, why),
         None => ended(&at.host),
     })?;
     let checked = link_of(resolved.as_deref().unwrap_or(&link))?;
@@ -1410,7 +1409,7 @@ async fn join(State(at): State<Asking>, Json(j): Json<Joining>) -> Result<Respon
     let joined = link_of(&link)?;
     let name = crate::group::Name::parse(&j.person).map_err(|why| {
         tracing::debug!(target: "home", %why, "home: refused — no name to join as");
-        refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, why.to_string())
+        err(StatusCode::BAD_REQUEST, why.to_string())
     })?;
     let entered = at.host.join(&joined, &name).await;
     tracing::debug!(target: "home", ?entered, "home: a group joined by its link, or why not");
@@ -1462,7 +1461,7 @@ async fn namesakes(State(at): State<Asking>, Query(n): Query<Naming>) -> Respons
     let root = at.host.rail.root();
     match crate::group::Name::parse(&n.name) {
         Ok(name) => Json(crate::group::namesakes(root, &name, &at.host.actor)).into_response(),
-        Err(why) => refuse_at(Kind::Closed, StatusCode::BAD_REQUEST, why.to_string()),
+        Err(why) => err(StatusCode::BAD_REQUEST, why.to_string()),
     }
 }
 

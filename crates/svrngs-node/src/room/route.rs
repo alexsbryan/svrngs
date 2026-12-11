@@ -10,9 +10,10 @@ use axum::{Json, Router};
 use svrngs_core::pass::Label;
 
 use super::{On, RoomAsk, Turn, ROUTE};
-use crate::door::{self, refuse, refuse_at, Kind};
+use crate::door::{self, refuse, Kind};
 use crate::lend::LendName;
 use crate::node::Asking;
+use crate::ring_routes::err;
 
 /// The routes, for [`crate::api::router`] and the home page to serve.
 pub(crate) fn router(asking: Asking) -> Router {
@@ -38,7 +39,7 @@ async fn turn(State(at): State<Asking>, Json(ask): Json<RoomAsk>) -> Response {
     };
     let network = crate::network::now().await.network;
     tracing::debug!(target: "room", ?lends, ?network, "room: turned on at the network read now, or refused");
-    let refused = |words: &str| refuse_at(Kind::Closed, StatusCode::CONFLICT, words);
+    let refused = |words: &str| err(StatusCode::CONFLICT, words);
     match (lends, network) {
         (Err(words), _) => refused(&words),
         (_, Err(_)) => refused("This computer cannot tell which WiFi it is on, so nothing was opened to it: try again once it is on one."),

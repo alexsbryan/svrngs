@@ -13,9 +13,10 @@ use serde_json::{json, Value};
 
 use super::disk::{self, Standing};
 use super::{held, listed, token, Refused, Walked};
-use crate::door::{refuse, refuse_at, refuse_with, Kind};
+use crate::door::{refuse, Kind};
 use crate::lend::{self, Lend, LendName};
 use crate::node::Asking;
+use crate::ring_routes::err;
 
 /// Where the lender's page reads a lend's code and presses on it.
 pub const ROUTE: &str = "/code";
@@ -220,8 +221,7 @@ fn list(
 ) -> Result<(Looked, Value), Response> {
     let asked = disk::expanded(typed.trim(), home);
     let (folder, id, walked) = disk::looked(dir, &asked, home, &lend.name).map_err(|why| {
-        refuse_at(
-            Kind::Closed,
+        err(
             StatusCode::BAD_REQUEST,
             why.said(&disk::shown(&asked, home), &lend.name),
         )
@@ -238,9 +238,11 @@ fn list(
 fn changed(list: Value) -> Response {
     tracing::debug!(target: "source", "source: refused — the list changed while its lender read it");
     let words = "The folder changed while you read the list. Here it is again.";
-    let mut said = refuse_with(Kind::Closed, json!({ "error": words, "list": list }));
-    *said.status_mut() = StatusCode::CONFLICT;
-    said
+    (
+        StatusCode::CONFLICT,
+        Json(json!({ "error": words, "list": list })),
+    )
+        .into_response()
 }
 
 /// `lend`'s yes widened to the files added since (`files`), or the groups, as seen by `token`; refused where they
@@ -253,8 +255,7 @@ fn widened(
 ) -> Result<Result<bool, lend::LendError>, Response> {
     let stood = disk::standing(dir, lend);
     let (Some(mut yes), Some(code)) = (stood.yes, lend.terms.source) else {
-        return Err(refuse_at(
-            Kind::Path,
+        return Err(err(
             StatusCode::NOT_FOUND,
             format!("{}'s code isn't shown now.", lend.name),
         ));
@@ -270,7 +271,7 @@ fn widened(
     if token(&yes.folder, (yes.dev, yes.ino), &named.0, &named.1) != seen {
         tracing::debug!(target: "source", lend = %lend.name, files, "source: refused — what waits changed while its lender read it");
         let words = "What waits changed while you read it. Here it is again.";
-        return Err(refuse_at(Kind::Closed, StatusCode::CONFLICT, words));
+        return Err(err(StatusCode::CONFLICT, words));
     }
     yes.files.extend(waiting);
     yes.groups.extend(unasked);

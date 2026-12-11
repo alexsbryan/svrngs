@@ -887,7 +887,7 @@ test('whose word a refusal is goes through the worker as the door said it', asyn
       path.endsWith('/private/x')
         ? new Response('lent without /private', {
             status: 403,
-            headers: { 'x-svrngs-refused': 'path' },
+            headers: { 'x-svrngs-refused': 'kept' },
           })
         : new Response('no', { status: 403 }),
   });
@@ -898,7 +898,7 @@ test('whose word a refusal is goes through the worker as the door said it', asyn
   }
   assert.deepEqual(seen, [
     { path: 'x', status: 403, refused: null },
-    { path: 'private/x', status: 403, refused: 'path' },
+    { path: 'private/x', status: 403, refused: 'kept' },
   ]);
 });
 

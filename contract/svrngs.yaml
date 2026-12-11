@@ -362,6 +362,7 @@ components:
         - limit
         - share
         - using
+        - kept
       # Each word's one status, and what happened. The list above is their order.
       x-svrngs-words:
         away:
@@ -385,7 +386,7 @@ components:
           means: Nothing is lent here by that name.
         path:
           status: 400
-          means: A path the lend refuses, or that no lend can be asked.
+          means: A request svrngs cannot read, or a path no lend can be asked.
         full:
           status: 503
           means: As many people as the lend's limit are using it.
@@ -413,6 +414,9 @@ components:
         using:
           status: 503
           means: Its lender is using it whole for now.
+        kept:
+          status: 403
+          means: A path the lend keeps back, or a file of its code its lender does not show.
     Groups:
       type: object
       description: The groups this computer holds, its key, and its declared share.
