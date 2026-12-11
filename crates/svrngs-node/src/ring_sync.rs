@@ -476,7 +476,7 @@ async fn posts(
         let sent = for_peer.len();
         // Stopped here, `out` is KEPT: what earlier posts moved is on disk.
         let answer = call(mine, std::mem::take(&mut for_peer)).await?;
-        let (pulled, left) = rail.ingest_offered(namespace, &answer.ops).map_err(local)?;
+        let pulled = rail.ingest_all(namespace, &answer.ops).map_err(local)?;
         let pushed = answer.ingested;
         (out.pulled, out.pushed) = (out.pulled + pulled, out.pushed + pushed);
 
@@ -497,7 +497,6 @@ async fn posts(
             post,
             sent,
             pulled,
-            left,
             pushed,
             peer_sent = answer.ops.len(),
             offered,
@@ -507,10 +506,6 @@ async fn posts(
 
         if pulled == 0 && offered == 0 {
             return Ok(()); // converged
-        }
-        if pulled == 0 && left > 0 && pushed == 0 && !peer_digest_moved {
-            debug!(namespace, %peer, post, left, "ring sync: what the peer offers waits on its writers' bounds here; the next round takes more");
-            return Ok(());
         }
         if pulled == 0 && pushed == 0 && !peer_digest_moved {
             warn!(
@@ -668,7 +663,7 @@ pub fn answer(
     rail: &RingRail,
     req: &RingSyncRequest,
 ) -> Result<(RingSyncResponse, bool), RailError> {
-    let (ingested, _left) = rail.ingest_offered(&req.namespace, &req.ops)?;
+    let ingested = rail.ingest_all(&req.namespace, &req.ops)?;
     let (ops, more_for_caller) =
         rail.ops_missing_from_within(&req.namespace, &req.digest, RING_SYNC_OPS_BUDGET_BYTES)?;
     let digest = rail.digest(&req.namespace)?;

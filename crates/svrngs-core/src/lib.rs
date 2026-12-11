@@ -56,7 +56,7 @@ pub use command::{
     commit, Author, Authored, Command, Held, Kept, Recorded, Refused, Store, Tip, Uncounted,
 };
 pub use membership::*;
-pub use pace::{Bounds, Recent, Taking, DATA_AN_HOUR};
+pub use pace::{Bounds, Recent, DATA_AN_HOUR};
 pub use payload::{Payload, PayloadError, MAX_PAYLOAD_BYTES};
 pub use project::Wire;
 pub use record::{Append, AppendRefusal};

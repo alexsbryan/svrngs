@@ -3023,7 +3023,7 @@ holds svrngs's own code, not its dependencies.
 | Invariant | Held by | State |
 |---|---|---|
 | Same acts, same state: a group's state is a pure function of its set of acts, and of its seed, which its namespace hashes (`Seed::id`) | svrngs-core is `no_std`, and `lean_check` keeps it so; an adapter reads a group only through the runtime's queries (`admission`, `standing`, `invite_for`), since the journal is crate-private to svrngs-runtime; and it reads an admission only as a fold made in svrngs-core (`Admission::membership`, `Admission::invites`) or as `wire()`, the acts serialized for an app to fold, since the acts are private to the core | holds for every adapter; `wire()`'s JSON can be parsed back into acts, and no gate refuses that; inside the core, the projection of the interpreter's facts still sorts the counted acts by time, for visits and relays |
-| No act, no effect: nothing that cannot be undone to a group happens but from an act in its record. What is one computer's own — its keys, its lends and their secrets, a person's yes and stop to them, its folders' kept state, an app's blob and its lifetime — is kept in that computer's files (the State column above) and never in the record; a lent service's own state is its own, and the member door only carries a request to it | a store appends only `Authored` lines, which only `commit` makes after a `Command` decided under the write lock; a peer's lines enter by `ingest_offered` unjudged, and every fold judges them; nothing deletes a line, and a `Seal` an older build wrote is held as an act that does nothing; what follows an act is written after it and driven by its writer: a cut told to the computers it cut, a leave told by the leaver's round until each computer answers | every act this computer signs goes through `commit`, a peer's through `ingest_offered` (`ingest_all`, unbounded, only in tests); the journal's `append` is a test fixture |
+| No act, no effect: nothing that cannot be undone to a group happens but from an act in its record. What is one computer's own — its keys, its lends and their secrets, a person's yes and stop to them, its folders' kept state, an app's blob and its lifetime — is kept in that computer's files (the State column above) and never in the record; a lent service's own state is its own, and the member door only carries a request to it | a store appends only `Authored` lines, which only `commit` makes after a `Command` decided under the write lock; a peer's lines enter by `ingest_all` unjudged, and every fold judges them; nothing deletes a line, and a `Seal` an older build wrote is held as an act that does nothing; what follows an act is written after it and driven by its writer: a cut told to the computers it cut, a leave told by the leaver's round until each computer answers | every act this computer signs goes through `commit`, a peer's through `ingest_all`; the journal's `append` is a test fixture |
 | Both | the core never depends on the node; the clock, randomness and locks live only where an adapter holds one (`clippy.toml` bans them; each site carries `#[expect(…, reason)]`, which fails once the site is gone) | holds |
 
 One property test stands behind every fold: permuting or duplicating
@@ -3215,27 +3215,12 @@ line that does not verify, as the digest's own shortcut never did; such a
 line moves no fold. An offer fills its budget by turns across writers,
 each in seq order, so one writer's backlog never keeps another's lines
 out; a writer whose next line does not fit sends no more that offer, and
-its share goes to the rest (`ops_missing_from_within`). Every line from
-the network, the round's in both directions and `/carry`'s, comes in by
-`ingest_offered`: each writer's lines are taken in seq order, and a line
-is charged to that writer's bucket here only when it is denser than the
-bound in the writer's own claimed time: its claimed hour already holds
-`2 ×` the writer's data lines an hour (lines held and taken), it is
-stamped past this computer's clock by more than `AHEAD_SECS`, or before
-the writer's previous line, or it forks a seq. Every other line passes
-free, so a year of honest history arrives in one exchange. The bucket
-holds a day's worth and refills at the bound, by this computer's clock,
-in memory, worked out from what is held and begun again with the group
-(`Taking`, `crates/svrngs-core/src/pace.rs`). A charged line is paid only
-if its signature verifies as its writer's; a forged one spends no one's
-bucket and is dropped. A line the bucket cannot pay, and every later line
-of that writer, is dropped unread and offered again, as this copy's mark
-for that writer did not move; a writer is never taken past a line of its
-own left behind, so a bound changes when a line counts, never whether.
-The limit, plainly: a member's modified build that backdates its lines
-across past hours passes the bucket. It bounds a buggy writer; a hostile
-member is the keeper's to cut. A writer taken late is said under People;
-`/carry` past it is `limit`, 429, with `Retry-After`. Upstream's `Seal`
+its share goes to the rest (`ops_missing_from_within`). A receiver takes
+what it is offered (`ingest_all`): the round's lines in both directions
+and `/carry`'s, each judged by the fold, none held back by a rate. An
+honest build paces itself at commit (`Paced`, above); a misbehaving build
+is not bounded at other computers, and a member who runs one is the
+keeper's to cut. Upstream's `Seal`
 retired everything its signer wrote before it, on every copy it reached;
 here it does nothing. The variant stays so an older journal still parses,
 no command writes one, and an app's is refused (`NotAnAppAct`); so do

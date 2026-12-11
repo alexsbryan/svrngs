@@ -87,15 +87,6 @@ function Person({ p: person, name, drawn, words, g: group, s: state, me, home, g
   `;
 }
 
-// Whose computer sends faster than the group allows, by their name: this
-// computer takes its lines at the group's rate, so they arrive late.
-/** @param {string[]} keys @param {PeopleRow[]} rows */
-const late = (keys, rows) =>
-  keys.map((key) => {
-    const name = rows.find((row) => row.key === key)?.person ?? 'Someone';
-    return html`<p>${name}’s computer is sending faster than the group allows. Its changes are arriving late.</p>`;
-  });
-
 /** @param {PlaceProps} props */
 export function People({ g: group, s: state, me, home }) {
   // A removal made here, said by the door in the node's words for it
@@ -105,8 +96,7 @@ export function People({ g: group, s: state, me, home }) {
   /** @type {NonNullable<import('../ui/door.js?v=__VERSION__').DoorProps['about']>} */
   const about = (person, name, drawn, words) =>
     html`<${Person} p=${person} name=${name ?? person.person} drawn=${drawn} words=${words} g=${group} s=${state} me=${me} home=${home} gone=${setGone} />`;
-  const rows = state.people.people;
-  return html`<${Door} rows=${rows} lends=${judged(state)} about=${about} me=${me} />${late(group.late ?? [], rows)}<p role="status">${gone}</p>`;
+  return html`<${Door} rows=${state.people.people} lends=${judged(state)} about=${about} me=${me} /><p role="status">${gone}</p>`;
 }
 
 // Who was removed from a group, or asked to be, under its door once its

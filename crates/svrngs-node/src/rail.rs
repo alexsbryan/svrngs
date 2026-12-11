@@ -268,15 +268,8 @@ pub(crate) async fn carry(
     if let Some(no) = read.as_ref().and_then(|a| line_spent(a, &line)) {
         return no;
     }
-    match rail.ingest_offered(&group, std::slice::from_ref(&line)) {
-        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-        Ok((_, left)) if left > 0 => {
-            tracing::debug!(target: "rails", group, %id, signer = %line.actor, "rail: refused — past its writer's bound here, so it waits");
-            let wait = u64::from(svrngs_core::pace::taken_every_secs(rail.bounds()));
-            let words = format!("This device is sending faster than {group} allows, so this computer takes its next change in {wait} seconds.");
-            return crate::folder::carried::wait_refused(words, wait);
-        }
-        Ok(_) => {}
+    if let Err(e) = rail.ingest_all(&group, std::slice::from_ref(&line)) {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
     }
     let counted = (rail.admission(&group)).is_ok_and(|a| a.membership().counts(&id));
     Json(serde_json::json!({ "id": id, "counted": counted })).into_response()

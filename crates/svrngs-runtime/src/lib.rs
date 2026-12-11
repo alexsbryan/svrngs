@@ -281,21 +281,6 @@ impl RingRail {
         }
         Ok(taken)
     }
-
-    /// Every line from the network, each writer's as this computer's bound allows now (`Taking`): taken, and left.
-    pub fn ingest_offered(&self, namespace: &str, ops: &[Op<SignedOp>]) -> Result<(usize, usize), RailError> {
-        let now_ms = journal::now_unix(namespace)?.saturating_mul(1_000);
-        let (taken, left) = self.journal(namespace)?.ingest_offered(ops, now_ms, self.bounds())?;
-        if taken > 0 {
-            self.wrote(namespace);
-        }
-        Ok((taken, left))
-    }
-
-    /// Writers in `namespace` whose last offer here was taken only in part: their lines arrive late.
-    pub fn late(&self, namespace: &str) -> Result<std::collections::BTreeSet<String>, RailError> {
-        self.journal(namespace)?.late()
-    }
 }
 
 /// A group's directory under `root`, without a runtime: the command lists the
