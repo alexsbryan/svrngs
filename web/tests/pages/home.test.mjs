@@ -1213,6 +1213,35 @@ test('each lend is one line, its settings on its page, and the wide button is th
 // A name not lent here says so. Planted, watched failing: lent-row.js
 // drawing Change as a fold on the line (no link, no page); `Mine`
 // offering its fold on a held lend.
+// A bundle's other lend (GIVE §6.1) is a line under its main's, in a list of
+// its own, laid out as every lend line is: look.css's line rule holds it, and
+// its list takes the line's full width. Planted, watched failing: V1.22.0's
+// look.css, `#lent > ul > li`, which left valheim-52337 a half-width row
+// reading "code suggestedConfigure".
+test('a bundle’s other lend is a line as its main’s is, under it', async () => {
+  const lent = [
+    lend('valheim', { raw: 'udp' }),
+    lend('valheim-52337', { raw: 'udp', part_of: 'valheim' }),
+  ];
+  const page = await home(ada({ lent }), '/?view=computer');
+  const look = readFileSync(new URL('look.css', HOME), 'utf8');
+  // The first rule whose selector ends at `tag` and whose declarations start `what`.
+  const rule = (tag, what) =>
+    look.match(new RegExp(`^(#lent[^{]* ${tag}) \\{ ${what}`, 'm'))?.[1] ?? 'none';
+  const lines = page.all(rule('li', 'display: flex; flex-wrap: wrap; align-items: baseline'));
+  const configured = (li) =>
+    li.childNodes.some((a) => a.localName === 'a' && words(a) === 'Configure');
+  const each = page.all('#lent li').filter(configured);
+  assert.equal(each.length, 2);
+  assert.ok(
+    each.every((li) => lines.includes(li)),
+    rule('li', 'display: flex'),
+  );
+  assert.deepEqual(page.text(`${rule('ul', 'flex-basis: 100%; margin')} > li > span`), [
+    'valheim-52337',
+  ]);
+});
+
 test('a lend’s Configure is a link to its own page, which holds its settings', async () => {
   const lent = [
     lend('shelf', { holds: 'lock' }),
