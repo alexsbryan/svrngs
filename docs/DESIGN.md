@@ -2529,7 +2529,10 @@ Seven calls:
    refused, looked for again within 15 s, walked whole and watched again
    once back, and said on the home page
    (`vanished` in `/v1/groups`): an unplugged disk is not a delete of every
-   file in it, whatever their number. Emptying a folder leaves its
+   file in it, whatever their number. A file leaves a disk only for a change
+   that counts: while a writer's lines wait on lines this copy lacks (a cut
+   that arrived ahead of them, `Admission::awaiting`), none of that writer's
+   files is deleted there. Emptying a folder leaves its
    directory, so it syncs as deletes. Every path with several versions is listed on the
    home page (`conflicts` in `/v1/groups`), whatever the file's type, with
    Keep this one and Keep both: one act this computer writes as its person

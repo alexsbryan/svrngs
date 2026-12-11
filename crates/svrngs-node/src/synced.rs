@@ -753,13 +753,14 @@ impl Folders {
             0 => placed,
             _ => self.layout(group)?,
         };
+        let awaiting = placed.awaiting.clone();
         let placed: Vec<&Placed> = placed
             .placed
             .iter()
             .filter(|p| p.folder == folder && !p.path.never_synced())
             .collect();
         let (fetched, unwritten, waiting) = self
-            .apply(dir, folder, &placed, &holders, held, &taken)
+            .apply(dir, folder, (&placed, &awaiting), &holders, held, &taken)
             .await;
         hold.extend(fetched);
         self.waiting
@@ -783,13 +784,13 @@ impl Folders {
         wrote.map(|()| unwritten)
     }
 
-    /// Writes the layout into `dir`, updating `held`: what it fetched, kept from the sweep until named; placed files
-    /// left unwritten; whose no member gave.
+    /// Writes the layout into `dir`, updating `held`, deleting no `awaiting` key's file: what it fetched, files left
+    /// unwritten, and whose no member gave.
     async fn apply(
         &self,
         dir: &Path,
         folder: &str,
-        placed: &[&Placed],
+        (placed, awaiting): (&[&Placed], &BTreeSet<String>),
         standing: &Holders,
         held: &mut BTreeMap<SyncPath, Held>,
         taken: &BTreeMap<SyncPath, (ContentHash, SystemTime)>,
@@ -806,6 +807,10 @@ impl Folders {
         let paths: BTreeSet<&SyncPath> = placed.iter().map(|p| &p.path).collect();
         for (rel, h) in held.clone() {
             if paths.contains(&rel) {
+                continue;
+            }
+            if awaiting.contains(&h.p.entry.key) {
+                tracing::debug!(target: "folder", folder, path = %rel, key = h.p.entry.key, "synced: not deleted, though the record places nothing there — its writer's lines wait on lines not held here");
                 continue;
             }
             if root.unchanged(Path::new(rel.as_str()), Some((h.p.size, h.mtime))) {

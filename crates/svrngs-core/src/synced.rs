@@ -265,6 +265,28 @@ impl Admission {
         &self.synced.2
     }
 
+    /// Keys with a line not judged yet for want of a line this copy lacks, as a cut ahead of its writer's lines: no
+    /// change that counts.
+    pub fn awaiting(&self) -> BTreeSet<String> {
+        use crate::{
+            authority::SourceFailure as Why,
+            RailGap::{NotAMember, Removed},
+        };
+        let unheld = |id| {
+            matches!(
+                self.membership().uncounted.get(id),
+                Some(Why::Missing { .. })
+            )
+        };
+        let keys = self.gaps().iter().filter_map(|g| match g {
+            Removed { id, actor } | NotAMember { id, actor } if unheld(id) => Some(actor.clone()),
+            _ => None,
+        });
+        let keys: BTreeSet<String> = keys.collect();
+        tracing::debug!(target: "rail:folder", ?keys, "synced: keys whose lines wait on lines not held here");
+        keys
+    }
+
     /// Every synced file where the record places it: each path's live heads, the first at its path, others beside it;
     /// all-delete heads are absent.
     pub fn layout(&self) -> Vec<Placed> {

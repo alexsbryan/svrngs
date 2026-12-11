@@ -1907,6 +1907,79 @@ async fn a_removed_member_gets_nothing_new_from_the_folder_and_keeps_what_they_h
     group.close().await;
 }
 
+/// Every line `actor` signed in `from`'s record of films, read from its journal.
+fn lines_of(from: &Node, actor: &str) -> Vec<svrngs_core::Op<svrngs_core::SignedOp>> {
+    let journal = (from.rail().group_dir(&seed("films", 9).id()).unwrap()).join("ring_oplog.jsonl");
+    let lines = std::fs::read_to_string(journal).unwrap();
+    let ops = lines
+        .lines()
+        .map(|l| serde_json::from_str::<svrngs_core::Op<_>>(l).unwrap());
+    ops.filter(|op| op.actor == actor).collect()
+}
+
+/// **A file leaves a disk only for a change that counts:** Ana's cut of Ben reaches Cy before Ben's newest line. Red
+/// deleting what is unplaced.
+#[tokio::test]
+async fn a_cut_ahead_of_its_writer_s_lines_deletes_none_of_their_files() {
+    let group = Group::new().await;
+    let roots = [(); 3].map(|_| tempfile::tempdir().unwrap());
+    let ana = both_ways(&group.ana, roots[0].path()).await;
+    let ben = both_ways(&group.ben, roots[1].path()).await;
+    let cy = both_ways(&group.cy, roots[2].path()).await;
+    std::fs::write(ben.join("b.txt"), b"Ben's first").unwrap();
+    until("Ben's file reaches Cy", &group, || {
+        cy.join("b.txt").exists()
+    })
+    .await;
+
+    // Cy reaches no one, so it holds Ben's lines only through b.txt.
+    for other in [&group.ana, &group.ben] {
+        on_wire::part(&group.cy, other);
+        on_wire::part(other, &group.cy);
+    }
+    std::fs::write(ben.join("b2.txt"), b"Ben's second").unwrap();
+    until("Ben's second file reaches Ana", &group, || {
+        ana.join("b2.txt").exists()
+    })
+    .await;
+    let removed = http()
+        .post(format!("http://{}/v1/removals", group.ana.api_addr()))
+        .asked_as_you()
+        .json(&serde_json::json!({ "group": seed("films", 9).id(), "person": "ben" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(removed.status().as_u16(), 200, "{:?}", removed.text().await);
+
+    // Ana's cut, whose `through` names Ben's line Cy lacks, reaches Cy alone.
+    let ns = seed("films", 9).id();
+    let cut = lines_of(&group.ana, &actor_of(&signing(1)));
+    assert!(
+        group.cy.rail().ingest_all(&ns, &cut).unwrap() > 0,
+        "the cut is new to Cy"
+    );
+    assert_eq!(
+        writer_of(&group.cy, "b.txt"),
+        None,
+        "control: Cy's record no longer places b.txt"
+    );
+    // Two of Cy's own changes, each a step: the first step to read the cut has ended once the second is in the record.
+    for marker in ["c1.txt", "c2.txt"] {
+        std::fs::write(cy.join(marker), marker).unwrap();
+        timing::until("Cy's folder takes its own change", || async {
+            writer_of(&group.cy, marker).ok_or("not yet")
+        })
+        .await;
+    }
+    assert_eq!(
+        std::fs::read(cy.join("b.txt")).ok(),
+        Some(b"Ben's first".to_vec()),
+        "{:?}",
+        names(&cy)
+    );
+    group.close().await;
+}
+
 // ── Bytes an app placed, by hash, with a lifetime (onair-blob) ────────
 
 /// `node`'s `PUT /v1/blob` of `bytes` in `group`, kept `keep` seconds: its

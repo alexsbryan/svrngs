@@ -157,6 +157,8 @@ struct Layout {
     placed: Arc<[Placed]>,
     runs: Arc<Runs>,
     hashes: Arc<HashSet<ContentHash>>,
+    /// Keys whose lines wait on lines not held here ([`svrngs_core::Admission::awaiting`]): none of their files leaves.
+    awaiting: Arc<BTreeSet<String>>,
 }
 
 /// A file found under a synced directory: its path under it, where it is,
@@ -279,6 +281,7 @@ impl Folders {
             placed,
             runs,
             hashes,
+            awaiting: admission.awaiting().into(),
         };
         self.layouts
             .send_modify(|m| drop(m.insert(group.into(), read.clone())));
