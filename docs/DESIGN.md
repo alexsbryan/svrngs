@@ -247,7 +247,7 @@ groups, keys and limit are untouched; its end is the lender's pick, an
 hour, a time or until they say, and once it passes the lend is shared
 again with nothing to do, the door reading the hold at each request
 (`lend::mine`). What it does is decided once, from the limit
-(`lend::Held::of`): with none, or 1, others wait, and what they had open
+(Eudoxia's `lend::Held::of`): with none, or 1, others wait, and what they had open
 is cut 30 s (`WINDOW`) after the hold began; with more, the lender keeps
 one place and others share the rest. Who waits is decided by how the
 door resolved the request: the lender's own person never; a key's and a
@@ -611,7 +611,7 @@ renewal it lets through writes the grant made now in its place, so a lend
 approved before an update is renewed after it with nothing asked. What
 svrngs keeps is written by the node's one controller, which writes a
 program's unit again whenever its rules or its card change and starts it
-again only while it runs (`keep.rs` `plan`), so its lends are renewed with
+again only while it runs (svrngs-keeper `keep.rs` `plan`), so its lends are renewed with
 nothing asked.
 Where a kept lend's request, its listing or UDP check is held as another's,
 the door reads the unit now (`/usr/bin/systemctl`, never `PATH`) and
@@ -3556,7 +3556,7 @@ from the journal waits in PLAN §2.
   visit binds nothing, so a guest's key never stands. It ends at its
   `until`, at the host's `Correct` of it,
   their Stop, which another's `Correct` is not, or when the host's key is
-  cut; the act stays counted, seen (`Guest::live`). The lender's
+  cut; the act stays counted, seen (Eudoxia's `lend::live`). The lender's
   door, on the pass holders' protocol, lets in a pass a visit's key signed
   as the guest, only while the fold says the visit is live and it names
   this lend, which is the host's own, this computer's and never a carried

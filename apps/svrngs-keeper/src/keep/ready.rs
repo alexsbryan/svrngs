@@ -16,10 +16,9 @@ fn http(addr: &str, port: u16, path: &str, end: Instant) -> Result<u16, String> 
         end.saturating_duration_since(Instant::now())
             .max(Duration::from_micros(1))
     };
-    let mut s = TcpStream::connect_timeout(&sock, left().min(Duration::from_secs(1)))
-        .map_err(|e| format!("{at}: {e}"))?;
-    s.set_write_timeout(Some(left()))
-        .map_err(|e| e.to_string())?;
+    let mut s =
+        TcpStream::connect_timeout(&sock, left().min(Duration::from_secs(1))).map_err(|e| format!("{at}: {e}"))?;
+    s.set_write_timeout(Some(left())).map_err(|e| e.to_string())?;
     write!(s, "GET {path} HTTP/1.0\r\nHost: {at}\r\n\r\n").map_err(|e| format!("{at}: {e}"))?;
     let mut got = Vec::new();
     let mut buf = [0; 8192];
@@ -46,21 +45,13 @@ fn http(addr: &str, port: u16, path: &str, end: Instant) -> Result<u16, String> 
 
 /// Wait for an HTTP answer, not merely an open socket. A known model is
 /// ready when its health endpoint no longer says it is loading.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the local readiness probe waits at the edge"
-)]
-pub(super) fn wait_for_answer(port: u16, llama: bool, within: Duration) -> bool {
+#[expect(clippy::disallowed_methods, reason = "the local readiness probe waits at the edge")]
+pub fn wait_for_answer(port: u16, llama: bool, within: Duration) -> bool {
     let end = Instant::now() + within;
     let path = if llama { "/health" } else { "/" };
     while Instant::now() < end {
         for addr in ["127.0.0.1", "[::1]"] {
-            let answer = http(
-                addr,
-                port,
-                path,
-                end.min(Instant::now() + Duration::from_secs(1)),
-            );
+            let answer = http(addr, port, path, end.min(Instant::now() + Duration::from_secs(1)));
             tracing::debug!(port, addr, path, ?answer, "run: readiness answer");
             if answer.is_ok_and(|status| !llama || status == 200) {
                 return true;

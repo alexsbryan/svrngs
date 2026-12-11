@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>t.svrngs-keeper-a</string>
+  <key>Program</key><string>/Users/a/bin/run</string>
+  <key>ProgramArguments</key><array><string>/Users/a/bin/run</string><string>&lt;x&gt;</string><string>100%</string></array>
+  <key>WorkingDirectory</key><string>/Users/a/srv</string>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/usr/bin:/bin</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>Nice</key><integer>10</integer>
+  <key>StandardOutPath</key><string>/Users/a/k/a/program.log</string>
+  <key>StandardErrorPath</key><string>/Users/a/k/a/program.log</string>
+</dict></plist>

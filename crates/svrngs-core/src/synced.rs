@@ -196,13 +196,9 @@ pub(crate) fn written<'a>(
     let (mut yeses, mut put) = (Vec::new(), BTreeSet::new());
     for (first, person, op) in acts {
         let (key, seq, act) = (op.actor.as_str(), op.kind.seq, &op.kind.act);
+        // A yes is its person's own devices' alone (capability-signed): Eudoxia counts no line signed for another.
         if let crate::RailAct::Runs { app, files } = act {
-            // Decide is the person's own devices alone (capability-signed):
-            // a yes naming anyone but its signer's person counts nowhere.
-            let named = op.kind.on_behalf_of.as_deref();
-            let own = named.is_none_or(|n| n == person.as_str());
-            tracing::debug!(target: "rail:folder", app, signer = %person, named, own, "synced: a yes counts only from its person's own device");
-            own.then(|| yeses.push((app, first, files)));
+            yeses.push((app, first, files));
         }
         let crate::RailAct::Synced { folder, changes } = act else {
             continue;

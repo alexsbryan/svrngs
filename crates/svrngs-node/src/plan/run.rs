@@ -34,7 +34,7 @@ pub struct Share<'a> {
     pub pid: Option<Pid>,
     pub replace: bool,
     pub door: Return,
-    /// When svrngs's own controller, not its manager at sign-in, brings its app back (keep.rs `Boot::WhenAsked`);
+    /// When svrngs's own controller, not its manager at sign-in, brings its app back (svrngs-keeper keep.rs `Boot::WhenAsked`);
     /// `None` reads the manager.
     pub app: Option<Return>,
     pub contract: &'a str,

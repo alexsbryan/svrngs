@@ -4,7 +4,10 @@
 
 pub mod card;
 pub mod given;
+#[cfg(unix)]
+pub mod keep;
 pub mod kept;
+pub mod launchctl;
 pub mod machine;
 pub mod podman;
 pub mod rules;

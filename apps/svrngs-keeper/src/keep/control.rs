@@ -4,15 +4,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use super::os::{write_whole, Os};
-use super::{
-    intent, plan, record, status, Applied, Effect, Intent, Name, Observed, Program, Record, Status,
-};
+use super::os::{Os, write_whole};
+use super::{Applied, Effect, Intent, Name, Observed, Program, Record, Status, intent, plan, record, status};
 
 /// A layer's edit of one program's intent: what it is to be, given what it
 /// is (none for none), or why the edit is refused, the intent left as it was.
@@ -175,11 +173,7 @@ impl Owner {
                 }
                 // A worker's outcomes are recorded as they come, and its
                 // program planned again once it is done.
-                Ok(Message::Done {
-                    name,
-                    effect,
-                    outcome,
-                }) => {
+                Ok(Message::Done { name, effect, outcome }) => {
                     self.outcome(&name, &effect, outcome);
                     false
                 }
@@ -214,11 +208,7 @@ impl Owner {
     }
 
     fn names(&self) -> BTreeSet<Name> {
-        self.intent
-            .keys()
-            .chain(self.applied.keys())
-            .cloned()
-            .collect()
+        self.intent.keys().chain(self.applied.keys()).cloned().collect()
     }
 
     /// One round; whether it wrote a file or had the manager read them.
@@ -260,16 +250,10 @@ impl Owner {
         }
         let mut each: BTreeMap<Name, Vec<Effect>> = BTreeMap::new();
         for effect in later {
-            let name = effect
-                .name()
-                .cloned()
-                .expect("only a program's effects are left");
+            let name = effect.name().cloned().expect("only a program's effects are left");
             each.entry(name).or_default().push(effect);
         }
-        for (name, effects) in each
-            .into_iter()
-            .filter(|(name, _)| !self.failed.contains_key(name))
-        {
+        for (name, effects) in each.into_iter().filter(|(name, _)| !self.failed.contains_key(name)) {
             self.busy.insert(name.clone());
             let (os, to) = (self.os.clone(), self.to.clone());
             let worker = std::thread::Builder::new().name(format!("keep {}", name.as_str()));
@@ -346,7 +330,7 @@ impl Owner {
 }
 
 /// `name`'s record in `folder` saved as `now`, or gone for none.
-pub(super) fn saved(folder: &Path, name: &Name, now: Option<&Applied>) -> Result<(), String> {
+pub fn saved(folder: &Path, name: &Name, now: Option<&Applied>) -> Result<(), String> {
     match now {
         Some(applied) => write_whole(
             &intent::file(folder, name),

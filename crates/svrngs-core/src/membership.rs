@@ -56,8 +56,8 @@ pub struct Membership {
     /// counting `Correct` voids. Everything else is held and reported,
     /// never counted.
     pub counted: BTreeSet<OpId>,
-    /// The void set — the targets of counting corrections, never an act
-    /// that moves membership.
+    /// The void set: Eudoxia's `Facts::voided`, the targets of counting corrections, never an act that moves the
+    /// register.
     pub voided: BTreeSet<OpId>,
     /// Every `Invite` held, by derived id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -85,7 +85,7 @@ pub struct Membership {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub relays: BTreeMap<String, String>,
     /// Each `Visit` that is one, by its id (guests-visit); ask each
-    /// [`Guest::live`] whether it is on. Skipped when empty.
+    /// Eudoxia's `lend::live` of its [`Guest::span`] whether it is on. Skipped when empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub visits: BTreeMap<OpId, Guest>,
     /// The relays the keeper's newest counting [`RailAct::Meets`] names, as written (relay fallbacks); `None` until
@@ -121,6 +121,9 @@ impl Office {
     }
 }
 
+/// How far ahead of a clock a visit's fill may be timed and be on: [`AHEAD_SECS`] and one second more, as since #214.
+pub const VISIT_AHEAD: i64 = AHEAD_SECS + 1;
+
 /// A guest, as a counting [`RailAct::Visit`] names them, hosted by the key
 /// that signed it, from the act's time `at`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -133,12 +136,14 @@ pub struct Guest {
 }
 
 impl Guest {
-    /// Whether the visit is on at `at`: begun, before its `until`, its host's Stop and its host key's cut. Begun allows
-    /// a line [`AHEAD_SECS`] ahead (#214).
-    pub fn live(&self, cut: &BTreeMap<String, Cut>, at: i64) -> bool {
-        let cut = cut.get(&self.host).map(|c| c.at);
-        let ends = [Some(self.visit.until), self.stopped, cut];
-        self.at <= at.saturating_add(AHEAD_SECS + 1) && ends.iter().flatten().all(|&e| at < e)
+    /// The visit's times as Eudoxia's check of whether it is on reads them (`lend::live`, with [`VISIT_AHEAD`]).
+    pub fn span(&self, cut: &BTreeMap<String, Cut>) -> eudoxia_community::lend::Span {
+        eudoxia_community::lend::Span::new(
+            self.at,
+            self.visit.until,
+            self.stopped,
+            cut.get(&self.host).map(|c| c.at),
+        )
     }
 }
 
@@ -293,57 +298,12 @@ pub(crate) fn invites(ops: &[(&OpId, &Op<SignedOp>)]) -> BTreeMap<OpId, Invited>
     ops.iter().filter_map(invited).collect()
 }
 
-/// Rule 3, the void set: targets of counting corrections, except acts that move membership, which nothing undoes;
-/// voided acts leave `counted`.
-pub(crate) fn voids(ops: &[(&OpId, &Op<SignedOp>)], m: &mut Membership) {
-    let moves: BTreeSet<&OpId> = ops
-        .iter()
-        .filter(|(_, op)| op.kind.act.moves_membership())
-        .map(|(id, _)| *id)
-        .collect();
-    for (id, op) in ops.iter().filter(|(id, _)| m.counted.contains(*id)) {
-        if let RailAct::Correct { corrects, .. } = &op.kind.act {
-            if moves.contains(corrects) {
-                tracing::debug!(target: "rail:membership", id = %id, target = %corrects,
-                    "membership: a Correct of an act that moves membership voids nothing");
-                continue;
-            }
-            m.voided.insert(corrects.clone());
-        }
-    }
-    m.counted.retain(|id| !m.voided.contains(id));
-}
-
 impl RailAct {
     /// The key a `Remove` names, asked or cut; `None` for any other act.
     pub fn names(&self) -> Option<&str> {
         match self {
             RailAct::Remove { key, .. } => Some(key),
             _ => None,
-        }
-    }
-
-    /// Whether this act moves membership, carried in the register beside the keys; `Correct` does not (U7). No
-    /// wildcard: a new act kind must be placed here.
-    pub const fn moves_membership(&self) -> bool {
-        match self {
-            RailAct::Authority { .. }
-            | RailAct::Accept { .. }
-            | RailAct::Admit { .. }
-            | RailAct::Remove { .. }
-            | RailAct::HandOn { .. }
-            | RailAct::Invite { .. }
-            | RailAct::Relay { .. }
-            | RailAct::Visit(_)
-            | RailAct::Signers { .. }
-            | RailAct::Holders { .. }
-            | RailAct::Meets { .. }
-            | RailAct::GuestSlots { .. } => true,
-            RailAct::Record { .. }
-            | RailAct::Correct { .. }
-            | RailAct::Seal
-            | RailAct::Synced { .. }
-            | RailAct::Runs { .. } => false,
         }
     }
 }

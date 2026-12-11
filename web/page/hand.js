@@ -112,8 +112,10 @@ export const readingOf = (lend, lent, said) =>
 // svrn-docs CARRIED_APP_READS §5 item 5), because what it read may still be
 // in its storage. This page keeps that yes and its Stop (store.js `Said`).
 // The group's signer can't read them, because WebKit gives its frame another
-// partition, so the open's passes name no approver. A lent app is not held
-// to this (§6).
+// partition, so the open's passes name no approver. The signer's wasm
+// refuses a pass naming reads itself (Eudoxia's `pass::open`, Reads); this
+// page holds the rest, after a Stop, when no pass names them. A lent app is
+// not held to this (§6).
 /**
  * @param {Lent} lend
  * @param {Partial<Group>} opened

@@ -73,11 +73,21 @@ svrngs crate and no Give (`tests/surface.rs`).
   page's yes) before the start and turned on only once it is verified.
 - `src/kept.rs`: where an earlier Keeper kept a card, its rules and its
   unit's seal, which svrngs reads when it takes over what Keeper kept.
+- `src/keep.rs`: the one controller of what this computer keeps running,
+  pure (`plan`, `status`, `record`), over intent, what the OS says and what
+  it applied; `keep/control.rs` its loop, `keep/intent.rs` what was asked,
+  `keep/render.rs` each program's file, `keep/systemd.rs` and
+  `keep/launchd.rs` the service managers at its edge (`keep/os.rs` `Os`),
+  `src/launchctl.rs` how a Mac's launchd is asked. It reads no socket: its
+  caller says who answers on a port (`keep/os.rs` `Answers`), and on a Mac
+  its account, its agents' label and Give's old one (`keep/launchd.rs`
+  `Mac`). `--features model` gives the layers over it a model service
+  manager for their tests (`keep/tests/model.rs`).
 
 There is no `svrngs-keeper` command now: svrngs keeps a person's programs
 itself (`svrngs run`, `svrngs keep`, `svrngs rules`, and the home page's
-What you lend), by the node's one controller
-(`crates/svrngs-node/src/keep.rs`). What follows of the command is how it
+What you lend), by the one controller here (`src/keep.rs`), which svrngs's
+node drives (`crates/svrngs-node/src/keep.rs`). What follows of the command is how it
 behaved, which the controller keeps to.
 
 ## The command

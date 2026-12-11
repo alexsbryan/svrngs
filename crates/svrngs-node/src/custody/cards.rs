@@ -3,7 +3,6 @@
 //! (canon-pin (c); can-e71d529ac3eb).
 
 use serde_json::{json, Value};
-use svrngs_keeper::card::Protocol;
 
 use crate::keep::Card;
 
@@ -31,16 +30,11 @@ pub fn entry(kind: &str, text: &str) -> Result<Value, String> {
         .asks
         .iter()
         .map(|a| json!({ "say": a.say, "link": a.link }));
-    let door = match card.door.protocol {
-        Protocol::Http => "http",
-        Protocol::Tcp => "tcp",
-        Protocol::Udp => "udp",
-    };
     Ok(json!({
         "kind": kind,
         "title": card.title,
         "about": card.about,
-        "door": door,
+        "door": card.door.protocol,
         "asks": asks.collect::<Vec<_>>(),
         "version": card.version,
         "text": text,

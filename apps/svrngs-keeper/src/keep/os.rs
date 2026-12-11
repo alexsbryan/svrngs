@@ -8,6 +8,27 @@ use std::path::Path;
 
 use super::{Effect, Intent, Name, Observed, Source};
 
+/// What runs a kept program, as its manager names it, for whoever reads this computer's sockets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Job<'a> {
+    /// A unit, by its `ControlGroup` where its manager says one.
+    Unit(Option<&'a str>),
+    /// A launch agent, by its process.
+    #[cfg(target_os = "macos")]
+    Agent(u32),
+}
+
+/// Who holds every TCP socket on a port: the job alone, Podman's forwarder alone (gvproxy), or anything else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Holds {
+    Job,
+    Forwarder,
+    Other,
+}
+
+/// Who answers on a port, by the caller's read of this computer's sockets (svrngs's uid.rs): Keeper reads none.
+pub type Answers = fn(Job<'_>, u16) -> Result<Holds, String>;
+
 pub trait Os: Send + Sync {
     /// What the OS says now of this computer and each of `names`; or why it can't be read, and then nothing is done
     /// until it can.
@@ -25,7 +46,7 @@ pub trait Os: Send + Sync {
 
     /// The Podman a program of images runs by here, or why none; a layer reading or copying such a program's data
     /// (custody) asks this, never finds its own.
-    fn podman(&self) -> Result<svrngs_keeper::podman::Podman, String> {
+    fn podman(&self) -> Result<crate::podman::Podman, String> {
         Err("this computer runs no program of images".into())
     }
 
@@ -57,13 +78,10 @@ pub trait Os: Send + Sync {
 }
 
 /// A Pull, Snapshot or Restore done by `podman`, or why not; any other effect is no work of Podman's.
-pub fn images(podman: &svrngs_keeper::podman::Podman, effect: &Effect) -> Result<(), String> {
-    use svrngs_keeper::runtime::{stamp, App};
+pub fn images(podman: &crate::podman::Podman, effect: &Effect) -> Result<(), String> {
+    use crate::runtime::{App, stamp};
     match effect {
-        Effect::Pull { image, .. } => podman
-            .run(&["pull", image])
-            .map(drop)
-            .map_err(|e| e.to_string()),
+        Effect::Pull { image, .. } => podman.run(&["pull", image]).map(drop).map_err(|e| e.to_string()),
         Effect::Snapshot { name, card, into } => (App::new(podman, card, name.clone()))
             .snapshot_at(&into.path, stamp)
             .map(drop)
@@ -76,12 +94,7 @@ pub fn images(podman: &svrngs_keeper::podman::Podman, effect: &Effect) -> Result
 }
 
 /// Whether `name`'s image is in Podman's store, asked only of a program of images where images `run`; else none.
-pub fn image_here(
-    os: &dyn Os,
-    intent: &Intent,
-    name: &Name,
-    run: bool,
-) -> Result<Option<bool>, String> {
+pub fn image_here(os: &dyn Os, intent: &Intent, name: &Name, run: bool) -> Result<Option<bool>, String> {
     match intent.get(name).map(|p| &p.source) {
         Some(Source::Images { images, .. }) if run => {
             let image = images.card().services[0].image.as_str();
@@ -133,9 +146,7 @@ pub fn write_whole(path: &Path, text: &str) -> Result<(), String> {
         .and_then(|_| file.sync_all())
         .map_err(failed)?;
     std::fs::rename(&part, path).map_err(failed)?;
-    std::fs::File::open(dir)
-        .and_then(|d| d.sync_all())
-        .map_err(failed)
+    std::fs::File::open(dir).and_then(|d| d.sync_all()).map_err(failed)
 }
 
 /// The last five lines a program printed, each cut short and shown as
@@ -154,12 +165,15 @@ pub fn tail(text: &str) -> Option<String> {
 /// the fix. Never makes or starts one.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn machine_runs(listed: &str) -> Result<(), String> {
-    let machines = svrngs_keeper::machine::read(listed).map_err(|e| e.to_string())?;
+    let machines = crate::machine::read(listed).map_err(|e| e.to_string())?;
     let chosen = machines.iter().find(|m| m.default).or(machines.first());
     tracing::debug!(target: "keep", ?chosen, "keep: Podman's machine, which a program of images runs in on a Mac");
     match chosen {
         None => Err(NO_MACHINE.into()),
-        Some(m) if !m.running => Err(format!("Podman's machine {} is stopped, and a program from an image runs in it. Start it in Podman Desktop, or with `podman machine start`", m.name)),
+        Some(m) if !m.running => Err(format!(
+            "Podman's machine {} is stopped, and a program from an image runs in it. Start it in Podman Desktop, or with `podman machine start`",
+            m.name
+        )),
         Some(_) => Ok(()),
     }
 }
@@ -176,7 +190,9 @@ pub fn podman_runs(
         return Ok(());
     };
     machine_runs(&listed()?)?;
-    Err(format!("Podman's machine runs, but Podman doesn't answer ({said}). Stop and start it again in Podman Desktop, or with `podman machine stop` then `podman machine start`"))
+    Err(format!(
+        "Podman's machine runs, but Podman doesn't answer ({said}). Stop and start it again in Podman Desktop, or with `podman machine stop` then `podman machine start`"
+    ))
 }
 
 /// Why an image's Intel build doesn't run on a Mac with Apple silicon now.
@@ -192,15 +208,12 @@ pub const NO_PODMAN: &str = "Podman isn't installed on this computer, and a prog
 
 /// Each `<name>.json` in `folder` whose name is a program's, with its path and text; none for a missing folder.
 pub fn each_json(folder: &Path) -> Result<Vec<(Name, std::path::PathBuf, String)>, String> {
-    let entries = crate::declared::present(std::fs::read_dir(folder));
+    let entries = present(std::fs::read_dir(folder));
     let entries = entries.map_err(|e| format!("read {}: {e}", folder.display()))?;
     let mut each = Vec::new();
     for entry in entries.into_iter().flatten() {
-        let path = entry
-            .map_err(|e| format!("read {}: {e}", folder.display()))?
-            .path();
-        let stem =
-            (path.file_name().and_then(|n| n.to_str())).and_then(|n| n.strip_suffix(".json"));
+        let path = entry.map_err(|e| format!("read {}: {e}", folder.display()))?.path();
+        let stem = (path.file_name().and_then(|n| n.to_str())).and_then(|n| n.strip_suffix(".json"));
         let Some(Ok(name)) = stem.map(Name::new) else {
             continue;
         };
@@ -214,6 +227,19 @@ pub fn each_json(folder: &Path) -> Result<Vec<(Name, std::path::PathBuf, String)
 /// The text of the file at `path`; none where there is none, and why where
 /// it can't be read.
 pub fn read(path: &Path) -> Result<Option<String>, String> {
-    let read = crate::declared::present(std::fs::read_to_string(path));
+    let read = present(std::fs::read_to_string(path));
     read.map_err(|e| format!("read {}: {e}", path.display()))
+}
+
+/// What a file's read or removal gave, none where no file was there; any other failure stays the error.
+pub fn present<T>(done: std::io::Result<T>) -> std::io::Result<Option<T>> {
+    match done {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        done => done.map(Some),
+    }
+}
+
+/// `path` removed: true if it was there, false if it wasn't; any other failure is the error.
+pub fn gone(path: impl AsRef<Path>) -> std::io::Result<bool> {
+    present(std::fs::remove_file(path)).map(|removed| removed.is_some())
 }
