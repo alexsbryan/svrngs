@@ -1044,19 +1044,11 @@ pub(crate) fn spent(read: &Admission, app: &str, key: &str, more: usize) -> i64 
 /// The person told [`WRITES_AN_HOUR`] is spent, in words a developer can
 /// act on, and `Retry-After`, since agents and fetch wrappers read that.
 pub(crate) fn budget_refused(app: &str, wait: i64) -> Response {
-    let words = format!("{app} is writing faster than an app may here, about {WRITES_AN_HOUR} entries an hour, because every member keeps each one for good. It can write again in {wait} seconds.");
-    let refused = LendRefusal::Limit.say(StatusCode::TOO_MANY_REQUESTS, words);
-    ([(header::RETRY_AFTER, wait.to_string())], refused).into_response()
+    wait_refused(format!("{app} is writing faster than an app may here, about {WRITES_AN_HOUR} entries an hour, because every member keeps each one for good. It can write again in {wait} seconds."), wait)
 }
 
-/// An act refused as this computer has written its data lines for the hour (svrngs-core `Refused::Paced`): `who`
-/// waits `wait` seconds.
-pub(crate) fn paced_refused(who: &str, wait: u64) -> Response {
-    wait_refused(format!("{who} is writing faster than the group allows, so this computer waits before it writes more. It can write again in {wait} seconds."), wait)
-}
-
-/// A write refused `limit` for `wait` seconds, in `words`.
-pub(crate) fn wait_refused(words: String, wait: u64) -> Response {
+/// A write refused for `wait` seconds, in `words`, with `Retry-After`.
+pub(crate) fn wait_refused(words: String, wait: impl std::fmt::Display) -> Response {
     let refused = LendRefusal::Limit.say(StatusCode::TOO_MANY_REQUESTS, words);
     ([(header::RETRY_AFTER, wait.to_string())], refused).into_response()
 }

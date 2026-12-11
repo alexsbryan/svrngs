@@ -186,7 +186,8 @@ pub(crate) async fn append_act(
         Err(RailError::Paced { retry_after }) => {
             tracing::debug!(target: "rails", namespace, retry_after, "rail: refused — this computer has written its data lines for the hour");
             let who = budget.map_or("This computer", |(app, ..)| app.as_str());
-            crate::folder::carried::paced_refused(who, retry_after)
+            let words = format!("{who} is writing faster than the group allows, so this computer waits before it writes more. It can write again in {retry_after} seconds.");
+            crate::folder::carried::wait_refused(words, retry_after)
         }
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
