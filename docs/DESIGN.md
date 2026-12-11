@@ -3246,7 +3246,10 @@ from the journal waits in PLAN §2.
   place moves nothing (`Written`, `synced.rs`). A relay, a yes, or a change
   under `apps/` extends only sorting after every act held, as the last
   of each decides. Anything else, and any line of an older group, folds
-  the whole set again; so a batch extends only whole.
+  the whole set again; so a batch extends only whole. A journal keeps one
+  fold and extends it by each line it takes, so a commit decides over it
+  and extends it by its own lines, and every reader shares it, never a
+  copy (`journal.rs`, `Derived::kept`).
 - **A holder writes only what its pass grants.** A line may carry, inside
   its id, the pass that lets its signer, a holder, act as the person who
   signed the pass: a phone's act in an app it opened. It counts as that

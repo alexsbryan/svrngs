@@ -50,7 +50,7 @@ fn the_fold_of_the_kept_lines_is_the_fold_of_the_file_read_whole() {
     let same = |why: &str| {
         a.folded(&r).unwrap();
         let kept = a.log().held.derived.kept.clone().map(|(_, fold)| fold);
-        assert_eq!(kept, Some(read_whole(&a, &r)), "{why}");
+        assert_eq!(kept.as_deref(), Some(&read_whole(&a, &r)), "{why}");
     };
     for _ in 0..3 {
         a.append(record("x"), &key(1), &r, &Ed25519Verifier).unwrap();
@@ -106,7 +106,7 @@ fn the_kept_admission_is_the_fold_of_the_file_read_whole_gaps_included() {
             "the control: {why} has gaps"
         );
         for ask in ["first", "second"] {
-            assert_eq!(a.admission(seed).unwrap(), whole, "{why}, the {ask} ask");
+            assert_eq!(*a.admission(seed).unwrap(), whole, "{why}, the {ask} ask");
         }
     };
     a.append(record("x"), &key(1), &r, &Ed25519Verifier).unwrap();
@@ -142,8 +142,8 @@ fn the_kept_admission_is_the_fold_of_the_file_read_whole_gaps_included() {
     // The second ask answers from the slot, not a fold made again: a marker
     // put there is what it says.
     let marker = admit(&ActSet::of(&[]), &[], &r, NS, &Ed25519Verifier);
-    a.log().held.derived.kept = Some((r.clone(), marker.clone()));
-    assert_eq!(a.admission(&r).unwrap(), marker, "the second ask folded again");
+    a.log().held.derived.kept = Some((r.clone(), marker.clone().into()));
+    assert_eq!(*a.admission(&r).unwrap(), marker, "the second ask folded again");
 }
 
 /// **An offer kept for a digest is the offer of the file read whole** (RECHECK_TIER1.md §2); an unbudgeted ask is

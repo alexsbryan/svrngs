@@ -144,7 +144,7 @@ impl Scene {
 
     /// What `rail` makes of the true line's act.
     fn reading(&self, rail: &RingRail) -> Reading {
-        let a: Admission = rail.admission(NS).unwrap();
+        let a: std::sync::Arc<Admission> = rail.admission(NS).unwrap();
         let (id, m) = (derive_id(&self.truth, NS), a.membership());
         let cy = actor_of(&key(3));
         let effect = match self.kind {

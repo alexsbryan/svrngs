@@ -6,6 +6,7 @@
 use super::*;
 // The rail stamps its own lines: it may not link `commonwealth-core` for a
 // clock (Cargo.toml, and the [[forbid]] in quality/ARCH_LAYERS.toml).
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// One namespace's append-only journal and roster. The `Mutex` is the single-writer rule: one `write(2)` per append,
@@ -48,9 +49,8 @@ struct Held {
 struct Derived {
     /// The register last read, and the seed it was read under.
     standing: Option<(Roster, crate::register::Register)>,
-    /// The group's fold of every line held, with its seed: what the next commit decides over and the register reads,
-    /// until a line enters (P8).
-    kept: Option<(Roster, svrngs_core::Admission)>,
+    /// The group's fold of every line held, with its seed, extended by each line that moves no verdict (DESIGN §6).
+    kept: Option<svrngs_core::Kept>,
     /// The last whole-log offer with the digest and budget it answered: every in-step peer presents one digest, so one
     /// slot serves all (RECHECK_TIER1 §2).
     offer: Option<(Digest, Bounded, Offer)>,
@@ -59,10 +59,10 @@ struct Derived {
 impl Derived {
     /// The fold kept under `seed`, else one made now from `lines` and kept;
     /// and whether it was kept.
-    fn fold(&mut self, lines: &Lines, passed: &Passed, seed: &Roster, ns: &str) -> (&Admission, bool) {
+    fn fold(&mut self, lines: &Lines, passed: &Passed, seed: &Roster, ns: &str) -> (&Arc<Admission>, bool) {
         self.kept.take_if(|(from, _)| from != seed);
         let kept = self.kept.is_some();
-        let fold = || (seed.clone(), lines.fold(seed, ns, &Checked(passed)));
+        let fold = || (seed.clone(), Arc::new(lines.fold(seed, ns, &Checked(passed))));
         (&self.kept.get_or_insert_with(fold).1, kept)
     }
 }
@@ -144,6 +144,7 @@ impl Held {
         // Held, but not verified under its claimed actor: no part of the
         // digest (svrngs-core sync.rs `DigestFold`).
         let mut unverified = 0usize;
+        let mut fresh = Vec::new();
         for op in &tail.ops {
             let id = derive_id(op, namespace);
             let line = (id.clone(), op.kind.sig.clone());
@@ -175,12 +176,31 @@ impl Held {
             if matches!(op.kind.act, RailAct::Remove { .. }) {
                 self.removes.push(op.clone());
             }
-            self.lines.acts.insert(op.clone());
+            if self.lines.acts.insert(op.clone()) {
+                fresh.push(op);
+            }
         }
-        // The fold reads every act (G2) and every gap, so either moves all
-        // of it: a line skipped, or a last line torn, ended or torn anew.
-        if !tail.ops.is_empty() || !tail.skipped.is_empty() || tail.torn != self.lines.torn {
-            self.derived = Derived::default();
+        // The fold reads every gap (G2): a line skipped, or a last line torn, ended or torn anew, folds it all again.
+        let gaps = !tail.skipped.is_empty() || tail.torn != self.lines.torn;
+        if gaps || !fresh.is_empty() {
+            let derived = core::mem::take(&mut self.derived);
+            let kept = derived.kept.filter(|_| !gaps);
+            let extended = kept.and_then(|(seed, fold)| {
+                let shared = Arc::strong_count(&fold) > 1;
+                tracing::debug!(
+                    namespace,
+                    shared,
+                    lines = fresh.len(),
+                    "ring rail: extending the kept fold"
+                );
+                let fold = Arc::unwrap_or_clone(fold).extended(fresh, namespace, &Checked(&self.passed))?;
+                Some((seed, Arc::new(fold)))
+            });
+            // Only lines that move no verdict extend, and the register reads none of them.
+            if extended.is_some() {
+                self.derived.standing = derived.standing;
+            }
+            self.derived.kept = extended;
         }
         self.lines.skipped.extend(tail.skipped);
         self.lines.torn = tail.torn;
@@ -261,7 +281,7 @@ impl RingJournal {
 
     /// The acts in apply order under `seed`, with gaps and their line numbers, from the kept fold caught up first
     /// (never older than the file).
-    pub fn admission(&self, seed: &Roster) -> Result<Admission, RailError> {
+    pub fn admission(&self, seed: &Roster) -> Result<Arc<Admission>, RailError> {
         let (mut guard, _) = self.caught_up()?;
         let held = &mut guard.held;
         let (fold, kept) = held.derived.fold(&held.lines, &held.passed, seed, &self.namespace);
@@ -435,7 +455,8 @@ impl svrngs_core::Store for RingJournal {
             seq: n.seq,
             lines: n.lines.clone(),
         });
-        let kept = log.held.derived.kept.as_ref().map(|(seed, a)| (seed, a));
+        // The commit takes the kept fold and hands it back, extended or as it was, so nothing copies it.
+        let kept = log.held.derived.kept.take();
         let (gaps, before) = (log.held.lines.gaps(), log.held.lines.acts.len());
         let (authored, answer) = f(svrngs_core::Held {
             acts: &log.held.lines.acts,
@@ -444,9 +465,13 @@ impl svrngs_core::Store for RingJournal {
             verifier: &Checked(&log.held.passed),
             kept,
         });
-        let Some(authored) = authored.filter(|a| !a.lines().is_empty()) else {
+        let Some(authored) = authored else {
             return Ok(answer);
         };
+        if authored.lines().is_empty() {
+            log.held.derived.kept = authored.after();
+            return Ok(answer);
+        }
         log.oplog.append_all(authored.lines()).map_err(io)?;
         log.held.after_write(&log.oplog, &self.namespace);
         for op in authored.lines() {

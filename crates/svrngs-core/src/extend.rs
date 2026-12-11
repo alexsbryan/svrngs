@@ -32,13 +32,13 @@ enum Whole {
 
 impl Admission {
     /// This fold with `lines` held too, when every one extends it; `None` folds whole. By value, so nothing is copied.
-    pub fn extended(
+    pub fn extended<'a>(
         mut self,
-        lines: &[Op<SignedOp>],
+        lines: impl IntoIterator<Item = &'a Op<SignedOp>>,
         namespace: &str,
         verifier: &dyn RingVerifier,
     ) -> Option<Self> {
-        let mut lines: Vec<&Op<SignedOp>> = lines.iter().collect();
+        let mut lines: Vec<&Op<SignedOp>> = lines.into_iter().collect();
         lines.sort_by_key(|l| (&l.actor, l.kind.seq));
         for line in lines {
             if let Err(why) = self.extend(line, namespace, verifier) {

@@ -655,7 +655,7 @@ impl Folders {
         let ((app, group), (people, key)) = (app, asker);
         let (rail, person) = (&self.host.rail, &people[key].person);
         let admission = rail.admission(group).ok();
-        let read = admission.as_ref().and_then(crate::rail::ops_json);
+        let read = admission.as_deref().and_then(crate::rail::ops_json);
         let ops = read.as_ref().and_then(Value::as_array).ok_or(UNREAD)?;
         if req.method() == Method::GET {
             let all: BTreeSet<_> = people.values().map(|m| &m.person).collect();

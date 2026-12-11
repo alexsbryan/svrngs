@@ -134,7 +134,8 @@ pub fn namespaces_in(root: &Path) -> Result<Vec<String>, RailError> {
 /// replication port. No adapter holds a journal.
 ///
 /// ```
-/// fn reads(r: &svrngs_runtime::RingRail) -> Result<svrngs_runtime::Admission, svrngs_runtime::RailError> {
+/// use std::sync::Arc;
+/// fn reads(r: &svrngs_runtime::RingRail) -> Result<Arc<svrngs_runtime::Admission>, svrngs_runtime::RailError> {
 ///     r.admission("g")
 /// }
 /// ```
@@ -144,9 +145,9 @@ pub fn namespaces_in(root: &Path) -> Result<Vec<String>, RailError> {
 /// }
 /// ```
 impl RingRail {
-    /// The group's admitted acts, from the fold its journal keeps of every
-    /// line it holds, gaps carried.
-    pub fn admission(&self, namespace: &str) -> Result<Admission, RailError> {
+    /// The group's admitted acts, from the fold its journal keeps of every line it holds, gaps carried; shared with
+    /// the journal, never copied.
+    pub fn admission(&self, namespace: &str) -> Result<std::sync::Arc<Admission>, RailError> {
         let journal = self.journal(namespace)?;
         journal.admission(&journal.roster_file()?)
     }
