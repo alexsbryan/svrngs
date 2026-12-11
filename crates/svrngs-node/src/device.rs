@@ -373,9 +373,9 @@ async fn paired(net: &dyn Net, device: &Device, code: &PairCode) -> Result<(), S
     tracing::debug!(target: "device", device = id, ?asked, status, said, "device: its pairing code sent, and what it answered");
     match (asked, status.starts_with('2')) {
         (Ok(Ok(_)), true) => Ok(()),
-        (Ok(Ok(_)), false) if !status.is_empty() => Err(format!("The device {id} didn't take that pairing code ({status}: {said}). A code pairs once: clear the key at the device so it prints a new code, then share it again with that one. Nothing was lent.")),
+        (Ok(Ok(_)), false) if !status.is_empty() => Err(format!("The device {id} didn't take that pairing code ({status}: {said}). Nothing was lent.")),
         _ => match net.device_admits(device).await {
-            (Admits::Refuses, why) => Err(format!("The device {id} closed the connection without taking the code (\"{why}\"): it may be paired with another key already. Clear the key at the device so it prints a new code, then share it again with that one. Nothing was lent.")),
+            (Admits::Refuses, why) => Err(format!("The device {id} closed the connection without taking the code (\"{why}\"): it may be paired with another key already. Unpair it at the device, as its own instructions say, then share it again with the new code it prints. Nothing was lent.")),
             _ => Err(off),
         },
     }

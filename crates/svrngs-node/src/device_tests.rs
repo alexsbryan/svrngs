@@ -386,7 +386,7 @@ async fn a_wrong_or_spent_pairing_code_is_refused_in_words_and_nothing_is_lent()
         .await
         .unwrap_err();
     assert!(spent.contains("paired with another key already"), "{spent}");
-    assert!(spent.contains("Clear the key at the device"), "{spent}");
+    assert!(spent.contains("Unpair it at the device"), "{spent}");
     assert!(lend::read(root.path(), &LendName::parse("lamp").unwrap())
         .unwrap()
         .is_none());

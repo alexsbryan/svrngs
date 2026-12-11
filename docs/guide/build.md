@@ -644,9 +644,10 @@ words, never a blank page. Share it again to give it a new ticket.
 A device takes a pairing code this way: while it lets in no key, it
 answers `POST /svrngs-pair` on its ALPN from any key, the code as a plain
 text body. On its code it keeps the asker's key as the one it lets in,
-forgets the code, and answers 2xx; on any other, 4xx with words. A code
-pairs once: clearing the key on the device makes a new one. svrngs lends
-nothing until the code is taken, and says what the device answered.
+forgets the code, and answers 2xx; on any other, 4xx with words that say
+what to do. A code pairs once: unpairing the device, its own way, makes a
+new one. svrngs lends nothing until the code is taken, and passes on what
+the device answered.
 
 A thing that runs iroh plugs in this way only if it speaks HTTP on its
 ALPN. One that speaks only its own protocol, such as n0's smart fan
