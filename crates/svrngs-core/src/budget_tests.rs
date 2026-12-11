@@ -9,8 +9,7 @@ use super::*;
 use crate::tests_support::*;
 use crate::{Admission, Op, RailAct, SignedOp};
 
-/// Seconds before `more` entries, as the door read them off the wire before the fold kept them: every act of the
-/// app's own part, or voiding one, by the person.
+/// The wait as the door read it off the wire before the fold kept due times.
 fn read_whole(read: &Admission, app: &str, key: &str, more: usize, now: i64) -> i64 {
     let first = read.membership().person_of(key).map_or(key, |(f, _)| f);
     let all = serde_json::to_value(read.wire()).unwrap();
@@ -38,8 +37,7 @@ fn entry(app: &str, n: u64) -> RailAct {
     RailAct::Record { payload }
 }
 
-/// Bursts of entries in two apps by three people, some stamped ahead of the clock, some voided: each wait read from the
-/// kept due times is the record's read whole. Plant: a stamp ahead of the clock read from the kept due time.
+/// Bursts of entries by three people, some ahead of the clock, some voided: the kept wait is the record's read whole.
 #[test]
 fn the_kept_wait_is_the_wait_of_the_record_read_whole() {
     let mut state: u64 = 0x2545_F491_4F6C_DD1D;
