@@ -227,3 +227,7 @@
 {"id":"can-e553f112a735","v":2,"ts_unix":1796937606,"actor":"agent:claude-code","op":"scoped","commitment":"can-923959e03317","scope":"repo.rulings"}
 {"id":"can-4b519811f0c9","v":2,"ts_unix":1796941574,"actor":"agent:claude-code","op":"assert","text":"trust_floor.txt line 132's iroh citation moves to iroh-1.6.0; the line's allowance is unchanged.","source":"Operator 2026-12-10: 'Yes, update the trust floor line'"}
 {"id":"can-ecddc57e0122","v":2,"ts_unix":1796941574,"actor":"agent:claude-code","op":"scoped","commitment":"can-4b519811f0c9","scope":"repo.rulings"}
+{"id":"can-9aa68a4e037d","v":2,"ts_unix":1796958648,"actor":"agent:claude-code","op":"assert","text":"The non-JavaScript size cap rises 16 lines to 44,260 for the restarted-peer redial fix (f975ffafc).","source":"Operator 2026-12-10: 'Raise it'"}
+{"id":"can-e2e3b35f7d13","v":2,"ts_unix":1796958648,"actor":"agent:claude-code","op":"scoped","commitment":"can-9aa68a4e037d","scope":"repo.rulings"}
+{"id":"can-6fec11fc772d","v":2,"ts_unix":1796962942,"actor":"agent:claude-code","op":"assert","text":"V1.22.0 releases from 0b4464040 on hand-written check verdicts: Linux's whole check of f975ffafc, the Mac's whole check of f975ffafc with its failed steps passed on 0b4464040, both canonical gates of f975ffafc.","source":"Operator 2026-12-10: 'Just rerun the failed steps, be pragmatic', then 'Yes, write them and start the build'"}
+{"id":"can-3a0c4b073d92","v":2,"ts_unix":1796962942,"actor":"agent:claude-code","op":"scoped","commitment":"can-6fec11fc772d","scope":"repo.rulings"}
