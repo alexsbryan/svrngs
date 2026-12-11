@@ -284,6 +284,11 @@ pub struct Host {
     /// Each carried app's database here, by group and app, at its origin's
     /// `/svrngs/sql` (`crate::folder::carried`).
     pub(crate) states: Arc<svrngs_db::States>,
+    /// The lends' answers this computer holds, by hash (folder/lent.rs): ended by a list read here, swept there.
+    pub(crate) placements: tokio::sync::watch::Sender<crate::folder::lent::Placements>,
+    /// Each placement's lend in its lender's list as last read (folder/lent.rs `OnList`).
+    pub(crate) on_list:
+        tokio::sync::watch::Sender<BTreeMap<iroh_blobs::Hash, crate::folder::lent::OnList>>,
 }
 
 impl Node {
@@ -401,8 +406,10 @@ impl Node {
             stopping: Default::default(),
             stop_asked: Default::default(),
             states: Arc::new(svrngs_db::States::new(&data_dir, rail.signer().clone())),
+            placements: Default::default(),
+            on_list: Default::default(),
         });
-        let (folders, blobs, store) =
+        let (folders, blobs, store, door_in) =
             crate::folder::Folders::start((&data_dir, places), host.clone(), nudge.clone())
                 .await
                 .map_err(NodeError::Endpoint)?;
@@ -448,6 +455,7 @@ impl Node {
             folders: folders.clone(),
             oidc: oidc.clone(),
         };
+        door_in.send_replace(Some(door.clone()));
         // Each lend judged while the program it approves still runs, then Keep, which may move Keeper's (K-UP-03).
         crate::door::judge_at_start(door.clone()).await;
         let keep = keep();
@@ -538,7 +546,7 @@ impl Node {
                 Some(Alpn::Member) => Admit::Serve(members.clone()),
                 Some(Alpn::Redeem) => Admit::Serve(redeem.clone()),
                 Some(Alpn::Lend) => Admit::Serve(holders.clone()),
-                Some(Alpn::Blobs) => Admit::Blobs(blobs.0.clone(), blobs.1.clone()),
+                Some(Alpn::Blobs) => Admit::Blobs(blobs.0.clone(), blobs.1.clone(), blobs.2.clone()),
                 Some(Alpn::Port) => Admit::Port(Box::new(udp.clone())),
                 Some(Alpn::WebRtc) => Admit::Serve(webrtc.clone()),
                 None if Alpn::of(alpn) == Some(Alpn::Member)
@@ -793,7 +801,10 @@ impl Host {
         groups: &[Group],
         asker: Option<&str>,
     ) -> BTreeMap<String, Answered> {
-        let mut peers = self.standing_peers(groups);
+        let (mut peers, asked_at) = (
+            self.standing_peers(groups),
+            tokio::time::Instant::now().into_std(),
+        );
         peers.retain(|(actor, _, _)| Some(actor.as_str()) != asker);
         let mut asks = Vec::with_capacity(peers.len());
         // Whose each ask is stays beside its task, never only in what the
@@ -817,6 +828,15 @@ impl Host {
                 tracing::warn!(target: "node", actor = key, error = %e, "node: lends — the ask ended without the computer's answer, so it is named unanswered");
                 Answered::Unanswered
             });
+            let lends = match &answer {
+                Answered::Lends(lends, version) => {
+                    let lend =
+                        |o: &Offered| Some((o.label(&key, *version)?, o.since, o.groups.clone()?));
+                    Some(lends.iter().filter_map(lend).collect::<Vec<_>>())
+                }
+                _ => None,
+            };
+            self.listed(&key, lends.as_deref(), asked_at);
             answers.insert(key, answer);
         }
         answers
@@ -1153,8 +1173,11 @@ fn admit_dialer(rail: &RingRail, alpn: &[u8], dialer: &PublicKey) -> Option<Alpn
             return None;
         }
     }
-    if let Some((namespace, _)) = rail.standing_anywhere(&actor) {
-        tracing::debug!(target: "node", actor, namespace, "node: admitted — the dialer stands in a group held here");
+    // A browser's key never holds nor serves bytes by hash, so it never reaches Blobs (B9, B14).
+    let browser =
+        |m: &Member| m.device == svrngs_core::Device::Browser && alpn == Alpn::Blobs.bytes();
+    if let Some((namespace, _)) = rail.standing_anywhere(&actor).filter(|(_, m)| !browser(m)) {
+        tracing::debug!(target: "node", actor, namespace, "node: admitted — the dialer stands in a group held here, and is no browser's key on Blobs");
         return Alpn::of(alpn);
     }
     tracing::debug!(target: "node", actor, "node: refused — the dialer stands in no group held here");

@@ -88,7 +88,7 @@ game's raw port or a library link today.
 | | Who can use it? | What survives? | What answers? |
 |---|---|---|---|
 | **Magnets**, a board app in House | Members of House, as themselves. | The board is in House's app database. Copying the app to another group doesn't copy the board. | Any House computer that has it. |
-| **Sam's Jellyfin** | Whoever Sam lends it to; Jellyfin can still ask them to sign in. | Sam's library and watch history stay in Sam's Jellyfin. | Only Sam's computer. When Sam's computer sleeps, the link still works but nothing answers. |
+| **Sam's Jellyfin** | Whoever Sam lends it to; Jellyfin can still ask them to sign in. | Sam's library and watch history stay in Sam's Jellyfin. A film a friend opens stays on the friend's computer while the lend lets them in, a day at most after they last open it. | Only Sam's computer. When Sam's computer sleeps, the link still works but nothing answers. |
 | **A game kept with Give** | The group chooses who hosts; the host lends the game to the group. | The latest snapshot that reached a computer still around, which may be older than the last session. | One host at a time. A raw game needs **Connect** again on the new host, at the address it gives. |
 
 ## Adding to svrngs

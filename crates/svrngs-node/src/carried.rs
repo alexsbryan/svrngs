@@ -437,14 +437,11 @@ impl Folders {
             [] => return Ok(Default::default()),
             [_, _, ..] => return Err(format!("{path} has two copies in conflict. Keep the one you mean, delete the other, then try again.")),
             [_] if !standing => return Err(format!("{path} was last written by someone no longer in the group. Someone in it writes it again, or deletes it, then try again.")),
-            [one] => (Hash::from(*one.hash.as_bytes()), &one.entry.key),
+            [one] => (one.hash, &one.entry.key),
         };
         let named =
             (self.host.rail.standing(group)).map(|s| Some(s.member(key)?.person.to_string()));
-        let fetched = self.hold(hash, &Vec::from_iter(holders)).await;
-        let held = self.store.get_bytes(hash).await;
-        tracing::debug!(target: "folder", group, path, %hash, ?fetched, why = ?held.as_ref().err(), "carried: a group's programs file from the store, or why not");
-        let held = held.map_err(|_| format!("{path} isn't on this computer yet: it is still being fetched from the group. Wait a moment, then try again."))?;
+        let held = self.bytes(group, &path, hash).await.map_err(|_| format!("{path} isn't on this computer yet: it is still being fetched from the group. Wait a moment, then try again."))?;
         let text = String::from_utf8(held.to_vec()).map_err(|_| format!("{path} is not text."));
         let by = named.ok().flatten().unwrap_or_default();
         let fits = text.and_then(|t| crate::share::fits(word, &t).map(|()| (t, by)));
@@ -640,12 +637,14 @@ impl Folders {
     ) -> Result<axum::body::Bytes, Withheld> {
         let hash = Hash::from(*at.as_bytes());
         let holders: Vec<_> = self.holders(group).into_iter().flatten().collect();
-        let fetched = self.hold(hash, &holders).await;
-        let held = self.store.get_bytes(hash).await;
-        // Not held yet only when the store says it lacks the file; else it failed to read it.
-        let lacks = held.is_err() && matches!(self.store.has(hash).await, Ok(false));
-        tracing::debug!(target: "folder", path, %hash, lacks, ?fetched, why = ?held.as_ref().err(), "carried: the file as the app runs as the person, from the store, or why not");
-        held.map_err(|_| if lacks { NOT_YET } else { UNSTORED })
+        let fetched = self.hold(hash, Some(group), &holders).await;
+        // Read only as held for the group: bytes another group's sync brought here aren't this one's to give.
+        let held = match &fetched {
+            Ok(_) => self.store.get_bytes(hash).await.map_err(|_| UNSTORED),
+            Err(_) => Err(NOT_YET),
+        };
+        tracing::debug!(target: "folder", path, %hash, ?fetched, why = ?held.as_ref().err(), "carried: the file as the app runs as the person, held for the group, or why not");
+        held
     }
 
     /// The app `kind`'s route in `group`, for the key `key` of `people`:

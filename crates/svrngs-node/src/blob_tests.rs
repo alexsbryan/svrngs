@@ -7,6 +7,7 @@
 use std::collections::HashSet;
 use std::path::Path as FsPath;
 
+use iroh_blobs::protocol::{ChunkRanges, ChunkRangesExt as _};
 use iroh_blobs::store::fs::{options::Options, FsStore};
 use iroh_blobs::store::GcConfig;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -26,11 +27,11 @@ use crate::node::Node;
 use crate::seed::Seed;
 use crate::{actor_of, Name, SigningKey};
 
-fn signing(seed: u8) -> SigningKey {
+pub(crate) fn signing(seed: u8) -> SigningKey {
     SigningKey::from_bytes(&[seed; 32])
 }
 
-fn seed_file(dir: &FsPath) -> Result<Option<String>, String> {
+pub(crate) fn seed_file(dir: &FsPath) -> Result<Option<String>, String> {
     match std::fs::read_to_string(dir.join("seed.json")) {
         Ok(t) => Ok(Some(t)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -82,7 +83,7 @@ async fn ana_and_ben_over_quic(dirs: [&FsPath; 2]) -> (Node, Node, String) {
 
 /// `nodes`, Ana's and Ben's, in the group `films` Ana founds and Ben is
 /// let in to, each having run a round: its id.
-async fn in_films(mut nodes: Vec<Node>) -> (Node, Node, String) {
+pub(crate) async fn in_films(mut nodes: Vec<Node>) -> (Node, Node, String) {
     let ana = Name::parse("ana").unwrap();
     let seed = Seed::from_parts(
         Name::parse("films").unwrap(),
@@ -350,5 +351,100 @@ async fn a_put_is_kept_by_a_sweep_that_asked_before_it() {
     fs.shutdown().await.ok();
     for node in [ana, ben] {
         node.net().close().await;
+    }
+}
+
+/// **A holder that refused to tell what it holds is asked again while the fetch runs**, and heard once it tells. Planted:
+/// an observe asked once.
+#[tokio::test]
+async fn a_holder_that_refused_to_tell_is_asked_again_while_the_fetch_runs() {
+    let dirs = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
+    // Over QUIC: the in-memory wire carries no observe.
+    let (ana, ben, films) = ana_and_ben_over_quic([dirs[0].path(), dirs[1].path()]).await;
+    let held = ana
+        .folders()
+        .store
+        .add_bytes(vec![7u8; 600_000])
+        .temp_tag()
+        .await
+        .unwrap();
+    let hash = held.hash();
+    ana.folders().carry(
+        hash,
+        &films,
+        Some(Instant::now() + Duration::from_secs(600)),
+    );
+    let key = hex::encode(ana.net().id().as_bytes());
+    let (told, mut heard) = tokio::sync::mpsc::unbounded_channel();
+    let asking = tokio::spawn(ben.folders().clone().told(hash, (0, key), told));
+    let first = heard.recv().await;
+    assert!(
+        matches!(first, Some((0, None))),
+        "Ana holds it for no group yet, so refuses: {first:?}"
+    );
+    ana.folders().ours_in(&films, [hash]).await;
+    let again = tokio::time::timeout(Duration::from_secs(10), heard.recv()).await;
+    assert!(
+        matches!(&again, Ok(Some((0, Some(bits)))) if bits.is_complete()),
+        "asked again, Ana tells she holds it whole: {again:?}"
+    );
+    asking.abort();
+    for node in [ana, ben] {
+        node.endpoint().close().await;
+    }
+}
+
+/// The first part of a three-part file and the last chunk's group of 16, as a store keeps it: what a fetch asks first.
+fn first_part() -> ChunkRanges {
+    ChunkRanges::chunks(0..512) | ChunkRanges::chunks(3 * 512 - 16..3 * 512)
+}
+
+/// **A part verified from the group's own holder makes the hash the group's before it is whole.** Planted: the tag set
+/// only once whole.
+#[tokio::test]
+async fn a_part_from_the_group_makes_the_hash_its_own_before_it_is_whole() {
+    let dirs = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
+    // Over QUIC, so Ana tells what she holds and Ben asks nothing she lacks; the in-memory wire carries no observe.
+    let (ana, ben, films) = ana_and_ben_over_quic([dirs[0].path(), dirs[1].path()]).await;
+    let bytes: Vec<u8> = (0..3 * 512 * 1024u32)
+        .map(|i| i.wrapping_mul(2_654_435_761).to_le_bytes()[3])
+        .collect();
+    let mem = iroh_blobs::store::mem::MemStore::new();
+    let hash = mem.add_bytes(bytes).await.unwrap().hash;
+    let bao = mem
+        .export_bao(hash, first_part())
+        .bao_to_vec()
+        .await
+        .unwrap();
+    let a = ana.folders();
+    a.store
+        .import_bao_bytes(hash, first_part(), bao)
+        .await
+        .unwrap();
+    a.carry(
+        hash,
+        &films,
+        Some(Instant::now() + Duration::from_secs(600)),
+    );
+    a.ours_in(&films, [hash]).await;
+    let key = hex::encode(ana.net().id().as_bytes());
+    // Ben's fetch ends once Ana, a seeder holding no more, is quiet SEEDER_QUIET.
+    let held = ben.folders().hold(hash, Some(&films), &[key]).await;
+    assert!(
+        held.is_err(),
+        "Ana holds a part of three, so Ben is not whole: {held:?}"
+    );
+    let got = ben.folders().store.observe(hash).await.unwrap();
+    let first = ChunkRanges::chunks(0..512);
+    assert!(
+        got.ranges.is_superset(&first) && !got.is_complete(),
+        "Ben holds the first part alone"
+    );
+    assert!(
+        ben.folders().ours_of(&films, hash).await,
+        "and it is films', so he passes it on: {held:?}"
+    );
+    for node in [ana, ben] {
+        node.endpoint().close().await;
     }
 }

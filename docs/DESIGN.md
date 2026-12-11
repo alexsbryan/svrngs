@@ -1262,12 +1262,12 @@ alike:**
   grants a holder 512 KiB at a time on each stream, so one fetcher leaves
   the holder's uplink about 100 ms of queue where 40 Mbit/s is the limit
   (`iroh.rs`, `BLOBS_RECEIVE_WINDOW`; svrn-docs `rings/demo/runs/swarm/2026-11-08/README.md`).
-  A computer sends one large file at a time, across all who ask, in turns of
-  about 3 s, the others going on a chunk a second so none looks asleep:
-  four fetchers at once read the same 116 ms. A file under one window takes
-  no turn. Its large sends together go at one stream's rate, so many medium
-  files over an open 40 ms path take longer (`folder.rs`, `Sends`;
-  svrn-docs `rings/demo/runs/swarm/2026-11-09/README.md`).
+  A computer keeps its own uplink's queue within 60 ms, measured as delay
+  (each connection's RTT over the least it has shown): it paces every
+  write at a rate it learns from that delay, starting at 1 Mbit/s, and
+  admits a get only while the queue is within the bound or it serves none,
+  turning the rest away so the asker tries another holder (`pace.rs`;
+  svrn-docs `rings/demo/runs/broadcast/2026-12-09/swarm/README.md`, v4).
 - *The services the group's members lend*, each by name and an opaque kind
   the app interprets (`jellyfin`), and how many people use each now.
 - *The share of the lender's upload* each request through the door may use
@@ -2546,9 +2546,11 @@ Seven calls:
    unchanged, so every release's copies agree.
    The bytes move by iroh-blobs: a computer serves one blob per get, and a
    hash only to a dialer standing in a group whose folder, or an app, placed
-   it there, never a get of many (`folder.rs` `provider`), and fetches
-   what it lacks by verified range from the group's members, passing over a
-   holder that does not answer within 3 s; who is taken as asleep is decided
+   it there, never a get of many, and tells what it holds of a hash (an
+   observe) only to whom it would serve it (`folder.rs` `provider`), and fetches
+   what it lacks a part of 512 KiB at a time, from several members at once,
+   each part from the least busy that holds it, passing over a holder that
+   does not answer within 3 s (`swarm.rs`); who is taken as asleep is decided
    once (`ASLEEP_FOR`), and who stands where is the round's
    (`Host::standings`). A file no member gave waits, and the home page says
    whose computer it is still only on and how many (`waiting` in
@@ -2586,6 +2588,39 @@ in three homes on Sam's library at once is the normal evening.
   share is one fewer, and a change that would make it a pause asks first.
 - *The same room* counts as one person, whoever holds the remote ("The
   room").
+- *A large answer that does not change is passed on by its hash.* A `GET`
+  answered 200 or 206, 512 KiB or more, its whole length known, ranges
+  allowed, and shown unchanging by a strong `ETag`, `Cache-Control:
+  immutable` or a `Last-Modified` a second or more before its `Date`, is
+  decided by that shape alone, never the app. Beside a member computer's
+  first ask that takes a hash, the door reads that person's own answer whole
+  into the store, one read at a time a lend, counted as one ask of an app's
+  rate; that person's later asks carry a conditional on its validator, and
+  an unchanged answer tells their computer the hash and size
+  (`door/named.rs`). Two people share only bytes that are the same. The
+  copy is held under a tag of its own, `lend/<lender>/<since>/<label>/<hash>`,
+  which no group arm serves; a part of it goes, one part a get and never
+  over the relay, only to a computer whose person the door would let in to
+  that lend now (`named::admits`). The reader places the answer under the
+  same tag, one lender to a hash and never one it holds for a group, asks
+  only over a direct path to the lender (resting one without 5 s, doubling
+  to 300 s), takes the last chunk first, and answers its player's ranges
+  from its store (`lent.rs`). Its door names it its seeders: the computers
+  it told the hash through the same group. The reader fetches the whole
+  answer to the end from its lender and those seeders, each part from the
+  least busy that holds it (`swarm.rs`), whatever its player does. A
+  holder passes a part, or tells what it holds, by the record check alone,
+  at each get: it holds the placement, the lend is listed in its lender's
+  list as last read within 60 s, and the asker stands as a computer,
+  unremoved, in a group of that listing that the holder stands in too. The
+  lists are read every 50 s while a placement is held, never on a get's
+  path; one left without the lend ends the placement, and one that did not
+  answer keeps the bytes until the day lapses. A browser's key is never let
+  on Blobs. A copy is let go 24 h after it was last
+  asked, at once when its lend leaves the lender's list or is lent anew, and
+  on the reader's when it and the lender stand together nowhere; a layout
+  naming its hash keeps it only under that group's own tag. There is no
+  size cap yet.
 
 **The room: a lend opened to this WiFi, for any device's own app.** A film
 from a library across town plays on the TV in the room, a phone there opens
