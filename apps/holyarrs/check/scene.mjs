@@ -365,7 +365,7 @@ try {
   );
   const removedAt = Date.now();
   execFileSync(args.binary, ['remove', 'Bo', '--group', 'Friends'], {
-    input: '\n',
+    stdio: ['ignore', 'pipe', 'pipe'],
     encoding: 'utf8',
     timeout: 30_000,
     env: { HOME: args.ana_dir, USER: 'ana', PATH: process.env.PATH, NO_COLOR: '1' },
