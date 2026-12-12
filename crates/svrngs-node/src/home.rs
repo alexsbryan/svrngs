@@ -423,6 +423,7 @@ async fn lent(State(at): State<Asking>) -> Response {
     let (mut readers, mut headers) = (serde_json::Map::new(), serde_json::Map::new());
     let (mut borrowing, mut sharing, mut proposed) =
         (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+    let mut devices = BTreeMap::new();
     let (home, dir) = (crate::folder::home(), &at.door.data_dir);
     for l in &all {
         // Each group a lend's keys let in, with its limit and use, `null` when unreadable; never a key or a computer
@@ -438,6 +439,7 @@ async fn lent(State(at): State<Asking>) -> Response {
         let offer = (l.terms.source.is_none()).then(|| disk::proposed(dir, &l.name));
         let shown = |p: crate::source::Proposed| disk::shown(&p.folder, home.as_deref());
         proposed.extend(offer.flatten().map(|p| (&l.name, shown(p))));
+        devices.extend(l.device().map(|(_, d)| (&l.name, d.short())));
         // How apps read each, by its groups' own terms as well as svrngs's; a
         // lend whose groups' terms can't be read says why in their place.
         let (terms, by) = match terms_of(&at, l).await {
@@ -475,7 +477,7 @@ async fn lent(State(at): State<Asking>) -> Response {
             tracing::warn!(target: "home", why, "home: shared HTTP activity cannot be read");
         })
         .ok();
-    Json(serde_json::json!({ "lent": lent, "signing": signing, "readers": readers, "headers": headers, "sharing": sharing, "borrowing": borrowing, "usage": usage, "proposed": proposed }))
+    Json(serde_json::json!({ "lent": lent, "signing": signing, "readers": readers, "headers": headers, "sharing": sharing, "borrowing": borrowing, "usage": usage, "proposed": proposed, "devices": devices }))
         .into_response()
 }
 

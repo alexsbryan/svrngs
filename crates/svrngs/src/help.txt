@@ -157,6 +157,17 @@ lend on that port counts as explaining it.
       While you're using <name> (`svrngs mine`), a --limit that would pause
       sharing says so and asks for --pause.
 
+  svrngs share <ticket> --alpn <alpn> [--pair <code>] [--group <group>]... [--program <name>] [--name <name>]
+      Lend a device that runs iroh by the ticket it prints, as a page, to
+      everyone in each --group. svrngs must be running. It reaches the
+      device by its key, on the ALPN it serves HTTP on, and prints the key
+      the device must let in, and the port on 127.0.0.1 where programs on
+      this computer reach it (`svrngs check <port>`). If the device lets in
+      anyone with its ticket, it says so. Share it again for a new ticket.
+      With --pair, it first sends the device the one-time code it printed,
+      so the device lets in this computer's key, and lends nothing if the
+      device doesn't take it.
+
   svrngs approve <name> [--pid <id>@<start>] [--token <token>]
       Say what answers on <name>'s port now, and keep sharing <name> with
       it once you type y. If something else took the port while you read,

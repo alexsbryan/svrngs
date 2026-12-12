@@ -119,6 +119,7 @@ pub(crate) fn router(asking: Asking) -> Router {
         .route(SIGN_ROUTE, post(sign))
         .route(APPROVE_ROUTE, post(approve))
         .route(STOP_ROUTE, post(stop))
+        .route(crate::device::ROUTE, post(crate::device::share))
         .route(
             crate::source::served::API_ROUTE,
             get(crate::source::served::borrower),

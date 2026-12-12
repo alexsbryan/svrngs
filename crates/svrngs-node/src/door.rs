@@ -677,7 +677,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
         tracing::debug!(target: "door", lend = %lend.name, part_of = ?lend.terms.part_of, in_set, "door: lends — a lend in a set listed with its main and its program's port");
         let (group, groups, raw) = match lend.source {
             Source::Carried(_, group) => (Some(group.clone()), Some(vec![group]), None),
-            Source::Port(_) => (None, lend.terms.audience.ids().map(<[String]>::to_vec), None),
+            Source::Port(_) | Source::Device(..) => (None, lend.terms.audience.ids().map(<[String]>::to_vec), None),
             Source::Raw(raw, _) => (None, lend.terms.audience.ids().map(<[String]>::to_vec), Some(raw)),
         };
         Some(Offered {
@@ -734,7 +734,8 @@ pub(crate) async fn judge_at_start(door: Door) {
 /// Whether a lend's TCP port takes a connection (dropped unwritten), and why it is held: nothing approved, or the port
 /// changed. UDP: only the second.
 async fn answering(door: &Door, lend: &Lend) -> (Option<bool>, Option<Hold>) {
-    let Some(port) = lend.port() else {
+    // A device is asked on each request, not probed: its key is its check, and a probe would open a stream on it.
+    let Some(port) = lend.program_port() else {
         return (None, None);
     };
     let net = door.folders.host.transport.as_ref();
@@ -766,7 +767,7 @@ async fn answering(door: &Door, lend: &Lend) -> (Option<bool>, Option<Hold>) {
 pub(crate) fn judged(door: &Door, lend: &Lend, checked: Result<(), Unsent>) {
     let state = match checked {
         Ok(()) => Opens::Open,
-        Err(Unsent::Away) => Opens::Away,
+        Err(Unsent::Away | Unsent::Device(_)) => Opens::Away,
         Err(Unsent::Held(held)) => Opens::Held(held),
     };
     let lend = lend.name.clone();
@@ -1602,7 +1603,7 @@ fn guest_of(
     let visit = rules::Visit {
         span: guest.span(&register.cut),
         hosted: host.is_some(),
-        own: hosts && lend.is_none_or(|l| matches!(l.source, Source::Port(_))),
+        own: hosts && lend.is_none_or(|l| matches!(l.source, Source::Port(_) | Source::Device(..))),
         lent: lend.is_none_or(|l| l.reaches(&group)) && member.is_some(),
         named: opened.any(|n| Label::of_hex(&guest.host, n).as_ref() == Some(label)),
     };
@@ -1773,7 +1774,7 @@ pub(crate) async fn lend_for(
     };
     let actor = asker.actor.as_str();
     let port = match &lend.source {
-        Source::Port(port) => *port,
+        Source::Port(port) | Source::Device(port, _) => *port,
         Source::Carried(carried, group) => {
             let route = AppRoute::of(&service_path);
             // An app that ever read others' lends is a reader for good: its storage may hold it. Only its route tells a
@@ -2089,16 +2090,18 @@ async fn send_to(
     (door, lend): (&Door, &Lend),
     request: axum::http::Request<Body>,
 ) -> Result<axum::http::Response<hyper::body::Incoming>, Unsent> {
-    let judged = (door.folders.host.transport.as_ref(), &*door.data_dir, lend);
-    let bound = bound::bound(judged).await;
+    let net = door.folders.host.transport.as_ref();
+    let bound = bound::bound((net, &*door.data_dir, lend)).await;
     self::judged(door, lend, bound.as_ref().map(drop).map_err(|u| *u));
     let tcp = bound?.stream();
-    let lend = lend.name.as_str();
+    let (lent, lend) = (lend, lend.name.as_str());
     let handshake = hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(tcp));
     let shaken = handshake.await.inspect_err(|e| {
         tracing::warn!(target: "door", lend, error = %e, "door: no HTTP/1 connection to the lend's service");
     });
-    let (mut sender, conn) = shaken.map_err(|_| Unsent::Away)?;
+    let Ok((mut sender, conn)) = shaken else {
+        return Err(bound::device_away(net, lent).await);
+    };
     // Drives the connection until the response body is read to its end.
     let name = lend.to_string();
     tokio::spawn(async move {
@@ -2109,7 +2112,10 @@ async fn send_to(
     let answer = sender.send_request(request).await.inspect_err(|e| {
         tracing::warn!(target: "door", lend, error = %e, "door: the lend's service did not answer");
     });
-    answer.map_err(|_| Unsent::Away)
+    match answer {
+        Ok(answer) => Ok(answer),
+        Err(_) => Err(bound::device_away(net, lent).await),
+    }
 }
 
 /// One request's carriage, traced at debug under `carriage` (u5-11): `Range`, status, and whether the answer went
@@ -2302,6 +2308,7 @@ async fn forward(
             let words = match unsent {
                 Unsent::Away => away,
                 Unsent::Held(held) => held_words(named, name, held),
+                Unsent::Device(admits) => crate::device::words(named, name, admits),
             };
             let unanswered = LendRefusal::Away.say(StatusCode::BAD_GATEWAY, words);
             carriage.answered = Some((unanswered.status().as_u16(), None));

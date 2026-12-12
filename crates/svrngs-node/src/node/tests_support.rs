@@ -689,6 +689,19 @@ impl Net for OnWire {
             read
         })
     }
+    /// No device is on the wire: a device lend's door is a real endpoint's (device_tests.rs, tests/esp32_lamp.rs).
+    fn device<'a>(
+        &'a self,
+        _: &'a crate::device::Device,
+    ) -> crate::iroh::Later<'a, Option<Box<dyn crate::iroh::Duplex>>> {
+        Box::pin(async { None })
+    }
+    fn device_admits<'a>(
+        &'a self,
+        _: &'a crate::device::Device,
+    ) -> crate::iroh::Later<'a, (crate::device::Admits, String)> {
+        Box::pin(async { (crate::device::Admits::Off, "no device on the wire".into()) })
+    }
     /// What [`Wire::jobs`] says of `unit`, else that it isn't known.
     fn job(&self, unit: String, took: Option<u64>) -> crate::iroh::Later<'_, crate::job::Read> {
         let mut met = self.wire.0.lock().unwrap();

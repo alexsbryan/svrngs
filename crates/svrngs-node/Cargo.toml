@@ -37,6 +37,9 @@ iroh = { version = "=1.6.0", features = ["unstable-custom-transports"] }
 # spell them (webrtc-node; `webrtc/carrier.rs`): iroh-base and the two n0
 # crates iroh 1.6.0 resolves, so no new crate joins the lock.
 iroh-base = "=1.6.0"
+# A device's ticket as iroh writes it (device.rs `Ticket`), at the version the lock
+# already holds through iroh-blobs, so no new crate joins it.
+iroh-tickets = "=1.0.0"
 n0-watcher = "=1.0.1"
 noq-udp = "=1.6.0"
 # The node's WebRTC half (webrtc-node): the str0m peer that answers a
@@ -199,6 +202,8 @@ reqwest = { version = "0.12", default-features = false, features = ["json"] }
 # The folders' tests (tests/folders.rs) hash and fill files with BLAKE3.
 blake3 = { workspace = true }
 tokio = { version = "1", features = ["full"] }
+# The ESP32 lamp, run behind a device lend's pipe (tests/esp32_lamp.rs): the device contract's own crate.
+iroh-device = { path = "../../apps/iroh-device" }
 # The door's tests check a file's bytes through it sha-exact.
 sha2 = "0.10"
 # The browser tests (tests/browser) run a relay on 127.0.0.1, plain HTTP, so

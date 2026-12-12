@@ -607,15 +607,51 @@ What you lend ends `· code shown` while it is shown.
 
 ### Devices
 
-A lend reaches only a program on your own computer, so a device joins
-through a small bridge on a computer running svrngs:
+A lend reaches a program on your own computer, or a device that runs iroh
+by its ticket; any other device joins through a small bridge on a computer
+running svrngs:
 
 | Device | Joins through |
 |---|---|
 | speaks HTTP on your home network | a forwarder, a few lines: [`apps/forwarder/`](../../apps/forwarder/) |
+| runs iroh, and prints a ticket | svrngs itself, by its ticket: below |
 | USB, serial or Bluetooth | a small HTTP bridge |
 | MQTT or CoAP | a raw lend (`--tcp` or `--udp`) for a group you trust, or an HTTP bridge |
 | Matter or Zigbee | its controller, such as Home Assistant |
+
+To plug in a board that runs iroh, such as an ESP32 with PSRAM:
+
+1. Flash the starter, [`apps/iroh-device-esp32/`](../../apps/iroh-device-esp32/),
+   as its README says. It serves HTTP on an ALPN of its own and lets in
+   one key.
+2. Read its ticket off serial, and its pairing code if it prints one.
+3. With svrngs running, share it by its ticket:
+   `svrngs share <ticket> --alpn <alpn> --pair <code> --program <word> --group <group>`.
+   svrngs sends the code once, the device lets in this computer's key from
+   then on, and svrngs prints the port the device answers at on this
+   computer. A device that takes no code: leave out `--pair`, and set the
+   key `share` prints on the device as its README says.
+4. `svrngs check <port>`.
+
+svrngs reaches the device by its key, which the connection proves, and
+lets in your group by the same rules as any lend. The device gets the
+`x-svrngs-` headers and, since it lets in only your computer, can trust
+them as a program on localhost does. If it lets in anyone with its ticket,
+`share` says so once: keep the ticket private, or let in your computer's
+key alone. A device that refuses the key, or is off, is a closed lend with
+words, never a blank page. Share it again to give it a new ticket.
+
+A device takes a pairing code this way: while it lets in no key, it
+answers `POST /svrngs-pair` on its ALPN from any key, the code as a plain
+text body. On its code it keeps the asker's key as the one it lets in,
+forgets the code, and answers 2xx; on any other, 4xx with words that say
+what to do. A code pairs once: unpairing the device, its own way, makes a
+new one. svrngs lends nothing until the code is taken, and passes on what
+the device answered.
+
+A thing that runs iroh plugs in this way only if it speaks HTTP on its
+ALPN. One that speaks only its own protocol, such as n0's smart fan
+(irpc), can't be lent yet.
 
 The bridge, or the device if it speaks HTTP, serves the description and the
 link; svrngs serves neither. A Thing Description fits on a device as a file.

@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 TEST_FILE = re.compile(r"(^|/)tests?(_\w+)?\.rs$|_tests?\.rs$")
@@ -41,8 +42,9 @@ BUDGET = {
     # within its approved +1,302 on 470243d29 and +16 of 2026-12-10 (the silent rest, the pace's ceiling): 45,555.
     # #52's approved 20 and the 3 its base held under the cap, lost in that merge: 45,578.
     # A lend following the program Keeper kept carried to svrngs's job, 8: 45,586.
-    ".": 45587,
-    "js": 12388,
+    # Main's 45,440 (4448f9b84, under its cap) and a device lent by its ticket 547: 45,987.
+    ".": 45988,
+    "js": 12391,
 
     "swift": 1,
 }
@@ -97,6 +99,26 @@ def release_scripts():
     return found
 
 
+def built(starts, workspace):
+    """The crate folders a build of `starts` compiles: each one's dependencies and build-dependencies by path or
+    workspace, on every target; never its dev-dependencies."""
+    dirs, todo = set(), list(starts)
+    while todo:
+        d = todo.pop().resolve()
+        if d in dirs or not (d / "Cargo.toml").is_file():
+            continue
+        dirs.add(d)
+        # Read as TOML, not by pattern: a `[` in a dev line's features ended the old split there (iroh-device).
+        toml = tomllib.loads((d / "Cargo.toml").read_text())
+        for part in [toml, *toml.get("target", {}).values()]:
+            for name, dep in {**part.get("dependencies", {}), **part.get("build-dependencies", {})}.items():
+                if isinstance(dep, dict) and "path" in dep:
+                    todo.append(d / dep["path"])
+                elif isinstance(dep, dict) and dep.get("workspace") and name in workspace:
+                    todo.append(workspace[name])
+    return dirs
+
+
 @functools.cache
 def shipped():
     manifest = (ROOT / "Cargo.toml").read_text()
@@ -110,17 +132,7 @@ def shipped():
     if not names or names - named.keys():
         raise Unjudged("what the release builds can't be read (build-release.sh's -p names, each a workspace member): fix them, so what ships is counted")
     workspace = dict(re.findall(r'^([\w-]+)\s*=\s*\{[^}\n]*\bpath\s*=\s*"([^"]+)"', manifest, re.M))
-    dirs, todo = set(), [named[n] for n in names]
-    while todo:
-        d = todo.pop().resolve()
-        if d in dirs or not (d / "Cargo.toml").is_file():
-            continue
-        dirs.add(d)
-        built = re.split(r"^\[(?:target\.[^\]]*\.)?dev-dependencies\][^\[]*", (d / "Cargo.toml").read_text(), flags=re.M)
-        for part in built:
-            todo += [d / p for p in re.findall(r'^[\w-]+\s*=\s*\{[^}\n]*\bpath\s*=\s*"([^"]+)"', part, re.M)]
-            todo += [ROOT / workspace[w] for w in re.findall(r'^([\w-]+)\s*=\s*\{[^}\n]*\bworkspace\s*=\s*true', part, re.M)
-                     if w in workspace]
+    dirs = built([named[n] for n in names], {n: ROOT / w for n, w in workspace.items()})
     places = tuple(sorted(f"{d.relative_to(ROOT).as_posix()}/" for d in dirs))
     return places, compiled(sorted(names), places)
 

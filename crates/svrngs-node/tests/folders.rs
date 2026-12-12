@@ -1026,7 +1026,9 @@ async fn a_file_s_versions_are_settled_on_the_home_page_and_never_over_the_netwo
         std::fs::write(ana.join(name), noise(9_100, b"ana")).unwrap();
         std::fs::write(ben.join(name), noise(9_200, b"ben")).unwrap();
     }
-    let four = || names(&ana).len() == 4 && names(&ben).len() == 4;
+    // A fetch's `.partial` is no copy yet (confined.rs `copy` renames it in), though its name counted as one.
+    let placed = |d: &Path| names(d).iter().filter(|n| !n.ends_with(".partial")).count();
+    let four = || placed(&ana) == 4 && placed(&ben) == 4;
     until("both versions of each in both directories", &group, four).await;
     let listed = conflicts(&group.ana).await;
     let listed = listed.as_array().unwrap();

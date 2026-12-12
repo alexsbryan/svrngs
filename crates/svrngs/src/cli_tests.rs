@@ -35,3 +35,35 @@ async fn an_ask_that_does_not_return_is_refused_at_its_ceiling() {
     assert!(matches!(ask("true", &[], short).await, Ok(true)));
     assert!(matches!(ask("false", &[], short).await, Ok(false)));
 }
+
+/// **A device share that couldn't check whether the device lets in anyone says so and why**, never silence that reads
+/// as "it doesn't".
+#[test]
+fn a_device_share_that_could_not_check_anyone_says_so() {
+    use svrngs_node::device::{Admits, Asked, Device, DeviceAlpn, Shared, Ticket};
+    let id = svrngs_node::iroh::SecretKey::from_bytes(&[7; 32]).public();
+    let ticket = Ticket(svrngs_node::iroh::EndpointAddr::from_parts(id, []));
+    let name = svrngs_node::lend::LendName::parse("lamp").unwrap();
+    let asked = Asked {
+        device: Device {
+            ticket,
+            alpn: DeviceAlpn::try_from("demo/lamp/0".to_string()).unwrap(),
+        },
+        kind: svrngs_node::lend::Program::parse("lamp").unwrap(),
+        name: name.clone(),
+        groups: Vec::new(),
+        pair: None,
+    };
+    let shared = Shared {
+        name,
+        port: std::num::NonZeroU16::new(8080).unwrap(),
+        key: "k".into(),
+        this_computer: Admits::Lets,
+        anyone: Err("no socket".into()),
+    };
+    let said = super::device_said(&shared, &asked, vec!["house".into()]);
+    assert!(
+        said.contains("couldn't check whether this device lets in anyone who has its ticket (no socket). It is lent all the same"),
+        "{said}"
+    );
+}

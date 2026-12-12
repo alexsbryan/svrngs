@@ -312,7 +312,8 @@ fn said(door: &Door, lend: &Lend, unsent: Unsent) -> String {
     let lender = super::lender_of(door);
     let lender = lender.as_ref().map(|p| p.as_str());
     match unsent {
-        Unsent::Away => format!(
+        // A raw lend is never a device's (lend.rs `parse`), so no device answers through it.
+        Unsent::Away | Unsent::Device(_) => format!(
             "{} cannot be reached here: nothing answers on its port",
             lend.name
         ),

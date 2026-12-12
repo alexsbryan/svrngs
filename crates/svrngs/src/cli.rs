@@ -15,6 +15,7 @@ use std::num::NonZeroU16;
 use std::os::unix::process::CommandExt as _;
 
 use svrngs_node::api::{build, ApiError, Withheld, API_FILE, PROVE_WITHIN, TOKEN_FILE};
+use svrngs_node::device;
 use svrngs_node::door::bound::{Bound, Unsent};
 use svrngs_node::folder::{FolderAsk, FolderStop, PROGRAMS_ROUTE};
 use svrngs_node::home::{LinkMade, Linking, LINKS_ROUTE, WHEN};
@@ -110,6 +111,8 @@ pub enum Verb {
     /// No secret: read from a prompt. Each `--group` as typed (who can open it), `--plan`, `--pause`
     /// ([`lend::pauses`]), and `--with`.
     Share(Share, Vec<String>, bool, bool, Option<share::With>),
+    /// `share <ticket> --alpn <alpn>`: a device that runs iroh, asked of the running node, its `--group`s as typed.
+    ShareDevice(device::Asked, Vec<String>),
     /// `mine`: its lender using it for so long, until they say (`None`),
     /// or done (`--done`).
     Mine(LendName, Option<Option<ForSpan>>),
@@ -231,6 +234,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let mut tells_origin = false;
     let mut readers = false;
     let mut carries = None;
+    let mut alpn = None;
+    let mut pair = None;
     let mut run = true;
     let mut device = false;
     let mut print = false;
@@ -252,6 +257,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--from" => verb == "trust",
             "--for" => verb == "mine",
             "--with" => verb == "share",
+            "--alpn" | "--pair" => verb == "share",
             "--as" | "--origin" | "--name" | "--program" | "--kind" | "--pid" | "--limit"
             | "--refuse" | "--upload" | "--reads" | "--sign-in" | "--folder" | "--group"
             | "--ask" => true,
@@ -277,6 +283,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             }
             "--name" if verb == "trust" => words = Some(raw),
             "--from" if valued => from = Some(raw),
+            "--pair" if valued => pair = Some(device::PairCode::try_from(raw).map_err(|why| format!("--pair {why}"))?),
+            "--alpn" if valued => alpn = Some(device::DeviceAlpn::try_from(raw).map_err(|why| format!("--alpn {why}"))?),
             "--name" => name = Some(lend_name(&raw).map_err(|why| format!("--name {why}"))?),
             "--program" | "--kind" => kind = Some(Program::parse(&raw).map_err(|_| not(A_PROGRAM))?),
             "--pid" => {
@@ -442,6 +450,32 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             device,
             relays,
         }),
+        "share" if alpn.is_some() => {
+            let others = carries.is_some() || page || asks.is_some() || sign_in || tells_origin;
+            let lends_more = limit.is_some() || pid.is_some() || with.is_some();
+            if others || lends_more || preview || readers || replace || pause {
+                return Err("a device is shared by its ticket with --alpn, --pair, --program, --name and --group alone".into());
+            }
+            let usage = "share wants the device's ticket: `svrngs share <ticket> --alpn <alpn> --group <group>`";
+            let ticket = device::Ticket::try_from(positional.ok_or(usage)?)?;
+            let kind = kind.unwrap_or(Program::parse("device").expect("a program's word"));
+            let name = name.map_or_else(|| lend_name(kind.as_str()), Ok)?;
+            let alpn = alpn.expect("an ALPN");
+            let device = device::Device { ticket, alpn };
+            Ok(Verb::ShareDevice(
+                device::Asked {
+                    device,
+                    kind,
+                    name,
+                    groups: Vec::new(),
+                    pair,
+                },
+                groups,
+            ))
+        }
+        "share" if pair.is_some() => {
+            Err("--pair pairs a device shared by its ticket: give --alpn too".into())
+        }
         "share" => {
             if carries.is_some() && (page || asks.is_some() || sign_in || tells_origin) {
                 return Err("--udp and --tcp lend a port as it is, with no paths, upload, reads, ask, sign-in or origin told: those are a page's".into());
@@ -780,6 +814,16 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let group = seed.name().clone();
             said(&seed, answer, |outcome| Said::Left { group, outcome })?.to_string()
         }
+        Verb::ShareDevice(mut asked, groups) => {
+            let (audience, names) = audience_of(&root, &groups)?;
+            asked.groups = audience.ids().unwrap_or_default().to_vec();
+            let answer = here.ask(device::ROUTE, &asked).await?;
+            tracing::debug!(target: "cli", ok = answer.0, text = answer.1, "cli: share — a device by its ticket, asked of svrngs running here");
+            let refused =
+                |told: Option<Told>| Refused::Said(told.map_or(answer.1.clone(), |t| t.error));
+            let shared: device::Shared = answered(&answer).map_err(refused)?;
+            device_said(&shared, &asked, names.into_values().collect())
+        }
         Verb::Share(mut asked, groups, preview, pause, with) => {
             let known = share::well_known_kind(asked.port);
             // Grouping a lend unnamed names the one lent on this port, else `<main>-<port>`: the row a friend on an
@@ -1103,6 +1147,34 @@ async fn room(here: &impl Here, names: Vec<LendName>) -> Result<Said, Refusal> {
     answered(&answer)
         .map(Said::Room)
         .map_err(|told| refused(told).into())
+}
+
+/// What `share <ticket>` says: where the device is lent and reached here, the key it must let in, and once if it lets in
+/// anyone.
+fn device_said(shared: &device::Shared, asked: &device::Asked, groups: Vec<String>) -> String {
+    use device::Admits::{Lets, Off, Refuses};
+    let (name, port, key) = (&shared.name, shared.port, &shared.key);
+    let to = Some(groups.join(", ")).filter(|g| !g.is_empty());
+    let to = to.unwrap_or_else(|| "no one yet".into());
+    let (id, alpn) = (asked.device.short(), asked.device.alpn.as_str());
+    let mut said =
+        format!("You lend {name} to {to}: the device {id} on {alpn}, reached by its own key.\n");
+    said += &format!(
+        "On this computer it answers at 127.0.0.1:{port}. Check it with `svrngs check {port}`.\n"
+    );
+    said += match shared.this_computer {
+        Lets => "The device lets this computer in.\n".to_string(),
+        Refuses => format!("The device doesn't let this computer in yet. Set it to let in this key:\n  {key}\n"),
+        Off => format!("The device didn't answer now; it opens once it's on. Set it to let in this key:\n  {key}\n"),
+    }
+    .as_str();
+    match &shared.anyone {
+        Ok(Lets) => said += &format!("This device lets in anyone who has its ticket. Keep the ticket private, or set it to let in only this computer: {key}\n"),
+        Ok(Refuses | Off) => {}
+        // The lend stands; only this check didn't run, so the person is told it is unknown and how to try again.
+        Err(why) => said += &format!("svrngs couldn't check whether this device lets in anyone who has its ticket ({why}). It is lent all the same; share it again to check.\n"),
+    }
+    said
 }
 
 /// What svrngs running here refuses with ([`answered`]): its words, and
@@ -2088,7 +2160,7 @@ impl std::fmt::Display for Said {
             } => {
                 // `share` lends a port; a group's folder carries an app.
                 let (name, (port, raw)) = match &lend.source {
-                    Source::Port(port) => (&lend.name, (port, String::new())),
+                    Source::Port(port) | Source::Device(port, _) => (&lend.name, (port, String::new())),
                     Source::Raw(raw, port) => (&lend.name, (port, format!("{} ", raw.said()))),
                     Source::Carried(..) => return writeln!(f, "{} is carried in its group's folder.", lend.name),
                 };

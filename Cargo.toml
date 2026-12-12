@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-# Give's fold and svrngs-keeper are here so the gate's rustfmt, clippy and
-# tests reach them; neither links a svrngs crate (their Cargo.toml).
-members = ["crates/svrngs-core", "crates/svrngs-runtime", "crates/svrngs-node", "crates/svrngs-db", "crates/svrngs-kx", "crates/svrngs", "apps/give/fold", "apps/svrngs-keeper", "xtask"]
+# Give's fold, svrngs-keeper and the iroh-device crates are here so the gate's
+# rustfmt, clippy and tests reach them; none links a svrngs crate (their Cargo.toml).
+members = ["crates/svrngs-core", "crates/svrngs-runtime", "crates/svrngs-node", "crates/svrngs-db", "crates/svrngs-kx", "crates/svrngs", "apps/give/fold", "apps/svrngs-keeper", "apps/iroh-device", "apps/iroh-device-linux", "xtask"]
 # Kept out, so cr-sqlite's bundle in vendor/cr-sqlite is a workspace of its
 # own and README.md's `cargo fetch --manifest-path` reaches it ("Work on
 # svrngs"). A worktree under .claude/worktrees is kept out too: cargo walks
