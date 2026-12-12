@@ -876,6 +876,8 @@ components:
         - unproven
         - room
         - unheld
+        - older
+        - unsaved
       # Each word's one status, and what happened. The list above is their order.
       x-svrngs-words:
         away:
@@ -945,6 +947,17 @@ components:
           means: >-
             A phone holds no pass for the lend now, as after its worker restarted: open it again from the
             group's page.
+        # Both 503, as before 1.0's contract (web/lend.js `judged`, `saved`), which those copies read as unreachable.
+        older:
+          status: 503
+          means: >-
+            The lend's computer runs an older svrngs, which takes no line a phone signed: the write is
+            kept until a computer on the new svrngs is on.
+        unsaved:
+          status: 503
+          means: >-
+            A phone has not saved a file of the app and could not fetch it: open the app once while
+            online.
     SqlWord:
       type: string
       description: >-

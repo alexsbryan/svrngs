@@ -218,7 +218,7 @@ test('a piece neither saved nor reachable is said, not a broken load', async () 
     caches: { open: async () => cacheOf([]) },
     fetch: async () => Promise.reject(new Error('the site is gone')),
   });
-  assert.equal((await saved(at('/shim.js?v=__VERSION__'))).kind, 'away');
+  assert.equal((await saved(at('/shim.js?v=__VERSION__'))).kind, 'unsaved');
 });
 
 test("activation drops older builds' caches and leaves the app's own", async () => {

@@ -1054,12 +1054,32 @@ test('a page file this phone never saved, offline, says to open it once while on
       Response,
     },
   );
+  // 503, `unsaved`'s one status, which Magnets and Saturday copies in
+  // groups read as no computer answering, as before 1.0's contract.
   const res = await saved(new Request(`${ORIGIN}/open.html?v=__VERSION__`));
-  assert.equal(res.status, 502);
-  assert.equal(res.headers.get('x-svrngs-refused'), 'away');
+  assert.equal(res.status, 503);
+  assert.equal(res.headers.get('x-svrngs-refused'), 'unsaved');
   assert.deepEqual(await res.json(), {
     error: 'This phone has not saved this app. Open it once while online.',
-    kind: 'away',
+    kind: 'unsaved',
+  });
+});
+
+// A write a computer on an older svrngs did not take is kept, and the page
+// told so (lend.js `judged`) at `older`'s one status, 503, as before 1.0's
+// contract, which those copies read as no computer answering.
+test('a write an older svrngs did not take is said kept, at 503', async () => {
+  const judged = runInNewContext(
+    `${CONTRACT}${constant(LEND, 'TOLD')}${constant(LEND, 'marked')}${constant(LEND, 'say')}${defined(LEND, 'judged')}\njudged`,
+    { links: (version) => version >= 9, Response },
+  );
+  const res = await judged({ person: 'cy', version: 8 }, new Response('', { status: 404 }));
+  assert.equal(res.status, 503);
+  assert.equal(res.headers.get('x-svrngs-refused'), 'older');
+  assert.deepEqual(await res.json(), {
+    error:
+      'cy’s computer runs an older svrngs: what you write here reaches your group when a computer on the new svrngs is on.',
+    kind: 'older',
   });
 });
 

@@ -1324,7 +1324,9 @@
           "gone",
           "unproven",
           "room",
-          "unheld"
+          "unheld",
+          "older",
+          "unsaved"
         ],
         "x-svrngs-words": {
           "away": {
@@ -1406,6 +1408,14 @@
           "unheld": {
             "status": 503,
             "means": "A phone holds no pass for the lend now, as after its worker restarted: open it again from the group's page."
+          },
+          "older": {
+            "status": 503,
+            "means": "The lend's computer runs an older svrngs, which takes no line a phone signed: the write is kept until a computer on the new svrngs is on."
+          },
+          "unsaved": {
+            "status": 503,
+            "means": "A phone has not saved a file of the app and could not fetch it: open the app once while online."
           }
         }
       },

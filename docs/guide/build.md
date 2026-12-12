@@ -356,6 +356,8 @@ it says, such as the group's `namespace`, is beside them too.
 | `unproven` | 401 | A program asked this computer's svrngs without the code made for its connection | Ask through `svrngs ask <route>`, or `apps/client/svrngs.mjs` |
 | `room` | 507 | Your app's database is as large as an app's may be on this computer | Keep less: archive or delete rows people are done with |
 | `unheld` | 503 | A phone holds no pass for the lend now, as after it restarted | Open it again from the group's page |
+| `older` | 503 | The lending computer runs an older svrngs, so what a phone wrote is kept and reaches the group later | Say it's kept; it reaches the group when a computer on the new svrngs is on |
+| `unsaved` | 503 | A phone hasn't saved a file of your app and couldn't fetch it | Open the app once while online |
 
 `svrngs/sql`'s finer words, each in `refused` beside the word it's said
 with:

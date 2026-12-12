@@ -225,6 +225,8 @@ test('every refusal says what stopped it, to the lender and to the asker', () =>
     'Refused: svrngs said “unproven”.',
     'Refused: svrngs said “room”.',
     'Refused: svrngs said “unheld”.',
+    'Refused: svrngs said “older”.',
+    'Refused: svrngs said “unsaved”.',
     'Refused: svrngs said “a-word-added-later”.',
   ]);
   assert.deepEqual(
@@ -250,6 +252,8 @@ test('every refusal says what stopped it, to the lender and to the asker', () =>
       'Refused: svrngs said “unproven”.',
       'Refused: svrngs said “room”.',
       'Refused: svrngs said “unheld”.',
+      'Refused: svrngs said “older”.',
+      'Refused: svrngs said “unsaved”.',
       'Refused: svrngs said “a-word-added-later”.',
     ],
   );

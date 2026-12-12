@@ -122,10 +122,14 @@ pub enum Kind {
     Room,
     /// A phone holds no pass for the lend now, as after its worker restarted: open it again from the group's page.
     Unheld,
+    /// The lend's computer runs an older svrngs, which takes no line a phone signed: the write is kept until a computer on the new svrngs is on.
+    Older,
+    /// A phone has not saved a file of the app and could not fetch it: open the app once while online.
+    Unsaved,
 }
 
 impl Kind {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 22] = [
         Self::Away,
         Self::Pass,
         Self::Unvouched,
@@ -146,6 +150,8 @@ impl Kind {
         Self::Unproven,
         Self::Room,
         Self::Unheld,
+        Self::Older,
+        Self::Unsaved,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -170,6 +176,8 @@ impl Kind {
             Self::Unproven => "unproven",
             Self::Room => "room",
             Self::Unheld => "unheld",
+            Self::Older => "older",
+            Self::Unsaved => "unsaved",
         }
     }
 
@@ -195,6 +203,8 @@ impl Kind {
             Self::Unproven => 401,
             Self::Room => 507,
             Self::Unheld => 503,
+            Self::Older => 503,
+            Self::Unsaved => 503,
         }
     }
 

@@ -1391,7 +1391,7 @@ async function judged(lend, res) {
   // A computer on an older svrngs takes no signed line: kept, said.
   if (!res.ok && !links(lend.version)) {
     const words = `${lend.person}’s computer runs an older svrngs: what you write here reaches your group when a computer on the new svrngs is on.`;
-    return say('away', words);
+    return say('older', words);
   }
   // Taken but not counted: the fold refused it (svrngs-core `Grant`), said
   // to the page, never as saved.
@@ -1605,7 +1605,7 @@ async function saved(request) {
   trace(`RUNTIME: ${file} ${url.searchParams.get('v')} is not saved here, so the site is asked`);
   return fetch(request).catch((error) => {
     trace(`RUNTIME: ${file} could not be fetched either: ${String(error)}`);
-    return say('away', 'This phone has not saved this app. Open it once while online.');
+    return say('unsaved', 'This phone has not saved this app. Open it once while online.');
   });
 }
 
