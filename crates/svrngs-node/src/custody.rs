@@ -24,3 +24,6 @@ pub fn heard(ended: u64, answered: u64) -> Heard {
         (_, None) => Heard::FromNone,
     }
 }
+
+#[cfg(test)]
+mod tests;
