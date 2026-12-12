@@ -4078,6 +4078,12 @@ async fn a_person_s_subscriptions_and_reads_are_bounded() {
         node.net().close().await;
         said(&format!("node {i} closed"));
     }
+    // Each drop said: the check once held past 1,500 s after "node 2 closed"; past the last line, the runtime's end held.
+    drop(streams);
+    for (i, node) in nodes.into_iter().enumerate() {
+        drop(node);
+        said(&format!("node {i} dropped"));
+    }
 }
 
 /// Where each run of Ana's computer in the kill loop is killed, drawn from
