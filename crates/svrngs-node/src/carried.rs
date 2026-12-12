@@ -27,7 +27,7 @@ use crate::door::{refuse, refuse_with};
 use crate::group::Seed;
 use crate::iroh::Dialer;
 use crate::lend::{AppName, Lend, Program, Source};
-use crate::node::Asking;
+use crate::node::{Asking, Lending};
 use crate::register::Standing;
 use crate::surface::AppRoute;
 
@@ -505,41 +505,48 @@ impl Folders {
         Value::Array(out)
     }
 
-    /// Adds to each carried app in `lent` its `title` and `about` from the version that runs as `asker` (canon-pin),
-    /// and `brought`; each app read once.
-    pub(crate) async fn said(&self, lent: &mut [Value], groups: &[(String, People)], asker: &str) {
-        let mut read: BTreeMap<(String, String), Value> = BTreeMap::new();
-        for shown in lent.iter_mut() {
-            let (Some(group), Some(kind)) = (shown["group"].as_str(), shown["kind"].as_str())
-            else {
+    /// Each carried app's [`Card`] in `lent`, in its order, as the version that runs as `asker` says it (canon-pin);
+    /// each app read once.
+    pub(crate) async fn said<'a>(
+        &self,
+        lent: impl IntoIterator<Item = &'a Lending>,
+        groups: &[(String, People)],
+        asker: &str,
+    ) -> Vec<Option<Card>> {
+        let mut read: BTreeMap<(&str, &str), Option<Card>> = BTreeMap::new();
+        let at = |l: &'a Lending| Some((l.offered.group.as_deref()?, l.offered.kind.as_str()));
+        let lent: Vec<_> = lent.into_iter().map(at).collect();
+        for &(group, kind) in lent.iter().flatten() {
+            if read.contains_key(&(group, kind)) {
                 continue;
-            };
-            let at = (group.to_string(), kind.to_string());
-            let people = groups.iter().find(|(g, _)| *g == at.0).map(|(_, p)| p);
+            }
+            let people = groups.iter().find(|(g, _)| g == group).map(|(_, p)| p);
             let (Some(people), Ok(app)) = (people, AppName::parse(kind)) else {
+                read.insert((group, kind), None);
                 continue;
             };
-            if !read.contains_key(&at) {
-                let path = format!("apps/{kind}/index.html");
-                let page = self.runs_at(&at.0, &app, &path, (people, asker)).await;
-                let text = page.as_ref().ok().and_then(Option::as_ref);
-                let (title, about) = text
-                    .map(|p| own(&String::from_utf8_lossy(p)))
-                    .unwrap_or_default();
-                // An app the shelf brought before its page said a line of
-                // its own is said in the shelf's, as it was by its name.
-                let about = about.or_else(|| shelved(kind));
-                let by =
-                    (self.layout(&at.0).ok()).and_then(|r| r.runs.brought_by.get(kind).cloned());
-                let brought = by.map(|(key, _, when)| json!({ "by_key": key, "at": when }));
-                tracing::debug!(target: "folder", group, kind, asker, ?title, ?about, read = text.is_some(), ?brought, "carried: what an app says of itself in its page as it runs as the asker, and who brought it");
-                let said = json!({ "title": title, "about": about, "brought": brought });
-                read.insert(at.clone(), said);
-            }
-            for field in ["title", "about", "brought"] {
-                shown[field] = read[&at][field].clone();
-            }
+            let path = format!("apps/{kind}/index.html");
+            let page = self.runs_at(group, &app, &path, (people, asker)).await;
+            let text = page.as_ref().ok().and_then(Option::as_ref);
+            let (title, about) = text
+                .map(|p| own(&String::from_utf8_lossy(p)))
+                .unwrap_or_default();
+            // An app the shelf brought before its page said a line of
+            // its own is said in the shelf's, as it was by its name.
+            let about = about.or_else(|| shelved(kind));
+            let by = (self.layout(group).ok()).and_then(|r| r.runs.brought_by.get(kind).cloned());
+            let brought = by.map(|(by_key, _, at)| svrngs_contract::Brought { by_key, at });
+            tracing::debug!(target: "folder", group, kind, asker, ?title, ?about, read = text.is_some(), ?brought, "carried: what an app says of itself in its page as it runs as the asker, and who brought it");
+            let card = Card {
+                title,
+                about,
+                brought,
+            };
+            read.insert((group, kind), Some(card));
         }
+        lent.into_iter()
+            .map(|at| read.get(&at?).cloned().flatten())
+            .collect()
     }
 
     /// What `svrngs check` finds in app `kind` here, in words for its card, so a page the policy blanks is said before
@@ -923,6 +930,15 @@ pub(crate) const READS_AN_HOUR: i64 = 3_600;
 /// Subscriptions to an app one person keeps open here, the oldest ended past it: this number's one home. Provisional: a
 /// page, a few tabs, a phone or two.
 pub(crate) const SUBSCRIPTIONS_MOST: u64 = 8;
+
+/// A carried app's card: what it says of itself, its page's `<title>` and line, as it runs as its asker, and who
+/// brought it ([`Folders::said`]).
+#[derive(Debug, Clone, serde::Serialize)]
+pub(crate) struct Card {
+    pub(crate) title: Option<String>,
+    pub(crate) about: Option<String>,
+    pub(crate) brought: Option<svrngs_contract::Brought<String, i64>>,
+}
 
 /// A refusal of an app's database in the one shape: `word` under its `Kind`, and `words`, which its page reads, as
 /// `error` too.

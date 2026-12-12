@@ -254,7 +254,7 @@ fn widened(
     files: bool,
 ) -> Result<Result<bool, lend::LendError>, Response> {
     let stood = disk::standing(dir, lend);
-    let (Some(mut yes), Some(code)) = (stood.yes, lend.terms.source) else {
+    let (Some(mut yes), Some(code)) = (stood.yes, &lend.terms.source) else {
         return Err(err(
             StatusCode::NOT_FOUND,
             format!("{}'s code isn't shown now.", lend.name),

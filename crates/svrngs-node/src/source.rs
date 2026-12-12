@@ -304,10 +304,13 @@ pub fn fits(walked: &Walked) -> Result<(), Refused> {
 }
 
 /// A lend's code shown, in its lend's file: since when. Absent, nothing of it is read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Code {
     pub since: i64,
+    /// The route its list is read at, given only at its origin here (surface.rs `told`); never declared or listed.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub files: Option<String>,
 }
 
 /// [`Code`] from another computer's answer, `null`, absent or unreadable as none: an older or newer svrngs never fails a

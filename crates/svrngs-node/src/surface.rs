@@ -17,7 +17,7 @@ use svrngs_core::pass::{Label, Whose};
 use crate::door::{choices, refuse, Kind};
 use crate::folder::carried::{Handled, ACTS, SENDS, SQL};
 use crate::group::Namesake;
-use crate::lend::{Program, SendRow, Source};
+use crate::lend::{LendName, Program, SendRow, Source};
 use crate::node::{Asking, Groups, Lending, Unlisted};
 use crate::rail::{namespace_of, refused, standing_of, RailQuery};
 use crate::ring_routes::err;
@@ -464,29 +464,34 @@ async fn told(
         let kinds = (at.door.folders).words(&lend, SENDS).await;
         sending.insert(lend.label(&at.door.key), kinds.unwrap_or_default());
     }
-    let mut lent: Vec<serde_json::Value> = (lent.iter())
-        .filter_map(|l| {
-            let origin = host.origin(&l.key, &l.offered, l.version)?;
-            let mut shown = serde_json::to_value(l).ok()?;
-            shown["origin"] = origin.into();
-            // What `svrngs check` finds in a carried app's folder, for its card.
-            let (group, kind) = (l.offered.group.as_deref(), l.offered.kind.as_str());
-            shown["check"] = group.and_then(|g| at.door.folders.checked(g, kind)).into();
-            // Its code, where shown: the route its list is read at, so a program follows links and builds no path.
-            if l.offered.source.is_some() {
-                let files = crate::source::served::route(namespace, &l.key, &l.offered.name, None);
-                shown["source"]["files"] = files.into();
-            }
-            let yes = yeses.as_ref();
-            if let Some(reading) = opening(l, &lent, groups, yes, &host.actor, &sending) {
-                shown["reading"] = reading;
-            }
-            Some(shown)
-        })
+    let at_origin: Vec<_> = (lent.iter())
+        .filter_map(|l| Some((l, host.origin(&l.key, &l.offered, l.version)?)))
         .collect();
-    (at.door.folders)
-        .said(&mut lent, groups, &at.host.actor)
-        .await;
+    let listed = at_origin.iter().map(|(l, _)| *l);
+    let said = (at.door.folders).said(listed, groups, &host.actor).await;
+    let shown = at_origin.into_iter().zip(&said).map(|((l, origin), said)| {
+        let mut lend = l.clone();
+        // Its code, where shown: the route its list is read at, so a program follows links and builds no path.
+        let files = crate::source::served::route(namespace, &l.key, &l.offered.name, None);
+        if let Some(code) = &mut lend.offered.source {
+            code.files = Some(files);
+        }
+        // What `svrngs check` finds in a carried app's folder, for its card.
+        let (group, kind) = (l.offered.group.as_deref(), l.offered.kind.as_str());
+        let check = group.and_then(|g| at.door.folders.checked(g, kind));
+        let reading = opening(l, &lent, groups, yeses.as_ref(), &host.actor, &sending);
+        let said = said.as_ref();
+        svrngs_contract::Lent {
+            lend,
+            origin,
+            reading,
+            check: Some(check),
+            title: said.map(|s| &s.title),
+            about: said.map(|s| &s.about),
+            brought: said.map(|s| &s.brought),
+        }
+    });
+    let lent: Vec<_> = shown.collect();
     tracing::debug!(target: "surface", namespace, lent = lent.len(), ?unlisted,
         "surface: lends — answered what the group's people lend, this computer's own among them, each at its origin");
     let body = svrngs_contract::Lends {
@@ -565,7 +570,7 @@ fn opening(
     yeses: Option<&BTreeMap<Label, choices::Choice>>,
     me: &str,
     sending: &BTreeMap<Label, Vec<Program>>,
-) -> Option<serde_json::Value> {
+) -> Option<Vec<Read>> {
     let own = l.key == me && l.offered.group.is_none();
     if own || l.offered.reads.is_empty() {
         return None;
@@ -578,21 +583,33 @@ fn opening(
         .filter(named_any)
         .filter(|c| c.said == choices::Said::Yes);
     let to = sending.get(&app).map_or(&[][..], Vec::as_slice);
-    let reading: Vec<serde_json::Value> = reads_among(&app, l, lent, groups)
+    let reading: Vec<Read> = reads_among(&app, l, lent, groups)
         .filter_map(|read| {
             let label = named(read)?;
             let left = yes.is_some_and(|c| c.left.contains(&label));
             let new = !left && yes.is_some_and(|c| !c.reads.contains(&label));
-            let rows = read.offered.sends.iter().filter(|_| to.contains(&read.offered.kind));
-            let sends: Vec<&str> = rows.map(SendRow::as_str).collect();
+            let rows = (read.offered.sends.iter()).filter(|_| to.contains(&read.offered.kind));
+            let sends: Vec<SendRow> = rows.cloned().collect();
             let sent = !sends.is_empty() && yes.is_some_and(|c| c.sends.contains(&label));
-            Some(serde_json::json!({ "label": label, "person": read.person, "name": read.offered.name,
-                "kind": read.offered.kind, "ticked": !left, "new": new, "sends": sends, "sending": sent }))
+            Some(svrngs_contract::ReadLend {
+                label,
+                person: read.person.clone(),
+                name: read.offered.name.clone(),
+                kind: read.offered.kind.clone(),
+                ticked: Some(!left),
+                new,
+                sends: Some(sends),
+                sending: Some(sent),
+            })
         })
         .collect();
     tracing::debug!(target: "surface", %app, reading = reading.len(), yes = yes.is_some(), sends_to = ?to, "surface: lends — what its open names, ticked or new since the person's last yes, and what it may send to, ticked apart");
-    Some(reading.into())
+    Some(reading)
 }
+
+/// A lend an open names, as /v1/lends tells it ([`opening`]).
+type Read =
+    svrngs_contract::ReadLend<Label, Person, LendName, Program, bool, bool, Vec<SendRow>, bool>;
 
 /// A lend's label, as its lender lists it ([`crate::lend::Offered::label`]).
 fn named(l: &Lending) -> Option<Label> {

@@ -1156,7 +1156,7 @@ pub(crate) fn publish(
         // A key, and a yes to show its code, are given and taken away by their own asks, never by a declaration
         // published again.
         let had = had.map(|had| had.terms);
-        lend.terms.source = had.as_ref().and_then(|had| had.source);
+        lend.terms.source = had.as_ref().and_then(|had| had.source.clone());
         lend.terms.keys = had.map(|had| had.keys).unwrap_or_default();
         Some(lend)
     })?
