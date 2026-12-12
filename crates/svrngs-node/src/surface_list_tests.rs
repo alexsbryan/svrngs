@@ -234,6 +234,27 @@ fn lent_request(doc: &Value) -> BTreeSet<String> {
     named.collect()
 }
 
+/// Every path svrngs answers at an app's origin is under one prefix the document reserves: the folder calls, a lend
+/// page's open and capability paths, and sign-in. Planted: `/svrngs-` taken out of the list.
+#[test]
+fn each_path_svrngs_answers_at_an_app_s_origin_is_reserved() {
+    let doc = document();
+    let mut tags = doc["tags"].as_sequence().into_iter().flatten();
+    let folder = tags
+        .find(|t| t["name"] == "folder")
+        .expect("the folder tag");
+    let reserved = strings(&folder["x-svrngs-reserved"]);
+    let ours = [
+        crate::session::OPEN_PATH,
+        crate::session::AS_PATH,
+        crate::oidc::AUTHORIZE_PATH,
+    ];
+    for path in calls(&doc).into_iter().chain(ours.map(String::from)) {
+        let under = reserved.iter().filter(|r| path.starts_with(r.as_str()));
+        assert_eq!(under.count(), 1, "{path} is under one of {reserved:?}");
+    }
+}
+
 /// Each header name the document uses is in its list, `HeaderName`: those told a service, a program's own, and those on
 /// an answer. The door's are held to it in door/tests.rs. Planted: `x-svrngs-ask` out of the list.
 #[test]

@@ -221,7 +221,10 @@ test. The headers the door tells a lent service, read from what
 headers and the guide's table of them ("What your server gets"), each way,
 and each header the document names is in its `HeaderName` list. The planted
 inputs: `x-svrngs-group` told a person's ask; `x-svrngs-ask` out of
-`HeaderName`; `x-svrngs-app` out of the guide's table. A
+`HeaderName`; `x-svrngs-app` out of the guide's table. Each path svrngs
+answers at an app's origin, the folder calls and a lend page's open,
+capability and sign-in paths, is under one prefix the document reserves
+(`x-svrngs-reserved`); the planted input: `/svrngs-` out of that list. A
 refusal takes no status (`door::refuse`), so a site that passes one does
 not compile.
 

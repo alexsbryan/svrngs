@@ -27,6 +27,9 @@ tags:
     description: >-
       A folder app's calls, at its own origin: the page asks them by a relative path, on a
       computer and on a phone alike. `<label>` is a lend's label, and `{path}` any path of it.
+      Every path at an app's origin under one of `x-svrngs-reserved` is svrngs's, for these calls
+      and ones to come, so an app keeps none of its own files there.
+    x-svrngs-reserved: [/svrngs/, /svrngs-, /.svrngs/]
   - name: loopback
     description: The loopback API's routes, asked as this computer's person.
 paths:

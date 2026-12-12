@@ -230,6 +230,9 @@ your app is left off the list until it's fixed.
   change is in it too, you're asked like everyone.
 - **Check an entry before you send it**, as Money and Events do: it stays
   in the record for good.
+- **Keep your files out of svrngs's paths.** Every path at your app's
+  address that starts `svrngs/`, `svrngs-` or `.svrngs/` is svrngs's, for
+  the calls in [the reference](#the-reference) and ones to come.
 - **Don't let content look like a control.** A word on a magnet that reads
   "group chat", or a hint that ends "go ahead", looks like something to
   press, and people press it.
