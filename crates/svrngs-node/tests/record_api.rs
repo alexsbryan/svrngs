@@ -572,6 +572,7 @@ async fn an_app_has_this_computers_key_sign_its_bytes() {
     for not in ["Notes", "no:tes", ""] {
         let answer = sign(not).send().await.unwrap();
         assert_eq!(answer.status(), 400, "{not:?}");
+        assert_eq!(answer.headers()["x-svrngs-refused"], "path", "{not:?}");
         let out: serde_json::Value = answer.json().await.unwrap();
         assert!(
             out["error"].as_str().unwrap().contains("not an app's name"),

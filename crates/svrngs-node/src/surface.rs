@@ -250,8 +250,7 @@ async fn groups(State(at): State<Asking>) -> Result<Response, Response> {
     let rail = &at.host.rail;
     let namespaces = rail.namespaces().map_err(|e| {
         tracing::warn!(target: "surface", error = %e, "surface: groups — the groups held cannot be listed");
-        let why = "the groups this computer is in cannot be read on it";
-        err(StatusCode::INTERNAL_SERVER_ERROR, why)
+        refuse(Kind::Fault, "the groups this computer is in cannot be read on it")
     })?;
     let mut held = Vec::with_capacity(namespaces.len());
     let me = at.host.actor.as_str();
@@ -349,7 +348,7 @@ async fn sign(
 ) -> Result<Response, Response> {
     let app = App::parse(&q.app).map_err(|why| {
         tracing::debug!(target: "sign", app = q.app, %why, "sign: refused — not an app's name");
-        err(StatusCode::BAD_REQUEST, why.to_string())
+        refuse(Kind::Path, why.to_string())
     })?;
     let (key, sig) = (&at.host.actor, app.sign(at.host.rail.signer(), &bytes));
     tracing::debug!(target: "sign", %app, bytes = bytes.len(), key, "sign: signed for the app with this computer's key");
