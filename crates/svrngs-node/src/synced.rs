@@ -778,6 +778,9 @@ impl Folders {
             }
             for c in act.changes {
                 tracing::info!(target: "folder", folder, path = %c.path, now = ?c.now, base = ?c.base, "synced: a change sent");
+                // Sent, its bytes are the group's, though another head may take its path and this step hold none of them.
+                self.ours_in(group, c.now.map(|(h, _)| Hash::from(*h.as_bytes())))
+                    .await;
                 held.remove(&c.path);
             }
         }

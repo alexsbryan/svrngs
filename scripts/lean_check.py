@@ -44,7 +44,8 @@ BUDGET = {
     # A lend following the program Keeper kept carried to svrngs's job, 8: 45,586.
     # Record-bounds' 684 (canon can-835d411b7d42, amended as can-26844eb26924): 46,270.
     # An economizing pass after #61 put main at 46,276: synced.rs's two sleep-or-pending blocks became select! `if` guards: 46,267.
-    ".": 46268,
+    # An edit that loses its path to a head already recorded, kept as the group's when sent, 2: 46,269.
+    ".": 46270,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410.
     "js": 12411,
 
