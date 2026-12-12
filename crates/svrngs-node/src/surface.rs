@@ -327,7 +327,12 @@ async fn groups(State(at): State<Asking>) -> Result<Response, Response> {
     // until its first round over them has ended (ring_sync.rs `Progress`).
     let round = *at.door.ring.rounds.borrow();
     let heard = (round.ended > 0).then_some(round.answered);
-    let said = serde_json::json!({ "groups": held, "key": me, "share": share, "answered": heard });
+    let said = svrngs_contract::Groups {
+        groups: held,
+        key: me,
+        share,
+        answered: heard,
+    };
     Ok(Json(said).into_response())
 }
 

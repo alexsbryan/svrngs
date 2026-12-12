@@ -474,10 +474,11 @@ impl serde::Serialize for SqlWord {
 
 /// `Groups`, as contract/svrngs.yaml says it.
 #[derive(Debug, serde::Serialize)]
-pub struct Groups<GroupsT, KeyT, ShareT> {
+pub struct Groups<GroupsT, KeyT, ShareT, AnsweredT> {
     pub groups: GroupsT,
     pub key: KeyT,
     pub share: ShareT,
+    pub answered: AnsweredT,
 }
 
 /// `Group`, as contract/svrngs.yaml says it.

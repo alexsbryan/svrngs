@@ -104,11 +104,12 @@ export const STATUS = Object.freeze({
  */
 
 /**
- * The groups this computer holds, its key, and its declared share.
+ * The groups this computer holds, its key, when the door last refused a large answer over a shared relay, and how many answers its groups' members gave since svrngs came up.
  * @typedef {object} Groups
  * @property {Array<Group>} groups
  * @property {string} key
- * @property {number | null} share
+ * @property {number | null} share when the door last refused a large answer over a shared relay, in seconds, `null` unless its share there is spent
+ * @property {number | null} answered the members' answers in its rounds over its groups, `null` until its first round has ended
  */
 
 /**

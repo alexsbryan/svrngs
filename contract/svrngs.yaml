@@ -856,8 +856,10 @@ components:
           means: A proof was asked with no challenge, 32 bytes as 64 lowercase hex characters.
     Groups:
       type: object
-      description: The groups this computer holds, its key, and its declared share.
-      required: [groups, key, share]
+      description: >-
+        The groups this computer holds, its key, when the door last refused a large answer over a
+        shared relay, and how many answers its groups' members gave since svrngs came up.
+      required: [groups, key, share, answered]
       properties:
         groups:
           type: array
@@ -867,6 +869,10 @@ components:
           type: string
         share:
           type: [integer, "null"]
+          description: when the door last refused a large answer over a shared relay, in seconds, `null` unless its share there is spent
+        answered:
+          type: [integer, "null"]
+          description: the members' answers in its rounds over its groups, `null` until its first round has ended
     Group:
       type: object
       description: >-
