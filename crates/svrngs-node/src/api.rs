@@ -434,10 +434,10 @@ async fn contracted(State(data): State<RailApi>, request: Request, next: Next) -
     let promised = !elsewhere && (path.is_some_and(|p| PATHS.contains(&p)) || going.is_some());
     tracing::debug!(target: "rails", ?path, promised, going = going.is_some(), "api: a route the app contract names, its answer told the contract's version, and one going told so and counted; svrngs's own, a page's or a lend's, none");
     let mut answer = told(next.run(request).await, promised);
-    if let Some((piece, since, _)) = going.filter(|_| !elsewhere) {
+    if let Some((name, since, _)) = going.filter(|_| !elsewhere) {
         crate::going::told(answer.headers_mut(), since);
         let now = crate::door::unix_now();
-        crate::going::count(data.rail.root(), piece, "a program", now);
+        crate::going::count(data.rail.root(), name, "a program", now);
     }
     answer
 }

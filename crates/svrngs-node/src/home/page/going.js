@@ -10,12 +10,12 @@ import { get } from './routes.js?v=__VERSION__';
 
 /**
  * A use of something going, by who (going.rs `shown`).
- * @typedef {{ piece: string, by: string, uses: number, last: number, migration: string | null }} Use
+ * @typedef {{ name: string, by: string, uses: number, last: number, migration: string | null }} Use
  */
 
 /** @param {Use} used */
 const line = (used) =>
-  html`<li><code>${used.piece}</code> is going, and ${used.by} here used it ${used.uses === 1 ? 'once' : `${used.uses} times`}, last on ${day(used.last)}. ${used.migration}</li>`;
+  html`<li><code>${used.name}</code> is going, and ${used.by} here used it ${used.uses === 1 ? 'once' : `${used.uses} times`}, last on ${day(used.last)}. ${used.migration}</li>`;
 
 /** @returns {Drawn} */
 export function Going() {

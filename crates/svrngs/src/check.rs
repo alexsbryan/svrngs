@@ -207,9 +207,9 @@ fn appends(said: &mut Report, at: &str, answer: Option<&Answer>) {
 /// warning, so passed.
 fn going(said: &mut Report, at: &str, answer: Option<&Answer>) {
     let text = String::from_utf8_lossy(answer.and_then(|a| a.body.as_deref()).unwrap_or_default());
-    for (piece, _, migration) in svrngs_node::going::DEPRECATED {
-        if text.contains(piece.rsplit(' ').next().unwrap_or(piece)) {
-            let why = format!("warning: {at} names {piece}, which is going. {migration}");
+    for (name, _, migration) in svrngs_node::going::DEPRECATED {
+        if text.contains(name.rsplit(' ').next().unwrap_or(name)) {
+            let why = format!("warning: {at} names {name}, which is going. {migration}");
             said.say(Verdict::Passed, Line::Going, why);
         }
     }

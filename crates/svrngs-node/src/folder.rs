@@ -818,7 +818,7 @@ const UNSYNCED: &str = "svrngs can't read which folders it syncs, so nothing was
 pub(crate) fn router(folders: Folders) -> Router {
     let put = axum::routing::put(blob::put).layer(axum::extract::DefaultBodyLimit::disable());
     Router::new()
-        .route("/v1/folders", post(ask).get(listing))
+        .route("/v1/folders", post(ask).get(folders_gone))
         .route(STOP_ROUTE, post(stop))
         .route(PROGRAMS_ROUTE, post(carried::terms))
         .route("/v1/blob", put)
@@ -827,7 +827,7 @@ pub(crate) fn router(folders: Folders) -> Router {
 }
 
 /// `GET /v1/folders`, which went with streaming (12d0ba2ff): `gone`, and where each group's folders are read now.
-async fn listing() -> Response {
+async fn folders_gone() -> Response {
     let why = "GET /v1/folders went with streaming: read each group's folders from GET /v1/groups, its `folders`";
     crate::door::refuse(crate::door::Kind::Gone, why)
 }

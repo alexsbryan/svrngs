@@ -2383,7 +2383,7 @@ async fn the_home_page_says_who_here_uses_what_is_going() {
     let said = going().await;
     let row = &said[0];
     assert_eq!(
-        (&row["piece"], &row["by"]),
+        (&row["name"], &row["by"]),
         (&"GET /v1/folders".into(), &"a program".into()),
         "{said}"
     );
