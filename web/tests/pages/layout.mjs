@@ -10,8 +10,9 @@ const UI = '/crates/svrngs-node/src/home/ui/';
 const KEPT = [
   ['/crates/svrngs-node/src/home/vendor/', '/web/vendor/'],
   ['/web/ui/', UI],
-  // question.js is served beside app.js on the phone, kept with the home page.
+  // question.js and contract.js are served beside app.js on the phone, kept with the home page.
   ['/web/question.js', '/crates/svrngs-node/src/home/question.js'],
+  ['/web/contract.js', '/crates/svrngs-node/src/home/contract.js'],
 ];
 
 // A module a page of the home page's twin imports (twin.mjs) carries that

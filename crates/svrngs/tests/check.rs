@@ -122,3 +122,27 @@ fn svrngs_check_reads_schema_sql_by_svrngs_db_s_rule() {
         "a database where there was none grows"
     );
 }
+
+/// `svrngs check <port>`'s report is on stdout whatever it finds (INTERFACE §15.7 row 14). Plant: a report that did not
+/// pass on stderr.
+#[test]
+fn a_port_s_report_is_on_stdout_whatever_it_finds() {
+    let here = tempfile::tempdir().unwrap();
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = free.local_addr().unwrap().port().to_string();
+    drop(free);
+    let ran = Command::new(env!("CARGO_BIN_EXE_svrngs"))
+        .args(["check", &port])
+        .current_dir(here.path())
+        .env("SVRNGS_DIR", here.path().join("data"))
+        .output()
+        .unwrap();
+    let (out, err) = (
+        String::from_utf8_lossy(&ran.stdout),
+        String::from_utf8_lossy(&ran.stderr),
+    );
+    assert_eq!(ran.status.code(), Some(3), "stdout: {out}; stderr: {err}");
+    let nothing = format!("nothing answered on port {port}");
+    assert!(out.contains(&nothing), "stdout: {out}; stderr: {err}");
+    assert!(!err.contains(&nothing), "stderr: {err}");
+}

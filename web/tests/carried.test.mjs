@@ -6,7 +6,7 @@
 // the app answers. Both are a browser's scripts, so their functions are cut
 // from their text (as lost-answer.test.mjs and proxied.test.mjs cut
 // lend.js's), each dial a stand-in answering `/carry` as rail.rs `carry`
-// answers it: `{ id, counted }`, or a refusal in door.rs `LendRefusal::said`'s
+// answers it: `{ id, counted }`, or a refusal in door.rs `refuse_with`'s
 // shape, its kind in `x-svrngs-refused`. Moved from
 // crates/svrngs-node/tests/browser/carried.rs, each test named beside the
 // law that holds it now.
@@ -41,7 +41,14 @@ const SIGN = cutter(SIGN_TEXT, 'sign.js');
 const LISTENER = /^addEventListener\('message', [^]*?\n\}\);\n/m.exec(SIGN_TEXT)?.[0];
 assert.ok(LISTENER, 'sign.js listens for the app page’s asks');
 
+// The names lend.js imports from contract.js, as consts beside what is cut from it.
+const CONTRACT = readFileSync(
+  new URL('../../crates/svrngs-node/src/home/contract.js', import.meta.url),
+  'utf8',
+).replaceAll(/^export /gm, '');
+
 const WORKER = [
+  CONTRACT,
   // The worker's state as lend.js keeps it: the pass and its line, the
   // writes signed one after another, a page that keeps the signer out.
   'let handed = null;',
@@ -49,7 +56,9 @@ const WORKER = [
   'let walled = null;',
   'let loaded = true;',
   'async function holding() { return handed; }',
-  ...['APPROVING', 'failed', 'posts', 'authority', 'confirmed'].map(LEND.constant),
+  ...['APPROVING', 'failed', 'posts', 'authority', 'confirmed', 'TOLD', 'marked', 'say'].map(
+    LEND.constant,
+  ),
   ...['lent', 'owned', 'actsPosted', 'writing', 'signed', 'signerAnswer', 'approved'].map(
     LEND.defined,
   ),
@@ -325,11 +334,11 @@ test('a carried app that read friends’ lends is told it can’t write, and car
   const reader = worker(opened({ approver: null }), taken);
   for (const words of ['after a read', 'after the Stop, its pass held']) {
     const saved = await reader.write(words);
-    assert.deepEqual([saved.status, saved.said], [403, { error: told }], words);
+    assert.deepEqual([saved.status, saved.said], [403, { error: told, kind: 'closed' }], words);
   }
   const next = worker(opened({ approver: null }), taken);
   const stopped = await next.write('after the Stop, a new pass');
-  assert.deepEqual([stopped.status, stopped.said], [403, { error: told }]);
+  assert.deepEqual([stopped.status, stopped.said], [403, { error: told, kind: 'closed' }]);
   for (const phone of [reader, next]) {
     assert.deepEqual(phone.asked, [], 'nothing carried to a computer');
     assert.deepEqual(
@@ -405,7 +414,11 @@ test('a phone’s write to its database is prepared, signed by the group’s sig
   assert.equal(asks[0].authority.proof, 'p', 'the open, for the signer to check');
   refusing = true;
   const refused = await write();
-  assert.deepEqual(refused, [403, { refused: 'unsigned', words: 'This phone didn’t sign it.' }]);
+  const unsigned = 'This phone didn’t sign it.';
+  assert.deepEqual(refused, [
+    403,
+    { error: unsigned, kind: 'closed', refused: 'unsigned', words: unsigned },
+  ]);
   assert.equal(doors.length, 8, 'prepared, and nothing carried');
 });
 

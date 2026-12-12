@@ -41,6 +41,12 @@ impl View {
         Self::fold_pairs(actor, from, mark, &pairs)
     }
 
+    /// The head after `h` with `id` at `seq`: one step of [`Self::fold_pairs`].
+    pub(crate) fn step(h: ContentHash, seq: u64, id: &str) -> ContentHash {
+        let seq = [&b"\0"[..], &seq.to_be_bytes(), b"\0"].concat();
+        ContentHash::of(&[&h.as_bytes()[..], &seq[..], id.as_bytes()].concat())
+    }
+
     /// The fold over `(seq, derived-id)` pairs, the formula `fixtures/view_golden.json` pins: per-seq ids sorted and
     /// deduped, pairs outside the run ignored.
     pub fn fold_pairs(actor: &str, from: u64, mark: u64, pairs: &[(u64, String)]) -> Self {
@@ -50,9 +56,8 @@ impl View {
         }
         let mut h = ContentHash::of(&[crate::sig::VIEW_DOMAIN, b"\0", actor.as_bytes()].concat());
         for (seq, ids) in &by_seq {
-            let seq = [&b"\0"[..], &seq.to_be_bytes(), b"\0"].concat();
             for id in ids {
-                h = ContentHash::of(&[&h.as_bytes()[..], &seq[..], id.as_bytes()].concat());
+                h = Self::step(h, *seq, id);
             }
         }
         View {

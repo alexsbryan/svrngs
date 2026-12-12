@@ -226,8 +226,11 @@ pub async fn ring_state(
     let malformed =
         |e: postcard::Error| err(StatusCode::BAD_REQUEST, format!("malformed body: {e}"));
     let refused = |r: svrngs_db::Refused| {
-        let (status, name) = r.said();
-        err(StatusCode::from_u16(status).expect("a status"), name)
+        let word = r.said();
+        err(
+            StatusCode::from_u16(word.kind().status()).expect("a status"),
+            word.as_str(),
+        )
     };
     let ((group, app), call): ((svrngs_db::Name, svrngs_db::Name), &[u8]) =
         postcard::take_from_bytes(&body).map_err(malformed)?;

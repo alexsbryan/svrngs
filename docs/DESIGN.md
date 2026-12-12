@@ -272,7 +272,15 @@ terms shown as well as the audience and listener; it never replaces a
 share that already stands.
 `svrngs share --plan` prints the terminal review; at a
 terminal a yes is required before executing it. Sharing without a
-terminal shares only the current run. A listener
+terminal asks the svrngs running here and shares only its current run,
+the password read from one line of standard input; with none running it
+shares nothing and exits 3, starting no svrngs that would not return
+(svrn-docs INTERFACE §15.7 row 14). `svrngs check <port>` prints its
+report on standard output whatever it finds, its verdict the exit code. It
+asks as a lend's door does, with a made-up person's headers, needing no
+group, and reads what the service names in `x-svrngs-append` as the door
+does (INTERFACE §15.6 (b)). A
+listener
 started by hand, or one another account runs, is shared while it runs,
 and again each time the same program starts again on its port (its
 approval follows it, below); sharing does not adopt, stop or copy it.
@@ -905,6 +913,41 @@ entry. A program must explicitly accept the lend's kind in the request's
 A read capability grants reach, never signing a target's reply. The response
 header never reaches the page.
 
+**Or a device that runs iroh.** `svrngs share <ticket> --alpn <alpn>`
+lends a device, such as a lamp on an ESP32, as a page. The running node
+dials it outward by the ticket's key on the device's ALPN, with this
+computer's key, and the device serves HTTP there and lets in that key
+alone (`crates/svrngs-node/src/device.rs`, `Source::Device`). The lend file
+names the device by its ticket and ALPN beside a port; `Offered` carries
+neither, so to every other computer and phone it is a page lend like any
+other, and its door lets people in by the same standing, limit and holds.
+The invariant: a device lend's bytes go only to the endpoint its file
+names, over a connection the node dialled, whose QUIC handshake proves
+that key. The door reaches it there and never through its port, reads no
+program on that port, and records no approval, follow or hold for it
+(`door/bound.rs` `bound`, `Lend::program_port`), so no process holding a
+port can stand in for a device. The port is the device's pipe: a listener
+on 127.0.0.1 the node holds while it runs, each connection one stream to
+the device, bytes untouched, for a program of this computer (`svrngs
+check`).
+The node accepts no stream a device opens, and its key stands in no group.
+The key changes only when its lender shares it again. After a restart the
+node binds each pipe at its recorded port, or a fresh one written in its
+place, and dials on the first request. An older svrngs reads `device` as
+an unknown term and refuses that one lend, lending the rest. A device that
+refuses the key, or is off, is a closed lend that says which; `share`
+prints the key to let in, and says once if the device lets in anyone who
+has its ticket.
+
+**A program writes as its person,** at `POST /v1/rail/append`: unprefixed
+and outside an app's budget, but in no folder app's part. A record whose
+kind's first segment names a folder of the group, or a correction of an
+act in one, is refused `closed`, `not_its_part`, and so is a yes to an
+app's files (`runs`), which its person says on their home page. One
+function decides the part an act writes in, for this way and a lent app's
+(`carried::part_of`), so an app's part holds only what its page and its own
+lent program wrote.
+
 **Or a folder the group carries.** A lend goes with its lender; a carried
 app stays with the group. It is a folder `apps/<kind>/` holding an
 `index.html` in one of the group's synced folders, so its files are already
@@ -948,18 +991,22 @@ another of the group's computers when this one never held it — and from
   An app writes up to `WRITES_AN_HOUR` entries (200) as one person at once,
   then one every 18 seconds (3600 / 200, the one number), so a loop's long
   run is still 200 an hour and a mistaken stop costs seconds: a refill, as
-  GCRA walks it in integers over that person's entries of that app, read
-  from the record, so a restart forgets nothing and no store is added
-  (`carried.rs`, `spent`, the number's one home; a stamp ahead of this
-  computer's clock counts as now, since nothing refuses one): counted
+  GCRA walks it in integers over that person's entries of that app in the
+  record, so a restart forgets nothing and no store is added. The fold
+  keeps each person's due time per app and steps it as an entry extends
+  the fold (`budget.rs`, `Admission::writes_wait`, the number's one home);
+  a stamp ahead of this computer's clock counts as now, since nothing
+  refuses one, so the record is walked again at the clock: counted
   under the group's write lock at this route (`Budgeted`), before a phone's
   line is taken at `/carry`, and act by act on a lent app's
   `x-svrngs-append` when the person's page asked for it. A program with the
   token is the person, and outside it. Past it the app is refused `limit`,
   429, with `Retry-After` and words naming the limit and the seconds; on a phone the line is let go and its
-  chain rewound (`web/lend.js`, `carried`). A correction that only voids is
+  chain rewound (`web/lend.js`, `carried`). An app writing past this
+  computer's data lines for the hour is refused `limit` the same way
+  (`carried.rs` `paced_refused`). A correction that only voids is
   an entry every member keeps and is counted too, read by what it voids
-  (`of_kind`).
+  (`of_kind`, `Admission::app_of`).
 
 **What it reads beside its own.** A carried app reads its group's lends of
 the kinds its `reads.txt` names, a file beside its `index.html`, each kind
@@ -1255,9 +1302,10 @@ alike:**
   every computer that holds it: a computer asked for one asks the others
   what each holds and for how long, holds it no longer than they do, and
   serves it to the group meanwhile, so each member that asked carries it for
-  the rest. A refused get says which: `lapsed` (410) if any computer asked
-  says so, `never_held` (404) only if every one does, else `unanswered`
-  (502) — never empty bytes. These bytes are neither the record nor a
+  the rest. A refused get says which in `refused`: `lapsed` (under
+  `gone`, 410) if any computer asked says so, `never_held` (`unlent`, 404)
+  only if every one does, else `unanswered` (`away`, 502) — never empty
+  bytes. These bytes are neither the record nor a
   folder (§6). Carrying spends the carrier's upload, uncapped. A fetcher
   grants a holder 512 KiB at a time on each stream, so one fetcher leaves
   the holder's uplink about 100 ms of queue where 40 Mbit/s is the limit
@@ -1272,32 +1320,65 @@ alike:**
   the app interprets (`jellyfin`), and how many people use each now.
 - *The share of the lender's upload* each request through the door may use
   right now ("Many people, one library").
+- *Which contract answered*: every request svrngs carries to a lent
+  service, each answer of svrngs's own at a lend's origin (a refusal, or a
+  call `contract/svrngs.yaml` names) and each answer of a loopback route
+  that file names carries `x-svrngs-contract`, its version. svrngs's own
+  routes carry none, and a service's own copy is dropped. `/v1/contract`
+  serves the file, and `/v1/proof` names the version, `contract`.
+- *What is going*: a piece that file marks `deprecated` goes only with a
+  new major, on the operator's named yes, never on a timer. Each answer to
+  a route so marked carries `Deprecation`, the day it was marked, and a
+  `Link` to its migration in the guide; `Sunset` only once that major is
+  named. Each use is counted by who used it in the data directory's
+  `going.json`, and sent nowhere (`going.rs`); the home page lists each
+  under Security, with how to move off it, and `svrngs check` warns where
+  a service's description names a piece going.
 - *svrngs's word told from the lend's*: every answer svrngs makes in a
   lend's place — the door's refusals, the lend's worker's and the
   computer's — carries `x-svrngs-refused`, naming which, and a lend's own
-  answer never does (`door::LendRefusal`). The words:
-  - `away`: the lender's computer, or the lend's service on it, did not
-    answer.
-  - `pass`: the pass does not open the lend now; its signer is no listed
+  answer never does (`door::refuse`). The words, each with its one status
+  (`contract/svrngs.yaml`, `Kind`):
+  - `away`, 502: the lender's computer, or the lend's service on it, did
+    not answer.
+  - `pass`, 403: the pass does not open the lend now; its signer is no listed
     key, so a borrow link's library stopped it.
-  - `unvouched`: a key the lend lists signed the pass, and the pass itself
+  - `unvouched`, 403: a key the lend lists signed the pass, and the pass itself
     was refused (its time, its app, a removal); the key is still listed, so
     a borrow link is not marked stopped on it.
-  - `closed`: not open to this asker, or not from where it asks.
-  - `unlent`: nothing is lent here by that name.
-  - `path`: a path the lend refuses, or that no lend can be asked.
-  - `full`: as many people as the lend's limit are using it.
-  - `fault`: the computer that lends it cannot read its own state.
-  - `unasked`: the lend asks first, and its person has not said yes to the
+  - `closed`, 403: not open to this asker, or not from where it asks.
+  - `unlent`, 404: nothing is lent here by that name.
+  - `path`, 400: a request svrngs cannot read, or a path no lend can be
+    asked.
+  - `full`, 503: as many people as the lend's limit are using it.
+  - `fault`, 500: the computer that lends it cannot read its own state.
+  - `unasked`, 403: the lend asks first, and its person has not said yes to the
     app asking.
-  - `stopped`: the lend asks first, and its person stopped the app asking.
-  - `removed`: the asker was removed from the group.
-  - `ended`: the asker's visit has ended: at its time, by its host's Stop,
+  - `stopped`, 403: the lend asks first, and its person stopped the app asking.
+  - `removed`, 403: the asker was removed from the group.
+  - `ended`, 403: the asker's visit has ended: at its time, by its host's Stop,
     or as its host left.
-  - `limit`: an app hit its write budget or its read rate on a lend.
-  - `share`: the lender's computer has spent its share of our relay, so a
+  - `limit`, 429: an app hit its write budget or its read rate on a lend.
+  - `share`, 429: the lender's computer has spent its share of our relay, so a
     large answer over it waits.
-  - `using`: its lender is using it whole for now.
+  - `using`, 503: its lender is using it whole for now.
+  - `kept`, 403: a path the lend keeps back, or a file of its code its
+    lender does not show.
+  - `gone`, 410: what was asked is gone for good: a group an older svrngs
+    made, or a file past its time.
+  - `unproven`, 401: a program asked the loopback API without the code made
+    for its connection (the gate's `no_bearer` and `no_code`).
+  - `room`, 507: an app's database here is as large as an app's may be. Not
+    503, which Magnets reads as no computer answering (its `index.js` `why`).
+
+  A refusal with a finer word says it in `refused`, beside its word: the
+  record's (`RecordWord`), the gate's (`GateWord`), `/v1/blob`'s
+  (`BlobWord`) and the database's (`SqlWord`) are in the document, each
+  under the word whose status it answers at.
+
+  svrngs's own routes, the home page's and the lender's own, answer their
+  400s and 409s as `{"error"}` in their own status, with no word: they are
+  no app's, and the home page reads only `error`.
 
   Any of svrngs's refusals to a browser's tab, which asks
   `Accept: text/html`, is drawn as a page of its words; a program is given
@@ -2240,7 +2321,7 @@ Seven calls:
    computer serves it, the computer chosen as it is dialled (`origin.rs`
    `serving`, `lend.js` `lenderOf`). A computer below 6 lists and serves its
    copy at its own label, as before; a page kept at a copy's label from then
-   is told its app's address moved (410). Opened where its worker is not, a browser
+   is told its app's address moved (`unlent`, 404). Opened where its worker is not, a browser
    that never opened it or cleared it, the page's host answers with the
    group's page, which sends the browser on to the group's page at
    `#open=<label>&at=<path>&cold`: holding the group it signs a pass and
@@ -2535,7 +2616,20 @@ Seven calls:
    refused, looked for again within 15 s, walked whole and watched again
    once back, and said on the home page
    (`vanished` in `/v1/groups`): an unplugged disk is not a delete of every
-   file in it, whatever their number. Emptying a folder leaves its
+   file in it, whatever their number. A file leaves a disk only for a change
+   that counts: while a writer's lines wait on lines this copy lacks (a cut
+   that arrived ahead of them, `Admission::awaiting`), none of that writer's
+   files is deleted there; during that lag, a copy beside that writer's
+   version may hold the path until their lines arrive. A path's first
+   change goes at once; a change to
+   a path taken in the last minute (`path_window_secs`) waits on the disk
+   until that minute ends and goes as one, so a file appended each second
+   is 60 acts an hour (`folder::pacing`). A computer paced in the group
+   (`Paced`, below) leaves every change on the disk and sends the folder's
+   changes as one act when the hour allows; nothing is queued in the
+   record. The folder's row on the home page says which (`waits` in
+   `/v1/groups`), and This computer says when it writes there again
+   (`paced`); Give skips a copy while paced. Emptying a folder leaves its
    directory, so it syncs as deletes. Every path with several versions is listed on the
    home page (`conflicts` in `/v1/groups`), whatever the file's type, with
    Keep this one and Keep both: one act this computer writes as its person
@@ -2991,6 +3085,7 @@ behind — is each unit's inventory, PLAN §4. How a piece comes over:
 | `svrngs-node` | the adapters: sync and its route over iroh; redemption; the loopback record API and its live lane; the member door, its limit and shares, its sign-in with svrngs and each person's choices; the list of what members lend; each lend's origin on this computer; where this computer is, and on which network, by its router's hardware address; the room, each lend on it served on the network it was turned on at; the home page; the lender's sign-in key and its JWKS | each lend's declaration and secret, and each person's choices for it; who is using each lend now; each lender's sign-in key; the lends on for the room, and the network each was turned on at |
 | `svrngs-web` | the page's dial, wasm only, in `web/` with its static shell, drawn as the home page is ("The pages draw one way", below), and a workspace of its own: a browser's endpoint dialling a group's computer by key over a relay, HTTP over the dial, joining, and the worker that serves each lend at its own origin with a pass | none: the page's store holds the key, sealed; a lend's origin's store holds its pass and its cookies |
 | `svrngs-kx` | the page's key exchange: ring's rustls provider with the hybrid group X25519MLKEM768 offered first, in Rust alone, so it builds for a browser; a crate of the workspace, which `web/` takes by path as it takes `svrngs-core`, so its tests meet a computer's group natively | none |
+| `svrngs-contract` | the app contract's names, made from `contract/svrngs.yaml`, its one home: the headers, routes, refusal words with their statuses, rule a lend's answer at a page is rebuilt by, and a struct for each answer's fields, which the node re-exports and the pages read as `contract.js` | serde |
 | `svrngs` | the command and the process: `new`, `join`, `link`, `share`, `unshare`, `room`, `remove`, `handover`, `leave` and `relay`; the bare command runs the node for every group this computer holds and prints where the home page opens | a device's keys; each group's seed |
 
 Every dial the transport makes to a member's computer, and a phone's page's
@@ -3236,7 +3331,15 @@ exchange, so a cut computer is still told its cut. So copies that agree
 send no digest, and a line that verifies is one differing round, as any
 write is. Copies whose verified lines agree no longer pass each other a
 line that does not verify, as the digest's own shortcut never did; such a
-line moves no fold. Upstream's `Seal`
+line moves no fold. An offer fills its budget by turns across writers,
+each in seq order, so one writer's backlog never keeps another's lines
+out; a writer whose next line does not fit sends no more that offer, and
+its share goes to the rest (`ops_missing_from_within`). A receiver takes
+what it is offered (`ingest_all`): the round's lines in both directions
+and `/carry`'s, each judged by the fold, none held back by a rate. An
+honest build paces itself at commit (`Paced`, above); a misbehaving build
+is not bounded at other computers, and a member who runs one is the
+keeper's to cut. Upstream's `Seal`
 retired everything its signer wrote before it, on every copy it reached;
 here it does nothing. The variant stays so an older journal still parses,
 no command writes one, and an app's is refused (`NotAnAppAct`); so do
@@ -3275,7 +3378,37 @@ from the journal waits in PLAN §2.
   later of now and one second past the newest act its journal holds
   (`crates/svrngs-core/src/command.rs`), so a member's first act sorts after
   the `Admit` it has seen; writes faster than one a second run the stamps
-  ahead of the clock.
+  ahead of the clock. A computer writes at most `DATA_AN_HOUR` (600) data
+  lines an hour in a group, the inert kinds (`Record`, `Seal`, `Relay`,
+  `Synced`, `Runs`; `RailAct::inert`, the one match the kept fold reads
+  too): a commit of a data act
+  past it writes nothing and is refused `Paced` with the seconds until it
+  may, counted from the stamps of its own lines of the last hour, which the
+  journal keeps (`crates/svrngs-core/src/pace.rs`). Authority acts are never
+  paced. A commit of several data lines is judged as one, so it can pass
+  the hour's bound by at most its lines less one. That number and a folder
+  path's window are each computer's own, in its `bounds.json` (`node.rs`
+  `BOUNDS_FILE`), the design's when absent; a field that does not read, or
+  names no lines an hour, is said at start at warn with the file, the field
+  and the value used instead (`Bounds::read`): flow control, so computers
+  that differ change no verdict.
+- **The kept fold.** A new line that moves no earlier verdict extends the
+  fold kept of the lines before it, equal to the fold of all of them
+  (`Admission::extended`, `crates/svrngs-core/src/extend.rs`; Eudoxia's
+  `Facts::extend`). It is a `Record`, `Seal`, `Relay`, `Synced` or `Runs`
+  of a bound key under no pass, naming no other person, its actor's next
+  seq after its one newest line, which no held line names, and the
+  interpreter counts it. A folder change outside `apps/` extends wherever
+  it sorts: the folder's fold keeps each path's heads by entry, so its
+  place moves nothing (`Written`, `synced.rs`). A relay, a yes, or a change
+  under `apps/` extends only sorting after every act held, as the last
+  of each decides. Anything else, and any line of an older group, folds
+  the whole set again; so a batch extends only whole. A journal keeps one
+  fold and extends it by each line it takes, so a commit decides over it
+  and extends it by its own lines, and every reader shares it, never a
+  copy (`journal.rs`, `Derived::kept`). The digest extends an actor's
+  view by its next line, and folds the actor's lines again only past a
+  hole or a fork (`DigestFold::add`, `sync.rs`).
 - **A holder writes only what its pass grants.** A line may carry, inside
   its id, the pass that lets its signer, a holder, act as the person who
   signed the pass: a phone's act in an app it opened. It counts as that
@@ -3914,7 +4047,9 @@ it starts or keeps that waits on it, as that program did
 (svrngs-keeper `machine::ensure`).
 
 A release begins as a commit: its RELEASES.md section and Cargo.toml's
-version, pushed. The whole `scripts/check.sh` then runs on that commit on a
+version, and the app contract frozen as its number where it changed
+(`python3 scripts/contract.py --freeze`; docs/CHECKS.md, "The app
+contract's releases"), pushed. The whole `scripts/check.sh` then runs on that commit on a
 Mac and in Linux's gate image (`scripts/gate/README.md`), and each notes
 its verdict on it: a whole run, on a tree with no tracked file changed,
 appends a line to the commit's note under `refs/notes/checks`, with the
@@ -3933,7 +4068,8 @@ typed as they are, so the page carries its release's signature
    Linux that exited 0, with no step that neither system could judge. They
    must also hold a passed `fresh jump walk` canonical group gate from each
    system. A missing verdict names the command that makes it. It refuses a
-   tree with changes of its own, deploys nothing, and saves the tag, commit and
+   commit whose app contract is not frozen as its number, a tree with
+   changes of its own, deploys nothing, and saves the tag, commit and
    site publish reads. Windows comes from GitHub's `windows-release` run of the
    commit, which build starts when none passed or is running, and waits
    for; a failed run stops the release (RELEASES.md, "Signing Windows");

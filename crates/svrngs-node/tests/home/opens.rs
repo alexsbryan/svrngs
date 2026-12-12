@@ -182,6 +182,7 @@ async fn a_carried_app_reads_the_lends_it_declares_and_holds_no_secret() {
             "content-security-policy: sandbox",
             "content-type: application/json",
             "x-content-type-options: nosniff",
+            &format!("x-svrngs-contract: {}", svrngs_contract::CONTRACT),
         ],
         "only what svrngs says reaches the page"
     );

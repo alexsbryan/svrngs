@@ -351,7 +351,7 @@ pub type Approval<'a> = (&'a Approved, &'a [Answer]);
 pub fn shared(data_dir: &Path, name: &LendName) -> Result<(Lend, NonZeroU16), ShareRefusal> {
     let read = crate::lend::read(data_dir, name);
     let read = read.map_err(|e| ShareRefusal::Unkept(name.clone(), e.to_string()))?;
-    let port = read.as_ref().and_then(Lend::port);
+    let port = read.as_ref().and_then(Lend::program_port);
     read.zip(port)
         .ok_or_else(|| ShareRefusal::NotShared(name.clone()))
 }
@@ -492,6 +492,7 @@ pub fn renamed(data_dir: &Path, lend: &Lend, replace: bool) -> Result<(), ShareR
     let at = |l: &Lend| match l.source {
         Source::Port(port) => Some(format!("port {port}")),
         Source::Raw(raw, port) => Some(format!("{} port {port}", raw.said())),
+        Source::Device(..) => Some("a device".into()),
         Source::Carried(..) => None,
     };
     let elsewhere = (had.as_ref().and_then(at)).filter(|had| Some(had) != at(lend).as_ref());
@@ -506,7 +507,7 @@ pub fn renamed(data_dir: &Path, lend: &Lend, replace: bool) -> Result<(), ShareR
 /// or an account, because of `unsent` ([`crate::door::bound`]).
 pub fn unsent_words(name: &LendName, unsent: Unsent) -> String {
     let why = match unsent {
-        Unsent::Away => "nothing answers on its port",
+        Unsent::Away | Unsent::Device(_) => "nothing answers on its port",
         Unsent::Held(_) => {
             "what answers on its port isn’t what you approved: Keep sharing it first"
         }

@@ -8,6 +8,7 @@
 import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { label } from '../question.js?v=__VERSION__';
 import { get, post } from './routes.js?v=__VERSION__';
+import { ROUTE } from '../contract.js?v=__VERSION__';
 /** @import { Group, Lent } from './group.js?v=__VERSION__' */
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Said } from './home-reading.js?v=__VERSION__' */
@@ -52,7 +53,7 @@ import { get, post } from './routes.js?v=__VERSION__';
 const lentIn = (groups) => {
   const held = groups.filter((group) => group.removed === false);
   const ids = held.map(({ id }) => encodeURIComponent(id)).join(',');
-  return get(`/v1/lends/each?namespaces=${ids}`).then(
+  return get(`${ROUTE.LENDS_EACH}?namespaces=${ids}`).then(
     (each) => held.flatMap(({ id }) => each[id]?.lent ?? []),
     () => [],
   );

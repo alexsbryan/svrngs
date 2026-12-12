@@ -689,6 +689,19 @@ impl Net for OnWire {
             read
         })
     }
+    /// No device is on the wire: a device lend's door is a real endpoint's (device_tests.rs, tests/esp32_lamp.rs).
+    fn device<'a>(
+        &'a self,
+        _: &'a crate::device::Device,
+    ) -> crate::iroh::Later<'a, Option<Box<dyn crate::iroh::Duplex>>> {
+        Box::pin(async { None })
+    }
+    fn device_admits<'a>(
+        &'a self,
+        _: &'a crate::device::Device,
+    ) -> crate::iroh::Later<'a, (crate::device::Admits, String)> {
+        Box::pin(async { (crate::device::Admits::Off, "no device on the wire".into()) })
+    }
     /// What [`Wire::jobs`] says of `unit`, else that it isn't known.
     fn job(&self, unit: String, took: Option<u64>) -> crate::iroh::Later<'_, crate::job::Read> {
         let mut met = self.wire.0.lock().unwrap();
@@ -992,7 +1005,7 @@ impl Node {
             key: public,
             wire: wire.clone(),
         });
-        let rail = Arc::new(RingRail::new(&data_dir, Arc::new(key)));
+        let rail = super::rail_at(&data_dir, key);
         let token = crate::api::kept_token(&data_dir)?;
         let asked: std::collections::BTreeSet<Url> = asked.iter().cloned().collect();
         let groups = rail.namespaces().unwrap_or_default();
@@ -1042,7 +1055,7 @@ impl Node {
             key: SecretKey::from_bytes(&key.to_bytes()).public(),
             wire: wire.clone(),
         });
-        let rail = Arc::new(RingRail::new(&data_dir, Arc::new(key)));
+        let rail = super::rail_at(&data_dir, key);
         let token = crate::api::kept_token(&data_dir)?;
         let (held, _) = crate::tiers::Held::built(
             svrngs_core::relay::Meeting::of([], &[], &[]),

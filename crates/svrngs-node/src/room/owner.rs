@@ -15,6 +15,7 @@ use n0_future::task::AbortOnDropHandle;
 use svrngs_core::pass::Label;
 
 use super::{kept, port_of, serves, InRoom, On, Served, Turn, ROOM_FILE};
+use crate::door::{refuse, Kind};
 use crate::folder::carried::Handled;
 use crate::lend::{LendError, LendName};
 use crate::network::{guess, Whereabouts};
@@ -178,5 +179,5 @@ pub(super) async fn from_this_network(at: SocketAddr, request: Request, next: Ne
         (true, false) => format!("this is opened only at its own address on this WiFi, never by a name or another address: type http://{at}/ itself"),
         (false, _) => "this is opened only on the network of the computer that serves it".into(),
     };
-    crate::door::LendRefusal::closed(why)
+    refuse(Kind::Closed, why)
 }

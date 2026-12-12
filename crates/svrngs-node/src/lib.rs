@@ -77,6 +77,8 @@ pub mod plan;
 pub mod share;
 // How a lent service says it is used: its own links on `/`, read for `svrngs check` and at its lender's yes.
 pub mod described;
+// What the app contract marks deprecated, told so, and its uses counted (INTERFACE §15.3).
+pub mod going;
 // A lend's code, shown to the groups it reaches on its lender's yes: the rules, the walk, and the routes reading it.
 pub mod source;
 
@@ -90,6 +92,8 @@ pub mod door;
 pub mod events;
 pub mod http;
 pub mod lend;
+// A device that runs iroh, lent by its ticket through a pipe of the node's.
+pub mod device;
 // A borrow link: the key a group borrows one lend by (borrow-link).
 pub mod borrow;
 

@@ -940,7 +940,7 @@ fn the_review_s_case_between_computers() {
     );
     meet(&copies, &[jo, mia, away]);
     let want = crate::reference::state(TABLES, [&first, &jo_s, &sam_set]);
-    let pos = |c: &DbCopy| c.db.read("SELECT pos FROM magnets WHERE id = 'cat'", &[]).unwrap()["rows"].clone();
+    let pos = |c: &DbCopy| json!(c.db.read("SELECT pos FROM magnets WHERE id = 'cat'", &[]).unwrap())["rows"].clone();
     for (c, name) in [(jo, "Jo's"), (mia, "Mia's"), (away, "the offline")] {
         println!(
             "{name} copy: the cat at {}, keeping {:?}",

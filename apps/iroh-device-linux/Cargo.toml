@@ -1,0 +1,25 @@
+# iroh-device-linux: the device contract's lamp on any Linux computer, a Raspberry
+# Pi's LED or a printed state (README.md). A member of the svrngs workspace so the
+# gate's rustfmt, clippy and tests reach it; unshipped, so the size budget does not
+# count it. MIT OR Apache-2.0, as the ESP32 starter is.
+[package]
+name = "iroh-device-linux"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[[bin]]
+name = "iroh-lamp"
+path = "src/main.rs"
+
+[dependencies]
+getrandom = "0.3"
+# The iroh svrngs pins (crates/svrngs-node/Cargo.toml), with its own TLS, as svrngs's computers have.
+iroh = "=1.6.0"
+iroh-device = { path = "../iroh-device" }
+iroh-tickets = "=1.0.0"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "signal"] }
+
+[dev-dependencies]
+tempfile = "3"

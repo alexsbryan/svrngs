@@ -28,7 +28,7 @@ pub fn asked(
     if !source::askable(lend) || groups.is_empty() {
         return Ok(());
     }
-    if let Some(code) = lend.terms.source {
+    if let Some(code) = &lend.terms.source {
         return again(here, root, lend, code.since);
     }
     let ran = disk::suggested(answers, home.as_deref());

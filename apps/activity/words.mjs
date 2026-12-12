@@ -16,7 +16,7 @@ const PATH = Object.freeze({
 
 /**
  * What stopped an ask this computer's door refused, after "Refused: ". Each
- * is the door's own kind (crates/svrngs-node/src/door.rs `LendRefusal`), said
+ * is the door's own kind (contract/svrngs.yaml `Kind`), said
  * to the lender about the person who asked.
  */
 const REFUSED_HERE = Object.freeze({
@@ -35,6 +35,7 @@ const REFUSED_HERE = Object.freeze({
   limit: 'the app that asked has reached its limit for now',
   share: 'this computer has used its share of the relay, so a large answer waits',
   using: 'you are using it yourself for now',
+  kept: 'you keep that address back',
 });
 
 /** The same kinds from a friend's door, said to the person who asked. */
@@ -55,6 +56,7 @@ const REFUSED_THERE = Object.freeze({
   share: (lender) =>
     `${lender.their} computer has used its share of the relay, so a large answer waits`,
   using: (lender) => `${lender.they} is using it for now`,
+  kept: (lender) => `${lender.they} keeps that address back`,
 });
 
 /** Why an ask reached no one, as a sentence about the other computer. */
@@ -129,7 +131,7 @@ function facts({ in: came, out: went, ms, path }) {
     came > 0 && `${size(came)} in`,
     went > 0 && `${size(went)} out`,
     ms !== undefined && time(ms),
-    PATH[path],
+    PATH[path] ?? `path ${path}`,
   ];
   return moved.filter(Boolean).join(', ');
 }
@@ -145,20 +147,24 @@ const ENDED = Object.freeze({
     return `${fine ? 'Answered' : `Answered with status ${ask.status}`}${said.each}: ${said.facts}.`;
   },
   refused: (ask, said) => {
+    // A word Activity has no words for is still a refusal, said as svrngs gave it.
+    const given = () => `svrngs said “${ask.refusal}”`;
     if (ask.direction === 'asked-of-you')
-      return `Refused${said.each}: ${REFUSED_HERE[ask.refusal]}.`;
-    return `Refused${said.each}: ${REFUSED_THERE[ask.refusal](other(ask.person, 'the lender'))}.`;
+      return `Refused${said.each}: ${REFUSED_HERE[ask.refusal] ?? given()}.`;
+    const there = REFUSED_THERE[ask.refusal] ?? given;
+    return `Refused${said.each}: ${there(other(ask.person, 'the lender'))}.`;
   },
   cut: (ask, said) => `Cut off before it finished${said.each}: ${said.facts}.`,
   unreached: (ask, said) => {
     const unknown = ask.direction === 'asked-of-you' ? 'the asker' : 'the lender';
-    return `${capital(UNREACHED[ask.why](other(ask.person, unknown)))}${said.each}.${said.waited}`;
+    const why = UNREACHED[ask.why] ?? ((them) => `${UNREACHED.failed(them)}, “${ask.why}”`);
+    return `${capital(why(other(ask.person, unknown)))}${said.each}.${said.waited}`;
   },
 });
 
 /** An ask with no end said: running, or lost when the feed stopped while it ran. */
 const UNENDED = Object.freeze({
-  began: (ask) => ['running', `Running, ${PATH[ask.path]}.`],
+  began: (ask) => ['running', `Running, ${PATH[ask.path] ?? `path ${ask.path}`}.`],
   lost: () => ['lost', 'Not known how it ended: the feed stopped while it was running.'],
 });
 

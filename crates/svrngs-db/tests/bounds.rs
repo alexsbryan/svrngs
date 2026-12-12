@@ -185,7 +185,7 @@ fn a_device_past_its_share_is_muted_and_its_sets_before_stand() {
     let ask = b.ask().unwrap();
     let nine = Device::parse(&actor(9)).unwrap();
     assert!(ask.muted.contains(&nine), "named muted in the ask");
-    let rows = b.read("SELECT count(*) AS n FROM cards", &[]).unwrap();
+    let rows = json!(b.read("SELECT count(*) AS n FROM cards", &[]).unwrap());
     assert_eq!(rows["rows"][0]["n"], 5, "its sets before stand");
     let c = board(dir.path(), 3);
     for s in &sites {

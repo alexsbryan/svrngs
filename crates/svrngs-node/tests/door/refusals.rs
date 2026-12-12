@@ -251,7 +251,7 @@ async fn each_refusal_is_decided_before_the_service_is_asked() {
     drop(gone);
     for (path, status, mark) in [
         ("/lend/nothing/x", 404, Some("unlent")),
-        ("/lend/shelf/Auth/Keys", 403, Some("path")),
+        ("/lend/shelf/Auth/Keys", 403, Some("kept")),
         ("/lend/shelf/../x", 400, Some("path")),
         ("/lend/gone/x", 502, Some("away")),
         ("/lend/strict/x", 403, None),

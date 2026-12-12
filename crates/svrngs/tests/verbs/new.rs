@@ -267,7 +267,7 @@ async fn the_bare_command_prints_where_apps_reach_the_record() {
     let (status, text) = ask(node, "GET", at, &serde_json::Value::Null).await;
     assert_eq!(status, axum::http::StatusCode::NOT_FOUND, "{text}");
     let body: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(body["kind"], "not_held");
+    assert_eq!(body["refused"], "not_held");
 }
 
 /// `svrngs new` with svrngs running asks it to make the group, starting nothing (new-while-running). Watched failing

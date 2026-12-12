@@ -138,12 +138,13 @@ test('an empty answer reads as empty, and its connection serves the next ask', a
 });
 
 test('svrngs refusing says so, with its words and status', async (t) => {
-  const stand = standin((req, res) => json(res, 403, { error: 'not yours', kind: 'not_yours' }));
+  const said = { error: 'not yours', kind: 'closed', refused: 'not_yours' };
+  const stand = standin((req, res) => json(res, 403, said));
   t.after(stand.close);
   await assert.rejects(stand.client.ask('/v1/rail/append?namespace=g', {}), (e) => {
     assert.equal(e.message, 'svrngs refused /v1/rail/append: 403 not yours');
     assert.equal(e.status, 403);
-    assert.equal(e.answer.kind, 'not_yours');
+    assert.deepEqual(e.answer, said);
     return true;
   });
 });

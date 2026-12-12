@@ -102,9 +102,11 @@ fi
 # one wording (#110), look.css, svrngs's one look, so both look one way,
 # and away.html, a lend's computer that did not answer, so both say it
 # one way; session.js, whose realm for an app's own worker both workers
-# run (lend.js imports it); and the tab's icon and the Home Screen's, the
-# svrngs mark from its one home (docs/brand/).
-SHARED=(crates/svrngs-node/src/home/question.js crates/svrngs-node/src/home/session.js crates/svrngs-node/src/home/look.css crates/svrngs-node/src/home/away.html docs/brand/favicon.svg docs/brand/apple-touch-icon.png)
+# run (lend.js imports it); contract.js, the app contract's names, which
+# the page, its lend worker and the node read alike (contract/svrngs.yaml);
+# and the tab's icon and the Home Screen's, the svrngs mark from its one
+# home (docs/brand/).
+SHARED=(crates/svrngs-node/src/home/question.js crates/svrngs-node/src/home/session.js crates/svrngs-node/src/home/contract.js crates/svrngs-node/src/home/look.css crates/svrngs-node/src/home/away.html docs/brand/favicon.svg docs/brand/apple-touch-icon.png)
 PAGE=(index.html app.js store.js sw.js open.html open.js lend.js shim.js authority.js sign.html sign.js)
 mkdir -p "$OUT/page" "$OUT/ui" "$OUT/vendor"
 cp "${SHARED[@]}" "${PAGE[@]/#/$APP/}" "$OUT/"
@@ -122,7 +124,7 @@ MODULES=($(cd "$OUT" && echo page/*.js ui/*.js vendor/*.js))
 # The worker's SHELL, the build's: every module the page loads, from what
 # was copied, so a new flow is kept offline with no edit (web/sw.js). They go
 # first, right after the line's `[`, so the list may sit on one line or many.
-sed "s#^const SHELL = \[#const SHELL = [$(printf "'./%s?v=__VERSION__', " app.js store.js authority.js sign.js question.js "${MODULES[@]}")#" "$APP/sw.js" >"$OUT/sw.js"
+sed "s#^const SHELL = \[#const SHELL = [$(printf "'./%s?v=__VERSION__', " app.js store.js authority.js sign.js question.js contract.js "${MODULES[@]}")#" "$APP/sw.js" >"$OUT/sw.js"
 grep -q "'./ui/view.js?v=" "$OUT/sw.js" || { echo "build-web: web/sw.js has no line starting \`const SHELL = [\`, so the page's modules would not be kept offline" >&2; exit 1; }
 # The version is the content hash of the module and of every file stamped,
 # stamped into every shell URL and the service-worker cache name, so a

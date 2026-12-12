@@ -120,6 +120,28 @@ class Reach(unittest.TestCase):
         self.assertEqual(reached(tree(**{"r/package.json": "{}", "scripts/check.sh": runs, "scripts/run.mjs": "['r/']"})), (0, []))
         self.assertEqual(reached(tree(**{"web/vendor/x/package.json": "{}", "a/node_modules/y/package.json": "{}"})), (0, []))
 
+    def test_a_crate_built_elsewhere_holds_only_in_its_named_folder(self):
+        named = "apps/iroh-device-esp32/Cargo.toml"
+        self.assertEqual(reached(tree(**{named: "[package]\n"})), (0, []))
+        for unnamed in ("apps/iroh-device-esp32x/Cargo.toml", "apps/iroh-device-esp32/inner/Cargo.toml"):
+            status, broken = reached(tree(**{unnamed: "[package]\n"}))
+            self.assertEqual(status, 1, unnamed)
+            self.assertIn(f"{unnamed}: no step of scripts/check.sh builds it", broken[0])
+
+    def test_a_crate_built_elsewhere_locks_the_wire_at_the_workspace_s_versions(self):
+        def lock(**versions):
+            return "".join(f'[[package]]\nname = "{n}"\nversion = "{v}"\n\n' for n, v in versions.items())
+        ours = lock(iroh="1.4.2", **{"noq-proto": "1.4.0", "serde": "1.0.1"})
+        device = {"apps/iroh-device-esp32/Cargo.toml": "[package]\n", "Cargo.lock": ours}
+        same = lock(iroh="1.4.2", **{"noq-proto": "1.4.0", "serde": "1.0.9"})
+        self.assertEqual(reached(tree(**device, **{"apps/iroh-device-esp32/Cargo.lock": same})), (0, []))
+        off = lock(iroh="1.4.1", **{"noq-proto": "1.4.0"})
+        status, broken = reached(tree(**device, **{"apps/iroh-device-esp32/Cargo.lock": off}))
+        self.assertEqual(status, 1)
+        self.assertEqual(broken, ["BROKEN  apps/iroh-device-esp32/Cargo.lock: iroh 1.4.1, where the workspace locks 1.4.2, so the "
+                                  "device and svrngs may not speak one iroh: in apps/iroh-device-esp32, run "
+                                  "`cargo update -p iroh --precise 1.4.2`"])
+
     def test_a_file_a_step_only_names_runs_nothing(self):
         # A step whose message names docs/seams.tsv, a file naming the test,
         # with --ignored for another test: the named file runs nothing.

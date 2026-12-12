@@ -407,7 +407,7 @@ async fn llama_server_lent_by_its_kind_keeps_back_what_shows_one_person_s_chats(
         let body = String::from_utf8_lossy(answer.body()).into_owned();
         assert_eq!(
             (status.as_u16(), why.as_ref().and_then(|v| v.to_str().ok())),
-            (403, Some("path")),
+            (403, Some("kept")),
             "{method} {path} was not kept back: {body}"
         );
         assert!(
@@ -688,11 +688,11 @@ fn accepting() -> std::net::TcpListener {
     listener
 }
 
-/// `svrngs share` run twice: it runs svrngs when none runs, else declares and leaves; the password comes from a prompt
-/// and lives only in its 0600 store.
+/// `svrngs share` with no terminal declares to the svrngs running here; with none it exits 3, starting none (§15.7
+/// row 14). Plant: it runs svrngs.
 #[cfg(unix)]
 #[test]
-fn share_runs_when_svrngs_does_not_and_leaves_when_it_does() {
+fn share_with_no_terminal_asks_the_svrngs_running_here_and_starts_none() {
     let dir = tempfile::tempdir().unwrap();
     let logs = tempfile::tempdir().unwrap();
     let (first, second) = (accepting(), accepting());
@@ -704,23 +704,48 @@ fn share_runs_when_svrngs_does_not_and_leaves_when_it_does() {
     holds_lab(dir.path(), logs.path());
     let argv1 = ["share", p1.as_str(), "--kind", "pad", "--group", "Lab"];
     assert!(!argv1.iter().any(|a| a.contains("sams-own")));
-    let mut running = Program::start(
+    let mut alone = Program::start(
+        dir.path(),
+        &logs.path().join("alone"),
+        &argv1,
+        &format!("{SECRET}\n"),
+    );
+    // Waited on, never forever: a share that runs svrngs itself is killed and read as such.
+    let ended = (0..100).find_map(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        alone.child.try_wait().unwrap()
+    });
+    if ended.is_none() {
+        let _ = alone.child.kill();
+    }
+    let (code, said) = alone.ends();
+    let log = std::fs::read_to_string(logs.path().join("alone")).unwrap();
+    assert_eq!(code, 3, "{said:?} {log}");
+    assert!(
+        log.contains("svrngs is not running on this computer"),
+        "{log}"
+    );
+    assert!(
+        !dir.path().join("lends/pad.json").exists(),
+        "nothing was shared"
+    );
+
+    let mut running = runs(dir.path(), &logs.path().join("running"));
+    let (code, said) = Program::start(
         dir.path(),
         &logs.path().join("first"),
         &argv1,
         &format!("{SECRET}\n"),
-    );
-    running.until("Leave this running");
+    )
+    .ends();
+    assert_eq!(code, 0, "{said:?}");
     assert!(
-        running
-            .seen
-            .iter()
-            .any(|l| l.starts_with("You lend pad (port")
-                && l.contains("to Lab, as many")
-                && l.contains("as many at once as want it")),
-        "{:?}",
-        running.seen
+        said.iter().any(|l| l.starts_with("You lend pad (port")
+            && l.contains("to Lab, as many")
+            && l.contains("as many at once as want it")),
+        "{said:?}"
     );
+    let first_said = said;
 
     let argv2 = [
         "share",
@@ -759,6 +784,7 @@ fn share_runs_when_svrngs_does_not_and_leaves_when_it_does() {
         !said.iter().any(|l| l.contains("Leave this running")),
         "{said:?}"
     );
+    let said: Vec<String> = said.into_iter().chain(first_said).collect();
 
     let _ = running.child.kill();
     let (_, seen) = running.ends();
@@ -806,6 +832,13 @@ fn share_runs_when_svrngs_does_not_and_leaves_when_it_does() {
     drop((first, second));
 }
 
+/// svrngs over `dir` with no terminal, as a login runs it, running until it is killed.
+fn runs(dir: &Path, log: &Path) -> Program {
+    let mut running = Program::start(dir, log, &[], "");
+    running.until("Leave this running");
+    running
+}
+
 /// Sam's computer at `dir` holds Lab, made as `svrngs new Lab --as Sam`
 /// makes it: `share` lends only to a group it names (LENDING_SCOPE).
 fn holds_lab(dir: &Path, logs: &Path) {
@@ -842,8 +875,10 @@ fn room_asks_svrngs_running_here_and_keeps_it_across_a_restart() {
     let port = pad.local_addr().unwrap().port().to_string();
     holds_lab(dir.path(), logs.path());
     let argv = ["share", port.as_str(), "--kind", "pad", "--group", "Lab"];
-    let mut running = Program::start(dir.path(), &logs.path().join("share"), &argv, "pads\n");
-    running.until("Leave this running");
+    let mut running = runs(dir.path(), &logs.path().join("running"));
+    let (code, said) =
+        Program::start(dir.path(), &logs.path().join("share"), &argv, "pads\n").ends();
+    assert_eq!(code, 0, "{said:?}");
     let told = "Whenever svrngs runs here, these are exposed to this computer's WiFi: anyone on it can open them as you; nobody off it can. Each stays on the WiFi where you exposed it, until you close it on your home page.";
 
     let (code, said) =
@@ -961,6 +996,7 @@ fn share_readers_signs_in_once_and_keeps_what_readers_are_let_in_with() {
         .path()
         .join("secrets/lends/jellyfin/readers/authorization");
 
+    let mut running = runs(dir.path(), &logs.path().join("running"));
     let wrong = Program::start(
         dir.path(),
         &logs.path().join("wrong"),
@@ -978,10 +1014,10 @@ fn share_readers_signs_in_once_and_keeps_what_readers_are_let_in_with() {
     );
 
     let log = logs.path().join("right");
-    let mut right = Program::start(dir.path(), &log, &args, "group\npw-1\n");
-    right.until("Leave this running");
-    let _ = right.child.kill();
-    let (_, seen) = right.ends();
+    let (code, seen) = Program::start(dir.path(), &log, &args, "group\npw-1\n").ends();
+    assert_eq!(code, 0, "{seen:?}");
+    let _ = running.child.kill();
+    running.ends();
     let said = std::fs::read_to_string(&log).unwrap();
     let words = "Apps that read jellyfin are let in as that account";
     assert!(said.contains(words), "{said}");
@@ -1035,7 +1071,8 @@ fn a_send_is_kept_only_on_its_lender_s_yes() {
     let port = stand_in.local_addr().unwrap().port().to_string();
     let log = logs.path().join("share");
     holds_lab(dir.path(), logs.path());
-    let mut running = Program::start(
+    let mut running = runs(dir.path(), &logs.path().join("running"));
+    let shared = Program::start(
         dir.path(),
         &log,
         &[
@@ -1048,7 +1085,7 @@ fn a_send_is_kept_only_on_its_lender_s_yes() {
         ],
         "\n",
     );
-    running.until("Leave this running");
+    assert_eq!(shared.ends().0, 0);
     let _ = running.child.kill();
     let _ = running.ends();
     let declared = std::fs::read_to_string(dir.path().join("lends/llama-server.json")).unwrap();

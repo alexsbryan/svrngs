@@ -1,0 +1,10 @@
+[package]
+name = "svrngs-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The app contract's names and words in Rust, made by `cargo xtask contract` from contract/svrngs.yaml, the one home of every name an app relies on: a leaf, serde alone and no I/O. svrngs-node re-exports them."
+
+[dependencies]
+# The refusal words are serialized as spelt, for the door's feed (svrngs-node door/feed.rs `Outcome`).
+serde.workspace = true

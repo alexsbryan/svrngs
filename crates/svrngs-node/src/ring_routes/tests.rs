@@ -526,7 +526,7 @@ async fn a_call_with_a_key_cr_sqlite_cannot_unpack_is_answered_and_its_set_refus
     let (status, _) = state(inbound.clone(), Some(&bo), (NS, "board"), &call).await;
     assert_eq!(status, 200);
     let rows = db.read("SELECT * FROM cards", &[]).unwrap();
-    assert_eq!(rows["rows"], serde_json::json!([]), "none of it applied");
+    assert!(rows.rows.is_empty(), "none of it applied");
     assert_eq!(
         db.ask().unwrap().marks.len(),
         1,

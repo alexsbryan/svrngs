@@ -261,7 +261,7 @@ async fn a_members_authorize_answers_a_code_the_token_route_redeems() {
             "a path the lend refuses",
             refusing,
             String::new(),
-            Some("path"),
+            Some("kept"),
         ),
         (
             "a member naming no app",

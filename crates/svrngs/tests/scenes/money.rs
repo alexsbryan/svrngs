@@ -1,5 +1,5 @@
-//! The Money scene (apps/expenses): a correction counts only from its author's person, so another's is refused
-//! (EUDOXIA_JUDGE §2c, `Refused::Uncounted`).
+//! The Money scene (apps/expenses): Money's part of the record is its page's, so a program writes nothing there
+//! (INTERFACE §15.7 row 7).
 
 use std::time::Duration;
 
@@ -163,13 +163,11 @@ async fn money(engine: Engine) {
     let (status, said) = bo
         .post(&format!("/v1/rail/append?namespace={house}"), &erase)
         .await;
-    // The record refuses it as it is written, saying whose entry it is and
-    // what to do; nothing reaches either computer.
-    let whose = "Only Ada can change Ada’s entry, so the record would not count Bo’s change. Ask Ada to change it.";
-    assert_eq!(status, 422, "{said}");
+    // Refused before the record, as Money's part: nothing reaches either computer.
     assert_eq!(
-        said["error"], whose,
-        "Bo is told whose the entry is: {said}"
+        (status, &said["refused"]),
+        (403, &json!("not_its_part")),
+        "{said}"
     );
     for (who, both) in [(&bo, BOTH[0]), (&ada, BOTH[1])] {
         kept(who, &house, "the groceries").await;
@@ -182,7 +180,7 @@ async fn money(engine: Engine) {
         );
     }
 
-    // Ada's own correction of an entry of hers still counts (fence 2).
+    // A program on Ada's computer can't void an entry of hers either: she changes it on Money's page.
     let steps = json!([
         ["#what", "a lamp"],
         ["#amount", "12"],
@@ -194,13 +192,12 @@ async fn money(engine: Engine) {
     let (status, said) = ada
         .post(&format!("/v1/rail/append?namespace={house}"), &undo)
         .await;
-    assert!(status < 300, "{status} {said}");
-    let seen = opened(engine, &ada, &house, json!([])).await;
-    let said = seen["said"].as_str().unwrap_or_default();
-    assert!(
-        !said.contains("a lamp"),
-        "Ada's own correction counts: {seen:#}"
+    assert_eq!(
+        (status, &said["refused"]),
+        (403, &json!("not_its_part")),
+        "{said}"
     );
+    kept(&ada, &house, "a lamp").await;
 
     // Ada names Bo in on dinner; his open page asks him, unreopened (svrn-docs rings/demo/xenia/findings/index.md).
     // Plant: the page drawn once at load.
