@@ -440,6 +440,7 @@ async fn a_device_homed_on_a_relay_outside_the_node_s_is_reached_by_its_ticket()
 }
 
 /// **A lends folder unreadable at start binds no pipe; sharing the device again binds it**, at the port `share` prints.
+#[cfg(unix)]
 #[tokio::test]
 async fn a_pipe_unbound_at_start_is_bound_when_the_device_is_shared_again() {
     use std::os::unix::fs::PermissionsExt as _;
