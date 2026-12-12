@@ -380,6 +380,7 @@ impl Folders {
                         tracing::warn!(target: "folder", namespace = group, folder, %why, "synced: the step stopped short; the next one tries again, its kept state read again");
                     }
                 }
+                let waited = pace.due();
                 look = tokio::select! {
                     first = events.recv() => {
                         tokio::time::sleep(GATHER_FOR).await;
@@ -409,22 +410,13 @@ impl Folders {
                         tracing::debug!(target: "folder", namespace = group, folder, "synced: the step woken, the group's record having taken an act");
                         Look::Paths(BTreeSet::new())
                     }
-                    () = async {
-                        match retry {
-                            Some(d) => tokio::time::sleep(d).await,
-                            None => std::future::pending().await,
-                        }
-                    } => {
+                    // A branch with nothing to wait for is off: its sleep is made, never polled (tokio `select!`, `if`).
+                    () = tokio::time::sleep(retry.unwrap_or_default()), if retry.is_some() => {
                         tracing::debug!(target: "folder", namespace = group, folder, was_gone, "synced: the step woken again, for a file not written or a directory gone");
                         // A directory back from a disk unplugged may hold anything, so it is walked whole.
                         if was_gone { Look::Everything } else { Look::Paths(BTreeSet::new()) }
                     }
-                    () = async {
-                        match pace.due() {
-                            Some(at) => tokio::time::sleep_until(at.into()).await,
-                            None => std::future::pending().await,
-                        }
-                    } => {
+                    () = tokio::time::sleep_until(waited.unwrap_or(due).into()), if waited.is_some() => {
                         let paths = pace.take_waiting();
                         tracing::debug!(target: "folder", namespace = group, folder, paths = paths.len(), "synced: the step woken for changes that waited their window or the hour");
                         Look::Paths(paths.iter().map(|p| dir.join(p.as_str())).collect())
