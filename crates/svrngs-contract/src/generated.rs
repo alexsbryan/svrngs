@@ -471,3 +471,549 @@ impl serde::Serialize for SqlWord {
         to.serialize_str(self.as_str())
     }
 }
+
+/// The groups this computer holds, its key, and its declared share.
+#[derive(Debug, serde::Serialize)]
+pub struct Groups<GroupsT, KeyT, ShareT> {
+    /// `Array<Group>`
+    pub groups: GroupsT,
+    /// `string`
+    pub key: KeyT,
+    /// `number | null`
+    pub share: ShareT,
+}
+
+/// A group this computer holds. Each `null` is what this computer cannot read of it, never none.
+#[derive(Debug, serde::Serialize)]
+pub struct Group<
+    IdT,
+    NameT,
+    PersonT,
+    RemovedT,
+    RemovalsT,
+    LeftT,
+    KeepsT,
+    MadeT,
+    FoldersT,
+    WaitingT,
+    VanishedT,
+    ConflictsT,
+    VisitingT,
+    SlotsT,
+    FallbackT,
+    VacatesT,
+    OfferedT,
+    OlderT,
+> {
+    /// `string`
+    pub id: IdT,
+    /// `string | null`
+    pub name: NameT,
+    /// `string | null`
+    pub person: PersonT,
+    /// `boolean | null`
+    pub removed: RemovedT,
+    /// `Array<Removal> | null`
+    pub removals: RemovalsT,
+    /// `boolean | null`
+    pub left: LeftT,
+    /// `boolean | null`
+    pub keeps: KeepsT,
+    /// `{ name: string, maker: string | null, since: number | null } | null`
+    pub made: MadeT,
+    /// `Array<string> | null`
+    pub folders: FoldersT,
+    /// `Array<[string | null, number]> | null`
+    pub waiting: WaitingT,
+    /// `Array<string>`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vanished: Option<VanishedT>,
+    /// `Array<Conflict> | null`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conflicts: Option<ConflictsT>,
+    /// `Array<Visit> | null`
+    pub visiting: VisitingT,
+    /// `number | null`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slots: Option<SlotsT>,
+    /// `"fallback" | "unanswered" | "emergency" | null`
+    pub fallback: FallbackT,
+    /// `true`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vacates: Option<VacatesT>,
+    /// `{ to_you: boolean, person: string | null }`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offered: Option<OfferedT>,
+    /// `string`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub older: Option<OlderT>,
+}
+
+/// A file with several versions, its folder here, its path, and each version's place, the one at the path first.
+#[derive(Debug, serde::Serialize)]
+pub struct Conflict<DirT, PathT, CopiesT> {
+    /// `string`
+    pub dir: DirT,
+    /// `string`
+    pub path: PathT,
+    /// `Array<string>`
+    pub copies: CopiesT,
+}
+
+/// A guest visiting now, whose guest, by name and first key, and until when, in seconds.
+#[derive(Debug, serde::Serialize)]
+pub struct Visitor<GuestT, HostT, HostKeyT, UntilT> {
+    /// `string`
+    pub guest: GuestT,
+    /// `string`
+    pub host: HostT,
+    /// `string`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host_key: Option<HostKeyT>,
+    /// `number`
+    pub until: UntilT,
+}
+
+/// A person, by their name, their first key, and when they joined.
+#[derive(Debug, serde::Serialize)]
+pub struct Named<PersonT, PersonKeyT, JoinedT> {
+    /// `string`
+    pub person: PersonT,
+    /// `string`
+    pub person_key: PersonKeyT,
+    /// `Joined`
+    pub joined: JoinedT,
+}
+
+/// A group's people, a row for each key.
+#[derive(Debug, serde::Serialize)]
+pub struct People<NamespaceT, PeopleT> {
+    /// `string`
+    pub namespace: NamespaceT,
+    /// `Array<PeopleRow>`
+    pub people: PeopleT,
+}
+
+/// A removal, a leave or an ask to remove, by whom and of whom, each by name, key and when they joined, and when, in seconds.
+#[derive(Debug, serde::Serialize)]
+pub struct Removal<SaidT, ByT, ByKeyT, ByJoinedT, OfT, OfKeyT, OfJoinedT, AtT> {
+    /// `string`
+    pub said: SaidT,
+    /// `string`
+    pub by: ByT,
+    /// `string`
+    pub by_key: ByKeyT,
+    /// `Joined`
+    pub by_joined: ByJoinedT,
+    /// `string`
+    pub of: OfT,
+    /// `string`
+    pub of_key: OfKeyT,
+    /// `Joined`
+    pub of_joined: OfJoinedT,
+    /// `number`
+    pub at: AtT,
+}
+
+/// What a group's people lend, the computers that did not say, by how, the group's shelf, and the apps whose files changed, `null` when that cannot be read.
+#[derive(Debug, serde::Serialize)]
+pub struct Lends<LentT, UnansweredT, UnheardT, RefusedT, OlderT, ShelfT, ChangedT> {
+    /// `Array<Lent>`
+    pub lent: LentT,
+    /// `Array<Named>`
+    pub unanswered: UnansweredT,
+    /// `Array<Named>`
+    pub unheard: UnheardT,
+    /// `Array<Named>`
+    pub refused: RefusedT,
+    /// `Array<Named>`
+    pub older: OlderT,
+    /// `Array<Shelved>`
+    pub shelf: ShelfT,
+    /// `Array<Change> | null`
+    pub changed: ChangedT,
+}
+
+/// A lend, whose computer lends it, its name and kind, and what it declares. `group` is the group's id, for an app the group carries.
+#[derive(Debug, serde::Serialize)]
+pub struct Lend<
+    KeyT,
+    RelayT,
+    NameT,
+    KindT,
+    PersonT,
+    GroupT,
+    AsksT,
+    ReadsT,
+    ReadingT,
+    VersionT,
+    LimitT,
+    UsingT,
+    AnsweringT,
+    UnreadyT,
+    CheckT,
+    TitleT,
+    AboutT,
+    BroughtT,
+    SourceT,
+    SinceT,
+    ForProgramsT,
+    RawT,
+    MineT,
+    PartOfT,
+    UsualT,
+> {
+    /// `string`
+    pub key: KeyT,
+    /// `string | null`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay: Option<RelayT>,
+    /// `string`
+    pub name: NameT,
+    /// `string`
+    pub kind: KindT,
+    /// `string`
+    pub person: PersonT,
+    /// `string | null`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<GroupT>,
+    /// `string`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asks: Option<AsksT>,
+    /// `Array<string>`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reads: Option<ReadsT>,
+    /// `Array<ReadLend>`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reading: Option<ReadingT>,
+    /// `number | null`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<VersionT>,
+    /// `number`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<LimitT>,
+    /// `number`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub using: Option<UsingT>,
+    /// `boolean`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answering: Option<AnsweringT>,
+    /// `number`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unready: Option<UnreadyT>,
+    /// `string | null`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check: Option<CheckT>,
+    /// `string | null`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<TitleT>,
+    /// `string | null`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub about: Option<AboutT>,
+    /// `{ by_key: string, at: number } | null`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub brought: Option<BroughtT>,
+    /// `{ since: number, files: string } | null`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<SourceT>,
+    /// `number`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub since: Option<SinceT>,
+    /// `boolean`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub for_programs: Option<ForProgramsT>,
+    /// `"udp" | "tcp" | null`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub raw: Option<RawT>,
+    /// `{ back: { at: number } | "done" | null, held: Held }`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mine: Option<MineT>,
+    /// `string`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part_of: Option<PartOfT>,
+    /// `number`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usual: Option<UsualT>,
+}
+
+/// A lend its open names, `sends`, the rows it may send to, ticked apart, `sending` when the last yes named it.
+#[derive(Debug, serde::Serialize)]
+pub struct ReadLend<LabelT, PersonT, NameT, KindT, TickedT, NewT, SendsT, SendingT> {
+    /// `string`
+    pub label: LabelT,
+    /// `string`
+    pub person: PersonT,
+    /// `string`
+    pub name: NameT,
+    /// `string`
+    pub kind: KindT,
+    /// `boolean`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ticked: Option<TickedT>,
+    /// `boolean`
+    pub new: NewT,
+    /// `Array<string>`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sends: Option<SendsT>,
+    /// `boolean`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sending: Option<SendingT>,
+}
+
+/// An app on the group's shelf, by its kind, and its own page's line, null where its page says none.
+#[derive(Debug, serde::Serialize)]
+pub struct Shelved<NameT, WordsT> {
+    /// `string`
+    pub name: NameT,
+    /// `string | null`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub words: Option<WordsT>,
+}
+
+/// An app whose files changed in a group, who changed them, by name and first key, and when, in seconds.
+#[derive(Debug, serde::Serialize)]
+pub struct Change<GroupT, AppT, ByT, ByKeyT, AtT> {
+    /// `string`
+    pub group: GroupT,
+    /// `string`
+    pub app: AppT,
+    /// `string`
+    pub by: ByT,
+    /// `string`
+    pub by_key: ByKeyT,
+    /// `number`
+    pub at: AtT,
+}
+
+/// An entry in a group's record, as an app reads it: who signed it and when, in its signer's own order, and what it says.
+#[derive(Debug, serde::Serialize)]
+pub struct Entry<IdT, ActorT, PersonT, PersonKeyT, SeqT, TsUnixT, CorrectsT, VoidedT, PayloadT, OnBehalfOfT> {
+    /// `string`
+    pub id: IdT,
+    /// `string`
+    pub actor: ActorT,
+    /// `string`
+    pub person: PersonT,
+    /// `string`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person_key: Option<PersonKeyT>,
+    /// `number`
+    pub seq: SeqT,
+    /// `number`
+    pub ts_unix: TsUnixT,
+    /// `string`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corrects: Option<CorrectsT>,
+    /// `boolean`
+    pub voided: VoidedT,
+    /// `Record<string, unknown>`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payload: Option<PayloadT>,
+    /// `string`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on_behalf_of: Option<OnBehalfOfT>,
+}
+
+/// One person's time in the group, by name and first key, each end in seconds or `null`.
+#[derive(Debug, serde::Serialize)]
+pub struct Span<PersonT, JoinedT, LeftT, PersonKeyT> {
+    /// `string`
+    pub person: PersonT,
+    /// `number | null`
+    pub joined: JoinedT,
+    /// `number | null`
+    pub left: LeftT,
+    /// `string`
+    pub person_key: PersonKeyT,
+}
+
+/// A folder app's own entries, each `kind` without the app's name, and who reads them: the person asking, the group, its people's names and their times in it, and the group's page and the app's link there, each a string, `null` where none, or `{unread}` with why.
+#[derive(Debug, serde::Serialize)]
+pub struct Acts<YouT, YouKeyT, GroupT, PageT, LinkT, PeopleT, SpansT, OpsT> {
+    /// `string`
+    pub you: YouT,
+    /// `string`
+    pub you_key: YouKeyT,
+    /// `string`
+    pub group: GroupT,
+    /// `unknown`
+    pub page: PageT,
+    /// `unknown`
+    pub link: LinkT,
+    /// `Array<string>`
+    pub people: PeopleT,
+    /// `Array<Span> | null`
+    pub spans: SpansT,
+    /// `Array<Entry>`
+    pub ops: OpsT,
+}
+
+/// An entry just written, as its line was signed, `op` whole.
+#[derive(Debug, serde::Serialize)]
+pub struct Written<IdT, SeqT, ActorT, TsUnixT, NamespaceT, OpT> {
+    /// `string`
+    pub id: IdT,
+    /// `number`
+    pub seq: SeqT,
+    /// `string`
+    pub actor: ActorT,
+    /// `number`
+    pub ts_unix: TsUnixT,
+    /// `string`
+    pub namespace: NamespaceT,
+    /// `Record<string, unknown>`
+    pub op: OpT,
+}
+
+/// A group's record as this computer holds it: every entry, the group's own with no `payload` and voided ones with `voided: true`; what it lacks, each with its `message`; how many lines it holds, whether it holds them all, and its people.
+#[derive(Debug, serde::Serialize)]
+pub struct Log<NamespaceT, OpsT, GapsT, HeldT, CompleteT, PeopleT> {
+    /// `string`
+    pub namespace: NamespaceT,
+    /// `Array<Entry>`
+    pub ops: OpsT,
+    /// `Array<{ message: string }>`
+    pub gaps: GapsT,
+    /// `number`
+    pub held: HeldT,
+    /// `boolean`
+    pub complete: CompleteT,
+    /// `Array<PeopleRow>`
+    pub people: PeopleT,
+}
+
+/// A read's rows, at most its bounds; `more` when there were more; `syncing` while this computer's copy hasn't caught up with the group's.
+#[derive(Debug, serde::Serialize)]
+pub struct SqlRead<RowsT, MoreT, SyncingT> {
+    /// `Array<Record<string, unknown>>`
+    pub rows: RowsT,
+    /// `boolean`
+    pub more: MoreT,
+    /// `true`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub syncing: Option<SyncingT>,
+}
+
+/// The rows a write changed.
+#[derive(Debug, serde::Serialize)]
+pub struct SqlWritten<CountT> {
+    /// `number`
+    pub count: CountT,
+}
+
+/// The lends a page reads that its person said yes to; those new since, with no address; and the lenders whose computers did not answer, by name. `new` is there only when one is.
+#[derive(Debug, serde::Serialize)]
+pub struct Reads<LendsT, NewT, UnansweredT> {
+    /// `Array<Readable>`
+    pub lends: LendsT,
+    /// `Array<Unread>`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub new: Option<NewT>,
+    /// `Array<string>`
+    pub unanswered: UnansweredT,
+}
+
+/// A lend a page reads that its person hasn't said yes to yet.
+#[derive(Debug, serde::Serialize)]
+pub struct Unread<KindT, NameT, LenderT> {
+    /// `string`
+    pub kind: KindT,
+    /// `string`
+    pub name: NameT,
+    /// `string`
+    pub lender: LenderT,
+}
+
+/// An ask through this computer's door, as it began or ended: never what was asked. `group` is the group's id, absent with `person` `null` where svrngs can't say who asked.
+#[derive(Debug, serde::Serialize)]
+pub struct Event<
+    IdT,
+    AtT,
+    DirectionT,
+    PersonT,
+    GroupT,
+    LendT,
+    StateT,
+    OutcomeT,
+    StatusT,
+    RefusalT,
+    WhyT,
+    InT,
+    OutT,
+    MsT,
+    PathT,
+> {
+    /// `number`
+    pub id: IdT,
+    /// `string`
+    pub at: AtT,
+    /// `"asked-of-you" | "you-asked"`
+    pub direction: DirectionT,
+    /// `{ name: string, key: string } | null`
+    pub person: PersonT,
+    /// `string`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<GroupT>,
+    /// `string`
+    pub lend: LendT,
+    /// `"began" | "ended"`
+    pub state: StateT,
+    /// `"answered" | "refused" | "cut" | "unreached"`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<OutcomeT>,
+    /// `number`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<StatusT>,
+    /// `Kind`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<RefusalT>,
+    /// `"no-path" | "not-admitted" | "asleep" | "late" | "failed"`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<WhyT>,
+    /// `number`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#in: Option<InT>,
+    /// `number`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub out: Option<OutT>,
+    /// `number`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ms: Option<MsT>,
+    /// `"direct" | "relayed" | "unknown"`
+    pub path: PathT,
+}
+
+/// A lend's code, whose it is, the files, and how many wait for its lender's yes.
+#[derive(Debug, serde::Serialize)]
+pub struct Source<PersonT, NameT, ReadAtT, FilesT, WaitingT> {
+    /// `string`
+    pub person: PersonT,
+    /// `string`
+    pub name: NameT,
+    /// `number`
+    pub read_at: ReadAtT,
+    /// `Array<SourceFile>`
+    pub files: FilesT,
+    /// `number`
+    pub waiting: WaitingT,
+}
+
+/// A file of a lend's code, shown, with the route it is read at, or not, and why.
+#[derive(Debug, serde::Serialize)]
+pub struct SourceFile<PathT, BytesT, ChangedT, ShownT, WhyT, ReadT> {
+    /// `string`
+    pub path: PathT,
+    /// `number`
+    pub bytes: BytesT,
+    /// `number`
+    pub changed: ChangedT,
+    /// `boolean`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shown: Option<ShownT>,
+    /// `"binary" | "too-big" | "link" | "other-name"`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<WhyT>,
+    /// `string`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read: Option<ReadT>,
+}

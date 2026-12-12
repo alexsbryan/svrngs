@@ -241,7 +241,7 @@ What is made from the document is checked in, and the cheap step
 `contract` (`cargo xtask contract --check`, `xtask/src/contract.rs`) makes
 it again in memory and fails on any difference, naming the file:
 `crates/svrngs-contract/src/generated.rs`, the names and refusal words the
-node takes, and
+node takes and a serde struct of each object schema, and
 `crates/svrngs-node/src/home/contract.js`, the same names, each
 refusal word's status (`STATUS`), and a JSDoc typedef of each schema,
 for the home page and the phone's page and worker. `cargo xtask contract`

@@ -867,8 +867,10 @@ aws-lc group, which a computer offers, in memory, and svrngs-node's
 one home of every header, route, refusal word and rule an app relies on
 (svrn-docs `INTERFACE.md` §15). A leaf, serde alone and no I/O. The node
 re-exports its names under the node's own (`door::KEY_HEADER`,
-`surface::READS_PATH`), and refuses by its `Kind`, each word at its one
-status (`door::refuse`); and `crates/svrngs-node/src/home/contract.js`, made
+`surface::READS_PATH`), refuses by its `Kind`, each word at its one
+status (`door::refuse`), and answers in its structs, one for each object
+schema, whose field names the compiler holds a handler to and whose
+fields' types are the handler's own; and `crates/svrngs-node/src/home/contract.js`, made
 beside it, gives the same names to the home page, the phone's page and its
 lend worker, whose own refusals take the same shape and statuses
 (`web/lend.js` `say`, by `STATUS`), and a JSDoc typedef of each of the

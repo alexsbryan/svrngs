@@ -41,7 +41,8 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
         + &set_of("RecordWord", "kind", "kind(self) -> Kind")?
         + &set_of("GateWord", "kind", "kind(self) -> Kind")?
         + &set_of("BlobWord", "kind", "kind(self) -> Kind")?
-        + &set_of("SqlWord", "kind", "kind(self) -> Kind")?;
+        + &set_of("SqlWord", "kind", "kind(self) -> Kind")?
+        + &structs(&doc)?;
     let kinds = words(&doc, "Kind", "status")?;
     let mut same = true;
     let js = js(&head, &sets, &data) + &statuses(&kinds) + &typedefs(&doc)?;
@@ -269,3 +270,29 @@ fn typedefs(doc: &Value) -> Result<String, String> {
     }
     Ok(out)
 }
+
+/// Each object schema as a serde struct, its field names held by the compiler; each field's type a parameter, `<Field>T`,
+/// the handler's own, which serializes as the schema says.
+fn structs(doc: &Value) -> Result<String, String> {
+    let mut out = String::new();
+    let schemas = part::<serde_yaml::Mapping>(doc, "components.schemas")?;
+    for (name, s) in schemas.iter().filter(|(_, s)| s["properties"].is_mapping()) {
+        let name = name.as_str().ok_or("a schema's name is text")?;
+        let (about, mut body) = (s["description"].as_str().unwrap_or(name), String::new());
+        let types: Vec<_> = fields(s).map(|(f, ..)| variant(f) + "T").collect();
+        for ((f, req, p), t) in fields(s).zip(&types) {
+            let f = if f == "in" { "r#in" } else { f };
+            let skip = if req { "" } else { SKIP };
+            let t = if req { t.clone() } else { format!("Option<{t}>") };
+            body += &format!("    /// `{}`\n{skip}    pub {f}: {t},\n", ts(p));
+        }
+        let one = format!("pub struct {name}<{}> {{", types.join(", "));
+        let many = format!("pub struct {name}<\n    {},\n> {{", types.join(",\n    "));
+        let head = if one.len() <= 120 { one } else { many };
+        out += &format!("\n/// {about}\n#[derive(Debug, serde::Serialize)]\n{head}\n{body}}}\n");
+    }
+    Ok(out)
+}
+
+/// What a field the document doesn't require says when it is `None`: nothing.
+const SKIP: &str = "    #[serde(skip_serializing_if = \"Option::is_none\")]\n";
