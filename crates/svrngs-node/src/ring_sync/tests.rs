@@ -71,7 +71,7 @@ impl Journal {
         self.0.digest(NS)
     }
     fn admit(&self, _: &Roster, _: &dyn RingVerifier) -> Result<Admission, RailError> {
-        self.0.admission(NS)
+        self.0.admission(NS).map(std::sync::Arc::unwrap_or_clone)
     }
     fn ingest(&self, op: &Op<SignedOp>) -> Result<bool, RailError> {
         Ok(self.0.ingest_all(NS, std::slice::from_ref(op))? == 1)

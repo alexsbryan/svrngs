@@ -24,8 +24,7 @@ fn let_in(rail: &RingRail, joining: u8, person: &str) {
     );
 }
 
-/// **The register is caught up from the tail** (ceiling-4): the kept fold equals the whole file's, refolded when any
-/// act arrives or the seed changes.
+/// **The register is caught up from the tail** (ceiling-4): kept through a line moving no verdict, else folded again.
 #[test]
 fn the_kept_register_is_the_whole_files_and_folds_again_when_membership_moves() {
     use crate::oplog::Oplog;
@@ -70,7 +69,7 @@ fn the_kept_register_is_the_whole_files_and_folds_again_when_membership_moves() 
 
     let seed = || other.seed().unwrap().unwrap();
     other.append(record("x"), &key(2), &seed(), &Ed25519Verifier).unwrap();
-    kept_before("a record, from another handle", false);
+    kept_before("a record, from another handle", true);
     assert_eq!(step("a record, from another handle"), 2);
 
     let link = other

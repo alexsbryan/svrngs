@@ -34,6 +34,8 @@ import { Badge } from '../ui/badge.js?v=__VERSION__';
  * @property {string[] | null} folders
  * @property {[string | null, number][] | null} waiting a fetch that found no holder, by writer's person
  * @property {string[]} [vanished] its folders whose directory is gone from this computer, so nothing was deleted (synced.rs `step`)
+ * @property {[string, Waits][]} [waits] its folders whose changes wait, and why (pacing.rs `Waits`)
+ * @property {number | null} [paced] when this computer may write in it again (Unix seconds), having written a lot this hour (`RingRail::paced`); null when that cannot be read
  * @property {Conflict[] | null} [conflicts] each file with several versions in its folders here, `null` when unread
  * @property {Visit[] | null} visiting
  * @property {number | null} [slots] how many each computer can have visiting at once, the keeper's say or the default
@@ -41,6 +43,13 @@ import { Badge } from '../ui/badge.js?v=__VERSION__';
  * @property {true} [vacates] whether they keep its order of removals and leaving without handing it on leaves nobody keeping it
  * @property {{ to_you: boolean, person: string | null }} [offered] a hand-on of its order of removals waiting on its Accept, to this computer or from it, and who is at its other end
  * @property {string} [older] what is said of a group an older svrngs made, which nothing in changes now (svrngs-core `made_older`)
+ */
+
+/**
+ * Why a folder's changes wait (pacing.rs `Waits`): a path that changes
+ * often goes once each `every` seconds; this computer, writing a lot, sends
+ * them as one at `at` (Unix seconds).
+ * @typedef {{ why: 'often', every: number } | { why: 'paced', at: number }} Waits
  */
 
 /**

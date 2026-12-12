@@ -2351,3 +2351,29 @@ test('the shared folder opened twice is said opened once', async () => {
   assert.equal(page.lines().filter((line) => line.startsWith('FOLDER: opened')).length, 2);
   assert.deepEqual(page.went, []);
 });
+
+// Paced, said with when (DESIGN §3, item 7, and §6; surface.rs `Held`
+// `waits`, `paced`): a folder that changes often, one waiting on this
+// computer's hour with the time it goes, and This computer's line for the
+// group. Planted, watched failing: group-folder.js `said` saying nothing.
+test('a paced folder and a paced computer are each said, with when', async () => {
+  const at = 1_791_000_000;
+  const [often, paced] = ['/home/ada/garden', '/home/ada/house'];
+  const waits = [
+    [often, { why: 'often', every: 60 }],
+    [paced, { why: 'paced', at }],
+  ];
+  const seen = { groups: [group({ name: 'House', folders: [often, paced], waits, paced: at })] };
+  const page = await home(ada(seen), '/?group=house');
+  const said = page.text('#group-house p').join('\n');
+  assert.ok(said.includes('garden changes often, so it syncs once a minute.'), said);
+  assert.ok(said.includes('This computer is writing a lot, so house’s changes wait until'), said);
+  const computer = await home(ada(seen), '/?view=computer&stayed');
+  const network = computer.text('#network > p').join('\n');
+  assert.ok(
+    network.includes(
+      'This computer is writing a lot in House, so its shared folders and apps there wait until',
+    ),
+    network,
+  );
+});

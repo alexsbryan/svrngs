@@ -265,12 +265,18 @@ impl crate::Store for Memory {
                     .collect(),
             });
         let verifier = &crate::Ed25519Verifier;
+        let mut recent = crate::Recent::default();
+        let data = held
+            .iter()
+            .filter(|op| op.actor == actor && op.kind.act.inert());
+        data.for_each(|op| recent.add(op.ts_unix));
         let (authored, answer) = f(crate::Held {
             acts: &held,
             skipped: &[],
             tip,
             verifier,
             kept: None,
+            recent: Some(&recent),
         });
         for line in authored.iter().flat_map(|a| a.lines()) {
             self.0.borrow_mut().insert(line.clone());
