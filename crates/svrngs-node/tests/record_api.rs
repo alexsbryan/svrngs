@@ -638,29 +638,41 @@ fn told(headers: &axum::http::HeaderMap) -> Option<String> {
     said.map(|v| v.to_str().unwrap().to_string())
 }
 
-/// **Each route the app contract names says which contract answered** (INTERFACE §15.2); svrngs's own none. Planted:
-/// the layer gone; every route told.
+/// The promised verb answers with the contract version. Plants: layer gone, all stamped, activity on POST, live missing GET.
 #[tokio::test]
 async fn each_route_the_contract_names_says_its_version_and_svrngs_own_say_none() {
     let dir = tempfile::tempdir().unwrap();
     let node = start(1, &dir).await;
     let api = node.api_addr();
     let version = Some(svrngs_contract::CONTRACT.to_string());
-    let loopback = svrngs_contract::PATHS
-        .iter()
-        .filter(|p| p.starts_with("/v1/"));
-    for path in loopback {
-        // Asked by GET whatever its method, so a refusal or a 405 is an answer of the route too; its head alone read, as
-        // /v1/activity's body never ends.
-        let answer = app().get(format!("http://{api}{path}")).asked_as_you();
-        let answer = answer.sent().await.unwrap();
-        assert_eq!(
-            told(answer.headers()),
-            version,
-            "{path}, {}",
-            answer.status()
-        );
+    let doc: serde_json::Value =
+        serde_json::from_str(include_str!("../../../contract/svrngs.json")).unwrap();
+    for (path, methods) in doc["paths"].as_object().unwrap() {
+        for (verb, op) in methods.as_object().unwrap() {
+            if op["tags"][0] != "loopback" || op["deprecated"] == true {
+                continue;
+            }
+            // Read only the head. Activity never ends. Missing input may be refused, but the promised verb must exist.
+            let method = verb.to_uppercase().parse().unwrap();
+            let ask = app()
+                .request(method, format!("http://{api}{path}"))
+                .asked_as_you();
+            let answer = ask.sent().await.unwrap();
+            let status = answer.status().as_u16();
+            assert_ne!(status, 405, "{verb} {path}");
+            assert_eq!(told(answer.headers()), version, "{verb} {path}, {status}");
+        }
     }
+    let wrong = app()
+        .get(format!("http://{api}/v1/proof"))
+        .asked_as_you()
+        .sent()
+        .await
+        .unwrap();
+    assert_eq!(
+        (wrong.status().as_u16(), told(wrong.headers())),
+        (405, version.clone())
+    );
     let stale = app().get(format!("http://{api}/v1/groups"));
     let stale = stale
         .header("authorization", "Svrngs stale")

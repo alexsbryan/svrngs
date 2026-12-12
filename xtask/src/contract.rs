@@ -30,6 +30,16 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
     let paths: BTreeMap<String, BTreeMap<String, Value>> = part(&doc, "paths")?;
     // A path whose every operation is deprecated is told by its mark, `DEPRECATED`, and is not one of the promised.
     let open = |op: &Value| op["operationId"].is_string() && op["deprecated"] != true;
+    // The node binds handlers under its own middleware. Only the document names their methods and paths.
+    let mut bindings = String::from("\n#[macro_export]\nmacro_rules! loopback {\n");
+    for (path, methods) in &paths {
+        for (verb, op) in methods.iter().filter(|(_, op)| open(op) && op["tags"][0] == "loopback") {
+            let id: String = part(op, "operationId")?;
+            bindings += &format!(
+                "    ({id}, $handler:expr) => {{\n        axum::Router::new().route({path:?}, axum::routing::{verb}($handler))\n    }};\n"
+            );
+        }
+    }
     let paths = paths.into_iter().filter(|(_, ops)| ops.values().any(open));
     let paths: Vec<String> = paths.map(|(path, _)| path).collect();
     let sets = [
@@ -44,6 +54,8 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
         Ok(set(name, &about, &words(&doc, name, to)?, sig))
     };
     let rust = rust(&head, &version, &sets, (&data, &paths))
+        + &bindings
+        + "}\n"
         + &set_of("Kind", "status", "status(self) -> u16")?
         + &set_of("RecordWord", "kind", "kind(self) -> Kind")?
         + &set_of("GateWord", "kind", "kind(self) -> Kind")?

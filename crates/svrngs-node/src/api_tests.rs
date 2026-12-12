@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #![allow(clippy::disallowed_methods, reason = "a test dials what it runs")]
 use super::*;
-use axum::routing::{any, get};
+use axum::routing::{any, get, post};
 
 /// svrngs starts without ::1 only with no IPv6 at all (`EAFNOSUPPORT`); ::1 off (`EADDRNOTAVAIL`) stops it. Plant: any
 /// refusal but "in use" carried on.

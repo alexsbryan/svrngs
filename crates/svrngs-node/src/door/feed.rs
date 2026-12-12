@@ -238,8 +238,5 @@ pub(super) async fn heard(axum::extract::State(feed): axum::extract::State<Feed>
 }
 
 pub(crate) fn router(feed: Feed) -> axum::Router {
-    let heard = axum::routing::get(heard);
-    axum::Router::new()
-        .route("/v1/activity", heard)
-        .with_state(feed)
+    svrngs_contract::loopback!(activity, heard).with_state(feed)
 }

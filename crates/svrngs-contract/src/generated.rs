@@ -79,6 +79,49 @@ pub const LEND_INERT: [(&str, &str); 3] = [
     ("x-content-type-options", "nosniff"),
 ];
 
+#[macro_export]
+macro_rules! loopback {
+    (activity, $handler:expr) => {
+        axum::Router::new().route("/v1/activity", axum::routing::get($handler))
+    };
+    (contract, $handler:expr) => {
+        axum::Router::new().route("/v1/contract", axum::routing::get($handler))
+    };
+    (groups, $handler:expr) => {
+        axum::Router::new().route("/v1/groups", axum::routing::get($handler))
+    };
+    (lends, $handler:expr) => {
+        axum::Router::new().route("/v1/lends", axum::routing::get($handler))
+    };
+    (lendsEach, $handler:expr) => {
+        axum::Router::new().route("/v1/lends/each", axum::routing::get($handler))
+    };
+    (proof, $handler:expr) => {
+        axum::Router::new().route("/v1/proof", axum::routing::post($handler))
+    };
+    (append, $handler:expr) => {
+        axum::Router::new().route("/v1/rail/append", axum::routing::post($handler))
+    };
+    (liveDrain, $handler:expr) => {
+        axum::Router::new().route("/v1/rail/live", axum::routing::get($handler))
+    };
+    (livePush, $handler:expr) => {
+        axum::Router::new().route("/v1/rail/live", axum::routing::post($handler))
+    };
+    (log, $handler:expr) => {
+        axum::Router::new().route("/v1/rail/log", axum::routing::get($handler))
+    };
+    (people, $handler:expr) => {
+        axum::Router::new().route("/v1/rail/people", axum::routing::get($handler))
+    };
+    (sign, $handler:expr) => {
+        axum::Router::new().route("/v1/sign", axum::routing::post($handler))
+    };
+    (source, $handler:expr) => {
+        axum::Router::new().route("/v1/source", axum::routing::get($handler))
+    };
+}
+
 /// Why svrngs answered in an app's or a service's place. An app meeting a word it doesn't know reads it as a refusal and shows its `error`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {

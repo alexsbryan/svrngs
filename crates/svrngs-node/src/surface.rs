@@ -7,10 +7,11 @@ use std::collections::BTreeMap;
 use axum::extract::{Query, State};
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Redirect, Response};
-use axum::routing::{get, post};
+use axum::routing::post;
 use axum::{Json, Router};
 use eudoxia_community::lend;
 use serde::{Deserialize, Serialize};
+use svrngs_contract::loopback;
 use svrngs_core::app::App;
 use svrngs_core::pass::{Label, Whose};
 
@@ -91,18 +92,14 @@ impl AppRoute {
 /// The routes, for [`crate::api::router`] to serve behind its check, on
 /// the node's one state ([`Asking`]).
 pub(crate) fn router(asking: Asking) -> Router {
-    Router::new()
-        .route(GROUPS_ROUTE, get(groups))
-        .route(LENDS_ROUTE, get(lends))
-        .route(LENDS_EACH_ROUTE, get(lends_each))
-        .route(SIGN_ROUTE, post(sign))
+    loopback!(groups, groups)
+        .merge(loopback!(lends, lends))
+        .merge(loopback!(lendsEach, lends_each))
+        .merge(loopback!(sign, sign))
         .route(APPROVE_ROUTE, post(approve))
         .route(STOP_ROUTE, post(stop))
         .route(crate::device::ROUTE, post(crate::device::share))
-        .route(
-            crate::source::served::API_ROUTE,
-            get(crate::source::served::borrower),
-        )
+        .merge(loopback!(source, crate::source::served::borrower))
         .with_state(asking)
 }
 
