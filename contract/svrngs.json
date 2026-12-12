@@ -1,0 +1,3125 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "svrngs app contract",
+    "version": "0.1",
+    "description": "What an app asks of svrngs and what svrngs tells it: the calls a folder app makes at its own origin, the loopback routes a program asks, the headers svrngs sets and reads, the words it refuses with, and the limits on what an app asks.",
+    "license": {
+      "name": "AGPL-3.0-or-later",
+      "identifier": "AGPL-3.0-or-later"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:{port}",
+      "description": "svrngs's loopback API, on this computer. Any language reaches it with `svrngs ask`.",
+      "variables": {
+        "port": {
+          "default": "7876"
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "folder",
+      "description": "A folder app's calls, at its own origin: the page asks them by a relative path, on a computer and on a phone alike. `<label>` is a lend's label, and `{path}` any path of it. Every path at an app's origin under one of `x-svrngs-reserved` is svrngs's, for these calls and ones to come, so an app keeps none of its own files there.",
+      "x-svrngs-reserved": [
+        "/svrngs/",
+        "/svrngs-",
+        "/.svrngs/"
+      ]
+    },
+    {
+      "name": "loopback",
+      "description": "The loopback API's routes, asked as this computer's person."
+    }
+  ],
+  "paths": {
+    "/svrngs/acts": {
+      "servers": [
+        {
+          "url": "/",
+          "description": "the folder app's own origin"
+        }
+      ],
+      "get": {
+        "tags": [
+          "folder"
+        ],
+        "operationId": "readActs",
+        "summary": "This app's entries, and `you`, `you_key`, `group`, `people`, `spans`, `page`, `link`.",
+        "x-svrngs-settling": "until how an app reads a large record, a page at a time or whole, is decided",
+        "responses": {
+          "200": {
+            "description": "The entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Acts"
+                },
+                "example": {
+                  "you": "Sam",
+                  "you_key": "4ecde249d747d51d869ae689c44cc1e6191b581b8315edac97990fdc4dce40d7",
+                  "group": "ad936fcbed631fa67e05c3ea03953905221c9d46af0616b70badf105a966fb11",
+                  "page": "https://group.svrnme.sh/",
+                  "link": "https://group.svrnme.sh/#open=dlfib2fvlsac662doqg2fgiodnltlo5tepmt5npl3kbzlmcaexriuhhoinwlvq",
+                  "people": [
+                    "Sam",
+                    "Ana",
+                    "Bo"
+                  ],
+                  "spans": [
+                    {
+                      "person": "Sam",
+                      "person_key": "4ecde249d747d51d869ae689c44cc1e6191b581b8315edac97990fdc4dce40d7",
+                      "joined": 1765411200,
+                      "left": null
+                    },
+                    {
+                      "person": "Ana",
+                      "person_key": "dea210f058b407db5c1b5ea89b2e42a57221c003dba55e2f1776a75a3254d386",
+                      "joined": 1765411320,
+                      "left": null
+                    },
+                    {
+                      "person": "Bo",
+                      "person_key": "e52e1ceda3c73b493c102c8085db4343bae2f6f9fec59b841578b1c89bb0b206",
+                      "joined": 1765497600,
+                      "left": null
+                    }
+                  ],
+                  "ops": [
+                    {
+                      "id": "7d0c3f1e6a2b9c4d58e1f07a3b6c2d9e4f1a8b5c7d3e0f2a6b9c1d4e7f0a3b5c",
+                      "actor": "dea210f058b407db5c1b5ea89b2e42a57221c003dba55e2f1776a75a3254d386",
+                      "person": "Ana",
+                      "person_key": "dea210f058b407db5c1b5ea89b2e42a57221c003dba55e2f1776a75a3254d386",
+                      "seq": 4,
+                      "ts_unix": 1765500000,
+                      "voided": false,
+                      "payload": {
+                        "kind": "note",
+                        "words": "Signed it from my phone"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "folder"
+        ],
+        "operationId": "writeAct",
+        "summary": "One entry, signed as the person, `{op}`, or `{corrects, op}` for one of its own.",
+        "requestBody": {
+          "required": true,
+          "description": "At most `x-svrngs-limits.entry`. `op` is the entry, its `kind` the app's own word; a correction names one of this app's entries in `corrects`, and `op` null only voids it.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "op"
+                ],
+                "properties": {
+                  "op": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "required": [
+                      "kind"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "corrects": {
+                    "type": "string"
+                  }
+                },
+                "anyOf": [
+                  {
+                    "properties": {
+                      "op": {
+                        "type": "object"
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "corrects"
+                    ]
+                  }
+                ]
+              },
+              "example": {
+                "op": {
+                  "kind": "note",
+                  "words": "Signed it from my phone"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The entry, signed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Written"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/svrngs/sql": {
+      "servers": [
+        {
+          "url": "/",
+          "description": "the folder app's own origin"
+        }
+      ],
+      "get": {
+        "tags": [
+          "folder"
+        ],
+        "operationId": "watchSql",
+        "summary": "A read's `{rows, more}` as an event stream, now and again each time they change.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ended",
+            "in": "query",
+            "description": "Present, a stream that ends says why first. Without it, it ends with nothing said, as copies of apps brought before it expect.",
+            "allowEmptyValue": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event stream: each event's `data:` a read's answer. Asked with `ended`, one that ends, past the most a person keeps open, its asker out of the group, or a read refused, says why in a last `event: ended`, its `data:` `{error, kind}`, which an `EventSource` gives a listener for `ended`, never `onmessage`."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "folder"
+        ],
+        "operationId": "askSql",
+        "summary": "The app's own database in the group, with a `schema.sql` beside its `index.html`.",
+        "responses": {
+          "200": {
+            "description": "A read's `{rows, more}`, or a write's `{count}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SqlRead"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SqlWritten"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/svrngs-reads": {
+      "servers": [
+        {
+          "url": "/",
+          "description": "the folder app's own origin"
+        }
+      ],
+      "get": {
+        "tags": [
+          "folder"
+        ],
+        "operationId": "readLends",
+        "summary": "The lends this person said yes to, and the computers that did not answer.",
+        "x-svrngs-settling": "until how one computer asks the others what they lend is settled",
+        "responses": {
+          "200": {
+            "description": "The lends.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reads"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/svrngs-reads/{label}/svrngs-stop": {
+      "servers": [
+        {
+          "url": "/",
+          "description": "the folder app's own origin"
+        }
+      ],
+      "post": {
+        "tags": [
+          "folder"
+        ],
+        "operationId": "stopLend",
+        "x-svrngs-settling": "until how one computer asks the others what they lend is settled",
+        "summary": "This person's yes to that lend taken back, as Stop on their home page does.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Label"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stopped."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/svrngs-to": {
+      "servers": [
+        {
+          "url": "/",
+          "description": "the folder app's own origin"
+        }
+      ],
+      "get": {
+        "tags": [
+          "folder"
+        ],
+        "operationId": "openLend",
+        "x-svrngs-settling": "until how one computer asks the others what they lend is settled",
+        "summary": "One lend of this group, opened; with `whether`, only whether it opens.",
+        "parameters": [
+          {
+            "name": "lender",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lend",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "whether",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "With `whether`, it opens."
+          },
+          "303": {
+            "description": "To the lend."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/svrngs-lend/{label}/{path}": {
+      "servers": [
+        {
+          "url": "/",
+          "description": "the folder app's own origin"
+        }
+      ],
+      "description": "A read of a lend the app reads, at any path of it, its query kept. OpenAPI cannot say \"any path\": `{path}` stands for the rest of the path, slashes and all.",
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Label"
+        },
+        {
+          "name": "path",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "folder"
+        ],
+        "operationId": "readLend",
+        "summary": "That lend's answer at that path, rebuilt as data a browser runs nothing of.",
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/Rebuilt"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "folder"
+        ],
+        "operationId": "sendLend",
+        "summary": "A send, JSON, where that lend's `sends:` row says and its person ticked it.",
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/Rebuilt"
+          }
+        }
+      }
+    },
+    "/v1/contract": {
+      "get": {
+        "tags": [
+          "loopback"
+        ],
+        "security": [
+          {
+            "Svrngs": []
+          }
+        ],
+        "operationId": "contract",
+        "summary": "This document, as the svrngs answering holds it.",
+        "responses": {
+          "200": {
+            "description": "The document.",
+            "content": {
+              "application/yaml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/folders": {
+      "get": {
+        "tags": [
+          "loopback"
+        ],
+        "security": [
+          {
+            "Svrngs": []
+          }
+        ],
+        "operationId": "folders",
+        "summary": "Gone with streaming, so it answers `gone`, 410, and where each group's folders are read now.",
+        "deprecated": true,
+        "x-svrngs-deprecated": {
+          "since": "2026-10-10",
+          "migration": "Read each group's folders from `GET /v1/groups`, its `folders`. The files' hashes and the endpoint that served them went with streaming, and nothing serves them now."
+        },
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/v1/groups": {
+      "get": {
+        "tags": [
+          "loopback"
+        ],
+        "security": [
+          {
+            "Svrngs": []
+          }
+        ],
+        "operationId": "groups",
+        "summary": "The groups this computer holds.",
+        "responses": {
+          "200": {
+            "description": "The groups.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Groups"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/lends": {
+      "get": {
+        "tags": [
+          "loopback"
+        ],
+        "security": [
+          {
+            "Svrngs": []
+          }
+        ],
+        "operationId": "lends",
+        "summary": "What a group's people lend.",
+        "x-svrngs-settling": "until how one computer asks the others what they lend is settled",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Namespace"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The group's lends.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lends"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/lends/each": {
+      "get": {
+        "tags": [
+          "loopback"
+        ],
+        "security": [
+          {
+            "Svrngs": []
+          }
+        ],
+        "operationId": "lendsEach",
+        "summary": "What the people of each of many groups lend, at once.",
+        "parameters": [
+          {
+            "name": "namespaces",
+            "in": "query",
+            "required": true,
+            "description": "The groups' ids, joined by commas.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Each group's lends, or its refusal, by its id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LendsEach"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/proof": {
+      "post": {
+        "tags": [
+          "loopback"
+        ],
+        "operationId": "proof",
+        "summary": "A proof that svrngs holds its token, made for this connection, and a nonce for the codes asked with on it; asked before any code, so with none.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "challenge"
+                ],
+                "properties": {
+                  "challenge": {
+                    "type": "string",
+                    "description": "32 bytes the program made for this connection, as 64 lowercase hex characters."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The proof.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proof"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/v1/rail/log": {
+      "get": {
+        "tags": [
+          "loopback"
+        ],
+        "security": [
+          {
+            "Svrngs": []
+          }
+        ],
+        "operationId": "log",
+        "summary": "Every entry in a group's record, each app's, and its people.",
+        "x-svrngs-settling": "until how an app reads a large record, a page at a time or whole, is decided",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Namespace"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The group's record as this computer holds it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Log"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/rail/append": {
+      "post": {
+        "tags": [
+          "loopback"
+        ],
+        "security": [
+          {
+            "Svrngs": []
+          }
+        ],
+        "operationId": "append",
+        "summary": "One entry written as this computer's person: `{op: record, payload}`, or `{op: correct, corrects, replacement}`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Namespace"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entry, signed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Written"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/activity": {
+      "get": {
+        "tags": [
+          "loopback"
+        ],
+        "security": [
+          {
+            "Svrngs": []
+          }
+        ],
+        "operationId": "activity",
+        "summary": "A line of JSON as each ask through this computer's door begins and ends, for as long as it's read.",
+        "x-svrngs-settling": "until it is the shape wanted for good",
+        "responses": {
+          "200": {
+            "description": "Lines of JSON, `application/x-ndjson`, never ending: each an `Event`, or `{missed}`, how many a reader too slow missed.",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Event"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "missed"
+                      ],
+                      "properties": {
+                        "missed": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/rail/live": {
+      "post": {
+        "tags": [
+          "loopback"
+        ],
+        "security": [
+          {
+            "Svrngs": []
+          }
+        ],
+        "operationId": "livePush",
+        "summary": "One payload, UTF-8 of at most 4,096 bytes, offered now to the group's computers and kept by none.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Namespace"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/plain": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Each computer it was offered to, and how many took it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveSent"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "loopback"
+        ],
+        "security": [
+          {
+            "Svrngs": []
+          }
+        ],
+        "operationId": "liveDrain",
+        "summary": "The payloads the group's computers offered this one since it last asked.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Namespace"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The payloads, and how many were dropped as the buffer filled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveHeard"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sign": {
+      "post": {
+        "tags": [
+          "loopback"
+        ],
+        "security": [
+          {
+            "Svrngs": []
+          }
+        ],
+        "operationId": "sign",
+        "summary": "Bytes signed by this computer's key, for one of its apps.",
+        "parameters": [
+          {
+            "name": "app",
+            "in": "query",
+            "required": true,
+            "description": "the app's name",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The key and its signature.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Signed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/rail/people": {
+      "get": {
+        "tags": [
+          "loopback"
+        ],
+        "security": [
+          {
+            "Svrngs": []
+          }
+        ],
+        "operationId": "people",
+        "summary": "A group's people with their keys, from its register.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Namespace"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The group's people.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/People"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/source": {
+      "get": {
+        "tags": [
+          "loopback"
+        ],
+        "security": [
+          {
+            "Svrngs": []
+          }
+        ],
+        "operationId": "source",
+        "summary": "A lend's code, as its lender shows it to the group.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Namespace"
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The lend's files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Source"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "lentRequest": {
+      "post": {
+        "operationId": "lentRequest",
+        "summary": "What svrngs carries to a lent service, a person's ask or a program's.",
+        "description": "The asker's request, any method at any path, which OpenAPI cannot say, every header under `x-svrngs-` a client sent taken off and these set in their place. A raw `--tcp` or `--udp` lend is told nothing.",
+        "x-svrngs-settling": "until a release ships what a service is told next: a client's forwarding headers taken off, one account name for one person, and which group an ask is for",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HeaderPerson"
+          },
+          {
+            "$ref": "#/components/parameters/HeaderKey"
+          },
+          {
+            "$ref": "#/components/parameters/HeaderDevice"
+          },
+          {
+            "$ref": "#/components/parameters/HeaderUser"
+          },
+          {
+            "$ref": "#/components/parameters/HeaderApp"
+          },
+          {
+            "$ref": "#/components/parameters/HeaderLabel"
+          },
+          {
+            "$ref": "#/components/parameters/HeaderContract"
+          },
+          {
+            "$ref": "#/components/parameters/HeaderPages"
+          },
+          {
+            "$ref": "#/components/parameters/HeaderShare"
+          },
+          {
+            "$ref": "#/components/parameters/HeaderVouched"
+          },
+          {
+            "$ref": "#/components/parameters/HeaderAsk"
+          },
+          {
+            "$ref": "#/components/parameters/ForwardedHost"
+          },
+          {
+            "$ref": "#/components/parameters/ForwardedProto"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The service's answer, carried back. svrngs reads two things of it: `x-svrngs-append`, and a 503 to a person's `GET /`, read as not ready until it answers anything else.",
+            "headers": {
+              "x-svrngs-append": {
+                "description": "The entries it writes in the group's record as the asker, signed by the asker's own device: a JSON list of `{group, op}` or `{group, corrects, op}`, ASCII, `op.kind` filed under the lend's program. Taken off before the page sees the answer.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "x-svrngs-limits": {
+      "entry": {
+        "most": 65536,
+        "said": "64 KiB",
+        "description": "One entry"
+      },
+      "writes": {
+        "most": 200,
+        "said": "200 entries at once, then one every 18 seconds",
+        "description": "Entries an app writes as one person"
+      },
+      "reads": {
+        "most": 600,
+        "said": "600 reads at once, then 10 a second",
+        "description": "Reads of one lend by an app as one person"
+      },
+      "send": {
+        "most": 1048576,
+        "said": "1 MiB",
+        "description": "What an app sends a lend at once"
+      },
+      "sql-reads": {
+        "most": 3600,
+        "said": "3,600 reads at once, then one a second",
+        "description": "Reads of an app's database by one person on a computer",
+        "x-svrngs-settling": "until how a group's computers share an app's room is settled"
+      },
+      "subscriptions": {
+        "most": 8,
+        "said": "8 open at once; a ninth ends the oldest",
+        "description": "Subscriptions to an app one person keeps open on a computer",
+        "x-svrngs-settling": "until how a group's computers share an app's room is settled"
+      },
+      "room": {
+        "most": 67108864,
+        "said": "64 MiB, shared evenly by the group's keys",
+        "description": "An app's database on each computer",
+        "x-svrngs-settling": "until how a group's computers share an app's room is settled"
+      }
+    },
+    "parameters": {
+      "StandIn": {
+        "name": "x-svrngs-stand-in",
+        "in": "header",
+        "description": "Named the stand-in, `svrngs-stand-in`, to a lender's sign-in program, which the door swapped for each person's secret both ways. Not sent since the sign-in hook retired.",
+        "deprecated": true,
+        "x-svrngs-deprecated": {
+          "since": "2026-10-21",
+          "migration": "Nothing sends it, and the door swaps no stand-in for a secret: the sign-in hook it served is gone. Sign people in with svrngs instead, by OpenID Connect, or key what is theirs by `x-svrngs-key`, the same on each of their devices."
+        },
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Label": {
+        "name": "label",
+        "in": "path",
+        "required": true,
+        "description": "A lend's label, the first name of its origin.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Namespace": {
+        "name": "namespace",
+        "in": "query",
+        "required": true,
+        "description": "The group's id.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "HeaderPerson": {
+        "name": "x-svrngs-person",
+        "in": "header",
+        "description": "The asker's name as the group knows it, as UTF-8 bytes; two people may share one. A guest's is `<guest> (<host>'s guest)`. On a person's ask.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "HeaderKey": {
+        "name": "x-svrngs-key",
+        "in": "header",
+        "description": "The asker, by the lowercase hex of their first key in the group: the same from each of their devices. Key what is theirs on it. On a person's ask.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "HeaderDevice": {
+        "name": "x-svrngs-device",
+        "in": "header",
+        "description": "The device asking, by the lowercase hex of its key in the group. On a person's ask.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "HeaderUser": {
+        "name": "x-svrngs-user",
+        "in": "header",
+        "description": "An account name: the asker's name kept to its ASCII letters, digits, `-` and `.`, or `person` where none is left, then `-` and the first 16 hex of `x-svrngs-key`. A guest's ends `.guest`. On a person's ask.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "HeaderApp": {
+        "name": "x-svrngs-app",
+        "in": "header",
+        "description": "The app page asking, by its label, where the asker's pass names one, and at its lender's own origin. Absent otherwise.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "HeaderLabel": {
+        "name": "x-svrngs-label",
+        "in": "header",
+        "description": "The lend's own label, the first name of its address. On every ask svrngs carries.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "HeaderContract": {
+        "name": "x-svrngs-contract",
+        "in": "header",
+        "description": "This document's `info.version`, such as `0.1`. On every ask svrngs carries; a service's own on its answer is taken off.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "HeaderPages": {
+        "name": "x-svrngs-pages",
+        "in": "header",
+        "description": "`<group>=<page>` for each group the asking device stands in that the lend reaches, apart by spaces; the page is `none` where the group has none, or `unread`. Absent when it can't be one.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "HeaderShare": {
+        "name": "x-svrngs-declared-share-bps",
+        "in": "header",
+        "description": "The asker's share of the upload the lend declared, in bits a second, a whole number. Only where the lend declares `--upload` and the asker isn't guessed to be at its lender's home; on the answer too.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "HeaderVouched": {
+        "name": "x-svrngs-vouched",
+        "in": "header",
+        "description": "On an ask a key the lender listed vouched for, a library's, in place of the person's headers: that key, in lowercase hex.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "HeaderAsk": {
+        "name": "x-svrngs-ask",
+        "in": "header",
+        "description": "On a vouched ask whose client sent an `Idempotency-Key`: a hash, in lowercase hex, of the holder, the lend's label and that key, the same each time the client asks again.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ForwardedHost": {
+        "name": "x-forwarded-host",
+        "in": "header",
+        "description": "The browser's `Host`, only to a lend that signs people in with svrngs or was lent `--tells-origin`.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ForwardedProto": {
+        "name": "x-forwarded-proto",
+        "in": "header",
+        "description": "The browser's scheme, `http` or `https`, by the same rule.",
+        "schema": {
+          "enum": [
+            "http",
+            "https"
+          ]
+        }
+      },
+      "AppendAccepted": {
+        "name": "x-svrngs-append",
+        "in": "header",
+        "description": "A program asking a friend's lend at its own origin, `http://<label>.localhost:<port>/`, with the code: the one program kind whose entries, named in the answer's `x-svrngs-append`, svrngs writes as its person. Without it none is written.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "headers": {
+      "Refused": {
+        "required": true,
+        "description": "Marks svrngs's answer in a service's or an app's place, with why.",
+        "schema": {
+          "$ref": "#/components/schemas/Kind"
+        }
+      },
+      "Holder": {
+        "description": "On /v1/blob's bytes, the computer that held them, by its key in lowercase hex.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refused": {
+        "description": "svrngs held the line, and says why.",
+        "headers": {
+          "x-svrngs-refused": {
+            "$ref": "#/components/headers/Refused"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Refusal"
+            }
+          }
+        }
+      },
+      "Rebuilt": {
+        "description": "The lend's answer, its status kept, rebuilt with one of these types in svrngs's spelling and these headers alone, with `x-svrngs-contract`, so nothing the lend sent runs at the page's origin or outlives a Stop. A refusal keeps its `x-svrngs-refused` and `retry-after`.",
+        "headers": {
+          "content-security-policy": {
+            "schema": {
+              "const": "sandbox"
+            }
+          },
+          "x-content-type-options": {
+            "schema": {
+              "const": "nosniff"
+            }
+          },
+          "cache-control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {},
+          "text/plain": {},
+          "image/jpeg": {},
+          "image/png": {},
+          "image/webp": {}
+        }
+      }
+    },
+    "schemas": {
+      "HeaderName": {
+        "type": "string",
+        "description": "A header svrngs sets on what it carries to a lent service or reads from its answer. Every one begins with the prefix, and svrngs strips any header under it that a client sends.",
+        "x-svrngs-prefix": "x-svrngs-",
+        "x-extensible-enum": [
+          "x-svrngs-person",
+          "x-svrngs-key",
+          "x-svrngs-device",
+          "x-svrngs-user",
+          "x-svrngs-app",
+          "x-svrngs-label",
+          "x-svrngs-contract",
+          "x-svrngs-pages",
+          "x-svrngs-declared-share-bps",
+          "x-svrngs-vouched",
+          "x-svrngs-ask",
+          "x-svrngs-refused",
+          "x-svrngs-append",
+          "x-svrngs-holder"
+        ]
+      },
+      "Refusal": {
+        "type": "object",
+        "description": "svrngs's answer in an app's or a service's place: why, in words and as a word, and what it says beside, each where it says it.",
+        "required": [
+          "error",
+          "kind"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "What stopped, a short why, and the fix, in a person's words."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "refused": {
+            "type": "string",
+            "description": "the finer word, the record's, the gate's, /v1/blob's or the database's, where there is one"
+          },
+          "words": {
+            "type": "string",
+            "description": "the database's words, as `error`"
+          },
+          "namespace": {
+            "type": "string",
+            "description": "the group the record refused something in"
+          },
+          "actor": {
+            "type": "string",
+            "description": "this computer's key, where the group does not count it"
+          },
+          "asked": {
+            "type": "object",
+            "description": "each computer /v1/blob asked, by its key, and what it said"
+          },
+          "using": {
+            "type": "integer",
+            "description": "how many have the lend open, where it is `full`"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "how many it lets in at once, where it is `full`"
+          },
+          "back": {
+            "description": "when the lender using it is done with it, where it is `using`: at a Unix second, or `done`, when they say",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "at"
+                ],
+                "properties": {
+                  "at": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "const": "done"
+              }
+            ]
+          },
+          "lender": {
+            "type": "string",
+            "description": "whose it is, by name, where it is `using`"
+          }
+        }
+      },
+      "Kind": {
+        "type": "string",
+        "description": "Why svrngs answered in an app's or a service's place. An app meeting a word it doesn't know reads it as a refusal and shows its `error`.",
+        "x-extensible-enum": [
+          "away",
+          "pass",
+          "unvouched",
+          "closed",
+          "unlent",
+          "path",
+          "full",
+          "fault",
+          "unasked",
+          "stopped",
+          "removed",
+          "ended",
+          "limit",
+          "share",
+          "using",
+          "kept",
+          "gone",
+          "unproven",
+          "room",
+          "unheld"
+        ],
+        "x-svrngs-words": {
+          "away": {
+            "status": 502,
+            "means": "The lender's computer, or the lend's service on it, did not answer."
+          },
+          "pass": {
+            "status": 403,
+            "means": "The pass does not open the lend now: ask the page for another. Its signer is no listed key, so for a borrow link its library stopped it."
+          },
+          "unvouched": {
+            "status": 403,
+            "means": "A listed key signed the pass, refused for the pass itself (its time against this clock, its app, a removal); the key is still listed."
+          },
+          "closed": {
+            "status": 403,
+            "means": "Not open to this asker, or not from where it asks."
+          },
+          "unlent": {
+            "status": 404,
+            "means": "Nothing is lent here by that name."
+          },
+          "path": {
+            "status": 400,
+            "means": "A request svrngs cannot read, or a path no lend can be asked."
+          },
+          "full": {
+            "status": 503,
+            "means": "As many people as the lend's limit are using it."
+          },
+          "fault": {
+            "status": 500,
+            "means": "The computer that lends it cannot read its own state."
+          },
+          "unasked": {
+            "status": 403,
+            "means": "The lend asks, and its person said no yes to the app asking."
+          },
+          "stopped": {
+            "status": 403,
+            "means": "The lend asks, and its person stopped the app asking."
+          },
+          "removed": {
+            "status": 403,
+            "means": "The asker was removed from the group."
+          },
+          "ended": {
+            "status": 403,
+            "means": "The asker's visit has ended: at its time, by its host's Stop, or as its host left."
+          },
+          "limit": {
+            "status": 429,
+            "means": "An app hit its write budget, or its read rate on a lend."
+          },
+          "share": {
+            "status": 429,
+            "means": "The lender's computer has spent its share of a shared relay, so a large answer over it waits."
+          },
+          "using": {
+            "status": 503,
+            "means": "Its lender is using it whole for now."
+          },
+          "kept": {
+            "status": 403,
+            "means": "A path the lend keeps back, or a file of its code its lender does not show."
+          },
+          "gone": {
+            "status": 410,
+            "means": "What was asked is gone for good: a group an older svrngs made, or a file past its time."
+          },
+          "unproven": {
+            "status": 401,
+            "means": "A program asked the loopback API without the code made for its connection."
+          },
+          "room": {
+            "status": 507,
+            "means": "The app's database here is as large as an app's may be on this computer."
+          },
+          "unheld": {
+            "status": 503,
+            "means": "A phone holds no pass for the lend now, as after its worker restarted: open it again from the group's page."
+          }
+        }
+      },
+      "SqlWord": {
+        "type": "string",
+        "description": "An app's database's finer word for a refusal at `svrngs/sql`, in its `refused`, beside its `Kind`, which has the status, and `words`, as `error`.",
+        "x-extensible-enum": [
+          "not-a-read",
+          "form",
+          "not-allowed",
+          "too-long",
+          "sql",
+          "unbuilt",
+          "fault",
+          "not-here",
+          "unkept",
+          "schema",
+          "not-yours",
+          "full",
+          "too-large",
+          "reads",
+          "elsewhere",
+          "limit",
+          "unsigned"
+        ],
+        "x-svrngs-words": {
+          "not-a-read": {
+            "kind": "path",
+            "means": "A statement sent as SQL that writes, where a write names its rows by key."
+          },
+          "form": {
+            "kind": "path",
+            "means": "A body or an op the form does not take."
+          },
+          "not-allowed": {
+            "kind": "closed",
+            "means": "The SQL reaches past the app's own tables, so SQLite refused it."
+          },
+          "too-long": {
+            "kind": "path",
+            "means": "The query ran past the most it may and was stopped."
+          },
+          "sql": {
+            "kind": "path",
+            "means": "SQLite could not run it."
+          },
+          "unbuilt": {
+            "kind": "fault",
+            "means": "This computer's svrngs was built without cr-sqlite, so it keeps no app's database."
+          },
+          "fault": {
+            "kind": "fault",
+            "means": "This computer could not."
+          },
+          "not-here": {
+            "kind": "unlent",
+            "means": "This computer keeps no database of this app in this group."
+          },
+          "unkept": {
+            "kind": "path",
+            "means": "A value or a table the database does not keep."
+          },
+          "schema": {
+            "kind": "fault",
+            "means": "The app's schema.sql makes no database."
+          },
+          "not-yours": {
+            "kind": "closed",
+            "means": "A write that changes or deletes another person's own row."
+          },
+          "full": {
+            "kind": "room",
+            "means": "The app's database here is as large as an app's may be on this computer."
+          },
+          "too-large": {
+            "kind": "path",
+            "means": "A write past the most svrngs/sql takes at once."
+          },
+          "reads": {
+            "kind": "closed",
+            "means": "An app that reads friends' lends writes nothing in the group's database."
+          },
+          "elsewhere": {
+            "kind": "closed",
+            "means": "A write from a device other than this computer."
+          },
+          "limit": {
+            "kind": "limit",
+            "means": "The app read or wrote faster than an app may here."
+          },
+          "unsigned": {
+            "kind": "closed",
+            "means": "The phone's signer for the group did not sign the write."
+          }
+        }
+      },
+      "RecordWord": {
+        "type": "string",
+        "description": "The record's finer word for a refusal, in its `refused`, beside its `Kind`, which has the status. An app meeting one it doesn't know reads the `Kind`.",
+        "x-extensible-enum": [
+          "bad_namespace",
+          "not_held",
+          "older",
+          "no_seed",
+          "not_a_name",
+          "not_yours",
+          "not_an_app_act",
+          "not_in_roster",
+          "not_signed",
+          "not_carried",
+          "not_approved",
+          "not_its_part"
+        ],
+        "x-svrngs-words": {
+          "bad_namespace": {
+            "kind": "path",
+            "means": "The group named is no group's id."
+          },
+          "not_held": {
+            "kind": "unlent",
+            "means": "This computer holds no such group."
+          },
+          "older": {
+            "kind": "gone",
+            "means": "An older svrngs made the group, so nobody stands in it."
+          },
+          "no_seed": {
+            "kind": "fault",
+            "means": "The group is held here with no seed, so nobody can be shown to be in it."
+          },
+          "not_a_name": {
+            "kind": "path",
+            "means": "`on_behalf_of` is not a person's name."
+          },
+          "not_yours": {
+            "kind": "closed",
+            "means": "This computer writes only as its own person."
+          },
+          "not_an_app_act": {
+            "kind": "closed",
+            "means": "Admitting, removing, inviting and sealing are not an app's to write."
+          },
+          "not_in_roster": {
+            "kind": "closed",
+            "means": "This computer does not stand in the group."
+          },
+          "not_signed": {
+            "kind": "closed",
+            "means": "A line nobody in the group signed."
+          },
+          "not_carried": {
+            "kind": "closed",
+            "means": "A change to a shared folder, which only the computer holding its files sends."
+          },
+          "not_approved": {
+            "kind": "closed",
+            "means": "An app's new entry its person did not approve."
+          },
+          "not_its_part": {
+            "kind": "closed",
+            "means": "A program's entry in a folder app's part, which only its page writes, or a yes to an app's files, said on its person's home page."
+          }
+        }
+      },
+      "BlobWord": {
+        "type": "string",
+        "description": "/v1/blob's finer word for a refused get, in its `refused`, beside its `Kind`, which has the status, and `asked`, what each computer asked said.",
+        "x-extensible-enum": [
+          "lapsed",
+          "never_held",
+          "unanswered"
+        ],
+        "x-svrngs-words": {
+          "lapsed": {
+            "kind": "gone",
+            "means": "Its time ran out, on a computer asked or this one."
+          },
+          "never_held": {
+            "kind": "unlent",
+            "means": "Every computer asked says it never held it."
+          },
+          "unanswered": {
+            "kind": "away",
+            "means": "No computer that holds it answered."
+          }
+        }
+      },
+      "GateWord": {
+        "type": "string",
+        "description": "The loopback API's gate's finer word for a refusal, in its `refused`, beside its `Kind`, which has the status.",
+        "x-extensible-enum": [
+          "not_loopback",
+          "from_a_page",
+          "no_bearer",
+          "no_code",
+          "no_challenge"
+        ],
+        "x-svrngs-words": {
+          "not_loopback": {
+            "kind": "closed",
+            "means": "The caller is not on this computer, or its address is unknown."
+          },
+          "from_a_page": {
+            "kind": "closed",
+            "means": "A page in a browser asked; the loopback API answers this computer's programs."
+          },
+          "no_bearer": {
+            "kind": "unproven",
+            "means": "svrngs's token itself was sent, where a program asks with a code made for its connection."
+          },
+          "no_code": {
+            "kind": "unproven",
+            "means": "No code was shown, or one made for another connection or before its last proof."
+          },
+          "no_challenge": {
+            "kind": "path",
+            "means": "A proof was asked with no challenge, 32 bytes as 64 lowercase hex characters."
+          }
+        }
+      },
+      "Proof": {
+        "type": "object",
+        "description": "The proof, the nonce, this build, and the version of this document it answers under.",
+        "required": [
+          "proof",
+          "nonce",
+          "build",
+          "contract"
+        ],
+        "properties": {
+          "proof": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "build": {
+            "type": "string",
+            "description": "the release, and the commit it was built from"
+          },
+          "contract": {
+            "type": "string",
+            "description": "this document's `info.version`, as `x-svrngs-contract` says it"
+          }
+        }
+      },
+      "Groups": {
+        "type": "object",
+        "description": "The groups this computer holds, its key, when the door last refused a large answer over a shared relay, and how many answers its groups' members gave since svrngs came up.",
+        "required": [
+          "groups",
+          "key",
+          "share",
+          "answered"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            }
+          },
+          "key": {
+            "type": "string"
+          },
+          "share": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "when the door last refused a large answer over a shared relay, in seconds, `null` unless its share there is spent"
+          },
+          "answered": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "the members' answers in its rounds over its groups, `null` until its first round has ended"
+          }
+        }
+      },
+      "Group": {
+        "type": "object",
+        "description": "A group this computer holds. Each `null` is what this computer cannot read of it, never none.",
+        "required": [
+          "id",
+          "name",
+          "person",
+          "removed",
+          "removals",
+          "left",
+          "keeps",
+          "made",
+          "folders",
+          "waiting",
+          "visiting",
+          "fallback"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "person": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "this computer's person in it, `null` when it stands in it as nobody"
+          },
+          "removed": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "whether its keeper removed this computer"
+          },
+          "removals": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Removal"
+            }
+          },
+          "left": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "whether this computer's person left it"
+          },
+          "keeps": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "whether they keep its order of removals"
+          },
+          "made": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "who made it, `null` for this computer's key, and since when it is held here",
+            "required": [
+              "name",
+              "maker",
+              "since"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "maker": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "since": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "folders": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "waiting": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "a fetch that found no holder, by writer's person",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            }
+          },
+          "vanished": {
+            "type": "array",
+            "description": "its folders whose directory is gone from this computer, so nothing was deleted",
+            "items": {
+              "type": "string"
+            }
+          },
+          "conflicts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "each file with several versions in its folders here, `null` when unread",
+            "items": {
+              "$ref": "#/components/schemas/Conflict"
+            }
+          },
+          "visiting": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Visit"
+            }
+          },
+          "slots": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "how many each computer can have visiting at once, the keeper's say or the default"
+          },
+          "fallback": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "why it is met the backup way, `null` at its own relay",
+            "enum": [
+              "fallback",
+              "unanswered",
+              "emergency",
+              null
+            ]
+          },
+          "vacates": {
+            "const": true,
+            "description": "whether they keep its order of removals and leaving without handing it on leaves nobody keeping it"
+          },
+          "offered": {
+            "type": "object",
+            "description": "a hand-on of its order of removals waiting on its Accept, to this computer or from it, and who is at its other end",
+            "required": [
+              "to_you",
+              "person"
+            ],
+            "properties": {
+              "to_you": {
+                "type": "boolean"
+              },
+              "person": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "older": {
+            "type": "string",
+            "description": "what is said of a group an older svrngs made, which nothing changes now"
+          }
+        }
+      },
+      "Conflict": {
+        "type": "object",
+        "description": "A file with several versions, its folder here, its path, and each version's place, the one at the path first.",
+        "required": [
+          "dir",
+          "path",
+          "copies"
+        ],
+        "properties": {
+          "dir": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "copies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Visitor": {
+        "type": "object",
+        "description": "A guest visiting now, whose guest, by name and first key, and until when, in seconds.",
+        "required": [
+          "guest",
+          "host",
+          "until"
+        ],
+        "properties": {
+          "guest": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "host_key": {
+            "type": "string"
+          },
+          "until": {
+            "type": "integer"
+          }
+        }
+      },
+      "Visit": {
+        "type": "object",
+        "description": "Someone visiting now, as `Visitor` says them, the visit's id, which its host's Stop names, and whether this computer's person hosts them.",
+        "required": [
+          "id",
+          "guest",
+          "host",
+          "host_key",
+          "until",
+          "yours"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "guest": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "host_key": {
+            "type": "string"
+          },
+          "until": {
+            "type": "integer"
+          },
+          "yours": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Joined": {
+        "description": "When someone joined, the group's maker started it, everyone else joined at `at`, in seconds.",
+        "oneOf": [
+          {
+            "const": "started"
+          },
+          {
+            "type": "object",
+            "required": [
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "type": "integer"
+              }
+            }
+          }
+        ]
+      },
+      "Named": {
+        "type": "object",
+        "description": "A person, by their name, their first key, and when they joined.",
+        "required": [
+          "person",
+          "person_key",
+          "joined"
+        ],
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "person_key": {
+            "type": "string"
+          },
+          "joined": {
+            "$ref": "#/components/schemas/Joined"
+          }
+        }
+      },
+      "PeopleRow": {
+        "type": "object",
+        "description": "One key of a person's, a device's, `key`, and the person it is a key of, as `Named` says them.",
+        "required": [
+          "person",
+          "key",
+          "person_key",
+          "joined"
+        ],
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "person_key": {
+            "type": "string"
+          },
+          "joined": {
+            "$ref": "#/components/schemas/Joined"
+          },
+          "device": {
+            "enum": [
+              "computer",
+              "browser"
+            ]
+          }
+        }
+      },
+      "People": {
+        "type": "object",
+        "description": "A group's people, a row for each key.",
+        "required": [
+          "namespace",
+          "people"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleRow"
+            }
+          }
+        }
+      },
+      "Removal": {
+        "type": "object",
+        "description": "A removal, a leave or an ask to remove, by whom and of whom, each by name, key and when they joined, and when, in seconds.",
+        "required": [
+          "said",
+          "by",
+          "by_key",
+          "by_joined",
+          "of",
+          "of_key",
+          "of_joined",
+          "at"
+        ],
+        "properties": {
+          "said": {
+            "type": "string",
+            "description": "'left', 'removed', or else an ask to remove"
+          },
+          "by": {
+            "type": "string"
+          },
+          "by_key": {
+            "type": "string"
+          },
+          "by_joined": {
+            "$ref": "#/components/schemas/Joined"
+          },
+          "of": {
+            "type": "string"
+          },
+          "of_key": {
+            "type": "string"
+          },
+          "of_joined": {
+            "$ref": "#/components/schemas/Joined"
+          },
+          "at": {
+            "type": "integer"
+          }
+        }
+      },
+      "Lends": {
+        "type": "object",
+        "description": "What a group's people lend, the computers that did not say, by how, the group's shelf, and the apps whose files changed, `null` when that cannot be read.",
+        "required": [
+          "namespace",
+          "lent",
+          "unanswered",
+          "unheard",
+          "refused",
+          "older",
+          "shelf",
+          "changed"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "lent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Lent"
+            }
+          },
+          "unanswered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Named"
+            }
+          },
+          "unheard": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Named"
+            }
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Named"
+            }
+          },
+          "older": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Named"
+            }
+          },
+          "shelf": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Shelved"
+            }
+          },
+          "changed": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            }
+          }
+        }
+      },
+      "LendsEach": {
+        "type": "object",
+        "description": "Each group's lends, or its refusal's words, by the group's id.",
+        "additionalProperties": {
+          "oneOf": [
+            {
+              "$ref": "#/components/schemas/Lends"
+            },
+            {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "Lent": {
+        "description": "A lend, at its origin here, with what this computer finds of it for the person asking: a carried app's check, its own words and who brought it, and what its open names.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Lend"
+          },
+          {
+            "type": "object",
+            "required": [
+              "origin"
+            ],
+            "properties": {
+              "origin": {
+                "type": "string"
+              },
+              "reading": {
+                "type": "array",
+                "description": "what its open names, on a computer",
+                "items": {
+                  "$ref": "#/components/schemas/ReadLend"
+                }
+              },
+              "check": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "what `svrngs check` finds in a carried app's folder here, in words for its card"
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "a carried app's own name, its page's `<title>`, plain text in bounds or null"
+              },
+              "about": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "a carried app's own line, its `<meta name=\"description\">`, plain text in bounds or null"
+              },
+              "brought": {
+                "description": "who first placed a carried app's files, null when nobody is known to",
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Brought"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "Brought": {
+        "type": "object",
+        "description": "Who first placed a carried app's files, by first key, and when, in seconds.",
+        "required": [
+          "by_key",
+          "at"
+        ],
+        "properties": {
+          "by_key": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer"
+          }
+        }
+      },
+      "Lend": {
+        "type": "object",
+        "description": "A lend, whose computer lends it, its name and kind, and what it declares. `group` is the group's id, for an app the group carries.",
+        "required": [
+          "key",
+          "name",
+          "kind",
+          "person"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "the lending computer's key"
+          },
+          "relay": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "person": {
+            "type": "string",
+            "description": "the lender's name"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "asks": {
+            "type": "string",
+            "description": "the lender's words, asking for a yes"
+          },
+          "reads": {
+            "type": "array",
+            "description": "the kinds it opens as you (`--reads`)",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "the lending computer's svrngs"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "how many may have it open at once"
+          },
+          "using": {
+            "type": "integer",
+            "description": "how many have it open now"
+          },
+          "answering": {
+            "type": "boolean",
+            "description": "whether its program took a connection as its lender listed it; absent from an svrngs from before"
+          },
+          "unready": {
+            "type": "integer",
+            "description": "since when its own page has answered a person's `GET /` with 503"
+          },
+          "source": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "its code, where its lender shows it, since when, and the route its list is read at",
+            "required": [
+              "since",
+              "files"
+            ],
+            "properties": {
+              "since": {
+                "type": "integer"
+              },
+              "files": {
+                "type": "string"
+              }
+            }
+          },
+          "since": {
+            "type": "integer",
+            "description": "when a lend was first lent, in seconds, where its lender's declaration says"
+          },
+          "for_programs": {
+            "type": "boolean",
+            "description": "its lender's choice that it is for programs: its cell leads with Play and the address it copies"
+          },
+          "raw": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "a port's own bytes, not a page's",
+            "enum": [
+              "udp",
+              "tcp",
+              null
+            ]
+          },
+          "mine": {
+            "type": "object",
+            "description": "its lender using it themselves, `back` null when that can't be read",
+            "required": [
+              "back",
+              "held"
+            ],
+            "properties": {
+              "back": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "at"
+                    ],
+                    "properties": {
+                      "at": {
+                        "type": "integer"
+                      }
+                    }
+                  },
+                  {
+                    "const": "done"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "held": {
+                "$ref": "#/components/schemas/Held"
+              }
+            }
+          },
+          "part_of": {
+            "type": "string",
+            "description": "the main lend it goes with"
+          },
+          "usual": {
+            "type": "integer",
+            "description": "its program's own port, on every lend in a set"
+          }
+        }
+      },
+      "ReadLend": {
+        "type": "object",
+        "description": "A lend its open names, `sends`, the rows it may send to, ticked apart, `sending` when the last yes named it.",
+        "required": [
+          "label",
+          "person",
+          "name",
+          "kind",
+          "new"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "person": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "ticked": {
+            "type": "boolean"
+          },
+          "new": {
+            "type": "boolean"
+          },
+          "sends": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sending": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Held": {
+        "description": "What a lender's hold does to others.",
+        "oneOf": [
+          {
+            "const": "lock"
+          },
+          {
+            "type": "object",
+            "required": [
+              "place"
+            ],
+            "properties": {
+              "place": {
+                "type": "integer"
+              }
+            }
+          }
+        ]
+      },
+      "Shelved": {
+        "type": "object",
+        "description": "An app on the group's shelf, by its kind, and its own page's line, null where its page says none.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "words": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Change": {
+        "type": "object",
+        "description": "An app whose files changed in a group, who changed them, by name and first key, and when, in seconds.",
+        "required": [
+          "group",
+          "app",
+          "by",
+          "by_key",
+          "at"
+        ],
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "by_key": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer"
+          }
+        }
+      },
+      "Entry": {
+        "type": "object",
+        "description": "An entry in a group's record, as an app reads it: who signed it and when, in its signer's own order, and what it says.",
+        "required": [
+          "id",
+          "actor",
+          "person",
+          "seq",
+          "ts_unix",
+          "voided"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "what a correction names"
+          },
+          "actor": {
+            "type": "string",
+            "description": "the key that signed it, in lowercase hex"
+          },
+          "person": {
+            "type": "string",
+            "description": "whose key it is, by name"
+          },
+          "person_key": {
+            "type": "string",
+            "description": "that person's first key, the same from each of their devices; absent from an svrngs from before"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "its place in its signer's own order"
+          },
+          "ts_unix": {
+            "type": "integer",
+            "description": "when its signer's clock said it was signed, in seconds"
+          },
+          "corrects": {
+            "type": "string",
+            "description": "the entry it replaces or voids, already applied"
+          },
+          "voided": {
+            "type": "boolean",
+            "description": "whether a later entry voided it, kept so history can be shown; a fold skips it"
+          },
+          "payload": {
+            "type": "object",
+            "description": "what it says, its `kind` first; absent from a correction that only voids, and from the group's own entries in the log"
+          },
+          "on_behalf_of": {
+            "type": "string",
+            "description": "whom its writer said it was for, carried as written and never checked"
+          }
+        }
+      },
+      "Span": {
+        "type": "object",
+        "description": "One person's time in the group, by name and first key, each end in seconds or `null`.",
+        "required": [
+          "person",
+          "joined",
+          "left",
+          "person_key"
+        ],
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "joined": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "left": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "person_key": {
+            "type": "string"
+          }
+        }
+      },
+      "Acts": {
+        "type": "object",
+        "description": "A folder app's own entries, each `kind` without the app's name, and who reads them: the person asking, the group, its people's names and their times in it, and the group's page and the app's link there, each a string, `null` where none, or `{unread}` with why.",
+        "required": [
+          "you",
+          "you_key",
+          "group",
+          "page",
+          "link",
+          "people",
+          "spans",
+          "ops"
+        ],
+        "properties": {
+          "you": {
+            "type": "string"
+          },
+          "you_key": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "page": {},
+          "link": {},
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "spans": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "each person's time in the group, `null` while its record is unread",
+            "items": {
+              "$ref": "#/components/schemas/Span"
+            }
+          },
+          "ops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            }
+          }
+        }
+      },
+      "Written": {
+        "type": "object",
+        "description": "An entry just written, as its line was signed, `op` whole.",
+        "required": [
+          "id",
+          "seq",
+          "actor",
+          "ts_unix",
+          "namespace",
+          "op"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "ts_unix": {
+            "type": "integer"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "op": {
+            "type": "object"
+          }
+        }
+      },
+      "Log": {
+        "type": "object",
+        "description": "A group's record as this computer holds it: every entry, the group's own with no `payload` and voided ones with `voided: true`; what it lacks, each with its `message`; how many lines it holds, whether it holds them all, and its people.",
+        "required": [
+          "namespace",
+          "ops",
+          "gaps",
+          "held",
+          "complete",
+          "people"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "ops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            }
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "message"
+              ],
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "held": {
+            "type": "integer"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleRow"
+            }
+          }
+        }
+      },
+      "SqlRead": {
+        "type": "object",
+        "description": "A read's rows, at most its bounds; `more` when there were more; `syncing` while this computer's copy hasn't caught up with the group's.",
+        "x-svrngs-settling": "until how a group's computers share an app's room is settled, for `syncing`",
+        "required": [
+          "rows",
+          "more"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "syncing": {
+            "const": true
+          }
+        }
+      },
+      "SqlWritten": {
+        "type": "object",
+        "description": "The rows a write changed.",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer"
+          }
+        }
+      },
+      "Reads": {
+        "type": "object",
+        "description": "The lends a page reads that its person said yes to; those new since, with no address; and the lenders whose computers did not answer, by name. `new` is there only when one is.",
+        "required": [
+          "lends",
+          "unanswered"
+        ],
+        "properties": {
+          "lends": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Readable"
+            }
+          },
+          "new": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Unread"
+            }
+          },
+          "unanswered": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Unread": {
+        "type": "object",
+        "description": "A lend a page reads that its person hasn't said yes to yet.",
+        "required": [
+          "kind",
+          "name",
+          "lender"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "lender": {
+            "type": "string"
+          }
+        }
+      },
+      "Readable": {
+        "description": "A lend a page reads. Each address is one to ask or open as given, the lend's own path after `address`, never taken apart: its form differs between a computer and a phone.",
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "lender",
+          "address"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "lender": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string",
+            "format": "uri",
+            "description": "where the page asks the lend"
+          },
+          "to": {
+            "type": "string",
+            "format": "uri",
+            "description": "where a carried app's page opens the lend's own page, on a computer"
+          },
+          "asks": {
+            "type": "string",
+            "description": "its lender's words asking for a yes, where the lend asks for one"
+          },
+          "ask": {
+            "type": "string",
+            "format": "uri",
+            "description": "where to send the person to say yes, where the lend asks for one"
+          },
+          "stop": {
+            "type": "string",
+            "format": "uri",
+            "description": "where to post to take the yes back, where the lend asks for one"
+          }
+        }
+      },
+      "Event": {
+        "type": "object",
+        "description": "An ask through this computer's door, as it began or ended: never what was asked. `group` is the group's id, absent with `person` `null` where svrngs can't say who asked.",
+        "required": [
+          "id",
+          "at",
+          "direction",
+          "person",
+          "lend",
+          "state",
+          "path"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "direction": {
+            "enum": [
+              "asked-of-you",
+              "you-asked"
+            ]
+          },
+          "person": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "name",
+              "key"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              }
+            }
+          },
+          "group": {
+            "type": "string"
+          },
+          "lend": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "began",
+              "ended"
+            ]
+          },
+          "outcome": {
+            "enum": [
+              "answered",
+              "refused",
+              "cut",
+              "unreached"
+            ]
+          },
+          "status": {
+            "type": "integer"
+          },
+          "refusal": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "why": {
+            "enum": [
+              "no-path",
+              "not-admitted",
+              "asleep",
+              "late",
+              "failed"
+            ]
+          },
+          "in": {
+            "type": "integer"
+          },
+          "out": {
+            "type": "integer"
+          },
+          "ms": {
+            "type": "integer"
+          },
+          "path": {
+            "enum": [
+              "direct",
+              "relayed",
+              "unknown"
+            ]
+          }
+        }
+      },
+      "LiveSent": {
+        "type": "object",
+        "description": "A live payload's bytes, each computer it was offered to, and how many took it.",
+        "required": [
+          "bytes",
+          "peers",
+          "delivered"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer"
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "node",
+                "name",
+                "delivered"
+              ],
+              "properties": {
+                "node": {
+                  "type": "string",
+                  "description": "the computer's key"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "its person's name, `null` when unknown"
+                },
+                "delivered": {
+                  "type": "boolean"
+                },
+                "error": {
+                  "type": "string",
+                  "description": "why it didn't take it"
+                }
+              }
+            }
+          },
+          "delivered": {
+            "type": "integer"
+          }
+        }
+      },
+      "LiveHeard": {
+        "type": "object",
+        "description": "The live payloads offered this computer since it last asked, each with who sent it, by key and first key, and how many the buffer dropped.",
+        "required": [
+          "payloads",
+          "dropped"
+        ],
+        "properties": {
+          "payloads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "payload",
+                "key",
+                "person_key"
+              ],
+              "properties": {
+                "payload": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "person_key": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "dropped": {
+            "type": "integer"
+          }
+        }
+      },
+      "Signed": {
+        "type": "object",
+        "description": "Bytes signed for an app, by this computer's key, each in lowercase hex.",
+        "required": [
+          "key",
+          "sig"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "sig": {
+            "type": "string"
+          }
+        }
+      },
+      "Source": {
+        "type": "object",
+        "description": "A lend's code, whose it is, the files, and how many wait for its lender's yes.",
+        "required": [
+          "person",
+          "name",
+          "read_at",
+          "files",
+          "waiting"
+        ],
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "read_at": {
+            "type": "integer"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceFile"
+            }
+          },
+          "waiting": {
+            "type": "integer"
+          }
+        }
+      },
+      "SourceFile": {
+        "type": "object",
+        "description": "A file of a lend's code, shown, with the route it is read at, or not, and why.",
+        "required": [
+          "path",
+          "bytes",
+          "changed"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "integer"
+          },
+          "shown": {
+            "type": "boolean"
+          },
+          "why": {
+            "enum": [
+              "binary",
+              "too-big",
+              "link",
+              "other-name"
+            ]
+          },
+          "read": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "Svrngs": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A code bound to the connection's two ends, which no generated client can make. A program reaches these routes with `svrngs ask <route>`, and JavaScript with `apps/client/svrngs.mjs`."
+      }
+    }
+  }
+}

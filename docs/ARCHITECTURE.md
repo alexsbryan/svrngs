@@ -873,11 +873,17 @@ one home of every header, route, refusal word and rule an app relies on
 re-exports its names under the node's own (`door::KEY_HEADER`,
 `surface::READS_PATH`), refuses by its `Kind`, each word at its one
 status (`door::refuse`), tells its version (`CONTRACT`,
-`door::told`) and serves the document (`DOCUMENT`, at
-`/v1/contract`); and `crates/svrngs-node/src/home/contract.js`, made
+`door::told`), serves the document (`DOCUMENT`, at `/v1/contract`), and
+answers in its structs, one for each object schema, whose field names the
+compiler holds a handler to and whose fields' types are the handler's own,
+an `allOf`'s `$ref` a field flattened (`Lent`'s `lend`, a lend as its
+lender's computer listed it);
+and `crates/svrngs-node/src/home/contract.js`, made
 beside it, gives the same names to the home page, the phone's page and its
 lend worker, whose own refusals take the same shape and statuses
-(`web/lend.js` `say`, by `STATUS`).
+(`web/lend.js` `say`, by `STATUS`), and a JSDoc typedef of each of the
+document's schemas, which the home page's types of its answers are
+(`home/question.js`, `home/page/group.js`).
 
 **`crates/svrngs`**: the command (DESIGN §5), the one crate with a binary.
 `refusal.rs` is why it stops, in a person's words, and each stop's exit code

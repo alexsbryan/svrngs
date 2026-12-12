@@ -44,7 +44,7 @@ fn write(db: &Db, id: &str, title: &str) {
 }
 
 fn cards(db: &Db) -> Value {
-    db.read("SELECT id, title FROM cards ORDER BY id", &[]).unwrap()["rows"].clone()
+    json!(db.read("SELECT id, title FROM cards ORDER BY id", &[]).unwrap())["rows"].clone()
 }
 
 fn call(from: &Db, to: &Db) -> Call {

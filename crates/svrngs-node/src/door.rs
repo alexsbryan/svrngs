@@ -23,7 +23,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::declared::read_declared_in;
 use crate::events::{Event, Opens};
 use crate::iroh::{Dialer, Via};
-use crate::lend::{self, Hold, Lend, LendName, Offered, Raw, Source};
+use crate::lend::{self, Back, Hold, Lend, LendName, Offered, Raw, Source};
 use crate::network::Whereabouts;
 use crate::register::Member;
 use crate::ring_routes::err;
@@ -35,8 +35,9 @@ use bound::Unsent;
 use eudoxia_community::app;
 use eudoxia_community::lend::{self as rules, Admit, Asked};
 use limit::{Counts, Reads, Verdict, READS_A_MINUTE};
+use serde_json::Value;
 use svrngs_contract::header::{ASK as ASK_HEADER, VOUCHED as VOUCHED_HEADER};
-use svrngs_contract::{header::CONTRACT as CONTRACT_HEADER, CONTRACT};
+use svrngs_contract::{header::CONTRACT as CONTRACT_HEADER, Refusal as Shape, CONTRACT};
 use svrngs_core::pass::{Label, Pass, Whose};
 use svrngs_core::token::Group;
 
@@ -104,16 +105,36 @@ pub use svrngs_contract::Kind;
 
 /// svrngs's answer in `words`, at `kind`'s one status, marked as its own ([`refuse_with`]).
 pub(crate) fn refuse(kind: Kind, words: impl Into<String>) -> Response {
-    refuse_with(kind, serde_json::json!({ "error": words.into() }))
+    refuse_with(refusal(kind, words))
 }
 
-/// svrngs's answer `body` at `kind`'s status, its kind in the body and the header, kept with its words for [`paged`] and
+/// svrngs's refusal as contract/svrngs.yaml says it: what it says beside its words and word, each a type of its own.
+pub(crate) type Refusal =
+    Shape<String, Kind, &'static str, String, String, String, Value, u32, u16, Back, String>;
+
+/// `words` under `kind`, with nothing beside, which a refusal that says more sets.
+pub(crate) fn refusal(kind: Kind, words: impl Into<String>) -> Refusal {
+    Refusal {
+        error: words.into(),
+        kind,
+        refused: None,
+        words: None,
+        namespace: None,
+        actor: None,
+        asked: None,
+        using: None,
+        limit: None,
+        back: None,
+        lender: None,
+    }
+}
+
+/// svrngs's answer `body` at its kind's status, the kind in the header too, kept with its words for [`paged`] and
 /// [`asked_by`].
-pub(crate) fn refuse_with(kind: Kind, mut body: serde_json::Value) -> Response {
-    body["kind"] = kind.as_str().into();
-    let words = Words(body["error"].as_str().unwrap_or_default().to_string());
+pub(crate) fn refuse_with(body: Refusal) -> Response {
+    let (kind, words) = (body.kind, Words(body.error.clone()));
     // Each traced, so a refusal its route doesn't trace still leaves one, as ring_routes.rs `err` does (#149).
-    tracing::debug!(target: "door", kind = kind.as_str(), status = kind.status(), said = %body, "refused");
+    tracing::debug!(target: "door", kind = kind.as_str(), status = kind.status(), said = ?body, "refused");
     let status = StatusCode::from_u16(kind.status()).expect("a status is three digits");
     let head = [(REFUSED_HEADER, HeaderValue::from_static(kind.as_str()))];
     (status, head, Extension(words), Extension(kind), Json(body)).into_response()
@@ -1388,15 +1409,10 @@ async fn carry_vouched(
         let words = format!("{name} signs in with svrngs only the people of its lender's groups; sign in to it with an account its lender made you");
         return refused("svrngs's sign-in, for a person", Kind::Closed, words);
     }
-    let said = |v: &str| HeaderValue::from_str(v).expect("hex is a header");
-    let by = said(vouched.by.key.as_str());
-    let mut told = vec![(HeaderName::from_static(VOUCHED_HEADER), by)];
-    if let Some(retry) = req.headers().get("idempotency-key") {
-        let (label, retry) = (lend.label(&door.key), retry.as_bytes());
-        let parts = [holder.as_bytes(), label.as_str().as_bytes(), retry];
-        let mark = svrngs_core::ContentHash::of(&parts.join(&0u8)).to_hex();
-        told.push((HeaderName::from_static(ASK_HEADER), said(&mark)));
-    }
+    let label = lend.label(&door.key);
+    let retry = req.headers().get("idempotency-key");
+    let retry = retry.map(|r| [holder.as_bytes(), label.as_str().as_bytes(), r.as_bytes()]);
+    let told = vouched_told(vouched.by.key.as_str(), retry);
     // Counted by computer under the key's own entry, wherever it is: the
     // key's limit, if its lender set one, is of computers, not upload (B4).
     let by = (lend, Some(&vouched.by));
@@ -1426,6 +1442,16 @@ async fn carry_vouched(
         true,
     )
     .await
+}
+
+/// What a service is told of an ask key `by` vouched for: the key, and the ask's mark where `retry` holds its three
+/// parts.
+fn vouched_told(by: &str, retry: Option<[&[u8]; 3]>) -> Identity {
+    let said = |v: &str| HeaderValue::from_str(v).expect("hex is a header");
+    let mark = retry.map(|parts| svrngs_core::ContentHash::of(&parts.join(&0u8)).to_hex());
+    let ask = mark.map(|mark| (HeaderName::from_static(ASK_HEADER), said(&mark)));
+    let by = (HeaderName::from_static(VOUCHED_HEADER), said(by));
+    std::iter::once(by).chain(ask).collect()
 }
 
 /// The pass a WebRTC offer presents (RELAY_COMMONS design 4) must open a lend here, its signer in a reached group
@@ -1801,7 +1827,7 @@ pub(crate) async fn lend_for(
         (_, Some(_)) => Some((Watched::Guest(asker.device.to_string()), asker.until)),
         (_, None) => Some((Watched::Member(asker.device.to_string()), asker.until)),
     };
-    let told = person_headers(door, &lend, &asker)?;
+    let told = person_headers(&door.rail, &lend, &asker)?;
     let Asker { group, person, .. } = &asker;
     let known = (group.clone(), person.clone(), asker.actor.clone());
     forward(
@@ -1829,7 +1855,7 @@ fn asked(lend: &Lend, req: &Request, path: &str) -> Asked {
 
 /// What a service is told of a person asking: who they are, the app asking
 /// for them, and the pages of the groups they stand in that the lend reaches.
-fn person_headers(door: &Door, lend: &Lend, asker: &Asker) -> Result<Identity, Response> {
+fn person_headers(rail: &RingRail, lend: &Lend, asker: &Asker) -> Result<Identity, Response> {
     let actor = asker.actor.as_str();
     // A guest is told as their host's guest, with an account of their own: a
     // member's ends in 16 hex ([`user_name`]), and `.guest` in none (GUESTS §3.5).
@@ -1856,7 +1882,7 @@ fn person_headers(door: &Door, lend: &Lend, asker: &Asker) -> Result<Identity, R
         (HeaderName::from_static(APP_HEADER), said)
     });
     let pages =
-        pages(&door.rail, &asker.device, lend).map(|p| (HeaderName::from_static(PAGES_HEADER), p));
+        pages(rail, &asker.device, lend).map(|p| (HeaderName::from_static(PAGES_HEADER), p));
     Ok(identity.into_iter().chain(app).chain(pages).collect())
 }
 
@@ -1920,8 +1946,9 @@ fn read_too_fast(lender: Option<Person>, lend: &Lend, wait: Duration) -> Respons
 /// (bash-limit), and figures for an app.
 fn busy(lend: &Lend, using: u32, limit: std::num::NonZeroU16, keeps: Option<String>) -> Response {
     let words = busy_words(lend, using, limit, keeps.as_deref());
-    let body = serde_json::json!({ "error": words, "using": using, "limit": limit });
-    refuse_with(Kind::Full, body)
+    let mut said = refusal(Kind::Full, words);
+    (said.using, said.limit) = (Some(using), Some(limit.get()));
+    refuse_with(said)
 }
 
 /// [`busy`]'s reason, also told to a refused UDP flow; with the name of a lender who `keeps` a place for themselves,

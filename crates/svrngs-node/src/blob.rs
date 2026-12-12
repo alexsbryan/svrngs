@@ -13,13 +13,13 @@ use iroh_blobs::Hash;
 use serde_json::{json, Map, Value};
 
 use super::Folders;
-use crate::door::{refuse, refuse_with, Kind};
+use crate::door::{refusal, refuse, refuse_with, Kind};
 use crate::iroh::{Contact, Dialer};
 use crate::node::{Host, ANSWER_WITHIN};
 use crate::register::Member;
 use crate::ring_routes::err;
 use svrngs_contract::BlobWord::{self, *};
-use svrngs_contract::RecordWord::NotInRoster;
+use svrngs_contract::{header::HOLDER, RecordWord::NotInRoster};
 
 /// Where a member asks another whether it holds an app's hash in a group and for how long yet; answered only to a
 /// dialer standing in the group.
@@ -90,7 +90,7 @@ impl Folders {
     /// `hash`'s bytes as this computer holds them, naming `from`.
     async fn answer(&self, hash: Hash, from: &str) -> Response {
         match self.store.get_bytes(hash).await {
-            Ok(bytes) => ([("x-svrngs-holder", from.to_string())], bytes).into_response(),
+            Ok(bytes) => ([(HOLDER, from.to_string())], bytes).into_response(),
             Err(e) => {
                 tracing::warn!(target: "blob", %hash, error = %e, "blob: held, but the store cannot read it");
                 refuse(Kind::Fault, format!("the store: {e}"))
@@ -158,9 +158,9 @@ async fn ask(host: &Host, contact: Contact, path: &str) -> Result<Holds, String>
 /// asked and what it said.
 fn refused(hash: Hash, (word, why): (BlobWord, &str), asked: Value) -> Response {
     tracing::debug!(target: "blob", %hash, word = word.as_str(), %asked, "blob: refused — {why}");
-    let said =
-        json!({ "error": format!("{hash}: {why}"), "refused": word.as_str(), "asked": asked });
-    refuse_with(word.kind(), said)
+    let mut said = refusal(word.kind(), format!("{hash}: {why}"));
+    (said.refused, said.asked) = (Some(word.as_str()), Some(asked));
+    refuse_with(said)
 }
 
 /// `PUT /v1/blob?group=<id>&keep=<seconds>`: the body's bytes into the

@@ -16,7 +16,7 @@ use axum::Json;
 use serde::Deserialize;
 
 // Every refusal of the record's is the app contract's one shape (door.rs `refuse`), its finer word in `refused`.
-use crate::door::{refuse, refuse_with, Kind};
+use crate::door::{refusal, refuse, refuse_with, Kind};
 use crate::folder::carried::{budget_refused, line_spent, part_of, Budgeted};
 use crate::live::{push_ephemeral, LivePeer};
 use crate::node::dialled;
@@ -105,7 +105,14 @@ pub(crate) fn standing_of(
 /// `computer` or `browser`; one shape for all.
 pub(crate) fn standing_json(s: &BTreeMap<String, Member>) -> serde_json::Value {
     s.iter()
-        .map(|(key, m)| serde_json::json!({ "person": m.person, "key": key, "person_key": m.person_key, "joined": m.joined, "device": m.device }))
+        .map(|(key, m)| svrngs_contract::PeopleRow {
+            person: &m.person,
+            key,
+            person_key: &m.person_key,
+            joined: m.joined,
+            device: Some(m.device),
+        })
+        .map(|row| serde_json::to_value(row).expect("names and keys serialize as JSON"))
         .collect()
 }
 
@@ -114,7 +121,19 @@ pub(crate) fn standing_json(s: &BTreeMap<String, Member>) -> serde_json::Value {
 pub(crate) fn visiting(r: &crate::register::Register, me: &str) -> Option<Vec<serde_json::Value>> {
     let now = crate::door::unix_now()?;
     let live = (r.visits.iter()).filter(|(_, g)| g.live(&r.cut, now));
-    let on: Vec<_> = live.map(|(id, g)| { let host = r.members.get(&g.host); serde_json::json!({ "id": id, "guest": g.visit.guest, "host": host.map(|m| &m.person), "host_key": host.map(|m| &m.person_key), "until": g.visit.until, "yours": g.host == me }) }).collect();
+    let on = live.map(|(id, g)| {
+        let host = r.members.get(&g.host);
+        let visit = svrngs_contract::Visit {
+            id,
+            guest: &g.visit.guest,
+            host: host.map(|m| &m.person),
+            host_key: host.map(|m| &m.person_key),
+            until: g.visit.until,
+            yours: g.host == me,
+        };
+        serde_json::to_value(visit).expect("names and keys serialize as JSON")
+    });
+    let on: Vec<_> = on.collect();
     tracing::debug!(target: "rails", visits = r.visits.len(), on = on.len(), "rail: who is visiting now, the fold's visits live at this computer's time");
     Some(on)
 }
@@ -156,14 +175,14 @@ pub(crate) async fn append_act(
             let op = &recorded.lines()[0];
             // The whole op rides beside the flat fields, so a client speaking the rail's types reads back an
             // `Op<SignedOp>` without re-deriving it (ARCH §10.6).
-            let out = serde_json::json!({
-                "id": op.id,
-                "seq": op.kind.seq,
-                "actor": op.actor,
-                "ts_unix": op.ts_unix,
-                "namespace": namespace,
-                "op": op,
-            });
+            let out = svrngs_contract::Written {
+                id: &op.id,
+                seq: op.kind.seq,
+                actor: &op.actor,
+                ts_unix: op.ts_unix,
+                namespace,
+                op,
+            };
             Json(out).into_response()
         }
         Err(RailError::NotInRoster { actor, namespace }) => {
@@ -171,8 +190,10 @@ pub(crate) async fn append_act(
             // the dial without sentence matching (ARCH 9).
             tracing::debug!(target: "rails", namespace = %namespace, actor = %actor, "rail: refused — this computer's key does not stand in the group");
             let why = format!("this computer is not in {namespace}, so nothing it writes would count; someone in it must let it in");
-            let said = serde_json::json!({ "error": why, "refused": NotInRoster.as_str(), "actor": actor, "namespace": namespace });
-            refuse_with(NotInRoster.kind(), said)
+            let mut said = refusal(NotInRoster.kind(), why);
+            (said.refused, said.actor) = (Some(NotInRoster.as_str()), Some(actor));
+            said.namespace = Some(namespace);
+            refuse_with(said)
         }
         Err(RailError::Rejected(why)) => refuse(Kind::Path, why),
         Err(e) => refuse(Kind::Fault, e.to_string()),
@@ -262,8 +283,9 @@ pub(crate) async fn carry(
 
 /// The record's refusal of something in `namespace`: `word`, its finer word, under its `Kind`, at that word's status.
 pub(crate) fn refused(namespace: &str, word: RecordWord, why: impl Into<String>) -> Response {
-    let said = serde_json::json!({ "error": why.into(), "refused": word.as_str(), "namespace": namespace });
-    refuse_with(word.kind(), said)
+    let mut said = refusal(word.kind(), why);
+    (said.refused, said.namespace) = (Some(word.as_str()), Some(namespace.into()));
+    refuse_with(said)
 }
 
 /// `admission`'s ops as the wire spells them; `None` when they cannot be written out, which each route refuses, never
@@ -277,7 +299,7 @@ pub(crate) fn ops_json(admission: &Admission) -> Option<serde_json::Value> {
 pub async fn log(
     State(api): State<RailApi>,
     Query(q): Query<RailQuery>,
-) -> Result<Json<serde_json::Value>, Response> {
+) -> Result<Json<impl serde::Serialize>, Response> {
     let namespace = &namespace_of(&q)?;
     standing_of(&api.rail, namespace)?;
     // ONE read, admitted once: the ops, the gaps and the people all come from
@@ -303,14 +325,14 @@ pub async fn log(
         })
         .collect();
     let people = crate::register::members_of(admission.membership());
-    Ok(Json(serde_json::json!({
-        "namespace": namespace,
-        "ops": ops,
-        "gaps": gaps,
-        "held": admission.held(),
-        "complete": admission.is_complete(),
-        "people": standing_json(&people),
-    })))
+    Ok(Json(svrngs_contract::Log {
+        namespace: namespace.clone(),
+        ops,
+        gaps,
+        held: admission.held(),
+        complete: admission.is_complete(),
+        people: standing_json(&people),
+    }))
 }
 
 /// GET /v1/rail/people: the people in the group, each with the key they stand by, from the register (DESIGN §3), so an
@@ -318,13 +340,13 @@ pub async fn log(
 pub async fn people(
     State(api): State<RailApi>,
     Query(q): Query<RailQuery>,
-) -> Result<Json<serde_json::Value>, Response> {
+) -> Result<Json<impl serde::Serialize>, Response> {
     let namespace = namespace_of(&q)?;
     let people = standing_of(&api.rail, &namespace)?;
-    Ok(Json(serde_json::json!({
-        "namespace": namespace,
-        "people": standing_json(&people),
-    })))
+    Ok(Json(svrngs_contract::People {
+        namespace,
+        people: standing_json(&people),
+    }))
 }
 
 /// POST /v1/rail/append.
@@ -466,11 +488,11 @@ pub async fn live_push(
         delivered,
         "rail live: fanned out one payload"
     );
-    Ok(Json(serde_json::json!({
-        "bytes": body.len(),
-        "peers": peers,
-        "delivered": delivered,
-    }))
+    Ok(Json(svrngs_contract::LiveSent {
+        bytes: body.len(),
+        peers,
+        delivered,
+    })
     .into_response())
 }
 
@@ -513,11 +535,7 @@ pub async fn live_drain(
              a hole in it"
         );
     }
-    Ok(Json(serde_json::json!({
-        "payloads": payloads,
-        "dropped": dropped,
-    }))
-    .into_response())
+    Ok(Json(svrngs_contract::LiveHeard { payloads, dropped }).into_response())
 }
 
 #[cfg(test)]

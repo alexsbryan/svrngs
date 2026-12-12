@@ -11,8 +11,8 @@
 //              person's computer serves the app, and `GET svrngs/acts`
 //              answers {you, you_key, group, people, spans, ops: [], link}
 //   whose row  a table whose key begins person_key is owned: an op on a row
-//              whose person_key isn't the asker's is refused, 403
-//              {refused: 'not-yours', words}, and nothing of the list kept
+//              whose person_key isn't the asker's is refused `not-yours`,
+//              and nothing of the list kept
 //
 // The svrngs/sql shape is Magnets' stand-in's, which docs/guide/database.md
 // describes:
@@ -34,18 +34,20 @@
 //
 //   most rows  a read gives its first MOST_ROWS rows, with `more: true`
 //              when it had more (docs/guide/database.md, "Read")
-//   too large  a POST body past MOST_BYTES is answered 400 {error, kind:
-//              'path', refused: 'too-large', words}, as the real route answers one
-//              (crates/svrngs-node/src/carried.rs `sql`; a run on svrngs
-//              1.13.3: 66,528 bytes taken, 66,577 refused)
+//   too large  a POST body past MOST_BYTES is refused `too-large`, as the
+//              real route refuses one (crates/svrngs-node/src/carried.rs
+//              `sql`; a run on svrngs 1.13.3: 66,528 bytes taken, 66,577
+//              refused)
 //
 // What it doesn't stand in for: limits but that one, sync between copies, merges, and
-// a removed person's rows. Its refusals are 400 {refused: 'form'}, 400
-// {refused: 'not-a-read'}, 400 {refused: 'sql'}, 403 {refused:
-// 'not-yours'}, 500 {refused: 'stand-in'}, and its switches (`set`):
+// a removed person's rows. It refuses in svrngs's one shape (carried.rs
+// `told`), {error, kind, refused, words} at the kind's one status, marked
+// `x-svrngs-refused: <kind>`, each word's kind as contract/svrngs.yaml's
+// `SqlWord` says: `form`, `not-a-read`, `sql`, `not-yours`, `too-large`,
+// `fault` for a fault of its own, and its switches (`set`):
 //   syncing      every read's answer says `syncing: true`
-//   unreachable  every request answered 503, and every open stream cut
-//   refusing     {status, refused, words}: every POST answered with it
+//   unreachable  every request answered `away`, and every open stream cut
+//   refusing     {refused, words}: every POST refused with that word
 //   unjoined     names svrngs/acts leaves out of `people` and `spans`, as
 //                if they hadn't joined yet
 //
@@ -58,6 +60,9 @@ import http from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { STATUS } from '../../../crates/svrngs-node/src/home/contract.js';
+import { DOCUMENT, refused } from '../../client/standin.mjs';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
@@ -89,12 +94,22 @@ async function carriedPolicy() {
   return lines.map((l) => l.trim().split(' | ')[0]).join('; ');
 }
 
-/** A request the route won't answer: `refused`, its short name, `message`, its words, and its status. */
+/** The database's finer words, each with its kind, as the document says them. */
+const WORDS = DOCUMENT.components.schemas.SqlWord['x-svrngs-words'];
+
+/** A request the route won't answer: `refused`, the database's word for why, under its `kind` and status, and `message`. */
 export class Refused extends Error {
-  constructor(refused, words, status = 400) {
+  constructor(word, words) {
     super(words);
-    this.refused = refused;
-    this.status = status;
+    if (!Object.hasOwn(WORDS, word)) throw new TypeError(`${word}: not a word of svrngs/sql's`);
+    this.refused = word;
+    this.kind = WORDS[word].kind;
+    this.status = STATUS[this.kind];
+  }
+
+  /** Answered as svrngs answers it: at its kind's one status, marked, its words as `error` too (carried.rs `told`). */
+  answer(res) {
+    refused(res, this.kind, this.message, { refused: this.refused, words: this.message });
   }
 }
 
@@ -165,13 +180,12 @@ const OPS = {
   delete: ['delete', 'key'],
 };
 
-/** Refused, 403, where `table` is owned and the row `named` is someone else's. */
+/** Refused `not-yours` where `table` is owned and the row `named` is someone else's. */
 function owned(table, named, you, where) {
   if (table.key[0] !== 'person_key' || named.person_key === you) return;
   throw new Refused(
     'not-yours',
     `${where} names a row of ${table.name} whose person_key isn't yours: each row of ${table.name} is its person's own, so write your own, with person_key your you_key from svrngs/acts.`,
-    403,
   );
 }
 
@@ -379,11 +393,11 @@ export async function serve({ port = 0, host = '127.0.0.1', link = null } = {}) 
     const json = (status, body) =>
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     if (url.pathname === '/svrngs/acts' && req.method === 'GET') {
-      if (switches.unreachable) return json(503, { unreachable: true, words: AWAY });
+      if (switches.unreachable) return refused(res, 'away', AWAY);
       return json(200, acts(name, link, switches.unjoined));
     }
     if (url.pathname === '/svrngs/sql') {
-      if (switches.unreachable) return json(503, { unreachable: true, words: AWAY });
+      if (switches.unreachable) return refused(res, 'away', AWAY);
       try {
         if (req.method === 'GET' && /text\/event-stream/.test(req.headers.accept ?? '')) {
           const q = url.searchParams.get('q') ?? '';
@@ -395,19 +409,13 @@ export async function serve({ port = 0, host = '127.0.0.1', link = null } = {}) 
           return;
         }
         if (req.method !== 'POST')
-          return json(405, {
-            refused: 'method',
-            words: 'Ask with POST, or GET with Accept: text/event-stream.',
-          });
-        if (switches.refusing) {
-          const { status, refused, words } = switches.refusing;
-          return json(status, { refused, words });
-        }
+          throw new Refused('form', 'Ask with POST, or GET with Accept: text/event-stream.');
+        if (switches.refusing) return switches.refusing.answer(res);
         let body = '';
         for await (const chunk of req) body += chunk;
         if (Buffer.byteLength(body) > MOST_BYTES) {
           const words = `This is more than ${MOST_BYTES / 1024} KiB, the most svrngs/sql takes at once, so nothing of it was kept. Send a long list in parts, a write of fewer rows each.`;
-          return json(400, { error: words, kind: 'path', refused: 'too-large', words });
+          throw new Refused('too-large', words);
         }
         const answer = await posted(db, body, PEOPLE[name]);
         json(200, given(answer));
@@ -416,8 +424,7 @@ export async function serve({ port = 0, host = '127.0.0.1', link = null } = {}) 
       } catch (e) {
         // A Refused is the route's answer; anything else is the stand-in's
         // own fault, said as one, never as the asker's.
-        if (e instanceof Refused) return json(e.status, { refused: e.refused, words: e.message });
-        return json(500, { refused: 'stand-in', words: e.message });
+        return (e instanceof Refused ? e : new Refused('fault', e.message)).answer(res);
       }
     }
     const file = join(APP, normalize(url.pathname === '/' ? 'index.html' : url.pathname));
@@ -444,9 +451,11 @@ export async function serve({ port = 0, host = '127.0.0.1', link = null } = {}) 
     at: as.Ana,
     as,
     db,
-    /** Change a switch: open streams are sent the board again, or cut while unreachable. */
+    /** Change a switch, a refusing's word read here: open streams are sent the board again, or cut while unreachable. */
     async set(change) {
-      Object.assign(switches, change);
+      const { refusing } = change;
+      const word = refusing && { refusing: new Refused(refusing.refused, refusing.words) };
+      Object.assign(switches, change, word);
       if (switches.unreachable) for (const res of streams.keys()) res.destroy();
       else await push();
     },

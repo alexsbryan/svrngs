@@ -17,6 +17,7 @@ pub mod header {
     pub const ASK: &str = "x-svrngs-ask";
     pub const REFUSED: &str = "x-svrngs-refused";
     pub const APPEND: &str = "x-svrngs-append";
+    pub const HOLDER: &str = "x-svrngs-holder";
 }
 
 pub mod route {
@@ -29,28 +30,38 @@ pub mod route {
     pub const TO: &str = "/svrngs-to";
     pub const ACTS: &str = "/svrngs/acts";
     pub const SQL: &str = "/svrngs/sql";
+    pub const ACTIVITY: &str = "/v1/activity";
     pub const CONTRACT: &str = "/v1/contract";
     pub const GROUPS: &str = "/v1/groups";
     pub const LENDS: &str = "/v1/lends";
     pub const LENDS_EACH: &str = "/v1/lends/each";
     pub const PROOF: &str = "/v1/proof";
+    pub const RAIL_APPEND: &str = "/v1/rail/append";
+    pub const RAIL_LIVE: &str = "/v1/rail/live";
+    pub const RAIL_LOG: &str = "/v1/rail/log";
     pub const RAIL_PEOPLE: &str = "/v1/rail/people";
+    pub const SIGN: &str = "/v1/sign";
     pub const SOURCE: &str = "/v1/source";
 }
 
-pub const PATHS: [&str; 13] = [
+pub const PATHS: [&str; 18] = [
     "/svrngs-lend/{label}/{path}",
     "/svrngs-reads",
     "/svrngs-reads/{label}/svrngs-stop",
     "/svrngs-to",
     "/svrngs/acts",
     "/svrngs/sql",
+    "/v1/activity",
     "/v1/contract",
     "/v1/groups",
     "/v1/lends",
     "/v1/lends/each",
     "/v1/proof",
+    "/v1/rail/append",
+    "/v1/rail/live",
+    "/v1/rail/log",
     "/v1/rail/people",
+    "/v1/sign",
     "/v1/source",
 ];
 
@@ -109,10 +120,12 @@ pub enum Kind {
     Unproven,
     /// The app's database here is as large as an app's may be on this computer.
     Room,
+    /// A phone holds no pass for the lend now, as after its worker restarted: open it again from the group's page.
+    Unheld,
 }
 
 impl Kind {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Away,
         Self::Pass,
         Self::Unvouched,
@@ -132,6 +145,7 @@ impl Kind {
         Self::Gone,
         Self::Unproven,
         Self::Room,
+        Self::Unheld,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -155,6 +169,7 @@ impl Kind {
             Self::Gone => "gone",
             Self::Unproven => "unproven",
             Self::Room => "room",
+            Self::Unheld => "unheld",
         }
     }
 
@@ -179,6 +194,7 @@ impl Kind {
             Self::Gone => 410,
             Self::Unproven => 401,
             Self::Room => 507,
+            Self::Unheld => 503,
         }
     }
 
@@ -507,3 +523,498 @@ pub const DEPRECATED: [(&str, &str, &str); 2] = [
         "Nothing sends it, and the door swaps no stand-in for a secret: the sign-in hook it served is gone. Sign people in with svrngs instead, by OpenID Connect, or key what is theirs by `x-svrngs-key`, the same on each of their devices.",
     ),
 ];
+
+/// `Refusal`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Refusal<ErrorT, KindT, RefusedT, WordsT, NamespaceT, ActorT, AskedT, UsingT, LimitT, BackT, LenderT> {
+    pub error: ErrorT,
+    pub kind: KindT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refused: Option<RefusedT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub words: Option<WordsT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<NamespaceT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actor: Option<ActorT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asked: Option<AskedT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub using: Option<UsingT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<LimitT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub back: Option<BackT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lender: Option<LenderT>,
+}
+
+/// `Proof`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Proof<ProofT, NonceT, BuildT, ContractT> {
+    pub proof: ProofT,
+    pub nonce: NonceT,
+    pub build: BuildT,
+    pub contract: ContractT,
+}
+
+/// `Groups`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Groups<GroupsT, KeyT, ShareT, AnsweredT> {
+    pub groups: GroupsT,
+    pub key: KeyT,
+    pub share: ShareT,
+    pub answered: AnsweredT,
+}
+
+/// `Group`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Group<
+    IdT,
+    NameT,
+    PersonT,
+    RemovedT,
+    RemovalsT,
+    LeftT,
+    KeepsT,
+    MadeT,
+    FoldersT,
+    WaitingT,
+    VanishedT,
+    ConflictsT,
+    VisitingT,
+    SlotsT,
+    FallbackT,
+    VacatesT,
+    OfferedT,
+    OlderT,
+> {
+    pub id: IdT,
+    pub name: NameT,
+    pub person: PersonT,
+    pub removed: RemovedT,
+    pub removals: RemovalsT,
+    pub left: LeftT,
+    pub keeps: KeepsT,
+    pub made: MadeT,
+    pub folders: FoldersT,
+    pub waiting: WaitingT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vanished: Option<VanishedT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conflicts: Option<ConflictsT>,
+    pub visiting: VisitingT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slots: Option<SlotsT>,
+    pub fallback: FallbackT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vacates: Option<VacatesT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offered: Option<OfferedT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub older: Option<OlderT>,
+}
+
+/// `Conflict`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Conflict<DirT, PathT, CopiesT> {
+    pub dir: DirT,
+    pub path: PathT,
+    pub copies: CopiesT,
+}
+
+/// `Visitor`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Visitor<GuestT, HostT, HostKeyT, UntilT> {
+    pub guest: GuestT,
+    pub host: HostT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host_key: Option<HostKeyT>,
+    pub until: UntilT,
+}
+
+/// `Visit`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Visit<IdT, GuestT, HostT, HostKeyT, UntilT, YoursT> {
+    pub id: IdT,
+    pub guest: GuestT,
+    pub host: HostT,
+    pub host_key: HostKeyT,
+    pub until: UntilT,
+    pub yours: YoursT,
+}
+
+/// `Named`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Named<PersonT, PersonKeyT, JoinedT> {
+    pub person: PersonT,
+    pub person_key: PersonKeyT,
+    pub joined: JoinedT,
+}
+
+/// `PeopleRow`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct PeopleRow<PersonT, KeyT, PersonKeyT, JoinedT, DeviceT> {
+    pub person: PersonT,
+    pub key: KeyT,
+    pub person_key: PersonKeyT,
+    pub joined: JoinedT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceT>,
+}
+
+/// `People`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct People<NamespaceT, PeopleT> {
+    pub namespace: NamespaceT,
+    pub people: PeopleT,
+}
+
+/// `Removal`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Removal<SaidT, ByT, ByKeyT, ByJoinedT, OfT, OfKeyT, OfJoinedT, AtT> {
+    pub said: SaidT,
+    pub by: ByT,
+    pub by_key: ByKeyT,
+    pub by_joined: ByJoinedT,
+    pub of: OfT,
+    pub of_key: OfKeyT,
+    pub of_joined: OfJoinedT,
+    pub at: AtT,
+}
+
+/// `Lends`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Lends<NamespaceT, LentT, UnansweredT, UnheardT, RefusedT, OlderT, ShelfT, ChangedT> {
+    pub namespace: NamespaceT,
+    pub lent: LentT,
+    pub unanswered: UnansweredT,
+    pub unheard: UnheardT,
+    pub refused: RefusedT,
+    pub older: OlderT,
+    pub shelf: ShelfT,
+    pub changed: ChangedT,
+}
+
+/// `Lent`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Lent<LendT, OriginT, ReadingT, CheckT, TitleT, AboutT, BroughtT> {
+    #[serde(flatten)]
+    pub lend: LendT,
+    pub origin: OriginT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reading: Option<ReadingT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check: Option<CheckT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<TitleT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub about: Option<AboutT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub brought: Option<BroughtT>,
+}
+
+/// `Brought`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Brought<ByKeyT, AtT> {
+    pub by_key: ByKeyT,
+    pub at: AtT,
+}
+
+/// `Lend`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Lend<
+    KeyT,
+    RelayT,
+    NameT,
+    KindT,
+    PersonT,
+    GroupT,
+    AsksT,
+    ReadsT,
+    VersionT,
+    LimitT,
+    UsingT,
+    AnsweringT,
+    UnreadyT,
+    SourceT,
+    SinceT,
+    ForProgramsT,
+    RawT,
+    MineT,
+    PartOfT,
+    UsualT,
+> {
+    pub key: KeyT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay: Option<RelayT>,
+    pub name: NameT,
+    pub kind: KindT,
+    pub person: PersonT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<GroupT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asks: Option<AsksT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reads: Option<ReadsT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<VersionT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<LimitT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub using: Option<UsingT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answering: Option<AnsweringT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unready: Option<UnreadyT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<SourceT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub since: Option<SinceT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub for_programs: Option<ForProgramsT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub raw: Option<RawT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mine: Option<MineT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part_of: Option<PartOfT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usual: Option<UsualT>,
+}
+
+/// `ReadLend`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct ReadLend<LabelT, PersonT, NameT, KindT, TickedT, NewT, SendsT, SendingT> {
+    pub label: LabelT,
+    pub person: PersonT,
+    pub name: NameT,
+    pub kind: KindT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ticked: Option<TickedT>,
+    pub new: NewT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sends: Option<SendsT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sending: Option<SendingT>,
+}
+
+/// `Shelved`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Shelved<NameT, WordsT> {
+    pub name: NameT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub words: Option<WordsT>,
+}
+
+/// `Change`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Change<GroupT, AppT, ByT, ByKeyT, AtT> {
+    pub group: GroupT,
+    pub app: AppT,
+    pub by: ByT,
+    pub by_key: ByKeyT,
+    pub at: AtT,
+}
+
+/// `Entry`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Entry<IdT, ActorT, PersonT, PersonKeyT, SeqT, TsUnixT, CorrectsT, VoidedT, PayloadT, OnBehalfOfT> {
+    pub id: IdT,
+    pub actor: ActorT,
+    pub person: PersonT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person_key: Option<PersonKeyT>,
+    pub seq: SeqT,
+    pub ts_unix: TsUnixT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corrects: Option<CorrectsT>,
+    pub voided: VoidedT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payload: Option<PayloadT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on_behalf_of: Option<OnBehalfOfT>,
+}
+
+/// `Span`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Span<PersonT, JoinedT, LeftT, PersonKeyT> {
+    pub person: PersonT,
+    pub joined: JoinedT,
+    pub left: LeftT,
+    pub person_key: PersonKeyT,
+}
+
+/// `Acts`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Acts<YouT, YouKeyT, GroupT, PageT, LinkT, PeopleT, SpansT, OpsT> {
+    pub you: YouT,
+    pub you_key: YouKeyT,
+    pub group: GroupT,
+    pub page: PageT,
+    pub link: LinkT,
+    pub people: PeopleT,
+    pub spans: SpansT,
+    pub ops: OpsT,
+}
+
+/// `Written`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Written<IdT, SeqT, ActorT, TsUnixT, NamespaceT, OpT> {
+    pub id: IdT,
+    pub seq: SeqT,
+    pub actor: ActorT,
+    pub ts_unix: TsUnixT,
+    pub namespace: NamespaceT,
+    pub op: OpT,
+}
+
+/// `Log`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Log<NamespaceT, OpsT, GapsT, HeldT, CompleteT, PeopleT> {
+    pub namespace: NamespaceT,
+    pub ops: OpsT,
+    pub gaps: GapsT,
+    pub held: HeldT,
+    pub complete: CompleteT,
+    pub people: PeopleT,
+}
+
+/// `SqlRead`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct SqlRead<RowsT, MoreT, SyncingT> {
+    pub rows: RowsT,
+    pub more: MoreT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub syncing: Option<SyncingT>,
+}
+
+/// `SqlWritten`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct SqlWritten<CountT> {
+    pub count: CountT,
+}
+
+/// `Reads`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Reads<LendsT, NewT, UnansweredT> {
+    pub lends: LendsT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub new: Option<NewT>,
+    pub unanswered: UnansweredT,
+}
+
+/// `Unread`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Unread<KindT, NameT, LenderT> {
+    pub kind: KindT,
+    pub name: NameT,
+    pub lender: LenderT,
+}
+
+/// `Readable`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Readable<KindT, NameT, LenderT, AddressT, ToT, AsksT, AskT, StopT> {
+    pub kind: KindT,
+    pub name: NameT,
+    pub lender: LenderT,
+    pub address: AddressT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<ToT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asks: Option<AsksT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ask: Option<AskT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stop: Option<StopT>,
+}
+
+/// `Event`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Event<
+    IdT,
+    AtT,
+    DirectionT,
+    PersonT,
+    GroupT,
+    LendT,
+    StateT,
+    OutcomeT,
+    StatusT,
+    RefusalT,
+    WhyT,
+    InT,
+    OutT,
+    MsT,
+    PathT,
+> {
+    pub id: IdT,
+    pub at: AtT,
+    pub direction: DirectionT,
+    pub person: PersonT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<GroupT>,
+    pub lend: LendT,
+    pub state: StateT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<OutcomeT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<StatusT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<RefusalT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<WhyT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#in: Option<InT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub out: Option<OutT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ms: Option<MsT>,
+    pub path: PathT,
+}
+
+/// `LiveSent`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct LiveSent<BytesT, PeersT, DeliveredT> {
+    pub bytes: BytesT,
+    pub peers: PeersT,
+    pub delivered: DeliveredT,
+}
+
+/// `LiveHeard`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct LiveHeard<PayloadsT, DroppedT> {
+    pub payloads: PayloadsT,
+    pub dropped: DroppedT,
+}
+
+/// `Signed`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Signed<KeyT, SigT> {
+    pub key: KeyT,
+    pub sig: SigT,
+}
+
+/// `Source`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Source<PersonT, NameT, ReadAtT, FilesT, WaitingT> {
+    pub person: PersonT,
+    pub name: NameT,
+    pub read_at: ReadAtT,
+    pub files: FilesT,
+    pub waiting: WaitingT,
+}
+
+/// `SourceFile`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct SourceFile<PathT, BytesT, ChangedT, ShownT, WhyT, ReadT> {
+    pub path: PathT,
+    pub bytes: BytesT,
+    pub changed: ChangedT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shown: Option<ShownT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<WhyT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read: Option<ReadT>,
+}

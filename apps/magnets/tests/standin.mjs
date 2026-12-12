@@ -32,12 +32,14 @@
 //   SQL: a phone's worker checks what it signs without a SQL parser, an app
 //   that works on a laptop must work on a phone, and a conditional or
 //   computed write holds only on the copy that ran it.
-//   Or it refuses, keeping nothing of what it was given:
-//     4xx {refused: <a short name>, words: <a sentence a person reads>}
-//         among them an unknown table or column, a key that doesn't name
-//         every key column, a key column in `set`, an empty list, or any
-//         other value, in words a developer can act on
-//     503 {unreachable: true, words}   no computer of the group answers
+//   Or it refuses, keeping nothing of what it was given, in svrngs's one
+//   shape (carried.rs `told`), marked `x-svrngs-refused: <kind>`:
+//     {error, kind, refused: <the database's finer word>, words: <a
+//         sentence a person reads>}, at the kind's one status: among them
+//         an unknown table or column, a key that doesn't name every key
+//         column, a key column in `set`, an empty list, or any other
+//         value, in words a developer can act on
+//     502 {error, kind: 'away'}   no computer of the group answers
 //
 //   GET svrngs/sql?q=<one read>, with Accept: text/event-stream, answers 200
 //   with an event stream whose every event is one `data:` line holding a
@@ -48,15 +50,15 @@
 // What it doesn't stand in for: who asks, the authorizer of who may read
 // or write what, limits and the write refill, change sets and sync. It
 // tells a read apart by asking SQLite's authorizer what the statement does
-// (sqlite.py), so it also refuses a PRAGMA or a BEGIN there. Its refusals
-// are 400 {refused: 'form'}, a body or an op the form doesn't take;
-// {refused: 'not-a-read'}, a read that does more than read; {refused: 'sql'},
-// SQLite's own error; 500 {refused: 'stand-in'}, a fault of its own; and
+// (sqlite.py), so it also refuses a PRAGMA or a BEGIN there. Its refusals,
+// each word's kind as contract/svrngs.yaml's `SqlWord` says, are `form`, a
+// body or an op the form doesn't take; `not-a-read`, a read that does more
+// than read; `sql`, SQLite's own error; `fault`, a fault of its own; and
 // its switches. Each switch is for a test to see the page say that state
 // (`set`):
 //   syncing      every read's answer says `syncing: true`
-//   unreachable  every request answered 503, and every open stream cut
-//   refusing     {status, refused, words}: every POST answered with it
+//   unreachable  every request answered `away`, and every open stream cut
+//   refusing     {refused, words}: every POST refused with that word
 //
 // `GET svrngs/acts` gives only `link`, LINK, and no ops: the one field
 // Magnets reads.
@@ -72,6 +74,8 @@ import http from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { DOCUMENT, refused } from '../../client/standin.mjs';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
@@ -99,11 +103,21 @@ async function carriedPolicy() {
   return lines.map((l) => l.trim().split(' | ')[0]).join('; ');
 }
 
-/** A request the route won't answer: `refused`, its short name, and `message`, its words. */
+/** The database's finer words, each with its kind, as the document says them. */
+const WORDS = DOCUMENT.components.schemas.SqlWord['x-svrngs-words'];
+
+/** A request the route won't answer: `refused`, the database's word for why, under its `kind`, and `message`, its words. */
 export class Refused extends Error {
-  constructor(refused, words) {
+  constructor(word, words) {
     super(words);
-    this.refused = refused;
+    if (!Object.hasOwn(WORDS, word)) throw new TypeError(`${word}: not a word of svrngs/sql's`);
+    this.refused = word;
+    this.kind = WORDS[word].kind;
+  }
+
+  /** Answered as svrngs answers it: at its kind's one status, marked, its words as `error` too (carried.rs `told`). */
+  answer(res) {
+    refused(res, this.kind, this.message, { refused: this.refused, words: this.message });
   }
 }
 
@@ -340,7 +354,7 @@ export async function serve({ port = 0, host = '127.0.0.1' } = {}) {
     // the page to send with its sentence.
     if (url.pathname === '/svrngs/acts') return json(200, { link: LINK, ops: [] });
     if (url.pathname === '/svrngs/sql') {
-      if (switches.unreachable) return json(503, { unreachable: true, words: AWAY });
+      if (switches.unreachable) return refused(res, 'away', AWAY);
       try {
         if (req.method === 'GET' && /text\/event-stream/.test(req.headers.accept ?? '')) {
           const q = url.searchParams.get('q') ?? '';
@@ -352,14 +366,8 @@ export async function serve({ port = 0, host = '127.0.0.1' } = {}) {
           return;
         }
         if (req.method !== 'POST')
-          return json(405, {
-            refused: 'method',
-            words: 'Ask with POST, or GET with Accept: text/event-stream.',
-          });
-        if (switches.refusing) {
-          const { status, refused, words } = switches.refusing;
-          return json(status, { refused, words });
-        }
+          throw new Refused('form', 'Ask with POST, or GET with Accept: text/event-stream.');
+        if (switches.refusing) return switches.refusing.answer(res);
         let body = '';
         for await (const chunk of req) body += chunk;
         const answer = await posted(db, body);
@@ -369,8 +377,7 @@ export async function serve({ port = 0, host = '127.0.0.1' } = {}) {
       } catch (e) {
         // A Refused is the route's answer; anything else is the stand-in's
         // own fault, said as one, never as the asker's.
-        if (e instanceof Refused) return json(400, { refused: e.refused, words: e.message });
-        return json(500, { refused: 'stand-in', words: e.message });
+        return (e instanceof Refused ? e : new Refused('fault', e.message)).answer(res);
       }
     }
     const file = join(APP, normalize(url.pathname === '/' ? 'index.html' : url.pathname));
@@ -388,9 +395,11 @@ export async function serve({ port = 0, host = '127.0.0.1' } = {}) {
   return {
     at: `http://${host}:${server.address().port}/`,
     db,
-    /** Change a switch: open streams are sent the board again, or cut while unreachable. */
+    /** Change a switch, a refusing's word read here: open streams are sent the board again, or cut while unreachable. */
     async set(change) {
-      Object.assign(switches, change);
+      const { refusing } = change;
+      const word = refusing && { refusing: new Refused(refusing.refused, refusing.words) };
+      Object.assign(switches, change, word);
       if (switches.unreachable) for (const res of streams.keys()) res.destroy();
       else await push();
     },

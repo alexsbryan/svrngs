@@ -352,16 +352,17 @@ for (const keysLost of [false, true]) {
 
     // The stopped worker reads nothing and holds nothing: a page's fetch is
     // answered by the worker itself, marked svrngs's (mnp-1), a navigation
-    // sent to its start page.
-    assert.equal(run.unheld.status, 403);
-    assert.equal(run.unheld.headers.get('x-svrngs-refused'), 'pass');
+    // sent to its start page. 503, `unheld`'s one status, which Magnets and
+    // Saturday copies in groups read as no computer answering.
+    assert.equal(run.unheld.status, 503);
+    assert.equal(run.unheld.headers.get('x-svrngs-refused'), 'unheld');
     // The fix, in its one set of words (lend.js `unheld`), in the one shape
     // a computer's door answers (lend.js `say`). Planted, watched failing:
     // `say` answering its words as text/plain, as it did.
     assert.equal(run.unheld.headers.get('content-type'), 'application/json');
     assert.deepEqual(await run.unheld.clone().json(), {
       error: 'Open this again from your group’s page.',
-      kind: 'pass',
+      kind: 'unheld',
     });
     assert.equal(run.sent.status, 302);
     assert.equal(

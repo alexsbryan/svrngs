@@ -23,11 +23,11 @@ use tokio::sync::watch;
 
 use super::{blob::People, dirs_of, Asker, Folders};
 use crate::door::Kind::{self, Away, Closed, Fault, Path as Malformed, Unlent};
-use crate::door::{refuse, refuse_with};
+use crate::door::{refusal, refuse, refuse_with};
 use crate::group::Seed;
 use crate::iroh::Dialer;
 use crate::lend::{AppName, Lend, Program, Source};
-use crate::node::Asking;
+use crate::node::{Asking, Lending};
 use crate::register::Standing;
 use crate::surface::AppRoute;
 
@@ -505,41 +505,48 @@ impl Folders {
         Value::Array(out)
     }
 
-    /// Adds to each carried app in `lent` its `title` and `about` from the version that runs as `asker` (canon-pin),
-    /// and `brought`; each app read once.
-    pub(crate) async fn said(&self, lent: &mut [Value], groups: &[(String, People)], asker: &str) {
-        let mut read: BTreeMap<(String, String), Value> = BTreeMap::new();
-        for shown in lent.iter_mut() {
-            let (Some(group), Some(kind)) = (shown["group"].as_str(), shown["kind"].as_str())
-            else {
+    /// Each carried app's [`Card`] in `lent`, in its order, as the version that runs as `asker` says it (canon-pin);
+    /// each app read once.
+    pub(crate) async fn said<'a>(
+        &self,
+        lent: impl IntoIterator<Item = &'a Lending>,
+        groups: &[(String, People)],
+        asker: &str,
+    ) -> Vec<Option<Card>> {
+        let mut read: BTreeMap<(&str, &str), Option<Card>> = BTreeMap::new();
+        let at = |l: &'a Lending| Some((l.offered.group.as_deref()?, l.offered.kind.as_str()));
+        let lent: Vec<_> = lent.into_iter().map(at).collect();
+        for &(group, kind) in lent.iter().flatten() {
+            if read.contains_key(&(group, kind)) {
                 continue;
-            };
-            let at = (group.to_string(), kind.to_string());
-            let people = groups.iter().find(|(g, _)| *g == at.0).map(|(_, p)| p);
+            }
+            let people = groups.iter().find(|(g, _)| g == group).map(|(_, p)| p);
             let (Some(people), Ok(app)) = (people, AppName::parse(kind)) else {
+                read.insert((group, kind), None);
                 continue;
             };
-            if !read.contains_key(&at) {
-                let path = format!("apps/{kind}/index.html");
-                let page = self.runs_at(&at.0, &app, &path, (people, asker)).await;
-                let text = page.as_ref().ok().and_then(Option::as_ref);
-                let (title, about) = text
-                    .map(|p| own(&String::from_utf8_lossy(p)))
-                    .unwrap_or_default();
-                // An app the shelf brought before its page said a line of
-                // its own is said in the shelf's, as it was by its name.
-                let about = about.or_else(|| shelved(kind));
-                let by =
-                    (self.layout(&at.0).ok()).and_then(|r| r.runs.brought_by.get(kind).cloned());
-                let brought = by.map(|(key, _, when)| json!({ "by_key": key, "at": when }));
-                tracing::debug!(target: "folder", group, kind, asker, ?title, ?about, read = text.is_some(), ?brought, "carried: what an app says of itself in its page as it runs as the asker, and who brought it");
-                let said = json!({ "title": title, "about": about, "brought": brought });
-                read.insert(at.clone(), said);
-            }
-            for field in ["title", "about", "brought"] {
-                shown[field] = read[&at][field].clone();
-            }
+            let path = format!("apps/{kind}/index.html");
+            let page = self.runs_at(group, &app, &path, (people, asker)).await;
+            let text = page.as_ref().ok().and_then(Option::as_ref);
+            let (title, about) = text
+                .map(|p| own(&String::from_utf8_lossy(p)))
+                .unwrap_or_default();
+            // An app the shelf brought before its page said a line of
+            // its own is said in the shelf's, as it was by its name.
+            let about = about.or_else(|| shelved(kind));
+            let by = (self.layout(group).ok()).and_then(|r| r.runs.brought_by.get(kind).cloned());
+            let brought = by.map(|(by_key, _, at)| svrngs_contract::Brought { by_key, at });
+            tracing::debug!(target: "folder", group, kind, asker, ?title, ?about, read = text.is_some(), ?brought, "carried: what an app says of itself in its page as it runs as the asker, and who brought it");
+            let card = Card {
+                title,
+                about,
+                brought,
+            };
+            read.insert((group, kind), Some(card));
         }
+        lent.into_iter()
+            .map(|at| read.get(&at?).cloned().flatten())
+            .collect()
     }
 
     /// What `svrngs check` finds in app `kind` here, in words for its card, so a page the policy blanks is said before
@@ -664,7 +671,16 @@ impl Folders {
             let said = |p: Result<Option<String>, String>| {
                 p.map_or_else(|why| json!({ "unread": why }), |p| json!(p))
             };
-            let read = json!({ "you": person, "you_key": people[key].person_key, "group": group, "page": said(page), "link": said(link), "people": all, "spans": spans, "ops": ops });
+            let read = svrngs_contract::Acts {
+                you: person,
+                you_key: &people[key].person_key,
+                group,
+                page: said(page),
+                link: said(link),
+                people: all,
+                spans,
+                ops,
+            };
             return Ok(Json(read).into_response());
         }
         // A write is its person's own device's (capability-signed): this computer signs only its own person's; a phone
@@ -760,6 +776,8 @@ impl Folders {
                 .into_iter()
                 .find_map(|(k, q)| (k == "q").then(|| q.into_owned()));
             let q = q.ok_or((Malformed, "a subscription asks ?q=<a SELECT>"))?;
+            // Its end said only to a reader that asks: copies of Magnets and Saturday take any `data:` as rows.
+            let ended = query.into_iter().any(|(k, _)| k == "ended");
             if let Some(wait) = self.read_refill(&asker, app) {
                 return Ok(wait);
             }
@@ -772,7 +790,7 @@ impl Folders {
             let (host, group, key) = (self.host.clone(), group.to_owned(), key.to_owned());
             let stands = move || matches!(host.rail.standing(&group), Ok(Standing::Members(p)) if p.contains_key(&key));
             let newer = (self.opened.subscribe(), asker, nth);
-            return Ok(subscribed(db, q, (others, stands), newer).await);
+            return Ok(subscribed(db, (q, ended), (others, stands), newer).await);
         }
         // Past the most it reads, refused in the route's own shape and in words
         // of the database's, so a page says a pasted list too long for one write.
@@ -790,7 +808,8 @@ impl Folders {
                 if let Some(wait) = self.read_refill(&asker, app) {
                     return Ok(wait);
                 }
-                read(&db, sql.into(), params.to_vec(), others).await
+                let read = read(&db, sql.into(), params.to_vec(), others).await;
+                read.map(|r| Json(r).into_response())
             }
             Ok(svrngs_db::Asked::Write(ops) | svrngs_db::Asked::Prepare(ops)) => {
                 let elsewhere = key != self.host.actor && !prepare;
@@ -812,10 +831,9 @@ impl Folders {
                 let (db, ops, phone) = (db.clone(), ops.clone(), key.to_owned());
                 // A phone's prepare seals nothing, and so wakes nothing.
                 let wrote = tokio::task::spawn_blocking(move || match prepare {
-                    true => db
-                        .prepare(&ops, (&phone, &bound))
-                        .map(|answer| (answer, None)),
-                    false => db.write(&ops, &bound),
+                    true => (db.prepare(&ops, (&phone, &bound)))
+                        .map(|a| (Json(a).into_response(), None)),
+                    false => (db.write(&ops, &bound)).map(|(a, s)| (Json(a).into_response(), s)),
                 });
                 let wrote = wrote.await;
                 let wrote = wrote.unwrap_or_else(|e| Err(Refused::Fault(e.to_string())));
@@ -839,7 +857,7 @@ impl Folders {
             Err(r) => Err(r),
         };
         tracing::debug!(target: "folder", group, %app, refused = ?answered.as_ref().err(), "carried: an app's database answered a POST, or refused it and why");
-        Ok(answered.map_or_else(|r| refused(&r), |a| Json(a).into_response()))
+        Ok(answered.unwrap_or_else(|r| refused(&r)))
     }
 }
 
@@ -913,13 +931,21 @@ pub(crate) const READS_AN_HOUR: i64 = 3_600;
 /// page, a few tabs, a phone or two.
 pub(crate) const SUBSCRIPTIONS_MOST: u64 = 8;
 
+/// A carried app's card: what it says of itself, its page's `<title>` and line, as it runs as its asker, and who
+/// brought it ([`Folders::said`]).
+#[derive(Debug, Clone, serde::Serialize)]
+pub(crate) struct Card {
+    pub(crate) title: Option<String>,
+    pub(crate) about: Option<String>,
+    pub(crate) brought: Option<svrngs_contract::Brought<String, i64>>,
+}
+
 /// A refusal of an app's database in the one shape: `word` under its `Kind`, and `words`, which its page reads, as
 /// `error` too.
 fn told(word: SqlWord, words: String) -> Response {
-    refuse_with(
-        word.kind(),
-        json!({ "error": words, "refused": word.as_str(), "words": words }),
-    )
+    let mut said = refusal(word.kind(), words.clone());
+    (said.refused, said.words) = (Some(word.as_str()), Some(words));
+    refuse_with(said)
 }
 
 /// Runs `sql` on `db` off the runtime's threads, with `syncing: true` while others stand and this copy isn't the
@@ -929,14 +955,12 @@ async fn read(
     sql: String,
     params: Vec<Value>,
     others: bool,
-) -> Result<Value, Refused> {
+) -> Result<svrngs_db::Read, Refused> {
     let db = db.clone();
     let read =
         tokio::task::spawn_blocking(move || db.read(&sql, &params).map(|r| (r, db.syncing())));
     let (mut read, syncing) = read.await.map_err(|e| Refused::Fault(e.to_string()))??;
-    if others && syncing {
-        read["syncing"] = true.into();
-    }
+    read.syncing = (others && syncing).then_some(true);
     Ok(read)
 }
 
@@ -945,11 +969,11 @@ fn refused(r: &Refused) -> Response {
     told(r.said(), r.to_string())
 }
 
-/// `q`'s rows as an event stream, now and on each change. A first refusal answers in the stream's place; later, or once
-/// the asker falls, it ends.
+/// `q`'s rows as an event stream, now and on each change; a first refusal in its place, a later end said in a last
+/// `event: ended` where `ended` asks.
 async fn subscribed(
     db: Arc<Db>,
-    q: String,
+    (q, ended): (String, bool),
     (others, stands): (bool, impl Fn() -> bool + Clone + Send + 'static),
     (newer, asker, nth): (watch::Receiver<BTreeMap<Asker, u64>>, Asker, u64),
 ) -> Response {
@@ -957,20 +981,21 @@ async fn subscribed(
         Ok(first) => first,
         Err(r) => return refused(&r),
     };
-    let rows = n0_future::stream::unfold((db.watch(), newer, Some(first), None), move |at| {
+    let rows = n0_future::stream::unfold(Some((db.watch(), newer, Some(first), None)), move |at| {
         let (db, q, stands, asker) = (db.clone(), q.clone(), stands.clone(), asker.clone());
         async move {
-            let (mut changed, mut newer, mut now, last) = at;
-            loop {
+            let (mut changed, mut newer, mut now, last) = at?;
+            let (kind, words) = loop {
                 // One past its person's most here ends.
                 let opened = newer.borrow().get(&asker).copied();
-                opened
-                    .is_none_or(|n| n - nth < SUBSCRIPTIONS_MOST)
-                    .then_some(())?;
+                if opened.is_some_and(|n| n - nth >= SUBSCRIPTIONS_MOST) {
+                    break (Kind::Limit, format!("{} keeps at most {SUBSCRIPTIONS_MOST} subscriptions open for you on this computer, so this one, the oldest, ended. Close a tab, or subscribe to fewer queries.", db.app));
+                }
                 let rows = now.take().filter(|r| last.as_ref() != Some(r));
                 if let Some(rows) = rows {
-                    let event = Ok::<_, std::convert::Infallible>(format!("data: {rows}\n\n"));
-                    return Some((event, (changed, newer, None, Some(rows))));
+                    let event =
+                        Ok::<_, std::convert::Infallible>(format!("data: {}\n\n", json!(rows)));
+                    return Some((event, Some((changed, newer, None, Some(rows)))));
                 }
                 // A change, or a subscription the person opened since, which may make this one past the most; or the
                 // door's sweep, so a removal ends it with no change.
@@ -983,14 +1008,22 @@ async fn subscribed(
                 if !(swept && stands) {
                     tracing::debug!(target: "folder", group = db.group, app = db.app, swept, stands, "carried: a subscription's asker still stands in the group as its database changes or the sweep asks, else the stream ends");
                 }
-                stands.then_some(())?;
+                if !stands {
+                    break (Closed, "You are no longer in this group.".into());
+                }
                 if swept {
                     continue;
                 }
                 let again = read(&db, q.clone(), Vec::new(), others).await;
                 tracing::debug!(target: "folder", group = db.group, app = db.app, refused = ?again.as_ref().err(), "carried: a subscription read again as its database changed, its rows pushed if they differ, or it ends");
-                now = Some(again.ok()?);
-            }
+                match again {
+                    Ok(rows) => now = Some(rows),
+                    Err(r) => break (r.said().kind(), r.to_string()),
+                }
+            };
+            tracing::debug!(target: "folder", group = db.group, app = db.app, kind = kind.as_str(), ended, "carried: a subscription ended, said in a last event where its reader asked");
+            let said = json!(refusal(kind, words));
+            ended.then(|| (Ok(format!("event: ended\ndata: {said}\n\n")), None))
         }
     });
     let kind = [(header::CONTENT_TYPE, "text/event-stream")];

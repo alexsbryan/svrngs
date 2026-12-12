@@ -209,10 +209,22 @@ serde_yaml): its folder calls, limits and refusal words are the code's
 (each `AppRoute`, each `Kind`, each limit's const), and the code's
 are its; and they are the guide's reference tables (`docs/guide/build.md`,
 "The reference", which `svrngs guide` prints), each word with its one
-status, and the guide's are its. The planted inputs: a word in the
+status, each of the database's finer words with the word it is said
+with, and the guide's are its. The planted inputs: a word in the
 document and not in `Kind`; `/svrngs-to` taken out of the document while
 `AppRoute::To` stays; a word in the guide's table and not in the
-document; `kept` at 404 in the guide's table. Each fails a test. A
+document; `kept` at 404 in the guide's table; `not-here` said as `closed`
+there; the database's reads an hour at 3,601 in the document. Each fails a
+test. The headers the door tells a lent service, read from what
+`person_headers`, `vouched_told`, `tell_origin` and `tell_share` set
+(`crates/svrngs-node/src/door/tests.rs`), are the document's `lentRequest`
+headers and the guide's table of them ("What your server gets"), each way,
+and each header the document names is in its `HeaderName` list. The planted
+inputs: `x-svrngs-group` told a person's ask; `x-svrngs-ask` out of
+`HeaderName`; `x-svrngs-app` out of the guide's table. Each path svrngs
+answers at an app's origin, the folder calls and a lend page's open,
+capability and sign-in paths, is under one prefix the document reserves
+(`x-svrngs-reserved`); the planted input: `/svrngs-` out of that list. A
 refusal takes no status (`door::refuse`), so a site that passes one does
 not compile.
 
@@ -254,11 +266,27 @@ What is made from the document is checked in, and the cheap step
 `contract` (`cargo xtask contract --check`, `xtask/src/contract.rs`) makes
 it again in memory and fails on any difference, naming the file:
 `crates/svrngs-contract/src/generated.rs`, the names and refusal words the
-node takes, and
-`crates/svrngs-node/src/home/contract.js`, the same names, and each
-refusal word's status (`STATUS`), for the home page and the phone's page
-and worker. `cargo xtask contract` writes them.
-The planted input: `REFUSED` edited by hand in `contract.js`.
+node takes and a serde struct of each object schema, and
+`crates/svrngs-node/src/home/contract.js`, the same names, each
+refusal word's status (`STATUS`), and a JSDoc typedef of each schema,
+for the home page and the phone's page and worker, and
+`contract/svrngs.json`, the document as JSON, which Node reads with no
+YAML parser. `cargo xtask contract` writes them.
+The planted input: `REFUSED` edited by hand in `contract.js`. The `types`
+step holds the pages to the typedefs: `Visitor`'s `host` renamed in
+`contract.js` failed it three times (`node scripts/types.mjs`).
+
+The stand-ins for svrngs are held to the document too, by one reading of
+it in `apps/client/standin.mjs`: `says` sends an answer only where the
+operation declares its status and the schema there takes it, else a
+`fault` naming what broke, and `refused` is the one refusal shape. The
+loopback stand-in's proof answers through it, and so does
+`apps/preview.mjs`, the stand-in a folder app previews in, whose people
+are the document's example of `GET svrngs/acts` and which checks an act
+against `writeAct`'s request schema. `apps/preview.contract.test.mjs`
+(the `apps` tier) asks it each call in memory. The planted input: the
+old preview's `{saved: true}` put back as a write's answer, refused
+`fault` for lacking `id`.
 
 A piece the document marks `deprecated: true` carries `x-svrngs-deprecated`,
 its `since` and its `migration`, and `cargo xtask contract` refuses a mark

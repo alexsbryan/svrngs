@@ -42,7 +42,7 @@ fn copy(dir: &Path, n: u8) -> Arc<Db> {
 }
 
 fn cards(db: &Db) -> Value {
-    let read = db.read("SELECT id, title, n FROM cards ORDER BY id", &[]).unwrap();
+    let read = json!(db.read("SELECT id, title, n FROM cards ORDER BY id", &[]).unwrap());
     assert_eq!(read["more"], false, "every card in one read");
     read["rows"].clone()
 }

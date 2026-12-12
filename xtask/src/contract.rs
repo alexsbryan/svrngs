@@ -1,4 +1,4 @@
-//! `cargo xtask contract [--check]`: contract/svrngs.yaml made Rust and JavaScript names (svrn-docs INTERFACE.md
+//! `cargo xtask contract [--check]`: contract/svrngs.yaml made Rust, JavaScript and JSON (svrn-docs INTERFACE.md
 //! §15.4); handlers stay hand-written.
 
 use std::collections::BTreeMap;
@@ -10,6 +10,8 @@ use serde_yaml::Value;
 const DOCUMENT: &str = "contract/svrngs.yaml";
 const RUST: &str = "crates/svrngs-contract/src/generated.rs";
 const JS: &str = "crates/svrngs-node/src/home/contract.js";
+/// The document as JSON, which Node reads with no YAML parser: the stand-in a folder app previews in reads it.
+const JSON: &str = "contract/svrngs.json";
 
 /// Names, each with what it names.
 type Names = Vec<(String, String)>;
@@ -47,11 +49,13 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
         + &set_of("GateWord", "kind", "kind(self) -> Kind")?
         + &set_of("BlobWord", "kind", "kind(self) -> Kind")?
         + &set_of("SqlWord", "kind", "kind(self) -> Kind")?
-        + &deprecated(&doc)?;
+        + &deprecated(&doc)?
+        + &structs(&doc)?;
     let kinds = words(&doc, "Kind", "status")?;
-    let js = js(&head, &version, &sets, &data) + &statuses(&kinds);
+    let js = js(&head, &version, &sets, &data) + &statuses(&kinds) + &typedefs(&doc)?;
+    let json = serde_json::to_string_pretty(&doc).map_err(|e| format!("{DOCUMENT} as JSON: {e}"))? + "\n";
     let mut same = true;
-    for (file, made) in [(RUST, rust), (JS, js)] {
+    for (file, made) in [(RUST, rust), (JS, js), (JSON, json)] {
         if std::fs::read_to_string(root.join(file)).is_ok_and(|held| held == made) {
             println!("{file}: what {DOCUMENT} makes");
         } else if check {
@@ -239,3 +243,99 @@ fn js(head: &str, version: &str, sets: &[(&str, Names); 3], data: &[String]) -> 
     }
     out + "]);\n"
 }
+
+/// `s`'s fields, each with whether it is required, in the document's order.
+fn fields(s: &Value) -> impl Iterator<Item = (&str, bool, &Value)> {
+    let required = move |f: &str| s["required"].as_sequence().is_some_and(|r| r.iter().any(|x| x == f));
+    let each = s["properties"].as_mapping().into_iter().flatten();
+    each.filter_map(move |(f, p)| Some((f.as_str()?, required(f.as_str()?), p)))
+}
+
+/// `items` joined by `sep`.
+fn joined(items: impl Iterator<Item = String>, sep: &str) -> String {
+    items.collect::<Vec<_>>().join(sep)
+}
+
+/// `s`, a schema, as the type JSDoc reads: `{}` is `unknown`, and an open set its spelling's type.
+fn ts(s: &Value) -> String {
+    let all = |key, sep| s[key].as_sequence().map(|l| joined(l.iter().map(ts), sep));
+    let literal = |v: &Value| serde_json::to_string(v).unwrap_or_default();
+    let one = |t: &str| match t {
+        "integer" | "number" => "number".to_string(),
+        "array" if s["prefixItems"].is_sequence() => format!("[{}]", all("prefixItems", ", ").unwrap_or_default()),
+        "array" => format!("Array<{}>", ts(&s["items"])),
+        "object" if s["properties"].is_mapping() => {
+            let each = fields(s).map(|(f, req, p)| format!("{f}{}: {}", if req { "" } else { "?" }, ts(p)));
+            format!("{{ {} }}", joined(each, ", "))
+        }
+        "object" => format!("Record<string, {}>", ts(&s["additionalProperties"])),
+        t => t.to_string(),
+    };
+    if let Some(name) = s["$ref"].as_str() {
+        name.rsplit('/').next().unwrap_or_default().into()
+    } else if let Some(v) = s.get("const") {
+        literal(v)
+    } else if let Some(words) = s["enum"].as_sequence() {
+        joined(words.iter().map(literal), " | ")
+    } else if let Some(t) = all("oneOf", " | ").or_else(|| all("allOf", " & ")) {
+        t
+    } else if let Some(types) = s["type"].as_sequence() {
+        joined(types.iter().filter_map(Value::as_str).map(one), " | ")
+    } else {
+        s["type"].as_str().map_or("unknown".into(), one)
+    }
+}
+
+/// Each schema as a JSDoc typedef, for the pages' `@import`s: an object's fields each a `@property`, with its words.
+fn typedefs(doc: &Value) -> Result<String, String> {
+    let mut out = String::new();
+    for (name, s) in part::<serde_yaml::Mapping>(doc, "components.schemas")? {
+        let name = name.as_str().ok_or("a schema's name is text")?;
+        let about = s["description"].as_str().unwrap_or(name);
+        let mut props = String::new();
+        for (f, req, p) in fields(&s).filter(|_| s["type"] == "object") {
+            let f = if req { f.to_string() } else { format!("[{f}]") };
+            let words = p["description"].as_str().map(|d| format!(" {d}")).unwrap_or_default();
+            props += &format!(" * @property {{{}}} {f}{words}\n", ts(p));
+        }
+        let ty = if props.is_empty() { ts(&s) } else { "object".into() };
+        out += &format!("\n/**\n * {about}\n * @typedef {{{ty}}} {name}\n{props} */\n");
+    }
+    Ok(out)
+}
+
+/// Each object schema as a serde struct: its fields' names held by the compiler, their types the handler's; an
+/// `allOf`'s `$ref` a flattened field.
+fn structs(doc: &Value) -> Result<String, String> {
+    let mut out = String::new();
+    let schemas = part::<serde_yaml::Mapping>(doc, "components.schemas")?;
+    let object = |(_, s): &(&Value, &Value)| s["properties"].is_mapping() || s["allOf"].is_sequence();
+    for (name, s) in schemas.iter().filter(object) {
+        let name = name.as_str().ok_or("a schema's name is text")?;
+        let (mut body, mut types) = (String::new(), Vec::new());
+        for s in s["allOf"].as_sequence().map_or(vec![s], |all| all.iter().collect()) {
+            if let Some(of) = s["$ref"].as_str().and_then(|r| r.rsplit('/').next()) {
+                let field: String = of.chars().flat_map(char::to_lowercase).collect();
+                body += &format!("    #[serde(flatten)]\n    pub {field}: {of}T,\n");
+                types.push(format!("{of}T"));
+            }
+            for (f, req, _) in fields(s) {
+                let t = variant(f) + "T";
+                let f = if f == "in" { "r#in" } else { f };
+                let skip = if req { "" } else { SKIP };
+                let held = if req { t.clone() } else { format!("Option<{t}>") };
+                body += &format!("{skip}    pub {f}: {held},\n");
+                types.push(t);
+            }
+        }
+        let one = format!("pub struct {name}<{}> {{", types.join(", "));
+        let many = format!("pub struct {name}<\n    {},\n> {{", types.join(",\n    "));
+        let head = if one.len() <= 120 { one } else { many };
+        out += &format!("\n/// `{name}`, as {DOCUMENT} says it.\n{DERIVE}{head}\n{body}}}\n");
+    }
+    Ok(out)
+}
+
+/// What each struct derives, and what a field the document doesn't require says when it is `None`: nothing.
+const DERIVE: &str = "#[derive(Debug, Clone, PartialEq, serde::Serialize)]\n";
+const SKIP: &str = "    #[serde(skip_serializing_if = \"Option::is_none\")]\n";

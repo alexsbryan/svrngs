@@ -45,7 +45,7 @@ fn a_crash_between_a_restore_s_moves_leaves_the_app_s_name_a_whole_database() {
         let states = States::new(dir.path(), SigningKey::from_bytes(&[1; 32]));
         let db = states.open("g", "board", Some(CARDS)).unwrap();
         let card = json!([{ "id": "c1", "title": "milk" }]);
-        let cards = |db: &Db| db.read("SELECT id, title FROM cards", &[]).unwrap()["rows"].clone();
+        let cards = |db: &Db| json!(db.read("SELECT id, title FROM cards", &[]).unwrap())["rows"].clone();
         assert_eq!(cards(&db), card, "after {made} moves");
         let wider = format!("{CARDS}\nCREATE INDEX cards_title ON cards (title);");
         let widened = states.widen(&db, &wider);

@@ -16,6 +16,7 @@ paths below are examples; **Folder location** on the group's home page
 says where its folder really is.
 
 On this page: [a guestbook](#a-guestbook) ·
+[try it with no group](#try-it-with-no-group) ·
 [share the finished app](#share-the-finished-app) ·
 [what `svrngs/acts` gives you](#what-svrngsacts-gives-you) ·
 [read your friends' apps](#read-your-friends-apps) ·
@@ -87,6 +88,32 @@ Opening it shows each note with the name of whoever wrote it: svrngs says who
 is asking, so the page needs no name field and nobody can sign as someone
 else.
 
+## Try it with no group
+
+You can try an app on your own computer before any group has it, as three
+people at once. The preview needs Node 24 or later and svrngs's source at
+your version: [Examples](examples.md#3-run-one) says how to get both. Keep
+the app's folder outside your groups' folders while you try it, then, from
+the source's folder:
+
+```
+node apps/preview.mjs ~/guestbook
+```
+
+It prints an address. Open it and pick a person, Sam, Ana or Bo, then open
+another in a second tab to see what they see. Your page's calls are answered
+as svrngs answers them, read from
+[`contract/svrngs.yaml`](../../contract/svrngs.yaml): an entry svrngs would
+refuse is refused here, with the same word, status and sentence, plus what
+was wrong with it. Nothing leaves your computer, and stopping the preview
+clears every entry. Your app's own tests can start it too:
+`preview(port, [folder])` in `apps/preview.mjs` gives back its server.
+
+The preview has no group, so it keeps no database and nothing is lent in
+it: it refuses `svrngs/sql` and a friend's lend with `unlent`, saying so.
+Try those in a group of your own. It doesn't hold your page to the
+[rules below](#rules-for-a-folder-app) either; `svrngs check` does.
+
 ## Share the finished app
 
 When it works in your test group, copy only the finished app's folder into
@@ -113,8 +140,12 @@ Your page asks `svrngs/acts`, at its own address.
   wrote it, plus `you` and `you_key` (who's asking), `group`, `people`
   (names), `spans` (each person's time in the group: `person`,
   `person_key`, `joined`, `left`; null while svrngs is still settling who's
-  in), and `link` ([send the link](database.md#send-the-link)). Each entry
-  has `id`, `ts_unix`, `person`, `person_key`, `payload` and `voided`. It
+  in), and `page` and `link`, the group's page and your app's link on it
+  ([send the link](database.md#send-the-link)). Each entry has `id`,
+  `actor` (the key that signed it), `seq` (its place among that key's
+  entries), `ts_unix`, `person`, `person_key`, `payload` and `voided`; a
+  correction also has `corrects`, the entry it replaces, and no `payload`
+  if it only voids, and an entry written for someone has `on_behalf_of`. It
   answers every entry each time, so fold them all on each read. Key on
   `you_key` and `person_key`, show `person`: two people can share a name.
 - **`POST {"op": {...}}`** writes one entry as the person, signed on their
@@ -146,9 +177,12 @@ llama-server
 A lend is found by its program's name: `jellyfin`, `immich`, or whatever
 its lender called it. Your page can only connect to its own address, so it
 reaches each lend there. `GET svrngs-reads` lists the lends of those programs in your group, each
-with its `kind`, `name`, `lender` and `address`, like
-`http://<your app>.localhost:<port>/svrngs-lend/<label>/`. Add the lend's
-own path after it:
+with its `kind`, `name`, `lender` and `address`, where your page asks it.
+Add the lend's own path after the address, and never take it apart: its
+form differs on a computer and on a phone. A lend that asks for a yes also
+has `asks`, its lender's words, `ask` and `stop` ([below](#ask-for-a-yes-before-another-app-uses-yours)),
+and on a computer a carried app's page gets `to`, which opens the lend's
+own page.
 
 ```js
 const { lends } = await (await fetch('svrngs-reads')).json();
@@ -223,6 +257,9 @@ your app is left off the list until it's fixed.
   change is in it too, you're asked like everyone.
 - **Check an entry before you send it**, as Money and Events do: it stays
   in the record for good.
+- **Keep your files out of svrngs's paths.** Every path at your app's
+  address that starts `svrngs/`, `svrngs-` or `.svrngs/` is svrngs's, for
+  the calls in [the reference](#the-reference) and ones to come.
 - **Don't let content look like a control.** A word on a magnet that reads
   "group chat", or a hint that ends "go ahead", looks like something to
   press, and people press it.
@@ -245,7 +282,9 @@ Magnets does four small things any app can copy:
 ## The reference
 
 This is everything an app in a folder can ask of svrngs. A call here never
-changes or goes away; new ones may be added. svrngs's source declares all
+changes or goes away; new ones may be added. That holds within a major
+version of the contract: a break, which is exceedingly rare, is a new
+major, announced long before with a known way to move. svrngs's source declares all
 of it in one file, [`contract/svrngs.yaml`](../../contract/svrngs.yaml),
 in OpenAPI 3.1, with the headers your server gets. svrngs's own code,
 on a computer and on a phone, takes its names from there, and a generator
@@ -264,8 +303,8 @@ listed under [What's going](#whats-going).
 | Files beside `index.html` | Each file, as the version this person accepted | the browser, for anything from another server or written inside the page |
 | `GET svrngs/acts` | This app's entries, and `you`, `you_key`, `group`, `people`, `spans`, `page`, `link` | `closed` outside the group |
 | `POST svrngs/acts` | One entry, signed as the person: `{op}`, or `{corrects, op}` for one of its own | `closed` for a reader or another app's entry; `limit` past the count; `path` for anything else |
-| `POST svrngs/sql` | With a `schema.sql` beside `index.html`, the app's own database in the group: `{sql, params}`, one read, gives `{rows, more}`; `{write: [op, ...]}`, each op `{insert: <table>, row}`, `{update: <table>, key, set}` or `{delete: <table>, key}`, writes rows by key as the person and gives `{count}`. It never reaches the record | `path`, `closed`, `limit` and the others, with a finer word in `refused` and `words`: `not-a-read` for a write sent as SQL, `form`, `sql`, `not-allowed`, `too-long`; `not-yours` for another person's row; `limit` past the count; `too-large` past 65 KiB; `reads` for a reader; `elsewhere` from another device; `full`, as `room`, past the most an app keeps here |
-| `GET svrngs/sql?q=` | That read's `{rows, more}` as an event stream, now and again each time they change | as the read above |
+| `POST svrngs/sql` | With a `schema.sql` beside `index.html`, the app's own database in the group: `{sql, params}`, one read, gives `{rows, more}`; `{write: [op, ...]}`, each op `{insert: <table>, row}`, `{update: <table>, key, set}` or `{delete: <table>, key}`, writes rows by key as the person and gives `{count}`. A read says `syncing: true` while this computer's copy hasn't caught up. It never reaches the record | a word below, with the database's own finer word in `refused` and `words`, as the table after the words says |
+| `GET svrngs/sql?q=` | That read's `{rows, more}` as an event stream, now and again each time they change; with `&ended`, a last `event: ended`, `{error, kind}`, says why one ended | as the read above |
 | `GET svrngs-reads` | The lends this person said yes to: `kind`, `name`, `lender`, `address`, `stop`; `new`, `unanswered` | `closed`, `unlent`, `away` |
 | `GET svrngs-lend/<label>/<path>` | That lend's answer at that path, rebuilt: JSON, plain text, JPEG, PNG or WebP | `unasked`, `stopped`, `closed`, `away`, `limit` |
 | `POST svrngs-lend/<label>/<path>` | A send, JSON, where that lend's `sends:` row says and its person ticked it; answered as a read is | `unasked`, `stopped`, `closed`, `away`, `limit` |
@@ -280,6 +319,12 @@ The limits:
 | Entries an app writes as one person | 200 entries at once, then one every 18 seconds |
 | Reads of one lend by an app as one person | 600 reads at once, then 10 a second |
 | What an app sends a lend at once | 1 MiB |
+| Reads of an app's database by one person on a computer | 3,600 reads at once, then one a second |
+| Subscriptions to an app one person keeps open on a computer | 8 open at once; a ninth ends the oldest |
+| An app's database on each computer | 64 MiB, shared evenly by the group's keys |
+
+The database's numbers, the last three rows, are still settling: one may
+change before the contract promises it.
 
 When svrngs answers in place of your app or your lent server, its answer
 carries `x-svrngs-refused` with one of these words; your own answers never
@@ -310,6 +355,30 @@ it says, such as the group's `namespace`, is beside them too.
 | `gone` | 410 | What was asked is gone for good: a group an older svrngs made, or a file past its time | Don't ask again; say it's gone |
 | `unproven` | 401 | A program asked this computer's svrngs without the code made for its connection | Ask through `svrngs ask <route>`, or `apps/client/svrngs.mjs` |
 | `room` | 507 | Your app's database is as large as an app's may be on this computer | Keep less: archive or delete rows people are done with |
+| `unheld` | 503 | A phone holds no pass for the lend now, as after it restarted | Open it again from the group's page |
+
+`svrngs/sql`'s finer words, each in `refused` beside the word it's said
+with:
+
+| Refused | Word | What happened |
+|---|---|---|
+| `not-a-read` | `path` | SQL that writes, sent as a read: a write names its rows by key |
+| `form` | `path` | A body or an op the form doesn't take |
+| `not-allowed` | `closed` | The SQL reaches past your app's own tables |
+| `too-long` | `path` | The query ran past the most it may, and was stopped |
+| `sql` | `path` | SQLite couldn't run it |
+| `unbuilt` | `fault` | This computer's svrngs was built without cr-sqlite, so it keeps no app's database |
+| `fault` | `fault` | This computer couldn't |
+| `not-here` | `unlent` | This computer keeps no database of your app in this group |
+| `unkept` | `path` | A value or a table the database doesn't keep |
+| `schema` | `fault` | Your app's `schema.sql` makes no database |
+| `not-yours` | `closed` | A write that changes or deletes another person's row |
+| `full` | `room` | Your app's database here is as large as an app's may be |
+| `too-large` | `path` | A write past 65 KiB, the most `svrngs/sql` takes at once |
+| `reads` | `closed` | An app that reads friends' lends writes nothing in the group's database |
+| `elsewhere` | `closed` | A write from a device other than this computer |
+| `limit` | `limit` | Your app read or wrote faster than an app may here |
+| `unsigned` | `closed` | The phone's signer for the group didn't sign the write |
 
 ### What's going
 
@@ -350,10 +419,14 @@ they can't be forged through svrngs.
 |---|---|---|
 | `x-svrngs-key` | the person, by their first key in the group; the same from all their devices | **key** anything that's theirs |
 | `x-svrngs-person` | their name, as the group knows it; two people can share one | **show** who they are |
-| `x-svrngs-user` | an account name, their name in ASCII plus 16 hex of their key, e.g. `Ana-3f9c0a1b2c3d4e5f` | name an account in an app that makes accounts |
+| `x-svrngs-user` | an account name: their name kept to its ASCII letters, digits, `-` and `.` (`person` if none is left), then `-` and the first 16 hex of their key, e.g. `Ana-3f9c0a1b2c3d4e5f` | name an account in an app that makes accounts |
 | `x-svrngs-device` | the device asking | tell one person's devices apart |
-| `x-svrngs-label`, `x-svrngs-pages` | where your app is lent, and each group's page | write a link into your app |
+| `x-svrngs-label`, `x-svrngs-pages` | where your app is lent, and the page of each group the asking device is in that your lend reaches | write a link into your app |
+| `x-svrngs-app` | the app page asking for them, by its label, when their pass names one | tell which app asks |
+| `x-svrngs-declared-share-bps` | their share of the upload you declared with `--upload`, in bits a second, unless they seem to be at your home | size what you send them |
+| `x-svrngs-vouched`, `x-svrngs-ask` | on an ask a library's key vouched for, in place of who's asking: that key, and a mark of the ask when its client sent an `Idempotency-Key` | serve a library's borrowers; answer an ask sent again once |
 | `x-svrngs-contract` | the version of svrngs's app contract the lending computer follows, such as `0.1` | check it's a version you know |
+| `x-forwarded-host`, `x-forwarded-proto` | the browser's address and scheme, only if your lend signs people in with svrngs or was lent `--tells-origin` | write a full link to your app |
 
 Key on `x-svrngs-key`, show `x-svrngs-person`. Never key on the name. A
 guest arrives as `Sam (Kim's guest)`, with a key of their own and an
@@ -434,7 +507,10 @@ them, before the page sees your answer; the header never reaches the
 browser. svrngs files each under your lend's program, so `--program hello` writes
 `hello/visit` for an `op` whose `kind` is `visit`. A header carries ASCII only, so
 escape anything else in the JSON as `\uXXXX`. If an entry can't be saved,
-svrngs withholds your answer and tells the person why.
+svrngs withholds your answer and tells the person why. A program asking a
+friend's lend through this computer, with its code, has those entries
+written as its person only if its own ask names the lend's program,
+`x-svrngs-append: <program>`.
 
 **Read** through your own computer's svrngs with `svrngs ask`, from a
 terminal or a program in any language. It prints the answer:
@@ -466,9 +542,20 @@ and ask with it: `import { ask } from './svrngs.mjs'`, then
 
 `/v1/groups` lists your groups by `id`; `/v1/rail/log` answers every app's
 entries in the group as `ops` (yours are those whose `kind` begins
-`hello/`), each with `id`, `ts_unix`, `person`, `person_key` and `payload`; `/v1/rail/people` lists who's in it. `apps/events/store.mjs`
+`hello/`), each with the fields [`svrngs/acts`](#what-svrngsacts-gives-you) gives an entry, the
+group's own entries with no `payload`; `/v1/rail/people` lists who's in it. `apps/events/store.mjs`
 reads all three in about 40 lines, and `apps/events/server.mjs` writes with
 `x-svrngs-append`.
+
+**Place a file in the group** for a while with
+`PUT /v1/blob?group=<group id>&keep=<seconds>`, the bytes as its body; it
+answers `{"hash": "..."}`. Any computer of the group gets them back with
+`GET /v1/blob/<hash>?group=<group id>`, checked against the hash, with
+`x-svrngs-holder` naming the computer that held them by its key. Each copy lapses `keep` seconds after the put,
+and is gone when svrngs restarts. A refused get says `gone`, `unlent` or
+`away`, with what each computer asked said in `asked`. `svrngs ask` can't
+`PUT`, so put from JavaScript with `svrngs(dir).fetch` in
+[`apps/client/svrngs.mjs`](../../apps/client/svrngs.mjs).
 
 **Watch what moves through this computer's door** with `GET /v1/activity`.
 It answers a line of JSON as each ask begins and again as it ends, for as
@@ -478,8 +565,8 @@ you read as it comes. `svrngs ask` waits for a whole answer, and this one
 doesn't end.
 
 ```
-{"id":12,"at":"2026-12-03T19:04:05.123Z","direction":"asked-of-you","person":{"name":"Ana","key":"k1..."},"group":"House","lend":"trees","state":"began","path":"direct"}
-{"id":12,"at":"2026-12-03T19:04:05.123Z","direction":"asked-of-you","person":{"name":"Ana","key":"k1..."},"group":"House","lend":"trees","state":"ended","outcome":"answered","status":200,"in":412,"out":1203441,"ms":340,"path":"direct"}
+{"id":12,"at":"2026-12-03T19:04:05.123Z","direction":"asked-of-you","person":{"name":"Ana","key":"k1..."},"group":"g7d...","lend":"trees","state":"began","path":"direct"}
+{"id":12,"at":"2026-12-03T19:04:05.123Z","direction":"asked-of-you","person":{"name":"Ana","key":"k1..."},"group":"g7d...","lend":"trees","state":"ended","outcome":"answered","status":200,"in":412,"out":1203441,"ms":340,"path":"direct"}
 ```
 
 `direction` is `asked-of-you` for an ask of something you lend, and
@@ -489,13 +576,15 @@ lend's address. `outcome` is `answered` with `status`, `refused` with
 lender's svrngs answered you with), `cut` when the asker left before
 an answer, or `unreached` with `why` (`no-path`, `not-admitted`, `asleep`,
 `late` or `failed`). `in` and `out` are the body bytes this computer received
-and sent, and `ms` how long the ask took. `person` is `null` when svrngs
-can't say who asked, and `group` is left out with it. `path` is `direct`,
+and sent, and `ms` how long the ask took. `group` is the group's id, as
+`/v1/groups` lists it; `person` is `null` when svrngs can't say who asked,
+and `group` is left out with it. `path` is `direct`,
 `relayed` or `unknown`. A refusal svrngs gave before passing an ask on is
 one `ended` line with no `began`. If you read too slowly, a line says how
 many you missed: `{"missed":14}`. No line says what was asked: there's no
 path, header or body in it. Nothing is kept, so you see what happens
-while you're listening.
+while you're listening. The feed's fields are still settling: one may
+change before the contract promises it.
 
 ### Ask for a yes before another app uses yours
 

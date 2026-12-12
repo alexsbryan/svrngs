@@ -43,7 +43,11 @@ pub fn keep(data_dir: &Path, name: &LendName, yes: &Yes, now: i64) -> Result<boo
         let text = serde_json::to_vec_pretty(yes).expect("a yes serializes");
         wrote = crate::declared::write_secret(&path, &text);
         if wrote.is_ok() {
-            lend.terms.source = Some(super::Code { since: now });
+            let code = super::Code {
+                since: now,
+                files: None,
+            };
+            lend.terms.source = Some(code);
         }
     })?;
     tracing::debug!(target: "source", lend = %name, lent, files = yes.files.len(), ok = wrote.is_ok(), "source: a yes kept, and the lend's file marked shown");

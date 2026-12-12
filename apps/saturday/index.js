@@ -24,11 +24,11 @@ const seen = {
   changing: new Map(),
 };
 
-/** A refusal as the route says it, `{refused, words}`, or 503's unreachable; our own words only where it gave none. */
+/** A refusal as the route says it, its `words` or `error`, or unreachable, `away` or 503; our own words only where it gave none. */
 async function why(res) {
   const body = await res.json().catch(() => null);
   trace('svrngs refused', { status: res.status, body });
-  const unreachable = res.status === 503 || body?.unreachable === true;
+  const unreachable = res.status === 503 || body?.kind === 'away';
   const words =
     typeof body?.words === 'string'
       ? body.words
@@ -158,8 +158,10 @@ async function save(what, ops) {
     });
     const said = res.ok ? null : await why(res);
     // Read by its word, which a computer before 1.0's contract also gave, at 413, not 400.
-    if (said?.refused === 'too-large') words = b.TOO_LONG;
-    else if (said) words = said.words;
+    if (said?.refused === 'too-large') {
+      trace('the write is too large to take at once', said.words);
+      words = b.TOO_LONG;
+    } else if (said) words = said.words;
   } catch (e) {
     trace('the write got no answer', String(e));
     words = b.NONE;
