@@ -577,6 +577,48 @@ async fn both_sides_of_a_conflict_are_kept() {
     group.close().await;
 }
 
+/// **An edit that loses its path to one already in the record is kept beside it.** Planted: a step tagging only what
+/// it holds at its end.
+#[tokio::test]
+async fn an_edit_that_loses_its_path_to_one_already_recorded_is_kept_beside_it() {
+    let group = Group::new().await;
+    let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    let first = noise(10_000, b"before");
+    std::fs::write(ana.join("c.bin"), &first).unwrap();
+    let held = || std::fs::read(ben.join("c.bin")).ok().as_ref() == Some(&first);
+    until("Ana's file reaches Ben", &group, held).await;
+    // The entry whose key sorts first keeps the path (svrngs-core synced.rs `layout`): the other loses it.
+    let (ana_key, ben_key) = (actor_of(&signing(1)), actor_of(&signing(2)));
+    let (loser, at_winner, at_loser, root) = match ana_key < ben_key {
+        true => (&group.ben, &ana, &ben, rb.path()),
+        false => (&group.ana, &ben, &ana, ra.path()),
+    };
+    let (status, said) = stop_sharing(loser, at_loser).await;
+    assert_eq!(status, 200, "{said}");
+    let (by_winner, by_loser) = (noise(11_000, b"winner"), noise(12_000, b"loser"));
+    std::fs::write(at_winner.join("c.bin"), &by_winner).unwrap();
+    let key = std::cmp::min(ana_key.clone(), ben_key.clone());
+    until("the winner's edit is in the loser's record", &group, || {
+        writer_of(loser, "c.bin").as_ref() == Some(&key)
+    })
+    .await;
+    // Edited while stopped, so sharing again sends it with the record already holding the winner's.
+    std::fs::write(at_loser.join("c.bin"), &by_loser).unwrap();
+    both_ways(loser, root).await;
+    let both: std::collections::BTreeSet<_> = [by_winner, by_loser].into();
+    let kept = || contents(&ana) == both && contents(&ben) == both;
+    let listed = || format!("Ana's {:?}, Ben's {:?}", names(&ana), names(&ben));
+    seen("both edits in both directories", &group, || {
+        kept().then_some(()).ok_or_else(listed)
+    })
+    .await;
+    group.close().await;
+}
+
 /// **A file on disk with the bytes the record places there is adopted, not resent.** Red sent with no base: `a
 /// (conflict ana).md`.
 #[tokio::test]
