@@ -7,8 +7,9 @@
 #
 # publish does each step a release takes after its build, in order, and
 # skips each one already done, so a publish that stopped is run again as
-# it is: sign and tag, push the tag, make the GitHub release, publish the
-# page, read the page back, write the Arch package and push it to main
+# it is: sign and tag, push the tag, make the GitHub release, put it on
+# svrngs's relay (scripts/deploy-relay.sh, skipped when the relay runs it
+# already), publish the page, read the page back, write the Arch package and push it to main
 # (scripts/arch-package.py), then svrngs-omarchy's copy of it, beside this
 # checkout (its packaging/arch/bump), pushed.
 #
@@ -29,7 +30,8 @@
 # relay answers (scripts/relay-answers.sh) — the switch, `SHIPPED` in the
 # release commit's crates/svrngs/src/cli.rs, read by publish. Needs
 # the vercel CLI, logged in to the scope, gpg, gh, curl, podman (for
-# arch-package.py), and build-release.sh's toolchain.
+# arch-package.py), ssh as root to the relay's box (deploy-relay.sh), and
+# build-release.sh's toolchain.
 #
 # build builds the commit that set Cargo.toml's version, the release's
 # prepare commit, though main has moved on (9be0fcc7 for V1.13.2, with main
@@ -262,6 +264,12 @@ signed() {
     (cd "$SITE/get" && shasum -a 256 -c SHA256SUMS) >&2
 }
 
+# The release on svrngs's relay before its page, so no computer the page updates meets an older relay.
+relay() {
+  scripts/deploy-relay.sh --tag "$TAG" --check >&2 && return
+  scripts/deploy-relay.sh --tag "$TAG" >&2 || stop "$TAG is not on svrngs's relay, as above, so its page was not published. Fix that, then scripts/release.sh publish again"
+}
+
 page() {
   KEYRING="$(mktemp -d)"
   # And what the Vercel CLI leaves in the site, its link and a token
@@ -323,7 +331,7 @@ case "${1:-}" in
     # Bash 3.2 can exit on a missing sourced file before running its fallback.
     [ -r "$STATE" ] || stop "there is no release built to publish: $STATE is missing or unreadable. Build it first: scripts/release.sh build"
     . "$STATE"
-    meets; sign; page; arch ;;
+    meets; sign; relay; page; arch ;;
   *) say "svrngs is released in two steps, typed as they are:"
     sed -n 's/^#   \(scripts\/release\.sh .*\)$/  \1/p' "$0" >&2
     exit 2 ;;
