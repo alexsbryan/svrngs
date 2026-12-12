@@ -189,13 +189,22 @@ async fn the_door_s_stream_reaches_the_device_by_its_key_and_comes_back() {
     let dir = tempfile::tempdir().unwrap();
     let lend = lent(device.clone(), NonZeroU16::new(18140).unwrap());
     assert_eq!(lend.program_port(), None);
-    let at = |lend| crate::door::bound::Target::of((node.as_ref(), dir.path(), lend));
+    let at = |lend| crate::door::bound::Target((node.as_ref(), dir.path(), lend));
     let mut udp = lend.clone();
     udp.source = Source::Raw(lend::Raw::Udp, lend.port().unwrap());
-    assert!(matches!(at(&udp), crate::door::bound::Target::NoStream));
+    assert!(matches!(
+        at(&udp).open().await,
+        Err(crate::door::bound::Unsent::Away)
+    ));
     let carried = Lend::carried("lamp", "g").unwrap();
-    assert!(matches!(at(&carried), crate::door::bound::Target::NoStream));
+    assert!(matches!(
+        at(&carried).open().await,
+        Err(crate::door::bound::Unsent::Away)
+    ));
     let target = at(&lend);
+    let (using, _ended) = crate::door::Using::spawn(None);
+    assert_eq!(target.probe(&using).await, None);
+    assert_eq!(at(&carried).probe(&using).await, None);
     let mut stream = target.open().await.expect("a stream to the lamp").stream();
     stream.write_all(ASK).await.unwrap();
     let mut answer = String::new();

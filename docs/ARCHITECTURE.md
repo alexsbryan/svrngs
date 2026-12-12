@@ -414,9 +414,10 @@ app contract's `Kind` (`door::refuse`), and a service's own
 answers at a lend's origin, a refusal or a call the contract names
 (`door::paged`), and a service's own is dropped; the loopback API says it
 on each route the contract names (`api::contracted`), never on svrngs's own.
-The lender chooses a stream target once (`door::bound::Target`). A device
-uses its peer key for the connection and for diagnosing an unanswered
-request. Its local pipe is never evidence of a program's identity.
+The lender uses one declaration (`door::bound::Target`) for opening a
+stream and diagnosing an unanswered request. A device uses its peer key
+for both. Only programs have a port that the target probes at startup
+or when listing lends. A device's local pipe never proves program identity.
 Each connection to a lent program's port is asked whose program answers it
 (LEND_OWNER §3): `Net::service` gives the connection's two ends,
 `Net::owner` the account at its far end (`uid::owner` off the runtime; the

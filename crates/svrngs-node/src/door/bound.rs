@@ -3,7 +3,6 @@
 //! any byte; UDP via [`Flow`].
 
 use std::net::{Ipv4Addr, SocketAddr};
-use std::num::NonZeroU16;
 use std::path::Path;
 use std::time::Duration;
 
@@ -12,7 +11,7 @@ use tokio::net::UdpSocket;
 use crate::door::Using;
 use crate::iroh::{Duplex, Net, PortAnswer, PortRead};
 use crate::job::{Keep, Now, Scope};
-use crate::lend::{Follows, Hold, Lend, LendError, LendName, Raw, Source, Terms};
+use crate::lend::{Follows, Hold, Lend, LendError, LendName, Raw, Terms};
 use crate::share::{self, ShareRefusal};
 use crate::uid::{Conn, Unread};
 use eudoxia_community::binding::{self, Approved, Chosen, Held, Read, Took};
@@ -61,84 +60,72 @@ pub enum Unsent {
 /// folder its lend is kept in, where a hold is kept, and the lend.
 pub(crate) type Judged<'a> = (&'a dyn Net, &'a Path, &'a Lend);
 
-/// The target determines how to open a checked stream and explain a failed handshake. A device's local pipe is never dialled.
-pub(crate) enum Target<'a> {
-    Program(Judged<'a>),
-    NoStream,
-    Device(&'a dyn Net, &'a LendName, &'a crate::device::Device),
-}
+/// A target borrows the declaration for its whole lifetime. Only a program can be probed or approved by port.
+#[derive(Clone, Copy)]
+pub(crate) struct Target<'a>(pub Judged<'a>);
 
-impl<'a> Target<'a> {
-    pub(crate) fn of(at @ (net, _, lend): Judged<'a>) -> Self {
-        tracing::debug!(target: "door", lend = %lend.name, "door: selecting the upstream stream by source");
-        match &lend.source {
-            Source::Device(_, device) => Self::Device(net, &lend.name, device),
-            Source::Port(_) | Source::Raw(Raw::Tcp, _) => Self::Program(at),
-            Source::Raw(Raw::Udp, _) | Source::Carried(..) => Self::NoStream,
+/// How long a program has to take a listing probe. A refused connection answers at once.
+const ANSWER_WAIT: Duration = Duration::from_millis(300);
+
+impl Target<'_> {
+    pub(crate) async fn open(self) -> Result<Bound, Unsent> {
+        let (net, _, lend) = self.0;
+        if let Some((_, device)) = lend.device() {
+            let opened = net.device(device).await;
+            tracing::debug!(target: "door", lend = %lend.name, device = device.short(), opened = opened.is_some(), "door: device reached by key, no port read");
+            return match opened {
+                Some(stream) => Ok(Bound(stream)),
+                None => Err(self.away().await),
+            };
         }
+        let at = reached(lend)?;
+        let taken = tokio::time::timeout(CONNECT_WITHIN, net.service(at)).await;
+        let Unchecked(stream, conn) = taken
+            .unwrap_or_else(|e| Err(e.into()))
+            .map_err(away(lend))?;
+        let read = net.read_port(Raw::Tcp, at.port(), Some(conn)).await;
+        judged(self.0, read).await.map(|()| Bound(stream))
     }
 
-    pub(crate) async fn open(&self) -> Result<Bound, Unsent> {
-        let (net, name, device) = match *self {
-            Self::NoStream => return Err(Unsent::Away),
-            Self::Program(at) => return bound(at).await,
-            Self::Device(net, name, device) => (net, name, device),
-        };
-        let opened = net.device(device).await;
-        tracing::debug!(target: "door", lend = %name, device = device.short(), opened = opened.is_some(), "door: device reached by key, no port read");
-        match opened {
-            Some(stream) => Ok(Bound(stream)),
-            None => Err(self.away().await),
-        }
-    }
-
-    pub(super) async fn away(&self) -> Unsent {
-        let Self::Device(net, name, device) = *self else {
+    pub(super) async fn away(self) -> Unsent {
+        let (net, _, lend) = self.0;
+        let Some((_, device)) = lend.device() else {
             return Unsent::Away;
         };
         let (admits, why) = net.device_admits(device).await;
-        tracing::warn!(target: "door", lend = %name, device = device.short(), ?admits, why, "door: a device didn't answer, and what a fresh dial found");
+        tracing::warn!(target: "door", lend = %lend.name, device = device.short(), ?admits, why, "door: a device didn't answer, and what a fresh dial found");
         Unsent::Device(admits)
+    }
+
+    /// A device's identity is its key. Probing its local pipe would open a stream on the device.
+    pub(crate) async fn probe(self, using: &Using) -> Option<(Option<bool>, Result<(), Unsent>)> {
+        let (net, _, lend) = self.0;
+        if lend.raw() == Raw::Udp {
+            let port = lend.program_port()?.get();
+            let read = udp_port(net, port, (using, &lend.name)).await;
+            return Some((None, judged(self.0, read).await));
+        }
+        let at = reached(lend).ok()?;
+        let dial = tokio::time::timeout(ANSWER_WAIT, net.service(at));
+        let taken = dial.await.ok().and_then(Result::ok);
+        // Held open until read: what took it is known only while the connection stands.
+        let conn = taken.as_ref().map(|Unchecked(_, conn)| *conn);
+        let read = net.read_port(Raw::Tcp, at.port(), conn).await;
+        let verdict = judged(self.0, read).await;
+        let took = conn.is_some();
+        let reachable = took.then_some(()).ok_or(Unsent::Away);
+        Some((Some(took), verdict.and(reachable)))
     }
 }
 
-/// A program connection is usable only after its live port check.
-async fn bound((net, dir, lend): Judged<'_>) -> Result<Bound, Unsent> {
-    let at = reached(lend)?;
-    let taken = tokio::time::timeout(CONNECT_WITHIN, net.service(at)).await;
-    // Past it, `Elapsed` is read as `std::io::ErrorKind::TimedOut` (tokio's
-    // `From<Elapsed> for std::io::Error`).
-    let taken = taken.unwrap_or_else(|e| Err(e.into()));
-    let Unchecked(stream, conn) = taken.map_err(away(lend))?;
-    let read = net.read_port(Raw::Tcp, at.port(), Some(conn)).await;
-    judged((net, dir, lend), read).await.map(|()| Bound(stream))
-}
-
-/// How long a lend's port has to take a connection to be said running.
-/// A refused one says so at once; this bounds a port that drops it.
-const ANSWER_WAIT: Duration = Duration::from_millis(300);
-
-/// `lend`'s TCP port as listed: whether it takes a connection within [`ANSWER_WAIT`], and [`judged`] by a read through it.
-pub(crate) async fn listed((net, dir, lend): Judged<'_>) -> (Option<bool>, Result<(), Unsent>) {
-    let Ok(at) = reached(lend) else {
-        return (None, Err(Unsent::Away));
-    };
-    let dialed = tokio::time::timeout(ANSWER_WAIT, net.service(at));
-    let taken = dialed.await.ok().and_then(Result::ok);
-    // Held open until read: what took it is known only while the connection stands.
-    let conn = taken.as_ref().map(|Unchecked(_, conn)| *conn);
-    let read = net.read_port(Raw::Tcp, at.port(), conn).await;
-    (Some(conn.is_some()), judged((net, dir, lend), read).await)
-}
-
 /// [`checked`]; where held, approved afresh as its lender would ([`renewed`], [`adopted`]), else [`held_in_file`].
-pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Result<(), Unsent> {
+async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Result<(), Unsent> {
     let checked = checked(lend, &read);
     // Only its lender lifts a hold (`renewed`, `adopted`), so a held lend's checks, a UDP one's each packet, read no more.
     let held = lend.terms.approved.as_ref().is_some_and(|a| a.held);
     let unread = lend.terms.follows.is_none();
     let follows = !unread && lend.terms.follows != Some(Follows::Nothing);
-    let port = lend.port().map_or(0, NonZeroU16::get);
+    let port = lend.program_port().ok_or(Unsent::Away)?.get();
     let judged = match (checked, &lend.terms.keep, &read) {
         (checked, ..) if held => checked,
         (Err(Unsent::Held(Hold::Another)), Some(keep), Ok(read)) => {
@@ -256,7 +243,7 @@ pub(crate) fn adopted(
     let follows = answering.as_ref().ok().and_then(|a| a.follows.clone());
     let fresh = || {
         let not = |why| (Unsent::Held(held), why);
-        let port = lend.port().ok_or(not("no port"))?;
+        let port = lend.program_port().ok_or(not("no port"))?;
         let approving = share::approve((port, lend.raw()), answering, None, None);
         let (new, _) = approving.map_err(|refused| match refused {
             // Where the check saw another program, nothing answering now leaves its hold standing.
@@ -394,7 +381,7 @@ pub(crate) fn witnesses_job((port, raw): (u16, Raw), approved: &Approved, keep: 
     witnessed
 }
 
-/// [`bound`] with this computer's own readers, `lend` kept in `dir`: for a
+/// [`Target::open`] with this computer's own readers, `lend` kept in `dir`: for a
 /// command with no node's transport, as `svrngs share --readers` is.
 pub async fn here(dir: &Path, lend: &Lend) -> Result<Bound, Unsent> {
     let at = reached(lend)?;

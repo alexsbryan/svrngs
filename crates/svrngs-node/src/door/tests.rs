@@ -4,6 +4,7 @@
 //! door between two nodes.
 
 use super::*;
+use crate::lend::Raw;
 use eudoxia_community::binding;
 
 fn map(pairs: &[(&str, &str)]) -> HeaderMap {
@@ -2949,15 +2950,22 @@ async fn a_tcp_lend_kept_to_a_unit_is_renewed_when_listed_after_it_restarts() {
     };
     wire.jobs(key, unit, Ok(job));
     let net: &dyn crate::iroh::Net = &net;
+    let (using, _ended) = Using::spawn(None);
     wire.reads(key, 8101, Ok(in_unit(2, 9, 2)));
-    let listed = bound::listed((net, dir.path(), &now())).await;
+    let listed = bound::Target((net, dir.path(), &now()))
+        .probe(&using)
+        .await
+        .unwrap();
     assert_eq!(
         listed,
         (Some(true), Err(Unsent::Held(Hold::Another))),
         "another unit's"
     );
     wire.reads(key, 8101, Ok(in_unit(3, 5, 2)));
-    let listed = bound::listed((net, dir.path(), &now())).await;
+    let listed = bound::Target((net, dir.path(), &now()))
+        .probe(&using)
+        .await
+        .unwrap();
     assert_eq!(
         listed,
         (Some(true), Ok(())),

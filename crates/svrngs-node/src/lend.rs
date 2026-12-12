@@ -533,7 +533,7 @@ impl Lend {
     pub fn device(&self) -> Option<(NonZeroU16, &crate::device::Device)> {
         match &self.source {
             Source::Device(port, device) => Some((*port, device)),
-            _ => None,
+            Source::Carried(..) | Source::Port(_) | Source::Raw(..) => None,
         }
     }
 
@@ -541,8 +541,8 @@ impl Lend {
     /// on TCP.
     pub fn raw(&self) -> Raw {
         match self.source {
-            Source::Raw(Raw::Udp, _) => Raw::Udp,
-            _ => Raw::Tcp,
+            Source::Raw(raw, _) => raw,
+            Source::Carried(..) | Source::Device(..) | Source::Port(_) => Raw::Tcp,
         }
     }
 

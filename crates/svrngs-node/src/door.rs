@@ -23,7 +23,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::declared::read_declared_in;
 use crate::events::{Event, Opens};
 use crate::iroh::{Dialer, Via};
-use crate::lend::{self, Back, Hold, Lend, LendName, Offered, Raw, Source};
+use crate::lend::{self, Back, Hold, Lend, LendName, Offered, Source};
 use crate::network::Whereabouts;
 use crate::register::Member;
 use crate::ring_routes::err;
@@ -563,7 +563,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
         let Ok(reads) = reads else { return None };
         let (answering, held) = answering(door, &lend).await;
         let unready = door.using.unready(lend.name.clone(), lend.terms.approved.clone()).await;
-        let (answers, token, unread) = match (lender, held, lend.port()) {
+        let (answers, token, unread) = match (lender, held, lend.program_port()) {
             // What answers, or why it couldn't be read, never said as nothing answering; a token only where approving
             // it would be taken, with what it covers.
             (true, Some(_), Some(port)) => {
@@ -639,37 +639,25 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
 /// Judges once at start each lend svrngs may approve or complete ([`bound::adopted`]), before Keep may move its program.
 pub(crate) async fn judge_at_start(door: Door) {
     let all = lend::all(&door.data_dir).inspect_err(|e| tracing::debug!(target: "door", error = %e, "door: start — the lends can't be read, so none is judged"));
-    let programs = all.into_iter().flatten().flatten();
+    let declared = all.into_iter().flatten().flatten();
     let pending = |l: &Lend| l.terms.approved.is_none() || l.terms.follows.is_none();
-    for lend in programs.filter(|l| l.program_port().is_some() && pending(l)) {
+    for lend in declared.filter(pending) {
         let (took, held) = answering(&door, &lend).await;
-        tracing::debug!(target: "door", lend = %lend.name, ?took, ?held, "door: start — a lend judged once, so svrngs's approval of it, or what its approval follows, is recorded now");
+        tracing::debug!(target: "door", lend = %lend.name, ?took, ?held, "door: start — checked for a program whose approval or what it follows is pending");
     }
+}
+
+fn target<'a>(door: &'a Door, lend: &'a Lend) -> bound::Target<'a> {
+    bound::Target((&*door.folders.host.transport, &door.data_dir, lend))
 }
 
 /// Whether a lend's TCP port takes a connection (dropped unwritten), and why it is held: nothing approved, or the port
 /// changed. UDP: only the second.
 async fn answering(door: &Door, lend: &Lend) -> (Option<bool>, Option<Hold>) {
-    // A device is asked on each request, not probed: its key is its check, and a probe would open a stream on it.
-    let Some(port) = lend.program_port() else {
+    let Some((took, judgment)) = target(door, lend).probe(&door.using).await else {
         return (None, None);
     };
-    let net = door.folders.host.transport.as_ref();
-    let at = (net, &*door.data_dir, lend);
-    let (took, judgment) = match lend.raw() {
-        Raw::Tcp => bound::listed(at).await,
-        Raw::Udp => {
-            let read = bound::udp_port(net, port.get(), (&door.using, &lend.name)).await;
-            (None, bound::judged(at, read).await)
-        }
-    };
-    // Its verdict is the one its requests are judged by: nothing on a UDP
-    // port, which no connection tries, is away too.
-    let checked = match (judgment, took) {
-        (Ok(()), Some(false)) => Err(Unsent::Away),
-        (judgment, _) => judgment,
-    };
-    let held = judged(door, lend, checked);
+    let held = judged(door, lend, judgment);
     tracing::debug!(target: "door", lend = %lend.name, ?took, ?judgment, ?held, "door: lends — whether a lend's port takes a connection, and whether what is there is what its lender approved");
     (took, held)
 }
@@ -2002,7 +1990,7 @@ async fn send_to(
     (door, lend): (&Door, &Lend),
     request: axum::http::Request<Body>,
 ) -> Result<axum::http::Response<hyper::body::Incoming>, Unsent> {
-    let target = bound::Target::of((&*door.folders.host.transport, &door.data_dir, lend));
+    let target = target(door, lend);
     let bound = target.open().await;
     self::judged(door, lend, bound.as_ref().map(drop).map_err(|u| *u));
     let tcp = bound?.stream();
