@@ -579,7 +579,8 @@ pub struct Removal<SaidT, ByT, ByKeyT, ByJoinedT, OfT, OfKeyT, OfJoinedT, AtT> {
 
 /// `Lends`, as contract/svrngs.yaml says it.
 #[derive(Debug, serde::Serialize)]
-pub struct Lends<LentT, UnansweredT, UnheardT, RefusedT, OlderT, ShelfT, ChangedT> {
+pub struct Lends<NamespaceT, LentT, UnansweredT, UnheardT, RefusedT, OlderT, ShelfT, ChangedT> {
+    pub namespace: NamespaceT,
     pub lent: LentT,
     pub unanswered: UnansweredT,
     pub unheard: UnheardT,

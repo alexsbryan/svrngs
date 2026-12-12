@@ -489,12 +489,17 @@ async fn told(
         .await;
     tracing::debug!(target: "surface", namespace, lent = lent.len(), ?unlisted,
         "surface: lends — answered what the group's people lend, this computer's own among them, each at its origin");
-    let mut body = serde_json::json!(unlisted);
-    body["namespace"] = namespace.into();
-    body["lent"] = lent.into();
-    body["shelf"] = crate::folder::shelf();
-    body["changed"] = at.door.folders.changed(groups, &at.host.actor);
-    body
+    let body = svrngs_contract::Lends {
+        namespace,
+        lent,
+        unanswered: unlisted.unanswered,
+        unheard: unlisted.unheard,
+        refused: unlisted.refused,
+        older: unlisted.older,
+        shelf: crate::folder::shelf(),
+        changed: at.door.folders.changed(groups, &at.host.actor),
+    };
+    serde_json::to_value(body).expect("names and JSON serialize as JSON")
 }
 
 /// The one decider of what lend `app`'s page reads. A lender whose computer did not say is could-not-judge (`away`),

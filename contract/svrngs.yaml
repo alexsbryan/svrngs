@@ -1125,8 +1125,10 @@ components:
       description: >-
         What a group's people lend, the computers that did not say, by how, the group's shelf, and
         the apps whose files changed, `null` when that cannot be read.
-      required: [lent, unanswered, unheard, refused, older, shelf, changed]
+      required: [namespace, lent, unanswered, unheard, refused, older, shelf, changed]
       properties:
+        namespace:
+          type: string
         lent:
           type: array
           items:

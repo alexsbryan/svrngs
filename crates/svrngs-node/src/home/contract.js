@@ -200,6 +200,7 @@ export const STATUS = Object.freeze({
 /**
  * What a group's people lend, the computers that did not say, by how, the group's shelf, and the apps whose files changed, `null` when that cannot be read.
  * @typedef {object} Lends
+ * @property {string} namespace
  * @property {Array<Lent>} lent
  * @property {Array<Named>} unanswered
  * @property {Array<Named>} unheard
