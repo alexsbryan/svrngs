@@ -3,8 +3,8 @@
 #
 # A ruling that lasts for one piece of work lives in an area of its own: `work.<branch>` for a branch's (cap raises,
 # plans of record), `release.<tag>` for a release's approvals; standing rules stay in `repo.rulings`, never touched
-# here. An area is open while any ruling in it is live (active or proposed) in `canon list --json`, unless that
-# listing marks it closed. A `work.<branch>` has ended when GitHub has a pull request from that branch and every one
+# here. An area is open while any ruling in it is live (active or proposed) in `canon list --json`; a close repeals
+# them, so a rerun closes only stragglers. A `work.<branch>` has ended when GitHub has a pull request from that branch and every one
 # is merged or closed; with none it stays open, since a fresh branch at main's tip is an ancestor of main too. A
 # `release.<tag>` has ended when the tag is on origin. An absence is never taken as ended.
 #
@@ -34,17 +34,13 @@ def run(*args):
 
 
 def open_areas(listing):
-    """The work.* and release.* areas with a live ruling, sorted, less any the listing marks closed."""
+    """The work.* and release.* areas with a live ruling, sorted."""
     status = {c["id"]: c.get("status", {}).get("status") for c in listing.get("commitments", [])}
-    # Once `canon close` lands its listing may name closed areas; until then liveness alone decides.
-    marked = {a if isinstance(a, str) else a[-1] for a in listing.get("closed", [])}
     areas = set()
     for ruling, area in listing.get("scopes", []):
         if not area.startswith(("work.", "release.")):
             continue
-        if area in marked:
-            log.debug("%s: marked closed by the listing", area)
-        elif status.get(ruling) in LIVE:
+        if status.get(ruling) in LIVE:
             log.debug("%s: %s is %s, so the area is open", area, ruling, status.get(ruling))
             areas.add(area)
         else:
