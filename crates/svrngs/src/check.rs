@@ -44,6 +44,7 @@ pub enum Line {
     Answers,
     Linked,
     Appends,
+    Going,
     Other(Rel),
 }
 
@@ -53,6 +54,7 @@ impl fmt::Display for Line {
             Line::Answers => "answers at /",
             Line::Linked => "linked",
             Line::Appends => "x-svrngs-append",
+            Line::Going => "going",
             Line::Other(rel) => rel.as_str(),
         })
     }
@@ -201,6 +203,18 @@ fn appends(said: &mut Report, at: &str, answer: Option<&Answer>) {
     said.say(verdict, Line::Appends, why);
 }
 
+/// A "going" line for each piece the contract marks going that the answer at `at` names, with how to move off it: a
+/// warning, so passed.
+fn going(said: &mut Report, at: &str, answer: Option<&Answer>) {
+    let text = String::from_utf8_lossy(answer.and_then(|a| a.body.as_deref()).unwrap_or_default());
+    for (piece, _, migration) in svrngs_node::going::DEPRECATED {
+        if text.contains(piece.rsplit(' ').next().unwrap_or(piece)) {
+            let why = format!("warning: {at} names {piece}, which is going. {migration}");
+            said.say(Verdict::Passed, Line::Going, why);
+        }
+    }
+}
+
 /// One `GET path` of the service at `port`; none when nothing answers in time.
 async fn ask(port: NonZeroU16, path: &LendPath) -> Option<Answer> {
     let told = described::told();
@@ -291,6 +305,7 @@ async fn other(said: &mut Report, rel: Rel, path: Option<&LendPath>) {
     let p = path.as_str();
     let answer = ask(said.port, path).await;
     appends(said, p, answer.as_ref());
+    going(said, p, answer.as_ref());
     let (verdict, why) = match answer.map(|a| a.status) {
         None => (
             Verdict::CouldNotJudge,

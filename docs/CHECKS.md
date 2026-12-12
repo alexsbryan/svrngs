@@ -272,7 +272,13 @@ that day in Unix seconds, and a `Link` to the guide's table, and counts it
 in the data directory's `going.json` (api.rs `contracted`, going.rs);
 `POST /v1/folders`, svrngs's own beside it, is told nothing (record_api.rs
 `a_deprecated_route_says_so_on_each_use_and_is_counted`). The planted
-input: the layer telling nothing.
+input: the layer telling nothing. The home page's `/going` answers each use
+with its migration (tests/home.rs
+`the_home_page_says_who_here_uses_what_is_going`), drawn below Security
+(`web/tests/pages/home-acts.test.mjs`), and `svrngs check` warns on a
+description naming a piece going (check/tests.rs
+`a_description_naming_what_is_going_is_warned_of`). The planted inputs: no
+row shown; the section drawn with no uses; the warning never said.
 
 ### Times are readings
 

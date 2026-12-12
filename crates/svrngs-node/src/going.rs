@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use axum::http::{header, HeaderMap, HeaderValue};
-use svrngs_contract::DEPRECATED;
+pub use svrngs_contract::DEPRECATED;
 
 /// Where the uses are counted, in the data directory.
 const FILE: &str = "going.json";
@@ -37,6 +37,18 @@ pub fn told(headers: &mut HeaderMap, since: &str) {
 /// The uses counted in `dir`, none where none are; why not where the file can't be read.
 pub fn read(dir: &Path) -> Result<Uses, String> {
     Ok(crate::declared::read_json(&dir.join(FILE))?.unwrap_or_default())
+}
+
+/// Each use counted in `dir`, by piece and who, with its migration, as the home page shows it; why not if unreadable.
+pub fn shown(dir: &Path) -> Result<Vec<serde_json::Value>, String> {
+    let mut rows = Vec::new();
+    for (piece, by) in read(dir)? {
+        let migration = of(&piece).map(|(.., migration)| *migration);
+        for (by, (uses, last)) in by {
+            rows.push(serde_json::json!({ "piece": piece, "by": by, "uses": uses, "last": last, "migration": migration }));
+        }
+    }
+    Ok(rows)
 }
 
 /// `piece` used by `by` at `now`, counted in `dir`; two uses at once may count as one, each writing the file whole.

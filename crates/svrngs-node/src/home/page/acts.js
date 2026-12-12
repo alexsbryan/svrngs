@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // "Security" on This computer (acting.js `Acting`), once the person is in a
-// group, and HOME's part of it: the section read (`take`), and the page's
+// group, what's going below it (going.js), and HOME's part of it: the section read (`take`), and the page's
 // foot held until it has (`holds`); and "On your network" (`Network`).
 import { html, useEffect, useRef } from '../ui/view.js?v=__VERSION__';
 import { go } from '../ui/machine.js?v=__VERSION__';
@@ -9,6 +9,7 @@ import { Acting } from './acting.js?v=__VERSION__';
 import { CHECKED } from './home-reading.js?v=__VERSION__';
 import { placed } from './home-page.js?v=__VERSION__';
 import { Line as Direct } from './direct.js?v=__VERSION__';
+import { Going } from './going.js?v=__VERSION__';
 import * as wifi from './wifi.js?v=__VERSION__';
 import * as play from './play.js?v=__VERSION__';
 /** @import { Group } from './group.js?v=__VERSION__' */
@@ -65,6 +66,10 @@ function Network({ s: state }) {
   `;
 }
 
+// "Security", then what's going that something here still uses (going.js).
+/** @param {HOME.PlaceProps} props */
+const Security = (props) => html`<${Acting} ...${props} /><${Going} />`;
+
 // Drawn once the person is in a group (home-page.js `MEMBERS`).
 /** @type {{ acts: (props: HOME.PlaceProps) => Drawn, network: (props: HOME.PlaceProps) => Drawn }} */
-export const view = { acts: Acting, network: Network };
+export const view = { acts: Security, network: Network };

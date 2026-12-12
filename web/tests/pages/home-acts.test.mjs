@@ -296,6 +296,27 @@ test('two people of one name: the other changed an app, and is offered the hand-
   assert.equal(options[0], `ada (joined ${named[1]})`);
 });
 
+// What's going that a program here still uses (going.js), below
+// Security: what, how often, the last day and how to move off it, as GET
+// /going answers it (going.rs `shown`; tests/home.rs
+// the_home_page_says_who_here_uses_what_is_going); nothing while nothing
+// going is used. Planted, watched failing: the section drawn with no uses.
+test('what’s going that a program here uses is said with how to move off it', async () => {
+  const migration = 'Read each group’s folders from `GET /v1/groups`, its `folders`.';
+  const used = { piece: 'GET /v1/folders', by: 'a program', uses: 2, last: 1_792_000_000 };
+  const page = await home(ada({ 'GET /going': [{ ...used, migration }] }));
+  assert.deepEqual(page.text('#going h3'), ['What’s going']);
+  const [line, ...more] = page.text('#going li');
+  assert.deepEqual(more, []);
+  const day = q.day(1_792_000_000);
+  assert.equal(
+    line,
+    `GET /v1/folders is going, and a program here used it 2 times, last on ${day}. ${migration}`,
+  );
+  const none = await home(ada());
+  assert.deepEqual(none.all('#going'), []);
+});
+
 // The door's cells, each its class and its words, sorted by its words, as
 // main.rs `drew_the_door` read them (the browser's `className`).
 const door = (page) =>

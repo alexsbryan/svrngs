@@ -313,7 +313,10 @@ version, and never on a timer. First it's marked in
 off it, and kept working where it still can. Each answer to a route
 that's marked carries `Deprecation`, that day as `@<Unix seconds>` (RFC
 9745), and a `Link` to this table, `rel="deprecation"`. `Sunset` comes
-only once a release that takes it out is named.
+only once a release that takes it out is named. svrngs counts who still
+uses each on each computer, and its person's home page says so under
+Security, with how to move off it; the count goes nowhere else. `svrngs
+check` warns where your service's description or docs name one.
 
 | Going | Since | How to move off it |
 |---|---|---|
@@ -587,6 +590,7 @@ whether it passed, failed, couldn't be judged, or never ran, with the fix:
 | answers at / | `GET /` answers; a 503 is not ready, as svrngs reads it, and nothing more is asked |
 | linked | its links are paths on your service; with no description linked, whether one sits where frameworks put one, or whether you show its code |
 | x-svrngs-append | each answer that names entries names a JSON list svrngs can read, `[{"group": …, "op": {"kind": …}}]` |
+| going | your description and docs name nothing in "What's going"; one that does is a warning, never a failure |
 | service-desc, service-doc, status | each answers |
 
 It lists each ask beyond `/` and your links before sending it, and never

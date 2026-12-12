@@ -114,6 +114,13 @@ async fn port(State(at): State<Asking>) -> Response {
     Json(said.map(|(said, run)| serde_json::json!({ "said": said, "run": run }))).into_response()
 }
 
+/// `GET /going`: who here uses what the app contract marks going, and how to move off it (going.rs `shown`).
+async fn going(State(at): State<Asking>) -> Result<Json<Vec<serde_json::Value>>, Response> {
+    let shown = crate::going::shown(&at.door.data_dir);
+    let why = |e| format!("it cannot read who uses what is going: {e}");
+    shown.map(Json).map_err(|e| refuse(Kind::Fault, why(e)))
+}
+
 /// The home page's routes and the lends' origins beside them; the API's one dispatch by host picks between them
 /// ([`crate::api::router`]).
 pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) -> (Router, Router) {
@@ -124,7 +131,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
         "/contract.js" "text/javascript" "home/contract.js"
         "/look.css" "text/css" "home/look.css"
         "/favicon.svg" "image/svg+xml" "../../../docs/brand/favicon.svg";
-        "/page/" "home/page/" ["acting" "acts" "acts-read" "asked" "asking" "code-view" "connect" "direct" "door" "folder" "folders" "group" "group-choice" "group-folder" "group-link" "group-links" "group-reading" "group-screen" "groups-left" "home-page" "home-reading" "index" "join" "join-form" "keep-running" "leave" "leave-group" "leaving" "lend-change" "lend-code" "lend-found" "lend-key" "lend-name" "lending" "lent-borrow" "lent-read" "lent-row" "link-box" "make" "make-form" "on-screen" "open-link" "people" "play" "reach" "routes" "running-here" "running-look" "shelf" "update" "update-line" "visit" "visits" "what-you-lend" "wifi"];
+        "/page/" "home/page/" ["acting" "acts" "acts-read" "asked" "asking" "code-view" "connect" "direct" "door" "folder" "folders" "going" "group" "group-choice" "group-folder" "group-link" "group-links" "group-reading" "group-screen" "groups-left" "home-page" "home-reading" "index" "join" "join-form" "keep-running" "leave" "leave-group" "leaving" "lend-change" "lend-code" "lend-found" "lend-key" "lend-name" "lending" "lent-borrow" "lent-read" "lent-row" "link-box" "make" "make-form" "on-screen" "open-link" "people" "play" "reach" "routes" "running-here" "running-look" "shelf" "update" "update-line" "visit" "visits" "what-you-lend" "wifi"];
         "/page/" "home/page/" ["grouped"];
         "/ui/" "home/ui/" ["acts" "badge" "changes" "copy" "door" "machine" "parts" "shelf" "trace" "uses" "view" "visitors"];
         "/vendor/" "../../../web/vendor/" ["hooks" "htm" "preact"]
@@ -151,6 +158,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
     .route("/folder/keep", axum::routing::post(keep_version))
     .route("/update", get(update_check).post(update_apply))
     .route("/port", get(port))
+    .route("/going", get(going))
     .route("/shelf", axum::routing::post(crate::folder::bring))
     .route("/runs", axum::routing::post(crate::folder::yes))
     .route("/group", get(namesakes).post(found))

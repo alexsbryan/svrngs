@@ -1295,7 +1295,9 @@ alike:**
   a route so marked carries `Deprecation`, the day it was marked, and a
   `Link` to its migration in the guide; `Sunset` only once that major is
   named. Each use is counted by who used it in the data directory's
-  `going.json`, and sent nowhere (`going.rs`).
+  `going.json`, and sent nowhere (`going.rs`); the home page lists each
+  under Security, with how to move off it, and `svrngs check` warns where
+  a service's description names a piece going.
 - *svrngs's word told from the lend's*: every answer svrngs makes in a
   lend's place — the door's refusals, the lend's worker's and the
   computer's — carries `x-svrngs-refused`, naming which, and a lend's own

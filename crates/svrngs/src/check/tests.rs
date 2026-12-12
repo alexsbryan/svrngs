@@ -168,6 +168,29 @@ fn share_says_the_links_it_read_in_a_line() {
     assert!(summary(None, port).contains("`svrngs check 8080`"));
 }
 
+/// A description naming a header that's going is warned of, with how to move off it, and still passes.
+#[tokio::test]
+async fn a_description_naming_what_is_going_is_warned_of() {
+    let mut desc = described();
+    desc["paths"]["/count"]["get"]["parameters"] =
+        json!([{"name": "x-svrngs-stand-in", "in": "header", "schema": {"type": "string"}}]);
+    let report = check(serve(LINKED, desc, json!({"count": 3})).await).await;
+    assert_eq!(
+        verdicts(&report, Line::Going),
+        [Verdict::Passed],
+        "{report}"
+    );
+    assert!(
+        report
+            .to_string()
+            .contains("names x-svrngs-stand-in, which is going. Nothing sends it"),
+        "{report}"
+    );
+    assert_eq!(report.verdict(), Verdict::Passed, "{report}");
+    let plain = check(serve(LINKED, described(), json!({"count": 3})).await).await;
+    assert!(verdicts(&plain, Line::Going).is_empty(), "{plain}");
+}
+
 /// A service on a free port answering `/` with `status` and `heads`, and the headers each ask of it came with.
 async fn answering(
     status: u16,
