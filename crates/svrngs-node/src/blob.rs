@@ -13,10 +13,13 @@ use iroh_blobs::Hash;
 use serde_json::{json, Map, Value};
 
 use super::Folders;
+use crate::door::{refuse, refuse_with, Kind};
 use crate::iroh::{Contact, Dialer};
 use crate::node::{Host, ANSWER_WITHIN};
 use crate::register::Member;
 use crate::ring_routes::err;
+use svrngs_contract::BlobWord::{self, *};
+use svrngs_contract::RecordWord::NotInRoster;
 
 /// Where a member asks another whether it holds an app's hash in a group and for how long yet; answered only to a
 /// dialer standing in the group.
@@ -81,7 +84,7 @@ impl Folders {
         }
         tracing::debug!(target: "blob", group, "blob: refused — this computer does not stand in the group");
         let why = format!("this computer does not stand in {group}");
-        Err(err(StatusCode::FORBIDDEN, why))
+        Err(crate::rail::refused(group, NotInRoster, why))
     }
 
     /// `hash`'s bytes as this computer holds them, naming `from`.
@@ -90,7 +93,7 @@ impl Folders {
             Ok(bytes) => ([("x-svrngs-holder", from.to_string())], bytes).into_response(),
             Err(e) => {
                 tracing::warn!(target: "blob", %hash, error = %e, "blob: held, but the store cannot read it");
-                err(StatusCode::INTERNAL_SERVER_ERROR, format!("the store: {e}"))
+                refuse(Kind::Fault, format!("the store: {e}"))
             }
         }
     }
@@ -151,12 +154,13 @@ async fn ask(host: &Host, contact: Contact, path: &str) -> Result<Holds, String>
     serde_json::from_slice(answer.body()).map_err(|e| format!("its answer: {e}"))
 }
 
-/// A refused get, said by its kind — `lapsed`, `never_held` or
-/// `unanswered` — with each computer asked and what it said.
-fn refused(hash: Hash, (status, kind, why): (StatusCode, &str, &str), asked: Value) -> Response {
-    tracing::debug!(target: "blob", %hash, kind, %asked, "blob: refused — {why}");
-    let said = json!({ "error": format!("{hash}: {why}"), "kind": kind, "asked": asked });
-    (status, Json(said)).into_response()
+/// A refused get, said by its finer word — `lapsed`, `never_held` or `unanswered` — under its kind, with each computer
+/// asked and what it said.
+fn refused(hash: Hash, (word, why): (BlobWord, &str), asked: Value) -> Response {
+    tracing::debug!(target: "blob", %hash, word = word.as_str(), %asked, "blob: refused — {why}");
+    let said =
+        json!({ "error": format!("{hash}: {why}"), "refused": word.as_str(), "asked": asked });
+    refuse_with(word.kind(), said)
 }
 
 /// `PUT /v1/blob?group=<id>&keep=<seconds>`: the body's bytes into the
@@ -174,10 +178,10 @@ pub(super) async fn put(
     let until = |k| Instant::now().checked_add(Duration::from_secs(k));
     let Some((keep, Some(until))) = q.keep.map(|k| (k, until(k))) else {
         let why = "how long the bytes are kept must be named, in seconds this computer's clock counts: &keep=<seconds>";
-        return Err(err(StatusCode::BAD_REQUEST, why));
+        return Err(refuse(Kind::Path, why));
     };
     let tag = f.store.add_bytes(bytes).temp_tag().await;
-    let tag = tag.map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, format!("the store: {e}")))?;
+    let tag = tag.map_err(|e| refuse(Kind::Fault, format!("the store: {e}")))?;
     let hash = tag.hash();
     // Carried, then its tag handed to the store's keeper, which lets it go
     // as it answers the next sweep's ask, the put carried (folder.rs
@@ -200,8 +204,8 @@ pub(super) async fn get(
     Query(BlobQuery { group, .. }): Query<BlobQuery>,
 ) -> Result<Response, Response> {
     let people = f.standing_in(&group)?;
-    let lapsed = (StatusCode::GONE, "lapsed", "it lapsed");
-    let unanswered = (StatusCode::BAD_GATEWAY, "unanswered", "no holder answered");
+    let lapsed = (Lapsed, "it lapsed");
+    let unanswered = (Unanswered, "no holder answered");
     // Whether this computer was given a lapse here before this get, which a
     // failed fetch then keeps (#148).
     let given = match f.held(hash, &group, Instant::now()) {
@@ -226,7 +230,7 @@ pub(super) async fn get(
     if holders.is_empty() {
         // Lapsed if any says so; never held only if every one says so.
         let said = |h: Holds| answers.iter().filter(|(_, a)| *a == Ok(h)).count();
-        let never = (StatusCode::NOT_FOUND, "never_held", "no computer holds it");
+        let never = (NeverHeld, "no computer holds it");
         let kind = match (said(Holds::Lapsed), said(Holds::NeverHeld)) {
             (0, n) if n == answers.len() => never,
             (0, _) => unanswered,

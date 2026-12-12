@@ -306,3 +306,44 @@ impl serde::Serialize for GateWord {
         to.serialize_str(self.as_str())
     }
 }
+
+/// /v1/blob's finer word for a refused get, in its `refused`, beside its `Kind`, which has the status, and `asked`, what each computer asked said.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlobWord {
+    /// Its time ran out, on a computer asked or this one.
+    Lapsed,
+    /// Every computer asked says it never held it.
+    NeverHeld,
+    /// No computer that holds it answered.
+    Unanswered,
+}
+
+impl BlobWord {
+    pub const ALL: [Self; 3] = [Self::Lapsed, Self::NeverHeld, Self::Unanswered];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Lapsed => "lapsed",
+            Self::NeverHeld => "never_held",
+            Self::Unanswered => "unanswered",
+        }
+    }
+
+    pub const fn kind(self) -> Kind {
+        match self {
+            Self::Lapsed => Kind::Gone,
+            Self::NeverHeld => Kind::Unlent,
+            Self::Unanswered => Kind::Away,
+        }
+    }
+
+    pub fn read(word: &[u8]) -> Option<Self> {
+        Self::ALL.into_iter().find(|w| w.as_str().as_bytes() == word)
+    }
+}
+
+impl serde::Serialize for BlobWord {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(self.as_str())
+    }
+}

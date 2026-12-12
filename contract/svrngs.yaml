@@ -477,6 +477,26 @@ components:
         not_approved:
           kind: closed
           means: An app's new entry its person did not approve.
+    BlobWord:
+      type: string
+      description: >-
+        /v1/blob's finer word for a refused get, in its `refused`, beside its `Kind`, which has
+        the status, and `asked`, what each computer asked said.
+      x-extensible-enum:
+        - lapsed
+        - never_held
+        - unanswered
+      # Each word's `Kind`, and what happened. The list above is their order.
+      x-svrngs-words:
+        lapsed:
+          kind: gone
+          means: Its time ran out, on a computer asked or this one.
+        never_held:
+          kind: unlent
+          means: Every computer asked says it never held it.
+        unanswered:
+          kind: away
+          means: No computer that holds it answered.
     GateWord:
       type: string
       description: >-

@@ -102,6 +102,8 @@ pub(crate) fn refuse(kind: Kind, words: impl Into<String>) -> Response {
 pub(crate) fn refuse_with(kind: Kind, mut body: serde_json::Value) -> Response {
     body["kind"] = kind.as_str().into();
     let words = Words(body["error"].as_str().unwrap_or_default().to_string());
+    // Each traced, so a refusal its route doesn't trace still leaves one, as ring_routes.rs `err` does (#149).
+    tracing::debug!(target: "door", kind = kind.as_str(), status = kind.status(), said = %body, "refused");
     let status = StatusCode::from_u16(kind.status()).expect("a status is three digits");
     let head = [(REFUSED_HEADER, HeaderValue::from_static(kind.as_str()))];
     (status, head, Extension(words), Extension(kind), Json(body)).into_response()

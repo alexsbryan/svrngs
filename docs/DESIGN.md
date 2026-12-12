@@ -1249,9 +1249,10 @@ alike:**
   every computer that holds it: a computer asked for one asks the others
   what each holds and for how long, holds it no longer than they do, and
   serves it to the group meanwhile, so each member that asked carries it for
-  the rest. A refused get says which: `lapsed` (410) if any computer asked
-  says so, `never_held` (404) only if every one does, else `unanswered`
-  (502) — never empty bytes. These bytes are neither the record nor a
+  the rest. A refused get says which in `refused`: `lapsed` (under
+  `gone`, 410) if any computer asked says so, `never_held` (`unlent`, 404)
+  only if every one does, else `unanswered` (`away`, 502) — never empty
+  bytes. These bytes are neither the record nor a
   folder (§6). Carrying spends the carrier's upload, uncapped. A fetcher
   grants a holder 512 KiB at a time on each stream, so one fetcher leaves
   the holder's uplink about 100 ms of queue where 40 Mbit/s is the limit

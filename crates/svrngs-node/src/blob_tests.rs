@@ -183,7 +183,7 @@ async fn a_refused_put_and_a_get_that_asks_the_group_are_traced() {
     let said = Said::default();
     let writer = said.clone();
     let subscriber = tracing_subscriber::fmt()
-        .with_env_filter("rails=debug,blob=debug")
+        .with_env_filter("rails=debug,blob=debug,door=debug")
         .with_ansi(false)
         .with_writer(move || writer.clone())
         .finish();
