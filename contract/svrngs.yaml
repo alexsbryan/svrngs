@@ -165,6 +165,26 @@ paths:
             application/yaml:
               schema:
                 type: string
+  # A piece marked `deprecated` goes only with a new major, on its operator's named yes, never on a timer. While marked,
+  # svrngs answers each use with `Deprecation`, the day in `x-svrngs-deprecated.since`, and a `Link` to its
+  # migration, written here and in the guide's "What's going"; `Sunset` only once that major is named (svrn-docs
+  # INTERFACE §15.3). `cargo xtask contract` refuses a mark without both.
+  /v1/folders:
+    get:
+      tags: [loopback]
+      security:
+        - Svrngs: []
+      operationId: folders
+      summary: Gone with streaming, so it answers `gone`, 410, and where each group's folders are read now.
+      deprecated: true
+      x-svrngs-deprecated:
+        since: "2026-10-10"
+        migration: >-
+          Read each group's folders from `GET /v1/groups`, its `folders`. The files' hashes and the
+          endpoint that served them went with streaming, and nothing serves them now.
+      responses:
+        default:
+          $ref: "#/components/responses/Refused"
   /v1/groups:
     get:
       tags: [loopback]
@@ -305,6 +325,21 @@ components:
       said: 1 MiB
       description: What an app sends a lend at once
   parameters:
+    StandIn:
+      name: x-svrngs-stand-in
+      in: header
+      description: >-
+        Named the stand-in, `svrngs-stand-in`, to a lender's sign-in program, which the door
+        swapped for each person's secret both ways. Not sent since the sign-in hook retired.
+      deprecated: true
+      x-svrngs-deprecated:
+        since: "2026-10-21"
+        migration: >-
+          Nothing sends it, and the door swaps no stand-in for a secret: the sign-in hook it served
+          is gone. Sign people in with svrngs instead, by OpenID Connect, or key what is theirs by
+          `x-svrngs-key`, the same on each of their devices.
+      schema:
+        type: string
     Label:
       name: label
       in: path

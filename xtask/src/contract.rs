@@ -25,8 +25,11 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
         inert.push((name, part(&header, "schema.const")?));
     }
     let data: Vec<String> = data.into_keys().collect();
-    let paths: BTreeMap<String, IgnoredAny> = part(&doc, "paths")?;
-    let paths: Vec<String> = paths.into_keys().collect();
+    let paths: BTreeMap<String, BTreeMap<String, Value>> = part(&doc, "paths")?;
+    // A path whose every operation is deprecated is told by its mark, `DEPRECATED`, and is not one of the promised.
+    let open = |op: &Value| op["operationId"].is_string() && op["deprecated"] != true;
+    let paths = paths.into_iter().filter(|(_, ops)| ops.values().any(open));
+    let paths: Vec<String> = paths.map(|(path, _)| path).collect();
     let sets = [
         ("HEADER", headers(&doc)?),
         ("ROUTE", routes(&paths)),
@@ -43,7 +46,8 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
         + &set_of("RecordWord", "kind", "kind(self) -> Kind")?
         + &set_of("GateWord", "kind", "kind(self) -> Kind")?
         + &set_of("BlobWord", "kind", "kind(self) -> Kind")?
-        + &set_of("SqlWord", "kind", "kind(self) -> Kind")?;
+        + &set_of("SqlWord", "kind", "kind(self) -> Kind")?
+        + &deprecated(&doc)?;
     let kinds = words(&doc, "Kind", "status")?;
     let js = js(&head, &version, &sets, &data) + &statuses(&kinds);
     let mut same = true;
@@ -152,6 +156,28 @@ fn rust(head: &str, version: &str, sets: &[(&str, Names); 3], (data, paths): (&[
         out += &format!("    ({name:?}, {value:?}),\n");
     }
     out + "];\n"
+}
+
+/// Each piece marked deprecated, as `<METHOD> <path>` or a header's name, with its `since` and `migration`; refused
+/// without both.
+fn deprecated(doc: &Value) -> Result<String, String> {
+    let mut marked = Vec::new();
+    for (path, ops) in part::<BTreeMap<String, BTreeMap<String, Value>>>(doc, "paths")? {
+        let named = |(method, op): (String, Value)| (format!("{} {path}", method.to_uppercase()), op);
+        marked.extend(ops.into_iter().map(named));
+    }
+    let headers = part::<BTreeMap<String, Value>>(doc, "components.parameters")?.into_values();
+    marked.extend(headers.map(|p| (p["name"].as_str().unwrap_or_default().to_string(), p)));
+    let (mut rows, i) = (Vec::new(), "\n        ");
+    for (piece, mark) in marked.iter().filter(|(_, v)| v["deprecated"] == true) {
+        let said =
+            |key| part::<String>(mark, &format!("x-svrngs-deprecated.{key}")).map_err(|e| format!("{piece}: {e}"));
+        let (since, migration) = (said("since")?, said("migration")?);
+        rows.push(format!("    ({i}{piece:?},{i}{since:?},{i}{migration:?},\n    ),\n"));
+    }
+    let about = "Each piece marked deprecated, `<METHOD> <path>` or a header: since when, and how to move off it.";
+    let head = format!("pub const DEPRECATED: [(&str, &str, &str); {}]", rows.len());
+    Ok(format!("\n/// {about}\n{head} = [\n{}];\n", rows.concat()))
 }
 
 /// `words` as the enum `name`: `ALL`, `as_str`, what each maps to (`fn {to}`), `read` by spelling alone, serialized as

@@ -493,3 +493,17 @@ impl serde::Serialize for SqlWord {
         to.serialize_str(self.as_str())
     }
 }
+
+/// Each piece marked deprecated, `<METHOD> <path>` or a header: since when, and how to move off it.
+pub const DEPRECATED: [(&str, &str, &str); 2] = [
+    (
+        "GET /v1/folders",
+        "2026-10-10",
+        "Read each group's folders from `GET /v1/groups`, its `folders`. The files' hashes and the endpoint that served them went with streaming, and nothing serves them now.",
+    ),
+    (
+        "x-svrngs-stand-in",
+        "2026-10-21",
+        "Nothing sends it, and the door swaps no stand-in for a secret: the sign-in hook it served is gone. Sign people in with svrngs instead, by OpenID Connect, or key what is theirs by `x-svrngs-key`, the same on each of their devices.",
+    ),
+];

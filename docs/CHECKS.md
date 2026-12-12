@@ -260,6 +260,15 @@ refusal word's status (`STATUS`), for the home page and the phone's page
 and worker. `cargo xtask contract` writes them.
 The planted input: `REFUSED` edited by hand in `contract.js`.
 
+A piece the document marks `deprecated: true` carries `x-svrngs-deprecated`,
+its `since` and its `migration`, and `cargo xtask contract` refuses a mark
+without both, naming the piece; it makes `DEPRECATED` of them. A path whose
+every operation is deprecated is not in `PATHS`. Each mark's day and
+migration are the guide's "What's going" rows word for word, and the guide
+has no other (`crates/svrngs-contract/tests/deprecated.rs`). The planted
+inputs: `GET /v1/folders`' migration taken out of the document; a word of
+its row in the guide changed.
+
 ### Times are readings
 
 A test claims that a thing happens, never how soon (the operator,

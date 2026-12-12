@@ -305,6 +305,18 @@ it says, such as the group's `namespace`, is beside them too.
 | `unproven` | 401 | A program asked this computer's svrngs without the code made for its connection | Ask through `svrngs ask <route>`, or `apps/client/svrngs.mjs` |
 | `room` | 507 | Your app's database is as large as an app's may be on this computer | Keep less: archive or delete rows people are done with |
 
+### What's going
+
+Something an app or a program relies on goes only with a new major
+version, and never on a timer. First it's marked in
+`contract/svrngs.yaml` (`deprecated: true`), with the day and how to move
+off it, and kept working where it still can.
+
+| Going | Since | How to move off it |
+|---|---|---|
+| `GET /v1/folders` | 2026-10-10 | Read each group's folders from `GET /v1/groups`, its `folders`. The files' hashes and the endpoint that served them went with streaming, and nothing serves them now. |
+| `x-svrngs-stand-in` | 2026-10-21 | Nothing sends it, and the door swaps no stand-in for a secret: the sign-in hook it served is gone. Sign people in with svrngs instead, by OpenID Connect, or key what is theirs by `x-svrngs-key`, the same on each of their devices. |
+
 ## Or lend a server on a port
 
 Some apps need a process: a server on your computer, which you lend. It
