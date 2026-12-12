@@ -318,13 +318,13 @@ pub async fn log(
 pub async fn people(
     State(api): State<RailApi>,
     Query(q): Query<RailQuery>,
-) -> Result<Json<serde_json::Value>, Response> {
+) -> Result<Json<impl serde::Serialize>, Response> {
     let namespace = namespace_of(&q)?;
     let people = standing_of(&api.rail, &namespace)?;
-    Ok(Json(serde_json::json!({
-        "namespace": namespace,
-        "people": standing_json(&people),
-    })))
+    Ok(Json(svrngs_contract::People {
+        namespace,
+        people: standing_json(&people),
+    }))
 }
 
 /// POST /v1/rail/append.
