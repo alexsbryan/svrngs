@@ -43,8 +43,11 @@ BUDGET = {
     # #52's approved 20 and the 3 its base held under the cap, lost in that merge: 45,578.
     # A lend following the program Keeper kept carried to svrngs's job, 8: 45,586.
     # Record-bounds' 684 (canon can-835d411b7d42, amended as can-26844eb26924): 46,270.
-    # App contract 1.0 (can-54110b8a884c), slices A0 to A10 merged over that: 46,852, +582 over its cap, in the pool.
-    ".": 46853,
+    # An economizing pass after #61 put main at 46,276: synced.rs's two sleep-or-pending blocks became select! `if` guards: 46,267.
+    # An edit that loses its path to a head already recorded, kept as the group's when sent, 2: 46,269.
+    # #59's one fetch of a hash at a time, 18, merged beside it: main counts 46,287.
+    # App contract 1.0 and 1.1 (can-54110b8a884c), slices A0 to A10 merged over that, 576: 46,863, in the pool.
+    ".": 46864,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     "js": 12432,
     "swift": 1,
