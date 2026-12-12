@@ -242,8 +242,15 @@ export const STATUS = Object.freeze({
  */
 
 /**
- * A lend, at its origin here.
- * @typedef {Lend & { origin: string }} Lent
+ * A lend, at its origin here, with what this computer finds of it for the person asking: a carried app's check, its own words and who brought it, and what its open names.
+ * @typedef {Lend & { origin: string, reading?: Array<ReadLend>, check?: string | null, title?: string | null, about?: string | null, brought?: Brought | null }} Lent
+ */
+
+/**
+ * Who first placed a carried app's files, by first key, and when, in seconds.
+ * @typedef {object} Brought
+ * @property {string} by_key
+ * @property {number} at
  */
 
 /**
@@ -257,16 +264,11 @@ export const STATUS = Object.freeze({
  * @property {string | null} [group]
  * @property {string} [asks] the lender's words, asking for a yes
  * @property {Array<string>} [reads] the kinds it opens as you (`--reads`)
- * @property {Array<ReadLend>} [reading] what its open names, on a computer
  * @property {number | null} [version] the lending computer's svrngs
  * @property {number} [limit] how many may have it open at once
  * @property {number} [using] how many have it open now
  * @property {boolean} [answering] whether its program took a connection as its lender listed it; absent from an svrngs from before
  * @property {number} [unready] since when its own page has answered a person's `GET /` with 503
- * @property {string | null} [check] what `svrngs check` finds in a carried app's folder here, in words for its card
- * @property {string | null} [title] a carried app's own name, its page's `<title>`, plain text in bounds or null
- * @property {string | null} [about] a carried app's own line, its `<meta name="description">`, plain text in bounds or null
- * @property {{ by_key: string, at: number } | null} [brought] who first placed a carried app's files, by first key, and when, in seconds
  * @property {{ since: number, files: string } | null} [source] its code, where its lender shows it, since when, and the route its list is read at
  * @property {number} [since] when a lend was first lent, in seconds, where its lender's declaration says
  * @property {boolean} [for_programs] its lender's choice that it is for programs: its cell leads with Play and the address it copies

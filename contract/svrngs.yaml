@@ -1336,7 +1336,9 @@ components:
               error:
                 type: string
     Lent:
-      description: A lend, at its origin here.
+      description: >-
+        A lend, at its origin here, with what this computer finds of it for the person asking: a
+        carried app's check, its own words and who brought it, and what its open names.
       allOf:
         - $ref: "#/components/schemas/Lend"
         - type: object
@@ -1344,6 +1346,34 @@ components:
           properties:
             origin:
               type: string
+            reading:
+              type: array
+              description: what its open names, on a computer
+              items:
+                $ref: "#/components/schemas/ReadLend"
+            check:
+              type: [string, "null"]
+              description: what `svrngs check` finds in a carried app's folder here, in words for its card
+            title:
+              type: [string, "null"]
+              description: a carried app's own name, its page's `<title>`, plain text in bounds or null
+            about:
+              type: [string, "null"]
+              description: a carried app's own line, its `<meta name="description">`, plain text in bounds or null
+            brought:
+              description: who first placed a carried app's files, null when nobody is known to
+              oneOf:
+                - $ref: "#/components/schemas/Brought"
+                - type: "null"
+    Brought:
+      type: object
+      description: Who first placed a carried app's files, by first key, and when, in seconds.
+      required: [by_key, at]
+      properties:
+        by_key:
+          type: string
+        at:
+          type: integer
     Lend:
       type: object
       description: >-
@@ -1373,11 +1403,6 @@ components:
           description: the kinds it opens as you (`--reads`)
           items:
             type: string
-        reading:
-          type: array
-          description: what its open names, on a computer
-          items:
-            $ref: "#/components/schemas/ReadLend"
         version:
           type: [integer, "null"]
           description: the lending computer's svrngs
@@ -1393,24 +1418,6 @@ components:
         unready:
           type: integer
           description: since when its own page has answered a person's `GET /` with 503
-        check:
-          type: [string, "null"]
-          description: what `svrngs check` finds in a carried app's folder here, in words for its card
-        title:
-          type: [string, "null"]
-          description: a carried app's own name, its page's `<title>`, plain text in bounds or null
-        about:
-          type: [string, "null"]
-          description: a carried app's own line, its `<meta name="description">`, plain text in bounds or null
-        brought:
-          type: [object, "null"]
-          description: who first placed a carried app's files, by first key, and when, in seconds
-          required: [by_key, at]
-          properties:
-            by_key:
-              type: string
-            at:
-              type: integer
         source:
           type: [object, "null"]
           description: its code, where its lender shows it, since when, and the route its list is read at

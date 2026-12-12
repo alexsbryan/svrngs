@@ -511,7 +511,7 @@ impl serde::Serialize for SqlWord {
 }
 
 /// `Proof`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Proof<ProofT, NonceT, BuildT, ContractT> {
     pub proof: ProofT,
     pub nonce: NonceT,
@@ -520,7 +520,7 @@ pub struct Proof<ProofT, NonceT, BuildT, ContractT> {
 }
 
 /// `Groups`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Groups<GroupsT, KeyT, ShareT, AnsweredT> {
     pub groups: GroupsT,
     pub key: KeyT,
@@ -529,7 +529,7 @@ pub struct Groups<GroupsT, KeyT, ShareT, AnsweredT> {
 }
 
 /// `Group`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Group<
     IdT,
     NameT,
@@ -577,7 +577,7 @@ pub struct Group<
 }
 
 /// `Conflict`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Conflict<DirT, PathT, CopiesT> {
     pub dir: DirT,
     pub path: PathT,
@@ -585,7 +585,7 @@ pub struct Conflict<DirT, PathT, CopiesT> {
 }
 
 /// `Visitor`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Visitor<GuestT, HostT, HostKeyT, UntilT> {
     pub guest: GuestT,
     pub host: HostT,
@@ -595,7 +595,7 @@ pub struct Visitor<GuestT, HostT, HostKeyT, UntilT> {
 }
 
 /// `Visit`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Visit<IdT, GuestT, HostT, HostKeyT, UntilT, YoursT> {
     pub id: IdT,
     pub guest: GuestT,
@@ -606,7 +606,7 @@ pub struct Visit<IdT, GuestT, HostT, HostKeyT, UntilT, YoursT> {
 }
 
 /// `Named`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Named<PersonT, PersonKeyT, JoinedT> {
     pub person: PersonT,
     pub person_key: PersonKeyT,
@@ -614,7 +614,7 @@ pub struct Named<PersonT, PersonKeyT, JoinedT> {
 }
 
 /// `PeopleRow`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PeopleRow<PersonT, KeyT, PersonKeyT, JoinedT, DeviceT> {
     pub person: PersonT,
     pub key: KeyT,
@@ -625,14 +625,14 @@ pub struct PeopleRow<PersonT, KeyT, PersonKeyT, JoinedT, DeviceT> {
 }
 
 /// `People`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct People<NamespaceT, PeopleT> {
     pub namespace: NamespaceT,
     pub people: PeopleT,
 }
 
 /// `Removal`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Removal<SaidT, ByT, ByKeyT, ByJoinedT, OfT, OfKeyT, OfJoinedT, AtT> {
     pub said: SaidT,
     pub by: ByT,
@@ -645,7 +645,7 @@ pub struct Removal<SaidT, ByT, ByKeyT, ByJoinedT, OfT, OfKeyT, OfJoinedT, AtT> {
 }
 
 /// `Lends`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Lends<NamespaceT, LentT, UnansweredT, UnheardT, RefusedT, OlderT, ShelfT, ChangedT> {
     pub namespace: NamespaceT,
     pub lent: LentT,
@@ -657,8 +657,33 @@ pub struct Lends<NamespaceT, LentT, UnansweredT, UnheardT, RefusedT, OlderT, She
     pub changed: ChangedT,
 }
 
+/// `Lent`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Lent<LendT, OriginT, ReadingT, CheckT, TitleT, AboutT, BroughtT> {
+    #[serde(flatten)]
+    pub lend: LendT,
+    pub origin: OriginT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reading: Option<ReadingT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check: Option<CheckT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<TitleT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub about: Option<AboutT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub brought: Option<BroughtT>,
+}
+
+/// `Brought`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Brought<ByKeyT, AtT> {
+    pub by_key: ByKeyT,
+    pub at: AtT,
+}
+
 /// `Lend`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Lend<
     KeyT,
     RelayT,
@@ -668,16 +693,11 @@ pub struct Lend<
     GroupT,
     AsksT,
     ReadsT,
-    ReadingT,
     VersionT,
     LimitT,
     UsingT,
     AnsweringT,
     UnreadyT,
-    CheckT,
-    TitleT,
-    AboutT,
-    BroughtT,
     SourceT,
     SinceT,
     ForProgramsT,
@@ -699,8 +719,6 @@ pub struct Lend<
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reads: Option<ReadsT>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub reading: Option<ReadingT>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<VersionT>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<LimitT>,
@@ -710,14 +728,6 @@ pub struct Lend<
     pub answering: Option<AnsweringT>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unready: Option<UnreadyT>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub check: Option<CheckT>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<TitleT>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub about: Option<AboutT>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub brought: Option<BroughtT>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<SourceT>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -735,7 +745,7 @@ pub struct Lend<
 }
 
 /// `ReadLend`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct ReadLend<LabelT, PersonT, NameT, KindT, TickedT, NewT, SendsT, SendingT> {
     pub label: LabelT,
     pub person: PersonT,
@@ -751,7 +761,7 @@ pub struct ReadLend<LabelT, PersonT, NameT, KindT, TickedT, NewT, SendsT, Sendin
 }
 
 /// `Shelved`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Shelved<NameT, WordsT> {
     pub name: NameT,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -759,7 +769,7 @@ pub struct Shelved<NameT, WordsT> {
 }
 
 /// `Change`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Change<GroupT, AppT, ByT, ByKeyT, AtT> {
     pub group: GroupT,
     pub app: AppT,
@@ -769,7 +779,7 @@ pub struct Change<GroupT, AppT, ByT, ByKeyT, AtT> {
 }
 
 /// `Entry`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Entry<IdT, ActorT, PersonT, PersonKeyT, SeqT, TsUnixT, CorrectsT, VoidedT, PayloadT, OnBehalfOfT> {
     pub id: IdT,
     pub actor: ActorT,
@@ -788,7 +798,7 @@ pub struct Entry<IdT, ActorT, PersonT, PersonKeyT, SeqT, TsUnixT, CorrectsT, Voi
 }
 
 /// `Span`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Span<PersonT, JoinedT, LeftT, PersonKeyT> {
     pub person: PersonT,
     pub joined: JoinedT,
@@ -797,7 +807,7 @@ pub struct Span<PersonT, JoinedT, LeftT, PersonKeyT> {
 }
 
 /// `Acts`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Acts<YouT, YouKeyT, GroupT, PageT, LinkT, PeopleT, SpansT, OpsT> {
     pub you: YouT,
     pub you_key: YouKeyT,
@@ -810,7 +820,7 @@ pub struct Acts<YouT, YouKeyT, GroupT, PageT, LinkT, PeopleT, SpansT, OpsT> {
 }
 
 /// `Written`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Written<IdT, SeqT, ActorT, TsUnixT, NamespaceT, OpT> {
     pub id: IdT,
     pub seq: SeqT,
@@ -821,7 +831,7 @@ pub struct Written<IdT, SeqT, ActorT, TsUnixT, NamespaceT, OpT> {
 }
 
 /// `Log`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Log<NamespaceT, OpsT, GapsT, HeldT, CompleteT, PeopleT> {
     pub namespace: NamespaceT,
     pub ops: OpsT,
@@ -832,7 +842,7 @@ pub struct Log<NamespaceT, OpsT, GapsT, HeldT, CompleteT, PeopleT> {
 }
 
 /// `SqlRead`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct SqlRead<RowsT, MoreT, SyncingT> {
     pub rows: RowsT,
     pub more: MoreT,
@@ -841,13 +851,13 @@ pub struct SqlRead<RowsT, MoreT, SyncingT> {
 }
 
 /// `SqlWritten`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct SqlWritten<CountT> {
     pub count: CountT,
 }
 
 /// `Reads`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Reads<LendsT, NewT, UnansweredT> {
     pub lends: LendsT,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -856,7 +866,7 @@ pub struct Reads<LendsT, NewT, UnansweredT> {
 }
 
 /// `Unread`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Unread<KindT, NameT, LenderT> {
     pub kind: KindT,
     pub name: NameT,
@@ -864,7 +874,7 @@ pub struct Unread<KindT, NameT, LenderT> {
 }
 
 /// `Readable`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Readable<KindT, NameT, LenderT, AddressT, ToT, AsksT, AskT, StopT> {
     pub kind: KindT,
     pub name: NameT,
@@ -881,7 +891,7 @@ pub struct Readable<KindT, NameT, LenderT, AddressT, ToT, AsksT, AskT, StopT> {
 }
 
 /// `Event`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Event<
     IdT,
     AtT,
@@ -925,7 +935,7 @@ pub struct Event<
 }
 
 /// `LiveSent`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct LiveSent<BytesT, PeersT, DeliveredT> {
     pub bytes: BytesT,
     pub peers: PeersT,
@@ -933,21 +943,21 @@ pub struct LiveSent<BytesT, PeersT, DeliveredT> {
 }
 
 /// `LiveHeard`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct LiveHeard<PayloadsT, DroppedT> {
     pub payloads: PayloadsT,
     pub dropped: DroppedT,
 }
 
 /// `Signed`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Signed<KeyT, SigT> {
     pub key: KeyT,
     pub sig: SigT,
 }
 
 /// `Source`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Source<PersonT, NameT, ReadAtT, FilesT, WaitingT> {
     pub person: PersonT,
     pub name: NameT,
@@ -957,7 +967,7 @@ pub struct Source<PersonT, NameT, ReadAtT, FilesT, WaitingT> {
 }
 
 /// `SourceFile`, as contract/svrngs.yaml says it.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct SourceFile<PathT, BytesT, ChangedT, ShownT, WhyT, ReadT> {
     pub path: PathT,
     pub bytes: BytesT,

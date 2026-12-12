@@ -13,9 +13,10 @@
 
 /**
  * A lend, as a computer's node lists it to either page (/people/lends,
- * /v1/lends): the app contract's `Lend` (contract/svrngs.yaml), and what
- * svrngs's own pages read of it beside, `Shown`. `called` is `apart`'s.
- * @typedef {Contract.Lend & Shown} Lend
+ * /v1/lends): the app contract's `Lend` (contract/svrngs.yaml), what a
+ * computer finds of it there, `Lent`'s, and what svrngs's own pages read of
+ * it beside, `Shown`. `called` is `apart`'s.
+ * @typedef {Contract.Lend & Partial<Contract.Lent> & Shown} Lend
  */
 
 /**

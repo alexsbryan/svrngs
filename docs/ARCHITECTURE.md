@@ -875,7 +875,9 @@ re-exports its names under the node's own (`door::KEY_HEADER`,
 status (`door::refuse`), tells its version (`CONTRACT`,
 `door::told`), serves the document (`DOCUMENT`, at `/v1/contract`), and
 answers in its structs, one for each object schema, whose field names the
-compiler holds a handler to and whose fields' types are the handler's own;
+compiler holds a handler to and whose fields' types are the handler's own,
+an `allOf`'s `$ref` a field flattened (`Lent`'s `lend`, a lend as its
+lender's computer listed it);
 and `crates/svrngs-node/src/home/contract.js`, made
 beside it, gives the same names to the home page, the phone's page and its
 lend worker, whose own refusals take the same shape and statuses

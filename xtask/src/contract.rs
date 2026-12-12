@@ -278,20 +278,29 @@ fn typedefs(doc: &Value) -> Result<String, String> {
     Ok(out)
 }
 
-/// Each object schema as a serde struct, its fields' names held by the compiler, their types parameters, the handler's
-/// own.
+/// Each object schema as a serde struct: its fields' names held by the compiler, their types the handler's; an
+/// `allOf`'s `$ref` a flattened field.
 fn structs(doc: &Value) -> Result<String, String> {
     let mut out = String::new();
     let schemas = part::<serde_yaml::Mapping>(doc, "components.schemas")?;
-    for (name, s) in schemas.iter().filter(|(_, s)| s["properties"].is_mapping()) {
+    let object = |(_, s): &(&Value, &Value)| s["properties"].is_mapping() || s["allOf"].is_sequence();
+    for (name, s) in schemas.iter().filter(object) {
         let name = name.as_str().ok_or("a schema's name is text")?;
-        let mut body = String::new();
-        let types: Vec<_> = fields(s).map(|(f, ..)| variant(f) + "T").collect();
-        for ((f, req, _), t) in fields(s).zip(&types) {
-            let f = if f == "in" { "r#in" } else { f };
-            let skip = if req { "" } else { SKIP };
-            let t = if req { t.clone() } else { format!("Option<{t}>") };
-            body += &format!("{skip}    pub {f}: {t},\n");
+        let (mut body, mut types) = (String::new(), Vec::new());
+        for s in s["allOf"].as_sequence().map_or(vec![s], |all| all.iter().collect()) {
+            if let Some(of) = s["$ref"].as_str().and_then(|r| r.rsplit('/').next()) {
+                let field: String = of.chars().flat_map(char::to_lowercase).collect();
+                body += &format!("    #[serde(flatten)]\n    pub {field}: {of}T,\n");
+                types.push(format!("{of}T"));
+            }
+            for (f, req, _) in fields(s) {
+                let t = variant(f) + "T";
+                let f = if f == "in" { "r#in" } else { f };
+                let skip = if req { "" } else { SKIP };
+                let held = if req { t.clone() } else { format!("Option<{t}>") };
+                body += &format!("{skip}    pub {f}: {held},\n");
+                types.push(t);
+            }
         }
         let one = format!("pub struct {name}<{}> {{", types.join(", "));
         let many = format!("pub struct {name}<\n    {},\n> {{", types.join(",\n    "));
@@ -302,5 +311,5 @@ fn structs(doc: &Value) -> Result<String, String> {
 }
 
 /// What each struct derives, and what a field the document doesn't require says when it is `None`: nothing.
-const DERIVE: &str = "#[derive(Debug, serde::Serialize)]\n";
+const DERIVE: &str = "#[derive(Debug, Clone, PartialEq, serde::Serialize)]\n";
 const SKIP: &str = "    #[serde(skip_serializing_if = \"Option::is_none\")]\n";
