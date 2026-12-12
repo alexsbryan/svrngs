@@ -247,6 +247,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Source"
+webhooks:
+  lentRequest:
+    post:
+      operationId: lentRequest
+      summary: What svrngs carries to a lent service, a person's ask or a program's.
+      description: >-
+        The asker's request, any method at any path, which OpenAPI cannot say, every header under
+        `x-svrngs-` a client sent taken off and these set in their place. A raw `--tcp` or `--udp` lend
+        is told nothing.
+      x-svrngs-settling: >-
+        until a release ships what a service is told next: a client's forwarding headers taken off, one
+        account name for one person, and which group an ask is for
+      parameters:
+        - $ref: "#/components/parameters/HeaderPerson"
+        - $ref: "#/components/parameters/HeaderKey"
+        - $ref: "#/components/parameters/HeaderDevice"
+        - $ref: "#/components/parameters/HeaderUser"
+        - $ref: "#/components/parameters/HeaderApp"
+        - $ref: "#/components/parameters/HeaderLabel"
+        - $ref: "#/components/parameters/HeaderPages"
+        - $ref: "#/components/parameters/HeaderShare"
+        - $ref: "#/components/parameters/HeaderVouched"
+        - $ref: "#/components/parameters/HeaderAsk"
+        - $ref: "#/components/parameters/ForwardedHost"
+        - $ref: "#/components/parameters/ForwardedProto"
+      responses:
+        default:
+          description: >-
+            The service's answer, carried back. svrngs reads two things of it: `x-svrngs-append`, and a
+            503 to a person's `GET /`, read as not ready until it answers anything else.
+          headers:
+            x-svrngs-append:
+              description: >-
+                The entries it writes in the group's record as the asker, signed by the asker's own
+                device: a JSON list of `{group, op}` or `{group, corrects, op}`, ASCII, `op.kind` filed
+                under the lend's program. Taken off before the page sees the answer.
+              schema:
+                type: string
 components:
   # The most of what an app asks, each as the guide's limits table says it. One marked
   # `x-svrngs-settling` may change in a revision until the event it names.
@@ -297,12 +335,120 @@ components:
       description: The group's id.
       schema:
         type: string
+    # The headers svrngs tells a lent service (webhooks.lentRequest), each named in HeaderName but the two forwarded
+    # ones, which a proxy's convention names. Every one a client sent is taken off first.
+    HeaderPerson:
+      name: x-svrngs-person
+      in: header
+      description: >-
+        The asker's name as the group knows it, as UTF-8 bytes; two people may share one. A guest's is
+        `<guest> (<host>'s guest)`. On a person's ask.
+      schema:
+        type: string
+    HeaderKey:
+      name: x-svrngs-key
+      in: header
+      description: >-
+        The asker, by the lowercase hex of their first key in the group: the same from each of their
+        devices. Key what is theirs on it. On a person's ask.
+      schema:
+        type: string
+    HeaderDevice:
+      name: x-svrngs-device
+      in: header
+      description: The device asking, by the lowercase hex of its key in the group. On a person's ask.
+      schema:
+        type: string
+    HeaderUser:
+      name: x-svrngs-user
+      in: header
+      description: >-
+        An account name: the asker's name kept to its ASCII letters, digits, `-` and `.`, or `person`
+        where none is left, then `-` and the first 16 hex of `x-svrngs-key`. A guest's ends `.guest`.
+        On a person's ask.
+      schema:
+        type: string
+    HeaderApp:
+      name: x-svrngs-app
+      in: header
+      description: >-
+        The app page asking, by its label, where the asker's pass names one, and at its lender's own
+        origin. Absent otherwise.
+      schema:
+        type: string
+    HeaderLabel:
+      name: x-svrngs-label
+      in: header
+      description: The lend's own label, the first name of its address. On every ask svrngs carries.
+      schema:
+        type: string
+    HeaderPages:
+      name: x-svrngs-pages
+      in: header
+      description: >-
+        `<group>=<page>` for each group the asking device stands in that the lend reaches, apart by
+        spaces; the page is `none` where the group has none, or `unread`. Absent when it can't be one.
+      schema:
+        type: string
+    HeaderShare:
+      name: x-svrngs-declared-share-bps
+      in: header
+      description: >-
+        The asker's share of the upload the lend declared, in bits a second, a whole number. Only where
+        the lend declares `--upload` and the asker isn't guessed to be at its lender's home; on the
+        answer too.
+      schema:
+        type: string
+    HeaderVouched:
+      name: x-svrngs-vouched
+      in: header
+      description: >-
+        On an ask a key the lender listed vouched for, a library's, in place of the person's headers: that
+        key, in lowercase hex.
+      schema:
+        type: string
+    HeaderAsk:
+      name: x-svrngs-ask
+      in: header
+      description: >-
+        On a vouched ask whose client sent an `Idempotency-Key`: a hash, in lowercase hex, of the holder,
+        the lend's label and that key, the same each time the client asks again.
+      schema:
+        type: string
+    ForwardedHost:
+      name: x-forwarded-host
+      in: header
+      description: >-
+        The browser's `Host`, only to a lend that signs people in with svrngs or was lent
+        `--tells-origin`.
+      schema:
+        type: string
+    ForwardedProto:
+      name: x-forwarded-proto
+      in: header
+      description: The browser's scheme, `http` or `https`, by the same rule.
+      schema:
+        enum: [http, https]
+    # A program's own ask, not one svrngs tells a service.
+    AppendAccepted:
+      name: x-svrngs-append
+      in: header
+      description: >-
+        A program asking a friend's lend at its own origin, `http://<label>.localhost:<port>/`, with
+        the code: the one program kind whose entries, named in the answer's `x-svrngs-append`, svrngs
+        writes as its person. Without it none is written.
+      schema:
+        type: string
   headers:
     Refused:
       required: true
       description: Marks svrngs's answer in a service's or an app's place, with why.
       schema:
         $ref: "#/components/schemas/Kind"
+    Holder:
+      description: On /v1/blob's bytes, the computer that held them, by its key in lowercase hex.
+      schema:
+        type: string
   responses:
     Refused:
       description: svrngs held the line, and says why.
@@ -355,12 +501,13 @@ components:
         - x-svrngs-user # an account name: the name in ASCII, `-`, 16 hex of the key
         - x-svrngs-app # the app page asking, by its label, where a pass names one
         - x-svrngs-label # the lend's own label
-        - x-svrngs-pages # `<group>=<page>` for each group the asking device stands in
+        - x-svrngs-pages # `<group>=<page>` for each group the asking device stands in that the lend reaches
         - x-svrngs-declared-share-bps # the asker's share of the lend's declared upload, bits a second
         - x-svrngs-vouched # the key a lender listed that vouched for the request
         - x-svrngs-ask # the holder, the lend and the client's Idempotency-Key, hashed
         - x-svrngs-refused # on svrngs's answer in a service's place: a `Kind`
-        - x-svrngs-append # on a service's answer: the acts it writes as the asker, a JSON list
+        - x-svrngs-append # on a service's answer: the acts it writes as the asker, a JSON list; on a program's ask, the kind it accepts
+        - x-svrngs-holder # on /v1/blob's answer: the computer that held the bytes, by its key
     Kind:
       type: string
       description: >-

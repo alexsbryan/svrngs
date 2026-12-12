@@ -14,6 +14,7 @@ export const HEADER = Object.freeze({
   ASK: 'x-svrngs-ask',
   REFUSED: 'x-svrngs-refused',
   APPEND: 'x-svrngs-append',
+  HOLDER: 'x-svrngs-holder',
 });
 
 export const ROUTE = Object.freeze({

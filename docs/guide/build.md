@@ -355,9 +355,13 @@ they can't be forged through svrngs.
 |---|---|---|
 | `x-svrngs-key` | the person, by their first key in the group; the same from all their devices | **key** anything that's theirs |
 | `x-svrngs-person` | their name, as the group knows it; two people can share one | **show** who they are |
-| `x-svrngs-user` | an account name, their name in ASCII plus 16 hex of their key, e.g. `Ana-3f9c0a1b2c3d4e5f` | name an account in an app that makes accounts |
+| `x-svrngs-user` | an account name: their name kept to its ASCII letters, digits, `-` and `.` (`person` if none is left), then `-` and the first 16 hex of their key, e.g. `Ana-3f9c0a1b2c3d4e5f` | name an account in an app that makes accounts |
 | `x-svrngs-device` | the device asking | tell one person's devices apart |
-| `x-svrngs-label`, `x-svrngs-pages` | where your app is lent, and each group's page | write a link into your app |
+| `x-svrngs-label`, `x-svrngs-pages` | where your app is lent, and the page of each group the asking device is in that your lend reaches | write a link into your app |
+| `x-svrngs-app` | the app page asking for them, by its label, when their pass names one | tell which app asks |
+| `x-svrngs-declared-share-bps` | their share of the upload you declared with `--upload`, in bits a second, unless they seem to be at your home | size what you send them |
+| `x-svrngs-vouched`, `x-svrngs-ask` | on an ask a library's key vouched for, in place of who's asking: that key, and a mark of the ask when its client sent an `Idempotency-Key` | serve a library's borrowers; answer an ask sent again once |
+| `x-forwarded-host`, `x-forwarded-proto` | the browser's address and scheme, only if your lend signs people in with svrngs or was lent `--tells-origin` | write a full link to your app |
 
 Key on `x-svrngs-key`, show `x-svrngs-person`. Never key on the name. A
 guest arrives as `Sam (Kim's guest)`, with a key of their own and an
@@ -431,7 +435,10 @@ them, before the page sees your answer; the header never reaches the
 browser. svrngs files each under your lend's program, so `--program hello` writes
 `hello/visit` for an `op` whose `kind` is `visit`. A header carries ASCII only, so
 escape anything else in the JSON as `\uXXXX`. If an entry can't be saved,
-svrngs withholds your answer and tells the person why.
+svrngs withholds your answer and tells the person why. A program asking a
+friend's lend through this computer, with its code, has those entries
+written as its person only if its own ask names the lend's program,
+`x-svrngs-append: <program>`.
 
 **Read** through your own computer's svrngs with `svrngs ask`, from a
 terminal or a program in any language. It prints the answer:
@@ -461,6 +468,16 @@ entries in the group as `ops` (yours are those whose `kind` begins
 `hello/`), each with `id`, `ts_unix`, `person`, `person_key` and `payload`; `/v1/rail/people` lists who's in it. `apps/events/store.mjs`
 reads all three in about 40 lines, and `apps/events/server.mjs` writes with
 `x-svrngs-append`.
+
+**Place a file in the group** for a while with
+`PUT /v1/blob?group=<group id>&keep=<seconds>`, the bytes as its body; it
+answers `{"hash": "..."}`. Any computer of the group gets them back with
+`GET /v1/blob/<hash>?group=<group id>`, checked against the hash, with
+`x-svrngs-holder` naming the computer that held them by its key. Each copy lapses `keep` seconds after the put,
+and is gone when svrngs restarts. A refused get says `gone`, `unlent` or
+`away`, with what each computer asked said in `asked`. `svrngs ask` can't
+`PUT`, so put from JavaScript with `svrngs(dir).fetch` in
+[`apps/client/svrngs.mjs`](../../apps/client/svrngs.mjs).
 
 **Watch what moves through this computer's door** with `GET /v1/activity`.
 It answers a line of JSON as each ask begins and again as it ends, for as

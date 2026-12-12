@@ -3145,3 +3145,39 @@ async fn a_set_counts_a_person_once_under_its_main() {
         Some(1)
     );
 }
+
+/// Every header the door tells a lent service is in the app contract's `lentRequest`, and every one there the door
+/// tells: the two-way test's headers (svrn-docs INTERFACE.md §15.1). Planted: `x-svrngs-group` told a person's ask.
+#[test]
+fn the_headers_the_door_tells_a_service_are_the_document_s_and_its_the_door_s() {
+    let (_dir, rail) = held(1, &[(HOUSE, &[("ada", &[1]), ("bo", &[2])])]);
+    let app = port_lend("app", &[HOUSE]);
+    let bo = (HOUSE.to_string(), Person::parse("bo").unwrap());
+    let page = Some(Label::of(&[2; 32], "board"));
+    let asker = Asker::new(PersonKey(actor(2)), actor(2), bo, page);
+    // As `forward` heads an ask: the person's, or the vouched one's, then the label, the origin and the share.
+    let mut told = map(&[("host", "app.example")]);
+    rewrite_headers(&mut told, person_headers(&rail, &app, &asker).unwrap(), &[]);
+    let retry: [&[u8]; 3] = [b"holder", b"label", b"again"];
+    told.extend(vouched_told(&actor(3), Some(retry)));
+    told.insert(LABEL_HEADER, HeaderValue::from_static("label"));
+    tell_origin(&mut told, true);
+    tell_share(&mut told, Some(1_000));
+    told.remove(header::HOST);
+    let told: BTreeSet<_> = told.keys().map(|n| n.as_str().to_string()).collect();
+    let doc: serde_yaml::Value =
+        serde_yaml::from_str(include_str!("../../../../contract/svrngs.yaml")).unwrap();
+    let params = doc["webhooks"]["lentRequest"]["post"]["parameters"].as_sequence();
+    let named = params.into_iter().flatten().map(|p| {
+        let name = p["$ref"].as_str().unwrap().rsplit('/').next().unwrap();
+        doc["components"]["parameters"][name]["name"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    });
+    assert_eq!(
+        named.collect::<BTreeSet<_>>(),
+        told,
+        "contract/svrngs.yaml's lentRequest headers, then the door's"
+    );
+}

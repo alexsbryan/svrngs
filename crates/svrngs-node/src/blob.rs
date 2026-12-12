@@ -19,7 +19,7 @@ use crate::node::{Host, ANSWER_WITHIN};
 use crate::register::Member;
 use crate::ring_routes::err;
 use svrngs_contract::BlobWord::{self, *};
-use svrngs_contract::RecordWord::NotInRoster;
+use svrngs_contract::{header::HOLDER, RecordWord::NotInRoster};
 
 /// Where a member asks another whether it holds an app's hash in a group and for how long yet; answered only to a
 /// dialer standing in the group.
@@ -90,7 +90,7 @@ impl Folders {
     /// `hash`'s bytes as this computer holds them, naming `from`.
     async fn answer(&self, hash: Hash, from: &str) -> Response {
         match self.store.get_bytes(hash).await {
-            Ok(bytes) => ([("x-svrngs-holder", from.to_string())], bytes).into_response(),
+            Ok(bytes) => ([(HOLDER, from.to_string())], bytes).into_response(),
             Err(e) => {
                 tracing::warn!(target: "blob", %hash, error = %e, "blob: held, but the store cannot read it");
                 refuse(Kind::Fault, format!("the store: {e}"))

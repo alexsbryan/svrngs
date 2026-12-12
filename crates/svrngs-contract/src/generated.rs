@@ -14,6 +14,7 @@ pub mod header {
     pub const ASK: &str = "x-svrngs-ask";
     pub const REFUSED: &str = "x-svrngs-refused";
     pub const APPEND: &str = "x-svrngs-append";
+    pub const HOLDER: &str = "x-svrngs-holder";
 }
 
 pub mod route {

@@ -215,7 +215,13 @@ document and not in `Kind`; `/svrngs-to` taken out of the document while
 `AppRoute::To` stays; a word in the guide's table and not in the
 document; `kept` at 404 in the guide's table; `not-here` said as `closed`
 there; the database's reads an hour at 3,601 in the document. Each fails a
-test. A
+test. The headers the door tells a lent service, read from what
+`person_headers`, `vouched_told`, `tell_origin` and `tell_share` set
+(`crates/svrngs-node/src/door/tests.rs`), are the document's `lentRequest`
+headers and the guide's table of them ("What your server gets"), each way,
+and each header the document names is in its `HeaderName` list. The planted
+inputs: `x-svrngs-group` told a person's ask; `x-svrngs-ask` out of
+`HeaderName`; `x-svrngs-app` out of the guide's table. A
 refusal takes no status (`door::refuse`), so a site that passes one does
 not compile.
 
