@@ -1290,6 +1290,12 @@ alike:**
   that file names carries `x-svrngs-contract`, its version. svrngs's own
   routes carry none, and a service's own copy is dropped. `/v1/contract`
   serves the file, and `/v1/proof` names the version, `contract`.
+- *What is going*: a piece that file marks `deprecated` goes only with a
+  new major, on the operator's named yes, never on a timer. Each answer to
+  a route so marked carries `Deprecation`, the day it was marked, and a
+  `Link` to its migration in the guide; `Sunset` only once that major is
+  named. Each use is counted by who used it in the data directory's
+  `going.json`, and sent nowhere (`going.rs`).
 - *svrngs's word told from the lend's*: every answer svrngs makes in a
   lend's place — the door's refusals, the lend's worker's and the
   computer's — carries `x-svrngs-refused`, naming which, and a lend's own

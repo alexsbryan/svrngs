@@ -389,7 +389,7 @@ pub(crate) struct AsYou;
 /// The API's routes: the rail's, `apps`, `signin`, the proof, and by `Host` the home page and lends; all behind the one
 /// loopback check, none to pages.
 pub fn router(api: RailApi, apps: Router, signin: Router, pages: Pages, token: Bearer) -> Router {
-    let held = axum::middleware::from_fn(holds_the_token);
+    let (held, data) = (axum::middleware::from_fn(holds_the_token), api.clone());
     Router::new()
         // The ring rail's doors (FIVE_PROGRAMS fp-44): durable append, the log, and the live lane's local buffer half;
         // bodies mirror the daemon's `routes_rail`.
@@ -415,7 +415,7 @@ pub fn router(api: RailApi, apps: Router, signin: Router, pages: Pages, token: B
         // svrngs: every request's caller is asked too, so a listener that
         // ever served beyond loopback would still answer no one else.
         .layer(axum::middleware::from_fn(from_this_computer))
-        .layer(axum::middleware::from_fn(contracted))
+        .layer(axum::middleware::from_fn_with_state(data, contracted))
 }
 
 /// `GET /v1/contract`: the app contract, contract/svrngs.yaml, as this build holds it.
@@ -423,15 +423,23 @@ async fn contract() -> impl IntoResponse {
     ([(header::CONTENT_TYPE, "application/yaml")], DOCUMENT)
 }
 
-/// The contract's version on every answer of a route it names, the gate's too; none on svrngs's own, the home page's
-/// or a lend's.
-async fn contracted(request: Request, next: Next) -> Response {
+/// The contract's version on every answer of a route it names, the gate's too, none on svrngs's own, a page's or a
+/// lend's; one going told so and counted.
+async fn contracted(State(data): State<RailApi>, request: Request, next: Next) -> Response {
     let host = request.headers().get(header::HOST);
     let elsewhere = crate::home::named(host) || crate::origin::label_of(host).is_some();
     let path = request.extensions().get().map(MatchedPath::as_str);
-    let promised = !elsewhere && path.is_some_and(|p| PATHS.contains(&p));
-    tracing::debug!(target: "rails", ?path, promised, "api: a route the app contract names, its answer told the contract's version; svrngs's own, a page's or a lend's, none");
-    told(next.run(request).await, promised)
+    let asked = path.map(|p| format!("{} {p}", request.method()));
+    let going = asked.as_deref().and_then(crate::going::of);
+    let promised = !elsewhere && (path.is_some_and(|p| PATHS.contains(&p)) || going.is_some());
+    tracing::debug!(target: "rails", ?path, promised, going = going.is_some(), "api: a route the app contract names, its answer told the contract's version, and one going told so and counted; svrngs's own, a page's or a lend's, none");
+    let mut answer = told(next.run(request).await, promised);
+    if let Some((piece, since, _)) = going.filter(|_| !elsewhere) {
+        crate::going::told(answer.headers_mut(), since);
+        let now = crate::door::unix_now();
+        crate::going::count(data.rail.root(), piece, "a program", now);
+    }
+    answer
 }
 
 /// The home page's routes and the lends' origins ([`crate::home::router`]).

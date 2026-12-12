@@ -643,6 +643,47 @@ async fn each_route_the_contract_names_says_its_version_and_svrngs_own_say_none(
     }
 }
 
+/// **A route the contract marks going says so on each use, and each use is counted** (INTERFACE §15.3). Planted: the
+/// layer telling nothing.
+#[tokio::test]
+async fn a_deprecated_route_says_so_on_each_use_and_is_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    let node = start(1, &dir).await;
+    let api = node.api_addr();
+    for _ in 0..2 {
+        let asked = app().get(format!("http://{api}/v1/folders")).asked_as_you();
+        let answer = asked.send().await.unwrap();
+        let head = |name: &str| {
+            answer
+                .headers()
+                .get(name)
+                .map(|v| v.to_str().unwrap().to_string())
+        };
+        assert_eq!(answer.status(), 410, "{:?}", answer.headers());
+        assert_eq!(head("x-svrngs-refused").as_deref(), Some("gone"));
+        assert_eq!(
+            head("deprecation").as_deref(),
+            Some("@1791590400"),
+            "2026-10-10"
+        );
+        let link = head("link").unwrap_or_default();
+        assert!(
+            link.ends_with("build.md#whats-going>; rel=\"deprecation\""),
+            "{link}"
+        );
+        assert_eq!(head("sunset"), None, "no major is named");
+        assert_eq!(told(&answer), Some(svrngs_contract::CONTRACT.to_string()));
+    }
+    let own = app()
+        .post(format!("http://{api}/v1/folders"))
+        .asked_as_you();
+    let own = own.json(&json!({})).send().await.unwrap();
+    assert_eq!(own.headers().get("deprecation"), None, "{}", own.status());
+    assert_eq!(told(&own), None, "POST /v1/folders is svrngs's own");
+    let uses = svrngs_node::going::read(dir.path()).unwrap();
+    assert_eq!(uses["GET /v1/folders"]["a program"].0, 2, "{uses:?}");
+}
+
 /// **A program writes as its person outside every folder app's part** (INTERFACE §15.7 row 7). Planted: a record in
 /// Money's part; a `runs`.
 #[tokio::test]

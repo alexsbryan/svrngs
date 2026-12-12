@@ -267,7 +267,12 @@ every operation is deprecated is not in `PATHS`. Each mark's day and
 migration are the guide's "What's going" rows word for word, and the guide
 has no other (`crates/svrngs-contract/tests/deprecated.rs`). The planted
 inputs: `GET /v1/folders`' migration taken out of the document; a word of
-its row in the guide changed.
+its row in the guide changed. A route marked going answers each use with `Deprecation`,
+that day in Unix seconds, and a `Link` to the guide's table, and counts it
+in the data directory's `going.json` (api.rs `contracted`, going.rs);
+`POST /v1/folders`, svrngs's own beside it, is told nothing (record_api.rs
+`a_deprecated_route_says_so_on_each_use_and_is_counted`). The planted
+input: the layer telling nothing.
 
 ### Times are readings
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Each piece contract/svrngs.yaml marks deprecated is in the guide's "What's going" table, its day and its migration
-//! word for word, and nothing else is (svrn-docs INTERFACE §15.3).
+//! Each piece contract/svrngs.yaml marks deprecated is a row of the guide's "What's going", its day and migration word
+//! for word.
 
 use svrngs_contract::DEPRECATED;
 

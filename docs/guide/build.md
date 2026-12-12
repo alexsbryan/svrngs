@@ -310,7 +310,10 @@ it says, such as the group's `namespace`, is beside them too.
 Something an app or a program relies on goes only with a new major
 version, and never on a timer. First it's marked in
 `contract/svrngs.yaml` (`deprecated: true`), with the day and how to move
-off it, and kept working where it still can.
+off it, and kept working where it still can. Each answer to a route
+that's marked carries `Deprecation`, that day as `@<Unix seconds>` (RFC
+9745), and a `Link` to this table, `rel="deprecation"`. `Sunset` comes
+only once a release that takes it out is named.
 
 | Going | Since | How to move off it |
 |---|---|---|
