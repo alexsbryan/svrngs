@@ -670,7 +670,7 @@ async fn a_caller_off_loopback_is_refused_the_groups_and_the_lends() {
             let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
             assert_eq!(status, want, "{path} from {caller}: {body}");
             if want == 403 {
-                assert_eq!(body["kind"], "not_loopback", "{path}");
+                assert_eq!(body["refused"], "not_loopback", "{path}");
             }
         }
     }

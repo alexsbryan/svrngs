@@ -364,6 +364,7 @@ components:
         - using
         - kept
         - gone
+        - unproven
       # Each word's one status, and what happened. The list above is their order.
       x-svrngs-words:
         away:
@@ -421,6 +422,9 @@ components:
         gone:
           status: 410
           means: "What was asked is gone for good: a group an older svrngs made, or a file past its time."
+        unproven:
+          status: 401
+          means: A program asked the loopback API without the code made for its connection.
     RecordWord:
       type: string
       description: >-
@@ -473,6 +477,34 @@ components:
         not_approved:
           kind: closed
           means: An app's new entry its person did not approve.
+    GateWord:
+      type: string
+      description: >-
+        The loopback API's gate's finer word for a refusal, in its `refused`, beside its `Kind`,
+        which has the status.
+      x-extensible-enum:
+        - not_loopback
+        - from_a_page
+        - no_bearer
+        - no_code
+        - no_challenge
+      # Each word's `Kind`, and what happened. The list above is their order.
+      x-svrngs-words:
+        not_loopback:
+          kind: closed
+          means: The caller is not on this computer, or its address is unknown.
+        from_a_page:
+          kind: closed
+          means: A page in a browser asked; the loopback API answers this computer's programs.
+        no_bearer:
+          kind: unproven
+          means: svrngs's token itself was sent, where a program asks with a code made for its connection.
+        no_code:
+          kind: unproven
+          means: No code was shown, or one made for another connection or before its last proof.
+        no_challenge:
+          kind: path
+          means: A proof was asked with no challenge, 32 bytes as 64 lowercase hex characters.
     Groups:
       type: object
       description: The groups this computer holds, its key, and its declared share.

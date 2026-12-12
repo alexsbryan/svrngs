@@ -300,6 +300,7 @@ it says, such as the group's `namespace`, is beside them too.
 | `using` | 503 | The person who lends it is using it themselves for now; `back` says when (`{"at": <Unix seconds>}`, or `"done"`: until they say) | Wait until then; the same address works again after |
 | `kept` | 403 | A path the lend keeps back, or a file of its code its lender doesn't show | Ask another path; read the list of files for what's shown |
 | `gone` | 410 | What was asked is gone for good: a group an older svrngs made, or a file past its time | Don't ask again; say it's gone |
+| `unproven` | 401 | A program asked this computer's svrngs without the code made for its connection | Ask through `svrngs ask <route>`, or `apps/client/svrngs.mjs` |
 
 ## Or lend a server on a port
 

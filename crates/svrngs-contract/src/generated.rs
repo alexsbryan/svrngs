@@ -84,10 +84,12 @@ pub enum Kind {
     Kept,
     /// What was asked is gone for good: a group an older svrngs made, or a file past its time.
     Gone,
+    /// A program asked the loopback API without the code made for its connection.
+    Unproven,
 }
 
 impl Kind {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Away,
         Self::Pass,
         Self::Unvouched,
@@ -105,6 +107,7 @@ impl Kind {
         Self::Using,
         Self::Kept,
         Self::Gone,
+        Self::Unproven,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -126,6 +129,7 @@ impl Kind {
             Self::Using => "using",
             Self::Kept => "kept",
             Self::Gone => "gone",
+            Self::Unproven => "unproven",
         }
     }
 
@@ -148,6 +152,7 @@ impl Kind {
             Self::Using => 503,
             Self::Kept => 403,
             Self::Gone => 410,
+            Self::Unproven => 401,
         }
     }
 
@@ -242,6 +247,61 @@ impl RecordWord {
 }
 
 impl serde::Serialize for RecordWord {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(self.as_str())
+    }
+}
+
+/// The loopback API's gate's finer word for a refusal, in its `refused`, beside its `Kind`, which has the status.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GateWord {
+    /// The caller is not on this computer, or its address is unknown.
+    NotLoopback,
+    /// A page in a browser asked; the loopback API answers this computer's programs.
+    FromAPage,
+    /// svrngs's token itself was sent, where a program asks with a code made for its connection.
+    NoBearer,
+    /// No code was shown, or one made for another connection or before its last proof.
+    NoCode,
+    /// A proof was asked with no challenge, 32 bytes as 64 lowercase hex characters.
+    NoChallenge,
+}
+
+impl GateWord {
+    pub const ALL: [Self; 5] = [
+        Self::NotLoopback,
+        Self::FromAPage,
+        Self::NoBearer,
+        Self::NoCode,
+        Self::NoChallenge,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NotLoopback => "not_loopback",
+            Self::FromAPage => "from_a_page",
+            Self::NoBearer => "no_bearer",
+            Self::NoCode => "no_code",
+            Self::NoChallenge => "no_challenge",
+        }
+    }
+
+    pub const fn kind(self) -> Kind {
+        match self {
+            Self::NotLoopback => Kind::Closed,
+            Self::FromAPage => Kind::Closed,
+            Self::NoBearer => Kind::Unproven,
+            Self::NoCode => Kind::Unproven,
+            Self::NoChallenge => Kind::Path,
+        }
+    }
+
+    pub fn read(word: &[u8]) -> Option<Self> {
+        Self::ALL.into_iter().find(|w| w.as_str().as_bytes() == word)
+    }
+}
+
+impl serde::Serialize for GateWord {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         to.serialize_str(self.as_str())
     }

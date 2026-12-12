@@ -65,4 +65,5 @@ export const STATUS = Object.freeze({
   using: 503,
   kept: 403,
   gone: 410,
+  unproven: 401,
 });

@@ -321,7 +321,7 @@ async fn a_caller_not_on_loopback_is_refused_by_name() {
     for caller in ["192.168.1.5:50000", "[2001:db8::5]:50000"] {
         let (status, out) = ask_as(router.clone(), Some(caller.parse().unwrap()), &token).await;
         assert_eq!(status, 403, "{caller}: {out}");
-        assert_eq!(out["kind"], "not_loopback", "{caller}");
+        assert_eq!(out["refused"], "not_loopback", "{caller}");
         let named = out["error"].as_str().unwrap();
         assert!(
             named.contains(caller),
@@ -330,7 +330,7 @@ async fn a_caller_not_on_loopback_is_refused_by_name() {
     }
     let (status, out) = ask_as(router.clone(), None, &token).await;
     assert_eq!(
-        (status, &out["kind"]),
+        (status, &out["refused"]),
         (403, &serde_json::json!("not_loopback")),
         "{out}"
     );
@@ -651,15 +651,19 @@ async fn a_program_not_asking_as_you_is_refused_on_every_record_route() {
     let token = token_in(dir.path());
     let bearer = format!("Bearer {}", token.trim());
     for (method, path) in RECORD_ROUTES {
-        for (shown, kind) in [
-            (None, "unasked"),
-            (Some("Bearer not-this-computers-token"), "unasked"),
+        for (shown, word) in [
+            (None, "no_code"),
+            (Some("Bearer not-this-computers-token"), "no_code"),
             (Some(bearer.as_str()), "no_bearer"),
         ] {
             let (status, out) = asked_with(&node, method, path, shown).await;
             assert_eq!(
-                (status, &out["kind"]),
-                (401, &serde_json::json!(kind)),
+                (status, &out["kind"], &out["refused"]),
+                (
+                    401,
+                    &serde_json::json!("unproven"),
+                    &serde_json::json!(word)
+                ),
                 "{method} {path} showing {shown:?} is refused: {out}"
             );
             let said = out["error"].as_str().unwrap();
@@ -673,7 +677,7 @@ async fn a_program_not_asking_as_you_is_refused_on_every_record_route() {
         let (status, out) =
             asked_with(&node, method, path, Some(svrngs_node::node::AS_YOU_VALUE)).await;
         assert!(
-            status != 401 && out["kind"] != "unasked",
+            status != 401 && out["kind"] != "unproven",
             "{method} {path} asked as you is answered as before: {status} {out}"
         );
     }
@@ -688,7 +692,7 @@ async fn a_program_not_asking_as_you_is_refused_on_every_record_route() {
     let signin = "/oidc/doc/.well-known/openid-configuration";
     let (status, out) = asked_with(&node, "GET", signin, None).await;
     assert!(
-        status != 401 && out["kind"] != "unasked",
+        status != 401 && out["kind"] != "unproven",
         "sign-in's routes keep their own secret: {status} {out}"
     );
     node.net().close().await;

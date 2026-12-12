@@ -30,8 +30,10 @@ export const PORT = 4200;
 /** The token its data dir holds. */
 export const TOKEN = 'the-stand-in-token';
 
-const refuse = (res, kind, error) =>
-  res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ error, kind }));
+const refuse = (res, refused, error) =>
+  res
+    .writeHead(401, { 'content-type': 'application/json', 'x-svrngs-refused': 'unproven' })
+    .end(JSON.stringify({ error, kind: 'unproven', refused }));
 
 /** A connection's end as svrngs names it in a proof (svrngs.mjs `end`). */
 const end = (address, port) =>
@@ -125,7 +127,7 @@ export function standin(answer, { at } = {}) {
       seen.refused.push({ ...asked, why: nonce ? 'not this connection' : 'unproved' });
       return refuse(
         res,
-        'unasked',
+        'no_code',
         'ask with the code made for this connection, after POST /v1/proof on it',
       );
     }
