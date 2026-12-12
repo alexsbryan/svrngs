@@ -899,6 +899,15 @@ entry. A program must explicitly accept the lend's kind in the request's
 A read capability grants reach, never signing a target's reply. The response
 header never reaches the page.
 
+**A program writes as its person,** at `POST /v1/rail/append`: unprefixed
+and outside an app's budget, but in no folder app's part. A record whose
+kind's first segment names a folder of the group, or a correction of an
+act in one, is refused `closed`, `not_its_part`, and so is a yes to an
+app's files (`runs`), which its person says on their home page. One
+function decides the part an act writes in, for this way and a lent app's
+(`carried::part_of`), so an app's part holds only what its page and its own
+lent program wrote.
+
 **Or a folder the group carries.** A lend goes with its lender; a carried
 app stays with the group. It is a folder `apps/<kind>/` holding an
 `index.html` in one of the group's synced folders, so its files are already

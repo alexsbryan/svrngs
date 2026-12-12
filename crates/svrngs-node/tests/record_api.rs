@@ -11,8 +11,9 @@ mod timing;
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use serde_json::json;
 use svrngs_node::node::Node;
-use svrngs_node::{actor_of, Person, Roster, SigningKey};
+use svrngs_node::{actor_of, Person, RailAct, Roster, SigningKey};
 
 const NS: &str = "house";
 
@@ -639,6 +640,90 @@ async fn each_route_the_contract_names_says_its_version_and_svrngs_own_say_none(
         };
         let answer = asked.send().await.unwrap();
         assert_eq!(told(&answer), None, "{host:?} {path}, {}", answer.status());
+    }
+}
+
+/// **A program writes as its person outside every folder app's part** (INTERFACE §15.7 row 7). Planted: a record in
+/// Money's part; a `runs`.
+#[tokio::test]
+async fn a_program_writes_nothing_in_a_folder_app_s_part_and_says_no_yes_to_its_files() {
+    use svrngs_core::tests_support::Fixture;
+    use svrngs_core::{Change, ContentHash, SyncPath};
+    let dir = tempfile::tempdir().unwrap();
+    let node = start(1, &dir).await;
+    hold(&node, NS, 1);
+    let page = SyncPath::parse("apps/Money/index.html").unwrap();
+    let hash = ContentHash::from_bytes(*blake3::hash(b"Money").as_bytes());
+    let now = Some((hash, 5));
+    let changes = vec![Change {
+        path: page.clone(),
+        now,
+        base: None,
+    }];
+    let placed = RailAct::Synced {
+        folder: "Shared".into(),
+        changes,
+    };
+    node.rail()
+        .commit(NS, &Fixture { act: placed })
+        .unwrap()
+        .unwrap();
+    let wrote = |act: serde_json::Value| {
+        let act = RailAct::from_json(act).unwrap();
+        let line = node.rail().commit(NS, &Fixture { act }).unwrap().unwrap();
+        line.lines()[0].id.to_string()
+    };
+    let (paid, mine) = (
+        wrote(json!({ "op": "record", "payload": { "kind": "Money/paid" } })),
+        wrote(json!({ "op": "record", "payload": { "kind": "notes/n" } })),
+    );
+    let runs = svrngs_core::Runs::yes("Money", [(page, hash)].into_iter().collect()).unwrap();
+    let api = node.api_addr();
+    let append = |act: serde_json::Value| async move {
+        let asked = app().post(format!("http://{api}/v1/rail/append?namespace={NS}"));
+        let answer = asked.asked_as_you().json(&act).send().await.unwrap();
+        let refused = answer.headers().get("x-svrngs-refused");
+        let refused = refused.map(|k| k.to_str().unwrap().to_string());
+        let said: serde_json::Value = answer.json().await.unwrap();
+        (refused, said["refused"].as_str().map(str::to_string))
+    };
+    let theirs = Some("closed".to_string());
+    for (row, act) in [
+        (
+            "a record in Money's part",
+            json!({ "op": "record", "payload": { "kind": "Money/paid" } }),
+        ),
+        (
+            "a void of Money's entry",
+            json!({ "op": "correct", "corrects": paid, "replacement": null }),
+        ),
+        (
+            "a yes to Money's files",
+            serde_json::to_value(&runs).unwrap(),
+        ),
+    ] {
+        let (kind, word) = append(act).await;
+        assert_eq!(
+            (kind, word.as_deref()),
+            (theirs.clone(), Some("not_its_part")),
+            "{row}"
+        );
+    }
+    for (row, act) in [
+        (
+            "its own part",
+            json!({ "op": "record", "payload": { "kind": "notes/n" } }),
+        ),
+        (
+            "no part",
+            json!({ "op": "record", "payload": { "kind": "note" } }),
+        ),
+        (
+            "a void of its own",
+            json!({ "op": "correct", "corrects": mine, "replacement": null }),
+        ),
+    ] {
+        assert_eq!(append(act).await, (None, None), "{row}");
     }
 }
 

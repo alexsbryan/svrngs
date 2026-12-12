@@ -218,10 +218,12 @@ pub enum RecordWord {
     NotCarried,
     /// An app's new entry its person did not approve.
     NotApproved,
+    /// A program's entry in a folder app's part, which only its page writes, or a yes to an app's files, said on its person's home page.
+    NotItsPart,
 }
 
 impl RecordWord {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::BadNamespace,
         Self::NotHeld,
         Self::Older,
@@ -233,6 +235,7 @@ impl RecordWord {
         Self::NotSigned,
         Self::NotCarried,
         Self::NotApproved,
+        Self::NotItsPart,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -248,6 +251,7 @@ impl RecordWord {
             Self::NotSigned => "not_signed",
             Self::NotCarried => "not_carried",
             Self::NotApproved => "not_approved",
+            Self::NotItsPart => "not_its_part",
         }
     }
 
@@ -264,6 +268,7 @@ impl RecordWord {
             Self::NotSigned => Kind::Closed,
             Self::NotCarried => Kind::Closed,
             Self::NotApproved => Kind::Closed,
+            Self::NotItsPart => Kind::Closed,
         }
     }
 

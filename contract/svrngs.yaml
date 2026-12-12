@@ -565,6 +565,7 @@ components:
         - not_signed
         - not_carried
         - not_approved
+        - not_its_part
       # Each word's `Kind`, and what happened. The list above is their order.
       x-svrngs-words:
         bad_namespace:
@@ -600,6 +601,11 @@ components:
         not_approved:
           kind: closed
           means: An app's new entry its person did not approve.
+        not_its_part:
+          kind: closed
+          means: >-
+            A program's entry in a folder app's part, which only its page writes, or a yes to an
+            app's files, said on its person's home page.
     BlobWord:
       type: string
       description: >-

@@ -415,6 +415,11 @@ svrngs ask '/v1/rail/log?namespace=<group id>'
 
 To post, put the JSON after the route: `svrngs ask <route> '<json>'`. It
 exits 1, saying why, when svrngs refuses, and 3 when svrngs isn't running.
+A post to `/v1/rail/append` writes as you, but never in a folder app's
+part: an entry whose `kind` starts with the name of an app in the group's
+folder, such as `Money/`, or a correction of one, is refused with
+`refused: "not_its_part"`. So is a yes to an app's files, which you say on
+your home page.
 From Python:
 
 ```python

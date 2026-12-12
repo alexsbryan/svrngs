@@ -570,12 +570,10 @@ async fn appended(
         let shaped = app.act(&body).ok_or(Unwritten::Unread)?;
         let ops = serde_json::to_value(read.wire()).unwrap_or_default();
         let ops = ops.as_array().map_or(&[][..], Vec::as_slice);
-        match shaped.get("corrects") {
-            Some(id) if !crate::folder::carried::of_kind(ops, app.as_str(), id) => {
-                Err(Unwritten::OtherPart)
-            }
-            _ => Ok((group.unwrap_or_default().to_string(), shaped, app)),
+        if crate::folder::carried::part_of(ops, &shaped) != Some(app.as_str()) {
+            return Err(Unwritten::OtherPart);
         }
+        Ok((group.unwrap_or_default().to_string(), shaped, app))
     };
     let acts = acts.iter().map(judged).collect::<Result<Vec<_>, _>>().map_err(|why| {
         tracing::debug!(target: "origin", %label, ?why, ?named, "origin: refused — a lent app's act, not written as the person asking, and its answer withheld");
