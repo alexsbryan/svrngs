@@ -148,6 +148,12 @@ def main(step, output, cmd, root=ROOT):
     note.parent.mkdir(parents=True, exist_ok=True)
     with note.open("a") as f:
         f.write(f"failed in the whole run and passed alone, so a flake to fix, not a pass: {', '.join(keys)} (the failed run's output: target/again/{step}.log)\n")
+    # Each by name for the verdict's note (verdicts.py), on the run's rows: the whole run empties could-not-judge/ partway.
+    if began := os.environ.get("SVRNGS_RUN_BEGAN"):
+        board = root / "target/scoreboard/flaked.tsv"
+        board.parent.mkdir(parents=True, exist_ok=True)
+        with board.open("a") as f:
+            f.writelines(f"{began}\t{step}\t{k}\n" for k in keys)
     return 0
 
 
