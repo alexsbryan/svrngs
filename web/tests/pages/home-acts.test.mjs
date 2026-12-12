@@ -303,7 +303,7 @@ test('two people of one name: the other changed an app, and is offered the hand-
 // going is used. Planted, watched failing: the section drawn with no uses.
 test('what’s going that a program here uses is said with how to move off it', async () => {
   const migration = 'Read each group’s folders from `GET /v1/groups`, its `folders`.';
-  const used = { piece: 'GET /v1/folders', by: 'a program', uses: 2, last: 1_792_000_000 };
+  const used = { name: 'GET /v1/folders', by: 'a program', uses: 2, last: 1_792_000_000 };
   const page = await home(ada({ 'GET /going': [{ ...used, migration }] }));
   assert.deepEqual(page.text('#going h3'), ['What’s going']);
   const [line, ...more] = page.text('#going li');
