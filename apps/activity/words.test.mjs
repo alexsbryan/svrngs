@@ -3,7 +3,8 @@
 // outside its lists does not grow with the people and lends in them.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { KEPT, REFUSALS, WHYS, fold, parse, start } from './feed.mjs';
+import { STATUS } from '../../crates/svrngs-node/src/home/contract.js';
+import { KEPT, fold, parse, start } from './feed.mjs';
 import { none } from './names.mjs';
 import { LIVE, RECORDED, all, change, size, time } from './words.mjs';
 
@@ -201,7 +202,9 @@ test('every refusal says what stopped it, to the lender and to the asker', () =>
   const here = (refusal) => all(after([ended({ outcome: 'refused', refusal })])).rows[0].end;
   const there = (refusal, person = cy) =>
     all(after([ended(asked({ outcome: 'refused', refusal, person }))])).rows[0].end;
-  assert.deepEqual(REFUSALS.map(here), [
+  // The contract's words, each said: the door's, a word it never feeds as svrngs gave it, and one added later.
+  const words = [...Object.keys(STATUS), 'a-word-added-later'];
+  assert.deepEqual(words.map(here), [
     'Refused: the program you lend it from did not answer.',
     'Refused: their pass does not open it now.',
     'Refused: their pass was not accepted, for its time, its app, or a removal.',
@@ -217,9 +220,17 @@ test('every refusal says what stopped it, to the lender and to the asker', () =>
     'Refused: the app that asked has reached its limit for now.',
     'Refused: this computer has used its share of the relay, so a large answer waits.',
     'Refused: you are using it yourself for now.',
+    'Refused: you keep that address back.',
+    'Refused: svrngs said “gone”.',
+    'Refused: svrngs said “unproven”.',
+    'Refused: svrngs said “room”.',
+    'Refused: svrngs said “unheld”.',
+    'Refused: svrngs said “older”.',
+    'Refused: svrngs said “unsaved”.',
+    'Refused: svrngs said “a-word-added-later”.',
   ]);
   assert.deepEqual(
-    REFUSALS.map((refusal) => there(refusal)),
+    words.map((refusal) => there(refusal)),
     [
       "Refused: Cy's computer, or the program it lends, did not answer.",
       'Refused: your pass does not open it now.',
@@ -236,6 +247,14 @@ test('every refusal says what stopped it, to the lender and to the asker', () =>
       'Refused: the app that asked has reached its limit for now.',
       "Refused: Cy's computer has used its share of the relay, so a large answer waits.",
       'Refused: Cy is using it for now.',
+      'Refused: Cy keeps that address back.',
+      'Refused: svrngs said “gone”.',
+      'Refused: svrngs said “unproven”.',
+      'Refused: svrngs said “room”.',
+      'Refused: svrngs said “unheld”.',
+      'Refused: svrngs said “older”.',
+      'Refused: svrngs said “unsaved”.',
+      'Refused: svrngs said “a-word-added-later”.',
     ],
   );
   assert.equal(
@@ -249,13 +268,14 @@ test('every way of not reaching a computer is a sentence about that computer', (
   const unreached = (why, person = cy) =>
     all(after([ended(asked({ outcome: 'unreached', why, person, ms: 1500 }))])).rows[0].end;
   assert.deepEqual(
-    WHYS.map((why) => unreached(why)),
+    ['no-path', 'not-admitted', 'asleep', 'late', 'failed', 'later'].map((why) => unreached(why)),
     [
       "No way to Cy's computer was found. Waited 1.5 s.",
       "Cy's computer did not let this one in. Waited 1.5 s.",
       "Cy's computer is asleep. Waited 1.5 s.",
       "Cy's computer is on, but its answer took too long. Waited 1.5 s.",
       "The ask did not get through to Cy's computer. Waited 1.5 s.",
+      "The ask did not get through to Cy's computer, “later”. Waited 1.5 s.",
     ],
   );
   assert.equal(unreached('asleep', null), "The lender's computer is asleep. Waited 1.5 s.");

@@ -45,23 +45,31 @@ BUDGET = {
     # Record-bounds' 684 (canon can-835d411b7d42, amended as can-26844eb26924): 46,270.
     # An economizing pass after #61 put main at 46,276: synced.rs's two sleep-or-pending blocks became select! `if` guards: 46,267.
     # An edit that loses its path to a head already recorded, kept as the group's when sent, 2: 46,269.
-    ".": 46270,
-    # Main's 12,387 and record-bounds' 23, the paced rows: 12,410.
-    "js": 12411,
-
+    # #59's one fetch of a hash at a time, 18, merged beside it: main counts 46,287.
+    # App contract 1.0 and 1.1 (can-54110b8a884c), slices A0 to A10 merged over that, 576: 46,863, in the pool.
+    ".": 46864,
+    # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
+    "js": 12432,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}
 BUILT_FROM = ("apps/give/cards/",)
 MAKES_RELEASE = ("scripts/release.sh", "scripts/build-web.sh", "scripts/build-release.sh", "scripts/arch-package.py")
+# The gate's own rule for the app contract, tooling that is counted all the same (ruling B, can-1b38c6ff0615).
+RULES = ("scripts/contract_rule.py",)
 SHIPPED_KINDS = {".html", ".css", ".ps1", ".yaml", ".yml", ".plist", ".service", ".desktop", ".install"}
 SHIPPED_PLACES = ("crates/", "web/", "resolver/", "packaging/")
 # Kinds where a line opening with "#" is code: a CSS id selector, an HTML or plist line; it hid 46 of look.css's rules.
 # Rust's #[...] lines are still dropped: counting them would move the core's count past its cap, the operator's call.
 HASH_IS_CODE = {".css", ".html", ".plist"}
 BLOCK_COMMENTS = {".html": ("<!--", "-->"), ".css": ("/*", "*/"), ".ps1": ("<#", "#>")}
-GENERATED = {"apps/give/page/vendor/fold.js": "apps/give/fold, by wasm2js (apps/give/fold.test.mjs)",
-             "apps/canon/vendor/canon.js": "canon-core at canon 0.5.0, by wasm2js (apps/canon/canon.test.mjs)"}
+# Each generated file, not counted, by what makes it: a file or folder here, counted wherever it lives, or another
+# project's release, `<crate> at <project> <version>`; then how (ruling B, can-1b38c6ff0615; svrn-docs INTERFACE.md §15.4).
+GENERATED = {"apps/give/page/vendor/fold.js": ("apps/give/fold", "by wasm2js (apps/give/fold.test.mjs)"),
+             "apps/canon/vendor/canon.js": ("canon-core at canon 0.5.0", "by wasm2js (apps/canon/canon.test.mjs)"),
+             "crates/svrngs-contract/src/generated.rs": ("xtask/src/contract.rs", "from contract/svrngs.yaml"),
+             "crates/svrngs-node/src/home/contract.js": ("xtask/src/contract.rs", "from contract/svrngs.yaml")}
+RELEASED = re.compile(r"[\w-]+ at [\w-]+ \d+\.\d+\.\d+")
 RECORD = "target/lean-check"
 
 
@@ -93,7 +101,7 @@ def code(text, suffix=""):
 
 
 def release_scripts():
-    found, todo = set(), list(MAKES_RELEASE)
+    found, todo = set(), [*MAKES_RELEASE, *RULES]
     while todo:
         rel = todo.pop()
         if rel in found or not (ROOT / rel).is_file():
@@ -166,6 +174,23 @@ def depinfo(record, root):
     return {p for p in named if p.is_relative_to(root)}
 
 
+def makers():
+    """The generators GENERATED names here, and a line for each row that names none."""
+    here, unmade = set(), []
+    for made, (by, _) in GENERATED.items():
+        if (ROOT / by).exists():
+            here.add(by)
+        elif not RELEASED.fullmatch(by):
+            unmade.append(f"GENERATED lists {made} as made by {by!r}, no file or folder here nor `<crate> at <project> "
+                          "<version>`: name what makes it, or take it out, so it is counted as written")
+    return here, unmade
+
+
+def made(rel):
+    """Whether `rel` is a generator GENERATED names, or in one: counted wherever it lives (ruling B)."""
+    return any(rel == by or rel.startswith(f"{by}/") for by in makers()[0])
+
+
 def counted(base, kinds=CODE):
     scripts = release_scripts()
     places, bundled = shipped()
@@ -177,9 +202,10 @@ def counted(base, kinds=CODE):
         if (not kind or not f.is_file() or "/tests/" in f"/{rel}" or "/fixtures/" in f"/{rel}"
                 or "/node_modules/" in f"/{rel}" or rel in GENERATED
                 or (rel.startswith("web/vendor/") and rel.endswith(".d.ts"))
-                or (rel.startswith("apps/") and not ships)
-                or (rel.startswith("scripts/") and rel not in scripts) or rel.startswith("xtask/")
-                or rel.startswith(("target/", "docs/diagrams/src/", "docs/brand/src/"))
+                or (not made(rel) and ((rel.startswith("apps/") and not ships)
+                                       or (rel.startswith("scripts/") and rel not in scripts) or rel.startswith("xtask/")))
+                # The app contract, contract/svrngs.yaml, is a declaration, not code (ruling B).
+                or rel.startswith(("target/", "docs/diagrams/src/", "docs/brand/src/", "contract/"))
                 or re.search(r"(^|/)tests?(_\w+)?\.rs$|_tests?\.rs$|\.test\.m?js$", rel)):
             continue
         yield rel, code(f.read_text(errors="replace"), f.suffix)
@@ -198,7 +224,8 @@ def unshipped():
 
 def tooling():
     return sum(len(code(f.read_text(errors="replace"))) for f in [*files(ROOT / "xtask"), *(ROOT / r for r in unshipped()
-               if r.startswith("scripts/") and "/tests/" not in r)] if f.suffix in CODE | RUNG_KINDS["js"])
+               if r.startswith("scripts/") and "/tests/" not in r)]
+               if f.suffix in CODE | RUNG_KINDS["js"] and not made(f.relative_to(ROOT).as_posix()))
 
 
 def backdoors():
@@ -309,6 +336,7 @@ def main():
         found = len(EXEMPT.findall(f.read_text(errors="replace")))
         if found > (rel in UNSAFE_HOMES):
             broken.append(f"{rel} exempts code from `unsafe_code`: svrngs's `unsafe` is one function in each of {sorted(UNSAFE_HOMES)} (DESIGN §5); write this safe")
+    broken.extend(makers()[1])
     unread = None
     try:
         broken.extend(backdoors())

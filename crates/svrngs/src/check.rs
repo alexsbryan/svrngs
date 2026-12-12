@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! `svrngs check <port>`: a service here asked as a lend's door asks it, in four verdicts: whether it links a
-//! description, never what it says.
+//! description and names entries svrngs reads.
 
 use std::fmt;
 use std::io::Write as _;
@@ -43,6 +43,8 @@ impl Verdict {
 pub enum Line {
     Answers,
     Linked,
+    Appends,
+    Going,
     Other(Rel),
 }
 
@@ -51,6 +53,8 @@ impl fmt::Display for Line {
         f.write_str(match self {
             Line::Answers => "answers at /",
             Line::Linked => "linked",
+            Line::Appends => "x-svrngs-append",
+            Line::Going => "going",
             Line::Other(rel) => rel.as_str(),
         })
     }
@@ -108,7 +112,7 @@ impl fmt::Display for Report {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(
             f,
-            "checked the service on port {}, asked as a lend's door asks it:",
+            "checked the service on port {}, asked as a lend's door asks it for Ana, a made-up person:",
             self.port
         )?;
         for (verdict, line, words) in &self.lines {
@@ -150,11 +154,17 @@ pub async fn check(port: NonZeroU16) -> Report {
         port,
         lines: Vec::new(),
     };
-    let Some((at, root)) = described::root(|| described::dialled(port), port).await else {
+    let told = described::told();
+    let Some((at, root)) = described::root(|| described::dialled(port), port, &told).await else {
         let why = format!("nothing answered on port {port} within 5 seconds: start your service, then check again");
         said.say(Verdict::CouldNotJudge, Line::Answers, why);
         return said;
     };
+    if root.status == 503 {
+        let why = "503, so not ready, as svrngs reads it: a person is told it is starting until / answers anything else; check again once it does";
+        said.say(Verdict::CouldNotJudge, Line::Answers, why.into());
+        return said;
+    }
     let moved = (at.as_str() != "/").then(|| format!(", at {} after a redirect", at.as_str()));
     let type_ = root.media().unwrap_or_else(|| "no type".into());
     said.say(
@@ -168,16 +178,47 @@ pub async fn check(port: NonZeroU16) -> Report {
         &at,
         port,
     );
+    appends(&mut said, at.as_str(), Some(&root));
     linked(&mut said, &root, &found).await;
     for rel in Rel::ALL {
         other(&mut said, rel, found.kept.get(&rel)).await;
     }
+    if !said.lines.iter().any(|(_, l, _)| *l == Line::Appends) {
+        let why = "no answer named entries to write as the person asking; svrngs check sends no write, so svrngs reads a write's when a person asks";
+        said.say(Verdict::NeverRan, Line::Appends, why.into());
+    }
     said
+}
+
+/// The "x-svrngs-append" line of `answer` at `at`, where it names entries: a JSON list svrngs can read, or none is
+/// written.
+fn appends(said: &mut Report, at: &str, answer: Option<&Answer>) {
+    let Some(named) = answer.and_then(|a| a.append.as_ref()) else {
+        return;
+    };
+    let (verdict, why) = match described::entries(named) {
+        Some(n) => (Verdict::Passed, format!("{at} names {n} entries svrngs can read")),
+        None => (Verdict::Failed, format!("{at} names entries svrngs can't read, so it writes none and refuses the page `closed`: send a JSON list, [{{\"group\": …, \"op\": {{\"kind\": …}}}}]")),
+    };
+    said.say(verdict, Line::Appends, why);
+}
+
+/// A "going" line for each piece the contract marks going that the answer at `at` names, with how to move off it: a
+/// warning, so passed.
+fn going(said: &mut Report, at: &str, answer: Option<&Answer>) {
+    let text = String::from_utf8_lossy(answer.and_then(|a| a.body.as_deref()).unwrap_or_default());
+    for (name, _, migration) in svrngs_node::going::DEPRECATED {
+        if text.contains(name.rsplit(' ').next().unwrap_or(name)) {
+            let why = format!("warning: {at} names {name}, which is going. {migration}");
+            said.say(Verdict::Passed, Line::Going, why);
+        }
+    }
 }
 
 /// One `GET path` of the service at `port`; none when nothing answers in time.
 async fn ask(port: NonZeroU16, path: &LendPath) -> Option<Answer> {
-    described::get(described::dialled(port).await?, port, path).await
+    let told = described::told();
+    described::get(described::dialled(port).await?, port, path, &told).await
 }
 
 /// Says `asks` before any is sent: a GET's side effects are its owner's, who runs this (RFC 9110 §9.2.1).
@@ -262,7 +303,10 @@ async fn other(said: &mut Report, rel: Rel, path: Option<&LendPath>) {
         return said.say(Verdict::NeverRan, Line::Other(rel), why);
     };
     let p = path.as_str();
-    let (verdict, why) = match ask(said.port, path).await.map(|a| a.status) {
+    let answer = ask(said.port, path).await;
+    appends(said, p, answer.as_ref());
+    going(said, p, answer.as_ref());
+    let (verdict, why) = match answer.map(|a| a.status) {
         None => (
             Verdict::CouldNotJudge,
             format!("{p} didn't answer within 5 seconds"),

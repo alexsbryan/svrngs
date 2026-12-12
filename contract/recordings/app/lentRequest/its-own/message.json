@@ -1,0 +1,7 @@
+{
+  "status": 303,
+  "headers": {
+    "location": "/",
+    "x-svrngs-append": "[{\"group\": \"house\", \"op\": {\"kind\": \"coming\", \"event\": \"e1\"}}]"
+  }
+}

@@ -15,6 +15,7 @@
 import { ask, assertNever, go, late, no } from '../ui/machine.js?v=__VERSION__';
 import { called } from '../question.js?v=__VERSION__';
 import { get } from './routes.js?v=__VERSION__';
+import { ROUTE } from '../contract.js?v=__VERSION__';
 /** @import { Lends, Lent } from './group.js?v=__VERSION__' */
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 /** @import { PeopleRow } from '../question.js?v=__VERSION__' */
@@ -149,8 +150,8 @@ export const SCREEN = {
     read: ({ n: serial, id }) => {
       const began = Date.now();
       const namespace = encodeURIComponent(id);
-      const people = get(`/v1/rail/people?namespace=${namespace}`);
-      const lends = get(`/v1/lends?namespace=${namespace}`);
+      const people = get(`${ROUTE.RAIL_PEOPLE}?namespace=${namespace}`);
+      const lends = get(`${ROUTE.LENDS}?namespace=${namespace}`);
       return Promise.all([people, lends]).then(
         ([{ people: rows }, lent]) => ({
           type: 'read',

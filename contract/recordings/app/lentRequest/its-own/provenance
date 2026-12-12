@@ -1,0 +1,6 @@
+process: lentRequest, a lent service's answer read by the door that carried a person's ask
+covers: x-svrngs-append naming one entry in the asker's group: written as the asker, the answer handed on without the header
+state: the group the asker opened the lend from, which asker and lender stand in and the lend is lent to; the lend's kind
+written-by: hand, 2026-12-11, before 0.1 is released, so written again freely until a signed tag holds it
+words: not held; a refusal's sentence is contract only where the guide quotes it
+replayed-by: crates/svrngs-node/tests/lend_origin.rs, web/tests/contract-cases.test.mjs

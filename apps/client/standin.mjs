@@ -14,15 +14,20 @@
 // is refused 401, as svrngs refuses each. What it lets in, `answer(req, res)`
 // answers, on its API (`host` 127.0.0.1:4200) or at a lend's address
 // (`<name>.localhost:4200`), as http.createServer's handler would.
+//
+// Its answers, and apps/preview.mjs's to a folder app, are held to the app
+// contract here, the stand-ins' one reading of it: `says` sends one only
+// where the document's schema takes it, and `refused` is svrngs's refusal.
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { duplexPair } from 'node:stream';
 
+import { CONTRACT, HEADER, ROUTE, STATUS } from '../../crates/svrngs-node/src/home/contract.js';
 import { code, proof, svrngs } from './svrngs.mjs';
 
 /** Where the stand-in says it listens, in its `api` file. */
@@ -30,8 +35,92 @@ export const PORT = 4200;
 /** The token its data dir holds. */
 export const TOKEN = 'the-stand-in-token';
 
-const refuse = (res, kind, error) =>
-  res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ error, kind }));
+/** contract/svrngs.yaml, as `cargo xtask contract` writes it in JSON, which Node reads. */
+export const DOCUMENT = JSON.parse(
+  readFileSync(new URL('../../contract/svrngs.json', import.meta.url), 'utf8'),
+);
+
+/** `node`, or the document's part its `$ref` names, `#/components/...`. */
+function named(node) {
+  if (!node?.$ref) return node;
+  const [, ...keys] = node.$ref.split('/');
+  return named(keys.reduce((at, key) => at[key], DOCUMENT));
+}
+
+const IS = {
+  null: (v) => v === null,
+  boolean: (v) => typeof v === 'boolean',
+  integer: Number.isInteger,
+  number: (v) => typeof v === 'number',
+  string: (v) => typeof v === 'string',
+  array: Array.isArray,
+  object: (v) => typeof v === 'object' && v !== null && !Array.isArray(v),
+};
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Where `value` breaks `schema`, one of the document's, in words naming the
+ * part as `at` does; null where it holds. It reads the keywords the document
+ * uses: $ref, type, const, enum, anyOf, oneOf, required, properties, items
+ * and prefixItems.
+ */
+export function breaks(value, schema, at = 'it') {
+  schema = named(schema);
+  const [types, said] = [[schema.type ?? []].flat(), JSON.stringify(value)];
+  if (types.length && !types.some((t) => IS[t](value)))
+    return `${at} is ${said}, not ${types.join(' or ')}`;
+  if ('const' in schema && !same(value, schema.const))
+    return `${at} is ${said}, not ${JSON.stringify(schema.const)}`;
+  if (schema.enum && !schema.enum.some((v) => same(v, value)))
+    return `${at} is ${said}, none of ${JSON.stringify(schema.enum)}`;
+  const forms = (schema.anyOf ?? schema.oneOf ?? []).map((s) => breaks(value, s, at));
+  if (forms.length && forms.every(Boolean)) return forms.join(', or ');
+  if (schema.oneOf && forms.filter((f) => !f).length > 1)
+    return `${at} is ${said}, which more than one of its forms takes`;
+  if (IS.object(value)) {
+    const lacks = schema.required?.find((field) => !Object.hasOwn(value, field));
+    if (lacks) return `${at} lacks ${lacks}`;
+    for (const [field, part] of Object.entries(schema.properties ?? {})) {
+      const broken = Object.hasOwn(value, field) && breaks(value[field], part, `${at}.${field}`);
+      if (broken) return broken;
+    }
+  }
+  for (const [i, v] of (Array.isArray(value) ? value : []).entries()) {
+    const broken = breaks(v, schema.prefixItems?.[i] ?? schema.items ?? {}, `${at}[${i}]`);
+    if (broken) return broken;
+  }
+  return null;
+}
+
+/** svrngs's refusal: `kind`'s one status and header, `{error, kind}` and what is `beside`. */
+export function refused(res, kind, error, beside = {}) {
+  const head = { 'content-type': 'application/json', [HEADER.REFUSED]: kind };
+  res
+    .writeHead(STATUS[kind], { ...head, [HEADER.CONTRACT]: CONTRACT })
+    .end(JSON.stringify({ error, kind, ...beside }));
+}
+
+/**
+ * `body` at `status` as the document's `method` at `path` answers, told its
+ * version; one its schema refuses is a fault, said as the stand-in's own.
+ */
+export function says(res, [path, method], status, body, headers = {}) {
+  const declared = DOCUMENT.paths[path][method].responses;
+  const answer = named(declared[status] ?? declared.default);
+  const schema = answer?.content?.['application/json']?.schema;
+  const broken = answer
+    ? schema && breaks(body, schema, 'the answer')
+    : `${method.toUpperCase()} ${path} answers no ${status}`;
+  if (broken) {
+    console.error(`stand-in: its own answer breaks contract/svrngs.yaml: ${broken}`);
+    const why = `The stand-in's answer breaks contract/svrngs.yaml, so it isn't svrngs's: ${broken}.`;
+    return refused(res, 'fault', why);
+  }
+  const typed = body === undefined ? {} : { 'content-type': 'application/json' };
+  res
+    .writeHead(status, { ...typed, ...headers, [HEADER.CONTRACT]: CONTRACT })
+    .end(body === undefined ? undefined : JSON.stringify(body));
+}
 
 /** A connection's end as svrngs names it in a proof (svrngs.mjs `end`). */
 const end = (address, port) =>
@@ -95,7 +184,7 @@ export function standin(answer, { at } = {}) {
 
   const server = http.createServer((req, res) => {
     const [client, here] = ends(req.socket);
-    if (req.method === 'POST' && req.url === '/v1/proof') {
+    if (req.method === 'POST' && req.url === ROUTE.PROOF) {
       const chunks = [];
       req.on('data', (c) => chunks.push(c));
       req.on('end', () => {
@@ -103,8 +192,8 @@ export function standin(answer, { at } = {}) {
         const nonce = randomBytes(32).toString('hex');
         nonces.set(req.socket, nonce);
         seen.proofs += 1;
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ proof: proof(TOKEN, challenge, client, here), nonce }));
+        const proved = { proof: proof(TOKEN, challenge, client, here), nonce };
+        says(res, [ROUTE.PROOF, 'post'], 200, { ...proved, build: 'stand-in', contract: CONTRACT });
       });
       return;
     }
@@ -115,18 +204,20 @@ export function standin(answer, { at } = {}) {
     const asked = { method: req.method, url: req.url, host: req.headers.host, client };
     if (shown.startsWith('Bearer ')) {
       seen.refused.push({ ...asked, why: 'bearer' });
-      return refuse(
+      return refused(
         res,
-        'no_bearer',
+        'unproven',
         "svrngs doesn't take its token from a program any more: ask through `svrngs ask <route>`, or apps/client/svrngs.mjs",
+        { refused: 'no_bearer' },
       );
     }
     if (!wanted || wanted.length !== given.length || !timingSafeEqual(wanted, given)) {
       seen.refused.push({ ...asked, why: nonce ? 'not this connection' : 'unproved' });
-      return refuse(
+      return refused(
         res,
-        'unasked',
+        'unproven',
         'ask with the code made for this connection, after POST /v1/proof on it',
+        { refused: 'no_code' },
       );
     }
     seen.asked.push(asked);

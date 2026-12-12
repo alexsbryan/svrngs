@@ -8,8 +8,10 @@ use std::num::NonZeroU16;
 use std::path::Path;
 use std::time::Duration;
 
-use axum::http::header;
+use axum::http::{header, HeaderName, HeaderValue};
 use serde::{Deserialize, Deserializer, Serialize};
+use svrngs_contract::header::{CONTRACT as VERSION, DEVICE, KEY, LABEL, PERSON, USER};
+use svrngs_core::grant::app_act;
 
 use crate::door::LendPath;
 use crate::iroh::Duplex;
@@ -236,14 +238,15 @@ pub const ASK_WITHIN: Duration = Duration::from_secs(5);
 /// memory. Past it, its head alone.
 pub const READ_WITHIN: usize = 4 << 20;
 
-/// A service's answer to one ask: its status, `Link` headers, type and `Location`, and its body, none past
-/// [`READ_WITHIN`].
+/// A service's answer to one ask: its status, `Link` headers, type, `Location` and `x-svrngs-append`, and its body,
+/// none past [`READ_WITHIN`].
 #[derive(Debug, Clone, Default)]
 pub struct Answer {
     pub status: u16,
     pub links: Vec<String>,
     pub kind: Option<String>,
     pub location: Option<String>,
+    pub append: Option<String>,
     pub body: Option<Vec<u8>>,
 }
 
@@ -264,16 +267,49 @@ impl Answer {
     }
 }
 
-/// `GET path` on `to`, the service at `port`, with the door's `Host`; none past [`ASK_WITHIN`]. Not `http::client`:
-/// it rides the lend's check.
-pub async fn get(to: impl Duplex + 'static, port: NonZeroU16, path: &LendPath) -> Option<Answer> {
+/// What a lend's door tells a service of who asks, sent with each ask: none with svrngs's own.
+pub type Told = [(HeaderName, HeaderValue)];
+
+/// A lend's door's headers for a person asking (door.rs `person_headers`), for `svrngs check`: a made-up Ana, keyed by
+/// sevens.
+pub fn told() -> Vec<(HeaderName, HeaderValue)> {
+    let (key, device) = ("7".repeat(64), "8".repeat(64));
+    let user = crate::door::user_name(&crate::Person::parse("Ana").expect("a name"), &key);
+    let label = svrngs_core::pass::Label::of(&[7; 32], "check");
+    let version = svrngs_contract::CONTRACT;
+    let values: [&str; 6] = ["Ana", &key, &device, &user, label.as_str(), version];
+    let names = [PERSON, KEY, DEVICE, USER, LABEL, VERSION].map(HeaderName::from_static);
+    let values = values.map(|v| HeaderValue::from_str(v).expect("ASCII"));
+    names.into_iter().zip(values).collect()
+}
+
+/// How many entries a service's `x-svrngs-append` lists, each read as the door reads one (origin.rs `appended`); none if
+/// one isn't.
+pub fn entries(named: &str) -> Option<usize> {
+    let acts: Vec<serde_json::Value> = serde_json::from_str(named).ok()?;
+    let act = |a: &serde_json::Value| app_act("check", a.to_string().as_bytes());
+    let read = acts
+        .iter()
+        .all(|a| a["group"].is_string() && act(a).is_some());
+    read.then_some(acts.len())
+}
+
+/// `GET path` on `to`, the service at `port`, with the door's `Host` and `told`; none past [`ASK_WITHIN`]. Not
+/// `http::client`: it rides the lend's check.
+pub async fn get(
+    to: impl Duplex + 'static,
+    port: NonZeroU16,
+    path: &LendPath,
+    told: &Told,
+) -> Option<Answer> {
     let path = path.as_str();
     let asked = async {
         let mut on = crate::share::http_on(to).await?;
-        let request = axum::http::Request::get(path)
+        let mut request = axum::http::Request::get(path)
             .header(header::HOST, crate::door::own_address(port))
             .body(String::new())
             .ok()?;
+        request.headers_mut().extend(told.iter().cloned());
         let answer = on.send_request(request).await.ok()?;
         let said = |name: &str| {
             answer
@@ -288,6 +324,7 @@ pub async fn get(to: impl Duplex + 'static, port: NonZeroU16, path: &LendPath) -
             links: said("link"),
             kind: said("content-type").into_iter().next(),
             location: said("location").into_iter().next(),
+            append: said(svrngs_contract::header::APPEND).into_iter().next(),
             body: None,
         };
         let body = http_body_util::Limited::new(answer.into_body(), READ_WITHIN);
@@ -303,15 +340,15 @@ pub async fn get(to: impl Duplex + 'static, port: NonZeroU16, path: &LendPath) -
 }
 
 /// The answer to `GET /` and where it was found, a redirect on the lend followed at most three times, each connection
-/// `open`'s.
-pub async fn root<F, C>(open: F, port: NonZeroU16) -> Option<(LendPath, Answer)>
+/// `open`'s, each ask with `told`.
+pub async fn root<F, C>(open: F, port: NonZeroU16, told: &Told) -> Option<(LendPath, Answer)>
 where
     F: Fn() -> C,
     C: Future<Output = Option<Box<dyn Duplex>>>,
 {
     let mut at = LendPath::own("/").expect("/ is a path");
     for turn in 0..=3 {
-        let answer = get(open().await?, port, &at).await?;
+        let answer = get(open().await?, port, &at, told).await?;
         let next = answer
             .location
             .as_deref()
@@ -349,7 +386,7 @@ async fn read(dir: &Path, lend: &Lend, now: i64) -> Option<Links> {
         .port()
         .filter(|_| matches!(lend.source, Source::Port(_)))?;
     let open = || async { Some(crate::door::bound::here(dir, lend).await.ok()?.stream()) };
-    let (at, answer) = root(open, port).await?;
+    let (at, answer) = root(open, port, &[]).await?;
     let found = found(
         answer.links.iter().map(String::as_str),
         answer.page().as_deref(),

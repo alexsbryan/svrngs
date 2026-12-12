@@ -58,7 +58,7 @@ async fn a_friend_s_lend_refused_after_it_opened_is_kept_once() {
         label: "l1abc".into(),
         state,
     };
-    let refused = || Got::Refused(LendRefusal::Away);
+    let refused = || Got::Refused(Kind::Away);
     let (using, ended) = Using::spawn(Some(root.path().into()));
     for state in [Got::Opened, Got::Opened, refused(), refused(), refused()] {
         using.1.usage.changed(got("k1", state));

@@ -23,7 +23,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::declared::read_declared_in;
 use crate::events::{Event, Opens};
 use crate::iroh::{Dialer, Via};
-use crate::lend::{self, Hold, Lend, LendName, Offered, Raw, Source};
+use crate::lend::{self, Back, Hold, Lend, LendName, Offered, Raw, Source};
 use crate::network::Whereabouts;
 use crate::register::Member;
 use crate::ring_routes::err;
@@ -35,6 +35,9 @@ use bound::Unsent;
 use eudoxia_community::app;
 use eudoxia_community::lend::{self as rules, Admit, Asked};
 use limit::{Counts, Reads, Verdict, READS_A_MINUTE};
+use serde_json::Value;
+use svrngs_contract::header::{ASK as ASK_HEADER, VOUCHED as VOUCHED_HEADER};
+use svrngs_contract::{header::CONTRACT as CONTRACT_HEADER, Refusal as Shape, CONTRACT};
 use svrngs_core::pass::{Label, Pass, Whose};
 use svrngs_core::token::Group;
 
@@ -48,25 +51,22 @@ pub mod tcp;
 pub mod udp;
 pub(crate) mod usage;
 
-/// svrngs's own header prefix: every header under it on a request through
-/// the door is the door's. A client's is stripped whole.
-pub const IDENTITY_PREFIX: &str = "x-svrngs-";
+/// The headers the door sets on what it carries to a lend, and on its own answers: each named once, in
+/// contract/svrngs.yaml, which says what each tells.
+pub use svrngs_contract::header::{
+    APP as APP_HEADER, DECLARED_SHARE_BPS as SHARE_HEADER, DEVICE as DEVICE_HEADER,
+    KEY as KEY_HEADER, LABEL as LABEL_HEADER, PAGES as PAGES_HEADER, PERSON as PERSON_HEADER,
+    PREFIX as IDENTITY_PREFIX, REFUSED as REFUSED_HEADER, USER as USER_HEADER,
+};
 
-/// The asker's display name from the register. A name is a claim (bash-person): two may share one, so nothing keys on
-/// it; accounts use [`USER_HEADER`].
-pub const PERSON_HEADER: &str = "x-svrngs-person";
-
-/// The person asking, by first key in the group as lowercase hex; the same on every device (bash-devices), so apps key
-/// a person on it. Not a seal key.
-pub const KEY_HEADER: &str = "x-svrngs-key";
-
-/// The device asking, by its key in the group (bash-two-at-once). Key per-device state, like a Jellyfin session, on
-/// this; a person's on [`KEY_HEADER`].
-pub const DEVICE_HEADER: &str = "x-svrngs-device";
-
-/// The name of the account an app makes for the person asking:
-/// [`user_name`]'s, unique by their key.
-pub const USER_HEADER: &str = "x-svrngs-user";
+/// `answer`, told the app contract's version where it is svrngs's under it (contract/svrngs.yaml).
+pub(crate) fn told(mut answer: Response, ours: bool) -> Response {
+    if ours {
+        let version = HeaderValue::from_static(CONTRACT);
+        answer.headers_mut().insert(CONTRACT_HEADER, version);
+    }
+    answer
+}
 
 /// What the door tells a lend of who asks.
 pub type Identity = Vec<(HeaderName, HeaderValue)>;
@@ -89,22 +89,6 @@ fn told_as(person: &Person, host: Option<&Person>, actor: &str) -> (String, Stri
     (told, user)
 }
 
-/// The app asking: the label of the pass's `app` under the person's signature (sup-1). Absent with no pass and no app
-/// named; a service reads it as none.
-pub const APP_HEADER: &str = "x-svrngs-app";
-
-/// The lend's own label (events-links): its origin's first name, and the `<label>` of `<page>#open=<label>&at=<path>`,
-/// so an app can link to itself.
-pub const LABEL_HEADER: &str = "x-svrngs-label";
-
-/// `<group>=<page>` for each held group the device stands in, `none` or `unread` when absent; every group, as no
-/// request says which it is for.
-pub const PAGES_HEADER: &str = "x-svrngs-pages";
-
-/// A person's share of a lend's declared upload in bits a second, on each request and answer: a declared figure (DESIGN
-/// §3), never a measured one.
-pub const SHARE_HEADER: &str = "x-svrngs-declared-share-bps";
-
 /// The pass a holder presents on the pass holders' protocol (u5-2), in [`Pass::encode`]'s form. Under
 /// [`IDENTITY_PREFIX`], so no service receives it.
 pub const PASS_HEADER: &str = "x-svrngs-pass";
@@ -112,117 +96,49 @@ pub const PASS_HEADER: &str = "x-svrngs-pass";
 /// key. Without it the dialer holds it.
 pub const LINK_HEADER: &str = "x-svrngs-link";
 
-/// Marks svrngs's answers in a lend's place, never the lend's own (dropped), with the [`LendRefusal`] kind, so an app
-/// tells the two apart (mnp-1).
-pub const REFUSED_HEADER: &str = "x-svrngs-refused";
-
 /// Said to a computer in none of this one's groups, by the door and the
 /// node alike, in the asker's words: this computer is the one they reached.
 pub const LENDS_NOTHING: &str = "the computer you reached lends nothing to you";
 
-/// One home per [`LendRefusal`] kind: the table below makes the enum, its spelling and its reader, so no kind lacks a
-/// word or is spelt twice.
-macro_rules! lend_refusals {
-    ($($(#[$means:meta])* $kind:ident = $said:literal,)+) => {
-        /// Why svrngs answered, not the lend: a closed set (AGENTS 9), each spelt once in [`REFUSED_HEADER`] and the
-        /// body's `kind`, as `web/lend.js` spells it.
-        #[derive(Debug, Clone, Copy)]
-        pub enum LendRefusal {
-            $($(#[$means])* $kind,)+
-        }
+/// Why svrngs answered, not the lend: contract/svrngs.yaml's words, each with its one status, in [`REFUSED_HEADER`] and
+/// the body's `kind`.
+pub use svrngs_contract::Kind;
 
-        impl LendRefusal {
-            /// Every kind, to read one back from its spelling ([`Self::read`]).
-            pub(crate) const ALL: &'static [Self] = &[$(Self::$kind,)+];
-
-            pub const fn as_str(self) -> &'static str {
-                match self {
-                    $(Self::$kind => $said,)+
-                }
-            }
-        }
-    };
+/// svrngs's answer in `words`, at `kind`'s one status, marked as its own ([`refuse_with`]).
+pub(crate) fn refuse(kind: Kind, words: impl Into<String>) -> Response {
+    refuse_with(refusal(kind, words))
 }
 
-lend_refusals! {
-    /// The lender's computer, or the lend's service on it, did not answer.
-    Away = "away",
-    /// The pass does not open the lend now: ask the page for another. Its signer is no listed key, so for a borrow link
-    /// its library stopped it.
-    Pass = "pass",
-    /// A listed key signed the pass, refused for the pass itself (its time against this clock, its app, a removal); the
-    /// key is still listed.
-    Unvouched = "unvouched",
-    /// Not open to this asker, or not from where it asks.
-    Closed = "closed",
-    /// Nothing is lent here by that name.
-    Unlent = "unlent",
-    /// A path the lend refuses, or that no lend can be asked.
-    Path = "path",
-    /// As many people as the lend's limit are using it.
-    Full = "full",
-    /// The computer that lends it cannot read its own state.
-    Fault = "fault",
-    /// The lend asks, and its person said no yes to the app asking (sup-2).
-    Unasked = "unasked",
-    /// The lend asks, and its person stopped the app asking.
-    Stopped = "stopped",
-    /// The asker was removed from the group (U7; DESIGN §6).
-    Removed = "removed",
-    /// The asker's visit has ended: at its time, by its host's Stop, or as
-    /// its host left (guests-door).
-    Ended = "ended",
-    /// An app hit its write budget (`WRITES_AN_HOUR`) or its read rate on a lend ([`limit::READS_A_MINUTE`]).
-    Limit = "limit",
-    /// The lender's computer has spent its share of our relay, so a
-    /// large answer over it waits (share-refusal; RELAY_COMMONS design 3).
-    Share = "share",
-    /// Its lender is using it whole for now ([`mine`]).
-    Using = "using",
-}
+/// svrngs's refusal as contract/svrngs.yaml says it: what it says beside its words and word, each a type of its own.
+pub(crate) type Refusal =
+    Shape<String, Kind, &'static str, String, String, String, Value, u32, u16, Back, String>;
 
-impl LendRefusal {
-    /// The kind another door marked its answer with: the one spelt so, and none for any other word, never a guess.
-    pub(crate) fn read(marked: &[u8]) -> Option<Self> {
-        let spelt = |kind: &&Self| kind.as_str().as_bytes() == marked;
-        Self::ALL.iter().find(spelt).copied()
-    }
-
-    /// svrngs's answer, `status` and `words`, marked as its own.
-    pub(crate) fn say(self, status: StatusCode, words: impl Into<String>) -> Response {
-        self.said(status, serde_json::json!({ "error": words.into() }))
-    }
-
-    /// The door's common answers, each kind's status said once: closed, 403;
-    /// a fault of this computer, 500; a path it cannot read, 400.
-    pub(crate) fn closed(words: impl Into<String>) -> Response {
-        Self::Closed.say(StatusCode::FORBIDDEN, words)
-    }
-
-    pub(crate) fn fault(words: impl Into<String>) -> Response {
-        Self::Fault.say(StatusCode::INTERNAL_SERVER_ERROR, words)
-    }
-
-    pub(crate) fn bad_path(words: impl Into<String>) -> Response {
-        Self::Path.say(StatusCode::BAD_REQUEST, words)
-    }
-
-    /// svrngs's answer, `status` and `body`, its kind in the body and the
-    /// header, its words kept for [`paged`], and its kind for the feed
-    /// ([`asked_by`]).
-    pub(crate) fn said(self, status: StatusCode, mut body: serde_json::Value) -> Response {
-        body["kind"] = self.as_str().into();
-        let words = Words(body["error"].as_str().unwrap_or_default().to_string());
-        let kind = [(REFUSED_HEADER, HeaderValue::from_static(self.as_str()))];
-        (status, kind, Extension(words), Extension(self), Json(body)).into_response()
+/// `words` under `kind`, with nothing beside, which a refusal that says more sets.
+pub(crate) fn refusal(kind: Kind, words: impl Into<String>) -> Refusal {
+    Refusal {
+        error: words.into(),
+        kind,
+        refused: None,
+        words: None,
+        namespace: None,
+        actor: None,
+        asked: None,
+        using: None,
+        limit: None,
+        back: None,
+        lender: None,
     }
 }
 
-/// A kind as the feed says it, spelt as everywhere ([`LendRefusal::as_str`]).
-impl serde::Serialize for LendRefusal {
-    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        to.serialize_str(self.as_str())
-    }
+/// svrngs's answer `body` at its kind's status, the kind in the header too, kept with its words for [`paged`] and
+/// [`asked_by`].
+pub(crate) fn refuse_with(body: Refusal) -> Response {
+    let (kind, words) = (body.kind, Words(body.error.clone()));
+    // Each traced, so a refusal its route doesn't trace still leaves one, as ring_routes.rs `err` does (#149).
+    tracing::debug!(target: "door", kind = kind.as_str(), status = kind.status(), said = ?body, "refused");
+    let status = StatusCode::from_u16(kind.status()).expect("a status is three digits");
+    let head = [(REFUSED_HEADER, HeaderValue::from_static(kind.as_str()))];
+    (status, head, Extension(words), Extension(kind), Json(body)).into_response()
 }
 
 /// How long the door waits on the ring for a pass's unknown signer: a knowing member answers well under a second; with
@@ -239,11 +155,16 @@ struct Words(String);
 pub(crate) struct Dark(pub(crate) Person);
 const AWAY: &str = include_str!("home/away.html");
 
-/// Draws svrngs's answer as a page when a browser tab asks by `Accept`; a program gets JSON (v1ui-polish (a)).
+/// svrngs's own answer at a lend's origin, told the contract's version (INTERFACE §15.2); a page to a tab, by `Accept`
+/// (v1ui-polish (a)).
 pub(crate) async fn paged(req: Request, next: axum::middleware::Next) -> Response {
     let accept = req.headers().get(header::ACCEPT).map(HeaderValue::as_bytes);
     let tab = accept.is_some_and(|a| String::from_utf8_lossy(a).contains("text/html"));
-    let mut answer = next.run(req).await;
+    let called = AppRoute::of(req.uri().path()) != AppRoute::Own;
+    let answer = next.run(req).await;
+    let ours = called || answer.headers().contains_key(REFUSED_HEADER);
+    tracing::debug!(target: "door", called, ours, "door: svrngs's own answer, a refusal or a call the contract names, told the contract's version; a lend's own, none");
+    let mut answer = told(answer, ours);
     let dark = answer.extensions_mut().remove::<Dark>();
     let Some(Words(words)) = answer.extensions_mut().remove::<Words>().filter(|_| tab) else {
         return answer;
@@ -262,8 +183,8 @@ pub(crate) async fn paged(req: Request, next: axum::middleware::Next) -> Respons
 
 /// svrngs's answer to someone removed from the group (U7), in their words.
 pub(crate) fn gone() -> Response {
-    LendRefusal::Removed.say(
-        StatusCode::FORBIDDEN,
+    refuse(
+        Kind::Removed,
         "You are no longer in this group, so nothing of it is open to you.",
     )
 }
@@ -904,7 +825,7 @@ enum Cut {
 impl Cut {
     fn said(self, door: &Door, lend: &Lend) -> Response {
         match self {
-            Cut::Withdrawn => LendRefusal::closed(NO_LONGER),
+            Cut::Withdrawn => refuse(Kind::Closed, NO_LONGER),
             Cut::Held(held, linked) => mine::refused(door, lend, held, linked),
         }
     }
@@ -1284,7 +1205,7 @@ async fn asked_by(
     let (via, actor) = (via.map(|Extension(v)| v), dialer.actor());
     let (path, came) = (req.uri().path().to_string(), via.clone());
     let answer = lend_for(door, who(dialer), via, req).await;
-    let kind = |refused: &Response| refused.extensions().get::<LendRefusal>().copied();
+    let kind = |refused: &Response| refused.extensions().get::<Kind>().copied();
     let refused = answer.as_ref().err().and_then(kind);
     if let (Some(refusal), Some((lend, _))) = (refused, split_lend(&path)) {
         let lent = find(door, lend).ok().flatten();
@@ -1301,7 +1222,7 @@ async fn asked_by(
 pub(crate) fn dialed(dialer: Option<Extension<Dialer>>, words: &str) -> Result<Dialer, Response> {
     dialer.map(|Extension(d)| d).ok_or_else(|| {
         tracing::warn!(target: "door", "door: refused — no verified dialer, so the request did not come on an iroh stream");
-        LendRefusal::closed(words)
+        refuse(Kind::Closed, words)
     })
 }
 
@@ -1354,7 +1275,7 @@ async fn holder_of(
     let refused = |why: &str| {
         tracing::debug!(target: "door", holder = key, lend = %lend.name, why, "door: refused — a pass that does not open this lend");
         let words = format!("{} is not open to you here; open it again from your group's page, or ask whoever lent it to you", lend.name);
-        LendRefusal::Pass.say(StatusCode::FORBIDDEN, words)
+        refuse(Kind::Pass, words)
     };
     let pass = (headers.get(PASS_HEADER)).and_then(|v| Pass::decode(v.to_str().ok()?));
     let pass = pass.ok_or_else(|| refused("no pass, or none that reads"))?;
@@ -1416,13 +1337,6 @@ struct Vouched {
     holder: String,
 }
 
-/// What a request a key vouched for tells its service: the key, and a mark
-/// of the ask ([`ASK_HEADER`]).
-const VOUCHED_HEADER: &str = "x-svrngs-vouched";
-/// The holder, the lend and the client's `Idempotency-Key`, hashed: a retry
-/// is told as the same ask whichever listed key's pass it comes with.
-const ASK_HEADER: &str = "x-svrngs-ask";
-
 /// The listed entry (exact text) that signed the presented pass, with the pass: it alone judges the request, so a
 /// listed signer never falls to a group.
 fn listed(lend: &Lend, headers: &HeaderMap) -> Option<(lend::Key, Pass)> {
@@ -1456,7 +1370,7 @@ fn vouched_by(
             Some(rules::Refusal::Removed) => format!("{name} is not open to you: a group on this computer removed you, or {whose}'s key, so no new pass opens it"),
             _ => format!("{name} is open only with a current pass; ask whoever gave you yours for a new one"),
         };
-        LendRefusal::Unvouched.say(StatusCode::FORBIDDEN, words)
+        refuse(Kind::Unvouched, words)
     };
     let now = unix_now().ok_or_else(|| refused(&"this computer's clock cannot be read", None))?;
     svrngs_core::authority::resolve(&pass, None, &holder, &label, now, || ())
@@ -1487,34 +1401,29 @@ async fn carry_vouched(
 ) -> Result<Response, Response> {
     let holder = vouched.holder.as_str();
     let name = &lend.name;
-    let refused = |why: &str, refusal: LendRefusal, words: String| {
+    let refused = |why: &str, refusal: Kind, words: String| {
         tracing::debug!(target: "door", holder, lend = %name, path, why, "door: refused — a request a listed key vouched for asks what no link opens");
-        Err(refusal.say(StatusCode::FORBIDDEN, words))
+        Err(refuse(refusal, words))
     };
     let Source::Port(port) = lend.source else {
         return refused(
             "not a port's page",
-            LendRefusal::Closed,
+            Kind::Closed,
             format!("{name} is not lent by a link"),
         );
     };
     if let Some(kept) = lend.refusing(&path) {
         let words = format!("{name} is lent without {}", kept.as_str());
-        return refused("a path its lender keeps back", LendRefusal::Path, words);
+        return refused("a path its lender keeps back", Kind::Kept, words);
     }
     if path == crate::oidc::AUTHORIZE_PATH {
         let words = format!("{name} signs in with svrngs only the people of its lender's groups; sign in to it with an account its lender made you");
-        return refused("svrngs's sign-in, for a person", LendRefusal::Closed, words);
+        return refused("svrngs's sign-in, for a person", Kind::Closed, words);
     }
-    let said = |v: &str| HeaderValue::from_str(v).expect("hex is a header");
-    let by = said(vouched.by.key.as_str());
-    let mut told = vec![(HeaderName::from_static(VOUCHED_HEADER), by)];
-    if let Some(retry) = req.headers().get("idempotency-key") {
-        let (label, retry) = (lend.label(&door.key), retry.as_bytes());
-        let parts = [holder.as_bytes(), label.as_str().as_bytes(), retry];
-        let mark = svrngs_core::ContentHash::of(&parts.join(&0u8)).to_hex();
-        told.push((HeaderName::from_static(ASK_HEADER), said(&mark)));
-    }
+    let label = lend.label(&door.key);
+    let retry = req.headers().get("idempotency-key");
+    let retry = retry.map(|r| [holder.as_bytes(), label.as_str().as_bytes(), r.as_bytes()]);
+    let told = vouched_told(vouched.by.key.as_str(), retry);
     // Counted by computer under the key's own entry, wherever it is: the
     // key's limit, if its lender set one, is of computers, not upload (B4).
     let by = (lend, Some(&vouched.by));
@@ -1524,10 +1433,10 @@ async fn carry_vouched(
             // The library's door names no person; the member's computer
             // says it in the names its link carries.
             let words = crate::borrow::said_busy("the library", &vouched.by.name, &lend.name);
-            return Err(LendRefusal::Full.say(StatusCode::SERVICE_UNAVAILABLE, words));
+            return Err(refuse(Kind::Full, words));
         }
         Some((_, held)) => held,
-        None => return Err(LendRefusal::fault(UNCOUNTED)),
+        None => return Err(refuse(Kind::Fault, UNCOUNTED)),
     };
     tracing::debug!(target: "door", holder, by = vouched.by.name, lend = %lend.name, limit = ?vouched.by.at_once, method = %req.method(), path, marked = told.len() > 1, "door: carrying a request a listed key vouched for, its computer counted under the key's limit if its lender set one, told the key and the ask's mark, no person and no credential");
     // The pass's time bounded only the start: a key-vouched answer ends when its entry is unlisted or signer or holder
@@ -1546,6 +1455,16 @@ async fn carry_vouched(
     .await
 }
 
+/// What a service is told of an ask key `by` vouched for: the key, and the ask's mark where `retry` holds its three
+/// parts.
+fn vouched_told(by: &str, retry: Option<[&[u8]; 3]>) -> Identity {
+    let said = |v: &str| HeaderValue::from_str(v).expect("hex is a header");
+    let mark = retry.map(|parts| svrngs_core::ContentHash::of(&parts.join(&0u8)).to_hex());
+    let ask = mark.map(|mark| (HeaderName::from_static(ASK_HEADER), said(&mark)));
+    let by = (HeaderName::from_static(VOUCHED_HEADER), said(by));
+    std::iter::once(by).chain(ask).collect()
+}
+
 /// The pass a WebRTC offer presents (RELAY_COMMONS design 4) must open a lend here, its signer in a reached group
 /// ([`holder_of`]); `Err` is the refusal.
 pub(crate) async fn holder_of_offer(
@@ -1556,7 +1475,7 @@ pub(crate) async fn holder_of_offer(
     let refused = |why: &str| {
         tracing::debug!(target: "door", dialer = dialer.actor(), why, "door: an offer refused — no pass opens a lend here");
         let words = "open this again from your group’s page, then ask for the direct path";
-        LendRefusal::Pass.say(StatusCode::FORBIDDEN, words)
+        refuse(Kind::Pass, words)
     };
     let pass = (headers.get(PASS_HEADER)).and_then(|v| Pass::decode(v.to_str().ok()?));
     let pass = pass.ok_or_else(|| refused("no pass, or none that reads"))?;
@@ -1609,7 +1528,7 @@ fn guest_of(
     let node = rail.signer().verifying_key().to_bytes();
     let decided = rules::visit(&node, label.as_str(), now, svrngs_core::VISIT_AHEAD, visit);
     tracing::debug!(target: "door", guest = key, host = guest.host, lend = name, ?visit, ?decided, "door: a visit's key — let in as its host's guest only while the visit is live, in a group the lend reaches, and names this lend, its host's own, never a carried app, by the community profile's rules");
-    let (ended, closed) = (|w| (LendRefusal::Ended, w), |w| (LendRefusal::Closed, w));
+    let (ended, closed) = (|w| (Kind::Ended, w), |w| (Kind::Closed, w));
     use rules::Unvisited as U;
     let (kind, words) = match (decided, host) {
         (Ok(()), Some(h)) => return Ok((group, h, guest.visit.guest)),
@@ -1623,7 +1542,7 @@ fn guest_of(
         (Err(U::Unnamed), Some(h)) => closed(format!("{h} did not open {name} to you")),
         (Err(U::Unhosted), _) | (_, None) => closed("nobody here hosts your visit".into()),
     };
-    Err(kind.say(StatusCode::FORBIDDEN, words))
+    Err(refuse(kind, words))
 }
 
 /// The app a member's own pass names (sup-1), as a phone's request carries it. `None` with no pass; a pass not opening
@@ -1650,8 +1569,8 @@ fn own_app(
     };
     if let Some(why) = fault {
         tracing::debug!(target: "door", actor = key, lend = %lend.name, why, "door: refused — a member's own pass that does not open this lend");
-        return Err(LendRefusal::Pass.say(
-            StatusCode::FORBIDDEN,
+        return Err(refuse(
+            Kind::Pass,
             format!("{} is not open to that app here", lend.name),
         ));
     }
@@ -1706,15 +1625,14 @@ pub(crate) async fn lend_for(
     let path = req.uri().path().to_string();
     if can_step_out(&path) {
         tracing::debug!(target: "door", actor, path, "door: refused — a path that can step out of its lend");
-        return Err(LendRefusal::bad_path(
+        return Err(refuse(
+            Kind::Path,
             "the computer you reached refuses an address that could step outside what it lends",
         ));
     }
     let Some((raw_name, service_path)) = split_lend(&path) else {
         tracing::debug!(target: "door", actor, path, "door: refused — no lend named in the path");
-        return Err(
-            LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here by that name")
-        );
+        return Err(refuse(Kind::Unlent, "nothing is lent here by that name"));
     };
     let lend = choices::found(door, raw_name)?;
     // What the program's terms drop, off every request, the lender's too: the shipped table read now ([`dropped_of`])
@@ -1734,7 +1652,7 @@ pub(crate) async fn lend_for(
         Who::Own(label) => {
             let Some((group, person, whose)) = PersonKey::resolved(door, &actor) else {
                 tracing::debug!(target: "door", actor, "door: refused — the lender stands in no group held here");
-                return Err(LendRefusal::closed(LENDS_NOTHING));
+                return Err(refuse(Kind::Closed, LENDS_NOTHING));
             };
             let app = Some(label.clone());
             Opened::ByGroup(Asker::new(whose, actor, (group, person), app))
@@ -1743,7 +1661,7 @@ pub(crate) async fn lend_for(
             let Some((group, member)) = member_for(&door.rail, &lend, &actor) else {
                 tracing::debug!(target: "door", actor, lend = %lend.name,
                     "door: refused — the dialer stands in no group this lend is lent to");
-                return Err(LendRefusal::closed(LENDS_NOTHING));
+                return Err(refuse(Kind::Closed, LENDS_NOTHING));
             };
             let whose = PersonKey(member.person_key);
             Opened::ByGroup(Asker::new(whose, actor, (group, member.person), None))
@@ -1788,7 +1706,7 @@ pub(crate) async fn lend_for(
                     // `app::writes` refuses only a reader's write (`Unwritten::Reads`).
                     let reads =
                         "An app that reads your friends’ apps can’t write in the group’s record.";
-                    wrote.map_err(|_| LendRefusal::closed(reads))?;
+                    wrote.map_err(|_| refuse(Kind::Closed, reads))?;
                 }
             }
             let at = (asker.device.as_str(), service_path.as_str(), route, wrote);
@@ -1798,7 +1716,7 @@ pub(crate) async fn lend_for(
         Source::Raw(..) => {
             tracing::debug!(target: "door", actor, lend = %lend.name, "door: refused — a raw port, which a page never opens");
             let words = format!("{} is lent as a port, not a page", lend.name);
-            return Err(LendRefusal::Unlent.say(StatusCode::NOT_FOUND, words));
+            return Err(refuse(Kind::Unlent, words));
         }
     };
     // Before sign-in: an app asks and a path refused hold there too.
@@ -1810,13 +1728,13 @@ pub(crate) async fn lend_for(
         tracing::debug!(target: "door", actor, lend = %lend.name, path = service_path, refused = refused.as_str(),
             "door: refused — the lend refuses this path");
         let words = format!("{} is lent without {}", lend.name, refused.as_str());
-        return Err(LendRefusal::Path.say(StatusCode::FORBIDDEN, words));
+        return Err(refuse(Kind::Kept, words));
     }
     if service_path == crate::oidc::AUTHORIZE_PATH {
         let Some(client) = lend.terms.sign_in_with_svrngs.as_ref() else {
             tracing::debug!(target: "door", actor, lend = %lend.name, "door: refused — the authorize path on a lend that does not sign people in with svrngs");
             let words = format!("{} does not sign people in with svrngs", lend.name);
-            return Err(LendRefusal::Unlent.say(StatusCode::NOT_FOUND, words));
+            return Err(refuse(Kind::Unlent, words));
         };
         let (name, username) = told_as(&asker.person, asker.host.as_ref(), actor);
         let kind = asker.host.as_ref().map_or(Group::Member, |_| Group::Guest);
@@ -1860,7 +1778,7 @@ pub(crate) async fn lend_for(
             for row in &lend.terms.sends {
                 words += &format!(" An app on a computer sends to it only as {row}, exactly.");
             }
-            return Err(LendRefusal::closed(words));
+            return Err(refuse(Kind::Closed, words));
         }
         Ok(Admit::Readers) => readers,
         Ok(Admit::Bare) => Vec::new(),
@@ -1885,7 +1803,7 @@ pub(crate) async fn lend_for(
     let asked = mine::ask(door, faced, (actor, whereabouts), reading, theirs);
     let Some((verdict, held)) = asked.await else {
         tracing::warn!(target: "door", lend = %lend.name, "door: refused — no count of who uses the lend, so none can be let in");
-        return Err(LendRefusal::fault(UNCOUNTED));
+        return Err(refuse(Kind::Fault, UNCOUNTED));
     };
     let share = match verdict {
         Verdict::Full { using, limit } => {
@@ -1921,7 +1839,7 @@ pub(crate) async fn lend_for(
         (_, Some(_)) => Some((Watched::Guest(asker.device.to_string()), asker.until)),
         (_, None) => Some((Watched::Member(asker.device.to_string()), asker.until)),
     };
-    let told = person_headers(door, &lend, &asker)?;
+    let told = person_headers(&door.rail, &lend, &asker)?;
     // Only a member's computer takes a hash, never a guest's visit nor the lender's own page (§13.4 a).
     let takes =
         matches!(who, Who::Member(_)) && asker.host.is_none() && req.method() == Method::GET;
@@ -1954,7 +1872,7 @@ fn asked(lend: &Lend, req: &Request, path: &str) -> Asked {
 
 /// What a service is told of a person asking: who they are, the app asking
 /// for them, and the pages of the groups they stand in that the lend reaches.
-fn person_headers(door: &Door, lend: &Lend, asker: &Asker) -> Result<Identity, Response> {
+fn person_headers(rail: &RingRail, lend: &Lend, asker: &Asker) -> Result<Identity, Response> {
     let actor = asker.actor.as_str();
     // A guest is told as their host's guest, with an account of their own: a
     // member's ends in 16 hex ([`user_name`]), and `.guest` in none (GUESTS §3.5).
@@ -1970,7 +1888,8 @@ fn person_headers(door: &Door, lend: &Lend, asker: &Asker) -> Result<Identity, R
     let identity = identity.map(|(name, value)| value.map(|v| (HeaderName::from_static(name), v)));
     let Ok(identity) = identity.into_iter().collect::<Result<Identity, _>>() else {
         tracing::warn!(target: "door", actor, "door: refused — the person's name cannot be a header");
-        return Err(LendRefusal::fault(
+        return Err(refuse(
+            Kind::Fault,
             "the computer that lends this cannot tell it who you are",
         ));
     };
@@ -1980,7 +1899,7 @@ fn person_headers(door: &Door, lend: &Lend, asker: &Asker) -> Result<Identity, R
         (HeaderName::from_static(APP_HEADER), said)
     });
     let pages =
-        pages(&door.rail, &asker.device, lend).map(|p| (HeaderName::from_static(PAGES_HEADER), p));
+        pages(rail, &asker.device, lend).map(|p| (HeaderName::from_static(PAGES_HEADER), p));
     Ok(identity.into_iter().chain(app).chain(pages).collect())
 }
 
@@ -2025,7 +1944,7 @@ fn share_spent(door: &Door, lend: &Lend) -> Response {
         .share
         .send_modify(|s| s.refused = unix_now().or(s.refused));
     tracing::info!(target: "share", lend = %lend.name, "share: refused — a large answer over the build's relay while its share is spent");
-    LendRefusal::Share.say(StatusCode::TOO_MANY_REQUESTS, spent_words(lender_of(door)))
+    refuse(Kind::Share, spent_words(lender_of(door)))
 }
 
 /// An app past [`READS_A_MINUTE`] of `lend` told so, `wait` before it may
@@ -2036,7 +1955,7 @@ fn read_too_fast(lender: Option<Person>, lend: &Lend, wait: Duration) -> Respons
         format!("{p}’s computer")
     });
     let words = format!("This app is reading {} faster than an app may, about {READS_A_MINUTE} times a minute, because {by} serves it. It can read again in {secs} {}. Read once and keep the answer, rather than on a timer.", lend.name, if secs == 1 { "second" } else { "seconds" });
-    let refused = LendRefusal::Limit.say(StatusCode::TOO_MANY_REQUESTS, words);
+    let refused = refuse(Kind::Limit, words);
     ([(header::RETRY_AFTER, secs.to_string())], refused).into_response()
 }
 
@@ -2044,8 +1963,9 @@ fn read_too_fast(lender: Option<Person>, lend: &Lend, wait: Duration) -> Respons
 /// (bash-limit), and figures for an app.
 fn busy(lend: &Lend, using: u32, limit: std::num::NonZeroU16, keeps: Option<String>) -> Response {
     let words = busy_words(lend, using, limit, keeps.as_deref());
-    let body = serde_json::json!({ "error": words, "using": using, "limit": limit });
-    LendRefusal::Full.said(StatusCode::SERVICE_UNAVAILABLE, body)
+    let mut said = refusal(Kind::Full, words);
+    (said.using, said.limit) = (Some(using), Some(limit.get()));
+    refuse_with(said)
 }
 
 /// [`busy`]'s reason, also told to a refused UDP flow; with the name of a lender who `keeps` a place for themselves,
@@ -2150,7 +2070,7 @@ impl Carriage {
     /// The door's own answer to an ask it had begun to carry: ends the ask so its mark goes, and [`asked_by`] does not
     /// say it again.
     fn refused(&mut self, mut refused: Response) -> Response {
-        let kind = refused.extensions_mut().remove::<LendRefusal>();
+        let kind = refused.extensions_mut().remove::<Kind>();
         if let (Some(ask), Some(refusal)) = (&mut self.ask, kind) {
             ask.outcome = feed::Outcome::Refused { refusal };
         }
@@ -2260,6 +2180,8 @@ async fn forward(
     let displaced = rewrite_headers(&mut parts.headers, told, &secret);
     let said = HeaderValue::from_str(label.as_str()).expect("a label is base32, so a header");
     parts.headers.insert(LABEL_HEADER, said);
+    let version = HeaderValue::from_static(CONTRACT);
+    parts.headers.insert(CONTRACT_HEADER, version);
     if displaced > 0 {
         tracing::info!(target: "door", actor, lend = %lend.name, displaced,
             "door: dropped headers the client typed in the door's or the secret's name before setting them");
@@ -2282,7 +2204,7 @@ async fn forward(
         .body(body)
         .map_err(|e| {
             tracing::debug!(target: "door", actor, error = %e, "door: refused — the request target is not a path");
-            carriage.refused(LendRefusal::bad_path("the computer that lends this cannot read that address"))
+            carriage.refused(refuse(Kind::Path, "the computer that lends this cannot read that address"))
         })?;
     tell_share(&mut parts.headers, share);
     *request.headers_mut() = parts.headers;
@@ -2303,7 +2225,7 @@ async fn forward(
                 Unsent::Away => away,
                 Unsent::Held(held) => held_words(named, name, held),
             };
-            let unanswered = LendRefusal::Away.say(StatusCode::BAD_GATEWAY, words);
+            let unanswered = refuse(Kind::Away, words);
             carriage.answered = Some((unanswered.status().as_u16(), None));
             return Err(carriage.refused(unanswered));
         }
@@ -2343,10 +2265,11 @@ async fn forward(
         }
         None => {}
     }
-    // The share on the answer is the door's, and so is a refusal's mark: a
-    // service's own of either is displaced.
+    // The share on the answer is the door's, and so are a refusal's mark and the contract's version: a service's own of
+    // each is displaced.
     parts.headers.remove(SHARE_HEADER);
     parts.headers.remove(REFUSED_HEADER);
+    parts.headers.remove(CONTRACT_HEADER);
     tell_share(&mut parts.headers, share);
     tracing::debug!(target: "door", actor, lend = %lend.name, status = parts.status.as_u16(),
         "door: the lend's service answered; streaming it back");

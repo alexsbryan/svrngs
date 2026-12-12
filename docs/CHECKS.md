@@ -42,7 +42,7 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 `scripts/check.sh` is whole only in the gate image, `svrngs-gate`
 (`scripts/gate/Containerfile`, run as `scripts/gate/README.md` says): it
 holds, pinned, everything the steps reach past this checkout — Rust and
-cargo-deny, Node, Playwright's Chromium and WebKit, the wasm tools,
+cargo-deny, oasdiff, Node, Playwright's Chromium and WebKit, the wasm tools,
 Jellyfin, Redis, podman, a private systemd and journald for `keeper e2e`
 and `gate image`, a range in
 /etc/subuid for `linux host`, and
@@ -198,6 +198,171 @@ green: windows-probe.yml did so from 89e524d59. The planted input: that
 commit's line 410, a plain `run:` scalar holding `'^exit: 0$'`, fails the
 step ("mapping values are not allowed in this context at line 410 column
 74"); as `run: |` it passes.
+
+### The app contract
+
+`contract/svrngs.yaml`, OpenAPI 3.1 written by hand, is the one home of
+every name, route, word and limit an app relies on (svrn-docs
+`rings/current/INTERFACE.md` §15). The `tests` step holds it two ways
+(`crates/svrngs-node/src/surface_list_tests.rs`, reading it with
+serde_yaml): its folder calls, limits and refusal words are the code's
+(each `AppRoute`, each `Kind`, each limit's const), and the code's
+are its; and they are the guide's reference tables (`docs/guide/build.md`,
+"The reference", which `svrngs guide` prints), each word with its one
+status, each of the database's finer words with the word it is said
+with, and the guide's are its. The planted inputs: a word in the
+document and not in `Kind`; `/svrngs-to` taken out of the document while
+`AppRoute::To` stays; a word in the guide's table and not in the
+document; `kept` at 404 in the guide's table; `not-here` said as `closed`
+there; the database's reads an hour at 3,601 in the document. Each fails a
+test. The headers the door tells a lent service, read from what
+`person_headers`, `vouched_told`, `tell_origin` and `tell_share` set
+(`crates/svrngs-node/src/door/tests.rs`), are the document's `lentRequest`
+headers and the guide's table of them ("What your server gets"), each way,
+and each header the document names is in its `HeaderName` list. The planted
+inputs: `x-svrngs-group` told a person's ask; `x-svrngs-ask` out of
+`HeaderName`; `x-svrngs-app` out of the guide's table. Each path svrngs
+answers at an app's origin, the folder calls and a lend page's open,
+capability and sign-in paths, is under one prefix the document reserves
+(`x-svrngs-reserved`); the planted input: `/svrngs-` out of that list. A
+refusal takes no status (`door::refuse`), so a site that passes one does
+not compile.
+
+Every answer of a loopback route the document names carries its version
+in `x-svrngs-contract`, and svrngs's own routes none (record_api.rs
+`each_route_the_contract_names_says_its_version_and_svrngs_own_say_none`,
+which asks each `/v1` path in `svrngs_contract::PATHS`). The planted
+inputs: the API's layer taken off, and `/v1/contract` answered without
+it; every `/v1` route told, and `/v1/removals` answered with it. At a
+lend's origin, lend_origin.rs and carried.rs hold the request a service
+gets, svrngs's refusals, `svrngs-reads` and a service's own copy taken
+off; the planted input, `door::paged` telling nothing and the door
+keeping a service's copy, fails all three.
+
+svrngs's two implementations, the computer and the phone's worker, are
+held to one set of cases under `contract/recordings/app/<operation>/<slug>/`,
+in the one form svrn-docs INTERFACE §8 gives (`state.json`, `message.json`,
+`refusal.json` or `answer.json`, `effects.json`, `provenance`). They are
+tests: written by hand until a signed tag holds them, and not counted.
+lend_origin.rs
+`the_contract_s_cases_of_a_service_s_answer_replay_on_a_computer` replays
+each of `lentRequest` through a lend on the wire, and
+`web/tests/contract-cases.test.mjs` replays the same files over lend.js's
+answering functions cut from its text; a case the phone does not answer
+there is skipped as "not answered here", never passed. The planted input:
+the phone's append refusal put back to `{error}` with no `kind`, which
+fails each of the three the phone answers.
+
+The size budget counts neither the document nor a generated file, and
+counts what makes one (ruling B, `can-1b38c6ff0615`). Each row of
+`GENERATED` in `scripts/lean_check.py` names its generator: a file or
+folder here, counted wherever it lives, `xtask/` and `scripts/` included,
+or another project's release, `<crate> at <project> <version>`. A row that
+names neither is broken. The planted input: `web/lend.js` listed as made
+`by hand`, which also took its 1,038 lines out of the count
+(`script laws`, test_lean_check.py `Generated`).
+
+What is made from the document is checked in, and the cheap step
+`contract` (`cargo xtask contract --check`, `xtask/src/contract.rs`) makes
+it again in memory and fails on any difference, naming the file:
+`crates/svrngs-contract/src/generated.rs`, the names and refusal words the
+node takes and a serde struct of each object schema, and
+`crates/svrngs-node/src/home/contract.js`, the same names, each
+refusal word's status (`STATUS`), and a JSDoc typedef of each schema,
+for the home page and the phone's page and worker, and
+`contract/svrngs.json`, the document as JSON, which Node reads with no
+YAML parser. `cargo xtask contract` writes them.
+The planted input: `REFUSED` edited by hand in `contract.js`. The `types`
+step holds the pages to the typedefs: `Visitor`'s `host` renamed in
+`contract.js` failed it three times (`node scripts/types.mjs`).
+
+The stand-ins for svrngs are held to the document too, by one reading of
+it in `apps/client/standin.mjs`: `says` sends an answer only where the
+operation declares its status and the schema there takes it, else a
+`fault` naming what broke, and `refused` is the one refusal shape. The
+loopback stand-in's proof answers through it, and so does
+`apps/preview.mjs`, the stand-in a folder app previews in, whose people
+are the document's example of `GET svrngs/acts` and which checks an act
+against `writeAct`'s request schema. `apps/preview.contract.test.mjs`
+(the `apps` tier) asks it each call in memory. The planted input: the
+old preview's `{saved: true}` put back as a write's answer, refused
+`fault` for lacking `id`.
+
+A piece the document marks `deprecated: true` carries `x-svrngs-deprecated`,
+its `since` and its `migration`, and `cargo xtask contract` refuses a mark
+without both, naming the piece; it makes `DEPRECATED` of them. A path whose
+every operation is deprecated is not in `PATHS`. Each mark's day and
+migration are the guide's "What's going" rows word for word, and the guide
+has no other (`crates/svrngs-contract/tests/deprecated.rs`). The planted
+inputs: `GET /v1/folders`' migration taken out of the document; a word of
+its row in the guide changed. A route marked going answers each use with `Deprecation`,
+that day in Unix seconds, and a `Link` to the guide's table, and counts it
+in the data directory's `going.json` (api.rs `contracted`, going.rs);
+`POST /v1/folders`, svrngs's own beside it, is told nothing (record_api.rs
+`a_deprecated_route_says_so_on_each_use_and_is_counted`). The planted
+input: the layer telling nothing. The home page's `/going` answers each use
+with its migration (tests/home.rs
+`the_home_page_says_who_here_uses_what_is_going`), drawn below Security
+(`web/tests/pages/home-acts.test.mjs`), and `svrngs check` warns on a
+description naming a piece going (check/tests.rs
+`a_description_naming_what_is_going_is_warned_of`). The planted inputs: no
+row shown; the section drawn with no uses; the warning never said.
+
+### The app contract's releases
+
+Each version of `contract/svrngs.yaml` a release ships is frozen as
+`contract/released/<major>.<revision>.yaml`, and never edited (svrn-docs
+`rings/current/INTERFACE.md` §15.2, §15.3, §15.5). The cheap step
+`contract history` (`scripts/contract.py`) holds five things:
+
+- Every file ever added under `contract/released/` is there, named by its
+  number, byte for byte as first added.
+- The document says the last released number while it is that document,
+  byte for byte, and otherwise the next: one revision past it, or the next
+  major. Until 1.0 is released it says `0.<revision>`, and with nothing
+  released the step is could-not-judge, since nothing is promised yet.
+- Against the last released document before its own number, a break is
+  what oasdiff's `breaking` calls an error (it reads webhooks with the
+  roles reversed), and what svrngs's own rule finds in oasdiff's `diff`
+  (`scripts/contract_rule.py`). oasdiff never looks inside a header's
+  value, so the rule does: an enum there, open or closed, only grows, and
+  the JSON a header carries, `x-svrngs-append`'s, changes only as an ask
+  may, by an optional field. A change there the rule cannot classify is
+  could-not-judge, and a release refuses a step neither system could judge:
+  teach the rule that case, with its plant.
+- Each commit since that release that changes the document says its class
+  on a line of its body: `Interface: growth, <what changes, for whom>`, or
+  `fix`, or `break`. A break no commit says fails; so does a break whose
+  major did not move, and a new major with no break. A change not committed
+  yet is could-not-judge until its commit says it.
+- Each piece marked `deprecated: true`, anywhere in the document, carries
+  `x-svrngs-deprecated` with its `since` and `migration`.
+
+oasdiff 1.43.0 (Apache-2.0, offline) also reads the YAML for the step, as
+JSON, so it needs no YAML library. The gate image pins it by its sha256;
+elsewhere, `brew install oasdiff`. Without it the step is never-ran, and
+the check fails. The size budget counts svrngs's own rule (`RULES` in
+lean_check.py, ruling B) and not the step's other tooling.
+
+The planted inputs, each a law in `script laws`
+(`scripts/tests/test_contract.py`) over a contract released as 1.0 in a
+repository of its own: `released/1.0.yaml` edited, renamed and taken out;
+a changed document still saying 1.0; a revision skipped, 1.2; report 3's
+four, `x-svrngs-key` made optional, `x-svrngs-person` renamed,
+`x-svrngs-refused` dropped from a refusal and a field retyped; a word taken
+out of `x-svrngs-refused`'s words and a required field added to an append,
+which oasdiff passes; a header's value bounded, which the rule cannot
+classify; a removed field whose line says growth; a break said and still
+1.1; a new major with no break; a commit with no line; a deprecation mark
+with no migration; oasdiff not installed. Each check taken out turned its
+law red.
+
+To freeze a version, prepare the release with
+`python3 scripts/contract.py --freeze`: it writes the document as its
+number when that number follows the last released (1.0 first), and the
+release's prepare commit holds what it wrote. `scripts/release.sh build`
+refuses a commit whose document is not frozen as its number, so no number
+names two documents.
 
 ### Times are readings
 

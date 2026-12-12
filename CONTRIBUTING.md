@@ -31,8 +31,9 @@ named `dev-...`. Its groups' folders go in `~/svrngs` beside yours, each
 under a name of its own where yours has it.
 
 `cargo xtask fmt` lays out Rust and JavaScript as the check wants, and
-`cargo xtask lint` runs the check's lint and clippy steps. `cargo xtask`
-lists every task.
+`cargo xtask lint` runs the check's lint and clippy steps. After you edit
+`contract/svrngs.yaml`, the app contract, `cargo xtask contract` makes its
+Rust and JavaScript again. `cargo xtask` lists every task.
 
 ### Windows x64
 

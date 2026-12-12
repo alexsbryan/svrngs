@@ -258,7 +258,7 @@ fn a_database_is_refused_in_the_check_s_words() {
     let schema = "CREATE TABLE tags (name TEXT PRIMARY KEY NOT NULL COLLATE NOCASE, n INTEGER);";
     let opened = states.open("g", "tags", Some(schema)).err();
     assert_eq!(opened, check(schema, None).err());
-    assert!(opened.is_some_and(|r| r.said() == (422, "schema")));
+    assert!(opened.is_some_and(|r| r.said() == svrngs_db::SqlWord::Schema));
 }
 
 /// **What svrngs can't keep alike is refused wherever a schema is read**: WITHOUT ROWID, GENERATED. Plant: `limits`

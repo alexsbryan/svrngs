@@ -600,7 +600,7 @@ impl Here<'_> {
             .and_then(|f| std::fs::read(f.join(cards::SHELF)).ok());
         let folders = &self.at.door.folders;
         let runs = (self.handle).block_on(folders.yes_at(group, APP, cards::SHELF, &self.me));
-        let runs = runs.unwrap_or_else(|(_, _, why)| {
+        let runs = runs.unwrap_or_else(|(_, why)| {
             tracing::debug!(target: "custody", group, why, "custody: the shelf its person runs can't be read");
             None
         });

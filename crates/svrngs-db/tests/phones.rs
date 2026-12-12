@@ -129,7 +129,7 @@ fn site_of(set: &str) -> [u8; 16] {
 
 /// Every row of `cards`, by id.
 fn cards(db: &Db) -> Value {
-    db.read("SELECT id, title FROM cards ORDER BY id", &[]).unwrap()["rows"].clone()
+    json!(db.read("SELECT id, title FROM cards ORDER BY id", &[]).unwrap())["rows"].clone()
 }
 
 /// **A computer prepares a phone's write and keeps none of it** (§4 "Phones" step 1), spending no version. Plant: the
@@ -574,7 +574,7 @@ fn a_phone_signs_a_write_as_its_ops_leave_the_rows() {
     ]);
     let set = prepared(&ana, &ops);
     assert_eq!(carry(&ana, &set), Took::Taken);
-    let all = ana.read("SELECT id, title, col FROM cards ORDER BY id", &[]).unwrap()["rows"].clone();
+    let all = json!(ana.read("SELECT id, title, col FROM cards ORDER BY id", &[]).unwrap())["rows"].clone();
     assert_eq!(
         all,
         json!([{ "id": "c1", "title": "eggs", "col": null }, { "id": "c3", "title": "jam", "col": "b" }])
@@ -654,8 +654,8 @@ fn every_effect_a_phone_signs_follows_from_its_own_ops() {
         assert_eq!(carry(&ana, &signed(&asked(ops, &answer)).unwrap()), Took::Taken);
     }
     assert!(signed_anyway.is_empty(), "signed: {signed_anyway:?}");
-    let all = ana.read("SELECT id, title, col FROM cards", &[]).unwrap()["rows"].clone();
+    let all = json!(ana.read("SELECT id, title, col FROM cards", &[]).unwrap())["rows"].clone();
     assert_eq!(all, json!([{ "id": "c1", "title": "eggs", "col": null }]));
-    let notes = ana.read("SELECT note FROM claims", &[]).unwrap()["rows"].clone();
+    let notes = json!(ana.read("SELECT note FROM claims", &[]).unwrap())["rows"].clone();
     assert_eq!(notes, json!([{ "note": "two" }]));
 }

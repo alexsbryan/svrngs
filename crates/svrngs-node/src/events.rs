@@ -8,7 +8,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::door::LendRefusal;
+use crate::door::Kind;
 use crate::lend::{Hold, LendName};
 
 /// The newest events, and the file before it: the one home of their paths.
@@ -120,7 +120,7 @@ pub enum Opens {
 #[serde(rename_all = "lowercase")]
 pub enum Got {
     Opened,
-    Refused(LendRefusal),
+    Refused(Kind),
     Unreached,
 }
 

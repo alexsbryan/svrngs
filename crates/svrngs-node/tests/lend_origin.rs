@@ -194,6 +194,12 @@ async fn each_lend_opens_at_an_origin_of_its_own_on_this_computer() {
         "{seen}"
     );
     assert_eq!(header_values(&seen, "authorization"), vec![SAMS], "{seen}");
+    let contract = vec![svrngs_contract::CONTRACT];
+    assert_eq!(
+        header_values(&seen, "x-svrngs-contract"),
+        contract,
+        "{seen}"
+    );
     // Alex's program asked as Alex: Sam's service sees neither its code nor the token.
     assert!(
         !seen.contains(alex.token().trim()) && !seen.contains("Svrngs "),
@@ -259,6 +265,11 @@ async fn each_lend_opens_at_an_origin_of_its_own_on_this_computer() {
     assert!(
         head.starts_with("HTTP/1.1 404"),
         "a label naming a key that stands nowhere: {head}"
+    );
+    let svrngs_s = header_values(&head, "x-svrngs-contract");
+    assert_eq!(
+        svrngs_s, contract,
+        "svrngs's own answer at a lend's origin: {head}"
     );
     sam.endpoint().close().await;
     alex.endpoint().close().await;
@@ -859,7 +870,7 @@ async fn appending(mut sock: impl origins::Conn) {
         return;
     };
     let acts = header_values(&head, "x-test-append").concat();
-    let answer = format!("HTTP/1.1 303 See Other\r\nLocation: /\r\nx-svrngs-append: {acts}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    let answer = format!("HTTP/1.1 303 See Other\r\nLocation: /\r\nx-svrngs-append: {acts}\r\nx-svrngs-contract: 9.9\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     let _ = sock.write_all(answer.as_bytes()).await;
     let _ = sock.shutdown().await;
 }
@@ -930,6 +941,11 @@ async fn a_lent_app_writes_as_the_person_asking_only_by_their_own_device() {
         header_values(&head, "x-svrngs-append").is_empty(),
         "the page is never shown the act: {head}"
     );
+    let theirs = header_values(&head, "x-svrngs-contract");
+    assert!(
+        theirs.is_empty(),
+        "the service's answer, its own version taken off: {head}"
+    );
     let alex_s = (
         "events/coming".to_string(),
         "alex".to_string(),
@@ -977,6 +993,8 @@ async fn a_lent_app_writes_as_the_person_asking_only_by_their_own_device() {
         eprintln!("{row}: {page}");
         assert!(page.starts_with("HTTP/1.1 403"), "{row}: {page}");
         assert!(page.contains(words), "{row}: {page}");
+        let svrngs_s = header_values(&head, "x-svrngs-contract");
+        assert_eq!(svrngs_s, [svrngs_contract::CONTRACT], "{row}: {head}");
         assert!(
             header_values(&head, "x-svrngs-append").is_empty(),
             "{row}: {head}"
@@ -1007,6 +1025,71 @@ async fn a_lent_app_writes_as_the_person_asking_only_by_their_own_device() {
             .any(|l| l.contains("origin: refused — a lent app's act") && l.contains("why=")),
         "{log}"
     );
+    sam.net().close().await;
+    alex.net().close().await;
+}
+
+/// A case's `file` as JSON, none where the case has no such file.
+fn case(dir: &std::path::Path, file: &str) -> Option<serde_json::Value> {
+    let text = std::fs::read_to_string(dir.join(file)).ok()?;
+    Some(serde_json::from_str(&text).unwrap())
+}
+
+/// **The app contract's cases of a service's answer replay on a computer** (INTERFACE §15.6 (a)); the phone's is
+/// web/tests/contract-cases.test.mjs.
+#[tokio::test]
+async fn the_contract_s_cases_of_a_service_s_answer_replay_on_a_computer() {
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (alex, sam) = wire_pair(alex_dir.path(), sam_dir.path()).await;
+    on_wire::serve(&sam, TELLY, appending);
+    declare(sam_dir.path(), "events", TELLY, "events", &[]);
+    let on = &on_wire::Browser::of(&alex);
+    let label = Label::of(&signing(2).verifying_key().to_bytes(), "events");
+    let host = format!("{label}.localhost:{}", alex.api_addr().port());
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = root.join("../../contract/recordings/app/lentRequest");
+    let mut cases: Vec<_> = (std::fs::read_dir(&root).unwrap())
+        .map(|e| e.unwrap().path())
+        .collect();
+    cases.sort();
+    assert!(!cases.is_empty(), "no case under {}", root.display());
+    for dir in cases {
+        let at = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let state = case(&dir, "state.json").unwrap();
+        let held = (state["group"].as_str(), state["kind"].as_str());
+        assert_eq!(held, (Some(NS), Some("events")), "{at}: the state replayed");
+        let message = case(&dir, "message.json").unwrap();
+        let answered = (&message["status"], message["headers"]["location"].as_str());
+        assert_eq!(
+            answered,
+            (&serde_json::json!(303), Some("/")),
+            "{at}: `appending`'s answer"
+        );
+        let acts = message["headers"]["x-svrngs-append"].as_str().unwrap();
+        let before = written(&alex).len();
+        let post = format!("POST /e HTTP/1.1\r\nConnection: close\r\nContent-Length: 0\r\nx-svrngs-append: events\r\nx-test-append: {acts}\r\n");
+        let (head, _) = asked_on(on, &host, &post).await;
+        let expected = case(&dir, "refusal.json").or_else(|| case(&dir, "answer.json"));
+        let expected = expected.unwrap();
+        let refused = header_values(&head, "x-svrngs-refused");
+        assert_eq!(head[9..12], expected["status"].to_string(), "{at}: {head}");
+        assert_eq!(
+            refused.first().copied(),
+            expected["kind"].as_str(),
+            "{at}: {head}"
+        );
+        let shown = header_values(&head, "x-svrngs-append");
+        assert!(shown.is_empty(), "{at}: the page is never shown it: {head}");
+        let wrote = written(&alex).split_off(before).into_iter();
+        let wrote: Vec<_> = wrote
+            .map(|(kind, ..)| serde_json::json!({ "written": { "group": NS, "kind": kind } }))
+            .collect();
+        assert_eq!(
+            serde_json::json!(wrote),
+            case(&dir, "effects.json").unwrap(),
+            "{at}"
+        );
+    }
     sam.net().close().await;
     alex.net().close().await;
 }

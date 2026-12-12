@@ -398,6 +398,7 @@ async fn nonce_of(on: &mut tokio::net::TcpStream) -> Challenge {
     .await;
     assert_eq!(status, 200, "{answer}");
     let answer: serde_json::Value = serde_json::from_str(&answer).unwrap();
+    assert_eq!(answer["contract"], svrngs_contract::CONTRACT, "{answer}");
     Challenge::try_from(answer["nonce"].as_str().unwrap().to_string()).unwrap()
 }
 
@@ -418,7 +419,13 @@ async fn a_code_asks_only_on_the_connection_and_after_the_proof_it_was_made_for(
     let asking =
         |code: &str| format!("GET /v1/asked HTTP/1.1\r\nHost: {addr}\r\nAuthorization: {code}\r\n");
     let refused = |answer: (u16, String), why: Unasked, row: &str| {
-        let words = serde_json::json!({ "error": why.to_string(), "kind": if why == Unasked::Bearer { "no_bearer" } else { "unasked" } });
+        let word = if why == Unasked::Bearer {
+            "no_bearer"
+        } else {
+            "no_code"
+        };
+        let words =
+            serde_json::json!({ "error": why.to_string(), "kind": "unproven", "refused": word });
         let said = serde_json::from_str(&answer.1).unwrap_or(serde_json::Value::String(answer.1));
         assert_eq!((answer.0, said), (401, words), "{row}");
     };
