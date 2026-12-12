@@ -113,8 +113,12 @@ Your page asks `svrngs/acts`, at its own address.
   wrote it, plus `you` and `you_key` (who's asking), `group`, `people`
   (names), `spans` (each person's time in the group: `person`,
   `person_key`, `joined`, `left`; null while svrngs is still settling who's
-  in), and `link` ([send the link](database.md#send-the-link)). Each entry
-  has `id`, `ts_unix`, `person`, `person_key`, `payload` and `voided`. It
+  in), and `page` and `link`, the group's page and your app's link on it
+  ([send the link](database.md#send-the-link)). Each entry has `id`,
+  `actor` (the key that signed it), `seq` (its place among that key's
+  entries), `ts_unix`, `person`, `person_key`, `payload` and `voided`; a
+  correction also has `corrects`, the entry it replaces, and no `payload`
+  if it only voids, and an entry written for someone has `on_behalf_of`. It
   answers every entry each time, so fold them all on each read. Key on
   `you_key` and `person_key`, show `person`: two people can share a name.
 - **`POST {"op": {...}}`** writes one entry as the person, signed on their
@@ -146,9 +150,12 @@ llama-server
 A lend is found by its program's name: `jellyfin`, `immich`, or whatever
 its lender called it. Your page can only connect to its own address, so it
 reaches each lend there. `GET svrngs-reads` lists the lends of those programs in your group, each
-with its `kind`, `name`, `lender` and `address`, like
-`http://<your app>.localhost:<port>/svrngs-lend/<label>/`. Add the lend's
-own path after it:
+with its `kind`, `name`, `lender` and `address`, where your page asks it.
+Add the lend's own path after the address, and never take it apart: its
+form differs on a computer and on a phone. A lend that asks for a yes also
+has `asks`, its lender's words, `ask` and `stop` ([below](#ask-for-a-yes-before-another-app-uses-yours)),
+and on a computer a carried app's page gets `to`, which opens the lend's
+own page.
 
 ```js
 const { lends } = await (await fetch('svrngs-reads')).json();
@@ -258,7 +265,7 @@ for your language can read it too.
 | Files beside `index.html` | Each file, as the version this person accepted | the browser, for anything from another server or written inside the page |
 | `GET svrngs/acts` | This app's entries, and `you`, `you_key`, `group`, `people`, `spans`, `page`, `link` | `closed` outside the group |
 | `POST svrngs/acts` | One entry, signed as the person: `{op}`, or `{corrects, op}` for one of its own | `closed` for a reader or another app's entry; `limit` past the count; `path` for anything else |
-| `POST svrngs/sql` | With a `schema.sql` beside `index.html`, the app's own database in the group: `{sql, params}`, one read, gives `{rows, more}`; `{write: [op, ...]}`, each op `{insert: <table>, row}`, `{update: <table>, key, set}` or `{delete: <table>, key}`, writes rows by key as the person and gives `{count}`. It never reaches the record | a word below, with the database's own finer word in `refused` and `words`, as the table after the words says |
+| `POST svrngs/sql` | With a `schema.sql` beside `index.html`, the app's own database in the group: `{sql, params}`, one read, gives `{rows, more}`; `{write: [op, ...]}`, each op `{insert: <table>, row}`, `{update: <table>, key, set}` or `{delete: <table>, key}`, writes rows by key as the person and gives `{count}`. A read says `syncing: true` while this computer's copy hasn't caught up. It never reaches the record | a word below, with the database's own finer word in `refused` and `words`, as the table after the words says |
 | `GET svrngs/sql?q=` | That read's `{rows, more}` as an event stream, now and again each time they change; a last `event: ended`, `{error, kind}`, says why one ended | as the read above |
 | `GET svrngs-reads` | The lends this person said yes to: `kind`, `name`, `lender`, `address`, `stop`; `new`, `unanswered` | `closed`, `unlent`, `away` |
 | `GET svrngs-lend/<label>/<path>` | That lend's answer at that path, rebuilt: JSON, plain text, JPEG, PNG or WebP | `unasked`, `stopped`, `closed`, `away`, `limit` |
@@ -465,7 +472,8 @@ and ask with it: `import { ask } from './svrngs.mjs'`, then
 
 `/v1/groups` lists your groups by `id`; `/v1/rail/log` answers every app's
 entries in the group as `ops` (yours are those whose `kind` begins
-`hello/`), each with `id`, `ts_unix`, `person`, `person_key` and `payload`; `/v1/rail/people` lists who's in it. `apps/events/store.mjs`
+`hello/`), each with the fields [`svrngs/acts`](#what-svrngsacts-gives-you) gives an entry, the
+group's own entries with no `payload`; `/v1/rail/people` lists who's in it. `apps/events/store.mjs`
 reads all three in about 40 lines, and `apps/events/server.mjs` writes with
 `x-svrngs-append`.
 
@@ -487,8 +495,8 @@ you read as it comes. `svrngs ask` waits for a whole answer, and this one
 doesn't end.
 
 ```
-{"id":12,"at":"2026-12-03T19:04:05.123Z","direction":"asked-of-you","person":{"name":"Ana","key":"k1..."},"group":"House","lend":"trees","state":"began","path":"direct"}
-{"id":12,"at":"2026-12-03T19:04:05.123Z","direction":"asked-of-you","person":{"name":"Ana","key":"k1..."},"group":"House","lend":"trees","state":"ended","outcome":"answered","status":200,"in":412,"out":1203441,"ms":340,"path":"direct"}
+{"id":12,"at":"2026-12-03T19:04:05.123Z","direction":"asked-of-you","person":{"name":"Ana","key":"k1..."},"group":"g7d...","lend":"trees","state":"began","path":"direct"}
+{"id":12,"at":"2026-12-03T19:04:05.123Z","direction":"asked-of-you","person":{"name":"Ana","key":"k1..."},"group":"g7d...","lend":"trees","state":"ended","outcome":"answered","status":200,"in":412,"out":1203441,"ms":340,"path":"direct"}
 ```
 
 `direction` is `asked-of-you` for an ask of something you lend, and
@@ -498,13 +506,15 @@ lend's address. `outcome` is `answered` with `status`, `refused` with
 lender's svrngs answered you with), `cut` when the asker left before
 an answer, or `unreached` with `why` (`no-path`, `not-admitted`, `asleep`,
 `late` or `failed`). `in` and `out` are the body bytes this computer received
-and sent, and `ms` how long the ask took. `person` is `null` when svrngs
-can't say who asked, and `group` is left out with it. `path` is `direct`,
+and sent, and `ms` how long the ask took. `group` is the group's id, as
+`/v1/groups` lists it; `person` is `null` when svrngs can't say who asked,
+and `group` is left out with it. `path` is `direct`,
 `relayed` or `unknown`. A refusal svrngs gave before passing an ask on is
 one `ended` line with no `began`. If you read too slowly, a line says how
 many you missed: `{"missed":14}`. No line says what was asked: there's no
 path, header or body in it. Nothing is kept, so you see what happens
-while you're listening.
+while you're listening. The feed's fields are still settling: one may
+change before the contract promises it.
 
 ### Ask for a yes before another app uses yours
 

@@ -27,9 +27,12 @@ export const ROUTE = Object.freeze({
   TO: '/svrngs-to',
   ACTS: '/svrngs/acts',
   SQL: '/svrngs/sql',
+  ACTIVITY: '/v1/activity',
   GROUPS: '/v1/groups',
   LENDS: '/v1/lends',
   LENDS_EACH: '/v1/lends/each',
+  RAIL_APPEND: '/v1/rail/append',
+  RAIL_LOG: '/v1/rail/log',
   RAIL_PEOPLE: '/v1/rail/people',
   SOURCE: '/v1/source',
 });

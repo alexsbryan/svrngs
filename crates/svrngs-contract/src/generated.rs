@@ -27,9 +27,12 @@ pub mod route {
     pub const TO: &str = "/svrngs-to";
     pub const ACTS: &str = "/svrngs/acts";
     pub const SQL: &str = "/svrngs/sql";
+    pub const ACTIVITY: &str = "/v1/activity";
     pub const GROUPS: &str = "/v1/groups";
     pub const LENDS: &str = "/v1/lends";
     pub const LENDS_EACH: &str = "/v1/lends/each";
+    pub const RAIL_APPEND: &str = "/v1/rail/append";
+    pub const RAIL_LOG: &str = "/v1/rail/log";
     pub const RAIL_PEOPLE: &str = "/v1/rail/people";
     pub const SOURCE: &str = "/v1/source";
 }
