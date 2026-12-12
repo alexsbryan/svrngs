@@ -560,6 +560,19 @@ impl Folders {
             if local.is_complete() {
                 // A lend's fetch keeps no group's record: its placement's tag holds it.
                 let Some(group) = group else { return Ok(from) };
+                // Our own get can fill the store before its answer is read (a tell woke the loop): await it, not `anew`.
+                while from.is_none() {
+                    match gets.join_next().await {
+                        Some(Ok((part, h, Ok(_)))) => {
+                            let key: &String = order[h];
+                            tracing::debug!(target: "folder", %hash, part, holder = %key, "folder: whole once this fetch's own get was read, so the group's");
+                            from = Some(key.clone());
+                            self.ours_in(group, [hash]).await;
+                        }
+                        Some(_) => {}
+                        None => break,
+                    }
+                }
                 if from.is_none() && !self.ours_of(group, hash).await {
                     return self.anew(hash, group, &order).await.map(Some);
                 }

@@ -51,6 +51,9 @@ BUILT_FROM = ("apps/give/cards/",)
 MAKES_RELEASE = ("scripts/release.sh", "scripts/build-web.sh", "scripts/build-release.sh", "scripts/arch-package.py")
 SHIPPED_KINDS = {".html", ".css", ".ps1", ".yaml", ".yml", ".plist", ".service", ".desktop", ".install"}
 SHIPPED_PLACES = ("crates/", "web/", "resolver/", "packaging/")
+# Kinds where a line opening with "#" is code: a CSS id selector, an HTML or plist line; it hid 46 of look.css's rules.
+# Rust's #[...] lines are still dropped: counting them would move the core's count past its cap, the operator's call.
+HASH_IS_CODE = {".css", ".html", ".plist"}
 BLOCK_COMMENTS = {".html": ("<!--", "-->"), ".css": ("/*", "*/"), ".ps1": ("<#", "#>")}
 GENERATED = {"apps/give/page/vendor/fold.js": "apps/give/fold, by wasm2js (apps/give/fold.test.mjs)",
              "apps/canon/vendor/canon.js": "canon-core at canon 0.5.0, by wasm2js (apps/canon/canon.test.mjs)"}
@@ -80,7 +83,8 @@ def code(text, suffix=""):
     if suffix in BLOCK_COMMENTS:
         start, end = BLOCK_COMMENTS[suffix]
         text = re.sub(re.escape(start) + ".*?" + re.escape(end), "", text, flags=re.S)
-    return [s for s in map(str.strip, text.splitlines()) if s and not s.startswith(("//", "#", "/*", "*"))]
+    line = ("//", "/*", "*") if suffix in HASH_IS_CODE else ("//", "#", "/*", "*")
+    return [s for s in map(str.strip, text.splitlines()) if s and not s.startswith(line)]
 
 
 def release_scripts():

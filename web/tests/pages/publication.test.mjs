@@ -14,9 +14,14 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { open, words } from './twin.mjs';
 
 const AT = 'http://svrngs.localhost:4000';
+const LOOK = readFileSync(
+  new URL('../../../crates/svrngs-node/src/home/look.css', import.meta.url),
+  'utf8',
+);
 const ADA = 'a1'.repeat(32);
 const ADDRESS = 'https://join.example/acorn-basil-cabin-daisy-eagle';
 const LINK = 'https://group.example/#ordinary_invitation';
@@ -138,7 +143,9 @@ test('the host’s controls: each phase drawn from its receipt, one post a press
   page = await open(`${AT}/`, at.answers);
   const code = page.all('.publication code')[1];
   assert.equal(words(code), ADDRESS);
-  assert.match(code.style.cssText, /font-size:\s*1\.4em/);
+  // Large to read aloud, by look.css's rule: neither page runs an inline style.
+  assert.equal(code.getAttribute('class'), 'aloud');
+  assert.match(LOOK, /^ {2}\.publication \{.*(?:\n.*)*?\n {4}\.aloud \{ font-size: 1\.4em; \}/m);
   assert.match(controls(page), /Ends .+Keep this computer on and awake until everyone’s in\./);
   await pressed(page, 'Copy the link');
   await pressed(page, 'Copy the address');
