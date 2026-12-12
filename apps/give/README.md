@@ -178,5 +178,6 @@ name, so one computer keeps one app by that name at a time.
   the page in Chromium; svrngs's acceptance scenarios of Give,
   `crates/svrngs/tests/acceptance/give*.rs`, and its scenes,
   `crates/svrngs/tests/scenes/give.rs` (a start), `give_move.rs` and
-  `give_gone.rs` (a computer gone, then back), play it with real svrngs;
+  `give_gone.rs` (a computer gone, then back, its choices the page's acts
+  with no browser), play it with real svrngs;
   svrn-docs `rings/demo/give.md` is the run-of-show for people.
