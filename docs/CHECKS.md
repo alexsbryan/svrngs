@@ -209,10 +209,13 @@ serde_yaml): its folder calls, limits and refusal words are the code's
 (each `AppRoute`, each `Kind`, each limit's const), and the code's
 are its; and they are the guide's reference tables (`docs/guide/build.md`,
 "The reference", which `svrngs guide` prints), each word with its one
-status, and the guide's are its. The planted inputs: a word in the
+status, each of the database's finer words with the word it is said
+with, and the guide's are its. The planted inputs: a word in the
 document and not in `Kind`; `/svrngs-to` taken out of the document while
 `AppRoute::To` stays; a word in the guide's table and not in the
-document; `kept` at 404 in the guide's table. Each fails a test. A
+document; `kept` at 404 in the guide's table; `not-here` said as `closed`
+there; the database's reads an hour at 3,601 in the document. Each fails a
+test. A
 refusal takes no status (`door::refuse`), so a site that passes one does
 not compile.
 

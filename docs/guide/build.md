@@ -245,7 +245,9 @@ Magnets does four small things any app can copy:
 ## The reference
 
 This is everything an app in a folder can ask of svrngs. A call here never
-changes or goes away; new ones may be added. svrngs's source declares all
+changes or goes away; new ones may be added. That holds within a major
+version of the contract: a break, which is exceedingly rare, is a new
+major, announced long before with a known way to move. svrngs's source declares all
 of it in one file, [`contract/svrngs.yaml`](../../contract/svrngs.yaml),
 in OpenAPI 3.1, with the headers your server gets. svrngs's own code,
 on a computer and on a phone, takes its names from there, and a generator
@@ -256,7 +258,7 @@ for your language can read it too.
 | Files beside `index.html` | Each file, as the version this person accepted | the browser, for anything from another server or written inside the page |
 | `GET svrngs/acts` | This app's entries, and `you`, `you_key`, `group`, `people`, `spans`, `page`, `link` | `closed` outside the group |
 | `POST svrngs/acts` | One entry, signed as the person: `{op}`, or `{corrects, op}` for one of its own | `closed` for a reader or another app's entry; `limit` past the count; `path` for anything else |
-| `POST svrngs/sql` | With a `schema.sql` beside `index.html`, the app's own database in the group: `{sql, params}`, one read, gives `{rows, more}`; `{write: [op, ...]}`, each op `{insert: <table>, row}`, `{update: <table>, key, set}` or `{delete: <table>, key}`, writes rows by key as the person and gives `{count}`. It never reaches the record | `path`, `closed`, `limit` and the others, with a finer word in `refused` and `words`: `not-a-read` for a write sent as SQL, `form`, `sql`, `not-allowed`, `too-long`; `not-yours` for another person's row; `limit` past the count; `too-large` past 65 KiB; `reads` for a reader; `elsewhere` from another device; `full`, as `room`, past the most an app keeps here |
+| `POST svrngs/sql` | With a `schema.sql` beside `index.html`, the app's own database in the group: `{sql, params}`, one read, gives `{rows, more}`; `{write: [op, ...]}`, each op `{insert: <table>, row}`, `{update: <table>, key, set}` or `{delete: <table>, key}`, writes rows by key as the person and gives `{count}`. It never reaches the record | a word below, with the database's own finer word in `refused` and `words`, as the table after the words says |
 | `GET svrngs/sql?q=` | That read's `{rows, more}` as an event stream, now and again each time they change; a last `event: ended`, `{error, kind}`, says why one ended | as the read above |
 | `GET svrngs-reads` | The lends this person said yes to: `kind`, `name`, `lender`, `address`, `stop`; `new`, `unanswered` | `closed`, `unlent`, `away` |
 | `GET svrngs-lend/<label>/<path>` | That lend's answer at that path, rebuilt: JSON, plain text, JPEG, PNG or WebP | `unasked`, `stopped`, `closed`, `away`, `limit` |
@@ -272,6 +274,12 @@ The limits:
 | Entries an app writes as one person | 200 entries at once, then one every 18 seconds |
 | Reads of one lend by an app as one person | 600 reads at once, then 10 a second |
 | What an app sends a lend at once | 1 MiB |
+| Reads of an app's database by one person on a computer | 3,600 reads at once, then one a second |
+| Subscriptions to an app one person keeps open on a computer | 8 open at once; a ninth ends the oldest |
+| An app's database on each computer | 64 MiB, shared evenly by the group's keys |
+
+The database's numbers, the last three rows, are still settling: one may
+change before the contract promises it.
 
 When svrngs answers in place of your app or your lent server, its answer
 carries `x-svrngs-refused` with one of these words; your own answers never
@@ -302,6 +310,29 @@ it says, such as the group's `namespace`, is beside them too.
 | `gone` | 410 | What was asked is gone for good: a group an older svrngs made, or a file past its time | Don't ask again; say it's gone |
 | `unproven` | 401 | A program asked this computer's svrngs without the code made for its connection | Ask through `svrngs ask <route>`, or `apps/client/svrngs.mjs` |
 | `room` | 507 | Your app's database is as large as an app's may be on this computer | Keep less: archive or delete rows people are done with |
+
+`svrngs/sql`'s finer words, each in `refused` beside the word it's said
+with:
+
+| Refused | Word | What happened |
+|---|---|---|
+| `not-a-read` | `path` | SQL that writes, sent as a read: a write names its rows by key |
+| `form` | `path` | A body or an op the form doesn't take |
+| `not-allowed` | `closed` | The SQL reaches past your app's own tables |
+| `too-long` | `path` | The query ran past the most it may, and was stopped |
+| `sql` | `path` | SQLite couldn't run it |
+| `unbuilt` | `fault` | This computer's svrngs was built without cr-sqlite, so it keeps no app's database |
+| `fault` | `fault` | This computer couldn't |
+| `not-here` | `unlent` | This computer keeps no database of your app in this group |
+| `unkept` | `path` | A value or a table the database doesn't keep |
+| `schema` | `fault` | Your app's `schema.sql` makes no database |
+| `not-yours` | `closed` | A write that changes or deletes another person's row |
+| `full` | `room` | Your app's database here is as large as an app's may be |
+| `too-large` | `path` | A write past 65 KiB, the most `svrngs/sql` takes at once |
+| `reads` | `closed` | An app that reads friends' lends writes nothing in the group's database |
+| `elsewhere` | `closed` | A write from a device other than this computer |
+| `limit` | `limit` | Your app read or wrote faster than an app may here |
+| `unsigned` | `closed` | The phone's signer for the group didn't sign the write |
 
 ## Or lend a server on a port
 

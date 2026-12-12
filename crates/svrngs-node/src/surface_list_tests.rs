@@ -9,7 +9,7 @@ use svrngs_core::pass::Label;
 
 use crate::door::limit::READS_A_MINUTE;
 use crate::door::Kind;
-use crate::folder::carried::{ACTS, SQL, WRITES_AN_HOUR};
+use crate::folder::carried::{ACTS, READS_AN_HOUR, SQL, SUBSCRIPTIONS_MOST, WRITES_AN_HOUR};
 use crate::origin::SEND_MAX;
 use crate::surface::{AppRoute, GUIDE, LEND_PATH, READS_PATH, STOP_SUFFIX, TO_PATH};
 
@@ -50,15 +50,16 @@ fn kinds(doc: &Value) -> BTreeSet<String> {
     strings(&doc["components"]["schemas"]["Kind"]["x-extensible-enum"])
 }
 
-/// Each refusal word with its one status, `<word> <status>`, from its row.
-fn statuses(doc: &Value) -> BTreeSet<String> {
-    let rows = doc["components"]["schemas"]["Kind"]["x-svrngs-words"].as_mapping();
+/// Each word of `schema` with what its row maps it to, `<word> <to>`: a refusal word's one status, a finer word's word.
+fn mapped(doc: &Value, schema: &str, to: &str) -> BTreeSet<String> {
+    let rows = doc["components"]["schemas"][schema]["x-svrngs-words"].as_mapping();
     let row = |(w, r): (&Value, &Value)| {
-        format!(
-            "{} {}",
-            w.as_str().unwrap_or_default(),
-            r["status"].as_u64().unwrap_or_default()
-        )
+        let to = &r[to];
+        let to = to.as_u64().map_or_else(
+            || to.as_str().unwrap_or_default().to_string(),
+            |s| s.to_string(),
+        );
+        format!("{} {to}", w.as_str().unwrap_or_default())
     };
     rows.expect("each word has a row").iter().map(row).collect()
 }
@@ -126,6 +127,17 @@ fn limits() -> BTreeSet<String> {
             reads / 60
         ),
         format!("send {SEND_MAX} | {} MiB", SEND_MAX >> 20),
+        format!(
+            "sql-reads {READS_AN_HOUR} | {},{:03} reads at once, then one a second",
+            READS_AN_HOUR / 1000,
+            READS_AN_HOUR % 1000
+        ),
+        format!("subscriptions {SUBSCRIPTIONS_MOST} | {SUBSCRIPTIONS_MOST} open at once; a ninth ends the oldest"),
+        format!(
+            "room {} | {} MiB, shared evenly by the group's keys",
+            svrngs_db::SIZE_MOST,
+            svrngs_db::SIZE_MOST >> 20
+        ),
     ]
     .into_iter()
     .collect()
@@ -208,8 +220,8 @@ fn the_document_is_the_code_s_and_the_code_s_is_the_document() {
     }
 }
 
-/// The guide's reference is the document's, each way: calls, limits, words and statuses. Planted: a word only in the
-/// guide; `kept` at 404 there.
+/// The guide's reference is the document's, each way: calls, limits, words and statuses, the database's words. Planted:
+/// a word only in the guide; `kept` at 404 there; `not-here` said as `closed`.
 #[test]
 fn the_guide_s_reference_is_the_document_and_the_document_is_the_reference_s() {
     let doc = document();
@@ -247,8 +259,16 @@ fn the_guide_s_reference_is_the_document_and_the_document_is_the_reference_s() {
         .into_iter()
         .map(|w| w.replace('`', ""));
     assert_eq!(
-        statuses(&doc),
+        mapped(&doc, "Kind", "status"),
         said.collect(),
         "the document's words and their statuses, then the guide's"
+    );
+    let finer = reference("Refused", &[0, 1])
+        .into_iter()
+        .map(|w| w.replace('`', ""));
+    assert_eq!(
+        mapped(&doc, "SqlWord", "kind"),
+        finer.collect(),
+        "the document's database words and the word each is said with, then the guide's"
     );
 }

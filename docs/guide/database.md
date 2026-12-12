@@ -190,11 +190,18 @@ A delete beats an edit it never saw, so archive with a column rather than
 delete a row people still edit.
 
 A person's writes are limited, about 30 a minute for each app, with an
-hour's worth at once. Past that, a write is answered 429, `refused:
-"limit"`, with a `Retry-After` in seconds. A list of 300 rows is one write.
+hour's worth at once, and their reads to 3,600 at once, then one a second.
+Past that, a write or a read is answered 429, `refused: "limit"`, with a
+`Retry-After` in seconds. A list of 300 rows is one write.
 One write is at most 65 KiB of JSON, several hundred short rows; past
 that it's answered 400, `refused: "too-large"`, nothing of it kept. Send
 a longer list in parts.
+
+Each computer keeps at most 64 MiB of your app's database, shared evenly by
+the group's keys. Past a key's share, a write is answered 507, `refused:
+"full"`, its word `room`: archive or delete rows people are done with. These
+numbers are still settling, as are what `full` and `syncing` mean: one may
+change before the contract promises it.
 
 A write works the same from a computer and from a phone. An app that reads
 your friends' lends (`reads.txt`) can't write the group's database.

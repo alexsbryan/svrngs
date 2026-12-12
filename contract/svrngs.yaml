@@ -248,7 +248,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Source"
 components:
-  # The most of what an app asks, each as the guide's limits table says it.
+  # The most of what an app asks, each as the guide's limits table says it. One marked
+  # `x-svrngs-settling` may change in a revision until the event it names.
   x-svrngs-limits:
     entry:
       most: 65536
@@ -266,6 +267,21 @@ components:
       most: 1048576
       said: 1 MiB
       description: What an app sends a lend at once
+    sql-reads:
+      most: 3600
+      said: 3,600 reads at once, then one a second
+      description: Reads of an app's database by one person on a computer
+      x-svrngs-settling: until how a group's computers share an app's room is settled
+    subscriptions:
+      most: 8
+      said: 8 open at once; a ninth ends the oldest
+      description: Subscriptions to an app one person keeps open on a computer
+      x-svrngs-settling: until how a group's computers share an app's room is settled
+    room:
+      most: 67108864
+      said: 64 MiB, shared evenly by the group's keys
+      description: An app's database on each computer
+      x-svrngs-settling: until how a group's computers share an app's room is settled
   parameters:
     Label:
       name: label
