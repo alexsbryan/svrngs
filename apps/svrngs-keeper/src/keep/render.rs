@@ -2,10 +2,10 @@
 //! A program's file as text, pure; a native unit is Keeper's render byte for byte (unit.rs `native`), so a lend kept to
 //! one renews with nothing asked.
 
-use svrngs_keeper::card::{HealthTest, Native as Given};
-use svrngs_keeper::rules::Rules;
-use svrngs_keeper::systemd::escape_specifiers;
-use svrngs_keeper::unit;
+use crate::card::{HealthTest, Native as Given};
+use crate::rules::Rules;
+use crate::systemd::escape_specifiers;
+use crate::unit;
 
 use super::{Agents, Boot, Host, Images, Kind, Name, Program, Source, State, Want};
 
@@ -23,9 +23,7 @@ pub fn text(name: &Name, program: &Program, host: &Host) -> String {
         (Source::Images { images, .. }, Host::Systemd { .. }) => {
             container(name, images, &program.rules, program.want, program.boot)
         }
-        (Source::Images { images, .. }, Host::Launchd(agents)) => {
-            images_agent(name, images, &program.rules, agents)
-        }
+        (Source::Images { images, .. }, Host::Launchd(agents)) => images_agent(name, images, &program.rules, agents),
     }
 }
 
@@ -56,11 +54,7 @@ pub fn takes(was: &str, now: &str, kind: Kind, state: &State) -> Takes {
     };
     let (before, after) = (lines(was), lines(now));
     let mut changed = before.symmetric_difference(&after);
-    let reloaded = changed.all(|line| {
-        RELOADED
-            .iter()
-            .any(|key| line.starts_with(&format!("{key}=")))
-    });
+    let reloaded = changed.all(|line| RELOADED.iter().any(|key| line.starts_with(&format!("{key}="))));
     let most = after
         .iter()
         .find_map(|line| line.strip_prefix("MemoryMax=")?.parse::<u64>().ok());
@@ -92,26 +86,17 @@ fn agent(name: &Name, native: &Given, agents: &Agents) -> String {
     let mut words = native.command.iter();
     let program = path(words.next().map(String::as_str).unwrap_or_default());
     let argv0 = native.argv0.clone().unwrap_or_else(|| program.clone());
-    let args: Vec<String> = std::iter::once(argv0)
-        .chain(words.map(|word| path(word)))
-        .collect();
+    let args: Vec<String> = std::iter::once(argv0).chain(words.map(|word| path(word))).collect();
     plist(name, &program, &args, &path(&native.folder), agents, "")
 }
 
 /// Keeper's plist for `name`, running `program` with `args` in `folder`; a native agent leaves out `exit`, so it stays
 /// Keeper's byte for byte.
-fn plist(
-    name: &Name,
-    program: &str,
-    args: &[String],
-    folder: &str,
-    agents: &Agents,
-    exit: &str,
-) -> String {
+fn plist(name: &Name, program: &str, args: &[String], folder: &str, agents: &Agents, exit: &str) -> String {
     let string = |s: &str| format!("<string>{}</string>", xml_escape(s));
     let log = format!("{}/{}/program.log", agents.logs, name.as_str());
     format!(
-        include_str!("../../../../apps/svrngs-keeper/src/launchd.plist"),
+        include_str!("../launchd.plist"),
         label = string(&format!("{}{}", agents.labels, name.as_str())),
         program = string(program),
         args = args.iter().map(|a| string(a)).collect::<String>(),
@@ -153,10 +138,7 @@ fn images_agent(name: &Name, images: &Images, rules: &Rules, agents: &Agents) ->
         let ro = if m.read_only { ":ro" } else { "" };
         let source = m.volume.as_ref().map(|v| format!("{n}-{v}:"));
         let target = m.target.as_str();
-        args.push(format!(
-            "--volume={}{target}{ro}",
-            source.unwrap_or_default()
-        ));
+        args.push(format!("--volume={}{target}{ro}", source.unwrap_or_default()));
     }
     let asked = card.asks.iter().flat_map(|a| a.sets.iter());
     for (key, value) in service.environment.iter().chain(asked) {
@@ -175,10 +157,7 @@ fn images_agent(name: &Name, images: &Images, rules: &Rules, agents: &Agents) ->
     // Its person's most memory, with no swap, else its card's own.
     let memory = rules.memory.map(|m| m.bytes()).or(service.memory);
     if let Some(bytes) = memory {
-        args.extend([
-            format!("--memory={bytes}"),
-            format!("--memory-swap={bytes}"),
-        ]);
+        args.extend([format!("--memory={bytes}"), format!("--memory-swap={bytes}")]);
     }
     if let Some(cores) = rules.cores {
         args.push(format!("--cpus={cores}"));
@@ -263,10 +242,7 @@ fn container(name: &Name, images: &Images, rules: &Rules, want: Want, boot: Boot
         lines.push(format!("WorkingDir={}", escape_specifiers(dir)));
     }
     if let Some(platform) = &service.platform {
-        lines.push(format!(
-            "PodmanArgs=--platform={}",
-            escape_specifiers(platform)
-        ));
+        lines.push(format!("PodmanArgs=--platform={}", escape_specifiers(platform)));
     }
     if let Some(bytes) = service.memory {
         lines.push(format!("PodmanArgs=--memory={bytes}"));
@@ -278,11 +254,7 @@ fn container(name: &Name, images: &Images, rules: &Rules, want: Want, boot: Boot
     if let Some(command) = &service.command {
         lines.push(format!(
             "Exec={}",
-            command
-                .iter()
-                .map(|w| quoted(w))
-                .collect::<Vec<_>>()
-                .join(" ")
+            command.iter().map(|w| quoted(w)).collect::<Vec<_>>().join(" ")
         ));
     }
     if let Some(h) = &service.health {
@@ -292,10 +264,7 @@ fn container(name: &Name, images: &Images, rules: &Rules, want: Want, boot: Boot
         lines.push(format!("HealthCmd={}", escape_specifiers(&test)));
         lines.push(format!("HealthInterval={}ms", h.interval.as_millis()));
         lines.push(format!("HealthTimeout={}ms", h.timeout.as_millis()));
-        lines.push(format!(
-            "HealthStartPeriod={}ms",
-            h.start_period.as_millis()
-        ));
+        lines.push(format!("HealthStartPeriod={}ms", h.start_period.as_millis()));
         lines.push(format!("HealthRetries={}", h.retries));
     }
     let install = match want {
@@ -330,9 +299,7 @@ fn container(name: &Name, images: &Images, rules: &Rules, want: Want, boot: Boot
 fn quoted(word: &str) -> String {
     format!(
         "\"{}\"",
-        escape_specifiers(word)
-            .replace('\\', "\\\\")
-            .replace('"', "\\\"")
+        escape_specifiers(word).replace('\\', "\\\\").replace('"', "\\\"")
     )
 }
 

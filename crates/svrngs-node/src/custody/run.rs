@@ -102,7 +102,7 @@ struct Here<'a> {
     report: Report,
     me: String,
     /// The Podman the controller runs programs of images by here
-    /// (keep/os.rs `Os::podman`), or why there is none.
+    /// (svrngs-keeper keep/os.rs `Os::podman`), or why there is none.
     podman: Result<Podman, String>,
     now: u64,
 }
@@ -835,7 +835,7 @@ impl Here<'_> {
             asks: None,
             sign_in: false,
             readers: false,
-            raw: raw_of(protocol),
+            raw: protocol.raw(),
             audience: crate::lend::Audience::Selected(vec![group.into()]),
             pid: None,
             replace: false,
@@ -1409,15 +1409,6 @@ pub(super) fn write(path: &Path, text: &str) -> bool {
         tracing::warn!(target: "custody", %why, "custody: a file of its own could not be written");
     }
     written.is_ok()
-}
-
-/// A door's protocol, as a lend carries it.
-fn raw_of(protocol: Protocol) -> Option<crate::lend::Raw> {
-    match protocol {
-        Protocol::Http => None,
-        Protocol::Tcp => Some(crate::lend::Raw::Tcp),
-        Protocol::Udp => Some(crate::lend::Raw::Udp),
-    }
 }
 
 /// Whether `ports`, a line each as `launchd::ports` gives them, publish `port` over UDP at 127.0.0.1, as custody's agent

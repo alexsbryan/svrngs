@@ -1,8 +1,11 @@
 # svrngs-keeper: the library of what is kept running on this computer (svrn-docs
 # rings/current/HOSTING_AND_GIVE_BOUNDARY.md): the card an app is written as,
 # the runtime that keeps one in rootless podman (and, on a Mac, its machine),
-# a program's rules, and the author's check of a card. svrngs's node keeps
-# programs by it (crates/svrngs-node/src/keep.rs, and custody for Give's apps).
+# a program's rules, the author's check of a card, and the controller that
+# keeps programs running (src/keep.rs). svrngs's node drives that controller
+# (crates/svrngs-node/src/keep.rs, and custody for Give's apps), telling it
+# only what its seam asks: who answers on a port (keep/os.rs `Answers`) and,
+# on a Mac, its account and labels (keep/launchd.rs `Mac`).
 #
 # It links no svrngs crate and no Give, and takes nothing from the workspace's
 # tables (tests/surface.rs holds that). It is a member of the svrngs workspace
@@ -26,6 +29,10 @@ shlex = "2"
 tar = "0.4"
 thiserror = "2"
 tracing = "0.1"
+
+[features]
+# The model service manager (src/keep/tests/model.rs), for svrngs-node's tests of its layers over the controller.
+model = []
 
 [dev-dependencies]
 # The forked systemd tests' scratch folder (src/systemd/tests.rs).

@@ -396,18 +396,9 @@ pub fn admit(
             });
         }
     }
+    // A group starts cut over (EUDOXIA_JUDGE §2c, G3): `pass::entry` above counts a holder's line only with its
+    // person's approval of its exact content.
     let mut authentic = selected;
-
-    // A group starts cut over (EUDOXIA_JUDGE §2c, G3): a holder's line counts only with its person's approval of its
-    // exact content. Before voids, by design.
-    authentic.retain(|id, op| {
-        let allowed = op.kind.grant.as_ref().is_none_or(|p| p.op.is_some());
-        if !allowed {
-            tracing::debug!(target: "rail:admit", %id, "grant: refused — a holder's line naming no approved content");
-            gaps.push(RailGap::Ungranted { id: id.clone(), actor: op.actor.clone(), why: crate::grant::Why::Unapproved });
-        }
-        allowed
-    });
 
     // The chain: each act names its author's act at seq − 1 (U2; DESIGN §6), judged over authentic acts by derived id;
     // an unheld parent is a SequenceHole.

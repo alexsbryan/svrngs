@@ -428,8 +428,20 @@ fn a_visit_key_and_a_removed_key_are_served_no_member_s_protocol() {
         joined: None,
     };
     rail.commit("house", &removal).unwrap().unwrap();
+    svrngs_core::tests_support::let_in(
+        ("house", &actor_of(&key(1))),
+        (&key(4), "dee", svrngs_core::Device::Browser),
+        |mint| {
+            rail.commit("house", mint).unwrap().unwrap().lines()[0]
+                .id
+                .clone()
+        },
+        |redeem| drop(rail.commit("house", redeem).unwrap().unwrap()),
+    );
     let dialer = |seed: u8| PublicKey::from_bytes(key(seed).verifying_key().as_bytes()).unwrap();
     for (who, seed, alpn, served) in [
+        ("dee's browser", 4, Alpn::Member, Some(Alpn::Member)),
+        ("dee's browser, on Blobs (B14)", 4, Alpn::Blobs, None),
         ("bo", 2, Alpn::Member, Some(Alpn::Member)),
         ("bo", 2, Alpn::Blobs, Some(Alpn::Blobs)),
         ("Sam's visit key", 9, Alpn::Member, None),

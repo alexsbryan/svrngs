@@ -110,8 +110,13 @@ pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Resu
         (Err(Unsent::Held(held)), _, Ok(read))
             if held == Hold::Unapproved || held == Hold::Another && follows =>
         {
-            let answering = net.answering(lend.raw(), port, None).await;
-            adopted(dir, lend, read, answering, Vouch::Follows)
+            // svrngs's own copy stays held, for its lender to approve as the job svrngs keeps (keep-running.js `carry`).
+            if held == Hold::Another && keepers_copy(net, lend, read).await {
+                Err(Unsent::Held(held))
+            } else {
+                let answering = net.answering(lend.raw(), port, None).await;
+                adopted(dir, lend, read, answering, Vouch::Follows)
+            }
         }
         (Ok(()), _, Ok((_, took))) if unread => {
             let answering = net.answering(lend.raw(), port, None).await;
@@ -122,6 +127,24 @@ pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Resu
     };
     tracing::debug!(target: "door", lend = %lend.name, held, ?judged, "door: a lend's port judged, approved afresh unless its approval is held");
     held_in_file(dir, lend, (judged, &read))
+}
+
+/// Whether `read` is the job svrngs keeps `lend`'s program as ([`crate::job::kept_as`]), so not the program it follows.
+#[cfg(unix)]
+async fn keepers_copy(net: &dyn Net, lend: &Lend, read: &(Read, Took)) -> bool {
+    let Ok(name) = crate::keep::Name::new(lend.name.as_str()) else {
+        return false;
+    };
+    let job = net.job(crate::job::kept_as(&name), cgroup(read)).await;
+    let copy =
+        (job.as_ref()).is_ok_and(|j| job_approval(j, &read.0, &read.1, lend.raw()).is_some());
+    tracing::debug!(target: "door", lend = %lend.name, copy, unread = ?job.as_ref().err(), "door: whether what answers is the job svrngs keeps the lend's program as, left held for its lender");
+    copy
+}
+
+#[cfg(not(unix))]
+async fn keepers_copy(_: &dyn Net, _: &Lend, _: &(Read, Took)) -> bool {
+    false
 }
 
 /// The cgroup a unit's read is kept by ([`Net::job`]): what took the connection, else the one a datagram's sockets share.

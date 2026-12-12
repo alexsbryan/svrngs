@@ -887,7 +887,10 @@ test('a lend’s link says what it opens and whose, in a tab of its own, and les
 // button, where the press is the yes. Another computer's lend at an address
 // has its Play in its Address popover, so its cell has one way in, its
 // name (wifi.js `Address`); this computer's own, and an app the group's
-// folder carries, have none. What is yours is "your …".
+// folder carries, have none. What is yours is "your …". A port's name is
+// a line of its own and its local port is under its Connect, never floated
+// beside them. Planted, watched failing: V1.22.0's play.js, the port's
+// field before Connect, and look.css's `label.port { float: right }`.
 test('each grid of the index is under the sentence its cells share, and a cell says only what differs', async () => {
   const bo = { key: BO, person: 'bo', raw: 'udp' };
   const lent = [
@@ -909,10 +912,15 @@ test('each grid of the index is under the sentence its cells share, and a cell s
     'bo’s notes (k) Address',
     'your shelf (k) Address',
     'Open your page (k) It also opens your friends’ films as you, and they can see what it asks. Address',
-    `bo’s echo (k) Local port (optional) ${CONNECT}`,
-    `bo’s game (k) Local port (optional) ${CONNECT}`,
+    `bo’s echo (k) ${CONNECT} Local port (optional)`,
+    `bo’s game (k) ${CONNECT} Local port (optional)`,
     'your mine (k) A port this computer lends.',
   ]);
+  const name = '#home .index > ul > li > span.name';
+  assert.deepEqual(page.text(name), ['bo’s echo (k)', 'bo’s game (k)', 'your mine (k)']);
+  const look = readFileSync(new URL('look.css', HOME), 'utf8');
+  assert.match(look, /^\.also, div\.index \.name \{ display: block; \}$/m);
+  assert.doesNotMatch(look.match(/^.*label\.port \{.*$/m)?.[0] ?? 'none', /float|none/);
   assert.deepEqual(
     [
       ...page.text('#home .index > ul > li > form button'),
@@ -1213,6 +1221,35 @@ test('each lend is one line, its settings on its page, and the wide button is th
 // A name not lent here says so. Planted, watched failing: lent-row.js
 // drawing Change as a fold on the line (no link, no page); `Mine`
 // offering its fold on a held lend.
+// A bundle's other lend (GIVE §6.1) is a line under its main's, in a list of
+// its own, laid out as every lend line is: look.css's line rule holds it, and
+// its list takes the line's full width. Planted, watched failing: V1.22.0's
+// look.css, `#lent > ul > li`, which left valheim-52337 a half-width row
+// reading "code suggestedConfigure".
+test('a bundle’s other lend is a line as its main’s is, under it', async () => {
+  const lent = [
+    lend('valheim', { raw: 'udp' }),
+    lend('valheim-52337', { raw: 'udp', part_of: 'valheim' }),
+  ];
+  const page = await home(ada({ lent }), '/?view=computer');
+  const look = readFileSync(new URL('look.css', HOME), 'utf8');
+  // The first rule whose selector ends at `tag` and whose declarations start `what`.
+  const rule = (tag, what) =>
+    look.match(new RegExp(`^(#lent[^{]* ${tag}) \\{ ${what}`, 'm'))?.[1] ?? 'none';
+  const lines = page.all(rule('li', 'display: flex; flex-wrap: wrap; align-items: baseline'));
+  const configured = (li) =>
+    li.childNodes.some((a) => a.localName === 'a' && words(a) === 'Configure');
+  const each = page.all('#lent li').filter(configured);
+  assert.equal(each.length, 2);
+  assert.ok(
+    each.every((li) => lines.includes(li)),
+    rule('li', 'display: flex'),
+  );
+  assert.deepEqual(page.text(`${rule('ul', 'flex-basis: 100%; margin')} > li > span`), [
+    'valheim-52337',
+  ]);
+});
+
 test('a lend’s Configure is a link to its own page, which holds its settings', async () => {
   const lent = [
     lend('shelf', { holds: 'lock' }),
@@ -2129,7 +2166,9 @@ test('Play in one group’s index is said on in every index, and its Stop too', 
   const cells = () =>
     page
       .all('#home section .index li')
-      .filter((td) => td.textContent.match(new RegExp(`(${CONNECT}|Stop)$`)))
+      .filter((td) =>
+        words(td).match(new RegExp(`(${CONNECT}|Stop)( Local port \\(optional\\))?$`)),
+      )
       .map(words);
   assert.equal(cells().length, 2, cells().join('\n'));
   const [house, flat] = page.all('#home section .index');
@@ -2141,7 +2180,9 @@ test('Play in one group’s index is said on in every index, and its Stop too', 
   );
   await page.press(`#${id(flat)} .index li button`, 'Stop');
   assert.ok(
-    cells().every((cell) => !cell.includes('Connect to') && cell.endsWith(CONNECT)),
+    cells().every(
+      (cell) => !cell.includes('Connect to') && cell.endsWith(`${CONNECT} Local port (optional)`),
+    ),
     cells().join('\n'),
   );
   assert.deepEqual(turns, [

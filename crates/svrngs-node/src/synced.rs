@@ -650,6 +650,7 @@ impl Folders {
         let kept = self.data_dir.join(format!("synced-{group}-{folder}.json"));
         // Kept state read once, then held and written on change (perf-2 f); unreadable is never read as nothing held,
         // or every file would resend without a base.
+        let first = held.is_none();
         let held = match held {
             Some(held) => held,
             None => {
@@ -802,7 +803,14 @@ impl Folders {
             .filter(|p| p.folder == folder && !p.path.never_synced())
             .collect();
         let (fetched, unwritten, waiting) = self
-            .apply(dir, folder, (&placed, &awaiting), &holders, held, &taken)
+            .apply(
+                dir,
+                (group, folder),
+                (&placed, &awaiting),
+                &holders,
+                held,
+                &taken,
+            )
             .await;
         hold.extend(fetched);
         self.waiting
@@ -815,6 +823,12 @@ impl Folders {
             synced.map_err(|e| FolderError::Store(dir.into(), e.to_string()))?;
             tracing::debug!(target: "folder", folder, held = hold.len(), "synced: what the step took or fetched made durable");
         }
+        // Each new version tagged as this group's; all at a first read, so a kept state from before the tags counts.
+        let new = held
+            .iter()
+            .filter(|(path, h)| first || was.get(*path) != Some(*h));
+        let new: Vec<_> = new.map(|(_, h)| Hash::from(*h.p.hash.as_bytes())).collect();
+        self.ours_in(group, new).await;
         let wrote = match *held == was {
             true => Ok(()),
             false => write_whole(&kept, &serde_json::to_vec(&held).unwrap_or_default()),
@@ -831,7 +845,7 @@ impl Folders {
     async fn apply(
         &self,
         dir: &Path,
-        folder: &str,
+        (group, folder): (&str, &str),
         (placed, awaiting): (&[&Placed], &BTreeSet<String>),
         standing: &Holders,
         held: &mut BTreeMap<SyncPath, Held>,
@@ -911,7 +925,7 @@ impl Folders {
         let fetched = n0_future::stream::iter(fetches)
             .map(|(p, expected)| async move {
                 let tag = self
-                    .fetch_placed(folder, &p, root, standing, expected)
+                    .fetch_placed((group, folder), &p, root, standing, expected)
                     .await;
                 (p, tag)
             })
@@ -962,7 +976,7 @@ impl Folders {
     )]
     async fn fetch_placed(
         &self,
-        folder: &str,
+        (group, folder): (&str, &str),
         p: &Placed,
         root: &super::confined::Root,
         standing: &Holders,
@@ -976,7 +990,7 @@ impl Folders {
         let fetched = Instant::now();
         let mut from = vec![p.entry.key.clone()];
         from.extend(standing.iter().filter(|k| **k != p.entry.key).cloned());
-        if let Err(why) = self.hold(hash, &from).await {
+        if let Err(why) = self.hold(hash, Some(group), &from).await {
             tracing::warn!(target: "folder", folder, path = %p.path, %hash, ?why, "synced: not written — no member gave it, verified");
             return Err(Unfetched::NoHolder);
         }

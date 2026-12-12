@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -100,6 +101,15 @@ class Verdict(unittest.TestCase):
         self.assertEqual(self.run_again(self.one()), 0)
         self.assertEqual((self.at / "asked").read_text(), "test --quiet -p svrngs --test play -- --exact m::bad_one --test-threads=1\n")
         self.assertIn("play::m::bad_one", (self.at / "target/could-not-judge/tests.step").read_text())
+        # Not in a whole run, so no row for the verdict's note; check.sh's own run sets the variable, so it is cleared here.
+        with mock.patch.dict(os.environ):
+            os.environ.pop("SVRNGS_RUN_BEGAN", None)
+            shutil.rmtree(self.at / "target")
+            self.assertEqual(self.run_again(self.one()), 0)
+            self.assertFalse((self.at / "target/scoreboard/flaked.tsv").exists())
+            os.environ["SVRNGS_RUN_BEGAN"] = "2026-12-11T00:00:00Z"
+            self.assertEqual(self.run_again(self.one()), 0)
+        self.assertEqual((self.at / "target/scoreboard/flaked.tsv").read_text(), "2026-12-11T00:00:00Z\ttests\tplay::m::bad_one\n")
         self.assertEqual((self.at / "target/again/tests.log").read_text(), self.one())
         self.assertFalse((self.at / "target/again/first/acceptance").exists())
 

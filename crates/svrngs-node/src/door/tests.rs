@@ -949,7 +949,7 @@ fn sams_visit(rail: &RingRail, until: i64, opens: &[(u8, &str)]) -> (crate::OpId
 fn guest_at(rail: &RingRail, me: u8, lend: &Lend, now: i64) -> Result<String, (String, String)> {
     let visit = rail.visit_anywhere(&actor(9)).expect("the visit is held");
     let label = lend.label(&key(me).verifying_key().to_bytes());
-    match guest_of(visit, &actor(9), (&label, Some(lend)), now) {
+    match guest_of(rail, visit, &actor(9), (&label, Some(lend)), now) {
         Ok((group, host, guest)) => Ok(format!("{guest} in {group}, {host}'s")),
         Err(r) => {
             let (_, kind, words) = said(&r);
@@ -1384,12 +1384,12 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
         ("crates/svrngs-node/src/publication.rs", "dial: the short invitation resolver"),
         ("crates/svrngs-node/src/http.rs", "dial: the one client"),
         ("crates/svrngs-node/src/http.rs", "dial: the one client"),
-        ("crates/svrngs-node/src/keep/ready.rs", "dial: local readiness, without share credentials"),
+        ("apps/svrngs-keeper/src/keep/ready.rs", "dial: local readiness, without share credentials"),
         // svrngs's own API, asked only once it proves it holds the token.
         ("crates/svrngs-node/src/api.rs", "dial: svrngs's own API, proved before it is asked"),
         ("crates/svrngs/src/cli.rs", "dial: a group's page"),
         // The clock and randomness, at their adapters (clippy.toml).
-        ("crates/svrngs-node/src/keep/ready.rs", "the local readiness probe waits at the edge"),
+        ("apps/svrngs-keeper/src/keep/ready.rs", "the local readiness probe waits at the edge"),
         ("apps/svrngs-keeper/src/runtime.rs", "a snapshot is named for when it was taken"),
         ("apps/svrngs-keeper/src/runtime.rs", "a snapshot times its pause"),
         ("crates/svrngs-node/src/api.rs", "draws the record's token"),
@@ -1402,13 +1402,14 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
         ("crates/svrngs-node/src/door.rs", "the door's and the relay's clock: whether a pass has lapsed, and until when a computer's own lasts"),
         ("crates/svrngs-node/src/door/feed.rs", "the door's clock: when an ask began"),
         ("crates/svrngs-node/src/folder.rs", "the fetch is an adapter: it times what a holder takes, and when one did not answer"),
+        ("crates/svrngs-node/src/folder.rs", "an adapter: it marks when a holder did not answer"),
         ("crates/svrngs-node/src/folder.rs", "the sweep's adapter reads when it asks, so a lapse is read against it"),
-        ("crates/svrngs-node/src/folder.rs", "times each get's read of the record for its trace (perf-1); no decision reads it"),
+        ("crates/svrngs-node/src/folder.rs", "the pace's adapter: it reads the clock at each tick, write and get, and times each get's read of the record"),
         ("crates/svrngs-node/src/folder.rs", "times the fetch's dial, first byte and last byte for their trace (perf-1); no decision reads it"),
         ("crates/svrngs-node/src/group.rs", "draws a group's salt"),
         ("crates/svrngs-node/src/invite.rs", "draws a link's secret"),
         (
-            "crates/svrngs-node/src/keep/control.rs",
+            "apps/svrngs-keeper/src/keep/control.rs",
             "the controller's loop is its edge, its tick kept by the clock",
         ),
         ("crates/svrngs-node/src/ring_sync.rs", "times a round for its trace; no decision reads it"),

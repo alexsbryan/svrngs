@@ -58,8 +58,9 @@ pub struct Door {
     pub protocol: Protocol,
 }
 
-/// The three a door can be (GIVE.md §4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The three a door can be (GIVE.md §4), as a card and Give's shelf spell them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Protocol {
     Http,
     Tcp,
@@ -74,15 +75,30 @@ impl Protocol {
             Protocol::Udp => Transport::Udp,
         }
     }
+
+    /// The bytes a lend of it carries raw; none for HTTP, which the door reads.
+    pub fn raw(self) -> Option<Transport> {
+        (self != Protocol::Http).then_some(self.transport())
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How a port's bytes travel: podman's publish, and a raw lend's as svrngs declares it (`"raw": "udp"`), its `lend::Raw`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Transport {
-    Tcp,
     Udp,
+    Tcp,
 }
 
 impl Transport {
+    /// Its name as a person reads it, and as svrngs's door's opening names it.
+    pub fn said(self) -> &'static str {
+        match self {
+            Transport::Udp => "UDP",
+            Transport::Tcp => "TCP",
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Transport::Tcp => "tcp",

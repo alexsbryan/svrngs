@@ -946,7 +946,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ccc2776f0c61eca1ca32528f85548abd1a4be8fb53d1b21c013e4f18da1e7090"
 dependencies = [
  "data-encoding",
- "syn 2.0.119",
+ "syn 1.0.109",
 ]
 
 [[package]]
@@ -1263,7 +1263,7 @@ dependencies = [
 [[package]]
 name = "eudoxia"
 version = "0.1.0"
-source = "git+https://github.com/alexsbryan/eudoxia?rev=0bdf9cd4a983d1128d99e4abb12a42830ff217d8#0bdf9cd4a983d1128d99e4abb12a42830ff217d8"
+source = "git+https://github.com/alexsbryan/eudoxia?rev=5b0d3722631c958590e58550ab994c1cee1db211#5b0d3722631c958590e58550ab994c1cee1db211"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "serde",
@@ -1274,7 +1274,7 @@ dependencies = [
 [[package]]
 name = "eudoxia-community"
 version = "0.1.0"
-source = "git+https://github.com/alexsbryan/eudoxia?rev=0bdf9cd4a983d1128d99e4abb12a42830ff217d8#0bdf9cd4a983d1128d99e4abb12a42830ff217d8"
+source = "git+https://github.com/alexsbryan/eudoxia?rev=5b0d3722631c958590e58550ab994c1cee1db211#5b0d3722631c958590e58550ab994c1cee1db211"
 dependencies = [
  "eudoxia",
  "serde",

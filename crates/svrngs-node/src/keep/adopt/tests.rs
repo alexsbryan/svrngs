@@ -5,9 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::super::tests::{images_card, name, native_card, starts, Held, Model, RUN};
 use super::*;
 use crate::keep::{plan, status, Effect, Kind, Status, Waits};
+use svrngs_keeper::keep::model::{images_card, name, native_card, starts, Held, Model, RUN};
 
 fn mine() -> Origin {
     Origin("mine".into())
@@ -336,4 +336,50 @@ fn a_lend_approved_to_keeper_s_program_is_granted_the_job_svrngs_runs_it_as() {
 
     carried(dir.path(), &now.keep);
     assert_eq!(written(&pad), 2, "carried once");
+}
+
+/// **A lend following the program it is named for is granted the job svrngs runs it as after the move**; one
+/// following nothing, or held, is left alone.
+#[test]
+fn a_lend_following_keeper_s_program_by_its_name_is_granted_the_job_svrngs_runs_it_as() {
+    use crate::job::Keep;
+    use crate::lend::{Follows, Lend, LendName};
+    let dir = tempfile::tempdir().unwrap();
+    let now = Keep {
+        unit: crate::job::kept_as(&name("pad")),
+        files: "svrngs's".into(),
+    };
+    let program = Follows::Program {
+        account: 1000,
+        path: "/usr/libexec/podman/rootlessport".into(),
+        command: "args".into(),
+    };
+    let lend = |follows: Option<Follows>, held: bool| {
+        let mut lend = Lend::carried("pad", "house").unwrap();
+        lend.name = LendName::parse("pad").unwrap();
+        lend.source = crate::lend::Source::Port(std::num::NonZeroU16::new(9001).unwrap());
+        lend.terms.follows = follows;
+        let approved = r#"{"sockets":[1],"at":"127.0.0.1"}"#;
+        let mut approved: eudoxia_community::binding::Approved =
+            serde_json::from_str(approved).unwrap();
+        approved.held = held;
+        lend.terms.approved = Some(approved);
+        crate::lend::declare(dir.path(), &lend, None).unwrap();
+    };
+    let grant = || {
+        let pad = crate::lend::read(dir.path(), &LendName::parse("pad").unwrap());
+        pad.unwrap().unwrap().terms.keep
+    };
+    for (follows, held) in [
+        (Some(Follows::Nothing), false),
+        (Some(program.clone()), true),
+        (None, false),
+    ] {
+        lend(follows.clone(), held);
+        carried(dir.path(), &now);
+        assert_eq!(grant(), None, "{follows:?}, held {held}");
+    }
+    lend(Some(program), false);
+    carried(dir.path(), &now);
+    assert_eq!(grant(), Some(now));
 }

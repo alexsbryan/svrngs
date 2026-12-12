@@ -197,7 +197,6 @@ export function Turn({ l: lend, words, round, by, id, set }) {
   return html`
     <${Tag}>
       ${before}${setSaid(active(state), lend, whose, set)}
-      ${lend.raw && !open && html`<label class="port">Local port (optional) <input ref=${fixed} type="number" min="1" max="65535" aria-label=${`Local port for ${whose} (optional)`} /></label> `}
       <${Act}
         words=${act}
         doing=${doing}
@@ -205,6 +204,7 @@ export function Turn({ l: lend, words, round, by, id, set }) {
         send=${send}
         aria=${{ 'aria-label': `${act} ${whose}`, 'aria-describedby': by, id }}
       />
+      ${lend.raw && !open && html` <label class="port">Local port (optional) <input ref=${fixed} type="number" min="1" max="65535" aria-label=${`Local port for ${whose} (optional)`} /></label>`}
       ${state.said[keyOf(lend)]}
     <//>
   `;

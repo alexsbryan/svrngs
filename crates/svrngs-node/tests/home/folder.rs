@@ -44,7 +44,18 @@ async fn the_home_page_opens_the_group_s_folder_by_this_computer_s_opener() {
     let asked = |dir: &std::path::Path| json!({ "group": group, "dir": dir }).to_string();
     let got = super::ask(browser, "POST", &home, "/folder", &own, &asked(&folder)).await;
     assert_eq!(got.status, 204, "{}", got.body);
-    let opened = std::fs::read_to_string(dir.path().join("house.opened")).unwrap_or_default();
+    // A 204 says the opener was asked and had not failed within a second; its own write lands when its shell runs.
+    let at = dir.path().join("house.opened");
+    let written = async {
+        loop {
+            match std::fs::read_to_string(&at) {
+                Ok(line) if line.ends_with('\n') => return line,
+                _ => tokio::time::sleep(std::time::Duration::from_millis(50)).await,
+            }
+        }
+    };
+    let opened = (tokio::time::timeout(std::time::Duration::from_secs(10), written).await)
+        .unwrap_or_default();
     assert_eq!(
         opened.lines().collect::<Vec<_>>(),
         [folder.display().to_string()]

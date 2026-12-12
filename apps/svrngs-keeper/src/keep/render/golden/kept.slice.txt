@@ -1,0 +1,5 @@
+# svrngs-keeper runs every program it keeps in this slice, behind your own work.
+# svrngs-keeper writes this file again before it starts one: a change here does not last.
+[Slice]
+CPUWeight=1
+IOWeight=1

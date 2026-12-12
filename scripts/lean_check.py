@@ -12,8 +12,8 @@ ROOT = Path(sys.argv[1]) if sys.argv[1:] and not sys.argv[1].startswith("--") el
 FOREIGN = re.compile(r'^name = "(commonwealth-[\w-]+|sovereign-[\w-]+|oicp-[\w-]+|kernel-types|oplog(-types)?|corpus-engine|host-kit|mesh-[\w-]+)"$', re.M)
 UNSAFE_HOMES = {"crates/svrngs-node/src/uid.rs"}
 PLAN_PURE = {"crates/svrngs-node/src/plan.rs", "crates/svrngs-node/src/plan/words.rs"}
-KEEP_PURE = {"crates/svrngs-node/src/keep.rs": "", "crates/svrngs-node/src/keep/render.rs":
-             'include_str!("../../../../apps/svrngs-keeper/src/launchd.plist")'}
+KEEPER = "apps/svrngs-keeper/src"
+KEEP_PURE = {f"{KEEPER}/keep.rs": "", f"{KEEPER}/keep/render.rs": 'include_str!("../launchd.plist")'}
 PLAN_IO = re.compile(
     r"\b(?:async|await|SystemTime|Instant|SystemRandom|Command)\b"
     r"|\b(?:fs|io|net|env|process|thread|time|rand|tokio|reqwest|run)\s*(?:::|[,}])"
@@ -22,24 +22,28 @@ PLAN_IO = re.compile(
 )
 NODE_COMMAND = {
     "job.rs": 'Command::new("/usr/bin/systemctl").args(["--user","show","-p",asked,"--",unit])',
-    "job/mac.rs": 'Command::new("/bin/launchctl").args(args)',
-    "keep/systemd.rs": ('Command::new("/usr/bin/systemctl").arg("--user")',
-                        'Command::new("/usr/bin/journalctl")'),
     "home.rs": "Command::new(opener);",
     "network.rs": 'Command::new("/usr/sbin/scutil");',
     "update.rs": 'Command::new("tar")',
+}
+# The node's executors, moved to Keeper (its keep/ and launchctl.rs), held to the calls they had in the node.
+KEEPER_COMMAND = {
+    "keep/systemd.rs": ('Command::new("/usr/bin/systemctl").arg("--user")', 'Command::new("/usr/bin/journalctl")'),
+    "launchctl.rs": 'Command::new("/bin/launchctl").args(args)',
 }
 PROCESS_SIGNAL = re.compile(r'\b(?:pidfd_send_signal|kill_process(?:_group)?)\b|\bkill\s*\(|\bCommand\s*::\s*new\s*\(\s*"(?:[^"\n]*/)?kill"')
 EXEMPT = re.compile(r"\b(allow|expect|warn)\s*\(([^()]*[,\s])?unsafe_code\b")
 IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "tower",
            "rusqlite", "sqlx", "notify", "mio"}
 BUDGET = {
-    # Main's 3,643 and record-bounds' 484 (canon can-835d411b7d42, lowered as the receiver's bound went): 4,127.
+    # Main's 3,643 and record-bounds' 484 (canon can-835d411b7d42, amended as can-26844eb26924): 4,127.
     "crates/svrngs-core": 4128,
-
-    # Main's 43,637 (cb4948255, #44), first-home-run's 607, a restarted peer's redial 16 and record-bounds' 684: 44,944.
-    ".": 44945,
-
+    # Main's 44,257 (its cap 44,260: #47, #49, a restarted peer's redial) and broadcast's 1,298 over their merge base,
+    # within its approved +1,302 on 470243d29 and +16 of 2026-12-10 (the silent rest, the pace's ceiling): 45,555.
+    # #52's approved 20 and the 3 its base held under the cap, lost in that merge: 45,578.
+    # A lend following the program Keeper kept carried to svrngs's job, 8: 45,586.
+    # Record-bounds' 684 (canon can-835d411b7d42, amended as can-26844eb26924): 46,270.
+    ".": 46271,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410.
     "js": 12411,
 
@@ -257,7 +261,7 @@ def main():
         crate = manifest.parent.name
         if crate != "svrngs" and re.search(r'^anyhow\s*=', manifest.read_text(), re.M):
             broken.append(f"{crate} depends on anyhow: crates carry typed errors; anyhow is the command's and the app's")
-    for f in sorted((ROOT / "crates").glob("*/src/**/*.rs")):
+    for f in sorted([*(ROOT / "crates").glob("*/src/**/*.rs"), *(ROOT / KEEPER).rglob("*.rs")]):
         rel = f.relative_to(ROOT).as_posix()
         text = f.read_text(errors="replace")
         shared = re.search(r"Arc<\s*([\w:]+::)?(Mutex|RwLock)\s*<|Rc<\s*([\w:]+::)?RefCell\s*<", text)
@@ -273,24 +277,26 @@ def main():
         if rel in KEEP_PURE and (site := PLAN_IO.search(text.replace(KEEP_PURE[rel], "", 1) if KEEP_PURE[rel] else text)):
             broken.append(f"{rel} uses {site[0]}: the keep plan is pure; put effects in keep/systemd.rs or keep/launchd.rs")
         if not TEST_FILE.search(rel) and '/tests/' not in rel:
-            if (node := rel.removeprefix("crates/svrngs-node/src/")) != rel:
+            node = rel.removeprefix("crates/svrngs-node/src/")
+            kept = rel.removeprefix(f"{KEEPER}/")
+            if node != rel or kept.startswith("keep") or kept == "launchctl.rs":
                 code = re.sub(r"\s+", "", text)
-                allowed = NODE_COMMAND.get(node, ())
+                allowed = NODE_COMMAND.get(node, ()) if node != rel else KEEPER_COMMAND.get(kept, ())
                 for call in (allowed,) if isinstance(allowed, str) else allowed:
                     code = code.replace(call, "", 1)
                 if "Command::new(" in code:
                     broken.append(f"{rel}: an unlisted process call; the node may only read app jobs (KEEP_IT_RUNNING_RELEASE O3)")
     broken.extend(process_signals(sorted([*(ROOT / "crates").glob("*/src/**/*.rs"),
-                                         *(ROOT / "apps/svrngs-keeper/src").rglob("*.rs")])))
+                                         *(ROOT / KEEPER).rglob("*.rs")])))
     core_lib = ROOT / "crates" / "svrngs-core" / "src" / "lib.rs"
     if core_lib.exists() and "#![cfg_attr(not(test), no_std)]" not in core_lib.read_text():
         broken.append("crates/svrngs-core/src/lib.rs lost #![cfg_attr(not(test), no_std)]: the core is no_std")
     roots = [*(ROOT / "crates").glob("*/src/lib.rs"), *(ROOT / "crates").glob("*/src/main.rs"),
-             ROOT / "web" / "src" / "lib.rs", ROOT / "apps/svrngs-keeper/src/lib.rs"]
+             ROOT / "web" / "src" / "lib.rs", ROOT / KEEPER / "lib.rs"]
     for root in sorted(roots):
         if root.exists() and "#![deny(unsafe_code)]" not in root.read_text():
             broken.append(f"{root.relative_to(ROOT).as_posix()} lost #![deny(unsafe_code)]: every product crate root denies it (DESIGN §5)")
-    for f in [*files(ROOT / "crates"), *files(ROOT / "web" / "src"), *files(ROOT / "apps" / "svrngs-keeper" / "src")]:
+    for f in [*files(ROOT / "crates"), *files(ROOT / "web" / "src"), *files(ROOT / KEEPER)]:
         rel = f.relative_to(ROOT).as_posix()
         if f.suffix != ".rs" or not f.is_file():
             continue

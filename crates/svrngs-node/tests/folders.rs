@@ -186,6 +186,27 @@ async fn a_change_by_any_member_reaches_another_s_directory() {
     group.close().await;
 }
 
+/// **A file of many parts reaches two members whole over QUIC**, each part paced and asked of who holds it. Red:
+/// the pace's tick never runs.
+#[tokio::test]
+async fn a_file_of_many_parts_reaches_two_members_whole() {
+    let group = Group::over_quic().await;
+    let roots: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+    let ana = both_ways(&group.ana, roots[0].path()).await;
+    let (ben, cy) = (
+        both_ways(&group.ben, roots[1].path()).await,
+        both_ways(&group.cy, roots[2].path()).await,
+    );
+    let bytes = noise(3 << 20, b"many parts");
+    std::fs::write(ana.join("big.bin"), &bytes).unwrap();
+    let at = |d: &Path| std::fs::read(d.join("big.bin")).ok().as_ref() == Some(&bytes);
+    until("Ana's six parts reach Ben and Cy", &group, || {
+        at(&ben) && at(&cy)
+    })
+    .await;
+    group.close().await;
+}
+
 /// **A synced file is served by a member who did not write it, and to no one outside the group.** Red: provider asking
 /// own folders only; an open gate.
 #[tokio::test]
@@ -1309,6 +1330,92 @@ async fn a_get_asks_one_blob_never_what_a_sequence_names() {
         Some(32),
         "the root alone, which house places, is Cy's to get"
     );
+}
+
+/// What Ana's provider tells `who` of `hash`: its first bitfield's size and whether it is whole, or why none came.
+async fn observed(at: &Beside, who: &Node, hash: iroh_blobs::Hash) -> Result<(u64, bool), String> {
+    use n0_future::StreamExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let store = iroh_blobs::store::fs::FsStore::load(dir.path())
+        .await
+        .unwrap();
+    let ana = at.group.ana.endpoint().id();
+    let conn = who.endpoint().connect(ana, iroh_blobs::ALPN).await;
+    let conn = conn.map_err(|e| format!("the dial: {e}"))?;
+    let asked = iroh_blobs::protocol::ObserveRequest::new(hash);
+    let mut told = std::pin::pin!(store.remote().observe(conn, asked));
+    match tokio::time::timeout(timing::HANG_GUARD, told.next()).await {
+        Ok(Some(Ok(bits))) => Ok((bits.size(), bits.is_complete())),
+        Ok(Some(Err(e))) => Err(e.kind().to_string()),
+        Ok(None) => Err("no bitfield".into()),
+        Err(_) => Err("no answer inside the hang guard".into()),
+    }
+}
+
+/// **A bitfield is told only as a get would be served**, refused alike held or not. Red: the observe answered without
+/// `serves`.
+#[tokio::test]
+async fn a_bitfield_is_told_only_as_a_get_would_be_served() {
+    let at = films_beside_house().await;
+    let ben = observed(&at, &at.group.ben, at.films).await;
+    let cy = observed(&at, &at.group.cy, at.films).await;
+    let unheld = iroh_blobs::Hash::from_bytes(*blake3::hash(b"held by no one").as_bytes());
+    let cy_unheld = observed(&at, &at.group.cy, unheld).await;
+    at.group.close().await;
+    assert_eq!(
+        ben,
+        Ok((300_000, true)),
+        "Ana tells Ben, in films, that she holds it whole"
+    );
+    assert!(
+        cy.is_err(),
+        "Ana refuses Cy, in no group placing it: {cy:?}"
+    );
+    assert_eq!(
+        cy, cy_unheld,
+        "and says the same of a hash she does not hold"
+    );
+}
+
+/// **A group's folder serves only what its own sync placed**: films' file, named in house, reaches neither Cy
+/// nor Ana's house.
+#[tokio::test]
+async fn a_group_s_folder_serves_only_what_its_own_sync_placed() {
+    use iroh_blobs::protocol::GetRequest;
+    use svrngs_core::{Change, ContentHash, SyncFolder, SyncPath};
+    let at = films_beside_house().await;
+    let house = seed("house", 7).id();
+    let named = Change {
+        path: SyncPath::parse("named.bin").unwrap(),
+        now: Some((ContentHash::from_bytes(*at.films.as_bytes()), 300_000)),
+        base: None,
+    };
+    let act = SyncFolder {
+        folder: "Shared".into(),
+        changes: vec![named],
+    };
+    at.group.cy.rail().commit(&house, &act).unwrap().unwrap();
+    let layout = || at.group.ana.rail().admission(&house).unwrap().layout();
+    let placed = || layout().iter().any(|p| p.path.as_str() == "named.bin");
+    until("Cy's act reaches Ana", &at.group, placed).await;
+    // Three steps more, for what Ana's house step would write.
+    for _ in 0..3 {
+        at.group.settle().await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let (store, conn) = cy_to_ana(&at, dir.path()).await;
+    let asked = store.remote().execute_get(conn, GetRequest::blob(at.films));
+    let got = tokio::time::timeout(timing::HANG_GUARD, asked).await;
+    let got = got
+        .expect("an answer inside the hang guard")
+        .map(|s| s.payload_bytes_read);
+    let kept = held(&store, at.films).await;
+    let written = at.ana_house.join("named.bin").exists();
+    at.group.close().await;
+    assert!(got.is_err(), "Ana refuses Cy her films file: {got:?}");
+    assert!(kept.is_empty(), "no byte of it reaches Cy: {kept:?}");
+    assert!(!written, "Ana's house directory never holds her films file");
 }
 
 /// **A group whose record cannot be read is said so, never read as none**; steps stop, files stay. Red:

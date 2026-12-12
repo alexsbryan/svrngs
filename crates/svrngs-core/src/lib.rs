@@ -300,13 +300,13 @@ pub enum RailAct {
         url: Option<String>,
     },
     /// A member's computer says this person is its guest until then (guests-visit), in the host's slots
-    /// ([`Guest::live`]); the host's Correct stops it.
+    /// (`lend::live`); the host's Correct stops it.
     Visit(Visit),
-    /// The keeper's cutover (capability-signed; DESIGN §1): a line naming a person not its signer counts only where
-    /// this covers it by ancestry. Keeper only.
+    /// An older build's keeper cutover: orders history by `through`, decides nothing; Eudoxia counts no line signed for
+    /// another.
     Signers { through: Vec<OpId> },
-    /// The keeper freezes legacy holder entries by ancestry; new entries bind
-    /// their person's approval of exact content, not a writer-chosen clock.
+    /// An older build's freeze of holder entries: orders history by `through`, decides nothing (`pass::entry`
+    /// approves).
     Holders { through: Vec<OpId> },
     /// The keeper says the group meets at these relays (GROUP_RELAYS.md §7); keeper's only, newest wins
     /// ([`Membership::meets_at`]). Carries no [`Payload`].

@@ -2,7 +2,7 @@
 //! A program saved is the program read back, its person's alone; a file
 //! that is no program is said, never read as none.
 
-use super::super::tests::{images, name, native, RUN};
+use super::super::model::{RUN, images, name, native};
 use super::super::{Copy, Want};
 use super::*;
 

@@ -30,6 +30,7 @@ class Verdicts(unittest.TestCase):
         self.at.mkdir()
         (self.at / "scripts").mkdir()
         shutil.copy(ROOT / "scripts/verdicts.py", self.at / "scripts/verdicts.py")
+        shutil.copy(ROOT / "scripts/flakes.py", self.at / "scripts/flakes.py")
         shutil.copy(ROOT / "scripts/release.sh", self.at / "scripts/release.sh")
         (self.at / "Cargo.toml").write_text('version = "0.0.0"\n')
         (self.at / ".gitignore").write_text("target/\n__pycache__/\n")
@@ -43,8 +44,8 @@ class Verdicts(unittest.TestCase):
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=self.at, env=ENV, capture_output=True, text=True, check=True).stdout.strip()
 
-    def verdicts(self, *args):
-        out = subprocess.run([sys.executable, str(self.at / "scripts/verdicts.py"), *args], cwd=self.at, env=ENV, capture_output=True, text=True)
+    def verdicts(self, *args, script="verdicts.py"):
+        out = subprocess.run([sys.executable, str(self.at / "scripts" / script), *args], cwd=self.at, env=ENV, capture_output=True, text=True)
         return out.returncode, out.stdout
 
     def noted(self, ref="refs/notes/checks"):
@@ -61,6 +62,33 @@ class Verdicts(unittest.TestCase):
         # A second run's line is added to the note, not put in its place.
         self.verdicts("note", self.head, BEGAN, "1")
         self.assertEqual(self.noted().count(" exit 1"), 2)
+
+    def test_a_test_that_flaked_in_the_run_is_named_in_its_note(self):
+        # The run's rerun rows, and an earlier run's, which says nothing of this one.
+        (self.at / "target/scoreboard/flaked.tsv").write_text(f"{BEGAN}\tkeeper e2e\tkeeper::k::held\n2026-12-03T09:00:00Z\ttests\tplay::old\n")
+        self.assertEqual(self.verdicts("note", self.head, BEGAN, "1")[0], 0)
+        self.assertTrue(self.noted().endswith("; could-not-judge keeper e2e; failed browser; flaked keeper e2e keeper::k::held\n"))
+        # A flaked part is not a step judge reads: the line still passes as macOS's.
+        self.plant(f"macOS mac {BEGAN} exit 0; could-not-judge keeper e2e; flaked keeper e2e keeper::k::held", f"Linux box {BEGAN} exit 0; could-not-judge internet")
+        self.plant(f"macOS mac {BEGAN} canonical passed fresh jump walk", f"Linux box {BEGAN} canonical passed fresh jump walk")
+        self.assertEqual(self.verdicts("judge", self.head), (0, ""))
+
+    def test_flakes_tallies_every_note_most_often_first_and_says_an_old_note_names_none(self):
+        self.plant(f"macOS mac {BEGAN} exit 0; could-not-judge tests; flaked tests play::a; flaked tests play::b")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "--allow-empty", "-qm", "next")
+        other = self.git("rev-parse", "HEAD")
+        self.plant("Linux box 2026-12-05T08:00:00Z exit 0; could-not-judge tests; flaked tests play::a", ref="refs/notes/checks-box", commit=other)
+        # An old-form note, before flakes were named, and a canonical line: neither is a flake.
+        self.plant("macOS mac 2026-12-01T08:00:00Z exit 0; could-not-judge keeper e2e", f"macOS mac {BEGAN} canonical passed fresh jump walk", commit=other)
+        status, said = self.verdicts(script="flakes.py")
+        self.assertEqual(status, 0)
+        lines = said.splitlines()
+        self.assertEqual(lines[0], f"   2  play::a  (tests)  on Linux box, macOS mac  last 2026-12-05T08:00:00Z at {other[:8]}")
+        self.assertEqual(lines[1], f"   1  play::b  (tests)  on macOS mac  last {BEGAN} at {self.head[:8]}")
+        self.assertIn("could-not-judge with no test named, 2026-12-01T08:00:00Z to 2026-12-01T08:00:00Z, times a step: keeper e2e 1", lines[2])
+        self.assertEqual(len(lines), 3)
+        since = self.verdicts("--since", "2026-12-05", script="flakes.py")[1].splitlines()
+        self.assertEqual(since, [f"   1  play::a  (tests)  on Linux box  last 2026-12-05T08:00:00Z at {other[:8]}"])
 
     def test_a_run_whose_tree_changed_or_moved_notes_nothing_and_says_why(self):
         for began_on in ("", "0" * 40):  # changes as it began; another commit

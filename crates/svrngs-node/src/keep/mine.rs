@@ -13,11 +13,57 @@ use svrngs_keeper::rules::{Change, First, Rule, Typed, Under};
 use crate::lend::Raw;
 
 use super::control::{Control, Report};
-use super::os::Os;
+use super::os::{Holds, Job, Os};
 use super::{
     Boot, Card, Host, Images, Name, Native, Origin, Program, Rules, Seen, Source, State, Status,
     Unit, Waits, Want,
 };
+
+/// What svrngs tells Keeper's Mac executor: this account, its agents' labels (job.rs `label`), and who answers.
+#[cfg(target_os = "macos")]
+pub fn mac() -> Result<super::launchd::Mac, String> {
+    Ok(super::launchd::Mac {
+        uid: crate::uid::mine()?,
+        labels: crate::job::label(super::launchd::PREFIX),
+        give: crate::job::label("sh.svrnme.give"),
+        answers,
+    })
+}
+
+/// Who holds a port, as svrngs reads its sockets (uid.rs): the one question Keeper's executors ask of it.
+pub fn answers(job: Job<'_>, port: u16) -> Result<Holds, String> {
+    let held = |alone: bool| if alone { Holds::Job } else { Holds::Other };
+    match job {
+        Job::Unit(group) => {
+            let scope = group.and_then(crate::job::subtree);
+            let (read, _) = crate::uid::port(Raw::Tcp, port, None).map_err(|e| e.to_string())?;
+            let alone = |s| crate::job::alone(&read, s, crate::uid::descends);
+            Ok(held(scope.as_ref().is_some_and(alone)))
+        }
+        #[cfg(target_os = "macos")]
+        Job::Agent(pid) => {
+            let read =
+                crate::uid::answering(Raw::Tcp, port, Some(pid)).map_err(|e| e.to_string())?;
+            let scope = (read.start).map(|start| crate::job::Scope::Agent((pid, start)));
+            let alone = |s| crate::job::alone(&read.read, s, crate::uid::descends);
+            Ok(match scope.as_ref().is_some_and(alone) {
+                true => Holds::Job,
+                false if gvproxy(&read) => Holds::Forwarder,
+                false => Holds::Other,
+            })
+        }
+    }
+}
+
+/// Whether every socket in `read` is held, and only by gvproxy, by its executable's name.
+#[cfg(target_os = "macos")]
+fn gvproxy(read: &crate::uid::Answering) -> bool {
+    let held = read.read.sockets.iter().all(|s| !s.holders.is_empty());
+    let named = |(_, a): &(u64, crate::lend::Answer)| matches!(a, crate::lend::Answer::Program { program, .. } if program == "gvproxy");
+    let gvproxy = held && !read.shown.is_empty() && read.shown.iter().all(named);
+    tracing::debug!(target: "keep", shown = ?read.shown, gvproxy, "keep: whether only Podman's forwarder holds the port");
+    gvproxy
+}
 
 /// The origin a person's own program is kept under: Keep's, not a group's.
 const MINE: &str = "mine";
@@ -56,9 +102,9 @@ impl Keep {
         // Its folder, where Podman runs too: never the folder svrngs was started in, where a conmon would leave `oom`.
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         #[cfg(target_os = "macos")]
-        let os: Arc<dyn Os> = Arc::new(super::launchd::Launchd::here(dir)?);
+        let os: Arc<dyn Os> = Arc::new(super::launchd::Launchd::here(dir, mac()?)?);
         #[cfg(not(target_os = "macos"))]
-        let os: Arc<dyn Os> = Arc::new(super::systemd::Systemd::here(dir)?);
+        let os: Arc<dyn Os> = Arc::new(super::systemd::Systemd::here(dir, answers)?);
         match svrngs_keeper::kept::Places::here() {
             Ok(places) => {
                 let moved = super::adopt::keepers(&*os, &places, dir, boot(false), &mine());

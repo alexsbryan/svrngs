@@ -183,6 +183,7 @@ pub(super) async fn put(
     // as it answers the next sweep's ask, the put carried (folder.rs
     // `keeper`).
     f.carry(hash, &q.group, Some(until));
+    f.ours_in(&q.group, [hash]).await;
     f.fresh.send_modify(|fresh| fresh.push(tag));
     tracing::debug!(target: "blob", %hash, group = q.group, keep, "blob: put, placed in the group until it lapses");
     Ok(Json(json!({ "hash": hash })).into_response())
@@ -206,7 +207,7 @@ pub(super) async fn get(
     // failed fetch then keeps (#148).
     let given = match f.held(hash, &group, Instant::now()) {
         Holds::Lapsed => return Err(refused(hash, lapsed, json!({}))),
-        Holds::For { .. } if matches!(f.lacks(hash).await, Ok(None)) => {
+        Holds::For { .. } if f.ours_of(&group, hash).await => {
             tracing::debug!(target: "blob", %hash, group, "blob: held here, not lapsed");
             return Ok(f.answer(hash, &f.host.actor).await);
         }
@@ -237,7 +238,7 @@ pub(super) async fn get(
     // Carried while it is fetched, so the sweep never drops it half held.
     let until = Instant::now() + Duration::from_millis(left);
     f.carry(hash, &group, Some(until));
-    Ok(match f.hold(hash, &holders).await {
+    Ok(match f.hold(hash, Some(&group), &holders).await {
         Ok(from) => {
             let from = from.as_deref().unwrap_or(&f.host.actor);
             tracing::info!(target: "blob", %hash, group, holder = from, left_ms = left, "blob: held from a computer of the group, carried until it lapses there");
@@ -276,4 +277,4 @@ pub(super) async fn asked(
 
 #[cfg(test)]
 #[path = "blob_tests.rs"]
-mod tests;
+pub(super) mod tests;

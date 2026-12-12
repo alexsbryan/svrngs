@@ -222,15 +222,12 @@ pub(crate) fn written<'a>(acts: impl Iterator<Item = Act<'a>>) -> Written {
     out
 }
 
-/// `op`'s yes by kind and first key, if from its person's own device: a yes naming another person counts nowhere.
-fn own_yes((first, person, _, op): Act<'_>) -> Option<(String, String, Files)> {
+/// `op`'s yes by kind and first key: its person's own devices' alone, as Eudoxia counts no line signed for another.
+fn own_yes((first, _, _, op): Act<'_>) -> Option<(String, String, Files)> {
     let crate::RailAct::Runs { app, files } = &op.kind.act else {
         return None;
     };
-    let named = op.kind.on_behalf_of.as_deref();
-    let own = named.is_none_or(|n| n == person.as_str());
-    tracing::debug!(target: "rail:folder", app, signer = %person, named, own, "synced: a yes counts only from its person's own device");
-    own.then(|| (app.clone(), String::from(first), files.clone()))
+    Some((app.clone(), String::from(first), files.clone()))
 }
 
 impl Written {

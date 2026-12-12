@@ -6,14 +6,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use svrngs_keeper::podman::Podman;
-use svrngs_keeper::runtime::rootless;
-use svrngs_keeper::unit::unit_name;
+use crate::podman::Podman;
+use crate::runtime::rootless;
+use crate::unit::unit_name;
 
-use crate::job::{said, Said};
-use crate::lend::Raw;
+use crate::unit::{Said, said};
 
-use super::os::{answer, image_here, images, read, tail, write_whole, Os};
+use super::os::{Answers, Holds, Job, Os, answer, gone, image_here, images, read, tail, write_whole};
 use super::{Effect, Host, Intent, Invocation, Kind, Name, Observed, Seen, Source, State, Unit};
 
 /// Give's own unit, in a release before svrngs kept Give's apps.
@@ -21,16 +20,14 @@ const GIVE: &str = "give.service";
 
 /// `said`, a unit its manager no longer knows having nothing to stop.
 fn loaded(said: Result<String, String>) -> Result<String, String> {
-    said.or_else(
-        |e| match e.contains("not loaded") || e.contains("does not exist") {
-            true => Ok(String::new()),
-            false => Err(e),
-        },
-    )
+    said.or_else(|e| match e.contains("not loaded") || e.contains("does not exist") {
+        true => Ok(String::new()),
+        false => Err(e),
+    })
 }
 
 /// The slice every kept program runs in (Keeper's unit.rs `SLICE`).
-const SLICE: &str = svrngs_keeper::unit::SLICE;
+const SLICE: &str = crate::unit::SLICE;
 
 /// What `systemctl show` is asked of each unit, and of the slice.
 const ASKED: &str = "Id,LoadState,ActiveState,Result,InvocationID,MemoryCurrent,NeedDaemonReload,UnitFileState,CPUWeight,ActiveEnterTimestamp,TasksCurrent";
@@ -43,21 +40,21 @@ pub struct Systemd {
     units: PathBuf,
     containers: PathBuf,
     podman: Podman,
+    answers: Answers,
 }
 
 impl Systemd {
-    /// This process's person's manager, at the folders Keeper writes to
-    /// (`$XDG_CONFIG_HOME`, else `~/.config`), its Podman run in `dir`.
-    pub fn here(dir: &Path) -> Result<Systemd, String> {
-        let home = std::env::var_os("HOME")
-            .ok_or("no HOME, so no folder of this person's to keep units in")?;
-        let config = std::env::var_os("XDG_CONFIG_HOME")
-            .map_or_else(|| Path::new(&home).join(".config"), PathBuf::from);
-        Ok(Systemd::at(&config, std::env::vars_os().collect(), dir))
+    /// This person's manager, at the folders Keeper writes to (`$XDG_CONFIG_HOME`, else `~/.config`), Podman run in
+    /// `dir`, a port's holder read by `answers`.
+    pub fn here(dir: &Path, answers: Answers) -> Result<Systemd, String> {
+        let home = std::env::var_os("HOME").ok_or("no HOME, so no folder of this person's to keep units in")?;
+        let config =
+            std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| Path::new(&home).join(".config"), PathBuf::from);
+        Ok(Systemd::at(&config, std::env::vars_os().collect(), dir, answers))
     }
 
     /// The manager `env` reaches, its person's files under `config`, its Podman run in `dir` ([`Podman::local`]).
-    pub fn at(config: &Path, env: Vec<(OsString, OsString)>, dir: &Path) -> Systemd {
+    pub fn at(config: &Path, env: Vec<(OsString, OsString)>, dir: &Path, answers: Answers) -> Systemd {
         let mut podman = Podman::local(dir);
         for (key, value) in &env {
             podman = podman.with(&key.to_string_lossy(), value.clone());
@@ -67,15 +64,14 @@ impl Systemd {
             containers: config.join("containers/systemd"),
             env,
             podman,
+            answers,
         }
     }
 
     /// Where `name`'s file of `kind` is.
     fn file(&self, name: &Name, kind: Kind) -> PathBuf {
         match kind {
-            Kind::Container => self
-                .containers
-                .join(unit_name(name).replace(".service", ".container")),
+            Kind::Container => self.containers.join(unit_name(name).replace(".service", ".container")),
             Kind::Unit | Kind::Agent => self.units.join(unit_name(name)),
         }
     }
@@ -112,17 +108,14 @@ impl Os for Systemd {
         let mut asked = vec!["show", "-p", ASKED, "--", SLICE];
         asked.extend(units.iter().map(String::as_str));
         let shown = shown(&self.systemctl(&asked)?);
-        let images = intent
-            .values()
-            .any(|p| matches!(p.source, Source::Images { .. }));
+        let images = intent.values().any(|p| matches!(p.source, Source::Images { .. }));
         let containers = match images {
             true => rootless(&self.podman).map(drop).map_err(|e| e.to_string()),
             false => Err("no program of images is asked for here, so Podman was not asked".into()),
         };
         let slice = shown.get(SLICE);
         let host = Host::Systemd {
-            weighted: slice.and_then(|s| s.get("CPUWeight")).map(String::as_str)
-                == Some(svrngs_keeper::unit::SLICE_WEIGHT),
+            weighted: slice.and_then(|s| s.get("CPUWeight")).map(String::as_str) == Some(crate::unit::SLICE_WEIGHT),
             // A slice stays active with nothing in it: what runs there is
             // its tasks, a pod's included; unknown, it is held occupied.
             occupied: slice
@@ -133,7 +126,7 @@ impl Os for Systemd {
             // Account-wide, so asked only where a program asks to come back
             // before login: Keeper's probe (`loginctl show-user`).
             lingers: match intent.values().any(|p| p.boot == super::Boot::AtBoot) {
-                true => svrngs_keeper::systemd::SystemdUser::system().lingers().ok(),
+                true => crate::systemd::SystemdUser::system().lingers().ok(),
                 false => None,
             },
         };
@@ -160,22 +153,14 @@ impl Os for Systemd {
         match effect {
             Effect::Slice => write_whole(&self.units.join(SLICE), super::render::SLICE),
             // Stopped, so its manager forgets it once the file is gone.
-            Effect::Unslice => match (
-                self.systemctl(&["stop", SLICE]),
-                crate::declared::gone(self.units.join(SLICE)),
-            ) {
+            Effect::Unslice => match (self.systemctl(&["stop", SLICE]), gone(self.units.join(SLICE))) {
                 (_, Err(e)) => Err(format!("remove {SLICE}: {e}")),
                 (stopped, Ok(_)) => stopped.map(drop),
             },
-            Effect::Render {
-                name, kind, text, ..
-            } => write_whole(&self.file(name, *kind), text),
+            Effect::Render { name, kind, text, .. } => write_whole(&self.file(name, *kind), text),
             Effect::Reload => self.systemctl(&["daemon-reload"]).map(drop),
             Effect::Start {
-                name,
-                kind,
-                at_login,
-                ..
+                name, kind, at_login, ..
             } => {
                 // A failure of the manager's is cleared first, or a start
                 // after its start limit is refused (Keeper's `start`).
@@ -189,19 +174,15 @@ impl Os for Systemd {
                 .map(drop)
             }
             Effect::Stop { name, kind } => self.stop(name, *kind).map(drop),
-            Effect::Restart { name, .. } => {
-                self.systemctl(&["restart", &unit_name(name)]).map(drop)
-            }
+            Effect::Restart { name, .. } => self.systemctl(&["restart", &unit_name(name)]).map(drop),
             Effect::Remove { name, kind } => {
                 loaded(self.stop(name, *kind))?;
                 let _ = self.systemctl(&["reset-failed", &unit_name(name)]);
-                crate::declared::gone(self.file(name, *kind))
+                gone(self.file(name, *kind))
                     .map(drop)
                     .map_err(|e| format!("remove {}: {e}", unit_name(name)))
             }
-            Effect::Pull { .. } | Effect::Snapshot { .. } | Effect::Restore { .. } => {
-                images(&self.podman, effect)
-            }
+            Effect::Pull { .. } | Effect::Snapshot { .. } | Effect::Restore { .. } => images(&self.podman, effect),
         }
     }
 
@@ -223,7 +204,7 @@ impl Os for Systemd {
         let disabled = self.systemctl(&["disable", GIVE]);
         let _ = self.systemctl(&["reset-failed", GIVE]);
         for file in files {
-            crate::declared::gone(&file).map_err(|e| format!("remove {}: {e}", file.display()))?;
+            gone(&file).map_err(|e| format!("remove {}: {e}", file.display()))?;
         }
         tracing::debug!(target: "keep", ?disabled, "keep: Give's own program stopped, and taken off what runs at login");
         self.apply(&Effect::Reload).map(|()| true)
@@ -243,16 +224,14 @@ impl Os for Systemd {
         self.apply(&Effect::Reload)
     }
 
-    /// The unit active, and every socket on `port` made in its cgroups, as sock_diag says: [`crate::job::alone`].
+    /// The unit active, and every socket on `port` made in its cgroups, as its caller reads them ([`Answers`]).
     fn answers(&self, name: &Name, port: u16) -> Result<bool, String> {
         let unit = unit_name(name);
         let shown = self.systemctl(&["show", "-p", "ActiveState,ControlGroup", "--", &unit])?;
         let shown = said(&shown).next().unwrap_or_default();
         let field = |key: &str| shown.get(key).map(String::as_str);
-        let scope = field("ControlGroup").and_then(crate::job::subtree);
-        let (read, _) = crate::uid::port(Raw::Tcp, port, None).map_err(|e| e.to_string())?;
-        let alone = |s| crate::job::alone(&read, s, crate::uid::descends);
-        let owned = field("ActiveState") == Some("active") && scope.as_ref().is_some_and(alone);
+        let holds = (self.answers)(Job::Unit(field("ControlGroup")), port)?;
+        let owned = field("ActiveState") == Some("active") && holds == Holds::Job;
         tracing::debug!(target: "keep", name = name.as_str(), port, owned, "keep: whether its unit alone answers on its port");
         Ok(owned)
     }
