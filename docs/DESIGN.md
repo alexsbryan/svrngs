@@ -1267,6 +1267,12 @@ alike:**
   the app interprets (`jellyfin`), and how many people use each now.
 - *The share of the lender's upload* each request through the door may use
   right now ("Many people, one library").
+- *Which contract answered*: every request svrngs carries to a lent
+  service, each answer of svrngs's own at a lend's origin (a refusal, or a
+  call `contract/svrngs.yaml` names) and each answer of a loopback route
+  that file names carries `x-svrngs-contract`, its version. svrngs's own
+  routes carry none, and a service's own copy is dropped. `/v1/contract`
+  serves the file, and `/v1/proof` names the version, `contract`.
 - *svrngs's word told from the lend's*: every answer svrngs makes in a
   lend's place — the door's refusals, the lend's worker's and the
   computer's — carries `x-svrngs-refused`, naming which, and a lend's own

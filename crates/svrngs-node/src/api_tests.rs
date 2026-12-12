@@ -398,6 +398,7 @@ async fn nonce_of(on: &mut tokio::net::TcpStream) -> Challenge {
     .await;
     assert_eq!(status, 200, "{answer}");
     let answer: serde_json::Value = serde_json::from_str(&answer).unwrap();
+    assert_eq!(answer["contract"], svrngs_contract::CONTRACT, "{answer}");
     Challenge::try_from(answer["nonce"].as_str().unwrap().to_string()).unwrap()
 }
 

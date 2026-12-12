@@ -1,5 +1,7 @@
 // Made by `cargo xtask contract` from contract/svrngs.yaml 0.1: edit that, never this.
 
+export const CONTRACT = '0.1';
+
 export const HEADER = Object.freeze({
   PREFIX: 'x-svrngs-',
   PERSON: 'x-svrngs-person',
@@ -8,6 +10,7 @@ export const HEADER = Object.freeze({
   USER: 'x-svrngs-user',
   APP: 'x-svrngs-app',
   LABEL: 'x-svrngs-label',
+  CONTRACT: 'x-svrngs-contract',
   PAGES: 'x-svrngs-pages',
   DECLARED_SHARE_BPS: 'x-svrngs-declared-share-bps',
   VOUCHED: 'x-svrngs-vouched',
@@ -26,9 +29,11 @@ export const ROUTE = Object.freeze({
   TO: '/svrngs-to',
   ACTS: '/svrngs/acts',
   SQL: '/svrngs/sql',
+  CONTRACT: '/v1/contract',
   GROUPS: '/v1/groups',
   LENDS: '/v1/lends',
   LENDS_EACH: '/v1/lends/each',
+  PROOF: '/v1/proof',
   RAIL_PEOPLE: '/v1/rail/people',
   SOURCE: '/v1/source',
 });

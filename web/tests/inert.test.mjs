@@ -24,8 +24,9 @@ const CONTRACT = readFileSync(
   new URL('../../crates/svrngs-node/src/home/contract.js', import.meta.url),
   'utf8',
 ).replaceAll(/^export /gm, '');
+const CONTRACT_VERSION = /^const CONTRACT = '(.*)';$/m.exec(CONTRACT)?.[1];
 const inert = runInNewContext(
-  `${CONTRACT}\n` +
+  `${CONTRACT}\nconst TOLD = { [HEADER.CONTRACT]: CONTRACT };\n` +
     `const trace = () => {};\nconst closed = () => new Response('', { status: 403, headers: { [HEADER.REFUSED]: 'closed' } });\n` +
     `const unpacked = (res) => ({ answer: res.body });\n${defined('inert')}\ninert`,
   { Response, Headers },
@@ -59,6 +60,7 @@ test("only svrngs's own headers reach the page, the type in its own spelling", a
     ['content-security-policy', 'sandbox'],
     ['content-type', 'application/json'],
     ['x-content-type-options', 'nosniff'],
+    ['x-svrngs-contract', CONTRACT_VERSION],
   ]);
 });
 

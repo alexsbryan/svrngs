@@ -56,7 +56,9 @@ const WORKER = [
   'let walled = null;',
   'let loaded = true;',
   'async function holding() { return handed; }',
-  ...['APPROVING', 'failed', 'posts', 'authority', 'confirmed', 'marked', 'say'].map(LEND.constant),
+  ...['APPROVING', 'failed', 'posts', 'authority', 'confirmed', 'TOLD', 'marked', 'say'].map(
+    LEND.constant,
+  ),
   ...['lent', 'owned', 'actsPosted', 'writing', 'signed', 'signerAnswer', 'approved'].map(
     LEND.defined,
   ),

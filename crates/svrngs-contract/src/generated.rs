@@ -1,5 +1,7 @@
 //! Made by `cargo xtask contract` from contract/svrngs.yaml 0.1: edit that, never this.
 
+pub const CONTRACT: &str = "0.1";
+
 pub mod header {
     pub const PREFIX: &str = "x-svrngs-";
     pub const PERSON: &str = "x-svrngs-person";
@@ -8,6 +10,7 @@ pub mod header {
     pub const USER: &str = "x-svrngs-user";
     pub const APP: &str = "x-svrngs-app";
     pub const LABEL: &str = "x-svrngs-label";
+    pub const CONTRACT: &str = "x-svrngs-contract";
     pub const PAGES: &str = "x-svrngs-pages";
     pub const DECLARED_SHARE_BPS: &str = "x-svrngs-declared-share-bps";
     pub const VOUCHED: &str = "x-svrngs-vouched";
@@ -26,12 +29,30 @@ pub mod route {
     pub const TO: &str = "/svrngs-to";
     pub const ACTS: &str = "/svrngs/acts";
     pub const SQL: &str = "/svrngs/sql";
+    pub const CONTRACT: &str = "/v1/contract";
     pub const GROUPS: &str = "/v1/groups";
     pub const LENDS: &str = "/v1/lends";
     pub const LENDS_EACH: &str = "/v1/lends/each";
+    pub const PROOF: &str = "/v1/proof";
     pub const RAIL_PEOPLE: &str = "/v1/rail/people";
     pub const SOURCE: &str = "/v1/source";
 }
+
+pub const PATHS: [&str; 13] = [
+    "/svrngs-lend/{label}/{path}",
+    "/svrngs-reads",
+    "/svrngs-reads/{label}/svrngs-stop",
+    "/svrngs-to",
+    "/svrngs/acts",
+    "/svrngs/sql",
+    "/v1/contract",
+    "/v1/groups",
+    "/v1/lends",
+    "/v1/lends/each",
+    "/v1/proof",
+    "/v1/rail/people",
+    "/v1/source",
+];
 
 pub const LEND_DATA: [&str; 5] = [
     "application/json",

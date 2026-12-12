@@ -249,7 +249,9 @@ changes or goes away; new ones may be added. svrngs's source declares all
 of it in one file, [`contract/svrngs.yaml`](../../contract/svrngs.yaml),
 in OpenAPI 3.1, with the headers your server gets. svrngs's own code,
 on a computer and on a phone, takes its names from there, and a generator
-for your language can read it too.
+for your language can read it too. Every answer svrngs gives your app says
+which version of that file it follows, such as `0.1`, in
+`x-svrngs-contract`.
 
 | Call | Gives | Refused with |
 |---|---|---|
@@ -327,6 +329,7 @@ they can't be forged through svrngs.
 | `x-svrngs-user` | an account name, their name in ASCII plus 16 hex of their key, e.g. `Ana-3f9c0a1b2c3d4e5f` | name an account in an app that makes accounts |
 | `x-svrngs-device` | the device asking | tell one person's devices apart |
 | `x-svrngs-label`, `x-svrngs-pages` | where your app is lent, and each group's page | write a link into your app |
+| `x-svrngs-contract` | the version of svrngs's app contract the lending computer follows, such as `0.1` | check it's a version you know |
 
 Key on `x-svrngs-key`, show `x-svrngs-person`. Never key on the name. A
 guest arrives as `Sam (Kim's guest)`, with a key of their own and an
@@ -486,9 +489,13 @@ address, because svrngs has none.
 ### Tell svrngs's answer from your server's
 
 Whenever svrngs answers in your server's place, its answer carries
-`x-svrngs-refused` with one of the words in [the reference](#the-reference).
+`x-svrngs-refused` with one of the words in [the reference](#the-reference),
+and `x-svrngs-contract`, the version of the contract it follows. svrngs
+takes either header off your server's own answers.
 The loopback API (`svrngs ask`) answers programs only, never a page in a
-browser.
+browser. Each of its routes that `contract/svrngs.yaml` names answers with
+`x-svrngs-contract`, and its other routes, svrngs's own, without it.
+`svrngs ask /v1/contract` prints the file as this computer's svrngs holds it.
 
 ### Make your service explain itself
 

@@ -194,6 +194,12 @@ async fn each_lend_opens_at_an_origin_of_its_own_on_this_computer() {
         "{seen}"
     );
     assert_eq!(header_values(&seen, "authorization"), vec![SAMS], "{seen}");
+    let contract = vec![svrngs_contract::CONTRACT];
+    assert_eq!(
+        header_values(&seen, "x-svrngs-contract"),
+        contract,
+        "{seen}"
+    );
     // Alex's program asked as Alex: Sam's service sees neither its code nor the token.
     assert!(
         !seen.contains(alex.token().trim()) && !seen.contains("Svrngs "),
@@ -259,6 +265,11 @@ async fn each_lend_opens_at_an_origin_of_its_own_on_this_computer() {
     assert!(
         head.starts_with("HTTP/1.1 404"),
         "a label naming a key that stands nowhere: {head}"
+    );
+    let svrngs_s = header_values(&head, "x-svrngs-contract");
+    assert_eq!(
+        svrngs_s, contract,
+        "svrngs's own answer at a lend's origin: {head}"
     );
     sam.endpoint().close().await;
     alex.endpoint().close().await;
@@ -859,7 +870,7 @@ async fn appending(mut sock: impl origins::Conn) {
         return;
     };
     let acts = header_values(&head, "x-test-append").concat();
-    let answer = format!("HTTP/1.1 303 See Other\r\nLocation: /\r\nx-svrngs-append: {acts}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    let answer = format!("HTTP/1.1 303 See Other\r\nLocation: /\r\nx-svrngs-append: {acts}\r\nx-svrngs-contract: 9.9\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     let _ = sock.write_all(answer.as_bytes()).await;
     let _ = sock.shutdown().await;
 }
@@ -930,6 +941,11 @@ async fn a_lent_app_writes_as_the_person_asking_only_by_their_own_device() {
         header_values(&head, "x-svrngs-append").is_empty(),
         "the page is never shown the act: {head}"
     );
+    let theirs = header_values(&head, "x-svrngs-contract");
+    assert!(
+        theirs.is_empty(),
+        "the service's answer, its own version taken off: {head}"
+    );
     let alex_s = (
         "events/coming".to_string(),
         "alex".to_string(),
@@ -977,6 +993,8 @@ async fn a_lent_app_writes_as_the_person_asking_only_by_their_own_device() {
         eprintln!("{row}: {page}");
         assert!(page.starts_with("HTTP/1.1 403"), "{row}: {page}");
         assert!(page.contains(words), "{row}: {page}");
+        let svrngs_s = header_values(&head, "x-svrngs-contract");
+        assert_eq!(svrngs_s, [svrngs_contract::CONTRACT], "{row}: {head}");
         assert!(
             header_values(&head, "x-svrngs-append").is_empty(),
             "{row}: {head}"

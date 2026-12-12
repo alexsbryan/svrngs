@@ -219,6 +219,16 @@ async fn an_app_one_computer_carried_opens_and_writes_on_another_with_it_stopped
     let opened = at(cy, origin, "GET", "/", None).await;
     assert_eq!(opened.status(), 200);
     assert_eq!(floor(&opened), Ok(()));
+    // Every answer at its origin says the contract, svrngs-reads too, which is answered here, never by a door.
+    for answer in [&opened, &at(cy, origin, "GET", "/svrngs-reads", None).await] {
+        let told = answer.headers().get(svrngs_contract::header::CONTRACT);
+        assert_eq!(
+            told.unwrap(),
+            svrngs_contract::CONTRACT,
+            "{}",
+            answer.status()
+        );
+    }
     let html = opened.text().await.unwrap();
     assert!(html.contains("<title>Money</title>"), "{html}");
     let js = at(cy, origin, "GET", "/app.js", None).await;

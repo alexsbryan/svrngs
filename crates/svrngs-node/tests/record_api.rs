@@ -587,6 +587,61 @@ async fn an_app_has_this_computers_key_sign_its_bytes() {
     );
 }
 
+/// `answer`'s `x-svrngs-contract`, none where it has none.
+fn told(answer: &on_wire::Answer) -> Option<String> {
+    let said = answer.headers().get(svrngs_contract::header::CONTRACT);
+    said.map(|v| v.to_str().unwrap().to_string())
+}
+
+/// **Each route the app contract names says which contract answered** (INTERFACE §15.2); svrngs's own none. Planted:
+/// the layer gone; every route told.
+#[tokio::test]
+async fn each_route_the_contract_names_says_its_version_and_svrngs_own_say_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let node = start(1, &dir).await;
+    let api = node.api_addr();
+    let version = Some(svrngs_contract::CONTRACT.to_string());
+    let loopback = svrngs_contract::PATHS
+        .iter()
+        .filter(|p| p.starts_with("/v1/"));
+    for path in loopback {
+        // Asked by GET whatever its method, so a refusal or a 405 is an answer of the route too.
+        let answer = app().get(format!("http://{api}{path}")).asked_as_you();
+        let answer = answer.send().await.unwrap();
+        assert_eq!(told(&answer), version, "{path}, {}", answer.status());
+    }
+    let stale = app().get(format!("http://{api}/v1/groups"));
+    let stale = stale
+        .header("authorization", "Svrngs stale")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        (stale.status().as_u16(), told(&stale)),
+        (401, version.clone())
+    );
+    let document = app()
+        .get(format!("http://{api}/v1/contract"))
+        .asked_as_you();
+    let document = document.send().await.unwrap();
+    assert_eq!(document.headers()["content-type"], "application/yaml");
+    assert_eq!(document.text().await.unwrap(), svrngs_contract::DOCUMENT);
+    let home = format!("svrngs.localhost:{}", api.port());
+    for (host, path) in [
+        (None, "/v1/removals"),
+        (None, "/v1/open"),
+        (Some(home), "/v1/rail/people"),
+    ] {
+        let asked = app().get(format!("http://{api}{path}")).asked_as_you();
+        let asked = match &host {
+            Some(host) => asked.header("host", host),
+            None => asked,
+        };
+        let answer = asked.send().await.unwrap();
+        assert_eq!(told(&answer), None, "{host:?} {path}, {}", answer.status());
+    }
+}
+
 /// Every route of the record, as an app asks it: its method and path.
 const RECORD_ROUTES: [(&str, &str); 18] = [
     ("POST", "/v1/rail/append?namespace=house"),

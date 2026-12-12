@@ -577,7 +577,8 @@ impl Folders {
         let mut answer = answered.unwrap_or_else(said);
         let floor = FLOOR.map(|(n, v)| (HeaderName::from_static(n), HeaderValue::from_static(v)));
         answer.headers_mut().extend(floor);
-        answer
+        // So a phone, which hands a page its files as a computer gave them, tells it the contract too.
+        crate::door::told(answer, true)
     }
 
     /// The file at `path` of a carried app (`index.html` for a directory) as it runs as `asker` ([`runs_as`]), from the

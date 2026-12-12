@@ -6,19 +6,20 @@
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::Path;
 
-use axum::extract::{Request, State};
-use axum::http::StatusCode;
+use axum::extract::{MatchedPath, Request, State};
+use axum::http::{header, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::serve::IncomingStream;
 use axum::{Json, Router};
 use n0_future::task::AbortOnDropHandle;
-use svrngs_contract::route::RAIL_PEOPLE;
+use svrngs_contract::route::{CONTRACT as CONTRACT_ROUTE, RAIL_PEOPLE};
 use svrngs_contract::GateWord::{self, *};
+use svrngs_contract::{CONTRACT, DOCUMENT, PATHS};
 use tokio::net::TcpListener;
 
-use crate::door::refuse_with;
+use crate::door::{refuse_with, told};
 use crate::rail::RailApi;
 use crate::share::{self, ANSWERED_WITHIN};
 
@@ -354,7 +355,7 @@ async fn proved(State(token): State<Bearer>, request: Request) -> Response {
     let nonce = Challenge::drawn();
     line.nonce.send_replace(Some(nonce.clone()));
     let proof = proof(token.secret(), &challenge, client, server);
-    Json(serde_json::json!({ "proof": proof, "nonce": nonce.0, "build": build() })).into_response()
+    Json(serde_json::json!({ "proof": proof, "nonce": nonce.0, "build": build(), "contract": CONTRACT })).into_response()
 }
 
 /// What `POST /v1/proof` is asked.
@@ -401,6 +402,7 @@ pub fn router(api: RailApi, apps: Router, signin: Router, pages: Pages, token: B
         // svrngs: the group's people with their keys, from the register
         // (DESIGN §3), so an app needs no second source.
         .route(RAIL_PEOPLE, get(crate::rail::people))
+        .route(CONTRACT_ROUTE, get(contract))
         .with_state(api)
         .merge(apps)
         .layer(held)
@@ -413,6 +415,23 @@ pub fn router(api: RailApi, apps: Router, signin: Router, pages: Pages, token: B
         // svrngs: every request's caller is asked too, so a listener that
         // ever served beyond loopback would still answer no one else.
         .layer(axum::middleware::from_fn(from_this_computer))
+        .layer(axum::middleware::from_fn(contracted))
+}
+
+/// `GET /v1/contract`: the app contract, contract/svrngs.yaml, as this build holds it.
+async fn contract() -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "application/yaml")], DOCUMENT)
+}
+
+/// The contract's version on every answer of a route it names, the gate's too; none on svrngs's own, the home page's
+/// or a lend's.
+async fn contracted(request: Request, next: Next) -> Response {
+    let host = request.headers().get(header::HOST);
+    let elsewhere = crate::home::named(host) || crate::origin::label_of(host).is_some();
+    let path = request.extensions().get().map(MatchedPath::as_str);
+    let promised = !elsewhere && path.is_some_and(|p| PATHS.contains(&p));
+    tracing::debug!(target: "rails", ?path, promised, "api: a route the app contract names, its answer told the contract's version; svrngs's own, a page's or a lend's, none");
+    told(next.run(request).await, promised)
 }
 
 /// The home page's routes and the lends' origins ([`crate::home::router`]).
