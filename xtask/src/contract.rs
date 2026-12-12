@@ -25,9 +25,11 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
         inert.push((name, part(&header, "schema.const")?));
     }
     let data: Vec<String> = data.into_keys().collect();
+    let paths: BTreeMap<String, IgnoredAny> = part(&doc, "paths")?;
+    let paths: Vec<String> = paths.into_keys().collect();
     let sets = [
         ("HEADER", headers(&doc)?),
-        ("ROUTE", routes(&doc)?),
+        ("ROUTE", routes(&paths)),
         ("LEND_INERT", inert),
     ];
     let version: String = part(&doc, "info.version")?;
@@ -36,7 +38,7 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
         let about: String = part(&doc, &format!("components.schemas.{name}.description"))?;
         Ok(set(name, &about, &words(&doc, name, to)?, sig))
     };
-    let rust = rust(&head, &sets, &data)
+    let rust = rust(&head, &version, &sets, (&data, &paths))
         + &set_of("Kind", "status", "status(self) -> u16")?
         + &set_of("RecordWord", "kind", "kind(self) -> Kind")?
         + &set_of("GateWord", "kind", "kind(self) -> Kind")?
@@ -44,8 +46,8 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
         + &set_of("SqlWord", "kind", "kind(self) -> Kind")?
         + &structs(&doc)?;
     let kinds = words(&doc, "Kind", "status")?;
+    let js = js(&head, &version, &sets, &data) + &statuses(&kinds) + &typedefs(&doc)?;
     let mut same = true;
-    let js = js(&head, &sets, &data) + &statuses(&kinds) + &typedefs(&doc)?;
     for (file, made) in [(RUST, rust), (JS, js)] {
         if std::fs::read_to_string(root.join(file)).is_ok_and(|held| held == made) {
             println!("{file}: what {DOCUMENT} makes");
@@ -113,9 +115,9 @@ fn headers(doc: &Value) -> Result<Names, String> {
 
 /// The routes by path less `v1`, `svrngs` and parameters; with parameters, its `_HEAD` before them and `_TAIL` after,
 /// as a router matches it.
-fn routes(doc: &Value) -> Result<Names, String> {
+fn routes(paths: &[String]) -> Names {
     let mut names = Names::new();
-    for path in part::<BTreeMap<String, IgnoredAny>>(doc, "paths")?.into_keys() {
+    for path in paths {
         let named = |w: &&str| !["", "v1", "svrngs"].contains(w) && !w.starts_with('{');
         let words: Vec<_> = path
             .split('/')
@@ -129,13 +131,14 @@ fn routes(doc: &Value) -> Result<Names, String> {
                 names.push((format!("{name}_TAIL"), path[tail + 1..].into()));
             }
         }
-        names.push((name, path));
+        names.push((name, path.clone()));
     }
-    Ok(names)
+    names
 }
 
-fn rust(head: &str, sets: &[(&str, Names); 3], data: &[String]) -> String {
-    let mut out = format!("//! {head}: edit that, never this.\n");
+/// The names, the version and `PATHS`, every path as a router matches it, so the node tells the version on each.
+fn rust(head: &str, version: &str, sets: &[(&str, Names); 3], (data, paths): (&[String], &[String])) -> String {
+    let mut out = format!("//! {head}: edit that, never this.\n\npub const CONTRACT: &str = {version:?};\n");
     for (set, names) in &sets[..2] {
         out += &format!("\npub mod {} {{\n", set.to_lowercase());
         for (name, value) in names {
@@ -143,6 +146,7 @@ fn rust(head: &str, sets: &[(&str, Names); 3], data: &[String]) -> String {
         }
         out += "}\n";
     }
+    out += &format!("\npub const PATHS: [&str; {}] = {paths:#?};\n", paths.len());
     out += &format!("\npub const LEND_DATA: [&str; {}] = {data:#?};\n", data.len());
     out += &format!("\npub const LEND_INERT: [(&str, &str); {}] = [\n", sets[2].1.len());
     for (name, value) in &sets[2].1 {
@@ -190,8 +194,8 @@ fn statuses(kinds: &[Word]) -> String {
 }
 
 /// The names as frozen objects, and the types a lend's answer may be, a list as oxfmt lays one past its width.
-fn js(head: &str, sets: &[(&str, Names); 3], data: &[String]) -> String {
-    let mut out = format!("// {head}: edit that, never this.\n");
+fn js(head: &str, version: &str, sets: &[(&str, Names); 3], data: &[String]) -> String {
+    let mut out = format!("// {head}: edit that, never this.\n\nexport const CONTRACT = '{version}';\n");
     for (set, names) in sets {
         out += &format!("\nexport const {set} = Object.freeze({{\n");
         for (name, value) in names {

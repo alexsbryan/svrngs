@@ -6,3 +6,6 @@
 
 mod generated;
 pub use generated::*;
+
+/// The document itself, as `GET /v1/contract` serves it.
+pub const DOCUMENT: &str = include_str!("../../../contract/svrngs.yaml");

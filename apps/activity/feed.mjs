@@ -3,33 +3,17 @@
 // fold of it. One JSON object a line: an ask that began, an ask that ended,
 // or a count of lines the reader was not sent. No I/O here.
 //
-// A line is parsed into this closed shape whole or not at all: one that does
-// not fit is an `unreadable` item with its reason, never half an ask.
+// A line is parsed into this shape whole or not at all: one that does not
+// fit is an `unreadable` item with its reason, never half an ask.
 
-/** Each closed set of the feed, in its one home. */
+/**
+ * The sets that decide where an ask goes and what it carries, closed. A
+ * refusal, a why and a path are open words (svrn-docs INTERFACE §15, ruling
+ * C): one Activity has no words for is said as svrngs gave it (words.mjs).
+ */
 export const DIRECTIONS = Object.freeze(['asked-of-you', 'you-asked']);
 export const STATES = Object.freeze(['began', 'ended']);
 export const OUTCOMES = Object.freeze(['answered', 'refused', 'cut', 'unreached']);
-export const REFUSALS = Object.freeze([
-  'away',
-  'pass',
-  'unvouched',
-  'closed',
-  'unlent',
-  'path',
-  'full',
-  'fault',
-  'unasked',
-  'stopped',
-  'removed',
-  'ended',
-  'limit',
-  'share',
-  'using',
-  'kept',
-]);
-export const WHYS = Object.freeze(['no-path', 'not-admitted', 'asleep', 'late', 'failed']);
-export const PATHS = Object.freeze(['direct', 'relayed', 'unknown']);
 
 /**
  * How many asks each list keeps, however its rows fold them. The page says
@@ -95,7 +79,7 @@ function began(fields) {
     person: person(fields.person),
     lend: text(fields, 'lend'),
     state: oneOf(fields, 'state', STATES),
-    path: oneOf(fields, 'path', PATHS),
+    path: text(fields, 'path'),
   };
   return 'group' in fields ? { ...ask, group: text(fields, 'group') } : ask;
 }
@@ -109,8 +93,8 @@ function ended(fields) {
     if (said.status < 100 || said.status > 599)
       throw new Unreadable(`"status" is ${said.status}, not an HTTP status`);
   }
-  if (detail === 'refusal') said.refusal = oneOf(fields, 'refusal', REFUSALS);
-  if (detail === 'why') said.why = oneOf(fields, 'why', WHYS);
+  if (detail === 'refusal') said.refusal = text(fields, 'refusal');
+  if (detail === 'why') said.why = text(fields, 'why');
   for (const name of ['in', 'out', 'ms']) said[name] = count(fields, name);
   return { said, fields: ['outcome', 'in', 'out', 'ms', ...(detail ? [detail] : [])] };
 }

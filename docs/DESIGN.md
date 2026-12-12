@@ -272,7 +272,12 @@ terms shown as well as the audience and listener; it never replaces a
 share that already stands.
 `svrngs share --plan` prints the terminal review; at a
 terminal a yes is required before executing it. Sharing without a
-terminal shares only the current run. A listener
+terminal asks the svrngs running here and shares only its current run,
+the password read from one line of standard input; with none running it
+shares nothing and exits 3, starting no svrngs that would not return
+(svrn-docs INTERFACE §15.7 row 14). `svrngs check <port>` prints its
+report on standard output whatever it finds, its verdict the exit code. A
+listener
 started by hand, or one another account runs, is shared while it runs,
 and again each time the same program starts again on its port (its
 approval follows it, below); sharing does not adopt, stop or copy it.
@@ -899,6 +904,15 @@ entry. A program must explicitly accept the lend's kind in the request's
 A read capability grants reach, never signing a target's reply. The response
 header never reaches the page.
 
+**A program writes as its person,** at `POST /v1/rail/append`: unprefixed
+and outside an app's budget, but in no folder app's part. A record whose
+kind's first segment names a folder of the group, or a correction of an
+act in one, is refused `closed`, `not_its_part`, and so is a yes to an
+app's files (`runs`), which its person says on their home page. One
+function decides the part an act writes in, for this way and a lent app's
+(`carried::part_of`), so an app's part holds only what its page and its own
+lent program wrote.
+
 **Or a folder the group carries.** A lend goes with its lender; a carried
 app stays with the group. It is a folder `apps/<kind>/` holding an
 `index.html` in one of the group's synced folders, so its files are already
@@ -1267,6 +1281,12 @@ alike:**
   the app interprets (`jellyfin`), and how many people use each now.
 - *The share of the lender's upload* each request through the door may use
   right now ("Many people, one library").
+- *Which contract answered*: every request svrngs carries to a lent
+  service, each answer of svrngs's own at a lend's origin (a refusal, or a
+  call `contract/svrngs.yaml` names) and each answer of a loopback route
+  that file names carries `x-svrngs-contract`, its version. svrngs's own
+  routes carry none, and a service's own copy is dropped. `/v1/contract`
+  serves the file, and `/v1/proof` names the version, `contract`.
 - *svrngs's word told from the lend's*: every answer svrngs makes in a
   lend's place — the door's refusals, the lend's worker's and the
   computer's — carries `x-svrngs-refused`, naming which, and a lend's own

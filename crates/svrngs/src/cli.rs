@@ -858,6 +858,10 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let mut lend = share::lend_of(&asked, known, theirs)?;
             lend.terms.part_of = was.clone();
             let terminal = here.terminal();
+            if !(preview || terminal) && claimed.is_ok() {
+                tracing::debug!(target: "cli", "cli: share — refused: no terminal, and no svrngs running here to take it, so none is started that would never return");
+                return Err(Unjudged::NotRunning.into());
+            }
             let asks = share::asks_paths(&lend.kind, asked.raw);
             if asks {
                 let by = terms.as_ref().map_or("", |(_, by)| by.as_str());
@@ -973,7 +977,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 Err(Refusal::Refused(Refused::Busy(lock))) => {
                     tracing::debug!(target: "cli", lock = %lock.display(), "cli: share — svrngs runs here already, and reads the lend from its declaration");
                     let api = svrngs_node::api::kept_address(&root)?.ok_or(Unjudged::NotRunning)?;
-                    issued(sharing, api).to_string()
+                    format!("{}{RUNNING}", issued(sharing, api))
                 }
                 claimed => {
                     let claimed = claimed?.expect("the share is not a preview");
@@ -1903,6 +1907,9 @@ fn issued(mut said: Said, api: SocketAddr) -> Said {
     said
 }
 
+/// Said after a share only where svrngs ran already, never by the one a share starts.
+const RUNNING: &str = "svrngs is running here already, so this is in effect now.\n";
+
 /// What a verb tells the person, in DESIGN §1's words alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Said {
@@ -2178,10 +2185,6 @@ impl std::fmt::Display for Said {
                         client.client_id, client.client_secret.as_deref().unwrap_or_default())?;
                     writeln!(f, "{} Copy the secret now: it is not shown again. App setup guides: https://github.com/alexsbryan/svrngs/tree/main/apps", svrngs_node::oidc::DEVIATIONS)?;
                 }
-                writeln!(
-                    f,
-                    "svrngs is running here already, so this is in effect now."
-                )?;
                 writeln!(f, "`svrngs unshare {}` stops lending it.", lend.name)
             }
             Said::Unshared(name) => writeln!(f, "You no longer lend {name}."),

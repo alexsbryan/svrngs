@@ -61,7 +61,7 @@ import * as store from './store.js?v=__VERSION__';
 import { silent, unreached } from './question.js?v=__VERSION__';
 // The names svrngs marks its own answers and a lend's acts with, and what a lend's answer may be at a page's own
 // origin, where it is `'self'` to the browser: the computer's rule, from the one file both read (contract/svrngs.yaml).
-import { HEADER, LEND_DATA, LEND_INERT, STATUS } from './contract.js?v=__VERSION__';
+import { CONTRACT, HEADER, LEND_DATA, LEND_INERT, STATUS } from './contract.js?v=__VERSION__';
 import { framing, fromHex, maySign, openMessage, signerFor } from './authority.js?v=__VERSION__';
 import {
   preluded,
@@ -128,6 +128,8 @@ const SIGNER = signerFor(SCOPE, SITE);
 const REOPEN = `${SCOPE.origin}${SITE}open.html?v=__VERSION__&for=${OWN}`;
 const PLAIN = { 'content-type': 'text/plain; charset=utf-8' };
 const HTML = { 'content-type': 'text/html; charset=utf-8' };
+// On this worker's own answers to the calls the app contract names, as a computer's are.
+const TOLD = { [HEADER.CONTRACT]: CONTRACT };
 const QUIET = `${silent('The computer lending this')} Try again later.`;
 // A write whose answer was lost may have reached the app: never sent again here.
 const UNSURE = `${silent('The computer lending this')} What you sent may have gone through, so check before you send it again.`;
@@ -739,7 +741,7 @@ const PAGE_COOKIES = 'x-svrngs-page-cookies';
 // `refuse_with`): `{error, kind}` at the word's one status, marked, with
 // what else it says beside.
 /** @param {Refusal} kind */
-const marked = (kind) => ({ status: STATUS[kind], headers: { [HEADER.REFUSED]: kind } });
+const marked = (kind) => ({ status: STATUS[kind], headers: { ...TOLD, [HEADER.REFUSED]: kind } });
 /**
  * @param {Refusal} kind
  * @param {string} words
@@ -1052,7 +1054,7 @@ function inert(res) {
   trace(`RUNTIME: a read answered ${res.status}, ${given}: ${data ?? 'not data, or no type'}`);
   if ((given !== null && !data) || res.headers.has(HEADER.APPEND)) return closed();
   /** @type {Record<string, string>} */
-  const headers = { ...LEND_INERT, ...(data && { 'content-type': data }) };
+  const headers = { ...LEND_INERT, ...TOLD, ...(data && { 'content-type': data }) };
   // svrngs's own refusal keeps its kind, and past a limit when to ask again.
   for (const name of res.headers.has(HEADER.REFUSED) ? [HEADER.REFUSED, 'retry-after'] : []) {
     const value = res.headers.get(name);
@@ -1272,7 +1274,7 @@ async function setWritten(request, where, ops) {
     if (took.ok || took.status === 422) confirmed.push(place);
     if (!took.ok) return took;
   }
-  return Response.json({ count: JSON.parse(prepared.prepared).count });
+  return Response.json({ count: JSON.parse(prepared.prepared).count }, { headers: TOLD });
 }
 
 /**
@@ -1398,7 +1400,7 @@ async function judged(lend, res) {
   if (said?.counted === false) {
     return say('closed', 'your group does not count it');
   }
-  return said ? Response.json(said) : res;
+  return said ? Response.json(said, { headers: TOLD }) : res;
 }
 
 // The lend's computer did not answer: a person's tab is shown its person's
@@ -1420,7 +1422,7 @@ async function away(request, lend, error) {
   const who = lend.person.replace(/</g, '&lt;');
   const what = `${who}’s ${lend.name.replace(/</g, '&lt;')}`;
   const filled = page.replaceAll('{who}', who).replaceAll('{what}', what);
-  const head = { ...HTML, [HEADER.REFUSED]: 'away' };
+  const head = { ...HTML, ...TOLD, [HEADER.REFUSED]: 'away' };
   return new Response(filled, { status: STATUS.away, headers: head });
 }
 
@@ -1446,7 +1448,8 @@ async function told() {
   trace(
     `RUNTIME: told this lend's page the ${lends.length} lend(s) it reads, ${held.unanswered.length} unanswered`,
   );
-  return Response.json({ lends: lends.map(toldOf), unanswered: held.unanswered });
+  const shown = { lends: lends.map(toldOf), unanswered: held.unanswered };
+  return Response.json(shown, { headers: TOLD });
 }
 
 // A lend this lend's pages read, as they are told it: with the words it

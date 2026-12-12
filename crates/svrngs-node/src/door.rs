@@ -36,6 +36,7 @@ use eudoxia_community::app;
 use eudoxia_community::lend::{self as rules, Admit, Asked};
 use limit::{Counts, Reads, Verdict, READS_A_MINUTE};
 use svrngs_contract::header::{ASK as ASK_HEADER, VOUCHED as VOUCHED_HEADER};
+use svrngs_contract::{header::CONTRACT as CONTRACT_HEADER, CONTRACT};
 use svrngs_core::pass::{Label, Pass, Whose};
 use svrngs_core::token::Group;
 
@@ -55,6 +56,15 @@ pub use svrngs_contract::header::{
     KEY as KEY_HEADER, LABEL as LABEL_HEADER, PAGES as PAGES_HEADER, PERSON as PERSON_HEADER,
     PREFIX as IDENTITY_PREFIX, REFUSED as REFUSED_HEADER, USER as USER_HEADER,
 };
+
+/// `answer`, told the app contract's version where it is svrngs's under it (contract/svrngs.yaml).
+pub(crate) fn told(mut answer: Response, ours: bool) -> Response {
+    if ours {
+        let version = HeaderValue::from_static(CONTRACT);
+        answer.headers_mut().insert(CONTRACT_HEADER, version);
+    }
+    answer
+}
 
 /// What the door tells a lend of who asks.
 pub type Identity = Vec<(HeaderName, HeaderValue)>;
@@ -123,11 +133,16 @@ struct Words(String);
 pub(crate) struct Dark(pub(crate) Person);
 const AWAY: &str = include_str!("home/away.html");
 
-/// Draws svrngs's answer as a page when a browser tab asks by `Accept`; a program gets JSON (v1ui-polish (a)).
+/// svrngs's own answer at a lend's origin, told the contract's version (INTERFACE §15.2); a page to a tab, by `Accept`
+/// (v1ui-polish (a)).
 pub(crate) async fn paged(req: Request, next: axum::middleware::Next) -> Response {
     let accept = req.headers().get(header::ACCEPT).map(HeaderValue::as_bytes);
     let tab = accept.is_some_and(|a| String::from_utf8_lossy(a).contains("text/html"));
-    let mut answer = next.run(req).await;
+    let called = AppRoute::of(req.uri().path()) != AppRoute::Own;
+    let answer = next.run(req).await;
+    let ours = called || answer.headers().contains_key(REFUSED_HEADER);
+    tracing::debug!(target: "door", called, ours, "door: svrngs's own answer, a refusal or a call the contract names, told the contract's version; a lend's own, none");
+    let mut answer = told(answer, ours);
     let dark = answer.extensions_mut().remove::<Dark>();
     let Some(Words(words)) = answer.extensions_mut().remove::<Words>().filter(|_| tab) else {
         return answer;
@@ -2126,6 +2141,8 @@ async fn forward(
     let displaced = rewrite_headers(&mut parts.headers, told, &secret);
     let said = HeaderValue::from_str(label.as_str()).expect("a label is base32, so a header");
     parts.headers.insert(LABEL_HEADER, said);
+    let version = HeaderValue::from_static(CONTRACT);
+    parts.headers.insert(CONTRACT_HEADER, version);
     if displaced > 0 {
         tracing::info!(target: "door", actor, lend = %lend.name, displaced,
             "door: dropped headers the client typed in the door's or the secret's name before setting them");
@@ -2207,10 +2224,11 @@ async fn forward(
         }
         None => {}
     }
-    // The share on the answer is the door's, and so is a refusal's mark: a
-    // service's own of either is displaced.
+    // The share on the answer is the door's, and so are a refusal's mark and the contract's version: a service's own of
+    // each is displaced.
     parts.headers.remove(SHARE_HEADER);
     parts.headers.remove(REFUSED_HEADER);
+    parts.headers.remove(CONTRACT_HEADER);
     tell_share(&mut parts.headers, share);
     tracing::debug!(target: "door", actor, lend = %lend.name, status = parts.status.as_u16(),
         "door: the lend's service answered; streaming it back");

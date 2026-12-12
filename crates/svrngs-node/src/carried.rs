@@ -577,7 +577,8 @@ impl Folders {
         let mut answer = answered.unwrap_or_else(said);
         let floor = FLOOR.map(|(n, v)| (HeaderName::from_static(n), HeaderValue::from_static(v)));
         answer.headers_mut().extend(floor);
-        answer
+        // So a phone, which hands a page its files as a computer gave them, tells it the contract too.
+        crate::door::told(answer, true)
     }
 
     /// The file at `path` of a carried app (`index.html` for a directory) as it runs as `asker` ([`runs_as`]), from the
@@ -1032,6 +1033,16 @@ pub(crate) fn own_acts(ops: &[Value], app: &str) -> Vec<Value> {
         o
     });
     ops.collect()
+}
+
+/// The part of the record `act` writes in, its kind's first segment, a correction's target's: one decider for the ways
+/// to write (INTERFACE §15.7 row 7).
+pub(crate) fn part_of<'a>(ops: &'a [Value], act: &'a Value) -> Option<&'a str> {
+    let written = match act.get("corrects") {
+        Some(id) => &ops.iter().find(|o| &o["id"] == id)?["payload"],
+        None => &act["payload"],
+    };
+    Some(written["kind"].as_str()?.split_once('/')?.0)
 }
 
 /// Whether act `id` among `ops` is of app `kind`'s own part, `<kind>/…`: what an app's correction may void

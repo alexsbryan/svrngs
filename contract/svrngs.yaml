@@ -7,7 +7,8 @@
 openapi: 3.1.1
 info:
   title: svrngs app contract
-  # <major>.<revision>. Until 1.0 is released it is 0.<revision>, and nothing here is promised.
+  # <major>.<revision>. Until 1.0 is released it is 0.<revision>, and nothing here is promised. Told on every
+  # exchange in x-svrngs-contract, and served at /v1/contract.
   version: "0.1"
   description: >-
     What an app asks of svrngs and what svrngs tells it: the calls a folder app makes at its own
@@ -187,6 +188,20 @@ paths:
       responses:
         default:
           $ref: "#/components/responses/Rebuilt"
+  /v1/contract:
+    get:
+      tags: [loopback]
+      security:
+        - Svrngs: []
+      operationId: contract
+      summary: This document, as the svrngs answering holds it.
+      responses:
+        "200":
+          description: The document.
+          content:
+            application/yaml:
+              schema:
+                type: string
   /v1/groups:
     get:
       tags: [loopback]
@@ -239,6 +254,33 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LendsEach"
+  /v1/proof:
+    post:
+      tags: [loopback]
+      operationId: proof
+      summary: >-
+        A proof that svrngs holds its token, made for this connection, and a nonce for the codes asked
+        with on it; asked before any code, so with none.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge]
+              properties:
+                challenge:
+                  type: string
+                  description: 32 bytes the program made for this connection, as 64 lowercase hex characters.
+      responses:
+        "200":
+          description: The proof.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Proof"
+        default:
+          $ref: "#/components/responses/Refused"
   /v1/rail/log:
     get:
       tags: [loopback]
@@ -619,8 +661,8 @@ components:
     Rebuilt:
       description: >-
         The lend's answer, its status kept, rebuilt with one of these types in svrngs's spelling
-        and these headers alone, so nothing the lend sent runs at the page's origin or outlives a
-        Stop. A refusal keeps its `x-svrngs-refused` and `retry-after`.
+        and these headers alone, with `x-svrngs-contract`, so nothing the lend sent runs at the
+        page's origin or outlives a Stop. A refusal keeps its `x-svrngs-refused` and `retry-after`.
       headers:
         content-security-policy:
           schema:
@@ -651,6 +693,7 @@ components:
         - x-svrngs-user # an account name: the name in ASCII, `-`, 16 hex of the key
         - x-svrngs-app # the app page asking, by its label, where a pass names one
         - x-svrngs-label # the lend's own label
+        - x-svrngs-contract # this document's version, on every request svrngs carries and every answer it gives under it
         - x-svrngs-pages # `<group>=<page>` for each group the asking device stands in that the lend reaches
         - x-svrngs-declared-share-bps # the asker's share of the lend's declared upload, bits a second
         - x-svrngs-vouched # the key a lender listed that vouched for the request
@@ -846,6 +889,7 @@ components:
         - not_signed
         - not_carried
         - not_approved
+        - not_its_part
       # Each word's `Kind`, and what happened. The list above is their order.
       x-svrngs-words:
         bad_namespace:
@@ -881,6 +925,11 @@ components:
         not_approved:
           kind: closed
           means: An app's new entry its person did not approve.
+        not_its_part:
+          kind: closed
+          means: >-
+            A program's entry in a folder app's part, which only its page writes, or a yes to an
+            app's files, said on its person's home page.
     BlobWord:
       type: string
       description: >-
@@ -929,6 +978,21 @@ components:
         no_challenge:
           kind: path
           means: A proof was asked with no challenge, 32 bytes as 64 lowercase hex characters.
+    Proof:
+      type: object
+      description: The proof, the nonce, this build, and the version of this document it answers under.
+      required: [proof, nonce, build, contract]
+      properties:
+        proof:
+          type: string
+        nonce:
+          type: string
+        build:
+          type: string
+          description: the release, and the commit it was built from
+        contract:
+          type: string
+          description: this document's `info.version`, as `x-svrngs-contract` says it
     Groups:
       type: object
       description: >-

@@ -17,7 +17,7 @@ use serde::Deserialize;
 
 // Every refusal of the record's is the app contract's one shape (door.rs `refuse`), its finer word in `refused`.
 use crate::door::{refuse, refuse_with, Kind};
-use crate::folder::carried::{budget_refused, line_spent, Budgeted};
+use crate::folder::carried::{budget_refused, line_spent, part_of, Budgeted};
 use crate::live::{push_ephemeral, LivePeer};
 use crate::node::dialled;
 use crate::register::{Member, Standing};
@@ -354,8 +354,19 @@ pub async fn append(
 ) -> Result<Response, Response> {
     let namespace = namespace_of(&q)?;
     standing_of(&api.rail, &namespace)?;
+    let read = (api.rail.admission(&namespace)).map_err(|e| refuse(Kind::Fault, e.to_string()))?;
+    let ops = ops_json(&read).unwrap_or_default();
+    let part = part_of(ops.as_array().map_or(&[], Vec::as_slice), &body);
+    let theirs = part.is_some_and(|p| read.runs().brought.contains_key(p)) || body["op"] == "runs";
+    tracing::debug!(target: "rails", namespace, ?part, theirs, "rail: a program's act as its person, refused in a folder app's part or as a yes to an app's files");
+    if theirs {
+        return Err(refused(&namespace, NotItsPart, NOT_ITS_PART));
+    }
     Ok(append_act(&api.rail, &namespace, body, None).await)
 }
+
+/// Why a program's act is refused as [`NotItsPart`]: what a folder app keeps is its page's and its person's to write.
+const NOT_ITS_PART: &str = "a program writes in no folder app's part of the record: write there through the app's own page, and say yes to an app's files on your home page";
 
 // ── The live lane ────────────────────────────────────────────
 

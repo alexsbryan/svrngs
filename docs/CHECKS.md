@@ -228,6 +228,17 @@ capability and sign-in paths, is under one prefix the document reserves
 refusal takes no status (`door::refuse`), so a site that passes one does
 not compile.
 
+Every answer of a loopback route the document names carries its version
+in `x-svrngs-contract`, and svrngs's own routes none (record_api.rs
+`each_route_the_contract_names_says_its_version_and_svrngs_own_say_none`,
+which asks each `/v1` path in `svrngs_contract::PATHS`). The planted
+inputs: the API's layer taken off, and `/v1/contract` answered without
+it; every `/v1` route told, and `/v1/removals` answered with it. At a
+lend's origin, lend_origin.rs and carried.rs hold the request a service
+gets, svrngs's refusals, `svrngs-reads` and a service's own copy taken
+off; the planted input, `door::paged` telling nothing and the door
+keeping a service's copy, fails all three.
+
 The size budget counts neither the document nor a generated file, and
 counts what makes one (ruling B, `can-1b38c6ff0615`). Each row of
 `GENERATED` in `scripts/lean_check.py` names its generator: a file or

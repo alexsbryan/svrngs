@@ -94,9 +94,17 @@ const WORKER = [
   'let asks = 0;',
   'let endpoint = null;',
   CONTRACT,
-  ...['handedNow', 'PLAIN', 'REOPEN', 'marked', 'say', 'unheld', 'fromHere', 'handsPass'].map(
-    (name) => constant(LEND, name),
-  ),
+  ...[
+    'handedNow',
+    'PLAIN',
+    'REOPEN',
+    'TOLD',
+    'marked',
+    'say',
+    'unheld',
+    'fromHere',
+    'handsPass',
+  ].map((name) => constant(LEND, name)),
   ...['holding', 'lent', 'unheldAt', 'holdPass'].map((name) => defined(LEND, name)),
   listener('message'),
   listener('messageerror'),
@@ -487,6 +495,7 @@ const SERVED = [
     'FIRST',
     'SLICE',
     'baseOf',
+    'TOLD',
     'marked',
     'say',
     'closed',
@@ -1031,7 +1040,7 @@ test('a tab whose pass the door refused goes to its start page to ask for anothe
 // told what to do (lend.js `saved`), never a bare network error.
 test('a page file this phone never saved, offline, says to open it once while online', async () => {
   const saved = runInNewContext(
-    `${CONTRACT}${constant(LEND, 'marked')}${constant(LEND, 'say')}${defined(LEND, 'saved')}\nsaved`,
+    `${CONTRACT}${constant(LEND, 'TOLD')}${constant(LEND, 'marked')}${constant(LEND, 'say')}${defined(LEND, 'saved')}\nsaved`,
     {
       SITE: '/',
       store: { CACHE: 'c', savedAt: (file) => `${ORIGIN}/${file}?v=__VERSION__` },
@@ -1068,7 +1077,7 @@ test('a file stamped with this build is the page’s from its host, never the le
   runInNewContext(
     [
       CONTRACT,
-      ...['PLAIN', 'marked', 'say', 'shellAt'].map((name) => constant(LEND, name)),
+      ...['PLAIN', 'TOLD', 'marked', 'say', 'shellAt'].map((name) => constant(LEND, name)),
       defined(LEND, 'saved'),
       defined(LEND, 'ownAnswer'),
       listener('fetch'),

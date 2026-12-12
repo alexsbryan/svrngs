@@ -39,7 +39,7 @@ const CONTRACT = readFileSync(
 const SOURCE = [
   CONTRACT,
   ...['PLAIN', 'QUIET', 'UNSURE', 'READS'].map(constant),
-  ...['marked', 'say', 'closed', 'unheld', 'posts'].map(constant),
+  ...['TOLD', 'marked', 'say', 'closed', 'unheld', 'posts'].map(constant),
   ...['whereOf', 'toldOf', 'lent', 'proxied', 'bodyFor', 'doorAnswer', 'sent'].map(defined),
   ...['lenderOf', 'dialAt', 'letGo', 'away', 'inert', 'unpacked'].map(defined),
   '({ whereOf, toldOf, lent })',

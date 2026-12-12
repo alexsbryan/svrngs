@@ -259,6 +259,7 @@ test("an app's window goes dark only for a computer that was reached for", async
     HEADER: { REFUSED: 'x-svrngs-refused' },
     STATUS: { away: 502 },
     HTML: { 'content-type': 'text/html; charset=utf-8' },
+    TOLD: { 'x-svrngs-contract': '0.1' },
     unreached,
     posts: (request) => request.method === 'POST',
     awayPage: async () => '{who}’s window is dark',

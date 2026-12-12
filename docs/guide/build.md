@@ -261,7 +261,9 @@ major, announced long before with a known way to move. svrngs's source declares 
 of it in one file, [`contract/svrngs.yaml`](../../contract/svrngs.yaml),
 in OpenAPI 3.1, with the headers your server gets. svrngs's own code,
 on a computer and on a phone, takes its names from there, and a generator
-for your language can read it too.
+for your language can read it too. Every answer svrngs gives your app says
+which version of that file it follows, such as `0.1`, in
+`x-svrngs-contract`.
 
 | Call | Gives | Refused with |
 |---|---|---|
@@ -372,6 +374,7 @@ they can't be forged through svrngs.
 | `x-svrngs-app` | the app page asking for them, by its label, when their pass names one | tell which app asks |
 | `x-svrngs-declared-share-bps` | their share of the upload you declared with `--upload`, in bits a second, unless they seem to be at your home | size what you send them |
 | `x-svrngs-vouched`, `x-svrngs-ask` | on an ask a library's key vouched for, in place of who's asking: that key, and a mark of the ask when its client sent an `Idempotency-Key` | serve a library's borrowers; answer an ask sent again once |
+| `x-svrngs-contract` | the version of svrngs's app contract the lending computer follows, such as `0.1` | check it's a version you know |
 | `x-forwarded-host`, `x-forwarded-proto` | the browser's address and scheme, only if your lend signs people in with svrngs or was lent `--tells-origin` | write a full link to your app |
 
 Key on `x-svrngs-key`, show `x-svrngs-person`. Never key on the name. A
@@ -421,6 +424,13 @@ naming the group you gave. Bo and Cy now see **Ana’s hello** in the group's li
 Bo opens it and reads `Hello, Bo`. `svrngs unshare hello` stops lending
 it. [Lend anything on a port](lend.md) covers the rest of `share`'s options.
 
+From a script, with no terminal, `share` needs svrngs running already. It
+reads the password from one line of standard input, an empty line or none
+for none, so give it `</dev/null` when there is none. With svrngs not
+running it shares nothing and exits 3, as `svrngs ask` does. `svrngs keep`
+and `svrngs run` ask you to press Enter, so with no terminal they keep
+nothing.
+
 Bind to `127.0.0.1`, as above. Anything else on your computer can still
 reach the port directly and type its own headers, the same as any localhost
 service.
@@ -461,6 +471,11 @@ svrngs ask '/v1/rail/log?namespace=<group id>'
 
 To post, put the JSON after the route: `svrngs ask <route> '<json>'`. It
 exits 1, saying why, when svrngs refuses, and 3 when svrngs isn't running.
+A post to `/v1/rail/append` writes as you, but never in a folder app's
+part: an entry whose `kind` starts with the name of an app in the group's
+folder, such as `Money/`, or a correction of one, is refused with
+`refused: "not_its_part"`. So is a yes to an app's files, which you say on
+your home page.
 From Python:
 
 ```python
@@ -548,9 +563,13 @@ address, because svrngs has none.
 ### Tell svrngs's answer from your server's
 
 Whenever svrngs answers in your server's place, its answer carries
-`x-svrngs-refused` with one of the words in [the reference](#the-reference).
+`x-svrngs-refused` with one of the words in [the reference](#the-reference),
+and `x-svrngs-contract`, the version of the contract it follows. svrngs
+takes either header off your server's own answers.
 The loopback API (`svrngs ask`) answers programs only, never a page in a
-browser.
+browser. Each of its routes that `contract/svrngs.yaml` names answers with
+`x-svrngs-contract`, and its other routes, svrngs's own, without it.
+`svrngs ask /v1/contract` prints the file as this computer's svrngs holds it.
 
 ### Make your service explain itself
 
@@ -617,10 +636,12 @@ whether it passed, failed, couldn't be judged, or never ran, with the fix:
 It lists each ask beyond `/` and your links before sending it, and never
 sends a write. It asks whether your description is there, not what it
 says: to test that your service answers as it says, run a tool such as
-Schemathesis on a copy of your service. It
+Schemathesis on a copy of your service. Its report is on standard output
+whatever it finds. It
 exits 0 when nothing failed, 1 when something did, 3 when it couldn't judge
-(nothing answered), and 4 when your service links no description and you
-don't show its code. A
+(nothing answered, or `/` or a link answered an error or didn't answer in
+time), and 4 when your service links no description and you don't show
+its code. A
 description is your service's own words. Your lend's terms, what it keeps
 back and who may open it, still decide what reaches your service.
 

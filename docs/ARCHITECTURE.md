@@ -402,7 +402,11 @@ not declared, a path the lend refuses, and a newcomer past the lend's
 limit; each answer it makes in a lend's place, the lend's origin's and the
 room's too, carries `x-svrngs-refused` and the body's `kind`, one of the
 app contract's `Kind` (`door::refuse`), and a service's own
-`x-svrngs-refused` is dropped (mnp-1).
+`x-svrngs-refused` is dropped (mnp-1). The contract's version,
+`x-svrngs-contract`, goes on every request it carries and on its own
+answers at a lend's origin, a refusal or a call the contract names
+(`door::paged`), and a service's own is dropped; the loopback API says it
+on each route the contract names (`api::contracted`), never on svrngs's own.
 Each connection to a lend's port is asked whose program answers it
 (LEND_OWNER §3): `Net::service` gives the connection's two ends,
 `Net::owner` the account at its far end (`uid::owner` off the runtime; the
@@ -868,9 +872,11 @@ one home of every header, route, refusal word and rule an app relies on
 (svrn-docs `INTERFACE.md` §15). A leaf, serde alone and no I/O. The node
 re-exports its names under the node's own (`door::KEY_HEADER`,
 `surface::READS_PATH`), refuses by its `Kind`, each word at its one
-status (`door::refuse`), and answers in its structs, one for each object
-schema, whose field names the compiler holds a handler to and whose
-fields' types are the handler's own; and `crates/svrngs-node/src/home/contract.js`, made
+status (`door::refuse`), tells its version (`CONTRACT`,
+`door::told`), serves the document (`DOCUMENT`, at `/v1/contract`), and
+answers in its structs, one for each object schema, whose field names the
+compiler holds a handler to and whose fields' types are the handler's own;
+and `crates/svrngs-node/src/home/contract.js`, made
 beside it, gives the same names to the home page, the phone's page and its
 lend worker, whose own refusals take the same shape and statuses
 (`web/lend.js` `say`, by `STATUS`), and a JSDoc typedef of each of the

@@ -1,5 +1,7 @@
 //! Made by `cargo xtask contract` from contract/svrngs.yaml 0.1: edit that, never this.
 
+pub const CONTRACT: &str = "0.1";
+
 pub mod header {
     pub const PREFIX: &str = "x-svrngs-";
     pub const PERSON: &str = "x-svrngs-person";
@@ -8,6 +10,7 @@ pub mod header {
     pub const USER: &str = "x-svrngs-user";
     pub const APP: &str = "x-svrngs-app";
     pub const LABEL: &str = "x-svrngs-label";
+    pub const CONTRACT: &str = "x-svrngs-contract";
     pub const PAGES: &str = "x-svrngs-pages";
     pub const DECLARED_SHARE_BPS: &str = "x-svrngs-declared-share-bps";
     pub const VOUCHED: &str = "x-svrngs-vouched";
@@ -28,9 +31,11 @@ pub mod route {
     pub const ACTS: &str = "/svrngs/acts";
     pub const SQL: &str = "/svrngs/sql";
     pub const ACTIVITY: &str = "/v1/activity";
+    pub const CONTRACT: &str = "/v1/contract";
     pub const GROUPS: &str = "/v1/groups";
     pub const LENDS: &str = "/v1/lends";
     pub const LENDS_EACH: &str = "/v1/lends/each";
+    pub const PROOF: &str = "/v1/proof";
     pub const RAIL_APPEND: &str = "/v1/rail/append";
     pub const RAIL_LIVE: &str = "/v1/rail/live";
     pub const RAIL_LOG: &str = "/v1/rail/log";
@@ -38,6 +43,27 @@ pub mod route {
     pub const SIGN: &str = "/v1/sign";
     pub const SOURCE: &str = "/v1/source";
 }
+
+pub const PATHS: [&str; 18] = [
+    "/svrngs-lend/{label}/{path}",
+    "/svrngs-reads",
+    "/svrngs-reads/{label}/svrngs-stop",
+    "/svrngs-to",
+    "/svrngs/acts",
+    "/svrngs/sql",
+    "/v1/activity",
+    "/v1/contract",
+    "/v1/groups",
+    "/v1/lends",
+    "/v1/lends/each",
+    "/v1/proof",
+    "/v1/rail/append",
+    "/v1/rail/live",
+    "/v1/rail/log",
+    "/v1/rail/people",
+    "/v1/sign",
+    "/v1/source",
+];
 
 pub const LEND_DATA: [&str; 5] = [
     "application/json",
@@ -208,10 +234,12 @@ pub enum RecordWord {
     NotCarried,
     /// An app's new entry its person did not approve.
     NotApproved,
+    /// A program's entry in a folder app's part, which only its page writes, or a yes to an app's files, said on its person's home page.
+    NotItsPart,
 }
 
 impl RecordWord {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::BadNamespace,
         Self::NotHeld,
         Self::Older,
@@ -223,6 +251,7 @@ impl RecordWord {
         Self::NotSigned,
         Self::NotCarried,
         Self::NotApproved,
+        Self::NotItsPart,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -238,6 +267,7 @@ impl RecordWord {
             Self::NotSigned => "not_signed",
             Self::NotCarried => "not_carried",
             Self::NotApproved => "not_approved",
+            Self::NotItsPart => "not_its_part",
         }
     }
 
@@ -254,6 +284,7 @@ impl RecordWord {
             Self::NotSigned => Kind::Closed,
             Self::NotCarried => Kind::Closed,
             Self::NotApproved => Kind::Closed,
+            Self::NotItsPart => Kind::Closed,
         }
     }
 
@@ -477,6 +508,15 @@ impl serde::Serialize for SqlWord {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         to.serialize_str(self.as_str())
     }
+}
+
+/// `Proof`, as contract/svrngs.yaml says it.
+#[derive(Debug, serde::Serialize)]
+pub struct Proof<ProofT, NonceT, BuildT, ContractT> {
+    pub proof: ProofT,
+    pub nonce: NonceT,
+    pub build: BuildT,
+    pub contract: ContractT,
 }
 
 /// `Groups`, as contract/svrngs.yaml says it.

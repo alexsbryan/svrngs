@@ -1,5 +1,7 @@
 // Made by `cargo xtask contract` from contract/svrngs.yaml 0.1: edit that, never this.
 
+export const CONTRACT = '0.1';
+
 export const HEADER = Object.freeze({
   PREFIX: 'x-svrngs-',
   PERSON: 'x-svrngs-person',
@@ -8,6 +10,7 @@ export const HEADER = Object.freeze({
   USER: 'x-svrngs-user',
   APP: 'x-svrngs-app',
   LABEL: 'x-svrngs-label',
+  CONTRACT: 'x-svrngs-contract',
   PAGES: 'x-svrngs-pages',
   DECLARED_SHARE_BPS: 'x-svrngs-declared-share-bps',
   VOUCHED: 'x-svrngs-vouched',
@@ -28,9 +31,11 @@ export const ROUTE = Object.freeze({
   ACTS: '/svrngs/acts',
   SQL: '/svrngs/sql',
   ACTIVITY: '/v1/activity',
+  CONTRACT: '/v1/contract',
   GROUPS: '/v1/groups',
   LENDS: '/v1/lends',
   LENDS_EACH: '/v1/lends/each',
+  PROOF: '/v1/proof',
   RAIL_APPEND: '/v1/rail/append',
   RAIL_LIVE: '/v1/rail/live',
   RAIL_LOG: '/v1/rail/log',
@@ -104,6 +109,15 @@ export const STATUS = Object.freeze({
 /**
  * The loopback API's gate's finer word for a refusal, in its `refused`, beside its `Kind`, which has the status.
  * @typedef {string} GateWord
+ */
+
+/**
+ * The proof, the nonce, this build, and the version of this document it answers under.
+ * @typedef {object} Proof
+ * @property {string} proof
+ * @property {string} nonce
+ * @property {string} build the release, and the commit it was built from
+ * @property {string} contract this document's `info.version`, as `x-svrngs-contract` says it
  */
 
 /**
