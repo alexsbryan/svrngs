@@ -37,10 +37,10 @@ BUDGET = {
     "crates/svrngs-core": 3644,
 
     # Main's 43,637 (cb4948255, #44), first-home-run's 607 and a restarted peer's redial 16: 44,260.
-    # App contract 1.0 (can-54110b8a884c): A0 44,371, A2 44,395, this lane's A3 and part of A8 44,496; room for the rest of A8 (+60).
-    ".": 44557,
+    # App contract 1.0 (can-54110b8a884c): A3, most of A8, and A1+A4+A7 merged in, 44,577; room for A10 (+180).
+    ".": 44758,
 
-    "js": 12398,
+    "js": 12399,
 
     "swift": 1,
 }
