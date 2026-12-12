@@ -287,6 +287,31 @@ paths:
                     properties:
                       missed:
                         type: integer
+  /v1/sign:
+    post:
+      tags: [loopback]
+      security:
+        - Svrngs: []
+      operationId: sign
+      summary: Bytes signed by this computer's key, for one of its apps.
+      parameters:
+        - name: app
+          in: query
+          required: true
+          description: the app's name
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/octet-stream: {}
+      responses:
+        "200":
+          description: The key and its signature.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Signed"
   /v1/rail/people:
     get:
       tags: [loopback]
@@ -1530,6 +1555,15 @@ components:
           type: integer
         path:
           enum: [direct, relayed, unknown]
+    Signed:
+      type: object
+      description: Bytes signed for an app, by this computer's key, each in lowercase hex.
+      required: [key, sig]
+      properties:
+        key:
+          type: string
+        sig:
+          type: string
     Source:
       type: object
       description: A lend's code, whose it is, the files, and how many wait for its lender's yes.

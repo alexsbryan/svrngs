@@ -34,17 +34,16 @@ pub const GUIDE: &str = include_str!("../../../docs/guide/build.md");
 /// it ([`stop`]): how `svrngs restart` stops one nothing keeps at login.
 pub const STOP_ROUTE: &str = "/v1/stop";
 
-/// Where an app has this computer's key sign bytes for it.
-pub const SIGN_ROUTE: &str = "/v1/sign";
-
 /// Where its lender approves what answers on a lend's port (SHARE_BINDING §5.4): `{"token"}`, `pid` and `start` both or
 /// neither (422), and `keep`.
 pub const APPROVE_ROUTE: &str = "/v1/lends/{name}/approve";
 
-/// The routes an app asks, each named once in contract/svrngs.yaml: the loopback's, and a page's at its own origin.
+/// The routes an app asks, each named once in contract/svrngs.yaml: the loopback's, `SIGN_ROUTE` where an app has this
+/// computer's key sign bytes for it, and a page's at its own origin.
 pub use svrngs_contract::route::{
     GROUPS as GROUPS_ROUTE, LENDS as LENDS_ROUTE, LENDS_EACH as LENDS_EACH_ROUTE,
-    LEND_HEAD as LEND_PATH, READS as READS_PATH, READS_STOP_TAIL as STOP_SUFFIX, TO as TO_PATH,
+    LEND_HEAD as LEND_PATH, READS as READS_PATH, READS_STOP_TAIL as STOP_SUFFIX,
+    SIGN as SIGN_ROUTE, TO as TO_PATH,
 };
 
 /// What a page asks of svrngs at its app's own origin, a closed set parsed once from path and query (ARCH 9;
@@ -357,7 +356,7 @@ async fn sign(
     })?;
     let (key, sig) = (&at.host.actor, app.sign(at.host.rail.signer(), &bytes));
     tracing::debug!(target: "sign", %app, bytes = bytes.len(), key, "sign: signed for the app with this computer's key");
-    Ok(Json(serde_json::json!({ "key": key, "sig": sig })).into_response())
+    Ok(Json(svrngs_contract::Signed { key, sig }).into_response())
 }
 
 /// The seed this computer keeps for `id`, or `None`, at warn, when it

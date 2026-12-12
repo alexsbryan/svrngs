@@ -34,6 +34,7 @@ export const ROUTE = Object.freeze({
   RAIL_APPEND: '/v1/rail/append',
   RAIL_LOG: '/v1/rail/log',
   RAIL_PEOPLE: '/v1/rail/people',
+  SIGN: '/v1/sign',
   SOURCE: '/v1/source',
 });
 
@@ -394,6 +395,13 @@ export const STATUS = Object.freeze({
  * @property {number} [out]
  * @property {number} [ms]
  * @property {"direct" | "relayed" | "unknown"} path
+ */
+
+/**
+ * Bytes signed for an app, by this computer's key, each in lowercase hex.
+ * @typedef {object} Signed
+ * @property {string} key
+ * @property {string} sig
  */
 
 /**
