@@ -588,9 +588,9 @@ async fn an_app_has_this_computers_key_sign_its_bytes() {
     );
 }
 
-/// `answer`'s `x-svrngs-contract`, none where it has none.
-fn told(answer: &on_wire::Answer) -> Option<String> {
-    let said = answer.headers().get(svrngs_contract::header::CONTRACT);
+/// An answer's `x-svrngs-contract`, by its `headers`, none where it has none.
+fn told(headers: &axum::http::HeaderMap) -> Option<String> {
+    let said = headers.get(svrngs_contract::header::CONTRACT);
     said.map(|v| v.to_str().unwrap().to_string())
 }
 
@@ -606,10 +606,16 @@ async fn each_route_the_contract_names_says_its_version_and_svrngs_own_say_none(
         .iter()
         .filter(|p| p.starts_with("/v1/"));
     for path in loopback {
-        // Asked by GET whatever its method, so a refusal or a 405 is an answer of the route too.
+        // Asked by GET whatever its method, so a refusal or a 405 is an answer of the route too; its head alone read, as
+        // /v1/activity's body never ends.
         let answer = app().get(format!("http://{api}{path}")).asked_as_you();
-        let answer = answer.send().await.unwrap();
-        assert_eq!(told(&answer), version, "{path}, {}", answer.status());
+        let answer = answer.sent().await.unwrap();
+        assert_eq!(
+            told(answer.headers()),
+            version,
+            "{path}, {}",
+            answer.status()
+        );
     }
     let stale = app().get(format!("http://{api}/v1/groups"));
     let stale = stale
@@ -618,7 +624,7 @@ async fn each_route_the_contract_names_says_its_version_and_svrngs_own_say_none(
         .await
         .unwrap();
     assert_eq!(
-        (stale.status().as_u16(), told(&stale)),
+        (stale.status().as_u16(), told(stale.headers())),
         (401, version.clone())
     );
     let document = app()
@@ -639,7 +645,12 @@ async fn each_route_the_contract_names_says_its_version_and_svrngs_own_say_none(
             None => asked,
         };
         let answer = asked.send().await.unwrap();
-        assert_eq!(told(&answer), None, "{host:?} {path}, {}", answer.status());
+        assert_eq!(
+            told(answer.headers()),
+            None,
+            "{host:?} {path}, {}",
+            answer.status()
+        );
     }
 }
 

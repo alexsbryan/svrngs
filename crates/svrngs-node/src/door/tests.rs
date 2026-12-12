@@ -3155,12 +3155,13 @@ fn the_headers_the_door_tells_a_service_are_the_document_s_and_its_the_door_s() 
     let bo = (HOUSE.to_string(), Person::parse("bo").unwrap());
     let page = Some(Label::of(&[2; 32], "board"));
     let asker = Asker::new(PersonKey(actor(2)), actor(2), bo, page);
-    // As `forward` heads an ask: the person's, or the vouched one's, then the label, the origin and the share.
+    // As `forward` heads an ask: the person's, or the vouched one's, then the label, the version, the origin, the share.
     let mut told = map(&[("host", "app.example")]);
     rewrite_headers(&mut told, person_headers(&rail, &app, &asker).unwrap(), &[]);
     let retry: [&[u8]; 3] = [b"holder", b"label", b"again"];
     told.extend(vouched_told(&actor(3), Some(retry)));
     told.insert(LABEL_HEADER, HeaderValue::from_static("label"));
+    told.insert(CONTRACT_HEADER, HeaderValue::from_static(CONTRACT));
     tell_origin(&mut told, true);
     tell_share(&mut told, Some(1_000));
     told.remove(header::HOST);

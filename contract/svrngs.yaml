@@ -458,6 +458,7 @@ webhooks:
         - $ref: "#/components/parameters/HeaderUser"
         - $ref: "#/components/parameters/HeaderApp"
         - $ref: "#/components/parameters/HeaderLabel"
+        - $ref: "#/components/parameters/HeaderContract"
         - $ref: "#/components/parameters/HeaderPages"
         - $ref: "#/components/parameters/HeaderShare"
         - $ref: "#/components/parameters/HeaderVouched"
@@ -572,6 +573,14 @@ components:
       name: x-svrngs-label
       in: header
       description: The lend's own label, the first name of its address. On every ask svrngs carries.
+      schema:
+        type: string
+    HeaderContract:
+      name: x-svrngs-contract
+      in: header
+      description: >-
+        This document's `info.version`, such as `0.1`. On every ask svrngs carries; a service's own on
+        its answer is taken off.
       schema:
         type: string
     HeaderPages:
