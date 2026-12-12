@@ -23,7 +23,7 @@ use tokio::sync::watch;
 
 use super::{blob::People, dirs_of, Asker, Folders};
 use crate::door::Kind::{self, Away, Closed, Fault, Path as Malformed, Unlent};
-use crate::door::{refuse, refuse_with};
+use crate::door::{refusal, refuse, refuse_with};
 use crate::group::Seed;
 use crate::iroh::Dialer;
 use crate::lend::{AppName, Lend, Program, Source};
@@ -943,10 +943,9 @@ pub(crate) struct Card {
 /// A refusal of an app's database in the one shape: `word` under its `Kind`, and `words`, which its page reads, as
 /// `error` too.
 fn told(word: SqlWord, words: String) -> Response {
-    refuse_with(
-        word.kind(),
-        json!({ "error": words, "refused": word.as_str(), "words": words }),
-    )
+    let mut said = refusal(word.kind(), words.clone());
+    (said.refused, said.words) = (Some(word.as_str()), Some(words));
+    refuse_with(said)
 }
 
 /// Runs `sql` on `db` off the runtime's threads, with `syncing: true` while others stand and this copy isn't the
@@ -1024,7 +1023,7 @@ async fn subscribed(
                 }
             };
             tracing::debug!(target: "folder", group = db.group, app = db.app, kind = kind.as_str(), ended, "carried: a subscription ended, said in a last event where its reader asked");
-            let said = json!({ "error": words, "kind": kind });
+            let said = json!(refusal(kind, words));
             ended.then(|| (Ok(format!("event: ended\ndata: {said}\n\n")), None))
         }
     });

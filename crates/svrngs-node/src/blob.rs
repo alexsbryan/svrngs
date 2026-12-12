@@ -13,7 +13,7 @@ use iroh_blobs::Hash;
 use serde_json::{json, Map, Value};
 
 use super::Folders;
-use crate::door::{refuse, refuse_with, Kind};
+use crate::door::{refusal, refuse, refuse_with, Kind};
 use crate::iroh::{Contact, Dialer};
 use crate::node::{Host, ANSWER_WITHIN};
 use crate::register::Member;
@@ -158,9 +158,9 @@ async fn ask(host: &Host, contact: Contact, path: &str) -> Result<Holds, String>
 /// asked and what it said.
 fn refused(hash: Hash, (word, why): (BlobWord, &str), asked: Value) -> Response {
     tracing::debug!(target: "blob", %hash, word = word.as_str(), %asked, "blob: refused — {why}");
-    let said =
-        json!({ "error": format!("{hash}: {why}"), "refused": word.as_str(), "asked": asked });
-    refuse_with(word.kind(), said)
+    let mut said = refusal(word.kind(), format!("{hash}: {why}"));
+    (said.refused, said.asked) = (Some(word.as_str()), Some(asked));
+    refuse_with(said)
 }
 
 /// `PUT /v1/blob?group=<id>&keep=<seconds>`: the body's bytes into the

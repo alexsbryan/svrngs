@@ -19,7 +19,7 @@ use svrngs_contract::GateWord::{self, *};
 use svrngs_contract::{CONTRACT, DOCUMENT, PATHS};
 use tokio::net::TcpListener;
 
-use crate::door::{refuse_with, told};
+use crate::door::{refusal, refuse_with, told};
 use crate::rail::RailApi;
 use crate::share::{self, ANSWERED_WITHIN};
 
@@ -471,8 +471,9 @@ pub(crate) fn page_of(headers: &axum::http::HeaderMap) -> Option<&axum::http::He
 
 /// The gate's refusal, the app contract's one shape: `word`, its finer word, under its `Kind` (door.rs `refuse_with`).
 fn gated(word: GateWord, why: impl ToString) -> Response {
-    let said = serde_json::json!({ "error": why.to_string(), "refused": word.as_str() });
-    refuse_with(word.kind(), said)
+    let mut said = refusal(word.kind(), why.to_string());
+    said.refused = Some(word.as_str());
+    refuse_with(said)
 }
 
 /// A refusal of svrngs's own routes (home.rs, join.rs), in their own words and status: `{error, kind}`, no app's.

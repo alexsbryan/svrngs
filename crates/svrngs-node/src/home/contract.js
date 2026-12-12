@@ -87,6 +87,22 @@ export const STATUS = Object.freeze({
  */
 
 /**
+ * svrngs's answer in an app's or a service's place: why, in words and as a word, and what it says beside, each where it says it.
+ * @typedef {object} Refusal
+ * @property {string} error What stopped, a short why, and the fix, in a person's words.
+ * @property {Kind} kind
+ * @property {string} [refused] the finer word, the record's, the gate's, /v1/blob's or the database's, where there is one
+ * @property {string} [words] the database's words, as `error`
+ * @property {string} [namespace] the group the record refused something in
+ * @property {string} [actor] this computer's key, where the group does not count it
+ * @property {Record<string, unknown>} [asked] each computer /v1/blob asked, by its key, and what it said
+ * @property {number} [using] how many have the lend open, where it is `full`
+ * @property {number} [limit] how many it lets in at once, where it is `full`
+ * @property {{ at: number } | "done"} [back] when the lender using it is done with it, where it is `using`: at a Unix second, or `done`, when they say
+ * @property {string} [lender] whose it is, by name, where it is `using`
+ */
+
+/**
  * Why svrngs answered in an app's or a service's place. An app meeting a word it doesn't know reads it as a refusal and shows its `error`.
  * @typedef {string} Kind
  */

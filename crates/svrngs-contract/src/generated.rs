@@ -510,6 +510,31 @@ impl serde::Serialize for SqlWord {
     }
 }
 
+/// `Refusal`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Refusal<ErrorT, KindT, RefusedT, WordsT, NamespaceT, ActorT, AskedT, UsingT, LimitT, BackT, LenderT> {
+    pub error: ErrorT,
+    pub kind: KindT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refused: Option<RefusedT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub words: Option<WordsT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<NamespaceT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actor: Option<ActorT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asked: Option<AskedT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub using: Option<UsingT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<LimitT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub back: Option<BackT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lender: Option<LenderT>,
+}
+
 /// `Proof`, as contract/svrngs.yaml says it.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Proof<ProofT, NonceT, BuildT, ContractT> {

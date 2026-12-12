@@ -726,14 +726,7 @@ components:
       content:
         application/json:
           schema:
-            type: object
-            required: [error, kind]
-            properties:
-              error:
-                type: string
-                description: What stopped, a short why, and the fix, in a person's words.
-              kind:
-                $ref: "#/components/schemas/Kind"
+            $ref: "#/components/schemas/Refusal"
     Rebuilt:
       description: >-
         The lend's answer, its status kept, rebuilt with one of these types in svrngs's spelling
@@ -777,6 +770,51 @@ components:
         - x-svrngs-refused # on svrngs's answer in a service's place: a `Kind`
         - x-svrngs-append # on a service's answer: the acts it writes as the asker, a JSON list; on a program's ask, the kind it accepts
         - x-svrngs-holder # on /v1/blob's answer: the computer that held the bytes, by its key
+    Refusal:
+      type: object
+      description: >-
+        svrngs's answer in an app's or a service's place: why, in words and as a word, and what it
+        says beside, each where it says it.
+      required: [error, kind]
+      properties:
+        error:
+          type: string
+          description: What stopped, a short why, and the fix, in a person's words.
+        kind:
+          $ref: "#/components/schemas/Kind"
+        refused:
+          type: string
+          description: the finer word, the record's, the gate's, /v1/blob's or the database's, where there is one
+        words:
+          type: string
+          description: the database's words, as `error`
+        namespace:
+          type: string
+          description: the group the record refused something in
+        actor:
+          type: string
+          description: this computer's key, where the group does not count it
+        asked:
+          type: object
+          description: each computer /v1/blob asked, by its key, and what it said
+        using:
+          type: integer
+          description: how many have the lend open, where it is `full`
+        limit:
+          type: integer
+          description: how many it lets in at once, where it is `full`
+        back:
+          description: "when the lender using it is done with it, where it is `using`: at a Unix second, or `done`, when they say"
+          oneOf:
+            - type: object
+              required: [at]
+              properties:
+                at:
+                  type: integer
+            - const: done
+        lender:
+          type: string
+          description: whose it is, by name, where it is `using`
     Kind:
       type: string
       description: >-

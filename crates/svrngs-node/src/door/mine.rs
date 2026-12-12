@@ -6,7 +6,7 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 
 use super::limit::{Verdict, WINDOW};
-use super::{lender_of, member_for, refuse, refuse_with, unix_now, Door, InFlight, Kind};
+use super::{lender_of, member_for, refusal, refuse, refuse_with, unix_now, Door, InFlight, Kind};
 use crate::lend::{self, Back, Held, Lend, Mine};
 use crate::network::Whereabouts;
 use svrngs_core::pass::Label;
@@ -159,8 +159,9 @@ pub(crate) fn refused(door: &Door, lend: &Lend, mine: Waited, linked: bool) -> R
     let Ok(mine) = mine else {
         return refuse(Kind::Fault, error);
     };
-    let body = serde_json::json!({ "error": error, "back": mine.back, "lender": lender(door) });
-    let said = refuse_with(Kind::Using, body);
+    let mut said = refusal(Kind::Using, error);
+    (said.back, said.lender) = (Some(mine.back), Some(lender(door)));
+    let said = refuse_with(said);
     let retry = wait.map(|s| [(header::RETRY_AFTER, s.to_string())]);
     (retry, said).into_response()
 }
