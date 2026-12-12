@@ -32,6 +32,7 @@ pub mod route {
     pub const LENDS: &str = "/v1/lends";
     pub const LENDS_EACH: &str = "/v1/lends/each";
     pub const RAIL_APPEND: &str = "/v1/rail/append";
+    pub const RAIL_LIVE: &str = "/v1/rail/live";
     pub const RAIL_LOG: &str = "/v1/rail/log";
     pub const RAIL_PEOPLE: &str = "/v1/rail/people";
     pub const SIGN: &str = "/v1/sign";
@@ -836,6 +837,21 @@ pub struct Event<
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ms: Option<MsT>,
     pub path: PathT,
+}
+
+/// `LiveSent`, as contract/svrngs.yaml says it.
+#[derive(Debug, serde::Serialize)]
+pub struct LiveSent<BytesT, PeersT, DeliveredT> {
+    pub bytes: BytesT,
+    pub peers: PeersT,
+    pub delivered: DeliveredT,
+}
+
+/// `LiveHeard`, as contract/svrngs.yaml says it.
+#[derive(Debug, serde::Serialize)]
+pub struct LiveHeard<PayloadsT, DroppedT> {
+    pub payloads: PayloadsT,
+    pub dropped: DroppedT,
 }
 
 /// `Signed`, as contract/svrngs.yaml says it.

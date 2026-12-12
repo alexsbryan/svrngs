@@ -32,6 +32,7 @@ export const ROUTE = Object.freeze({
   LENDS: '/v1/lends',
   LENDS_EACH: '/v1/lends/each',
   RAIL_APPEND: '/v1/rail/append',
+  RAIL_LIVE: '/v1/rail/live',
   RAIL_LOG: '/v1/rail/log',
   RAIL_PEOPLE: '/v1/rail/people',
   SIGN: '/v1/sign',
@@ -395,6 +396,21 @@ export const STATUS = Object.freeze({
  * @property {number} [out]
  * @property {number} [ms]
  * @property {"direct" | "relayed" | "unknown"} path
+ */
+
+/**
+ * A live payload's bytes, each computer it was offered to, and how many took it.
+ * @typedef {object} LiveSent
+ * @property {number} bytes
+ * @property {Array<{ node: string, name: string | null, delivered: boolean, error?: string }>} peers
+ * @property {number} delivered
+ */
+
+/**
+ * The live payloads offered this computer since it last asked, each with who sent it, by key and first key, and how many the buffer dropped.
+ * @typedef {object} LiveHeard
+ * @property {Array<{ payload: string, key: string, person_key: string }>} payloads
+ * @property {number} dropped
  */
 
 /**

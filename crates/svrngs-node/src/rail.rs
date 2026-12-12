@@ -455,11 +455,11 @@ pub async fn live_push(
         delivered,
         "rail live: fanned out one payload"
     );
-    Ok(Json(serde_json::json!({
-        "bytes": body.len(),
-        "peers": peers,
-        "delivered": delivered,
-    }))
+    Ok(Json(svrngs_contract::LiveSent {
+        bytes: body.len(),
+        peers,
+        delivered,
+    })
     .into_response())
 }
 
@@ -502,11 +502,7 @@ pub async fn live_drain(
              a hole in it"
         );
     }
-    Ok(Json(serde_json::json!({
-        "payloads": payloads,
-        "dropped": dropped,
-    }))
-    .into_response())
+    Ok(Json(svrngs_contract::LiveHeard { payloads, dropped }).into_response())
 }
 
 #[cfg(test)]

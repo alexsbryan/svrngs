@@ -287,6 +287,41 @@ paths:
                     properties:
                       missed:
                         type: integer
+  /v1/rail/live:
+    post:
+      tags: [loopback]
+      security:
+        - Svrngs: []
+      operationId: livePush
+      summary: One payload, UTF-8 of at most 4,096 bytes, offered now to the group's computers and kept by none.
+      parameters:
+        - $ref: "#/components/parameters/Namespace"
+      requestBody:
+        required: true
+        content:
+          text/plain: {}
+      responses:
+        "200":
+          description: Each computer it was offered to, and how many took it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveSent"
+    get:
+      tags: [loopback]
+      security:
+        - Svrngs: []
+      operationId: liveDrain
+      summary: The payloads the group's computers offered this one since it last asked.
+      parameters:
+        - $ref: "#/components/parameters/Namespace"
+      responses:
+        "200":
+          description: The payloads, and how many were dropped as the buffer filled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveHeard"
   /v1/sign:
     post:
       tags: [loopback]
@@ -1555,6 +1590,53 @@ components:
           type: integer
         path:
           enum: [direct, relayed, unknown]
+    LiveSent:
+      type: object
+      description: A live payload's bytes, each computer it was offered to, and how many took it.
+      required: [bytes, peers, delivered]
+      properties:
+        bytes:
+          type: integer
+        peers:
+          type: array
+          items:
+            type: object
+            required: [node, name, delivered]
+            properties:
+              node:
+                type: string
+                description: the computer's key
+              name:
+                type: [string, "null"]
+                description: its person's name, `null` when unknown
+              delivered:
+                type: boolean
+              error:
+                type: string
+                description: why it didn't take it
+        delivered:
+          type: integer
+    LiveHeard:
+      type: object
+      description: >-
+        The live payloads offered this computer since it last asked, each with who sent it, by key and
+        first key, and how many the buffer dropped.
+      required: [payloads, dropped]
+      properties:
+        payloads:
+          type: array
+          items:
+            type: object
+            required: [payload, key, person_key]
+            properties:
+              payload:
+                type: string
+              key:
+                type: string
+              person_key:
+                type: string
+        dropped:
+          type: integer
     Signed:
       type: object
       description: Bytes signed for an app, by this computer's key, each in lowercase hex.
