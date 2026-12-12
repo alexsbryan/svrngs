@@ -105,7 +105,14 @@ pub(crate) fn standing_of(
 /// `computer` or `browser`; one shape for all.
 pub(crate) fn standing_json(s: &BTreeMap<String, Member>) -> serde_json::Value {
     s.iter()
-        .map(|(key, m)| serde_json::json!({ "person": m.person, "key": key, "person_key": m.person_key, "joined": m.joined, "device": m.device }))
+        .map(|(key, m)| svrngs_contract::PeopleRow {
+            person: &m.person,
+            key,
+            person_key: &m.person_key,
+            joined: m.joined,
+            device: Some(m.device),
+        })
+        .map(|row| serde_json::to_value(row).expect("names and keys serialize as JSON"))
         .collect()
 }
 
@@ -114,7 +121,19 @@ pub(crate) fn standing_json(s: &BTreeMap<String, Member>) -> serde_json::Value {
 pub(crate) fn visiting(r: &crate::register::Register, me: &str) -> Option<Vec<serde_json::Value>> {
     let now = crate::door::unix_now()?;
     let live = (r.visits.iter()).filter(|(_, g)| g.live(&r.cut, now));
-    let on: Vec<_> = live.map(|(id, g)| { let host = r.members.get(&g.host); serde_json::json!({ "id": id, "guest": g.visit.guest, "host": host.map(|m| &m.person), "host_key": host.map(|m| &m.person_key), "until": g.visit.until, "yours": g.host == me }) }).collect();
+    let on = live.map(|(id, g)| {
+        let host = r.members.get(&g.host);
+        let visit = svrngs_contract::Visit {
+            id,
+            guest: &g.visit.guest,
+            host: host.map(|m| &m.person),
+            host_key: host.map(|m| &m.person_key),
+            until: g.visit.until,
+            yours: g.host == me,
+        };
+        serde_json::to_value(visit).expect("names and keys serialize as JSON")
+    });
+    let on: Vec<_> = on.collect();
     tracing::debug!(target: "rails", visits = r.visits.len(), on = on.len(), "rail: who is visiting now, the fold's visits live at this computer's time");
     Some(on)
 }

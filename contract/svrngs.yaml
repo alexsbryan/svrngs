@@ -1061,16 +1061,24 @@ components:
         until:
           type: integer
     Visit:
-      description: Someone visiting now, the visit's id, which its host's Stop names, and whether this computer's person hosts them.
-      allOf:
-        - $ref: "#/components/schemas/Visitor"
-        - type: object
-          required: [id, yours]
-          properties:
-            id:
-              type: string
-            yours:
-              type: boolean
+      type: object
+      description: >-
+        Someone visiting now, as `Visitor` says them, the visit's id, which its host's Stop names, and
+        whether this computer's person hosts them.
+      required: [id, guest, host, host_key, until, yours]
+      properties:
+        id:
+          type: string
+        guest:
+          type: string
+        host:
+          type: string
+        host_key:
+          type: string
+        until:
+          type: integer
+        yours:
+          type: boolean
     Joined:
       description: When someone joined, the group's maker started it, everyone else joined at `at`, in seconds.
       oneOf:
@@ -1092,16 +1100,20 @@ components:
         joined:
           $ref: "#/components/schemas/Joined"
     PeopleRow:
-      description: One key of a person's, a device's, `key`, and the person it is a key of.
-      allOf:
-        - $ref: "#/components/schemas/Named"
-        - type: object
-          required: [key]
-          properties:
-            key:
-              type: string
-            device:
-              enum: [computer, browser]
+      type: object
+      description: One key of a person's, a device's, `key`, and the person it is a key of, as `Named` says them.
+      required: [person, key, person_key, joined]
+      properties:
+        person:
+          type: string
+        key:
+          type: string
+        person_key:
+          type: string
+        joined:
+          $ref: "#/components/schemas/Joined"
+        device:
+          enum: [computer, browser]
     People:
       type: object
       description: A group's people, a row for each key.

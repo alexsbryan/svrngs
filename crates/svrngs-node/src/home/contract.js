@@ -156,8 +156,14 @@ export const STATUS = Object.freeze({
  */
 
 /**
- * Someone visiting now, the visit's id, which its host's Stop names, and whether this computer's person hosts them.
- * @typedef {Visitor & { id: string, yours: boolean }} Visit
+ * Someone visiting now, as `Visitor` says them, the visit's id, which its host's Stop names, and whether this computer's person hosts them.
+ * @typedef {object} Visit
+ * @property {string} id
+ * @property {string} guest
+ * @property {string} host
+ * @property {string} host_key
+ * @property {number} until
+ * @property {boolean} yours
  */
 
 /**
@@ -174,8 +180,13 @@ export const STATUS = Object.freeze({
  */
 
 /**
- * One key of a person's, a device's, `key`, and the person it is a key of.
- * @typedef {Named & { key: string, device?: "computer" | "browser" }} PeopleRow
+ * One key of a person's, a device's, `key`, and the person it is a key of, as `Named` says them.
+ * @typedef {object} PeopleRow
+ * @property {string} person
+ * @property {string} key
+ * @property {string} person_key
+ * @property {Joined} joined
+ * @property {"computer" | "browser"} [device]
  */
 
 /**

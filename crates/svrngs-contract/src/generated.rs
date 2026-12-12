@@ -554,12 +554,34 @@ pub struct Visitor<GuestT, HostT, HostKeyT, UntilT> {
     pub until: UntilT,
 }
 
+/// `Visit`, as contract/svrngs.yaml says it.
+#[derive(Debug, serde::Serialize)]
+pub struct Visit<IdT, GuestT, HostT, HostKeyT, UntilT, YoursT> {
+    pub id: IdT,
+    pub guest: GuestT,
+    pub host: HostT,
+    pub host_key: HostKeyT,
+    pub until: UntilT,
+    pub yours: YoursT,
+}
+
 /// `Named`, as contract/svrngs.yaml says it.
 #[derive(Debug, serde::Serialize)]
 pub struct Named<PersonT, PersonKeyT, JoinedT> {
     pub person: PersonT,
     pub person_key: PersonKeyT,
     pub joined: JoinedT,
+}
+
+/// `PeopleRow`, as contract/svrngs.yaml says it.
+#[derive(Debug, serde::Serialize)]
+pub struct PeopleRow<PersonT, KeyT, PersonKeyT, JoinedT, DeviceT> {
+    pub person: PersonT,
+    pub key: KeyT,
+    pub person_key: PersonKeyT,
+    pub joined: JoinedT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceT>,
 }
 
 /// `People`, as contract/svrngs.yaml says it.
