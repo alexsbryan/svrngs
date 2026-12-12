@@ -722,6 +722,10 @@ async fn an_app_brought_lands_in_the_group_s_own_folder_placed_apart() {
     let status = answer.status();
     assert_eq!(status, 200, "{}", answer.text().await.unwrap());
     assert!(own.join("apps/Money/index.html").is_file());
+    let look =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/home/look.css")).unwrap();
+    let brought = std::fs::read_to_string(own.join("apps/Money/look.css")).unwrap();
+    assert_eq!(brought, look, "the home page's look.css beside it");
     ana.net().close().await;
 }
 

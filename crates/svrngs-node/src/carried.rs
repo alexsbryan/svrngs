@@ -144,13 +144,13 @@ const SHELF: &[(&str, &[File])] = include!(concat!(env!("OUT_DIR"), "/shelf.rs")
 /// A file an app brings: its name in the app's folder, and its text.
 type File = (&'static str, &'static str);
 
-/// Whether the shelf brings `file` beside the app at `page` (its files, look.css, kit.js): `svrngs check` counts it
-/// there; never for an unshelved page.
+/// Whether the shelf brings `file` beside the app at `page` (its files, kit.js, the look.css): `svrngs check`
+/// counts it; never for an unshelved page.
 pub(crate) fn brings(page: &str, file: &str) -> bool {
     let shelved = SHELF
         .iter()
         .find(|(_, files)| files.contains(&("index.html", page)));
-    shelved.is_some_and(|(_, files)| files.iter().any(|(f, _)| *f == file))
+    shelved.is_some_and(|(_, files)| file == "look.css" || files.iter().any(|(f, _)| *f == file))
 }
 
 /// The shelf as pages list it: each app's name and its page's own one line ([`shelved`]), so shelf and app cell say the
@@ -245,12 +245,13 @@ fn brought(at: &Asking, group: &str, asker: &str, apps: &[String]) -> Given {
         .map_err(|e| traced(group, NO_FOLDER, &e))?
         .ok_or(NO_FOLDER)?;
     let root = super::confined::Root::open(&dir).map_err(|e| traced(group, UNWRITTEN, &e))?;
-    let mut said = Vec::new();
+    let (mut said, look) = (Vec::new(), crate::home::look());
     for (name, files) in SHELF.iter().filter(|(n, _)| apps.iter().any(|a| a == n)) {
         let at = Path::new("apps").join(name);
         let there = root.metadata(&at.join("index.html")).is_ok();
-        let put = |(f, text): &(&str, &str)| root.write(&at.join(f), text.as_bytes());
-        let wrote: Result<(), _> = files.iter().filter(|_| !there).try_for_each(put);
+        let put = |(f, text): (&str, &str)| root.write(&at.join(f), text.as_bytes());
+        let all = files.iter().copied().chain([("look.css", look.as_ref())]);
+        let wrote: Result<(), _> = all.filter(|_| !there).try_for_each(put);
         wrote.map_err(|e| traced(group, UNWRITTEN, &e))?;
         said.push(json!({ "app": name, "already": there }));
     }
