@@ -1660,9 +1660,8 @@ impl Here for PathBuf {
             Some(Refusal::Unjudged(Unjudged::DataDir(at, e))) => Err(Unjudged::Unlooked(at, e)),
             _ => Ok(false),
         };
-        // The lock looked at once: a second look could find a svrngs started since, its token not yet written, and stop it.
-        let locked = matches!(asked, Err(Withheld::Another(_))) && busy()?;
-        let starting = matches!(asked, Err(Withheld::Another(None))) && locked;
+        // One look at the lock decides `held` too: a second could find a svrngs started since, before its token.
+        let starting = matches!(asked, Err(Withheld::Another(None))) && busy()?;
         let written = async || token.exists().then_some(());
         if starting && within(written).await.is_some() {
             (api, asked) = ask().await?;
@@ -1684,7 +1683,7 @@ impl Here for PathBuf {
         }
         // Another build over this data dir, as an update leaves one: restarted once onto this one (operator,
         // 2026-11-21) and asked again 100 ms apart.
-        let held = theirs.is_some() || another && locked;
+        let held = theirs.is_some() || another && starting;
         // `open` where no svrngs runs starts it, as `svrngs restart` does,
         // and waits for it as for a restart.
         let away = asked == Err(Withheld::Away) || tokenless;
