@@ -38,8 +38,8 @@ pub const STOP_ROUTE: &str = "/v1/stop";
 /// neither (422), and `keep`.
 pub const APPROVE_ROUTE: &str = "/v1/lends/{name}/approve";
 
-/// The routes an app asks, each named once in contract/svrngs.yaml: the loopback's, `SIGN_ROUTE` where an app has this
-/// computer's key sign bytes for it, and a page's at its own origin.
+/// The routes an app asks, each named once in contract/svrngs.yaml: the loopback's, signing among them, and a page's at
+/// its own origin.
 pub use svrngs_contract::route::{
     GROUPS as GROUPS_ROUTE, LENDS as LENDS_ROUTE, LENDS_EACH as LENDS_EACH_ROUTE,
     LEND_HEAD as LEND_PATH, READS as READS_PATH, READS_STOP_TAIL as STOP_SUFFIX,
