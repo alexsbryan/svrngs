@@ -186,7 +186,17 @@ const ASK: &[u8] =
 #[tokio::test]
 async fn the_door_s_stream_reaches_the_device_by_its_key_and_comes_back() {
     let (node, _lamp, device) = met(async |key| lamp(key).await).await;
-    let mut stream = node.device(&device).await.expect("a stream to the lamp");
+    let dir = tempfile::tempdir().unwrap();
+    let lend = lent(device.clone(), NonZeroU16::new(18140).unwrap());
+    assert_eq!(lend.program_port(), None);
+    let at = |lend| crate::door::bound::Target::of((node.as_ref(), dir.path(), lend));
+    let mut udp = lend.clone();
+    udp.source = Source::Raw(lend::Raw::Udp, lend.port().unwrap());
+    assert!(matches!(at(&udp), crate::door::bound::Target::NoStream));
+    let carried = Lend::carried("lamp", "g").unwrap();
+    assert!(matches!(at(&carried), crate::door::bound::Target::NoStream));
+    let target = at(&lend);
+    let mut stream = target.open().await.expect("a stream to the lamp").stream();
     stream.write_all(ASK).await.unwrap();
     let mut answer = String::new();
     stream.read_to_string(&mut answer).await.unwrap();

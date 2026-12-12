@@ -516,10 +516,8 @@ impl Lend {
 
     /// Its port on this computer; none for a carried app.
     pub fn port(&self) -> Option<NonZeroU16> {
-        match self.source {
-            Source::Port(port) | Source::Raw(_, port) | Source::Device(port, _) => Some(port),
-            Source::Carried(..) => None,
-        }
+        self.program_port()
+            .or_else(|| self.device().map(|(pipe, _)| pipe))
     }
 
     /// The port whose program the door judges ([`crate::door::bound`]): none for a carried app or a device, whose key is

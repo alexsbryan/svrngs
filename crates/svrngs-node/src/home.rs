@@ -600,7 +600,7 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
 /// what its lender sends it; or the refusal that says why nothing was.
 async fn checked(at: &Asking, lent: &lend::Lend) -> Result<crate::door::bound::Bound, Response> {
     let judged = (at.host.transport.as_ref(), &*at.door.data_dir, lent);
-    crate::door::bound::bound(judged).await.map_err(|unsent| {
+    crate::door::bound::Target::of(judged).open().await.map_err(|unsent| {
         tracing::debug!(target: "home", lend = %lent.name, ?unsent, "home: refused — the lender's credential not sent, the lend's port not what they approved");
         refuse(Kind::Closed, share::unsent_words(&lent.name, unsent))
     })

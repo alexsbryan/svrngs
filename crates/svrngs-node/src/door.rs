@@ -639,14 +639,9 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
 /// Judges once at start each lend svrngs may approve or complete ([`bound::adopted`]), before Keep may move its program.
 pub(crate) async fn judge_at_start(door: Door) {
     let all = lend::all(&door.data_dir).inspect_err(|e| tracing::debug!(target: "door", error = %e, "door: start — the lends can't be read, so none is judged"));
-    let unsettled =
-        |l: &Lend| l.port().is_some() && (l.terms.approved.is_none() || l.terms.follows.is_none());
-    for lend in all
-        .unwrap_or_default()
-        .into_iter()
-        .flatten()
-        .filter(unsettled)
-    {
+    let programs = all.into_iter().flatten().flatten();
+    let pending = |l: &Lend| l.terms.approved.is_none() || l.terms.follows.is_none();
+    for lend in programs.filter(|l| l.program_port().is_some() && pending(l)) {
         let (took, held) = answering(&door, &lend).await;
         tracing::debug!(target: "door", lend = %lend.name, ?took, ?held, "door: start — a lend judged once, so svrngs's approval of it, or what its approval follows, is recorded now");
     }
@@ -668,31 +663,28 @@ async fn answering(door: &Door, lend: &Lend) -> (Option<bool>, Option<Hold>) {
             (None, bound::judged(at, read).await)
         }
     };
-    let held = match judgment {
-        Err(Unsent::Held(held)) => Some(held),
-        _ => None,
-    };
-    tracing::debug!(target: "door", lend = %lend.name, ?took, ?judgment, ?held, "door: lends — whether a lend's port takes a connection, and whether what is there is what its lender approved");
     // Its verdict is the one its requests are judged by: nothing on a UDP
     // port, which no connection tries, is away too.
     let checked = match (judgment, took) {
         (Ok(()), Some(false)) => Err(Unsent::Away),
         (judgment, _) => judgment,
     };
-    judged(door, lend, checked);
+    let held = judged(door, lend, checked);
+    tracing::debug!(target: "door", lend = %lend.name, ?took, ?judgment, ?held, "door: lends — whether a lend's port takes a connection, and whether what is there is what its lender approved");
     (took, held)
 }
 
 /// What the door decided for `lend`, its own, kept where it changed
 /// ([`crate::events`]): carried, held and why, or nothing there.
-pub(crate) fn judged(door: &Door, lend: &Lend, checked: Result<(), Unsent>) {
-    let state = match checked {
-        Ok(()) => Opens::Open,
-        Err(Unsent::Away | Unsent::Device(_)) => Opens::Away,
-        Err(Unsent::Held(held)) => Opens::Held(held),
+fn judged(door: &Door, lend: &Lend, checked: Result<(), Unsent>) -> Option<Hold> {
+    let (state, held) = match checked {
+        Ok(()) => (Opens::Open, None),
+        Err(Unsent::Away | Unsent::Device(_)) => (Opens::Away, None),
+        Err(Unsent::Held(h)) => (Opens::Held(h), Some(h)),
     };
     let lend = lend.name.clone();
     door.using.1.usage.changed(Event::Verdict { lend, state });
+    held
 }
 
 /// A name as upstream's `rewrite_head` compared it (`compare_name`,
@@ -2010,17 +2002,17 @@ async fn send_to(
     (door, lend): (&Door, &Lend),
     request: axum::http::Request<Body>,
 ) -> Result<axum::http::Response<hyper::body::Incoming>, Unsent> {
-    let net = door.folders.host.transport.as_ref();
-    let bound = bound::bound((net, &*door.data_dir, lend)).await;
+    let target = bound::Target::of((&*door.folders.host.transport, &door.data_dir, lend));
+    let bound = target.open().await;
     self::judged(door, lend, bound.as_ref().map(drop).map_err(|u| *u));
     let tcp = bound?.stream();
-    let (lent, lend) = (lend, lend.name.as_str());
+    let lend = lend.name.as_str();
     let handshake = hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(tcp));
     let shaken = handshake.await.inspect_err(|e| {
         tracing::warn!(target: "door", lend, error = %e, "door: no HTTP/1 connection to the lend's service");
     });
     let Ok((mut sender, conn)) = shaken else {
-        return Err(bound::device_away(net, lent).await);
+        return Err(target.away().await);
     };
     // Drives the connection until the response body is read to its end.
     let name = lend.to_string();
@@ -2034,7 +2026,7 @@ async fn send_to(
     });
     match answer {
         Ok(answer) => Ok(answer),
-        Err(_) => Err(bound::device_away(net, lent).await),
+        Err(_) => Err(target.away().await),
     }
 }
 
