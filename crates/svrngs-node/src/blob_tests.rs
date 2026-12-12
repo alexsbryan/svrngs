@@ -429,7 +429,7 @@ async fn a_part_from_the_group_makes_the_hash_its_own_before_it_is_whole() {
     a.ours_in(&films, [hash]).await;
     let key = hex::encode(ana.net().id().as_bytes());
     // Ben's fetch ends once Ana, a seeder holding no more, is quiet SEEDER_QUIET.
-    let held = ben.folders().hold(hash, Some(&films), &[key]).await;
+    let held = ben.folders().hold(&films, hash, &[key]).await;
     assert!(
         held.is_err(),
         "Ana holds a part of three, so Ben is not whole: {held:?}"
@@ -449,8 +449,8 @@ async fn a_part_from_the_group_makes_the_hash_its_own_before_it_is_whole() {
     }
 }
 
-/// **A fetch waits out another of the same hash for its group**: what the first brought is the group's. Planted: `hold`
-/// taking no `one_fetch`.
+/// Group fetches wait, playback skips. Plants: `hold`
+/// taking no claim, and a playback claim left held on drop.
 #[tokio::test]
 async fn a_fetch_waits_out_another_of_the_same_hash_for_the_group() {
     let dirs = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
@@ -464,12 +464,28 @@ async fn a_fetch_waits_out_another_of_the_same_hash_for_the_group() {
         .await
         .unwrap();
     let hash = held.hash();
-    let first = b.one_fetch(&films, hash).await;
+    let first = b.claim(&(Some(films.clone()), hash)).unwrap();
+    let playback = (None, hash);
+    let playing = b
+        .claim(&playback)
+        .expect("playback can fetch the same bytes");
+    assert!(b.claim(&playback).is_none(), "duplicate playback skips");
+    let task = tokio::spawn(async move {
+        let _claim = playing;
+        std::future::pending::<()>().await;
+    });
+    task.abort();
+    assert!(task.await.unwrap_err().is_cancelled());
+    assert!(b.claim(&playback).is_some(), "aborting releases the hash");
+    assert!(
+        b.claim(&(Some(films.clone()), hash)).is_none(),
+        "group still busy"
+    );
     let waiting = b.fetching.receiver_count();
     // Ana holds nothing of it, so the second fetch, asking her, would end unheld.
     let key = hex::encode(ana.net().id().as_bytes());
     let (b2, group) = (b.clone(), films.clone());
-    let second = tokio::spawn(async move { b2.hold(hash, Some(&group), &[key]).await });
+    let second = tokio::spawn(async move { b2.hold(&group, hash, &[key]).await });
     while b.fetching.receiver_count() == waiting {
         if second.is_finished() {
             let ended = second.await.unwrap();

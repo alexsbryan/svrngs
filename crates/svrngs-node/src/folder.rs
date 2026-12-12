@@ -174,8 +174,8 @@ pub struct Folders {
     answers: watch::Sender<lent::Answers>,
     /// Each lender whose path was not direct: until when it rests, and the wait it rested (lent.rs `takes_hash`).
     resting: watch::Sender<BTreeMap<String, (Instant, Duration)>>,
-    /// Each hash a fetch makes held for a group now ([`Folders::one_fetch`]).
-    fetching: watch::Sender<BTreeSet<(String, Hash)>>,
+    /// A group fetch waits, a duplicate background playback fetch skips ([`Folders::hold`]).
+    fetching: watch::Sender<BTreeSet<FetchKey>>,
 }
 
 /// A group, an app of it, and a person's first key.
@@ -554,13 +554,9 @@ impl Folders {
         clippy::disallowed_methods,
         reason = "the fetch is an adapter: it times what a holder takes, and when one did not answer"
     )]
-    async fn hold(
-        &self,
-        hash: Hash,
-        group: Option<&str>,
-        holders: &[String],
-    ) -> Result<Option<String>, Unheld> {
-        let _one = self.one_fetch(group.unwrap_or_default(), hash).await;
+    async fn download(&self, claim: OneFetch, holders: &[String]) -> Download {
+        let OneFetch(_, (ref scope, hash)) = claim;
+        let group = scope.as_deref();
         let mut order: Vec<&String> = holders.iter().filter(|k| **k != self.host.actor).collect();
         let lately = self.unanswered.borrow().clone();
         order.sort_by_key(|k| lately.get(*k).is_some_and(|t| t.elapsed() < ASLEEP_FOR));
@@ -601,12 +597,8 @@ impl Folders {
             for (part, h, want) in swarm.asks(&local, Instant::now()) {
                 let (folders, key) = (self.clone(), order[h].clone());
                 tracing::debug!(target: "folder", %hash, part, holder = %key, "folder: a part asked of a holder that holds it, or said nothing");
-                let get = async move {
-                    folders
-                        .fetch(&key, GetRequest::blob_ranges(hash, want))
-                        .await
-                };
-                gets.spawn(async move { (part, h, get.await) });
+                let request = GetRequest::blob_ranges(hash, want);
+                gets.spawn(async move { (part, h, folders.fetch(&key, request).await) });
             }
             let now = Instant::now();
             let wakes = swarm.wakes(now);
@@ -623,8 +615,8 @@ impl Folders {
                             tracing::debug!(target: "folder", %hash, part, holder = %key, payload = stats.payload_bytes_read, "folder: a part fetched, verified");
                             self.unanswered.send_if_modified(|m| m.remove(key).is_some());
                             // Its own holder's verified part makes it the group's, so its parts pass on from now on.
-                            if from.replace(key.clone()).is_none() {
-                                self.ours_in(group.unwrap_or_default(), group.map(|_| hash)).await;
+                            if let (None, Some(group)) = (from.replace(key.clone()), group) {
+                                self.ours_in(group, [hash]).await;
                             }
                             swarm::Got::Part
                         }
@@ -658,16 +650,23 @@ impl Folders {
         }
     }
 
-    /// Waits out another fetch of `hash` for `group`, then is the one until dropped: bytes it brought, whole before its
-    /// tag, aren't another group's.
-    async fn one_fetch(&self, group: &str, hash: Hash) -> OneFetch {
-        let key = (group.to_string(), hash);
+    /// Claim the scope and hash before spawning. Dropping the task releases both.
+    fn claim(&self, key: &FetchKey) -> Option<OneFetch> {
+        let taken = self.fetching.send_if_modified(|f| f.insert(key.clone()));
+        tracing::debug!(target: "folder", ?key, taken, "folder: fetch claimed or already in flight");
+        taken.then(|| OneFetch(self.fetching.clone(), key.clone()))
+    }
+
+    /// A group's bytes can arrive before their tag, so wait for the fetch that owns the tag.
+    async fn hold(&self, group: &str, hash: Hash, from: &[String]) -> Download {
+        let key = (Some(group.to_string()), hash);
         let mut seen = self.fetching.subscribe();
-        while !self.fetching.send_if_modified(|f| f.insert(key.clone())) {
-            tracing::debug!(target: "folder", %hash, namespace = group, "folder: another fetch makes the hash held for the group; this one waits for it");
+        loop {
+            if let Some(held) = self.claim(&key) {
+                return self.download(held, from).await;
+            }
             drop(seen.wait_for(|f| !f.contains(&key)).await);
         }
-        OneFetch(self.fetching.clone(), key)
     }
 
     /// `hash`, held whole here for another group alone, asked whole again of `group`'s holders in turn: never taken as
@@ -796,8 +795,9 @@ impl Folders {
     }
 }
 
-/// A fetch's hold on its hash for its group, let go when the fetch ends ([`Folders::one_fetch`]).
-struct OneFetch(watch::Sender<BTreeSet<(String, Hash)>>, (String, Hash));
+/// None is playback. Identical bytes do not give two groups the same provenance.
+type FetchKey = (Option<String>, Hash);
+struct OneFetch(watch::Sender<BTreeSet<FetchKey>>, FetchKey);
 
 impl Drop for OneFetch {
     fn drop(&mut self) {
@@ -807,6 +807,8 @@ impl Drop for OneFetch {
 
 /// Each holder asked for a hash and why it gave nothing, or the store's own fault by this computer's key.
 type Unheld = Vec<(String, String)>;
+/// The last holder who supplied a part, none needed, or why the download failed.
+type Download = Result<Option<String>, Unheld>;
 
 /// Why a holder gave nothing of a fetch.
 enum Nothing {

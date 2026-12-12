@@ -689,7 +689,10 @@ each hash held on every computer only until `keep` seconds after its put:
 a getter first asks the group's other computers on the members' protocol
 (`GET /internal/ring/blob/<hash>`) who holds it and for how long yet, and
 the provider's one rule (`Folders::serves`) serves a dialer a hash a
-synced folder or an app placed in a group it stands in.
+synced folder or an app placed in a group it stands in. One fetch guard
+owns each scope and hash. A group waits for its prior fetch to finish
+tagging. Playback skips duplicate background work and releases its
+claim even when the task is cancelled.
 
 Incoming synced-folder operations and shelf writes resolve beneath an opened
 `cap_std::fs::Dir` (`folder::confined::Root`), including metadata and deletes;
