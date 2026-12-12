@@ -44,6 +44,8 @@ struct History {
     forks: bool,
     clock: i64,
     lines: Vec<Op<SignedOp>>,
+    /// Corrections written of a folder change or a yes.
+    folder_corrections: usize,
 }
 
 impl History {
@@ -60,6 +62,7 @@ impl History {
             forks: !plain,
             clock: 10_000,
             lines: Vec::new(),
+            folder_corrections: 0,
         };
         let link = SigningKey::from_bytes(&[0xa5; 32]);
         let invite = history.write(1, invite_of(&link, i64::MAX, None));
@@ -165,6 +168,29 @@ impl History {
             }
             16..=27 => self.synced(&PATHS),
             28..=33 => entry(self.rng.below(1000)),
+            34..=35 => {
+                let mine = actor_of(&key(k));
+                let folder = |l: &&Op<SignedOp>| {
+                    let changes =
+                        matches!(l.kind.act, RailAct::Synced { .. } | RailAct::Runs { .. });
+                    l.actor == mine && changes
+                };
+                let targets: Vec<OpId> = self
+                    .lines
+                    .iter()
+                    .filter(folder)
+                    .map(|l| l.id.clone())
+                    .collect();
+                if targets.is_empty() {
+                    return;
+                }
+                self.folder_corrections += 1;
+                let corrects = targets[self.rng.below(targets.len())].clone();
+                RailAct::Correct {
+                    corrects,
+                    replacement: None,
+                }
+            }
             _ => record(&format!("r{}", self.rng.below(1000))),
         };
         self.write(k, act);
@@ -210,20 +236,26 @@ fn deliver(history: &mut History, shuffled: bool) -> (usize, usize) {
 /// Invariant 6, over random histories in random batches; nine in ten plain batches extend. Plants: see the commit.
 #[test]
 fn the_kept_fold_extended_by_a_line_is_the_fold_of_the_set_with_it() {
-    let (mut batches, mut extended) = (0, 0);
+    let (mut batches, mut extended, mut folder_corrections) = (0, 0, 0);
     for seed in 0..300 {
         let mut history = History::new(seed, false);
         for _ in 0..30 + history.rng.below(30) {
             history.next();
         }
+        folder_corrections += history.folder_corrections;
         let shuffled = seed % 3 == 1;
         let (b, e) = deliver(&mut history, shuffled);
         batches += b;
         extended += e;
     }
+    // A Correct, and a line it names that arrives after it, fold whole: one batch in ten extends, at the least.
     assert!(
-        extended * 8 > batches,
+        extended * 10 > batches,
         "{extended} of {batches} batches extended"
+    );
+    assert!(
+        folder_corrections > 100,
+        "{folder_corrections} folder changes or yeses corrected"
     );
     let (mut batches, mut extended) = (0, 0);
     for seed in 0..40 {
