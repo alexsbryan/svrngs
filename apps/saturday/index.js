@@ -158,8 +158,10 @@ async function save(what, ops) {
     });
     const said = res.ok ? null : await why(res);
     // Read by its word, which a computer before 1.0's contract also gave, at 413, not 400.
-    if (said?.refused === 'too-large') words = b.TOO_LONG;
-    else if (said) words = said.words;
+    if (said?.refused === 'too-large') {
+      trace('the write is too large to take at once', said.words);
+      words = b.TOO_LONG;
+    } else if (said) words = said.words;
   } catch (e) {
     trace('the write got no answer', String(e));
     words = b.NONE;
