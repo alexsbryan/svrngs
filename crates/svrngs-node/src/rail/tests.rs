@@ -448,11 +448,13 @@ fn the_live_fan_out_never_offers_a_browser() {
     assert_eq!(named, [Some("bo")]);
 }
 
-/// The log and the people answer the app contract's fields, no more and none fewer (contract/svrngs.yaml `Log`,
-/// `People`), as a field renamed in either fails to compile.
+/// The log, the people and a write answer the fields of the document's `Log`, `People` and `Written`, no more and none
+/// fewer.
 #[tokio::test]
 async fn the_log_and_the_people_answer_the_document_s_fields() {
     let (_dir, rail) = rail_with(&[("ada", 7), ("bo", 3)]);
+    let act = serde_json::json!({ "op": "record", "payload": { "kind": "note" } });
+    let written = body_of(append_act(&rail, "ledger", act, None).await).await;
     let doc = include_str!("../../../../contract/svrngs.yaml");
     let doc: serde_yaml::Value = serde_yaml::from_str(doc).unwrap();
     let fields = |schema: &str| {
@@ -465,7 +467,7 @@ async fn the_log_and_the_people_answer_the_document_s_fields() {
     };
     let log = body_of(answer(&rail, "ledger", log).await).await;
     let people = body_of(answer(&rail, "ledger", people).await).await;
-    for (schema, said) in [("Log", log), ("People", people)] {
+    for (schema, said) in [("Log", log), ("People", people), ("Written", written)] {
         let keys = said.as_object().unwrap().keys().cloned().collect();
         assert_eq!(fields(schema), keys, "{schema}: {said}");
     }

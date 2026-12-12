@@ -156,14 +156,14 @@ pub(crate) async fn append_act(
             let op = &recorded.lines()[0];
             // The whole op rides beside the flat fields, so a client speaking the rail's types reads back an
             // `Op<SignedOp>` without re-deriving it (ARCH §10.6).
-            let out = serde_json::json!({
-                "id": op.id,
-                "seq": op.kind.seq,
-                "actor": op.actor,
-                "ts_unix": op.ts_unix,
-                "namespace": namespace,
-                "op": op,
-            });
+            let out = svrngs_contract::Written {
+                id: &op.id,
+                seq: op.kind.seq,
+                actor: &op.actor,
+                ts_unix: op.ts_unix,
+                namespace,
+                op,
+            };
             Json(out).into_response()
         }
         Err(RailError::NotInRoster { actor, namespace }) => {
