@@ -197,6 +197,12 @@ pub(crate) async fn append_act(
             refuse_with(said)
         }
         Err(RailError::Rejected(why)) => refuse(Kind::Path, why),
+        Err(RailError::Paced { retry_after }) => {
+            tracing::debug!(target: "rails", namespace, retry_after, "rail: refused — this computer has written its data lines for the hour");
+            let who = budget.map_or("This computer", |(app, ..)| app.as_str());
+            let words = format!("{who} is writing faster than the group allows, so this computer waits before it writes more. It can write again in {retry_after} seconds.");
+            crate::folder::carried::wait_refused(words, retry_after)
+        }
         Err(e) => refuse(Kind::Fault, e.to_string()),
     }
 }
@@ -359,8 +365,7 @@ pub async fn append(
     let namespace = namespace_of(&q)?;
     standing_of(&api.rail, &namespace)?;
     let read = (api.rail.admission(&namespace)).map_err(|e| refuse(Kind::Fault, e.to_string()))?;
-    let ops = ops_json(&read).unwrap_or_default();
-    let part = part_of(ops.as_array().map_or(&[], Vec::as_slice), &body);
+    let part = part_of(&read, &body);
     let theirs = part.is_some_and(|p| read.runs().brought.contains_key(p)) || body["op"] == "runs";
     tracing::debug!(target: "rails", namespace, ?part, theirs, "rail: a program's act as its person, refused in a folder app's part or as a yes to an app's files");
     if theirs {

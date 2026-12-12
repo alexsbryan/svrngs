@@ -2200,7 +2200,7 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     );
     for lent in ["jellyfin", "chores"] {
         assert!(
-            // innerText, so the badge in capitals (home/look.css:56 `.badge`).
+            // innerText, so the badge in capitals (home/look.css `.badge`).
             page.contains(&format!("{lent} · GROUP ")),
             "what this computer lends, drawn again in place: {lent}\n{page}"
         );

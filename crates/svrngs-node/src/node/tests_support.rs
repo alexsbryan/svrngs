@@ -992,7 +992,7 @@ impl Node {
             key: public,
             wire: wire.clone(),
         });
-        let rail = Arc::new(RingRail::new(&data_dir, Arc::new(key)));
+        let rail = super::rail_at(&data_dir, key);
         let token = crate::api::kept_token(&data_dir)?;
         let asked: std::collections::BTreeSet<Url> = asked.iter().cloned().collect();
         let groups = rail.namespaces().unwrap_or_default();
@@ -1042,7 +1042,7 @@ impl Node {
             key: SecretKey::from_bytes(&key.to_bytes()).public(),
             wire: wire.clone(),
         });
-        let rail = Arc::new(RingRail::new(&data_dir, Arc::new(key)));
+        let rail = super::rail_at(&data_dir, key);
         let token = crate::api::kept_token(&data_dir)?;
         let (held, _) = crate::tiers::Held::built(
             svrngs_core::relay::Meeting::of([], &[], &[]),

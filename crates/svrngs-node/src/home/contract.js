@@ -161,6 +161,8 @@ export const STATUS = Object.freeze({
  * @property {Array<string> | null} folders
  * @property {Array<[string | null, number]> | null} waiting a fetch that found no holder, by writer's person
  * @property {Array<string>} [vanished] its folders whose directory is gone from this computer, so nothing was deleted
+ * @property {Array<[string, Waits]>} [waits] its folders whose changes wait, and why
+ * @property {number | null} [paced] when this computer may write in it again (Unix seconds), having written a lot this hour; absent when now, `null` when that cannot be read
  * @property {Array<Conflict> | null} [conflicts] each file with several versions in its folders here, `null` when unread
  * @property {Array<Visit> | null} visiting
  * @property {number | null} [slots] how many each computer can have visiting at once, the keeper's say or the default
@@ -168,6 +170,11 @@ export const STATUS = Object.freeze({
  * @property {true} [vacates] whether they keep its order of removals and leaving without handing it on leaves nobody keeping it
  * @property {{ to_you: boolean, person: string | null }} [offered] a hand-on of its order of removals waiting on its Accept, to this computer or from it, and who is at its other end
  * @property {string} [older] what is said of a group an older svrngs made, which nothing changes now
+ */
+
+/**
+ * Why a folder's changes wait: a path that changes often goes once each `every` seconds; this computer, having written a lot, sends them as one at `at` (Unix seconds).
+ * @typedef {{ why: "often", every: number } | { why: "paced", at: number }} Waits
  */
 
 /**

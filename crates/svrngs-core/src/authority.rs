@@ -10,7 +10,7 @@ use alloc::{collections::BTreeMap, string::ToString};
 use eudoxia_community::pass as r1;
 mod evidence;
 mod sources;
-pub(crate) use evidence::interpreted;
+pub(crate) use evidence::{interpreted, statement};
 pub use evidence::{Native, NativeAuthority, SourceRoots};
 pub use r1::{ApprovalFault, PassFault, Why};
 pub use sources::{

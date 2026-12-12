@@ -1505,7 +1505,7 @@ async fn an_app_is_told_the_page_its_group_s_links_print_on() {
     }
 }
 
-/// The budget's number (`carried.rs` `WRITES_AN_HOUR`), said here apart so a change to it is a change a test sees.
+/// The budget's number (`budget.rs` `WRITES_AN_HOUR`), said here apart so a change to it is a change a test sees.
 const WRITES_AN_HOUR: usize = 200;
 
 /// A folder app's writes for up to `secs` s from eight loops at once, each stopping at its first refusal when `stops`:
@@ -1602,7 +1602,7 @@ async fn looping(salt: u8) -> (Vec<Node>, Vec<tempfile::TempDir>, String, String
 }
 
 /// The most a run of `elapsed` may have written: the budget at once, and
-/// one for every 18 seconds it took (`carried.rs` `spent`, 3600 / 200).
+/// one for every 18 seconds it took (`budget.rs` `writes_wait`, 3600 / 200).
 fn at_most(elapsed: Duration) -> usize {
     WRITES_AN_HOUR + elapsed.as_secs() as usize / 18 + 1
 }
@@ -3219,17 +3219,18 @@ async fn an_app_s_database_syncs_between_the_group_s_computers() {
     let origin_b = board_on(ben, &group).await;
     round(ben).await;
 
-    let milk = json!({ "write": [{ "insert": "cards", "row": { "id": "c1", "title": "milk" } }] });
-    assert_eq!(
-        sql(ana, &origin_a, milk).await,
-        (200, json!({ "count": 1 }))
-    );
+    // Read before Ana writes: her sealed write nudges her own round (src/carried.rs `nudge`), which may reach Ben first.
     let read = json!({ "sql": "SELECT id, title FROM cards ORDER BY id" });
     let (_, ben_first) = sql(ben, &origin_b, read.clone()).await;
     assert_eq!(
         ben_first,
         json!({ "rows": [], "more": false }),
         "Ben's copy, kept from his round, the group's before Ana wrote"
+    );
+    let milk = json!({ "write": [{ "insert": "cards", "row": { "id": "c1", "title": "milk" } }] });
+    assert_eq!(
+        sql(ana, &origin_a, milk).await,
+        (200, json!({ "count": 1 }))
     );
     let milk_row = json!([{ "id": "c1", "title": "milk" }]);
     let synced = || async {
@@ -4090,6 +4091,12 @@ async fn a_person_s_subscriptions_and_reads_are_bounded() {
     for (i, node) in nodes.iter().enumerate() {
         node.net().close().await;
         said(&format!("node {i} closed"));
+    }
+    // Each drop said: the check once held past 1,500 s after "node 2 closed"; past the last line, the runtime's end held.
+    drop(streams);
+    for (i, node) in nodes.into_iter().enumerate() {
+        drop(node);
+        said(&format!("node {i} dropped"));
     }
 }
 

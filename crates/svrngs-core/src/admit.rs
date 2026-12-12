@@ -181,6 +181,33 @@ pub struct AdmittedOp {
 }
 
 impl AdmittedOp {
+    /// `op`, held as `id` and signed by the person whose first key is `first`, as the fold hands it to an app.
+    pub(crate) fn of(
+        id: OpId,
+        op: &Op<SignedOp>,
+        (first, person): (&str, &Person),
+        voided: bool,
+    ) -> Self {
+        // Only a record or a correction carries an app's act: a seal does nothing (arch-seal); register acts mean
+        // something to membership only (no-re-division).
+        let corrects = match &op.kind.act {
+            RailAct::Correct { corrects, .. } => Some(corrects.clone()),
+            _ => None,
+        };
+        AdmittedOp {
+            id,
+            actor: op.actor.clone(),
+            person: person.clone(),
+            person_key: Some(first.into()),
+            seq: op.kind.seq,
+            ts_unix: op.ts_unix,
+            corrects,
+            voided,
+            payload: op.kind.act.payload().cloned(),
+            on_behalf_of: op.kind.on_behalf_of.clone(),
+        }
+    }
+
     /// Whether an app's reducer should see this op. The one definition of
     /// "surviving", so the SDK's fold and any Rust caller agree.
     pub fn applies(&self) -> bool {
@@ -199,15 +226,23 @@ impl AdmittedOp {
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Admission {
-    ops: Vec<AdmittedOp>,
+    pub(crate) ops: Vec<AdmittedOp>,
     gaps: Vec<RailGap>,
-    held: usize,
-    membership: crate::membership::Membership,
-    /// Every synced folder's change, in admission's order (sy-1).
+    pub(crate) held: usize,
+    pub(crate) membership: crate::membership::Membership,
+    /// Every synced folder's change (sy-1).
     pub(crate) synced: crate::synced::Written,
     /// Each actor's newest acts held: chained, and named as `prev` by no
     /// other act of theirs. What a removal names (U7).
     pub(crate) tips: BTreeMap<String, Vec<OpId>>,
+    /// How many lines whose signature verifies are timed at each second: what a commit times its lines after.
+    pub(crate) stamps: BTreeMap<i64, usize>,
+    /// Each actor's newest seq among its chained lines, with each line at it: where its next line extends (§6).
+    pub(crate) seqs: BTreeMap<String, (u64, Vec<OpId>)>,
+    /// Each app's entries per person, so a write's budget reads no record.
+    pub(crate) dues: crate::budget::Dues,
+    /// The interpreter's facts of this fold, kept to extend; none while nobody stands.
+    pub(crate) facts: Option<eudoxia_community::Facts<crate::authority::Native>>,
 }
 
 impl Admission {
@@ -288,6 +323,7 @@ pub fn admit(
     // ── signature ───────────────────────────────────────────
     let mut authentic: BTreeMap<OpId, &Op<SignedOp>> = BTreeMap::new();
     let mut forged = BTreeSet::new();
+    let mut stamps = BTreeMap::new();
     for op in acts.iter() {
         let derived = derive_id(op, namespace);
         if derived != op.id {
@@ -306,6 +342,7 @@ pub fn admit(
             });
             continue;
         }
+        *stamps.entry(op.ts_unix).or_default() += 1;
         // Dedupe: an op arriving twice is normal under gossip, as is one act with two valid signatures, which is one
         // id.
         authentic.insert(derived, op);
@@ -328,6 +365,10 @@ pub fn admit(
             membership,
             synced: Default::default(),
             tips: BTreeMap::new(),
+            stamps,
+            seqs: BTreeMap::new(),
+            dues: crate::budget::Dues::new(),
+            facts: None,
         };
     }
     let roots = SourceRoots::seeded(roster, namespace);
@@ -366,6 +407,10 @@ pub fn admit(
         at.entry((op.actor.as_str(), op.kind.seq))
             .or_default()
             .insert(id.clone());
+    }
+    let mut newest: BTreeMap<String, (u64, Vec<OpId>)> = BTreeMap::new();
+    for ((actor, seq), ids) in &at {
+        newest.insert((*actor).into(), (*seq, ids.iter().cloned().collect()));
     }
     authentic.retain(|id, op| {
         let seq = op.kind.seq;
@@ -407,7 +452,7 @@ pub fn admit(
 
     // Membership by Eudoxia's interpreter from the seed's roots (`roster` is the seed; RING_APPLICATIONS.md), so key
     // churn can't re-flip the past.
-    let m = crate::authority::interpreted(&authentic, forged, roots);
+    let (m, facts) = crate::authority::interpreted(&authentic, forged, roots);
     for cut in m.cut.values() {
         gaps.extend(cut.unheld.iter().map(|missing| RailGap::UnheldCut {
             by: cut.by.clone(),
@@ -500,28 +545,16 @@ pub fn admit(
     let mut order: Vec<&Candidate<'_>> = admitted.values().collect();
     order.sort_by_key(|a| (a.op.ts_unix, &a.op.actor, a.op.kind.seq, &a.id));
 
-    let synced = crate::synced::written(order.iter().map(|a| (a.first.as_str(), &a.person, a.op)));
+    let synced = crate::synced::written(
+        order
+            .iter()
+            .map(|a| (a.first.as_str(), &a.person, &a.id, a.op)),
+    );
     let out: Vec<AdmittedOp> = order
         .into_iter()
         .map(|a| {
-            // Only a record or a correction carries an app's act: a seal does nothing (arch-seal); register acts mean
-            // something to membership only (no-re-division).
-            let corrects = match &a.op.kind.act {
-                RailAct::Correct { corrects, .. } => Some(corrects.clone()),
-                _ => None,
-            };
-            AdmittedOp {
-                id: a.id.clone(),
-                actor: a.op.actor.clone(),
-                person: a.person.clone(),
-                person_key: Some(a.first.clone()),
-                seq: a.op.kind.seq,
-                ts_unix: a.op.ts_unix,
-                corrects,
-                voided: m.voided.contains(&a.id),
-                payload: a.op.kind.act.payload().cloned(),
-                on_behalf_of: a.op.kind.on_behalf_of.clone(),
-            }
+            let voided = m.voided.contains(&a.id);
+            AdmittedOp::of(a.id.clone(), a.op, (&a.first, &a.person), voided)
         })
         .collect();
 
@@ -549,6 +582,7 @@ pub fn admit(
         );
     }
 
+    let dues = crate::budget::dues(&out, i64::MAX);
     Admission {
         ops: out,
         gaps,
@@ -556,6 +590,10 @@ pub fn admit(
         membership: m,
         synced,
         tips,
+        stamps,
+        seqs: newest,
+        dues,
+        facts,
     }
 }
 

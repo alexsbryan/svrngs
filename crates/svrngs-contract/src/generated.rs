@@ -591,6 +591,8 @@ pub struct Group<
     FoldersT,
     WaitingT,
     VanishedT,
+    WaitsT,
+    PacedT,
     ConflictsT,
     VisitingT,
     SlotsT,
@@ -611,6 +613,10 @@ pub struct Group<
     pub waiting: WaitingT,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vanished: Option<VanishedT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waits: Option<WaitsT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paced: Option<PacedT>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conflicts: Option<ConflictsT>,
     pub visiting: VisitingT,

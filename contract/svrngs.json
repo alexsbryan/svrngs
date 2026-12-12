@@ -1827,6 +1827,28 @@
               "type": "string"
             }
           },
+          "waits": {
+            "type": "array",
+            "description": "its folders whose changes wait, and why",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/Waits"
+                }
+              ]
+            }
+          },
+          "paced": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "when this computer may write in it again (Unix seconds), having written a lot this hour; absent when now, `null` when that cannot be read"
+          },
           "conflicts": {
             "type": [
               "array",
@@ -1894,6 +1916,41 @@
             "description": "what is said of a group an older svrngs made, which nothing changes now"
           }
         }
+      },
+      "Waits": {
+        "description": "Why a folder's changes wait: a path that changes often goes once each `every` seconds; this computer, having written a lot, sends them as one at `at` (Unix seconds).",
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "why",
+              "every"
+            ],
+            "properties": {
+              "why": {
+                "const": "often"
+              },
+              "every": {
+                "type": "integer"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "why",
+              "at"
+            ],
+            "properties": {
+              "why": {
+                "const": "paced"
+              },
+              "at": {
+                "type": "integer"
+              }
+            }
+          }
+        ]
       },
       "Conflict": {
         "type": "object",

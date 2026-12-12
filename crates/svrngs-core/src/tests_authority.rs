@@ -88,6 +88,7 @@ fn an_older_svrngs_group_stands_nobody_and_refuses_a_write_and_a_join() {
         roster: &seed,
         namespace: NS,
         now: 200,
+        data_an_hour: crate::DATA_AN_HOUR,
     };
     let Ok(write) = commit(
         &store,

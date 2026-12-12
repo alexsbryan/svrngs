@@ -36,15 +36,17 @@ EXEMPT = re.compile(r"\b(allow|expect|warn)\s*\(([^()]*[,\s])?unsafe_code\b")
 IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "tower",
            "rusqlite", "sqlx", "notify", "mio"}
 BUDGET = {
-    "crates/svrngs-core": 3644,
+    # Main's 3,643 and record-bounds' 484 (canon can-835d411b7d42, amended as can-26844eb26924): 4,127.
+    "crates/svrngs-core": 4128,
     # Main's 44,257 (its cap 44,260: #47, #49, a restarted peer's redial) and broadcast's 1,298 over their merge base,
     # within its approved +1,302 on 470243d29 and +16 of 2026-12-10 (the silent rest, the pace's ceiling): 45,555.
     # #52's approved 20 and the 3 its base held under the cap, lost in that merge: 45,578.
     # A lend following the program Keeper kept carried to svrngs's job, 8: 45,586.
-    # App contract 1.0 (can-54110b8a884c), slices A0 to A10 merged over that: 46,053, +467 over its cap, in the pool.
-    ".": 46054,
-    "js": 12409,
-
+    # Record-bounds' 684 (canon can-835d411b7d42, amended as can-26844eb26924): 46,270.
+    # App contract 1.0 (can-54110b8a884c), slices A0 to A10 merged over that: 46,852, +582 over its cap, in the pool.
+    ".": 46853,
+    # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
+    "js": 12432,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}
@@ -54,6 +56,9 @@ MAKES_RELEASE = ("scripts/release.sh", "scripts/build-web.sh", "scripts/build-re
 RULES = ("scripts/contract_rule.py",)
 SHIPPED_KINDS = {".html", ".css", ".ps1", ".yaml", ".yml", ".plist", ".service", ".desktop", ".install"}
 SHIPPED_PLACES = ("crates/", "web/", "resolver/", "packaging/")
+# Kinds where a line opening with "#" is code: a CSS id selector, an HTML or plist line; it hid 46 of look.css's rules.
+# Rust's #[...] lines are still dropped: counting them would move the core's count past its cap, the operator's call.
+HASH_IS_CODE = {".css", ".html", ".plist"}
 BLOCK_COMMENTS = {".html": ("<!--", "-->"), ".css": ("/*", "*/"), ".ps1": ("<#", "#>")}
 # Each generated file, not counted, by what makes it: a file or folder here, counted wherever it lives, or another
 # project's release, `<crate> at <project> <version>`; then how (ruling B, can-1b38c6ff0615; svrn-docs INTERFACE.md §15.4).
@@ -88,7 +93,8 @@ def code(text, suffix=""):
     if suffix in BLOCK_COMMENTS:
         start, end = BLOCK_COMMENTS[suffix]
         text = re.sub(re.escape(start) + ".*?" + re.escape(end), "", text, flags=re.S)
-    return [s for s in map(str.strip, text.splitlines()) if s and not s.startswith(("//", "#", "/*", "*"))]
+    line = ("//", "/*", "*") if suffix in HASH_IS_CODE else ("//", "#", "/*", "*")
+    return [s for s in map(str.strip, text.splitlines()) if s and not s.startswith(line)]
 
 
 def release_scripts():
