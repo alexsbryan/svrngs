@@ -224,6 +224,33 @@ pub(crate) async fn shows(who: &Person, origin: &str, want: &[&str]) {
     )
 }
 
+/// Waits until every file of Magnets' that [`carry`] put in Ana's folder is in `who`'s, byte for byte.
+async fn holds_app(who: &Person, group: &str) {
+    let to = who.folder(group).await.join("apps/magnets");
+    let shipped = std::fs::read_dir(repo().join("apps/magnets")).unwrap();
+    let shipped: Vec<_> = shipped
+        .map(|f| f.unwrap().path())
+        .filter(|f| f.is_file())
+        .collect();
+    let held = || {
+        shipped
+            .iter()
+            .all(|f| std::fs::read(to.join(f.file_name().unwrap())).ok() == std::fs::read(f).ok())
+    };
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
+        if held() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let log = who.log();
+    panic!(
+        "{}'s folder never held Magnets' files whole; its log is {}",
+        who.name,
+        log.display()
+    )
+}
+
 scene!(
     /// Planted, each watched failing: the members' route serving no app database (`ring_state`), so Bo never has Ana's
     /// move; the signer signing no set.
@@ -248,12 +275,14 @@ async fn magnets_lid(engine: Engine) {
         .await;
     let at_bo = bo.opens(&fridge, "magnets").await;
 
-    // Ana moves a word, and once Bo's computer has it, her lid closes.
+    // Ana moves a word, and once Bo's computer has it, her lid closes: the word, and the app's files Cy's phone opens
+    // through Bo's computer.
     assert_eq!(
         asked(&ana, &at_ana, put(ANA_S, 1)).await,
         json!({ "count": 1 })
     );
     shows(&bo, &at_bo, &[ANA_S]).await;
+    holds_app(&bo, &fridge).await;
     ana.lid(true);
 
     // Cy joins by phone via Bo's link, opens the fridge through Bo's computer, taps a word: prepared by Bo's computer,
