@@ -944,8 +944,8 @@ fn refused(r: &Refused) -> Response {
     told(r.said(), r.to_string())
 }
 
-/// `q`'s rows as an event stream, now and on each change. A first refusal answers in the stream's place; a later end, past
-/// the most, the asker fallen or a read refused, is said in a last `event: ended`, `{error, kind}`.
+/// `q`'s rows as an event stream, now and on each change; a first refusal in its place, a later end said in a last
+/// `event: ended`.
 async fn subscribed(
     db: Arc<Db>,
     q: String,

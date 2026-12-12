@@ -24,8 +24,8 @@ async fn a_full_database_is_room_at_507_never_503() {
     );
 }
 
-/// A subscription past its person's most says why it ended, in a last `event: ended` an `EventSource` skips, never in
-/// silence. Planted: the stream ended with no event.
+/// A subscription past its person's most says why it ended, in a last `event: ended`. Planted: the stream ending with no
+/// event.
 #[tokio::test]
 async fn a_subscription_past_the_most_says_it_ended_in_a_last_event() {
     use http_body_util::BodyExt;

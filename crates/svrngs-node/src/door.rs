@@ -1408,8 +1408,8 @@ async fn carry_vouched(
     .await
 }
 
-/// What a service is told of an ask key `by` vouched for: the key, and where the client sent an `Idempotency-Key`, the
-/// ask's mark, a hash of the holder, the lend's label and that key.
+/// What a service is told of an ask key `by` vouched for: the key, and the ask's mark where `retry` holds its three
+/// parts.
 fn vouched_told(by: &str, retry: Option<[&[u8]; 3]>) -> Identity {
     let said = |v: &str| HeaderValue::from_str(v).expect("hex is a header");
     let mark = retry.map(|parts| svrngs_core::ContentHash::of(&parts.join(&0u8)).to_hex());

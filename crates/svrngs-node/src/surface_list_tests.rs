@@ -234,8 +234,8 @@ fn lent_request(doc: &Value) -> BTreeSet<String> {
     named.collect()
 }
 
-/// Every path svrngs answers at an app's origin is under one prefix the document reserves: the folder calls, a lend
-/// page's open and capability paths, and sign-in. Planted: `/svrngs-` taken out of the list.
+/// Each path svrngs answers at an app's origin is under one prefix the document reserves. Planted: `/svrngs-` taken out
+/// of the list.
 #[test]
 fn each_path_svrngs_answers_at_an_app_s_origin_is_reserved() {
     let doc = document();
@@ -255,8 +255,7 @@ fn each_path_svrngs_answers_at_an_app_s_origin_is_reserved() {
     }
 }
 
-/// Each header name the document uses is in its list, `HeaderName`: those told a service, a program's own, and those on
-/// an answer. The door's are held to it in door/tests.rs. Planted: `x-svrngs-ask` out of the list.
+/// Each header name the document uses is in its `HeaderName` list. Planted: `x-svrngs-ask` out of the list.
 #[test]
 fn each_header_the_document_names_is_in_its_list() {
     let doc = document();
@@ -280,9 +279,8 @@ fn each_header_the_document_names_is_in_its_list() {
     );
 }
 
-/// The guide's reference is the document's, each way: calls, limits, words and statuses, the database's words, and the
-/// headers a service is told. Planted: a word only in the guide; `kept` at 404 there; `not-here` said as `closed`;
-/// `x-svrngs-app` out of the guide's headers.
+/// The guide's reference and headers are the document's, each way. Plants: a guide-only word; `kept` at 404; `not-here`
+/// as `closed`; no `x-svrngs-app`.
 #[test]
 fn the_guide_s_reference_is_the_document_and_the_document_is_the_reference_s() {
     let doc = document();

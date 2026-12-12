@@ -3146,8 +3146,8 @@ async fn a_set_counts_a_person_once_under_its_main() {
     );
 }
 
-/// Every header the door tells a lent service is in the app contract's `lentRequest`, and every one there the door
-/// tells: the two-way test's headers (svrn-docs INTERFACE.md §15.1). Planted: `x-svrngs-group` told a person's ask.
+/// The headers the door tells a lent service are the app contract's `lentRequest`, each way. Planted: `x-svrngs-group`
+/// told a person's ask.
 #[test]
 fn the_headers_the_door_tells_a_service_are_the_document_s_and_its_the_door_s() {
     let (_dir, rail) = held(1, &[(HOUSE, &[("ada", &[1]), ("bo", &[2])])]);
