@@ -120,6 +120,12 @@ class Generated(unittest.TestCase):
         self.assertIn("web/lend.js as made by 'by hand'", unmade[0])
         self.assertEqual(lean_check.makers()[1], [], "every row GENERATED holds names what makes it")
 
+    def test_the_gate_s_own_rule_is_counted_and_the_rest_of_its_tooling_is_not(self):
+        # Planted, watched failing: RULES taken out of lean_check.py, which then counted no line of the rule.
+        scripts = lean_check.release_scripts()
+        self.assertIn("scripts/contract_rule.py", scripts)
+        self.assertNotIn("scripts/contract.py", scripts)
+
     def test_a_generator_named_here_is_counted_wherever_it_lives(self):
         self.assertFalse(lean_check.made("xtask/src/main.rs"))
         with mock.patch.dict(lean_check.GENERATED, {"web/lend.js": ("xtask/src", "by a task")}):

@@ -42,7 +42,7 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 `scripts/check.sh` is whole only in the gate image, `svrngs-gate`
 (`scripts/gate/Containerfile`, run as `scripts/gate/README.md` says): it
 holds, pinned, everything the steps reach past this checkout — Rust and
-cargo-deny, Node, Playwright's Chromium and WebKit, the wasm tools,
+cargo-deny, oasdiff, Node, Playwright's Chromium and WebKit, the wasm tools,
 Jellyfin, Redis, podman, a private systemd and journald for `keeper e2e`
 and `gate image`, a range in
 /etc/subuid for `linux host`, and
@@ -279,6 +279,60 @@ with its migration (tests/home.rs
 description naming a piece going (check/tests.rs
 `a_description_naming_what_is_going_is_warned_of`). The planted inputs: no
 row shown; the section drawn with no uses; the warning never said.
+
+### The app contract's releases
+
+Each version of `contract/svrngs.yaml` a release ships is frozen as
+`contract/released/<major>.<revision>.yaml`, and never edited (svrn-docs
+`rings/current/INTERFACE.md` §15.2, §15.3, §15.5). The cheap step
+`contract history` (`scripts/contract.py`) holds five things:
+
+- Every file ever added under `contract/released/` is there, named by its
+  number, byte for byte as first added.
+- The document says the last released number while it is that document,
+  byte for byte, and otherwise the next: one revision past it, or the next
+  major. Until 1.0 is released it says `0.<revision>`, and with nothing
+  released the step is could-not-judge, since nothing is promised yet.
+- Against the last released document before its own number, a break is
+  what oasdiff's `breaking` calls an error (it reads webhooks with the
+  roles reversed), and what svrngs's own rule finds in oasdiff's `diff`
+  (`scripts/contract_rule.py`). oasdiff never looks inside a header's
+  value, so the rule does: an enum there, open or closed, only grows, and
+  the JSON a header carries, `x-svrngs-append`'s, changes only as an ask
+  may, by an optional field. A change there the rule cannot classify is
+  could-not-judge, and a release refuses a step neither system could judge:
+  teach the rule that case, with its plant.
+- Each commit since that release that changes the document says its class
+  on a line of its body: `Interface: growth, <what changes, for whom>`, or
+  `fix`, or `break`. A break no commit says fails; so does a break whose
+  major did not move, and a new major with no break. A change not committed
+  yet is could-not-judge until its commit says it.
+- Each piece marked `deprecated: true`, anywhere in the document, carries
+  `x-svrngs-deprecated` with its `since` and `migration`.
+
+oasdiff 1.43.0 (Apache-2.0, offline) also reads the YAML for the step, as
+JSON, so it needs no YAML library. The gate image pins it by its sha256;
+elsewhere, `brew install oasdiff`. Without it the step is never-ran, and
+the check fails. The size budget counts svrngs's own rule (`RULES` in
+lean_check.py, ruling B) and not the step's other tooling.
+
+The planted inputs, each a law in `script laws`
+(`scripts/tests/test_contract.py`) over a contract released as 1.0 in a
+repository of its own: `released/1.0.yaml` edited, renamed and taken out;
+a changed document still saying 1.0; a revision skipped, 1.2; report 3's
+four, `x-svrngs-key` made optional, `x-svrngs-person` renamed,
+`x-svrngs-refused` dropped from a refusal and a field retyped; a word taken
+out of `x-svrngs-refused`'s words and a required field added to an append,
+which oasdiff passes; a header's value bounded, which the rule cannot
+classify; a removed field whose line says growth; a break said and still
+1.1; a new major with no break; a commit with no line; a deprecation mark
+with no migration; oasdiff not installed. Each check taken out turned its
+law red.
+
+To freeze a version, prepare the release with
+`python3 scripts/contract.py --freeze`: it writes the document as its
+number when that number follows the last released (1.0 first), and the
+release's prepare commit holds what it wrote.
 
 ### Times are readings
 

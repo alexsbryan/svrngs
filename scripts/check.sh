@@ -207,11 +207,15 @@ step "comments" cargo xtask comments
 step "workflows" cargo xtask workflows
 # The app contract's Rust and JavaScript are what contract/svrngs.yaml makes now (docs/CHECKS.md, "The app contract").
 step "contract" cargo xtask contract --check
+# Each released app contract frozen; the number moved with the document; a break, by oasdiff and svrngs's own rule,
+# said and taking the next major; each deprecation with its migration (docs/CHECKS.md, "The app contract's releases").
+step "contract history" python3 scripts/contract.py
 # The scripts' own laws (scripts/tests: advisories, the touched tier's plans,
-# one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler;
+# one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the app contract's releases;
+# the scoreboard; the slow steps' scheduler;
 # what the gate reaches; a whole run's verdict on its commit; what a release
 # leaves out of the tree it builds; a pull request's report).
-step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts scripts.tests.test_lean_check scripts.tests.test_pr_report scripts.tests.test_again scripts.tests.test_ci_tier
+step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_contract scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts scripts.tests.test_lean_check scripts.tests.test_pr_report scripts.tests.test_again scripts.tests.test_ci_tier
 # All of the above takes under a minute, but for lean_check's first run in a
 # checkout: its cargo check of what the release builds into target/lean-check
 # took 53 s cold on an M-series Mac under load, then 0.3 to 4.4 s (2026-12-05).

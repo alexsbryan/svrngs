@@ -83,6 +83,14 @@ RUN set -e; cd /tmp; \
     mkdir /opt/binaryen; tar -xzf "$f" -C /opt/binaryen --strip-components=1; \
     ln -s /opt/binaryen/bin/wasm-opt /usr/local/bin/wasm-opt; rm -rf /tmp/*
 
+# oasdiff for `contract history` (scripts/contract.py), which reads the app contract with it and finds a break of
+# a released one: 1.43.0, as the Mac's Homebrew has it, Apache-2.0, its sha256 as the release's checksums.txt gives
+# it. Without it the step says never-ran.
+RUN set -e; cd /tmp; f=oasdiff_1.43.0_linux_amd64.tar.gz; \
+    curl -fsSLO "https://github.com/oasdiff/oasdiff/releases/download/v1.43.0/$f"; \
+    echo "bbea2c3c731e5f68fca65d459a239cc8cd55b2e9a0b67322c001c0c2d1ffb4c5  $f" | sha256sum -c -; \
+    tar -xzf "$f" oasdiff; install -m 755 oasdiff /usr/local/bin/; rm -f "$f" oasdiff; oasdiff --version
+
 # A real model for the tests that run one (scene borrow, door borrow::chat,
 # door club::model), found where crates/svrngs-node/tests/common/model.rs
 # looks: llama-server on PATH, the model's file named by SVRNGS_CLUB_MODEL.

@@ -47,6 +47,8 @@ BUDGET = {
 CODE = {".rs", ".ts", ".py", ".sh"}
 BUILT_FROM = ("apps/give/cards/",)
 MAKES_RELEASE = ("scripts/release.sh", "scripts/build-web.sh", "scripts/build-release.sh", "scripts/arch-package.py")
+# The gate's own rule for the app contract, tooling that is counted all the same (ruling B, can-1b38c6ff0615).
+RULES = ("scripts/contract_rule.py",)
 SHIPPED_KINDS = {".html", ".css", ".ps1", ".yaml", ".yml", ".plist", ".service", ".desktop", ".install"}
 SHIPPED_PLACES = ("crates/", "web/", "resolver/", "packaging/")
 BLOCK_COMMENTS = {".html": ("<!--", "-->"), ".css": ("/*", "*/"), ".ps1": ("<#", "#>")}
@@ -87,7 +89,7 @@ def code(text, suffix=""):
 
 
 def release_scripts():
-    found, todo = set(), list(MAKES_RELEASE)
+    found, todo = set(), [*MAKES_RELEASE, *RULES]
     while todo:
         rel = todo.pop()
         if rel in found or not (ROOT / rel).is_file():

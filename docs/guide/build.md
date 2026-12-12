@@ -253,6 +253,12 @@ for your language can read it too. Every answer svrngs gives your app says
 which version of that file it follows, such as `0.1`, in
 `x-svrngs-contract`.
 
+To build against one version, use its file in `contract/released/`, such
+as `1.0.yaml`: from 1.0 on, each version svrngs releases is kept there as
+it shipped. In `1.4`, the 4 grows when something is added, which your app
+can ignore; the 1 grows only when something is taken away, after it's
+listed under [What's going](#whats-going).
+
 | Call | Gives | Refused with |
 |---|---|---|
 | Files beside `index.html` | Each file, as the version this person accepted | the browser, for anything from another server or written inside the page |
