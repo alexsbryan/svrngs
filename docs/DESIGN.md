@@ -3950,8 +3950,9 @@ typed as they are, so the page carries its release's signature
    running it and answering), so no computer the page updates meets an
    older relay. Then it publishes the page, leaving none of the Vercel CLI's
    files in the site, and reads it back: the page's sums, their signature
-   and `install.sh` must be what was signed. Last come pacman's packages,
-   below, whose script reads the GitHub release back. The GitHub release,
+   and `install.sh` must be what was signed. Then come pacman's packages,
+   below, whose script reads the GitHub release back, and last canon's
+   areas whose work has ended are closed. The GitHub release,
    once published, starts `release-issues.yml`: each issue closed as done
    by a pull request or commit the tag holds, and the tag before does not,
    goes in the closed milestone named as the release ("V1.22.0"), its
@@ -4010,6 +4011,18 @@ PKGBUILD to main in a commit whose message keeps its verdict. Then
 svrngs-omarchy, the checkout beside this one, takes its copy by its own
 `packaging/arch/bump`, committed and pushed; publish leaves it alone, and
 says so, while it holds work its origin does not have.
+
+After them, publish closes canon's areas whose work has ended
+(`scripts/canon_close.py --commit`, in the release worktree at
+`origin/main`, the commit of `.canon/acts.jsonl` alone pushed to main). A
+ruling that lasts for one piece of work lives in an area of its own,
+`work.<branch>` or `release.<tag>`; standing rules stay in `repo.rulings`.
+A branch's area closes once GitHub has a pull request from it and every one
+is merged or closed; a branch with none stays open, since a fresh branch at
+main's tip is an ancestor of main too. A release's area closes once its tag
+is on origin. Each area is one `canon close` act, and a rerun closes
+nothing new. An area gh or git could not judge stops the step, the release
+out already, naming the command to run again.
 
 ## 8. Risks
 

@@ -11,7 +11,9 @@
 # svrngs's relay (scripts/deploy-relay.sh, skipped when the relay runs it
 # already), publish the page, read the page back, write the Arch package and push it to main
 # (scripts/arch-package.py), then svrngs-omarchy's copy of it, beside this
-# checkout (its packaging/arch/bump), pushed.
+# checkout (its packaging/arch/bump), pushed, then close canon's areas whose
+# work has ended, work.<branch> and release.<tag>, pushed to main
+# (scripts/canon_close.py).
 #
 # Before them, in this order (DESIGN §7): the release's RELEASES.md section
 # and the commit that sets its version; that commit pushed; then the whole
@@ -30,8 +32,8 @@
 # relay answers (scripts/relay-answers.sh) — the switch, `SHIPPED` in the
 # release commit's crates/svrngs/src/cli.rs, read by publish. Needs
 # the vercel CLI, logged in to the scope, gpg, gh, curl, podman (for
-# arch-package.py), ssh as root to the relay's box (deploy-relay.sh), and
-# build-release.sh's toolchain.
+# arch-package.py), canon (for canon_close.py), ssh as root to the relay's
+# box (deploy-relay.sh), and build-release.sh's toolchain.
 #
 # build builds the commit that set Cargo.toml's version, the release's
 # prepare commit, though main has moved on (9be0fcc7 for V1.13.2, with main
@@ -324,6 +326,21 @@ arch() {
   say "$TAG is out: on GitHub, on its page, and in both Arch packages. git pull brings main's Arch commit here"
 }
 
+# Close canon's areas whose work ended, on origin/main. A rerun closes nothing new, so commits nothing.
+close() {
+  local judged=0
+  git fetch --quiet origin
+  [ -z "$(git -C "$WORK" status --porcelain)" ] || stop "$TAG is out, but $WORK has changes of its own, so canon's ended areas were not closed there. See them with git -C $WORK status, then scripts/release.sh publish again"
+  git -C "$WORK" checkout --quiet --detach origin/main
+  # Its lines to stderr, as every step's; a could-not-judge still pushes what did close.
+  (cd "$WORK" && python3 -I scripts/canon_close.py --commit) >&2 || judged=$?
+  if [ "$(git -C "$WORK" rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+    git -C "$WORK" push --quiet origin HEAD:main || stop "$TAG is out, but main moved on origin while canon's areas were closed. Run scripts/release.sh publish again"
+  fi
+  [ "$judged" = 0 ] || stop "$TAG is out, but canon's areas were not all judged or closed, as above. Check gh auth status and canon, then scripts/release.sh publish again"
+  say "canon's areas whose work ended are closed on origin/main"
+}
+
 case "${1:-}" in
   build) [ $# -le 2 ] || stop "build takes one commit at most: scripts/release.sh build [<commit>]"; shift; build "$@" ;;
   # What build saved, TAG, COMMIT, SITE and LOG, as shell assignments.
@@ -331,7 +348,7 @@ case "${1:-}" in
     # Bash 3.2 can exit on a missing sourced file before running its fallback.
     [ -r "$STATE" ] || stop "there is no release built to publish: $STATE is missing or unreadable. Build it first: scripts/release.sh build"
     . "$STATE"
-    meets; sign; relay; page; arch ;;
+    meets; sign; relay; page; arch; close ;;
   *) say "svrngs is released in two steps, typed as they are:"
     sed -n 's/^#   \(scripts\/release\.sh .*\)$/  \1/p' "$0" >&2
     exit 2 ;;
