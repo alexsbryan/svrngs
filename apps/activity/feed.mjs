@@ -26,6 +26,7 @@ export const REFUSALS = Object.freeze([
   'limit',
   'share',
   'using',
+  'kept',
 ]);
 export const WHYS = Object.freeze(['no-path', 'not-admitted', 'asleep', 'late', 'failed']);
 export const PATHS = Object.freeze(['direct', 'relayed', 'unknown']);

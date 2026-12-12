@@ -217,6 +217,7 @@ test('every refusal says what stopped it, to the lender and to the asker', () =>
     'Refused: the app that asked has reached its limit for now.',
     'Refused: this computer has used its share of the relay, so a large answer waits.',
     'Refused: you are using it yourself for now.',
+    'Refused: you keep that address back.',
   ]);
   assert.deepEqual(
     REFUSALS.map((refusal) => there(refusal)),
@@ -236,6 +237,7 @@ test('every refusal says what stopped it, to the lender and to the asker', () =>
       'Refused: the app that asked has reached its limit for now.',
       "Refused: Cy's computer has used its share of the relay, so a large answer waits.",
       'Refused: Cy is using it for now.',
+      'Refused: Cy keeps that address back.',
     ],
   );
   assert.equal(

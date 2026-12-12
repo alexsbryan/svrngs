@@ -35,6 +35,7 @@ const REFUSED_HERE = Object.freeze({
   limit: 'the app that asked has reached its limit for now',
   share: 'this computer has used its share of the relay, so a large answer waits',
   using: 'you are using it yourself for now',
+  kept: 'you keep that address back',
 });
 
 /** The same kinds from a friend's door, said to the person who asked. */
@@ -55,6 +56,7 @@ const REFUSED_THERE = Object.freeze({
   share: (lender) =>
     `${lender.their} computer has used its share of the relay, so a large answer waits`,
   using: (lender) => `${lender.they} is using it for now`,
+  kept: (lender) => `${lender.they} keeps that address back`,
 });
 
 /** Why an ask reached no one, as a sentence about the other computer. */
