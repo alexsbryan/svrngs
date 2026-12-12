@@ -32,9 +32,14 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
     ];
     let version: String = part(&doc, "info.version")?;
     let head = format!("Made by `cargo xtask contract` from {DOCUMENT} {version}");
-    let about: String = part(&doc, "components.schemas.Kind.description")?;
+    let set_of = |name: &str, to: &str, sig: &str| -> Result<String, String> {
+        let about: String = part(&doc, &format!("components.schemas.{name}.description"))?;
+        Ok(set(name, &about, &words(&doc, name, to)?, sig))
+    };
+    let rust = rust(&head, &sets, &data)
+        + &set_of("Kind", "status", "status(self) -> u16")?
+        + &set_of("RecordWord", "kind", "kind(self) -> Kind")?;
     let kinds = words(&doc, "Kind", "status")?;
-    let rust = rust(&head, &sets, &data) + &set("Kind", &about, &kinds, "status(self) -> u16");
     let mut same = true;
     for (file, made) in [(RUST, rust), (JS, js(&head, &sets, &data) + &statuses(&kinds))] {
         if std::fs::read_to_string(root.join(file)).is_ok_and(|held| held == made) {

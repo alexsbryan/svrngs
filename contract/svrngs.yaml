@@ -363,6 +363,7 @@ components:
         - share
         - using
         - kept
+        - gone
       # Each word's one status, and what happened. The list above is their order.
       x-svrngs-words:
         away:
@@ -417,6 +418,61 @@ components:
         kept:
           status: 403
           means: A path the lend keeps back, or a file of its code its lender does not show.
+        gone:
+          status: 410
+          means: "What was asked is gone for good: a group an older svrngs made, or a file past its time."
+    RecordWord:
+      type: string
+      description: >-
+        The record's finer word for a refusal, in its `refused`, beside its `Kind`, which has the
+        status. An app meeting one it doesn't know reads the `Kind`.
+      x-extensible-enum:
+        - bad_namespace
+        - not_held
+        - older
+        - no_seed
+        - not_a_name
+        - not_yours
+        - not_an_app_act
+        - not_in_roster
+        - not_signed
+        - not_carried
+        - not_approved
+      # Each word's `Kind`, and what happened. The list above is their order.
+      x-svrngs-words:
+        bad_namespace:
+          kind: path
+          means: The group named is no group's id.
+        not_held:
+          kind: unlent
+          means: This computer holds no such group.
+        older:
+          kind: gone
+          means: An older svrngs made the group, so nobody stands in it.
+        no_seed:
+          kind: fault
+          means: The group is held here with no seed, so nobody can be shown to be in it.
+        not_a_name:
+          kind: path
+          means: "`on_behalf_of` is not a person's name."
+        not_yours:
+          kind: closed
+          means: This computer writes only as its own person.
+        not_an_app_act:
+          kind: closed
+          means: Admitting, removing, inviting and sealing are not an app's to write.
+        not_in_roster:
+          kind: closed
+          means: This computer does not stand in the group.
+        not_signed:
+          kind: closed
+          means: A line nobody in the group signed.
+        not_carried:
+          kind: closed
+          means: A change to a shared folder, which only the computer holding its files sends.
+        not_approved:
+          kind: closed
+          means: An app's new entry its person did not approve.
     Groups:
       type: object
       description: The groups this computer holds, its key, and its declared share.

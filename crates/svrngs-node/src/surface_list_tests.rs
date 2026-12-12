@@ -189,6 +189,23 @@ fn the_document_is_the_code_s_and_the_code_s_is_the_document() {
         words(),
         "contract/svrngs.yaml's words, then the code's"
     );
+    let schemas = doc["components"]["schemas"]
+        .as_mapping()
+        .expect("the document has schemas");
+    for (name, schema) in schemas
+        .iter()
+        .filter(|(_, s)| s["x-svrngs-words"].is_mapping())
+    {
+        let rows = schema["x-svrngs-words"].as_mapping().into_iter().flatten();
+        let rows: BTreeSet<_> = rows
+            .map(|(w, _)| w.as_str().unwrap_or_default().to_string())
+            .collect();
+        assert_eq!(
+            strings(&schema["x-extensible-enum"]),
+            rows,
+            "{name:?}'s list, then the rows it is made from"
+        );
+    }
 }
 
 /// The guide's reference is the document's, each way: calls, limits, words and statuses. Planted: a word only in the

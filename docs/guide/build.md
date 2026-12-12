@@ -262,7 +262,7 @@ for your language can read it too.
 | `GET svrngs-lend/<label>/<path>` | That lend's answer at that path, rebuilt: JSON, plain text, JPEG, PNG or WebP | `unasked`, `stopped`, `closed`, `away`, `limit` |
 | `POST svrngs-lend/<label>/<path>` | A send, JSON, where that lend's `sends:` row says and its person ticked it; answered as a read is | `unasked`, `stopped`, `closed`, `away`, `limit` |
 | `POST svrngs-reads/<label>/svrngs-stop` | This person's yes to that lend taken back, as Stop on their home page does | `closed` |
-| `GET svrngs-to?lender=&lend=` | One lend of this group, opened; with `whether`, only whether it opens | 404 |
+| `GET svrngs-to?lender=&lend=` | One lend of this group, opened; with `whether`, only whether it opens | `unlent`, `away`, `closed` |
 
 The limits:
 
@@ -277,7 +277,9 @@ When svrngs answers in place of your app or your lent server, its answer
 carries `x-svrngs-refused` with one of these words; your own answers never
 do. Each word has one status, the same wherever svrngs says it.
 A program gets JSON, `{"error": "...", "kind": "..."}`, the words in `error`;
-a browser tab gets a page of the words.
+a browser tab gets a page of the words. Where svrngs has a finer word, it's
+in `refused` beside them (the record's `not_yours`, say), and anything else
+it says, such as the group's `namespace`, is beside them too.
 
 | Word | Status | What happened | What to do |
 |---|---|---|---|
@@ -297,6 +299,7 @@ a browser tab gets a page of the words.
 | `share` | 429 | The lending computer has used its share of a shared relay, such as `relay.svrnme.sh`, and this answer is a range or over 8 MiB | It clears when the lending computer's connection to that relay ends; a film plays on the lender's WiFi, or through the group's own relay |
 | `using` | 503 | The person who lends it is using it themselves for now; `back` says when (`{"at": <Unix seconds>}`, or `"done"`: until they say) | Wait until then; the same address works again after |
 | `kept` | 403 | A path the lend keeps back, or a file of its code its lender doesn't show | Ask another path; read the list of files for what's shown |
+| `gone` | 410 | What was asked is gone for good: a group an older svrngs made, or a file past its time | Don't ask again; say it's gone |
 
 ## Or lend a server on a port
 

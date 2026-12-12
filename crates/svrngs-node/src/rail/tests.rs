@@ -7,6 +7,7 @@ use std::sync::Arc;
 use svrngs_core::relay::Meeting;
 
 use axum::http::StatusCode;
+use svrngs_contract::RecordWord::{NotAName, NotYours};
 
 use crate::{actor_of, Person, RingRail, Roster, SigningKey};
 
@@ -70,25 +71,31 @@ async fn append_signs_as_the_node_and_assigns_the_fields() {
 
 const GUESTS: &[(&str, u8)] = &[("alex", 7), ("halo", 3)];
 
-/// The record API writes only as this computer's own person (WHAT_CAN_ACT_AS_YOU.md §3, §4): naming another standing
-/// person is `not_yours`.
+/// The record API writes only as this computer's own person (WHAT_CAN_ACT_AS_YOU.md §4): another is `not_yours`, in
+/// the one shape. Planted: no header.
 #[tokio::test]
 async fn an_append_writes_only_as_this_computer_s_own_person() {
     let (_dir, rail) = rail_with(GUESTS);
     standing_of(&rail, "ledger").unwrap();
     let journal = "ledger";
     let body = |named: serde_json::Value| serde_json::json!({ "op": "record", "payload": { "amount": 4 }, "on_behalf_of": named });
-    for (named, kind) in [
-        (serde_json::json!("halo"), "not_yours"),
-        (serde_json::json!("beefy"), "not_yours"),
-        (serde_json::json!(" "), "not_a_name"),
-        (serde_json::json!("a\u{1b}[2J"), "not_a_name"),
-        (serde_json::json!(7), "not_a_name"),
+    for (named, word) in [
+        (serde_json::json!("halo"), NotYours),
+        (serde_json::json!("beefy"), NotYours),
+        (serde_json::json!(" "), NotAName),
+        (serde_json::json!("a\u{1b}[2J"), NotAName),
+        (serde_json::json!(7), NotAName),
     ] {
         let resp = append_act(&rail, journal, body(named.clone()), None).await;
-        assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY, "{named}");
+        let kind = word.kind().as_str();
+        assert_eq!(resp.status().as_u16(), word.kind().status(), "{named}");
+        assert_eq!(resp.headers()["x-svrngs-refused"], kind, "{named}");
         let said = body_of(resp).await;
-        assert_eq!(said["kind"], kind, "{named}");
+        assert_eq!(
+            (&said["kind"], &said["refused"]),
+            (&kind.into(), &word.as_str().into()),
+            "{named}"
+        );
         assert!(
             said["error"].as_str().is_some_and(|e| !e.is_empty()),
             "{named}: said in words"
@@ -127,9 +134,13 @@ async fn append_outside_the_mesh_refuses_naming_the_join_verb() {
     let journal = "ledger";
     let body = serde_json::json!({ "op": "record", "payload": { "amount": 4 } });
     let resp = append_act(&rail, journal, body, None).await;
-    assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
     let out = body_of(resp).await;
-    assert_eq!(out["kind"], "not_in_roster", "{out}");
+    assert_eq!(
+        (&out["kind"], &out["refused"]),
+        (&"closed".into(), &"not_in_roster".into()),
+        "{out}"
+    );
 }
 
 /// The register is asked before a journal opens (PLAN §4, U3): an unheld group is `not_held`, leaving nothing on disk;
@@ -139,7 +150,7 @@ async fn a_group_not_held_or_without_a_seed_is_refused_before_it_is_opened() {
     let (dir, rail) = rail_with(&[("alex", 7)]);
     let refused = standing_of(&rail, "elsewhere").err().unwrap();
     assert_eq!(refused.status(), StatusCode::NOT_FOUND);
-    assert_eq!(body_of(refused).await["kind"], "not_held");
+    assert_eq!(body_of(refused).await["refused"], "not_held");
     assert!(
         !dir.path().join("rings/elsewhere").exists(),
         "nothing is opened on disk"
@@ -147,8 +158,8 @@ async fn a_group_not_held_or_without_a_seed_is_refused_before_it_is_opened() {
 
     std::fs::create_dir_all(dir.path().join("rings/unseeded")).unwrap();
     let refused = standing_of(&rail, "unseeded").err().unwrap();
-    assert_eq!(refused.status(), StatusCode::CONFLICT);
-    assert_eq!(body_of(refused).await["kind"], "no_seed");
+    assert_eq!(refused.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(body_of(refused).await["refused"], "no_seed");
 
     assert!(
         standing_of(&rail, "ledger").is_ok(),
@@ -213,8 +224,8 @@ async fn an_apps_seal_is_refused_and_retires_nothing() {
         );
     }
     let resp = append_act(&rail, journal, serde_json::json!({ "op": "seal" }), None).await;
-    assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(body_of(resp).await["kind"], "not_an_app_act");
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+    assert_eq!(body_of(resp).await["refused"], "not_an_app_act");
     let ops = svrngs_core::tests_support::wire_ops(&rail.admission(journal).unwrap());
     assert_eq!(ops.len(), 2, "both records still count: {ops:?}");
     let held =
@@ -378,13 +389,13 @@ async fn live_push_reports_each_peer_it_offered_the_payload() {
     let api = api_of(&rail);
     let oversize = vec![b'x'; 4097];
     let resp = pushed(&api, "ledger", oversize).await;
-    assert_eq!(resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
     let not_text = vec![0xff, 0xfe, 0x00];
     let resp = pushed(&api, "ledger", not_text).await;
-    assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
     let resp = pushed(&api, "elsewhere", b"a".to_vec()).await;
     assert_eq!(resp.status(), StatusCode::NOT_FOUND);
-    assert_eq!(body_of(resp).await["kind"], "not_held");
+    assert_eq!(body_of(resp).await["refused"], "not_held");
     let fits = vec![b'a'; 4096];
     let resp = pushed(&api, "ledger", fits).await;
     assert_eq!(resp.status(), StatusCode::OK);

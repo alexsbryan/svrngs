@@ -190,7 +190,7 @@ async fn an_append_naming_a_group_not_held_is_refused() {
         .unwrap();
     assert_eq!(answer.status(), axum::http::StatusCode::NOT_FOUND);
     let out: serde_json::Value = answer.json().await.unwrap();
-    assert_eq!(out["kind"], "not_held", "{out}");
+    assert_eq!(out["refused"], "not_held", "{out}");
     assert!(!da.path().join("rings/elsewhere").exists());
     // No entry written: the keeper's cutover, which a's round writes, is
     // the record's own, and carries none (capability-signed).
@@ -337,7 +337,7 @@ async fn a_caller_not_on_loopback_is_refused_by_name() {
     for caller in ["127.0.0.1:50000", "[::ffff:127.0.0.1]:50000", "[::1]:50000"] {
         let (status, out) = ask_as(router.clone(), Some(caller.parse().unwrap()), &token).await;
         assert_eq!(
-            (status, &out["kind"]),
+            (status, &out["refused"]),
             (404, &serde_json::json!("not_held")),
             "{caller} reaches the door, which holds no group: {out}"
         );
@@ -454,7 +454,7 @@ async fn a_payload_drained_names_its_sender_and_their_person() {
     }
 }
 
-/// **A payload over 4096 bytes is refused** (u3-3): 413 naming the cap, nothing sent, B drains nothing; exactly 4096
+/// **A payload over 4096 bytes is refused** (u3-3): `path`, 400, naming the cap, nothing sent, B drains nothing; exactly 4096
 /// bytes goes.
 #[tokio::test]
 async fn a_live_payload_over_4096_bytes_is_refused() {
@@ -463,7 +463,7 @@ async fn a_live_payload_over_4096_bytes_is_refused() {
     a_and_b_in(NS, &a, &b).await;
 
     let (status, out) = push(&a, NS, vec![b'x'; 4097]).await;
-    assert_eq!(status, 413, "{out}");
+    assert_eq!((status, &out["kind"]), (400, &"path".into()), "{out}");
     assert!(out["error"].as_str().unwrap().contains("4096"), "{out}");
     assert!(drained(&b, NS).await.is_empty());
 

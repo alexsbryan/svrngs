@@ -1296,6 +1296,12 @@ alike:**
   - `using`, 503: its lender is using it whole for now.
   - `kept`, 403: a path the lend keeps back, or a file of its code its
     lender does not show.
+  - `gone`, 410: what was asked is gone for good: a group an older svrngs
+    made, or a file past its time.
+
+  A refusal with a finer word says it in `refused`, beside its word: the
+  record's (`RecordWord`) and the others' are in the document, each under
+  the word whose status it answers at.
 
   svrngs's own routes, the home page's and the lender's own, answer their
   400s and 409s as `{"error"}` in their own status, with no word: they are

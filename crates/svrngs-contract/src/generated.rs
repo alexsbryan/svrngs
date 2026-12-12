@@ -82,10 +82,12 @@ pub enum Kind {
     Using,
     /// A path the lend keeps back, or a file of its code its lender does not show.
     Kept,
+    /// What was asked is gone for good: a group an older svrngs made, or a file past its time.
+    Gone,
 }
 
 impl Kind {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Away,
         Self::Pass,
         Self::Unvouched,
@@ -102,6 +104,7 @@ impl Kind {
         Self::Share,
         Self::Using,
         Self::Kept,
+        Self::Gone,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -122,6 +125,7 @@ impl Kind {
             Self::Share => "share",
             Self::Using => "using",
             Self::Kept => "kept",
+            Self::Gone => "gone",
         }
     }
 
@@ -143,6 +147,7 @@ impl Kind {
             Self::Share => 429,
             Self::Using => 503,
             Self::Kept => 403,
+            Self::Gone => 410,
         }
     }
 
@@ -152,6 +157,91 @@ impl Kind {
 }
 
 impl serde::Serialize for Kind {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(self.as_str())
+    }
+}
+
+/// The record's finer word for a refusal, in its `refused`, beside its `Kind`, which has the status. An app meeting one it doesn't know reads the `Kind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordWord {
+    /// The group named is no group's id.
+    BadNamespace,
+    /// This computer holds no such group.
+    NotHeld,
+    /// An older svrngs made the group, so nobody stands in it.
+    Older,
+    /// The group is held here with no seed, so nobody can be shown to be in it.
+    NoSeed,
+    /// `on_behalf_of` is not a person's name.
+    NotAName,
+    /// This computer writes only as its own person.
+    NotYours,
+    /// Admitting, removing, inviting and sealing are not an app's to write.
+    NotAnAppAct,
+    /// This computer does not stand in the group.
+    NotInRoster,
+    /// A line nobody in the group signed.
+    NotSigned,
+    /// A change to a shared folder, which only the computer holding its files sends.
+    NotCarried,
+    /// An app's new entry its person did not approve.
+    NotApproved,
+}
+
+impl RecordWord {
+    pub const ALL: [Self; 11] = [
+        Self::BadNamespace,
+        Self::NotHeld,
+        Self::Older,
+        Self::NoSeed,
+        Self::NotAName,
+        Self::NotYours,
+        Self::NotAnAppAct,
+        Self::NotInRoster,
+        Self::NotSigned,
+        Self::NotCarried,
+        Self::NotApproved,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::BadNamespace => "bad_namespace",
+            Self::NotHeld => "not_held",
+            Self::Older => "older",
+            Self::NoSeed => "no_seed",
+            Self::NotAName => "not_a_name",
+            Self::NotYours => "not_yours",
+            Self::NotAnAppAct => "not_an_app_act",
+            Self::NotInRoster => "not_in_roster",
+            Self::NotSigned => "not_signed",
+            Self::NotCarried => "not_carried",
+            Self::NotApproved => "not_approved",
+        }
+    }
+
+    pub const fn kind(self) -> Kind {
+        match self {
+            Self::BadNamespace => Kind::Path,
+            Self::NotHeld => Kind::Unlent,
+            Self::Older => Kind::Gone,
+            Self::NoSeed => Kind::Fault,
+            Self::NotAName => Kind::Path,
+            Self::NotYours => Kind::Closed,
+            Self::NotAnAppAct => Kind::Closed,
+            Self::NotInRoster => Kind::Closed,
+            Self::NotSigned => Kind::Closed,
+            Self::NotCarried => Kind::Closed,
+            Self::NotApproved => Kind::Closed,
+        }
+    }
+
+    pub fn read(word: &[u8]) -> Option<Self> {
+        Self::ALL.into_iter().find(|w| w.as_str().as_bytes() == word)
+    }
+}
+
+impl serde::Serialize for RecordWord {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         to.serialize_str(self.as_str())
     }

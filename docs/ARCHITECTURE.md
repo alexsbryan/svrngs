@@ -357,9 +357,11 @@ computer, and refused (`not_a_name`, `not_in_group`) unless it parses as a
 person standing in the group; upstream dropped a bare one.
 The register stands where the roster stood: `journal_of` asks
 `RingRail::standing` before a journal is opened, refusing a group this
-computer does not hold (`not_held`, 404) and one held with no seed
-(`no_seed`, 409); the door's own fold refuses a computer that does not
-stand (`not_in_roster`, in DESIGN §1's words); and the log answers the
+computer does not hold (`not_held`, under `unlent`, 404) and one held with
+no seed (`no_seed`, under `fault`, 500); the door's own fold refuses a
+computer that does not stand (`not_in_roster`, under `closed`, in DESIGN
+§1's words), each the record's finer word in `refused`
+(`rail::refused`, by the contract's `RecordWord`); and the log answers the
 people standing after its one read (`people_json`: each key, its person
 and the person's first key), where upstream's answered the roster. `GET /v1/rail/people` is new:
 the same people, through the same gate (`standing_of`), so an app needs no

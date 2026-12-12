@@ -64,4 +64,5 @@ export const STATUS = Object.freeze({
   share: 429,
   using: 503,
   kept: 403,
+  gone: 410,
 });

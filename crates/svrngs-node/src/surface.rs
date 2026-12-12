@@ -19,7 +19,7 @@ use crate::folder::carried::{Handled, ACTS, SENDS, SQL};
 use crate::group::Namesake;
 use crate::lend::{Program, SendRow, Source};
 use crate::node::{Asking, Groups, Lending, Unlisted};
-use crate::rail::{namespace_of, refused_as, standing_of, RailQuery};
+use crate::rail::{namespace_of, refused, standing_of, RailQuery};
 use crate::ring_routes::err;
 use crate::seed::Seed;
 use crate::share::Pid;
@@ -431,8 +431,11 @@ pub(crate) fn held_in(at: &Asking, namespace: &str) -> Result<(Groups, Person), 
     let Some(own) = standing.get(&at.host.actor).map(|m| m.person.clone()) else {
         tracing::debug!(target: "surface", namespace, "surface: lends refused — this computer does not stand in the group");
         let why = format!("this computer is not in {namespace}, so nobody in it lends to it");
-        let refused = refused_as(StatusCode::CONFLICT, namespace, "not_in_roster", why);
-        return Err(refused);
+        return Err(refused(
+            namespace,
+            svrngs_contract::RecordWord::NotInRoster,
+            why,
+        ));
     };
     Ok((vec![(namespace.to_string(), standing)], own))
 }

@@ -11,18 +11,18 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use axum::extract::{Query, State};
-use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
 
-// rail.rs's refusal body came over with the sync route (u1-3), so there is one.
+// Every refusal of the record's is the app contract's one shape (door.rs `refuse`), its finer word in `refused`.
+use crate::door::{refuse, refuse_with, Kind};
 use crate::folder::carried::{budget_refused, line_spent, Budgeted};
 use crate::live::{push_ephemeral, LivePeer};
 use crate::node::dialled;
 use crate::register::{Member, Standing};
-use crate::ring_routes::err;
 use crate::{actor_of, Person, RailAct, RailError, RingRail};
+use svrngs_contract::RecordWord::{self, *};
 use svrngs_core::{Admission, Append};
 
 /// What the doors read: the journals and the live lane's buffer, filled by [`crate::ring_routes::ring_live`].
@@ -56,8 +56,8 @@ pub struct RailQuery {
 
 pub(crate) fn namespace_of(q: &RailQuery) -> Result<String, Response> {
     q.namespace.clone().ok_or_else(|| {
-        err(
-            StatusCode::BAD_REQUEST,
+        refuse(
+            Kind::Path,
             "the namespace must be named explicitly — pass ?namespace=<id>",
         )
     })
@@ -69,13 +69,12 @@ pub(crate) fn standing_of(
     rail: &RingRail,
     namespace: &str,
 ) -> Result<BTreeMap<String, Member>, Response> {
-    let refused = |status, kind: &str, why| refused_as(status, namespace, kind, why);
     if !crate::valid_namespace(namespace) {
         tracing::debug!(target: "rails", namespace, "rail: refused a namespace that is not one");
         let why = RailError::BadNamespace(namespace.to_string()).to_string();
-        return Err(refused(StatusCode::BAD_REQUEST, "bad_namespace", why));
+        return Err(refused(namespace, BadNamespace, why));
     }
-    let (status, kind, why) = match rail.standing(namespace) {
+    let (word, why) = match rail.standing(namespace) {
         Ok(Standing::Members(people) | Standing::Left(people)) => {
             tracing::debug!(target: "rails", namespace, people = people.len(), "rail: the group is held here, left or not, and its register read");
             return Ok(people);
@@ -83,23 +82,23 @@ pub(crate) fn standing_of(
         Ok(Standing::NotHeld) => {
             tracing::debug!(target: "rails", namespace, "rail: refused — this computer holds no such group");
             let why = format!("this computer is in no group {namespace}");
-            (StatusCode::NOT_FOUND, "not_held", why)
+            (NotHeld, why)
         }
         Ok(Standing::Older) => {
             tracing::debug!(target: "rails", namespace, "rail: refused — an older svrngs made the group, so nobody stands in it");
-            (StatusCode::GONE, "older", RailError::Older.to_string())
+            (Older, RailError::Older.to_string())
         }
         Ok(Standing::NoSeed) => {
             tracing::warn!(target: "rails", namespace, "rail: refused — the group is held with no seed, so nobody can be shown to be in it");
             let why = format!("nobody can be shown to be in {namespace} on this computer");
-            (StatusCode::CONFLICT, "no_seed", why)
+            (NoSeed, why)
         }
         Err(e) => {
             tracing::warn!(target: "rails", namespace, error = %e, "rail: refused — the group's register is unreadable");
-            return Err(err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()));
+            return Err(refuse(Kind::Fault, e.to_string()));
         }
     };
-    Err(refused(status, kind, why))
+    Err(refused(namespace, word, why))
 }
 
 /// The people in a group as an app reads them: one row per key with person, hex key, first key, join time and
@@ -135,7 +134,7 @@ pub(crate) async fn append_act(
     // seal is refused (WHO_KNOWS_WHOM §3).
     let append = match RailAct::from_json(body) {
         Ok(act) => Append { act },
-        Err(e) => return err(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
+        Err(e) => return refuse(Kind::Path, e.to_string()),
     };
     let done = match budget {
         Some((app, key, n)) => rail.commit_said(namespace, &Budgeted(append, app, key, n)),
@@ -149,8 +148,8 @@ pub(crate) async fn append_act(
             tracing::debug!(target: "rails", namespace, "rail: refused — the register's acts and a seal are not an app's to write");
             refused(
                 namespace,
-                "not_an_app_act",
-                "an app writes records and corrections; admitting, removing, inviting and sealing are not an app's".into(),
+                NotAnAppAct,
+                "an app writes records and corrections; admitting, removing, inviting and sealing are not an app's",
             )
         }
         Ok(Ok(recorded)) => {
@@ -171,19 +170,12 @@ pub(crate) async fn append_act(
             // `kind` carries the refusal typed, not only as prose: the KV pump's defer-on-not-in-roster must survive
             // the dial without sentence matching (ARCH 9).
             tracing::debug!(target: "rails", namespace = %namespace, actor = %actor, "rail: refused — this computer's key does not stand in the group");
-            let refusal = serde_json::json!({
-                "error": format!(
-                    "this computer is not in {namespace}, so nothing it writes would count; \
-                     someone in it must let it in"
-                ),
-                "kind": "not_in_roster",
-                "actor": actor,
-                "namespace": namespace,
-            });
-            (StatusCode::UNPROCESSABLE_ENTITY, Json(refusal)).into_response()
+            let why = format!("this computer is not in {namespace}, so nothing it writes would count; someone in it must let it in");
+            let said = serde_json::json!({ "error": why, "refused": NotInRoster.as_str(), "actor": actor, "namespace": namespace });
+            refuse_with(NotInRoster.kind(), said)
         }
-        Err(RailError::Rejected(why)) => err(StatusCode::UNPROCESSABLE_ENTITY, why),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        Err(RailError::Rejected(why)) => refuse(Kind::Path, why),
+        Err(e) => refuse(Kind::Fault, e.to_string()),
     }
 }
 
@@ -195,13 +187,16 @@ fn stamp(rail: &RingRail, namespace: &str, body: &serde_json::Value) -> Result<(
         Some(serde_json::Value::String(raw)) => raw,
         Some(other) => {
             tracing::debug!(target: "rails", namespace, named = %other, "rail: refused — on_behalf_of is not text");
-            let why = "on_behalf_of names a person, as text".into();
-            return Err(refused(namespace, "not_a_name", why));
+            return Err(refused(
+                namespace,
+                NotAName,
+                "on_behalf_of names a person, as text",
+            ));
         }
     };
     let named = Person::parse(raw).map_err(|why| {
         tracing::debug!(target: "rails", namespace, raw, why = %why, "rail: refused — on_behalf_of is not a name");
-        refused(namespace, "not_a_name", format!("on_behalf_of is not a name: {why}"))
+        refused(namespace, NotAName, format!("on_behalf_of is not a name: {why}"))
     })?;
     let read = rail.admission(namespace).ok();
     let me = actor_of(rail.signer());
@@ -209,7 +204,7 @@ fn stamp(rail: &RingRail, namespace: &str, body: &serde_json::Value) -> Result<(
     tracing::debug!(target: "rails", namespace, %named, own = ?own, "rail: a program here writes as this computer's own person, or nobody's");
     match own {
         Some(own) if own == named => Ok(()),
-        own => Err(refused(namespace, "not_yours", format!(
+        own => Err(refused(namespace, NotYours, format!(
             "This computer writes only as {}. Another person's entry is signed on their own phone or computer.",
             own.as_ref().map_or("its own person", Person::as_str)
         ))),
@@ -240,45 +235,35 @@ pub(crate) async fn carry(
     tracing::debug!(target: "rails", group, %id, signer = %line.actor, as_ = line.stands_as(), by = ?by.map(|d| d.actor()), signed, held, stands, "rail: a line a device signed, carried here unchanged, or why not");
     if !(signed && held && stands) {
         let why = format!("This entry was not signed by anyone in {group}.");
-        return refused(&group, "not_signed", why);
+        return refused(&group, NotSigned, why);
     }
     // A folder change is sent by the computer holding its bytes (synced.rs `step`); no device carries one here.
     if matches!(line.kind.act, svrngs_core::RailAct::Synced { .. }) {
         tracing::debug!(target: "rails", group, %id, signer = %line.actor, "rail: refused — a folder change, which only its own computer sends");
-        let why =
-            "A change to a shared folder is sent by the computer that holds its files.".into();
-        return refused(&group, "not_carried", why);
+        let why = "A change to a shared folder is sent by the computer that holds its files.";
+        return refused(&group, NotCarried, why);
     }
     if line.kind.grant.as_ref().is_some_and(|p| p.op.is_none())
         && read.as_ref().is_none_or(|a| !a.membership().counts(&id))
     {
         tracing::debug!(target: "rails", group, %id, signer = %line.actor, "rail: refused — a holder's line naming no approved content, which the group's copy here does not already count");
-        return refused(
-            &group,
-            "not_approved",
-            "An app's new entry needs its person's approval of that exact content.".into(),
-        );
+        let why = "An app's new entry needs its person's approval of that exact content.";
+        return refused(&group, NotApproved, why);
     }
     if let Some(no) = read.as_ref().and_then(|a| line_spent(a, &line)) {
         return no;
     }
     if let Err(e) = rail.ingest_all(&group, std::slice::from_ref(&line)) {
-        return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+        return refuse(Kind::Fault, e.to_string());
     }
     let counted = (rail.admission(&group)).is_ok_and(|a| a.membership().counts(&id));
     Json(serde_json::json!({ "id": id, "counted": counted })).into_response()
 }
 
-/// A typed refusal: the sentence, its `kind`, and the group, refused 422.
-fn refused(namespace: &str, kind: &str, why: String) -> Response {
-    refused_as(StatusCode::UNPROCESSABLE_ENTITY, namespace, kind, why)
-}
-
-/// A typed refusal at `status`: the shape every door that refuses a group
-/// by `kind` answers.
-pub(crate) fn refused_as(status: StatusCode, namespace: &str, kind: &str, why: String) -> Response {
-    let said = serde_json::json!({ "error": why, "kind": kind, "namespace": namespace });
-    (status, Json(said)).into_response()
+/// The record's refusal of something in `namespace`: `word`, its finer word, under its `Kind`, at that word's status.
+pub(crate) fn refused(namespace: &str, word: RecordWord, why: impl Into<String>) -> Response {
+    let said = serde_json::json!({ "error": why.into(), "refused": word.as_str(), "namespace": namespace });
+    refuse_with(word.kind(), said)
 }
 
 /// `admission`'s ops as the wire spells them; `None` when they cannot be written out, which each route refuses, never
@@ -297,12 +282,12 @@ pub async fn log(
     standing_of(&api.rail, namespace)?;
     // ONE read, admitted once: the ops, the gaps and the people all come from
     // the same admission, so no write can land between them.
-    let admission = (api.rail.admission(namespace))
-        .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let admission =
+        (api.rail.admission(namespace)).map_err(|e| refuse(Kind::Fault, e.to_string()))?;
     let Some(ops) = ops_json(&admission) else {
         tracing::warn!(target: "rails", namespace, "rail: the log refused — its acts could not be written out");
-        return Err(err(
-            StatusCode::INTERNAL_SERVER_ERROR,
+        return Err(refuse(
+            Kind::Fault,
             "the group's acts could not be written out",
         ));
     };
@@ -438,8 +423,8 @@ pub async fn live_push(
             bytes = body.len(),
             "rail live: refused an oversize payload"
         );
-        return Err(err(
-            StatusCode::PAYLOAD_TOO_LARGE,
+        return Err(refuse(
+            Kind::Path,
             format!(
                 "live payload is {} bytes; the lane carries at most {} — \
                  send presence, not state",
@@ -450,9 +435,7 @@ pub async fn live_push(
     }
     let payload = std::str::from_utf8(&body).map_err(|e| {
         tracing::debug!(target: "rails", namespace, error = %e, "rail live: refused a non-UTF-8 payload");
-        err(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            format!(
+        refuse(Kind::Path, format!(
                 "live payload is not UTF-8 ({e}) — the lane carries text \
                  (base64 your bytes, as a rail act does)"
             ),

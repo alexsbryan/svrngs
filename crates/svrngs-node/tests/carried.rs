@@ -1054,9 +1054,9 @@ async fn a_line_is_carried_only_signed_by_someone_in_the_group() {
     tampered.kind.act = act(2);
     for refused in [line(99, 1), tampered] {
         let answer = carry(&refused).await.unwrap();
-        assert_eq!(answer.status(), 422, "{}", refused.actor);
+        assert_eq!(answer.status(), 403, "{}", refused.actor);
         let said: Value = answer.json().await.unwrap();
-        assert_eq!(said["kind"], "not_signed", "{said}");
+        assert_eq!(said["refused"], "not_signed", "{said}");
         assert!(
             said["error"]
                 .as_str()
@@ -1158,14 +1158,14 @@ async fn a_phone_s_line_is_carried_and_counts_as_its_person() {
     renamed.person = actor_of(&signing(1));
     for refused in [line(pass(99)), line(renamed)] {
         let answer = carry(&refused).await.unwrap();
-        assert_eq!(answer.status(), 422);
+        assert_eq!(answer.status(), 403);
         let said: Value = answer.json().await.unwrap();
-        assert_eq!(said["kind"], "not_signed", "{said}");
+        assert_eq!(said["refused"], "not_signed", "{said}");
     }
     let unapproved = carry(&line(pass(2))).await.unwrap();
-    assert_eq!(unapproved.status(), 422);
+    assert_eq!(unapproved.status(), 403);
     let said: Value = unapproved.json().await.unwrap();
-    assert_eq!(said["kind"], "not_approved", "{said}");
+    assert_eq!(said["refused"], "not_approved", "{said}");
     let approved = pass(2)
         .approve(&approver, &line(pass(2)), &group, now)
         .unwrap();
@@ -4416,7 +4416,7 @@ async fn a_folder_change_is_never_carried() {
         .send()
         .await
         .unwrap();
-    assert_eq!(took.status(), 422);
+    assert_eq!(took.status(), 403, "`closed`, refused `not_carried`");
     assert!(!ana
         .rail()
         .admission(&group)
