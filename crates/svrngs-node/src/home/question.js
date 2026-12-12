@@ -41,6 +41,8 @@
  * @property {boolean} [yours] whether its lender is the person looking (`lentBy`)
  * @property {string} [proposed] the folder an agent's share suggested showing its
  *   code from, in its lender's own list alone (home.rs `lent`)
+ * @property {string} [device] the key, short, of the device it is lent from
+ *   by its ticket, in its lender's own list alone (home.rs `lent`)
  * @property {Held} [holds] what I'm using it would do now, in `/lent` alone
  */
 

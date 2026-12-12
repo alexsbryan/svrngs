@@ -174,3 +174,21 @@ test('what an agent proposed is on its line and opens the part, and Not now drop
     ['not-now'],
   );
 });
+
+// A device lent by its ticket says so on its line, by its key, from the
+// lender's own list alone. Planted, watched failing: lent-read.js not
+// carrying `devices` to its lend.
+test('a device lent by its ticket says so on its line', async () => {
+  const opened = await page(plotter(), null, {
+    'GET /lent': {
+      lent: [plotter()],
+      signing: [],
+      readers: {},
+      devices: { plotter: '3ad86739ab' },
+    },
+  });
+  assert.ok(
+    opened.text('#lent h1')[0].includes('· a device, 3ad86739ab'),
+    opened.text('#lent h1')[0],
+  );
+});

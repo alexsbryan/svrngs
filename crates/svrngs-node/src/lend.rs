@@ -235,6 +235,9 @@ pub enum Source {
     /// A port on 127.0.0.1 carried as raw bytes (`svrngs share <port> --udp` or `--tcp`): the door's
     /// [`crate::alpn::Alpn::Port`], never its HTTP.
     Raw(Raw, NonZeroU16),
+    /// A device that runs iroh, a page reached over QUIC by its proven key, never through the port: that is the pipe the
+    /// node holds for it, for local use.
+    Device(NonZeroU16, crate::device::Device),
 }
 
 /// How a raw lend's bytes travel, as its declaration says: `"raw": "udp"` or `"raw": "tcp"`; Keeper's, one type with a
@@ -428,8 +431,7 @@ pub struct Terms {
     pub revision: Option<u64>,
 }
 
-/// What a declaration says beside [`Terms`]: its port, `raw` absent for a page's; and what it is, refused when absent,
-/// never defaulted. First in file.
+/// Beside [`Terms`], first in file: its port, `raw` absent for a page's, `device` for a device's; its program, never defaulted.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Head {
@@ -437,6 +439,9 @@ struct Head {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     raw: Option<Raw>,
     kind: Program,
+    /// Older svrngs reads it as an unknown term and refuses the lend, lending the rest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    device: Option<crate::device::Device>,
 }
 
 /// A set's terms, as its main's file names them: a companion's file holds none, so a set cannot drift (GIVE §6.1 #2).
@@ -471,7 +476,7 @@ impl Lend {
     pub fn label(&self, lender: &[u8; 32]) -> Label {
         let carried = match &self.source {
             Source::Carried(app, group) => Some((app.as_str(), group.as_str())),
-            Source::Port(_) | Source::Raw(..) => None,
+            Source::Port(_) | Source::Raw(..) | Source::Device(..) => None,
         };
         Label::lent(lender, self.name.as_str(), carried)
     }
@@ -481,7 +486,9 @@ impl Lend {
     pub fn reaches(&self, group: &str) -> bool {
         match &self.source {
             Source::Carried(_, own) => rules::reaches(rules::Audience::Carried(own), group),
-            Source::Port(_) | Source::Raw(..) => self.terms.audience.reaches(group),
+            Source::Port(_) | Source::Raw(..) | Source::Device(..) => {
+                self.terms.audience.reaches(group)
+            }
         }
     }
 
@@ -510,8 +517,25 @@ impl Lend {
     /// Its port on this computer; none for a carried app.
     pub fn port(&self) -> Option<NonZeroU16> {
         match self.source {
-            Source::Port(port) | Source::Raw(_, port) => Some(port),
+            Source::Port(port) | Source::Raw(_, port) | Source::Device(port, _) => Some(port),
             Source::Carried(..) => None,
+        }
+    }
+
+    /// The port whose program the door judges ([`crate::door::bound`]): none for a carried app or a device, whose key is
+    /// its check.
+    pub fn program_port(&self) -> Option<NonZeroU16> {
+        match self.source {
+            Source::Port(port) | Source::Raw(_, port) => Some(port),
+            Source::Carried(..) | Source::Device(..) => None,
+        }
+    }
+
+    /// Its pipe's port and the device, for a device lend.
+    pub fn device(&self) -> Option<(NonZeroU16, &crate::device::Device)> {
+        match &self.source {
+            Source::Device(port, device) => Some((*port, device)),
+            _ => None,
         }
     }
 
@@ -1003,7 +1027,7 @@ fn stored(
         return Ok(None);
     };
     let parsed = parse(&text).map_err(|source| LendError::Malformed { path, source });
-    let (Head { port, raw, kind }, mut terms, _) = parsed?;
+    let (head, mut terms, _) = parsed?;
     for refused in &terms.refused {
         RefusedPath::parse(refused.as_str())?;
     }
@@ -1012,8 +1036,12 @@ fn stored(
     terms.revision = revision;
     Ok(Some(Lend {
         name: name.clone(),
-        source: raw.map_or(Source::Port(port), |r| Source::Raw(r, port)),
-        kind,
+        source: match (head.raw, head.device) {
+            (_, Some(device)) => Source::Device(head.port, device),
+            (Some(raw), None) => Source::Raw(raw, head.port),
+            (None, None) => Source::Port(head.port),
+        },
+        kind: head.kind,
         terms,
     }))
 }
@@ -1030,9 +1058,14 @@ fn parse(
             .filter_map(|k| Some((k.to_string(), file.remove(*k)?)));
         serde_json::Map::from_iter(taken)
     };
-    let head = take(&["port", "raw", "kind"]);
+    let head = take(&["port", "raw", "kind", "device"]);
     let before = take(&BEFORE);
-    let head = serde_json::from_value(head.into())?;
+    let head: Head = serde_json::from_value(head.into())?;
+    if head.raw.is_some() && head.device.is_some() {
+        return Err(serde::de::Error::custom(
+            "a device is lent as a page, never with `raw`",
+        ));
+    }
     Ok((head, serde_json::from_value(file.into())?, before))
 }
 
@@ -1348,9 +1381,10 @@ pub fn set_audience(
 #[track_caller]
 fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
     let code = std::panic::Location::caller().to_string();
-    let (port, raw) = match lend.source {
-        Source::Port(port) => (port, None),
-        Source::Raw(raw, port) => (port, Some(raw)),
+    let (port, raw, device) = match &lend.source {
+        Source::Port(port) => (*port, None, None),
+        Source::Raw(raw, port) => (*port, Some(*raw), None),
+        Source::Device(port, device) => (*port, None, Some(device.clone())),
         Source::Carried(..) => return Err(LendError::Carried(lend.name.clone())),
     };
     let dir = lends_dir(data_dir);
@@ -1365,6 +1399,7 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
         port,
         raw,
         kind: lend.kind.clone(),
+        device,
     };
     let mut terms = lend.terms.clone();
     terms.usual = terms.usual.filter(|u| Some(*u) != lend.port());

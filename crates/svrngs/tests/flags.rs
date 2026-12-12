@@ -29,6 +29,8 @@ fn each_flag_taking_a_value_wants_one_and_no_other_argument_takes_one() {
         "--group",
         "--ask",
         "--pid",
+        "--alpn",
+        "--pair",
     ];
     for flag in valued {
         let said = cli::parse(argv(&["share", "8080", flag]));
@@ -204,4 +206,57 @@ fn unshare_and_approve_each_want_a_lend_named() {
     let film = named(&["unshare", "film", "--group", "house"]);
     assert_eq!(film, r#"unshare film ["house"]"#);
     assert_eq!(named(&["approve", "film"]), "approve film");
+}
+
+/// **A device is shared by its ticket and ALPN**; a bad ticket, svrngs's own ALPN or a port's flag is refused in words.
+#[test]
+fn a_device_is_shared_by_its_ticket_and_alpn_alone() {
+    use svrngs_node::device::{Asked, Device, DeviceAlpn, Ticket};
+    let id = svrngs_node::iroh::SecretKey::from_bytes(&[7; 32]).public();
+    let ticket = String::from(Ticket(svrngs_node::iroh::EndpointAddr::from_parts(id, [])));
+    let said = cli::parse(argv(&[
+        "share",
+        &ticket,
+        "--alpn",
+        "demo/lamp/0",
+        "--program",
+        "lamp",
+        "--group",
+        "house",
+        "--pair",
+        "ab-12",
+    ]));
+    let device = Device {
+        ticket: Ticket::try_from(ticket.clone()).unwrap(),
+        alpn: DeviceAlpn::try_from("demo/lamp/0".to_string()).unwrap(),
+    };
+    let asked = Asked {
+        device,
+        kind: svrngs_node::lend::Program::parse("lamp").unwrap(),
+        name: svrngs_node::lend::LendName::parse("lamp").unwrap(),
+        groups: Vec::new(),
+        pair: Some(svrngs_node::device::PairCode::try_from("ab-12".to_string()).unwrap()),
+    };
+    assert_eq!(
+        said,
+        Ok(cli::Verb::ShareDevice(asked, vec!["house".into()]))
+    );
+    let unread = cli::parse(argv(&[
+        "share",
+        "endpointnotaticket",
+        "--alpn",
+        "demo/lamp/0",
+    ]))
+    .unwrap_err();
+    assert!(unread.contains("that ticket doesn't read"), "{unread}");
+    let own = String::from_utf8(svrngs_node::iroh::ALPN.to_vec()).unwrap();
+    let own = cli::parse(argv(&["share", &ticket, "--alpn", &own])).unwrap_err();
+    assert!(own.contains("svrngs's own protocol"), "{own}");
+    let alone = cli::parse(argv(&["share", "8080", "--pair", "ab-12"])).unwrap_err();
+    assert!(alone.contains("give --alpn too"), "{alone}");
+    let tcp = cli::parse(argv(&["share", &ticket, "--alpn", "demo/lamp/0", "--tcp"])).unwrap_err();
+    assert!(
+        tcp.contains("--alpn, --pair, --program, --name and --group alone"),
+        "{tcp}"
+    );
 }

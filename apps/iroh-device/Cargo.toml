@@ -1,0 +1,32 @@
+# iroh-device: the device side of svrngs's device contract (README.md), so the
+# contract has one home that each starter (apps/iroh-device-esp32, -linux) builds on.
+# A member of the svrngs workspace so the gate's rustfmt, clippy and tests reach
+# it; unshipped, so the size budget does not count it. MIT OR Apache-2.0, as the
+# starters are, so anyone may build a device from it.
+[package]
+name = "iroh-device"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[features]
+# The ESP32's TLS (src/tls.rs): rustls-rustcrypto, which builds for Xtensa. The tests run on it too.
+rustcrypto = ["dep:rustls-rustcrypto", "dep:rustls", "dep:aes", "dep:aes-gcm"]
+
+[dependencies]
+# The iroh svrngs pins; reach.py holds the ESP32's Cargo.lock to the workspace's.
+iroh = { version = "=1.6.0", default-features = false }
+# P-256 and P-384 check a Let's Encrypt ECDSA chain, as relay.svrnme.sh serves (tests/contract.rs).
+rustls-rustcrypto = { git = "https://github.com/n0-computer/rustls-rustcrypto", rev = "dac85e6417fade379267579b32068f4e3df9681f", default-features = false, features = ["std", "p256", "p384"], optional = true }
+rustls = { version = "0.23", default-features = false, optional = true }
+aes = { version = "0.8", optional = true }
+aes-gcm = { version = "0.10", optional = true }
+
+[dev-dependencies]
+# The tests run on the ESP32's TLS as well as iroh's own.
+iroh-device = { path = ".", features = ["rustcrypto"] }
+rustls = "0.23"
+# svrngs's own endpoint, as a node builds it, is the other side of the contract (tests/contract.rs).
+svrngs-node = { path = "../../crates/svrngs-node" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
