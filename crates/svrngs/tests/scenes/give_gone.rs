@@ -150,6 +150,22 @@ async fn had(who: &Person, group: &str, by: &str, (over, after): (&str, &str)) -
     )
 }
 
+/// Once `who`'s computer said it can keep apps (its `ready`): Give's page offers a start only then (index.js `canKeep`),
+/// as one before is refused.
+async fn ready(who: &Person, group: &str) {
+    for _ in 0..crate::people::tries(LOOK.0) {
+        if !acts(who, group, "ready", &who.name).await.is_empty() {
+            return;
+        }
+        tokio::time::sleep(LOOK.0).await;
+    }
+    panic!(
+        "{}'s computer never said it can keep apps; its log is {}",
+        who.name,
+        who.log().display()
+    )
+}
+
 /// The id of the last `give/<kind>` act `by` wrote, as `who`'s record lists it.
 async fn last(who: &Person, group: &str, kind: &str, by: &str) -> String {
     let said = acts(who, group, kind, by).await;
@@ -209,6 +225,7 @@ async fn give_gone(engine: Engine) {
     // Bo starts it for the group, as "Start it for the group" writes it; Dee opens it on Bo's computer.
     let (bos, dees) = (give_at(&bo, &elm).await, give_at(&dee, &elm).await);
     let card = version(&bo, &elm).await;
+    ready(&bo, &elm).await;
     let start = json!({ "kind": "started", "app": APP, "card": card, "agreed": false });
     writes(&bo, &bos, start).await;
     let on_bos = dee.lent_by(&elm, "Bo", APP).await;

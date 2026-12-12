@@ -59,7 +59,7 @@ function publicationInfo(receipt) {
 /** @param {Publication} receipt */
 const ways = ({ link, address, qr, state }) => html`
   ${link && html`<p>Paste this link in a chat: <code>${link}</code> <${Copy} key=${link} text=${link} words=${{ copy: 'Copy the link', copied: 'Copied.' }} /></p>`}
-  ${address && ['open', 'closing'].includes(state) && html`<p>Or read this address aloud: <code style="font-size:1.4em">${address}</code> <${Copy} key=${address} text=${address} words=${{ copy: 'Copy the address', copied: 'Copied.' }} /></p>`}
+  ${address && ['open', 'closing'].includes(state) && html`<p>Or read this address aloud: <code class="aloud">${address}</code> <${Copy} key=${address} text=${address} words=${{ copy: 'Copy the address', copied: 'Copied.' }} /></p>`}
   ${qr && html`<p>Or have people point their phone’s camera at this code:</p><svg class="qr" viewBox=${`0 0 ${qr.size} ${qr.size}`} role="img" aria-label="QR code of the link above" shape-rendering="crispEdges"><path d=${qr.path} /></svg>`}
 `;
 

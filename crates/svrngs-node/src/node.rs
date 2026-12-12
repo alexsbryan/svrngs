@@ -228,7 +228,8 @@ impl Drop for Stop {
     fn drop(&mut self) {
         tracing::debug!(target: "node", "node: stopped, so its folders' tasks end and their store is shut");
         self.1.stopping.cancel();
-        n0_future::future::block_on(self.0.shutdown()).ok();
+        let shut = n0_future::future::block_on(self.0.shutdown());
+        tracing::debug!(target: "node", shut = ?shut, "node: its store shut, or why not, so a new node may reopen it");
     }
 }
 

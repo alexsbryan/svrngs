@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from lean_check import Unjudged, depinfo  # noqa: E402
+from lean_check import Unjudged, code, depinfo  # noqa: E402
 
 
 def embedded():
@@ -36,6 +36,14 @@ class Unshipped(unittest.TestCase):
         self.assertTrue(shelf, "shelf.txt lists no app")
         self.assertEqual(sorted(set(shelf) & set(out.splitlines())), [],
                          "release.sh build would delete these, and build.rs could not embed them")
+
+
+class Comments(unittest.TestCase):
+    def test_a_hash_drops_a_line_only_in_a_kind_where_it_starts_a_comment(self):
+        self.assertEqual(code("#lent > h1 { margin: 0; }\n/* why */\n", ".css"), ["#lent > h1 { margin: 0; }"])
+        self.assertEqual(code('<a href="#top">top</a>\n#x\n', ".html"), ['<a href="#top">top</a>', "#x"])
+        for kind in (".yaml", ".yml", ".service", ".desktop", ".install", ".ps1", ".py", ".sh", ""):
+            self.assertEqual(code("# why\nkey = 1\n", kind), ["key = 1"], kind)
 
 
 class Record(unittest.TestCase):

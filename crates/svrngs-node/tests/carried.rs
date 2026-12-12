@@ -3205,17 +3205,18 @@ async fn an_app_s_database_syncs_between_the_group_s_computers() {
     let origin_b = board_on(ben, &group).await;
     round(ben).await;
 
-    let milk = json!({ "write": [{ "insert": "cards", "row": { "id": "c1", "title": "milk" } }] });
-    assert_eq!(
-        sql(ana, &origin_a, milk).await,
-        (200, json!({ "count": 1 }))
-    );
+    // Read before Ana writes: her sealed write nudges her own round (src/carried.rs `nudge`), which may reach Ben first.
     let read = json!({ "sql": "SELECT id, title FROM cards ORDER BY id" });
     let (_, ben_first) = sql(ben, &origin_b, read.clone()).await;
     assert_eq!(
         ben_first,
         json!({ "rows": [], "more": false }),
         "Ben's copy, kept from his round, the group's before Ana wrote"
+    );
+    let milk = json!({ "write": [{ "insert": "cards", "row": { "id": "c1", "title": "milk" } }] });
+    assert_eq!(
+        sql(ana, &origin_a, milk).await,
+        (200, json!({ "count": 1 }))
     );
     let milk_row = json!([{ "id": "c1", "title": "milk" }]);
     let synced = || async {
@@ -4076,6 +4077,12 @@ async fn a_person_s_subscriptions_and_reads_are_bounded() {
     for (i, node) in nodes.iter().enumerate() {
         node.net().close().await;
         said(&format!("node {i} closed"));
+    }
+    // Each drop said: the check once held past 1,500 s after "node 2 closed"; past the last line, the runtime's end held.
+    drop(streams);
+    for (i, node) in nodes.into_iter().enumerate() {
+        drop(node);
+        said(&format!("node {i} dropped"));
     }
 }
 
