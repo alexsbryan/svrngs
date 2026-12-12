@@ -247,7 +247,7 @@ groups, keys and limit are untouched; its end is the lender's pick, an
 hour, a time or until they say, and once it passes the lend is shared
 again with nothing to do, the door reading the hold at each request
 (`lend::mine`). What it does is decided once, from the limit
-(`lend::Held::of`): with none, or 1, others wait, and what they had open
+(Eudoxia's `lend::Held::of`): with none, or 1, others wait, and what they had open
 is cut 30 s (`WINDOW`) after the hold began; with more, the lender keeps
 one place and others share the rest. Who waits is decided by how the
 door resolved the request: the lender's own person never; a key's and a
@@ -552,7 +552,10 @@ approve`) records it; a share's review only
 for a program started by hand or another account's whose lender keeps
 sharing it, and its review says so (`Plan::follows`: "Each time the same
 program starts again on its port, the share follows it", its button
-Share <name>); svrngs's own approval records it and makes no grant.
+Share <name>), and `svrngs share` with no terminal, which shares this
+run, as a script's share follows as a typed one does (`plan/run.rs`
+`execute`; the operator, 2026-12-10); svrngs's own approval records it
+and makes no grant.
 An approval made before svrngs recorded this has it recorded as svrngs
 starts, and a lend approved for nothing is approved then: each such lend is
 judged once in the background, as a list judges it, waited on by nothing
@@ -567,7 +570,10 @@ either stays held until its lender shares it again.
 Where a share following a program, TCP or UDP, is held as another's, the
 door reads what answers and approves it afresh only when it is not held,
 what it follows is the same, and it answers at the address approved
-before; a lend kept to a unit renews as that unit instead. Both are tried
+before, and it is not the job svrngs keeps the lend's program as
+(`job::kept_as`), which stays held for its lender to approve as that job
+(Keep it running, below; `door/bound.rs` `keepers_copy`); a lend kept to a
+unit renews as that unit instead. Both are tried
 before a UDP share is held in its file, and never once it is (ruling
 can-d1d1e715a03f, B). Any other program stays held: its lender's line says a program they haven't chosen took
 its port, so svrngs closed it, names what answers now, and offers one
@@ -613,7 +619,7 @@ renewal it lets through writes the grant made now in its place, so a lend
 approved before an update is renewed after it with nothing asked. What
 svrngs keeps is written by the node's one controller, which writes a
 program's unit again whenever its rules or its card change and starts it
-again only while it runs (`keep.rs` `plan`), so its lends are renewed with
+again only while it runs (svrngs-keeper `keep.rs` `plan`), so its lends are renewed with
 nothing asked.
 Where a kept lend's request, its listing or UDP check is held as another's,
 the door reads the unit now (`/usr/bin/systemctl`, never `PATH`) and
@@ -1274,12 +1280,12 @@ alike:**
   grants a holder 512 KiB at a time on each stream, so one fetcher leaves
   the holder's uplink about 100 ms of queue where 40 Mbit/s is the limit
   (`iroh.rs`, `BLOBS_RECEIVE_WINDOW`; svrn-docs `rings/demo/runs/swarm/2026-11-08/README.md`).
-  A computer sends one large file at a time, across all who ask, in turns of
-  about 3 s, the others going on a chunk a second so none looks asleep:
-  four fetchers at once read the same 116 ms. A file under one window takes
-  no turn. Its large sends together go at one stream's rate, so many medium
-  files over an open 40 ms path take longer (`folder.rs`, `Sends`;
-  svrn-docs `rings/demo/runs/swarm/2026-11-09/README.md`).
+  A computer keeps its own uplink's queue within 60 ms, measured as delay
+  (each connection's RTT over the least it has shown): it paces every
+  write at a rate it learns from that delay, starting at 1 Mbit/s, and
+  admits a get only while the queue is within the bound or it serves none,
+  turning the rest away so the asker tries another holder (`pace.rs`;
+  svrn-docs `rings/demo/runs/broadcast/2026-12-09/swarm/README.md`, v4).
 - *The services the group's members lend*, each by name and an opaque kind
   the app interprets (`jellyfin`), and how many people use each now.
 - *The share of the lender's upload* each request through the door may use
@@ -2591,9 +2597,11 @@ Seven calls:
    unchanged, so every release's copies agree.
    The bytes move by iroh-blobs: a computer serves one blob per get, and a
    hash only to a dialer standing in a group whose folder, or an app, placed
-   it there, never a get of many (`folder.rs` `provider`), and fetches
-   what it lacks by verified range from the group's members, passing over a
-   holder that does not answer within 3 s; who is taken as asleep is decided
+   it there, never a get of many, and tells what it holds of a hash (an
+   observe) only to whom it would serve it (`folder.rs` `provider`), and fetches
+   what it lacks a part of 512 KiB at a time, from several members at once,
+   each part from the least busy that holds it, passing over a holder that
+   does not answer within 3 s (`swarm.rs`); who is taken as asleep is decided
    once (`ASLEEP_FOR`), and who stands where is the round's
    (`Host::standings`). A file no member gave waits, and the home page says
    whose computer it is still only on and how many (`waiting` in
@@ -2631,6 +2639,39 @@ in three homes on Sam's library at once is the normal evening.
   share is one fewer, and a change that would make it a pause asks first.
 - *The same room* counts as one person, whoever holds the remote ("The
   room").
+- *A large answer that does not change is passed on by its hash.* A `GET`
+  answered 200 or 206, 512 KiB or more, its whole length known, ranges
+  allowed, and shown unchanging by a strong `ETag`, `Cache-Control:
+  immutable` or a `Last-Modified` a second or more before its `Date`, is
+  decided by that shape alone, never the app. Beside a member computer's
+  first ask that takes a hash, the door reads that person's own answer whole
+  into the store, one read at a time a lend, counted as one ask of an app's
+  rate; that person's later asks carry a conditional on its validator, and
+  an unchanged answer tells their computer the hash and size
+  (`door/named.rs`). Two people share only bytes that are the same. The
+  copy is held under a tag of its own, `lend/<lender>/<since>/<label>/<hash>`,
+  which no group arm serves; a part of it goes, one part a get and never
+  over the relay, only to a computer whose person the door would let in to
+  that lend now (`named::admits`). The reader places the answer under the
+  same tag, one lender to a hash and never one it holds for a group, asks
+  only over a direct path to the lender (resting one without 5 s, doubling
+  to 300 s), takes the last chunk first, and answers its player's ranges
+  from its store (`lent.rs`). Its door names it its seeders: the computers
+  it told the hash through the same group. The reader fetches the whole
+  answer to the end from its lender and those seeders, each part from the
+  least busy that holds it (`swarm.rs`), whatever its player does. A
+  holder passes a part, or tells what it holds, by the record check alone,
+  at each get: it holds the placement, the lend is listed in its lender's
+  list as last read within 60 s, and the asker stands as a computer,
+  unremoved, in a group of that listing that the holder stands in too. The
+  lists are read every 50 s while a placement is held, never on a get's
+  path; one left without the lend ends the placement, and one that did not
+  answer keeps the bytes until the day lapses. A browser's key is never let
+  on Blobs. A copy is let go 24 h after it was last
+  asked, at once when its lend leaves the lender's list or is lent anew, and
+  on the reader's when it and the lender stand together nowhere; a layout
+  naming its hash keeps it only under that group's own tag. There is no
+  size cap yet.
 
 **The room: a lend opened to this WiFi, for any device's own app.** A film
 from a library across town plays on the TV in the room, a phone there opens
@@ -3567,7 +3608,7 @@ from the journal waits in PLAN §2.
   visit binds nothing, so a guest's key never stands. It ends at its
   `until`, at the host's `Correct` of it,
   their Stop, which another's `Correct` is not, or when the host's key is
-  cut; the act stays counted, seen (`Guest::live`). The lender's
+  cut; the act stays counted, seen (Eudoxia's `lend::live`). The lender's
   door, on the pass holders' protocol, lets in a pass a visit's key signed
   as the guest, only while the fold says the visit is live and it names
   this lend, which is the host's own, this computer's and never a carried
@@ -3879,7 +3920,8 @@ so a computer still on one of them reaches this release by its own Update.
 svrngs removes what is beside it under that name each time it starts
 (`update.rs` `complete`); what Keeper kept is the controller's by then
 (`keep/adopt.rs`), and a lend approved to a program of images Keeper ran
-is granted the job svrngs runs it as, once it runs, from svrngs's own
+(granted Keeper's unit, or following the program it is named for) is
+granted the job svrngs runs it as, once it runs, from svrngs's own
 record of the move (`carried`), so it opens with nothing asked. The home
 page's Update stops the svrngs running so what keeps it at login starts
 the new one. A svrngs that `svrngs restart`
@@ -3930,8 +3972,8 @@ contract's releases"), pushed. The whole `scripts/check.sh` then runs on that co
 Mac and in Linux's gate image (`scripts/gate/README.md`), and each notes
 its verdict on it: a whole run, on a tree with no tracked file changed,
 appends a line to the commit's note under `refs/notes/checks`, with the
-system, the host, the run's start, its exit and each step it did not pass
-(`scripts/verdicts.py`). The gate image's note reaches the Mac by `git fetch
+system, the host, the run's start, its exit, each step it did not pass
+and each test that flaked (`scripts/verdicts.py`). The gate image's note reaches the Mac by `git fetch
 <its clone> refs/notes/checks:refs/notes/checks-<name>`.
 
 Publishing the binaries with the page is the operator's, in two commands
@@ -3958,7 +4000,10 @@ typed as they are, so the page carries its release's signature
    `get/SHA256SUMS.sig` checks against the commit's
    `svrngs-release-key.asc` in a keyring of its own; a site signed by any
    other key is refused before its tag. It then pushes the tag, makes the
-   GitHub release, publishes the page, leaving none of the Vercel CLI's
+   GitHub release, and puts that release on svrngs's relay
+   (`scripts/deploy-relay.sh --tag`, skipped when `--check` finds the relay
+   running it and answering), so no computer the page updates meets an
+   older relay. Then it publishes the page, leaving none of the Vercel CLI's
    files in the site, and reads it back: the page's sums, their signature
    and `install.sh` must be what was signed. Last come pacman's packages,
    below, whose script reads the GitHub release back. The GitHub release,
@@ -4005,7 +4050,10 @@ run in which the two scenes did not both run.
 publish reads the commit's `cli::SHIPPED` (§3, "Where a computer meets
 its groups"): a build at n0's relays they go on with and say so; a build at
 svrngs's they refuse while the relay `DEFAULT_RELAY` names does not answer
-(`scripts/relay-answers.sh`); a switch they cannot read they refuse.
+(`scripts/relay-answers.sh`); a switch they cannot read they refuse. Either
+way the relay is given each release: `deploy-relay.sh` installs the tag's
+GitHub release, its sums checked against the release key the tag holds, and
+builds nothing, so the relay runs the bytes its clients run.
 
 The release's own last step is pacman's package. `scripts/arch-package.py
 <version>` reads the GitHub release back, checking it against the release

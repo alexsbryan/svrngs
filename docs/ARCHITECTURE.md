@@ -84,7 +84,9 @@ that cuts nobody. The cut names the removed key's acts by id
 (`Remove::through`) and covers them and their ancestors by `prev`; any
 other act of the key is `Removed`, and a cut naming an act a copy lacks is
 `UnheldCut`. A `Correct` voids nothing that moves
-membership, so nothing undoes a cut; voids fold after the walk. Each
+the register, so nothing undoes a cut: Eudoxia's `Facts::voided` decides,
+with a relay's word and an older keeper's cutover as acts of their own
+(`Act::Relay`, `Act::Cutover`, `authority/evidence.rs`). Each
 key's relay is its own newest `Relay` act (relay-in-record): the fold
 answers it for a standing key (`Membership::relay`, read by `relay::parse`),
 and `RelayAt` writes it only when the record says otherwise.
@@ -95,7 +97,8 @@ entry's id without its grant (`op`), and the approver signs pass and id
 (`approval`). The holder signs the resulting line; `admit` verifies all
 three. The signer checks expiry by its own clock at approval, so a later
 delivery doesn't trust the holder's clock. Every group starts cut over:
-`admit` drops a holder's entry no approver approved before voids or
+Eudoxia's `pass::entry` refuses a holder's entry no approver approved
+(`NoApproval`), as `admit` judges each granted line, before voids or
 membership can depend on it, and `/carry` refuses one (`not_approved`). The
 approved shape uses line version 13.
 The node/page protocol is v4.
@@ -446,10 +449,11 @@ a task owning `limit::Counts` and the clock, told by messages, the answer's
 body holding a use until it ends. A lender using their own lend keeps
 `<data dir>/mine/<lend>.json` beside the declaration (`lend::keep_mine`,
 under the lend's lock; read by `lend::mine` alone), and `door/mine.rs`
-meets it at each request: `Held::of` the limit, a lock or one place,
-`lenders_own` the lender's person by the group the request came through,
-`past_grace` the sweeps' fact that cuts a lock's other uses after
-`WINDOW`; `Offered` carries it as `mine`, and `holds` in the lender's own
+meets it at each request by Eudoxia's rules: `lend::Held::of` the limit,
+a lock or one place, `lend::facing` how a request meets it, and
+`lend::cut`, in `past_grace`, the sweeps' fact that cuts a lock's other
+uses after `WINDOW`; `lenders_own` reads the lender's person by the group
+the request came through; `Offered` carries it as `mine`, and `holds` in the lender's own
 list.
 
 A lend may also open to keys its lender trusts (DESIGN §3, "A lend opens
@@ -1167,15 +1171,18 @@ changed, under upstream's stock rustfmt and one clippy allowance
 (`src/lib.rs`). A native card (`x-svrngs.native`, refused by the runtime)
 renders to `svrngs-keeper-<name>.service` in `src/unit.rs`. There is no
 `svrngs-keeper` command now: svrngs keeps a person's programs itself, by
-the node's one controller (`crates/svrngs-node/src/keep.rs`, its plan;
-`keep/control.rs`, its loop; `keep/systemd.rs` and `keep/launchd.rs`, the
-service managers at its edge; `keep/mine.rs`, Run, Start, Stop, Remove and
-rules as its person's intent). On a Mac a program of images is a launch
+Keeper's one controller (`src/keep.rs`, its plan; `keep/control.rs`, its
+loop; `keep/systemd.rs` and `keep/launchd.rs`, the service managers at its
+edge, `src/launchctl.rs` how launchd is asked), which the node drives
+(`crates/svrngs-node/src/keep.rs`) and tells only what its seam asks: who
+answers on a port (`keep/os.rs` `Answers`) and on a Mac its account and
+labels (`keep/launchd.rs` `Mac`); the node's `keep/mine.rs` is Run, Start,
+Stop, Remove and rules as its person's intent. On a Mac a program of images is a launch
 agent running `podman run` attached, its container in Podman's machine
 (`keep/render.rs` `images_agent`); with no machine running, or an Intel
 build and the machine's Rosetta off, it waits and says why and the fix. `src/kept.rs` reads where an earlier Keeper
 kept a card, its rules and its unit's seal, and the slice what is kept
-runs in; `keep/adopt.rs` takes each such card into the controller's intent
+runs in; the node's `keep/adopt.rs` takes each such card into the controller's intent
 as svrngs starts, a native unit as it runs, a program of images moved off
 Keeper's own unit once, and then removes Keeper's files of it.
 `crates/svrngs-node/src/custody.rs` keeps a group's apps on this computer
@@ -1194,7 +1201,7 @@ program alone answers on its port is one decision, `job.rs` `alone`, over
 the kernel's sockets as `uid.rs` reads them (sock_diag on Linux, libproc on
 a Mac): every socket made in the unit's cgroups, or held below the launch
 agent; a Mac's program of images is held by gvproxy, its one branch
-(`keep/launchd.rs`). Keep's witness and a lend's grant both ask it. The
+(the node's `keep/mine.rs` `answers`, which Keeper's executors ask). Keep's witness and a lend's grant both ask it. The
 node verifies its own and the app's login registrations in `job/mac.rs`,
 which reads `launchctl print` for both, a failed read never taken as no
 agent.

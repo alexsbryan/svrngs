@@ -5,17 +5,29 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use svrngs_keeper::machine::{needs_rosetta, rosetta_off};
-use svrngs_keeper::podman::Podman;
-use svrngs_keeper::runtime::rootless;
+use crate::machine::{needs_rosetta, rosetta_off};
+use crate::podman::Podman;
+use crate::runtime::rootless;
 
-use crate::job::mac::{field, launchctl, overridden, print};
-use crate::lend::Raw;
+use crate::launchctl::{field, launchctl, overridden, print};
 
 use super::os::{
-    image_here, images, podman_runs, read, tail, write_whole, Os, NO_PODMAN, NO_ROSETTA,
+    Answers, Holds, Job, NO_PODMAN, NO_ROSETTA, Os, gone, image_here, images, podman_runs, read, tail, write_whole,
 };
 use super::{Agents, Effect, Host, Intent, Invocation, Name, Observed, Seen, Source, State, Unit};
+
+/// Keeper's label for a program's agent, its name after: `svrngs-keeper-<name>`.
+pub const PREFIX: &str = "svrngs-keeper-";
+
+/// What the program keeping these agents tells their executor: this account, how it labels agents, who answers on a port.
+pub struct Mac {
+    /// This account's uid: its agents' launchd domain, `gui/<uid>`.
+    pub uid: u32,
+    /// What each agent's label starts with ([`PREFIX`], as the caller sets it), and Give's own agent's whole label.
+    pub labels: String,
+    pub give: String,
+    pub answers: Answers,
+}
 
 pub struct Launchd {
     agents: Agents,
@@ -26,50 +38,55 @@ pub struct Launchd {
     podman: Option<String>,
     /// The folder its Podman runs in ([`Podman::at`]).
     dir: PathBuf,
+    give: String,
+    answers: Answers,
 }
 
 impl Launchd {
     /// This process's person's agents, written for their home and `PATH`, its Podman run in `dir`.
-    pub fn here(dir: &Path) -> Result<Launchd, String> {
-        let home = std::env::var("HOME")
-            .map_err(|_| "no HOME, so no folder of this person's to keep agents in")?;
-        let places = svrngs_keeper::kept::Places::here().map_err(|e| e.to_string())?;
-        let uid = crate::uid::mine()?;
-        let path = svrngs_keeper::systemd::captured_path();
+    pub fn here(dir: &Path, mac: Mac) -> Result<Launchd, String> {
+        let home = std::env::var("HOME").map_err(|_| "no HOME, so no folder of this person's to keep agents in")?;
+        let places = crate::kept::Places::here().map_err(|e| e.to_string())?;
+        let folder = PathBuf::from(&home).join("Library/LaunchAgents");
+        let logs = places.data.to_string_lossy().into_owned();
+        Ok(Launchd::at(home, folder, logs, dir, mac))
+    }
+
+    /// Agents in `folder` for the person at `home`, each program's output under `logs`.
+    pub fn at(home: String, folder: PathBuf, logs: String, dir: &Path, mac: Mac) -> Launchd {
+        let path = crate::systemd::captured_path();
         let installed = ["/opt/podman/bin", "/opt/homebrew/bin", "/usr/local/bin"];
         let podman = (path.split(':').chain(installed))
             .map(|dir| Path::new(dir).join("podman"))
             .find(|p| p.is_absolute() && p.is_file())
             .map(|p| p.to_string_lossy().into_owned());
         tracing::debug!(target: "keep", ?podman, "keep: the podman a program of images runs by");
-        Ok(Launchd {
+        Launchd {
             agents: Agents {
                 path,
-                labels: crate::job::label("svrngs-keeper-"),
-                logs: places.data.to_string_lossy().into_owned(),
-                home: home.clone(),
+                labels: mac.labels,
+                logs,
+                home,
                 podman: Err(NO_PODMAN.into()),
                 arch: std::env::consts::ARCH.into(),
                 rosetta: Err(NO_ROSETTA.into()),
             },
-            folder: PathBuf::from(home).join("Library/LaunchAgents"),
-            domain: format!("gui/{uid}"),
+            folder,
+            domain: format!("gui/{}", mac.uid),
             podman,
             dir: dir.to_owned(),
-        })
+            give: mac.give,
+            answers: mac.answers,
+        }
     }
 
     /// The `podman` an agent of images runs, where Podman answers here;
     /// or why none runs ([`podman_runs`]).
     fn containers(&self) -> Result<String, String> {
         let podman = self.podman()?;
-        let said = |e: svrngs_keeper::podman::PodmanError| e.to_string();
+        let said = |e: crate::podman::PodmanError| e.to_string();
         let answered = podman.run(&["info", "--format", "{{.Host.Arch}}"]);
-        let listed = || {
-            podman
-                .run(&["machine", "list", "--format", "json"])
-                .map_err(said)
-        };
+        let listed = || podman.run(&["machine", "list", "--format", "json"]).map_err(said);
         podman_runs(answered.map(drop).map_err(said), listed)?;
         // Its machine as root runs nothing (svrngs-keeper's `rootless`).
         rootless(&podman).map_err(|e| e.to_string())?;
@@ -99,13 +116,7 @@ impl Launchd {
         let images = file.is_some_and(|f| f.contains(&format!("--label={label}")));
         tracing::debug!(target: "keep", name = name.as_str(), images, "keep: out of launchd, and an agent of images's container removed");
         if images {
-            let rm = [
-                "rm",
-                "--force",
-                "--ignore",
-                "--filter",
-                &format!("label={label}"),
-            ];
+            let rm = ["rm", "--force", "--ignore", "--filter", &format!("label={label}")];
             (self.podman()?).run(&rm).map_err(|e| e.to_string())?;
         }
         Ok(())
@@ -139,24 +150,18 @@ impl Os for Launchd {
     }
 
     fn observe(&self, intent: &Intent, names: &BTreeSet<Name>) -> Result<Observed, String> {
-        let images = intent
-            .values()
-            .any(|p| matches!(p.source, Source::Images { .. }));
+        let images = intent.values().any(|p| matches!(p.source, Source::Images { .. }));
         let containers = match images {
             true => self.containers(),
             false => Err("no program of images is asked for here, so Podman was not asked".into()),
         };
         let intel = intent.values().any(|p| match &p.source {
-            Source::Images { images, .. } => {
-                needs_rosetta(images.card(), "macos", &self.agents.arch)
-            }
+            Source::Images { images, .. } => needs_rosetta(images.card(), "macos", &self.agents.arch),
             Source::Native(_) => false,
         });
         // Give's reader of the machine's Rosetta, asked where it matters.
         let rosetta = match (intel, &containers) {
-            (false, _) => {
-                Err("no program here runs an Intel build, so Rosetta was not asked".into())
-            }
+            (false, _) => Err("no program here runs an Intel build, so Rosetta was not asked".into()),
             (true, Err(why)) => Err(why.clone()),
             (true, Ok(_)) => match rosetta_off(&self.podman()?) {
                 Ok(false) => Ok(()),
@@ -205,19 +210,15 @@ impl Os for Launchd {
                 launchctl(&["disable", &self.target(name)]).map(drop)
             }
             // launchd reads a plist only when it is bootstrapped.
-            Effect::Restart { name, at_login, .. } => {
-                self.out(name).and_then(|_| self.up(name, *at_login))
-            }
+            Effect::Restart { name, at_login, .. } => self.out(name).and_then(|_| self.up(name, *at_login)),
             Effect::Remove { name, .. } => {
                 self.out(name)?;
-                crate::declared::gone(self.plist(name))
+                gone(self.plist(name))
                     .map(drop)
                     .map_err(|e| format!("remove {}: {e}", self.label(name)))
             }
             Effect::Slice | Effect::Unslice | Effect::Reload => Ok(()),
-            Effect::Pull { .. } | Effect::Snapshot { .. } | Effect::Restore { .. } => {
-                images(&self.podman()?, effect)
-            }
+            Effect::Pull { .. } | Effect::Snapshot { .. } | Effect::Restore { .. } => images(&self.podman()?, effect),
         }
     }
 
@@ -241,10 +242,10 @@ impl Os for Launchd {
         }
     }
 
-    /// Give's agent (`sh.svrnme.give`), booted out and waited for while Give copies each app it keeps (bootout returns
+    /// Give's agent ([`Mac`]'s `give`), booted out and waited for while Give copies each app it keeps (bootout returns
     /// early); then its file removed.
     fn retire_give(&self) -> Result<bool, String> {
-        let label = crate::job::label("sh.svrnme.give");
+        let label = &self.give;
         let (plist, target) = (
             self.folder.join(format!("{label}.plist")),
             format!("{}/{label}", self.domain),
@@ -267,13 +268,13 @@ impl Os for Launchd {
             }
             std::thread::sleep(std::time::Duration::from_millis(500));
         }
-        crate::declared::gone(&plist)
+        gone(&plist)
             .map(|_| true)
             .map_err(|e| format!("remove {}: {e}", plist.display()))
     }
 
-    /// Every socket on `port` held below the agent ([`crate::job::alone`]); for images, held by gvproxy alone, the
-    /// labelled container running.
+    /// Every socket on `port` held below the agent, as its caller reads them ([`Answers`]); for images, by gvproxy alone,
+    /// the labelled container running.
     fn answers(&self, name: &Name, port: u16) -> Result<bool, String> {
         let shown = print(&self.target(name))?.unwrap_or_default();
         let pid = match state(&shown) {
@@ -284,16 +285,11 @@ impl Os for Launchd {
             tracing::debug!(target: "keep", name = name.as_str(), port, "keep: its agent runs no process, so nothing of its answers");
             return Ok(false);
         };
-        let read = crate::uid::answering(Raw::Tcp, port, Some(pid)).map_err(|e| e.to_string())?;
-        let scope = read
-            .start
-            .map(|start| crate::job::Scope::Agent((pid, start)));
-        let alone = |s| crate::job::alone(&read.read, s, crate::uid::descends);
-        let owned = scope.as_ref().is_some_and(alone);
-        // Podman's machine forwards a container's port by gvproxy, which no agent starts: the one branch past `alone`.
-        let forwarded = || {
-            Ok::<_, String>(gvproxy(&read) && !running(&self.podman()?, name)?.trim().is_empty())
-        };
+        let holds = (self.answers)(Job::Agent(pid), port)?;
+        let owned = holds == Holds::Job;
+        // Podman's machine forwards a container's port by gvproxy, which no agent starts: the one branch past the job.
+        let forwarded =
+            || Ok::<_, String>(holds == Holds::Forwarder && !running(&self.podman()?, name)?.trim().is_empty());
         let forwarded = !owned && forwarded()?;
         tracing::debug!(target: "keep", name = name.as_str(), port, pid, owned, forwarded, "keep: whether its agent alone answers on its port");
         Ok(owned || forwarded)
@@ -304,14 +300,10 @@ impl Os for Launchd {
         // Words for a person told why a run was not kept: an unread print says nothing of its end.
         let shown = print(&self.target(name)).ok().flatten().unwrap_or_default();
         let ended = match state(&shown) {
-            State::Failed(code) => {
-                Some(format!("its last {code}").replace("exit", "exit code was"))
-            }
+            State::Failed(code) => Some(format!("its last {code}").replace("exit", "exit code was")),
             _ => None,
         };
-        let log = PathBuf::from(&self.agents.logs)
-            .join(name.as_str())
-            .join("program.log");
+        let log = PathBuf::from(&self.agents.logs).join(name.as_str()).join("program.log");
         let said = std::fs::read_to_string(log).ok().and_then(|t| tail(&t));
         (ended, said)
     }
@@ -319,9 +311,10 @@ impl Os for Launchd {
 
 /// The ports the running container labelled `name` publishes, as `podman inspect` gives them: a line each, as
 /// `2456/udp 127.0.0.1:34567`.
-pub(crate) fn ports(podman: &Podman, name: &Name) -> Result<String, String> {
+pub fn ports(podman: &Podman, name: &Name) -> Result<String, String> {
     let ids = running(podman, name)?;
-    let each = "{{range $to, $on := .NetworkSettings.Ports}}{{range $on}}{{$to}} {{.HostIP}}:{{.HostPort}}\n{{end}}{{end}}";
+    let each =
+        "{{range $to, $on := .NetworkSettings.Ports}}{{range $on}}{{$to}} {{.HostIP}}:{{.HostPort}}\n{{end}}{{end}}";
     let mut inspect = vec!["inspect", "--format", each];
     inspect.extend(ids.split_whitespace());
     match ids.trim().is_empty() {
@@ -331,7 +324,7 @@ pub(crate) fn ports(podman: &Podman, name: &Name) -> Result<String, String> {
 }
 
 /// The pid of Podman's machine's gvproxy, from the file Podman keeps beside its API socket: its own record, not a name.
-pub(crate) fn forwarder(podman: &Podman) -> Result<u32, String> {
+pub fn forwarder(podman: &Podman) -> Result<u32, String> {
     let format = "{{.ConnectionInfo.PodmanSocket.Path}}";
     let api = podman.run(&["machine", "inspect", "--format", format]);
     let file = Path::new(&api.map_err(|e| e.to_string())?).with_file_name("gvproxy.pid");
@@ -345,15 +338,6 @@ fn running(podman: &Podman, name: &Name) -> Result<String, String> {
     let label = format!("label={}={}", super::render::LABEL, name.as_str());
     let running = ["ps", "--quiet", "-f", &label, "-f", "status=running"];
     podman.run(&running).map_err(|e| e.to_string())
-}
-
-/// Whether every socket in `read` is held, and only by gvproxy, by its executable's name.
-fn gvproxy(read: &crate::uid::Answering) -> bool {
-    let held = read.read.sockets.iter().all(|s| !s.holders.is_empty());
-    let named = |(_, a): &(u64, crate::lend::Answer)| matches!(a, crate::lend::Answer::Program { program, .. } if program == "gvproxy");
-    let gvproxy = held && !read.shown.is_empty() && read.shown.iter().all(named);
-    tracing::debug!(target: "keep", shown = ?read.shown, gvproxy, "keep: whether only Podman's forwarder holds the port");
-    gvproxy
 }
 
 /// What `launchctl print` says of a loaded agent: running, with its process

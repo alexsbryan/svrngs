@@ -519,6 +519,68 @@ async fn a_carried_app_is_its_own_group_s_alone() {
     }
 }
 
+/// **A group's app serves only what its own sync placed**: films' file, named at house's Money, never reaches Cy
+/// through it.
+#[tokio::test]
+async fn a_group_s_app_serves_only_what_its_own_sync_placed() {
+    use svrngs_core::{Change, ContentHash, SyncFolder, SyncPath};
+    let (nodes, _dirs) = computers().await;
+    let (ana, ben, cy) = (&nodes[0], &nodes[1], &nodes[2]);
+    let films = found("films", 9, ana, &[(ben, 2)]);
+    let house = found("house", 7, ana, &[(cy, 3)]);
+    for node in [cy, ben, ana] {
+        round(node).await;
+    }
+    let roots: Vec<_> = (0..2).map(|_| tempfile::tempdir().unwrap()).collect();
+    let secret = common::noise(40_000, b"films alone");
+    std::fs::write(
+        synced_in(ana, roots[0].path(), &films).await.join("f.bin"),
+        &secret,
+    )
+    .unwrap();
+    carry(&synced_in(ana, roots[1].path(), &house).await, "Money");
+    let origin = origin_of(&listed(ana, &house, &["Money"]).await, "Money");
+    let hash = ContentHash::from_bytes(*blake3::hash(&secret).as_bytes());
+    let placed = |g: &str, path: &str| {
+        let layout = ana.rail().admission(g).unwrap().layout();
+        layout
+            .iter()
+            .any(|p| p.path.as_str() == path && p.hash == hash)
+    };
+    until_on("Ana's films file placed", &[ana, ben], || {
+        placed(&films, "f.bin")
+    })
+    .await;
+    let named = Change {
+        path: SyncPath::parse("apps/Money/leak.bin").unwrap(),
+        now: Some((hash, secret.len() as u64)),
+        base: None,
+    };
+    let act = SyncFolder {
+        folder: "Shared".into(),
+        changes: vec![named],
+    };
+    cy.rail().commit(&house, &act).unwrap().unwrap();
+    let reached = || placed(&house, "apps/Money/leak.bin");
+    until_on("Cy's act reaches Ana", &[ana, cy], reached).await;
+
+    let label = origin
+        .trim_start_matches("http://")
+        .split('.')
+        .next()
+        .unwrap();
+    let bridge = bridge_as(&signing(3), ana, svrngs_core::alpn::Alpn::Member).await;
+    let url = format!("http://{}/lend/{label}/leak.bin", bridge.local_addr());
+    let answer = http().get(url).send().await.unwrap();
+    let status = answer.status();
+    let body = answer.bytes().await.unwrap();
+    for node in [ana, ben, cy] {
+        node.net().close().await;
+    }
+    assert_ne!(status, 200, "Ana's house Money refuses Cy her films file");
+    assert_ne!(&body[..], &secret[..], "no byte of it reaches Cy");
+}
+
 /// **A file the store holds but cannot read is said so, not as not held yet** (#163): 500 `fault`, never 503. Planted:
 /// HEAD before #163's fix.
 #[tokio::test]

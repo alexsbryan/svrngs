@@ -1,0 +1,34 @@
+# svrngs keeps a from its card, version 6d04cfca6a85494abba1ae33a6c0f1a1228cf8118c82c0ce0ded48022b172dda.
+[Unit]
+Description=a, kept by svrngs
+StartLimitIntervalSec=60
+StartLimitBurst=4
+
+[Container]
+ContainerName=a-web
+Image=docker.io/library/nginx:1@sha256:d12aed7e35981dfe259b60fbfee77d23a19b5898a7a31dca298d18b47b7b5776
+PublishPort=127.0.0.1:9000:80/tcp
+PodmanArgs=--add-host=web:127.0.0.1
+PodmanArgs=--stop-timeout=10
+Volume=a-data:/srv
+Volume=/cache
+Environment="GREETING=say \"100%%\" <hi> $HOME"
+User=1000
+WorkingDir=/srv
+PodmanArgs=--platform=linux/amd64
+PodmanArgs=--entrypoint="[\"/bin/sh\",\"-c\"]"
+Exec="nginx" "-g" "daemon off;"
+HealthCmd=["wget","-q","http://127.0.0.1:80/"]
+HealthInterval=1000ms
+HealthTimeout=30000ms
+HealthStartPeriod=0ms
+HealthRetries=3
+
+[Service]
+Nice=10
+Slice=kept.slice
+OOMScoreAdjust=1000
+OOMPolicy=kill
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=40

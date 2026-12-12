@@ -272,3 +272,20 @@ fn a_key_s_computers_are_said_after_their_answers_end() {
         "a lend's people only inside the window"
     );
 }
+
+/// Eudoxia's `lend::full` judges room as the door's own rule did, kept here as the witness, over counts at and around
+/// each limit.
+#[test]
+fn room_for_one_more_is_eudoxia_s_and_as_before() {
+    let old = |known: bool, using: usize, limit: Option<NonZeroU16>| {
+        limit.filter(|l: &NonZeroU16| !known && using >= usize::from(l.get()))
+    };
+    for limit in [None, NonZeroU16::new(1), NonZeroU16::new(3)] {
+        for using in 0..5 {
+            for known in [false, true] {
+                let new = eudoxia_community::lend::full(known, using, limit);
+                assert_eq!(new, old(known, using, limit), "{known} {using} {limit:?}");
+            }
+        }
+    }
+}

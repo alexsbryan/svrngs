@@ -9,6 +9,7 @@ use super::limit::{Verdict, WINDOW};
 use super::{lender_of, member_for, refusal, refuse, refuse_with, unix_now, Door, InFlight, Kind};
 use crate::lend::{self, Back, Held, Lend, Mine};
 use crate::network::Whereabouts;
+use eudoxia_community::lend::Facing as Rules;
 use svrngs_core::pass::Label;
 
 /// How a request meets its lender's hold: counted, counted against one fewer, let in as the lender uncounted, or
@@ -27,12 +28,11 @@ pub(crate) fn facing(door: &Door, lend: &Lend, own: impl FnOnce() -> bool) -> Fa
     // Whose it is is asked only of a held lend (the register walked, door.rs).
     let own = !matches!(held, Ok(None)) && own();
     tracing::debug!(target: "door", lend = %lend.name, own, held = ?held.as_ref().ok(), "door: how this request meets its lender's hold: counted (one fewer while they keep a place), the lender's own place uncounted, or waiting");
-    match (held, own) {
-        (Ok(None), _) => Facing::Counted(lend.clone()),
-        (Ok(Some(_)) | Err(_), true) => Facing::Own,
-        (Ok(Some((mine, Held::Lock))), false) => Facing::Waits(Ok(mine)),
-        (Err(e), false) => Facing::Waits(Err(e)),
-        (Ok(Some((_, Held::OnePlace(others)))), false) => {
+    match eudoxia_community::lend::facing(held, own) {
+        Rules::Counted => Facing::Counted(lend.clone()),
+        Rules::Own => Facing::Own,
+        Rules::Waits(waited) => Facing::Waits(waited),
+        Rules::Kept(others) => {
             let mut counted = lend.clone();
             counted.terms.limit = Some(others);
             Facing::Kept(counted)
@@ -114,9 +114,9 @@ pub(crate) fn past_grace(door: &Door, lend: &Lend, device: Option<&str>) -> Opti
     let standing = device.and_then(|d| member_for(&door.rail, &live, d));
     let own = standing.is_some_and(|(g, m)| lenders_own(door, &g, &m.person_key));
     let end = mine.as_ref().ok().map(|m| m.from + WINDOW.as_secs() as i64);
-    let past = end.zip(unix_now()).is_none_or(|(e, now)| now >= e);
-    tracing::debug!(target: "door", lend = %lend.name, device, own, ?held, ?end, past, "door: a use cut once its lender's lock is past its grace; never the lender's own, nor under one place");
-    (!own && held == Held::Lock && past).then_some(mine)
+    let cut = eudoxia_community::lend::cut(held, own, end, unix_now());
+    tracing::debug!(target: "door", lend = %lend.name, device, own, ?held, ?end, cut, "door: a use cut once its lender's lock is past its grace; never the lender's own, nor under one place, by the community profile's rules");
+    cut.then_some(mine)
 }
 
 /// A hold someone waits on: as kept, or why it can't be read.

@@ -1,6 +1,8 @@
 //! A native card as a systemd user unit (KEEP_SHARING_BUILD.md §2), settings from the spike's five no-login boots.
 //! Pure; every card word is escaped.
 
+use std::collections::BTreeMap;
+
 use crate::card::{Card, Native};
 use crate::rules::{First, Rules, Under};
 use crate::runtime::Name;
@@ -174,4 +176,19 @@ fn folder(f: &str) -> String {
         Some(rest) => format!("%h/{}", escape_specifiers(rest)),
         None => escape_specifiers(f),
     }
+}
+
+/// What a user manager says of a unit, by property.
+pub type Said = BTreeMap<String, String>;
+
+/// `systemctl show`'s answer, a block of properties for each unit asked, in order.
+pub fn said(text: &str) -> impl Iterator<Item = Said> + '_ {
+    let pairs = |block: &str| {
+        block
+            .lines()
+            .filter_map(|l| l.split_once('='))
+            .map(|(k, v)| (k.into(), v.into()))
+            .collect()
+    };
+    text.split("\n\n").map(pairs)
 }

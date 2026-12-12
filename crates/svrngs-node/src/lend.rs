@@ -5,6 +5,7 @@
 use std::num::{NonZeroU16, NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
 
+use eudoxia_community::lend as rules;
 use serde::{Deserialize, Serialize};
 use svrngs_core::pass::Label;
 
@@ -236,24 +237,9 @@ pub enum Source {
     Raw(Raw, NonZeroU16),
 }
 
-/// How a raw lend's bytes travel, as its declaration says: `"raw": "udp"`
-/// or `"raw": "tcp"`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Raw {
-    Udp,
-    Tcp,
-}
-
-impl Raw {
-    /// Its name as a person reads it, and as the door's opening names it.
-    pub fn said(self) -> &'static str {
-        match self {
-            Raw::Udp => "UDP",
-            Raw::Tcp => "TCP",
-        }
-    }
-}
+/// How a raw lend's bytes travel, as its declaration says: `"raw": "udp"` or `"raw": "tcp"`; Keeper's, one type with a
+/// card's door.
+pub use svrngs_keeper::card::Transport as Raw;
 
 /// Which groups a lend is lent to (LENDING_SCOPE): chosen stable group IDs, or a legacy declaration naming none. Closed
 /// (AGENTS 9): none isn't a choice.
@@ -282,10 +268,13 @@ impl From<Audience> for Option<Vec<String>> {
 }
 
 impl Audience {
-    /// Whether `group` may reach a lend with this audience: only a selected
-    /// ID, never the legacy declaration.
+    /// This audience as Eudoxia's `lend::reaches` reads it: only a selected ID reaches, never the legacy declaration.
     pub fn reaches(&self, group: &str) -> bool {
-        matches!(self, Audience::Selected(ids) if ids.iter().any(|id| id == group))
+        let chosen = match self {
+            Audience::Legacy => rules::Audience::Legacy,
+            Audience::Selected(ids) => rules::Audience::Selected(ids),
+        };
+        rules::reaches(chosen, group)
     }
 
     /// The IDs as the wire and the page read them: `None` for legacy (needs
@@ -491,7 +480,7 @@ impl Lend {
     /// group, a declared lend only a group its lender chose (LENDING_SCOPE).
     pub fn reaches(&self, group: &str) -> bool {
         match &self.source {
-            Source::Carried(_, own) => own == group,
+            Source::Carried(_, own) => rules::reaches(rules::Audience::Carried(own), group),
             Source::Port(_) | Source::Raw(..) => self.terms.audience.reaches(group),
         }
     }

@@ -1309,7 +1309,7 @@ mod mac {
     }
 
     /// [`scan`]'s one look.
-    fn once(me: u32, raw: Raw, port: Option<u16>, end: Option<Ends>) -> std::io::Result<Scan> {
+    pub fn once(me: u32, raw: Raw, port: Option<u16>, end: Option<Ends>) -> std::io::Result<Scan> {
         // Passed over since listed: ESRCH (exited), EBADF (closed), ENOTSOCK (fd reused, seen 2026-11-18), EPERM (now
         // setuid, see [`scan`]). Each traced.
         let passed = |ask: Ask, e: &std::io::Error| {

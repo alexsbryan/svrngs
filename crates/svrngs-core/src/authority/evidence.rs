@@ -4,7 +4,7 @@
 use super::SourceOffice;
 use super::{AuthorityRef, Judged, Lines};
 use super::{SourceFailure, SourceFault, SourceMember};
-use crate::membership::{in_rail_order, invites, voids};
+use crate::membership::{in_rail_order, invites};
 use crate::{Cut, Device, Guest, Membership, Office, OpId, Person, RailAct};
 use crate::{Op, Roster, SignedOp};
 use alloc::{
@@ -139,7 +139,8 @@ fn statement(namespace: &str, op: &Op<SignedOp>) -> Statement<Native> {
             part: payload.app().into(),
         },
         RailAct::Authority { change } => Act::Change(change.clone()),
-        RailAct::Signers { through } | RailAct::Holders { through } => Act::Other {
+        RailAct::Relay { .. } => Act::Relay,
+        RailAct::Signers { through } | RailAct::Holders { through } => Act::Cutover {
             through: through.clone(),
         },
         _ => Act::Other {
@@ -185,7 +186,12 @@ impl<'a> NativeAuthority<'a> {
             let not = |why: &_| tracing::debug!(target: "rail:source", %id, ?why, "source: a statement that does not count");
             verdict.as_ref().inspect_err(not).is_ok()
         };
-        let counted = facts.verdicts().iter().filter(counts);
+        // A counting Correct's target no longer counts (Eudoxia's `Facts::voided`).
+        let counted = facts
+            .verdicts()
+            .iter()
+            .filter(counts)
+            .filter(|(id, _)| !facts.voided().contains(*id));
         let counted: BTreeSet<OpId> = counted.map(|(id, _)| id.clone()).collect();
         let failed = |(id, v): (&OpId, &Judged<()>)| Some((id.clone(), v.clone().err()?));
         let uncounted = facts.verdicts().iter().filter_map(failed).collect();
@@ -257,6 +263,7 @@ impl<'a> NativeAuthority<'a> {
             slots: facts.setting().map(|(id, n)| (id.clone(), n)),
             counted,
             uncounted,
+            voided: facts.voided().clone(),
             ..Membership::default()
         };
         let all = in_rail_order(lines.iter().map(|(id, op)| (id, *op)));
@@ -271,7 +278,6 @@ impl<'a> NativeAuthority<'a> {
             }
         }
         m.invites = invites(&all);
-        voids(&all, &mut m);
         m
     }
 }

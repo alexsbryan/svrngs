@@ -853,8 +853,9 @@ the gate: n0's relays and address lookup are the command's default again,
 chosen — never a fallback when svrngs's relay or a group's fails — until
 the operator flips the switch. The switch is one constant naming a closed
 set, n0's or svrngs's at `relay.svrnme.sh`; flipping it, then
-`deploy-relay.sh`, then `release.sh` is the operator's, in that order
-(§2; DESIGN §7). Nothing the relay queue built goes: `svrngs relay`, each
+`release.sh`, which puts each release on the relay before its page, is the
+operator's (§2; DESIGN §7). Nothing the relay queue built goes:
+`svrngs relay`, each
 computer's relay in its group's record, `new --relay`, the deploy scripts
 and their guard. A group that keeps its own relay is still met there, and
 a link carries its issuer's relay in either posture, so a phone's page

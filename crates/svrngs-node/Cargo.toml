@@ -13,7 +13,7 @@ svrngs-contract = { workspace = true }
 # An app database's calls between members, as svrngs-db writes them.
 postcard = { version = "1.1.3", default-features = false, features = ["alloc"] }
 # The community profile decides who may use a lend and what an app may write.
-eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "aa757a49b8f6b71013e9dc16b63638ddee952f19" }
+eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "d460fbd5f5c6467e3c7767a5a68895472fc4018d" }
 svrngs-runtime = { workspace = true }
 # Each carried app's database in each group, which the node owns as it owns
 # the runtime (svrn-docs rings/current/APP_STATE.md §10).
@@ -133,18 +133,20 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # vendored JavaScript one would be counted against the page's budget.
 qrcodegen = "=1.8.0"
 
-# What this computer keeps running (keep.rs), where a service manager of
-# its person's runs it: Keeper's library, whose card, rules and unit render
-# are the one home of a kept program's card, its rules and the text of its
-# unit, so the controller writes the bytes Keeper wrote and a lend kept to
-# one is renewed with nothing asked. Its program is still started by
+# Keeper's library, whose card, rules and unit render are the one home of a
+# kept program's card, its rules and the text of its unit, so the controller
+# writes the bytes Keeper wrote and a lend kept to one is renewed with nothing
+# asked. Linked on every system: a raw lend's transport is a card's door's
+# (lend.rs `Raw`); what keeps a program (keep.rs) builds where a service
+# manager of its person's runs it. Its program is still started by
 # plan/run.rs alone: the controller links the library, never the program.
-# And BLAKE3, Keeper's hash of a unit it wrote (its seal).
+svrngs-keeper = { path = "../../apps/svrngs-keeper" }
+
 [target.'cfg(unix)'.dependencies]
 # A shown file opened one name at a time beneath its folder's handle, no link followed (source/disk.rs): rustix's
 # safe openat and fstat, at the version cap-std already brings.
 rustix = { version = "1", features = ["fs"] }
-svrngs-keeper = { path = "../../apps/svrngs-keeper" }
+# BLAKE3, Keeper's hash of a unit it wrote (its seal).
 blake3 = { workspace = true }
 # Give's one fold (apps/give/fold): who keeps each of a group's apps, read
 # from the group's record by the custody layer (custody.rs), the same bytes
@@ -211,11 +213,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # The scale instrument (tests/scale.rs) reads its own processor time with
 # `getrusage`, which std does not offer; libc is already in the lock.
 libc = "0.2"
-# The lines the door leaves out of a grant are held to the lines Keeper's
-# own render adds to a unit (src/job/tests.rs): its library, in tests on
-# every system. The product links it only where keep.rs builds, and starts
-# its program from plan/run.rs alone.
-svrngs-keeper = { path = "../../apps/svrngs-keeper" }
+# Keeper's model service manager, for the tests of what svrngs layers over its controller (keep/adopt, keep/mine).
+svrngs-keeper = { path = "../../apps/svrngs-keeper", features = ["model"] }
 # The app contract, contract/svrngs.yaml, read into a `Value` (src/surface_list_tests.rs) by the reader the keeper pins.
 serde_yaml = "0.9"
 

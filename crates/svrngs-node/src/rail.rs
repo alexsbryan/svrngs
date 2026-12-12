@@ -22,8 +22,9 @@ use crate::live::{push_ephemeral, LivePeer};
 use crate::node::dialled;
 use crate::register::{Member, Standing};
 use crate::{actor_of, Person, RailAct, RailError, RingRail};
+use eudoxia_community::lend::live;
 use svrngs_contract::RecordWord::{self, *};
-use svrngs_core::{Admission, Append};
+use svrngs_core::{Admission, Append, VISIT_AHEAD};
 
 /// What the doors read: the journals and the live lane's buffer, filled by [`crate::ring_routes::ring_live`].
 /// Journal-change notices are startup's.
@@ -120,7 +121,7 @@ pub(crate) fn standing_json(s: &BTreeMap<String, Member>) -> serde_json::Value {
 /// clock can't be read, never nobody.
 pub(crate) fn visiting(r: &crate::register::Register, me: &str) -> Option<Vec<serde_json::Value>> {
     let now = crate::door::unix_now()?;
-    let live = (r.visits.iter()).filter(|(_, g)| g.live(&r.cut, now));
+    let live = (r.visits.iter()).filter(|(_, g)| live(g.span(&r.cut), now, VISIT_AHEAD));
     let on = live.map(|(id, g)| {
         let host = r.members.get(&g.host);
         let visit = svrngs_contract::Visit {

@@ -55,8 +55,8 @@ pub mod uid;
 // The systemd user unit a lend's program runs in: named, granted and
 // renewed through its restarts (svrn-docs KEEP_SHARING_ON_RESTART).
 pub mod job;
-// What this computer keeps running: one controller, its pure plan and
-// the service managers at its edge (keep.rs); where Keeper's library builds.
+// What this computer keeps running: Keeper's one controller, driven here,
+// and what svrngs layers over it (keep.rs); where Keeper's controller builds.
 #[cfg(unix)]
 pub mod keep;
 // Which of a group's apps this computer keeps for it, read from the

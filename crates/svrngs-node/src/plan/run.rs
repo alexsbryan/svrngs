@@ -34,7 +34,7 @@ pub struct Share<'a> {
     pub pid: Option<Pid>,
     pub replace: bool,
     pub door: Return,
-    /// When svrngs's own controller, not its manager at sign-in, brings its app back (keep.rs `Boot::WhenAsked`);
+    /// When svrngs's own controller, not its manager at sign-in, brings its app back (svrngs-keeper keep.rs `Boot::WhenAsked`);
     /// `None` reads the manager.
     pub app: Option<Return>,
     pub contract: &'a str,
@@ -47,7 +47,7 @@ pub struct Witness {
     granted: Granted,
     pub answers: Vec<Answer>,
     /// What its approval follows through restarts ([`Answering::follows`]),
-    /// kept only where its plan says so ([`super::Plan::follows`]).
+    /// kept where its plan follows ([`super::Plan::follows`]) or a script shares it.
     follows: Option<lend::Follows>,
 }
 
@@ -120,7 +120,9 @@ impl Share<'_> {
             return Done::Unverified;
         }
         let mut lend = self.lend.clone();
-        lend.terms.follows = witness.follows.clone().filter(|_| ready.follows());
+        // A share from a script follows its program as a typed one does, by its own record from the start.
+        let follows = ready.follows() || self.terms.availability == Availability::ThisRun;
+        lend.terms.follows = witness.follows.clone().filter(|_| follows);
         let moved = moved(self.dir, &lend, &witness.answers);
         let done = publish(
             self.dir,

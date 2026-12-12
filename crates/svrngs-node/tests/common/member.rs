@@ -177,8 +177,25 @@ pub async fn node() {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     };
+    // PERF_SHARE: a directory synced as `svrngs share` asks, here, since the API takes no bearer token (V1.13.3).
+    let share = async {
+        let Ok(at) = std::env::var("PERF_SHARE") else {
+            return std::future::pending().await;
+        };
+        loop {
+            let asked = serde_json::json!({ "dir": at, "group": id });
+            let (status, said) = node.ask_as_you("/v1/folders", Some(asked)).await;
+            if status == 200 {
+                std::fs::write(dir.join("shared"), said).unwrap();
+                return std::future::pending().await;
+            }
+            eprintln!("PERF share not yet: {status} {said}");
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    };
     tokio::select! {
         () = told_of_peers => {}
+        () = share => {}
         () = svrngs_node::node::asked_to_stop() => {}
     }
     node.endpoint().close().await;

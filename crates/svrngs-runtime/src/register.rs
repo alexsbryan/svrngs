@@ -30,7 +30,7 @@ pub enum Standing {
 }
 
 /// One fold of a group's register (U7): who stands, who was cut, the keeper, every removal and ask, and each visit with
-/// its cuts ([`Guest::live`]).
+/// its cuts.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Register {
     pub members: BTreeMap<String, Member>,
@@ -320,7 +320,7 @@ impl RingRail {
     }
 
     /// The first held group with a visit for `key`: its register and the visit, live or not (guests-door;
-    /// [`Guest::live`]). `None` if none.
+    /// [`Guest::span`]). `None` if none.
     pub fn visit_anywhere(&self, key: &str) -> Option<Visiting> {
         let found = self.registers()?.find_map(|(ns, register)| {
             let guest = register.visits.values().find(|g| g.visit.key == key)?.clone();

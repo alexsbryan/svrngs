@@ -400,7 +400,16 @@ one at a time, through the step's own command:
 
 A flake is named on every run it shows in, never passed and never
 dropped: its row is the list of what to move to a deterministic path
-next (§"Seam migration ledger"). The plants: a fragile test that fails
+next (§"Seam migration ledger"). `again.py` adds a row for each test to
+`target/scoreboard/flaked.tsv` (the run's start, the step, the test), and
+the whole run's verdict note on its commit carries each as a part,
+`; flaked <step> <test>`, so it outlives `target/`. `python3
+scripts/flakes.py [--since <date>]` tallies every note in every
+`refs/notes/checks*` ref, a Fedora's or a gate image's fetched beside the
+Mac's: each test, its step, how many runs it flaked in, on which machines,
+and the run and commit it was last seen at, most often first. A note
+before 2026-12-11 names no test; it says so once, with the steps that
+were could-not-judge then. The plants: a fragile test that fails
 once then passes, and one that always fails (`scripts/tests/test_again.py`,
 and each in `crates/svrngs-node/tests/room.rs` against cargo itself).
 Before an acceptance rerun, `again.py` copies `target/acceptance/**/*.log` into

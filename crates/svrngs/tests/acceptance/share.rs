@@ -34,10 +34,11 @@ async fn sh_02_keep_true_without_a_kept_program_is_refused() {
         ])
         .await;
     assert_eq!(shared.code, 0, "{shared:?}");
-    // Her copy restarted by hand: the lend holds, but what answers is not what she approved, so her row offers its
-    // token to approve it (home.rs `/lent`).
+    // Her copy started with other words, another program: the same one is followed (DESIGN.md).
+    // Her row offers its token to approve it (home.rs `/lent`).
     own.stop();
-    let own = ana.by_hand(&[program.to_str().unwrap(), &port.to_string()], &folder);
+    let other = [program.to_str().unwrap(), &port.to_string(), "again"];
+    let own = ana.by_hand(&other, &folder);
     ana.listening(port).await;
     let before = until("Ana's row offers what answers now to approve", || async {
         let (status, row) = lent_row(&ana, "pad").await;
