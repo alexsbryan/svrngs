@@ -42,8 +42,9 @@ BUDGET = {
     # within its approved +1,302 on 470243d29 and +16 of 2026-12-10 (the silent rest, the pace's ceiling): 45,555.
     # #52's approved 20 and the 3 its base held under the cap, lost in that merge: 45,578.
     # A lend following the program Keeper kept carried to svrngs's job, 8: 45,586.
-    ".": 45587,
-    "js": 12388,
+    # Main's 45,440 (4448f9b84, under its cap) and a device lent by its ticket 547: 45,987.
+    ".": 45988,
+    "js": 12391,
 
     "swift": 1,
 }

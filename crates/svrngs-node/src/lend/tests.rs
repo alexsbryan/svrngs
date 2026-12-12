@@ -1410,7 +1410,7 @@ fn each_write_of_a_lend_keeps_its_code_and_what_became_of_its_approval() {
 fn which_groups_a_lend_reaches_is_eudoxia_s_and_as_before() {
     let old = |lend: &Lend, group: &str| match &lend.source {
         Source::Carried(_, own) => own == group,
-        Source::Port(_) | Source::Raw(..) => {
+        Source::Port(_) | Source::Raw(..) | Source::Device(..) => {
             matches!(&lend.terms.audience, Audience::Selected(ids) if ids.iter().any(|id| id == group))
         }
     };
