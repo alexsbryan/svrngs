@@ -1,5 +1,6 @@
 //! The repository's own tasks ([`USAGE`]); `comments` holds every comment to 150 characters (AGENTS.md 3).
 
+mod contract;
 mod dev;
 mod tasks;
 mod watch;
@@ -428,6 +429,7 @@ const USAGE: &str = "usage: cargo xtask <task>
   fmt                    lay out Rust and JavaScript as the gate wants
   lint                   the gate's lint and clippy steps
   workflows              each file in .github/workflows parses as YAML
+  contract [--check]     make the app contract's Rust and JavaScript from contract/svrngs.yaml; --check: they are what it makes
   comments [dump <out.jsonl> | apply <in.jsonl>]";
 
 /// A task, as `cargo xtask` is asked for it.
@@ -444,6 +446,7 @@ enum Task {
     Fmt,
     Lint,
     Workflows,
+    Contract(bool),
 }
 
 /// The task `args` name, or the usage.
@@ -462,6 +465,8 @@ fn parse(args: &[String]) -> Result<Task, String> {
         ["fmt"] => Task::Fmt,
         ["lint"] => Task::Lint,
         ["workflows"] => Task::Workflows,
+        ["contract"] => Task::Contract(false),
+        ["contract", "--check"] => Task::Contract(true),
         _ => return Err(USAGE.into()),
     })
 }
@@ -484,6 +489,7 @@ fn main() -> ExitCode {
         Task::Fmt => tasks::fmt(&root),
         Task::Lint => tasks::lint(&root),
         Task::Workflows => tasks::workflows(&root),
+        Task::Contract(check) => contract::contract(&root, check),
     });
     match run {
         Ok(true) => ExitCode::SUCCESS,
@@ -577,6 +583,7 @@ mod tests {
         assert_eq!(parse(&args("fmt")), Ok(Task::Fmt));
         assert_eq!(parse(&args("lint")), Ok(Task::Lint));
         assert_eq!(parse(&args("workflows")), Ok(Task::Workflows));
+        assert_eq!(parse(&args("contract --check")), Ok(Task::Contract(true)));
         assert_eq!(parse(&args("comments")), Ok(Task::Comments));
         assert_eq!(parse(&args("comments dump x")), Ok(Task::Dump("x".into())));
         for wrong in ["", "dev on", "dev --mine on", "build --release", "fmt --check", "nope"] {

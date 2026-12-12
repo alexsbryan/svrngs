@@ -20,7 +20,7 @@
 // - GET /join: the borrow links kept here, `[label, lend, from, to, stopped]`
 //   each, home.rs `row`;
 // - GET and POST /v1/room: `InRoom[]`, room/route.rs, its `said` room.rs `Served::said`;
-// - a refusal: its status and `{ error }`, lend.rs `LendRefusal::say`; a
+// - a refusal: its status and `{ error }`, door.rs `refuse`; a
 //   lapsed session's 401, session.rs `refused`.
 // A route with no recorded answer is answered 404 with its name, and kept
 // in `unanswered`, so a law sees what it did not record.
@@ -230,6 +230,8 @@ const EVERY = {
   'GET /asks/terms': { days: 7, at_once: 5 },
   // At the shared port: no line (home.rs `elsewhere`).
   'GET /port': null,
+  // Nothing going is used here (going.rs `shown`).
+  'GET /going': [],
   // The epoch of the svrngs answering (home.js's `.catch`, update.js).
   'GET /svrngs-session-epoch': 'e1',
 };

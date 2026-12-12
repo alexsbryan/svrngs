@@ -7,9 +7,8 @@
 #
 #   scripts/build-release.sh [--out target/web/site] [--only <platform>]
 #
-# --only builds one platform (as install.sh names it, e.g. linux-x86_64):
-# a relay's box needs only its own (deploy-relay.sh), and macOS's two build
-# only on a Mac.
+# --only builds one platform (as install.sh names it, e.g. linux-x86_64),
+# since macOS's two build only on a Mac.
 #
 # macOS's two by cargo; Linux's two static (musl) by zig through
 # cargo-zigbuild, the open-source cross toolchain (brew install zig;

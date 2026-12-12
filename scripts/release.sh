@@ -7,13 +7,16 @@
 #
 # publish does each step a release takes after its build, in order, and
 # skips each one already done, so a publish that stopped is run again as
-# it is: sign and tag, push the tag, make the GitHub release, publish the
-# page, read the page back, write the Arch package and push it to main
+# it is: sign and tag, push the tag, make the GitHub release, put it on
+# svrngs's relay (scripts/deploy-relay.sh, skipped when the relay runs it
+# already), publish the page, read the page back, write the Arch package and push it to main
 # (scripts/arch-package.py), then svrngs-omarchy's copy of it, beside this
 # checkout (its packaging/arch/bump), pushed.
 #
 # Before them, in this order (DESIGN §7): the release's RELEASES.md section
-# and the commit that sets its version; that commit pushed; then the whole
+# and the commit that sets its version, which also holds the app contract
+# frozen as its number where it changed (scripts/contract.py --freeze, which
+# build checks); that commit pushed; then the whole
 # scripts/check.sh and the canonical group gate on it on a Mac and in
 # Linux's gate image, each noting its verdict on the commit; then build,
 # which refuses a commit whose notes lack a pass from both systems.
@@ -29,7 +32,8 @@
 # relay answers (scripts/relay-answers.sh) — the switch, `SHIPPED` in the
 # release commit's crates/svrngs/src/cli.rs, read by publish. Needs
 # the vercel CLI, logged in to the scope, gpg, gh, curl, podman (for
-# arch-package.py), and build-release.sh's toolchain.
+# arch-package.py), ssh as root to the relay's box (deploy-relay.sh), and
+# build-release.sh's toolchain.
 #
 # build builds the commit that set Cargo.toml's version, the release's
 # prepare commit, though main has moved on (9be0fcc7 for V1.13.2, with main
@@ -148,6 +152,12 @@ build() {
   TAG="v$(version "$COMMIT")" SITE="$WORK/target/release-site" LOG="$WORK/target/release.log"
   local bins="$WORK/target/release-bins"
   python3 -I scripts/verdicts.py judge "$COMMIT" >&2 || stop "$TAG at ${COMMIT:0:8} has not passed the whole check and canonical group gate on both systems, as above, so nothing was built"
+  # The app contract it ships is frozen as its number, so no number names two documents (svrn-docs INTERFACE.md
+  # §15.2). The number is info.version, as `cargo xtask contract` writes it into CONTRACT.
+  local contract
+  contract="$(git show "$COMMIT:crates/svrngs-contract/src/generated.rs" | sed -n 's/^pub const CONTRACT: &str = "\(.*\)";$/\1/p')" || true
+  git show "$COMMIT:contract/released/$contract.yaml" 2>/dev/null | cmp -s - <(git show "$COMMIT:contract/svrngs.yaml") \
+    || stop "the app contract at ${COMMIT:0:8} says ${contract:-no number}, and contract/released/ freezes no such document, so nothing was built. Freeze it with contract.py --freeze, in scripts/, commit what it writes with the document, then scripts/release.sh build again"
   windows_run
   [ -e "$WORK" ] || git worktree add --quiet --detach "$WORK" "$COMMIT"
   [ -z "$(git -C "$WORK" status --porcelain)" ] || stop "$WORK, where releases are built, has changes of its own, so a build there would not be ${COMMIT:0:8}'s alone. See them with git -C $WORK status; keep what you need elsewhere, then git -C $WORK stash --include-untracked and build again"
@@ -262,6 +272,12 @@ signed() {
     (cd "$SITE/get" && shasum -a 256 -c SHA256SUMS) >&2
 }
 
+# The release on svrngs's relay before its page, so no computer the page updates meets an older relay.
+relay() {
+  scripts/deploy-relay.sh --tag "$TAG" --check >&2 && return
+  scripts/deploy-relay.sh --tag "$TAG" >&2 || stop "$TAG is not on svrngs's relay, as above, so its page was not published. Fix that, then scripts/release.sh publish again"
+}
+
 page() {
   KEYRING="$(mktemp -d)"
   # And what the Vercel CLI leaves in the site, its link and a token
@@ -323,7 +339,7 @@ case "${1:-}" in
     # Bash 3.2 can exit on a missing sourced file before running its fallback.
     [ -r "$STATE" ] || stop "there is no release built to publish: $STATE is missing or unreadable. Build it first: scripts/release.sh build"
     . "$STATE"
-    meets; sign; page; arch ;;
+    meets; sign; relay; page; arch ;;
   *) say "svrngs is released in two steps, typed as they are:"
     sed -n 's/^#   \(scripts\/release\.sh .*\)$/  \1/p' "$0" >&2
     exit 2 ;;

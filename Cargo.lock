@@ -1264,7 +1264,7 @@ dependencies = [
 [[package]]
 name = "eudoxia"
 version = "0.1.0"
-source = "git+https://github.com/alexsbryan/eudoxia?rev=d460fbd5f5c6467e3c7767a5a68895472fc4018d#d460fbd5f5c6467e3c7767a5a68895472fc4018d"
+source = "git+https://github.com/alexsbryan/eudoxia?rev=5b0d3722631c958590e58550ab994c1cee1db211#5b0d3722631c958590e58550ab994c1cee1db211"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "serde",
@@ -1275,7 +1275,7 @@ dependencies = [
 [[package]]
 name = "eudoxia-community"
 version = "0.1.0"
-source = "git+https://github.com/alexsbryan/eudoxia?rev=d460fbd5f5c6467e3c7767a5a68895472fc4018d#d460fbd5f5c6467e3c7767a5a68895472fc4018d"
+source = "git+https://github.com/alexsbryan/eudoxia?rev=5b0d3722631c958590e58550ab994c1cee1db211#5b0d3722631c958590e58550ab994c1cee1db211"
 dependencies = [
  "eudoxia",
  "serde",
@@ -4890,6 +4890,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "svrngs-contract"
+version = "1.22.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "svrngs-core"
 version = "1.22.0"
 dependencies = [
@@ -4920,6 +4927,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "svrngs-contract",
  "svrngs-core",
  "tempfile",
  "thiserror 2.0.21",
@@ -5005,10 +5013,12 @@ dependencies = [
  "same-file",
  "serde",
  "serde_json",
+ "serde_yaml",
  "sha2 0.10.9",
  "shlex",
  "socket2",
  "str0m",
+ "svrngs-contract",
  "svrngs-core",
  "svrngs-db",
  "svrngs-keeper",
@@ -6311,6 +6321,7 @@ dependencies = [
 name = "xtask"
 version = "1.22.0"
 dependencies = [
+ "serde",
  "serde_json",
  "serde_yaml",
 ]

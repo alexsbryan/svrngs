@@ -2,11 +2,11 @@
 //! The door and a lender using their own lend: the hold, who waits on it, and the refusal's words (svrn-docs
 //! rings/current/LENDER_HOLD.md §3.2-3.4).
 
-use axum::http::{header, StatusCode};
+use axum::http::header;
 use axum::response::{IntoResponse, Response};
 
 use super::limit::{Verdict, WINDOW};
-use super::{lender_of, member_for, unix_now, Door, InFlight, LendRefusal};
+use super::{lender_of, member_for, refusal, refuse, refuse_with, unix_now, Door, InFlight, Kind};
 use crate::lend::{self, Back, Held, Lend, Mine};
 use crate::network::Whereabouts;
 use eudoxia_community::lend::Facing as Rules;
@@ -157,10 +157,11 @@ pub(crate) fn words(
 pub(crate) fn refused(door: &Door, lend: &Lend, mine: Waited, linked: bool) -> Response {
     let (error, wait) = words(door, lend, &mine, linked);
     let Ok(mine) = mine else {
-        return LendRefusal::fault(error);
+        return refuse(Kind::Fault, error);
     };
-    let body = serde_json::json!({ "error": error, "back": mine.back, "lender": lender(door) });
-    let said = LendRefusal::Using.said(StatusCode::SERVICE_UNAVAILABLE, body);
+    let mut said = refusal(Kind::Using, error);
+    (said.back, said.lender) = (Some(mine.back), Some(lender(door)));
+    let said = refuse_with(said);
     let retry = wait.map(|s| [(header::RETRY_AFTER, s.to_string())]);
     (retry, said).into_response()
 }

@@ -9,6 +9,7 @@ import { html, useEffect, useMachine, useRef } from '../ui/view.js?v=__VERSION__
 import { assertNever, go } from '../ui/machine.js?v=__VERSION__';
 import { day, many, named } from '../question.js?v=__VERSION__';
 import { get } from './routes.js?v=__VERSION__';
+import { ROUTE } from '../contract.js?v=__VERSION__';
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 /** @import { State as Home } from './home-reading.js?v=__VERSION__' */
 /** @import { Lent } from './group.js?v=__VERSION__' */
@@ -164,7 +165,7 @@ export function CodeView({ s: home, title }) {
     asked('name'),
     asked('file'),
   ];
-  const route = `/v1/source?${new URLSearchParams({ namespace, key, name })}`;
+  const route = `${ROUTE.SOURCE}?${new URLSearchParams({ namespace, key, name })}`;
   const start = /** @type {Effect[]} */ ([{ run: 'list', failed: 'unlisted', route }]);
   const [state] = useMachine(
     'CODE',

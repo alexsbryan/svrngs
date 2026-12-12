@@ -542,7 +542,11 @@ test('svrngs is asked what its groups and lends are called as the feed starts, a
           { name: 'unreachable' },
         ],
       },
-      [other]: { error: `this computer is not in ${other}`, kind: 'not_in_roster' },
+      [other]: {
+        error: `this computer is not in ${other}`,
+        kind: 'closed',
+        refused: 'not_in_roster',
+      },
     },
   });
   const known = await running.until((said) => said.rows.some((shown) => /House/.test(shown.lead)));

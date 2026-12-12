@@ -1434,13 +1434,13 @@ async fn svrngs_s_own_answers_are_readable_by_a_page_that_reads_the_lend_and_no_
             "shows, a refused path",
             label(1, "shows"),
             "/x",
-            readable(403, "path"),
+            readable(403, "kept"),
         ),
         (
             "Sam's films, a refused path",
             label(2, "films"),
             "/x",
-            readable(403, "path"),
+            readable(403, "kept"),
         ),
         (
             "Sam's reels, not listening",
@@ -2243,6 +2243,10 @@ async fn the_home_page_s_modules_are_served_each_as_its_file_and_no_other() {
         }
     }
     assert!(served >= 30, "the page's modules, each read: {served}");
+    // The app contract's names, which the page's modules import from the root (home.rs `served`).
+    let got = ask(browser, "GET", &home, "/contract.js?v=x", own, "").await;
+    let file = std::fs::read_to_string(format!("{root}/src/home/contract.js")).unwrap();
+    assert_eq!((got.status, &got.body), (200, &file), "/contract.js");
     for path in [
         "/page/../home.js",
         "/ui/../question.js",
@@ -2355,6 +2359,44 @@ async fn an_audience_names_only_groups_the_lender_stands_in() {
     assert_eq!(kept, lend::Audience::Selected(vec![NS.into()]));
     let house = ask(browser, "POST", &home, "/lent", &own, &to(NS)).await;
     assert_eq!(house.status, 204, "{}", house.body);
+    alex.net().close().await;
+}
+
+/// **The home page says who here uses what's going, and how to move off it** (INTERFACE §15.3). Plant: no row shown.
+#[tokio::test]
+async fn the_home_page_says_who_here_uses_what_is_going() {
+    let dir = tempfile::tempdir().unwrap();
+    let alex = on_wire::start(1, dir.path()).await;
+    let home = format!("svrngs.localhost:{}", alex.api_addr().port());
+    let own = "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\n";
+    let going = async || {
+        ask(&Browser::of(&alex), "GET", &home, "/going", own, "")
+            .await
+            .json()
+    };
+    assert_eq!(
+        going().await,
+        serde_json::json!([]),
+        "nothing used, nothing said"
+    );
+    svrngs_node::going::count(dir.path(), "GET /v1/folders", "a program", Some(7));
+    let said = going().await;
+    let row = &said[0];
+    assert_eq!(
+        (&row["name"], &row["by"]),
+        (&"GET /v1/folders".into(), &"a program".into()),
+        "{said}"
+    );
+    assert_eq!(
+        (&row["uses"], &row["last"]),
+        (&1.into(), &7.into()),
+        "{said}"
+    );
+    let migration = row["migration"].as_str().unwrap_or_default();
+    assert!(
+        migration.starts_with("Read each group's folders from `GET /v1/groups`"),
+        "{said}"
+    );
     alex.net().close().await;
 }
 

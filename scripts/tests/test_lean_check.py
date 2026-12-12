@@ -2,7 +2,8 @@
 --unshipped, which release.sh build deletes first) never holds a file the
 release compiles in; the compiler's record of what it read is refused
 when it is missing or older than a file it names, never read; and a test
-starts podman only by one of PODMAN_HOMES."""
+starts podman only by one of PODMAN_HOMES; and a file GENERATED lists names
+what makes it, which is counted wherever it lives."""
 import os
 import re
 import subprocess
@@ -10,10 +11,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from lean_check import Unjudged, built, depinfo  # noqa: E402
+import lean_check  # noqa: E402
+from lean_check import Unjudged, built, code, depinfo  # noqa: E402
 
 
 def embedded():
@@ -36,6 +39,14 @@ class Unshipped(unittest.TestCase):
         self.assertTrue(shelf, "shelf.txt lists no app")
         self.assertEqual(sorted(set(shelf) & set(out.splitlines())), [],
                          "release.sh build would delete these, and build.rs could not embed them")
+
+
+class Comments(unittest.TestCase):
+    def test_a_hash_drops_a_line_only_in_a_kind_where_it_starts_a_comment(self):
+        self.assertEqual(code("#lent > h1 { margin: 0; }\n/* why */\n", ".css"), ["#lent > h1 { margin: 0; }"])
+        self.assertEqual(code('<a href="#top">top</a>\n#x\n', ".html"), ['<a href="#top">top</a>', "#x"])
+        for kind in (".yaml", ".yml", ".service", ".desktop", ".install", ".ps1", ".py", ".sh", ""):
+            self.assertEqual(code("# why\nkey = 1\n", kind), ["key = 1"], kind)
 
 
 class Record(unittest.TestCase):
@@ -115,6 +126,37 @@ class Podman(unittest.TestCase):
                 (root / rel).write_text(text)
             found = [s.split(":")[0] for s in podman_starts(root, [*bare, *PODMAN_HOMES, "f.rs"])]
         self.assertEqual(found, list(bare))
+
+
+class Generated(unittest.TestCase):
+    """A file GENERATED lists is not counted, so it names what makes it: a file or folder here, counted wherever it
+    lives, or another project's release (ruling B; svrn-docs INTERFACE.md §15.5). Planted, watched failing in
+    lean_check.py's own run: web/lend.js listed as made by hand."""
+
+    def setUp(self):
+        # lean_check reads its root from its first argument, which under unittest is a test's name.
+        root = mock.patch.object(lean_check, "ROOT", ROOT)
+        root.start()
+        self.addCleanup(root.stop)
+
+    def test_a_file_listed_as_made_by_hand_is_broken(self):
+        with mock.patch.dict(lean_check.GENERATED, {"web/lend.js": ("by hand", "")}):
+            unmade = lean_check.makers()[1]
+        self.assertEqual(len(unmade), 1, unmade)
+        self.assertIn("web/lend.js as made by 'by hand'", unmade[0])
+        self.assertEqual(lean_check.makers()[1], [], "every row GENERATED holds names what makes it")
+
+    def test_the_gate_s_own_rule_is_counted_and_the_rest_of_its_tooling_is_not(self):
+        # Planted, watched failing: RULES taken out of lean_check.py, which then counted no line of the rule.
+        scripts = lean_check.release_scripts()
+        self.assertIn("scripts/contract_rule.py", scripts)
+        self.assertNotIn("scripts/contract.py", scripts)
+
+    def test_a_generator_named_here_is_counted_wherever_it_lives(self):
+        self.assertFalse(lean_check.made("xtask/src/main.rs"))
+        with mock.patch.dict(lean_check.GENERATED, {"web/lend.js": ("xtask/src", "by a task")}):
+            self.assertTrue(lean_check.made("xtask/src/main.rs"))
+            self.assertFalse(lean_check.made("xtask/srcs.rs"))
 
 
 if __name__ == "__main__":

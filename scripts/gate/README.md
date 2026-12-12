@@ -1,7 +1,7 @@
 # The gate on a Linux computer
 
 `scripts/check.sh` is the definition of done (AGENTS.md). The Containerfile
-here is what it needs on a Linux computer that has none of it: Rust and cargo-deny, Node,
+here is what it needs on a Linux computer that has none of it: Rust and cargo-deny, oasdiff, Node,
 Playwright's Chromium and WebKit, the wasm tools, Jellyfin, Redis,
 podman, and llama.cpp's llama-server with Qwen2.5-0.5B-Instruct Q4_K_M for
 the tests that run a real model, every one pinned, by its version and its

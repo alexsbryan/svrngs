@@ -252,7 +252,7 @@ async fn the_totals_count_only_asks_the_door_carried_for_another_computer() {
     drop(carried);
     let mut refused = asked_of_you(&feed, "model");
     refused.outcome = feed::Outcome::Refused {
-        refusal: LendRefusal::Full,
+        refusal: Kind::Full,
     };
     drop(refused);
     drop(
@@ -306,7 +306,7 @@ async fn an_event_says_who_which_lend_and_how_it_ended_and_never_what() {
     let ends = [
         (
             feed::Outcome::Refused {
-                refusal: LendRefusal::Full,
+                refusal: Kind::Full,
             },
             Some(("refusal", "full")),
         ),
@@ -337,7 +337,7 @@ async fn an_event_says_who_which_lend_and_how_it_ended_and_never_what() {
     }
     let mut refused = asked_of_you(&feed, "trees");
     refused.outcome = feed::Outcome::Refused {
-        refusal: LendRefusal::Unlent,
+        refusal: Kind::Unlent,
     };
     drop(refused);
     let once = line(&mut heard).await;
@@ -352,16 +352,16 @@ async fn an_event_says_who_which_lend_and_how_it_ended_and_never_what() {
 /// non-kind read as `Away`; any case read.
 #[test]
 fn a_refusal_s_kind_is_read_back_from_its_one_spelling_and_no_other_word() {
-    for kind in LendRefusal::ALL {
-        let read = LendRefusal::read(kind.as_str().as_bytes());
-        assert_eq!(read.map(LendRefusal::as_str), Some(kind.as_str()));
+    for kind in Kind::ALL {
+        let read = Kind::read(kind.as_str().as_bytes());
+        assert_eq!(read.map(Kind::as_str), Some(kind.as_str()));
         assert_eq!(read.map(|k| format!("{k:?}")), Some(format!("{kind:?}")));
     }
     let spelt: std::collections::BTreeSet<&str> =
-        LendRefusal::ALL.iter().map(|kind| kind.as_str()).collect();
+        Kind::ALL.iter().map(|kind| kind.as_str()).collect();
     assert_eq!(
         spelt.len(),
-        LendRefusal::ALL.len(),
+        Kind::ALL.len(),
         "each kind's own word: {spelt:?}"
     );
     assert!(
@@ -369,7 +369,7 @@ fn a_refusal_s_kind_is_read_back_from_its_one_spelling_and_no_other_word() {
         "{spelt:?}"
     );
     for word in ["", "Using", "using ", "busy", "full-up"] {
-        let read = LendRefusal::read(word.as_bytes());
+        let read = Kind::read(word.as_bytes());
         assert!(read.is_none(), "{word:?} is no kind, read as {read:?}");
     }
 }
@@ -709,24 +709,12 @@ fn a_secret_is_read_from_its_store_at_each_ask_and_sent_verbatim() {
 #[tokio::test]
 async fn svrngs_s_own_answers_are_marked_by_kind_in_header_and_body() {
     for (answer, status, kind) in [
-        (
-            LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing"),
-            404,
-            "unlent",
-        ),
-        (
-            LendRefusal::Path.say(StatusCode::FORBIDDEN, "refused"),
-            403,
-            "path",
-        ),
-        (LendRefusal::bad_path("steps out"), 400, "path"),
-        (
-            LendRefusal::Away.say(StatusCode::BAD_GATEWAY, "asleep"),
-            502,
-            "away",
-        ),
-        (LendRefusal::closed("not yours"), 403, "closed"),
-        (LendRefusal::fault("unreadable"), 500, "fault"),
+        (refuse(Kind::Unlent, "nothing"), 404, "unlent"),
+        (refuse(Kind::Kept, "kept back"), 403, "kept"),
+        (refuse(Kind::Path, "steps out"), 400, "path"),
+        (refuse(Kind::Away, "asleep"), 502, "away"),
+        (refuse(Kind::Closed, "not yours"), 403, "closed"),
+        (refuse(Kind::Fault, "unreadable"), 500, "fault"),
         (gone(), 403, "removed"),
     ] {
         assert_eq!(said(&answer).0, status, "{kind}");
@@ -1947,8 +1935,8 @@ fn a_large_answer_over_the_build_s_relay_is_refused_while_its_share_is_spent() {
         "over a direct path it is never refused"
     );
 
-    let refused = LendRefusal::Share.say(
-        StatusCode::TOO_MANY_REQUESTS,
+    let refused = refuse(
+        Kind::Share,
         spent_words(Some(Person::parse("Sam").unwrap())),
     );
     assert_eq!(
@@ -3156,5 +3144,42 @@ async fn a_set_counts_a_person_once_under_its_main() {
     assert_eq!(
         using.used((main.name.clone(), None)).await.map(|u| u.0),
         Some(1)
+    );
+}
+
+/// The headers the door tells a lent service are the app contract's `lentRequest`, each way. Planted: `x-svrngs-group`
+/// told a person's ask.
+#[test]
+fn the_headers_the_door_tells_a_service_are_the_document_s_and_its_the_door_s() {
+    let (_dir, rail) = held(1, &[(HOUSE, &[("ada", &[1]), ("bo", &[2])])]);
+    let app = port_lend("app", &[HOUSE]);
+    let bo = (HOUSE.to_string(), Person::parse("bo").unwrap());
+    let page = Some(Label::of(&[2; 32], "board"));
+    let asker = Asker::new(PersonKey(actor(2)), actor(2), bo, page);
+    // As `forward` heads an ask: the person's, or the vouched one's, then the label, the version, the origin, the share.
+    let mut told = map(&[("host", "app.example")]);
+    rewrite_headers(&mut told, person_headers(&rail, &app, &asker).unwrap(), &[]);
+    let retry: [&[u8]; 3] = [b"holder", b"label", b"again"];
+    told.extend(vouched_told(&actor(3), Some(retry)));
+    told.insert(LABEL_HEADER, HeaderValue::from_static("label"));
+    told.insert(CONTRACT_HEADER, HeaderValue::from_static(CONTRACT));
+    tell_origin(&mut told, true);
+    tell_share(&mut told, Some(1_000));
+    told.remove(header::HOST);
+    let told: BTreeSet<_> = told.keys().map(|n| n.as_str().to_string()).collect();
+    let doc: serde_yaml::Value =
+        serde_yaml::from_str(include_str!("../../../../contract/svrngs.yaml")).unwrap();
+    let params = doc["webhooks"]["lentRequest"]["post"]["parameters"].as_sequence();
+    let named = params.into_iter().flatten().map(|p| {
+        let name = p["$ref"].as_str().unwrap().rsplit('/').next().unwrap();
+        doc["components"]["parameters"][name]["name"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    });
+    assert_eq!(
+        named.collect::<BTreeSet<_>>(),
+        told,
+        "contract/svrngs.yaml's lentRequest headers, then the door's"
     );
 }

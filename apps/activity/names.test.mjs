@@ -50,7 +50,7 @@ test('the names are each group’s by its id, and each lend’s by the label in 
       ],
     },
     // A group this computer does not stand in is refused, and has no lends to name.
-    [SHED]: { error: `this computer is not in ${SHED}`, kind: 'not_in_roster' },
+    [SHED]: { error: `this computer is not in ${SHED}`, kind: 'closed', refused: 'not_in_roster' },
     another: { lent: [{ name: 'radio', origin: at(RADIO) }] },
   };
   assert.deepEqual(learned(groups, lends), {

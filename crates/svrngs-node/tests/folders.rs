@@ -59,7 +59,7 @@ impl Group {
 
     /// [`Self::computers`] over QUIC on loopback, each knowing where the others listen.
     async fn computers_over_quic() -> Self {
-        let dirs: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+        let dirs: Vec<_> = (0..3).map(|_| unpaced()).collect();
         let ana = start_quic(1, dirs[0].path()).await;
         let ben = start_quic(2, dirs[1].path()).await;
         let cy = start_quic(3, dirs[2].path()).await;
@@ -77,7 +77,7 @@ impl Group {
 
     /// Ana's, Ben's and Cy's computers, in no group yet.
     async fn computers() -> Self {
-        let dirs: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+        let dirs: Vec<_> = (0..3).map(|_| unpaced()).collect();
         let ana = start(1, dirs[0].path()).await;
         let ben = start(2, dirs[1].path()).await;
         let cy = start(3, dirs[2].path()).await;
@@ -94,6 +94,14 @@ impl Group {
             node.net().close().await;
         }
     }
+}
+
+/// A data dir whose `bounds.json` sets no path window: these tests edit a path more than once a minute; pacing.rs tests
+/// the window.
+fn unpaced() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("bounds.json"), r#"{"path_window_secs": 0}"#).unwrap();
+    dir
 }
 
 /// `node`'s record API asked what the command asks it: its status and
@@ -560,6 +568,48 @@ async fn both_sides_of_a_conflict_are_kept() {
     std::fs::write(ana.join("c.bin"), &by_ana).unwrap();
     std::fs::write(ben.join("c.bin"), &by_ben).unwrap();
     let both: std::collections::BTreeSet<_> = [by_ana, by_ben].into();
+    let kept = || contents(&ana) == both && contents(&ben) == both;
+    let listed = || format!("Ana's {:?}, Ben's {:?}", names(&ana), names(&ben));
+    seen("both edits in both directories", &group, || {
+        kept().then_some(()).ok_or_else(listed)
+    })
+    .await;
+    group.close().await;
+}
+
+/// **An edit that loses its path to one already in the record is kept beside it.** Planted: a step tagging only what
+/// it holds at its end.
+#[tokio::test]
+async fn an_edit_that_loses_its_path_to_one_already_recorded_is_kept_beside_it() {
+    let group = Group::new().await;
+    let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    let first = noise(10_000, b"before");
+    std::fs::write(ana.join("c.bin"), &first).unwrap();
+    let held = || std::fs::read(ben.join("c.bin")).ok().as_ref() == Some(&first);
+    until("Ana's file reaches Ben", &group, held).await;
+    // The entry whose key sorts first keeps the path (svrngs-core synced.rs `layout`): the other loses it.
+    let (ana_key, ben_key) = (actor_of(&signing(1)), actor_of(&signing(2)));
+    let (loser, at_winner, at_loser, root) = match ana_key < ben_key {
+        true => (&group.ben, &ana, &ben, rb.path()),
+        false => (&group.ana, &ben, &ana, ra.path()),
+    };
+    let (status, said) = stop_sharing(loser, at_loser).await;
+    assert_eq!(status, 200, "{said}");
+    let (by_winner, by_loser) = (noise(11_000, b"winner"), noise(12_000, b"loser"));
+    std::fs::write(at_winner.join("c.bin"), &by_winner).unwrap();
+    let key = std::cmp::min(ana_key.clone(), ben_key.clone());
+    until("the winner's edit is in the loser's record", &group, || {
+        writer_of(loser, "c.bin").as_ref() == Some(&key)
+    })
+    .await;
+    // Edited while stopped, so sharing again sends it with the record already holding the winner's.
+    std::fs::write(at_loser.join("c.bin"), &by_loser).unwrap();
+    both_ways(loser, root).await;
+    let both: std::collections::BTreeSet<_> = [by_winner, by_loser].into();
     let kept = || contents(&ana) == both && contents(&ben) == both;
     let listed = || format!("Ana's {:?}, Ben's {:?}", names(&ana), names(&ben));
     seen("both edits in both directories", &group, || {
@@ -1139,8 +1189,10 @@ fn lands(at: &Path, bytes: &[u8], held: &Held) -> Result<(), String> {
 /// The names of the files in `dir`.
 fn names(dir: &Path) -> std::collections::BTreeSet<String> {
     let files = std::fs::read_dir(dir).unwrap().flatten();
-    files
-        .map(|e| e.file_name().to_string_lossy().into_owned())
+    let names = files.map(|e| e.file_name().to_string_lossy().into_owned());
+    // A fetch half written is no file yet (confined.rs names it `.svrngs-<nonce>.partial` beside its path).
+    names
+        .filter(|n| !(n.starts_with(".svrngs-") && n.ends_with(".partial")))
         .collect()
 }
 
@@ -2016,6 +2068,136 @@ async fn a_removed_member_gets_nothing_new_from_the_folder_and_keeps_what_they_h
     group.close().await;
 }
 
+/// Every line `actor` signed in `from`'s record of films, read from its journal.
+fn lines_of(from: &Node, actor: &str) -> Vec<svrngs_core::Op<svrngs_core::SignedOp>> {
+    let journal = (from.rail().group_dir(&seed("films", 9).id()).unwrap()).join("ring_oplog.jsonl");
+    let lines = std::fs::read_to_string(journal).unwrap();
+    let ops = lines
+        .lines()
+        .map(|l| serde_json::from_str::<svrngs_core::Op<_>>(l).unwrap());
+    ops.filter(|op| op.actor == actor).collect()
+}
+
+/// **A file leaves a disk only for a change that counts:** Ana's cut of Ben reaches Cy before Ben's newest line. Red
+/// deleting what is unplaced.
+#[tokio::test]
+async fn a_cut_ahead_of_its_writer_s_lines_deletes_none_of_their_files() {
+    let group = Group::new().await;
+    let roots = [(); 3].map(|_| tempfile::tempdir().unwrap());
+    let ana = both_ways(&group.ana, roots[0].path()).await;
+    let ben = both_ways(&group.ben, roots[1].path()).await;
+    let cy = both_ways(&group.cy, roots[2].path()).await;
+    std::fs::write(ben.join("b.txt"), b"Ben's first").unwrap();
+    until("Ben's file reaches Cy", &group, || {
+        cy.join("b.txt").exists()
+    })
+    .await;
+
+    // Cy reaches no one, so it holds Ben's lines only through b.txt.
+    for other in [&group.ana, &group.ben] {
+        on_wire::part(&group.cy, other);
+        on_wire::part(other, &group.cy);
+    }
+    std::fs::write(ben.join("b2.txt"), b"Ben's second").unwrap();
+    until("Ben's second file reaches Ana", &group, || {
+        ana.join("b2.txt").exists()
+    })
+    .await;
+    let removed = http()
+        .post(format!("http://{}/v1/removals", group.ana.api_addr()))
+        .asked_as_you()
+        .json(&serde_json::json!({ "group": seed("films", 9).id(), "person": "ben" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(removed.status().as_u16(), 200, "{:?}", removed.text().await);
+
+    // Ana's cut, whose `through` names Ben's line Cy lacks, reaches Cy alone.
+    let ns = seed("films", 9).id();
+    let cut = lines_of(&group.ana, &actor_of(&signing(1)));
+    assert!(
+        group.cy.rail().ingest_all(&ns, &cut).unwrap() > 0,
+        "the cut is new to Cy"
+    );
+    assert_eq!(
+        writer_of(&group.cy, "b.txt"),
+        None,
+        "control: Cy's record no longer places b.txt"
+    );
+    // Two of Cy's own changes, each a step: the first step to read the cut has ended once the second is in the record.
+    for marker in ["c1.txt", "c2.txt"] {
+        std::fs::write(cy.join(marker), marker).unwrap();
+        timing::until("Cy's folder takes its own change", || async {
+            writer_of(&group.cy, marker).ok_or("not yet")
+        })
+        .await;
+    }
+    assert_eq!(
+        std::fs::read(cy.join("b.txt")).ok(),
+        Some(b"Ben's first".to_vec()),
+        "{:?}",
+        names(&cy)
+    );
+    group.close().await;
+}
+
+/// A paced folder and a paced computer are said, with when they go again (DESIGN §3, item 7). Plant: no row.
+#[tokio::test]
+async fn a_paced_folder_is_said_on_its_row_and_its_change_waits_on_the_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let bounds = r#"{"path_window_secs": 0, "data_an_hour": 2}"#;
+    std::fs::write(dir.path().join("bounds.json"), bounds).unwrap();
+    let ana = start(1, dir.path()).await;
+    found("films", 9, &ana, &[]);
+    let root = tempfile::tempdir().unwrap();
+    let shared = both_ways(&ana, root.path()).await;
+    for file in ["one.txt", "two.txt"] {
+        std::fs::write(shared.join(file), file).unwrap();
+        timing::until("Ana's folder takes it", || async {
+            writer_of(&ana, file).ok_or("not yet")
+        })
+        .await;
+    }
+    std::fs::write(shared.join("three.txt"), b"three").unwrap();
+    let groups = || async {
+        let answer = http()
+            .get(format!("http://{}/v1/groups", ana.api_addr()))
+            .asked_as_you()
+            .send();
+        answer
+            .await
+            .unwrap()
+            .json::<serde_json::Value>()
+            .await
+            .unwrap()["groups"][0]
+            .clone()
+    };
+    let said = timing::until("Ana's folder row says it waits", || async {
+        let group = groups().await;
+        let waits = group["waits"][0].clone();
+        (waits[0] == serde_json::json!(shared) && waits[1]["why"] == "paced")
+            .then_some(group)
+            .ok_or(waits)
+    })
+    .await;
+    let at = |v: &serde_json::Value| v.as_i64().filter(|at| *at > 0);
+    assert!(
+        at(&said["waits"][0][1]["at"]).is_some(),
+        "the row says when: {said}"
+    );
+    assert!(
+        at(&said["paced"]).is_some(),
+        "This computer says when too: {said}"
+    );
+    assert_eq!(
+        writer_of(&ana, "three.txt"),
+        None,
+        "the change waits on the disk"
+    );
+    assert!(shared.join("three.txt").exists());
+    ana.net().close().await;
+}
+
 // ── Bytes an app placed, by hash, with a lifetime (onair-blob) ────────
 
 /// `node`'s `PUT /v1/blob` of `bytes` in `group`, kept `keep` seconds: its
@@ -2088,8 +2270,12 @@ async fn bytes_an_app_put_are_held_by_a_member_who_asks_and_carried_to_the_next(
     let only_ana = blake3::hash(&only_ana).to_hex();
     let (status, _, said) = get_blob(&group.cy, &films, &only_ana).await;
     let said: serde_json::Value = serde_json::from_slice(&said).unwrap();
-    let kind = said["kind"].as_str();
-    assert_eq!((status, kind), (502, Some("unanswered")), "{said}");
+    let refused = (said["kind"].as_str(), said["refused"].as_str());
+    assert_eq!(
+        (status, refused),
+        (502, (Some("away"), Some("unanswered"))),
+        "{said}"
+    );
     let ana = &said["asked"][actor_of(&signing(1))];
     assert!(
         ana.is_string(),

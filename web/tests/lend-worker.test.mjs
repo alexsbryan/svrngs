@@ -52,6 +52,8 @@ const LEND = text('../lend.js');
 const OPEN = text('../open.js').replaceAll('import.meta.url', 'META');
 const STORE = text('../store.js').replaceAll(/^export /gm, '');
 const HAND = text('../page/hand.js').replaceAll(/^export /gm, '');
+// The names lend.js imports from contract.js, as consts beside what is cut from it.
+const CONTRACT = text('../../crates/svrngs-node/src/home/contract.js').replaceAll(/^export /gm, '');
 // The page a lend's worker shows a tab when its computer did not answer, as
 // scripts/build-web.sh:107 copies it beside the worker.
 const AWAY = text('../../crates/svrngs-node/src/home/away.html');
@@ -91,9 +93,18 @@ const WORKER = [
   'const dataLinks = new Map();',
   'let asks = 0;',
   'let endpoint = null;',
-  ...['handedNow', 'PLAIN', 'REOPEN', 'REFUSED', 'say', 'unheld', 'fromHere', 'handsPass'].map(
-    (name) => constant(LEND, name),
-  ),
+  CONTRACT,
+  ...[
+    'handedNow',
+    'PLAIN',
+    'REOPEN',
+    'TOLD',
+    'marked',
+    'say',
+    'unheld',
+    'fromHere',
+    'handsPass',
+  ].map((name) => constant(LEND, name)),
   ...['holding', 'lent', 'unheldAt', 'holdPass'].map((name) => defined(LEND, name)),
   listener('message'),
   listener('messageerror'),
@@ -341,11 +352,18 @@ for (const keysLost of [false, true]) {
 
     // The stopped worker reads nothing and holds nothing: a page's fetch is
     // answered by the worker itself, marked svrngs's (mnp-1), a navigation
-    // sent to its start page.
+    // sent to its start page. 503, `unheld`'s one status, which Magnets and
+    // Saturday copies in groups read as no computer answering.
     assert.equal(run.unheld.status, 503);
-    assert.equal(run.unheld.headers.get('x-svrngs-refused'), 'pass');
-    // The fix, in its one set of words (lend.js `unheld`).
-    assert.equal(await run.unheld.clone().text(), 'Open this again from your group’s page.');
+    assert.equal(run.unheld.headers.get('x-svrngs-refused'), 'unheld');
+    // The fix, in its one set of words (lend.js `unheld`), in the one shape
+    // a computer's door answers (lend.js `say`). Planted, watched failing:
+    // `say` answering its words as text/plain, as it did.
+    assert.equal(run.unheld.headers.get('content-type'), 'application/json');
+    assert.deepEqual(await run.unheld.clone().json(), {
+      error: 'Open this again from your group’s page.',
+      kind: 'unheld',
+    });
     assert.equal(run.sent.status, 302);
     assert.equal(
       `${run.back.origin}${run.back.pathname}${run.back.search}`,
@@ -463,6 +481,7 @@ test('a direct path’s announcement is traced as itself, never as a message ref
 // ── a lend's requests through its door ───────────────────────────────────
 
 const SERVED = [
+  CONTRACT,
   ...[
     'PLAIN',
     'HTML',
@@ -471,15 +490,13 @@ const SERVED = [
     'UNSURE',
     'READS',
     'ASK',
-    'REFUSED',
-    'DATA',
-    'INERT',
-    'APPEND',
     'PAGE_COOKIES',
     'PART',
     'FIRST',
     'SLICE',
     'baseOf',
+    'TOLD',
+    'marked',
     'say',
     'closed',
     'unheld',
@@ -887,7 +904,7 @@ test('whose word a refusal is goes through the worker as the door said it', asyn
       path.endsWith('/private/x')
         ? new Response('lent without /private', {
             status: 403,
-            headers: { 'x-svrngs-refused': 'path' },
+            headers: { 'x-svrngs-refused': 'kept' },
           })
         : new Response('no', { status: 403 }),
   });
@@ -898,7 +915,7 @@ test('whose word a refusal is goes through the worker as the door said it', asyn
   }
   assert.deepEqual(seen, [
     { path: 'x', status: 403, refused: null },
-    { path: 'private/x', status: 403, refused: 'path' },
+    { path: 'private/x', status: 403, refused: 'kept' },
   ]);
 });
 
@@ -1023,7 +1040,7 @@ test('a tab whose pass the door refused goes to its start page to ask for anothe
 // told what to do (lend.js `saved`), never a bare network error.
 test('a page file this phone never saved, offline, says to open it once while online', async () => {
   const saved = runInNewContext(
-    `${constant(LEND, 'PLAIN')}${constant(LEND, 'REFUSED')}${constant(LEND, 'say')}${defined(LEND, 'saved')}\nsaved`,
+    `${CONTRACT}${constant(LEND, 'TOLD')}${constant(LEND, 'marked')}${constant(LEND, 'say')}${defined(LEND, 'saved')}\nsaved`,
     {
       SITE: '/',
       store: { CACHE: 'c', savedAt: (file) => `${ORIGIN}/${file}?v=__VERSION__` },
@@ -1037,10 +1054,33 @@ test('a page file this phone never saved, offline, says to open it once while on
       Response,
     },
   );
+  // 503, `unsaved`'s one status, which Magnets and Saturday copies in
+  // groups read as no computer answering, as before 1.0's contract.
   const res = await saved(new Request(`${ORIGIN}/open.html?v=__VERSION__`));
   assert.equal(res.status, 503);
-  assert.equal(res.headers.get('x-svrngs-refused'), 'away');
-  assert.equal(await res.text(), 'This phone has not saved this app. Open it once while online.');
+  assert.equal(res.headers.get('x-svrngs-refused'), 'unsaved');
+  assert.deepEqual(await res.json(), {
+    error: 'This phone has not saved this app. Open it once while online.',
+    kind: 'unsaved',
+  });
+});
+
+// A write a computer on an older svrngs did not take is kept, and the page
+// told so (lend.js `judged`) at `older`'s one status, 503, as before 1.0's
+// contract, which those copies read as no computer answering.
+test('a write an older svrngs did not take is said kept, at 503', async () => {
+  const judged = runInNewContext(
+    `${CONTRACT}${constant(LEND, 'TOLD')}${constant(LEND, 'marked')}${constant(LEND, 'say')}${defined(LEND, 'judged')}\njudged`,
+    { links: (version) => version >= 9, Response },
+  );
+  const res = await judged({ person: 'cy', version: 8 }, new Response('', { status: 404 }));
+  assert.equal(res.status, 503);
+  assert.equal(res.headers.get('x-svrngs-refused'), 'older');
+  assert.deepEqual(await res.json(), {
+    error:
+      'cy’s computer runs an older svrngs: what you write here reaches your group when a computer on the new svrngs is on.',
+    kind: 'older',
+  });
 });
 
 // The group's page loaded at a lend's address from the page's host, as
@@ -1056,7 +1096,8 @@ test('a file stamped with this build is the page’s from its host, never the le
   const at = (url) => `${url.pathname}${url.search}`;
   runInNewContext(
     [
-      ...['PLAIN', 'REFUSED', 'say', 'shellAt'].map((name) => constant(LEND, name)),
+      CONTRACT,
+      ...['PLAIN', 'TOLD', 'marked', 'say', 'shellAt'].map((name) => constant(LEND, name)),
       defined(LEND, 'saved'),
       defined(LEND, 'ownAnswer'),
       listener('fetch'),

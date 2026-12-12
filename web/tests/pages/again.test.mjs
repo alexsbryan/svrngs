@@ -109,7 +109,7 @@ const own = (/** @type {string} */ name) => `/?view=computer&lend=${name}`;
 // The trace lines that start with `start`, and where the first does.
 const traced = (page, start) => page.lines().filter((line) => line.startsWith(start)).length;
 const first = (page, start) => page.lines().findIndex((line) => line.startsWith(start));
-// A refusal of the node's, as the door says one (door.rs `LendRefusal::say`).
+// A refusal of the node's, as the door says one (door.rs `refuse`).
 const refused = (status, error, kind) => ({ status, body: { error, kind } });
 
 // A clock for the page's long timers, a visit's Stop waiting for its time

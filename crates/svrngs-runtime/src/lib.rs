@@ -51,6 +51,8 @@ pub struct RingRail {
     /// Told a group's name after its journal changes, written here or
     /// ingested from a peer. The node owns the reactions to that change.
     on_write: OnceLock<Teller>,
+    /// This computer's bounds, its `bounds.json` read once by the node; the design's unless [`Self::bounded`].
+    bounds: Bounds,
 }
 
 /// What [`RingRail::on_write`] tells.
@@ -64,6 +66,7 @@ impl RingRail {
             signer,
             open: Mutex::new(BTreeMap::new()),
             on_write: OnceLock::new(),
+            bounds: Bounds::default(),
         }
     }
 
@@ -73,6 +76,16 @@ impl RingRail {
         if self.on_write.set(Box::new(tell)).is_err() {
             tracing::warn!("ring rail: a second teller of writes refused; the first is kept");
         }
+    }
+
+    /// This rail held to `bounds`, this computer's own, for its life: set before it is shared, so never set twice.
+    pub fn bounded(self, bounds: Bounds) -> Self {
+        Self { bounds, ..self }
+    }
+
+    /// This computer's bounds: its own, else the design's.
+    pub fn bounds(&self) -> Bounds {
+        self.bounds
     }
 
     fn wrote(&self, namespace: &str) {
@@ -134,7 +147,8 @@ pub fn namespaces_in(root: &Path) -> Result<Vec<String>, RailError> {
 /// replication port. No adapter holds a journal.
 ///
 /// ```
-/// fn reads(r: &svrngs_runtime::RingRail) -> Result<svrngs_runtime::Admission, svrngs_runtime::RailError> {
+/// use std::sync::Arc;
+/// fn reads(r: &svrngs_runtime::RingRail) -> Result<Arc<svrngs_runtime::Admission>, svrngs_runtime::RailError> {
 ///     r.admission("g")
 /// }
 /// ```
@@ -144,9 +158,9 @@ pub fn namespaces_in(root: &Path) -> Result<Vec<String>, RailError> {
 /// }
 /// ```
 impl RingRail {
-    /// The group's admitted acts, from the fold its journal keeps of every
-    /// line it holds, gaps carried.
-    pub fn admission(&self, namespace: &str) -> Result<Admission, RailError> {
+    /// The group's admitted acts, from the fold its journal keeps of every line it holds, gaps carried; shared with
+    /// the journal, never copied.
+    pub fn admission(&self, namespace: &str) -> Result<std::sync::Arc<Admission>, RailError> {
         let journal = self.journal(namespace)?;
         journal.admission(&journal.roster_file()?)
     }
@@ -165,6 +179,7 @@ impl RingRail {
             roster: &roster,
             namespace,
             now: now_unix(namespace)?,
+            data_an_hour: self.bounds().data_an_hour.get(),
         };
         let done = svrngs_core::commit(&*journal, command, &author);
         if matches!(&done, Ok(Ok(recorded)) if !recorded.is_empty()) {
@@ -189,7 +204,16 @@ impl RingRail {
             }),
             Err(Refused::Older) => Err(RailError::Older),
             Err(Refused::Uncounted(why)) => Err(RailError::Rejected(why.to_string())),
+            Err(Refused::Paced { retry_after }) => Err(RailError::Paced { retry_after }),
         }
+    }
+
+    /// Seconds until this computer may write a data line in `namespace`, by the reading `commit` refuses by; `None` when
+    /// it may now.
+    pub fn paced(&self, namespace: &str) -> Result<Option<u64>, RailError> {
+        let (me, now) = (actor_of(self.signer()), now_unix(namespace)?);
+        self.journal(namespace)?
+            .paced(&me, now, self.bounds().data_an_hour.get())
     }
 
     /// This computer's newest `Invite` naming link key `link`: its group, and for a device link the person it adds a

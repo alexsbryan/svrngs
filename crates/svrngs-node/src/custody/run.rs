@@ -600,7 +600,7 @@ impl Here<'_> {
             .and_then(|f| std::fs::read(f.join(cards::SHELF)).ok());
         let folders = &self.at.door.folders;
         let runs = (self.handle).block_on(folders.yes_at(group, APP, cards::SHELF, &self.me));
-        let runs = runs.unwrap_or_else(|(_, _, why)| {
+        let runs = runs.unwrap_or_else(|(_, why)| {
             tracing::debug!(target: "custody", group, why, "custody: the shelf its person runs can't be read");
             None
         });
@@ -695,6 +695,13 @@ impl Here<'_> {
         let (Some(h), Some((name, _, card))) = (self.held().remove(app), self.kept(app)) else {
             return;
         };
+        // A copy is a folder change and a record: skipped while this computer is paced there, the next one taken.
+        let paced = self.at.host.rail.paced(&h.group);
+        tracing::debug!(target: "custody", app, group = h.group, ?paced, "custody: a copy's turn, and whether this computer is paced in its group");
+        if let Ok(Some(wait)) = paced {
+            tracing::info!(target: "custody", "{app} was not copied to the group this time: this computer is writing a lot there and can write again in {wait} seconds. The next copy tries again.");
+            return;
+        }
         let copied = self.folder(&h.group, memo).and_then(|folder| {
             let into = folder.join("give").join(app).join(&self.me);
             let made = App::new(self.podman()?, card, name).snapshot_at(&into, runtime::stamp);

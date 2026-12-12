@@ -31,9 +31,15 @@ const constant = (name) => {
   assert.ok(found, `lend.js declares ${name}`);
   return found;
 };
+// The names lend.js imports from contract.js, as consts beside what is cut from it.
+const CONTRACT = readFileSync(
+  new URL('../../crates/svrngs-node/src/home/contract.js', import.meta.url),
+  'utf8',
+).replaceAll(/^export /gm, '');
 const SOURCE = [
-  ...['PLAIN', 'QUIET', 'UNSURE', 'READS', 'APPEND', 'REFUSED', 'DATA', 'INERT'].map(constant),
-  ...['say', 'closed', 'unheld', 'posts'].map(constant),
+  CONTRACT,
+  ...['PLAIN', 'QUIET', 'UNSURE', 'READS'].map(constant),
+  ...['TOLD', 'marked', 'say', 'closed', 'unheld', 'posts'].map(constant),
   ...['whereOf', 'toldOf', 'lent', 'proxied', 'bodyFor', 'doorAnswer', 'sent'].map(defined),
   ...['lenderOf', 'dialAt', 'letGo', 'away', 'inert', 'unpacked'].map(defined),
   '({ whereOf, toldOf, lent })',
@@ -119,10 +125,10 @@ test("a lend's script read at a page's own origin is refused closed: no cookie, 
   assert.equal(res.status, 403);
   assert.equal(res.headers.get('x-svrngs-refused'), 'closed');
   assert.equal(res.headers.get('set-cookie'), null);
-  assert.equal(res.headers.get('content-type'), 'text/plain; charset=utf-8');
-  assert.equal(
-    await res.text(),
-    'This is not open to this page.',
+  assert.equal(res.headers.get('content-type'), 'application/json');
+  assert.deepEqual(
+    await res.json(),
+    { error: 'This is not open to this page.', kind: 'closed' },
     'svrngs’s words, never the code',
   );
   assert.deepEqual(sends, [
@@ -151,10 +157,11 @@ test('a write whose answer is lost is said once, 502 away, and the check after d
   const posted = await fetched(`${ORIGIN}/took`, { method: 'POST', body: 'an entry' });
   assert.equal(posted.status, 502);
   assert.equal(posted.headers.get('x-svrngs-refused'), 'away');
-  assert.equal(
-    await posted.text(),
-    'The computer lending this did not answer, so it may be off. What you sent may have gone through, so check before you send it again.',
-  );
+  assert.deepEqual(await posted.json(), {
+    error:
+      'The computer lending this did not answer, so it may be off. What you sent may have gone through, so check before you send it again.',
+    kind: 'away',
+  });
   cut = false;
   const checked = await fetched(`${ORIGIN}/took`);
   assert.equal(await checked.text(), '1 taken');

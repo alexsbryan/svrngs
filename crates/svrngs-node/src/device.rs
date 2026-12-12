@@ -7,7 +7,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::State;
-use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use iroh::{Endpoint, EndpointAddr};
@@ -18,7 +17,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 use crate::alpn::Alpn;
-use crate::door::LendRefusal;
+use crate::door::{refuse, Kind};
 use crate::iroh::{Duplex, Net};
 use crate::lend::{self, Audience, Lend, LendName, Program, Source, Terms};
 
@@ -410,7 +409,7 @@ pub(crate) async fn share(
 ) -> Response {
     match shared(&at.pipes, asked).await {
         Ok(shared) => Json(shared).into_response(),
-        Err(words) => LendRefusal::Closed.say(StatusCode::CONFLICT, words),
+        Err(words) => refuse(Kind::Closed, words),
     }
 }
 

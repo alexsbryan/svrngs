@@ -13,6 +13,7 @@
 // each a file of FILES.
 import { ask, go, late, no } from '../ui/machine.js?v=__VERSION__';
 import { get } from './routes.js?v=__VERSION__';
+import { ROUTE } from '../contract.js?v=__VERSION__';
 import * as group from './group-reading.js?v=__VERSION__';
 /** @import { Machine, Step, Store } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
@@ -316,7 +317,7 @@ export const HOME = (flows) => ({
   },
   io: {
     groups: ({ n: serial }) =>
-      get('/v1/groups').then(
+      get(ROUTE.GROUPS).then(
         /** @param {{ groups: Held[], key: string, share: number | null }} answer */
         (answer) => ({
           ...answer,

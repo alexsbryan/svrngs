@@ -110,7 +110,7 @@
   };
 
   // svrngs's own refusal of a subresource (lend.js `REFUSED`; door.rs
-  // `LendRefusal::say`): while the share is spent a large one is refused
+  // `refuse`): while the share is spent a large one is refused
   // `share`, its words in the body's `error`, and shown in a banner over
   // the page (share-refusal; RELAY_COMMONS design 3, "The words"), so
   // something that waits says why instead of stalling silently.

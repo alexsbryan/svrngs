@@ -9,7 +9,7 @@
 // page's own (enter.js `readLends`, dial.js `lends`), through the runtime
 // stood in for by phone-core.mjs: each computer, by key, answers
 // `/people/lends` with a body recorded in the shape node.rs `people_lends`
-// writes (:1025-1034), refuses as the door does (door.rs `LendRefusal::say`),
+// writes (:1025-1034), refuses as the door does (door.rs `refuse`),
 // fails as web/src/lib.rs `reach` refuses, or never answers. What the page
 // says is read as a person reads it: the heading (#status), the response
 // (#response), and the places drawn by their own views, function by
@@ -113,7 +113,7 @@ const answer = (more = {}) => ({
   version: VERSION,
   ...more,
 });
-// A refusal as the door says it (door.rs `LendRefusal::say`, `said`): its
+// A refusal as the door says it (door.rs `refuse`, `refuse_with`): its
 // status, its kind in the header and the body, and its words.
 const refusal = (status, kind, error) => ({
   status,

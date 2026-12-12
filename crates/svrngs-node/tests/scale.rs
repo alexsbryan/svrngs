@@ -1812,3 +1812,151 @@ async fn a_removed_member_is_answered_by_no_awake_computer_after_the_remover_s_r
          these did not answer at all: {silent:?}"
     );
 }
+
+/// The wall clock in Unix seconds.
+fn clock() -> i64 {
+    std::time::SystemTime::UNIX_EPOCH
+        .elapsed()
+        .unwrap()
+        .as_secs() as i64
+}
+
+/// Alex's rail holding `acts` lines by bo, every tenth a folder change over a hundred paths; folded once.
+fn a_journal_of(
+    acts: usize,
+    dir: &std::path::Path,
+) -> (
+    svrngs_node::RingRail,
+    svrngs_node::Op<svrngs_node::SignedOp>,
+) {
+    use svrngs_core::{sign_act, Change, ContentHash, Entry, SyncPath};
+    let rail = svrngs_node::RingRail::new(dir, Arc::new(signing(1)));
+    let people = [("alex", 1u8), ("bo", 2)]
+        .map(|(name, k)| (Person::parse(name).unwrap(), vec![actor_of(&signing(k))]));
+    rail.set_seed(GROUP, &Roster::new(people.into_iter().collect()))
+        .unwrap();
+    let (bo, start) = (signing(2), clock() - acts as i64 - 600);
+    let mut last: BTreeMap<usize, Entry> = BTreeMap::new();
+    let (mut prev, mut batch) = (None::<svrngs_node::Op<svrngs_node::SignedOp>>, Vec::new());
+    for i in 0..acts {
+        let act = match i % 10 {
+            9 => {
+                let path = SyncPath::parse(&format!("notes/{}.md", i % 100)).unwrap();
+                let base = last.insert(
+                    i % 100,
+                    Entry {
+                        key: actor_of(&bo),
+                        seq: i as u64,
+                        path: path.clone(),
+                    },
+                );
+                let now = Some((ContentHash::of(&i.to_be_bytes()), 64));
+                RailAct::Synced {
+                    folder: "Shared".into(),
+                    changes: vec![Change { path, now, base }],
+                }
+            }
+            _ => act(i),
+        };
+        let line = sign_act(
+            &bo,
+            GROUP,
+            start + i as i64,
+            i as u64,
+            prev.map(|p| p.id),
+            act,
+            None,
+            None,
+            None,
+        );
+        prev = Some(line.clone());
+        batch.push(line);
+        if batch.len() == 5_000 || i + 1 == acts {
+            rail.ingest_all(GROUP, &std::mem::take(&mut batch)).unwrap();
+        }
+    }
+    drop(rail.admission(GROUP).unwrap());
+    rail.digest(GROUP).unwrap();
+    (rail, prev.unwrap())
+}
+
+/// The median seconds over `rounds` of each step an inert act takes, in the order `steps` names them.
+fn an_inert_act_at(acts: usize, rounds: usize) -> [f64; 5] {
+    let dir = tempfile::tempdir().unwrap();
+    let (rail, mut prev) = a_journal_of(acts, dir.path());
+    let bo = signing(2);
+    let mut took: [Vec<f64>; 5] = Default::default();
+    let mut timed = |step: usize, f: &mut dyn FnMut()| {
+        let at = Instant::now();
+        f();
+        took[step].push(at.elapsed().as_secs_f64());
+    };
+    for i in 0..rounds {
+        timed(0, &mut || {
+            drop(rail.commit(GROUP, &Batch(vec![act(i)])).unwrap().unwrap())
+        });
+        let mut read = None;
+        timed(1, &mut || read = Some(rail.admission(GROUP).unwrap()));
+        timed(2, &mut || drop(rail.digest(GROUP).unwrap()));
+        let read = read.unwrap();
+        timed(3, &mut || drop(read.layout()));
+        drop(read);
+        let seq = prev.kind.seq + 1;
+        let line = svrngs_core::sign_act(
+            &bo,
+            GROUP,
+            clock(),
+            seq,
+            Some(prev.id.clone()),
+            act(i),
+            None,
+            None,
+            None,
+        );
+        timed(4, &mut || {
+            let took = rail.ingest_all(GROUP, std::slice::from_ref(&line)).unwrap();
+            assert_eq!(took, 1);
+            drop(rail.admission(GROUP).unwrap());
+        });
+        prev = line;
+    }
+    took.map(median)
+}
+
+/// **An act that moves no earlier verdict costs the same at any length of record**: at 100,000 within twice 1,000.
+#[test]
+#[ignore = "an instrument: run in release, `cargo test --release -p svrngs-node --test scale -- --ignored --exact an_inert_act_costs_the_same_at_any_length_of_record`"]
+fn an_inert_act_costs_the_same_at_any_length_of_record() {
+    let (small, large) = (
+        setting("SCALE_SMALL_RECORD", 1_000),
+        setting("SCALE_LARGE_RECORD", 100_000),
+    );
+    let rounds = setting("SCALE_ROUNDS", 41);
+    let (at_small, at_large) = (
+        an_inert_act_at(small, rounds),
+        an_inert_act_at(large, rounds),
+    );
+    let steps = [
+        "commit",
+        "admission",
+        "digest",
+        "layout",
+        "a peer's line, read",
+    ];
+    let mut over = Vec::new();
+    for ((step, s), l) in steps.iter().zip(at_small).zip(at_large) {
+        println!(
+            "{step}: {:.1} us at {small} acts, {:.1} us at {large}",
+            s * 1e6,
+            l * 1e6
+        );
+        if l > 2.0 * s {
+            over.push(format!("{step} {:.1}x", l / s));
+        }
+    }
+    assert!(
+        over.is_empty(),
+        "past twice the cost at {small} acts: {}",
+        over.join(", ")
+    );
+}

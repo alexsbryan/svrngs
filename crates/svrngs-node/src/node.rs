@@ -18,7 +18,7 @@ use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use svrngs_core::relay::{Meeting, Tier, Url};
 
-use crate::door::LENDS_ROUTE;
+use crate::door::{refuse, Kind, LENDS_ROUTE};
 use crate::iroh::{
     actor_key, key_actor, Admit, Alpn, Contact, Dialer, EndpointAddr, Fetch, IrohAcceptor,
     IrohTransport, Net, PublicKey, RelayConfig, SecretKey, Unsent,
@@ -228,7 +228,8 @@ impl Drop for Stop {
     fn drop(&mut self) {
         tracing::debug!(target: "node", "node: stopped, so its folders' tasks end and their store is shut");
         self.1.stopping.cancel();
-        n0_future::future::block_on(self.0.shutdown()).ok();
+        let shut = n0_future::future::block_on(self.0.shutdown());
+        tracing::debug!(target: "node", shut = ?shut, "node: its store shut, or why not, so a new node may reopen it");
     }
 }
 
@@ -307,7 +308,7 @@ impl Node {
             source,
         })?;
         let secret = SecretKey::from_bytes(&key.to_bytes());
-        let rail = Arc::new(RingRail::new(&data_dir, Arc::new(key)));
+        let rail = rail_at(&data_dir, key);
         let token = crate::api::kept_token(&data_dir)?;
         // Bound before the endpoint, so a refused address leaves no endpoint
         // dropped open.
@@ -754,7 +755,10 @@ impl Host {
     /// Unlistable groups are refused (#103).
     pub(crate) fn shared_with(&self, actor: &str) -> Result<(Groups, Option<Person>), Response> {
         let mut groups = self.rail.standings().ok_or_else(|| {
-            crate::door::LendRefusal::fault("the groups this computer is in cannot be read on it")
+            refuse(
+                Kind::Fault,
+                "the groups this computer is in cannot be read on it",
+            )
         })?;
         groups.retain(|(_, standing)| standing.contains_key(actor));
         let own = groups
@@ -990,6 +994,15 @@ fn answered(actor: &str, body: &[u8]) -> Answered {
 /// Where a member asks what the people of its groups lend (u4-5).
 pub const PEOPLE_LENDS_ROUTE: &str = "/people/lends";
 
+/// A lend as /people/lends lists it: as its lender's computer did, and what a carried app says of itself here.
+#[derive(Serialize)]
+struct Listed<'a> {
+    #[serde(flatten)]
+    lend: &'a Lending,
+    #[serde(flatten)]
+    said: Option<crate::folder::carried::Card>,
+}
+
 /// A lend as a member is told it: whose it is, their computer's key, the relay its group names (`null` when none), and
 /// the lend (DESIGN §3, call 4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1094,9 +1107,12 @@ async fn people_lends(
         removals = ?removals.as_ref().map(Vec::len), meets = ?meets.as_ref().map(|m| m.len()),
         "node: people's lends — answered what the people of the asker's groups lend, each with its lender's key");
     let mut body = serde_json::json!(unlisted);
-    let mut lent = Vec::from_iter(lent.iter().filter_map(|l| serde_json::to_value(l).ok()));
-    at.door.folders.said(&mut lent, &groups, &asker).await;
-    body["lent"] = lent.into();
+    let said = at.door.folders.said(&lent, &groups, &asker).await;
+    let lent = lent
+        .iter()
+        .zip(said)
+        .map(|(lend, said)| Listed { lend, said });
+    body["lent"] = serde_json::json!(lent.collect::<Vec<_>>());
     body["removals"] = serde_json::json!(removals);
     body["meets"] = serde_json::json!(meets);
     body["visiting"] = serde_json::json!(on.map(|each| each.concat()));
@@ -1195,3 +1211,28 @@ pub use tests_support::*;
 
 #[cfg(test)]
 mod tests;
+
+/// The file in the data dir where a computer keeps its own bounds (svrngs-core `Bounds`); absent, the design's.
+pub const BOUNDS_FILE: &str = "bounds.json";
+
+/// The rail over `data_dir`, signing with `key`, held to this computer's bounds.
+fn rail_at(data_dir: &std::path::Path, key: SigningKey) -> Arc<RingRail> {
+    Arc::new(RingRail::new(data_dir, Arc::new(key)).bounded(bounds_in(data_dir)))
+}
+
+/// This computer's bounds, read once at start: [`BOUNDS_FILE`]'s, else the design's, each field not read said at warn.
+fn bounds_in(data_dir: &std::path::Path) -> svrngs_core::Bounds {
+    let file = data_dir.join(BOUNDS_FILE);
+    let read = crate::declared::read_json::<serde_json::Value>(&file);
+    let read = read.inspect_err(|why| tracing::warn!(target: "node", file = %file.display(), why, "node: bounds.json cannot be read, so the design's bounds hold"));
+    let (bounds, unread) = read
+        .ok()
+        .flatten()
+        .map(|v| svrngs_core::Bounds::read(&v))
+        .unwrap_or_default();
+    for svrngs_core::pace::Unread { field, why, used } in unread {
+        tracing::warn!(target: "node", file = %file.display(), field, why, used, "node: a bound in bounds.json not read; the design's value is used");
+    }
+    tracing::info!(target: "node", ?bounds, "node: this computer's bounds on its own writing and on what it takes");
+    bounds
+}

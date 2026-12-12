@@ -1508,20 +1508,35 @@ fn a_udp_socket_is_held_by_its_last_user_while_its_pid_is_that_process() {
 #[cfg(target_os = "macos")]
 #[test]
 fn a_mac_udp_port_is_read_by_ntstat_as_it_is_now() {
-    let ours = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-    let port = ours.local_addr().unwrap().port();
-    let (read, took) = super::port(Raw::Udp, port, None).unwrap();
-    assert_eq!(took, Took::Datagram);
     let me = (std::process::id(), start(std::process::id()).unwrap());
+    // Another program (WebKit's networking, say) may hold the same port number on `::`: a port no other holds is taken.
+    let (ours, read, took) = (0..20)
+        .find_map(|_| {
+            let ours = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+            let (read, took) =
+                super::port(Raw::Udp, ours.local_addr().unwrap().port(), None).unwrap();
+            (read.sockets.len() == 1).then_some((ours, read, took))
+        })
+        .expect("a UDP port only this test holds, within 20 tries");
+    assert_eq!(took, Took::Datagram);
     let socket = &read.sockets[..];
-    assert_eq!(socket.len(), 1, "{read:?}");
     assert_eq!(
         (socket[0].holders.clone(), socket[0].at),
         ([me].into(), [127, 0, 0, 1].into())
     );
-    let game = Serving::new("udp", None);
+    drop(ours);
+    let (game, alone, took) = (0..20)
+        .find_map(|_| {
+            let game = Serving::new("udp", None);
+            let (alone, took) = super::port(Raw::Udp, game.1, None).unwrap();
+            let only = alone
+                .sockets
+                .iter()
+                .all(|s| s.holders.iter().all(|held| *held == game.pid()));
+            only.then_some((game, alone, took))
+        })
+        .expect("a game port only the game holds, within 20 tries");
     let approved = approved(Raw::Udp, &game, Some(game.pid())).unwrap();
-    let (alone, took) = super::port(Raw::Udp, game.1, None).unwrap();
     assert_eq!(binding::check(Some(&approved), &alone, &took), Ok(()));
     let kept = Serving::new("inflight", Some(game.1));
     let (now, took) = super::port(Raw::Udp, game.1, None).unwrap();

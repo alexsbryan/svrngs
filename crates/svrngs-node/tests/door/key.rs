@@ -250,7 +250,7 @@ async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
             "GET",
             format!("/lend/{label}/Auth/Keys"),
             mei_s.clone(),
-            "path",
+            "kept",
         ),
         (
             "its sign-in",

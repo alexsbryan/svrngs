@@ -49,6 +49,9 @@ mod confined;
 pub(crate) mod lent;
 #[path = "pace.rs"]
 mod pace;
+#[path = "pacing.rs"]
+mod pacing;
+pub(crate) use pacing::Waits;
 #[path = "swarm.rs"]
 mod swarm;
 #[path = "synced.rs"]
@@ -115,6 +118,8 @@ pub enum FolderError {
     NotShared(PathBuf),
     #[error("{0} has one version now, so there is nothing to choose")]
     Settled(String),
+    #[error("this computer is writing a lot, so its changes wait {0} seconds and then go as one")]
+    Paced(u64),
     #[error("{0} is gone from this computer, as when its disk is unplugged, so nothing was deleted for the group: plug it back in, or stop sharing the folder")]
     Vanished(PathBuf),
 }
@@ -157,6 +162,8 @@ pub struct Folders {
     loops: watch::Sender<synced::Loops>,
     /// The directories whose last step was refused, the directory itself gone or unreadable (synced.rs `step`).
     vanished: watch::Sender<BTreeSet<PathBuf>>,
+    /// The directories whose changes wait, and why (pacing.rs `Waits`), for the home page.
+    waits: watch::Sender<BTreeMap<PathBuf, pacing::Waits>>,
     /// Each person's app writes' and reads' due time, by group, app, first
     /// key and budget (carried.rs `Folders::refill`).
     sealed: watch::Sender<BTreeMap<(Asker, &'static str), i64>>,
@@ -167,6 +174,8 @@ pub struct Folders {
     answers: watch::Sender<lent::Answers>,
     /// Each lender whose path was not direct: until when it rests, and the wait it rested (lent.rs `takes_hash`).
     resting: watch::Sender<BTreeMap<String, (Instant, Duration)>>,
+    /// Each hash a fetch makes held for a group now ([`Folders::one_fetch`]).
+    fetching: watch::Sender<BTreeSet<(String, Hash)>>,
 }
 
 /// A group, an app of it, and a person's first key.
@@ -180,6 +189,8 @@ struct Layout {
     placed: Arc<[Placed]>,
     runs: Arc<Runs>,
     hashes: Arc<HashSet<ContentHash>>,
+    /// Keys whose lines wait on lines not held here ([`svrngs_core::Admission::awaiting`]): none of their files leaves.
+    awaiting: Arc<BTreeSet<String>>,
 }
 
 /// A file found under a synced directory: its path under it, where it is,
@@ -239,10 +250,12 @@ impl Folders {
             waiting: watch::Sender::new(BTreeMap::new()),
             loops: watch::Sender::new(BTreeMap::new()),
             vanished: watch::Sender::new(BTreeSet::new()),
+            waits: watch::Sender::new(BTreeMap::new()),
             sealed: watch::Sender::new(BTreeMap::new()),
             opened: watch::Sender::new(BTreeMap::new()),
             answers: Default::default(),
             resting: Default::default(),
+            fetching: Default::default(),
         };
         folders.placed_again().await;
         tracing::info!(target: "folder", untagged, "folder: the store is open");
@@ -330,6 +343,7 @@ impl Folders {
             placed,
             runs,
             hashes,
+            awaiting: admission.awaiting().into(),
         };
         self.layouts
             .send_modify(|m| drop(m.insert(group.into(), read.clone())));
@@ -477,6 +491,10 @@ impl Folders {
     ) -> Result<Recorded, FolderError> {
         let done = match self.host.rail.commit(group, act) {
             Ok(Ok(done)) => done,
+            Ok(Err(svrngs_core::Refused::Paced { retry_after })) => {
+                tracing::info!(target: "folder", namespace = group, folder, files, retry_after, "folder: not written — this computer has written its data lines for the hour, so the change waits");
+                return Err(FolderError::Paced(retry_after));
+            }
             Ok(Err(why)) => {
                 tracing::warn!(target: "folder", namespace = group, folder, ?why, "folder: not written — this computer does not stand in the folder's group");
                 return Err(FolderError::NotStanding(group.into()));
@@ -542,6 +560,7 @@ impl Folders {
         group: Option<&str>,
         holders: &[String],
     ) -> Result<Option<String>, Unheld> {
+        let _one = self.one_fetch(group.unwrap_or_default(), hash).await;
         let mut order: Vec<&String> = holders.iter().filter(|k| **k != self.host.actor).collect();
         let lately = self.unanswered.borrow().clone();
         order.sort_by_key(|k| lately.get(*k).is_some_and(|t| t.elapsed() < ASLEEP_FOR));
@@ -560,6 +579,19 @@ impl Folders {
             if local.is_complete() {
                 // A lend's fetch keeps no group's record: its placement's tag holds it.
                 let Some(group) = group else { return Ok(from) };
+                // Our own get can fill the store before its answer is read (a tell woke the loop): await it, not `anew`.
+                while from.is_none() {
+                    match gets.join_next().await {
+                        Some(Ok((part, h, Ok(_)))) => {
+                            let key: &String = order[h];
+                            tracing::debug!(target: "folder", %hash, part, holder = %key, "folder: whole once this fetch's own get was read, so the group's");
+                            from = Some(key.clone());
+                            self.ours_in(group, [hash]).await;
+                        }
+                        Some(_) => {}
+                        None => break,
+                    }
+                }
                 if from.is_none() && !self.ours_of(group, hash).await {
                     return self.anew(hash, group, &order).await.map(Some);
                 }
@@ -624,6 +656,18 @@ impl Folders {
                 }
             }
         }
+    }
+
+    /// Waits out another fetch of `hash` for `group`, then is the one until dropped: bytes it brought, whole before its
+    /// tag, aren't another group's.
+    async fn one_fetch(&self, group: &str, hash: Hash) -> OneFetch {
+        let key = (group.to_string(), hash);
+        let mut seen = self.fetching.subscribe();
+        while !self.fetching.send_if_modified(|f| f.insert(key.clone())) {
+            tracing::debug!(target: "folder", %hash, namespace = group, "folder: another fetch makes the hash held for the group; this one waits for it");
+            drop(seen.wait_for(|f| !f.contains(&key)).await);
+        }
+        OneFetch(self.fetching.clone(), key)
     }
 
     /// `hash`, held whole here for another group alone, asked whole again of `group`'s holders in turn: never taken as
@@ -749,6 +793,15 @@ impl Folders {
             self.host.transport.let_go(&peer.key, Alpn::Blobs);
         }
         done
+    }
+}
+
+/// A fetch's hold on its hash for its group, let go when the fetch ends ([`Folders::one_fetch`]).
+struct OneFetch(watch::Sender<BTreeSet<(String, Hash)>>, (String, Hash));
+
+impl Drop for OneFetch {
+    fn drop(&mut self) {
+        self.0.send_if_modified(|f| f.remove(&self.1));
     }
 }
 
@@ -1067,12 +1120,18 @@ const UNSYNCED: &str = "svrngs can't read which folders it syncs, so nothing was
 pub(crate) fn router(folders: Folders) -> Router {
     let put = axum::routing::put(blob::put).layer(axum::extract::DefaultBodyLimit::disable());
     Router::new()
-        .route("/v1/folders", post(ask))
+        .route("/v1/folders", post(ask).get(folders_gone))
         .route(STOP_ROUTE, post(stop))
         .route(PROGRAMS_ROUTE, post(carried::terms))
         .route("/v1/blob", put)
         .route("/v1/blob/{hash}", axum::routing::get(blob::get))
         .with_state(folders)
+}
+
+/// `GET /v1/folders`, which went with streaming (12d0ba2ff): `gone`, and where each group's folders are read now.
+async fn folders_gone() -> Response {
+    let why = "GET /v1/folders went with streaming: read each group's folders from GET /v1/groups, its `folders`";
+    crate::door::refuse(crate::door::Kind::Gone, why)
 }
 
 /// The members' route a computer asks of another what it holds of a hash

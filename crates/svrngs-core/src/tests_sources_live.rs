@@ -39,6 +39,7 @@ impl Group {
             roster: &self.roster,
             namespace: &self.ns,
             now,
+            data_an_hour: crate::DATA_AN_HOUR,
         };
         let Ok(done) = commit(&self.store, command, &author);
         done
