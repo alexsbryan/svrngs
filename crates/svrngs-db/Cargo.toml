@@ -49,6 +49,8 @@ object = { version = "0.41", default-features = false, features = ["read_core", 
 
 [dev-dependencies]
 tempfile = "3"
+# tests/db.rs waits by svrngs-node's tests/common/timing.rs, which reads and sleeps on tokio's clock.
+tokio = { version = "1", default-features = false, features = ["time"] }
 # What prune says it visited, heard at debug (tests/prune.rs), the version
 # the lock already holds.
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
