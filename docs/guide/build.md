@@ -562,23 +562,27 @@ page before and after a drawing.
 svrngs check 8000
 ```
 
-It asks your service what a lend's door would, and says for each line
+It asks your service what a lend's door would, with the headers a door
+sets for a person (here a made-up Ana: `x-svrngs-person: Ana`, her
+`x-svrngs-key`, `x-svrngs-user` and the rest), and says for each line
 whether it passed, failed, couldn't be judged, or never ran, with the fix:
 
 | Line | What it asks |
 |---|---|
-| answers at / | `GET /` answers |
+| answers at / | `GET /` answers; a 503 is not ready, as svrngs reads it, and nothing more is asked |
 | linked | its links are paths on your service; with no description linked, whether one sits where frameworks put one, or whether you show its code |
+| x-svrngs-append | each answer that names entries names a JSON list svrngs can read, `[{"group": …, "op": {"kind": …}}]` |
 | service-desc, service-doc, status | each answers |
 
 It lists each ask beyond `/` and your links before sending it, and never
-sends a write. It asks whether your description is there, not what it
+sends a write, so entries your service names only on a write are read
+when a person asks, and `x-svrngs-append` says never-ran. It asks whether your description is there, not what it
 says: to test that your service answers as it says, run a tool such as
 Schemathesis on a copy of your service. Its report is on standard output
 whatever it finds. It
 exits 0 when nothing failed, 1 when something did, 3 when it couldn't judge
-(nothing answered, or `/` or a link answered an error or didn't answer in
-time), and 4 when your service links no description and you don't show
+(nothing answered, `/` answered 503, or `/` or a link answered an error or
+didn't answer in time), and 4 when your service links no description and you don't show
 its code. A
 description is your service's own words. Your lend's terms, what it keeps
 back and who may open it, still decide what reaches your service.

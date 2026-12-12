@@ -167,3 +167,95 @@ fn share_says_the_links_it_read_in_a_line() {
     assert!(summary(Some(&links(By::Service, &[])), port).starts_with("It links no description"));
     assert!(summary(None, port).contains("`svrngs check 8080`"));
 }
+
+/// A service on a free port answering `/` with `status` and `heads`, and the headers each ask of it came with.
+async fn answering(
+    status: u16,
+    heads: &'static [(&'static str, &'static str)],
+) -> (
+    NonZeroU16,
+    tokio::sync::mpsc::UnboundedReceiver<axum::http::HeaderMap>,
+) {
+    let (tx, asked) = tokio::sync::mpsc::unbounded_channel();
+    let root = move |told: axum::http::HeaderMap| {
+        let _ = tx.send(told);
+        async move {
+            let status = axum::http::StatusCode::from_u16(status).unwrap();
+            let mut answer = (status, "a counter").into_response();
+            for (name, value) in heads {
+                let value = axum::http::HeaderValue::from_static(value);
+                answer.headers_mut().insert(*name, value);
+            }
+            answer
+        }
+    };
+    let app = axum::Router::new().route("/", axum::routing::get(root));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    (NonZeroU16::new(port).unwrap(), asked)
+}
+
+/// A service is told who asks as a lend's door tells it, for a made-up Ana, and entries it names in a list are read.
+#[tokio::test]
+async fn a_service_is_told_who_asks_and_entries_in_a_list_are_read() {
+    let list = &[(
+        "x-svrngs-append",
+        r#"[{"group": "house", "op": {"kind": "coming"}}, {"group": "house", "corrects": "a1", "op": null}]"#,
+    )];
+    let (port, mut asked) = answering(200, list).await;
+    let report = check(port).await;
+    assert_eq!(
+        verdicts(&report, Line::Appends),
+        [Verdict::Passed],
+        "{report}"
+    );
+    assert!(
+        report
+            .to_string()
+            .contains("/ names 2 entries svrngs can read"),
+        "{report}"
+    );
+    let told = asked.recv().await.unwrap();
+    let said = |name: &str| told.get(name).map(|v| v.to_str().unwrap().to_string());
+    let key = "7".repeat(64);
+    assert_eq!(said("x-svrngs-person").as_deref(), Some("Ana"));
+    assert_eq!(said("x-svrngs-key"), Some(key.clone()));
+    assert_eq!(said("x-svrngs-user"), Some(format!("Ana-{}", &key[..16])));
+    for name in ["x-svrngs-device", "x-svrngs-label", "x-svrngs-contract"] {
+        assert!(
+            said(name).is_some_and(|v| !v.is_empty()),
+            "{name}: {told:?}"
+        );
+    }
+}
+
+/// Plant: an object in `x-svrngs-append`, not a list, fails its line with the shape to send.
+#[tokio::test]
+async fn an_object_in_x_svrngs_append_fails_its_line() {
+    let object = &[(
+        "x-svrngs-append",
+        r#"{"group": "house", "op": {"kind": "coming"}}"#,
+    )];
+    let report = check(answering(200, object).await.0).await;
+    assert_eq!(
+        verdicts(&report, Line::Appends),
+        [Verdict::Failed],
+        "{report}"
+    );
+    assert_eq!(report.verdict().exit_code(), 1, "{report}");
+    assert!(report.to_string().contains("send a JSON list"), "{report}");
+}
+
+/// `/` answering 503 is not ready, as svrngs reads it: could-not-judge, nothing more asked.
+#[tokio::test]
+async fn a_503_at_root_is_not_ready() {
+    let report = check(answering(503, &[]).await.0).await;
+    assert_eq!(
+        verdicts(&report, Line::Answers),
+        [Verdict::CouldNotJudge],
+        "{report}"
+    );
+    assert_eq!(report.lines.len(), 1, "{report}");
+    assert!(report.to_string().contains("not ready"), "{report}");
+}

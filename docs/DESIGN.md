@@ -276,7 +276,10 @@ terminal asks the svrngs running here and shares only its current run,
 the password read from one line of standard input; with none running it
 shares nothing and exits 3, starting no svrngs that would not return
 (svrn-docs INTERFACE §15.7 row 14). `svrngs check <port>` prints its
-report on standard output whatever it finds, its verdict the exit code. A
+report on standard output whatever it finds, its verdict the exit code. It
+asks as a lend's door does, with a made-up person's headers, needing no
+group, and reads what the service names in `x-svrngs-append` as the door
+does (INTERFACE §15.6 (b)). A
 listener
 started by hand, or one another account runs, is shared while it runs,
 and again each time the same program starts again on its port (its
