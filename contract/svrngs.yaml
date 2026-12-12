@@ -675,6 +675,7 @@ components:
         - gone
         - unproven
         - room
+        - unheld
       # Each word's one status, and what happened. The list above is their order.
       x-svrngs-words:
         away:
@@ -738,6 +739,11 @@ components:
         room:
           status: 507
           means: The app's database here is as large as an app's may be on this computer.
+        unheld:
+          status: 503
+          means: >-
+            A phone holds no pass for the lend now, as after its worker restarted: open it again from the
+            group's page. 503, which Magnets and Saturday read as no computer answering, as they did.
     SqlWord:
       type: string
       description: >-

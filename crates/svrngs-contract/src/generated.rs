@@ -94,10 +94,12 @@ pub enum Kind {
     Unproven,
     /// The app's database here is as large as an app's may be on this computer.
     Room,
+    /// A phone holds no pass for the lend now, as after its worker restarted: open it again from the group's page. 503, which Magnets and Saturday read as no computer answering, as they did.
+    Unheld,
 }
 
 impl Kind {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Away,
         Self::Pass,
         Self::Unvouched,
@@ -117,6 +119,7 @@ impl Kind {
         Self::Gone,
         Self::Unproven,
         Self::Room,
+        Self::Unheld,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -140,6 +143,7 @@ impl Kind {
             Self::Gone => "gone",
             Self::Unproven => "unproven",
             Self::Room => "room",
+            Self::Unheld => "unheld",
         }
     }
 
@@ -164,6 +168,7 @@ impl Kind {
             Self::Gone => 410,
             Self::Unproven => 401,
             Self::Room => 507,
+            Self::Unheld => 503,
         }
     }
 

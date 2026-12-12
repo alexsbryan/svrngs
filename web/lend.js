@@ -749,7 +749,7 @@ const say = (kind, words, beside = {}) =>
   Response.json({ error: words, kind, ...beside }, marked(kind));
 // The two refusals a page meets at the pass and the lend, each in one set of
 // words (svrn-docs rings/ralph/REVIEW_FINDINGS.md #111): no pass held, and a lend the pass does not open.
-const unheld = () => say('pass', 'Open this again from your group’s page.');
+const unheld = () => say('unheld', 'Open this again from your group’s page.');
 const closed = () => say('closed', 'This is not open to this page.');
 
 // The shim (shim.js) for a lend's page, with the cookies its pages read,

@@ -320,6 +320,7 @@ it says, such as the group's `namespace`, is beside them too.
 | `gone` | 410 | What was asked is gone for good: a group an older svrngs made, or a file past its time | Don't ask again; say it's gone |
 | `unproven` | 401 | A program asked this computer's svrngs without the code made for its connection | Ask through `svrngs ask <route>`, or `apps/client/svrngs.mjs` |
 | `room` | 507 | Your app's database is as large as an app's may be on this computer | Keep less: archive or delete rows people are done with |
+| `unheld` | 503 | A phone holds no pass for the lend now, as after it restarted | Open it again from the group's page |
 
 `svrngs/sql`'s finer words, each in `refused` beside the word it's said
 with:
