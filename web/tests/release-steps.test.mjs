@@ -33,7 +33,8 @@
 // step done again on a second publish; the page's read-back removed (a
 // changed install.sh passed); svrngs-omarchy's own work not refused; the
 // Vercel CLI's files left in the site; a release built without Windows, a
-// failed Windows run taken, or one started for a commit not main's head.
+// failed Windows run taken, or one started for a commit not main's head;
+// a commit whose app contract is not frozen as its number built.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -161,6 +162,10 @@ function fixture(t) {
     'scripts/lean_check.py',
     'import sys\nassert sys.argv[1:] == ["--unshipped"]\nprint("apps/example/app.js")\n',
   );
+  // The app contract, frozen as its number, as scripts/contract.py --freeze leaves it.
+  put('crates/svrngs-contract/src/generated.rs', 'pub const CONTRACT: &str = "1.0";\n');
+  put('contract/svrngs.yaml', 'the contract\n');
+  put('contract/released/1.0.yaml', 'the contract\n');
   builds('prepare');
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 'release@example.invalid');
@@ -302,6 +307,23 @@ test('build refuses a release tree with changes of its own, and builds nothing',
   assert.match(said.stderr, new RegExp(`git -C ${f.work} status`));
   assert.deepEqual(said.asked('lockf'), []);
   assert.equal(f.git('-C', f.work, 'rev-parse', 'HEAD'), f.prepare);
+});
+
+test('build refuses a commit whose app contract is not frozen as its number, and builds nothing', (t) => {
+  const f = fixture(t);
+  f.put('contract/svrngs.yaml', 'the contract, grown\n');
+  f.git('commit', '-q', '-am', 'the contract grown, and still saying 1.0');
+  const grown = f.git('rev-parse', 'HEAD');
+  f.checked(grown);
+  f.canonical(grown);
+  const said = f.release('build', grown);
+  assert.equal(said.status, 1, said.stderr);
+  assert.match(
+    said.stderr,
+    /says 1\.0, and contract\/released\/ freezes no such document, so nothing was built/,
+  );
+  assert.deepEqual(said.asked('lockf'), []);
+  assert.ok(!existsSync(f.work));
 });
 
 test('build refuses a commit with no passing whole check from macOS and from Linux, and builds nothing', (t) => {

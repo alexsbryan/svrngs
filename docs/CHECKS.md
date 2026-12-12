@@ -332,7 +332,9 @@ law red.
 To freeze a version, prepare the release with
 `python3 scripts/contract.py --freeze`: it writes the document as its
 number when that number follows the last released (1.0 first), and the
-release's prepare commit holds what it wrote.
+release's prepare commit holds what it wrote. `scripts/release.sh build`
+refuses a commit whose document is not frozen as its number, so no number
+names two documents.
 
 ### Times are readings
 

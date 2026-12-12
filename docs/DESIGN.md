@@ -3924,7 +3924,9 @@ it starts or keeps that waits on it, as that program did
 (svrngs-keeper `machine::ensure`).
 
 A release begins as a commit: its RELEASES.md section and Cargo.toml's
-version, pushed. The whole `scripts/check.sh` then runs on that commit on a
+version, and the app contract frozen as its number where it changed
+(`python3 scripts/contract.py --freeze`; docs/CHECKS.md, "The app
+contract's releases"), pushed. The whole `scripts/check.sh` then runs on that commit on a
 Mac and in Linux's gate image (`scripts/gate/README.md`), and each notes
 its verdict on it: a whole run, on a tree with no tracked file changed,
 appends a line to the commit's note under `refs/notes/checks`, with the
@@ -3943,7 +3945,8 @@ typed as they are, so the page carries its release's signature
    Linux that exited 0, with no step that neither system could judge. They
    must also hold a passed `fresh jump walk` canonical group gate from each
    system. A missing verdict names the command that makes it. It refuses a
-   tree with changes of its own, deploys nothing, and saves the tag, commit and
+   commit whose app contract is not frozen as its number, a tree with
+   changes of its own, deploys nothing, and saves the tag, commit and
    site publish reads. Windows comes from GitHub's `windows-release` run of the
    commit, which build starts when none passed or is running, and waits
    for; a failed run stops the release (RELEASES.md, "Signing Windows");
