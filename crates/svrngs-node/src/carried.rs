@@ -653,10 +653,8 @@ impl Folders {
         let (rail, person) = (&self.host.rail, &people[key].person);
         let admission = rail.admission(group).ok().ok_or(UNREAD)?;
         if req.method() == Method::GET {
-            let read = crate::rail::ops_json(&admission);
-            let ops = read.as_ref().and_then(Value::as_array).ok_or(UNREAD)?;
+            let ops = admission.app_wire(app.as_str()).map_err(|_| UNREAD)?;
             let all: BTreeSet<_> = people.values().map(|m| &m.person).collect();
-            let ops = own_acts(ops, app.as_str());
             let spans = Some(admission.membership().spans());
             tracing::debug!(target: "folder", group, %app, spans = ?spans.as_ref().map(Vec::len), "carried: each person's time in the group, or none when its record is unread");
             // The page the group's https links print on, as `link` prints
@@ -1029,25 +1027,6 @@ async fn subscribed(
     (kind, Body::from_stream(rows)).into_response()
 }
 
-/// The app's own acts among `ops`, kinds without `<app>/`, and each correction voiding one: what its page reads and
-/// custody folds as Give's.
-pub(crate) fn own_acts(ops: &[Value], app: &str) -> Vec<Value> {
-    let prefix = format!("{app}/");
-    let own = |o: &Value| Some((o["payload"]["kind"].as_str()?.strip_prefix(&prefix)?).to_string());
-    let mine: BTreeSet<_> = (ops.iter().filter(|o| own(o).is_some()))
-        .filter_map(|o| o["id"].as_str())
-        .collect();
-    let voids_mine = |o: &Value| o["corrects"].as_str().is_some_and(|id| mine.contains(id));
-    let ops = (ops.iter().filter(|o| own(o).is_some() || voids_mine(o))).map(|o| {
-        let mut o = o.clone();
-        if let Some(kind) = own(&o) {
-            o["payload"]["kind"] = kind.into();
-        }
-        o
-    });
-    ops.collect()
-}
-
 /// The part of the record `act` writes in, its kind's first segment, a correction's target's: one decider for the ways
 /// to write (INTERFACE §15.7 row 7).
 pub(crate) fn part_of<'a>(read: &'a Admission, act: &'a Value) -> Option<&'a str> {
@@ -1083,24 +1062,9 @@ pub(crate) fn wait_refused(words: String, wait: impl std::fmt::Display) -> Respo
 /// A device-signed line taken at [`crate::rail::carry`] past its app's budget, the only door for a phone's lines. A
 /// line already counted is never over.
 pub(crate) fn line_spent(read: &Admission, line: &Op<SignedOp>) -> Option<Response> {
-    let part = |p: &svrngs_core::Payload| {
-        Some(p.app())
-            .filter(|app| !app.is_empty())
-            .map(str::to_string)
-    };
-    let of_corrected = || match &line.kind.act {
-        RailAct::Correct { corrects, .. } => read.app_of(corrects).map(str::to_string),
-        _ => None,
-    };
-    let app = line
-        .kind
-        .act
-        .payload()
-        .and_then(part)
-        .or_else(of_corrected)?;
-    let wait =
-        (!read.membership().counts(&line.id)).then(|| spent(read, &app, line.stands_as(), 1));
-    (wait.filter(|w| *w > 0)).map(|w| budget_refused(&app, w))
+    let app = read.charged_app(&line.kind.act)?;
+    let wait = (!read.membership().counts(&line.id)).then(|| spent(read, app, line.stands_as(), 1));
+    wait.filter(|w| *w > 0).map(|w| budget_refused(app, w))
 }
 
 /// [`Append`] with an app's budget counted under the group's write lock, so concurrent writes can't pass it: the app,

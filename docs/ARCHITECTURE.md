@@ -22,7 +22,9 @@ a set (`ActSet`, `act_set.rs`), admission of that set into one total order
 (`admit.rs`; only `admit` makes an `Admission`), whose state leaves the core
 only as a fold made there (`Admission::membership`, `Admission::invites`, `Admission::current_invite`
 in `project.rs`) or as
-`Wire`, the acts serialized for an app to fold, membership (`membership.rs`, the
+`Wire` for the full log and `Admission::app_wire` for one app's entries and corrections.
+The read and budget folds share `AdmittedOp::app`. Signed app writes use
+`Admission::charged_app` for local pacing. The core also owns membership (`membership.rs`, the
 interpreter's facts as every consumer reads them), the per-actor sync digest
 (`sync.rs`, `view.rs`), the write side (`command.rs`: `Command`, `commit`, the
 `Store` port, `Authored` and `Recorded`, which only `commit` makes), the

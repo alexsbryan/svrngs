@@ -44,6 +44,11 @@ pub enum PayloadError {
 }
 
 impl Payload {
+    pub(crate) fn part(&self) -> Option<&str> {
+        let app = self.app();
+        (!app.is_empty()).then_some(app)
+    }
+
     /// The app the act belongs to: its `kind`'s part before the first `/`,
     /// as the carried route names it; `""` for a kind of no app's.
     pub fn app(&self) -> &str {

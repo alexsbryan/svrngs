@@ -181,6 +181,11 @@ pub struct AdmittedOp {
 }
 
 impl AdmittedOp {
+    /// The entry's own app. A pure void has only its target's app.
+    pub(crate) fn app(&self) -> Option<&str> {
+        self.payload.as_ref().and_then(Payload::part)
+    }
+
     /// `op`, held as `id` and signed by the person whose first key is `first`, as the fold hands it to an app.
     pub(crate) fn of(
         id: OpId,
