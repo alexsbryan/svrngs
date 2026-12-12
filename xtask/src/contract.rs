@@ -271,28 +271,29 @@ fn typedefs(doc: &Value) -> Result<String, String> {
     Ok(out)
 }
 
-/// Each object schema as a serde struct, its field names held by the compiler; each field's type a parameter, `<Field>T`,
-/// the handler's own, which serializes as the schema says.
+/// Each object schema as a serde struct, its fields' names held by the compiler, their types parameters, the handler's
+/// own.
 fn structs(doc: &Value) -> Result<String, String> {
     let mut out = String::new();
     let schemas = part::<serde_yaml::Mapping>(doc, "components.schemas")?;
     for (name, s) in schemas.iter().filter(|(_, s)| s["properties"].is_mapping()) {
         let name = name.as_str().ok_or("a schema's name is text")?;
-        let (about, mut body) = (s["description"].as_str().unwrap_or(name), String::new());
+        let mut body = String::new();
         let types: Vec<_> = fields(s).map(|(f, ..)| variant(f) + "T").collect();
-        for ((f, req, p), t) in fields(s).zip(&types) {
+        for ((f, req, _), t) in fields(s).zip(&types) {
             let f = if f == "in" { "r#in" } else { f };
             let skip = if req { "" } else { SKIP };
             let t = if req { t.clone() } else { format!("Option<{t}>") };
-            body += &format!("    /// `{}`\n{skip}    pub {f}: {t},\n", ts(p));
+            body += &format!("{skip}    pub {f}: {t},\n");
         }
         let one = format!("pub struct {name}<{}> {{", types.join(", "));
         let many = format!("pub struct {name}<\n    {},\n> {{", types.join(",\n    "));
         let head = if one.len() <= 120 { one } else { many };
-        out += &format!("\n/// {about}\n#[derive(Debug, serde::Serialize)]\n{head}\n{body}}}\n");
+        out += &format!("\n/// `{name}`, as {DOCUMENT} says it.\n{DERIVE}{head}\n{body}}}\n");
     }
     Ok(out)
 }
 
-/// What a field the document doesn't require says when it is `None`: nothing.
+/// What each struct derives, and what a field the document doesn't require says when it is `None`: nothing.
+const DERIVE: &str = "#[derive(Debug, serde::Serialize)]\n";
 const SKIP: &str = "    #[serde(skip_serializing_if = \"Option::is_none\")]\n";
