@@ -24,11 +24,11 @@ const seen = {
   changing: new Map(),
 };
 
-/** A refusal as the route says it, `{refused, words}`, or 503's unreachable; our own words only where it gave none. */
+/** A refusal as the route says it, its `words` or `error`, or unreachable, `away` or 503; our own words only where it gave none. */
 async function why(res) {
   const body = await res.json().catch(() => null);
   trace('svrngs refused', { status: res.status, body });
-  const unreachable = res.status === 503 || body?.unreachable === true;
+  const unreachable = res.status === 503 || body?.kind === 'away';
   const words =
     typeof body?.words === 'string'
       ? body.words
