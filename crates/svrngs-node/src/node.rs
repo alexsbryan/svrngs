@@ -307,7 +307,7 @@ impl Node {
             source,
         })?;
         let secret = SecretKey::from_bytes(&key.to_bytes());
-        let rail = Arc::new(RingRail::new(&data_dir, Arc::new(key)));
+        let rail = rail_at(&data_dir, key);
         let token = crate::api::kept_token(&data_dir)?;
         // Bound before the endpoint, so a refused address leaves no endpoint
         // dropped open.
@@ -1191,3 +1191,28 @@ pub use tests_support::*;
 
 #[cfg(test)]
 mod tests;
+
+/// The file in the data dir where a computer keeps its own bounds (svrngs-core `Bounds`); absent, the design's.
+pub const BOUNDS_FILE: &str = "bounds.json";
+
+/// The rail over `data_dir`, signing with `key`, held to this computer's bounds.
+fn rail_at(data_dir: &std::path::Path, key: SigningKey) -> Arc<RingRail> {
+    Arc::new(RingRail::new(data_dir, Arc::new(key)).bounded(bounds_in(data_dir)))
+}
+
+/// This computer's bounds, read once at start: [`BOUNDS_FILE`]'s, else the design's, each field not read said at warn.
+fn bounds_in(data_dir: &std::path::Path) -> svrngs_core::Bounds {
+    let file = data_dir.join(BOUNDS_FILE);
+    let read = crate::declared::read_json::<serde_json::Value>(&file);
+    let read = read.inspect_err(|why| tracing::warn!(target: "node", file = %file.display(), why, "node: bounds.json cannot be read, so the design's bounds hold"));
+    let (bounds, unread) = read
+        .ok()
+        .flatten()
+        .map(|v| svrngs_core::Bounds::read(&v))
+        .unwrap_or_default();
+    for svrngs_core::pace::Unread { field, why, used } in unread {
+        tracing::warn!(target: "node", file = %file.display(), field, why, used, "node: a bound in bounds.json not read; the design's value is used");
+    }
+    tracing::info!(target: "node", ?bounds, "node: this computer's bounds on its own writing and on what it takes");
+    bounds
+}

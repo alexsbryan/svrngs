@@ -531,3 +531,92 @@ fn missing_nothing_agrees_with_the_slow_path() {
         "both answers exercised: {unread} unread, {slow} slow"
     );
 }
+
+/// One writer's backlog never keeps another's lines out of an offer (DESIGN §6). Plant: the key-order fill.
+#[test]
+fn a_hot_writer_with_a_backlog_never_keeps_the_others_out_of_an_offer() {
+    let mut writers: Vec<u8> = (1..=4).collect();
+    writers.sort_by_key(|seed| actor(*seed));
+    let (hot, rest) = (writers[0], &writers[1..]);
+    let mut held: Vec<_> = (0..1_000).map(|s| op(hot, s, 100 + s as i64)).collect();
+    held.extend(
+        rest.iter()
+            .flat_map(|w| (0..3).map(|s| op(*w, s, 100 + s as i64))),
+    );
+    let budget = wire_bytes(&held[..40]);
+    let (sent, more) =
+        ops_missing_from_within(&held, NS, &Ed25519Verifier, &Digest::default(), budget);
+    assert!(more, "control: the backlog did not fit");
+    for w in rest {
+        let theirs: Vec<u64> = sent
+            .iter()
+            .filter(|o| o.actor == actor(*w))
+            .map(|o| o.kind.seq)
+            .collect();
+        assert_eq!(theirs, [0, 1, 2], "writer {w} offered whole, in seq order");
+    }
+    let hot_seqs: Vec<u64> = sent
+        .iter()
+        .filter(|o| o.actor == actor(hot))
+        .map(|o| o.kind.seq)
+        .collect();
+    assert_eq!(
+        hot_seqs,
+        (0..hot_seqs.len() as u64).collect::<Vec<_>>(),
+        "the hot writer's lowest seqs"
+    );
+    assert!(
+        hot_seqs.len() > 9,
+        "the share the others left goes to it: {}",
+        hot_seqs.len()
+    );
+}
+
+/// A fold fed lines one at a time, in any order, its views extended where they can be, equals a fold fed them at once.
+#[test]
+fn a_view_extended_line_by_line_is_the_view_of_the_lines_held() {
+    let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+    let mut draw = |n: u64| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state % n
+    };
+    let (mut adds, mut extended) = (0, 0);
+    for round in 0..40 {
+        let mut lines = Vec::new();
+        for k in 1..=3u8 {
+            for seq in 0..1 + draw(12) {
+                lines.push(op(k, seq, seq as i64));
+                if draw(8) == 0 {
+                    lines.push(signed(&key(k), 1_000 + seq as i64, seq, record("beside")));
+                }
+            }
+        }
+        if round % 2 == 1 {
+            for i in (1..lines.len()).rev() {
+                lines.swap(i, draw(i as u64 + 1) as usize);
+            }
+        }
+        let (mut kept, mut held) = (DigestFold::default(), Vec::new());
+        for line in lines {
+            kept.add(crate::derive_id(&line, NS), &line);
+            adds += 1;
+            extended += usize::from(kept.stale.is_empty());
+            held.push(line);
+            let mut whole = DigestFold::default();
+            for l in &held {
+                whole.add(crate::derive_id(l, NS), l);
+            }
+            assert_eq!(
+                (kept.digest(), kept.same()),
+                (whole.digest(), whole.same()),
+                "round {round}"
+            );
+        }
+    }
+    assert!(
+        extended * 3 > adds,
+        "{extended} of {adds} adds extended a view"
+    );
+}

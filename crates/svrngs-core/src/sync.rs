@@ -3,7 +3,7 @@
 //! Replication by digest: a per-actor contiguous high-water mark, ~600 bytes, not snapshot push. A missing actor asks
 //! for all; everyone republishes all.
 
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::string::String;
 use alloc::string::ToString;
 use alloc::vec::Vec;
@@ -42,6 +42,33 @@ struct Actor {
     leaf: ContentHash,
 }
 
+impl Actor {
+    /// A leaf's start: whether there is a view, then the view.
+    fn leaf(view: Option<&View>) -> Vec<u8> {
+        let mut leaf = alloc::vec![u8::from(view.is_some())];
+        if let Some(v) = view {
+            leaf.extend([v.from.to_be_bytes(), v.mark.to_be_bytes()].concat());
+            crate::sig::field(&mut leaf, v.head.as_bytes());
+        }
+        leaf
+    }
+
+    /// The view and leaf with `id` at `seq`, as [`View::fold_pairs`] makes them, when the view ends at `seq - 1`.
+    fn extend(&mut self, actor: &str, seq: u64, id: &OpId) -> bool {
+        let Some(view) = self.view.as_mut().filter(|v| v.mark + 1 == seq) else {
+            return false;
+        };
+        let Some(head) = ContentHash::from_hex(&view.head) else {
+            return false;
+        };
+        view.head = View::step(head, seq, &id.to_string()).to_hex();
+        view.mark = seq;
+        self.leaf = ContentHash::of(&Self::leaf(Some(view)));
+        tracing::debug!(target: "rail:sync", actor, seq, "digest: the actor's view extended by its next line");
+        true
+    }
+}
+
 /// A copy's verified holdings hashed ([`DigestFold::same`]): equal exactly when two copies hold the same verified
 /// lines. Made by the fold or read as hex.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -52,9 +79,23 @@ impl DigestFold {
     /// Fold in one act already verified under its claimed actor, beside the
     /// id its content derives ([`authentic`]'s pairs).
     pub fn add(&mut self, id: OpId, op: &Op<SignedOp>) {
-        let run = self.runs.entry(op.actor.clone()).or_default();
-        run.entry(op.kind.seq).or_default().insert(id);
-        self.stale.insert(op.actor.clone());
+        let (actor, seq) = (&op.actor, op.kind.seq);
+        let run = self.runs.entry(actor.clone()).or_default();
+        let next = run.last_key_value().map(|(n, _)| n + 1) == Some(seq);
+        let at = run.entry(seq).or_default();
+        if !at.insert(id.clone()) {
+            return;
+        }
+        let fresh = next && !self.stale.contains(actor);
+        // Next after the actor's newest line: its view extends by it, reading none of the actor's other lines.
+        let extended = fresh
+            && self
+                .actors
+                .get_mut(actor)
+                .is_some_and(|a| a.extend(actor, seq, &id));
+        if !extended {
+            self.stale.insert(actor.clone());
+        }
     }
 
     /// Each stale actor's view and leaf folded again, together.
@@ -72,11 +113,7 @@ impl DigestFold {
             let view = mark.map(|mark| View::fold_pairs(&actor, 0, mark, &run));
             // Whether there is a view, the view, then each line above it by
             // `(seq, id)`: fixed widths, so no two holdings write one leaf.
-            let mut leaf = alloc::vec![u8::from(view.is_some())];
-            if let Some(v) = &view {
-                leaf.extend([v.from.to_be_bytes(), v.mark.to_be_bytes()].concat());
-                crate::sig::field(&mut leaf, v.head.as_bytes());
-            }
+            let mut leaf = Actor::leaf(view.as_ref());
             for (n, id) in above {
                 leaf.extend([&n.to_be_bytes()[..], id.as_bytes()].concat());
             }
@@ -138,22 +175,6 @@ pub fn ops_missing_from_within(
         // alone, and the receiver judges it.
         Err(_) => budget_bytes,
     };
-    // Each op onto `out` while it fits the budget (one always fits an empty `out`); `false` at the first that does not.
-    let fill = |ops: Vec<&Op<SignedOp>>, out: &mut Vec<Op<SignedOp>>, spent: &mut usize| {
-        for op in ops {
-            let cost = cost_of(op, budget_bytes);
-            if budget_bytes != NO_BUDGET
-                && !out.is_empty()
-                && spent.saturating_add(cost) > budget_bytes
-            {
-                return false;
-            }
-            *spent = spent.saturating_add(cost);
-            out.push(op.clone());
-        }
-        true
-    };
-
     let trusted = authentic(ops, namespace, verifier);
 
     // Actors in order, ops by `(seq, id)` with the derived id (U2), so equal holdings give byte-identical bodies and
@@ -173,16 +194,13 @@ pub fn ops_missing_from_within(
         .map(|(actor, held)| (actor, held.into_iter().map(|(_, op)| op).collect()))
         .collect();
 
-    let mut out: Vec<Op<SignedOp>> = Vec::new();
-    let mut spent: usize = 0;
-    let mut more = false;
+    // Each writer's offer in pieces sent whole: its lines past the peer's mark one by one, or a mismatch as one
+    // unit.
+    let mut queues: Vec<VecDeque<Vec<&Op<SignedOp>>>> = Vec::new();
     for (actor, held) in &by_actor {
         let Some(view) = theirs.get(*actor) else {
-            // Absent actor: absence asks for everything (module docs) — the
-            // first non-fitting op stops the walk and names `more`.
-            if !fill(held.clone(), &mut out, &mut spent) {
-                return (out, true);
-            }
+            // Absent actor: absence asks for everything (module docs).
+            queues.push(held.iter().map(|op| alloc::vec![*op]).collect());
             continue;
         };
         // What is held in the claimed run, and what is above its mark.
@@ -202,13 +220,9 @@ pub fn ops_missing_from_within(
         .head
             != view.head;
         if !mismatch {
-            if !fill(over, &mut out, &mut spent) {
-                return (out, true);
-            }
+            queues.push(over.into_iter().map(|op| alloc::vec![op]).collect());
             continue;
         }
-        // The mismatching window is one per-actor unit (the termination argument): the claimed run, then above the
-        // mark, all in this call or none.
         let unit: Vec<&Op<SignedOp>> = window.into_iter().chain(over).collect();
         tracing::debug!(
             actor = %crate::actor_prefix(actor),
@@ -217,18 +231,35 @@ pub fn ops_missing_from_within(
             ops = unit.len(),
             "rail sync: window_mismatch — the claimed run folds differently here, sending it as one unit"
         );
-        if unit.is_empty() {
-            continue;
-        }
-        let cost: usize = unit.iter().map(|op| cost_of(op, budget_bytes)).sum();
-        if budget_bytes != NO_BUDGET && !out.is_empty() && spent.saturating_add(cost) > budget_bytes
-        {
-            more = true;
-            continue;
-        }
-        spent = spent.saturating_add(cost);
-        out.extend(unit.into_iter().map(|op| (*op).clone()));
+        queues.extend((!unit.is_empty()).then(|| VecDeque::from([unit])));
     }
+
+    // By turns, a piece a writer: one whose next does not fit sends no more, as a line past it would only wait.
+    let (mut out, mut spent, mut more) = (Vec::new(), 0_usize, false);
+    while !queues.is_empty() {
+        for queue in &mut queues {
+            let Some(next) = queue.front() else { continue };
+            let cost: usize = next.iter().map(|op| cost_of(op, budget_bytes)).sum();
+            if budget_bytes != NO_BUDGET
+                && !out.is_empty()
+                && spent.saturating_add(cost) > budget_bytes
+            {
+                more = true;
+                queue.clear();
+                continue;
+            }
+            spent = spent.saturating_add(cost);
+            out.extend(next.iter().map(|op| (*op).clone()));
+            queue.pop_front();
+        }
+        queues.retain(|queue| !queue.is_empty());
+    }
+    tracing::debug!(
+        sent = out.len(),
+        spent,
+        more,
+        "rail sync: an offer filled by turns across writers"
+    );
     (out, more)
 }
 

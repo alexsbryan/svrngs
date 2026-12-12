@@ -24,6 +24,7 @@ impl RingJournal {
             roster,
             namespace: &self.namespace,
             now: now_unix(&self.namespace)?,
+            data_an_hour: svrngs_core::DATA_AN_HOUR,
         };
         match svrngs_core::commit(self, &fixture, &author)? {
             Ok(recorded) => Ok(recorded.lines()[0].clone()),
@@ -50,7 +51,7 @@ fn the_fold_of_the_kept_lines_is_the_fold_of_the_file_read_whole() {
     let same = |why: &str| {
         a.folded(&r).unwrap();
         let kept = a.log().held.derived.kept.clone().map(|(_, fold)| fold);
-        assert_eq!(kept, Some(read_whole(&a, &r)), "{why}");
+        assert_eq!(kept.as_deref(), Some(&read_whole(&a, &r)), "{why}");
     };
     for _ in 0..3 {
         a.append(record("x"), &key(1), &r, &Ed25519Verifier).unwrap();
@@ -106,7 +107,7 @@ fn the_kept_admission_is_the_fold_of_the_file_read_whole_gaps_included() {
             "the control: {why} has gaps"
         );
         for ask in ["first", "second"] {
-            assert_eq!(a.admission(seed).unwrap(), whole, "{why}, the {ask} ask");
+            assert_eq!(*a.admission(seed).unwrap(), whole, "{why}, the {ask} ask");
         }
     };
     a.append(record("x"), &key(1), &r, &Ed25519Verifier).unwrap();
@@ -142,8 +143,8 @@ fn the_kept_admission_is_the_fold_of_the_file_read_whole_gaps_included() {
     // The second ask answers from the slot, not a fold made again: a marker
     // put there is what it says.
     let marker = admit(&ActSet::of(&[]), &[], &r, NS, &Ed25519Verifier);
-    a.log().held.derived.kept = Some((r.clone(), marker.clone()));
-    assert_eq!(a.admission(&r).unwrap(), marker, "the second ask folded again");
+    a.log().held.derived.kept = Some((r.clone(), marker.clone().into()));
+    assert_eq!(*a.admission(&r).unwrap(), marker, "the second ask folded again");
 }
 
 /// **An offer kept for a digest is the offer of the file read whole** (RECHECK_TIER1.md §2); an unbudgeted ask is
@@ -214,4 +215,27 @@ fn an_offer_kept_for_a_digest_is_the_offer_of_the_file_read_whole() {
     a.append(record("v"), &key(1), &r, &Ed25519Verifier).unwrap();
     a.ops_missing_from_within(&peer, NO_BUDGET).unwrap();
     assert!(a.log().held.derived.offer.is_none(), "an unbudgeted answer is kept");
+}
+
+/// A line the log holds twice paces its writer once, as the fold holds it once (DESIGN §6). Plant: `Recent` counting
+/// every line read.
+#[test]
+fn a_line_held_twice_paces_its_writer_once() {
+    use std::io::Write;
+    use svrngs_core::tests_support::*;
+    let dir = tempfile::tempdir().unwrap();
+    let journal = RingJournal::open(dir.path(), NS).unwrap();
+    let line = signed(&key(2), 1_000, 0, record("once"));
+    assert_eq!(journal.ingest_all(std::slice::from_ref(&line)).unwrap(), 1);
+    let path = journal.dir().join("ring_oplog.jsonl");
+    let mut file = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+    writeln!(file, "{}", serde_json::to_string(&line).unwrap()).unwrap();
+    let actor = actor_of(&key(2));
+    let two = journal.read().unwrap().0.iter().filter(|o| o.id == line.id).count();
+    assert_eq!(two, 2, "control: the log holds the line twice");
+    assert_eq!(
+        journal.paced(&actor, 1_000, 2).unwrap(),
+        None,
+        "one line of two an hour"
+    );
 }

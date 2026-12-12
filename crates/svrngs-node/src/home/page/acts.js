@@ -11,6 +11,7 @@ import { placed } from './home-page.js?v=__VERSION__';
 import { Line as Direct } from './direct.js?v=__VERSION__';
 import * as wifi from './wifi.js?v=__VERSION__';
 import * as play from './play.js?v=__VERSION__';
+import { clock } from './group-folder.js?v=__VERSION__';
 /** @import { Group } from './group.js?v=__VERSION__' */
 /** @import { Step } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
@@ -46,7 +47,8 @@ export const holds = (state) => /** @type {Group[]} */ (state.groups).length > 0
 // whose answer, a state in a badge, and for none what to do, is said beside
 // its button (`CHECKED`) and takes the focus as the page opens again with
 // it. Its button is not yellow (look.css): a check for when something is
-// wrong.
+// wrong. Above all, each group this computer has written a lot in this hour,
+// and when its folders and apps write there again (DESIGN §3, item 7).
 /** @param {HOME.PlaceProps} props */
 function Network({ s: state }) {
   const answer = useRef(/** @type {HTMLSpanElement | null} */ (null));
@@ -54,9 +56,17 @@ function Network({ s: state }) {
   useEffect(() => {
     if (said) answer.current?.focus();
   }, []);
+  const paced = /** @type {Group[]} */ (state.groups ?? []).filter(
+    (group) => typeof group.paced === 'number',
+  );
+  const slowed = paced.map(
+    (group) =>
+      html`<p key=${group.id}>This computer is writing a lot in ${group.name ?? 'a group'}, so its shared folders and apps there wait until ${clock(group.paced ?? 0)} to sync their changes.</p>`,
+  );
   return html`
     <section id="network">
       <h2>On your network</h2>
+      ${slowed}
       <ul id="room">${wifi.part()}${play.part()}</ul>
       <p>To put an app on your TV, open it in its group and press Address.</p>
       <${Direct} />

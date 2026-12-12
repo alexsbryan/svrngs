@@ -1,31 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What a folder decides alone: an app's write budget, what Run is told, a walked path's name.
+//! What a folder decides alone: what Run is told, a walked path's name.
 
 use super::*;
-
-/// A token holder's entries can overdraw the budget; the app's next write waits one refill, not one each. The rest is
-/// held at tests/carried.rs.
-#[test]
-fn an_overdrawn_write_budget_waits_one_refill_and_no_more() {
-    use super::carried::wait_after;
-    let at = 1_000_000;
-    assert_eq!(wait_after(std::iter::repeat_n(at, 199), at), 0, "room left");
-    assert_eq!(
-        wait_after(std::iter::repeat_n(at, 200), at),
-        18,
-        "just empty"
-    );
-    assert_eq!(
-        wait_after(std::iter::repeat_n(at, 5_000), at),
-        18,
-        "overdrawn"
-    );
-    assert_eq!(
-        wait_after(std::iter::repeat_n(at, 5_000), at + 18),
-        0,
-        "refilled"
-    );
-}
 
 /// Run is told every synced directory, each group's (synced.rs `syncing_in`); an unreadable list refuses. Planted: one
 /// group's directories alone.

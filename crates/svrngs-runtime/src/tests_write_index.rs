@@ -26,6 +26,7 @@ fn a_batch_append_continues_the_counter_contiguously() {
         roster: &r,
         namespace: NS,
         now: 1,
+        data_an_hour: svrngs_core::DATA_AN_HOUR,
     };
     let recorded = svrngs_core::commit(&journal, &Batch(batch), &author).unwrap().unwrap();
     let ops = recorded.lines();

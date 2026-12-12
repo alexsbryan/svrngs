@@ -14,13 +14,16 @@ pub mod alpn;
 pub mod app;
 pub mod authority;
 pub mod borrow;
+pub mod budget;
 mod command;
+mod extend;
 pub mod grant;
 mod hash;
 pub mod joining;
 pub mod link;
 mod membership;
 mod op;
+pub mod pace;
 pub mod pass;
 mod payload;
 mod project;
@@ -50,9 +53,10 @@ pub use act_set::ActSet;
 pub use admit::{admit, body_json, Admission, AdmittedOp, GapClass, RailGap};
 pub use authority::{approve_in_open, ApprovalFault};
 pub use command::{
-    commit, Author, Authored, Command, Held, Recorded, Refused, Store, Tip, Uncounted,
+    commit, Author, Authored, Command, Held, Kept, Recorded, Refused, Store, Tip, Uncounted,
 };
 pub use membership::*;
+pub use pace::{Bounds, Recent, DATA_AN_HOUR};
 pub use payload::{Payload, PayloadError, MAX_PAYLOAD_BYTES};
 pub use project::Wire;
 pub use record::{Append, AppendRefusal};
@@ -402,6 +406,30 @@ impl Redemption {
 }
 
 impl RailAct {
+    /// Whether this act moves no verdict but its own: a data line, which pace counts and the fold extends by (DESIGN §6).
+    // No wildcard: a new kind says. An authority act, Signers and Holders included, is never data.
+    pub fn inert(&self) -> bool {
+        match self {
+            RailAct::Record { .. }
+            | RailAct::Seal
+            | RailAct::Synced { .. }
+            | RailAct::Runs { .. }
+            | RailAct::Relay { .. } => true,
+            RailAct::Authority { .. }
+            | RailAct::Correct { .. }
+            | RailAct::Admit { .. }
+            | RailAct::Remove { .. }
+            | RailAct::HandOn { .. }
+            | RailAct::Invite { .. }
+            | RailAct::Visit(_)
+            | RailAct::Signers { .. }
+            | RailAct::Holders { .. }
+            | RailAct::Meets { .. }
+            | RailAct::GuestSlots { .. }
+            | RailAct::Accept { .. } => false,
+        }
+    }
+
     /// The app's act it states: a record's, or a correction's replacement.
     pub fn payload(&self) -> Option<&Payload> {
         match self {
@@ -564,6 +592,10 @@ pub enum RailError {
     /// it is the 422 body an app shows a person.
     #[error("refused: {0}")]
     Rejected(String),
+    /// This computer has written its data lines for the hour ([`Refused::Paced`]): nothing was written; it may write
+    /// again in `retry_after` seconds.
+    #[error("this computer is writing a lot, so it waits {retry_after} seconds before its next change goes")]
+    Paced { retry_after: u64 },
     /// Authoring under a key with no standing in this namespace. A variant, not a Rejected sentence, so renderers match
     /// the type, never the 422 prose (§2.1).
     #[error(

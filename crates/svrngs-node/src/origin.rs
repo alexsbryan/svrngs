@@ -633,10 +633,8 @@ async fn appended(
         let app = app.ok_or(Unwritten::OtherPart)?;
         let body = serde_json::to_vec(act).unwrap_or_default();
         let shaped = app.act(&body).ok_or(Unwritten::Unread)?;
-        let ops = serde_json::to_value(read.wire()).unwrap_or_default();
-        let ops = ops.as_array().map_or(&[][..], Vec::as_slice);
         match shaped.get("corrects") {
-            Some(id) if !crate::folder::carried::of_kind(ops, app.as_str(), id) => {
+            Some(id) if !crate::folder::carried::of_kind(&read, app.as_str(), id) => {
                 Err(Unwritten::OtherPart)
             }
             _ => Ok((group.unwrap_or_default().to_string(), shaped, app)),
