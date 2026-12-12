@@ -23,3 +23,32 @@ async fn a_full_database_is_room_at_507_never_503() {
         "Magnets and Saturday read `words`, else `error`"
     );
 }
+
+/// A subscription past its person's most says why it ended, in a last `event: ended` an `EventSource` skips, never in
+/// silence. Planted: the stream ended with no event.
+#[tokio::test]
+async fn a_subscription_past_the_most_says_it_ended_in_a_last_event() {
+    use http_body_util::BodyExt;
+    let dir = tempfile::tempdir().unwrap();
+    let states = svrngs_db::States::new(dir.path(), svrngs_core::SigningKey::from_bytes(&[1; 32]));
+    let schema = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL);\n";
+    let db = states.open("g", "board", Some(schema));
+    let db = db.unwrap_or_else(|r| panic!("refused {r:?}: {r}"));
+    let asker: Asker = ("g".into(), "board".into(), "ana".into());
+    let (opening, newer) = watch::channel(BTreeMap::from([(asker.clone(), 1)]));
+    let q = "SELECT id FROM cards".to_string();
+    let said = subscribed(db, q, (false, || true), (newer, asker.clone(), 1)).await;
+    let mut body = said.into_body();
+    let first = body.frame().await.unwrap().unwrap().into_data().unwrap();
+    assert_eq!(first, "data: {\"more\":false,\"rows\":[]}\n\n");
+    // The person opens their ninth while the first is open.
+    opening.send_modify(|o| _ = o.insert(asker, 1 + SUBSCRIPTIONS_MOST));
+    let last = tokio::time::timeout(std::time::Duration::from_secs(10), body.collect()).await;
+    let last = String::from_utf8(last.unwrap().unwrap().to_bytes().to_vec()).unwrap();
+    let said = last.strip_prefix("event: ended\ndata: ");
+    let said: Value =
+        serde_json::from_str(said.unwrap_or_else(|| panic!("{last}")).trim_end()).unwrap();
+    assert_eq!(said["kind"], "limit", "{said}");
+    let words = said["error"].as_str().unwrap();
+    assert!(words.contains("at most 8 subscriptions"), "{words}");
+}

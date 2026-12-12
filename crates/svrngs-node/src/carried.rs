@@ -944,8 +944,8 @@ fn refused(r: &Refused) -> Response {
     told(r.said(), r.to_string())
 }
 
-/// `q`'s rows as an event stream, now and on each change. A first refusal answers in the stream's place; later, or once
-/// the asker falls, it ends.
+/// `q`'s rows as an event stream, now and on each change. A first refusal answers in the stream's place; a later end, past
+/// the most, the asker fallen or a read refused, is said in a last `event: ended`, `{error, kind}`.
 async fn subscribed(
     db: Arc<Db>,
     q: String,
@@ -956,20 +956,20 @@ async fn subscribed(
         Ok(first) => first,
         Err(r) => return refused(&r),
     };
-    let rows = n0_future::stream::unfold((db.watch(), newer, Some(first), None), move |at| {
+    let rows = n0_future::stream::unfold(Some((db.watch(), newer, Some(first), None)), move |at| {
         let (db, q, stands, asker) = (db.clone(), q.clone(), stands.clone(), asker.clone());
         async move {
-            let (mut changed, mut newer, mut now, last) = at;
-            loop {
+            let (mut changed, mut newer, mut now, last) = at?;
+            let (kind, words) = loop {
                 // One past its person's most here ends.
                 let opened = newer.borrow().get(&asker).copied();
-                opened
-                    .is_none_or(|n| n - nth < SUBSCRIPTIONS_MOST)
-                    .then_some(())?;
+                if opened.is_some_and(|n| n - nth >= SUBSCRIPTIONS_MOST) {
+                    break (Kind::Limit, format!("{} keeps at most {SUBSCRIPTIONS_MOST} subscriptions open for you on this computer, so this one, the oldest, ended. Close a tab, or subscribe to fewer queries.", db.app));
+                }
                 let rows = now.take().filter(|r| last.as_ref() != Some(r));
                 if let Some(rows) = rows {
                     let event = Ok::<_, std::convert::Infallible>(format!("data: {rows}\n\n"));
-                    return Some((event, (changed, newer, None, Some(rows))));
+                    return Some((event, Some((changed, newer, None, Some(rows)))));
                 }
                 // A change, or a subscription the person opened since, which may make this one past the most; or the
                 // door's sweep, so a removal ends it with no change.
@@ -982,14 +982,22 @@ async fn subscribed(
                 if !(swept && stands) {
                     tracing::debug!(target: "folder", group = db.group, app = db.app, swept, stands, "carried: a subscription's asker still stands in the group as its database changes or the sweep asks, else the stream ends");
                 }
-                stands.then_some(())?;
+                if !stands {
+                    break (Closed, "You are no longer in this group.".into());
+                }
                 if swept {
                     continue;
                 }
                 let again = read(&db, q.clone(), Vec::new(), others).await;
                 tracing::debug!(target: "folder", group = db.group, app = db.app, refused = ?again.as_ref().err(), "carried: a subscription read again as its database changed, its rows pushed if they differ, or it ends");
-                now = Some(again.ok()?);
-            }
+                match again {
+                    Ok(rows) => now = Some(rows),
+                    Err(r) => break (r.said().kind(), r.to_string()),
+                }
+            };
+            tracing::debug!(target: "folder", group = db.group, app = db.app, kind = kind.as_str(), "carried: a subscription ended, said in its last event, `ended`");
+            let said = json!({ "error": words, "kind": kind });
+            Some((Ok(format!("event: ended\ndata: {said}\n\n")), None))
         }
     });
     let kind = [(header::CONTENT_TYPE, "text/event-stream")];

@@ -66,7 +66,11 @@ paths:
             type: string
       responses:
         "200":
-          description: The event stream.
+          description: >-
+            The event stream: each event's `data:` a read's answer. One that ends, past the most a person
+            keeps open, its asker out of the group, or a read refused, says why in a last `event: ended`,
+            its `data:` `{error, kind}`, which an `EventSource` gives a listener for `ended`, never
+            `onmessage`.
         default:
           $ref: "#/components/responses/Refused"
     post:
