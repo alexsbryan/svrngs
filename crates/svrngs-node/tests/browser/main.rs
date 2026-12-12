@@ -929,8 +929,8 @@ async fn a_lend_worker_that_reads_no_store_dials_with_the_pass_its_start_page_ha
     );
     assert_eq!(
         seen["unheld"],
-        json!({ "status": 503, "refused": "pass" }),
-        "a worker holding no pass must answer a fetch itself, marked svrngs's:\n{shown:#}"
+        json!({ "status": 403, "refused": "pass" }),
+        "a worker holding no pass must answer a fetch itself, marked svrngs's, at `pass`'s one status:\n{shown:#}"
     );
     let stopped = trace_of(&seen, "stoppedTrace");
     let logged = |words: &str| {
