@@ -2,8 +2,8 @@
 // §7): `build` builds the commit that set Cargo.toml's version, by that
 // commit's own build scripts, in the worktree kept beside the checkout and
 // under the gate lock, and saves what `publish` reads; `publish` signs only
-// a commit on origin/main, once, then makes the GitHub release, publishes
-// the page and reads it back, and makes both Arch packages, skipping each
+// a commit on origin/main, once, then makes the GitHub release, puts it on
+// svrngs's relay, publishes the page and reads it back, and makes both Arch packages, skipping each
 // step already done, so a publish that stopped is run again as it is.
 //
 // Each test makes a repository of its own, svrngs's files release.sh reads
@@ -13,7 +13,9 @@
 // vercel keeps the site it deploys, curl serves it back and gh keeps the
 // release it makes and plays GitHub's Windows builds, so nothing is built,
 // locked, fetched, published or asked of the internet. scripts/arch-package.py is a stand-in that writes
-// the PKGBUILD's version. On a host without shasum, the fixture supplies a
+// the PKGBUILD's version, and scripts/deploy-relay.sh one that keeps what
+// it was asked, its --check passing once the tag was deployed, and its
+// deploy failing while relay.fails stands. On a host without shasum, the fixture supplies a
 // sha256sum-backed copy for its release command. gpg is real, its home an
 // empty folder, so no key this computer keeps can sign; the publishing tests make a throwaway key
 // there.
@@ -33,7 +35,9 @@
 // step done again on a second publish; the page's read-back removed (a
 // changed install.sh passed); svrngs-omarchy's own work not refused; the
 // Vercel CLI's files left in the site; a release built without Windows, a
-// failed Windows run taken, or one started for a commit not main's head.
+// failed Windows run taken, or one started for a commit not main's head;
+// the page published before the relay deploy, the deploy done again when
+// the relay runs the tag, or a page published after the deploy failed.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -158,6 +162,12 @@ function fixture(t) {
       'print(json.dumps({"state": "passed", "pkgver": sys.argv[1]}))\n',
   );
   put(
+    'scripts/deploy-relay.sh',
+    `#!/bin/sh\necho "deploy-relay $*" >>"${asked}"\n` +
+      `case "$*" in *--check*) [ -e "${at}/relay.$2" ] ;; *) [ ! -e "${at}/relay.fails" ] && touch "${at}/relay.$2" ;; esac\n`,
+    0o755,
+  );
+  put(
     'scripts/lean_check.py',
     'import sys\nassert sys.argv[1:] == ["--unshipped"]\nprint("apps/example/app.js")\n',
   );
@@ -251,7 +261,7 @@ function fixture(t) {
       rmSync(asked, { force: true });
       const said = spawnSync(join(repo, 'scripts/release.sh'), args, { env, encoding: 'utf8' });
       const all = existsSync(asked) ? readFileSync(asked, 'utf8').trim().split('\n') : [];
-      return { ...said, asked: (tool) => all.filter((l) => l.startsWith(`${tool} `)) };
+      return { ...said, all, asked: (tool) => all.filter((l) => l.startsWith(`${tool} `)) };
     },
     state() {
       return readFileSync(join(work, 'target/release.state'), 'utf8');
@@ -603,6 +613,16 @@ test('publish signs, releases on GitHub, publishes the page and reads it back, t
   ];
   files.push('install.sh', 'install.sh.sig', 'svrngs-release-key.asc');
   assert.deepEqual(gh.slice(6).sort(), files.map((n) => join(get, n)).sort());
+  // The release on the relay, asked whether it runs it first, and before the page.
+  assert.deepEqual(said.asked('deploy-relay'), [
+    'deploy-relay --tag v1.0.0 --check',
+    'deploy-relay --tag v1.0.0',
+  ]);
+  const deployed = said.all.indexOf('deploy-relay --tag v1.0.0');
+  assert.ok(
+    deployed < said.all.findIndex((l) => l.startsWith('vercel deploy')),
+    said.all.join('\n'),
+  );
   // The page, published, and none of the Vercel CLI's files left in the site.
   assert.deepEqual(said.asked('vercel'), [
     `vercel link --yes --project svrngs-page --scope svrnmesh --cwd ${f.site}`,
@@ -626,6 +646,7 @@ test('publish signs, releases on GitHub, publishes the page and reads it back, t
   const again = f.release('publish');
   assert.equal(again.status, 0, again.stderr);
   assert.deepEqual(again.asked('vercel'), []);
+  assert.deepEqual(again.asked('deploy-relay'), ['deploy-relay --tag v1.0.0 --check']);
   assert.deepEqual(again.asked('bump'), []);
   assert.ok(!again.asked('gh').some((l) => l.startsWith('gh release create')));
   assert.equal(f.git('rev-parse', 'origin/main'), main);
@@ -640,6 +661,19 @@ test('publish refuses a site signed by a key that is not the release key at its 
   assert.match(said.stderr, /it is not the release key at [0-9a-f]{8}/);
   assert.equal(f.git('tag', '-l'), '');
   assert.deepEqual([...said.asked('gh'), ...said.asked('vercel')], []);
+});
+
+test('publish publishes no page while the release is not on the relay', (t) => {
+  const f = fixture(t);
+  keyed(f);
+  writeFileSync(join(f.at, 'relay.fails'), '');
+  const said = f.release('publish');
+  assert.equal(said.status, 1, said.stderr);
+  assert.match(
+    said.stderr,
+    /v1\.0\.0 is not on svrngs's relay, as above, so its page was not published/,
+  );
+  assert.deepEqual(said.asked('vercel'), []);
 });
 
 test('publish refuses a page that serves other than what was signed', (t) => {

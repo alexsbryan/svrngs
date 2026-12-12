@@ -3945,7 +3945,10 @@ typed as they are, so the page carries its release's signature
    `get/SHA256SUMS.sig` checks against the commit's
    `svrngs-release-key.asc` in a keyring of its own; a site signed by any
    other key is refused before its tag. It then pushes the tag, makes the
-   GitHub release, publishes the page, leaving none of the Vercel CLI's
+   GitHub release, and puts that release on svrngs's relay
+   (`scripts/deploy-relay.sh --tag`, skipped when `--check` finds the relay
+   running it and answering), so no computer the page updates meets an
+   older relay. Then it publishes the page, leaving none of the Vercel CLI's
    files in the site, and reads it back: the page's sums, their signature
    and `install.sh` must be what was signed. Last come pacman's packages,
    below, whose script reads the GitHub release back. The GitHub release,
@@ -3992,7 +3995,10 @@ run in which the two scenes did not both run.
 publish reads the commit's `cli::SHIPPED` (§3, "Where a computer meets
 its groups"): a build at n0's relays they go on with and say so; a build at
 svrngs's they refuse while the relay `DEFAULT_RELAY` names does not answer
-(`scripts/relay-answers.sh`); a switch they cannot read they refuse.
+(`scripts/relay-answers.sh`); a switch they cannot read they refuse. Either
+way the relay is given each release: `deploy-relay.sh` installs the tag's
+GitHub release, its sums checked against the release key the tag holds, and
+builds nothing, so the relay runs the bytes its clients run.
 
 The release's own last step is pacman's package. `scripts/arch-package.py
 <version>` reads the GitHub release back, checking it against the release
