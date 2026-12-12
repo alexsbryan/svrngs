@@ -919,7 +919,8 @@ test('each grid of the index is under the sentence its cells share, and a cell s
   const name = '#home .index > ul > li > span.name';
   assert.deepEqual(page.text(name), ['bo’s echo (k)', 'bo’s game (k)', 'your mine (k)']);
   const look = readFileSync(new URL('look.css', HOME), 'utf8');
-  assert.match(look, /^\.also, div\.index \.name \{ display: block; \}$/m);
+  assert.match(look, /^ {2}\.also \{ display: block; \}$/m);
+  assert.match(look, /^ {2}div\.index \{(?:\n.*)*?\n {4}\.name \{ display: block; \}$/m);
   assert.doesNotMatch(look.match(/^.*label\.port \{.*$/m)?.[0] ?? 'none', /float|none/);
   assert.deepEqual(
     [
@@ -1204,8 +1205,9 @@ test('each lend is one line, its settings on its page, and the wide button is th
   for (const words of ['Save who can open this', 'Stop lending'])
     assert.ok(!more.includes(words), `${words}: ${more.join()}`);
   const look = readFileSync(new URL('look.css', HOME), 'utf8');
-  assert.deepEqual(look.match(/^.*#lent button.*$/gm), [
-    'tbody#lent button { width: 100%; text-align: left; }',
+  // The one button drawn as wide as its cell is the phone's.
+  assert.deepEqual(look.match(/^.*button[^{\n]*\{[^}\n]*\bwidth: 100%.*$/gm), [
+    '  tbody#lent button { width: 100%; text-align: left; }',
   ]);
   const phone = readFileSync(new URL('../../page/lent-index.js', import.meta.url), 'utf8');
   assert.ok(phone.includes('<tbody id="lent">'));
@@ -1233,9 +1235,11 @@ test('a bundle’s other lend is a line as its main’s is, under it', async () 
   ];
   const page = await home(ada({ lent }), '/?view=computer');
   const look = readFileSync(new URL('look.css', HOME), 'utf8');
-  // The first rule whose selector ends at `tag` and whose declarations start `what`.
-  const rule = (tag, what) =>
-    look.match(new RegExp(`^(#lent[^{]* ${tag}) \\{ ${what}`, 'm'))?.[1] ?? 'none';
+  // The first rule nested under `#lent` whose selector ends at `tag` and whose declarations start `what`.
+  const nested = look.slice(look.indexOf('\n  #lent {\n'));
+  const found = (tag, what) =>
+    nested.match(new RegExp(`^ {4}([^{]* ${tag}) \\{ ${what}`, 'm'))?.[1];
+  const rule = (tag, what) => (found(tag, what) ? `#lent ${found(tag, what)}` : 'none');
   const lines = page.all(rule('li', 'display: flex; flex-wrap: wrap; align-items: baseline'));
   const configured = (li) =>
     li.childNodes.some((a) => a.localName === 'a' && words(a) === 'Configure');

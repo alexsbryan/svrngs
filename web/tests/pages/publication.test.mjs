@@ -145,7 +145,7 @@ test('the host’s controls: each phase drawn from its receipt, one post a press
   assert.equal(words(code), ADDRESS);
   // Large to read aloud, by look.css's rule: neither page runs an inline style.
   assert.equal(code.getAttribute('class'), 'aloud');
-  assert.match(LOOK, /\.publication \.aloud \{ font-size: 1\.4em; \}/);
+  assert.match(LOOK, /^ {2}\.publication \{.*(?:\n.*)*?\n {4}\.aloud \{ font-size: 1\.4em; \}/m);
   assert.match(controls(page), /Ends .+Keep this computer on and awake until everyone’s in\./);
   await pressed(page, 'Copy the link');
   await pressed(page, 'Copy the address');
