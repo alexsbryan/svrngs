@@ -277,7 +277,7 @@ pub(crate) fn ops_json(admission: &Admission) -> Option<serde_json::Value> {
 pub async fn log(
     State(api): State<RailApi>,
     Query(q): Query<RailQuery>,
-) -> Result<Json<serde_json::Value>, Response> {
+) -> Result<Json<impl serde::Serialize>, Response> {
     let namespace = &namespace_of(&q)?;
     standing_of(&api.rail, namespace)?;
     // ONE read, admitted once: the ops, the gaps and the people all come from
@@ -303,14 +303,14 @@ pub async fn log(
         })
         .collect();
     let people = crate::register::members_of(admission.membership());
-    Ok(Json(serde_json::json!({
-        "namespace": namespace,
-        "ops": ops,
-        "gaps": gaps,
-        "held": admission.held(),
-        "complete": admission.is_complete(),
-        "people": standing_json(&people),
-    })))
+    Ok(Json(svrngs_contract::Log {
+        namespace: namespace.clone(),
+        ops,
+        gaps,
+        held: admission.held(),
+        complete: admission.is_complete(),
+        people: standing_json(&people),
+    }))
 }
 
 /// GET /v1/rail/people: the people in the group, each with the key they stand by, from the register (DESIGN §3), so an

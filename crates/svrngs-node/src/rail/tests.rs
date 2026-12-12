@@ -447,3 +447,26 @@ fn the_live_fan_out_never_offers_a_browser() {
     let named: Vec<_> = peers.iter().map(|p| p.name.as_deref()).collect();
     assert_eq!(named, [Some("bo")]);
 }
+
+/// The log and the people answer the app contract's fields, no more and none fewer (contract/svrngs.yaml `Log`,
+/// `People`), as a field renamed in either fails to compile.
+#[tokio::test]
+async fn the_log_and_the_people_answer_the_document_s_fields() {
+    let (_dir, rail) = rail_with(&[("ada", 7), ("bo", 3)]);
+    let doc = include_str!("../../../../contract/svrngs.yaml");
+    let doc: serde_yaml::Value = serde_yaml::from_str(doc).unwrap();
+    let fields = |schema: &str| {
+        let each = doc["components"]["schemas"][schema]["properties"].as_mapping();
+        let each = each
+            .into_iter()
+            .flatten()
+            .map(|(k, _)| k.as_str().unwrap().to_string());
+        each.collect::<std::collections::BTreeSet<_>>()
+    };
+    let log = body_of(answer(&rail, "ledger", log).await).await;
+    let people = body_of(answer(&rail, "ledger", people).await).await;
+    for (schema, said) in [("Log", log), ("People", people)] {
+        let keys = said.as_object().unwrap().keys().cloned().collect();
+        assert_eq!(fields(schema), keys, "{schema}: {said}");
+    }
+}
