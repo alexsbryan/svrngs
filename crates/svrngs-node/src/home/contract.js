@@ -72,3 +72,346 @@ export const STATUS = Object.freeze({
   unproven: 401,
   room: 507,
 });
+
+/**
+ * A header svrngs sets on what it carries to a lent service or reads from its answer. Every one begins with the prefix, and svrngs strips any header under it that a client sends.
+ * @typedef {string} HeaderName
+ */
+
+/**
+ * Why svrngs answered in an app's or a service's place. An app meeting a word it doesn't know reads it as a refusal and shows its `error`.
+ * @typedef {string} Kind
+ */
+
+/**
+ * An app's database's finer word for a refusal at `svrngs/sql`, in its `refused`, beside its `Kind`, which has the status, and `words`, as `error`.
+ * @typedef {string} SqlWord
+ */
+
+/**
+ * The record's finer word for a refusal, in its `refused`, beside its `Kind`, which has the status. An app meeting one it doesn't know reads the `Kind`.
+ * @typedef {string} RecordWord
+ */
+
+/**
+ * /v1/blob's finer word for a refused get, in its `refused`, beside its `Kind`, which has the status, and `asked`, what each computer asked said.
+ * @typedef {string} BlobWord
+ */
+
+/**
+ * The loopback API's gate's finer word for a refusal, in its `refused`, beside its `Kind`, which has the status.
+ * @typedef {string} GateWord
+ */
+
+/**
+ * The groups this computer holds, its key, and its declared share.
+ * @typedef {object} Groups
+ * @property {Array<Group>} groups
+ * @property {string} key
+ * @property {number | null} share
+ */
+
+/**
+ * A group this computer holds. Each `null` is what this computer cannot read of it, never none.
+ * @typedef {object} Group
+ * @property {string} id
+ * @property {string | null} name
+ * @property {string | null} person this computer's person in it, `null` when it stands in it as nobody
+ * @property {boolean | null} removed whether its keeper removed this computer
+ * @property {Array<Removal> | null} removals
+ * @property {boolean | null} left whether this computer's person left it
+ * @property {boolean | null} keeps whether they keep its order of removals
+ * @property {{ name: string, maker: string | null, since: number | null } | null} made who made it, `null` for this computer's key, and since when it is held here
+ * @property {Array<string> | null} folders
+ * @property {Array<[string | null, number]> | null} waiting a fetch that found no holder, by writer's person
+ * @property {Array<string>} [vanished] its folders whose directory is gone from this computer, so nothing was deleted
+ * @property {Array<Conflict> | null} [conflicts] each file with several versions in its folders here, `null` when unread
+ * @property {Array<Visit> | null} visiting
+ * @property {number | null} [slots] how many each computer can have visiting at once, the keeper's say or the default
+ * @property {"fallback" | "unanswered" | "emergency" | null} fallback why it is met the backup way, `null` at its own relay
+ * @property {true} [vacates] whether they keep its order of removals and leaving without handing it on leaves nobody keeping it
+ * @property {{ to_you: boolean, person: string | null }} [offered] a hand-on of its order of removals waiting on its Accept, to this computer or from it, and who is at its other end
+ * @property {string} [older] what is said of a group an older svrngs made, which nothing changes now
+ */
+
+/**
+ * A file with several versions, its folder here, its path, and each version's place, the one at the path first.
+ * @typedef {object} Conflict
+ * @property {string} dir
+ * @property {string} path
+ * @property {Array<string>} copies
+ */
+
+/**
+ * A guest visiting now, whose guest, by name and first key, and until when, in seconds.
+ * @typedef {object} Visitor
+ * @property {string} guest
+ * @property {string} host
+ * @property {string} [host_key]
+ * @property {number} until
+ */
+
+/**
+ * Someone visiting now, the visit's id, which its host's Stop names, and whether this computer's person hosts them.
+ * @typedef {Visitor & { id: string, yours: boolean }} Visit
+ */
+
+/**
+ * When someone joined, the group's maker started it, everyone else joined at `at`, in seconds.
+ * @typedef {"started" | { at: number }} Joined
+ */
+
+/**
+ * A person, by their name, their first key, and when they joined.
+ * @typedef {object} Named
+ * @property {string} person
+ * @property {string} person_key
+ * @property {Joined} joined
+ */
+
+/**
+ * One key of a person's, a device's, `key`, and the person it is a key of.
+ * @typedef {Named & { key: string, device?: "computer" | "browser" }} PeopleRow
+ */
+
+/**
+ * A group's people, a row for each key.
+ * @typedef {object} People
+ * @property {string} namespace
+ * @property {Array<PeopleRow>} people
+ */
+
+/**
+ * A removal, a leave or an ask to remove, by whom and of whom, each by name, key and when they joined, and when, in seconds.
+ * @typedef {object} Removal
+ * @property {string} said 'left', 'removed', or else an ask to remove
+ * @property {string} by
+ * @property {string} by_key
+ * @property {Joined} by_joined
+ * @property {string} of
+ * @property {string} of_key
+ * @property {Joined} of_joined
+ * @property {number} at
+ */
+
+/**
+ * What a group's people lend, the computers that did not say, by how, the group's shelf, and the apps whose files changed, `null` when that cannot be read.
+ * @typedef {object} Lends
+ * @property {Array<Lent>} lent
+ * @property {Array<Named>} unanswered
+ * @property {Array<Named>} unheard
+ * @property {Array<Named>} refused
+ * @property {Array<Named>} older
+ * @property {Array<Shelved>} shelf
+ * @property {Array<Change> | null} changed
+ */
+
+/**
+ * Each group's lends, or its refusal's words, by the group's id.
+ * @typedef {Record<string, Lends | { error: string }>} LendsEach
+ */
+
+/**
+ * A lend, at its origin here.
+ * @typedef {Lend & { origin: string }} Lent
+ */
+
+/**
+ * A lend, whose computer lends it, its name and kind, and what it declares. `group` is the group's id, for an app the group carries.
+ * @typedef {object} Lend
+ * @property {string} key the lending computer's key
+ * @property {string | null} [relay]
+ * @property {string} name
+ * @property {string} kind
+ * @property {string} person the lender's name
+ * @property {string | null} [group]
+ * @property {string} [asks] the lender's words, asking for a yes
+ * @property {Array<string>} [reads] the kinds it opens as you (`--reads`)
+ * @property {Array<ReadLend>} [reading] what its open names, on a computer
+ * @property {number | null} [version] the lending computer's svrngs
+ * @property {number} [limit] how many may have it open at once
+ * @property {number} [using] how many have it open now
+ * @property {boolean} [answering] whether its program took a connection as its lender listed it; absent from an svrngs from before
+ * @property {number} [unready] since when its own page has answered a person's `GET /` with 503
+ * @property {string | null} [check] what `svrngs check` finds in a carried app's folder here, in words for its card
+ * @property {string | null} [title] a carried app's own name, its page's `<title>`, plain text in bounds or null
+ * @property {string | null} [about] a carried app's own line, its `<meta name="description">`, plain text in bounds or null
+ * @property {{ by_key: string, at: number } | null} [brought] who first placed a carried app's files, by first key, and when, in seconds
+ * @property {{ since: number, files: string } | null} [source] its code, where its lender shows it, since when, and the route its list is read at
+ * @property {number} [since] when a lend was first lent, in seconds, where its lender's declaration says
+ * @property {boolean} [for_programs] its lender's choice that it is for programs: its cell leads with Play and the address it copies
+ * @property {"udp" | "tcp" | null} [raw] a port's own bytes, not a page's
+ * @property {{ back: { at: number } | "done" | null, held: Held }} [mine] its lender using it themselves, `back` null when that can't be read
+ * @property {string} [part_of] the main lend it goes with
+ * @property {number} [usual] its program's own port, on every lend in a set
+ */
+
+/**
+ * A lend its open names, `sends`, the rows it may send to, ticked apart, `sending` when the last yes named it.
+ * @typedef {object} ReadLend
+ * @property {string} label
+ * @property {string} person
+ * @property {string} name
+ * @property {string} kind
+ * @property {boolean} [ticked]
+ * @property {boolean} new
+ * @property {Array<string>} [sends]
+ * @property {boolean} [sending]
+ */
+
+/**
+ * What a lender's hold does to others.
+ * @typedef {"lock" | { place: number }} Held
+ */
+
+/**
+ * An app on the group's shelf, by its kind, and its own page's line, null where its page says none.
+ * @typedef {object} Shelved
+ * @property {string} name
+ * @property {string | null} [words]
+ */
+
+/**
+ * An app whose files changed in a group, who changed them, by name and first key, and when, in seconds.
+ * @typedef {object} Change
+ * @property {string} group
+ * @property {string} app
+ * @property {string} by
+ * @property {string} by_key
+ * @property {number} at
+ */
+
+/**
+ * An entry in a group's record, as an app reads it: who signed it and when, in its signer's own order, and what it says.
+ * @typedef {object} Entry
+ * @property {string} id what a correction names
+ * @property {string} actor the key that signed it, in lowercase hex
+ * @property {string} person whose key it is, by name
+ * @property {string} [person_key] that person's first key, the same from each of their devices; absent from an svrngs from before
+ * @property {number} seq its place in its signer's own order
+ * @property {number} ts_unix when its signer's clock said it was signed, in seconds
+ * @property {string} [corrects] the entry it replaces or voids, already applied
+ * @property {boolean} voided whether a later entry voided it, kept so history can be shown; a fold skips it
+ * @property {Record<string, unknown>} [payload] what it says, its `kind` first; absent from a correction that only voids, and from the group's own entries in the log
+ * @property {string} [on_behalf_of] whom its writer said it was for, carried as written and never checked
+ */
+
+/**
+ * One person's time in the group, by name and first key, each end in seconds or `null`.
+ * @typedef {object} Span
+ * @property {string} person
+ * @property {number | null} joined
+ * @property {number | null} left
+ * @property {string} person_key
+ */
+
+/**
+ * A folder app's own entries, each `kind` without the app's name, and who reads them: the person asking, the group, its people's names and their times in it, and the group's page and the app's link there, each a string, `null` where none, or `{unread}` with why.
+ * @typedef {object} Acts
+ * @property {string} you
+ * @property {string} you_key
+ * @property {string} group
+ * @property {unknown} page
+ * @property {unknown} link
+ * @property {Array<string>} people
+ * @property {Array<Span> | null} spans each person's time in the group, `null` while its record is unread
+ * @property {Array<Entry>} ops
+ */
+
+/**
+ * An entry just written, as its line was signed, `op` whole.
+ * @typedef {object} Written
+ * @property {string} id
+ * @property {number} seq
+ * @property {string} actor
+ * @property {number} ts_unix
+ * @property {string} namespace
+ * @property {Record<string, unknown>} op
+ */
+
+/**
+ * A group's record as this computer holds it: every entry, the group's own with no `payload` and voided ones with `voided: true`; what it lacks, each with its `message`; how many lines it holds, whether it holds them all, and its people.
+ * @typedef {object} Log
+ * @property {string} namespace
+ * @property {Array<Entry>} ops
+ * @property {Array<{ message: string }>} gaps
+ * @property {number} held
+ * @property {boolean} complete
+ * @property {Array<PeopleRow>} people
+ */
+
+/**
+ * A read's rows, at most its bounds; `more` when there were more; `syncing` while this computer's copy hasn't caught up with the group's.
+ * @typedef {object} SqlRead
+ * @property {Array<Record<string, unknown>>} rows
+ * @property {boolean} more
+ * @property {true} [syncing]
+ */
+
+/**
+ * The rows a write changed.
+ * @typedef {object} SqlWritten
+ * @property {number} count
+ */
+
+/**
+ * The lends a page reads that its person said yes to; those new since, with no address; and the lenders whose computers did not answer, by name. `new` is there only when one is.
+ * @typedef {object} Reads
+ * @property {Array<Readable>} lends
+ * @property {Array<Unread>} [new]
+ * @property {Array<string>} unanswered
+ */
+
+/**
+ * A lend a page reads that its person hasn't said yes to yet.
+ * @typedef {object} Unread
+ * @property {string} kind
+ * @property {string} name
+ * @property {string} lender
+ */
+
+/**
+ * A lend a page reads. Each address is one to ask or open as given, the lend's own path after `address`, never taken apart: its form differs between a computer and a phone.
+ * @typedef {Unread & { address: string, to?: string, asks?: string, ask?: string, stop?: string }} Readable
+ */
+
+/**
+ * An ask through this computer's door, as it began or ended: never what was asked. `group` is the group's id, absent with `person` `null` where svrngs can't say who asked.
+ * @typedef {object} Event
+ * @property {number} id
+ * @property {string} at
+ * @property {"asked-of-you" | "you-asked"} direction
+ * @property {{ name: string, key: string } | null} person
+ * @property {string} [group]
+ * @property {string} lend
+ * @property {"began" | "ended"} state
+ * @property {"answered" | "refused" | "cut" | "unreached"} [outcome]
+ * @property {number} [status]
+ * @property {Kind} [refusal]
+ * @property {"no-path" | "not-admitted" | "asleep" | "late" | "failed"} [why]
+ * @property {number} [in]
+ * @property {number} [out]
+ * @property {number} [ms]
+ * @property {"direct" | "relayed" | "unknown"} path
+ */
+
+/**
+ * A lend's code, whose it is, the files, and how many wait for its lender's yes.
+ * @typedef {object} Source
+ * @property {string} person
+ * @property {string} name
+ * @property {number} read_at
+ * @property {Array<SourceFile>} files
+ * @property {number} waiting
+ */
+
+/**
+ * A file of a lend's code, shown, with the route it is read at, or not, and why.
+ * @typedef {object} SourceFile
+ * @property {string} path
+ * @property {number} bytes
+ * @property {number} changed
+ * @property {boolean} [shown]
+ * @property {"binary" | "too-big" | "link" | "other-name"} [why]
+ * @property {string} [read]
+ */

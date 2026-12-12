@@ -6,11 +6,7 @@ import { html } from './view.js?v=__VERSION__';
 import { called, until } from '../question.js?v=__VERSION__';
 /** @import { Named } from '../question.js?v=__VERSION__' */
 
-/**
- * A guest visiting now: their name, whose guest, by name and first key,
- * and until when, in seconds.
- * @typedef {{ guest: string, host: string, host_key?: string, until: number }} Visitor
- */
+/** A guest visiting now, the app contract's. @typedef {import('../contract.js?v=__VERSION__').Visitor} Visitor */
 
 /**
  * Who is visiting, and the group's people, by whom each host is named.

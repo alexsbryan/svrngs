@@ -18,69 +18,25 @@ import { Badge } from '../ui/badge.js?v=__VERSION__';
 /** @import { Change } from '../ui/changes.js?v=__VERSION__' */
 /** @import { State } from './group-reading.js?v=__VERSION__' */
 
+/** @import * as Contract from '../contract.js?v=__VERSION__' */
+// A group as /v1/groups answers it, the group `g` each feature's place is drawn for; a file with several versions; who
+// is visiting; its people: each the app contract's (contract/svrngs.yaml). A `null` of a group's is what this computer
+// cannot read of it, which a place says, never reads as none.
+/** @typedef {Contract.Group} Group */
+/** @typedef {Contract.Conflict} Conflict */
+/** @typedef {Contract.Visit} Visit */
+/** @typedef {Contract.People} People */
+
 /**
- * A group as /v1/groups answers it (surface.rs `Held`), the group `g` each
- * feature's place is drawn for. Each `null` is what this computer cannot
- * read of it, which a place says, never reads as none.
- * @typedef {object} Group
- * @property {string} id
- * @property {string | null} name
- * @property {string | null} person this computer's person in it, `null` when it stands in it as nobody
- * @property {boolean | null} removed whether its keeper removed this computer
- * @property {Removal[] | null} removals
- * @property {boolean | null} left whether this computer's person left it
- * @property {boolean | null} keeps whether they keep its order of removals
- * @property {{ name: string, maker: string | null, since: number | null } | null} made who made it, `null` for this computer's key, and since when it is held here (group.rs `Namesake`)
- * @property {string[] | null} folders
- * @property {[string | null, number][] | null} waiting a fetch that found no holder, by writer's person
- * @property {string[]} [vanished] its folders whose directory is gone from this computer, so nothing was deleted (synced.rs `step`)
- * @property {Conflict[] | null} [conflicts] each file with several versions in its folders here, `null` when unread
- * @property {Visit[] | null} visiting
- * @property {number | null} [slots] how many each computer can have visiting at once, the keeper's say or the default
- * @property {'fallback' | 'unanswered' | 'emergency' | null} fallback why it is met the backup way (svrngs-core relay.rs `Tier`), `null` at its own
- * @property {true} [vacates] whether they keep its order of removals and leaving without handing it on leaves nobody keeping it
- * @property {{ to_you: boolean, person: string | null }} [offered] a hand-on of its order of removals waiting on its Accept, to this computer or from it, and who is at its other end
- * @property {string} [older] what is said of a group an older svrngs made, which nothing in changes now (svrngs-core `made_older`)
+ * A lend as /v1/lends lists it, at its origin here, with what svrngs's own
+ * pages read of it (question.js `Lend`).
+ * @typedef {Lend & { origin: string }} Lent
  */
 
 /**
- * A file with several versions, as /v1/groups lists it (synced.rs
- * `Conflict`): its folder here, its path, and each version's place, the one
- * at the path first.
- * @typedef {{ dir: string, path: string, copies: string[] }} Conflict
- */
-
-/**
- * Someone visiting now, as /v1/groups lists them (rail.rs `visiting`): the
- * visit's id, which its host's Stop names, and whether this computer's
- * person hosts them.
- * @typedef {Visitor & { id: string, yours: boolean }} Visit
- */
-
-/**
- * The group's people, as /v1/rail/people answers (rail.rs `standing_json`).
- * @typedef {{ people: PeopleRow[] }} People
- */
-
-/**
- * A lend as /v1/lends lists it: at its origin here, and a port's by how its
- * bytes travel (lend.rs `Raw`).
- * @typedef {Lend & { origin: string, raw?: 'udp' | 'tcp' | null }} Lent
- */
-
-/**
- * What the group's people lend, as /v1/lends answers (surface.rs `lends`):
- * each lend, the computers that did not say, by how (node.rs `Unlisted`),
- * the group's shelf, and the apps whose files changed, `null` when that
- * cannot be read.
- * @typedef {object} Lends
- * @property {Lent[]} lent
- * @property {Named[]} unanswered
- * @property {Named[]} unheard
- * @property {Named[]} refused
- * @property {Named[]} older
- * @property {Shelved[]} shelf
- * @property {Change[] | null} changed
+ * What the group's people lend, as /v1/lends answers: the app contract's
+ * `Lends`, each lend as svrngs's own pages read it.
+ * @typedef {Omit<Contract.Lends, 'lent'> & { lent: Lent[] }} Lends
  */
 
 // That this computer reaches a group the backup way, by surface.rs's

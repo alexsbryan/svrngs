@@ -9,27 +9,18 @@
 // asks a lend's choices and posts a yes or a stop (REVIEW_FINDINGS #110,
 // #113).
 
+/** @import * as Contract from './contract.js?v=__VERSION__' */
+
 /**
  * A lend, as a computer's node lists it to either page (/people/lends,
- * /v1/rail/lends): whose computer lends it, its name and kind, and what it
- * declares. `group` is the group's id, for an app the group carries
- * (lend.rs `carried`); `called` is `apart`'s.
- * @typedef {object} Lend
- * @property {string} key the lending computer's key
- * @property {string | null} [relay]
- * @property {string} name
- * @property {string} kind
- * @property {string} person the lender's name
- * @property {string | null} [group]
- * @property {string} [asks] the lender's words, asking for a yes
- * @property {string[]} [reads] the kinds it opens as you (`--reads`)
- * @property {ReadLend[]} [reading] what its open names, on a computer (surface.rs `opening`)
- * @property {number | null} [version] the lending computer's svrngs
- * @property {number} [limit] how many may have it open at once
- * @property {number} [using] how many have it open now
- * @property {boolean} [answering] whether its program took a connection as
- *   its lender listed it; absent from an svrngs from before (door.rs)
- * @property {number} [unready] since when its own page has answered a person's `GET /` with 503 (door.rs `unready`)
+ * /v1/lends): the app contract's `Lend` (contract/svrngs.yaml), and what
+ * svrngs's own pages read of it beside, `Shown`. `called` is `apart`'s.
+ * @typedef {Contract.Lend & Shown} Lend
+ */
+
+/**
+ * What svrngs's own pages read of a lend beside the app contract's.
+ * @typedef {object} Shown
  * @property {'another' | 'unjudged' | 'unapproved' | 'changed'} [held] why nobody can
  *   open it, in its lender's own `/lent` (door.rs `answering`)
  * @property {import('./page/running-look.js').Answer[]} [answers] what
@@ -47,70 +38,22 @@
  *   its lender's own `/lent` alone (door.rs `offered`)
  * @property {string} [called] its lender, as `called` tells namesakes apart
  * @property {boolean} [yours] whether its lender is the person looking (`lentBy`)
- * @property {string | null} [check] what `svrngs check` finds in a carried
- *   app's folder here, in words for its card (surface.rs `lends`)
- * @property {string | null} [title] a carried app's own name, its page's
- *   `<title>`, and `about`, its own line, its `<meta name="description">`,
- *   each plain text in bounds or null (carried.rs `said`, `own`)
- * @property {string | null} [about]
- * @property {{ by_key: string, at: number } | null} [brought] who first
- *   placed a carried app's files, by first key, and when, in seconds
- * @property {{ since: number, files: string } | null} [source] its code, where
- *   its lender shows it: since when, and the route its list is read at
  * @property {string} [proposed] the folder an agent's share suggested showing its
  *   code from, in its lender's own list alone (home.rs `lent`)
- * @property {number} [since] when a lend was first lent, in seconds, where
- *   its lender's declaration says (lend.rs `Terms::since`)
- * @property {boolean} [for_programs] its lender's choice that it is for
- *   programs: its cell leads with Play and the address it copies
- * @property {'udp' | 'tcp' | null} [raw] a port's own bytes, not a page's
- * @property {{ back: { at: number } | 'done' | null, held: Held }} [mine] its
- *   lender using it themselves, as the node decided (door/mine.rs `listed`):
- *   `back` null when that can't be read
  * @property {Held} [holds] what I'm using it would do now, in `/lent` alone
- * @property {string} [part_of] the main lend it goes with (lend.rs `Offered::part_of`)
- * @property {number} [usual] its program's own port, on every lend in a set
  */
 
-/** What a lender's hold does to others (lend/mine.rs `Held`). @typedef {'lock' | { place: number }} Held */
+/** @typedef {Contract.Held} Held */
 
-/**
- * When someone joined: the group's maker started it, everyone else joined
- * at `at`, in seconds.
- * @typedef {'started' | { at: number }} Joined
- */
+/** @typedef {Contract.Joined} Joined */
 
-/**
- * A person, as `called` tells them apart: their name, their first key, and
- * when they joined.
- * @typedef {{ person: string, person_key: string, joined: Joined }} Named
- */
+/** @typedef {Contract.Named} Named */
 
-/**
- * A people row (/v1/rail/people): one key of a person's, a device's, `key`,
- * and the person it is a key of.
- * @typedef {Named & { key: string, device?: 'computer' | 'browser' }} PeopleRow
- */
+/** @typedef {Contract.PeopleRow} PeopleRow */
 
-/**
- * A removal, a leave or an ask to remove, by whom and of whom, each by
- * name, key and when they joined, and when, in seconds.
- * @typedef {object} Removal
- * @property {string} said 'left', 'removed', or else an ask to remove
- * @property {string} by
- * @property {string} by_key
- * @property {Joined} by_joined
- * @property {string} of
- * @property {string} of_key
- * @property {Joined} of_joined
- * @property {number} at
- */
+/** @typedef {Contract.Removal} Removal */
 
-/**
- * An app on the group's shelf, by its kind, and what it is in its own
- * page's line, null where its page says none (carried.rs `shelf`).
- * @typedef {{ name: string, words?: string | null }} Shelved
- */
+/** @typedef {Contract.Shelved} Shelved */
 
 // A lend as a person reads it: "Ana’s taste", and "Sam’s tonights-picks
 // (movie-night)" when its name and kind differ; an app the group carries
@@ -535,12 +478,7 @@ const owners = (people) => list(people.map((person) => `${person}’s`));
 // out is one nobody can go and ask.
 /** @param {string[]} people */
 export const computers = (people) => `${owners(people)} computer${people.length > 1 ? 's' : ''}`;
-/**
- * A lend its open names, as /v1/lends answers it (surface.rs `opening`):
- * `sends`, the rows it may send to, ticked apart, `sending` when the last
- * yes named it.
- * @typedef {{ label: string, person: string, name: string, kind: string, ticked?: boolean, new: boolean, sends?: string[], sending?: boolean }} ReadLend
- */
+/** @typedef {Contract.ReadLend} ReadLend */
 /**
  * @param {ReadLend[]} on  the lends left ticked
  * @param {number} lent  how many it could read

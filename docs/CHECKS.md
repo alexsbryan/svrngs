@@ -242,10 +242,13 @@ What is made from the document is checked in, and the cheap step
 it again in memory and fails on any difference, naming the file:
 `crates/svrngs-contract/src/generated.rs`, the names and refusal words the
 node takes, and
-`crates/svrngs-node/src/home/contract.js`, the same names, and each
-refusal word's status (`STATUS`), for the home page and the phone's page
-and worker. `cargo xtask contract` writes them.
-The planted input: `REFUSED` edited by hand in `contract.js`.
+`crates/svrngs-node/src/home/contract.js`, the same names, each
+refusal word's status (`STATUS`), and a JSDoc typedef of each schema,
+for the home page and the phone's page and worker. `cargo xtask contract`
+writes them.
+The planted input: `REFUSED` edited by hand in `contract.js`. The `types`
+step holds the pages to the typedefs: `Visitor`'s `host` renamed in
+`contract.js` failed it three times (`node scripts/types.mjs`).
 
 ### Times are readings
 

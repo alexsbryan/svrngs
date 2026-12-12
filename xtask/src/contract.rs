@@ -44,7 +44,8 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
         + &set_of("SqlWord", "kind", "kind(self) -> Kind")?;
     let kinds = words(&doc, "Kind", "status")?;
     let mut same = true;
-    for (file, made) in [(RUST, rust), (JS, js(&head, &sets, &data) + &statuses(&kinds))] {
+    let js = js(&head, &sets, &data) + &statuses(&kinds) + &typedefs(&doc)?;
+    for (file, made) in [(RUST, rust), (JS, js)] {
         if std::fs::read_to_string(root.join(file)).is_ok_and(|held| held == made) {
             println!("{file}: what {DOCUMENT} makes");
         } else if check {
@@ -207,4 +208,64 @@ fn js(head: &str, sets: &[(&str, Names); 3], data: &[String]) -> String {
         out += &format!("  '{value}',\n");
     }
     out + "]);\n"
+}
+
+/// `s`'s fields, each with whether it is required, in the document's order.
+fn fields(s: &Value) -> impl Iterator<Item = (&str, bool, &Value)> {
+    let required = move |f: &str| s["required"].as_sequence().is_some_and(|r| r.iter().any(|x| x == f));
+    let each = s["properties"].as_mapping().into_iter().flatten();
+    each.filter_map(move |(f, p)| Some((f.as_str()?, required(f.as_str()?), p)))
+}
+
+/// `items` joined by `sep`.
+fn joined(items: impl Iterator<Item = String>, sep: &str) -> String {
+    items.collect::<Vec<_>>().join(sep)
+}
+
+/// `s`, a schema, as the type JSDoc reads: `{}` is `unknown`, and an open set its spelling's type.
+fn ts(s: &Value) -> String {
+    let all = |key, sep| s[key].as_sequence().map(|l| joined(l.iter().map(ts), sep));
+    let literal = |v: &Value| serde_json::to_string(v).unwrap_or_default();
+    let one = |t: &str| match t {
+        "integer" | "number" => "number".to_string(),
+        "array" if s["prefixItems"].is_sequence() => format!("[{}]", all("prefixItems", ", ").unwrap_or_default()),
+        "array" => format!("Array<{}>", ts(&s["items"])),
+        "object" if s["properties"].is_mapping() => {
+            let each = fields(s).map(|(f, req, p)| format!("{f}{}: {}", if req { "" } else { "?" }, ts(p)));
+            format!("{{ {} }}", joined(each, ", "))
+        }
+        "object" => format!("Record<string, {}>", ts(&s["additionalProperties"])),
+        t => t.to_string(),
+    };
+    if let Some(name) = s["$ref"].as_str() {
+        name.rsplit('/').next().unwrap_or_default().into()
+    } else if let Some(v) = s.get("const") {
+        literal(v)
+    } else if let Some(words) = s["enum"].as_sequence() {
+        joined(words.iter().map(literal), " | ")
+    } else if let Some(t) = all("oneOf", " | ").or_else(|| all("allOf", " & ")) {
+        t
+    } else if let Some(types) = s["type"].as_sequence() {
+        joined(types.iter().filter_map(Value::as_str).map(one), " | ")
+    } else {
+        s["type"].as_str().map_or("unknown".into(), one)
+    }
+}
+
+/// Each schema as a JSDoc typedef, for the pages' `@import`s: an object's fields each a `@property`, with its words.
+fn typedefs(doc: &Value) -> Result<String, String> {
+    let mut out = String::new();
+    for (name, s) in part::<serde_yaml::Mapping>(doc, "components.schemas")? {
+        let name = name.as_str().ok_or("a schema's name is text")?;
+        let about = s["description"].as_str().unwrap_or(name);
+        let mut props = String::new();
+        for (f, req, p) in fields(&s).filter(|_| s["type"] == "object") {
+            let f = if req { f.to_string() } else { format!("[{f}]") };
+            let words = p["description"].as_str().map(|d| format!(" {d}")).unwrap_or_default();
+            props += &format!(" * @property {{{}}} {f}{words}\n", ts(p));
+        }
+        let ty = if props.is_empty() { ts(&s) } else { "object".into() };
+        out += &format!("\n/**\n * {about}\n * @typedef {{{ty}}} {name}\n{props} */\n");
+    }
+    Ok(out)
 }

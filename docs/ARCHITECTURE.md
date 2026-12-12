@@ -871,7 +871,9 @@ re-exports its names under the node's own (`door::KEY_HEADER`,
 status (`door::refuse`); and `crates/svrngs-node/src/home/contract.js`, made
 beside it, gives the same names to the home page, the phone's page and its
 lend worker, whose own refusals take the same shape and statuses
-(`web/lend.js` `say`, by `STATUS`).
+(`web/lend.js` `say`, by `STATUS`), and a JSDoc typedef of each of the
+document's schemas, which the home page's types of its answers are
+(`home/question.js`, `home/page/group.js`).
 
 **`crates/svrngs`**: the command (DESIGN §5), the one crate with a binary.
 `refusal.rs` is why it stops, in a person's words, and each stop's exit code
