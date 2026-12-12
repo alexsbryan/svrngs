@@ -378,6 +378,13 @@ naming the group you gave. Bo and Cy now see **Ana’s hello** in the group's li
 Bo opens it and reads `Hello, Bo`. `svrngs unshare hello` stops lending
 it. [Lend anything on a port](lend.md) covers the rest of `share`'s options.
 
+From a script, with no terminal, `share` needs svrngs running already. It
+reads the password from one line of standard input, an empty line or none
+for none, so give it `</dev/null` when there is none. With svrngs not
+running it shares nothing and exits 3, as `svrngs ask` does. `svrngs keep`
+and `svrngs run` ask you to press Enter, so with no terminal they keep
+nothing.
+
 Bind to `127.0.0.1`, as above. Anything else on your computer can still
 reach the port directly and type its own headers, the same as any localhost
 service.
@@ -567,10 +574,12 @@ whether it passed, failed, couldn't be judged, or never ran, with the fix:
 It lists each ask beyond `/` and your links before sending it, and never
 sends a write. It asks whether your description is there, not what it
 says: to test that your service answers as it says, run a tool such as
-Schemathesis on a copy of your service. It
+Schemathesis on a copy of your service. Its report is on standard output
+whatever it finds. It
 exits 0 when nothing failed, 1 when something did, 3 when it couldn't judge
-(nothing answered), and 4 when your service links no description and you
-don't show its code. A
+(nothing answered, or `/` or a link answered an error or didn't answer in
+time), and 4 when your service links no description and you don't show
+its code. A
 description is your service's own words. Your lend's terms, what it keeps
 back and who may open it, still decide what reaches your service.
 

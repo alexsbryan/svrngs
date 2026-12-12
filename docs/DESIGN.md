@@ -272,7 +272,12 @@ terms shown as well as the audience and listener; it never replaces a
 share that already stands.
 `svrngs share --plan` prints the terminal review; at a
 terminal a yes is required before executing it. Sharing without a
-terminal shares only the current run. A listener
+terminal asks the svrngs running here and shares only its current run,
+the password read from one line of standard input; with none running it
+shares nothing and exits 3, starting no svrngs that would not return
+(svrn-docs INTERFACE §15.7 row 14). `svrngs check <port>` prints its
+report on standard output whatever it finds, its verdict the exit code. A
+listener
 started by hand, or one another account runs, is shared while it runs,
 and again each time the same program starts again on its port (its
 approval follows it, below); sharing does not adopt, stop or copy it.
