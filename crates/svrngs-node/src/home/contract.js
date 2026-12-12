@@ -388,7 +388,15 @@ export const STATUS = Object.freeze({
 
 /**
  * A lend a page reads. Each address is one to ask or open as given, the lend's own path after `address`, never taken apart: its form differs between a computer and a phone.
- * @typedef {Unread & { address: string, to?: string, asks?: string, ask?: string, stop?: string }} Readable
+ * @typedef {object} Readable
+ * @property {string} kind
+ * @property {string} name
+ * @property {string} lender
+ * @property {string} address where the page asks the lend
+ * @property {string} [to] where a carried app's page opens the lend's own page, on a computer
+ * @property {string} [asks] its lender's words asking for a yes, where the lend asks for one
+ * @property {string} [ask] where to send the person to say yes, where the lend asks for one
+ * @property {string} [stop] where to post to take the yes back, where the lend asks for one
  */
 
 /**

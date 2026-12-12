@@ -823,6 +823,23 @@ pub struct Unread<KindT, NameT, LenderT> {
     pub lender: LenderT,
 }
 
+/// `Readable`, as contract/svrngs.yaml says it.
+#[derive(Debug, serde::Serialize)]
+pub struct Readable<KindT, NameT, LenderT, AddressT, ToT, AsksT, AskT, StopT> {
+    pub kind: KindT,
+    pub name: NameT,
+    pub lender: LenderT,
+    pub address: AddressT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<ToT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asks: Option<AsksT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ask: Option<AskT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stop: Option<StopT>,
+}
+
 /// `Event`, as contract/svrngs.yaml says it.
 #[derive(Debug, serde::Serialize)]
 pub struct Event<

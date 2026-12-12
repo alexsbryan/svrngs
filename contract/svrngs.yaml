@@ -1551,30 +1551,34 @@ components:
       description: >-
         A lend a page reads. Each address is one to ask or open as given, the lend's own path after
         `address`, never taken apart: its form differs between a computer and a phone.
-      allOf:
-        - $ref: "#/components/schemas/Unread"
-        - type: object
-          required: [address]
-          properties:
-            address:
-              type: string
-              format: uri
-              description: where the page asks the lend
-            to:
-              type: string
-              format: uri
-              description: where a carried app's page opens the lend's own page, on a computer
-            asks:
-              type: string
-              description: its lender's words asking for a yes, where the lend asks for one
-            ask:
-              type: string
-              format: uri
-              description: where to send the person to say yes, where the lend asks for one
-            stop:
-              type: string
-              format: uri
-              description: where to post to take the yes back, where the lend asks for one
+      type: object
+      required: [kind, name, lender, address]
+      properties:
+        kind:
+          type: string
+        name:
+          type: string
+        lender:
+          type: string
+        address:
+          type: string
+          format: uri
+          description: where the page asks the lend
+        to:
+          type: string
+          format: uri
+          description: where a carried app's page opens the lend's own page, on a computer
+        asks:
+          type: string
+          description: its lender's words asking for a yes, where the lend asks for one
+        ask:
+          type: string
+          format: uri
+          description: where to send the person to say yes, where the lend asks for one
+        stop:
+          type: string
+          format: uri
+          description: where to post to take the yes back, where the lend asks for one
     Event:
       type: object
       description: >-

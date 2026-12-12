@@ -662,44 +662,54 @@ pub(crate) async fn reads(at: &Asking, label: &Label) -> Result<Response, Respon
     let names = |l: &&Lending| {
         named(l).is_some_and(|lend| said.is_none() || yes.is_some_and(|c| c.names(&lend)))
     };
-    let read: Vec<serde_json::Value> = (lent.iter())
+    let read: Vec<_> = (lent.iter())
         .filter(&names)
         .filter_map(|l| {
             let lend = named(l)?;
+            let port = host.api_port;
+            let (page, asks) = (origin(label, port), l.offered.asks.as_ref());
+            let (lends, key, name) = (&LEND_PATH[1..], &l.key, &l.offered.name);
             // A carried page reaches it at its own origin, holding no capability.
+            let cap = || at.sessions.cap(label, &lend);
             let address = match label.whose() {
-                Whose::Carried => format!("{}{}/{lend}", origin(label, host.api_port), &LEND_PATH[1..]),
-                Whose::Computer(_) => origin(&lend, host.api_port) + &AS_PATH[1..] + &at.sessions.cap(label, &lend),
+                Whose::Carried => format!("{page}{lends}/{lend}"),
+                Whose::Computer(_) => origin(&lend, port) + &AS_PATH[1..] + &cap(),
             } + "/";
-            let mut read = serde_json::json!({ "kind": l.offered.kind, "name": l.offered.name, "lender": l.person, "address": address });
-            // A carried page opens a lender's own page by svrngs's `to`, no capability in it.
-            if matches!(label.whose(), Whose::Carried) {
-                read["to"] = format!("{}{}?lender={}&lend={}", origin(label, host.api_port), &TO_PATH[1..], l.key, l.offered.name).into();
-            }
-            if let Some(words) = &l.offered.asks {
-                read["asks"] = words.as_str().into();
-                read["ask"] = format!("{}ask?lend={lend}&app={label}", crate::home::address(host.api_port)).into();
-                let page = origin(label, host.api_port);
-                read["stop"] = format!("{page}{}/{lend}{STOP_SUFFIX}", &READS_PATH[1..]).into();
-            }
-            Some(read)
+            let (to, home, reads) = (&TO_PATH[1..], crate::home::address(port), &READS_PATH[1..]);
+            Some(svrngs_contract::Readable {
+                kind: &l.offered.kind,
+                name,
+                lender: &l.person,
+                address,
+                // A carried page opens a lender's own page by svrngs's `to`, no capability in it.
+                to: matches!(label.whose(), Whose::Carried)
+                    .then(|| format!("{page}{to}?lender={key}&lend={name}")),
+                asks: asks.map(|words| words.as_str()),
+                ask: asks.map(|_| format!("{home}ask?lend={lend}&app={label}")),
+                stop: asks.map(|_| format!("{page}{reads}/{lend}{STOP_SUFFIX}")),
+            })
         })
         .collect();
     // What the person's yes does not name: no address, enough for the app to
     // say to open it from the home page. A lend they unticked is not said.
     let left = |l: &Lending| named(l).is_some_and(|x| yes.is_some_and(|c| c.left.contains(&x)));
-    let new: Vec<serde_json::Value> = (lent.iter())
+    let new: Vec<_> = (lent.iter())
         .filter(|l| !names(l) && !left(l))
-        .map(|l| serde_json::json!({ "kind": l.offered.kind, "name": l.offered.name, "lender": l.person }))
+        .map(|l| svrngs_contract::Unread {
+            kind: &l.offered.kind,
+            name: &l.offered.name,
+            lender: &l.person,
+        })
         .collect();
     tracing::debug!(target: "surface", %label, own = said.is_none(), read = read.len(), new = new.len(), unanswered = unanswered.len(),
         "surface: reads — answered a lent page the lends its person's yes names, each at its origin here, and how many more it does not name");
     // A lent page is told each lender by name, as it always was.
     let unanswered: Vec<_> = unanswered.iter().map(|n| &n.person).collect();
-    let mut body = serde_json::json!({ "lends": read, "unanswered": unanswered });
-    if !new.is_empty() {
-        body["new"] = new.into();
-    }
+    let body = svrngs_contract::Reads {
+        lends: read,
+        new: (!new.is_empty()).then_some(new),
+        unanswered,
+    };
     Ok(Json(body).into_response())
 }
 
