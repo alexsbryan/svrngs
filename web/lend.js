@@ -61,7 +61,7 @@ import * as store from './store.js?v=__VERSION__';
 import { silent, unreached } from './question.js?v=__VERSION__';
 // The names svrngs marks its own answers and a lend's acts with, and what a lend's answer may be at a page's own
 // origin, where it is `'self'` to the browser: the computer's rule, from the one file both read (contract/svrngs.yaml).
-import { HEADER, LEND_DATA, LEND_INERT } from './contract.js?v=__VERSION__';
+import { HEADER, LEND_DATA, LEND_INERT, STATUS } from './contract.js?v=__VERSION__';
 import { framing, fromHex, maySign, openMessage, signerFor } from './authority.js?v=__VERSION__';
 import {
   preluded,
@@ -112,9 +112,9 @@ const scope = /** @type {Scope} */ (self);
 /** @typedef {[string, string]} Header */
 // How a range's trace says what came of it (`ranged`).
 /** @typedef {(what: string) => void} Said */
-// What this worker's own answer says it is: the three of the door's kinds
-// it gives (contract/svrngs.yaml `Kind`).
-/** @typedef {'pass' | 'closed' | 'away'} Refusal */
+// What this worker's own answer says it is: a word of the app contract's
+// (contract/svrngs.yaml `Kind`).
+/** @typedef {keyof typeof STATUS} Refusal */
 
 const SCOPE = new URL(scope.registration.scope);
 // Where the page's files are on this origin, and those it saves, so a phone
@@ -735,17 +735,22 @@ function sent(blob, what) {
 // The header an answer that set cookies carries to the shim (shim.js).
 const PAGE_COOKIES = 'x-svrngs-page-cookies';
 
+// svrngs's own answer, as a computer's door gives one (door.rs
+// `refuse_with`): `{error, kind}` at the word's one status, marked, with
+// what else it says beside.
+/** @param {Refusal} kind */
+const marked = (kind) => ({ status: STATUS[kind], headers: { [HEADER.REFUSED]: kind } });
 /**
- * @param {number} status
- * @param {string} words
  * @param {Refusal} kind
+ * @param {string} words
+ * @param {object} [beside]
  */
-const say = (status, words, kind) =>
-  new Response(words, { status, headers: { ...PLAIN, [HEADER.REFUSED]: kind } });
+const say = (kind, words, beside = {}) =>
+  Response.json({ error: words, kind, ...beside }, marked(kind));
 // The two refusals a page meets at the pass and the lend, each in one set of
 // words (svrn-docs rings/ralph/REVIEW_FINDINGS.md #111): no pass held, and a lend the pass does not open.
-const unheld = () => say(503, 'Open this again from your group’s page.', 'pass');
-const closed = () => say(403, 'This is not open to this page.', 'closed');
+const unheld = () => say('pass', 'Open this again from your group’s page.');
+const closed = () => say('closed', 'This is not open to this page.');
 
 // The shim (shim.js) for a lend's page, with the cookies its pages read,
 // and the nonce of the page's script policy when it names one: under
@@ -1119,7 +1124,7 @@ async function writing(request, lend) {
   await (loaded ??= init({ module_or_path: store.runtime() }));
   const act = app_act(lend.kind, new Uint8Array(await request.arrayBuffer()));
   if (!act) {
-    return Response.json({ error: 'an act is JSON, {op} or {corrects, op}' }, { status: 422 });
+    return say('path', 'an act is JSON, {op} or {corrects, op}');
   }
   return signed(lend, /** @type {string} */ (lend.group), act, handed.pass);
 }
@@ -1151,7 +1156,7 @@ async function appended(lend, named) {
       `RUNTIME: refused — ${what} named an act this phone does not write as its person: ${named}`,
     );
     const error = `${what} wrote outside its own part of the group you opened it from, so it was not saved.`;
-    return Response.json({ error }, { status: 403 });
+    return say('closed', error);
   }
   // Every act is shaped, and a pass that writes is a member's, whose open
   // names its group.
@@ -1260,7 +1265,7 @@ async function setWritten(request, where, ops) {
   const set = { ...prepared, ops, confirmed, authority: authority() };
   const signer = await signerAnswer({ set }).catch((/** @type {Error} */ error) => error);
   if (signer instanceof Error) {
-    return Response.json({ refused: 'unsigned', words: signer.message }, { status: 403 });
+    return say('closed', signer.message, { refused: 'unsigned', words: signer.message });
   }
   for (const [place, bytes] of signer.sets) {
     const took = await toDoor({ carry: bytes });
@@ -1288,7 +1293,7 @@ async function writeSigned(lend, group, act, grant) {
   try {
     permitted = await approved(group, draft);
   } catch (/** @type {any} */ error) {
-    return Response.json({ error: error.message }, { status: 403 });
+    return say('closed', error.message);
   }
   const [unsigned, message] = lineBy(permitted);
   const sig = await crypto.subtle.sign('Ed25519', handed.key, message);
@@ -1313,7 +1318,7 @@ async function writeSigned(lend, group, act, grant) {
       if (tries < (lend.lenders?.length ?? 0)) continue;
       const why = unreached(error, silent(`${lend.person}’s computer`));
       const words = `${why} It is kept on this phone and goes with your next entry`;
-      return Response.json({ error: words }, { status: 502 });
+      return say('away', words);
     }
   }
 }
@@ -1384,14 +1389,14 @@ async function judged(lend, res) {
   // A computer on an older svrngs takes no signed line: kept, said.
   if (!res.ok && !links(lend.version)) {
     const words = `${lend.person}’s computer runs an older svrngs: what you write here reaches your group when a computer on the new svrngs is on.`;
-    return Response.json({ error: words }, { status: 503 });
+    return say('away', words);
   }
   // Taken but not counted: the fold refused it (svrngs-core `Grant`), said
   // to the page, never as saved.
   /** @type {{ counted?: boolean } | null} */
   const said = res.ok ? await res.json() : null;
   if (said?.counted === false) {
-    return Response.json({ error: 'your group does not count it' }, { status: 409 });
+    return say('closed', 'your group does not count it');
   }
   return said ? Response.json(said) : res;
 }
@@ -1411,11 +1416,12 @@ async function away(request, lend, error) {
   const page = dark ? await awayPage() : undefined;
   const as = page ? 'as its window, dark' : 'in svrngs’s words';
   trace(`RUNTIME: ${lend.label}'s computer was not reached, said ${as}: ${String(error)}`);
-  if (!page) return say(502, words, 'away');
+  if (!page) return say('away', words);
   const who = lend.person.replace(/</g, '&lt;');
   const what = `${who}’s ${lend.name.replace(/</g, '&lt;')}`;
   const filled = page.replaceAll('{who}', who).replaceAll('{what}', what);
-  return new Response(filled, { status: 502, headers: { ...HTML, [HEADER.REFUSED]: 'away' } });
+  const head = { ...HTML, [HEADER.REFUSED]: 'away' };
+  return new Response(filled, { status: STATUS.away, headers: head });
 }
 
 // away.html's text, or none, traced, where it cannot be fetched.
@@ -1517,7 +1523,7 @@ async function stopping(label) {
   } catch (error) {
     letGo(lend);
     trace(`RUNTIME: the stop for ${label} failed: ${String(error)}`);
-    return say(502, unreached(error, QUIET), 'away');
+    return say('away', unreached(error, QUIET));
   }
 }
 
@@ -1596,7 +1602,7 @@ async function saved(request) {
   trace(`RUNTIME: ${file} ${url.searchParams.get('v')} is not saved here, so the site is asked`);
   return fetch(request).catch((error) => {
     trace(`RUNTIME: ${file} could not be fetched either: ${String(error)}`);
-    return say(503, 'This phone has not saved this app. Open it once while online.', 'away');
+    return say('away', 'This phone has not saved this app. Open it once while online.');
   });
 }
 

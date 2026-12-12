@@ -187,7 +187,7 @@ const lendWorker = (context) =>
         SAVED: ['shim.js', 'open.html'],
         savedAt: (file) => `/${file}?v=__VERSION__`,
       },
-      say: (status) => ({ status }),
+      say: (kind) => ({ kind }),
       ...context,
     },
   );
@@ -218,7 +218,7 @@ test('a piece neither saved nor reachable is said, not a broken load', async () 
     caches: { open: async () => cacheOf([]) },
     fetch: async () => Promise.reject(new Error('the site is gone')),
   });
-  assert.equal((await saved(at('/shim.js?v=__VERSION__'))).status, 503);
+  assert.equal((await saved(at('/shim.js?v=__VERSION__'))).kind, 'away');
 });
 
 test("activation drops older builds' caches and leaves the app's own", async () => {
@@ -257,12 +257,13 @@ test("an app's window goes dark only for a computer that was reached for", async
     QUIET: 'quiet',
     UNSURE: 'unsure',
     HEADER: { REFUSED: 'x-svrngs-refused' },
+    STATUS: { away: 502 },
     HTML: { 'content-type': 'text/html; charset=utf-8' },
     unreached,
     posts: (request) => request.method === 'POST',
     awayPage: async () => '{who}’s window is dark',
     trace: () => {},
-    say: (status, words) => ({ status, words }),
+    say: (kind, words) => ({ kind, words }),
     Response: class {
       constructor(body) {
         this.words = body;

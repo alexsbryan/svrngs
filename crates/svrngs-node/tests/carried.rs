@@ -409,7 +409,11 @@ async fn an_app_reads_only_its_own_acts_and_writes_only_as_the_person() {
 
     let bare = json!({ "corrects": theirs });
     let refused = at(cy, &money, "POST", "/svrngs/acts", Some(bare)).await;
-    assert_eq!(refused.status(), 400, "{{corrects}} alone is no act: `path`");
+    assert_eq!(
+        refused.status(),
+        400,
+        "{{corrects}} alone is no act: `path`"
+    );
     let read: Value = at(cy, &money, "GET", "/svrngs/acts", None)
         .await
         .json()

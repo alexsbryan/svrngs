@@ -33,9 +33,10 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
     let version: String = part(&doc, "info.version")?;
     let head = format!("Made by `cargo xtask contract` from {DOCUMENT} {version}");
     let about: String = part(&doc, "components.schemas.Kind.description")?;
-    let rust = rust(&head, &sets, &data) + &set("Kind", &about, &words(&doc, "Kind", "status")?, "status(self) -> u16");
+    let kinds = words(&doc, "Kind", "status")?;
+    let rust = rust(&head, &sets, &data) + &set("Kind", &about, &kinds, "status(self) -> u16");
     let mut same = true;
-    for (file, made) in [(RUST, rust), (JS, js(&head, &sets, &data))] {
+    for (file, made) in [(RUST, rust), (JS, js(&head, &sets, &data) + &statuses(&kinds))] {
         if std::fs::read_to_string(root.join(file)).is_ok_and(|held| held == made) {
             println!("{file}: what {DOCUMENT} makes");
         } else if check {
@@ -161,6 +162,15 @@ fn set(name: &str, about: &str, words: &[Word], to: &str) -> String {
          fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {{\n        \
          to.serialize_str(self.as_str())\n    }}\n}}\n"
     )
+}
+
+/// Each refusal word's one status, `STATUS`, which the phone's worker answers at (web/lend.js `say`).
+fn statuses(kinds: &[Word]) -> String {
+    let each: String = kinds
+        .iter()
+        .map(|(word, _, status)| format!("  {word}: {status},\n"))
+        .collect();
+    format!("\nexport const STATUS = Object.freeze({{\n{each}}});\n")
 }
 
 /// The names as frozen objects, and the types a lend's answer may be, a list as oxfmt lays one past its width.

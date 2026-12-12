@@ -46,3 +46,22 @@ export const LEND_DATA = Object.freeze([
   'image/webp',
   'text/plain',
 ]);
+
+export const STATUS = Object.freeze({
+  away: 502,
+  pass: 403,
+  unvouched: 403,
+  closed: 403,
+  unlent: 404,
+  path: 400,
+  full: 503,
+  fault: 500,
+  unasked: 403,
+  stopped: 403,
+  removed: 403,
+  ended: 403,
+  limit: 429,
+  share: 429,
+  using: 503,
+  kept: 403,
+});

@@ -94,8 +94,8 @@ const WORKER = [
   'let asks = 0;',
   'let endpoint = null;',
   CONTRACT,
-  ...['handedNow', 'PLAIN', 'REOPEN', 'say', 'unheld', 'fromHere', 'handsPass'].map((name) =>
-    constant(LEND, name),
+  ...['handedNow', 'PLAIN', 'REOPEN', 'marked', 'say', 'unheld', 'fromHere', 'handsPass'].map(
+    (name) => constant(LEND, name),
   ),
   ...['holding', 'lent', 'unheldAt', 'holdPass'].map((name) => defined(LEND, name)),
   listener('message'),
@@ -345,10 +345,16 @@ for (const keysLost of [false, true]) {
     // The stopped worker reads nothing and holds nothing: a page's fetch is
     // answered by the worker itself, marked svrngs's (mnp-1), a navigation
     // sent to its start page.
-    assert.equal(run.unheld.status, 503);
+    assert.equal(run.unheld.status, 403);
     assert.equal(run.unheld.headers.get('x-svrngs-refused'), 'pass');
-    // The fix, in its one set of words (lend.js `unheld`).
-    assert.equal(await run.unheld.clone().text(), 'Open this again from your group’s page.');
+    // The fix, in its one set of words (lend.js `unheld`), in the one shape
+    // a computer's door answers (lend.js `say`). Planted, watched failing:
+    // `say` answering its words as text/plain, as it did.
+    assert.equal(run.unheld.headers.get('content-type'), 'application/json');
+    assert.deepEqual(await run.unheld.clone().json(), {
+      error: 'Open this again from your group’s page.',
+      kind: 'pass',
+    });
     assert.equal(run.sent.status, 302);
     assert.equal(
       `${run.back.origin}${run.back.pathname}${run.back.search}`,
@@ -480,6 +486,7 @@ const SERVED = [
     'FIRST',
     'SLICE',
     'baseOf',
+    'marked',
     'say',
     'closed',
     'unheld',
@@ -1023,7 +1030,7 @@ test('a tab whose pass the door refused goes to its start page to ask for anothe
 // told what to do (lend.js `saved`), never a bare network error.
 test('a page file this phone never saved, offline, says to open it once while online', async () => {
   const saved = runInNewContext(
-    `${CONTRACT}${constant(LEND, 'PLAIN')}${constant(LEND, 'say')}${defined(LEND, 'saved')}\nsaved`,
+    `${CONTRACT}${constant(LEND, 'marked')}${constant(LEND, 'say')}${defined(LEND, 'saved')}\nsaved`,
     {
       SITE: '/',
       store: { CACHE: 'c', savedAt: (file) => `${ORIGIN}/${file}?v=__VERSION__` },
@@ -1038,9 +1045,12 @@ test('a page file this phone never saved, offline, says to open it once while on
     },
   );
   const res = await saved(new Request(`${ORIGIN}/open.html?v=__VERSION__`));
-  assert.equal(res.status, 503);
+  assert.equal(res.status, 502);
   assert.equal(res.headers.get('x-svrngs-refused'), 'away');
-  assert.equal(await res.text(), 'This phone has not saved this app. Open it once while online.');
+  assert.deepEqual(await res.json(), {
+    error: 'This phone has not saved this app. Open it once while online.',
+    kind: 'away',
+  });
 });
 
 // The group's page loaded at a lend's address from the page's host, as
@@ -1057,7 +1067,7 @@ test('a file stamped with this build is the page’s from its host, never the le
   runInNewContext(
     [
       CONTRACT,
-      ...['PLAIN', 'say', 'shellAt'].map((name) => constant(LEND, name)),
+      ...['PLAIN', 'marked', 'say', 'shellAt'].map((name) => constant(LEND, name)),
       defined(LEND, 'saved'),
       defined(LEND, 'ownAnswer'),
       listener('fetch'),
