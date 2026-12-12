@@ -16,6 +16,7 @@ use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::types::{Value as Sql, ValueRef};
 use rusqlite::{Connection, ErrorCode, TransactionBehavior::Immediate};
 use serde_json::{Value, json};
+pub use svrngs_contract::SqlWord;
 use tokio::sync::watch;
 
 mod form;
@@ -110,21 +111,21 @@ pub enum Refused {
 }
 
 impl Refused {
-    /// Its status, and its short name, as the route answers `{refused, words}`.
-    pub fn said(&self) -> (u16, &'static str) {
+    /// Its word, the route's `refused`, whose `Kind` has its status (contract/svrngs.yaml `SqlWord`).
+    pub fn said(&self) -> SqlWord {
         match self {
-            Self::NotARead => (400, "not-a-read"),
-            Self::Form(_) => (400, "form"),
-            Self::NotAllowed(_) => (403, "not-allowed"),
-            Self::TooLong => (422, "too-long"),
-            Self::Malformed(_) => (400, "sql"),
-            Self::Unbuilt => (500, "unbuilt"),
-            Self::Fault(_) => (500, "fault"),
-            Self::NotHere => (404, "not-here"),
-            Self::Unkept(_) => (422, "unkept"),
-            Self::Schema(_) => (422, "schema"),
-            Self::NotYours(_) | Self::NotYetGone(_) => (403, "not-yours"),
-            Self::Full(_) => (507, "full"),
+            Self::NotARead => SqlWord::NotARead,
+            Self::Form(_) => SqlWord::Form,
+            Self::NotAllowed(_) => SqlWord::NotAllowed,
+            Self::TooLong => SqlWord::TooLong,
+            Self::Malformed(_) => SqlWord::Sql,
+            Self::Unbuilt => SqlWord::Unbuilt,
+            Self::Fault(_) => SqlWord::Fault,
+            Self::NotHere => SqlWord::NotHere,
+            Self::Unkept(_) => SqlWord::Unkept,
+            Self::Schema(_) => SqlWord::Schema,
+            Self::NotYours(_) | Self::NotYetGone(_) => SqlWord::NotYours,
+            Self::Full(_) => SqlWord::Full,
         }
     }
 }

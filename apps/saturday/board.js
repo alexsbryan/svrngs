@@ -149,8 +149,8 @@ export const NONE = 'None of your group’s computers answered.';
 export const answeredWith = (status) => `Your group’s computer answered ${status}.`;
 export const UNREAD = 'Its answer couldn’t be read.';
 /**
- * A write too large for the route to take at once, which it answers 413
- * in words about an "act". How large is the route's to say: a paste is
+ * A write too large for the route to take at once, which it refuses
+ * `too-large` in words about an "act". How large is the route's to say: a paste is
  * sent whole, and only its refusal said here.
  */
 export const TOO_LONG = 'it’s too long to save at once. Paste part of it, then the rest.';

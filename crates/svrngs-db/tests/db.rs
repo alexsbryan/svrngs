@@ -112,7 +112,7 @@ fn the_authorizer_refuses_all_but_the_app_s_own_tables() {
     let mut said = Vec::new();
     for q in &refused {
         let answer = db.read(q, &[]);
-        let status = answer.as_ref().map_or_else(|r| r.said().0, |_| 200);
+        let status = answer.as_ref().map_or_else(|r| r.said().kind().status(), |_| 200);
         said.push(format!(
             "{status} {q} -> {}",
             answer.map_or_else(|r| r.to_string(), |a| a.to_string())
@@ -145,7 +145,7 @@ fn a_write_sent_as_sql_is_refused_naming_the_form() {
     ] {
         let refused = db.read(sql, &[]).expect_err(sql);
         assert_eq!(refused, Refused::NotARead, "{sql}");
-        assert_eq!(refused.said(), (400, "not-a-read"));
+        assert_eq!(refused.said(), svrngs_db::SqlWord::NotARead);
         assert!(refused.to_string().contains("{write: [op, ...]}"), "{refused}");
     }
     assert_eq!(cards(&db), json!([]), "nothing of them kept");
@@ -259,7 +259,7 @@ fn what_the_form_doesn_t_take_is_refused_saying_what_to_change() {
         ),
     ] {
         let refused = write(&db, json!([good, op])).expect_err(&op.to_string());
-        assert_eq!(refused.said(), (400, "form"), "{op}: {refused}");
+        assert_eq!(refused.said(), svrngs_db::SqlWord::Form, "{op}: {refused}");
         assert!(refused.to_string().starts_with("write[1]"), "{refused}");
         assert!(refused.to_string().contains(said), "{op}: {refused}");
     }
@@ -278,7 +278,7 @@ fn what_the_form_doesn_t_take_is_refused_saying_what_to_change() {
     // SQLite's own refusal of a list ends it whole, too.
     let unnamed = json!({ "insert": "seats", "row": { "row": null, "seat": 1 } });
     let refused = write(&db, json!([good, unnamed])).unwrap_err();
-    assert_eq!(refused.said(), (400, "sql"), "{refused}");
+    assert_eq!(refused.said(), svrngs_db::SqlWord::Sql, "{refused}");
     assert_eq!(cards(&db), json!([]), "nothing of a list SQLite refused kept");
 }
 
@@ -460,7 +460,7 @@ fn a_value_and_an_answer_are_bounded_by_sqlite_s_own_limit() {
     }
     let long = json!([{ "insert": "cards", "row": { "id": "c9", "title": "x".repeat(big) } }]);
     let refused = write(&db, long).expect_err("a 5 MiB value kept");
-    assert_eq!(refused.said(), (422, "unkept"), "{refused}");
+    assert_eq!(refused.said(), svrngs_db::SqlWord::Unkept, "{refused}");
     for n in 0..3 {
         write(&db, json!([{ "insert": "cards", "row": { "id": format!("c{n}") } }])).unwrap();
     }
@@ -495,7 +495,7 @@ fn every_row_a_copy_holds_fits_one_answer_sorted_or_not() {
         write(row(id, each)).unwrap();
     }
     let long = write(row("p4", VALUE_MOST - 1)).expect_err("a value past VALUE_MOST kept");
-    assert_eq!(long.said(), (422, "unkept"), "{long}");
+    assert_eq!(long.said(), svrngs_db::SqlWord::Unkept, "{long}");
     let ids = |sql: &str| {
         let read = db.read(sql, &[]).unwrap_or_else(|r| panic!("{sql}: {r}"));
         let ids = read["rows"].as_array().unwrap().iter().map(|r| r["id"].clone());

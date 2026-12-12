@@ -40,7 +40,8 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
         + &set_of("Kind", "status", "status(self) -> u16")?
         + &set_of("RecordWord", "kind", "kind(self) -> Kind")?
         + &set_of("GateWord", "kind", "kind(self) -> Kind")?
-        + &set_of("BlobWord", "kind", "kind(self) -> Kind")?;
+        + &set_of("BlobWord", "kind", "kind(self) -> Kind")?
+        + &set_of("SqlWord", "kind", "kind(self) -> Kind")?;
     let kinds = words(&doc, "Kind", "status")?;
     let mut same = true;
     for (file, made) in [(RUST, rust), (JS, js(&head, &sets, &data) + &statuses(&kinds))] {

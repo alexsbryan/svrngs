@@ -37,7 +37,7 @@ async function why(res) {
         : unreachable
           ? b.NONE
           : b.answeredWith(res.status);
-  return { state: unreachable ? 'unreachable' : 'shut', words };
+  return { state: unreachable ? 'unreachable' : 'shut', words, refused: body?.refused };
 }
 
 /** Who is asking, their group's names by key, and the link a member opens the board by. */
@@ -156,10 +156,10 @@ async function save(what, ops) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ write: ops }),
     });
-    if (res.status === 413) {
-      trace('the write is too large to take at once', await res.text());
-      words = b.TOO_LONG;
-    } else if (!res.ok) words = (await why(res)).words;
+    const said = res.ok ? null : await why(res);
+    // Read by its word, which a computer before 1.0's contract also gave, at 413, not 400.
+    if (said?.refused === 'too-large') words = b.TOO_LONG;
+    else if (said) words = said.words;
   } catch (e) {
     trace('the write got no answer', String(e));
     words = b.NONE;

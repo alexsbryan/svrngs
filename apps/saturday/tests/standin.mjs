@@ -34,8 +34,8 @@
 //
 //   most rows  a read gives its first MOST_ROWS rows, with `more: true`
 //              when it had more (docs/guide/database.md, "Read")
-//   too large  a POST body past MOST_BYTES is answered 413 {refused:
-//              'too-large', words}, as the real route answers one
+//   too large  a POST body past MOST_BYTES is answered 400 {error, kind:
+//              'path', refused: 'too-large', words}, as the real route answers one
 //              (crates/svrngs-node/src/carried.rs `sql`; a run on svrngs
 //              1.13.3: 66,528 bytes taken, 66,577 refused)
 //
@@ -407,7 +407,7 @@ export async function serve({ port = 0, host = '127.0.0.1', link = null } = {}) 
         for await (const chunk of req) body += chunk;
         if (Buffer.byteLength(body) > MOST_BYTES) {
           const words = `This is more than ${MOST_BYTES / 1024} KiB, the most svrngs/sql takes at once, so nothing of it was kept. Send a long list in parts, a write of fewer rows each.`;
-          return json(413, { refused: 'too-large', words });
+          return json(400, { error: words, kind: 'path', refused: 'too-large', words });
         }
         const answer = await posted(db, body, PEOPLE[name]);
         json(200, given(answer));

@@ -164,7 +164,7 @@ string, or `{base64: "..."}` for a BLOB. Write each as its column's type:
 a string for `TEXT`, a whole number for `INTEGER`, any number for `REAL`.
 A column declared otherwise, such as `DATE` or `BOOLEAN`, takes whole
 numbers, and one with no type takes anything. A BLOB goes in any column of
-a table that isn't `STRICT`. Another type is refused, 422 `unkept`, naming
+a table that isn't `STRICT`. Another type is refused, 400 `unkept`, naming
 the column. An `insert` names every key column. On a key that has a row it
 sets only the columns it names; on a new row the rest are NULL, so a
 `DEFAULT` never applies and a `NOT NULL` column has to be named.
@@ -186,7 +186,7 @@ A person's writes are limited, about 30 a minute for each app, with an
 hour's worth at once. Past that, a write is answered 429, `refused:
 "limit"`, with a `Retry-After` in seconds. A list of 300 rows is one write.
 One write is at most 65 KiB of JSON, several hundred short rows; past
-that it's answered 413, `refused: "too-large"`, nothing of it kept. Send
+that it's answered 400, `refused: "too-large"`, nothing of it kept. Send
 a longer list in parts.
 
 A write works the same from a computer and from a phone. An app that reads

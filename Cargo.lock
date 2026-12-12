@@ -4874,6 +4874,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "svrngs-contract",
  "svrngs-core",
  "tempfile",
  "thiserror 2.0.21",

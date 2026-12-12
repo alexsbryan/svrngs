@@ -256,7 +256,7 @@ for your language can read it too.
 | Files beside `index.html` | Each file, as the version this person accepted | the browser, for anything from another server or written inside the page |
 | `GET svrngs/acts` | This app's entries, and `you`, `you_key`, `group`, `people`, `spans`, `page`, `link` | `closed` outside the group |
 | `POST svrngs/acts` | One entry, signed as the person: `{op}`, or `{corrects, op}` for one of its own | `closed` for a reader or another app's entry; `limit` past the count; `path` for anything else |
-| `POST svrngs/sql` | With a `schema.sql` beside `index.html`, the app's own database in the group: `{sql, params}`, one read, gives `{rows, more}`; `{write: [op, ...]}`, each op `{insert: <table>, row}`, `{update: <table>, key, set}` or `{delete: <table>, key}`, writes rows by key as the person and gives `{count}`. It never reaches the record | `{refused, words}`: `not-a-read` for a write sent as SQL, `form`, `sql`, `not-allowed`, `too-long`; `not-yours` for another person's row; `limit` past the count; `too-large` past 65 KiB; `reads` for a reader; `elsewhere` from another device |
+| `POST svrngs/sql` | With a `schema.sql` beside `index.html`, the app's own database in the group: `{sql, params}`, one read, gives `{rows, more}`; `{write: [op, ...]}`, each op `{insert: <table>, row}`, `{update: <table>, key, set}` or `{delete: <table>, key}`, writes rows by key as the person and gives `{count}`. It never reaches the record | `path`, `closed`, `limit` and the others, with a finer word in `refused` and `words`: `not-a-read` for a write sent as SQL, `form`, `sql`, `not-allowed`, `too-long`; `not-yours` for another person's row; `limit` past the count; `too-large` past 65 KiB; `reads` for a reader; `elsewhere` from another device; `full`, as `room`, past the most an app keeps here |
 | `GET svrngs/sql?q=` | That read's `{rows, more}` as an event stream, now and again each time they change | as the read above |
 | `GET svrngs-reads` | The lends this person said yes to: `kind`, `name`, `lender`, `address`, `stop`; `new`, `unanswered` | `closed`, `unlent`, `away` |
 | `GET svrngs-lend/<label>/<path>` | That lend's answer at that path, rebuilt: JSON, plain text, JPEG, PNG or WebP | `unasked`, `stopped`, `closed`, `away`, `limit` |
@@ -301,6 +301,7 @@ it says, such as the group's `namespace`, is beside them too.
 | `kept` | 403 | A path the lend keeps back, or a file of its code its lender doesn't show | Ask another path; read the list of files for what's shown |
 | `gone` | 410 | What was asked is gone for good: a group an older svrngs made, or a file past its time | Don't ask again; say it's gone |
 | `unproven` | 401 | A program asked this computer's svrngs without the code made for its connection | Ask through `svrngs ask <route>`, or `apps/client/svrngs.mjs` |
+| `room` | 507 | Your app's database is as large as an app's may be on this computer | Keep less: archive or delete rows people are done with |
 
 ## Or lend a server on a port
 

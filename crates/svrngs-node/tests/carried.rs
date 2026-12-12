@@ -2982,7 +2982,7 @@ async fn an_app_keeps_its_own_database_at_its_origin() {
     let (status, refused) = sql(ana, &origin, json!({ "write": rows.collect::<Vec<_>>() })).await;
     assert_eq!(
         (status, &refused["refused"]),
-        (413, &json!("too-large")),
+        (400, &json!("too-large")),
         "{refused}"
     );
     assert_eq!(refused["words"], "This is more than 65 KiB, the most svrngs/sql takes at once, so nothing of it was kept. Send a long list in parts, a write of fewer rows each.");
@@ -4302,7 +4302,7 @@ async fn a_member_s_version_that_runs_an_expression_or_makes_rows_is_refused_eve
         .await;
         assert_eq!(
             (status, &refused["refused"]),
-            (422, &json!("schema")),
+            (500, &json!("schema")),
             "version {n}: {refused}"
         );
         let words = refused["words"].as_str().unwrap();

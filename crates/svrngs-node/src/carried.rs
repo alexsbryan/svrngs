@@ -18,12 +18,12 @@ use iroh_blobs::Hash;
 use serde_json::{json, Value};
 use svrngs_core::{Admission, Append, AppendRefusal, Command, Files, Op, Placed};
 use svrngs_core::{Device, RailAct, SignedOp, SyncPath};
-use svrngs_db::{Db, Refused, Set, Took};
+use svrngs_db::{Db, Refused, Set, SqlWord, Took};
 use tokio::sync::watch;
 
 use super::{blob::People, dirs_of, Asker, Folders};
-use crate::door::refuse;
 use crate::door::Kind::{self, Away, Closed, Fault, Path as Malformed, Unlent};
+use crate::door::{refuse, refuse_with};
 use crate::group::Seed;
 use crate::iroh::Dialer;
 use crate::lend::{AppName, Lend, Program, Source};
@@ -777,7 +777,7 @@ impl Folders {
         // of the database's, so a page says a pasted list too long for one write.
         let Ok(body) = to_bytes(req.into_body(), WRITE_MOST).await else {
             let words = format!("This is more than {} KiB, the most svrngs/sql takes at once, so nothing of it was kept. Send a long list in parts, a write of fewer rows each.", WRITE_MOST / 1024);
-            return Ok(told(413, "too-large", words));
+            return Ok(told(SqlWord::TooLarge, words));
         };
         let body = serde_json::from_slice(&body).unwrap_or_default();
         let asked = svrngs_db::asked(&body);
@@ -796,11 +796,11 @@ impl Folders {
                 tracing::debug!(target: "folder", group, %app, elsewhere, prepare, ?wrote, "carried: a write to an app's database, or a phone's prepared, refused for an app that reads others' lends, and a write from any device but this computer");
                 if wrote.is_err() {
                     let words = format!("{app} reads your friends’ apps, so it can’t write in your group’s database: what it read stays apart from what the group keeps.");
-                    return Ok(told(403, "reads", words));
+                    return Ok(told(SqlWord::Reads, words));
                 }
                 if elsewhere {
                     let words = format!("{app} writes only from your own computer for now, so this isn’t kept. Open {app} from your computer’s home page to write in it.");
-                    return Ok(told(403, "elsewhere", words));
+                    return Ok(told(SqlWord::Elsewhere, words));
                 }
                 if let Some(wait) = self.write_refill(&asker, app, "sets") {
                     return Ok(wait);
@@ -858,8 +858,9 @@ impl Folders {
             Took::NotItsDevice => (422, "This write wasn’t signed as this phone, so no computer takes it."),
             Took::NotYet | Took::Fault | Took::Over => (503, "This computer couldn’t keep this write yet. It stays on this phone, and is sent again before your next write."),
         };
-        let took = json!(took);
-        told(status, took.as_str().unwrap_or_default(), words.into())
+        // The phone's worker's alone, not an app's: its own shape and status, whose 422 a deployed page reads (web/lend.js).
+        let said = json!({ "refused": took, "words": words });
+        (StatusCode::from_u16(status).expect("a status"), Json(said)).into_response()
     }
 
     /// A write of `app` by `asker`, or a set carried, `kind`, in its
@@ -869,7 +870,7 @@ impl Folders {
         let wait = self.refill(asker, (kind, SETS_AN_HOUR));
         let words = format!("{app} is writing faster than an app may here, about {} writes a minute, as every computer of your group takes each one. It can write again in {wait} seconds.", SETS_AN_HOUR / 60);
         let refused = [(header::RETRY_AFTER, wait.to_string())];
-        (wait > 0).then(|| (refused, told(429, "limit", words)).into_response())
+        (wait > 0).then(|| (refused, told(SqlWord::Limit, words)).into_response())
     }
 
     /// A read of `app` by `asker`, in its person's budget of reads; or the
@@ -878,7 +879,7 @@ impl Folders {
         let wait = self.refill(asker, ("reads", READS_AN_HOUR));
         let words = format!("{app} is reading faster than an app may here, about {} reads a minute. It can read again in {wait} seconds.", READS_AN_HOUR / 60);
         let refused = [(header::RETRY_AFTER, wait.to_string())];
-        (wait > 0).then(|| (refused, told(429, "limit", words)).into_response())
+        (wait > 0).then(|| (refused, told(SqlWord::Limit, words)).into_response())
     }
 
     /// Seconds until a write is in [`SETS_AN_HOUR`]'s budget, else 0 and counted at once. A write is one set, never its
@@ -911,11 +912,13 @@ pub(crate) const READS_AN_HOUR: i64 = 3_600;
 /// page, a few tabs, a phone or two.
 pub(crate) const SUBSCRIPTIONS_MOST: u64 = 8;
 
-/// A refusal of an app's database, as its page reads one: `{refused,
-/// words}`, its short name and what to do.
-fn told(status: u16, refused: &str, words: String) -> Response {
-    let status = StatusCode::from_u16(status).expect("a status");
-    (status, Json(json!({ "refused": refused, "words": words }))).into_response()
+/// A refusal of an app's database in the one shape: `word` under its `Kind`, and `words`, which its page reads, as
+/// `error` too.
+fn told(word: SqlWord, words: String) -> Response {
+    refuse_with(
+        word.kind(),
+        json!({ "error": words, "refused": word.as_str(), "words": words }),
+    )
 }
 
 /// Runs `sql` on `db` off the runtime's threads, with `syncing: true` while others stand and this copy isn't the
@@ -938,8 +941,7 @@ async fn read(
 
 /// `r`, svrngs-db's refusal, [`told`].
 fn refused(r: &Refused) -> Response {
-    let (status, name) = r.said();
-    told(status, name, r.to_string())
+    told(r.said(), r.to_string())
 }
 
 /// `q`'s rows as an event stream, now and on each change. A first refusal answers in the stream's place; later, or once
@@ -1118,3 +1120,7 @@ fn content_type(file: &Path) -> &'static str {
         _ => "application/octet-stream",
     }
 }
+
+#[cfg(test)]
+#[path = "carried_tests.rs"]
+mod tests;

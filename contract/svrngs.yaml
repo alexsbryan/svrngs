@@ -365,6 +365,7 @@ components:
         - kept
         - gone
         - unproven
+        - room
       # Each word's one status, and what happened. The list above is their order.
       x-svrngs-words:
         away:
@@ -425,6 +426,85 @@ components:
         unproven:
           status: 401
           means: A program asked the loopback API without the code made for its connection.
+        room:
+          status: 507
+          means: The app's database here is as large as an app's may be on this computer.
+    SqlWord:
+      type: string
+      description: >-
+        An app's database's finer word for a refusal at `svrngs/sql`, in its `refused`, beside its
+        `Kind`, which has the status, and `words`, as `error`.
+      x-extensible-enum:
+        - not-a-read
+        - form
+        - not-allowed
+        - too-long
+        - sql
+        - unbuilt
+        - fault
+        - not-here
+        - unkept
+        - schema
+        - not-yours
+        - full
+        - too-large
+        - reads
+        - elsewhere
+        - limit
+        - unsigned
+      # Each word's `Kind`, and what happened. The list above is their order.
+      x-svrngs-words:
+        not-a-read:
+          kind: path
+          means: A statement sent as SQL that writes, where a write names its rows by key.
+        form:
+          kind: path
+          means: A body or an op the form does not take.
+        not-allowed:
+          kind: closed
+          means: The SQL reaches past the app's own tables, so SQLite refused it.
+        too-long:
+          kind: path
+          means: The query ran past the most it may and was stopped.
+        sql:
+          kind: path
+          means: SQLite could not run it.
+        unbuilt:
+          kind: fault
+          means: This computer's svrngs was built without cr-sqlite, so it keeps no app's database.
+        fault:
+          kind: fault
+          means: This computer could not.
+        not-here:
+          kind: unlent
+          means: This computer keeps no database of this app in this group.
+        unkept:
+          kind: path
+          means: A value or a table the database does not keep.
+        schema:
+          kind: fault
+          means: The app's schema.sql makes no database.
+        not-yours:
+          kind: closed
+          means: A write that changes or deletes another person's own row.
+        full:
+          kind: room
+          means: The app's database here is as large as an app's may be on this computer.
+        too-large:
+          kind: path
+          means: A write past the most svrngs/sql takes at once.
+        reads:
+          kind: closed
+          means: An app that reads friends' lends writes nothing in the group's database.
+        elsewhere:
+          kind: closed
+          means: A write from a device other than this computer.
+        limit:
+          kind: limit
+          means: The app read or wrote faster than an app may here.
+        unsigned:
+          kind: closed
+          means: The phone's signer for the group did not sign the write.
     RecordWord:
       type: string
       description: >-

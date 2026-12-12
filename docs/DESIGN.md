@@ -1301,10 +1301,13 @@ alike:**
     made, or a file past its time.
   - `unproven`, 401: a program asked the loopback API without the code made
     for its connection (the gate's `no_bearer` and `no_code`).
+  - `room`, 507: an app's database here is as large as an app's may be. Not
+    503, which Magnets reads as no computer answering (its `index.js` `why`).
 
   A refusal with a finer word says it in `refused`, beside its word: the
-  record's (`RecordWord`), the gate's (`GateWord`) and the others' are in
-  the document, each under the word whose status it answers at.
+  record's (`RecordWord`), the gate's (`GateWord`), `/v1/blob`'s
+  (`BlobWord`) and the database's (`SqlWord`) are in the document, each
+  under the word whose status it answers at.
 
   svrngs's own routes, the home page's and the lender's own, answer their
   400s and 409s as `{"error"}` in their own status, with no word: they are

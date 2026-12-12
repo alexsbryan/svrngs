@@ -86,10 +86,12 @@ pub enum Kind {
     Gone,
     /// A program asked the loopback API without the code made for its connection.
     Unproven,
+    /// The app's database here is as large as an app's may be on this computer.
+    Room,
 }
 
 impl Kind {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Away,
         Self::Pass,
         Self::Unvouched,
@@ -108,6 +110,7 @@ impl Kind {
         Self::Kept,
         Self::Gone,
         Self::Unproven,
+        Self::Room,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -130,6 +133,7 @@ impl Kind {
             Self::Kept => "kept",
             Self::Gone => "gone",
             Self::Unproven => "unproven",
+            Self::Room => "room",
         }
     }
 
@@ -153,6 +157,7 @@ impl Kind {
             Self::Kept => 403,
             Self::Gone => 410,
             Self::Unproven => 401,
+            Self::Room => 507,
         }
     }
 
@@ -343,6 +348,121 @@ impl BlobWord {
 }
 
 impl serde::Serialize for BlobWord {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(self.as_str())
+    }
+}
+
+/// An app's database's finer word for a refusal at `svrngs/sql`, in its `refused`, beside its `Kind`, which has the status, and `words`, as `error`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SqlWord {
+    /// A statement sent as SQL that writes, where a write names its rows by key.
+    NotARead,
+    /// A body or an op the form does not take.
+    Form,
+    /// The SQL reaches past the app's own tables, so SQLite refused it.
+    NotAllowed,
+    /// The query ran past the most it may and was stopped.
+    TooLong,
+    /// SQLite could not run it.
+    Sql,
+    /// This computer's svrngs was built without cr-sqlite, so it keeps no app's database.
+    Unbuilt,
+    /// This computer could not.
+    Fault,
+    /// This computer keeps no database of this app in this group.
+    NotHere,
+    /// A value or a table the database does not keep.
+    Unkept,
+    /// The app's schema.sql makes no database.
+    Schema,
+    /// A write that changes or deletes another person's own row.
+    NotYours,
+    /// The app's database here is as large as an app's may be on this computer.
+    Full,
+    /// A write past the most svrngs/sql takes at once.
+    TooLarge,
+    /// An app that reads friends' lends writes nothing in the group's database.
+    Reads,
+    /// A write from a device other than this computer.
+    Elsewhere,
+    /// The app read or wrote faster than an app may here.
+    Limit,
+    /// The phone's signer for the group did not sign the write.
+    Unsigned,
+}
+
+impl SqlWord {
+    pub const ALL: [Self; 17] = [
+        Self::NotARead,
+        Self::Form,
+        Self::NotAllowed,
+        Self::TooLong,
+        Self::Sql,
+        Self::Unbuilt,
+        Self::Fault,
+        Self::NotHere,
+        Self::Unkept,
+        Self::Schema,
+        Self::NotYours,
+        Self::Full,
+        Self::TooLarge,
+        Self::Reads,
+        Self::Elsewhere,
+        Self::Limit,
+        Self::Unsigned,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NotARead => "not-a-read",
+            Self::Form => "form",
+            Self::NotAllowed => "not-allowed",
+            Self::TooLong => "too-long",
+            Self::Sql => "sql",
+            Self::Unbuilt => "unbuilt",
+            Self::Fault => "fault",
+            Self::NotHere => "not-here",
+            Self::Unkept => "unkept",
+            Self::Schema => "schema",
+            Self::NotYours => "not-yours",
+            Self::Full => "full",
+            Self::TooLarge => "too-large",
+            Self::Reads => "reads",
+            Self::Elsewhere => "elsewhere",
+            Self::Limit => "limit",
+            Self::Unsigned => "unsigned",
+        }
+    }
+
+    pub const fn kind(self) -> Kind {
+        match self {
+            Self::NotARead => Kind::Path,
+            Self::Form => Kind::Path,
+            Self::NotAllowed => Kind::Closed,
+            Self::TooLong => Kind::Path,
+            Self::Sql => Kind::Path,
+            Self::Unbuilt => Kind::Fault,
+            Self::Fault => Kind::Fault,
+            Self::NotHere => Kind::Unlent,
+            Self::Unkept => Kind::Path,
+            Self::Schema => Kind::Fault,
+            Self::NotYours => Kind::Closed,
+            Self::Full => Kind::Room,
+            Self::TooLarge => Kind::Path,
+            Self::Reads => Kind::Closed,
+            Self::Elsewhere => Kind::Closed,
+            Self::Limit => Kind::Limit,
+            Self::Unsigned => Kind::Closed,
+        }
+    }
+
+    pub fn read(word: &[u8]) -> Option<Self> {
+        Self::ALL.into_iter().find(|w| w.as_str().as_bytes() == word)
+    }
+}
+
+impl serde::Serialize for SqlWord {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         to.serialize_str(self.as_str())
     }
