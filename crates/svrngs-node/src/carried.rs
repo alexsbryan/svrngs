@@ -808,7 +808,8 @@ impl Folders {
                 if let Some(wait) = self.read_refill(&asker, app) {
                     return Ok(wait);
                 }
-                read(&db, sql.into(), params.to_vec(), others).await
+                let read = read(&db, sql.into(), params.to_vec(), others).await;
+                read.map(|r| Json(r).into_response())
             }
             Ok(svrngs_db::Asked::Write(ops) | svrngs_db::Asked::Prepare(ops)) => {
                 let elsewhere = key != self.host.actor && !prepare;
@@ -830,10 +831,9 @@ impl Folders {
                 let (db, ops, phone) = (db.clone(), ops.clone(), key.to_owned());
                 // A phone's prepare seals nothing, and so wakes nothing.
                 let wrote = tokio::task::spawn_blocking(move || match prepare {
-                    true => db
-                        .prepare(&ops, (&phone, &bound))
-                        .map(|answer| (answer, None)),
-                    false => db.write(&ops, &bound),
+                    true => (db.prepare(&ops, (&phone, &bound)))
+                        .map(|a| (Json(a).into_response(), None)),
+                    false => (db.write(&ops, &bound)).map(|(a, s)| (Json(a).into_response(), s)),
                 });
                 let wrote = wrote.await;
                 let wrote = wrote.unwrap_or_else(|e| Err(Refused::Fault(e.to_string())));
@@ -857,7 +857,7 @@ impl Folders {
             Err(r) => Err(r),
         };
         tracing::debug!(target: "folder", group, %app, refused = ?answered.as_ref().err(), "carried: an app's database answered a POST, or refused it and why");
-        Ok(answered.map_or_else(|r| refused(&r), |a| Json(a).into_response()))
+        Ok(answered.unwrap_or_else(|r| refused(&r)))
     }
 }
 
@@ -955,14 +955,12 @@ async fn read(
     sql: String,
     params: Vec<Value>,
     others: bool,
-) -> Result<Value, Refused> {
+) -> Result<svrngs_db::Read, Refused> {
     let db = db.clone();
     let read =
         tokio::task::spawn_blocking(move || db.read(&sql, &params).map(|r| (r, db.syncing())));
     let (mut read, syncing) = read.await.map_err(|e| Refused::Fault(e.to_string()))??;
-    if others && syncing {
-        read["syncing"] = true.into();
-    }
+    read.syncing = (others && syncing).then_some(true);
     Ok(read)
 }
 
@@ -995,7 +993,8 @@ async fn subscribed(
                 }
                 let rows = now.take().filter(|r| last.as_ref() != Some(r));
                 if let Some(rows) = rows {
-                    let event = Ok::<_, std::convert::Infallible>(format!("data: {rows}\n\n"));
+                    let event =
+                        Ok::<_, std::convert::Infallible>(format!("data: {}\n\n", json!(rows)));
                     return Some((event, Some((changed, newer, None, Some(rows)))));
                 }
                 // A change, or a subscription the person opened since, which may make this one past the most; or the

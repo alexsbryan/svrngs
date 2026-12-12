@@ -46,7 +46,7 @@ fn took(to: &Db, sets: &[Set]) -> Vec<Took> {
 }
 
 fn rows(db: &Db, sql: &str) -> Value {
-    db.read(sql, &[]).unwrap()["rows"].clone()
+    json!(db.read(sql, &[]).unwrap())["rows"].clone()
 }
 
 /// What makes a change one its table can't hold.

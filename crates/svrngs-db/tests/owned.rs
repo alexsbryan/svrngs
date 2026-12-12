@@ -46,7 +46,7 @@ fn unvote(person: u8, film: &str) -> Value {
 
 fn votes(db: &Db) -> Value {
     let read = db.read("SELECT person_key, film, yes FROM votes ORDER BY person_key, film", &[]);
-    read.unwrap()["rows"].clone()
+    json!(read.unwrap())["rows"].clone()
 }
 
 fn call(from: &Db, to: &Db) -> Call {

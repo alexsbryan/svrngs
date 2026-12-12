@@ -37,7 +37,7 @@ fn board(states: &States) -> Arc<Db> {
 
 /// `ops` written on `db`.
 fn write(db: &Db, ops: Value) -> Result<Value, Refused> {
-    db.write(&ops, &bound()).map(|(answer, _)| answer)
+    db.write(&ops, &bound()).map(|(answer, _)| json!(answer))
 }
 
 /// `title` put on the card `id`, by key.
@@ -64,7 +64,7 @@ fn cloned(from: &Path, to: &Path) {
 
 /// Every card on `db`, by id.
 fn cards(db: &Db) -> Value {
-    db.read("SELECT id, title FROM cards ORDER BY id", &[]).unwrap()["rows"].clone()
+    json!(db.read("SELECT id, title FROM cards ORDER BY id", &[]).unwrap())["rows"].clone()
 }
 
 /// **A copied file is found by its own site's set, remade, and healed by twins**. Plants: own-site set unsought; pruned
