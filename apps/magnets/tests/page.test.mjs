@@ -399,7 +399,7 @@ test(
       await p.shown();
       await p.says('');
 
-      await standin.set({ refusing: { status: 429, refused: 'too-fast', words } });
+      await standin.set({ refusing: { refused: 'limit', words } });
       await p.word('tray', 'goose').click();
       await p.says(refused('goose', words));
       assert.equal(await p.page.getAttribute('#said', 'data-state'), 'refused');
@@ -410,7 +410,7 @@ test(
       await p.says('');
 
       // Unreachable: the open stream cut, then the board asked again and
-      // answered 503, and only then the switch lifted. Meanwhile the last
+      // refused `away`, and only then the switch lifted. Meanwhile the last
       // sentence stays, inert, in the goodnight look.
       await standin.set({ unreachable: true });
       await p.says(NIGHT);
@@ -423,8 +423,8 @@ test(
         'midnightblue, as svrngs says goodnight',
       );
       const by = Date.now() + WAIT.timeout;
-      while (!p.traced.some((l) => l.includes('status: 503'))) {
-        assert.ok(Date.now() < by, `no 503 asked: ${p.traced.join(' | ')}`);
+      while (!p.traced.some((l) => l.includes('status: 502'))) {
+        assert.ok(Date.now() < by, `no away asked: ${p.traced.join(' | ')}`);
         await new Promise((done) => setTimeout(done, 100));
       }
       await p.says(NIGHT);

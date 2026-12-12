@@ -208,7 +208,7 @@ test('still syncing, unreachable and a refused write are said (chromium)', async
     await standin.set({ syncing: false });
     await p.shown();
 
-    await standin.set({ refusing: { status: 429, refused: 'limit', words } });
+    await standin.set({ refusing: { refused: 'limit', words } });
     await p.page.getByLabel('What').fill('Picnic');
     await p.page.getByRole('button', { name: 'Add it to the board' }).click();
     await p.says(unsaved('“Picnic”', words));
