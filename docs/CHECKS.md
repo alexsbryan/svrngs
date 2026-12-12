@@ -227,6 +227,20 @@ gets, svrngs's refusals, `svrngs-reads` and a service's own copy taken
 off; the planted input, `door::paged` telling nothing and the door
 keeping a service's copy, fails all three.
 
+svrngs's two implementations, the computer and the phone's worker, are
+held to one set of cases under `contract/recordings/app/<operation>/<slug>/`,
+in the one form svrn-docs INTERFACE §8 gives (`state.json`, `message.json`,
+`refusal.json` or `answer.json`, `effects.json`, `provenance`). They are
+tests: written by hand until a signed tag holds them, and not counted.
+lend_origin.rs
+`the_contract_s_cases_of_a_service_s_answer_replay_on_a_computer` replays
+each of `lentRequest` through a lend on the wire, and
+`web/tests/contract-cases.test.mjs` replays the same files over lend.js's
+answering functions cut from its text; a case the phone does not answer
+there is skipped as "not answered here", never passed. The planted input:
+the phone's append refusal put back to `{error}` with no `kind`, which
+fails each of the three the phone answers.
+
 The size budget counts neither the document nor a generated file, and
 counts what makes one (ruling B, `can-1b38c6ff0615`). Each row of
 `GENERATED` in `scripts/lean_check.py` names its generator: a file or

@@ -1029,6 +1029,71 @@ async fn a_lent_app_writes_as_the_person_asking_only_by_their_own_device() {
     alex.net().close().await;
 }
 
+/// A case's `file` as JSON, none where the case has no such file.
+fn case(dir: &std::path::Path, file: &str) -> Option<serde_json::Value> {
+    let text = std::fs::read_to_string(dir.join(file)).ok()?;
+    Some(serde_json::from_str(&text).unwrap())
+}
+
+/// **The app contract's cases of a service's answer replay on a computer** (INTERFACE §15.6 (a)); the phone's is
+/// web/tests/contract-cases.test.mjs.
+#[tokio::test]
+async fn the_contract_s_cases_of_a_service_s_answer_replay_on_a_computer() {
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (alex, sam) = wire_pair(alex_dir.path(), sam_dir.path()).await;
+    on_wire::serve(&sam, TELLY, appending);
+    declare(sam_dir.path(), "events", TELLY, "events", &[]);
+    let on = &on_wire::Browser::of(&alex);
+    let label = Label::of(&signing(2).verifying_key().to_bytes(), "events");
+    let host = format!("{label}.localhost:{}", alex.api_addr().port());
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = root.join("../../contract/recordings/app/lentRequest");
+    let mut cases: Vec<_> = (std::fs::read_dir(&root).unwrap())
+        .map(|e| e.unwrap().path())
+        .collect();
+    cases.sort();
+    assert!(!cases.is_empty(), "no case under {}", root.display());
+    for dir in cases {
+        let at = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let state = case(&dir, "state.json").unwrap();
+        let held = (state["group"].as_str(), state["kind"].as_str());
+        assert_eq!(held, (Some(NS), Some("events")), "{at}: the state replayed");
+        let message = case(&dir, "message.json").unwrap();
+        let answered = (&message["status"], message["headers"]["location"].as_str());
+        assert_eq!(
+            answered,
+            (&serde_json::json!(303), Some("/")),
+            "{at}: `appending`'s answer"
+        );
+        let acts = message["headers"]["x-svrngs-append"].as_str().unwrap();
+        let before = written(&alex).len();
+        let post = format!("POST /e HTTP/1.1\r\nConnection: close\r\nContent-Length: 0\r\nx-svrngs-append: events\r\nx-test-append: {acts}\r\n");
+        let (head, _) = asked_on(on, &host, &post).await;
+        let expected = case(&dir, "refusal.json").or_else(|| case(&dir, "answer.json"));
+        let expected = expected.unwrap();
+        let refused = header_values(&head, "x-svrngs-refused");
+        assert_eq!(head[9..12], expected["status"].to_string(), "{at}: {head}");
+        assert_eq!(
+            refused.first().copied(),
+            expected["kind"].as_str(),
+            "{at}: {head}"
+        );
+        let shown = header_values(&head, "x-svrngs-append");
+        assert!(shown.is_empty(), "{at}: the page is never shown it: {head}");
+        let wrote = written(&alex).split_off(before).into_iter();
+        let wrote: Vec<_> = wrote
+            .map(|(kind, ..)| serde_json::json!({ "written": { "group": NS, "kind": kind } }))
+            .collect();
+        assert_eq!(
+            serde_json::json!(wrote),
+            case(&dir, "effects.json").unwrap(),
+            "{at}"
+        );
+    }
+    sam.net().close().await;
+    alex.net().close().await;
+}
+
 /// **A lent app's answer is written whole or not at all at its budget** (EXTENSION_POINT §7, G1). Planted: each act
 /// counted alone (`left` always 1).
 #[tokio::test]
