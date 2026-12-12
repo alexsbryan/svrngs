@@ -663,7 +663,16 @@ impl Folders {
             let said = |p: Result<Option<String>, String>| {
                 p.map_or_else(|why| json!({ "unread": why }), |p| json!(p))
             };
-            let read = json!({ "you": person, "you_key": people[key].person_key, "group": group, "page": said(page), "link": said(link), "people": all, "spans": spans, "ops": ops });
+            let read = svrngs_contract::Acts {
+                you: person,
+                you_key: &people[key].person_key,
+                group,
+                page: said(page),
+                link: said(link),
+                people: all,
+                spans,
+                ops,
+            };
             return Ok(Json(read).into_response());
         }
         // A write is its person's own device's (capability-signed): this computer signs only its own person's; a phone
