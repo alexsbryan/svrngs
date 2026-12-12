@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # Close each canon area whose work has ended, one `canon close` act an area: release.sh publish's last step (DESIGN §7).
 #
-# A ruling that lasts for one piece of work lives in an area of its own: `work.<branch>` for a branch's (cap raises,
-# plans of record), `release.<tag>` for a release's approvals; standing rules stay in `repo.rulings`, never touched
+# A ruling that lasts for one piece of work lives in an area of its own: `repo.work.<branch>` for a branch's (cap raises,
+# plans of record), `repo.release.<tag>` for a release's approvals; standing rules stay in `repo.rulings`, never touched
 # here. An area is open while any ruling in it is live (active or proposed) in `canon list --json`; a close repeals
-# them, so a rerun closes only stragglers. A `work.<branch>` has ended when GitHub has a pull request from that branch and every one
+# them, so a rerun closes only stragglers. A `repo.work.<branch>` has ended when GitHub has a pull request from that branch and every one
 # is merged or closed; with none it stays open, since a fresh branch at main's tip is an ancestor of main too. A
-# `release.<tag>` has ended when the tag is on origin. An absence is never taken as ended.
+# `repo.release.<tag>` has ended when the tag is on origin. An absence is never taken as ended.
 #
 # One line an area: `closed`, `open` with why, `could-not-judge` (gh, git or canon could not say) or `failed` (canon
 # close refused); exit 1 on either of the last two. `--commit` commits .canon/acts.jsonl alone and whole (ruling
@@ -34,11 +34,11 @@ def run(*args):
 
 
 def open_areas(listing):
-    """The work.* and release.* areas with a live ruling, sorted."""
+    """The repo.work.* and repo.release.* areas with a live ruling, sorted."""
     status = {c["id"]: c.get("status", {}).get("status") for c in listing.get("commitments", [])}
     areas = set()
     for ruling, area in listing.get("scopes", []):
-        if not area.startswith(("work.", "release.")):
+        if not area.startswith(("repo.work.", "repo.release.")):
             continue
         if status.get(ruling) in LIVE:
             log.debug("%s: %s is %s, so the area is open", area, ruling, status.get(ruling))
@@ -49,7 +49,7 @@ def open_areas(listing):
 
 
 def judge_work(branch):
-    """("closed"|"open"|"could-not-judge", why) for work.<branch>, from its pull requests on GitHub."""
+    """("closed"|"open"|"could-not-judge", why) for repo.work.<branch>, from its pull requests on GitHub."""
     ok, out, err = run("gh", "pr", "list", "--head", branch, "--state", "all", "--json", "state,number,url")
     if not ok:
         return "could-not-judge", f"gh pr list --head {branch} failed: {err or 'no message'}"
@@ -58,27 +58,27 @@ def judge_work(branch):
     except ValueError:
         return "could-not-judge", f"gh pr list --head {branch} gave no JSON"
     if not prs:
-        log.debug("work.%s: no pull request", branch)
+        log.debug("repo.work.%s: no pull request", branch)
         return "open", "open, no pull request"
     still = [p for p in prs if p["state"] not in ("MERGED", "CLOSED")]
     if still:
-        log.debug("work.%s: #%s is %s", branch, still[0]["number"], still[0]["state"])
+        log.debug("repo.work.%s: #%s is %s", branch, still[0]["number"], still[0]["state"])
         return "open", f"open, pull request #{still[0]['number']} is {still[0]['state'].lower()}"
     # The merged one says where the work went; with none merged, any closed one says it stopped.
     pr = next((p for p in prs if p["state"] == "MERGED"), prs[0])
-    log.debug("work.%s: every pull request ended, #%s %s", branch, pr["number"], pr["state"])
+    log.debug("repo.work.%s: every pull request ended, #%s %s", branch, pr["number"], pr["state"])
     return "closed", f"{pr['url']} {pr['state'].lower()}"
 
 
 def judge_release(tag):
-    """("closed"|"open"|"could-not-judge", why) for release.<tag>, from origin's tags."""
+    """("closed"|"open"|"could-not-judge", why) for repo.release.<tag>, from origin's tags."""
     ok, out, err = run("git", "ls-remote", "--tags", "origin", f"refs/tags/{tag}")
     if not ok:
         return "could-not-judge", f"git ls-remote --tags origin failed: {err or 'no message'}"
     if out.strip():
-        log.debug("release.%s: the tag is on origin", tag)
+        log.debug("repo.release.%s: the tag is on origin", tag)
         return "closed", f"tag {tag} is on origin"
-    log.debug("release.%s: origin has no such tag", tag)
+    log.debug("repo.release.%s: origin has no such tag", tag)
     return "open", f"open, tag {tag} is not on origin"
 
 
@@ -100,7 +100,7 @@ def main(argv):
     log.debug("open areas: %s", areas)
     unjudged, closed = False, []
     for area in areas:
-        kind, name = area.split(".", 1)
+        kind, name = area.removeprefix("repo.").split(".", 1)
         verdict, why = judge_work(name) if kind == "work" else judge_release(name)
         if verdict == "closed":
             done, _, err = run("canon", "close", area, "-m", why)

@@ -1,5 +1,5 @@
-"""Which canon areas close (scripts/canon_close.py): a work.<branch> whose pull request merged or closed, a
-release.<tag> whose tag is on origin; no pull request, or a gh that fails, never closes. It runs the script in a
+"""Which canon areas close (scripts/canon_close.py): a repo.work.<branch> whose pull request merged or closed, a
+repo.release.<tag> whose tag is on origin; no pull request, or a gh that fails, never closes. It runs the script in a
 scratch git checkout with a fake `canon` and a fake `gh` first on PATH; git is real, its origin a local repo."""
 import json
 import os
@@ -54,8 +54,8 @@ class CanonClose(unittest.TestCase):
         git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "acts")
 
     def areas(self, *areas):
-        """A listing with one active ruling in each area, and a superseded one in work.gone."""
-        scopes = [[f"can-{i}", a] for i, a in enumerate(areas)] + [["can-old", "work.gone"], ["can-r", "repo.rulings"]]
+        """A listing with one active ruling in each area, and a superseded one in repo.work.gone."""
+        scopes = [[f"can-{i}", a] for i, a in enumerate(areas)] + [["can-old", "repo.work.gone"], ["can-r", "repo.rulings"]]
         commitments = [{"id": f"can-{i}", "status": {"status": "active"}} for i in range(len(areas))]
         commitments += [{"id": "can-old", "status": {"status": "superseded", "by": "can-x"}},
                         {"id": "can-r", "status": {"status": "active"}}]
@@ -79,57 +79,57 @@ class CanonClose(unittest.TestCase):
     def head(self):
         return git(self.repo, "rev-parse", "HEAD")
 
-    # Planted, watched failing: the MERGED pull request taken as open, so work.done was never closed.
+    # Planted, watched failing: the MERGED pull request taken as open, so repo.work.done was never closed.
     def test_a_merged_pull_request_closes_its_area(self):
-        self.areas("work.done")
+        self.areas("repo.work.done")
         self.pr("done", "MERGED")
         done = self.run_script()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn("closed  work.done: https://github.com/o/r/pull/7 merged", done.stdout)
-        self.assertEqual(self.closes(), ["close work.done -m https://github.com/o/r/pull/7 merged"])
+        self.assertIn("closed  repo.work.done: https://github.com/o/r/pull/7 merged", done.stdout)
+        self.assertEqual(self.closes(), ["close repo.work.done -m https://github.com/o/r/pull/7 merged"])
 
     def test_a_closed_pull_request_closes_its_area(self):
-        self.areas("work.dropped")
+        self.areas("repo.work.dropped")
         self.pr("dropped", "CLOSED")
         done = self.run_script()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn("closed  work.dropped: https://github.com/o/r/pull/7 closed", done.stdout)
+        self.assertIn("closed  repo.work.dropped: https://github.com/o/r/pull/7 closed", done.stdout)
 
     def test_no_pull_request_leaves_the_area_open_and_an_open_one_does_too(self):
-        self.areas("work.fresh", "work.busy")
+        self.areas("repo.work.fresh", "repo.work.busy")
         self.pr("busy", "OPEN", 9)
         done = self.run_script()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn("open  work.fresh: open, no pull request", done.stdout)
-        self.assertIn("open  work.busy: open, pull request #9 is open", done.stdout)
-        self.assertNotIn("work.gone", done.stdout)
+        self.assertIn("open  repo.work.fresh: open, no pull request", done.stdout)
+        self.assertIn("open  repo.work.busy: open, pull request #9 is open", done.stdout)
+        self.assertNotIn("repo.work.gone", done.stdout)
         self.assertEqual(self.closes(), [])
 
     def test_gh_failing_is_could_not_judge_and_exit_1(self):
-        self.areas("work.unknown")
+        self.areas("repo.work.unknown")
         (self.fake / "unknown.fail").touch()
         done = self.run_script()
         self.assertEqual(done.returncode, 1)
-        self.assertIn("could-not-judge  work.unknown: gh pr list --head unknown failed: gh: not logged in", done.stdout)
+        self.assertIn("could-not-judge  repo.work.unknown: gh pr list --head unknown failed: gh: not logged in", done.stdout)
         self.assertEqual(self.closes(), [])
 
     def test_a_tag_on_origin_closes_its_release_area_and_one_missing_does_not(self):
-        self.areas("release.v1.22.0", "release.v1.23.0")
+        self.areas("repo.release.v1.22.0", "repo.release.v1.23.0")
         done = self.run_script()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn("closed  release.v1.22.0: tag v1.22.0 is on origin", done.stdout)
-        self.assertIn("open  release.v1.23.0: open, tag v1.23.0 is not on origin", done.stdout)
-        self.assertEqual(self.closes(), ["close release.v1.22.0 -m tag v1.22.0 is on origin"])
+        self.assertIn("closed  repo.release.v1.22.0: tag v1.22.0 is on origin", done.stdout)
+        self.assertIn("open  repo.release.v1.23.0: open, tag v1.23.0 is not on origin", done.stdout)
+        self.assertEqual(self.closes(), ["close repo.release.v1.22.0 -m tag v1.22.0 is on origin"])
 
     def test_commit_makes_no_commit_when_nothing_closed(self):
-        self.areas("work.fresh")
+        self.areas("repo.work.fresh")
         before = self.head()
         done = self.run_script("--commit")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(self.head(), before)
 
     def test_commit_commits_the_acts_alone_when_an_area_closed(self):
-        self.areas("work.done")
+        self.areas("repo.work.done")
         self.pr("done", "MERGED")
         (self.repo / "other").write_text("not ours\n")
         git(self.repo, "add", "other")
