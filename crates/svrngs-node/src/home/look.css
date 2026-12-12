@@ -348,6 +348,8 @@ body.layout-b section[data-colour] { border-top: 0; padding-top: 0; }
    table to read it, a phone's width on a phone. */
 .publication svg.qr { display: block; width: min(100%, 24rem); height: auto; margin: 0.5rem 0; border: var(--rule); background: white; }
 .publication svg.qr path { fill: black; }
+/* The short address, read aloud across a room (group-links.js `ways`). */
+.publication .aloud { font-size: 1.4em; }
 .group-place { margin: 1rem 0; padding: 0.75rem 0; border-top: var(--hair); }
 .group-place > summary { font-size: 1.1rem; }
 /* "Add an app" opens straight to the shelf: its own heading, in other words, is the fold's. */
