@@ -83,7 +83,7 @@ static BINDS: LazyLock<Binds> = LazyLock::new(|| {
 /// Runs a write, asserting its prune visited at most its set and those on its rows' cells, and its seal read as few
 /// steps as the second write's did.
 fn write(db: &Db, ops: Value, (heard, reads): (&Heard, &mut Vec<i64>)) -> (u64, u64) {
-    let rows = db.write(&ops, &BINDS).unwrap().0["count"].as_u64().unwrap();
+    let rows = db.write(&ops, &BINDS).unwrap().0.count as u64;
     let ((visited, dropped), read) = heard.one();
     assert!(
         visited <= 1 + CELLS * rows,

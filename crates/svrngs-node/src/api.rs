@@ -6,16 +6,20 @@
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::Path;
 
-use axum::extract::{Request, State};
-use axum::http::StatusCode;
+use axum::extract::{MatchedPath, Request, State};
+use axum::http::{header, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::serve::IncomingStream;
 use axum::{Json, Router};
 use n0_future::task::AbortOnDropHandle;
+use svrngs_contract::route::{CONTRACT as CONTRACT_ROUTE, RAIL_PEOPLE};
+use svrngs_contract::GateWord::{self, *};
+use svrngs_contract::{CONTRACT, DOCUMENT, PATHS};
 use tokio::net::TcpListener;
 
+use crate::door::{refusal, refuse_with, told};
 use crate::rail::RailApi;
 use crate::share::{self, ANSWERED_WITHIN};
 
@@ -250,12 +254,10 @@ pub enum Unasked {
 }
 
 impl Unasked {
-    /// Its refusal, 401 in the record's one shape ([`refuse`]): `no_bearer`
-    /// for a Bearer, `unasked` for the rest.
+    /// Its refusal, `unproven` ([`gated`]): `no_bearer` for a Bearer, `no_code` for the rest.
     fn refused(self) -> Response {
         let bearer = matches!(self, Self::Bearer | Self::BearerAtALend);
-        let kind = if bearer { "no_bearer" } else { "unasked" };
-        refuse(StatusCode::UNAUTHORIZED, kind, self)
+        gated(if bearer { NoBearer } else { NoCode }, self)
     }
 }
 
@@ -348,12 +350,12 @@ async fn proved(State(token): State<Bearer>, request: Request) -> Response {
     tracing::debug!(target: "rails", ?ends, proved = asked.is_some(), "api: a proof that svrngs holds the token asked, made for this connection's two ends with a nonce for it alone in place of any before, or refused");
     let Some(((Challenged { challenge }, (client, server)), line)) = asked else {
         let why = "send {\"challenge\": \"<hex>\"}, 32 bytes you made for this connection as 64 lowercase hex characters";
-        return refuse(StatusCode::BAD_REQUEST, "no_challenge", why);
+        return gated(NoChallenge, why);
     };
     let nonce = Challenge::drawn();
     line.nonce.send_replace(Some(nonce.clone()));
     let proof = proof(token.secret(), &challenge, client, server);
-    Json(serde_json::json!({ "proof": proof, "nonce": nonce.0, "build": build() })).into_response()
+    Json(serde_json::json!({ "proof": proof, "nonce": nonce.0, "build": build(), "contract": CONTRACT })).into_response()
 }
 
 /// What `POST /v1/proof` is asked.
@@ -387,7 +389,7 @@ pub(crate) struct AsYou;
 /// The API's routes: the rail's, `apps`, `signin`, the proof, and by `Host` the home page and lends; all behind the one
 /// loopback check, none to pages.
 pub fn router(api: RailApi, apps: Router, signin: Router, pages: Pages, token: Bearer) -> Router {
-    let held = axum::middleware::from_fn(holds_the_token);
+    let (held, data) = (axum::middleware::from_fn(holds_the_token), api.clone());
     Router::new()
         // The ring rail's doors (FIVE_PROGRAMS fp-44): durable append, the log, and the live lane's local buffer half;
         // bodies mirror the daemon's `routes_rail`.
@@ -399,7 +401,8 @@ pub fn router(api: RailApi, apps: Router, signin: Router, pages: Pages, token: B
         )
         // svrngs: the group's people with their keys, from the register
         // (DESIGN §3), so an app needs no second source.
-        .route("/v1/rail/people", get(crate::rail::people))
+        .route(RAIL_PEOPLE, get(crate::rail::people))
+        .route(CONTRACT_ROUTE, get(contract))
         .with_state(api)
         .merge(apps)
         .layer(held)
@@ -412,6 +415,31 @@ pub fn router(api: RailApi, apps: Router, signin: Router, pages: Pages, token: B
         // svrngs: every request's caller is asked too, so a listener that
         // ever served beyond loopback would still answer no one else.
         .layer(axum::middleware::from_fn(from_this_computer))
+        .layer(axum::middleware::from_fn_with_state(data, contracted))
+}
+
+/// `GET /v1/contract`: the app contract, contract/svrngs.yaml, as this build holds it.
+async fn contract() -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "application/yaml")], DOCUMENT)
+}
+
+/// The contract's version on every answer of a route it names, the gate's too, none on svrngs's own, a page's or a
+/// lend's; one going told so and counted.
+async fn contracted(State(data): State<RailApi>, request: Request, next: Next) -> Response {
+    let host = request.headers().get(header::HOST);
+    let elsewhere = crate::home::named(host) || crate::origin::label_of(host).is_some();
+    let path = request.extensions().get().map(MatchedPath::as_str);
+    let asked = path.map(|p| format!("{} {p}", request.method()));
+    let going = asked.as_deref().and_then(crate::going::of);
+    let promised = !elsewhere && (path.is_some_and(|p| PATHS.contains(&p)) || going.is_some());
+    tracing::debug!(target: "rails", ?path, promised, going = going.is_some(), "api: a route the app contract names, its answer told the contract's version, and one going told so and counted; svrngs's own, a page's or a lend's, none");
+    let mut answer = told(next.run(request).await, promised);
+    if let Some((name, since, _)) = going.filter(|_| !elsewhere) {
+        crate::going::told(answer.headers_mut(), since);
+        let now = crate::door::unix_now();
+        crate::going::count(data.rail.root(), name, "a program", now);
+    }
+    answer
 }
 
 /// The home page's routes and the lends' origins ([`crate::home::router`]).
@@ -439,7 +467,7 @@ async fn not_from_a_page(request: Request, next: Next) -> Response {
     };
     tracing::warn!(target: "rails", page = ?page, path = %request.uri().path(), "api: refused — a page in a browser asked the record");
     let why = "the record is served to this computer's apps, not to a page in a browser";
-    refuse(StatusCode::FORBIDDEN, "from_a_page", why)
+    gated(FromAPage, why)
 }
 
 /// The one decider that a request is a browser page's: its `Origin` or `Sec-Fetch-Site` (Fetch Metadata). Node's
@@ -449,8 +477,14 @@ pub(crate) fn page_of(headers: &axum::http::HeaderMap) -> Option<&axum::http::He
     origin.or_else(|| headers.get("sec-fetch-site"))
 }
 
-/// A refusal in the record's one shape beside the group's
-/// ([`crate::rail::refused_as`]): its sentence, and its `kind`.
+/// The gate's refusal, the app contract's one shape: `word`, its finer word, under its `Kind` (door.rs `refuse_with`).
+fn gated(word: GateWord, why: impl ToString) -> Response {
+    let mut said = refusal(word.kind(), why.to_string());
+    said.refused = Some(word.as_str());
+    refuse_with(said)
+}
+
+/// A refusal of svrngs's own routes (home.rs, join.rs), in their own words and status: `{error, kind}`, no app's.
 pub(crate) fn refuse(status: StatusCode, kind: &str, error: impl ToString) -> Response {
     let said = serde_json::json!({ "error": error.to_string(), "kind": kind });
     (status, Json(said)).into_response()
@@ -486,7 +520,7 @@ async fn holds_the_token(request: Request, next: Next) -> Response {
 /// Serves only a caller on this computer ([`check_loopback`]); elsewhere or unknown gets 403 naming why (DESIGN §3,
 /// "Localhost is the trust boundary").
 async fn from_this_computer(request: Request, next: Next) -> Response {
-    let refused = |why: &str| refuse(StatusCode::FORBIDDEN, "not_loopback", why);
+    let refused = |why: &str| gated(NotLoopback, why);
     let Some(addr) = crate::session::peer(&request) else {
         tracing::warn!(target: "rails", path = %request.uri().path(), "api: refused — the caller's address is unknown, so it cannot be shown to be on this computer");
         return refused(

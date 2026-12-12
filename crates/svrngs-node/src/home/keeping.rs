@@ -12,7 +12,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use svrngs_keeper::given;
 
-use crate::door::LendRefusal;
+use crate::door::{refuse, Kind};
 use crate::keep::mine::{Action, Asked, Keep};
 use crate::lend::LendName;
 use crate::node::Asking;
@@ -45,7 +45,7 @@ async fn with_keep<T: Send + 'static>(
         Err(_) => Err(plan::RUN_NOT_HERE.into()),
     });
     let done = done.await.unwrap_or_else(|e| Err(e.to_string()));
-    done.map(Json).map_err(LendRefusal::closed)
+    done.map(Json).map_err(|why| refuse(Kind::Closed, why))
 }
 
 /// A name as Keep names a program, or why it can't be one.
@@ -91,7 +91,8 @@ async fn run_asked(
 /// Run: what was asked read into what Keep runs, checked ([`given::check`]: no shell, nothing in a synced folder, its
 /// person's own), kept, verified.
 async fn run(at: &Asking, asked: KeepAsk, then: &'static str) -> Result<Json<String>, Response> {
-    let synced = crate::folder::synced(&at.door.data_dir).map_err(LendRefusal::closed)?;
+    let synced =
+        crate::folder::synced(&at.door.data_dir).map_err(|why| refuse(Kind::Closed, why))?;
     with_keep(at, move |keep| {
         let name = named(&asked.name)?;
         let port = asked.port.get();
@@ -176,7 +177,7 @@ async fn rows(State(at): State<Asking>) -> Result<Json<serde_json::Value>, Respo
 async fn lending(State(at): State<Asking>, Json(on): Json<bool>) -> Result<Json<()>, Response> {
     let done = crate::custody::run::lend_from_here(&at.door.data_dir, on);
     done.map(Json).map_err(|why| {
-        LendRefusal::fault(format!(
+        refuse(Kind::Fault, format!(
             "Lending from this computer was not turned {}: svrngs could not write {why}. Check that svrngs can write to its own folder, then try again.",
             if on { "on" } else { "off" }
         ))

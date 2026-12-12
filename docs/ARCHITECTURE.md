@@ -360,9 +360,11 @@ computer, and refused (`not_a_name`, `not_in_group`) unless it parses as a
 person standing in the group; upstream dropped a bare one.
 The register stands where the roster stood: `journal_of` asks
 `RingRail::standing` before a journal is opened, refusing a group this
-computer does not hold (`not_held`, 404) and one held with no seed
-(`no_seed`, 409); the door's own fold refuses a computer that does not
-stand (`not_in_roster`, in DESIGN §1's words); and the log answers the
+computer does not hold (`not_held`, under `unlent`, 404) and one held with
+no seed (`no_seed`, under `fault`, 500); the door's own fold refuses a
+computer that does not stand (`not_in_roster`, under `closed`, in DESIGN
+§1's words), each the record's finer word in `refused`
+(`rail::refused`, by the contract's `RecordWord`); and the log answers the
 people standing after its one read (`people_json`: each key, its person
 and the person's first key), where upstream's answered the roster. `GET /v1/rail/people` is new:
 the same people, through the same gate (`standing_of`), so an app needs no
@@ -401,8 +403,13 @@ request off the stream, a dialer standing in no group held, a path with a
 `..` segment or an encoded `.` or `/` (`route_by_prefix`'s guard), a lend
 not declared, a path the lend refuses, and a newcomer past the lend's
 limit; each answer it makes in a lend's place, the lend's origin's and the
-room's too, carries `x-svrngs-refused` and the body's `kind`, one of
-`door::LendRefusal`, and a service's own `x-svrngs-refused` is dropped (mnp-1).
+room's too, carries `x-svrngs-refused` and the body's `kind`, one of the
+app contract's `Kind` (`door::refuse`), and a service's own
+`x-svrngs-refused` is dropped (mnp-1). The contract's version,
+`x-svrngs-contract`, goes on every request it carries and on its own
+answers at a lend's origin, a refusal or a call the contract names
+(`door::paged`), and a service's own is dropped; the loopback API says it
+on each route the contract names (`api::contracted`), never on svrngs's own.
 Each connection to a lend's port is asked whose program answers it
 (LEND_OWNER §3): `Net::service` gives the connection's two ends,
 `Net::owner` the account at its far end (`uid::owner` off the runtime; the
@@ -863,6 +870,25 @@ the node links it only in its tests: `tests/interop.rs` holds it to rustls's
 aws-lc group, which a computer offers, in memory, and svrngs-node's
 `tests/hybrid_kx.rs` over QUIC.
 
+**`crates/svrngs-contract`**: the app contract's names in Rust, made by
+`cargo xtask contract` from `contract/svrngs.yaml` (`src/generated.rs`), the
+one home of every header, route, refusal word and rule an app relies on
+(svrn-docs `INTERFACE.md` §15). A leaf, serde alone and no I/O. The node
+re-exports its names under the node's own (`door::KEY_HEADER`,
+`surface::READS_PATH`), refuses by its `Kind`, each word at its one
+status (`door::refuse`), tells its version (`CONTRACT`,
+`door::told`), serves the document (`DOCUMENT`, at `/v1/contract`), and
+answers in its structs, one for each object schema, whose field names the
+compiler holds a handler to and whose fields' types are the handler's own,
+an `allOf`'s `$ref` a field flattened (`Lent`'s `lend`, a lend as its
+lender's computer listed it);
+and `crates/svrngs-node/src/home/contract.js`, made
+beside it, gives the same names to the home page, the phone's page and its
+lend worker, whose own refusals take the same shape and statuses
+(`web/lend.js` `say`, by `STATUS`), and a JSDoc typedef of each of the
+document's schemas, which the home page's types of its answers are
+(`home/question.js`, `home/page/group.js`).
+
 **`crates/svrngs`**: the command (DESIGN §5), the one crate with a binary.
 `refusal.rs` is why it stops, in a person's words, and each stop's exit code
 (`Refusal`, `Refused`, `Unjudged`), as the node's `update/refusal.rs` is
@@ -1204,7 +1230,9 @@ and lints the page (`web/`).
 **`xtask/`**: the developer's commands, in Rust so they need no installed
 tool: `cargo xtask build`, `test` (check.sh `--touched`), `check`
 (check.sh), `fmt`, `lint` (check.sh's `lint` and `clippy` steps, by
-name) and `comments`, the gate's comment length. `cargo dev` runs this
+name), `comments`, the gate's comment length, and `contract`, which makes
+the app contract's Rust and JavaScript from `contract/svrngs.yaml`
+(`contract.rs`; `--check`, the gate's `contract` step). `cargo dev` runs this
 checkout's svrngs over `~/.svrngs-dev`, its launchd names taking the
 `SVRNGS_TEST_LABELS` prefix `dev-` as a test's computers do (job.rs
 `label`), and builds and restarts it when a file it is built from

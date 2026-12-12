@@ -11,8 +11,9 @@ mod timing;
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use serde_json::json;
 use svrngs_node::node::Node;
-use svrngs_node::{actor_of, Person, Roster, SigningKey};
+use svrngs_node::{actor_of, Person, RailAct, Roster, SigningKey};
 
 const NS: &str = "house";
 
@@ -190,7 +191,7 @@ async fn an_append_naming_a_group_not_held_is_refused() {
         .unwrap();
     assert_eq!(answer.status(), axum::http::StatusCode::NOT_FOUND);
     let out: serde_json::Value = answer.json().await.unwrap();
-    assert_eq!(out["kind"], "not_held", "{out}");
+    assert_eq!(out["refused"], "not_held", "{out}");
     assert!(!da.path().join("rings/elsewhere").exists());
     // No entry written: the keeper's cutover, which a's round writes, is
     // the record's own, and carries none (capability-signed).
@@ -321,7 +322,7 @@ async fn a_caller_not_on_loopback_is_refused_by_name() {
     for caller in ["192.168.1.5:50000", "[2001:db8::5]:50000"] {
         let (status, out) = ask_as(router.clone(), Some(caller.parse().unwrap()), &token).await;
         assert_eq!(status, 403, "{caller}: {out}");
-        assert_eq!(out["kind"], "not_loopback", "{caller}");
+        assert_eq!(out["refused"], "not_loopback", "{caller}");
         let named = out["error"].as_str().unwrap();
         assert!(
             named.contains(caller),
@@ -330,14 +331,14 @@ async fn a_caller_not_on_loopback_is_refused_by_name() {
     }
     let (status, out) = ask_as(router.clone(), None, &token).await;
     assert_eq!(
-        (status, &out["kind"]),
+        (status, &out["refused"]),
         (403, &serde_json::json!("not_loopback")),
         "{out}"
     );
     for caller in ["127.0.0.1:50000", "[::ffff:127.0.0.1]:50000", "[::1]:50000"] {
         let (status, out) = ask_as(router.clone(), Some(caller.parse().unwrap()), &token).await;
         assert_eq!(
-            (status, &out["kind"]),
+            (status, &out["refused"]),
             (404, &serde_json::json!("not_held")),
             "{caller} reaches the door, which holds no group: {out}"
         );
@@ -454,7 +455,7 @@ async fn a_payload_drained_names_its_sender_and_their_person() {
     }
 }
 
-/// **A payload over 4096 bytes is refused** (u3-3): 413 naming the cap, nothing sent, B drains nothing; exactly 4096
+/// **A payload over 4096 bytes is refused** (u3-3): `path`, 400, naming the cap, nothing sent, B drains nothing; exactly 4096
 /// bytes goes.
 #[tokio::test]
 async fn a_live_payload_over_4096_bytes_is_refused() {
@@ -463,7 +464,7 @@ async fn a_live_payload_over_4096_bytes_is_refused() {
     a_and_b_in(NS, &a, &b).await;
 
     let (status, out) = push(&a, NS, vec![b'x'; 4097]).await;
-    assert_eq!(status, 413, "{out}");
+    assert_eq!((status, &out["kind"]), (400, &"path".into()), "{out}");
     assert!(out["error"].as_str().unwrap().contains("4096"), "{out}");
     assert!(drained(&b, NS).await.is_empty());
 
@@ -572,6 +573,7 @@ async fn an_app_has_this_computers_key_sign_its_bytes() {
     for not in ["Notes", "no:tes", ""] {
         let answer = sign(not).send().await.unwrap();
         assert_eq!(answer.status(), 400, "{not:?}");
+        assert_eq!(answer.headers()["x-svrngs-refused"], "path", "{not:?}");
         let out: serde_json::Value = answer.json().await.unwrap();
         assert!(
             out["error"].as_str().unwrap().contains("not an app's name"),
@@ -584,6 +586,204 @@ async fn an_app_has_this_computers_key_sign_its_bytes() {
         403,
         "a page is refused"
     );
+}
+
+/// An answer's `x-svrngs-contract`, by its `headers`, none where it has none.
+fn told(headers: &axum::http::HeaderMap) -> Option<String> {
+    let said = headers.get(svrngs_contract::header::CONTRACT);
+    said.map(|v| v.to_str().unwrap().to_string())
+}
+
+/// **Each route the app contract names says which contract answered** (INTERFACE §15.2); svrngs's own none. Planted:
+/// the layer gone; every route told.
+#[tokio::test]
+async fn each_route_the_contract_names_says_its_version_and_svrngs_own_say_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let node = start(1, &dir).await;
+    let api = node.api_addr();
+    let version = Some(svrngs_contract::CONTRACT.to_string());
+    let loopback = svrngs_contract::PATHS
+        .iter()
+        .filter(|p| p.starts_with("/v1/"));
+    for path in loopback {
+        // Asked by GET whatever its method, so a refusal or a 405 is an answer of the route too; its head alone read, as
+        // /v1/activity's body never ends.
+        let answer = app().get(format!("http://{api}{path}")).asked_as_you();
+        let answer = answer.sent().await.unwrap();
+        assert_eq!(
+            told(answer.headers()),
+            version,
+            "{path}, {}",
+            answer.status()
+        );
+    }
+    let stale = app().get(format!("http://{api}/v1/groups"));
+    let stale = stale
+        .header("authorization", "Svrngs stale")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        (stale.status().as_u16(), told(stale.headers())),
+        (401, version.clone())
+    );
+    let document = app()
+        .get(format!("http://{api}/v1/contract"))
+        .asked_as_you();
+    let document = document.send().await.unwrap();
+    assert_eq!(document.headers()["content-type"], "application/yaml");
+    assert_eq!(document.text().await.unwrap(), svrngs_contract::DOCUMENT);
+    let home = format!("svrngs.localhost:{}", api.port());
+    for (host, path) in [
+        (None, "/v1/removals"),
+        (None, "/v1/open"),
+        (Some(home), "/v1/rail/people"),
+    ] {
+        let asked = app().get(format!("http://{api}{path}")).asked_as_you();
+        let asked = match &host {
+            Some(host) => asked.header("host", host),
+            None => asked,
+        };
+        let answer = asked.send().await.unwrap();
+        assert_eq!(
+            told(answer.headers()),
+            None,
+            "{host:?} {path}, {}",
+            answer.status()
+        );
+    }
+}
+
+/// **A route the contract marks going says so on each use, and each use is counted** (INTERFACE §15.3). Planted: the
+/// layer telling nothing.
+#[tokio::test]
+async fn a_deprecated_route_says_so_on_each_use_and_is_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    let node = start(1, &dir).await;
+    let api = node.api_addr();
+    for _ in 0..2 {
+        let asked = app().get(format!("http://{api}/v1/folders")).asked_as_you();
+        let answer = asked.send().await.unwrap();
+        let head = |name: &str| {
+            answer
+                .headers()
+                .get(name)
+                .map(|v| v.to_str().unwrap().to_string())
+        };
+        assert_eq!(answer.status(), 410, "{:?}", answer.headers());
+        assert_eq!(head("x-svrngs-refused").as_deref(), Some("gone"));
+        assert_eq!(
+            head("deprecation").as_deref(),
+            Some("@1791590400"),
+            "2026-10-10"
+        );
+        let link = head("link").unwrap_or_default();
+        assert!(
+            link.ends_with("build.md#whats-going>; rel=\"deprecation\""),
+            "{link}"
+        );
+        assert_eq!(head("sunset"), None, "no major is named");
+        assert_eq!(
+            told(answer.headers()),
+            Some(svrngs_contract::CONTRACT.to_string())
+        );
+    }
+    let own = app()
+        .post(format!("http://{api}/v1/folders"))
+        .asked_as_you();
+    let own = own.json(&json!({})).send().await.unwrap();
+    assert_eq!(own.headers().get("deprecation"), None, "{}", own.status());
+    assert_eq!(
+        told(own.headers()),
+        None,
+        "POST /v1/folders is svrngs's own"
+    );
+    let uses = svrngs_node::going::read(dir.path()).unwrap();
+    assert_eq!(uses["GET /v1/folders"]["a program"].0, 2, "{uses:?}");
+}
+
+/// **A program writes as its person outside every folder app's part** (INTERFACE §15.7 row 7). Planted: a record in
+/// Money's part; a `runs`.
+#[tokio::test]
+async fn a_program_writes_nothing_in_a_folder_app_s_part_and_says_no_yes_to_its_files() {
+    use svrngs_core::tests_support::Fixture;
+    use svrngs_core::{Change, ContentHash, SyncPath};
+    let dir = tempfile::tempdir().unwrap();
+    let node = start(1, &dir).await;
+    hold(&node, NS, 1);
+    let page = SyncPath::parse("apps/Money/index.html").unwrap();
+    let hash = ContentHash::from_bytes(*blake3::hash(b"Money").as_bytes());
+    let now = Some((hash, 5));
+    let changes = vec![Change {
+        path: page.clone(),
+        now,
+        base: None,
+    }];
+    let placed = RailAct::Synced {
+        folder: "Shared".into(),
+        changes,
+    };
+    node.rail()
+        .commit(NS, &Fixture { act: placed })
+        .unwrap()
+        .unwrap();
+    let wrote = |act: serde_json::Value| {
+        let act = RailAct::from_json(act).unwrap();
+        let line = node.rail().commit(NS, &Fixture { act }).unwrap().unwrap();
+        line.lines()[0].id.to_string()
+    };
+    let (paid, mine) = (
+        wrote(json!({ "op": "record", "payload": { "kind": "Money/paid" } })),
+        wrote(json!({ "op": "record", "payload": { "kind": "notes/n" } })),
+    );
+    let runs = svrngs_core::Runs::yes("Money", [(page, hash)].into_iter().collect()).unwrap();
+    let api = node.api_addr();
+    let append = |act: serde_json::Value| async move {
+        let asked = app().post(format!("http://{api}/v1/rail/append?namespace={NS}"));
+        let answer = asked.asked_as_you().json(&act).send().await.unwrap();
+        let refused = answer.headers().get("x-svrngs-refused");
+        let refused = refused.map(|k| k.to_str().unwrap().to_string());
+        let said: serde_json::Value = answer.json().await.unwrap();
+        (refused, said["refused"].as_str().map(str::to_string))
+    };
+    let theirs = Some("closed".to_string());
+    for (row, act) in [
+        (
+            "a record in Money's part",
+            json!({ "op": "record", "payload": { "kind": "Money/paid" } }),
+        ),
+        (
+            "a void of Money's entry",
+            json!({ "op": "correct", "corrects": paid, "replacement": null }),
+        ),
+        (
+            "a yes to Money's files",
+            serde_json::to_value(&runs).unwrap(),
+        ),
+    ] {
+        let (kind, word) = append(act).await;
+        assert_eq!(
+            (kind, word.as_deref()),
+            (theirs.clone(), Some("not_its_part")),
+            "{row}"
+        );
+    }
+    for (row, act) in [
+        (
+            "its own part",
+            json!({ "op": "record", "payload": { "kind": "notes/n" } }),
+        ),
+        (
+            "no part",
+            json!({ "op": "record", "payload": { "kind": "note" } }),
+        ),
+        (
+            "a void of its own",
+            json!({ "op": "correct", "corrects": mine, "replacement": null }),
+        ),
+    ] {
+        assert_eq!(append(act).await, (None, None), "{row}");
+    }
 }
 
 /// Every route of the record, as an app asks it: its method and path.
@@ -651,15 +851,19 @@ async fn a_program_not_asking_as_you_is_refused_on_every_record_route() {
     let token = token_in(dir.path());
     let bearer = format!("Bearer {}", token.trim());
     for (method, path) in RECORD_ROUTES {
-        for (shown, kind) in [
-            (None, "unasked"),
-            (Some("Bearer not-this-computers-token"), "unasked"),
+        for (shown, word) in [
+            (None, "no_code"),
+            (Some("Bearer not-this-computers-token"), "no_code"),
             (Some(bearer.as_str()), "no_bearer"),
         ] {
             let (status, out) = asked_with(&node, method, path, shown).await;
             assert_eq!(
-                (status, &out["kind"]),
-                (401, &serde_json::json!(kind)),
+                (status, &out["kind"], &out["refused"]),
+                (
+                    401,
+                    &serde_json::json!("unproven"),
+                    &serde_json::json!(word)
+                ),
                 "{method} {path} showing {shown:?} is refused: {out}"
             );
             let said = out["error"].as_str().unwrap();
@@ -673,7 +877,7 @@ async fn a_program_not_asking_as_you_is_refused_on_every_record_route() {
         let (status, out) =
             asked_with(&node, method, path, Some(svrngs_node::node::AS_YOU_VALUE)).await;
         assert!(
-            status != 401 && out["kind"] != "unasked",
+            status != 401 && out["kind"] != "unproven",
             "{method} {path} asked as you is answered as before: {status} {out}"
         );
     }
@@ -688,7 +892,7 @@ async fn a_program_not_asking_as_you_is_refused_on_every_record_route() {
     let signin = "/oidc/doc/.well-known/openid-configuration";
     let (status, out) = asked_with(&node, "GET", signin, None).await;
     assert!(
-        status != 401 && out["kind"] != "unasked",
+        status != 401 && out["kind"] != "unproven",
         "sign-in's routes keep their own secret: {status} {out}"
     );
     node.net().close().await;

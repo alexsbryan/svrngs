@@ -46,7 +46,7 @@ fn unvote(person: u8, film: &str) -> Value {
 
 fn votes(db: &Db) -> Value {
     let read = db.read("SELECT person_key, film, yes FROM votes ORDER BY person_key, film", &[]);
-    read.unwrap()["rows"].clone()
+    json!(read.unwrap())["rows"].clone()
 }
 
 fn call(from: &Db, to: &Db) -> Call {
@@ -81,7 +81,7 @@ fn a_page_writes_only_its_own_person_s_rows() {
     let gone = priya.write(&unvote(SAM, "f1"), &record(&[])).unwrap_err();
     assert_eq!(
         (gone.said(), &gone),
-        ((403, "not-yours"), &Refused::NotYetGone("votes".into()))
+        (svrngs_db::SqlWord::NotYours, &Refused::NotYetGone("votes".into()))
     );
     assert_eq!(
         votes(&priya).as_array().map(Vec::len),

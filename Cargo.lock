@@ -4837,6 +4837,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "svrngs-contract"
+version = "1.22.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "svrngs-core"
 version = "1.22.0"
 dependencies = [
@@ -4867,6 +4874,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "svrngs-contract",
  "svrngs-core",
  "tempfile",
  "thiserror 2.0.21",
@@ -4950,10 +4958,12 @@ dependencies = [
  "same-file",
  "serde",
  "serde_json",
+ "serde_yaml",
  "sha2 0.10.9",
  "shlex",
  "socket2",
  "str0m",
+ "svrngs-contract",
  "svrngs-core",
  "svrngs-db",
  "svrngs-keeper",
@@ -6256,6 +6266,7 @@ dependencies = [
 name = "xtask"
 version = "1.22.0"
 dependencies = [
+ "serde",
  "serde_json",
  "serde_yaml",
 ]

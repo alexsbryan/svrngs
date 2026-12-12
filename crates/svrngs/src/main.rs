@@ -58,6 +58,10 @@ fn main() -> ExitCode {
 }
 
 fn refuse(e: cli::Refusal) -> ExitCode {
-    eprintln!("svrngs: {e}");
+    match &e {
+        // What `check` was asked for, whatever it found: its verdict is the exit code (INTERFACE §15.7 row 14).
+        cli::Refusal::Check(report) => print!("{report}"),
+        _ => eprintln!("svrngs: {e}"),
+    }
     ExitCode::from(e.exit_code())
 }

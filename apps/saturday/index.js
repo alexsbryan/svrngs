@@ -24,11 +24,11 @@ const seen = {
   changing: new Map(),
 };
 
-/** A refusal as the route says it, `{refused, words}`, or 503's unreachable; our own words only where it gave none. */
+/** A refusal as the route says it, its `words` or `error`, or unreachable, `away` or 503; our own words only where it gave none. */
 async function why(res) {
   const body = await res.json().catch(() => null);
   trace('svrngs refused', { status: res.status, body });
-  const unreachable = res.status === 503 || body?.unreachable === true;
+  const unreachable = res.status === 503 || body?.kind === 'away';
   const words =
     typeof body?.words === 'string'
       ? body.words
@@ -37,7 +37,7 @@ async function why(res) {
         : unreachable
           ? b.NONE
           : b.answeredWith(res.status);
-  return { state: unreachable ? 'unreachable' : 'shut', words };
+  return { state: unreachable ? 'unreachable' : 'shut', words, refused: body?.refused };
 }
 
 /** Who is asking, their group's names by key, and the link a member opens the board by. */
@@ -156,10 +156,12 @@ async function save(what, ops) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ write: ops }),
     });
-    if (res.status === 413) {
-      trace('the write is too large to take at once', await res.text());
+    const said = res.ok ? null : await why(res);
+    // Read by its word, which a computer before 1.0's contract also gave, at 413, not 400.
+    if (said?.refused === 'too-large') {
+      trace('the write is too large to take at once', said.words);
       words = b.TOO_LONG;
-    } else if (!res.ok) words = (await why(res)).words;
+    } else if (said) words = said.words;
   } catch (e) {
     trace('the write got no answer', String(e));
     words = b.NONE;

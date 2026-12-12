@@ -42,25 +42,6 @@ fn an_origin_naming_another_lend_outweighs_a_same_origin_fetch_site() {
     assert_eq!(app_of(&headers(None), &own), Some(own.clone()));
 }
 
-/// A phone and a computer hold one rule for a lend's answer, stated twice (web/lend.js `inert`): this reads the JS and
-/// fails when either changes alone.
-#[test]
-fn a_phone_and_a_computer_hold_one_rule_for_a_lends_answer_at_a_page() {
-    let lend = include_str!("../../../web/lend.js");
-    let types: Vec<String> = DATA.iter().map(|d| format!("'{d}'")).collect();
-    let data = format!("const DATA = [{}];", types.join(", "));
-    assert!(lend.contains(&data), "web/lend.js DATA is not {data}");
-    for (name, value) in INERT {
-        let said = format!("'{}': '{value}'", name.as_str());
-        assert!(lend.contains(&said), "web/lend.js INERT lacks {said}");
-    }
-    let kept = "res.headers.has(REFUSED) ? [REFUSED, 'retry-after'] : []";
-    assert!(
-        lend.contains(kept),
-        "web/lend.js inert does not keep {kept}"
-    );
-}
-
 /// An app's routes parse once, as the paths they replaced were read (EXTENSION_POINT §8, ARCH 9): by path alone, the
 /// query aside.
 #[test]
@@ -88,7 +69,7 @@ fn an_app_s_routes_parse_once_as_the_paths_they_replaced() {
     assert_eq!(AppRoute::of(&read), AppRoute::Lend(Some(films), tail));
 }
 
-// scripts/surface.txt's gate, beside `AppRoute::of`'s own test above: a
-// module here, so the list costs surface.rs no line of code.
+// contract/svrngs.yaml's two-way test, beside `AppRoute::of`'s own test
+// above: a module here, so it costs surface.rs no line of code.
 #[path = "surface_list_tests.rs"]
 mod surface_list;

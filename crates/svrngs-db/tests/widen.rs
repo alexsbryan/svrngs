@@ -26,7 +26,7 @@ fn states(dir: &Path, key: u8) -> States {
 
 fn write(db: &Db, row: Value) -> Result<Value, Refused> {
     db.write(&json!([{ "insert": "cards", "row": row }]), &bound())
-        .map(|(answer, _)| answer)
+        .map(|(answer, _)| json!(answer))
 }
 
 /// `to` takes `from`'s full call.
@@ -36,7 +36,7 @@ fn call(from: &Db, to: &Db) {
 }
 
 fn rows(db: &Db, sql: &str) -> Value {
-    db.read(sql, &[]).unwrap()["rows"].clone()
+    json!(db.read(sql, &[]).unwrap())["rows"].clone()
 }
 
 /// What a second connection reads of the board: table and index text, cards' columns, every clock but timestamps.
@@ -309,6 +309,7 @@ fn a_version_that_orders_the_key_otherwise_makes_no_copy_wider() {
         assert_eq!(held, refused, "refused alike at the copy");
         let third = ana
             .read("SELECT id FROM cards WHERE id = ?1", &[ids(v1)[2].clone()])
+            .map(|read| json!(read))
             .unwrap();
         assert_eq!(third["rows"], json!([{ "id": ids(v1)[2] }]), "{v2}");
         assert_eq!(sound(dir.path()), ["ok"], "{v2}");
@@ -323,6 +324,7 @@ fn a_version_that_orders_the_key_otherwise_makes_no_copy_wider() {
         ana_states.widen(&ana, &noted(v1)).unwrap();
         let third = ana
             .read("SELECT id FROM cards WHERE id = ?1", &[ids(v1)[2].clone()])
+            .map(|read| json!(read))
             .unwrap();
         assert_eq!(third["rows"], json!([{ "id": ids(v1)[2] }]), "{v1}");
         assert_eq!(sound(dir.path()), ["ok"], "{v1}");

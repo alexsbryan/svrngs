@@ -3,7 +3,8 @@
 // state is a fold of the items. No file, no socket, no clock.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DIRECTIONS, KEPT, REFUSALS, WHYS, fold, happened, line, parse, start } from './feed.mjs';
+import { STATUS } from '../../crates/svrngs-node/src/home/contract.js';
+import { DIRECTIONS, KEPT, fold, happened, line, parse, start } from './feed.mjs';
 
 const ana = { name: 'Ana', key: 'k1ana' };
 const cy = { name: 'Cy', key: 'k1cy' };
@@ -67,10 +68,12 @@ test('each outcome carries its own one more field, and no other’s', () => {
   assert.equal(parse(ended({ outcome: 'refused', refusal: 'away' })).refusal, 'away');
   assert.equal(parse(ended({ outcome: 'unreached', why: 'asleep' })).why, 'asleep');
   assert.equal(parse(ended({ outcome: 'cut' })).outcome, 'cut');
-  for (const refusal of REFUSALS)
+  // A word svrngs adds later is an ask refused, never a line that can't be read (ruling C). Planted: a closed set.
+  for (const refusal of [...Object.keys(STATUS), 'a-word-added-later'])
     assert.equal(parse(ended({ outcome: 'refused', refusal })).kind, 'ask', refusal);
-  for (const why of WHYS)
+  for (const why of ['no-path', 'not-admitted', 'asleep', 'late', 'failed', 'a-why-added-later'])
     assert.equal(parse(ended({ outcome: 'unreached', why })).kind, 'ask', why);
+  assert.equal(parse(began({ path: 'a-path-added-later' })).kind, 'ask');
   const mixed = parse(ended({ outcome: 'refused', refusal: 'away', status: 502 }));
   assert.deepEqual(mixed, {
     kind: 'unreadable',
@@ -90,7 +93,7 @@ test('a line that does not fit the shape is unreadable, with its reason', () => 
       '"direction" is "sideways", not one of: asked-of-you, you-asked',
     ],
     [began({ state: 'paused' }), '"state" is "paused", not one of: began, ended'],
-    [began({ path: 'tunnel' }), '"path" is "tunnel", not one of: direct, relayed, unknown'],
+    [began({ path: '' }), '"path" is "", not a name'],
     [began({ id: '12' }), '"id" is "12", not a whole number'],
     [began({ id: undefined }), '"id" is missing, not a whole number'],
     [began({ at: 'yesterday' }), '"at" is "yesterday", not a time'],
@@ -106,10 +109,8 @@ test('a line that does not fit the shape is unreadable, with its reason', () => 
       ended({ outcome: 'lost' }),
       '"outcome" is "lost", not one of: answered, refused, cut, unreached',
     ],
-    [
-      ended({ outcome: 'unreached', why: 'weather' }),
-      '"why" is "weather", not one of: no-path, not-admitted, asleep, late, failed',
-    ],
+    [ended({ outcome: 'unreached', why: 7 }), '"why" is 7, not a name'],
+    [ended({ outcome: 'refused', refusal: '' }), '"refusal" is "", not a name'],
     ['{"missed":0}', '"missed" is 0, which misses nothing'],
     ['{"missed":"14"}', '"missed" is "14", not a whole number'],
     ['{"missed":14,"id":3}', 'a count of missed lines has no field "id"'],
@@ -118,16 +119,15 @@ test('a line that does not fit the shape is unreadable, with its reason', () => 
     assert.deepEqual(parse(text), { kind: 'unreadable', why }, text);
 });
 
-test('a refusal word this program does not know makes its line unreadable, not half a row', () => {
+test('a refusal word this program does not know ends its ask as refused (ruling C)', () => {
   const item = parse(ended({ outcome: 'refused', refusal: 'sleepy' }));
-  assert.equal(item.kind, 'unreadable');
-  assert.match(item.why, /^"refusal" is "sleepy", not one of: away, pass, /);
+  assert.equal(item.refusal, 'sleepy');
 
   const state = after([began(), ended({ outcome: 'refused', refusal: 'sleepy' })]);
-  assert.equal(state.unreadable, 1);
+  assert.equal(state.unreadable, 0);
   assert.equal(each(state).length, 1);
-  assert.equal(each(state)[0].state, 'began');
-  assert.equal(state.running.size, 1);
+  assert.equal(each(state)[0].state, 'ended');
+  assert.equal(state.running.size, 0);
 });
 
 test('an ask and a missed count are written as the line they were read from', () => {

@@ -9,3 +9,5 @@ publish = false
 serde_json.workspace = true
 # `workflows` reads YAML by the reader apps/svrngs-keeper already pins, so Cargo.lock holds one.
 serde_yaml = "0.9"
+# `contract` reads the parts of contract/svrngs.yaml it makes code of each as a type, serde's own (src/contract.rs `part`).
+serde.workspace = true

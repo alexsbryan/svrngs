@@ -46,7 +46,7 @@ fn took(to: &Db, sets: &[Set]) -> Vec<Took> {
 }
 
 fn rows(db: &Db, sql: &str) -> Value {
-    db.read(sql, &[]).unwrap()["rows"].clone()
+    json!(db.read(sql, &[]).unwrap())["rows"].clone()
 }
 
 /// What makes a change one its table can't hold.
@@ -399,7 +399,7 @@ fn a_write_past_the_bound_is_refused_at_the_write_in_words() {
         .write(&key(128), &bound())
         .expect_err("a BLOB key cr-sqlite reads back signed");
     assert!(refused.to_string().contains("BLOB key"), "{refused}");
-    assert_eq!(refused.said(), (422, "unkept"));
+    assert_eq!(refused.said(), svrngs_db::SqlWord::Unkept);
     h.write(&key(127), &bound()).unwrap();
 }
 
@@ -547,7 +547,7 @@ fn a_value_past_value_most_is_refused_for_good_on_every_copy() {
     let refused = db(dir.path(), 4, ("board", CARDS))
         .write(&card("c2", &long), &bound())
         .expect_err("a value past VALUE_MOST kept");
-    assert_eq!(refused.said(), (422, "unkept"), "{refused}");
+    assert_eq!(refused.said(), svrngs_db::SqlWord::Unkept, "{refused}");
 }
 
 /// **A file column holds one spelling of a file's name** (APP_FILES.md §4; §7 inv. 2): 64 lowercase hex or null. Plant:
@@ -573,7 +573,7 @@ fn a_file_column_holds_one_spelling_of_a_file_s_name() {
         refused_on_two_copies(dir.path(), ("board", PHOTOS), &set, what);
         let refused = db(&dir.path().join(what), 4, ("board", PHOTOS)).write(&photo(json!(bad)), &bound());
         let refused = refused.expect_err("a name in another spelling kept");
-        assert_eq!(refused.said(), (422, "unkept"), "{refused}");
+        assert_eq!(refused.said(), svrngs_db::SqlWord::Unkept, "{refused}");
         assert!(refused.to_string().contains("cards.photo_file"), "{refused}");
     }
 }

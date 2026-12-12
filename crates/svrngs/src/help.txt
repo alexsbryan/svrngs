@@ -11,10 +11,16 @@ an app's page svrngs won't load, and what in its schema.sql makes no
 database, and what to change. Name the folder of the version it follows
 after it, and it checks that the new schema.sql only adds to that one's.
 `svrngs check <port>` asks a service of yours on that port what a lend's
-door would, and says whether it explains itself as the guide asks: each
-line passed, failed, could-not-judge or never-ran, with the fix. It asks
-whether its description is there, never what it says. Code you show for a
-lend on that port counts as explaining it.
+door would, with the headers a door sets for a person, and says whether
+it explains itself as the guide asks, and whether svrngs can read the
+entries it names in x-svrngs-append: each line passed, failed,
+could-not-judge or never-ran, with the fix, and warns where its
+description names something svrngs is taking away. It asks whether its
+description is there, never what it says. Code you show for a lend on
+that port counts as explaining it. The report is on standard output
+whatever it finds, and it exits 0, 1, 3 or 4 by its worst line: 3 when
+something did not answer, answered 503 (not ready), or answered an error,
+so it couldn't judge.
 
   svrngs
       Open your home page, starting svrngs first if it isn't running here,
@@ -71,7 +77,8 @@ lend on that port counts as explaining it.
       run programs while nobody is logged in; else it comes back when you
       log in. Nothing kept may be in a folder your groups sync, or be a
       file another account could change. A lend bundled with another
-      runs as that one does: keep that one's port.
+      runs as that one does: keep that one's port. With no terminal to
+      press Enter in, it keeps nothing and says so.
 
   svrngs rules <name> [--first on|off] [--cores <n>|none] [--memory <size>|none] [--json]
       Show what a program svrngs keeps running may use of this computer,
@@ -84,8 +91,8 @@ lend on that port counts as explaining it.
   svrngs run <name> --port <port> [--folder <folder>] -- <command>
       Run a command here (Linux or macOS) under <name>, as keep does: it
       shows what it will run and where, and keeps it once you press Enter,
-      and only if it then answers on <port>. Share it separately with
-      svrngs share.
+      and only if it then answers on <port>; with no terminal, it keeps
+      nothing. Share it separately with svrngs share.
       To stop the app, choose Stop under What you lend on your home page
       (`svrngs open`). Stop leaves its setup and files in place.
 
@@ -149,9 +156,12 @@ lend on that port counts as explaining it.
       refused unless you add --replace.
       At a terminal, svrngs shows who can use it, when it can come back,
       and whether it needs a restart before asking you to share. --plan
-      shows the review alone. With no terminal, `share` shares this run
-      only. At a terminal, it then asks whether to show the program's code
-      to the same groups, its list first; Enter keeps it to yourself. Show
+      shows the review alone. With no terminal, `share` needs svrngs
+      running here: it reads the password from one line of standard input,
+      none for none, and shares until svrngs restarts; with svrngs not
+      running, it shares nothing and exits 3. At a terminal, it then asks
+      whether to show the program's code to the same groups, its list
+      first; Enter keeps it to yourself. Show
       it, or stop showing it, on your home page too, under <name>. With no
       terminal, svrngs suggests it there instead and shows nothing.
       While you're using <name> (`svrngs mine`), a --limit that would pause

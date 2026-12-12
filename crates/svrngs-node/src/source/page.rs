@@ -13,9 +13,10 @@ use serde_json::{json, Value};
 
 use super::disk::{self, Standing};
 use super::{held, listed, token, Refused, Walked};
-use crate::door::LendRefusal;
+use crate::door::{refuse, Kind};
 use crate::lend::{self, Lend, LendName};
 use crate::node::Asking;
+use crate::ring_routes::err;
 
 /// Where the lender's page reads a lend's code and presses on it.
 pub const ROUTE: &str = "/code";
@@ -60,7 +61,7 @@ async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, Response> + Send + 'static,
 ) -> Result<T, Response> {
     let done = tokio::task::spawn_blocking(work).await;
-    done.unwrap_or_else(|_| Err(LendRefusal::fault("svrngs couldn't read the folder")))
+    done.unwrap_or_else(|_| Err(refuse(Kind::Fault, "svrngs couldn't read the folder")))
 }
 
 /// Lend `name`, if its code is asked about at all (`askable`); else the refusal.
@@ -69,7 +70,7 @@ fn askable(data_dir: &Path, name: &LendName) -> Result<Lend, Response> {
     lend.filter(super::askable).ok_or_else(|| {
         tracing::debug!(target: "source", lend = %name, "source: refused — no lend here whose code is asked about");
         let words = format!("{name} isn't a program lent from a port here, so it has no code of yours to show.");
-        LendRefusal::Unlent.say(StatusCode::NOT_FOUND, words)
+        refuse(Kind::Unlent, words)
     })
 }
 
@@ -197,14 +198,13 @@ fn pressed(dir: &Path, home: Option<&Path>, lend: &Lend, to: Press) -> Result<Re
     tracing::debug!(target: "source", lend = %name, done = ?done.as_ref().ok(), "source: a press on its code kept, or not");
     match done {
         Ok(true) => Ok(StatusCode::NO_CONTENT.into_response()),
-        Ok(false) => {
-            Err(LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "you lend nothing by that name"))
-        }
+        Ok(false) => Err(refuse(Kind::Unlent, "you lend nothing by that name")),
         Err(e) => {
             tracing::warn!(target: "source", lend = %name, error = %e, "source: refused — a press on its code not kept");
-            Err(LendRefusal::fault(format!(
-                "svrngs couldn't keep that: {e}"
-            )))
+            Err(refuse(
+                Kind::Fault,
+                format!("svrngs couldn't keep that: {e}"),
+            ))
         }
     }
 }
@@ -221,7 +221,7 @@ fn list(
 ) -> Result<(Looked, Value), Response> {
     let asked = disk::expanded(typed.trim(), home);
     let (folder, id, walked) = disk::looked(dir, &asked, home, &lend.name).map_err(|why| {
-        LendRefusal::Closed.say(
+        err(
             StatusCode::BAD_REQUEST,
             why.said(&disk::shown(&asked, home), &lend.name),
         )
@@ -238,10 +238,11 @@ fn list(
 fn changed(list: Value) -> Response {
     tracing::debug!(target: "source", "source: refused — the list changed while its lender read it");
     let words = "The folder changed while you read the list. Here it is again.";
-    LendRefusal::Closed.said(
+    (
         StatusCode::CONFLICT,
-        json!({ "error": words, "list": list }),
+        Json(json!({ "error": words, "list": list })),
     )
+        .into_response()
 }
 
 /// `lend`'s yes widened to the files added since (`files`), or the groups, as seen by `token`; refused where they
@@ -253,8 +254,8 @@ fn widened(
     files: bool,
 ) -> Result<Result<bool, lend::LendError>, Response> {
     let stood = disk::standing(dir, lend);
-    let (Some(mut yes), Some(code)) = (stood.yes, lend.terms.source) else {
-        return Err(LendRefusal::Path.say(
+    let (Some(mut yes), Some(code)) = (stood.yes, &lend.terms.source) else {
+        return Err(err(
             StatusCode::NOT_FOUND,
             format!("{}'s code isn't shown now.", lend.name),
         ));
@@ -270,7 +271,7 @@ fn widened(
     if token(&yes.folder, (yes.dev, yes.ino), &named.0, &named.1) != seen {
         tracing::debug!(target: "source", lend = %lend.name, files, "source: refused — what waits changed while its lender read it");
         let words = "What waits changed while you read it. Here it is again.";
-        return Err(LendRefusal::Closed.say(StatusCode::CONFLICT, words));
+        return Err(err(StatusCode::CONFLICT, words));
     }
     yes.files.extend(waiting);
     yes.groups.extend(unasked);

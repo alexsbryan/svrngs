@@ -10,7 +10,7 @@ use super::*;
 fn each_row_of_the_table() {
     let own = Label::of(&[1; 32], "taste");
     let app = Label::of(&[2; 32], "night");
-    let unasked = Err(LendRefusal::Unasked.as_str());
+    let unasked = Err(Kind::Unasked.as_str());
     for (row, asks, named, said, want) in [
         ("asks nobody, no app", false, None, None, Ok(())),
         (
@@ -44,8 +44,8 @@ fn each_row_of_the_table() {
             .to_bytes();
         let got = rules::choose(&node, asks, own.as_str(), named.map(Label::as_str), said);
         let got = got.map_err(|r| match r {
-            Refusal::Stopped => LendRefusal::Stopped.as_str(),
-            _ => LendRefusal::Unasked.as_str(),
+            Refusal::Stopped => Kind::Stopped.as_str(),
+            _ => Kind::Unasked.as_str(),
         });
         assert_eq!(got, want, "{row}");
     }

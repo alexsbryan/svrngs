@@ -219,6 +219,16 @@ async fn an_app_one_computer_carried_opens_and_writes_on_another_with_it_stopped
     let opened = at(cy, origin, "GET", "/", None).await;
     assert_eq!(opened.status(), 200);
     assert_eq!(floor(&opened), Ok(()));
+    // Every answer at its origin says the contract, svrngs-reads too, which is answered here, never by a door.
+    for answer in [&opened, &at(cy, origin, "GET", "/svrngs-reads", None).await] {
+        let told = answer.headers().get(svrngs_contract::header::CONTRACT);
+        assert_eq!(
+            told.unwrap(),
+            svrngs_contract::CONTRACT,
+            "{}",
+            answer.status()
+        );
+    }
     let html = opened.text().await.unwrap();
     assert!(html.contains("<title>Money</title>"), "{html}");
     let js = at(cy, origin, "GET", "/app.js", None).await;
@@ -409,7 +419,11 @@ async fn an_app_reads_only_its_own_acts_and_writes_only_as_the_person() {
 
     let bare = json!({ "corrects": theirs });
     let refused = at(cy, &money, "POST", "/svrngs/acts", Some(bare)).await;
-    assert_eq!(refused.status(), 422, "{{corrects}} alone is no act");
+    assert_eq!(
+        refused.status(),
+        400,
+        "{{corrects}} alone is no act: `path`"
+    );
     let read: Value = at(cy, &money, "GET", "/svrngs/acts", None)
         .await
         .json()
@@ -418,7 +432,7 @@ async fn an_app_reads_only_its_own_acts_and_writes_only_as_the_person() {
     assert_eq!(live(&read).len(), 1, "and voids nothing:\n{read:#}");
     let big = json!({ "op": { "kind": "note", "text": "x".repeat(70 * 1024) } });
     let refused = at(cy, &money, "POST", "/svrngs/acts", Some(big)).await;
-    assert_eq!(refused.status(), 413);
+    assert_eq!(refused.status(), 400, "`path`, its one status");
     let said = refused.text().await.unwrap();
     assert!(
         said.contains("too large") && !said.contains("{op}"),
@@ -1112,9 +1126,9 @@ async fn a_line_is_carried_only_signed_by_someone_in_the_group() {
     tampered.kind.act = act(2);
     for refused in [line(99, 1), tampered] {
         let answer = carry(&refused).await.unwrap();
-        assert_eq!(answer.status(), 422, "{}", refused.actor);
+        assert_eq!(answer.status(), 403, "{}", refused.actor);
         let said: Value = answer.json().await.unwrap();
-        assert_eq!(said["kind"], "not_signed", "{said}");
+        assert_eq!(said["refused"], "not_signed", "{said}");
         assert!(
             said["error"]
                 .as_str()
@@ -1216,14 +1230,14 @@ async fn a_phone_s_line_is_carried_and_counts_as_its_person() {
     renamed.person = actor_of(&signing(1));
     for refused in [line(pass(99)), line(renamed)] {
         let answer = carry(&refused).await.unwrap();
-        assert_eq!(answer.status(), 422);
+        assert_eq!(answer.status(), 403);
         let said: Value = answer.json().await.unwrap();
-        assert_eq!(said["kind"], "not_signed", "{said}");
+        assert_eq!(said["refused"], "not_signed", "{said}");
     }
     let unapproved = carry(&line(pass(2))).await.unwrap();
-    assert_eq!(unapproved.status(), 422);
+    assert_eq!(unapproved.status(), 403);
     let said: Value = unapproved.json().await.unwrap();
-    assert_eq!(said["kind"], "not_approved", "{said}");
+    assert_eq!(said["refused"], "not_approved", "{said}");
     let approved = pass(2)
         .approve(&approver, &line(pass(2)), &group, now)
         .unwrap();
@@ -1317,8 +1331,8 @@ async fn a_member_writes_on_their_own_computer_s_copy_alone() {
     let kept = http().get(kept).send().await.unwrap();
     assert_eq!(
         kept.status(),
-        410,
-        "a page kept at Ana's copy's label from before"
+        404,
+        "a page kept at Ana's copy's label from before: `unlent`, its one status"
     );
     let said: Value = kept.json().await.unwrap();
     assert_eq!(
@@ -3040,7 +3054,7 @@ async fn an_app_keeps_its_own_database_at_its_origin() {
     let (status, refused) = sql(ana, &origin, json!({ "write": rows.collect::<Vec<_>>() })).await;
     assert_eq!(
         (status, &refused["refused"]),
-        (413, &json!("too-large")),
+        (400, &json!("too-large")),
         "{refused}"
     );
     assert_eq!(refused["words"], "This is more than 65 KiB, the most svrngs/sql takes at once, so nothing of it was kept. Send a long list in parts, a write of fewer rows each.");
@@ -4360,7 +4374,7 @@ async fn a_member_s_version_that_runs_an_expression_or_makes_rows_is_refused_eve
         .await;
         assert_eq!(
             (status, &refused["refused"]),
-            (422, &json!("schema")),
+            (500, &json!("schema")),
             "version {n}: {refused}"
         );
         let words = refused["words"].as_str().unwrap();
@@ -4474,7 +4488,7 @@ async fn a_folder_change_is_never_carried() {
         .send()
         .await
         .unwrap();
-    assert_eq!(took.status(), 422);
+    assert_eq!(took.status(), 403, "`closed`, refused `not_carried`");
     assert!(!ana
         .rail()
         .admission(&group)

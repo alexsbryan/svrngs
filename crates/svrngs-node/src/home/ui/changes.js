@@ -18,11 +18,7 @@ import { called, day, many, personOf, spoken } from '../question.js?v=__VERSION_
 /** @import { Doing } from './parts.js?v=__VERSION__' */
 /** @import { PeopleRow } from '../question.js?v=__VERSION__' */
 
-/**
- * A change to an app the group carries: the group's id, the app's kind,
- * who changed its files, by name and first key, and when, in seconds.
- * @typedef {{ group: string, app: string, by: string, by_key: string, at: number }} Change
- */
+/** A change to an app the group carries, the app contract's. @typedef {import('../contract.js?v=__VERSION__').Change} Change */
 
 /**
  * The lines' props: the group, its name and this device's person in it as

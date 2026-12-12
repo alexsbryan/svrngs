@@ -18,25 +18,21 @@ use iroh_blobs::Hash;
 use serde_json::{json, Value};
 use svrngs_core::{Admission, Append, AppendRefusal, Command, Files, Op, Placed};
 use svrngs_core::{Device, RailAct, SignedOp, SyncPath};
-use svrngs_db::{Db, Refused, Set, Took};
+use svrngs_db::{Db, Refused, Set, SqlWord, Took};
 use tokio::sync::watch;
 
 use super::{blob::People, dirs_of, Asker, Folders};
-use crate::door::LendRefusal::{self, Away, Closed, Fault, Path as Malformed, Unlent};
+use crate::door::Kind::{self, Away, Closed, Fault, Path as Malformed, Unlent};
+use crate::door::{refusal, refuse, refuse_with};
 use crate::group::Seed;
 use crate::iroh::Dialer;
 use crate::lend::{AppName, Lend, Program, Source};
-use crate::node::Asking;
+use crate::node::{Asking, Lending};
 use crate::register::Standing;
 use crate::surface::AppRoute;
 
-/// Where a carried app's page asks its own acts, and writes one, at its
-/// own origin.
-pub const ACTS: &str = "/svrngs/acts";
-
-/// Where a carried app's page asks its own database in its group, and
-/// writes it, at its own origin.
-pub const SQL: &str = "/svrngs/sql";
+/// Where a carried app's page asks and writes its own acts, and its own database in its group, at its own origin.
+pub use svrngs_contract::route::{ACTS, SQL};
 
 /// The most a carried app's write reads: an act's most, and its envelope.
 const WRITE_MOST: usize = svrngs_core::MAX_PAYLOAD_BYTES + 1024;
@@ -74,37 +70,30 @@ pub(crate) type Said = Result<(String, String), String>;
 
 /// Why the door answers a carried app's request itself: its kind, status
 /// and words, said and traced once ([`Folders::open`]).
-type Withheld = (LendRefusal, u16, &'static str);
-const UNREAD: Withheld = (Fault, 500, "its group cannot be read on this computer");
-const NOT_HERE: Withheld = (Unlent, 404, "nothing is here by that name");
-const NOT_YET: Withheld = (Away, 503, "this computer does not hold it yet");
-const UNSTORED: Withheld = (Fault, 500, "this computer cannot read it from its store");
-const NOT_AN_ACT: Withheld = (Malformed, 422, "an act is JSON, {op} or {corrects, op}");
-const TOO_LARGE: Withheld = (Malformed, 413, "the act is too large, or came cut short");
-const NOT_ITS_OWN: Withheld = (Closed, 403, "an app corrects only its own acts");
-const NOT_ITS_GROUP: Withheld = (Closed, 403, "this is its own group's alone");
-const NOT_IN: Withheld = (
-    Closed,
-    403,
-    "you can bring things only to a group you’re in",
-);
-const NO_FOLDER: Withheld = (Closed, 409, "this computer keeps no folder of that group");
-const NO_SCHEMA: Withheld = (
-    Unlent,
-    404,
-    "this app keeps no database: it has no schema.sql",
-);
-const UNWRITTEN: Withheld = (Fault, 500, "your group’s folder can’t be written here");
+type Withheld = (Kind, &'static str);
+const UNREAD: Withheld = (Fault, "its group cannot be read on this computer");
+const NOT_HERE: Withheld = (Unlent, "nothing is here by that name");
+const NOT_YET: Withheld = (Away, "this computer does not hold it yet");
+const UNSTORED: Withheld = (Fault, "this computer cannot read it from its store");
+const NOT_AN_ACT: Withheld = (Malformed, "an act is JSON, {op} or {corrects, op}");
+const TOO_LARGE: Withheld = (Malformed, "the act is too large, or came cut short");
+const NOT_ITS_OWN: Withheld = (Closed, "an app corrects only its own acts");
+const NOT_ITS_GROUP: Withheld = (Closed, "this is its own group's alone");
+const NOT_IN: Withheld = (Closed, "you can bring things only to a group you’re in");
+/// svrngs's own route's, the shelf's, so said in its own status, 409 (svrn-docs INTERFACE §15.7).
+const NO_FOLDER: &str = "this computer keeps no folder of that group";
+const NO_SCHEMA: Withheld = (Unlent, "this app keeps no database: it has no schema.sql");
+const UNWRITTEN: Withheld = (Fault, "your group’s folder can’t be written here");
 
 /// svrngs's own answer for `refused`.
-fn said((kind, status, why): Withheld) -> Response {
-    kind.say(StatusCode::from_u16(status).expect("a status"), why)
+fn said((kind, why): Withheld) -> Response {
+    refuse(kind, why)
 }
 
 /// `refused`, for `group`, its cause traced, which the asker is not told
 /// (#163, #164).
 fn traced(group: &str, refused: Withheld, why: &dyn std::fmt::Display) -> Withheld {
-    tracing::warn!(target: "folder", group, %why, said = refused.2, "carried: refused, and the cause");
+    tracing::warn!(target: "folder", group, %why, said = refused.1, "carried: refused, and the cause");
     refused
 }
 
@@ -133,7 +122,6 @@ pub const READS: &str = "reads.txt";
 pub const SENDS: &str = "sends.txt";
 const NOT_PROGRAMS: Withheld = (
     Fault,
-    500,
     "a word in its reads.txt or sends.txt isn’t a program’s name",
 );
 
@@ -241,9 +229,11 @@ fn brought(at: &Asking, group: &str, asker: &str, apps: &[String]) -> Given {
     stands.then_some(()).ok_or(NOT_IN)?;
     let seed = crate::surface::seed_of(at, group);
     let dir = own_folder(&at.door.folders.data_dir, group, seed.as_ref());
-    let dir = dir
-        .map_err(|e| traced(group, NO_FOLDER, &e))?
-        .ok_or(NO_FOLDER)?;
+    let Ok(Some(dir)) = dir.inspect_err(
+        |e| tracing::warn!(target: "folder", group, %e, "shelf: no folder of its own"),
+    ) else {
+        return Ok(crate::ring_routes::err(StatusCode::CONFLICT, NO_FOLDER));
+    };
     let root = super::confined::Root::open(&dir).map_err(|e| traced(group, UNWRITTEN, &e))?;
     let mut said = Vec::new();
     for (name, files) in SHELF.iter().filter(|(n, _)| apps.iter().any(|a| a == n)) {
@@ -311,7 +301,7 @@ pub(crate) async fn yes(at: State<Asking>, by: Option<Extension<Dialer>>, a: Yes
     let (State(at), Json((group, app))) = (at, a);
     let asker = (by.as_ref()).map_or(at.host.actor.to_string(), |Extension(d)| d.actor());
     let act = says(&at, (&group, &app), &asker);
-    tracing::debug!(target: "folder", group, asker, app, phone = by.is_some(), refused = act.as_ref().err().map(|r| r.2), "carried: a yes to an app's files now, to write here or for a phone to sign, or why not");
+    tracing::debug!(target: "folder", group, asker, app, phone = by.is_some(), refused = act.as_ref().err().map(|r| r.1), "carried: a yes to an app's files now, to write here or for a phone to sign, or why not");
     let act = act.map_err(said)?;
     if by.is_some() {
         return Ok(Json(json!({ "sign": act })).into_response());
@@ -512,41 +502,48 @@ impl Folders {
         Value::Array(out)
     }
 
-    /// Adds to each carried app in `lent` its `title` and `about` from the version that runs as `asker` (canon-pin),
-    /// and `brought`; each app read once.
-    pub(crate) async fn said(&self, lent: &mut [Value], groups: &[(String, People)], asker: &str) {
-        let mut read: BTreeMap<(String, String), Value> = BTreeMap::new();
-        for shown in lent.iter_mut() {
-            let (Some(group), Some(kind)) = (shown["group"].as_str(), shown["kind"].as_str())
-            else {
+    /// Each carried app's [`Card`] in `lent`, in its order, as the version that runs as `asker` says it (canon-pin);
+    /// each app read once.
+    pub(crate) async fn said<'a>(
+        &self,
+        lent: impl IntoIterator<Item = &'a Lending>,
+        groups: &[(String, People)],
+        asker: &str,
+    ) -> Vec<Option<Card>> {
+        let mut read: BTreeMap<(&str, &str), Option<Card>> = BTreeMap::new();
+        let at = |l: &'a Lending| Some((l.offered.group.as_deref()?, l.offered.kind.as_str()));
+        let lent: Vec<_> = lent.into_iter().map(at).collect();
+        for &(group, kind) in lent.iter().flatten() {
+            if read.contains_key(&(group, kind)) {
                 continue;
-            };
-            let at = (group.to_string(), kind.to_string());
-            let people = groups.iter().find(|(g, _)| *g == at.0).map(|(_, p)| p);
+            }
+            let people = groups.iter().find(|(g, _)| g == group).map(|(_, p)| p);
             let (Some(people), Ok(app)) = (people, AppName::parse(kind)) else {
+                read.insert((group, kind), None);
                 continue;
             };
-            if !read.contains_key(&at) {
-                let path = format!("apps/{kind}/index.html");
-                let page = self.runs_at(&at.0, &app, &path, (people, asker)).await;
-                let text = page.as_ref().ok().and_then(Option::as_ref);
-                let (title, about) = text
-                    .map(|p| own(&String::from_utf8_lossy(p)))
-                    .unwrap_or_default();
-                // An app the shelf brought before its page said a line of
-                // its own is said in the shelf's, as it was by its name.
-                let about = about.or_else(|| shelved(kind));
-                let by =
-                    (self.layout(&at.0).ok()).and_then(|r| r.runs.brought_by.get(kind).cloned());
-                let brought = by.map(|(key, _, when)| json!({ "by_key": key, "at": when }));
-                tracing::debug!(target: "folder", group, kind, asker, ?title, ?about, read = text.is_some(), ?brought, "carried: what an app says of itself in its page as it runs as the asker, and who brought it");
-                let said = json!({ "title": title, "about": about, "brought": brought });
-                read.insert(at.clone(), said);
-            }
-            for field in ["title", "about", "brought"] {
-                shown[field] = read[&at][field].clone();
-            }
+            let path = format!("apps/{kind}/index.html");
+            let page = self.runs_at(group, &app, &path, (people, asker)).await;
+            let text = page.as_ref().ok().and_then(Option::as_ref);
+            let (title, about) = text
+                .map(|p| own(&String::from_utf8_lossy(p)))
+                .unwrap_or_default();
+            // An app the shelf brought before its page said a line of
+            // its own is said in the shelf's, as it was by its name.
+            let about = about.or_else(|| shelved(kind));
+            let by = (self.layout(group).ok()).and_then(|r| r.runs.brought_by.get(kind).cloned());
+            let brought = by.map(|(by_key, _, at)| svrngs_contract::Brought { by_key, at });
+            tracing::debug!(target: "folder", group, kind, asker, ?title, ?about, read = text.is_some(), ?brought, "carried: what an app says of itself in its page as it runs as the asker, and who brought it");
+            let card = Card {
+                title,
+                about,
+                brought,
+            };
+            read.insert((group, kind), Some(card));
         }
+        lent.into_iter()
+            .map(|at| read.get(&at?).cloned().flatten())
+            .collect()
     }
 
     /// What `svrngs check` finds in app `kind` here, in words for its card, so a page the policy blanks is said before
@@ -579,12 +576,13 @@ impl Folders {
             Ok(_) => Err(NOT_ITS_GROUP),
             Err(e) => Err(traced(group, UNREAD, &e)),
         };
-        let refused = answered.as_ref().err().map(|r| r.2);
+        let refused = answered.as_ref().err().map(|r| r.1);
         tracing::debug!(target: "folder", lend = %lend.name, group, key, path, ?refused, "carried: answered, or refused and why");
         let mut answer = answered.unwrap_or_else(said);
         let floor = FLOOR.map(|(n, v)| (HeaderName::from_static(n), HeaderValue::from_static(v)));
         answer.headers_mut().extend(floor);
-        answer
+        // So a phone, which hands a page its files as a computer gave them, tells it the contract too.
+        crate::door::told(answer, true)
     }
 
     /// The file at `path` of a carried app (`index.html` for a directory) as it runs as `asker` ([`runs_as`]), from the
@@ -672,7 +670,16 @@ impl Folders {
             let said = |p: Result<Option<String>, String>| {
                 p.map_or_else(|why| json!({ "unread": why }), |p| json!(p))
             };
-            let read = json!({ "you": person, "you_key": people[key].person_key, "group": group, "page": said(page), "link": said(link), "people": all, "spans": spans, "ops": ops });
+            let read = svrngs_contract::Acts {
+                you: person,
+                you_key: &people[key].person_key,
+                group,
+                page: said(page),
+                link: said(link),
+                people: all,
+                spans,
+                ops,
+            };
             return Ok(Json(read).into_response());
         }
         // A write is its person's own device's (capability-signed): this computer signs only its own person's; a phone
@@ -681,7 +688,7 @@ impl Folders {
         tracing::debug!(target: "folder", group, %app, %person, elsewhere, "carried: a write as the person, refused from any device but this computer");
         if elsewhere {
             let why = format!("Open {app} from your home page to write in it.");
-            return Ok(LendRefusal::closed(why));
+            return Ok(refuse(Kind::Closed, why));
         }
         let body = (to_bytes(req.into_body(), WRITE_MOST).await).map_err(|_| TOO_LARGE)?;
         let act = app.act(&body).ok_or(NOT_AN_ACT)?;
@@ -733,10 +740,10 @@ impl Folders {
             .collect();
         for app in kinds.into_iter().filter_map(|k| AppName::parse(k).ok()) {
             let kept = (self.database((&app, group), (&people, &self.host.actor))).await;
-            tracing::debug!(target: "folder", group, %app, refused = ?kept.as_ref().map(|k| k.as_ref().err()).map_err(|w| w.2), "carried: an app's database kept here, as the files that run as this computer's person hold its schema; or why not");
+            tracing::debug!(target: "folder", group, %app, refused = ?kept.as_ref().map(|k| k.as_ref().err()).map_err(|w| w.1), "carried: an app's database kept here, as the files that run as this computer's person hold its schema; or why not");
             for key in people.keys().filter(|_| matches!(kept, Ok(Ok(_)))) {
                 let wide = self.database((&app, group), (&people, key)).await;
-                tracing::debug!(target: "folder", group, %app, key, refused = ?wide.as_ref().map(|k| k.as_ref().err()).map_err(|w| w.2), "carried: an app's database made wider by the version a member runs, where it adds to it; or why not");
+                tracing::debug!(target: "folder", group, %app, key, refused = ?wide.as_ref().map(|k| k.as_ref().err()).map_err(|w| w.1), "carried: an app's database made wider by the version a member runs, where it adds to it; or why not");
             }
         }
         let group = group.to_owned();
@@ -767,7 +774,9 @@ impl Folders {
             let q = query
                 .into_iter()
                 .find_map(|(k, q)| (k == "q").then(|| q.into_owned()));
-            let q = q.ok_or((Malformed, 422, "a subscription asks ?q=<a SELECT>"))?;
+            let q = q.ok_or((Malformed, "a subscription asks ?q=<a SELECT>"))?;
+            // Its end said only to a reader that asks: copies of Magnets and Saturday take any `data:` as rows.
+            let ended = query.into_iter().any(|(k, _)| k == "ended");
             if let Some(wait) = self.read_refill(&asker, app) {
                 return Ok(wait);
             }
@@ -780,13 +789,13 @@ impl Folders {
             let (host, group, key) = (self.host.clone(), group.to_owned(), key.to_owned());
             let stands = move || matches!(host.rail.standing(&group), Ok(Standing::Members(p)) if p.contains_key(&key));
             let newer = (self.opened.subscribe(), asker, nth);
-            return Ok(subscribed(db, q, (others, stands), newer).await);
+            return Ok(subscribed(db, (q, ended), (others, stands), newer).await);
         }
         // Past the most it reads, refused in the route's own shape and in words
         // of the database's, so a page says a pasted list too long for one write.
         let Ok(body) = to_bytes(req.into_body(), WRITE_MOST).await else {
             let words = format!("This is more than {} KiB, the most svrngs/sql takes at once, so nothing of it was kept. Send a long list in parts, a write of fewer rows each.", WRITE_MOST / 1024);
-            return Ok(told(413, "too-large", words));
+            return Ok(told(SqlWord::TooLarge, words));
         };
         let body = serde_json::from_slice(&body).unwrap_or_default();
         let asked = svrngs_db::asked(&body);
@@ -798,18 +807,19 @@ impl Folders {
                 if let Some(wait) = self.read_refill(&asker, app) {
                     return Ok(wait);
                 }
-                read(&db, sql.into(), params.to_vec(), others).await
+                let read = read(&db, sql.into(), params.to_vec(), others).await;
+                read.map(|r| Json(r).into_response())
             }
             Ok(svrngs_db::Asked::Write(ops) | svrngs_db::Asked::Prepare(ops)) => {
                 let elsewhere = key != self.host.actor && !prepare;
                 tracing::debug!(target: "folder", group, %app, elsewhere, prepare, ?wrote, "carried: a write to an app's database, or a phone's prepared, refused for an app that reads others' lends, and a write from any device but this computer");
                 if wrote.is_err() {
                     let words = format!("{app} reads your friends’ apps, so it can’t write in your group’s database: what it read stays apart from what the group keeps.");
-                    return Ok(told(403, "reads", words));
+                    return Ok(told(SqlWord::Reads, words));
                 }
                 if elsewhere {
                     let words = format!("{app} writes only from your own computer for now, so this isn’t kept. Open {app} from your computer’s home page to write in it.");
-                    return Ok(told(403, "elsewhere", words));
+                    return Ok(told(SqlWord::Elsewhere, words));
                 }
                 if let Some(wait) = self.write_refill(&asker, app, "sets") {
                     return Ok(wait);
@@ -820,10 +830,9 @@ impl Folders {
                 let (db, ops, phone) = (db.clone(), ops.clone(), key.to_owned());
                 // A phone's prepare seals nothing, and so wakes nothing.
                 let wrote = tokio::task::spawn_blocking(move || match prepare {
-                    true => db
-                        .prepare(&ops, (&phone, &bound))
-                        .map(|answer| (answer, None)),
-                    false => db.write(&ops, &bound),
+                    true => (db.prepare(&ops, (&phone, &bound)))
+                        .map(|a| (Json(a).into_response(), None)),
+                    false => (db.write(&ops, &bound)).map(|(a, s)| (Json(a).into_response(), s)),
                 });
                 let wrote = wrote.await;
                 let wrote = wrote.unwrap_or_else(|e| Err(Refused::Fault(e.to_string())));
@@ -847,7 +856,7 @@ impl Folders {
             Err(r) => Err(r),
         };
         tracing::debug!(target: "folder", group, %app, refused = ?answered.as_ref().err(), "carried: an app's database answered a POST, or refused it and why");
-        Ok(answered.map_or_else(|r| refused(&r), |a| Json(a).into_response()))
+        Ok(answered.unwrap_or_else(|r| refused(&r)))
     }
 }
 
@@ -867,8 +876,9 @@ impl Folders {
             Took::NotItsDevice => (422, "This write wasn’t signed as this phone, so no computer takes it."),
             Took::NotYet | Took::Fault | Took::Over => (503, "This computer couldn’t keep this write yet. It stays on this phone, and is sent again before your next write."),
         };
-        let took = json!(took);
-        told(status, took.as_str().unwrap_or_default(), words.into())
+        // The phone's worker's alone, not an app's: its own shape and status, whose 422 a deployed page reads (web/lend.js).
+        let said = json!({ "refused": took, "words": words });
+        (StatusCode::from_u16(status).expect("a status"), Json(said)).into_response()
     }
 
     /// A write of `app` by `asker`, or a set carried, `kind`, in its
@@ -878,7 +888,7 @@ impl Folders {
         let wait = self.refill(asker, (kind, SETS_AN_HOUR));
         let words = format!("{app} is writing faster than an app may here, about {} writes a minute, as every computer of your group takes each one. It can write again in {wait} seconds.", SETS_AN_HOUR / 60);
         let refused = [(header::RETRY_AFTER, wait.to_string())];
-        (wait > 0).then(|| (refused, told(429, "limit", words)).into_response())
+        (wait > 0).then(|| (refused, told(SqlWord::Limit, words)).into_response())
     }
 
     /// A read of `app` by `asker`, in its person's budget of reads; or the
@@ -887,7 +897,7 @@ impl Folders {
         let wait = self.refill(asker, ("reads", READS_AN_HOUR));
         let words = format!("{app} is reading faster than an app may here, about {} reads a minute. It can read again in {wait} seconds.", READS_AN_HOUR / 60);
         let refused = [(header::RETRY_AFTER, wait.to_string())];
-        (wait > 0).then(|| (refused, told(429, "limit", words)).into_response())
+        (wait > 0).then(|| (refused, told(SqlWord::Limit, words)).into_response())
     }
 
     /// Seconds until a write is in [`SETS_AN_HOUR`]'s budget, else 0 and counted at once. A write is one set, never its
@@ -920,11 +930,21 @@ pub(crate) const READS_AN_HOUR: i64 = 3_600;
 /// page, a few tabs, a phone or two.
 pub(crate) const SUBSCRIPTIONS_MOST: u64 = 8;
 
-/// A refusal of an app's database, as its page reads one: `{refused,
-/// words}`, its short name and what to do.
-fn told(status: u16, refused: &str, words: String) -> Response {
-    let status = StatusCode::from_u16(status).expect("a status");
-    (status, Json(json!({ "refused": refused, "words": words }))).into_response()
+/// A carried app's card: what it says of itself, its page's `<title>` and line, as it runs as its asker, and who
+/// brought it ([`Folders::said`]).
+#[derive(Debug, Clone, serde::Serialize)]
+pub(crate) struct Card {
+    pub(crate) title: Option<String>,
+    pub(crate) about: Option<String>,
+    pub(crate) brought: Option<svrngs_contract::Brought<String, i64>>,
+}
+
+/// A refusal of an app's database in the one shape: `word` under its `Kind`, and `words`, which its page reads, as
+/// `error` too.
+fn told(word: SqlWord, words: String) -> Response {
+    let mut said = refusal(word.kind(), words.clone());
+    (said.refused, said.words) = (Some(word.as_str()), Some(words));
+    refuse_with(said)
 }
 
 /// Runs `sql` on `db` off the runtime's threads, with `syncing: true` while others stand and this copy isn't the
@@ -934,28 +954,25 @@ async fn read(
     sql: String,
     params: Vec<Value>,
     others: bool,
-) -> Result<Value, Refused> {
+) -> Result<svrngs_db::Read, Refused> {
     let db = db.clone();
     let read =
         tokio::task::spawn_blocking(move || db.read(&sql, &params).map(|r| (r, db.syncing())));
     let (mut read, syncing) = read.await.map_err(|e| Refused::Fault(e.to_string()))??;
-    if others && syncing {
-        read["syncing"] = true.into();
-    }
+    read.syncing = (others && syncing).then_some(true);
     Ok(read)
 }
 
 /// `r`, svrngs-db's refusal, [`told`].
 fn refused(r: &Refused) -> Response {
-    let (status, name) = r.said();
-    told(status, name, r.to_string())
+    told(r.said(), r.to_string())
 }
 
-/// `q`'s rows as an event stream, now and on each change. A first refusal answers in the stream's place; later, or once
-/// the asker falls, it ends.
+/// `q`'s rows as an event stream, now and on each change; a first refusal in its place, a later end said in a last
+/// `event: ended` where `ended` asks.
 async fn subscribed(
     db: Arc<Db>,
-    q: String,
+    (q, ended): (String, bool),
     (others, stands): (bool, impl Fn() -> bool + Clone + Send + 'static),
     (newer, asker, nth): (watch::Receiver<BTreeMap<Asker, u64>>, Asker, u64),
 ) -> Response {
@@ -963,20 +980,21 @@ async fn subscribed(
         Ok(first) => first,
         Err(r) => return refused(&r),
     };
-    let rows = n0_future::stream::unfold((db.watch(), newer, Some(first), None), move |at| {
+    let rows = n0_future::stream::unfold(Some((db.watch(), newer, Some(first), None)), move |at| {
         let (db, q, stands, asker) = (db.clone(), q.clone(), stands.clone(), asker.clone());
         async move {
-            let (mut changed, mut newer, mut now, last) = at;
-            loop {
+            let (mut changed, mut newer, mut now, last) = at?;
+            let (kind, words) = loop {
                 // One past its person's most here ends.
                 let opened = newer.borrow().get(&asker).copied();
-                opened
-                    .is_none_or(|n| n - nth < SUBSCRIPTIONS_MOST)
-                    .then_some(())?;
+                if opened.is_some_and(|n| n - nth >= SUBSCRIPTIONS_MOST) {
+                    break (Kind::Limit, format!("{} keeps at most {SUBSCRIPTIONS_MOST} subscriptions open for you on this computer, so this one, the oldest, ended. Close a tab, or subscribe to fewer queries.", db.app));
+                }
                 let rows = now.take().filter(|r| last.as_ref() != Some(r));
                 if let Some(rows) = rows {
-                    let event = Ok::<_, std::convert::Infallible>(format!("data: {rows}\n\n"));
-                    return Some((event, (changed, newer, None, Some(rows))));
+                    let event =
+                        Ok::<_, std::convert::Infallible>(format!("data: {}\n\n", json!(rows)));
+                    return Some((event, Some((changed, newer, None, Some(rows)))));
                 }
                 // A change, or a subscription the person opened since, which may make this one past the most; or the
                 // door's sweep, so a removal ends it with no change.
@@ -989,14 +1007,22 @@ async fn subscribed(
                 if !(swept && stands) {
                     tracing::debug!(target: "folder", group = db.group, app = db.app, swept, stands, "carried: a subscription's asker still stands in the group as its database changes or the sweep asks, else the stream ends");
                 }
-                stands.then_some(())?;
+                if !stands {
+                    break (Closed, "You are no longer in this group.".into());
+                }
                 if swept {
                     continue;
                 }
                 let again = read(&db, q.clone(), Vec::new(), others).await;
                 tracing::debug!(target: "folder", group = db.group, app = db.app, refused = ?again.as_ref().err(), "carried: a subscription read again as its database changed, its rows pushed if they differ, or it ends");
-                now = Some(again.ok()?);
-            }
+                match again {
+                    Ok(rows) => now = Some(rows),
+                    Err(r) => break (r.said().kind(), r.to_string()),
+                }
+            };
+            tracing::debug!(target: "folder", group = db.group, app = db.app, kind = kind.as_str(), ended, "carried: a subscription ended, said in a last event where its reader asked");
+            let said = json!(refusal(kind, words));
+            ended.then(|| (Ok(format!("event: ended\ndata: {said}\n\n")), None))
         }
     });
     let kind = [(header::CONTENT_TYPE, "text/event-stream")];
@@ -1020,6 +1046,16 @@ pub(crate) fn own_acts(ops: &[Value], app: &str) -> Vec<Value> {
         o
     });
     ops.collect()
+}
+
+/// The part of the record `act` writes in, its kind's first segment, a correction's target's: one decider for the ways
+/// to write (INTERFACE §15.7 row 7).
+pub(crate) fn part_of<'a>(ops: &'a [Value], act: &'a Value) -> Option<&'a str> {
+    let written = match act.get("corrects") {
+        Some(id) => &ops.iter().find(|o| &o["id"] == id)?["payload"],
+        None => &act["payload"],
+    };
+    Some(written["kind"].as_str()?.split_once('/')?.0)
 }
 
 /// Whether act `id` among `ops` is of app `kind`'s own part, `<kind>/…`: what an app's correction may void
@@ -1076,7 +1112,7 @@ fn wait_at(due: i64, (now, per_hour): (i64, i64)) -> i64 {
 /// act on, and `Retry-After`, since agents and fetch wrappers read that.
 pub(crate) fn budget_refused(app: &str, wait: i64) -> Response {
     let words = format!("{app} is writing faster than an app may here, about {WRITES_AN_HOUR} entries an hour, because every member keeps each one for good. It can write again in {wait} seconds.");
-    let refused = LendRefusal::Limit.say(StatusCode::TOO_MANY_REQUESTS, words);
+    let refused = refuse(Kind::Limit, words);
     ([(header::RETRY_AFTER, wait.to_string())], refused).into_response()
 }
 
@@ -1127,3 +1163,7 @@ fn content_type(file: &Path) -> &'static str {
         _ => "application/octet-stream",
     }
 }
+
+#[cfg(test)]
+#[path = "carried_tests.rs"]
+mod tests;

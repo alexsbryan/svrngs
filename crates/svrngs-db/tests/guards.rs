@@ -141,7 +141,7 @@ fn a_version_pruned_is_never_sealed_again() {
         refused.as_deref(),
         Some("This computer couldn't: this database gave a write the version 1 again."),
     );
-    let rows = a.read("SELECT id, title FROM cards ORDER BY id", &[]).unwrap();
+    let rows = json!(a.read("SELECT id, title FROM cards ORDER BY id", &[]).unwrap());
     assert_eq!(
         rows["rows"],
         json!([{ "id": "c1", "title": "jam" }]),

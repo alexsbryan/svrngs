@@ -15,11 +15,12 @@ use serde::{Deserialize, Serialize};
 use svrngs_core::pass::Label;
 use tokio::net::{TcpListener, UdpSocket};
 
-use crate::door::{tcp, udp, LendRefusal};
+use crate::door::{refuse, tcp, udp, Kind};
 use crate::folder::carried::Handled;
 use crate::lend::{LendName, Offered, Raw};
 use crate::node::Asking;
 use crate::origin::{reach, Appending, Unconsented};
+use crate::ring_routes::err;
 use crate::room::owner::{asked_for, listen, Listener};
 use crate::room::{kept, page_port_of, port_of};
 use crate::session::{peer, Shown};
@@ -351,10 +352,10 @@ async fn turn(State(at): State<Asking>, Json(ask): Json<PlayAsk>) -> Response {
     tracing::debug!(target: "play", key, lend = %main, ?raw, ?local_port, set = set.len(), "play: turned on only as its lender lends it now, a set whole; only a raw lend or a set can open a local port");
     let Some(raw) = raw else {
         let words = format!("{main} is not lent to this computer now");
-        return LendRefusal::Unlent.say(StatusCode::CONFLICT, words);
+        return err(StatusCode::CONFLICT, words);
     };
     if local_port.is_some() && raw.is_none() && set.len() == 1 {
-        return LendRefusal::bad_path("Only a TCP or UDP lend can use a fixed port.");
+        return refuse(Kind::Path, "Only a TCP or UDP lend can use a fixed port.");
     }
     if let [_] = set[..] {
         let on = On {
@@ -376,7 +377,7 @@ async fn turn(State(at): State<Asking>, Json(ask): Json<PlayAsk>) -> Response {
     let ports = spaced(&set, (&main, local_port), free, label.as_ref().map(port_of));
     let ports = match ports {
         Ok(ports) => ports,
-        Err(words) => return LendRefusal::bad_path(words),
+        Err(words) => return refuse(Kind::Path, words),
     };
     let each = set.iter().zip(ports).map(|(o, port)| On {
         key: key.clone(),
@@ -474,7 +475,7 @@ pub(crate) async fn shown(at: &Asking, l: &Label, req: &mut Request) -> Result<S
 fn let_in(owner: Owner, label: &Label, req: &mut Request) -> Result<(), Response> {
     let judged = ours(owner.clone(), crate::uid::mine().ok());
     tracing::debug!(target: "play", %label, ?owner, ?judged, "play: on for this lend, so it lets in a program of this account, whatever key it sends");
-    judged.map_err(|why| LendRefusal::closed(why.to_string()))?;
+    judged.map_err(|why| refuse(Kind::Closed, why.to_string()))?;
     let headers = req.headers_mut();
     KEYS.iter().for_each(|key| drop(headers.remove(*key)));
     Ok(())
@@ -488,7 +489,7 @@ async fn at_port(State((at, label, addr)): Asked, mut req: Request) -> Handled {
     if !named || paged {
         let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, addr.port()));
         let why = format!("this answers programs on this computer at http://{addr}/ itself, never a page in a browser or a name");
-        return Err(LendRefusal::closed(why));
+        return Err(refuse(Kind::Closed, why));
     }
     let net = &*at.host.transport;
     let owner = at.sessions.whose(peer(&req), addr.port(), net).await;
@@ -504,8 +505,8 @@ async fn turned(at: &Asking, turn: Turn) -> Response {
     tracing::debug!(target: "play", made = plays.is_some(), unread = ?plays.as_ref().and_then(|p| p.as_ref().err()), "play: asked of its owner: what has Play on, why it cannot be read, or refused as it has stopped");
     match plays {
         Some(Ok(plays)) => Json(plays).into_response(),
-        Some(Err(why)) => LendRefusal::Fault.say(StatusCode::INTERNAL_SERVER_ERROR, format!("This computer cannot read what you have {w} on ({why}), so nothing is open. Press {w} again, and it starts over from that one.", w = word())),
-        None => LendRefusal::Fault.say(StatusCode::INTERNAL_SERVER_ERROR, format!("{} cannot be changed on this computer now", word())),
+        Some(Err(why)) => refuse(Kind::Fault, format!("This computer cannot read what you have {w} on ({why}), so nothing is open. Press {w} again, and it starts over from that one.", w = word())),
+        None => refuse(Kind::Fault, format!("{} cannot be changed on this computer now", word())),
     }
 }
 

@@ -272,7 +272,15 @@ terms shown as well as the audience and listener; it never replaces a
 share that already stands.
 `svrngs share --plan` prints the terminal review; at a
 terminal a yes is required before executing it. Sharing without a
-terminal shares only the current run. A listener
+terminal asks the svrngs running here and shares only its current run,
+the password read from one line of standard input; with none running it
+shares nothing and exits 3, starting no svrngs that would not return
+(svrn-docs INTERFACE §15.7 row 14). `svrngs check <port>` prints its
+report on standard output whatever it finds, its verdict the exit code. It
+asks as a lend's door does, with a made-up person's headers, needing no
+group, and reads what the service names in `x-svrngs-append` as the door
+does (INTERFACE §15.6 (b)). A
+listener
 started by hand, or one another account runs, is shared while it runs,
 and again each time the same program starts again on its port (its
 approval follows it, below); sharing does not adopt, stop or copy it.
@@ -905,6 +913,15 @@ entry. A program must explicitly accept the lend's kind in the request's
 A read capability grants reach, never signing a target's reply. The response
 header never reaches the page.
 
+**A program writes as its person,** at `POST /v1/rail/append`: unprefixed
+and outside an app's budget, but in no folder app's part. A record whose
+kind's first segment names a folder of the group, or a correction of an
+act in one, is refused `closed`, `not_its_part`, and so is a yes to an
+app's files (`runs`), which its person says on their home page. One
+function decides the part an act writes in, for this way and a lent app's
+(`carried::part_of`), so an app's part holds only what its page and its own
+lent program wrote.
+
 **Or a folder the group carries.** A lend goes with its lender; a carried
 app stays with the group. It is a folder `apps/<kind>/` holding an
 `index.html` in one of the group's synced folders, so its files are already
@@ -1255,9 +1272,10 @@ alike:**
   every computer that holds it: a computer asked for one asks the others
   what each holds and for how long, holds it no longer than they do, and
   serves it to the group meanwhile, so each member that asked carries it for
-  the rest. A refused get says which: `lapsed` (410) if any computer asked
-  says so, `never_held` (404) only if every one does, else `unanswered`
-  (502) — never empty bytes. These bytes are neither the record nor a
+  the rest. A refused get says which in `refused`: `lapsed` (under
+  `gone`, 410) if any computer asked says so, `never_held` (`unlent`, 404)
+  only if every one does, else `unanswered` (`away`, 502) — never empty
+  bytes. These bytes are neither the record nor a
   folder (§6). Carrying spends the carrier's upload, uncapped. A fetcher
   grants a holder 512 KiB at a time on each stream, so one fetcher leaves
   the holder's uplink about 100 ms of queue where 40 Mbit/s is the limit
@@ -1272,32 +1290,65 @@ alike:**
   the app interprets (`jellyfin`), and how many people use each now.
 - *The share of the lender's upload* each request through the door may use
   right now ("Many people, one library").
+- *Which contract answered*: every request svrngs carries to a lent
+  service, each answer of svrngs's own at a lend's origin (a refusal, or a
+  call `contract/svrngs.yaml` names) and each answer of a loopback route
+  that file names carries `x-svrngs-contract`, its version. svrngs's own
+  routes carry none, and a service's own copy is dropped. `/v1/contract`
+  serves the file, and `/v1/proof` names the version, `contract`.
+- *What is going*: a piece that file marks `deprecated` goes only with a
+  new major, on the operator's named yes, never on a timer. Each answer to
+  a route so marked carries `Deprecation`, the day it was marked, and a
+  `Link` to its migration in the guide; `Sunset` only once that major is
+  named. Each use is counted by who used it in the data directory's
+  `going.json`, and sent nowhere (`going.rs`); the home page lists each
+  under Security, with how to move off it, and `svrngs check` warns where
+  a service's description names a piece going.
 - *svrngs's word told from the lend's*: every answer svrngs makes in a
   lend's place — the door's refusals, the lend's worker's and the
   computer's — carries `x-svrngs-refused`, naming which, and a lend's own
-  answer never does (`door::LendRefusal`). The words:
-  - `away`: the lender's computer, or the lend's service on it, did not
-    answer.
-  - `pass`: the pass does not open the lend now; its signer is no listed
+  answer never does (`door::refuse`). The words, each with its one status
+  (`contract/svrngs.yaml`, `Kind`):
+  - `away`, 502: the lender's computer, or the lend's service on it, did
+    not answer.
+  - `pass`, 403: the pass does not open the lend now; its signer is no listed
     key, so a borrow link's library stopped it.
-  - `unvouched`: a key the lend lists signed the pass, and the pass itself
+  - `unvouched`, 403: a key the lend lists signed the pass, and the pass itself
     was refused (its time, its app, a removal); the key is still listed, so
     a borrow link is not marked stopped on it.
-  - `closed`: not open to this asker, or not from where it asks.
-  - `unlent`: nothing is lent here by that name.
-  - `path`: a path the lend refuses, or that no lend can be asked.
-  - `full`: as many people as the lend's limit are using it.
-  - `fault`: the computer that lends it cannot read its own state.
-  - `unasked`: the lend asks first, and its person has not said yes to the
+  - `closed`, 403: not open to this asker, or not from where it asks.
+  - `unlent`, 404: nothing is lent here by that name.
+  - `path`, 400: a request svrngs cannot read, or a path no lend can be
+    asked.
+  - `full`, 503: as many people as the lend's limit are using it.
+  - `fault`, 500: the computer that lends it cannot read its own state.
+  - `unasked`, 403: the lend asks first, and its person has not said yes to the
     app asking.
-  - `stopped`: the lend asks first, and its person stopped the app asking.
-  - `removed`: the asker was removed from the group.
-  - `ended`: the asker's visit has ended: at its time, by its host's Stop,
+  - `stopped`, 403: the lend asks first, and its person stopped the app asking.
+  - `removed`, 403: the asker was removed from the group.
+  - `ended`, 403: the asker's visit has ended: at its time, by its host's Stop,
     or as its host left.
-  - `limit`: an app hit its write budget or its read rate on a lend.
-  - `share`: the lender's computer has spent its share of our relay, so a
+  - `limit`, 429: an app hit its write budget or its read rate on a lend.
+  - `share`, 429: the lender's computer has spent its share of our relay, so a
     large answer over it waits.
-  - `using`: its lender is using it whole for now.
+  - `using`, 503: its lender is using it whole for now.
+  - `kept`, 403: a path the lend keeps back, or a file of its code its
+    lender does not show.
+  - `gone`, 410: what was asked is gone for good: a group an older svrngs
+    made, or a file past its time.
+  - `unproven`, 401: a program asked the loopback API without the code made
+    for its connection (the gate's `no_bearer` and `no_code`).
+  - `room`, 507: an app's database here is as large as an app's may be. Not
+    503, which Magnets reads as no computer answering (its `index.js` `why`).
+
+  A refusal with a finer word says it in `refused`, beside its word: the
+  record's (`RecordWord`), the gate's (`GateWord`), `/v1/blob`'s
+  (`BlobWord`) and the database's (`SqlWord`) are in the document, each
+  under the word whose status it answers at.
+
+  svrngs's own routes, the home page's and the lender's own, answer their
+  400s and 409s as `{"error"}` in their own status, with no word: they are
+  no app's, and the home page reads only `error`.
 
   Any of svrngs's refusals to a browser's tab, which asks
   `Accept: text/html`, is drawn as a page of its words; a program is given
@@ -2240,7 +2291,7 @@ Seven calls:
    computer serves it, the computer chosen as it is dialled (`origin.rs`
    `serving`, `lend.js` `lenderOf`). A computer below 6 lists and serves its
    copy at its own label, as before; a page kept at a copy's label from then
-   is told its app's address moved (410). Opened where its worker is not, a browser
+   is told its app's address moved (`unlent`, 404). Opened where its worker is not, a browser
    that never opened it or cleared it, the page's host answers with the
    group's page, which sends the browser on to the group's page at
    `#open=<label>&at=<path>&cold`: holding the group it signs a pass and
@@ -2991,6 +3042,7 @@ behind — is each unit's inventory, PLAN §4. How a piece comes over:
 | `svrngs-node` | the adapters: sync and its route over iroh; redemption; the loopback record API and its live lane; the member door, its limit and shares, its sign-in with svrngs and each person's choices; the list of what members lend; each lend's origin on this computer; where this computer is, and on which network, by its router's hardware address; the room, each lend on it served on the network it was turned on at; the home page; the lender's sign-in key and its JWKS | each lend's declaration and secret, and each person's choices for it; who is using each lend now; each lender's sign-in key; the lends on for the room, and the network each was turned on at |
 | `svrngs-web` | the page's dial, wasm only, in `web/` with its static shell, drawn as the home page is ("The pages draw one way", below), and a workspace of its own: a browser's endpoint dialling a group's computer by key over a relay, HTTP over the dial, joining, and the worker that serves each lend at its own origin with a pass | none: the page's store holds the key, sealed; a lend's origin's store holds its pass and its cookies |
 | `svrngs-kx` | the page's key exchange: ring's rustls provider with the hybrid group X25519MLKEM768 offered first, in Rust alone, so it builds for a browser; a crate of the workspace, which `web/` takes by path as it takes `svrngs-core`, so its tests meet a computer's group natively | none |
+| `svrngs-contract` | the app contract's names, made from `contract/svrngs.yaml`, its one home: the headers, routes, refusal words with their statuses, rule a lend's answer at a page is rebuilt by, and a struct for each answer's fields, which the node re-exports and the pages read as `contract.js` | serde |
 | `svrngs` | the command and the process: `new`, `join`, `link`, `share`, `unshare`, `room`, `remove`, `handover`, `leave` and `relay`; the bare command runs the node for every group this computer holds and prints where the home page opens | a device's keys; each group's seed |
 
 Every dial the transport makes to a member's computer, and a phone's page's
@@ -3914,7 +3966,9 @@ it starts or keeps that waits on it, as that program did
 (svrngs-keeper `machine::ensure`).
 
 A release begins as a commit: its RELEASES.md section and Cargo.toml's
-version, pushed. The whole `scripts/check.sh` then runs on that commit on a
+version, and the app contract frozen as its number where it changed
+(`python3 scripts/contract.py --freeze`; docs/CHECKS.md, "The app
+contract's releases"), pushed. The whole `scripts/check.sh` then runs on that commit on a
 Mac and in Linux's gate image (`scripts/gate/README.md`), and each notes
 its verdict on it: a whole run, on a tree with no tracked file changed,
 appends a line to the commit's note under `refs/notes/checks`, with the
@@ -3933,7 +3987,8 @@ typed as they are, so the page carries its release's signature
    Linux that exited 0, with no step that neither system could judge. They
    must also hold a passed `fresh jump walk` canonical group gate from each
    system. A missing verdict names the command that makes it. It refuses a
-   tree with changes of its own, deploys nothing, and saves the tag, commit and
+   commit whose app contract is not frozen as its number, a tree with
+   changes of its own, deploys nothing, and saves the tag, commit and
    site publish reads. Windows comes from GitHub's `windows-release` run of the
    commit, which build starts when none passed or is running, and waits
    for; a failed run stops the release (RELEASES.md, "Signing Windows");

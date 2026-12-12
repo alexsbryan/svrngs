@@ -12,6 +12,7 @@
 // computer has not heard of this one.
 import { ask, go } from '../ui/machine.js?v=__VERSION__';
 import { get } from './routes.js?v=__VERSION__';
+import { ROUTE } from '../contract.js?v=__VERSION__';
 /** @import { Step } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Group, Lends, People } from './group.js?v=__VERSION__' */
 /** @import { PeopleRow } from '../question.js?v=__VERSION__' */
@@ -68,7 +69,10 @@ import { get } from './routes.js?v=__VERSION__';
  * @typedef {{ run: 'get', kind: Kind, n: number, ids: string[] } | { run: 'later', n: number }} Effect
  */
 
-const ROUTES = { people: '/v1/rail/people?namespace=', lends: '/v1/lends/each?namespaces=' };
+const ROUTES = {
+  people: `${ROUTE.RAIL_PEOPLE}?namespace=`,
+  lends: `${ROUTE.LENDS_EACH}?namespaces=`,
+};
 
 // The groups whose section is drawn as read (group.js `below`), so whose
 // reads HOME keeps: those this computer is in and was not removed from,

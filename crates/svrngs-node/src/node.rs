@@ -18,7 +18,7 @@ use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use svrngs_core::relay::{Meeting, Tier, Url};
 
-use crate::door::LENDS_ROUTE;
+use crate::door::{refuse, Kind, LENDS_ROUTE};
 use crate::iroh::{
     actor_key, key_actor, Admit, Alpn, Contact, Dialer, EndpointAddr, Fetch, IrohAcceptor,
     IrohTransport, Net, PublicKey, RelayConfig, SecretKey, Unsent,
@@ -752,7 +752,10 @@ impl Host {
     /// Unlistable groups are refused (#103).
     pub(crate) fn shared_with(&self, actor: &str) -> Result<(Groups, Option<Person>), Response> {
         let mut groups = self.rail.standings().ok_or_else(|| {
-            crate::door::LendRefusal::fault("the groups this computer is in cannot be read on it")
+            refuse(
+                Kind::Fault,
+                "the groups this computer is in cannot be read on it",
+            )
         })?;
         groups.retain(|(_, standing)| standing.contains_key(actor));
         let own = groups
@@ -988,6 +991,15 @@ fn answered(actor: &str, body: &[u8]) -> Answered {
 /// Where a member asks what the people of its groups lend (u4-5).
 pub const PEOPLE_LENDS_ROUTE: &str = "/people/lends";
 
+/// A lend as /people/lends lists it: as its lender's computer did, and what a carried app says of itself here.
+#[derive(Serialize)]
+struct Listed<'a> {
+    #[serde(flatten)]
+    lend: &'a Lending,
+    #[serde(flatten)]
+    said: Option<crate::folder::carried::Card>,
+}
+
 /// A lend as a member is told it: whose it is, their computer's key, the relay its group names (`null` when none), and
 /// the lend (DESIGN §3, call 4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1090,9 +1102,12 @@ async fn people_lends(
         removals = ?removals.as_ref().map(Vec::len), meets = ?meets.as_ref().map(|m| m.len()),
         "node: people's lends — answered what the people of the asker's groups lend, each with its lender's key");
     let mut body = serde_json::json!(unlisted);
-    let mut lent = Vec::from_iter(lent.iter().filter_map(|l| serde_json::to_value(l).ok()));
-    at.door.folders.said(&mut lent, &groups, &asker).await;
-    body["lent"] = lent.into();
+    let said = at.door.folders.said(&lent, &groups, &asker).await;
+    let lent = lent
+        .iter()
+        .zip(said)
+        .map(|(lend, said)| Listed { lend, said });
+    body["lent"] = serde_json::json!(lent.collect::<Vec<_>>());
     body["removals"] = serde_json::json!(removals);
     body["meets"] = serde_json::json!(meets);
     body["visiting"] = serde_json::json!(on.map(|each| each.concat()));

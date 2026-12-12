@@ -16,6 +16,7 @@ use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::types::{Value as Sql, ValueRef};
 use rusqlite::{Connection, ErrorCode, TransactionBehavior::Immediate};
 use serde_json::{Value, json};
+pub use svrngs_contract::{SqlWord, SqlWritten};
 use tokio::sync::watch;
 
 mod form;
@@ -49,6 +50,9 @@ pub const COLUMNS_MOST: usize = 32;
 /// Most bytes of one value or row key a copy keeps: [`ANSWER_MOST`] over [`COLUMNS_MOST`], held by one parse wherever a
 /// value is taken.
 pub const VALUE_MOST: usize = ANSWER_MOST / COLUMNS_MOST;
+
+/// A page's read as the app contract says it, `{rows, more}`; `syncing` is the node's to say (carried.rs `read`).
+pub type Read = svrngs_contract::SqlRead<Vec<Value>, bool, bool>;
 
 /// Why a page's ask was not run, said to the page in its words: what
 /// stopped it, why, and what to do.
@@ -110,21 +114,21 @@ pub enum Refused {
 }
 
 impl Refused {
-    /// Its status, and its short name, as the route answers `{refused, words}`.
-    pub fn said(&self) -> (u16, &'static str) {
+    /// Its word, the route's `refused`, whose `Kind` has its status (contract/svrngs.yaml `SqlWord`).
+    pub fn said(&self) -> SqlWord {
         match self {
-            Self::NotARead => (400, "not-a-read"),
-            Self::Form(_) => (400, "form"),
-            Self::NotAllowed(_) => (403, "not-allowed"),
-            Self::TooLong => (422, "too-long"),
-            Self::Malformed(_) => (400, "sql"),
-            Self::Unbuilt => (500, "unbuilt"),
-            Self::Fault(_) => (500, "fault"),
-            Self::NotHere => (404, "not-here"),
-            Self::Unkept(_) => (422, "unkept"),
-            Self::Schema(_) => (422, "schema"),
-            Self::NotYours(_) | Self::NotYetGone(_) => (403, "not-yours"),
-            Self::Full(_) => (507, "full"),
+            Self::NotARead => SqlWord::NotARead,
+            Self::Form(_) => SqlWord::Form,
+            Self::NotAllowed(_) => SqlWord::NotAllowed,
+            Self::TooLong => SqlWord::TooLong,
+            Self::Malformed(_) => SqlWord::Sql,
+            Self::Unbuilt => SqlWord::Unbuilt,
+            Self::Fault(_) => SqlWord::Fault,
+            Self::NotHere => SqlWord::NotHere,
+            Self::Unkept(_) => SqlWord::Unkept,
+            Self::Schema(_) => SqlWord::Schema,
+            Self::NotYours(_) | Self::NotYetGone(_) => SqlWord::NotYours,
+            Self::Full(_) => SqlWord::Full,
         }
     }
 }
@@ -751,7 +755,7 @@ impl Db {
 
     /// The page's read-only `sql` with `params`: `{rows, more}`. A statement that writes is refused before it runs, in
     /// words naming the write form.
-    pub fn read(&self, sql: &str, params: &[Value]) -> Result<Value, Refused> {
+    pub fn read(&self, sql: &str, params: &[Value]) -> Result<Read, Refused> {
         let params = (params.iter().enumerate()).map(|(i, v)| form::value(v, &format!("params[{i}]")));
         let params = params.collect::<Result<Vec<_>, _>>()?;
         let conn = self.conn();
@@ -774,13 +778,13 @@ impl Db {
         gate.until.store(u64::MAX, Relaxed);
         let _ = conn.set_limit(length, was);
         tracing::debug!(target: "state", group = self.group, app = self.app, refused = ?ran.as_ref().err(), "state: a page's read answered, or stopped");
-        let (rows, more) = ran?;
-        Ok(json!({ "rows": rows, "more": more }))
+        let ((rows, more), syncing) = (ran?, None);
+        Ok(Read { rows, more, syncing })
     }
 
     /// The page's write-form `ops` as one transaction: `{count}` and the sealed set's seq, none if unchanged; refused
     /// if it changes an owned row not ours.
-    pub fn write(&self, ops: &Value, binds: &Binds) -> Result<(Value, Option<Seq>), Refused> {
+    pub fn write(&self, ops: &Value, binds: &Binds) -> Result<(SqlWritten<usize>, Option<Seq>), Refused> {
         let (sealed, count) = self.run(ops, false, |tx, file, count, _| {
             // Its set sealed in its own transaction (APP_STATE §4): refused,
             // the write is rolled back with it.
@@ -791,7 +795,7 @@ impl Db {
         if count > 0 {
             self.changed.send_modify(|n| *n += 1);
         }
-        Ok((json!({ "count": count }), sealed))
+        Ok((SqlWritten { count }, sealed))
     }
 
     /// A phone's write prepared and signed by this computer, rolled back whole so clocks stay (APP_STATE §4 "Phones");

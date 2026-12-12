@@ -2086,8 +2086,12 @@ async fn bytes_an_app_put_are_held_by_a_member_who_asks_and_carried_to_the_next(
     let only_ana = blake3::hash(&only_ana).to_hex();
     let (status, _, said) = get_blob(&group.cy, &films, &only_ana).await;
     let said: serde_json::Value = serde_json::from_slice(&said).unwrap();
-    let kind = said["kind"].as_str();
-    assert_eq!((status, kind), (502, Some("unanswered")), "{said}");
+    let refused = (said["kind"].as_str(), said["refused"].as_str());
+    assert_eq!(
+        (status, refused),
+        (502, (Some("away"), Some("unanswered"))),
+        "{said}"
+    );
     let ana = &said["asked"][actor_of(&signing(1))];
     assert!(
         ana.is_string(),

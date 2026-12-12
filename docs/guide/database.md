@@ -143,6 +143,14 @@ arrives. An `EventSource` can't read a refusal's words; to show them, read
 the stream with `fetch`, as Magnets does in `index.js`. Every change sends
 the whole answer again, so subscribe to a small query.
 
+A subscription ends when you open a ninth, the oldest of the eight a
+person keeps open to your app on one computer, and when its person is no
+longer in the group. Add `&ended` to its address and it says why first, in
+a last event named `ended` whose data is `{error, kind}`. An `EventSource`
+gives it to `live.addEventListener('ended', …)`, never to `onmessage`; a
+page reading the stream with `fetch` tells it by its `event: ended` line.
+Without `&ended`, it ends with nothing said.
+
 ## Write
 
 A write names its rows by key, as a list, kept whole or not at all:
@@ -164,7 +172,7 @@ string, or `{base64: "..."}` for a BLOB. Write each as its column's type:
 a string for `TEXT`, a whole number for `INTEGER`, any number for `REAL`.
 A column declared otherwise, such as `DATE` or `BOOLEAN`, takes whole
 numbers, and one with no type takes anything. A BLOB goes in any column of
-a table that isn't `STRICT`. Another type is refused, 422 `unkept`, naming
+a table that isn't `STRICT`. Another type is refused, 400 `unkept`, naming
 the column. An `insert` names every key column. On a key that has a row it
 sets only the columns it names; on a new row the rest are NULL, so a
 `DEFAULT` never applies and a `NOT NULL` column has to be named.
@@ -183,11 +191,18 @@ A delete beats an edit it never saw, so archive with a column rather than
 delete a row people still edit.
 
 A person's writes are limited, about 30 a minute for each app, with an
-hour's worth at once. Past that, a write is answered 429, `refused:
-"limit"`, with a `Retry-After` in seconds. A list of 300 rows is one write.
+hour's worth at once, and their reads to 3,600 at once, then one a second.
+Past that, a write or a read is answered 429, `refused: "limit"`, with a
+`Retry-After` in seconds. A list of 300 rows is one write.
 One write is at most 65 KiB of JSON, several hundred short rows; past
-that it's answered 413, `refused: "too-large"`, nothing of it kept. Send
+that it's answered 400, `refused: "too-large"`, nothing of it kept. Send
 a longer list in parts.
+
+Each computer keeps at most 64 MiB of your app's database, shared evenly by
+the group's keys. Past a key's share, a write is answered 507, `refused:
+"full"`, its word `room`: archive or delete rows people are done with. These
+numbers are still settling, as are what `full` and `syncing` mean: one may
+change before the contract promises it.
 
 A write works the same from a computer and from a phone. An app that reads
 your friends' lends (`reads.txt`) can't write the group's database.

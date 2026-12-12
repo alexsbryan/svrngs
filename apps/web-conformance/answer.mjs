@@ -6,9 +6,10 @@
 // their key (never `x-svrngs-person`, a name two people may share), it has
 // the canary find or make that account by the lender's key, and answers
 // its token as the
-// person's secret, a bearer `authorization` of it, and a script that
-// stores the door's stand-in, as the ask names it in `x-svrngs-stand-in`,
-// where the canary's page reads its sign-in.
+// person's secret and a bearer `authorization` of it. The door's stand-in,
+// which a script stored where the canary's page reads its sign-in, retired
+// with the sign-in hook (d78ec3021), and the door strips any `x-svrngs-*`
+// a client sends, so nothing names it now.
 //
 //   node apps/web-conformance/answer.mjs <the canary's port> <lender's key>
 //
@@ -32,17 +33,15 @@ async function token(name) {
 
 const server = http.createServer(async (req, res) => {
   const user = req.headers['x-svrngs-user'];
-  const standIn = req.headers['x-svrngs-stand-in'];
-  if (req.method !== 'POST' || !user || !standIn) {
-    res.writeHead(400).end('asked with no account name or no stand-in');
+  if (req.method !== 'POST' || !user) {
+    res.writeHead(400).end('asked with no account name');
     return;
   }
   try {
     if (process.env.CANARY_PLANT === 'one-account') first ??= user;
     const secret = await token(first ?? user);
-    const script = `localStorage.setItem('canary-token', ${JSON.stringify(standIn)});`;
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ secret, headers: { authorization: `Bearer ${secret}` }, script }));
+    res.end(JSON.stringify({ secret, headers: { authorization: `Bearer ${secret}` } }));
   } catch (e) {
     res.writeHead(502).end(String(e));
   }

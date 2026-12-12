@@ -14,13 +14,12 @@ use serde::{Deserialize, Serialize};
 use svrngs_core::app::App;
 use svrngs_core::pass::{Label, Whose};
 
-use crate::door::choices;
-use crate::door::LendRefusal;
+use crate::door::{choices, refuse, Kind};
 use crate::folder::carried::{Handled, ACTS, SENDS, SQL};
 use crate::group::Namesake;
-use crate::lend::{Program, SendRow, Source};
+use crate::lend::{LendName, Program, SendRow, Source};
 use crate::node::{Asking, Groups, Lending, Unlisted};
-use crate::rail::{namespace_of, refused_as, standing_of, RailQuery};
+use crate::rail::{namespace_of, refused, standing_of, RailQuery};
 use crate::ring_routes::err;
 use crate::seed::Seed;
 use crate::share::Pid;
@@ -31,41 +30,21 @@ use crate::{register::RemovalSaid, Office, Person};
 /// command (EXTENSION_POINT.md §7, G4).
 pub const GUIDE: &str = include_str!("../../../docs/guide/build.md");
 
-/// Where an app asks which groups this computer holds.
-pub const GROUPS_ROUTE: &str = "/v1/groups";
-
 /// Where svrngs's command asks svrngs, as you, to stop, as Ctrl-C stops
 /// it ([`stop`]): how `svrngs restart` stops one nothing keeps at login.
 pub const STOP_ROUTE: &str = "/v1/stop";
-
-/// Where an app asks what a group's people lend.
-pub const LENDS_ROUTE: &str = "/v1/lends";
-
-/// Where an app asks what the people of each of many groups lend, at once.
-pub const LENDS_EACH_ROUTE: &str = "/v1/lends/each";
-
-/// Where an app has this computer's key sign bytes for it.
-pub const SIGN_ROUTE: &str = "/v1/sign";
 
 /// Where its lender approves what answers on a lend's port (SHARE_BINDING §5.4): `{"token"}`, `pid` and `start` both or
 /// neither (422), and `keep`.
 pub const APPROVE_ROUTE: &str = "/v1/lends/{name}/approve";
 
-/// Where a lent page asks, at its own origin, the lends it reads: the one path svrngs answers there in the lend's place
-/// (DESIGN §3, "Lent apps", call 6).
-pub const READS_PATH: &str = "/svrngs-reads";
-
-/// What ends `<READS_PATH>/<label>`, where a page posts its own stop at its origin (`web/lend.js` spells it for a
-/// phone).
-pub const STOP_SUFFIX: &str = "/svrngs-stop";
-
-/// Where a carried app's page opens one lend of its group by lender key and name (docs/APP_ACCESS_AND_STOP.md A4);
-/// svrngs knows nothing of why.
-pub const TO_PATH: &str = "/svrngs-to";
-
-/// Where a carried app's page reaches a lend it reads at its own origin: its CSP lets it ask nowhere else
-/// (COMMUNITY_APPS §6.2), so svrngs carries it.
-pub const LEND_PATH: &str = "/svrngs-lend";
+/// The routes an app asks, each named once in contract/svrngs.yaml: the loopback's, signing among them, and a page's at
+/// its own origin.
+pub use svrngs_contract::route::{
+    GROUPS as GROUPS_ROUTE, LENDS as LENDS_ROUTE, LENDS_EACH as LENDS_EACH_ROUTE,
+    LEND_HEAD as LEND_PATH, READS as READS_PATH, READS_STOP_TAIL as STOP_SUFFIX,
+    SIGN as SIGN_ROUTE, TO as TO_PATH,
+};
 
 /// What a page asks of svrngs at its app's own origin, a closed set parsed once from path and query (ARCH 9;
 /// EXTENSION_POINT.md §3, §8); never reparsed.
@@ -173,10 +152,14 @@ async fn approve(
     let dir = &at.door.data_dir;
     let refused = |e: crate::share::ShareRefusal| {
         tracing::debug!(target: "share", lend = name, error = %e, "share: refused — nothing approved");
-        LendRefusal::closed(e.to_string())
+        refuse(Kind::Closed, e.to_string())
     };
-    let name = crate::lend::LendName::parse(&name)
-        .map_err(|_| LendRefusal::closed(format!("Nothing is shared here by the name {name}.")))?;
+    let name = crate::lend::LendName::parse(&name).map_err(|_| {
+        refuse(
+            Kind::Closed,
+            format!("Nothing is shared here by the name {name}."),
+        )
+    })?;
     let (lend, port) = crate::share::shared(dir, &name).map_err(refused)?;
     // Half a process is refused, never approved as the token alone.
     let pid = process(asked.pid, asked.start)?;
@@ -266,8 +249,7 @@ async fn groups(State(at): State<Asking>) -> Result<Response, Response> {
     let rail = &at.host.rail;
     let namespaces = rail.namespaces().map_err(|e| {
         tracing::warn!(target: "surface", error = %e, "surface: groups — the groups held cannot be listed");
-        let why = "the groups this computer is in cannot be read on it";
-        err(StatusCode::INTERNAL_SERVER_ERROR, why)
+        refuse(Kind::Fault, "the groups this computer is in cannot be read on it")
     })?;
     let mut held = Vec::with_capacity(namespaces.len());
     let me = at.host.actor.as_str();
@@ -344,7 +326,12 @@ async fn groups(State(at): State<Asking>) -> Result<Response, Response> {
     // until its first round over them has ended (ring_sync.rs `Progress`).
     let round = *at.door.ring.rounds.borrow();
     let heard = (round.ended > 0).then_some(round.answered);
-    let said = serde_json::json!({ "groups": held, "key": me, "share": share, "answered": heard });
+    let said = svrngs_contract::Groups {
+        groups: held,
+        key: me,
+        share,
+        answered: heard,
+    };
     Ok(Json(said).into_response())
 }
 
@@ -365,11 +352,11 @@ async fn sign(
 ) -> Result<Response, Response> {
     let app = App::parse(&q.app).map_err(|why| {
         tracing::debug!(target: "sign", app = q.app, %why, "sign: refused — not an app's name");
-        err(StatusCode::BAD_REQUEST, why.to_string())
+        refuse(Kind::Path, why.to_string())
     })?;
     let (key, sig) = (&at.host.actor, app.sign(at.host.rail.signer(), &bytes));
     tracing::debug!(target: "sign", %app, bytes = bytes.len(), key, "sign: signed for the app with this computer's key");
-    Ok(Json(serde_json::json!({ "key": key, "sig": sig })).into_response())
+    Ok(Json(svrngs_contract::Signed { key, sig }).into_response())
 }
 
 /// The seed this computer keeps for `id`, or `None`, at warn, when it
@@ -447,8 +434,11 @@ pub(crate) fn held_in(at: &Asking, namespace: &str) -> Result<(Groups, Person), 
     let Some(own) = standing.get(&at.host.actor).map(|m| m.person.clone()) else {
         tracing::debug!(target: "surface", namespace, "surface: lends refused — this computer does not stand in the group");
         let why = format!("this computer is not in {namespace}, so nobody in it lends to it");
-        let refused = refused_as(StatusCode::CONFLICT, namespace, "not_in_roster", why);
-        return Err(refused);
+        return Err(refused(
+            namespace,
+            svrngs_contract::RecordWord::NotInRoster,
+            why,
+        ));
     };
     Ok((vec![(namespace.to_string(), standing)], own))
 }
@@ -474,37 +464,47 @@ async fn told(
         let kinds = (at.door.folders).words(&lend, SENDS).await;
         sending.insert(lend.label(&at.door.key), kinds.unwrap_or_default());
     }
-    let mut lent: Vec<serde_json::Value> = (lent.iter())
-        .filter_map(|l| {
-            let origin = host.origin(&l.key, &l.offered, l.version)?;
-            let mut shown = serde_json::to_value(l).ok()?;
-            shown["origin"] = origin.into();
-            // What `svrngs check` finds in a carried app's folder, for its card.
-            let (group, kind) = (l.offered.group.as_deref(), l.offered.kind.as_str());
-            shown["check"] = group.and_then(|g| at.door.folders.checked(g, kind)).into();
-            // Its code, where shown: the route its list is read at, so a program follows links and builds no path.
-            if l.offered.source.is_some() {
-                let files = crate::source::served::route(namespace, &l.key, &l.offered.name, None);
-                shown["source"]["files"] = files.into();
-            }
-            let yes = yeses.as_ref();
-            if let Some(reading) = opening(l, &lent, groups, yes, &host.actor, &sending) {
-                shown["reading"] = reading;
-            }
-            Some(shown)
-        })
+    let at_origin: Vec<_> = (lent.iter())
+        .filter_map(|l| Some((l, host.origin(&l.key, &l.offered, l.version)?)))
         .collect();
-    (at.door.folders)
-        .said(&mut lent, groups, &at.host.actor)
-        .await;
+    let listed = at_origin.iter().map(|(l, _)| *l);
+    let said = (at.door.folders).said(listed, groups, &host.actor).await;
+    let shown = at_origin.into_iter().zip(&said).map(|((l, origin), said)| {
+        let mut lend = l.clone();
+        // Its code, where shown: the route its list is read at, so a program follows links and builds no path.
+        let files = crate::source::served::route(namespace, &l.key, &l.offered.name, None);
+        if let Some(code) = &mut lend.offered.source {
+            code.files = Some(files);
+        }
+        // What `svrngs check` finds in a carried app's folder, for its card.
+        let (group, kind) = (l.offered.group.as_deref(), l.offered.kind.as_str());
+        let check = group.and_then(|g| at.door.folders.checked(g, kind));
+        let reading = opening(l, &lent, groups, yeses.as_ref(), &host.actor, &sending);
+        let said = said.as_ref();
+        svrngs_contract::Lent {
+            lend,
+            origin,
+            reading,
+            check: Some(check),
+            title: said.map(|s| &s.title),
+            about: said.map(|s| &s.about),
+            brought: said.map(|s| &s.brought),
+        }
+    });
+    let lent: Vec<_> = shown.collect();
     tracing::debug!(target: "surface", namespace, lent = lent.len(), ?unlisted,
         "surface: lends — answered what the group's people lend, this computer's own among them, each at its origin");
-    let mut body = serde_json::json!(unlisted);
-    body["namespace"] = namespace.into();
-    body["lent"] = lent.into();
-    body["shelf"] = crate::folder::shelf();
-    body["changed"] = at.door.folders.changed(groups, &at.host.actor);
-    body
+    let body = svrngs_contract::Lends {
+        namespace,
+        lent,
+        unanswered: unlisted.unanswered,
+        unheard: unlisted.unheard,
+        refused: unlisted.refused,
+        older: unlisted.older,
+        shelf: crate::folder::shelf(),
+        changed: at.door.folders.changed(groups, &at.host.actor),
+    };
+    serde_json::to_value(body).expect("names and JSON serialize as JSON")
 }
 
 /// The one decider of what lend `app`'s page reads. A lender whose computer did not say is could-not-judge (`away`),
@@ -522,7 +522,7 @@ async fn read_by(
     groups.retain(|(_, s)| s.contains_key(&host.actor));
     let Some(own) = own else {
         tracing::debug!(target: "surface", %app, "surface: reads refused — its lender and this computer share no group");
-        return Err(LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here"));
+        return Err(refuse(Kind::Unlent, "nothing is lent here"));
     };
     let (lent, unlisted) = at.lent(&groups, &own, None, false).await?;
     let silent: Vec<String> = (groups.iter().flat_map(|(_, s)| s.iter()))
@@ -535,7 +535,7 @@ async fn read_by(
             return Err(crate::origin::away());
         }
         tracing::debug!(target: "surface", %app, "surface: reads refused — the lend is not lent now");
-        return Err(LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here"));
+        return Err(refuse(Kind::Unlent, "nothing is lent here"));
     };
     let read: Vec<_> = reads_among(app, reading, &lent, &groups).cloned().collect();
     tracing::debug!(target: "surface", %app, group = ?reading.offered.group, read = read.len(), "surface: what the page reads, its kinds, a carried app's only in its own group");
@@ -570,7 +570,7 @@ fn opening(
     yeses: Option<&BTreeMap<Label, choices::Choice>>,
     me: &str,
     sending: &BTreeMap<Label, Vec<Program>>,
-) -> Option<serde_json::Value> {
+) -> Option<Vec<Read>> {
     let own = l.key == me && l.offered.group.is_none();
     if own || l.offered.reads.is_empty() {
         return None;
@@ -583,21 +583,33 @@ fn opening(
         .filter(named_any)
         .filter(|c| c.said == choices::Said::Yes);
     let to = sending.get(&app).map_or(&[][..], Vec::as_slice);
-    let reading: Vec<serde_json::Value> = reads_among(&app, l, lent, groups)
+    let reading: Vec<Read> = reads_among(&app, l, lent, groups)
         .filter_map(|read| {
             let label = named(read)?;
             let left = yes.is_some_and(|c| c.left.contains(&label));
             let new = !left && yes.is_some_and(|c| !c.reads.contains(&label));
-            let rows = read.offered.sends.iter().filter(|_| to.contains(&read.offered.kind));
-            let sends: Vec<&str> = rows.map(SendRow::as_str).collect();
+            let rows = (read.offered.sends.iter()).filter(|_| to.contains(&read.offered.kind));
+            let sends: Vec<SendRow> = rows.cloned().collect();
             let sent = !sends.is_empty() && yes.is_some_and(|c| c.sends.contains(&label));
-            Some(serde_json::json!({ "label": label, "person": read.person, "name": read.offered.name,
-                "kind": read.offered.kind, "ticked": !left, "new": new, "sends": sends, "sending": sent }))
+            Some(svrngs_contract::ReadLend {
+                label,
+                person: read.person.clone(),
+                name: read.offered.name.clone(),
+                kind: read.offered.kind.clone(),
+                ticked: Some(!left),
+                new,
+                sends: Some(sends),
+                sending: Some(sent),
+            })
         })
         .collect();
     tracing::debug!(target: "surface", %app, reading = reading.len(), yes = yes.is_some(), sends_to = ?to, "surface: lends — what its open names, ticked or new since the person's last yes, and what it may send to, ticked apart");
-    Some(reading.into())
+    Some(reading)
 }
+
+/// A lend an open names, as /v1/lends tells it ([`opening`]).
+type Read =
+    svrngs_contract::ReadLend<Label, Person, LendName, Program, bool, bool, Vec<SendRow>, bool>;
 
 /// A lend's label, as its lender lists it ([`crate::lend::Offered::label`]).
 fn named(l: &Lending) -> Option<Label> {
@@ -643,7 +655,7 @@ pub(crate) async fn reaches(
             lend::Refusal::Silent => return crate::origin::away(),
             lend::Refusal::NotRead => {
                 let words = "this page does not read that; only what its lender declared it reads";
-                return LendRefusal::closed(words);
+                return refuse(Kind::Closed, words);
             }
             lend::Refusal::Unopened => "Open it from your home page first.",
             lend::Refusal::Unsent => {
@@ -651,7 +663,7 @@ pub(crate) async fn reaches(
             }
             _ => "only an app its person said yes to uses it",
         };
-        LendRefusal::Unasked.say(StatusCode::FORBIDDEN, words)
+        refuse(Kind::Unasked, words)
     })
 }
 
@@ -667,44 +679,54 @@ pub(crate) async fn reads(at: &Asking, label: &Label) -> Result<Response, Respon
     let names = |l: &&Lending| {
         named(l).is_some_and(|lend| said.is_none() || yes.is_some_and(|c| c.names(&lend)))
     };
-    let read: Vec<serde_json::Value> = (lent.iter())
+    let read: Vec<_> = (lent.iter())
         .filter(&names)
         .filter_map(|l| {
             let lend = named(l)?;
+            let port = host.api_port;
+            let (page, asks) = (origin(label, port), l.offered.asks.as_ref());
+            let (lends, key, name) = (&LEND_PATH[1..], &l.key, &l.offered.name);
             // A carried page reaches it at its own origin, holding no capability.
+            let cap = || at.sessions.cap(label, &lend);
             let address = match label.whose() {
-                Whose::Carried => format!("{}{}/{lend}", origin(label, host.api_port), &LEND_PATH[1..]),
-                Whose::Computer(_) => origin(&lend, host.api_port) + &AS_PATH[1..] + &at.sessions.cap(label, &lend),
+                Whose::Carried => format!("{page}{lends}/{lend}"),
+                Whose::Computer(_) => origin(&lend, port) + &AS_PATH[1..] + &cap(),
             } + "/";
-            let mut read = serde_json::json!({ "kind": l.offered.kind, "name": l.offered.name, "lender": l.person, "address": address });
-            // A carried page opens a lender's own page by svrngs's `to`, no capability in it.
-            if matches!(label.whose(), Whose::Carried) {
-                read["to"] = format!("{}{}?lender={}&lend={}", origin(label, host.api_port), &TO_PATH[1..], l.key, l.offered.name).into();
-            }
-            if let Some(words) = &l.offered.asks {
-                read["asks"] = words.as_str().into();
-                read["ask"] = format!("{}ask?lend={lend}&app={label}", crate::home::address(host.api_port)).into();
-                let page = origin(label, host.api_port);
-                read["stop"] = format!("{page}{}/{lend}{STOP_SUFFIX}", &READS_PATH[1..]).into();
-            }
-            Some(read)
+            let (to, home, reads) = (&TO_PATH[1..], crate::home::address(port), &READS_PATH[1..]);
+            Some(svrngs_contract::Readable {
+                kind: &l.offered.kind,
+                name,
+                lender: &l.person,
+                address,
+                // A carried page opens a lender's own page by svrngs's `to`, no capability in it.
+                to: matches!(label.whose(), Whose::Carried)
+                    .then(|| format!("{page}{to}?lender={key}&lend={name}")),
+                asks: asks.map(|words| words.as_str()),
+                ask: asks.map(|_| format!("{home}ask?lend={lend}&app={label}")),
+                stop: asks.map(|_| format!("{page}{reads}/{lend}{STOP_SUFFIX}")),
+            })
         })
         .collect();
     // What the person's yes does not name: no address, enough for the app to
     // say to open it from the home page. A lend they unticked is not said.
     let left = |l: &Lending| named(l).is_some_and(|x| yes.is_some_and(|c| c.left.contains(&x)));
-    let new: Vec<serde_json::Value> = (lent.iter())
+    let new: Vec<_> = (lent.iter())
         .filter(|l| !names(l) && !left(l))
-        .map(|l| serde_json::json!({ "kind": l.offered.kind, "name": l.offered.name, "lender": l.person }))
+        .map(|l| svrngs_contract::Unread {
+            kind: &l.offered.kind,
+            name: &l.offered.name,
+            lender: &l.person,
+        })
         .collect();
     tracing::debug!(target: "surface", %label, own = said.is_none(), read = read.len(), new = new.len(), unanswered = unanswered.len(),
         "surface: reads — answered a lent page the lends its person's yes names, each at its origin here, and how many more it does not name");
     // A lent page is told each lender by name, as it always was.
     let unanswered: Vec<_> = unanswered.iter().map(|n| &n.person).collect();
-    let mut body = serde_json::json!({ "lends": read, "unanswered": unanswered });
-    if !new.is_empty() {
-        body["new"] = new.into();
-    }
+    let body = svrngs_contract::Reads {
+        lends: read,
+        new: (!new.is_empty()).then_some(new),
+        unanswered,
+    };
     Ok(Json(body).into_response())
 }
 
@@ -721,9 +743,9 @@ struct To {
 /// `GET /svrngs-to`: redirects to the lend's plain origin, whose session decides; the URL holds no code. `whether`: 204
 /// only. Unlent 404; unsaid `away`.
 pub(crate) async fn to(at: &Asking, app: &Label, uri: Uri) -> Handled {
-    let unlent = || LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here");
+    let unlent = || refuse(Kind::Unlent, "nothing is lent here");
     let Ok(Query(to)) = Query::<To>::try_from_uri(&uri) else {
-        return Err(LendRefusal::bad_path("name a lender and a lend"));
+        return Err(refuse(Kind::Path, "name a lender and a lend"));
     };
     let carried = (at.door.folders.carried().into_iter()).find_map(|l| match l.source {
         Source::Carried(a, g) if Label::carried(a.as_str(), &g) == *app => Some(g),
@@ -731,7 +753,7 @@ pub(crate) async fn to(at: &Asking, app: &Label, uri: Uri) -> Handled {
     });
     let Some(group) = carried else {
         tracing::debug!(target: "surface", %app, "surface: to refused — not an app a group carries here");
-        return Err(LendRefusal::closed("only a carried app opens this"));
+        return Err(refuse(Kind::Closed, "only a carried app opens this"));
     };
     let mut standing = standing_of(&at.host.rail, &group)?;
     let own = standing.get(&at.host.actor).map(|m| m.person.clone());

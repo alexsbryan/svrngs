@@ -10,9 +10,10 @@ use axum::{Json, Router};
 use svrngs_core::pass::Label;
 
 use super::{On, RoomAsk, Turn, ROUTE};
-use crate::door::{self, LendRefusal};
+use crate::door::{self, refuse, Kind};
 use crate::lend::LendName;
 use crate::node::Asking;
+use crate::ring_routes::err;
 
 /// The routes, for [`crate::api::router`] and the home page to serve.
 pub(crate) fn router(asking: Asking) -> Router {
@@ -38,7 +39,7 @@ async fn turn(State(at): State<Asking>, Json(ask): Json<RoomAsk>) -> Response {
     };
     let network = crate::network::now().await.network;
     tracing::debug!(target: "room", ?lends, ?network, "room: turned on at the network read now, or refused");
-    let refused = |words: &str| LendRefusal::Closed.say(StatusCode::CONFLICT, words);
+    let refused = |words: &str| err(StatusCode::CONFLICT, words);
     match (lends, network) {
         (Err(words), _) => refused(&words),
         (_, Err(_)) => refused("This computer cannot tell which WiFi it is on, so nothing was opened to it: try again once it is on one."),
@@ -56,8 +57,8 @@ async fn turned(at: &Asking, turn: Turn) -> Response {
     tracing::debug!(target: "room", made = room.is_some(), unread = ?room.as_ref().and_then(|r| r.as_ref().err()), "room: asked of its owner: the room, why it cannot be read, or refused as it has stopped");
     match room {
         Some(Ok(room)) => Json(room).into_response(),
-        Some(Err(why)) => LendRefusal::Fault.say(StatusCode::INTERNAL_SERVER_ERROR, format!("This computer cannot read what you exposed to this WiFi ({why}), so nothing is exposed to it now. Expose an app to this WiFi again, and it starts over from that one.")),
-        None => LendRefusal::Fault.say(StatusCode::INTERNAL_SERVER_ERROR, "the room cannot be changed on this computer now"),
+        Some(Err(why)) => refuse(Kind::Fault, format!("This computer cannot read what you exposed to this WiFi ({why}), so nothing is exposed to it now. Expose an app to this WiFi again, and it starts over from that one.")),
+        None => refuse(Kind::Fault, "the room cannot be changed on this computer now"),
     }
 }
 

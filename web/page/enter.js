@@ -15,6 +15,7 @@ import { actor, hold, lends, trace, wasm, when } from './dial.js?v=__VERSION__';
 import { sending } from './page.js?v=__VERSION__';
 import { lines, offers } from './computer.js?v=__VERSION__';
 import { windowsSetup } from './windows-release.js?v=__VERSION__';
+import { HEADER } from '../contract.js?v=__VERSION__';
 /** @import { Group, Computer } from '../store.js?v=__VERSION__' */
 /** @import * as Wasm from '../wasm/svrngs_web.js?v=__VERSION__' */
 /** @import { Lend, Removal, PeopleRow, Shelved } from '../question.js?v=__VERSION__' */
@@ -565,7 +566,7 @@ async function readLends(group, serial) {
   const [connection, via, res] = await lends(core, group, []);
   // Refused, its body is read for `lent` and `version` alone, both optional.
   const body = /** @type {Partial<Body>} */ (res.ok ? await res.json() : {});
-  const refusal = res.headers.get('x-svrngs-refused');
+  const refusal = res.headers.get(HEADER.REFUSED);
   await connection.close();
   const lent = (body.lent ?? []).map((lend) => ({
     ...lend,

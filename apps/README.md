@@ -44,4 +44,6 @@ asks through `svrngs ask <route> [<json>]` instead.
 
 **For svrngs's own checks**: `web-conformance/`, `on-air/`, `tap/`,
 `pinned.mjs`, and `client/standin.mjs`, a svrngs stand-in for an app's
-tests.
+tests. `preview.mjs` is svrngs's stand-in for a folder app, to try one
+with no group (`docs/guide/build.md`, "Try it with no group"); both
+answer as `contract/svrngs.yaml` says.
