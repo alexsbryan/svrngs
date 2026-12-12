@@ -16,6 +16,7 @@ paths below are examples; **Folder location** on the group's home page
 says where its folder really is.
 
 On this page: [a guestbook](#a-guestbook) ·
+[try it with no group](#try-it-with-no-group) ·
 [share the finished app](#share-the-finished-app) ·
 [what `svrngs/acts` gives you](#what-svrngsacts-gives-you) ·
 [read your friends' apps](#read-your-friends-apps) ·
@@ -86,6 +87,32 @@ everyone's home page and phone (a `-` in the folder name shows as a space).
 Opening it shows each note with the name of whoever wrote it: svrngs says who
 is asking, so the page needs no name field and nobody can sign as someone
 else.
+
+## Try it with no group
+
+You can try an app on your own computer before any group has it, as three
+people at once. The preview needs Node 24 or later and svrngs's source at
+your version: [Examples](examples.md#3-run-one) says how to get both. Keep
+the app's folder outside your groups' folders while you try it, then, from
+the source's folder:
+
+```
+node apps/preview.mjs ~/guestbook
+```
+
+It prints an address. Open it and pick a person, Sam, Ana or Bo, then open
+another in a second tab to see what they see. Your page's calls are answered
+as svrngs answers them, read from
+[`contract/svrngs.yaml`](../../contract/svrngs.yaml): an entry svrngs would
+refuse is refused here, with the same word, status and sentence, plus what
+was wrong with it. Nothing leaves your computer, and stopping the preview
+clears every entry. Your app's own tests can start it too:
+`preview(port, [folder])` in `apps/preview.mjs` gives back its server.
+
+The preview has no group, so it keeps no database and nothing is lent in
+it: it refuses `svrngs/sql` and a friend's lend with `unlent`, saying so.
+Try those in a group of your own. It doesn't hold your page to the
+[rules below](#rules-for-a-folder-app) either; `svrngs check` does.
 
 ## Share the finished app
 

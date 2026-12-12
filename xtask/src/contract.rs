@@ -1,4 +1,4 @@
-//! `cargo xtask contract [--check]`: contract/svrngs.yaml made Rust and JavaScript names (svrn-docs INTERFACE.md
+//! `cargo xtask contract [--check]`: contract/svrngs.yaml made Rust, JavaScript and JSON (svrn-docs INTERFACE.md
 //! §15.4); handlers stay hand-written.
 
 use std::collections::BTreeMap;
@@ -10,6 +10,8 @@ use serde_yaml::Value;
 const DOCUMENT: &str = "contract/svrngs.yaml";
 const RUST: &str = "crates/svrngs-contract/src/generated.rs";
 const JS: &str = "crates/svrngs-node/src/home/contract.js";
+/// The document as JSON, which Node reads with no YAML parser: the stand-in a folder app previews in reads it.
+const JSON: &str = "contract/svrngs.json";
 
 /// Names, each with what it names.
 type Names = Vec<(String, String)>;
@@ -47,8 +49,9 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
         + &structs(&doc)?;
     let kinds = words(&doc, "Kind", "status")?;
     let js = js(&head, &version, &sets, &data) + &statuses(&kinds) + &typedefs(&doc)?;
+    let json = serde_json::to_string_pretty(&doc).map_err(|e| format!("{DOCUMENT} as JSON: {e}"))? + "\n";
     let mut same = true;
-    for (file, made) in [(RUST, rust), (JS, js)] {
+    for (file, made) in [(RUST, rust), (JS, js), (JSON, json)] {
         if std::fs::read_to_string(root.join(file)).is_ok_and(|held| held == made) {
             println!("{file}: what {DOCUMENT} makes");
         } else if check {

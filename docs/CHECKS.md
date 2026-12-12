@@ -255,11 +255,24 @@ it again in memory and fails on any difference, naming the file:
 node takes and a serde struct of each object schema, and
 `crates/svrngs-node/src/home/contract.js`, the same names, each
 refusal word's status (`STATUS`), and a JSDoc typedef of each schema,
-for the home page and the phone's page and worker. `cargo xtask contract`
-writes them.
+for the home page and the phone's page and worker, and
+`contract/svrngs.json`, the document as JSON, which Node reads with no
+YAML parser. `cargo xtask contract` writes them.
 The planted input: `REFUSED` edited by hand in `contract.js`. The `types`
 step holds the pages to the typedefs: `Visitor`'s `host` renamed in
 `contract.js` failed it three times (`node scripts/types.mjs`).
+
+The stand-ins for svrngs are held to the document too, by one reading of
+it in `apps/client/standin.mjs`: `says` sends an answer only where the
+operation declares its status and the schema there takes it, else a
+`fault` naming what broke, and `refused` is the one refusal shape. The
+loopback stand-in's proof answers through it, and so does
+`apps/preview.mjs`, the stand-in a folder app previews in, whose people
+are the document's example of `GET svrngs/acts` and which checks an act
+against `writeAct`'s request schema. `apps/preview.contract.test.mjs`
+(the `apps` tier) asks it each call in memory. The planted input: the
+old preview's `{saved: true}` put back as a write's answer, refused
+`fault` for lacking `id`.
 
 ### Times are readings
 

@@ -1,7 +1,8 @@
 # The app contract: every name, route, word and limit an app relies on, in one place. Written by hand.
-# `cargo xtask contract` makes crates/svrngs-contract/src/generated.rs and
-# crates/svrngs-node/src/home/contract.js from it, and `cargo xtask contract --check` fails when
-# either differs from what it makes. crates/svrngs-node/src/surface_list_tests.rs holds the code
+# `cargo xtask contract` makes crates/svrngs-contract/src/generated.rs,
+# crates/svrngs-node/src/home/contract.js and contract/svrngs.json, this document as JSON for
+# apps/client/standin.mjs, from it, and `cargo xtask contract --check` fails when one differs from
+# what it makes. crates/svrngs-node/src/surface_list_tests.rs holds the code
 # to it, and it to the guide's reference (docs/guide/build.md, "The reference"), each way.
 # Design: svrn-docs rings/current/INTERFACE.md §15. docs/CHECKS.md, "The app contract".
 openapi: 3.1.1
@@ -50,12 +51,72 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Acts"
+              # Its people are apps/preview.mjs's, the stand-in a builder previews a folder app in.
+              example:
+                you: Sam
+                you_key: 4ecde249d747d51d869ae689c44cc1e6191b581b8315edac97990fdc4dce40d7
+                group: ad936fcbed631fa67e05c3ea03953905221c9d46af0616b70badf105a966fb11
+                page: https://group.svrnme.sh/
+                link: https://group.svrnme.sh/#open=dlfib2fvlsac662doqg2fgiodnltlo5tepmt5npl3kbzlmcaexriuhhoinwlvq
+                people: [Sam, Ana, Bo]
+                spans:
+                  - person: Sam
+                    person_key: 4ecde249d747d51d869ae689c44cc1e6191b581b8315edac97990fdc4dce40d7
+                    joined: 1765411200
+                    left: null
+                  - person: Ana
+                    person_key: dea210f058b407db5c1b5ea89b2e42a57221c003dba55e2f1776a75a3254d386
+                    joined: 1765411320
+                    left: null
+                  - person: Bo
+                    person_key: e52e1ceda3c73b493c102c8085db4343bae2f6f9fec59b841578b1c89bb0b206
+                    joined: 1765497600
+                    left: null
+                ops:
+                  - id: 7d0c3f1e6a2b9c4d58e1f07a3b6c2d9e4f1a8b5c7d3e0f2a6b9c1d4e7f0a3b5c
+                    actor: dea210f058b407db5c1b5ea89b2e42a57221c003dba55e2f1776a75a3254d386
+                    person: Ana
+                    person_key: dea210f058b407db5c1b5ea89b2e42a57221c003dba55e2f1776a75a3254d386
+                    seq: 4
+                    ts_unix: 1765500000
+                    voided: false
+                    payload:
+                      kind: note
+                      words: Signed it from my phone
         default:
           $ref: "#/components/responses/Refused"
     post:
       tags: [folder]
       operationId: writeAct
       summary: One entry, signed as the person, `{op}`, or `{corrects, op}` for one of its own.
+      requestBody:
+        required: true
+        description: >-
+          At most `x-svrngs-limits.entry`. `op` is the entry, its `kind` the app's own word; a
+          correction names one of this app's entries in `corrects`, and `op` null only voids it.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [op]
+              properties:
+                op:
+                  type: [object, "null"]
+                  required: [kind]
+                  properties:
+                    kind:
+                      type: string
+                corrects:
+                  type: string
+              anyOf:
+                - properties:
+                    op:
+                      type: object
+                - required: [corrects]
+            example:
+              op:
+                kind: note
+                words: Signed it from my phone
       responses:
         "200":
           description: The entry, signed.
@@ -157,11 +218,17 @@ paths:
           required: true
           schema:
             type: string
+        - name: whether
+          in: query
+          schema:
+            type: boolean
       responses:
+        "204":
+          description: With `whether`, it opens.
         "303":
           description: To the lend.
-        "404":
-          description: No such lend in this group.
+        default:
+          $ref: "#/components/responses/Refused"
   /svrngs-lend/{label}/{path}:
     servers: *origin
     description: >-
