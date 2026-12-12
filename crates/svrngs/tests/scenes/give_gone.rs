@@ -91,17 +91,14 @@ async fn version(who: &Person, group: &str) -> String {
         .to_string()
 }
 
-/// Whether `line` is a time of day as the stand-in writes each start: `hh:mm:ss`.
+/// Whether `line` holds a time of day, `hh:mm:ss`, as `date` writes each of the stand-in's starts (compose.yaml).
 fn stamp(line: &str) -> bool {
-    let b = line.as_bytes();
-    b.len() >= 8
-        && (0..8).all(|i| {
-            if i % 3 == 2 {
-                b[i] == b':'
-            } else {
-                b[i].is_ascii_digit()
-            }
+    line.as_bytes().windows(8).any(|b| {
+        (0..8).all(|i| match i % 3 {
+            2 => b[i] == b':',
+            _ => b[i].is_ascii_digit(),
         })
+    })
 }
 
 /// The stand-in's starts as `who` opens it at `lent`; each start adds its line before it answers (give_move.rs).
