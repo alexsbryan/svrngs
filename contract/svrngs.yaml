@@ -121,6 +121,7 @@ paths:
     post:
       tags: [folder]
       operationId: stopLend
+      x-svrngs-settling: until how one computer asks the others what they lend is settled
       summary: This person's yes to that lend taken back, as Stop on their home page does.
       parameters:
         - $ref: "#/components/parameters/Label"
@@ -134,6 +135,7 @@ paths:
     get:
       tags: [folder]
       operationId: openLend
+      x-svrngs-settling: until how one computer asks the others what they lend is settled
       summary: One lend of this group, opened; with `whether`, only whether it opens.
       parameters:
         - name: lender
