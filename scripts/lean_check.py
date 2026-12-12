@@ -37,9 +37,9 @@ BUDGET = {
     "crates/svrngs-core": 3644,
 
     # Main's 43,637 (cb4948255, #44), first-home-run's 607 and a restarted peer's redial 16: 44,260.
-    # App contract 1.0 (can-54110b8a884c): lane 1 A6+A9 44,600 with room for A5's gate; lane 2 A3+A8, 44,577 with room for A10.
+    # App contract 1.0 (can-54110b8a884c): main's 44,257, and the contract's slices A0 to A10, 582: 44,839.
     # Merged at the larger of each lane's caps; the seat sets the cap after.
-    ".": 44758,
+    ".": 44840,
 
     "js": 12409,
 
