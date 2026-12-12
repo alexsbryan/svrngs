@@ -60,9 +60,9 @@ impl Admission {
             .map(|op| {
                 let mut entry = serde_json::to_value(op)?;
                 if own(&op) {
-                    let kind = &mut entry["payload"]["kind"];
-                    if let Some((_, suffix)) = kind.as_str().and_then(|k| k.split_once('/')) {
-                        *kind = Value::from(suffix);
+                    let payload = &mut entry["payload"];
+                    if let Some((_, suffix)) = crate::Payload::parts(payload) {
+                        payload["kind"] = Value::from(suffix);
                     }
                 }
                 Ok(entry)

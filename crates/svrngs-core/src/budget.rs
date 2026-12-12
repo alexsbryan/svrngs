@@ -6,6 +6,7 @@ use alloc::collections::BTreeMap;
 use alloc::string::String;
 
 use crate::{AdmittedOp, OpId, Payload};
+use serde_json::Value;
 
 /// Entries an app may write per person at once, and per hour: this number's one home. Ten times the fastest on record;
 /// members keep each for good (G1).
@@ -97,6 +98,14 @@ impl crate::Admission {
         wait
     }
 
+    /// Check the requested part before payload validation so a malformed act still gets the same refusal.
+    pub fn write_app<'a>(&'a self, act: &'a Value) -> Option<&'a str> {
+        match act.get("corrects") {
+            Some(id) => self.app_of(&serde_json::from_value(id.clone()).ok()?),
+            None => Some(Payload::parts(&act["payload"])?.0),
+        }
+    }
+
     /// Local preflight charges the replacement where there is one, otherwise the target. Replay judges the act separately.
     pub fn charged_app<'a>(&'a self, act: &'a crate::RailAct) -> Option<&'a str> {
         act.payload().and_then(Payload::part).or_else(|| match act {
@@ -106,11 +115,8 @@ impl crate::Admission {
     }
 
     /// The app whose own part act `id` is of, if it is held.
-    pub fn app_of(&self, id: &OpId) -> Option<&str> {
-        self.ops()
-            .iter()
-            .find(|o| &o.id == id)
-            .and_then(AdmittedOp::app)
+    fn app_of(&self, id: &OpId) -> Option<&str> {
+        self.ops().iter().find(|o| &o.id == id)?.app()
     }
 }
 

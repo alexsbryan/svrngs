@@ -113,7 +113,15 @@ fn app_wire_keeps_voided_entries_and_their_corrections_in_record_order() {
         corrects: first.id,
         replacement: Some(make("Moneybox/changed")),
     };
+    let request = serde_json::to_value(&replace).unwrap();
+    assert_eq!(read.write_app(&request), Some("Money"));
     assert_eq!(read.charged_app(&replace), Some("Moneybox"));
+    let record = serde_json::to_value(&first.kind.act).unwrap();
+    assert_eq!(read.write_app(&record), Some("Money"));
+    assert_eq!(
+        read.write_app(&serde_json::json!({"corrects": null, "payload": record["payload"]})),
+        None
+    );
     let whole = serde_json::to_value(read.wire()).unwrap();
     let ops = whole.as_array().unwrap();
     assert_eq!(ops.len(), 3);

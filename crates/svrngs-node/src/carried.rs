@@ -690,7 +690,7 @@ impl Folders {
         }
         let body = (to_bytes(req.into_body(), WRITE_MOST).await).map_err(|_| TOO_LARGE)?;
         let act = app.act(&body).ok_or(NOT_AN_ACT)?;
-        if part_of(&admission, &act) != Some(app.as_str()) {
+        if admission.write_app(&act) != Some(app.as_str()) {
             return Err(NOT_ITS_OWN);
         }
         let answer = crate::rail::append_act(rail, group, act, Some((app, key, 1))).await;
@@ -1025,15 +1025,6 @@ async fn subscribed(
     });
     let kind = [(header::CONTENT_TYPE, "text/event-stream")];
     (kind, Body::from_stream(rows)).into_response()
-}
-
-/// The part of the record `act` writes in, its kind's first segment, a correction's target's: one decider for the ways
-/// to write (INTERFACE §15.7 row 7).
-pub(crate) fn part_of<'a>(read: &'a Admission, act: &'a Value) -> Option<&'a str> {
-    match act.get("corrects") {
-        Some(id) => read.app_of(&serde_json::from_value(id.clone()).ok()?),
-        None => Some(act["payload"]["kind"].as_str()?.split_once('/')?.0),
-    }
 }
 
 pub(crate) use svrngs_core::budget::{due_after, wait_at, WRITES_AN_HOUR};
