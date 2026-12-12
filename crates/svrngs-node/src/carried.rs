@@ -768,6 +768,8 @@ impl Folders {
                 .into_iter()
                 .find_map(|(k, q)| (k == "q").then(|| q.into_owned()));
             let q = q.ok_or((Malformed, "a subscription asks ?q=<a SELECT>"))?;
+            // Its end said only to a reader that asks: copies of Magnets and Saturday take any `data:` as rows.
+            let ended = query.into_iter().any(|(k, _)| k == "ended");
             if let Some(wait) = self.read_refill(&asker, app) {
                 return Ok(wait);
             }
@@ -780,7 +782,7 @@ impl Folders {
             let (host, group, key) = (self.host.clone(), group.to_owned(), key.to_owned());
             let stands = move || matches!(host.rail.standing(&group), Ok(Standing::Members(p)) if p.contains_key(&key));
             let newer = (self.opened.subscribe(), asker, nth);
-            return Ok(subscribed(db, q, (others, stands), newer).await);
+            return Ok(subscribed(db, (q, ended), (others, stands), newer).await);
         }
         // Past the most it reads, refused in the route's own shape and in words
         // of the database's, so a page says a pasted list too long for one write.
@@ -954,10 +956,10 @@ fn refused(r: &Refused) -> Response {
 }
 
 /// `q`'s rows as an event stream, now and on each change; a first refusal in its place, a later end said in a last
-/// `event: ended`.
+/// `event: ended` where `ended` asks.
 async fn subscribed(
     db: Arc<Db>,
-    q: String,
+    (q, ended): (String, bool),
     (others, stands): (bool, impl Fn() -> bool + Clone + Send + 'static),
     (newer, asker, nth): (watch::Receiver<BTreeMap<Asker, u64>>, Asker, u64),
 ) -> Response {
@@ -1004,9 +1006,9 @@ async fn subscribed(
                     Err(r) => break (r.said().kind(), r.to_string()),
                 }
             };
-            tracing::debug!(target: "folder", group = db.group, app = db.app, kind = kind.as_str(), "carried: a subscription ended, said in its last event, `ended`");
+            tracing::debug!(target: "folder", group = db.group, app = db.app, kind = kind.as_str(), ended, "carried: a subscription ended, said in a last event where its reader asked");
             let said = json!({ "error": words, "kind": kind });
-            Some((Ok(format!("event: ended\ndata: {said}\n\n")), None))
+            ended.then(|| (Ok(format!("event: ended\ndata: {said}\n\n")), None))
         }
     });
     let kind = [(header::CONTENT_TYPE, "text/event-stream")];

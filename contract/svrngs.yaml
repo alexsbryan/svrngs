@@ -76,13 +76,21 @@ paths:
           required: true
           schema:
             type: string
+        - name: ended
+          in: query
+          description: >-
+            Present, a stream that ends says why first. Without it, it ends with nothing said, as copies
+            of apps brought before it expect.
+          allowEmptyValue: true
+          schema:
+            type: string
       responses:
         "200":
           description: >-
-            The event stream: each event's `data:` a read's answer. One that ends, past the most a person
-            keeps open, its asker out of the group, or a read refused, says why in a last `event: ended`,
-            its `data:` `{error, kind}`, which an `EventSource` gives a listener for `ended`, never
-            `onmessage`.
+            The event stream: each event's `data:` a read's answer. Asked with `ended`, one that ends,
+            past the most a person keeps open, its asker out of the group, or a read refused, says why in
+            a last `event: ended`, its `data:` `{error, kind}`, which an `EventSource` gives a listener for
+            `ended`, never `onmessage`.
         default:
           $ref: "#/components/responses/Refused"
     post:
@@ -739,11 +747,12 @@ components:
         room:
           status: 507
           means: The app's database here is as large as an app's may be on this computer.
+        # 503, as before 1.0's contract: copies of Magnets and Saturday read it as no computer answering.
         unheld:
           status: 503
           means: >-
             A phone holds no pass for the lend now, as after its worker restarted: open it again from the
-            group's page. 503, which Magnets and Saturday read as no computer answering, as they did.
+            group's page.
     SqlWord:
       type: string
       description: >-

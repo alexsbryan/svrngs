@@ -143,12 +143,13 @@ arrives. An `EventSource` can't read a refusal's words; to show them, read
 the stream with `fetch`, as Magnets does in `index.js`. Every change sends
 the whole answer again, so subscribe to a small query.
 
-A subscription that ends says why first, in a last event named `ended`
-whose data is `{error, kind}`: when you open a ninth, the oldest of the
-eight a person keeps open to your app on one computer ends, and so does
-one whose person is no longer in the group. An `EventSource` gives it to
-`live.addEventListener('ended', …)`, never to `onmessage`; a page reading
-the stream with `fetch` tells it by its `event: ended` line.
+A subscription ends when you open a ninth, the oldest of the eight a
+person keeps open to your app on one computer, and when its person is no
+longer in the group. Add `&ended` to its address and it says why first, in
+a last event named `ended` whose data is `{error, kind}`. An `EventSource`
+gives it to `live.addEventListener('ended', …)`, never to `onmessage`; a
+page reading the stream with `fetch` tells it by its `event: ended` line.
+Without `&ended`, it ends with nothing said.
 
 ## Write
 

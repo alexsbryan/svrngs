@@ -2911,13 +2911,6 @@ async fn next_event(body: &mut axum::body::Body) -> Value {
         .expect("an event of the subscription, inside the hang guard")
 }
 
-/// What a subscription's stream says from here to its end: its last event, `ended`, says why it ended.
-async fn rest(body: axum::body::Body) -> String {
-    use http_body_util::BodyExt;
-    let rest = body.collect().await.expect("the stream ends").to_bytes();
-    String::from_utf8(rest.to_vec()).unwrap()
-}
-
 /// **An app keeps its own database at its own origin** (APP_STATE §4; invariants 1 and 10), apart from the group's
 /// record; each plant watched failing.
 #[tokio::test]
@@ -3573,6 +3566,7 @@ async fn as_phone(node: &Node, origin: &str, phone: u8, holder: u8) -> (String, 
 /// §4). Plant: standing unread.
 #[tokio::test]
 async fn a_phone_reads_through_any_computer_that_keeps_the_app_and_a_removed_one_through_none() {
+    use http_body_util::BodyExt;
     let (nodes, _dirs) = computers().await;
     let (ana, ben) = (&nodes[0], &nodes[1]);
     let group = found("house", 75, ana, &[(ben, 2)]);
@@ -3668,11 +3662,11 @@ async fn a_phone_reads_through_any_computer_that_keeps_the_app_and_a_removed_one
     for node in [ana, ben] {
         round(node).await;
     }
-    let ended = tokio::time::timeout(timing::HANG_GUARD, rest(events)).await;
+    let ended = tokio::time::timeout(timing::HANG_GUARD, events.frame()).await;
     let ended = ended.expect("the stream ends, inside the hang guard");
     assert!(
-        ended.starts_with("event: ended\ndata: ") && ended.contains(r#""kind":"closed""#),
-        "the removed phone's open subscription ends, saying why: {ended}"
+        ended.is_none(),
+        "the removed phone's open subscription ends: {ended:?}"
     );
     for (node, origin) in [(ben, &origin_b), (ana, &origin_a)] {
         let (route, pass) = as_phone(node, origin, 7, 9).await;
@@ -3968,17 +3962,13 @@ async fn a_person_s_subscriptions_and_reads_are_bounded() {
         streams.push(events);
         said(&format!("subscription {} open", streams.len()));
     }
-    let oldest = streams.remove(0);
-    let ended = tokio::time::timeout(timing::HANG_GUARD, rest(oldest)).await;
-    let ended = ended.expect("the oldest ends, inside the hang guard");
-    assert!(
-        ended.starts_with("event: ended\ndata: ") && ended.contains(r#""kind":"limit""#),
-        "the oldest ended, saying why: {ended}"
-    );
+    use http_body_util::BodyExt;
+    let ended = tokio::time::timeout(timing::HANG_GUARD, streams[0].frame()).await;
+    assert!(matches!(ended, Ok(None)), "the oldest ended: {ended:?}");
     let milk = json!({ "write": [{ "insert": "cards", "row": { "id": "c1", "title": "milk" } }] });
     assert_eq!(sql(ana, &origin, milk).await.0, 200);
     assert_eq!(
-        next_event(&mut streams[0]).await["rows"],
+        next_event(&mut streams[1]).await["rows"],
         json!([{ "id": "c1" }])
     );
     said("the second subscription pushed the card");

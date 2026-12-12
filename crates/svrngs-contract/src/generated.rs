@@ -94,7 +94,7 @@ pub enum Kind {
     Unproven,
     /// The app's database here is as large as an app's may be on this computer.
     Room,
-    /// A phone holds no pass for the lend now, as after its worker restarted: open it again from the group's page. 503, which Magnets and Saturday read as no computer answering, as they did.
+    /// A phone holds no pass for the lend now, as after its worker restarted: open it again from the group's page.
     Unheld,
 }
 
