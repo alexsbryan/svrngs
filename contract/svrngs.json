@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "svrngs app contract",
-    "version": "0.1",
+    "version": "1.0",
     "description": "What an app asks of svrngs and what svrngs tells it: the calls a folder app makes at its own origin, the loopback routes a program asks, the headers svrngs sets and reads, the words it refuses with, and the limits on what an app asks.",
     "license": {
       "name": "AGPL-3.0-or-later",

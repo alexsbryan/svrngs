@@ -10,7 +10,7 @@ info:
   title: svrngs app contract
   # <major>.<revision>. Until 1.0 is released it is 0.<revision>, and nothing here is promised. Told on every
   # exchange in x-svrngs-contract, and served at /v1/contract.
-  version: "0.1"
+  version: "1.0"
   description: >-
     What an app asks of svrngs and what svrngs tells it: the calls a folder app makes at its own
     origin, the loopback routes a program asks, the headers svrngs sets and reads, the words it
