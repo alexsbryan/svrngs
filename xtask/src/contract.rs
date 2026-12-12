@@ -155,13 +155,19 @@ fn set(name: &str, about: &str, words: &[Word], to: &str) -> String {
     let lines =
         |of: &dyn Fn(&Word, String) -> String| -> String { words.iter().map(|w| of(w, variant(&w.0))).collect() };
     let each = lines(&|(_, means, _), v| format!("    /// {means}\n    {v},\n"));
-    let all = lines(&|_, v| format!("        Self::{v},\n"));
+    // On one line where it fits rustfmt's array width, 60% of the 120 a line holds; else one a line, as rustfmt lays it.
+    let one = format!("[{}]", lines(&|_, v| format!("Self::{v}, ")).trim_end_matches(", "));
+    let all = if one.len() <= 72 {
+        one
+    } else {
+        format!("[\n{}    ]", lines(&|_, v| format!("        Self::{v},\n")))
+    };
     let spelt = lines(&|(word, ..), v| format!("            Self::{v} => {word:?},\n"));
     let mapped = lines(&|(.., value), v| format!("            Self::{v} => {value},\n"));
     let n = words.len();
     format!(
         "\n/// {about}\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum {name} {{\n{each}}}\n\nimpl {name} {{\n\
-         \x20   pub const ALL: [Self; {n}] = [\n{all}    ];\n\n\
+         \x20   pub const ALL: [Self; {n}] = {all};\n\n\
          \x20   pub const fn as_str(self) -> &'static str {{\n        match self {{\n{spelt}        }}\n    }}\n\n\
          \x20   pub const fn {to} {{\n        match self {{\n{mapped}        }}\n    }}\n\n\
          \x20   pub fn read(word: &[u8]) -> Option<Self> {{\n        \

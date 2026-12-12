@@ -3,8 +3,8 @@
 
 use super::*;
 
-/// The database's `full` is `room`, 507, never 503, which Magnets reads as no computer answering (apps/magnets/index.js
-/// `why`). Planted: `room` at 503 in the document.
+/// `full` is `room`, 507, never 503, which Magnets reads as no computer answering (apps/magnets/index.js `why`).
+/// Planted: `room` at 503.
 #[tokio::test]
 async fn a_full_database_is_room_at_507_never_503() {
     let said = refused(&Refused::Full(64 << 20));
