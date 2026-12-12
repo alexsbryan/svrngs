@@ -220,7 +220,7 @@ impl Drop for Ask {
 
 /// `GET /v1/activity`: each event from now on, a JSON line each; a lagging listener is told how many it missed,
 /// `{"missed":14}`. As the person only.
-pub(super) async fn heard(axum::extract::State(feed): axum::extract::State<Feed>) -> Response {
+pub(crate) async fn heard(axum::extract::State(feed): axum::extract::State<Feed>) -> Response {
     let lines = n0_future::stream::unfold(feed.live.subscribe(), |mut live| async move {
         let line = match live.recv().await {
             Ok(event) => serde_json::to_string(&event).expect("an event is plain data, so JSON"),
@@ -235,8 +235,4 @@ pub(super) async fn heard(axum::extract::State(feed): axum::extract::State<Feed>
     });
     let kind = [(axum::http::header::CONTENT_TYPE, "application/x-ndjson")];
     (kind, axum::body::Body::from_stream(lines)).into_response()
-}
-
-pub(crate) fn router(feed: Feed) -> axum::Router {
-    svrngs_contract::loopback!(activity, heard).with_state(feed)
 }

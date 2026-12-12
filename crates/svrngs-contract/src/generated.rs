@@ -81,44 +81,46 @@ pub const LEND_INERT: [(&str, &str); 3] = [
 
 #[macro_export]
 macro_rules! loopback {
-    (activity, $handler:expr) => {
-        axum::Router::new().route("/v1/activity", axum::routing::get($handler))
-    };
-    (contract, $handler:expr) => {
-        axum::Router::new().route("/v1/contract", axum::routing::get($handler))
-    };
-    (groups, $handler:expr) => {
-        axum::Router::new().route("/v1/groups", axum::routing::get($handler))
-    };
-    (lends, $handler:expr) => {
-        axum::Router::new().route("/v1/lends", axum::routing::get($handler))
-    };
-    (lendsEach, $handler:expr) => {
-        axum::Router::new().route("/v1/lends/each", axum::routing::get($handler))
-    };
-    (proof, $handler:expr) => {
-        axum::Router::new().route("/v1/proof", axum::routing::post($handler))
-    };
-    (append, $handler:expr) => {
-        axum::Router::new().route("/v1/rail/append", axum::routing::post($handler))
-    };
-    (liveDrain, $handler:expr) => {
-        axum::Router::new().route("/v1/rail/live", axum::routing::get($handler))
-    };
-    (livePush, $handler:expr) => {
-        axum::Router::new().route("/v1/rail/live", axum::routing::post($handler))
-    };
-    (log, $handler:expr) => {
-        axum::Router::new().route("/v1/rail/log", axum::routing::get($handler))
-    };
-    (people, $handler:expr) => {
-        axum::Router::new().route("/v1/rail/people", axum::routing::get($handler))
-    };
-    (sign, $handler:expr) => {
-        axum::Router::new().route("/v1/sign", axum::routing::post($handler))
-    };
-    (source, $handler:expr) => {
-        axum::Router::new().route("/v1/source", axum::routing::get($handler))
+    ($( $group:ident($state:ty) { $($id:ident => $handler:path),+ $(,)? } )+) => {
+        const _: () = {
+            #[allow(non_snake_case)]
+            struct Required {
+                activity: (),
+                contract: (),
+                groups: (),
+                lends: (),
+                lendsEach: (),
+                proof: (),
+                append: (),
+                liveDrain: (),
+                livePush: (),
+                log: (),
+                people: (),
+                sign: (),
+                source: (),
+            }
+            let _ = Required { $($($id: (),)+)+ };
+        };
+        $(pub(crate) fn $group(state: $state) -> axum::Router {
+            macro_rules! bind {
+                (activity, $r:ident, $f:path) => { $r.route("/v1/activity", axum::routing::get($f)) };
+                (contract, $r:ident, $f:path) => { $r.route("/v1/contract", axum::routing::get($f)) };
+                (groups, $r:ident, $f:path) => { $r.route("/v1/groups", axum::routing::get($f)) };
+                (lends, $r:ident, $f:path) => { $r.route("/v1/lends", axum::routing::get($f)) };
+                (lendsEach, $r:ident, $f:path) => { $r.route("/v1/lends/each", axum::routing::get($f)) };
+                (proof, $r:ident, $f:path) => { $r.route("/v1/proof", axum::routing::post($f)) };
+                (append, $r:ident, $f:path) => { $r.route("/v1/rail/append", axum::routing::post($f)) };
+                (liveDrain, $r:ident, $f:path) => { $r.route("/v1/rail/live", axum::routing::get($f)) };
+                (livePush, $r:ident, $f:path) => { $r.route("/v1/rail/live", axum::routing::post($f)) };
+                (log, $r:ident, $f:path) => { $r.route("/v1/rail/log", axum::routing::get($f)) };
+                (people, $r:ident, $f:path) => { $r.route("/v1/rail/people", axum::routing::get($f)) };
+                (sign, $r:ident, $f:path) => { $r.route("/v1/sign", axum::routing::post($f)) };
+                (source, $r:ident, $f:path) => { $r.route("/v1/source", axum::routing::get($f)) };
+            }
+            let router = axum::Router::new();
+            $(let router = bind!($id, router, $handler);)+
+            router.with_state(state)
+        })+
     };
 }
 

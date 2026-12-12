@@ -384,22 +384,33 @@ impl Line {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AsYou;
 
+// Each active operation once. Group by state and by which callers may reach it.
+loopback! {
+    records(RailApi) {
+        append => crate::rail::append, log => crate::rail::log, contract => contract,
+        livePush => crate::rail::live_push, liveDrain => crate::rail::live_drain,
+    }
+    people(RailApi) { people => crate::rail::people }
+    challenge(Bearer) { proof => proved }
+    activity(crate::door::feed::Feed) { activity => crate::door::feed::heard }
+    shared(crate::node::Asking) {
+        groups => crate::surface::groups, lends => crate::surface::lends,
+        lendsEach => crate::surface::lends_each, sign => crate::surface::sign,
+        source => crate::source::served::borrower,
+    }
+}
+
 /// The API's routes: the rail's, `apps`, `signin`, the proof, and by `Host` the home page and lends; all behind the one
 /// loopback check, none to pages.
 pub fn router(api: RailApi, apps: Router, signin: Router, pages: Pages, token: Bearer) -> Router {
     let (held, data) = (axum::middleware::from_fn(holds_the_token), api.clone());
-    loopback!(append, crate::rail::append)
-        .merge(loopback!(log, crate::rail::log))
-        .merge(loopback!(livePush, crate::rail::live_push))
-        .merge(loopback!(liveDrain, crate::rail::live_drain))
-        .merge(loopback!(people, crate::rail::people))
-        .merge(loopback!(contract, contract))
-        .with_state(api)
+    records(api.clone())
+        .merge(people(api))
         .merge(apps)
         .layer(held)
         .merge(signin)
         // svrngs: asked before a program sends the token, so asked without.
-        .merge(loopback!(proof, proved).with_state(token.clone()))
+        .merge(challenge(token.clone()))
         .layer(axum::middleware::from_fn(not_from_a_page))
         .layer(axum::middleware::from_fn_with_state(pages, to_a_lend))
         .layer(axum::middleware::from_fn_with_state(token, as_whom))
