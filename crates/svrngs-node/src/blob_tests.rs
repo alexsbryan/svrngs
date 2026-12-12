@@ -448,3 +448,43 @@ async fn a_part_from_the_group_makes_the_hash_its_own_before_it_is_whole() {
         node.endpoint().close().await;
     }
 }
+
+/// **A fetch waits out another of the same hash for its group**: what the first brought is the group's. Planted: `hold`
+/// taking no `one_fetch`.
+#[tokio::test]
+async fn a_fetch_waits_out_another_of_the_same_hash_for_the_group() {
+    let dirs = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
+    let (ana, ben, films) = ana_and_ben([dirs[0].path(), dirs[1].path()]).await;
+    let b = ben.folders().clone();
+    // Whole in Ben's store with no group's tag, as the first fetch's last bytes land before it reads its get's answer.
+    let held = b
+        .store
+        .add_bytes(vec![5u8; 40_000])
+        .temp_tag()
+        .await
+        .unwrap();
+    let hash = held.hash();
+    let first = b.one_fetch(&films, hash).await;
+    let waiting = b.fetching.receiver_count();
+    // Ana holds nothing of it, so the second fetch, asking her, would end unheld.
+    let key = hex::encode(ana.net().id().as_bytes());
+    let (b2, group) = (b.clone(), films.clone());
+    let second = tokio::spawn(async move { b2.hold(hash, Some(&group), &[key]).await });
+    while b.fetching.receiver_count() == waiting {
+        if second.is_finished() {
+            let ended = second.await.unwrap();
+            panic!("the second fetch ended while the first held the hash: {ended:?}");
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    b.ours_in(&films, [hash]).await;
+    drop(first);
+    let ended = second.await.unwrap();
+    assert!(
+        matches!(ended, Ok(None)),
+        "once the first tags it, the second finds it the group's and asks no one: {ended:?}"
+    );
+    for node in [ana, ben] {
+        node.net().close().await;
+    }
+}
