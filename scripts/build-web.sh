@@ -63,12 +63,8 @@ if [ "$(uname -s)" = "Darwin" ] && [ -z "${CC_wasm32_unknown_unknown:-}" ]; then
     fi
   done
   # Set above only where a clang was found: unset or empty on entry.
-  if [ -z "${CC_wasm32_unknown_unknown:-}" ]; then
-    echo "build-web: on macOS the wasm build needs an LLVM clang with a" >&2
-    echo "  wasm32 backend (brew install llvm), or pass one explicitly:" >&2
-    echo "  CC_wasm32_unknown_unknown=<path-to-clang> $(basename "$0")" >&2
-    exit 3
-  fi
+  [ -n "${CC_wasm32_unknown_unknown:-}" ] || need "on macOS the wasm build needs an LLVM clang with a wasm32 backend (brew install llvm), or pass one explicitly:" \
+    "CC_wasm32_unknown_unknown=<path-to-clang> $(basename "$0")"
 fi
 # Upstream passed `--cfg getrandom_backend="wasm_js"` here for kernel-types'
 # getrandom 0.3; svrngs-core pulls no getrandom, and iroh's 0.4 takes its
