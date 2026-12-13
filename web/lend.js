@@ -182,8 +182,8 @@ async function installed() {
 
 // Older builds' caches gone, and only those: a lend's own pages keep theirs
 // on this origin. Unlike the page's worker it reloads nothing, since a page
-// here is a person's app at work. This worker's script is one address
-// whatever the build (open.js `handedOn`), so the browser finds a new one
+// here is a person's app at work. This worker's script keeps one address
+// per store version (open.js `handedOn`), so the browser finds a new one
 // itself after a navigation here; until then this worker sends a newer
 // build's requests to the network, and they go on working.
 async function activated() {

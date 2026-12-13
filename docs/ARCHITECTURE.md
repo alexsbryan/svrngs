@@ -1037,6 +1037,9 @@ pending entries alone. The phone returns `Written` from the submitted
 line, with `counted` for older callers. IndexedDB versions 3 (group)
 and 2 (lend) keep the previous stores intact and bar earlier writers
 that overwrite a whole snapshot. Older tabs must reload the new code.
+The lend worker's registration URL includes the lend store version.
+When an update fails, the page hands the pass to a previous worker
+only if it can still write this version of the store.
 
 Before state is installed, `open.js` asks the group
 origin's `sign.html` whether this browser's group page issued the open: the

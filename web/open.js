@@ -67,31 +67,29 @@ function decode(fragment) {
  */
 const holderKey = (seed, { holder }) => ed25519(seed, holder);
 
-// The worker `registration` runs, once it runs.
-/**
- * @param {ServiceWorkerRegistration} registration
- * @returns {Promise<ServiceWorker>}
- */
-function running(registration) {
+// Re-registering the same URL can return an old worker before the browser checks for an update.
+/** @returns {Promise<ServiceWorker>} */
+async function running() {
+  const script = new URL(`./lend.js?store=${store.LEND_VERSION}`, import.meta.url).href;
+  const registration = await navigator.serviceWorker.register(script, {
+    scope: '/',
+    type: 'module',
+  });
   // Just registered, it is one of the three.
   const worker = /** @type {ServiceWorker} */ (
     registration.installing ?? registration.waiting ?? registration.active
   );
-  return new Promise((done, failed) => {
-    if (worker.state === 'activated') {
-      done(worker);
-      return;
-    }
+  const ready = await new Promise((done) => {
+    if (worker.state === 'activated') return done(worker);
     worker.addEventListener('statechange', () => {
       if (worker.state === 'activated') done(worker);
-      // An install that could not save its pieces (lend.js `installed`):
-      // an older worker goes on, and with none this cannot open.
-      if (worker.state === 'redundant') {
-        if (registration.active) done(registration.active);
-        else failed(new Error('the lend’s worker did not install'));
-      }
+      // An install that could not save its pieces leaves the active worker running.
+      if (worker.state === 'redundant') done(registration.active);
     });
   });
+  if (ready?.scriptURL !== script)
+    throw new Error('Open this app again when its update is available.');
+  return ready;
 }
 
 // Whether this browser's group page issued `handed`, said to the person
@@ -224,10 +222,7 @@ async function handedKept(asked) {
  * @param {URLSearchParams} asked
  */
 async function handedOn({ handed, seed }, asked) {
-  const script = new URL('./lend.js?v=__VERSION__', import.meta.url).pathname;
-  const worker = await running(
-    await navigator.serviceWorker.register(script, { scope: '/', type: 'module' }),
-  );
+  const worker = await running();
   console.debug('OPEN: the lend’s worker runs; handing it the pass');
   // A mark for the group's readiness check, never a reason not to open.
   if (await store.whole())

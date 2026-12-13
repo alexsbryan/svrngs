@@ -503,8 +503,9 @@ export function handOver(worker, message) {
 // cookies its worker keeps for each lend (`cookies <label>`), and the
 // worker's trace (`trace <label>`, lend.js). Never the person's key.
 // Version 1 workers write a cached pass over the latest signed lines.
+export const LEND_VERSION = 2;
 const lendDb = () =>
-  openDb('svrngs-lend', 2, (db, old) => {
+  openDb('svrngs-lend', LEND_VERSION, (db, old) => {
     if (!old) db.createObjectStore('kept');
   });
 
