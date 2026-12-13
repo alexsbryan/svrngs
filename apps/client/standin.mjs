@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // A stand-in svrngs for an app's tests, in the test's process: svrngs as
 // it answers a program since V1.13.3 ("Never send the key"), over
 // connections in memory, no listener and no port. Its data dir holds the

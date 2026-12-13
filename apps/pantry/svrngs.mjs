@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // How a program on this computer asks svrngs as you: the one way, and safe
 // ("Never send the key", svrngs V1.13.3). Copy this file beside your
 // program, run with Node 24 or later, and import it:

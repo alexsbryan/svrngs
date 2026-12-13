@@ -540,7 +540,9 @@ groups = json.loads(asked.stdout)["groups"]
 A JavaScript program can copy
 [`apps/client/svrngs.mjs`](../../apps/client/svrngs.mjs) beside its code
 and ask with it: `import { ask } from './svrngs.mjs'`, then
-`await ask('/v1/groups')`.
+`await ask('/v1/groups')`. It, and `apps/client/standin.mjs` for your tests,
+are yours to copy under MIT or Apache-2.0, as you choose, whatever your
+program's own license: the rest of svrngs is AGPL-3.0.
 
 `/v1/groups` lists your groups by `id`; `/v1/rail/log` answers every app's
 entries in the group as `ops` (yours are those whose `kind` begins
