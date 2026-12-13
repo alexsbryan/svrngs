@@ -68,3 +68,67 @@ fn current_invite_is_per_issuer_not_per_old_link_or_arrival_order() {
         Some(&first.id)
     );
 }
+
+#[test]
+fn app_wire_keeps_voided_entries_and_their_corrections_in_record_order() {
+    let author = key(1);
+    let make = |kind| Payload::new(serde_json::json!({ "kind": kind, "data": [1, 2] })).unwrap();
+    let first = signed(
+        &author,
+        100,
+        0,
+        RailAct::Record {
+            payload: make("Money/due/today"),
+        },
+    );
+    let other = after(
+        &author,
+        &first,
+        101,
+        RailAct::Record {
+            payload: make("Moneybox/paid"),
+        },
+    );
+    let correction = after(
+        &author,
+        &other,
+        102,
+        RailAct::Correct {
+            corrects: first.id.clone(),
+            replacement: None,
+        },
+    );
+    let read = admitted(&[correction.clone(), other, first.clone()]);
+    assert_eq!(read.charged_app(&first.kind.act), Some("Money"));
+    assert_eq!(read.charged_app(&correction.kind.act), Some("Money"));
+    assert_eq!(
+        read.charged_app(&RailAct::Correct {
+            corrects: absent_parent(),
+            replacement: None
+        }),
+        None
+    );
+    // A proposed replacement has its own charge. Whether it may replace the target is authority's decision.
+    let replace = RailAct::Correct {
+        corrects: first.id,
+        replacement: Some(make("Moneybox/changed")),
+    };
+    let request = serde_json::to_value(&replace).unwrap();
+    assert_eq!(read.write_app(&request), Some("Money"));
+    assert_eq!(read.charged_app(&replace), Some("Moneybox"));
+    let record = serde_json::to_value(&first.kind.act).unwrap();
+    assert_eq!(read.write_app(&record), Some("Money"));
+    assert_eq!(
+        read.write_app(&serde_json::json!({"corrects": null, "payload": record["payload"]})),
+        None
+    );
+    let whole = serde_json::to_value(read.wire()).unwrap();
+    let ops = whole.as_array().unwrap();
+    assert_eq!(ops.len(), 3);
+    assert_eq!(ops[0]["voided"], true);
+    let mut expected = vec![ops[0].clone(), ops[2].clone()];
+    expected[0]["payload"]["kind"] = "due/today".into();
+
+    assert_eq!(read.app_wire("Money").unwrap(), expected);
+    assert!(read.app_wire("Missing").unwrap().is_empty());
+}

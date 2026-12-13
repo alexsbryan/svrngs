@@ -79,6 +79,51 @@ pub const LEND_INERT: [(&str, &str); 3] = [
     ("x-content-type-options", "nosniff"),
 ];
 
+#[macro_export]
+macro_rules! loopback {
+    ($( $group:ident($state:ty) { $($id:ident => $handler:path),+ $(,)? } )+) => {
+        const _: () = {
+            #[allow(non_snake_case)]
+            struct Required {
+                activity: (),
+                contract: (),
+                groups: (),
+                lends: (),
+                lendsEach: (),
+                proof: (),
+                append: (),
+                liveDrain: (),
+                livePush: (),
+                log: (),
+                people: (),
+                sign: (),
+                source: (),
+            }
+            let _ = Required { $($($id: (),)+)+ };
+        };
+        $(pub(crate) fn $group(state: $state) -> axum::Router {
+            macro_rules! bind {
+                (activity, $r:ident, $f:path) => { $r.route("/v1/activity", axum::routing::get($f)) };
+                (contract, $r:ident, $f:path) => { $r.route("/v1/contract", axum::routing::get($f)) };
+                (groups, $r:ident, $f:path) => { $r.route("/v1/groups", axum::routing::get($f)) };
+                (lends, $r:ident, $f:path) => { $r.route("/v1/lends", axum::routing::get($f)) };
+                (lendsEach, $r:ident, $f:path) => { $r.route("/v1/lends/each", axum::routing::get($f)) };
+                (proof, $r:ident, $f:path) => { $r.route("/v1/proof", axum::routing::post($f)) };
+                (append, $r:ident, $f:path) => { $r.route("/v1/rail/append", axum::routing::post($f)) };
+                (liveDrain, $r:ident, $f:path) => { $r.route("/v1/rail/live", axum::routing::get($f)) };
+                (livePush, $r:ident, $f:path) => { $r.route("/v1/rail/live", axum::routing::post($f)) };
+                (log, $r:ident, $f:path) => { $r.route("/v1/rail/log", axum::routing::get($f)) };
+                (people, $r:ident, $f:path) => { $r.route("/v1/rail/people", axum::routing::get($f)) };
+                (sign, $r:ident, $f:path) => { $r.route("/v1/sign", axum::routing::post($f)) };
+                (source, $r:ident, $f:path) => { $r.route("/v1/source", axum::routing::get($f)) };
+            }
+            let router = axum::Router::new();
+            $(let router = bind!($id, router, $handler);)+
+            router.with_state(state)
+        })+
+    };
+}
+
 /// Why svrngs answered in an app's or a service's place. An app meeting a word it doesn't know reads it as a refusal and shows its `error`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {

@@ -59,7 +59,7 @@ struct Read {
 /// What a door tells of an answer it read: its hash, size and head.
 pub(crate) type Found = (Hash, u64, HeaderMap);
 
-/// The door's reads, lends read now, hashes let go (B22), tellings by key and group, fetches to the end, the last list
+/// The door's reads, lends read now, hashes let go (B22), tellings by key and group, the last list
 /// ask.
 #[derive(Default)]
 pub(crate) struct Answers {
@@ -67,7 +67,6 @@ pub(crate) struct Answers {
     reading: BTreeSet<LendName>,
     pub(super) let_go: BTreeSet<Hash>,
     told: BTreeMap<Hash, BTreeMap<String, (String, Instant)>>,
-    fetching: BTreeSet<Hash>,
     listed_at: Option<Instant>,
 }
 
@@ -422,15 +421,12 @@ impl Folders {
             self.answers.send_if_modified(|a| a.let_go.remove(&hash));
             self.store.tags().set(tagged, hash).await.ok();
             // Fetched to the end, whatever the player does (B21), from its source and its group's seeders (B18).
-            if self.answers.send_if_modified(|a| a.fetching.insert(hash)) {
+            if let Some(claim) = self.claim(&(None, hash)) {
                 let (folders, holders) =
                     (self.clone(), [vec![hex::encode(lender)], seeders].concat());
                 tokio::spawn(async move {
-                    let held = folders.hold(hash, None, &holders).await;
+                    let held = folders.download(claim, &holders).await;
                     tracing::debug!(target: "folder", %hash, ?holders, whole = held.is_ok(), "lent: fetched to the end, or its holders gave out");
-                    folders
-                        .answers
-                        .send_modify(|a| _ = a.fetching.remove(&hash));
                 });
             }
         }

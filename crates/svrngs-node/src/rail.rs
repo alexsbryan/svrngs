@@ -17,14 +17,14 @@ use serde::Deserialize;
 
 // Every refusal of the record's is the app contract's one shape (door.rs `refuse`), its finer word in `refused`.
 use crate::door::{refusal, refuse, refuse_with, Kind};
-use crate::folder::carried::{budget_refused, line_spent, part_of, Budgeted};
+use crate::folder::carried::{budget_refused, line_spent, Budgeted, Handled};
 use crate::live::{push_ephemeral, LivePeer};
 use crate::node::dialled;
 use crate::register::{Member, Standing};
 use crate::{actor_of, Person, RailAct, RailError, RingRail};
 use eudoxia_community::lend::live;
 use svrngs_contract::RecordWord::{self, *};
-use svrngs_core::{Admission, Append, VISIT_AHEAD};
+use svrngs_core::{Append, VISIT_AHEAD};
 
 /// What the doors read: the journals and the live lane's buffer, filled by [`crate::ring_routes::ring_live`].
 /// Journal-change notices are startup's.
@@ -295,12 +295,6 @@ pub(crate) fn refused(namespace: &str, word: RecordWord, why: impl Into<String>)
     refuse_with(said)
 }
 
-/// `admission`'s ops as the wire spells them; `None` when they cannot be written out, which each route refuses, never
-/// an empty list.
-pub(crate) fn ops_json(admission: &Admission) -> Option<serde_json::Value> {
-    serde_json::to_value(admission.wire()).ok()
-}
-
 /// GET /v1/rail/log: the namespace's admitted acts in one order, each gap's sentence, held count, completeness, and the
 /// people standing after them.
 pub async fn log(
@@ -313,7 +307,7 @@ pub async fn log(
     // the same admission, so no write can land between them.
     let admission =
         (api.rail.admission(namespace)).map_err(|e| refuse(Kind::Fault, e.to_string()))?;
-    let Some(ops) = ops_json(&admission) else {
+    let Ok(ops) = serde_json::to_value(admission.wire()) else {
         tracing::warn!(target: "rails", namespace, "rail: the log refused — its acts could not be written out");
         return Err(refuse(
             Kind::Fault,
@@ -361,11 +355,11 @@ pub async fn append(
     State(api): State<RailApi>,
     Query(q): Query<RailQuery>,
     Json(body): Json<serde_json::Value>,
-) -> Result<Response, Response> {
+) -> Handled {
     let namespace = namespace_of(&q)?;
     standing_of(&api.rail, &namespace)?;
     let read = (api.rail.admission(&namespace)).map_err(|e| refuse(Kind::Fault, e.to_string()))?;
-    let part = part_of(&read, &body);
+    let part = read.write_app(&body);
     let theirs = part.is_some_and(|p| read.runs().brought.contains_key(p)) || body["op"] == "runs";
     tracing::debug!(target: "rails", namespace, ?part, theirs, "rail: a program's act as its person, refused in a folder app's part or as a yes to an app's files");
     if theirs {
@@ -453,7 +447,7 @@ pub async fn live_push(
     State(api): State<RailApi>,
     Query(q): Query<RailQuery>,
     body: axum::body::Bytes,
-) -> Result<Response, Response> {
+) -> Handled {
     let namespace = &namespace_of(&q)?;
     if body.len() > LIVE_PAYLOAD_MAX_BYTES {
         tracing::debug!(
@@ -525,10 +519,7 @@ fn live_peers(
 
 /// GET /v1/rail/live — drain the caller's namespace since the last call,
 /// each payload with its sender ([`Live`]): `{payload, key, person_key}`.
-pub async fn live_drain(
-    State(api): State<RailApi>,
-    Query(q): Query<RailQuery>,
-) -> Result<Response, Response> {
+pub async fn live_drain(State(api): State<RailApi>, Query(q): Query<RailQuery>) -> Handled {
     let namespace = namespace_of(&q)?;
     let (payloads, dropped) = api.live.drain(&namespace);
     if dropped > 0 {

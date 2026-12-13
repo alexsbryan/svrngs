@@ -29,7 +29,41 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
     let data: Vec<String> = data.into_keys().collect();
     let paths: BTreeMap<String, BTreeMap<String, Value>> = part(&doc, "paths")?;
     // A path whose every operation is deprecated is told by its mark, `DEPRECATED`, and is not one of the promised.
-    let open = |op: &Value| op["operationId"].is_string() && op["deprecated"] != true;
+    let open = |op: &Value| op.is_mapping() && op["deprecated"] != true;
+    // The node binds handlers under its own middleware. Only the document names their methods and paths.
+    let (mut ids, mut arms) = (String::new(), String::new());
+    for (path, methods) in &paths {
+        for (verb, op) in methods.iter().filter(|(_, op)| open(op) && op["tags"][0] == "loopback") {
+            let id: String = part(op, "operationId").map_err(|e| format!("{verb} {path}: {e}"))?;
+            ids += &format!("\n                {id}: (),");
+            arms += &format!(
+                "                ({id}, $r:ident, $f:path) => {{ $r.route({path:?}, axum::routing::{verb}($f)) }};\n"
+            );
+        }
+    }
+    // A missing or repeated field is a compile error, even for two verbs sharing a path.
+    let bindings = r#"
+#[macro_export]
+macro_rules! loopback {
+    ($( $group:ident($state:ty) { $($id:ident => $handler:path),+ $(,)? } )+) => {
+        const _: () = {
+            #[allow(non_snake_case)]
+            struct Required {@ids
+            }
+            let _ = Required { $($($id: (),)+)+ };
+        };
+        $(pub(crate) fn $group(state: $state) -> axum::Router {
+            macro_rules! bind {
+@routes            }
+            let router = axum::Router::new();
+            $(let router = bind!($id, router, $handler);)+
+            router.with_state(state)
+        })+
+    };
+}
+"#
+    .replace("@ids", &ids)
+    .replace("@routes", &arms);
     let paths = paths.into_iter().filter(|(_, ops)| ops.values().any(open));
     let paths: Vec<String> = paths.map(|(path, _)| path).collect();
     let sets = [
@@ -44,6 +78,7 @@ pub fn contract(root: &Path, check: bool) -> Result<bool, String> {
         Ok(set(name, &about, &words(&doc, name, to)?, sig))
     };
     let rust = rust(&head, &version, &sets, (&data, &paths))
+        + &bindings
         + &set_of("Kind", "status", "status(self) -> u16")?
         + &set_of("RecordWord", "kind", "kind(self) -> Kind")?
         + &set_of("GateWord", "kind", "kind(self) -> Kind")?

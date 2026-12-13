@@ -2,6 +2,9 @@
 //! The read side: state leaves this crate only as a fold made here (no_std: no clock, socket or HashMap order) or as
 //! [`Wire`], admitted acts for an app.
 
+use alloc::{collections::BTreeSet, vec::Vec};
+use serde_json::Value;
+
 use crate::{Admission, AdmittedOp, Invited, OpId};
 
 /// The admitted acts in their one order, voided ones marked, for the record API; an app folds them itself.
@@ -43,6 +46,28 @@ impl Admission {
             let invite = held.get(&op.id)?;
             matches(&op.id, invite).then_some((&op.id, invite))
         })
+    }
+
+    /// The app's acts and corrections of them, in record order, with its prefix removed from its own kinds.
+    pub fn app_wire(&self, app: &str) -> Result<Vec<Value>, serde_json::Error> {
+        let ops = self.ops();
+        let own = |op: &&AdmittedOp| op.app() == Some(app);
+        let mine: BTreeSet<_> = ops.iter().filter(own).map(|op| &op.id).collect();
+        let voids = |op: &AdmittedOp| op.corrects.as_ref().is_some_and(|id| mine.contains(id));
+        let selected = ops.iter().filter(|op| own(op) || voids(op));
+        tracing::debug!(target: "rail:admit", app, own = mine.len(), "record: an app's entries and their corrections");
+        selected
+            .map(|op| {
+                let mut entry = serde_json::to_value(op)?;
+                if own(&op) {
+                    let payload = &mut entry["payload"];
+                    if let Some((_, suffix)) = crate::Payload::parts(payload) {
+                        payload["kind"] = Value::from(suffix);
+                    }
+                }
+                Ok(entry)
+            })
+            .collect()
     }
 
     pub fn wire(&self) -> Wire<'_> {

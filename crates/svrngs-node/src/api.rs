@@ -10,13 +10,11 @@ use axum::extract::{MatchedPath, Request, State};
 use axum::http::{header, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
 use axum::serve::IncomingStream;
 use axum::{Json, Router};
 use n0_future::task::AbortOnDropHandle;
-use svrngs_contract::route::{CONTRACT as CONTRACT_ROUTE, RAIL_PEOPLE};
 use svrngs_contract::GateWord::{self, *};
-use svrngs_contract::{CONTRACT, DOCUMENT, PATHS};
+use svrngs_contract::{loopback, route::PROOF, CONTRACT, DOCUMENT, PATHS};
 use tokio::net::TcpListener;
 
 use crate::door::{refusal, refuse_with, told};
@@ -187,7 +185,7 @@ pub async fn asked(api: &str, route: &str, token: &str, body: Option<String>) ->
     let mut on = share::http_on(stream).await.ok_or(Withheld::Away)?;
     let post = |route| axum::http::Request::post(route).header("content-type", "application/json");
     let asked = format!(r#"{{"challenge":"{}"}}"#, challenge.0);
-    let answer = share::sent::<ANSWERED_WITHIN>(&mut on, at.port(), post("/v1/proof"), asked);
+    let answer = share::sent::<ANSWERED_WITHIN>(&mut on, at.port(), post(PROOF), asked);
     let answer = tokio::time::timeout(PROVE_WITHIN, answer).await.ok();
     let stop = route == crate::surface::STOP_ROUTE;
     let proved = proven(
@@ -386,29 +384,33 @@ impl Line {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AsYou;
 
+// Each active operation once. Group by state and by which callers may reach it.
+loopback! {
+    records(RailApi) {
+        append => crate::rail::append, log => crate::rail::log, contract => contract,
+        livePush => crate::rail::live_push, liveDrain => crate::rail::live_drain,
+    }
+    people(RailApi) { people => crate::rail::people }
+    challenge(Bearer) { proof => proved }
+    activity(crate::door::feed::Feed) { activity => crate::door::feed::heard }
+    shared(crate::node::Asking) {
+        groups => crate::surface::groups, lends => crate::surface::lends,
+        lendsEach => crate::surface::lends_each, sign => crate::surface::sign,
+        source => crate::source::served::borrower,
+    }
+}
+
 /// The API's routes: the rail's, `apps`, `signin`, the proof, and by `Host` the home page and lends; all behind the one
 /// loopback check, none to pages.
 pub fn router(api: RailApi, apps: Router, signin: Router, pages: Pages, token: Bearer) -> Router {
     let (held, data) = (axum::middleware::from_fn(holds_the_token), api.clone());
-    Router::new()
-        // The ring rail's doors (FIVE_PROGRAMS fp-44): durable append, the log, and the live lane's local buffer half;
-        // bodies mirror the daemon's `routes_rail`.
-        .route("/v1/rail/append", post(crate::rail::append))
-        .route("/v1/rail/log", get(crate::rail::log))
-        .route(
-            "/v1/rail/live",
-            post(crate::rail::live_push).get(crate::rail::live_drain),
-        )
-        // svrngs: the group's people with their keys, from the register
-        // (DESIGN §3), so an app needs no second source.
-        .route(RAIL_PEOPLE, get(crate::rail::people))
-        .route(CONTRACT_ROUTE, get(contract))
-        .with_state(api)
+    records(api.clone())
+        .merge(people(api))
         .merge(apps)
         .layer(held)
         .merge(signin)
         // svrngs: asked before a program sends the token, so asked without.
-        .route("/v1/proof", post(proved).with_state(token.clone()))
+        .merge(challenge(token.clone()))
         .layer(axum::middleware::from_fn(not_from_a_page))
         .layer(axum::middleware::from_fn_with_state(pages, to_a_lend))
         .layer(axum::middleware::from_fn_with_state(token, as_whom))
