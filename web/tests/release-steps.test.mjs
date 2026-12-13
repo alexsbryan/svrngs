@@ -3,7 +3,7 @@
 // commit's own build scripts, in the worktree kept beside the checkout and
 // under the gate lock, and saves what `publish` reads; `publish` signs only
 // a commit on origin/main, once, then makes the GitHub release, puts it on
-// svrngs's relay, publishes the page and reads it back, and makes both Arch packages, skipping each
+// svrngs's relay, publishes the page and reads it back, makes both Arch packages, and closes canon's ended areas, skipping each
 // step already done, so a publish that stopped is run again as it is.
 //
 // Each test makes a repository of its own, svrngs's files release.sh reads
@@ -13,7 +13,7 @@
 // vercel keeps the site it deploys, curl serves it back and gh keeps the
 // release it makes and plays GitHub's Windows builds, so nothing is built,
 // locked, fetched, published or asked of the internet. scripts/arch-package.py is a stand-in that writes
-// the PKGBUILD's version, and scripts/deploy-relay.sh one that keeps what
+// the PKGBUILD's version, scripts/canon_close.py one that closes an area once, and scripts/deploy-relay.sh one that keeps what
 // it was asked, its --check passing once the tag was deployed, and its
 // deploy failing while relay.fails stands. On a host without shasum, the fixture supplies a
 // sha256sum-backed copy for its release command. gpg is real, its home an
@@ -161,6 +161,19 @@ function fixture(t) {
     'scripts/arch-package.py',
     'import json, pathlib, sys\npathlib.Path("packaging/arch/PKGBUILD").write_text(f"pkgver={sys.argv[1]}\\n")\n' +
       'print(json.dumps({"state": "passed", "pkgver": sys.argv[1]}))\n',
+  );
+  // canon_close.py's stand-in: closes work.done once, committing the acts alone; canon.unjudged makes it could-not-judge.
+  put('.canon/acts.jsonl', '');
+  put(
+    'scripts/canon_close.py',
+    'import pathlib, subprocess, sys\n' +
+      `open(${JSON.stringify(asked)}, "a").write("canon_close " + " ".join(sys.argv[1:]) + "\\n")\n` +
+      `if pathlib.Path(${JSON.stringify(join(at, 'canon.unjudged'))}).exists():\n` +
+      '    print("could-not-judge  work.x: gh failed"); sys.exit(1)\n' +
+      'acts = pathlib.Path(".canon/acts.jsonl")\n' +
+      'if "work.done" in acts.read_text(): sys.exit(0)\n' +
+      'acts.write_text(acts.read_text() + "work.done\\n")\n' +
+      'subprocess.run(["git", "commit", "-q", "-m", "canon: close work.done", "--", str(acts)], check=True)\n',
   );
   put(
     'scripts/deploy-relay.sh',
@@ -652,8 +665,13 @@ test('publish signs, releases on GitHub, publishes the page and reads it back, t
   ]);
   for (const left of ['.vercel', '.env.local', '.gitignore'])
     assert.ok(!existsSync(join(f.site, left)), left);
-  // The Arch package on origin's main, and svrngs-omarchy's copy from it.
-  const main = f.git('rev-parse', 'origin/main');
+  // canon's ended areas closed last, on origin's main, in a commit of the acts alone.
+  const closed = f.git('rev-parse', 'origin/main');
+  assert.equal(f.git('log', '-1', '--format=%s', closed), 'canon: close work.done');
+  assert.equal(f.git('show', '--name-only', '--format=', closed), '.canon/acts.jsonl');
+  assert.deepEqual(said.asked('canon_close'), ['canon_close --commit']);
+  // The Arch package on origin's main, before it, and svrngs-omarchy's copy from it.
+  const main = f.git('rev-parse', 'origin/main~1');
   assert.equal(f.git('show', `${main}:packaging/arch/PKGBUILD`), 'pkgver=1.0.0');
   assert.match(f.git('log', '-1', '--format=%B', main), /^v1\.0\.0: record the signed release/);
   assert.deepEqual(said.asked('bump'), [`bump 1.0.0 ${f.repo} origin/main`]);
@@ -671,8 +689,22 @@ test('publish signs, releases on GitHub, publishes the page and reads it back, t
   assert.deepEqual(again.asked('deploy-relay'), ['deploy-relay --tag v1.0.0 --check']);
   assert.deepEqual(again.asked('bump'), []);
   assert.ok(!again.asked('gh').some((l) => l.startsWith('gh release create')));
-  assert.equal(f.git('rev-parse', 'origin/main'), main);
+  assert.deepEqual(again.asked('canon_close'), ['canon_close --commit']);
+  assert.equal(f.git('rev-parse', 'origin/main'), closed);
   assert.match(again.stderr, /v1\.0\.0 is out/);
+});
+
+test('publish says the release is out and stops when canon_close could not judge an area', (t) => {
+  const f = fixture(t);
+  keyed(f);
+  writeFileSync(join(f.at, 'canon.unjudged'), '');
+  const said = f.release('publish');
+  assert.equal(said.status, 1, said.stderr);
+  assert.match(said.stderr, /could-not-judge {2}work\.x/);
+  assert.match(
+    said.stderr,
+    /v1\.0\.0 is out, but canon's areas were not all judged or closed.*scripts\/release\.sh publish again/,
+  );
 });
 
 test('publish refuses a site signed by a key that is not the release key at its commit, and tags nothing', (t) => {

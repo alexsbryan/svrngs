@@ -49,9 +49,10 @@ BUDGET = {
     # #59's one fetch of a hash at a time, 18, merged beside it: main counts 46,287.
     # App contract 1.0 and 1.1 (can-54110b8a884c), slices A0 to A10 merged over that, 576: 46,863, in the pool.
     # A device lent by its ticket (#58), 547 over main's 45,440 at its base, merged over that, 546: 47,409.
-    # Loopback bindings, typed app reads, one fetch guard and stream targets together cut 2: 47,407.
-    # One app lookup and parser, full-log serialization confined to the log route: 47,405.
-    ".": 47406,
+    # A debug build reads the page's files as asked, and a release's module table is made from their folders, 79: 47,488.
+    # Release closing canon's ended areas (2e4887da1), 114 under the old cap's slack, kept in the merge with origin: 47,602.
+    # Shared app records, fetch guards, upstream targets and loopback bindings (#64) cut 4 from 47,602.
+    ".": 47599,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     "js": 12435,

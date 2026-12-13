@@ -2251,6 +2251,8 @@ async fn the_home_page_s_modules_are_served_each_as_its_file_and_no_other() {
         "/page/../home.js",
         "/ui/../question.js",
         "/page/Home.js",
+        "/page/Wifi.js",
+        "/page/.wifi.js",
         "/page/home.mjs",
         "/ui/gone.js",
     ] {

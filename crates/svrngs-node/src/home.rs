@@ -60,13 +60,78 @@ const HEADS: [(&str, &str); 2] = [("content-security-policy", POLICY), (COOP, "s
 /// hour is one instant (#126).
 pub const WHEN: &str = "%Y-%m-%d %H:%M:%S %z";
 
-/// The home page's built-in files: one table of path, type and body, then each imported module by name; any other path
-/// is 404 (tests/home.rs).
-macro_rules! served {
-    ($($path:literal $kind:literal $body:literal)* $(; $at:literal $dir:literal [$($name:literal)*])*) => {
-        Router::new()$(.route($path, get(|| async { ([(header::CONTENT_TYPE, $kind)], include_str!($body)) })))*
-            $($(.route(concat!($at, $name, ".js"), get(|| async { ([(header::CONTENT_TYPE, "text/javascript")], include_str!(concat!($dir, $name, ".js"))) })))*)*
+/// A page file's text: embedded in a release; a debug build reads it as asked, so `cargo dev` serves an edit unbuilt.
+#[cfg(not(debug_assertions))]
+macro_rules! text {
+    ($file:literal) => {
+        include_str!($file)
     };
+}
+#[cfg(debug_assertions)]
+macro_rules! text {
+    ($file:literal) => {
+        read(concat!(env!("CARGO_MANIFEST_DIR"), "/src/", $file))
+    };
+}
+
+/// The home page's built-in files: one table of path, type and body; its modules are [`module`]'s, any other path 404
+/// (tests/home.rs).
+macro_rules! served {
+    ($($path:literal $kind:literal $body:literal)*) => {
+        Router::new()$(.route($path, get(|| async { ([(header::CONTENT_TYPE, $kind)], text!($body)) })))*
+    };
+}
+
+/// The page's look.css, which the shelf brings beside each app (carried.rs `bring`): read as [`text`] reads it.
+pub(crate) fn look() -> std::borrow::Cow<'static, str> {
+    text!("home/look.css").into()
+}
+
+/// A debug build's page file, read from this checkout; one gone is said where it would show, never served as blank.
+#[cfg(debug_assertions)]
+fn read(path: &str) -> String {
+    std::fs::read_to_string(path).unwrap_or_else(|e| {
+        tracing::warn!(target: "home", path, error = %e, "home: a debug build's page file is read from its checkout, and could not be");
+        format!("a debug build reads {path} from its checkout: {e}")
+    })
+}
+
+/// The module folders by route, each its place under this crate; and a release's modules, by route and name (build.rs).
+type Modules = (
+    &'static [(&'static str, &'static str)],
+    &'static [((&'static str, &'static str), &'static str)],
+);
+const MODULES: Modules = include!(concat!(env!("OUT_DIR"), "/modules.rs"));
+
+/// `/<at>/<name>`, a module of the page: a release's embedded, a debug build's read from its folder; a name not plain
+/// lowercase `.js` is 404.
+async fn module(
+    axum::extract::Path((at, name)): axum::extract::Path<(String, String)>,
+) -> Response {
+    let plain = |s: &str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
+    let folder = MODULES.0.iter().find(|(a, _)| *a == at);
+    let folder = folder.filter(|_| name.strip_suffix(".js").is_some_and(plain));
+    #[cfg(not(debug_assertions))]
+    let text = folder.and_then(|_| {
+        MODULES
+            .1
+            .iter()
+            .find(|(k, _)| *k == (at.as_str(), name.as_str()))
+            .map(|m| m.1)
+    });
+    #[cfg(debug_assertions)]
+    let text = folder.and_then(|(_, place)| {
+        std::fs::read_to_string(format!("{}/{place}/{name}", env!("CARGO_MANIFEST_DIR"))).ok()
+    });
+    tracing::debug!(target: "home", at, name, found = text.is_some(), "home: a module of the page, by its folder and plain name, or 404");
+    let Some(text) = text else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    ([(header::CONTENT_TYPE, "text/javascript")], text).into_response()
 }
 
 /// Whether `host` names the home page, at any port: [`only_itself`] holds
@@ -124,31 +189,37 @@ async fn going(State(at): State<Asking>) -> Result<Json<Vec<serde_json::Value>>,
 /// The home page's routes and the lends' origins beside them; the API's one dispatch by host picks between them
 /// ([`crate::api::router`]).
 pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) -> (Router, Router) {
-    let page = || async { axum::response::Html(include_str!("home/index.html")) };
+    let page = || async { axum::response::Html(text!("home/index.html")) };
     let home = served! {
         "/home.js" "text/javascript" "home/home.js"
         "/question.js" "text/javascript" "home/question.js"
         "/contract.js" "text/javascript" "home/contract.js"
         "/look.css" "text/css" "home/look.css"
-        "/favicon.svg" "image/svg+xml" "../../../docs/brand/favicon.svg";
-        "/page/" "home/page/" ["acting" "acts" "acts-read" "asked" "asking" "code-view" "connect" "direct" "door" "folder" "folders" "going" "group" "group-choice" "group-folder" "group-link" "group-links" "group-reading" "group-screen" "groups-left" "home-page" "home-reading" "index" "join" "join-form" "keep-running" "leave" "leave-group" "leaving" "lend-change" "lend-code" "lend-found" "lend-key" "lend-name" "lending" "lent-borrow" "lent-read" "lent-row" "link-box" "make" "make-form" "on-screen" "open-link" "people" "play" "reach" "routes" "running-here" "running-look" "shelf" "update" "update-line" "visit" "visits" "what-you-lend" "wifi"];
-        "/page/" "home/page/" ["grouped"];
-        "/ui/" "home/ui/" ["acts" "badge" "changes" "copy" "door" "machine" "parts" "shelf" "trace" "uses" "view" "visitors"];
-        "/vendor/" "../../../web/vendor/" ["hooks" "htm" "preact"]
+        "/favicon.svg" "image/svg+xml" "../../../docs/brand/favicon.svg"
     }
+    .route("/{at}/{name}", get(module))
     .route("/", get(page))
     .route("/ask", get(page))
     .route("/to", get(to))
     .route("/choices", get(choices).post(choose))
     .route("/reaching", get(reached).post(reaching))
     .route("/lent", get(lent).post(change))
-    .route(crate::source::page::ROUTE, get(crate::source::page::stands).post(crate::source::page::press))
+    .route(
+        crate::source::page::ROUTE,
+        get(crate::source::page::stands).post(crate::source::page::press),
+    )
     .route("/running", get(running).post(lend_one))
     .route("/running/confirm", axum::routing::post(lend_one))
     .route("/link", axum::routing::post(link))
     .route("/connection", axum::routing::post(connection))
-    .route("/publication", get(crate::publication::status).post(crate::publication::publish))
-    .route("/publication/close", axum::routing::post(crate::publication::close))
+    .route(
+        "/publication",
+        get(crate::publication::status).post(crate::publication::publish),
+    )
+    .route(
+        "/publication/close",
+        axum::routing::post(crate::publication::close),
+    )
     .route("/visits", axum::routing::post(stop))
     .route("/slots", axum::routing::post(slots))
     .route("/asks", get(waiting).post(let_in))
@@ -171,7 +242,10 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
     .merge(crate::room::route::router(at.clone()))
     .merge(crate::webrtc::direct::router(direct))
     .merge(crate::play::router(at.clone()))
-    .layer(axum::middleware::from_fn_with_state(at.clone(), only_itself));
+    .layer(axum::middleware::from_fn_with_state(
+        at.clone(),
+        only_itself,
+    ));
     (home, crate::origin::router(at))
 }
 

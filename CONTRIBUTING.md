@@ -25,7 +25,9 @@ its own data in `~/.svrngs-dev`, prints its home page address and opens
 it. Your groups there stay from one run to the next, so you develop
 against them. Save a file svrngs is built from and it builds again and
 restarts, saying what changed; a failed build leaves the running svrngs
-alone and shows the error. Ctrl-C stops it. It never touches your own
+alone and shows the error. The home page's own files (its HTML,
+`look.css` and its modules) a dev build reads as they are on disk, so
+for those, reload the page: nothing builds. Ctrl-C stops it. It never touches your own
 svrngs or `~/.svrngs`, and on a Mac what it registers with launchd is
 named `dev-...`. Its groups' folders go in `~/svrngs` beside yours, each
 under a name of its own where yours has it.

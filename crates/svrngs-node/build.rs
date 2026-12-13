@@ -11,7 +11,6 @@ fn main() {
     // A file include_str! reads rustc watches itself, so this script reruns
     // only when the list changes.
     let file = |at: &Path, f: &str| format!("({f:?}, include_str!({:?}))", at.join(f));
-    let look = file(&here.join("src/home"), "look.css");
     let kit = file(&here.join("../../apps/kit"), "kit.js");
     let mut shelf = String::from("&[");
     let lines = listed
@@ -22,7 +21,7 @@ fn main() {
         let (app, beside) = (here.join("../../apps").join(app), beside.split(' '));
         let files = Vec::from_iter(["index.html", "index.js"].into_iter().chain(beside));
         let files: Vec<_> = files.into_iter().map(|f| file(&app, f)).collect();
-        shelf += &format!("({name:?}, &[{}, {look}, {kit}]),", files.join(", "));
+        shelf += &format!("({name:?}, &[{}, {kit}]),", files.join(", "));
     }
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
     std::fs::write(out.join("shelf.rs"), shelf + "]").expect("the shelf is written");
@@ -44,6 +43,34 @@ fn main() {
         programs += &format!("({word:?}, include_str!({path:?})),");
     }
     std::fs::write(out.join("programs.rs"), programs + "]").expect("programs are written");
+
+    // The page's modules, each folder's .js, embedded in a release; a debug build embeds and watches none, so an edit
+    // rebuilds nothing (home.rs `module`).
+    let release = std::env::var_os("CARGO_CFG_DEBUG_ASSERTIONS").is_none();
+    let (mut folders, mut modules) = (String::from("&["), String::from("&["));
+    // Relative: a debug build joins it to its own manifest dir, as a container's checkout and the host's differ.
+    for (at, place) in [
+        ("page", "src/home/page"),
+        ("ui", "src/home/ui"),
+        ("vendor", "../../web/vendor"),
+    ] {
+        folders += &format!("({at:?}, {place:?}),");
+        let dir = here.join(place);
+        let listed = std::fs::read_dir(&dir)
+            .expect("a module folder is read")
+            .map(|e| e.expect("a file").file_name());
+        let names: std::collections::BTreeSet<_> = listed.filter(|_| release).collect();
+        release.then(|| println!("cargo::rerun-if-changed={}", dir.display()));
+        for name in names
+            .iter()
+            .filter_map(|n| n.to_str())
+            .filter(|n| n.ends_with(".js"))
+        {
+            modules += &format!("(({at:?}, {name:?}), include_str!({:?})),", dir.join(name));
+        }
+    }
+    let both = format!("({folders}], {modules}])");
+    std::fs::write(out.join("modules.rs"), both).expect("the modules are written");
 
     // update.rs's `BUILT` floor: the later of SOURCE_DATE_EPOCH and HEAD's git time; neither known stops the build.
     // Only SOURCE_DATE_EPOCH reruns this.
