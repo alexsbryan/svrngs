@@ -3,6 +3,7 @@
 //! membership decides if the issuer stands.
 
 use alloc::format;
+use serde_json::Value;
 
 /// Why a holder may not: the community profile's (EUDOXIA_JUDGE §3, R1).
 pub use crate::authority::Why;
@@ -38,14 +39,18 @@ impl crate::Op<crate::SignedOp> {
 
 /// The act an app `kind`'s page asks for (`{op}` or `{corrects, op}`; null `op` voids), kind under `<kind>/`; None with
 /// no `op` kind (DESIGN §3).
-pub fn app_act(kind: &str, body: &[u8]) -> Option<serde_json::Value> {
-    let mut body: serde_json::Map<_, _> = serde_json::from_slice(body).ok()?;
-    let mut op = body.remove("op")?;
+pub fn app_act(kind: &str, body: &[u8]) -> Option<Value> {
+    entry(kind, &serde_json::from_slice(body).ok()?)
+}
+
+/// A service answer or Give supplies the same entry already decoded.
+pub fn entry(kind: &str, body: &Value) -> Option<Value> {
+    let mut op = body.get("op")?.clone();
     if let Some(fields) = op.as_object_mut() {
         let own = fields.get("kind")?.as_str()?;
         fields.insert("kind".into(), format!("{kind}/{own}").into());
     }
-    Some(match body.remove("corrects") {
+    Some(match body.get("corrects") {
         None => serde_json::json!({ "op": "record", "payload": op }),
         Some(id) => serde_json::json!({ "op": "correct", "corrects": id, "replacement": op }),
     })

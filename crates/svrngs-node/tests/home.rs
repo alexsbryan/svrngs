@@ -465,10 +465,13 @@ async fn the_home_page_answers_only_itself_and_takes_only_the_person_s_choices()
             "",
         )
         .await;
-        assert_eq!(
-            stop.status, 200,
-            "night's page stops itself at {l}: {}",
-            stop.body
+        crate::common::contract_case!(
+            "stopLend",
+            assert_eq!(
+                stop.status, 200,
+                "night's page stops itself at {l}: {}",
+                stop.body
+            )
         );
         assert_eq!(
             refused(&fetch(l).await),

@@ -69,6 +69,43 @@ fn a_start_restores_the_copy_it_checked() {
     assert_eq!(runtime::sum(&path).unwrap(), sum);
 }
 
+/// A missing volume and a failed destination write both leave the restore waiting.
+#[test]
+fn a_restore_waits_for_complete_bytes_and_a_writable_destination() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = tmp.path().join("group");
+    let at = tmp.path().join("copy");
+    let from = "give/notes/ada/3";
+    let source = folder.join(from);
+    let older = folder.join("give/notes/ada/1");
+    let older_sum = a_copy(&older, "previous completed snapshot");
+    let expected = "the latest completed snapshot";
+    let sum = a_copy(&source, expected);
+    std::fs::remove_file(source.join("data.tar")).unwrap();
+
+    assert!(matches!(
+        take_notes(&folder, from, &at, &sum),
+        Err(Unstarted::Waits(..))
+    ));
+    assert!(!at.exists());
+
+    std::fs::write(source.join("data.tar"), expected).unwrap();
+    std::fs::write(&at, "a file blocks the destination directory").unwrap();
+    assert!(matches!(
+        take_notes(&folder, from, &at, &sum),
+        Err(Unstarted::Waits(..))
+    ));
+
+    std::fs::remove_file(&at).unwrap();
+    assert_eq!(take_notes(&folder, from, &at, &sum).ok(), Some(at.clone()));
+    assert_eq!(
+        std::fs::read_to_string(at.join("data.tar")).unwrap(),
+        expected
+    );
+    assert_eq!(runtime::sum(&at).unwrap(), sum);
+    assert_eq!(runtime::sum(&older).unwrap(), older_sum);
+}
+
 /// A copy named outside the group's folder (a root, `..`, nothing) is refused before it is read, and the group told.
 /// Plant: the check of `from` removed.
 #[test]
@@ -84,6 +121,61 @@ fn a_copy_named_outside_the_group_s_folder_is_refused() {
         let refused = matches!(took, Err(Unstarted::Failed(_, true)));
         assert!(refused, "{from:?} not refused");
         assert!(!at.exists(), "{from:?} was read");
+    }
+}
+
+#[test]
+fn give_cannot_replace_a_personal_program_in_keeper() {
+    use crate::keep::control::Control;
+    use crate::keep::model::{native, RUN};
+    use crate::keep::{Applied, Effect, Intent, Name, Observed, Origin, Program, Want};
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+    use std::time::Duration;
+    use svrngs_keeper::keep::model::Model;
+    use svrngs_keeper::keep::os::Os;
+
+    struct Manager;
+    impl Os for Manager {
+        fn observe(&self, intent: &Intent, names: &BTreeSet<Name>) -> Result<Observed, String> {
+            let named = names
+                .iter()
+                .map(|n| (n.clone(), Applied::default()))
+                .collect();
+            Ok(Model::systemd().observe(intent, &named))
+        }
+
+        fn apply(&self, _: &Effect) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let keep = Control::start(Arc::new(Manager), dir.path(), Duration::from_secs(30)).unwrap();
+    let name = name("notes").unwrap();
+    let personal = Program {
+        origin: Origin("mine".into()),
+        ..native(RUN)
+    };
+    let seed = personal.clone();
+    keep.change(&name, Box::new(move |_| Ok(Some(seed))))
+        .unwrap();
+    let give = |want| Program {
+        origin: Origin(super::ORIGIN.into()),
+        ..native(want)
+    };
+    for want in [Want::Stopped, RUN] {
+        let requested = give(want);
+        assert!(super::give_edit(&keep, &name, Box::new(move |_| Ok(Some(requested)))).is_err());
+        assert!(super::give_edit(&keep, &name, Box::new(|_| Ok(None))).is_err());
+        assert_eq!(keep.report().unwrap().intent.get(&name), Some(&personal));
+    }
+    keep.change(&name, Box::new(|_| Ok(None))).unwrap();
+    for want in [Want::Stopped, RUN] {
+        let asked = give(want);
+        let intent = asked.clone();
+        super::give_edit(&keep, &name, Box::new(move |_| Ok(Some(intent)))).unwrap();
+        assert_eq!(keep.report().unwrap().intent.get(&name), Some(&asked));
     }
 }
 

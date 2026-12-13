@@ -1265,19 +1265,7 @@ pub(crate) async fn link(State(at): State<Asking>, Json(l): Json<Linking>) -> Re
 /// `POST /visits`: the host's Stop (GUESTS §5), a `Correct` of a visit hosted here, written as an act so the fold ends
 /// it everywhere; other ids refused.
 async fn stop(State(at): State<Asking>, Json([group, visit]): Json<[String; 2]>) -> Response {
-    let hosts = (at.host.rail.register(&group)).map(|r| {
-        (r.visits.iter()).any(|(id, g)| id.to_string() == visit && g.host == at.host.actor)
-    });
-    tracing::debug!(target: "home", group, visit, hosts = ?hosts.as_ref().ok(), "home: a visit stopped only by the computer that hosts it");
-    match hosts {
-        Ok(true) => {
-            let act =
-                serde_json::json!({ "op": "correct", "corrects": visit, "replacement": null });
-            crate::rail::append_act(&at.host.rail, &group, act, None).await
-        }
-        Ok(false) => refuse(Kind::Closed, "you host no such visit here"),
-        Err(e) => refuse(Kind::Fault, e.to_string()),
-    }
+    crate::rail::local(&at.host.rail, &group, crate::rail::Purpose::Stop(&visit))
 }
 
 /// `POST /slots`, `[group, number]`: the keeper's number each computer can

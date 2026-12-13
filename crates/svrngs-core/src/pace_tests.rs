@@ -119,6 +119,9 @@ fn a_commit_past_the_hour_s_data_lines_writes_nothing_and_says_when() {
         now,
         data_an_hour: 3,
     };
+    let too_many = Batch(alloc::vec![record("one"); 4]);
+    let refused = commit(&store, &too_many, &at(999)).unwrap();
+    assert!(matches!(refused, Err(Refused::TooMany)), "{refused:?}");
     for now in [1_000, 1_001, 1_002] {
         commit(&store, &Append { act: record("x") }, &at(now))
             .unwrap()

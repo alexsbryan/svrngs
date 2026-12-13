@@ -537,8 +537,11 @@ impl Replica for DbCopy {
                 let Ok(Asked::Carry(set)) = svrngs_db::asked(&json!({ "carry": bytes })) else {
                     panic!("a phone's set is a carry")
                 };
-                let place = (real_site(&set), set.head.seq);
-                vec![(place, self.db.carry(set, &binds).expect("svrngs-db takes the carry"))]
+                let call = svrngs_db::Call {
+                    sets: vec![set],
+                    ..Default::default()
+                };
+                self.db.ingest(&call, &binds, None).expect("svrngs-db takes the carry")
             }
             _ => (self.db)
                 .ingest(&real, &binds, from.as_ref())

@@ -327,12 +327,32 @@ pub(crate) fn reaching(door: &Door, app: &Label) -> Result<Option<Choice>, Respo
 /// What this computer's person said of each app reaching others' lends as
 /// them, and when: the home page's "Security" lists them.
 pub(crate) fn reachings(door: &Door) -> Result<BTreeMap<Label, Choice>, Response> {
-    let person = own(door)?;
+    reachings_of(door, &own(door)?)
+}
+
+fn reachings_of(door: &Door, person: &PersonKey) -> Result<BTreeMap<Label, Choice>, Response> {
     let mut kept = load(&reaching_path(door)).map_err(|why| {
         tracing::warn!(target: "door", why, "door: the yeses to apps reaching others' lends cannot be read");
         refuse(Kind::Fault, "whether you said yes to this app cannot be read on this computer")
     })?;
-    Ok(kept.remove(&person).unwrap_or_default())
+    Ok(kept.remove(person).unwrap_or_default())
+}
+
+/// Resolve identity outside the journal. Reading the current choice while deciding must never lock a second group.
+pub(crate) fn reader(
+    door: &Door,
+    label: Label,
+) -> Result<impl Fn() -> Result<eudoxia_community::app::Class, Response> + '_, Response> {
+    use eudoxia_community::app::Class;
+    let owner = own(door)?;
+    Ok(move || {
+        let reads = reachings_of(door, &owner)?.contains_key(&label);
+        Ok(if reads {
+            Class::Connector
+        } else {
+            Class::Record
+        })
+    })
 }
 
 /// The home page's `said` of `app` reaching others' lends: replaces the last yes only on lends this open showed; the

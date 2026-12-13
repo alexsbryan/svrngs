@@ -121,6 +121,16 @@ fn refused_on_two_copies(dir: &Path, app: (&str, &str), bad: &Set, what: &str) {
             [Took::Refused],
             "{what}, on copy {n}"
         );
+        assert_eq!(
+            took(&to, std::slice::from_ref(bad)),
+            [Took::Held],
+            "{what}: sync skips it"
+        );
+        assert_eq!(
+            to.carry(bad.clone(), &bound()).unwrap(),
+            Took::Invalid,
+            "{what}: the exact set was invalid"
+        );
         let table = if app.0 == "board" { "cards" } else { "t" };
         assert_eq!(
             rows(&to, &format!("SELECT * FROM {table}")),

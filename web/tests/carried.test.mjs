@@ -443,8 +443,13 @@ test('a phone’s write to its database is prepared, signed by the group’s sig
     const body = await request.json();
     doors.push(body.carry ?? Object.keys(body)[0]);
     if (body.prepare)
-      return Response.json({ prepared: JSON.stringify({ count: 1 }), by: 'ada', sig: 's' });
-    return Response.json({ took: keeps === 200 ? 'taken' : 'fault' }, { status: keeps });
+      return Response.json({
+        prepared: JSON.stringify({ count: 1 }),
+        by: 'ada',
+        sig: `prepare ${doors.length}`,
+      });
+    const status = keeps === 200 && body.carry === 'set 1' ? 422 : keeps;
+    return Response.json({ took: status === 200 ? 'taken' : 'fault' }, { status });
   };
   const page = {
     url: `${APP}/`,
@@ -453,7 +458,7 @@ test('a phone’s write to its database is prepared, signed by the group’s sig
       asks.push(structuredClone(approve.set));
       if (refusing) return port.postMessage({ error: 'This phone didn’t sign it.' });
       held.splice(0, held.length, ...held.filter(([at]) => !approve.set.confirmed.includes(at)));
-      held.push([`ada/0/${asks.length}`, `set ${asks.length}`]);
+      held.push([`ada/0/${asks.length}`, `set ${asks.length}`, approve.set.sig]);
       port.postMessage({ sets: [...held] });
     },
   };
@@ -471,7 +476,7 @@ test('a phone’s write to its database is prepared, signed by the group’s sig
   };
   assert.deepEqual(await write(), [503, { took: 'fault' }], 'not kept: said to the page');
   keeps = 200;
-  assert.deepEqual(await write(), [200, { count: 1 }]);
+  assert.deepEqual(await write(), [200, { count: 1 }], 'set 1’s refusal belongs to set 1');
   assert.deepEqual(await write(), [200, { count: 1 }]);
   assert.deepEqual(doors, ['prepare', 'set 1', 'prepare', 'set 1', 'set 2', 'prepare', 'set 3']);
   assert.deepEqual(
@@ -491,6 +496,13 @@ test('a phone’s write to its database is prepared, signed by the group’s sig
     { error: unsigned, kind: 'closed', refused: 'unsigned', words: unsigned },
   ]);
   assert.equal(doors.length, 8, 'prepared, and nothing carried');
+  refusing = false;
+  keeps = 422;
+  assert.deepEqual(
+    await write(),
+    [422, { took: 'fault' }],
+    'the current set’s refusal is reported',
+  );
 });
 
 // The group's signer picks each set's place (sign.js `setsSigned`; svrn-docs
@@ -580,4 +592,9 @@ test('the group’s signer picks each place, so it never signs one twice', async
   const kept = structuredClone(records.get('g/board'));
   assert.deepEqual(await sign('ada', 's7', [], '{"none":true}'), [], 'no set');
   assert.deepEqual(records.get('g/board'), kept, 'and nothing kept for it');
+  assert.deepEqual(
+    await sign('ada', 's6', ['ada/1']),
+    [['ada/2', 'ada/2 of 2 at 1000 by 07']],
+    'a fresh write can have the same prepare as a settled one',
+  );
 });

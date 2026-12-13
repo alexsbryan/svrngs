@@ -1262,10 +1262,10 @@ async function setWritten(request, where, ops) {
   if (signer instanceof Error) {
     return say('closed', signer.message, { refused: 'unsigned', words: signer.message });
   }
-  for (const [place, bytes] of signer.sets) {
+  for (const [place, bytes, sig] of signer.sets) {
     const took = await toDoor({ carry: bytes });
     if (took.ok || took.status === 422) confirmed.push(place);
-    if (!took.ok) return took;
+    if (!took.ok && (took.status !== 422 || sig === undefined || sig === prepared.sig)) return took;
   }
   return Response.json({ count: JSON.parse(prepared.prepared).count }, { headers: TOLD });
 }

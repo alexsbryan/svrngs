@@ -271,22 +271,20 @@ async function setsSigned(asked, label, now) {
   const lend = lendOf(asked, label);
   Object.assign(asked, { group: lend.group, app: lend.kind, pass: asked.authority.pass, ts: now });
   const id = `${lend.group}/${lend.kind}`;
-  /** @param {Signed} record */
-  const unconfirmed = (record) => record.sets.filter(([at]) => !asked.confirmed.includes(at));
   const drawn = () => [...crypto.getRandomValues(new Uint8Array(16))];
   for (;;) {
     /** @type {Signed | undefined} */
     const found = await signedSets('readonly', (objects) => objects.get(id));
     const was = found ?? { id, store: drawn(), counts: {}, sets: [] };
-    if (was.sets.some(([, , sig]) => sig === asked.sig)) return { sets: unconfirmed(was) };
+    const sets = was.sets.filter(([at]) => !asked.confirmed.includes(at));
+    if (sets.some(([, , sig]) => sig === asked.sig)) return { sets };
     const at = { store: was.store, seq: (was.counts[asked.by] ?? 0) + 1 };
     const [message, made, place] = set_checked(label, JSON.stringify({ ...asked, ...at }));
     if (message === undefined) return { sets: [] };
     if (message === null) throw new Told(made);
     const signature = await crypto.subtle.sign('Ed25519', signer.key, message);
     const set = set_sealed(made, store.hex(new Uint8Array(signature)));
-    /** @type {Signed['sets']} */
-    const sets = [...unconfirmed(was), [place, set, asked.sig]];
+    sets.push([place, set, asked.sig]);
     const record = { ...was, counts: { ...was.counts, [asked.by]: at.seq }, sets };
     const same = (/** @type {Signed | undefined} */ read) =>
       JSON.stringify(read) === JSON.stringify(found);

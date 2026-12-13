@@ -85,12 +85,6 @@ header_named!(
 );
 
 impl AppName {
-    /// A lent app by its word, owner of `<word>/…` in the group whose folders are `runs`; none if a folder has that
-    /// name. Asked each time: words come wired.
-    pub(crate) fn of_lent(word: &Program, runs: &svrngs_core::Runs) -> Option<Self> {
-        (!runs.brought.contains_key(word.as_str())).then(|| Self(word.0.clone()))
-    }
-
     /// The act this app's page asks for, `body` under `<name>/`
     /// ([`svrngs_core::grant::app_act`]): the one way a word reaches a part.
     pub fn act(&self, body: &[u8]) -> Option<serde_json::Value> {

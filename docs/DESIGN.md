@@ -913,6 +913,26 @@ entry. A program must explicitly accept the lend's kind in the request's
 A read capability grants reach, never signing a target's reply. The response
 header never reaches the page.
 
+On a computer, `Writes` supplies the current standing, declared audience,
+folder ownership and original correction target to the pinned Eudoxia
+community profile. Its `app::write` judges both `Through::Answer` and
+`Through::Route`. A carried app's recorded reader history is checked
+again under the journal lock after the body arrives. Stop leaves that
+history in place. A program's explicit append, a version Yes and the host's
+visit Stop each have their own `rail::Purpose`. The command checks the
+requested part or target against that same locked record. Give makes a
+record under its own prefix and consumes the typed `Append` result.
+
+`RingRail::commit_many` takes group journals in namespace order. Each
+group's entries stay in request order. Every group must pass before
+the first append. A refusal leaves every journal unchanged. A disk fault
+can leave a prefix, so the error names saved IDs and the uncertain IDs to
+check. The journals are the durable account. After releasing the locks,
+the origin carries the saved lines in request order. Only a successful
+reply counting that exact ID confirms delivery. A lost reply leaves
+local writes in place for replication. Never resend a service request
+to infer its result. A crash between appends can leave a partial answer.
+
 **Or a device that runs iroh.** `svrngs share <ticket> --alpn <alpn>`
 lends a device, such as a lamp on an ESP32, as a page. The running node
 dials it outward by the ticket's key on the device's ALPN, with this
@@ -997,17 +1017,21 @@ another of the group's computers when this one never held it — and from
   the fold (`budget.rs`, `Admission::writes_wait`, the number's one home);
   a stamp ahead of this computer's clock counts as now, since nothing
   refuses one, so the record is walked again at the clock: counted
-  under the group's write lock at this route (`Budgeted`), before a phone's
-  line is taken at `/carry`, and act by act on a lent app's
-  `x-svrngs-append` when the person's page asked for it. A program with the
-  token is the person, and outside it. Past it the app is refused `limit`,
+  under the group's write lock for this route, a new phone line at
+  `/carry`, or the entire group of entries in a lent answer to a page.
+  A verified ID held here spends no second slot. The reply still says
+  whether the record counts it now. Replication takes no local slot.
+  A program with the token speaks for the person on its computer and
+  is exempt from the app limit there. A lender seeing only the signed
+  line still paces a new `/carry`. If delivery stops, ordinary replication
+  can carry the saved entries. Past the limit the app is refused `limit`,
   429, with `Retry-After` and words naming the limit and the seconds. A
   phone rewinds only a first attempt refused as `limit`, alone in the queue
   and still the chain tip (`web/lend.js`, `carried`). A lost answer leaves
   the same signed bytes pending even if a second computer refuses them.
   An app writing past this
   computer's data lines for the hour is refused `limit` the same way
-  (`carried.rs` `paced_refused`). A correction that only voids is
+  (`rail.rs` `failed`). A correction that only voids is
   an entry every member keeps and is counted too, read by what it voids
   (`of_kind`, `Admission::app_of`).
 
@@ -1050,7 +1074,7 @@ Another type is refused `closed`; no header of the lend's arrives. And once a
 person has said yes to an app reading lends, it writes nothing to the record
 for them, through a Stop or a later version, as what it read may be in its storage: its class, a reader's, is part of
 the app's identity, refused by Eudoxia's kernel before any rule
-(`door.rs`, `eudoxia-community` `app::writes`). What it can still send is what a read's address holds,
+(`carried.rs` `Door::open_app`, `eudoxia-community` `app::writes`). What it can still send is what a read's address holds,
 to lenders of the kinds it declared in its group, and the open says so, and
 what a send carries, below. On a
 phone the lend's worker makes the answer anew by the same rule (`inert`,
@@ -1143,6 +1167,15 @@ code arrives from outside a person's rings (PLAN §2). A carried app comes to a 
 (below, "The home page") or as any folder dropped into the group's folder
 under `apps/`.
 
+**A phone database write** uses the same transaction as synchronization.
+A sync mark says a position was counted. A positive receipt needs the
+exact signature and an applied disposition at that position. A retained
+refusal stays a refusal (422), even after restart. A counted position
+without that evidence, including after pruning, is unconfirmed (503).
+The phone retains the bytes. When sending a backlog, the worker settles
+a permanent refusal for its own set and continues to the new one.
+Ordinary sync still asks for missing twins and advances its marks as before.
+
 **House rules** is the carried app where a house decides its rules
 (`apps/canon/`, brought as `House-rules`; `apps/canon/README.md`).
 canon-core, built to plain JavaScript, decides every answer on it: what is
@@ -1198,6 +1231,13 @@ has said in its `ready` that its Give reads by that rule, so every keeper
 reads the record alike, and from then on, whatever a later `ready` says.
 Any member whose computer has rootless Podman
 and lends from it may keep (the operator, 2026-10-26).
+
+Keeper checks the program's current owner on every Give edit. A fresh
+start reserves the name as stopped before resetting old volumes. A
+personal edit or cleanup applies only to the program it read. A failed
+reset can leave a stopped reservation. A failure to save the keeping
+marker after Keeper accepts a start is reported separately. These are
+local ownership checks. Isolated computers can still disagree.
 
 **What runs as you is what your group brought, and each new version is your
 own yes.** Bringing an app pins it: the folder acts that place its files
@@ -3388,8 +3428,9 @@ from the journal waits in PLAN §2.
   past it writes nothing and is refused `Paced` with the seconds until it
   may, counted from the stamps of its own lines of the last hour, which the
   journal keeps (`crates/svrngs-core/src/pace.rs`). Authority acts are never
-  paced. A commit of several data lines is judged as one, so it can pass
-  the hour's bound by at most its lines less one. That number and a folder
+  paced. Every data line in one command has to fit at once. The wait is
+  measured until that many fit. An answer larger than the entire allowance
+  has to be split. That number and a folder
   path's window are each computer's own, in its `bounds.json` (`node.rs`
   `BOUNDS_FILE`), the design's when absent; a field that does not read, or
   names no lines an hour, is said at start at warn with the file, the field

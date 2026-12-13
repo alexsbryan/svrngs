@@ -869,7 +869,11 @@ async fn appending(mut sock: impl origins::Conn) {
     let Some(head) = origins::read_head(&mut sock).await else {
         return;
     };
-    let acts = header_values(&head, "x-test-append").concat();
+    append_reply(sock, &head).await;
+}
+
+async fn append_reply(mut sock: impl origins::Conn, head: &str) {
+    let acts = header_values(head, "x-test-append").concat();
     let answer = format!("HTTP/1.1 303 See Other\r\nLocation: /\r\nx-svrngs-append: {acts}\r\nx-svrngs-contract: 9.9\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     let _ = sock.write_all(answer.as_bytes()).await;
     let _ = sock.shutdown().await;
@@ -878,7 +882,11 @@ async fn appending(mut sock: impl origins::Conn) {
 /// Each act of `node`'s copy of the group: its kind, whose it counts as and
 /// the key that signed it.
 fn written(node: &Node) -> Vec<(String, String, String)> {
-    let read = node.rail().admission(NS).unwrap();
+    written_in(node, NS)
+}
+
+fn written_in(node: &Node, group: &str) -> Vec<(String, String, String)> {
+    let read = node.rail().admission(group).unwrap();
     let ops = serde_json::to_value(read.wire()).unwrap();
     let ops = ops.as_array().unwrap().iter();
     ops.filter_map(|o| {
@@ -1041,7 +1049,17 @@ fn case(dir: &std::path::Path, file: &str) -> Option<serde_json::Value> {
 async fn the_contract_s_cases_of_a_service_s_answer_replay_on_a_computer() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (alex, sam) = wire_pair(alex_dir.path(), sam_dir.path()).await;
-    on_wire::serve(&sam, TELLY, appending);
+    let (seen, mut incoming) = tokio::sync::mpsc::unbounded_channel();
+    on_wire::serve(&sam, TELLY, move |mut sock| {
+        let seen = seen.clone();
+        async move {
+            let Some(head) = origins::read_head(&mut sock).await else {
+                return;
+            };
+            seen.send(head.clone()).unwrap();
+            append_reply(sock, &head).await;
+        }
+    });
     declare(sam_dir.path(), "events", TELLY, "events", &[]);
     let on = &on_wire::Browser::of(&alex);
     let label = Label::of(&signing(2).verifying_key().to_bytes(), "events");
@@ -1068,16 +1086,42 @@ async fn the_contract_s_cases_of_a_service_s_answer_replay_on_a_computer() {
         let acts = message["headers"]["x-svrngs-append"].as_str().unwrap();
         let before = written(&alex).len();
         let post = format!("POST /e HTTP/1.1\r\nConnection: close\r\nContent-Length: 0\r\nx-svrngs-append: events\r\nx-test-append: {acts}\r\n");
-        let (head, _) = asked_on(on, &host, &post).await;
+        let (head, body) = asked_on(on, &host, &post).await;
+        let at_service = incoming
+            .try_recv()
+            .expect("the service handled the request");
+        assert!(
+            at_service.starts_with("POST /e HTTP/1.1\r\n"),
+            "{at_service}"
+        );
+        assert_eq!(
+            header_values(&at_service, "x-svrngs-key"),
+            [actor_of(&signing(1))]
+        );
+        assert_eq!(
+            header_values(&at_service, "x-svrngs-contract"),
+            [svrngs_contract::CONTRACT]
+        );
         let expected = case(&dir, "refusal.json").or_else(|| case(&dir, "answer.json"));
         let expected = expected.unwrap();
         let refused = header_values(&head, "x-svrngs-refused");
-        assert_eq!(head[9..12], expected["status"].to_string(), "{at}: {head}");
+        crate::common::contract_case!(
+            "lentRequest",
+            assert_eq!(head[9..12], expected["status"].to_string(), "{at}: {head}")
+        );
         assert_eq!(
             refused.first().copied(),
             expected["kind"].as_str(),
             "{at}: {head}"
         );
+        if expected["status"] == 303 {
+            assert_eq!(header_values(&head, "location"), ["/"]);
+            assert!(body.is_empty(), "{at}: {body}");
+        } else {
+            let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(body["kind"], expected["kind"], "{at}: {body}");
+            assert!(!body["error"].as_str().unwrap().is_empty(), "{at}: {body}");
+        }
         let shown = header_values(&head, "x-svrngs-append");
         assert!(shown.is_empty(), "{at}: the page is never shown it: {head}");
         let wrote = written(&alex).split_off(before).into_iter();
@@ -1109,24 +1153,8 @@ async fn a_lent_app_s_answer_is_written_whole_or_not_at_all_at_its_budget() {
         let fixture = svrngs_core::tests_support::Fixture { act };
         alex.rail().commit(NS, &fixture).unwrap().unwrap();
     }
-    let host = {
-        let label = Label::of(&signing(2).verifying_key().to_bytes(), "events");
-        format!("{label}.localhost:{}", alex.api_addr().port())
-    };
-    let post = |acts: serde_json::Value| {
-        format!("POST /e HTTP/1.1\r\nConnection: close\r\nContent-Length: 0\r\nSec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{host}\r\nx-test-append: {acts}\r\n")
-    };
-    let coming = |n: u8| serde_json::json!({ "group": NS, "op": { "kind": "coming", "event": n } });
-    let on = &on_wire::Browser::of(&alex);
-    let written = |node: &Node| {
-        written(node)
-            .iter()
-            .filter(|(k, ..)| k == "events/coming")
-            .count()
-    };
 
-    let (head, answer) =
-        asked_on(on, &host, &post(serde_json::json!([coming(1), coming(2)]))).await;
+    let (head, answer) = events_answer(&alex, serde_json::json!([coming(1), coming(2)])).await;
     let page = format!("{head}{answer}");
     eprintln!("two acts, room for one: {page}");
     assert!(page.starts_with("HTTP/1.1 429"), "{page}");
@@ -1135,11 +1163,11 @@ async fn a_lent_app_s_answer_is_written_whole_or_not_at_all_at_its_budget() {
         "{page}"
     );
     assert!(!header_values(&head, "retry-after").is_empty(), "{head}");
-    assert_eq!(written(&alex), 0, "neither of the two is written");
+    assert_eq!(coming_here(&alex), 0, "neither of the two is written");
 
-    let (head, _) = asked_on(on, &host, &post(serde_json::json!([coming(3)]))).await;
+    let (head, _) = events_answer(&alex, serde_json::json!([coming(3)])).await;
     assert!(head.starts_with("HTTP/1.1 303"), "one act fits: {head}");
-    assert_eq!(written(&alex), 1, "and is written");
+    assert_eq!(coming_here(&alex), 1, "and is written");
     sam.net().close().await;
     alex.net().close().await;
 }
@@ -1680,7 +1708,10 @@ async fn a_programs_client_streams_the_real_activity_feed() {
     assert_eq!(events[1]["status"], 200, "{events:?}");
     assert_eq!(events[1]["in"], 2, "{events:?}");
     assert_eq!(events[1]["out"], 0, "{events:?}");
-    assert_eq!(events[0]["id"], events[1]["id"], "{events:?}");
+    crate::common::contract_case!(
+        "activity",
+        assert_eq!(events[0]["id"], events[1]["id"], "{events:?}")
+    );
 
     // A held lend is refused before Sam's service sees a second ask.
     let radio = serde_json::json!({ "port": TELLY, "kind": "app", "groups": [NS] });
@@ -1790,4 +1821,120 @@ async fn a_friend_s_lend_refused_after_it_opened_is_kept_once_on_each_computer()
         2,
         "the door's write and the test's: {written:?}"
     );
+}
+
+fn coming(event: u8) -> serde_json::Value {
+    serde_json::json!({ "group": NS, "op": { "kind": "coming", "event": event } })
+}
+
+fn coming_here(node: &Node) -> usize {
+    written(node)
+        .iter()
+        .filter(|(kind, ..)| kind == "events/coming")
+        .count()
+}
+
+async fn events_answer(alex: &Node, acts: serde_json::Value) -> (String, String) {
+    let label = Label::of(&signing(2).verifying_key().to_bytes(), "events");
+    let host = format!("{label}.localhost:{}", alex.api_addr().port());
+    let post = format!("POST /e HTTP/1.1\r\nConnection: close\r\nContent-Length: 0\r\nSec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{host}\r\nx-test-append: {acts}\r\n");
+    asked_on(&on_wire::Browser::of(alex), &host, &post).await
+}
+
+#[tokio::test]
+async fn a_bad_last_payload_leaves_no_prefix() {
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (alex, sam) = wire_pair(alex_dir.path(), sam_dir.path()).await;
+    on_wire::serve(&sam, TELLY, appending);
+    declare(sam_dir.path(), "events", TELLY, "events", &[]);
+
+    let second = serde_json::json!({"group": NS, "op": {"kind":"coming","event":1.5}});
+    let (head, answer) = events_answer(&alex, serde_json::json!([coming(1), second])).await;
+    assert!(head.starts_with("HTTP/1.1 400"), "{head} {answer}");
+    assert_eq!((coming_here(&alex), coming_here(&sam)), (0, 0));
+    sam.net().close().await;
+    alex.net().close().await;
+}
+
+#[tokio::test]
+async fn a_full_group_refuses_the_whole_answer_in_either_order() {
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (alex, sam) = wire_pair(alex_dir.path(), sam_dir.path()).await;
+    // Drive replication explicitly to distinguish immediate delivery from a later round.
+    alex.stop_sync();
+    sam.stop_sync();
+    on_wire::serve(&sam, TELLY, appending);
+    let replicate = |group| {
+        let theirs = sam.rail().digest(group).unwrap();
+        let (ops, _) = alex
+            .rail()
+            .ops_missing_from_within(group, &theirs, usize::MAX)
+            .unwrap();
+        sam.rail().ingest_all(group, &ops).unwrap();
+        assert_eq!(
+            alex.rail().digest(group).unwrap(),
+            sam.rail().digest(group).unwrap()
+        );
+    };
+    let both = [("alex", 1), ("sam", 2)]
+        .map(|(p, k)| (Person::parse(p).unwrap(), vec![actor_of(&signing(k))]));
+    for node in [&alex, &sam] {
+        node.rail()
+            .set_seed("trip", &Roster::new(both.clone().into_iter().collect()))
+            .unwrap();
+    }
+    let at = lend::lends_dir(sam_dir.path());
+    std::fs::create_dir_all(&at).unwrap();
+    let body = serde_json::json!({ "port": TELLY, "kind": "events", "limit": 3, "reads": [], "groups": [NS,"trip"] });
+    std::fs::write(at.join("events.json"), svrngs_node::node::approving(&body)).unwrap();
+    let secrets = lend::secret_dir(sam_dir.path(), &LendName::parse("events").unwrap());
+    declared::write_declared_in(&secrets, "authorization", ALEXS).unwrap();
+    let full: Vec<_> = (0..svrngs_core::budget::WRITES_AN_HOUR)
+        .map(|n| {
+            RailAct::from_json(
+                serde_json::json!({"op":"record","payload":{"kind":"events/old","n":n}}),
+            )
+            .unwrap()
+        })
+        .collect();
+    alex.rail()
+        .commit("trip", &svrngs_core::tests_support::Batch(full))
+        .unwrap()
+        .unwrap();
+    replicate("trip");
+    let trip = |node: &Node| {
+        written_in(node, "trip")
+            .iter()
+            .filter(|(kind, ..)| kind == "events/coming")
+            .count()
+    };
+    let second = serde_json::json!({"group":"trip","op":{"kind":"coming","event":2}});
+    for (order, batch) in [
+        ("full first", serde_json::json!([second, coming(1)])),
+        ("full last", serde_json::json!([coming(1), second])),
+    ] {
+        let (head, answer) = events_answer(&alex, batch).await;
+        assert!(head.starts_with("HTTP/1.1 429"), "{head} {answer}");
+        assert_eq!((coming_here(&alex), coming_here(&sam)), (0, 0), "{order}");
+        assert_eq!((trip(&alex), trip(&sam)), (0, 0), "{order}");
+    }
+    // The token exempts the program locally. The lender still paces a new /carry at its own copy.
+    let label = Label::of(&signing(2).verifying_key().to_bytes(), "events");
+    let host = format!("{label}.localhost:{}", alex.api_addr().port());
+    let acts = serde_json::json!([coming(1), second, coming(3)]);
+    let post = format!("POST /e HTTP/1.1\r\nConnection: close\r\nContent-Length: 0\r\nx-svrngs-append: events\r\nx-test-append: {acts}\r\n");
+    let (head, answer) = asked_on(&on_wire::Browser::of(&alex), &host, &post).await;
+    assert!(
+        head.starts_with("HTTP/1.1 502") && answer.contains("Saved on this computer"),
+        "{head} {answer}"
+    );
+    assert_eq!((coming_here(&alex), coming_here(&sam)), (2, 1));
+    assert_eq!((trip(&alex), trip(&sam)), (1, 0));
+    // Ordinary replication closes both gaps, without repeating the service request.
+    replicate("trip");
+    replicate(NS);
+    assert_eq!((coming_here(&alex), coming_here(&sam)), (2, 2));
+    assert_eq!((trip(&alex), trip(&sam)), (1, 1));
+    sam.net().close().await;
+    alex.net().close().await;
 }

@@ -2,6 +2,7 @@
 repository made here: a document released as 1.0, under contract/released/ there, then changes. Each plant below is a
 check's, watched failing (docs/CHECKS.md, "The app contract's releases"). oasdiff runs for real, as the gate image
 pins it. No GIT_* variable reaches git, so under the pre-commit hook it never writes the index of the commit made."""
+import json
 import os
 import shutil
 import subprocess
@@ -104,6 +105,40 @@ WHY_REQUIRED = ("required: [op]", "required: [op, why]")
 WHY_OPTIONAL = ("corrects: { type: string }", "corrects: { type: string }\n        why: { type: string }")
 CORRECTS_BOUNDED = ("corrects: { type: string }", "corrects: { type: string, maxLength: 64 }")
 NO_MIGRATION = ("        migration: Read each group's folders from GET /v1/groups.\n", "")
+
+
+class Cases(unittest.TestCase):
+    def test_only_the_exact_set_of_exercised_operations_passes(self):
+        with tempfile.TemporaryDirectory() as at:
+            root = Path(at)
+            (root / "contract").mkdir()
+            receipts = root / "cases"
+            receipts.mkdir()
+            path = {"get": {"operationId": "read", "deprecated": True}, "parameters": []}
+            hook = {"post": {"operationId": "request"}}
+
+            def check(status, message):
+                doc = {"paths": {"/read": path}, "webhooks": {"service": hook}}
+                (root / "contract/svrngs.json").write_text(json.dumps(doc))
+                run = subprocess.run([sys.executable, CHECK, "--cases", receipts], cwd=root, env=ENV,
+                                     text=True, capture_output=True)
+                self.assertEqual(run.returncode, status, run.stdout + run.stderr)
+                self.assertIn(message, run.stdout)
+
+            (receipts / "read").touch()
+            (receipts / "request").write_text("case.rs:1")
+            check(1, "missing ['read']")
+            (receipts / "read").write_text("case.rs:2")
+            check(0, "2 exercised")
+            (receipts / "request").rename(receipts / "stale")
+            check(1, "missing ['request'], unknown ['stale']")
+            (receipts / "stale").unlink()
+            hook["post"]["operationId"] = "read"
+            check(1, "repeated ids ['read']")
+            (receipts / "read").unlink()
+            path.clear()
+            hook.clear()
+            check(1, "0 exercised")
 
 
 class Releases(unittest.TestCase):

@@ -137,6 +137,12 @@ step() {  # step <name> <command...>
   # SVRNGS_ONE could-not-judge where it passed (2026-12-03), and
   # the cheap steps run before the whole run empties the notes, below.
   rm -f "$unjudged" "$unran"
+  # Only an unfiltered tests step covers every operation. Each run starts without receipts.
+  local SVRNGS_CASES
+  if [ "$name" = tests ] && [ -z "${SVRNGS_RUN:-}" ]; then
+    SVRNGS_CASES=$(mktemp -d "$PWD/target/contract-cases.XXXXXXXX") || exit 1
+    export SVRNGS_CASES
+  fi
   git ls-files --others --exclude-standard >/tmp/svrngs-check.$$.untracked
   times >/tmp/svrngs-check.$$.cpu
   # Without fd 9, the lock, so it goes when this shell does, whatever a step leaves running (docs/CHECKS.md).
@@ -155,6 +161,9 @@ step() {  # step <name> <command...>
   if [ $status != 0 ] && [ -z "$left" ] && ((SECONDS - began < limit)); then
     SVRNGS_STEP=$name timeout "$limit" python3 scripts/again.py "$name" /tmp/svrngs-check.$$ "$@" 9>&- >/tmp/svrngs-check.$$.again 2>&1 && status=0
     cat /tmp/svrngs-check.$$.again >>/tmp/svrngs-check.$$
+  fi
+  if [ -n "${SVRNGS_CASES:-}" ]; then
+    python3 scripts/contract.py --cases "$SVRNGS_CASES" >>/tmp/svrngs-check.$$ 2>&1 || status=1
   fi
   if [ $status = 0 ] && [ -s "$unran" ]; then verdict=never-ran; echo "never-ran  $name ($((SECONDS - began)) s): $(cat "$unran")"; failed=1
   elif [ $status = 0 ] && [ -s "$unjudged" ]; then verdict=could-not-judge; echo "could-not-judge $name ($((SECONDS - began)) s): $(cat "$unjudged")"

@@ -77,13 +77,17 @@ pub enum Took {
     /// A second set at a place where this copy keeps one: taken too, and
     /// named in the ask, since a mark that counts the place fetches neither.
     Twin,
-    /// Counted here already: passed by.
+    /// Counted here already: passed by. A phone receipt also proved its signature was taken.
     Held,
+    /// A phone's exact set has no retained outcome at this counted place.
+    Unconfirmed,
     /// Device not yet bound here, or schema not yet held: dropped as never come, mark unmoved, so it is sent again once
     /// the record or widest schema lands.
     NotYet,
     /// Refused for good, alike on every copy: counted, never applied.
     Refused,
+    /// A phone's signed rows did not fit the database.
+    Invalid,
     /// Its signature isn't its device's: dropped as if it never came, its
     /// mark unmoved.
     NotItsDevice,
@@ -242,17 +246,30 @@ pub(crate) fn recorded(tables: &BTreeMap<String, Table>) -> String {
 
 /// How a set is kept here, as `svrngs_sets.kept` says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i64)]
 pub(crate) enum Kept {
     /// Applied, and sent to a member that lacks it.
     Taken,
     /// Refused for good: its place and signature alone, no bytes, so a
     /// second set at its place is judged, never passed by as held.
     Refused,
+    Invalid,
 }
 
 impl ToSql for Kept {
     fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
         Ok((*self as i64).into())
+    }
+}
+
+impl Kept {
+    fn reported(stored: i64, applied: Took, receipt: bool) -> Took {
+        match stored {
+            k if k == Self::Taken as i64 => applied,
+            k if k == Self::Invalid as i64 && receipt => Took::Invalid,
+            k if k == Self::Refused as i64 || k == Self::Invalid as i64 => Took::Refused,
+            _ => Took::Fault,
+        }
     }
 }
 
@@ -310,7 +327,7 @@ fn keep(conn: &Connection, (set, site): (&Set, Site), rows: Option<&Valid>, kept
     let home = set.phone.as_ref().map_or(&set.head.device, |p| &p.home);
     let sited = "INSERT OR IGNORE INTO svrngs_sites (site, device, home) VALUES (?1, ?2, ?3)";
     conn.execute(sited, params![site, set.head.device, home])?;
-    let bytes = (kept != Kept::Refused).then(|| postcard::to_allocvec(set).expect("a set is written in memory"));
+    let bytes = (kept == Kept::Taken).then(|| postcard::to_allocvec(set).expect("a set is written in memory"));
     let sql = "INSERT OR IGNORE INTO svrngs_sets (site, seq, sig, kept, bytes) VALUES (?1, ?2, ?3, ?4, ?5)";
     conn.execute(sql, params![site, seq, set.head.sig, kept, bytes])?;
     count(conn, (site, seq))
@@ -487,6 +504,15 @@ impl Db {
     /// Takes `call` in one transaction, each set ending one of the four ways ([`Took`]); a full call adopts trusted
     /// marks, not past faults or unbound sites.
     pub fn ingest(&self, call: &Call, binds: &Binds, from: Option<&Device>) -> Result<Vec<(Place, Took)>, Refused> {
+        self.receive(call, binds, (from, false))
+    }
+
+    fn receive(
+        &self,
+        call: &Call,
+        binds: &Binds,
+        (from, receipt): (Option<&Device>, bool),
+    ) -> Result<Vec<(Place, Took)>, Refused> {
         let mut sets: Vec<&Set> = call.sets.iter().collect();
         sets.sort_by(|a, b| a.head.cmp(&b.head));
         let mut conn = self.conn();
@@ -499,7 +525,7 @@ impl Db {
         let twins: BTreeSet<Place> = call.ask.twins.iter().map(|(place, _)| *place).collect();
         for set in sets {
             let place = (self.site_of(&set.head), set.head.seq);
-            let took = self.take((&mut tx, &file), (set, place.0), (&mut room, &twins)).unwrap_or_else(|e| {
+            let took = self.take((&mut tx, &file), (set, place.0), (&mut room, &twins, receipt)).unwrap_or_else(|e| {
                 tracing::warn!(target: "state", group = self.group, app = self.app, device = %set.head.device, seq = set.head.seq.get(), %e, "state: a set this copy couldn't apply, its mark held");
                 Took::Fault
             });
@@ -542,7 +568,7 @@ impl Db {
             sets: vec![set],
             ..Call::default()
         };
-        let took = self.ingest(&call, binds, None)?;
+        let took = self.receive(&call, binds, (None, true))?;
         Ok(took.first().map_or(Took::Fault, |(_, took)| *took))
     }
 
@@ -604,19 +630,22 @@ impl Db {
         &self,
         (tx, file): (&mut Transaction, &File),
         (set, site): (&Set, Site),
-        (room, twins): (&mut Room, &BTreeSet<Place>),
+        (room, twins, receipt): (&mut Room, &BTreeSet<Place>, bool),
     ) -> rusqlite::Result<Took> {
         // Its signature first, before anything in it is read.
         if !self.signed(set) {
             return Ok(Took::NotItsDevice);
         }
-        // An unbound device's set is dropped as never come; the record's exchange runs first in every dial, so it is
-        // sent again once its admission lands.
+        let sigs = "SELECT sig, kept FROM svrngs_sets WHERE site = ?1 AND seq = ?2";
+        let sigs: Vec<(Sig, i64)> = rows(tx, sigs, params![site, set.head.seq], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let exact = sigs.iter().find(|(sig, _)| *sig == set.head.sig);
+        if receipt && let Some((_, kept)) = exact {
+            return Ok(Kept::reported(*kept, Took::Held, receipt));
+        }
+        // A set whose signer is unbound waits for the record exchange.
         if !room.binds.binds(&set.head.device) {
             return Ok(Took::NotYet);
         }
-        let sigs = "SELECT sig FROM svrngs_sets WHERE site = ?1 AND seq = ?2";
-        let sigs: Vec<Sig> = rows(tx, sigs, params![site, set.head.seq], |r| r.get(0))?;
         let counted = "SELECT ?2 <= coalesce(mark, 0) OR EXISTS (SELECT 1 FROM svrngs_above WHERE site = ?1 AND seq = ?2), \
             coalesce(mark, 0), EXISTS (SELECT 1 FROM svrngs_sites WHERE site = ?1) \
             FROM (SELECT (SELECT mark FROM svrngs_marks WHERE site = ?1) AS mark)";
@@ -631,10 +660,12 @@ impl Db {
             self.copied.store(true, Relaxed);
             return Ok(Took::Fault);
         }
-        // Counted with no set kept here, it was pruned and is passed by, unless the call names it a twin, so a twin
-        // reaches a copy that pruned its pair.
-        let pruned = counted && sigs.is_empty() && !twins.contains(&(site, set.head.seq));
-        if sigs.contains(&set.head.sig) || pruned {
+        // A twin may have been pruned even if another signature remains here.
+        if receipt && counted {
+            return Ok(Took::Unconfirmed);
+        }
+        // A sync call naming a twin can still reach a copy that pruned its pair.
+        if exact.is_some() || counted && sigs.is_empty() && !twins.contains(&(site, set.head.seq)) {
             return Ok(Took::Held);
         }
         // Rows it adds to the ask: a new site, a set above a gap, a second set at a place (two rows); past its device's
@@ -656,7 +687,7 @@ impl Db {
         if set.head.schema != file.schema && judged.as_ref().is_err_and(lacks) {
             return Ok(Took::NotYet);
         }
-        let judged = judged.map_err(|_| Kept::Refused);
+        let judged = judged.map_err(|_| Kept::Invalid);
         // Owned rows by Eudoxia's rule (`owned.rs`): one waiting on a cut of a row's person is dropped like an unbound
         // set, resent once the Remove lands.
         let Some(judged) = owned::kept(judged, &file.tables, room.binds, device) else {
@@ -667,13 +698,11 @@ impl Db {
         }
         // Rolled back and released as it drops on any `?`.
         let sp = tx.savepoint()?;
-        let took = match judged {
-            Ok(valid) => keep(&sp, (set, site), Some(&valid), Kept::Taken).map(|()| Took::Taken)?,
-            Err(refused) => keep(&sp, (set, site), None, refused).map(|()| Took::Refused)?,
-        };
+        let (kept, valid) = judged.as_ref().map_or_else(|k| (*k, None), |v| (Kept::Taken, Some(v)));
+        keep(&sp, (set, site), valid, kept)?;
         sp.commit()?;
         room.add(device, adds);
-        let twin = took == Took::Taken && !sigs.is_empty();
-        Ok(if twin { Took::Twin } else { took })
+        let applied = if sigs.is_empty() { Took::Taken } else { Took::Twin };
+        Ok(Kept::reported(kept as i64, applied, receipt))
     }
 }
