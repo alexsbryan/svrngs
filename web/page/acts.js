@@ -153,10 +153,13 @@ export const view = {
 async function carry(group, why, kept = group) {
   try {
     for (const line of /** @type {Line[]} */ (group.unsent)) {
-      await through(group, '/carry', line);
+      const refusal = store.unconfirmed(line, await through(group, '/carry', line));
+      if (refusal) throw new Error(refusal);
+      kept = await store.opened(group, (latest) => {
+        latest.unsent = latest.unsent?.filter((pending) => pending.id !== line.id);
+      });
     }
-    const opened = await store.opened({ ...group, unsent: [] });
-    return { type: 'acted', group: opened, why: `${why}, and carried` };
+    return { type: 'acted', group: kept ?? group, why: `${why}, and carried` };
   } catch (/** @type {any} */ error) {
     return { type: 'unacted', group: kept, why: error.message };
   }
@@ -175,16 +178,15 @@ async function running(group, app) {
     store.unseal(group),
     through(group, '/runs', app),
   ]);
-  const at = group.line ?? { seq: -1, id: null };
-  const now = Math.floor(Date.now() / 1000);
   const files = JSON.stringify(sign?.files ?? null);
-  const line = JSON.parse(core.sign_yes(key, group.id, now, at.seq + 1, at.id, app, files));
-  const carried = await store.opened({
-    ...group,
-    line: { seq: line.seq, id: line.id },
-    unsent: [...(group.unsent ?? []), line],
+  const carried = await store.opened(group, (latest) => {
+    const { seq, id } = latest.line ?? { seq: -1, id: null };
+    const now = Math.floor(Date.now() / 1000);
+    const line = JSON.parse(core.sign_yes(key, group.id, now, seq + 1, id, app, files));
+    latest.line = { seq: line.seq, id: line.id };
+    (latest.unsent ??= []).push(line);
   });
-  return carry(carried, `line ${line.seq} signed`);
+  return carry(carried, `line ${carried.line?.seq} signed`);
 }
 /** @type {Io<Effect, PageMessage>} */
 export const io = {
@@ -194,7 +196,9 @@ export const io = {
   stopping: async ({ group, label }) => {
     /** @type {Said} */
     const stop = { said: 'stop', at: Math.floor(Date.now() / 1000) };
-    const opened = await store.opened({ ...group, reads: { ...group.reads, [label]: stop } });
+    const opened = await store.opened(group, (latest) => {
+      (latest.reads ??= {})[label] = stop;
+    });
     return { type: 'acted', group: opened, why: `${label}'s reads stopped here` };
   },
 };

@@ -1001,8 +1001,11 @@ another of the group's computers when this one never held it — and from
   line is taken at `/carry`, and act by act on a lent app's
   `x-svrngs-append` when the person's page asked for it. A program with the
   token is the person, and outside it. Past it the app is refused `limit`,
-  429, with `Retry-After` and words naming the limit and the seconds; on a phone the line is let go and its
-  chain rewound (`web/lend.js`, `carried`). An app writing past this
+  429, with `Retry-After` and words naming the limit and the seconds. A
+  phone rewinds only a first attempt refused as `limit`, alone in the queue
+  and still the chain tip (`web/lend.js`, `carried`). A lost answer leaves
+  the same signed bytes pending even if a second computer refuses them.
+  An app writing past this
   computer's data lines for the hour is refused `limit` the same way
   (`carried.rs` `paced_refused`). A correction that only voids is
   an entry every member keeps and is counted too, read by what it voids

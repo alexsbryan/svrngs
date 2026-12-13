@@ -1125,9 +1125,7 @@ async function shimmed({ where, jar, path }, res, answer, headed) {
 async function writing(request, lend) {
   await (loaded ??= init({ module_or_path: store.runtime() }));
   const act = app_act(lend.kind, new Uint8Array(await request.arrayBuffer()));
-  if (!act) {
-    return say('path', 'an act is JSON, {op} or {corrects, op}');
-  }
+  if (!act) return say('path', 'an act is JSON, {op} or {corrects, op}');
   return signed(lend, /** @type {string} */ (lend.group), act, handed.pass);
 }
 
@@ -1162,13 +1160,9 @@ async function appended(lend, named) {
   }
   // Every act is shaped, and a pass that writes is a member's, whose open
   // names its group.
-  for (const act of acts) {
-    const res = await signed(
-      lend,
-      /** @type {string} */ (handed.group),
-      /** @type {string} */ (act),
-      handed.writes,
-    );
+  const group = /** @type {string} */ (handed.group);
+  for (const act of /** @type {string[]} */ (acts)) {
+    const res = await signed(lend, group, act, handed.writes);
     if (!res.ok) return res;
   }
   return null;
@@ -1193,8 +1187,7 @@ function shaped(lend, act) {
 /** @param {Parameters<typeof writeSigned>} args */
 function signed(...args) {
   const next = signing.then(() => writeSigned(...args));
-  signing = next.catch(() => {});
-  return next;
+  return (signing = next.catch((error) => say('closed', error.message)));
 }
 
 // How long, in ms, the group's signer has to approve a line.
@@ -1285,35 +1278,37 @@ async function setWritten(request, where, ops) {
  * @returns {Promise<Response>}
  */
 async function writeSigned(lend, group, act, grant) {
-  const at = handed.line ?? { seq: -1, id: null };
+  const current = handed;
+  const held = await store.lendKept(`pass ${OWN}`);
+  if (held?.pass !== current.pass) return say('closed', 'Open the app again to write.');
+  const at = held.line ?? { seq: -1, id: null };
   const stamp = Math.floor(Date.now() / 1000);
   // The line as it is signed, by `by`: the grant asked, then the one approved.
   /** @param {string} by */
-  const lineBy = (by) => unsigned_line(handed.holder, group, stamp, at.seq + 1, at.id, act, by);
-  const draft = lineBy(grant)[0];
-  let permitted;
-  try {
-    permitted = await approved(group, draft);
-  } catch (/** @type {any} */ error) {
-    return say('closed', error.message);
-  }
+  const lineBy = (by) => unsigned_line(current.holder, group, stamp, at.seq + 1, at.id, act, by);
+  const permitted = await approved(group, lineBy(grant)[0]);
   const [unsigned, message] = lineBy(permitted);
-  const sig = await crypto.subtle.sign('Ed25519', handed.key, message);
+  const sig = await crypto.subtle.sign('Ed25519', current.key, message);
   const line = { ...JSON.parse(unsigned), sig: store.hex(new Uint8Array(sig)) };
-  handed = {
-    ...handed,
-    line: { seq: line.seq, id: line.id },
-    unsent: [...(handed.unsent ?? []), [group, line]],
-  };
-  await store.lendKeep(`pass ${OWN}`, handed);
-  // `unsent` is set just above, and below each time `handed` is.
-  const carrying = /** @type {Unsent[]} */ (handed.unsent).length;
+  // The same holder can sign in a second worker. Never send a line whose predecessor lost the race.
+  const queued = await store.changePass(OWN, (latest) => {
+    if (latest?.pass !== current.pass || latest.line?.id !== held.line?.id) return;
+    latest.line = { seq: line.seq, id: line.id };
+    (latest.unsent ??= []).push([group, line]);
+    return latest;
+  });
+  const carrying = queued.unsent.length;
   trace(`RUNTIME: an act of ${lend.kind} signed as line ${line.seq}, ${carrying} to carry`);
   // A line is the same bytes at every computer, which takes it once by its
   // id (rail.rs `carry`), so the next computer lending the app is asked it.
   for (let tries = 0; ; tries++) {
     try {
-      return judged(lend, await carried(lend));
+      const refused = await carried(lend, queued.unsent, tries === 0);
+      if (refused) return refused;
+      // Only the caller's new line is returned, never a prior holder's grant or a peer's response body.
+      const { id, seq, actor: by, ts_unix } = line;
+      const written = { id, seq, actor: by, ts_unix, namespace: group, op: line, counted: true };
+      return Response.json(written, { headers: TOLD });
     } catch (error) {
       letGo(lend);
       trace(`RUNTIME: lines not carried: ${String(error)}`);
@@ -1345,62 +1340,51 @@ async function posted(lend, path, text, headers = []) {
 }
 
 // Each line not yet carried (`unsent`) taken to the lend's computer in
-// turn, and let go of once taken, until one is not: the answer to the
-// last one sent.
+// turn. Stop on the first unconfirmed entry. A later success cannot erase an earlier refusal.
 /**
  * @param {Passed} lend
- * @returns {Promise<Response>}
+ * @param {Unsent[]} queue
+ * @param {boolean} first
+ * @returns {Promise<Response | null>}
  */
-async function carried(lend) {
-  /** @type {Response | undefined} */
-  let res;
-  for (const carrying of /** @type {Unsent[]} */ (handed.unsent)) {
-    res = await posted(lend, '/carry', JSON.stringify(carrying));
-    trace(
-      `RUNTIME: line ${carrying[1].seq} carried to ${lend.person}'s computer, answered ${res.status}`,
-    );
-    if (res.status === 429) {
-      // Past the app's budget (carried.rs `spent`), never to be taken: this
-      // line and those signed after it are let go, so the next write signs
-      // its place in the chain afresh.
-      const { seq, prev } = carrying[1];
-      handed = { ...handed, line: prev ? { seq: seq - 1, id: prev } : undefined, unsent: [] };
-      await store.lendKeep(`pass ${OWN}`, handed);
-    }
-    if (!res.ok) break;
-    handed = {
-      ...handed,
-      unsent: /** @type {Unsent[]} */ (handed.unsent).filter(
-        (unsent) => unsent[1].id !== carrying[1].id,
-      ),
-    };
-    await store.lendKeep(`pass ${OWN}`, handed);
+async function carried(lend, queue, first) {
+  for (const [group, line] of queue) {
+    const res = await posted(lend, '/carry', JSON.stringify([group, line]));
+    trace(`RUNTIME: line ${line.seq} carried to ${lend.person}'s computer, answered ${res.status}`);
+    // Only this write on its first attempt can be known to have reached no other computer.
+    const rewind =
+      first &&
+      queue.length === 1 &&
+      res.status === 429 &&
+      res.headers.get(HEADER.REFUSED) === 'limit';
+    if (!res.ok && !rewind) return judged(lend, res);
+    const why = res.ok ? store.unconfirmed(line, await res.json()) : null;
+    if (why) return say('closed', why);
+    await store.changePass(OWN, (latest) => {
+      if (rewind) {
+        if (latest.line?.id !== line.id) return latest;
+        latest.line = line.prev ? { seq: line.seq - 1, id: line.prev } : undefined;
+      }
+      latest.unsent = /** @type {Unsent[]} */ (latest.unsent).filter(
+        ([, pending]) => pending.id !== line.id,
+      );
+      return latest;
+    });
+    if (rewind) return res;
   }
-  // `writeSigned` called this with the line it signed in `unsent`, so one
-  // was sent.
-  return /** @type {Response} */ (res);
+  return null;
 }
 
-// The lend's computer's answer `res` to the last line carried, as the page
-// is told it.
+// Tell the page why a computer refused this line, including the older protocol's refusal.
 /**
  * @param {Passed} lend
  * @param {Response} res
  */
-async function judged(lend, res) {
+function judged(lend, res) {
   // A computer on an older svrngs takes no signed line: kept, said.
-  if (!res.ok && !links(lend.version)) {
-    const words = `${lend.person}’s computer runs an older svrngs: what you write here reaches your group when a computer on the new svrngs is on.`;
-    return say('older', words);
-  }
-  // Taken but not counted: the fold refused it (svrngs-core `Grant`), said
-  // to the page, never as saved.
-  /** @type {{ counted?: boolean } | null} */
-  const said = res.ok ? await res.json() : null;
-  if (said?.counted === false) {
-    return say('closed', 'your group does not count it');
-  }
-  return said ? Response.json(said, { headers: TOLD }) : res;
+  if (links(lend.version)) return res;
+  const words = `${lend.person}’s computer runs an older svrngs: what you write here reaches your group when a computer on the new svrngs is on.`;
+  return say('older', words);
 }
 
 // The lend's computer did not answer: a person's tab is shown its person's

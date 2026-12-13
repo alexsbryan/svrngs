@@ -4,7 +4,7 @@
 // this origin's holder holds for this lend and the lends it reads, the
 // holder's bytes when this origin keeps none, the lends, the relay and the
 // page to ask for another pass — never the person's key, which no lend's
-// origin holds. Kept in this origin's store (store.js `lendKeep`), handed
+// origin holds. Kept in this origin's store (store.js `changePass`), handed
 // to the lend's worker in memory (Safari's worker on an iPhone read nothing
 // its page had kept, 2026-10-05), and the lend opened, which the worker
 // serves.
@@ -143,22 +143,26 @@ async function issued(handed, saved) {
 
 // The open this page starts from, and the holder's bytes when they came
 // with it, to hand the worker should it not take the key.
-/** @typedef {{ handed: Handed, seed?: string | null }} Begun */
+/** @typedef {{ handed: Handed, seed?: string | null, previous?: string }} Begun */
 
 async function start() {
   const asked = new URLSearchParams(location.search);
   const begun = location.hash.length > 1 ? await handedHere() : await handedKept(asked);
   if (!begun) return;
   const { handed } = begun;
-  // `withHolder` gave it its key, or it was kept with one.
+  // A stored CryptoKey and one newly imported from the handoff must prove the same identity.
   if (!(await holderMatches(/** @type {CryptoKey} */ (handed.key), handed.holder)))
     throw new Error('the key is not the holder the group page named');
-  await store.lendKeep(`pass ${handed.label}`, handed);
+  // A worker can commit an entry while this page checks the key. Only replace the credentials.
+  if ('previous' in begun)
+    await store.changePass(handed.label, (latest) => {
+      if (latest?.pass !== begun.previous) return;
+      if (latest?.holder === handed.holder) handed.line = latest.line;
+      handed.unsent = latest?.unsent;
+      return handed;
+    });
   console.debug(`OPEN: ${handed.label}'s open is this browser's, its holder proved and kept`);
-  if (!('serviceWorker' in navigator)) {
-    say('This browser cannot open it.');
-    return;
-  }
+  if (!('serviceWorker' in navigator)) return say('This browser cannot open it.');
   await handedOn(begun, asked);
 }
 
@@ -175,41 +179,19 @@ async function handedHere() {
   if (!(await checked(handed))) return null;
   // Lines the last pass's holder signed and no computer took yet go on
   // with this one (lend.js `writing`), each under the pass it was signed with.
-  const was = /** @type {Handed | undefined | null} */ (
-    await store.lendKept(`pass ${handed.label}`).catch(() => null)
-  );
-  if (was?.unsent && was.unsent.length > 0) handed.unsent = was.unsent;
-  if (!(await withHolder(handed, was))) {
+  /** @type {Handed | undefined} */
+  const was = await store.lendKept(`pass ${handed.label}`);
+  const seed = handed.seed;
+  if (seed) {
+    const key = holderKey(seed, handed);
+    handed.key = await crypto.subtle.importKey('jwk', key, 'Ed25519', false, ['sign']);
+    if (!handed.raw) delete handed.seed;
+  } else if (was?.key && was.holder === handed.holder) handed.key = was.key;
+  else {
     location.replace(`${handed.page}#open=${handed.label}&anew`);
     return null;
   }
-  const seed = handed.seed;
-  if (!handed.raw) delete handed.seed;
-  return { handed, seed };
-}
-
-// The holder, a key no script here can copy (DESIGN §3): imported once from the bytes the group's page hands, kept
-// as itself, the bytes kept only when a lend of the open is at a door
-// taking no holder's link, which the worker dials as. A pass to the
-// holder kept (`was`) goes on with its key and its chain; one to a holder
-// not kept here asks the group's page for a new one: whether `handed`
-// has its holder.
-/**
- * @param {Handed} handed
- * @param {Handed | undefined | null} was
- */
-async function withHolder(handed, was) {
-  if (handed.seed) {
-    const key = holderKey(handed.seed, handed);
-    handed.key = await crypto.subtle.importKey('jwk', key, 'Ed25519', false, ['sign']);
-    return true;
-  }
-  if (was?.key && was.holder === handed.holder) {
-    handed.key = was.key;
-    handed.line = was.line;
-    return true;
-  }
-  return false;
+  return { handed, seed, previous: was?.pass };
 }
 
 // The open this origin kept for the lend `for` names, asked for by its
@@ -221,9 +203,8 @@ async function withHolder(handed, was) {
  */
 async function handedKept(asked) {
   const name = asked.get('for');
-  const handed = name
-    ? /** @type {Handed | undefined} */ (await store.lendKept(`pass ${name}`))
-    : undefined;
+  /** @type {Handed | undefined} */
+  const handed = name ? await store.lendKept(`pass ${name}`) : undefined;
   if (!handed) {
     say('Open this from your group’s page.');
     return null;

@@ -9,6 +9,7 @@
 // a_yes_runs_the_new_version_for_its_person_alone_from_a_computer_or_a_phone
 // and a_phone_brings_from_the_shelf_through_the_computer_it_reaches.
 
+import { unconfirmed } from '../../store.js?v=__VERSION__';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
@@ -198,7 +199,15 @@ test('the phone’s yes to a new version is signed as its next line and carried'
           return JSON.stringify({ seq, id: `line-${seq}` });
         },
       }),
-      store: { unseal: async () => 'KEY', opened: async (group) => group },
+      store: {
+        unconfirmed,
+        unseal: async () => 'KEY',
+        opened: async (group, edit) => {
+          const latest = structuredClone(group);
+          edit(latest);
+          return latest;
+        },
+      },
       through: async (group, path, body) => {
         asked.push([path, body]);
         if (path === '/runs') return { sign };
@@ -208,7 +217,12 @@ test('the phone’s yes to a new version is signed as its next line and carried'
     return { running, asked, signed };
   };
   const group = { id: 'house', line: { seq: 4, id: 'line-4' }, unsent: [] };
-  const done = run(async () => ({}));
+  for (const reply of [{}, { id: 'wrong', counted: true }, { id: 'line-5', counted: false }]) {
+    const pending = await run(async () => reply).running(group, 'Money');
+    assert.equal(pending.type, 'unacted');
+    assert.equal(pending.group.unsent.length, 1);
+  }
+  const done = run(async () => ({ id: 'line-5', counted: true }));
   const acted = await done.running(group, 'Money');
   assert.deepEqual(data(done.signed), [['KEY', 'house', 5, 'line-4', 'Money', files]]);
   assert.deepEqual(

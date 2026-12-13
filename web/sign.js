@@ -291,13 +291,8 @@ async function setsSigned(asked, label, now) {
     const same = (/** @type {Signed | undefined} */ read) =>
       JSON.stringify(read) === JSON.stringify(found);
     // The record as the write read it: put only where it was still `found`.
-    const over = await signedSets('readwrite', (objects) => {
-      const read = /** @type {IDBRequest<Signed | undefined>} */ (objects.get(id));
-      read.onsuccess = () => {
-        if (same(read.result)) objects.put(record);
-      };
-      return read;
-    });
+    const replace = store.changing(id, (latest) => same(latest) && record);
+    const over = await signedSets('readwrite', replace);
     if (same(over)) return { sets };
   }
 }

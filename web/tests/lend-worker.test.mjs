@@ -120,9 +120,7 @@ const HANDOVER = [
 
 const START = [
   constant(OPEN, 'holderKey'),
-  ...['decode', 'start', 'handedHere', 'withHolder', 'handedKept', 'handedOn'].map((name) =>
-    defined(OPEN, name),
-  ),
+  ...['decode', 'start', 'handedHere', 'handedKept', 'handedOn'].map((name) => defined(OPEN, name)),
   'start',
 ].join('\n');
 
@@ -201,7 +199,12 @@ function lendOrigin({ keysLost }) {
         labelOf: (hostname) => hostname.split('.')[0],
         lendKept: async (name) => kept.get(name),
         // IndexedDB keeps a clone, a CryptoKey as itself.
-        lendKeep: async (name, value) => kept.set(name, structuredClone(value)),
+        changePass: async (label, update) => {
+          const name = `pass ${label}`;
+          const next = update(kept.get(name));
+          kept.set(name, structuredClone(next));
+          return next;
+        },
         whole: async () => false,
         handOver,
       },
