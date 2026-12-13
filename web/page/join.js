@@ -13,6 +13,7 @@ import { go, no } from '../ui/machine.js?v=__VERSION__';
 import * as store from '../store.js?v=__VERSION__';
 import { AWAY, linkRefused, posted, readable, saying, trace, wasm } from './dial.js?v=__VERSION__';
 import { NameForm } from './name-form.js?v=__VERSION__';
+import { PhoneApp } from './phone-app.js?v=__VERSION__';
 import { sending } from './page.js?v=__VERSION__';
 import { windowsSetup } from './windows-release.js?v=__VERSION__';
 /** @import { Group } from '../store.js?v=__VERSION__' */
@@ -194,6 +195,7 @@ export const heading = {
 // (name-form.js says why).
 /** @type {Record<string, (props: Props) => Drawn>} */
 export const view = {
+  phone: PhoneApp,
   join: ({ s: state, send }) => {
     /** @type {PageMessage} */
     const on = { type: 'named' };

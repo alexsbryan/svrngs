@@ -2191,7 +2191,9 @@ opens in the app in place of the page, by the
 by `/.well-known/assetlinks.json` (`web/.well-known/`), naming the app and its release key.
 Until Play, the page's `get/` offers that app too: `scripts/release.sh` copies the signed
 `svrngs-android.apk` and `android.json`, its version, from svrngs-mobile beside it on the Mac,
-and the app reads that version on each opening to offer the newer one. A group on a page host of its own
+and the app reads that version on each opening to offer the newer one. On an Android phone
+the page's name box has one line above it offering the app and this link in it
+(`web/page/phone-app.js`). A group on a page host of its own
 gets none: its link opens the page, and the app's "Paste a link" takes it.
 The app asks the name as the page asks it, in the page's words
 (`web/page/join.js`, `NameForm`), and makes the same two calls to the issuer,

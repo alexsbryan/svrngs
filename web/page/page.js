@@ -45,7 +45,7 @@ import { Heading } from '../ui/parts.js?v=__VERSION__';
 /**
  * The frame's own fields: the browser, read once at the edge (app.js), and
  * the words of a failed effect.
- * @typedef {{ fine: boolean, windows?: boolean, windowsRelease?: string | null, standalone?: boolean, said?: string }} FrameFields
+ * @typedef {{ fine: boolean, windows?: boolean, android?: boolean, windowsRelease?: string | null, standalone?: boolean, said?: string }} FrameFields
  */
 
 /**
@@ -137,6 +137,7 @@ export const ORDER = ['failed', 'visit', 'ask', 'among', 'elsewhere', 'join', 'e
 // web/index.html's body, :63-97, each place one flow's part.
 const PLACES = [
   'computer',
+  'phone',
   'join',
   'ask',
   'lent',
@@ -168,10 +169,10 @@ export const sending = /** @type {Sender} */ (
   (type, message) => ({ run: 'send', m: { type, ...message } })
 );
 
-// The frame's own flow: `fine`, `windows` and `standalone`, read once at
+// The frame's own flow: `fine`, `windows`, `android` and `standalone`, read once at
 // the edge, and a failed effect, its words in `said` when it has any.
 const frame = {
-  owns: ['fine', 'windows', 'windowsRelease', 'standalone', 'said'],
+  owns: ['fine', 'windows', 'android', 'windowsRelease', 'standalone', 'said'],
   states: /** @type {const} */ ({ page: ['opening', 'failed'] }),
   io: {
     /** @param {Send} send */
