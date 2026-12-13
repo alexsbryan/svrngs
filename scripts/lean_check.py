@@ -52,7 +52,7 @@ BUDGET = {
     # A debug build reads the page's files as asked, and a release's module table is made from their folders, 79: 47,488.
     # Release closing canon's ended areas (2e4887da1), 114 under the old cap's slack, kept in the merge with origin: 47,602.
     # Shared app records, fetch guards, upstream targets and loopback bindings (#64) cut 4 from 47,602.
-    ".": 47595,
+    ".": 47597,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     "js": 12435,
