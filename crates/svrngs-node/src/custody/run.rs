@@ -235,8 +235,7 @@ fn every() -> Duration {
 /// read.
 fn acts(at: &Asking, group: &str) -> Option<Vec<Value>> {
     let admission = at.host.rail.admission(group).ok()?;
-    let ops = crate::rail::ops_json(&admission)?;
-    Some(crate::folder::carried::own_acts(ops.as_array()?, APP))
+    admission.app_wire(APP).ok()
 }
 
 /// Why a start was not made this round.

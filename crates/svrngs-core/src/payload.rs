@@ -44,11 +44,19 @@ pub enum PayloadError {
 }
 
 impl Payload {
+    pub(crate) fn part(&self) -> Option<&str> {
+        let app = self.app();
+        (!app.is_empty()).then_some(app)
+    }
+
     /// The app the act belongs to: its `kind`'s part before the first `/`,
     /// as the carried route names it; `""` for a kind of no app's.
     pub fn app(&self) -> &str {
-        let kind = self.0.get("kind").and_then(Value::as_str).unwrap_or("");
-        kind.split_once('/').map_or("", |(app, _)| app)
+        Self::parts(&self.0).map_or("", |(app, _)| app)
+    }
+
+    pub(crate) fn parts(payload: &Value) -> Option<(&str, &str)> {
+        payload.get("kind")?.as_str()?.split_once('/')
     }
 
     /// Canonicalize and check one app-authored value.

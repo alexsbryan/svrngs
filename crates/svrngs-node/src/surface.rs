@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use axum::extract::{Query, State};
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Redirect, Response};
-use axum::routing::{get, post};
+use axum::routing::post;
 use axum::{Json, Router};
 use eudoxia_community::lend;
 use serde::{Deserialize, Serialize};
@@ -92,18 +92,11 @@ impl AppRoute {
 /// the node's one state ([`Asking`]).
 pub(crate) fn router(asking: Asking) -> Router {
     Router::new()
-        .route(GROUPS_ROUTE, get(groups))
-        .route(LENDS_ROUTE, get(lends))
-        .route(LENDS_EACH_ROUTE, get(lends_each))
-        .route(SIGN_ROUTE, post(sign))
         .route(APPROVE_ROUTE, post(approve))
         .route(STOP_ROUTE, post(stop))
         .route(crate::device::ROUTE, post(crate::device::share))
-        .route(
-            crate::source::served::API_ROUTE,
-            get(crate::source::served::borrower),
-        )
-        .with_state(asking)
+        .with_state(asking.clone())
+        .merge(crate::api::shared(asking))
 }
 
 /// [`STOP_ROUTE`]: stops this svrngs as Ctrl-C does ([`crate::node::Node::stopped`]); answered first, though the answer
@@ -146,7 +139,7 @@ async fn approve(
     State(at): State<Asking>,
     axum::extract::Path(named): axum::extract::Path<Vec<(String, String)>>,
     Json(asked): Json<Approving>,
-) -> Result<Response, Response> {
+) -> Handled {
     // The home page's host matches the API's routes then the home page's, each naming `name`: a `Path<String>` refused
     // every approval asked there.
     let (_, name) = named.into_iter().next_back().unwrap_or_default();
@@ -259,7 +252,7 @@ struct Offer {
 }
 
 /// `GET /v1/groups`.
-async fn groups(State(at): State<Asking>) -> Result<Response, Response> {
+pub(crate) async fn groups(State(at): State<Asking>) -> Handled {
     let rail = &at.host.rail;
     let namespaces = rail.namespaces().map_err(|e| {
         tracing::warn!(target: "surface", error = %e, "surface: groups — the groups held cannot be listed");
@@ -364,18 +357,18 @@ async fn groups(State(at): State<Asking>) -> Result<Response, Response> {
 /// `POST /v1/sign?app=<app>`'s query: an app's name, refused unless it is
 /// one ([`App::parse`]); none is the empty name, refused as that.
 #[derive(Debug, Deserialize)]
-struct SignQuery {
+pub(crate) struct SignQuery {
     #[serde(default)]
     app: String,
 }
 
 /// `POST /v1/sign?app=<app>`: the bytes signed by this computer's key, `{key, sig}` in hex. For this computer's apps
 /// alone; a browser is refused first.
-async fn sign(
+pub(crate) async fn sign(
     State(at): State<Asking>,
     Query(q): Query<SignQuery>,
     bytes: axum::body::Bytes,
-) -> Result<Response, Response> {
+) -> Handled {
     let app = App::parse(&q.app).map_err(|why| {
         tracing::debug!(target: "sign", app = q.app, %why, "sign: refused — not an app's name");
         refuse(Kind::Path, why.to_string())
@@ -410,7 +403,7 @@ pub(crate) fn seed_of(at: &Asking, id: &str) -> Option<Seed> {
 
 /// `GET /v1/lends?namespace=<id>`: the group's lends, the shelf, and carried apps changed since the pinned version; a
 /// group not stood in is refused.
-async fn lends(State(at): State<Asking>, Query(q): Query<RailQuery>) -> Result<Response, Response> {
+pub(crate) async fn lends(State(at): State<Asking>, Query(q): Query<RailQuery>) -> Handled {
     let (groups, own) = held_in(&at, &namespace_of(&q)?)?;
     let (lent, unlisted) = at.lent(&groups, &own, None, true).await?;
     Ok(Json(told(&at, &groups, lent, unlisted).await).into_response())
@@ -419,13 +412,13 @@ async fn lends(State(at): State<Asking>, Query(q): Query<RailQuery>) -> Result<R
 /// What [`LENDS_EACH_ROUTE`] names: the groups' ids, each but the last
 /// followed by a comma.
 #[derive(Deserialize)]
-struct Each {
+pub(crate) struct Each {
     namespaces: String,
 }
 
 /// `GET /v1/lends/each?namespaces=<id>,<id>`: [`lends`] for each group, each other computer asked once however many
 /// groups it stands in.
-async fn lends_each(State(at): State<Asking>, Query(q): Query<Each>) -> Result<Response, Response> {
+pub(crate) async fn lends_each(State(at): State<Asking>, Query(q): Query<Each>) -> Handled {
     let mut each = serde_json::Map::new();
     let mut held = Vec::new();
     for namespace in q.namespaces.split(',').filter(|n| !n.is_empty()) {
@@ -695,7 +688,7 @@ pub(crate) async fn reaches(
 
 /// `GET /svrngs-reads` at lend `label`'s origin (mnp-2): what it reads, where to ask a yes and post a stop, who did not
 /// answer. No key: none is needed.
-pub(crate) async fn reads(at: &Asking, label: &Label) -> Result<Response, Response> {
+pub(crate) async fn reads(at: &Asking, label: &Label) -> Handled {
     let host = &at.host;
     let (lent, Unlisted { unanswered, .. }, _, mine) = read_by(at, label).await?;
     let said = said_of(at, label, mine)?;

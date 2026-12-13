@@ -6,6 +6,7 @@ use alloc::collections::BTreeMap;
 use alloc::string::String;
 
 use crate::{AdmittedOp, OpId, Payload};
+use serde_json::Value;
 
 /// Entries an app may write per person at once, and per hour: this number's one home. Ten times the fastest on record;
 /// members keep each for good (G1).
@@ -42,28 +43,17 @@ impl Due {
 /// Each app's entries per person, by app and the person's first key; kept with the fold, so a write reads no record.
 pub(crate) type Dues = BTreeMap<(String, String), Due>;
 
-/// The app an act's own entry is of: its kind's part before the first `/`.
-fn app_of(op: &AdmittedOp) -> Option<&str> {
-    op.payload
-        .as_ref()
-        .map(Payload::app)
-        .filter(|app| !app.is_empty())
-}
-
 /// Every app's entries per person in `ops`, stamps past `now` as now: acts of the app's own part, or voiding one.
 // A fold keeps them at no clock, `i64::MAX`.
 pub(crate) fn dues(ops: &[AdmittedOp], now: i64) -> Dues {
-    let apps: BTreeMap<&OpId, &str> = ops
-        .iter()
-        .filter_map(|o| Some((&o.id, app_of(o)?)))
-        .collect();
+    let apps: BTreeMap<&OpId, &str> = ops.iter().filter_map(|o| Some((&o.id, o.app()?))).collect();
     let mut dues = Dues::new();
     for op in ops {
         let Some(first) = &op.person_key else {
             continue;
         };
         let voids = op.corrects.as_ref().and_then(|id| apps.get(id).copied());
-        let own = app_of(op);
+        let own = op.app();
         let others = voids.filter(|v| Some(*v) != own);
         for app in own.into_iter().chain(others) {
             let due = dues.entry((app.into(), first.clone())).or_default();
@@ -77,7 +67,7 @@ pub(crate) fn dues(ops: &[AdmittedOp], now: i64) -> Dues {
 /// that pair folded again.
 pub(crate) fn extend(kept: &mut Dues, ops: &[AdmittedOp], at: usize) {
     let op = &ops[at];
-    let (Some(app), Some(first)) = (app_of(op), &op.person_key) else {
+    let (Some(app), Some(first)) = (op.app(), &op.person_key) else {
         return;
     };
     let key = (String::from(app), first.clone());
@@ -108,9 +98,25 @@ impl crate::Admission {
         wait
     }
 
+    /// Check the requested part before payload validation so a malformed act still gets the same refusal.
+    pub fn write_app<'a>(&'a self, act: &'a Value) -> Option<&'a str> {
+        match act.get("corrects") {
+            Some(id) => self.app_of(&serde_json::from_value(id.clone()).ok()?),
+            None => Some(Payload::parts(&act["payload"])?.0),
+        }
+    }
+
+    /// Local preflight charges the replacement where there is one, otherwise the target. Replay judges the act separately.
+    pub fn charged_app<'a>(&'a self, act: &'a crate::RailAct) -> Option<&'a str> {
+        act.payload().and_then(Payload::part).or_else(|| match act {
+            crate::RailAct::Correct { corrects, .. } => self.app_of(corrects),
+            _ => None,
+        })
+    }
+
     /// The app whose own part act `id` is of, if it is held.
-    pub fn app_of(&self, id: &OpId) -> Option<&str> {
-        self.ops().iter().find(|o| &o.id == id).and_then(app_of)
+    fn app_of(&self, id: &OpId) -> Option<&str> {
+        self.ops().iter().find(|o| &o.id == id)?.app()
     }
 }
 

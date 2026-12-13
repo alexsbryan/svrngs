@@ -501,7 +501,7 @@ impl Node {
                 .merge(crate::webrtc::direct::router(direct.clone()))
                 .merge(crate::play::router(asking.clone()))
                 .merge(crate::session::router(asking.sessions.clone()))
-                .merge(crate::door::feed::router(asking.door.using.1.clone()))
+                .merge(crate::api::activity(asking.door.using.1.clone()))
                 .merge(keeping(false, &asking)),
             asking.door.oidc.clone().router(),
             crate::home::router(asking.clone(), rail_api, direct.clone()),

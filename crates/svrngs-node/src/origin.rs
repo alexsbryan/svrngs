@@ -616,7 +616,7 @@ async fn appended(
         let app = app.ok_or(Unwritten::OtherPart)?;
         let body = serde_json::to_vec(act).unwrap_or_default();
         let shaped = app.act(&body).ok_or(Unwritten::Unread)?;
-        if crate::folder::carried::part_of(&read, &shaped) != Some(app.as_str()) {
+        if read.write_app(&shaped) != Some(app.as_str()) {
             return Err(Unwritten::OtherPart);
         }
         Ok((group.unwrap_or_default().to_string(), shaped, app))

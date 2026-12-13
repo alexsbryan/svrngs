@@ -22,7 +22,11 @@ a set (`ActSet`, `act_set.rs`), admission of that set into one total order
 (`admit.rs`; only `admit` makes an `Admission`), whose state leaves the core
 only as a fold made there (`Admission::membership`, `Admission::invites`, `Admission::current_invite`
 in `project.rs`) or as
-`Wire`, the acts serialized for an app to fold, membership (`membership.rs`, the
+`Wire` for the full log and `Admission::app_wire` for one app's entries and corrections.
+The read and budget folds share `AdmittedOp::app`. For a correction,
+`Admission::write_app` looks up the original entry for permission before
+payload validation. `Admission::charged_app` prefers the replacement for
+local pacing of signed writes. Both use the same target lookup and kind parser. The core also owns membership (`membership.rs`, the
 interpreter's facts as every consumer reads them), the per-actor sync digest
 (`sync.rs`, `view.rs`), the write side (`command.rs`: `Command`, `commit`, the
 `Store` port, `Authored` and `Recorded`, which only `commit` makes), the
@@ -410,7 +414,11 @@ app contract's `Kind` (`door::refuse`), and a service's own
 answers at a lend's origin, a refusal or a call the contract names
 (`door::paged`), and a service's own is dropped; the loopback API says it
 on each route the contract names (`api::contracted`), never on svrngs's own.
-Each connection to a lend's port is asked whose program answers it
+The lender uses one declaration (`door::bound::Target`) for opening a
+stream and diagnosing an unanswered request. A device uses its peer key
+for both. Only programs have a port that the target probes at startup
+or when listing lends. A device's local pipe never proves program identity.
+Each connection to a lent program's port is asked whose program answers it
 (LEND_OWNER §3): `Net::service` gives the connection's two ends,
 `Net::owner` the account at its far end (`uid::owner` off the runtime; the
 test wire's `Wire::owns` per port), and `door::bound`, the one decider,
@@ -687,7 +695,10 @@ each hash held on every computer only until `keep` seconds after its put:
 a getter first asks the group's other computers on the members' protocol
 (`GET /internal/ring/blob/<hash>`) who holds it and for how long yet, and
 the provider's one rule (`Folders::serves`) serves a dialer a hash a
-synced folder or an app placed in a group it stands in.
+synced folder or an app placed in a group it stands in. One fetch guard
+owns each scope and hash. A group waits for its prior fetch to finish
+tagging. Playback skips duplicate background work and releases its
+claim even when the task is cancelled.
 
 Incoming synced-folder operations and shelf writes resolve beneath an opened
 `cap_std::fs::Dir` (`folder::confined::Root`), including metadata and deletes;
@@ -873,7 +884,12 @@ aws-lc group, which a computer offers, in memory, and svrngs-node's
 **`crates/svrngs-contract`**: the app contract's names in Rust, made by
 `cargo xtask contract` from `contract/svrngs.yaml` (`src/generated.rs`), the
 one home of every header, route, refusal word and rule an app relies on
-(svrn-docs `INTERFACE.md` §15). A leaf, serde alone and no I/O. The node
+(svrn-docs `INTERFACE.md` §15). A leaf, serde alone and no I/O. Its
+`loopback!` macro requires each active loopback operation exactly once
+in `api.rs`. The document supplies the verb and path. The node groups
+handlers by state and audience. The home page reuses the people and
+shared routes behind its own checks. The node still owns
+the layers around those handlers, with proof before a token is shown. The node
 re-exports its names under the node's own (`door::KEY_HEADER`,
 `surface::READS_PATH`), refuses by its `Kind`, each word at its one
 status (`door::refuse`), tells its version (`CONTRACT`,
