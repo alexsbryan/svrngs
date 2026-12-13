@@ -118,8 +118,9 @@ fi
 cp crates/svrngs-node/src/home/ui/*.js "$OUT/ui/"
 cp "$APP"/vendor/*.js "$OUT/vendor/"
 # install.sh, the line a computer pastes, served at the page's address with
-# what scripts/build-release.sh puts under get/ (DESIGN §7).
-cp "$APP/install.sh" "$OUT/"
+# what scripts/build-release.sh puts under get/ (DESIGN §7); .well-known's
+# assetlinks.json, by which Android opens the page's links in the phone's app.
+cp -R "$APP/install.sh" "$APP/.well-known" "$OUT/"
 MODULES=($(cd "$OUT" && echo page/*.js ui/*.js vendor/*.js))
 # The worker's SHELL, the build's: every module the page loads, from what
 # was copied, so a new flow is kept offline with no edit (web/sw.js). They go
