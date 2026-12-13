@@ -58,6 +58,21 @@ without duplicating membership, sign out and in, and open svrngs from
 Start. Check that a tampered download and an expired invitation are
 refused. Record the run under svrn-docs `rings/demo/runs/`.
 
+### The Android app
+
+The page offers Android's app, `get/svrngs-android.apk`, and `get/android.json`,
+the version installed apps check to offer an update. Both come from
+svrngs-mobile, signed on the release Mac with the app's own key, not this
+one: a phone takes no update signed by another, so that key never changes.
+
+When the app has changed, before `scripts/release.sh build`: build it
+(`android/build.sh release` in svrngs-mobile), copy
+`door-release-unsigned.apk` to the Mac's `~/dev/svrngs-mobile/android/out/`,
+and sign it there with `android/sign.sh`, typing the key's passphrase.
+`build` copies both files from that folder (or `SVRNGS_ANDROID=<dir>`), the
+last signed ones when the app is unchanged; with none there it stops, since
+the page links the app on every Android phone.
+
 ## V1.22.0, 10 December 2026
 
 V1.22.0 lends a game's ports as one and keeps a lend working through
