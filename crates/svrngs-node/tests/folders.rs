@@ -75,6 +75,23 @@ impl Group {
         }
     }
 
+    /// [`Self::new`] at the bounds a computer ships with, a path's window of a minute ([`WINDOW`]).
+    async fn as_shipped() -> Self {
+        let dirs: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+        let ana = start(1, dirs[0].path()).await;
+        let ben = start(2, dirs[1].path()).await;
+        let cy = start(3, dirs[2].path()).await;
+        let group = Group {
+            ana,
+            ben,
+            cy,
+            _dirs: dirs,
+        };
+        found("films", 9, &group.ana, &[(&group.ben, 2), (&group.cy, 3)]);
+        group.settle().await;
+        group
+    }
+
     /// Ana's, Ben's and Cy's computers, in no group yet.
     async fn computers() -> Self {
         let dirs: Vec<_> = (0..3).map(|_| unpaced()).collect();
@@ -438,8 +455,8 @@ async fn a_hash_the_record_stopped_placing_is_refused_at_the_next_get() {
     );
 }
 
-/// **A step's act names its changes in the walk's order** (perf-2 e). Red with `buffered_unordered`: the 8 MB file
-/// named after files met after it.
+/// **A step's act names its changes in the order it looks at them** (perf-2 e). Red with `buffered_unordered`: the 8 MB
+/// file named after smaller ones.
 #[tokio::test]
 async fn a_step_s_act_names_its_changes_in_the_walk_s_order() {
     let (dir, ra) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -450,11 +467,13 @@ async fn a_step_s_act_names_its_changes_in_the_walk_s_order() {
     for k in 0..24 {
         std::fs::write(shared.join(format!("w{k:02}.bin")), b"").unwrap();
     }
-    let walked: Vec<String> = std::fs::read_dir(&shared)
+    let mut walked: Vec<String> = std::fs::read_dir(&shared)
         .unwrap()
         .flatten()
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
+    // Each new file waits to be still, so the step looks at it again among the paths that wait, which go by name.
+    walked.sort();
     for (i, name) in walked.iter().enumerate() {
         let len = if i == 0 { 8 << 20 } else { (24 - i) << 10 };
         std::fs::write(shared.join(name), noise(len, name.as_bytes())).unwrap();
@@ -472,7 +491,7 @@ async fn a_step_s_act_names_its_changes_in_the_walk_s_order() {
     ana.net().close().await;
     let mut named = walked.clone();
     named.sort_by_key(|n| line.find(n.as_str()));
-    assert_eq!(named, walked, "the act's order is the walk's");
+    assert_eq!(named, walked, "the act's order is the order looked at");
 }
 
 /// **A save by rename is synced, and a directory moved whole** (perf-2 f). Red with `Modify(Name)` events dropped: the
@@ -2247,6 +2266,91 @@ async fn a_paced_folder_is_said_on_its_row_and_its_change_waits_on_the_disk() {
     );
     assert!(shared.join("three.txt").exists());
     ana.net().close().await;
+}
+
+/// A path's window as a computer ships with it (svrngs-core pace.rs `Bounds`): what a finished file must not wait for.
+const WINDOW: Duration = Duration::from_secs(60);
+
+/// `bytes` written at `at` a MiB at a time, 100 ms apart, as a download or an export writes; when it began.
+async fn written_slowly(at: &Path, bytes: &[u8]) -> std::time::Instant {
+    let began = std::time::Instant::now();
+    let mut file = std::fs::File::create(at).unwrap();
+    for part in bytes.chunks(1 << 20) {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        std::io::Write::write_all(&mut file, part).unwrap();
+    }
+    began
+}
+
+/// Each version of `path` in Ana's own lines: its size, or none for a delete.
+fn ana_s_versions_of(node: &Node, path: &str) -> Vec<Option<u64>> {
+    let lines = lines_of(node, &actor_of(&signing(1)));
+    let changes = lines.into_iter().flat_map(|op| match op.kind.act {
+        RailAct::Synced { changes, .. } => changes,
+        _ => Vec::new(),
+    });
+    let named = changes.filter(|c| c.path.as_str() == path);
+    named.map(|c| c.now.map(|(_, size)| size)).collect()
+}
+
+/// **A file being written goes once, whole, without waiting out its window**, in place or renamed in; a temp name
+/// leaves as soon. Plant: 60 s each.
+#[tokio::test]
+async fn a_file_still_being_written_goes_once_whole_and_a_temp_name_leaves_as_soon() {
+    common::traced();
+    let group = Group::as_shipped().await;
+    let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    for (name, written_as) in [
+        ("slow.bin", "slow.bin"),
+        ("renamed.bin", "renamed.bin.part"),
+    ] {
+        let whole = noise(8 << 20, name.as_bytes());
+        let began = written_slowly(&ana.join(written_as), &whole).await;
+        std::fs::rename(ana.join(written_as), ana.join(name)).unwrap();
+        let whole_at_ben = || std::fs::read(ben.join(name)).ok().as_ref() == Some(&whole);
+        until(
+            "the whole file reaches Ben, and no temp name",
+            &group,
+            || whole_at_ben() && !ben.join("renamed.bin.part").exists(),
+        )
+        .await;
+        let waited = began.elapsed();
+        assert!(waited < WINDOW, "{name} waited {waited:?}, a path's window");
+        let once = vec![Some(whole.len() as u64)];
+        assert_eq!(
+            ana_s_versions_of(&group.ana, name),
+            once,
+            "{name}: once, whole"
+        );
+        let part = ana_s_versions_of(&group.ana, "renamed.bin.part");
+        assert_eq!(
+            part,
+            vec![],
+            "a temp name still being written is never recorded"
+        );
+    }
+    // A temp name recorded whole, then renamed into place.
+    let began = std::time::Instant::now();
+    std::fs::write(ana.join("notes.txt.tmp"), b"notes").unwrap();
+    until("Ana's temp file reaches Ben", &group, || {
+        ben.join("notes.txt.tmp").exists()
+    })
+    .await;
+    std::fs::rename(ana.join("notes.txt.tmp"), ana.join("notes.txt")).unwrap();
+    until("the rename reaches Ben", &group, || {
+        ben.join("notes.txt").exists() && !ben.join("notes.txt.tmp").exists()
+    })
+    .await;
+    let waited = began.elapsed();
+    assert!(
+        waited < WINDOW,
+        "the temp name's delete waited {waited:?}, a path's window"
+    );
+    group.close().await;
 }
 
 // ── Bytes an app placed, by hash, with a lifetime (onair-blob) ────────

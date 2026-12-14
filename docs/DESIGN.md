@@ -2667,11 +2667,17 @@ Seven calls:
    that counts: while a writer's lines wait on lines this copy lacks (a cut
    that arrived ahead of them, `Admission::awaiting`), none of that writer's
    files is deleted there; during that lag, a copy beside that writer's
-   version may hold the path until their lines arrive. A path's first
-   change goes at once; a change to
-   a path taken in the last minute (`path_window_secs`) waits on the disk
-   until that minute ends and goes as one, so a file appended each second
-   is 60 acts an hour (`folder::pacing`). A computer paced in the group
+   version may hold the path until their lines arrive. A path's change
+   goes once the path has stayed as found for a second (`STILL_FOR`), so a
+   file still being written, in place or under a temp name renamed into
+   place, is never recorded part-written and goes about a second after its
+   last write. A version of a path taken in the last minute
+   (`path_window_secs`) waits on the disk until that minute ends and goes
+   as one, and a path never still for a minute goes anyway, so a file
+   appended each second is at most 60 acts an hour (`folder::pacing`). A
+   delete waits only to stay gone a second, never for the window, so a
+   temp name recorded and renamed away leaves the others as soon; it follows
+   a version that waited, so a path writes at most two lines a minute. A computer paced in the group
    (`Paced`, below) leaves every change on the disk and sends the folder's
    changes as one act when the hour allows; nothing is queued in the
    record. The folder's row on the home page says which (`waits` in

@@ -712,8 +712,9 @@ impl Folders {
             tracing::debug!(target: "folder", folder, path = %rel, size = meta.len(), mtime = ?meta.modified().ok(), ?was, "synced: found on disk, changed since it was last held");
             found.push((rel, path, meta));
         }
-        // A path changed again within its window, or while this computer is paced, waits on the disk (pacing.rs).
-        found.retain(|(rel, ..)| pace.goes(rel, now));
+        // A path not yet still, changed again within its window, or while this computer is paced, waits on the disk.
+        found
+            .retain(|(rel, _, meta)| pace.goes(rel, Some((meta.len(), meta.modified().ok())), now));
         // Taken several at once, each answered in the walk's order, never
         // the order the imports finished: the act names them so (perf-2 e).
         let took = n0_future::stream::iter(found)
@@ -755,7 +756,7 @@ impl Folders {
         changes.extend(
             held.iter()
                 .filter(|(rel, _)| !seen.contains(*rel) && scopes.iter().any(|s| under(rel, s)))
-                .filter(|(rel, _)| pace.goes(rel, now))
+                .filter(|(rel, _)| pace.goes(rel, None, now))
                 .map(|(rel, h)| Change {
                     path: rel.clone(),
                     now: None,
