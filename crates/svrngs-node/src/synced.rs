@@ -676,8 +676,8 @@ impl Folders {
         // What is looked at: every file, or what the OS named; and under
         // which paths a file held but not found is a delete.
         let (walked, scopes) = match look {
-            Look::Everything => (self.walk(dir, "")?, vec![String::new()]),
-            Look::Paths(paths) => self.look_at(dir, paths)?,
+            Look::Everything => (Self::walk(dir, "")?, vec![String::new()]),
+            Look::Paths(paths) => Self::look_at(dir, paths)?,
         };
         let (walk_ms, t) = (ms(t), Instant::now());
         for (rel, path, meta) in walked {

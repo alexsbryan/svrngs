@@ -352,7 +352,7 @@ impl Folders {
 
     /// Every file under `from`, by its path under the synced directory; a link is not followed, since it may reach
     /// outside the folder.
-    fn walk(&self, from: &Path, from_rel: &str) -> Result<Vec<Found>, FolderError> {
+    fn walk(from: &Path, from_rel: &str) -> Result<Vec<Found>, FolderError> {
         let mut files = Vec::new();
         let mut walk = vec![from.to_path_buf()];
         while let Some(at) = walk.pop() {
@@ -381,7 +381,6 @@ impl Folders {
     /// The files at or under each OS-named path under `dir`: a held file not found is a delete; a save by rename names
     /// both paths.
     fn look_at(
-        &self,
         dir: &Path,
         paths: &BTreeSet<PathBuf>,
     ) -> Result<(Vec<Found>, Vec<String>), FolderError> {
@@ -395,7 +394,7 @@ impl Folders {
             };
             let rel = as_synced(rel);
             match std::fs::symlink_metadata(path) {
-                Ok(m) if m.is_dir() => files.extend(self.walk(path, &rel)?),
+                Ok(m) if m.is_dir() => files.extend(Self::walk(path, &rel)?),
                 Ok(m) if m.is_file() => files.push((rel.clone(), path.clone(), m)),
                 Ok(_) => {
                     tracing::debug!(target: "folder", path = %path.display(), "folder: not shared — a link, which may reach outside the folder")
