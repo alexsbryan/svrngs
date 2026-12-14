@@ -63,12 +63,8 @@ if [ "$(uname -s)" = "Darwin" ] && [ -z "${CC_wasm32_unknown_unknown:-}" ]; then
     fi
   done
   # Set above only where a clang was found: unset or empty on entry.
-  if [ -z "${CC_wasm32_unknown_unknown:-}" ]; then
-    echo "build-web: on macOS the wasm build needs an LLVM clang with a" >&2
-    echo "  wasm32 backend (brew install llvm), or pass one explicitly:" >&2
-    echo "  CC_wasm32_unknown_unknown=<path-to-clang> $(basename "$0")" >&2
-    exit 3
-  fi
+  [ -n "${CC_wasm32_unknown_unknown:-}" ] || need "on macOS the wasm build needs an LLVM clang with a wasm32 backend (brew install llvm), or pass one explicitly:" \
+    "CC_wasm32_unknown_unknown=<path-to-clang> $(basename "$0")"
 fi
 # Upstream passed `--cfg getrandom_backend="wasm_js"` here for kernel-types'
 # getrandom 0.3; svrngs-core pulls no getrandom, and iroh's 0.4 takes its
@@ -118,8 +114,9 @@ fi
 cp crates/svrngs-node/src/home/ui/*.js "$OUT/ui/"
 cp "$APP"/vendor/*.js "$OUT/vendor/"
 # install.sh, the line a computer pastes, served at the page's address with
-# what scripts/build-release.sh puts under get/ (DESIGN §7).
-cp "$APP/install.sh" "$OUT/"
+# what scripts/build-release.sh puts under get/ (DESIGN §7); .well-known's
+# assetlinks.json, by which Android opens the page's links in the phone's app.
+cp -R "$APP/install.sh" "$APP/.well-known" "$OUT/"
 MODULES=($(cd "$OUT" && echo page/*.js ui/*.js vendor/*.js))
 # The worker's SHELL, the build's: every module the page loads, from what
 # was copied, so a new flow is kept offline with no edit (web/sw.js). They go

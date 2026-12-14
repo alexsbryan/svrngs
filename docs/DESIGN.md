@@ -2230,7 +2230,11 @@ proof and its limits are in svrn-docs `rings/demo/runs/relay-meet/2026-11-04/REA
 *The phone's app joins by the same link* (designed, not built; §7). On our
 page host the chat link is a universal link, so with the app installed it
 opens in the app in place of the page, by the
-`apple-app-site-association` file the host serves beside it. A group on a page host of its own
+`apple-app-site-association` file the host serves beside it, and on Android
+by `/.well-known/assetlinks.json` (`web/.well-known/`), naming the app and its release key.
+Until Play, the page's `get/` offers that app too: `scripts/release.sh` copies the signed
+`svrngs-android.apk` and `android.json`, its version, from svrngs-mobile beside it on the Mac,
+and the app reads that version on each opening to offer the newer one. A group on a page host of its own
 gets none: its link opens the page, and the app's "Paste a link" takes it.
 The app asks the name as the page asks it, in the page's words
 (`web/page/join.js`, `NameForm`), and makes the same two calls to the issuer,

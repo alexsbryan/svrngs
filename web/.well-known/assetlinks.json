@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "sh.svrnme.door",
+      "sha256_cert_fingerprints": ["5F:33:69:7F:E0:EC:A4:D9:5A:CB:3B:CC:E8:6C:E0:C1:61:06:89:05:57:93:34:A7:08:88:07:A9:A4:8B:AA:83"]
+    }
+  }
+]
