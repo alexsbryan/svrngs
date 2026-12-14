@@ -2639,8 +2639,9 @@ Seven calls:
    Dropbox. `new` and `join` keep one at `~/svrngs/<the group's name>`, said
    where beside the command and on the home page; `share --folder <dir>
    --group <group>` keeps another directory the same on every member's disk.
-   Each scan's changes are one act in that group's record alone, each naming
-   a path, its bytes by hash, and the entry it replaces. An entry no other
+   Each scan's changes are one commit in that group's record alone, in as
+   many acts as keep each line within `LINE_MOST` (below), in order, each
+   change naming a path, its bytes by hash, and the entry it replaces. An entry no other
    replaces is a head; a path's second head is written beside it, named as a
    conflict with its writer's person. A path is parsed (`SyncPath`, of named
    parts), and incoming metadata, deletes, shelf writes and blob installs
@@ -2667,11 +2668,17 @@ Seven calls:
    that counts: while a writer's lines wait on lines this copy lacks (a cut
    that arrived ahead of them, `Admission::awaiting`), none of that writer's
    files is deleted there; during that lag, a copy beside that writer's
-   version may hold the path until their lines arrive. A path's first
-   change goes at once; a change to
-   a path taken in the last minute (`path_window_secs`) waits on the disk
-   until that minute ends and goes as one, so a file appended each second
-   is 60 acts an hour (`folder::pacing`). A computer paced in the group
+   version may hold the path until their lines arrive. A path's change
+   goes once the path has stayed as found for a second (`STILL_FOR`), so a
+   file still being written, in place or under a temp name renamed into
+   place, is never recorded part-written and goes about a second after its
+   last write. A version of a path taken in the last minute
+   (`path_window_secs`) waits on the disk until that minute ends and goes
+   as one, and a path never still for a minute goes anyway, so a file
+   appended each second is at most 60 acts an hour (`folder::pacing`). A
+   delete waits only to stay gone a second, never for the window, so a
+   temp name recorded and renamed away leaves the others as soon; it follows
+   a version that waited, so a path writes at most two lines a minute. A computer paced in the group
    (`Paced`, below) leaves every change on the disk and sends the folder's
    changes as one act when the hour allows; nothing is queued in the
    record. The folder's row on the home page says which (`waits` in
@@ -3434,7 +3441,13 @@ from the journal waits in PLAN §2.
   journal keeps (`crates/svrngs-core/src/pace.rs`). Authority acts are never
   paced. Every data line in one command has to fit at once. The wait is
   measured until that many fit. An answer larger than the entire allowance
-  has to be split. That number and a folder
+  has to be split. A line is at most `LINE_MOST` (4 MiB,
+  `crates/svrngs-core/src/command.rs`), one exchange's budget, half the
+  8 MiB body every build takes, so every line reaches every build: a commit
+  that would write a longer one writes nothing (`Refused::TooLarge`). A
+  line an older build wrote longer still reaches this build, which reads a
+  sync body or an answer up to `READ_MOST` (64 MiB, `peer_wire.rs`).
+  That number and a folder
   path's window are each computer's own, in its `bounds.json` (`node.rs`
   `BOUNDS_FILE`), the design's when absent; a field that does not read, or
   names no lines an hour, is said at start at warn with the file, the field

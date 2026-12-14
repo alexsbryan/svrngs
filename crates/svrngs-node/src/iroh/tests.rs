@@ -303,11 +303,11 @@ async fn an_answer_whose_body_never_ends_is_slow_at_ten_seconds() {
     );
 }
 
-/// A member's answer is read no further than a request may be ([`crate::peer_wire::MAX_REQUEST_BODY_BYTES`]): one byte
-/// longer is no answer.
+/// A member's answer is read no further than a sync body may be ([`crate::peer_wire::READ_MOST`]): one byte longer is
+/// no answer.
 #[tokio::test]
-async fn an_answer_longer_than_a_request_may_be_is_no_answer() {
-    let most = crate::peer_wire::MAX_REQUEST_BODY_BYTES;
+async fn an_answer_longer_than_a_sync_body_may_be_is_no_answer() {
+    let most = crate::peer_wire::READ_MOST;
     let answer = |n: usize| async move { Ok(Streamed::new(axum::body::Body::from(vec![7u8; n]))) };
     let read = whole(answer(most)).await;
     assert_eq!(read.expect("an answer of the limit").body().len(), most);
