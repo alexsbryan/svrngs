@@ -164,11 +164,10 @@ fn serve_visit(
     let lent: BTreeMap<String, String> = (lends.into_iter().flatten())
         .map(|l| (l.name.as_str().to_string(), l.kind.as_str().to_string()))
         .collect();
-    let me = actor_of(rail.signer());
     let visit = Visit {
         guest: Person::from(guest),
         key: req.ask.key.clone(),
-        opens: [(me, lent.keys().cloned().collect())].into(),
+        opens: [(actor_of(rail.signer()), lent.keys().cloned().collect())].into(),
         until: now + length,
         consent: req.consent.clone(),
         under: None,
