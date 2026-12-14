@@ -12,7 +12,7 @@
 //   node web/tests/browsers.mjs
 
 import { chromium, webkit } from 'playwright';
-import { IGNORING, proxied, said, starting } from './page.mjs';
+import { IGNORING, proxied, starting } from './page.mjs';
 
 const types = { chromium, webkit };
 const options = { chromium: { ...starting(chromium), args: IGNORING }, webkit: starting(webkit) };
@@ -31,7 +31,6 @@ async function serve(name, at) {
   const server = await types[name].launchServer({ ...options[name], host: '127.0.0.1', ...at });
   const url = new URL(server.wsEndpoint());
   if (at) console.error(`browsers.mjs: the run's ${name} is back at ${url}`);
-  said(name, server.process().stderr);
   server.on('close', (code, signal) => {
     if (ending) return;
     console.error(

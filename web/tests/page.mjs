@@ -7,8 +7,6 @@ import http from 'node:http';
 import net from 'node:net';
 import tls from 'node:tls';
 import { execFileSync } from 'node:child_process';
-import { createInterface } from 'node:readline';
-import { Readable } from 'node:stream';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
@@ -254,20 +252,6 @@ export function starting(type) {
     env: { ...process.env, SVRNGS_WEBKIT: type.executablePath() },
   };
 }
-// WebKit fails a load "by an internal error" in its own code, never the
-// page's (WebCore ResourceErrorBase.cpp `internalError`), and Playwright
-// passes on only those words. WebKit prints them on its stderr with the
-// site, `file(line) : function`, on the next line: both are said here,
-// for each browser a run or a driver starts.
-const INTERNAL = 'WebKit encountered an internal error';
-/** @param {string} name @param {import('node:stream').Readable | null} output */
-export function said(name, output, say = console.error) {
-  let next = false;
-  createInterface({ input: output ?? Readable.from([]) }).on('line', (line) => {
-    if (next || line.includes(INTERNAL)) say(`page.mjs: the ${name} browser says: ${line}`);
-    next = !next && line.includes(INTERNAL);
-  });
-}
 export function serve(dir, { worker, port = 0, policy } = {}) {
   const root = resolve(dir);
   const asked = [];
@@ -389,13 +373,6 @@ async function reach(type, at, options, waited = 0) {
     return reach(type, at, options, waited + 250);
   }
 }
-// A browser of its own, started as browsers.mjs starts the run's, so what
-// it says of itself is heard (`said`), and a context in it.
-async function alone(type, launching, options) {
-  const server = await type.launchServer({ ...launching, host: '127.0.0.1' });
-  said(type.name(), server.process().stderr);
-  return { server, ...(await inside(await type.connect(server.wsEndpoint()), options)) };
-}
 
 export async function launch(engine, { profile, device: as, args, unopened, own } = {}) {
   if (!(engine in ENGINES)) {
@@ -429,9 +406,9 @@ export async function launch(engine, { profile, device: as, args, unopened, own 
       // it then closes this context and lets the shared browser be.
       const shared = !args && !own && JSON.parse(process.env.SVRNGS_BROWSERS ?? '{}')[engine];
       const options = { ...device, ...(await reaching()) };
-      const { browser, context, server } = shared
+      const { browser, context } = shared
         ? await reach(pw[engine], shared, options)
-        : await alone(pw[engine], { ...starting(pw[engine]), args: flags }, options);
+        : await inside(await pw[engine].launch({ ...starting(pw[engine]), args: flags }), options);
       let closing = false;
       browser.on('disconnected', () => {
         if (shared && !closing)
@@ -441,11 +418,9 @@ export async function launch(engine, { profile, device: as, args, unopened, own 
       });
       made = {
         context,
-        // A connected browser's close only disconnects: its own server closes after.
-        close: async () => {
+        close: () => {
           closing = true;
-          await browser.close();
-          await server?.close();
+          return browser.close();
         },
       };
     }
