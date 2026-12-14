@@ -44,9 +44,9 @@ const PLANT = `{
 }`;
 
 // In a page of the lend's origin: the names of what it keeps of the pass
-// (store.js `lendKeep`), and what its holder's key is there.
+// (store.js `changePass`), and what its holder's key is there.
 async function keptPass() {
-  const open = indexedDB.open('svrngs-lend', 1);
+  const open = indexedDB.open('svrngs-lend');
   const db = await new Promise((done, fail) =>
     Object.assign(open, { onsuccess: () => done(open.result), onerror: () => fail(open.error) }),
   );

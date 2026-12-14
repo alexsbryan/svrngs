@@ -11,7 +11,7 @@ use std::time::Duration;
 use axum::http::{header, HeaderName, HeaderValue};
 use serde::{Deserialize, Deserializer, Serialize};
 use svrngs_contract::header::{CONTRACT as VERSION, DEVICE, KEY, LABEL, PERSON, USER};
-use svrngs_core::grant::app_act;
+use svrngs_core::grant::entry;
 
 use crate::door::LendPath;
 use crate::iroh::Duplex;
@@ -287,10 +287,9 @@ pub fn told() -> Vec<(HeaderName, HeaderValue)> {
 /// one isn't.
 pub fn entries(named: &str) -> Option<usize> {
     let acts: Vec<serde_json::Value> = serde_json::from_str(named).ok()?;
-    let act = |a: &serde_json::Value| app_act("check", a.to_string().as_bytes());
     let read = acts
         .iter()
-        .all(|a| a["group"].is_string() && act(a).is_some());
+        .all(|a| a["group"].is_string() && entry("check", a).is_some());
     read.then_some(acts.len())
 }
 

@@ -14,7 +14,7 @@ use svrngs_keeper::runtime::{self, App, Health};
 use tokio::runtime::Handle;
 
 use super::{cards, plan, readiness, resay, Held, Running, Step, APP, EVERY, KEEP};
-use crate::keep::control::{Control, Report};
+use crate::keep::control::{Control, Edit, Report};
 use crate::keep::{
     Boot, Card, Copy, Images, Name, Origin, Program, Rules, Source, Status, Waits, Want,
 };
@@ -253,19 +253,34 @@ impl From<String> for Unstarted {
     }
 }
 
+fn give_owner(name: &Name, was: Option<&Program>) -> Result<(), String> {
+    if was.is_some_and(|p| p.origin.0 != ORIGIN) {
+        tracing::debug!(target: "custody", name = name.as_str(), "custody: refused another owner's program");
+        return Err("another program is already kept under this name".into());
+    }
+    Ok(())
+}
+
+fn give_edit(control: &Control, name: &Name, edit: Edit) -> Result<(), String> {
+    let owned = name.clone();
+    control.change(
+        name,
+        Box::new(move |was| give_owner(&owned, was).and_then(|()| edit(was))),
+    )
+}
+
 impl Here<'_> {
-    /// `payload`, Give's kind without its prefix, said in `group`'s record
-    /// as this computer's person ([`svrngs_core::grant::app_act`]).
+    /// A keeper writes only a record in Give's part. Keep its typed result until the caller reports it.
     fn said(&self, group: &str, payload: Value) -> Result<(), String> {
-        let body = json!({ "op": payload }).to_string();
-        let act = svrngs_core::grant::app_act(APP, body.as_bytes()).ok_or("it names no kind")?;
-        let rail = &self.at.host.rail;
-        let answer = (self.handle).block_on(crate::rail::append_act(rail, group, act, None));
-        let status = answer.status();
-        tracing::debug!(target: "custody", group, kind = %payload["kind"], %status, "custody: an act said in the group's record");
-        (status.is_success())
-            .then_some(())
-            .ok_or_else(|| format!("the record refused it ({status})"))
+        let entry =
+            svrngs_core::grant::entry(APP, &json!({"op": payload})).ok_or("it names no kind")?;
+        let act = svrngs_core::RailAct::from_json(entry).map_err(|e| e.to_string())?;
+        let command = svrngs_core::Append { act };
+        let done = self.at.host.rail.commit_said(group, &command);
+        tracing::debug!(target: "custody", group, kind = %payload["kind"], accepted = matches!(done, Ok(Ok(_))), "custody: Give's entry in the group's record");
+        done.map_err(|e| e.to_string())?
+            .map(|_| ())
+            .map_err(|why| format!("the record refused it ({why:?})"))
     }
 
     fn say(&self, group: &str, payload: Value) {
@@ -492,7 +507,10 @@ impl Here<'_> {
     fn start(&self, group: &str, app: &str, k: &Keeping, memo: &mut Memo) {
         match self.started(group, app, k, memo) {
             Ok(at) => {
-                write_held(&self.held_at(app), group, &k.act, false);
+                if !write_held(&self.held_at(app), group, &k.act, false) {
+                    tracing::warn!(target: "custody", group, app, act = k.act, "Keeper accepted the start, but its keeping could not be recorded.");
+                    return;
+                }
                 memo.failed.remove(app);
                 memo.began.insert(app.into(), self.now);
                 memo.snapshot.insert(app.into(), self.now);
@@ -519,6 +537,7 @@ impl Here<'_> {
     /// Lent once healthy (`lend_kept`).
     fn started(&self, group: &str, app: &str, k: &Keeping, memo: &Memo) -> Result<u16, Unstarted> {
         let name = name(app).ok_or_else(|| format!("{app} is not a program's name"))?;
+        give_owner(&name, self.report.intent.get(&name))?;
         let card = self.card(group, app, k, memo)?;
         if !card.asks.is_empty() && !k.agreed {
             return Err(format!(
@@ -558,10 +577,7 @@ impl Here<'_> {
         machine.map_err(|e| e.to_string())?;
         // Podman as root starts nothing, and touches no pod or volume.
         self.ready()?;
-        if !holds && from.is_none() {
-            let wiped = App::new(self.podman()?, &card, name.clone()).remove();
-            wiped.map_err(|why| format!("its old state could not be removed: {why}"))?;
-        }
+        let clean = (!holds && from.is_none()).then(|| card.clone());
         // A program here keeps its port across starts, as its lend does.
         let at = match was.and_then(|(_, p)| images_of(p)).map(Images::at) {
             Some(at) => at,
@@ -585,8 +601,17 @@ impl Here<'_> {
             },
             origin: Origin(ORIGIN.into()),
         };
-        self.control
-            .change(&name, Box::new(move |_| Ok(Some(program))))?;
+        if let Some(card) = clean {
+            // Claim the name before resetting volumes. A personal start cannot take a name Keeper already owns.
+            let stopped = Program {
+                want: Want::Stopped,
+                ..program.clone()
+            };
+            give_edit(self.control, &name, Box::new(move |_| Ok(Some(stopped))))?;
+            let wiped = App::new(self.podman()?, &card, name.clone()).remove();
+            wiped.map_err(|why| format!("its old state could not be removed: {why}"))?;
+        }
+        give_edit(self.control, &name, Box::new(move |_| Ok(Some(program))))?;
         Ok(at)
     }
 
@@ -738,7 +763,7 @@ impl Here<'_> {
                 ..p
             }))
         };
-        if let Err(why) = self.control.change(&name, Box::new(stopped)) {
+        if let Err(why) = give_edit(self.control, &name, Box::new(stopped)) {
             tracing::warn!(target: "custody", "{app} could not be stopped: {why}");
         }
     }
@@ -776,22 +801,15 @@ impl Here<'_> {
                     path: into.into(),
                 };
                 let edit = move |p: Option<&Program>| {
-                    let p = p.cloned().ok_or("it is kept here no more")?;
-                    let Source::Images { images, from, .. } = p.source else {
+                    let mut p = p.cloned().ok_or("it is kept here no more")?;
+                    let Source::Images { when_stopped, .. } = &mut p.source else {
                         return Err("it is not a program of images".into());
                     };
-                    let source = Source::Images {
-                        images,
-                        from,
-                        when_stopped: Some(copy),
-                    };
-                    Ok(Some(Program {
-                        source,
-                        want: Want::Stopped,
-                        ..p
-                    }))
+                    *when_stopped = Some(copy);
+                    p.want = Want::Stopped;
+                    Ok(Some(p))
                 };
-                self.control.change(&name, Box::new(edit)).map(|()| false)
+                give_edit(self.control, &name, Box::new(edit)).map(|()| false)
             }
         }
     }
@@ -1000,22 +1018,14 @@ impl Here<'_> {
         };
         let starts = self.report.applied.get(&name).map_or(0, |a| a.started) + 1;
         let edit = move |p: Option<&Program>| {
-            let p = p.cloned().ok_or("it is kept here no more")?;
-            let source = match p.source {
-                Source::Images { images, from, .. } => Source::Images {
-                    images,
-                    from,
-                    when_stopped: None,
-                },
-                native => native,
-            };
-            Ok(Some(Program {
-                source,
-                want: Want::Running { starts },
-                ..p
-            }))
+            let mut p = p.cloned().ok_or("it is kept here no more")?;
+            if let Source::Images { when_stopped, .. } = &mut p.source {
+                *when_stopped = None;
+            }
+            p.want = Want::Running { starts };
+            Ok(Some(p))
         };
-        if let Err(why) = self.control.change(&name, Box::new(edit)) {
+        if let Err(why) = give_edit(self.control, &name, Box::new(edit)) {
             tracing::warn!(target: "custody", "{app} could not be started again here: {why}");
         }
     }
@@ -1023,7 +1033,7 @@ impl Here<'_> {
     /// `app`'s program and its record of a keeping gone from here.
     fn forget(&self, app: &str) {
         if let Some((name, _)) = self.program(app) {
-            if let Err(why) = self.control.change(&name, Box::new(|_| Ok(None))) {
+            if let Err(why) = give_edit(self.control, &name, Box::new(|_| Ok(None))) {
                 tracing::warn!(target: "custody", app, %why, "custody: its program could not be removed");
             }
         }
@@ -1075,7 +1085,10 @@ impl Here<'_> {
                 format!("it is stopped and copied, and the group could not be told: {why}"),
             );
         }
-        write_held(&self.held_at(app), group, &k.act, true);
+        if !write_held(&self.held_at(app), group, &k.act, true) {
+            tracing::warn!(target:"custody", app, group, "Stopped and copied, but the copy marker could not be saved.");
+            return;
+        }
         remove(&at);
         tracing::info!(target: "custody", "Stopped {app} for the group; its last copy is kept in the group's folder.");
     }
@@ -1167,7 +1180,10 @@ impl Here<'_> {
             match copied {
                 Ok(false) => {}
                 Ok(true) => {
-                    write_held(&self.held_at(&app), &r.group, &r.act, true);
+                    if !write_held(&self.held_at(&app), &r.group, &r.act, true) {
+                        tracing::warn!(target:"custody", app, "The last copy was taken but could not be marked here.");
+                        continue;
+                    }
                     tracing::info!(target: "custody", "Stopped keeping {app}, its last state copied to the group.");
                 }
                 Err(why) if memo.told.insert(format!("{app} rest {}", r.act)) => {

@@ -641,7 +641,8 @@ export const io = {
   again: () => when(Date.now() / 1000 + 5, { type: 'reread', why: 'no computer answered' }),
   keep: async ({ group, lent, last }) => {
     sessionStorage.setItem(LAST + group.id, JSON.stringify(last));
-    await store.opened(group);
+    const { computers, meets, addresses } = group;
+    await store.opened(group, (latest) => Object.assign(latest, { computers, meets, addresses }));
     // Only a group with a relay of its own goes on when the internet goes.
     if ((group.meets?.length ?? 0) === 0) return { type: 'kept' };
     return { type: 'kept', unready: await store.unready(lent, saidOf).catch(unchecked) };

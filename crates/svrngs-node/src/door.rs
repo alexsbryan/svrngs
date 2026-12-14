@@ -32,7 +32,6 @@ use crate::surface::AppRoute;
 use crate::uid::Unread;
 use crate::{register::Visiting, Person, RingRail};
 use bound::Unsent;
-use eudoxia_community::app;
 use eudoxia_community::lend::{self as rules, Admit, Asked};
 use limit::{Counts, Reads, Verdict, READS_A_MINUTE};
 use serde_json::Value;
@@ -1673,26 +1672,9 @@ pub(crate) async fn lend_for(
     let actor = asker.actor.as_str();
     let port = match &lend.source {
         Source::Port(port) | Source::Device(port, _) => *port,
-        Source::Carried(carried, group) => {
-            let route = AppRoute::of(&service_path);
-            // An app that ever read others' lends is a reader for good: its storage may hold it. Only its route tells a
-            // POST's read from write, so it judges there.
-            let mut wrote = Ok(());
-            if matches!(route, AppRoute::Acts | AppRoute::Sql) && req.method() != Method::GET {
-                let reached = choices::reaching(door, &Label::carried(carried.as_str(), group))?;
-                let class = reached.map_or(app::Class::Record, |_| app::Class::Connector);
-                wrote = app::writes(&door.key, (group, actor), carried.as_str(), class);
-                tracing::debug!(target: "door", actor, lend = %lend.name, group, path = service_path, ?class, ?wrote, "door: a carried app's write, refused for an app that reads others' lends by the kernel's check of its class: here to the record, at its database's route by its form");
-                if route == AppRoute::Acts {
-                    // `app::writes` refuses only a reader's write (`Unwritten::Reads`).
-                    let reads =
-                        "An app that reads your friends’ apps can’t write in the group’s record.";
-                    wrote.map_err(|_| refuse(Kind::Closed, reads))?;
-                }
-            }
-            let at = (asker.device.as_str(), service_path.as_str(), route, wrote);
-            let opened = (door.folders).open(&lend, at, req);
-            return Ok(opened.await);
+        Source::Carried(app, group) => {
+            let who = (actor, asker.device.as_str());
+            return door.open_app((app, group), who, &service_path, req).await;
         }
         Source::Raw(..) => {
             tracing::debug!(target: "door", actor, lend = %lend.name, "door: refused — a raw port, which a page never opens");

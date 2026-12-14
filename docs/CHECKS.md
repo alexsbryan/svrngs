@@ -206,6 +206,15 @@ step ("mapping values are not allowed in this context at line 410 column
 
 ### The app contract
 
+In a full `tests` step, `contract_case!` in the node integration harness
+records the operation ID and assertion location only after the assertion
+passes. Each run gets a fresh directory under `target/`. After the tests
+and any isolated rerun, `scripts/contract.py --cases` compares that run
+with the verbs under both `paths` and `webhooks` of the generated JSON.
+A missing or unknown case, an empty inventory or a duplicate declaration
+fails the step. A filtered touched run makes no whole-contract claim.
+The plant omits the `source` assertion's receipt while keeping the test.
+
 `contract/svrngs.yaml`, OpenAPI 3.1 written by hand, is the one home of
 every name, route, word and limit an app relies on (svrn-docs
 `rings/current/INTERFACE.md` §15). The `tests` step holds it two ways

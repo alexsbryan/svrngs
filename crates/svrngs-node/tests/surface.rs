@@ -498,7 +498,7 @@ async fn what_each_group_lends_asked_at_once_is_what_each_answers_alone() {
         attic.id()
     );
     let (status, each) = house.ask(&path).await;
-    assert_eq!(status, 200, "{each:#}");
+    crate::common::contract_case!("lendsEach", assert_eq!(status, 200, "{each:#}"));
     let (_, in_house) = house
         .ask(&format!("/v1/lends?namespace={}", house.id))
         .await;
@@ -517,7 +517,10 @@ async fn what_each_group_lends_asked_at_once_is_what_each_answers_alone() {
         "{in_house:#} {in_attic:#}"
     );
     let (refused, not_held) = house.ask(&format!("/v1/lends?namespace={cellar}")).await;
-    assert_eq!((refused, &each[&cellar]), (404, &not_held), "{each:#}");
+    crate::common::contract_case!(
+        "lends",
+        assert_eq!((refused, &each[&cellar]), (404, &not_held), "{each:#}")
+    );
 
     // Sam's computer gone: house names it unanswered, attic does not.
     let mut house = house;
@@ -593,7 +596,7 @@ async fn an_app_asks_the_groups_this_computer_holds_on_the_wire() {
     let body = tokio::time::timeout(timing::HANG_GUARD, async {
         loop {
             let (status, body) = house.ask(svrngs_node::surface::GROUPS_ROUTE).await;
-            assert_eq!(status, 200, "{body:#}");
+            crate::common::contract_case!("groups", assert_eq!(status, 200, "{body:#}"));
             if !body["answered"].is_null() {
                 return body;
             }
@@ -1349,7 +1352,10 @@ async fn svrngs_proves_itself_and_routes_each_request_on_that_connection_by_its_
         );
         let proof = svrngs_node::api::proof(&token, &challenge, client, server);
         let said: serde_json::Value = serde_json::from_str(&said).unwrap();
-        assert_eq!(said["proof"], proof.as_str(), "{at}, from {client}");
+        crate::common::contract_case!(
+            "proof",
+            assert_eq!(said["proof"], proof.as_str(), "{at}, from {client}")
+        );
         let nonce = said["nonce"].as_str().unwrap_or_default().to_string();
         let nonce =
             svrngs_node::api::Challenge::try_from(nonce).expect("a nonce, 64 lowercase hex");

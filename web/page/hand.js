@@ -131,13 +131,16 @@ const writesBlocked = (lend, opened) => !!lend.group && !!opened.reads?.[lend.la
  * @param {Lent} lend
  */
 async function withYes({ group, label, at, lent }, lend) {
-  const yes = lend.reads && lend.reads.length > 0 && (at === undefined || !group.reads?.[label]);
-  // A guest's lends read none (web/page/visit.js `stay`), so the yes is a group's.
-  if (!yes) return group;
-  const lends = [...new Set(readingOf(lend, lent).map((one) => one.label))];
-  return store.opened({
-    .../** @type {Group} */ (group),
-    reads: { ...group.reads, [label]: { said: 'yes', at: Math.floor(Date.now() / 1000), lends } },
+  if (!group.id) return group;
+  const reads = (lend.reads?.length ?? 0) > 0;
+  const stopped = group.reads?.[label]?.said === 'stop';
+  return store.opened(/** @type {Group} */ (group), (latest) => {
+    const previous = latest.reads?.[label];
+    if (!reads || (at !== undefined && previous)) return;
+    // An open begun before another tab stopped this lend cannot renew that yes.
+    if (previous?.said === 'stop' && !stopped) return;
+    const lends = [...new Set(readingOf(lend, lent).map((one) => one.label))];
+    (latest.reads ??= {})[label] = { said: 'yes', at: Math.floor(Date.now() / 1000), lends };
   });
 }
 

@@ -184,5 +184,20 @@ def freeze():
     return 0
 
 
+def cases(directory):
+    """Each named assertion leaves a file only on success, including those for retired routes still served."""
+    doc = json.loads(Path("contract/svrngs.json").read_text())
+    verbs = {"get", "post", "put", "delete", "patch", "head", "options", "trace"}
+    expected = [op["operationId"] for section in ("paths", "webhooks")
+                for item in doc[section].values() for verb, op in item.items() if verb in verbs]
+    ran = {f.name for f in directory.iterdir() if f.is_file() and f.stat().st_size}
+    missing, extra = set(expected) - ran, ran - set(expected)
+    duplicates = {op for op in expected if expected.count(op) > 1}
+    print(f"contract cases: {len(ran)} exercised, missing {sorted(missing)}, unknown {sorted(extra)}, repeated ids {sorted(duplicates)}")
+    return int(not expected or bool(missing or extra or duplicates))
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--cases"]:
+        sys.exit(cases(Path(sys.argv[2])))
     sys.exit(freeze() if sys.argv[1:] == ["--freeze"] else gate())

@@ -15,6 +15,7 @@
 // in the commit that brought these laws.
 
 import assert from 'node:assert/strict';
+import { changing, unconfirmed } from '../store.js?v=__VERSION__';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
@@ -124,7 +125,8 @@ function signer() {
 // answering `/carry` as `carry(lender, [group, line])` says: a Response,
 // or thrown. The page (`write`), the lines each dial was asked, the trace.
 function worker(handed, carry, page = signer(), door = undefined) {
-  const [asked, traced, kept, ports] = [[], [], [], []];
+  const [asked, traced, ports] = [[], [], []];
+  let saved = structuredClone(handed);
   const dial = (lender) => ({
     fetch: async (method, path, _headers, body) => {
       const sent = JSON.parse(await new Response(body).text());
@@ -146,7 +148,12 @@ function worker(handed, carry, page = signer(), door = undefined) {
     dialled: async (lender) => dial(lender),
     trace: (line) => traced.push(line),
     store: {
-      lendKeep: async (key, value) => kept.push([key, value]),
+      unconfirmed,
+      lendKept: async () => structuredClone(saved),
+      changePass: async (_, update) => {
+        saved = update(structuredClone(saved));
+        return structuredClone(saved);
+      },
       hex: (bytes) => Buffer.from(bytes).toString('hex'),
     },
     // The runtime's two, web/src/lib.rs: an act under the app's kind, and a
@@ -156,7 +163,15 @@ function worker(handed, carry, page = signer(), door = undefined) {
       return JSON.stringify({ kind: `${kind}/${op.kind}`, description: op.description });
     },
     unsigned_line: (holder, group, ts, seq, prev, act, by) => [
-      JSON.stringify({ id: `line-${seq}-${ts}-${act.length}`, seq, prev, holder, group, by }),
+      JSON.stringify({
+        id: `line-${seq}-${ts}-${act.length}`,
+        seq,
+        prev,
+        actor: holder,
+        ts_unix: ts,
+        group,
+        by,
+      }),
       new TextEncoder().encode(`${seq}`),
     ],
     crypto: { subtle: { sign: async () => new Uint8Array([7]).buffer } },
@@ -210,7 +225,7 @@ function worker(handed, carry, page = signer(), door = undefined) {
       said: await res.json(),
     };
   };
-  return { write, asked, traced, run, ports };
+  return { write, asked, traced, run, ports, saved: () => saved };
 }
 
 // The pass as hand.js signs it (web/src/lib.rs `pass`, svrngs-core
@@ -286,7 +301,63 @@ test('a line past its app’s budget is let go, and the next is signed in its pl
     ],
   );
   // The worker's own realm's values, read into this one.
-  assert.deepEqual([phone.run.handed.line, phone.run.handed.unsent.length], [undefined, 0]);
+  assert.deepEqual([phone.saved().line, phone.saved().unsent.length], [undefined, 0]);
+});
+
+test('a missing or negative receipt never consumes a queued line', async () => {
+  for (const reply of [
+    () => ({}),
+    () => ({ id: 'other', counted: true }),
+    (id) => ({ id, counted: false }),
+    (id) => ({ id, counted: 1 }),
+  ]) {
+    const phone = worker(opened(), (_, [, line]) => Response.json(reply(line.id)), approving());
+    const result = await phone.write('milk');
+    assert.ok(result.status >= 400);
+    assert.equal(phone.saved().unsent.length, 1);
+  }
+});
+
+test('a later limit never rewinds an uncertain entry or drops its successor', async () => {
+  let offline = true;
+  const phone = worker(
+    opened({ lenders: [] }),
+    () => {
+      if (offline) throw new Error('lost');
+      return limit();
+    },
+    approving(),
+  );
+  assert.equal((await phone.write('milk')).status, 502);
+  offline = false;
+  assert.ok((await phone.write('coffee')).status >= 400);
+  assert.deepEqual(
+    phone.saved().unsent.map(([, line]) => line.seq),
+    [0, 1],
+  );
+  assert.equal(phone.saved().line.seq, 1);
+  const failover = worker(
+    opened(),
+    (peer) => {
+      if (peer === 'ada') throw new Error('lost');
+      return limit();
+    },
+    approving(),
+  );
+  assert.equal((await failover.write('tea')).status, 429);
+  assert.equal(failover.saved().unsent.length, 1);
+});
+
+test('a phone returns Written for its own signed line', async () => {
+  const phone = worker(opened(), taken, approving());
+  const { said } = await phone.write('milk');
+  assert.equal(said.namespace, 'house');
+  assert.equal(said.counted, true);
+  for (const key of ['id', 'actor', 'seq', 'ts_unix']) {
+    assert.notEqual(said[key], undefined, key);
+    assert.equal(said[key], said.op[key]);
+  }
+  assert.equal(said.op.sig, '07');
 });
 
 // browser::carried::the_same_page_writes_through_the_next_computer_once_the_first_stops:
@@ -317,8 +388,8 @@ test('the same page writes through the next computer once the first stops', asyn
     ],
     'each line taken once, the second at cy’s once ada’s did not answer',
   );
-  assert.equal(phone.run.handed.line.seq, 1, 'the chain goes on from the one page');
-  assert.equal(phone.run.handed.unsent.length, 0);
+  assert.equal(phone.saved().line.seq, 1, 'the chain goes on from the one page');
+  assert.equal(phone.saved().unsent.length, 0);
 });
 
 // browser::carried::a_carried_app_that_read_friends_lends_writes_on_a_phone:
@@ -372,8 +443,13 @@ test('a phone’s write to its database is prepared, signed by the group’s sig
     const body = await request.json();
     doors.push(body.carry ?? Object.keys(body)[0]);
     if (body.prepare)
-      return Response.json({ prepared: JSON.stringify({ count: 1 }), by: 'ada', sig: 's' });
-    return Response.json({ took: keeps === 200 ? 'taken' : 'fault' }, { status: keeps });
+      return Response.json({
+        prepared: JSON.stringify({ count: 1 }),
+        by: 'ada',
+        sig: `prepare ${doors.length}`,
+      });
+    const status = keeps === 200 && body.carry === 'set 1' ? 422 : keeps;
+    return Response.json({ took: status === 200 ? 'taken' : 'fault' }, { status });
   };
   const page = {
     url: `${APP}/`,
@@ -382,7 +458,7 @@ test('a phone’s write to its database is prepared, signed by the group’s sig
       asks.push(structuredClone(approve.set));
       if (refusing) return port.postMessage({ error: 'This phone didn’t sign it.' });
       held.splice(0, held.length, ...held.filter(([at]) => !approve.set.confirmed.includes(at)));
-      held.push([`ada/0/${asks.length}`, `set ${asks.length}`]);
+      held.push([`ada/0/${asks.length}`, `set ${asks.length}`, approve.set.sig]);
       port.postMessage({ sets: [...held] });
     },
   };
@@ -400,7 +476,7 @@ test('a phone’s write to its database is prepared, signed by the group’s sig
   };
   assert.deepEqual(await write(), [503, { took: 'fault' }], 'not kept: said to the page');
   keeps = 200;
-  assert.deepEqual(await write(), [200, { count: 1 }]);
+  assert.deepEqual(await write(), [200, { count: 1 }], 'set 1’s refusal belongs to set 1');
   assert.deepEqual(await write(), [200, { count: 1 }]);
   assert.deepEqual(doors, ['prepare', 'set 1', 'prepare', 'set 1', 'set 2', 'prepare', 'set 3']);
   assert.deepEqual(
@@ -420,6 +496,13 @@ test('a phone’s write to its database is prepared, signed by the group’s sig
     { error: unsigned, kind: 'closed', refused: 'unsigned', words: unsigned },
   ]);
   assert.equal(doors.length, 8, 'prepared, and nothing carried');
+  refusing = false;
+  keeps = 422;
+  assert.deepEqual(
+    await write(),
+    [422, { took: 'fault' }],
+    'the current set’s refusal is reported',
+  );
 });
 
 // The group's signer picks each set's place (sign.js `setsSigned`; svrn-docs
@@ -470,7 +553,7 @@ test('the group’s signer picks each place, so it never signs one twice', async
         subtle: { sign: async () => new Uint8Array([7]) },
         getRandomValues: (bytes) => bytes.fill(++drawn),
       },
-      store: { stored, hex: (bytes) => Buffer.from(bytes).toString('hex') },
+      store: { stored, changing, hex: (bytes) => Buffer.from(bytes).toString('hex') },
       Error,
       JSON,
       Object,
@@ -509,4 +592,9 @@ test('the group’s signer picks each place, so it never signs one twice', async
   const kept = structuredClone(records.get('g/board'));
   assert.deepEqual(await sign('ada', 's7', [], '{"none":true}'), [], 'no set');
   assert.deepEqual(records.get('g/board'), kept, 'and nothing kept for it');
+  assert.deepEqual(
+    await sign('ada', 's6', ['ada/1']),
+    [['ada/2', 'ada/2 of 2 at 1000 by 07']],
+    'a fresh write can have the same prepare as a settled one',
+  );
 });

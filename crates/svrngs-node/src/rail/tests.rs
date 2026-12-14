@@ -12,7 +12,7 @@ use svrngs_contract::RecordWord::{NotAName, NotYours};
 use crate::{actor_of, Person, RingRail, Roster, SigningKey};
 
 use super::{
-    append_act, live_drain, live_push, log, people, standing_of, LiveBuffer, RailApi, RailQuery,
+    live_drain, live_push, local, log, people, standing_of, LiveBuffer, Purpose, RailApi, RailQuery,
 };
 use axum::extract::{Query, State};
 
@@ -59,7 +59,7 @@ async fn append_signs_as_the_node_and_assigns_the_fields() {
         "id": "forged",
         "ts_unix": 1,
     });
-    let resp = append_act(&rail, journal, body, None).await;
+    let resp = local(&rail, journal, Purpose::Program(&body));
     assert_eq!(resp.status(), StatusCode::OK);
     let out = body_of(resp).await;
     assert_eq!(out["seq"], 0, "the door assigns the sequence, not the body");
@@ -86,7 +86,7 @@ async fn an_append_writes_only_as_this_computer_s_own_person() {
         (serde_json::json!("a\u{1b}[2J"), NotAName),
         (serde_json::json!(7), NotAName),
     ] {
-        let resp = append_act(&rail, journal, body(named.clone()), None).await;
+        let resp = local(&rail, journal, Purpose::Program(&body(named.clone())));
         let kind = word.kind().as_str();
         assert_eq!(resp.status().as_u16(), word.kind().status(), "{named}");
         assert_eq!(resp.headers()["x-svrngs-refused"], kind, "{named}");
@@ -107,7 +107,11 @@ async fn an_append_writes_only_as_this_computer_s_own_person() {
     );
 
     // Kept: a local program appends as this computer's own person.
-    let resp = append_act(&rail, journal, body(serde_json::json!("alex")), None).await;
+    let resp = local(
+        &rail,
+        journal,
+        Purpose::Program(&body(serde_json::json!("alex"))),
+    );
     assert_eq!(resp.status(), StatusCode::OK);
     let ops = svrngs_core::tests_support::wire_ops(&rail.admission(journal).unwrap());
     assert_eq!((ops.len(), ops[0].person.as_str()), (1, "alex"));
@@ -121,7 +125,7 @@ async fn an_unstamped_append_carries_no_name() {
     standing_of(&rail, "ledger").unwrap();
     let journal = "ledger";
     let body = serde_json::json!({ "op": "record", "payload": { "amount": 4 } });
-    let resp = append_act(&rail, journal, body, None).await;
+    let resp = local(&rail, journal, Purpose::Program(&body));
     assert_eq!(resp.status(), StatusCode::OK);
     let ops = svrngs_core::tests_support::wire_ops(&rail.admission(journal).unwrap());
     assert_eq!(ops[0].on_behalf_of, None);
@@ -133,7 +137,7 @@ async fn append_outside_the_mesh_refuses_naming_the_join_verb() {
     let (_dir, rail) = rail_with(&[("halo", 3)]);
     let journal = "ledger";
     let body = serde_json::json!({ "op": "record", "payload": { "amount": 4 } });
-    let resp = append_act(&rail, journal, body, None).await;
+    let resp = local(&rail, journal, Purpose::Program(&body));
     assert_eq!(resp.status(), StatusCode::FORBIDDEN);
     let out = body_of(resp).await;
     assert_eq!(
@@ -190,7 +194,7 @@ async fn log_ships_admitted_ops_gaps_and_the_roster() {
     standing_of(&rail, "ledger").unwrap();
     let journal = "ledger";
     let body = serde_json::json!({ "op": "record", "payload": { "amount": 4 } });
-    let resp = append_act(&rail, journal, body, None).await;
+    let resp = local(&rail, journal, Purpose::Program(&body));
     assert_eq!(resp.status(), StatusCode::OK);
     let resp = answer(&rail, journal, log).await;
     assert_eq!(resp.status(), StatusCode::OK);
@@ -219,11 +223,15 @@ async fn an_apps_seal_is_refused_and_retires_nothing() {
     for _ in 0..2 {
         let body = serde_json::json!({ "op": "record", "payload": { "amount": 1 } });
         assert_eq!(
-            append_act(&rail, journal, body, None).await.status(),
+            local(&rail, journal, Purpose::Program(&body)).status(),
             StatusCode::OK
         );
     }
-    let resp = append_act(&rail, journal, serde_json::json!({ "op": "seal" }), None).await;
+    let resp = local(
+        &rail,
+        journal,
+        Purpose::Program(&serde_json::json!({ "op": "seal" })),
+    );
     assert_eq!(resp.status(), StatusCode::FORBIDDEN);
     assert_eq!(body_of(resp).await["refused"], "not_an_app_act");
     let ops = svrngs_core::tests_support::wire_ops(&rail.admission(journal).unwrap());
@@ -454,7 +462,7 @@ fn the_live_fan_out_never_offers_a_browser() {
 async fn the_log_and_the_people_answer_the_document_s_fields() {
     let (_dir, rail) = rail_with(&[("ada", 7), ("bo", 3)]);
     let act = serde_json::json!({ "op": "record", "payload": { "kind": "note" } });
-    let written = body_of(append_act(&rail, "ledger", act, None).await).await;
+    let written = body_of(local(&rail, "ledger", Purpose::Program(&act))).await;
     let doc = include_str!("../../../../contract/svrngs.yaml");
     let doc: serde_yaml::Value = serde_yaml::from_str(doc).unwrap();
     let fields = |schema: &str| {

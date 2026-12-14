@@ -377,7 +377,9 @@ pub fn signed(
     let message = format!("{host}\n{method}\n{path}\n{stamp}\n{digest}\n{intent}\n{epoch}");
     let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, key);
     let tag = URL_SAFE_NO_PAD.encode(ring::hmac::sign(&key, message.as_bytes()));
-    format!("X-Svrngs-Browser: {stamp}.{tag}\r\nX-Svrngs-Body: {digest}\r\nX-Svrngs-Intent: {intent}\r\n")
+    format!(
+        "X-Svrngs-Browser: {stamp}.{tag}\r\nX-Svrngs-Body: {digest}\r\nX-Svrngs-Intent: {intent}\r\n"
+    )
 }
 
 /// [`prove`]'s lines as a reqwest caller sends them.
@@ -476,3 +478,18 @@ pub async fn as_you_in(stream: &mut tokio::net::TcpStream, token: &str, text: &s
         false => text.to_string(),
     }
 }
+
+/// Attach an operation to an assertion in the harness that exercises it.
+#[allow(unused_macros)]
+macro_rules! contract_case {
+    ($operation:literal, $assertion:ident ! ($($arg:tt)*)) => {{
+        $assertion!($($arg)*);
+        if let Some(dir) = std::env::var_os("SVRNGS_CASES") {
+            let evidence = format!("{}:{}", file!(), line!());
+            std::fs::write(std::path::Path::new(&dir).join($operation), evidence).unwrap();
+        }
+    }};
+}
+
+#[allow(unused_imports)]
+pub(crate) use contract_case;

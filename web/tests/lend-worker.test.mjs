@@ -40,6 +40,7 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { ed25519, framing, fromHex, holderMatches, signerFor } from '../authority.js?v=__VERSION__';
+import { LEND_VERSION } from '../store.js?v=__VERSION__';
 import { silent, unreached } from '../../crates/svrngs-node/src/home/question.js?v=__VERSION__';
 import { wholePage } from '../../crates/svrngs-node/src/home/session.js?v=__VERSION__';
 
@@ -120,9 +121,8 @@ const HANDOVER = [
 
 const START = [
   constant(OPEN, 'holderKey'),
-  ...['decode', 'start', 'handedHere', 'withHolder', 'handedKept', 'handedOn'].map((name) =>
-    defined(OPEN, name),
-  ),
+  defined(OPEN, 'running'),
+  ...['decode', 'start', 'handedHere', 'handedKept', 'handedOn'].map((name) => defined(OPEN, name)),
   'start',
 ].join('\n');
 
@@ -142,7 +142,7 @@ const holdsKey = (value) =>
 // and where its pages went. Its worker reads nothing of the store (Safari's
 // on an iPhone, 2026-10-05; handover.mjs `PLANT`); with `keysLost` it loses
 // every message that holds a key, `messageerror` fired in its place.
-function lendOrigin({ keysLost }) {
+function lendOrigin({ keysLost, failedUpgrade = false }) {
   const kept = new Map();
   const logs = [];
   const traced = [];
@@ -187,6 +187,8 @@ function lendOrigin({ keysLost }) {
       socket: () => assert.fail('no socket here'),
     });
     worker = {
+      state: 'activated',
+      scriptURL: `${ORIGIN}/lend.js`,
       postMessage(data, [port]) {
         if (keysLost && holdsKey(data)) void on.messageerror();
         else void on.message({ source: client, ports: [port], data, waitUntil: () => {} });
@@ -198,10 +200,16 @@ function lendOrigin({ keysLost }) {
   const opened = (search, hash = '') =>
     runInNewContext(START, {
       store: {
+        LEND_VERSION,
         labelOf: (hostname) => hostname.split('.')[0],
         lendKept: async (name) => kept.get(name),
         // IndexedDB keeps a clone, a CryptoKey as itself.
-        lendKeep: async (name, value) => kept.set(name, structuredClone(value)),
+        changePass: async (label, update) => {
+          const name = `pass ${label}`;
+          const next = update(kept.get(name));
+          kept.set(name, structuredClone(next));
+          return next;
+        },
         whole: async () => false,
         handOver,
       },
@@ -215,8 +223,27 @@ function lendOrigin({ keysLost }) {
         replace: (to) => went.push(to),
       },
       history: { replaceState: () => {} },
-      navigator: { serviceWorker: { register: async () => ({}) } },
-      running: async () => worker,
+      navigator: {
+        serviceWorker: {
+          register: async (script) => {
+            assert.equal(new URL(script, ORIGIN).href, `${ORIGIN}/lend.js?store=${LEND_VERSION}`);
+            if (!failedUpgrade) {
+              worker.scriptURL = script;
+              return { active: worker };
+            }
+            return {
+              active: worker,
+              installing: {
+                state: 'installing',
+                addEventListener(_, changed) {
+                  this.state = 'redundant';
+                  changed();
+                },
+              },
+            };
+          },
+        },
+      },
       // The group's signer, framed, said this browser issued the open.
       checked: async () => true,
       say: (words) => logs.push(`said: ${words}`),
@@ -318,6 +345,15 @@ async function handedOver(keysLost) {
     back,
   };
 }
+
+test('a failed storage upgrade never hands a pass to a worker that cannot save its entries', async () => {
+  const origin = lendOrigin({ keysLost: false, failedUpgrade: true });
+  origin.started();
+  const { hash } = await handoff(crypto.getRandomValues(new Uint8Array(32)));
+  await assert.rejects(origin.opened('?v=__VERSION__', hash), /update/);
+  assert.equal(origin.held(), null);
+  assert.equal(origin.went.length, 0);
+});
 
 for (const keysLost of [false, true]) {
   test(`the worker dials with the pass its start page hands it${keysLost ? ', its keys lost: as the holder’s bytes' : ''}`, async () => {

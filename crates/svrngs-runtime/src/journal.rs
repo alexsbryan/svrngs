@@ -238,6 +238,84 @@ impl Held {
     }
 }
 
+type Saved<'a> = BTreeMap<&'a str, Vec<Op<SignedOp>>>;
+
+impl RingRail {
+    /// Decide in lock order before writing. Only a storage failure can leave a prefix. Notify after unlocking.
+    pub fn commit_many<'a, C: Command>(
+        &self,
+        commands: BTreeMap<&'a str, C>,
+    ) -> Result<Result<Saved<'a>, C::Refusal>, RailError> {
+        let journals = commands.keys().map(|ns| self.journal(ns));
+        let journals = journals.collect::<Result<Vec<_>, _>>()?;
+        let actor = actor_of(self.signer());
+        let mut staged = Vec::new();
+        for ((ns, command), journal) in commands.into_iter().zip(&journals) {
+            let (mut writer, _) = journal.caught_up()?;
+            let roster = journal.seed()?.ok_or_else(|| self.not_in(ns))?;
+            let author = self.author(ns, &roster)?;
+            let (lines, done) = writer.decide(&actor, |held| authored(held, &command, &author));
+            if let Err(no) = self.said(ns, done)? {
+                return Ok(Err(no));
+            }
+            staged.push((ns, writer, lines));
+        }
+        let mut saved = Saved::new();
+        let outcome = staged.into_iter().try_for_each(|(ns, mut writer, lines)| {
+            let ops = lines.lines().to_vec();
+            writer.apply(ns, lines).map_err(|e| {
+                let saved: Vec<_> = saved.values().flatten().map(|op| op.id.to_string()).collect();
+                let uncertain: Vec<_> = ops.iter().map(|op| op.id.to_string()).collect();
+                RailError::Io(format!(
+                    "Saved {saved:?}. Check {uncertain:?} in {ns} before retrying. {e}"
+                ))
+            })?;
+            if !ops.is_empty() {
+                saved.insert(ns, ops);
+            }
+            Ok::<_, RailError>(())
+        });
+        for ns in saved.keys() {
+            self.wrote(ns);
+        }
+        outcome?;
+        Ok(Ok(saved))
+    }
+
+    /// Check live submissions under the writer. Replication and exact replays spend no local slot.
+    pub fn carry<E>(
+        &self,
+        ns: &str,
+        line: &Op<SignedOp>,
+        check: impl FnOnce(&Admission, bool) -> Result<(), E>,
+    ) -> Result<Result<bool, E>, RailError> {
+        let journal = self.journal(ns)?;
+        let (mut writer, _) = journal.caught_up()?;
+        let seed = journal.roster_file()?;
+        let held = writer.held.ids.contains(&line.id);
+        let read = journal.reading(&mut writer, &seed);
+        if let Err(no) = check(read, held) {
+            return Ok(Err(no));
+        }
+        if held {
+            return Ok(Ok(read.membership().counts(&line.id)));
+        }
+        journal.ingest_locked(&mut writer, std::slice::from_ref(line))?;
+        // A failed tail read clears the index. Reconcile by ID before reporting any verdict.
+        let Writer { held, oplog } = &mut *writer;
+        if !held.ids.contains(&line.id) {
+            held.catch_up(oplog, ns)?;
+            if !held.ids.contains(&line.id) {
+                return Err(RailError::Io(format!("Could not confirm {} in {ns}", line.id)));
+            }
+        }
+        let counted = journal.reading(&mut writer, &seed).membership().counts(&line.id);
+        drop(writer);
+        self.wrote(ns);
+        Ok(Ok(counted))
+    }
+}
+
 impl RingJournal {
     /// Open (lazily — nothing is created until the first append) the journal
     /// for `namespace` under `root`.
@@ -290,13 +368,17 @@ impl RingJournal {
     /// (never older than the file).
     pub fn admission(&self, seed: &Roster) -> Result<Arc<Admission>, RailError> {
         let (mut guard, _) = self.caught_up()?;
-        let held = &mut guard.held;
+        Ok(self.reading(&mut guard, seed).clone())
+    }
+
+    fn reading<'a>(&self, writer: &'a mut Writer, seed: &Roster) -> &'a Arc<Admission> {
+        let held = &mut writer.held;
         let (fold, kept) = held.derived.fold(&held.lines, &held.passed, seed, &self.namespace);
         match kept {
             true => tracing::debug!(namespace = %self.namespace, "ring rail: admission answered from the kept fold"),
             false => tracing::debug!(namespace = %self.namespace, "ring rail: admission folded from the lines held"),
         }
-        Ok(fold.clone())
+        fold
     }
 
     /// What this node can honestly claim to need nothing below, per actor (~600 bytes); see [`DigestFold`]. Its trace
@@ -376,7 +458,10 @@ impl RingJournal {
             return Ok(0);
         }
         let (mut guard, _) = self.caught_up()?;
-        let log = &mut *guard;
+        self.ingest_locked(&mut guard, ops)
+    }
+
+    fn ingest_locked(&self, log: &mut Writer, ops: &[Op<SignedOp>]) -> Result<usize, RailError> {
         let mut batch = std::collections::BTreeSet::new();
         let mut fresh: Vec<Op<SignedOp>> = Vec::new();
         for op in ops {
@@ -387,23 +472,13 @@ impl RingJournal {
                 fresh.push(op.clone());
             }
         }
-        if fresh.is_empty() {
-            tracing::debug!(
-                namespace = %self.namespace,
-                offered = ops.len(),
-                "ring rail: peer batch held nothing new"
-            );
-            return Ok(0);
+        let count = fresh.len();
+        tracing::debug!(namespace = %self.namespace, offered = ops.len(), fresh = count, "ring rail: new peer lines to ingest");
+        if count > 0 {
+            log.oplog.append_all(&fresh).map_err(io)?;
+            log.held.after_write(&log.oplog, &self.namespace);
         }
-        log.oplog.append_all(&fresh).map_err(io)?;
-        log.held.after_write(&log.oplog, &self.namespace);
-        tracing::debug!(
-            namespace = %self.namespace,
-            offered = ops.len(),
-            ingested = fresh.len(),
-            "ring rail: ingested a peer batch"
-        );
-        Ok(fresh.len())
+        Ok(count)
     }
 
     /// Seconds until `actor` may write a data line at `now`, `an_hour` an hour; `None` when it may now.
@@ -429,6 +504,7 @@ impl RingJournal {
     }
 
     pub fn set_roster(&self, roster: &Roster) -> Result<(), RailError> {
+        let _guard = self.log();
         std::fs::create_dir_all(&self.dir).map_err(io)?;
         let raw = serde_json::to_string_pretty(roster).map_err(io)?;
         std::fs::write(self.roster_path(), raw).map_err(io)
@@ -463,42 +539,51 @@ impl svrngs_core::Store for RingJournal {
         f: impl FnOnce(svrngs_core::Held<'_>) -> (Option<svrngs_core::Authored>, R),
     ) -> Result<R, RailError> {
         let (mut guard, _) = self.caught_up()?;
-        let log = &mut *guard;
-        let tip = log.held.newest.get(actor).map(|n| svrngs_core::Tip {
+        let (authored, answer) = guard.decide(actor, f);
+        if let Some(lines) = authored {
+            guard.apply(&self.namespace, lines)?;
+        }
+        Ok(answer)
+    }
+}
+
+impl Writer {
+    fn decide<R>(&mut self, actor: &str, f: impl FnOnce(svrngs_core::Held<'_>) -> R) -> R {
+        let tip = self.held.newest.get(actor).map(|n| svrngs_core::Tip {
             seq: n.seq,
             lines: n.lines.clone(),
         });
         // The commit takes the kept fold and hands it back, extended or as it was, so nothing copies it.
-        let kept = log.held.derived.kept.take();
-        let (gaps, before) = (log.held.lines.gaps(), log.held.lines.acts.len());
-        let (authored, answer) = f(svrngs_core::Held {
-            acts: &log.held.lines.acts,
+        let kept = self.held.derived.kept.take();
+        let gaps = self.held.lines.gaps();
+        f(svrngs_core::Held {
+            acts: &self.held.lines.acts,
             skipped: &gaps,
             tip,
-            verifier: &Checked(&log.held.passed),
+            verifier: &Checked(&self.held.passed),
             kept,
-            recent: log.held.recent.get(actor),
-        });
-        let Some(authored) = authored else {
-            return Ok(answer);
-        };
+            recent: self.held.recent.get(actor),
+        })
+    }
+    fn apply(&mut self, ns: &str, authored: Authored) -> Result<(), RailError> {
+        let (gaps, before) = (self.held.lines.gaps(), self.held.lines.acts.len());
         if authored.lines().is_empty() {
-            log.held.derived.kept = authored.after();
-            return Ok(answer);
+            self.held.derived.kept = authored.after();
+            return Ok(());
         }
-        log.oplog.append_all(authored.lines()).map_err(io)?;
-        log.held.after_write(&log.oplog, &self.namespace);
+        self.oplog.append_all(authored.lines()).map_err(io)?;
+        self.held.after_write(&self.oplog, ns);
         for op in authored.lines() {
-            tracing::debug!(namespace = %self.namespace, id = %op.id, actor = %op.actor,
+            tracing::debug!(namespace = %ns, id = %op.id, actor = %op.actor,
                 seq = op.kind.seq, "ring rail: appended by commit");
         }
         // The commit's own fold with its lines in it: the one kept next, when
         // they alone entered. A torn line their append ended is read anew.
-        let lines = &log.held.lines;
+        let lines = &self.held.lines;
         if (lines.acts.len(), lines.gaps()) == (before + authored.lines().len(), gaps) {
-            log.held.derived.kept = authored.after();
+            self.held.derived.kept = authored.after();
         }
-        Ok(answer)
+        Ok(())
     }
 }
 
