@@ -213,10 +213,8 @@ pub fn authored<C: Command>(
         return refused(Refused::Paced { retry_after }, keep(before));
     }
     let lines = sign_lines(&before, held.tip, acts, a, held.verifier);
-    let long = lines
-        .iter()
-        .map(|l| serde_json::to_vec(l).map_or(usize::MAX, |b| b.len()));
-    if let Some(bytes) = long.max().filter(|b| *b > LINE_MOST) {
+    let size = |l: &Op<SignedOp>| serde_json::to_vec(l).map_or(usize::MAX, |b| b.len());
+    if let Some(bytes) = lines.iter().map(size).max().filter(|b| *b > LINE_MOST) {
         tracing::debug!(target: "rail:door", ns = a.namespace, %actor, bytes, "commit refused — a line longer than an exchange carries");
         return refused(Refused::TooLarge, keep(before));
     }

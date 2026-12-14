@@ -68,10 +68,8 @@ impl Pace {
         let still = (seen.since + STILL_FOR).min(seen.began + self.window);
         // A delete brings no bytes and follows a version that waited, so a path still writes two lines a window at most.
         let after = self.went.get(path).filter(|_| found.is_some());
-        let window = [after.map(|at| *at + self.window), self.whole]
-            .into_iter()
-            .flatten()
-            .max();
+        // None orders first, so the later of the two, or whichever there is.
+        let window = after.map(|at| *at + self.window).max(self.whole);
         let due = Some(still).max(window).filter(|due| *due > now);
         tracing::debug!(target: "folder", path = %path, ?due, "pace: a change goes once still, or waits for that, its path's window or the writer's hour");
         match due {

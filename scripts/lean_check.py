@@ -39,7 +39,7 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     # Main's 3,643 and record-bounds' 484 (canon can-835d411b7d42, amended as can-26844eb26924): 4,127.
     # A line held to one exchange's budget, a folder's change split into lines that fit, 22 approved on 2026-12-14: 4,149.
-    "crates/svrngs-core": 4152,
+    "crates/svrngs-core": 4150,
     # Main's 44,257 (its cap 44,260: #47, #49, a restarted peer's redial) and broadcast's 1,298 over their merge base,
     # within its approved +1,302 on 470243d29 and +16 of 2026-12-10 (the silent rest, the pace's ceiling): 45,555.
     # #52's approved 20 and the 3 its base held under the cap, lost in that merge: 45,578.
@@ -57,7 +57,7 @@ BUDGET = {
     # Locked writes, exact receipts and Keeper ownership, 279 approved after cutting 36 on 2026-12-13, take 47,596 to 47,875.
     # Four folder faults (a file still being written, a line too long to send, an unwatched new directory, a linked
     # directory), 54 approved on 2026-12-14 after cutting 26: 47,929.
-    ".": 47935,
+    ".": 47930,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     "js": 12435,
