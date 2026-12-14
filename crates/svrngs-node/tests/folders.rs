@@ -2353,6 +2353,94 @@ async fn a_file_still_being_written_goes_once_whole_and_a_temp_name_leaves_as_so
     group.close().await;
 }
 
+/// `n` changes in Cy's folder, each replacing a version of Ben's, as a step that rewrote them writes: 219 bytes each.
+fn rewritten(n: usize) -> svrngs_core::SyncFolder {
+    use svrngs_core::{Change, ContentHash, Entry, SyncPath};
+    let path = |i: usize| SyncPath::parse(&format!("d{:03}/f{i:06}.txt", i / 500)).unwrap();
+    let change = |i: usize| Change {
+        path: path(i),
+        now: Some((
+            ContentHash::from_bytes(*blake3::hash(&i.to_le_bytes()).as_bytes()),
+            4,
+        )),
+        base: Some(Entry {
+            key: actor_of(&signing(2)),
+            seq: 7,
+            path: path(i),
+        }),
+    };
+    svrngs_core::SyncFolder {
+        folder: "Shared".into(),
+        changes: (0..n).map(change).collect(),
+    }
+}
+
+/// How many of `lines` `node` holds.
+fn holds(node: &Node, lines: &[svrngs_core::Op<svrngs_core::SignedOp>]) -> usize {
+    let held: std::collections::BTreeSet<_> = (lines_of(node, &lines[0].actor).into_iter())
+        .map(|op| op.id)
+        .collect();
+    lines.iter().filter(|l| held.contains(&l.id)).count()
+}
+
+/// Cy's next line after `lines`, a small one, and the rounds until Ana and Ben hold them all: a line its writer wrote
+/// later never waits behind one.
+async fn reach_everyone(
+    group: &Group,
+    mut lines: Vec<svrngs_core::Op<svrngs_core::SignedOp>>,
+    what: &str,
+) {
+    let next = svrngs_core::SyncFolder {
+        folder: "Shared".into(),
+        changes: rewritten(1).changes,
+    };
+    let ns = seed("films", 9).id();
+    lines.extend(
+        group
+            .cy
+            .rail()
+            .commit(&ns, &next)
+            .unwrap()
+            .unwrap()
+            .lines()
+            .to_vec(),
+    );
+    seen(what, group, || {
+        let held = (holds(&group.ana, &lines), holds(&group.ben, &lines));
+        (held == (lines.len(), lines.len()))
+            .then_some(())
+            .ok_or(format!("of {}, held {held:?}", lines.len()))
+    })
+    .await;
+}
+
+/// **One change of 50,000 files reaches every member over QUIC, and its writer's next line too.** Plant: one
+/// 10.44 MiB line, which no member takes.
+#[tokio::test]
+async fn a_change_of_50_000_files_reaches_every_member_and_its_writer_s_next_line_too() {
+    let group = Group::over_quic().await;
+    let ns = seed("films", 9).id();
+    let written = group
+        .cy
+        .rail()
+        .commit(&ns, &rewritten(50_000))
+        .unwrap()
+        .unwrap();
+    let lines = written.lines().to_vec();
+    reach_everyone(
+        &group,
+        lines.clone(),
+        "Cy's change of 50,000 files reaches Ana and Ben",
+    )
+    .await;
+    let longest = lines
+        .iter()
+        .map(|l| serde_json::to_vec(l).unwrap().len())
+        .max();
+    assert!(longest <= Some(svrngs_core::LINE_MOST), "{longest:?} bytes");
+    group.close().await;
+}
+
 // ── Bytes an app placed, by hash, with a lifetime (onair-blob) ────────
 
 /// `node`'s `PUT /v1/blob` of `bytes` in `group`, kept `keep` seconds: its

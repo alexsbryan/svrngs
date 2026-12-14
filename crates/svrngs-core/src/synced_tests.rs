@@ -428,3 +428,72 @@ fn a_yes_names_only_its_own_app_s_files() {
     assert_eq!(Runs::yes("Money", other), None);
     assert_eq!(Runs::yes("Money", Files::new()), None);
 }
+
+/// `n` changes of files in a tree, each replacing bo's version, as a step that rewrote them all writes.
+fn rewritten(n: usize) -> Vec<Change> {
+    let path = |i: usize| SyncPath::parse(&alloc::format!("d{:03}/f{i:06}.txt", i / 500)).unwrap();
+    let base = |i| entry(2, 7, path(i).as_str());
+    (0..n)
+        .map(|i| Change {
+            path: path(i),
+            now: now(7),
+            base: base(i),
+        })
+        .collect()
+}
+
+/// The author of alex's commits at the design's bounds.
+fn alex<'a>(signer: &'a SigningKey, roster: &'a Roster) -> Author<'a> {
+    Author {
+        signer,
+        roster,
+        namespace: NS,
+        now: 1_000,
+        data_an_hour: DATA_AN_HOUR,
+    }
+}
+
+/// One change of 200,000 files is lines an exchange carries, every change once in its order. Plant: one act, refused
+/// as too large.
+#[test]
+fn a_change_of_200_000_files_is_lines_an_exchange_carries_in_its_order() {
+    let (signer, roster, store) = (key(1), ring(), Memory::holding(&[]));
+    let act = SyncFolder {
+        folder: "Shared".into(),
+        changes: rewritten(200_000),
+    };
+    let written = commit(&store, &act, &alex(&signer, &roster))
+        .unwrap()
+        .unwrap();
+    let sizes: Vec<usize> = (written.lines().iter())
+        .map(|l| serde_json::to_vec(l).unwrap().len())
+        .collect();
+    assert!(
+        sizes.len() > 1 && sizes.iter().all(|b| *b <= LINE_MOST),
+        "{sizes:?}"
+    );
+    let changes = written.lines().iter().flat_map(|l| match &l.kind.act {
+        RailAct::Synced { changes, .. } => changes.clone(),
+        _ => Vec::new(),
+    });
+    assert!(changes.eq(act.changes), "every change once, in its order");
+}
+
+/// A line longer than an exchange carries is never written: no peer would take it, nor its signer's later lines.
+/// Plant: no bound.
+#[test]
+fn a_line_longer_than_an_exchange_carries_is_never_written() {
+    let (signer, roster, store) = (key(1), ring(), Memory::holding(&[]));
+    let changes = rewritten(40_000);
+    let one = Batch(vec![RailAct::Synced {
+        folder: "Shared".into(),
+        changes,
+    }]);
+    let refused = commit(&store, &one, &alex(&signer, &roster)).unwrap();
+    assert!(
+        matches!(refused, Err(Refused::TooLarge)),
+        "{:?}",
+        refused.map(|r| r.lines().len())
+    );
+    assert_eq!(store.0.borrow().len(), 0, "nothing written");
+}

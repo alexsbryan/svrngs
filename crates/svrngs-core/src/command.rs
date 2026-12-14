@@ -76,6 +76,8 @@ pub enum Refused<R> {
     },
     /// More data than the entire hourly allowance. Waiting cannot make this batch fit.
     TooMany,
+    /// A line longer than [`LINE_MOST`]: no exchange would carry it, and every later line of its signer would wait on it.
+    TooLarge,
     Command(R),
 }
 
@@ -211,6 +213,13 @@ pub fn authored<C: Command>(
         return refused(Refused::Paced { retry_after }, keep(before));
     }
     let lines = sign_lines(&before, held.tip, acts, a, held.verifier);
+    let long = lines
+        .iter()
+        .map(|l| serde_json::to_vec(l).map_or(usize::MAX, |b| b.len()));
+    if let Some(bytes) = long.max().filter(|b| *b > LINE_MOST) {
+        tracing::debug!(target: "rail:door", ns = a.namespace, %actor, bytes, "commit refused — a line longer than an exchange carries");
+        return refused(Refused::TooLarge, keep(before));
+    }
     // A reader still holding the fold leaves this commit a copy to extend; the store holds it alone otherwise.
     let shared = Arc::strong_count(&before) > 1;
     tracing::debug!(target: "rail:door", ns = a.namespace, %actor, shared, "commit: extending the fold decided over");
@@ -236,6 +245,9 @@ pub fn authored<C: Command>(
     }
     (Authored(lines, keep(Arc::new(after))), Ok(()))
 }
+
+/// The most bytes a line takes: one exchange's budget, half the 8 MiB body every release since v1.1.1 takes (peer_wire.rs).
+pub const LINE_MOST: usize = 4 * 1024 * 1024;
 
 /// Seconds past the writer's clock a held line may be timed and still followed: further out is wrong, not skewed (krb5
 /// `clockskew`, 300 s; #188).

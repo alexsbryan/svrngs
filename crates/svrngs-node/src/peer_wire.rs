@@ -16,6 +16,9 @@ pub const MAX_REQUEST_BODY_BYTES: usize = 8 * 1024 * 1024;
 /// nothing remains, avoiding a 413.
 pub const RING_SYNC_OPS_BUDGET_BYTES: usize = MAX_REQUEST_BODY_BYTES / 2;
 
+// Each line this build writes fits one exchange's budget, so every build, old ones too, takes it in a body.
+const _: () = assert!(svrngs_core::LINE_MOST <= RING_SYNC_OPS_BUDGET_BYTES);
+
 /// The room an app database's call has for its ask beside its sets, derived, never retyped; each bound key shares it
 /// equally (`svrngs_db::Binds`).
 pub const ASK_ROOM_BYTES: usize = MAX_REQUEST_BODY_BYTES - RING_SYNC_OPS_BUDGET_BYTES;

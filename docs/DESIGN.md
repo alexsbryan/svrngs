@@ -2639,8 +2639,9 @@ Seven calls:
    Dropbox. `new` and `join` keep one at `~/svrngs/<the group's name>`, said
    where beside the command and on the home page; `share --folder <dir>
    --group <group>` keeps another directory the same on every member's disk.
-   Each scan's changes are one act in that group's record alone, each naming
-   a path, its bytes by hash, and the entry it replaces. An entry no other
+   Each scan's changes are one commit in that group's record alone, in as
+   many acts as keep each line within `LINE_MOST` (below), in order, each
+   change naming a path, its bytes by hash, and the entry it replaces. An entry no other
    replaces is a head; a path's second head is written beside it, named as a
    conflict with its writer's person. A path is parsed (`SyncPath`, of named
    parts), and incoming metadata, deletes, shelf writes and blob installs
@@ -3440,7 +3441,11 @@ from the journal waits in PLAN §2.
   journal keeps (`crates/svrngs-core/src/pace.rs`). Authority acts are never
   paced. Every data line in one command has to fit at once. The wait is
   measured until that many fit. An answer larger than the entire allowance
-  has to be split. That number and a folder
+  has to be split. A line is at most `LINE_MOST` (4 MiB,
+  `crates/svrngs-core/src/command.rs`), one exchange's budget, half the
+  8 MiB body every build takes, so every line reaches every build: a commit
+  that would write a longer one writes nothing (`Refused::TooLarge`).
+  That number and a folder
   path's window are each computer's own, in its `bounds.json` (`node.rs`
   `BOUNDS_FILE`), the design's when absent; a field that does not read, or
   names no lines an hour, is said at start at warn with the file, the field
