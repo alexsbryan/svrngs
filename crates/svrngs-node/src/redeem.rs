@@ -161,7 +161,9 @@ fn serve_visit(
         Err(e) => return Err(unjudged(&e)),
     };
     let lends = crate::lend::all(&at.door.data_dir).map_err(|e| unjudged(&e))?;
+    // What the door opens to this group's guest: the Visit stays in its record; other groups' lends stay theirs.
     let lent: BTreeMap<String, String> = (lends.into_iter().flatten())
+        .filter(|l| l.guests_own() && l.reaches(group))
         .map(|l| (l.name.as_str().to_string(), l.kind.as_str().to_string()))
         .collect();
     let visit = Visit {

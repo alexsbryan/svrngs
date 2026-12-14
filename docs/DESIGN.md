@@ -3707,7 +3707,9 @@ from the journal waits in PLAN §2.
 - **A visit takes one of its host computer's slots** (svrn-docs
   `GUESTS.md` §3, §5). A `Visit{guest, key, opens, until}`, signed by the
   host's computer, names the guest, a key fresh for the visit and the lends
-  it opens, by each lender's key (line version 11). Eudoxia's interpreter
+  it opens, by each lender's key (line version 11): only its host computer's own lends lent to the visit's group, as
+  the door would open them (`Lend::guests_own`, `reaches`; `redeem.rs` `serve_visit`), since the visit stays in that
+  group's record and a lend lent elsewhere is named to its own groups alone (LENDING_SCOPE). Eudoxia's interpreter
   judges it along the host computer's own chain (`eudoxia-community`
   `guest.rs`): it is a visit when the guest's key consented to this host,
   the host is a standing computer, its key was never a member's nor named

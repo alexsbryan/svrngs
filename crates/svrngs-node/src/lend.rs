@@ -475,6 +475,11 @@ impl Lend {
         Label::lent(lender, self.name.as_str(), carried)
     }
 
+    /// A guest may open it: a port's or a device's, never a carried app or raw bytes (`door::guest_of`, a visit's opens).
+    pub fn guests_own(&self) -> bool {
+        matches!(self.source, Source::Port(_) | Source::Device(..))
+    }
+
     /// Whether `group` may reach this lend: a carried app only its own
     /// group, a declared lend only a group its lender chose (LENDING_SCOPE).
     pub fn reaches(&self, group: &str) -> bool {

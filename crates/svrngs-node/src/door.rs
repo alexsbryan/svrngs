@@ -1501,7 +1501,7 @@ fn guest_of(
     let visit = rules::Visit {
         span: guest.span(&register.cut),
         hosted: host.is_some(),
-        own: hosts && lend.is_none_or(|l| matches!(l.source, Source::Port(_) | Source::Device(..))),
+        own: hosts && lend.is_none_or(Lend::guests_own),
         lent: lend.is_none_or(|l| l.reaches(&group)) && member.is_some(),
         named: opened.any(|n| Label::of_hex(&guest.host, n).as_ref() == Some(label)),
     };

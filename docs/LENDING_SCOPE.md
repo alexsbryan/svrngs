@@ -135,7 +135,8 @@ be a larger signed-context/origin design, not an extra checkbox.
    the existing one-second sweep. Reload the live declaration; the captured
    `Lend` in `udp::serve`/`tcp::serve` otherwise outlives an audience change.
 3. **Discovery:** apply the same group predicate in `/lends`,
-   `Asking::lent`, `/people/lends`, `/v1/lends?namespace=...`, and app reads.
+   `Asking::lent`, `/people/lends`, `/v1/lends?namespace=...`, app reads, and a
+   visit's `opens`, which its group's record keeps for good (`redeem.rs` `serve_visit`).
    Transitive listing through another member must not re-advertise an
    excluded lend. Return only audience IDs the verified recipient already
    shares; do not disclose other selected groups.

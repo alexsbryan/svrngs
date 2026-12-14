@@ -54,7 +54,8 @@ BUDGET = {
     # Shared app records, fetch guards, upstream targets and loopback bindings (#64) cut 4 from 47,602.
     # The Android release changes in #65 cut 2 more, to 47,596.
     # Locked writes, exact receipts and Keeper ownership, 279 approved after cutting 36 on 2026-12-13, take 47,596 to 47,875.
-    ".": 47876,
+    # A visit names only its group's lends, since the Visit stays in that group's record (LENDING_SCOPE), 4; one cut: 47,878.
+    ".": 47879,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     "js": 12435,

@@ -32,6 +32,14 @@ async fn sam_opens_the_link_kim_sent_and_watches_kims_film_as_kims_guest(engine:
                 <video src=\"title.mp4\" playsinline preload=\"auto\"></video>";
     let jellyfin = one_origin(page_origin(html).await, film_origin).await;
     lend(dir.path(), "jellyfin", jellyfin.port());
+    // Lent to another group Kim stands in, never to House: its name reaches no visit made in House (LENDING_SCOPE).
+    let lends = svrngs_node::lend::lends_dir(dir.path());
+    let elsewhere = json!({ "groups": ["0".repeat(64)], "port": jellyfin.port(), "kind": "k", "limit": 3, "refused": [] });
+    std::fs::write(
+        lends.join("elsewhere.json"),
+        svrngs_node::node::approving(&elsewhere),
+    )
+    .unwrap();
 
     // Kim's browser, opened at Kim's home page as svrngs opens it.
     let kims_home = crate::drive::opens(&json!(kim.api_addr().to_string()));
@@ -96,6 +104,11 @@ async fn sam_opens_the_link_kim_sent_and_watches_kims_film_as_kims_guest(engine:
     // Kim kept the starting length (none past 48 hours offered) and got a link whose secret stays in the fragment,
     // carried by no request.
     assert_eq!(seen["length"], "48 hours", "{shown:#}");
+    let listed = seen["listed"].to_string();
+    assert!(
+        !listed.contains("elsewhere"),
+        "a lend lent only to another group is listed to House's guest: {listed}"
+    );
     let hours = |l: &Value| (l.as_str()?.strip_suffix(" hours")?.parse::<i64>()).ok();
     let lengths = seen["lengths"].as_array().cloned().unwrap_or_default();
     assert!(
