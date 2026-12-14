@@ -153,6 +153,22 @@ fn device_of(dir: &Path) -> Option<Option<u64>> {
     Some(on)
 }
 
+/// Watches each of `made` and each directory under it, watching before listing: notify 8.2.0 lists a new directory
+/// first (inotify.rs `add_watch`).
+pub(super) fn watch_made<W: notify::Watcher>(mut w: W, mut made: Vec<PathBuf>) -> W {
+    // FSEvents and ReadDirectoryChangesW watch a tree whole, so no directory under it waits on a watch of its own.
+    let inotify = cfg!(any(target_os = "linux", target_os = "android"));
+    while let Some(at) = made.pop().filter(|_| inotify) {
+        let watched = w.watch(&at, RecursiveMode::Recursive);
+        let listed = std::fs::read_dir(&at);
+        tracing::debug!(target: "folder", dir = %at.display(), watched = ?watched.err(), listed = listed.is_ok(), "synced: a directory made, watched before it is listed, so one made in it is listed or told");
+        let under = listed.into_iter().flatten().flatten();
+        let under = under.filter(|d| d.file_type().is_ok_and(|t| t.is_dir()));
+        made.extend(under.map(|d| d.path()));
+    }
+    w
+}
+
 /// What this computer last took or wrote at a path: the record's entry, and
 /// the file's mtime then.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -317,6 +333,7 @@ impl Folders {
                     e => drop(told.send(e)),
                 })
                 .and_then(|mut w| w.watch(&dir, RecursiveMode::Recursive).map(|()| w))
+                .map(|w| watch_made(w, vec![dir.clone()]))
             };
             let mut watching = arm();
             let every = match &watching {
@@ -386,14 +403,19 @@ impl Folders {
                         while let Ok(e) = events.try_recv() {
                             said.push(Some(e));
                         }
-                        let mut paths = BTreeSet::new();
-                        let mut whole = false;
+                        let (mut paths, mut made, mut whole) = (BTreeSet::new(), Vec::new(), false);
                         for e in said.into_iter().flatten() {
                             match e {
-                                Ok(e) if !e.need_rescan() => paths.extend(e.paths),
+                                Ok(e) if !e.need_rescan() => {
+                                    let to = e.kind.is_create() || matches!(e.kind, notify::EventKind::Modify(notify::event::ModifyKind::Name(_)));
+                                    made.extend(e.paths.iter().filter(|p| to && std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir())).cloned());
+                                    paths.extend(e.paths);
+                                }
                                 _ => whole = true,
                             }
                         }
+                        // Dropped events may have named a directory made, so a rescan watches every directory again.
+                        watching = watching.map(|w| watch_made(w, if whole { vec![dir.clone()] } else { made }));
                         if whole {
                             tracing::debug!(target: "folder", namespace = group, folder, "synced: the OS says it dropped events, so the directory is walked whole");
                             Look::Everything
