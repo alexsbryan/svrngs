@@ -392,12 +392,16 @@ impl Folders {
             let Some(rel) = [&real, dir].iter().find_map(|d| path.strip_prefix(d).ok()) else {
                 continue;
             };
+            // As in the walk, every directory between the folder and the path, as many as `rel` has above it, is one, not a link.
+            let is_dir = |a: &Path| std::fs::symlink_metadata(a).is_ok_and(|m| m.is_dir());
+            let mut between = path.ancestors().skip(1).zip(rel.ancestors().skip(2));
+            let linked = between.any(|(a, _)| !is_dir(a));
             let rel = as_synced(rel);
             match std::fs::symlink_metadata(path) {
-                Ok(m) if m.is_dir() => files.extend(Self::walk(path, &rel)?),
-                Ok(m) if m.is_file() => files.push((rel.clone(), path.clone(), m)),
+                Ok(m) if m.is_dir() && !linked => files.extend(Self::walk(path, &rel)?),
+                Ok(m) if m.is_file() && !linked => files.push((rel.clone(), path.clone(), m)),
                 Ok(_) => {
-                    tracing::debug!(target: "folder", path = %path.display(), "folder: not shared — a link, which may reach outside the folder")
+                    tracing::debug!(target: "folder", path = %path.display(), linked, "folder: not shared — a link or reached through one, which may lead outside the folder")
                 }
                 Err(_) => {}
             }

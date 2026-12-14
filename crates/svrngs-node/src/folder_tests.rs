@@ -103,3 +103,28 @@ fn a_directory_notify_left_unwatched_is_watched_once_made() {
     };
     assert!(told, "a change in {} was never told", under.display());
 }
+
+/// A path the OS names through a linked directory is not the folder's, as in the walk; its scope still is. Planted:
+/// `look_at` reading through a link.
+#[test]
+#[cfg(unix)]
+fn a_path_named_through_a_link_is_never_the_folder_s() {
+    let root = tempfile::tempdir().unwrap();
+    let (dir, outside) = (root.path().join("Shared"), root.path().join("outside"));
+    std::fs::create_dir_all(dir.join("own")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.txt"), b"secret").unwrap();
+    std::fs::write(dir.join("own/kept.txt"), b"kept").unwrap();
+    std::os::unix::fs::symlink(&outside, dir.join("notes")).unwrap();
+    let paths = ["notes/secret.txt", "notes", "own/kept.txt"]
+        .map(|p| dir.join(p))
+        .into();
+    let (found, scopes) = Folders::look_at(&dir, &paths).unwrap();
+    let found: Vec<&str> = found.iter().map(|(rel, ..)| rel.as_str()).collect();
+    assert_eq!(
+        found,
+        ["own/kept.txt"],
+        "only the file reached through the folder's own directories"
+    );
+    assert_eq!(scopes, ["notes", "notes/secret.txt", "own/kept.txt"]);
+}

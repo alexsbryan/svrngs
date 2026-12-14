@@ -328,10 +328,12 @@ impl Folders {
             let opened = |e: &notify::Event| e.kind.is_access() && e.kind != Access(Close(AccessMode::Write));
             let arm = || {
                 let told = tx.clone();
-                notify::recommended_watcher(move |e: notify::Result<notify::Event>| match e {
+                let handler = move |e: notify::Result<notify::Event>| match e {
                     Ok(e) if opened(&e) => tracing::trace!(target: "folder", paths = ?e.paths, "synced: not woken by an open"),
                     e => drop(told.send(e)),
-                })
+                };
+                // The walk follows no link, so neither does the watch: a linked tree elsewhere is not the folder's.
+                notify::RecommendedWatcher::new(handler, notify::Config::default().with_follow_symlinks(false))
                 .and_then(|mut w| w.watch(&dir, RecursiveMode::Recursive).map(|()| w))
                 .map(|w| watch_made(w, vec![dir.clone()]))
             };

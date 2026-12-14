@@ -269,6 +269,57 @@ async fn a_link_in_a_synced_directory_is_not_followed() {
     group.close().await;
 }
 
+/// **No file goes through a linked directory, either way.** Red with the watch and `look_at` following links:
+/// `notes/secret.bin` recorded, and at Ben.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_file_reached_through_a_linked_directory_is_never_recorded_or_written() {
+    let group = Group::new().await;
+    let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (out_a, out_b) = (ra.path().join("outside"), rb.path().join("outside"));
+    for (root, out, name) in [(&ra, &out_a, "notes"), (&rb, &out_b, "inbox")] {
+        std::fs::create_dir_all(root.path().join("Shared")).unwrap();
+        std::fs::create_dir_all(out).unwrap();
+        std::os::unix::fs::symlink(out, root.path().join("Shared").join(name)).unwrap();
+    }
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    // Ana's watch is armed once a first file of hers reaches Ben, so what follows is told, not walked.
+    std::fs::write(ana.join("a.bin"), b"first").unwrap();
+    until("Ana's first file reaches Ben", &group, || {
+        ben.join("a.bin").exists()
+    })
+    .await;
+    let secret = noise(30_000, b"secret");
+    std::fs::write(out_a.join("secret.bin"), &secret).unwrap();
+    std::fs::create_dir_all(ana.join("inbox")).unwrap();
+    let sent = noise(20_000, b"sent");
+    std::fs::write(ana.join("inbox/in.bin"), &sent).unwrap();
+    let own = noise(20_000, b"own");
+    std::fs::write(ana.join("z.bin"), &own).unwrap();
+    let held = || std::fs::read(ben.join("z.bin")).ok().as_ref() == Some(&own);
+    until("Ana's own file reaches Ben", &group, held).await;
+    // Placed in path order, both paths are written before `z.bin`, so each would have reached Ben by now.
+    let recorded = writer_of(&group.ana, "notes/secret.bin");
+    let at_ben = std::fs::read(ben.join("notes/secret.bin")).ok();
+    let through = std::fs::read(out_b.join("in.bin")).ok();
+    assert_eq!(
+        recorded, None,
+        "a file outside Ana's folder is never recorded"
+    );
+    assert_eq!(
+        at_ben, None,
+        "a file outside Ana's folder never reaches Ben"
+    );
+    assert_eq!(
+        through, None,
+        "a received file is never written through Ben's link"
+    );
+    group.close().await;
+}
+
 /// **An idle directory wakes no step of its own:** opening it fires inotify (notify 8.2.0); svrn-docs
 /// rings/demo/runs/phone-home/2026-11-20, finding 3.
 #[tokio::test]
