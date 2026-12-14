@@ -2414,6 +2414,35 @@ async fn reach_everyone(
     .await;
 }
 
+/// **An older build's line past 8 MiB reaches this build, and its writer's later lines too.** Plant: the 8 MiB read
+/// limit, as before.
+#[tokio::test]
+async fn an_older_build_s_long_line_reaches_this_build_and_its_writer_s_next_lines_too() {
+    let group = Group::over_quic().await;
+    let ns = seed("films", 9).id();
+    let first = group.cy.rail().commit(&ns, &rewritten(1)).unwrap().unwrap();
+    let last = first.lines().last().unwrap();
+    // Signed and held as Cy's own, past the bound this build writes within, as a build before it could have written.
+    let act = RailAct::Synced {
+        folder: "Shared".into(),
+        changes: rewritten(50_000).changes,
+    };
+    let long = svrngs_core::tests_support::after_in(&ns, &signing(3), last, last.ts_unix + 1, act);
+    let bytes = serde_json::to_vec(&long).unwrap().len();
+    assert!(
+        bytes > 8 << 20,
+        "a line of {bytes} bytes, past an older build's 8 MiB body"
+    );
+    assert_eq!(group.cy.rail().ingest_all(&ns, &[long.clone()]).unwrap(), 1);
+    reach_everyone(
+        &group,
+        vec![long],
+        "Cy's long line, and the next, reach Ana and Ben",
+    )
+    .await;
+    group.close().await;
+}
+
 /// **One change of 50,000 files reaches every member over QUIC, and its writer's next line too.** Plant: one
 /// 10.44 MiB line, which no member takes.
 #[tokio::test]

@@ -596,15 +596,15 @@ impl Unsent {
     }
 }
 
-/// `answer` read whole within [`ANSWERED_WITHIN`], no larger than a request may be
-/// ([`crate::peer_wire::MAX_REQUEST_BODY_BYTES`]); longer is no answer.
+/// `answer` read whole within [`ANSWERED_WITHIN`], no larger than a sync body may be ([`crate::peer_wire::READ_MOST`]);
+/// longer is no answer.
 pub(crate) async fn whole(
     answer: impl Future<Output = Result<Streamed, Unsent>>,
 ) -> Result<Whole, Unsent> {
     use http_body_util::{BodyExt, Limited};
     let read = async {
         let (head, body) = answer.await?.into_parts();
-        let body = Limited::new(body, crate::peer_wire::MAX_REQUEST_BODY_BYTES);
+        let body = Limited::new(body, crate::peer_wire::READ_MOST);
         let body = body.collect().await.map_err(|e| e.to_string());
         Ok(Whole::from_parts(
             head,

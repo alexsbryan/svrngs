@@ -3444,7 +3444,9 @@ from the journal waits in PLAN §2.
   has to be split. A line is at most `LINE_MOST` (4 MiB,
   `crates/svrngs-core/src/command.rs`), one exchange's budget, half the
   8 MiB body every build takes, so every line reaches every build: a commit
-  that would write a longer one writes nothing (`Refused::TooLarge`).
+  that would write a longer one writes nothing (`Refused::TooLarge`). A
+  line an older build wrote longer still reaches this build, which reads a
+  sync body or an answer up to `READ_MOST` (64 MiB, `peer_wire.rs`).
   That number and a folder
   path's window are each computer's own, in its `bounds.json` (`node.rs`
   `BOUNDS_FILE`), the design's when absent; a field that does not read, or

@@ -155,12 +155,12 @@ async fn an_ordinary_op_arriving_prunes_nothing() {
     assert_eq!(journal.read().unwrap().0.len(), 4, "nothing was retired");
 }
 
-/// The route's own limit: an unbudgeted push of 8,000 ops is served, 10,000
-/// is refused 413, and the budgeted chunk of those 10,000 is served.
+/// The sync route reads to [`crate::peer_wire::READ_MOST`]: 10,000 ops, past 8 MiB, are served; a byte past it is
+/// 413; their budgeted chunk is served.
 #[tokio::test]
-async fn the_budgeted_chunk_is_served_where_the_whole_journal_is_refused() {
+async fn the_budgeted_chunk_is_served_and_a_body_past_the_route_s_limit_is_refused() {
     let key = SigningKey::from_bytes(&[1u8; 32]);
-    for (n, want) in [(8_000usize, 200u16), (10_000, 413)] {
+    for (n, want) in [(8_000usize, 200u16), (10_000, 200)] {
         let (s, r) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let (_rail, journal) = node(s.path(), &key, n);
         let (peer, _) = node(r.path(), &key, 0);
@@ -177,6 +177,16 @@ async fn the_budgeted_chunk_is_served_where_the_whole_journal_is_refused() {
     let (s, r) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (_rail, journal) = node(s.path(), &key, 10_000);
     let (peer, _) = node(r.path(), &key, 0);
+    let member = serve(peer, &key);
+    let past = crate::iroh::posted(SYNC_ROUTE, vec![b' '; crate::peer_wire::READ_MOST + 1]);
+    let answer = Fetch::fetch(&member.asked, &member.contact, past)
+        .await
+        .unwrap();
+    assert_eq!(
+        answer.status().as_u16(),
+        413,
+        "one byte past the route's limit"
+    );
     let (ops, more) = journal
         .ops_missing_from_within(
             &crate::Ed25519Verifier,
@@ -190,7 +200,7 @@ async fn the_budgeted_chunk_is_served_where_the_whole_journal_is_refused() {
         digest: journal.digest(&crate::Ed25519Verifier).unwrap(),
         ops,
     };
-    let (status, _) = sync_raw(&serve(peer, &key), &push).await;
+    let (status, _) = sync_raw(&member, &push).await;
     assert_eq!(status, 200, "the budgeted chunk is served");
 }
 

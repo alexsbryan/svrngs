@@ -16,6 +16,10 @@ pub const MAX_REQUEST_BODY_BYTES: usize = 8 * 1024 * 1024;
 /// nothing remains, avoiding a 413.
 pub const RING_SYNC_OPS_BUDGET_BYTES: usize = MAX_REQUEST_BODY_BYTES / 2;
 
+/// The most a sync body or a member's answer is read to: past the 8 MiB every release took, so a line an older build
+/// wrote longer still arrives.
+pub const READ_MOST: usize = 64 * 1024 * 1024;
+
 // Each line this build writes fits one exchange's budget, so every build, old ones too, takes it in a body.
 const _: () = assert!(svrngs_core::LINE_MOST <= RING_SYNC_OPS_BUDGET_BYTES);
 

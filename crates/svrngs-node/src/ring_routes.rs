@@ -41,13 +41,13 @@ pub struct RingInbound {
     pub states: Arc<svrngs_db::States>,
 }
 
-/// The sync and live routes as a router; the sync route takes the peer-wire body limit, since its exchange budget is
-/// half of it.
+/// The sync and live routes as a router; the sync route reads up to [`crate::peer_wire::READ_MOST`], so an older
+/// build's long line still arrives.
 pub fn router(state: RingInbound) -> axum::Router {
     axum::Router::new()
         .route(
             crate::ring_sync::SYNC_ROUTE,
-            post(ring_sync).layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES)),
+            post(ring_sync).layer(DefaultBodyLimit::max(crate::peer_wire::READ_MOST)),
         )
         .route(crate::ring_sync::SAME_ROUTE, post(ring_same))
         .route("/internal/ring/live", post(ring_live))
@@ -185,7 +185,7 @@ pub async fn ring_sync(
             namespace = %req.namespace,
             request_bytes,
             budget_bytes = RING_SYNC_OPS_BUDGET_BYTES,
-            limit_bytes = MAX_REQUEST_BODY_BYTES,
+            limit_bytes = crate::peer_wire::READ_MOST,
             "ring sync: a caller filled its whole exchange budget — this ring is \
              carrying more history than one exchange holds"
         );
