@@ -244,17 +244,15 @@ impl Folders {
 
     /// The device a folder's directory was on when shared, kept beside its kept state; none before it was kept.
     fn kept_device(&self, group: &str, folder: &str) -> Option<u64> {
-        let at = self
-            .data_dir
-            .join(format!("synced-{group}-{folder}.device"));
+        let name = format!("synced-{group}-{folder}.device");
+        let at = self.data_dir.join(name);
         std::fs::read_to_string(at).ok()?.trim().parse().ok()
     }
 
     /// Keeps the device a folder's directory is on, so a step on an unplugged disk's empty mount point is refused.
     fn keep_device(&self, group: &str, folder: &str, on: u64) -> Result<(), FolderError> {
-        let at = self
-            .data_dir
-            .join(format!("synced-{group}-{folder}.device"));
+        let name = format!("synced-{group}-{folder}.device");
+        let at = self.data_dir.join(name);
         tracing::debug!(target: "folder", namespace = group, folder, on, "synced: the device the folder's directory is on, kept");
         write_whole(&at, on.to_string().as_bytes())
     }
@@ -441,17 +439,12 @@ impl Folders {
                     return false;
                 }
             };
-            let Some(key) = kept
-                .iter()
-                .find(|(_, d)| d.as_path() == dir)
-                .map(|(k, _)| k.clone())
-            else {
+            let found = kept.iter().find(|(_, d)| d.as_path() == dir);
+            let Some(key) = found.map(|(k, _)| k.clone()) else {
                 return false;
             };
-            let rest = kept
-                .iter()
-                .filter(|(k, _)| **k != key)
-                .map(|((g, _), d)| (g, d));
+            let rest = kept.iter().filter(|(k, _)| **k != key);
+            let rest = rest.map(|((g, _), d)| (g, d));
             stopped = self.write_kept(rest).map(|()| key.clone());
             stopped.is_ok() && kept.remove(&key).is_some()
         });
@@ -478,10 +471,8 @@ impl Folders {
         let all = self.waiting.borrow();
         let here = all.iter().filter(|((g, _), _)| g == group);
         let who = |k: &String| register.members.get(k).map(|m| m.person.clone());
-        Some(
-            here.flat_map(|(_, on)| on.iter().map(|(k, n)| (who(k), *n)))
-                .collect(),
-        )
+        let writers = here.flat_map(|(_, on)| on.iter().map(|(k, n)| (who(k), *n)));
+        Some(writers.collect())
     }
 
     /// Every path with more than one version in `group`'s folders kept in `dirs`, for `/v1/groups`; `None` when its
@@ -492,11 +483,8 @@ impl Folders {
         for dir in dirs {
             let folder = folder_of(dir, group);
             let mut heads: BTreeMap<&SyncPath, Vec<SyncPath>> = BTreeMap::new();
-            for p in read
-                .placed
-                .iter()
-                .filter(|p| p.folder == folder && !p.path.never_synced())
-            {
+            let here = |p: &&Placed| p.folder == folder && !p.path.never_synced();
+            for p in read.placed.iter().filter(here) {
                 heads.entry(&p.entry.path).or_default().push(p.path.clone());
             }
             // The layout's order: each path's first version is the one at it.
@@ -516,11 +504,8 @@ impl Folders {
     pub(crate) async fn keep_versions(&self, k: &super::Keeping) -> Result<(), FolderError> {
         let folder = folder_of(&k.dir, &k.group);
         let read = self.layout(&k.group)?;
-        let heads = read
-            .placed
-            .iter()
-            .filter(|p| p.folder == folder && p.entry.path == k.path);
-        let heads: Vec<&Placed> = heads.collect();
+        let at = |p: &&Placed| p.folder == folder && p.entry.path == k.path;
+        let heads: Vec<&Placed> = read.placed.iter().filter(at).collect();
         let chosen = k.keep.as_ref().map(|c| heads.iter().find(|p| p.path == *c));
         let change = |p: &Placed, path: &SyncPath, now: bool| Change {
             path: path.clone(),
@@ -560,9 +545,8 @@ impl Folders {
     /// Which of `dirs` have changes that wait, and why, for `/v1/groups`.
     pub(crate) fn waits_of(&self, dirs: &[PathBuf]) -> Vec<(PathBuf, super::pacing::Waits)> {
         let waits = self.waits.borrow();
-        dirs.iter()
-            .filter_map(|d| Some((d.clone(), *waits.get(d)?)))
-            .collect()
+        let waiting = |d: &PathBuf| Some((d.clone(), *waits.get(d)?));
+        dirs.iter().filter_map(waiting).collect()
     }
 
     /// Who stands in `group`, as [`crate::RingRail::standings`] reads it;
@@ -659,10 +643,8 @@ impl Folders {
         let mut changes = Vec::new();
         let mut taken = BTreeMap::new();
         // What the record places at each path of this folder, so a file never held with those bytes is adopted.
-        let here = placed
-            .placed
-            .iter()
-            .filter(|p| p.folder == folder && !p.beside);
+        let ours = |p: &&Placed| p.folder == folder && !p.beside;
+        let here = placed.placed.iter().filter(ours);
         let at: BTreeMap<&SyncPath, &Placed> = here.map(|p| (&p.path, p)).collect();
         let (mut seen, mut found, mut known) = (BTreeSet::new(), Vec::new(), None);
         // What this step took or fetched, held from the store's sweep until
@@ -792,11 +774,8 @@ impl Folders {
             _ => self.layout(group)?,
         };
         let awaiting = placed.awaiting.clone();
-        let placed: Vec<&Placed> = placed
-            .placed
-            .iter()
-            .filter(|p| p.folder == folder && !p.path.never_synced())
-            .collect();
+        let ours = |p: &&Placed| p.folder == folder && !p.path.never_synced();
+        let placed: Vec<&Placed> = placed.placed.iter().filter(ours).collect();
         let (fetched, unwritten, waiting) = self
             .apply(
                 dir,
