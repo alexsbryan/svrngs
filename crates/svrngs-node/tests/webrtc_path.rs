@@ -285,6 +285,7 @@ async fn a_native_peer_carries_a_stream_over_the_wire_and_falls_back_in_four_sec
         kind: svrngs_node::lend::Program::parse("page").unwrap(),
         terms: svrngs_node::lend::Terms {
             since: None,
+            thing: None,
             for_programs: false,
             tells_origin: false,
             audience: svrngs_node::lend::Audience::Selected(vec![group.clone()]),
@@ -305,6 +306,8 @@ async fn a_native_peer_carries_a_stream_over_the_wire_and_falls_back_in_four_sec
             part_of: None,
             usual: None,
             revision: None,
+            governed: None,
+            most: Default::default(),
         },
     };
     svrngs_node::lend::declare(dir.path(), &lend, None).unwrap();

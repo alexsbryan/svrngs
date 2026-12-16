@@ -10,13 +10,13 @@
 // ui/parts.js `Act` draws it: once `done`, its line says so in its place; a
 // refusal is said beside the button, after any before it. The fold's open
 // is the page's, `fold changes`. Lines, for "New versions to review"
-// (ui/acts.js).
+// (ui/acts.js). An app is said as the group's shelf shows it, by its page's title.
 import { html } from './view.js?v=__VERSION__';
 import { Act, Fold } from './parts.js?v=__VERSION__';
-import { called, day, many, personOf, spoken } from '../question.js?v=__VERSION__';
+import { called, day, many, personOf, shelfName } from '../question.js?v=__VERSION__';
 /** @import { Drawn } from './view.js?v=__VERSION__' */
 /** @import { Doing } from './parts.js?v=__VERSION__' */
-/** @import { PeopleRow } from '../question.js?v=__VERSION__' */
+/** @import { PeopleRow, Shelved } from '../question.js?v=__VERSION__' */
 
 /** A change to an app the group carries, the app contract's. @typedef {import('../contract.js?v=__VERSION__').Change} Change */
 
@@ -24,7 +24,8 @@ import { called, day, many, personOf, spoken } from '../question.js?v=__VERSION_
  * The lines' props: the group, its name and this device's person in it as
  * each page holds them; its changes, `null` when they could not be read;
  * its people rows and this device's key; the page's answer to each yes, by
- * app; whether the fold is open; and where a yes and the fold are sent.
+ * app; whether the fold is open; where a yes and the fold are sent; and
+ * the group's shelf, which names its apps.
  * @typedef {object} ChangesProps
  * @property {{ id: string, name: string | null, person: string | null }} g
  * @property {Change[] | null} [changed]
@@ -33,13 +34,14 @@ import { called, day, many, personOf, spoken } from '../question.js?v=__VERSION_
  * @property {Record<string, Doing>} [doing]
  * @property {boolean} [open]
  * @property {(message: { type: 'yes', app: string } | { type: 'fold', fold: 'changes', open: boolean }) => void} send
+ * @property {Shelved[]} [shelf]
  */
 
 /**
  * @param {ChangesProps} props
  * @returns {Drawn[]}
  */
-export function Changes({ g: group, changed, rows, me, doing = {}, open, send }) {
+export function Changes({ g: group, changed, rows, me, doing = {}, open, send, shelf = [] }) {
   if (changed === null)
     return [
       html`<p>This computer can’t say whether anyone changed an app in ${group.name ?? 'your group'}.</p>`,
@@ -49,7 +51,7 @@ export function Changes({ g: group, changed, rows, me, doing = {}, open, send })
     .filter((change) => change.group === group.id)
     .map((change) => {
       const act = doing[change.app] ?? {};
-      const app = spoken(change.app);
+      const app = shelfName(shelf, change.app);
       if (act.state === 'done') return html`<p>${app} opens at its new version for you now.</p>`;
       const by = you(change) ? 'you' : (called(rows, change.by_key) ?? change.by);
       const line = `${app}: ${by} changed its files on ${day(change.at)}. `;

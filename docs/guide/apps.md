@@ -1,7 +1,7 @@
 # The apps that come with svrngs
 
 svrngs comes with a few small example apps your group can use straight
-away, or change: Money, Events, House rules, Movie Night and Magnets. This
+away, or change: Money, Events, Group rules, Movie Night and Magnets. This
 page shows how to bring one to your group and what each does. Two more, the
 grapevine and the doc, run from a terminal.
 
@@ -16,7 +16,7 @@ example has a tick box and its own one-line description:
 
 - **Money**: Who owes whom in your group, and for what.
 - **Events**: Plan get-togethers and see who’s coming.
-- **House rules**: The rules your house agrees on.
+- **Group rules**: The rules your group agrees on.
 - **Movie Night**: Pick tonight’s film from the ones your friends lend.
 - **Magnets**: A fridge of word magnets your group shares. Add a word to the sentence.
 
@@ -96,32 +96,32 @@ under **After the event**.
 Each event lists *"Coming: …"* and *"Came: …"* by name. Nobody is shown
 saying no: you're either coming, or not listed.
 
-## House rules: agree how your house runs
+## Group rules: agree how your group runs
 
-The first time anyone opens **House rules**, it asks *"How does your house
+The first time anyone opens **Group rules**, it asks *"How does your group
 decide its rules?"*:
 
 - **Anyone proposes a rule, and it holds after two days unless someone objects**
 - **Most of you agree**
 - **Everyone agrees**
 
-Pick one and press **Make this how your house decides**. That choice is
-itself a rule your house can change later, under **Change how your house
+Pick one and press **Make this how your group decides**. That choice is
+itself a rule your group can change later, under **Change how your group
 decides**.
 
 Anyone writes a rule under **Propose a rule** (`Quiet after 10pm on
-weeknights`) and presses **Propose this rule to everyone in your house**.
+weeknights`) and presses **Propose this rule to everyone in your group**.
 Everyone else sees it under **What’s proposed**, with **Agree** and
 **Object**. An objection always comes with a reason, shown to everyone.
-When enough people agree, the rule moves to **Your house’s rules**; one
+When enough people agree, the rule moves to **Your group’s rules**; one
 that's stopped goes under **Not adopted**, with the objection.
 
 Everyone in the group has a say from the day they join until the day they
-leave. "Most" and "everyone" count the people in the house when the rule
-was proposed, so someone moving in later doesn't undo last month's
+leave. "Most" and "everyone" count the people in the group when the rule
+was proposed, so someone joining later doesn't undo last month's
 agreement.
 
-House rules writes things down. It doesn't enforce them: nothing in svrngs
+Group rules writes things down. It doesn't enforce them: nothing in svrngs
 stops a party at 11.
 
 ## The grapevine: ask your friends' friends

@@ -10,7 +10,7 @@ const QUIET: &str = "Quiet hours are 10pm to 7am";
 const WHY: &str = "I work late on Fridays";
 const DAY: &str = r"\d{1,2} \w{3}";
 /// The rules page drawn, its way of deciding chosen or still asked.
-const DRAWN: &str = r"How your house decides\n|How does your house decide its rules\?";
+pub(crate) const DRAWN: &str = r"Waiting for your answer\n|How does your group decide its rules\?";
 
 /// The run's plants (`SCENES_PLANT=house-rules:<name>`) are made by hand in apps/canon/house.js, built into svrngs; the
 /// scene only checks one is there.
@@ -29,7 +29,7 @@ fn planted() {
 
 /// `steps` pressed on `who`'s one page by the run's driver: each step's
 /// words. A step that fails fails the scene, with the page's words then.
-async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Vec<Value> {
+pub(crate) async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Vec<Value> {
     let got = browsers
         .tell(json!({ "do": "steps", "who": who, "steps": steps }))
         .await;
@@ -41,7 +41,8 @@ async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Vec<Value> {
     if got["failed"] == true
         && (error.contains(" ms") && error.contains("within") || error.contains("Timeout"))
     {
-        panic!("{who}'s steps did not go as svrn-docs rings/demo/house-rules.md says within their bound: {last:#}");
+        let logs = &got["logs"];
+        panic!("{who}'s steps did not go as svrn-docs rings/demo/house-rules.md says within their bound: {last:#}\n{logs:#}");
     }
     assert!(
         got["failed"] != true && got["errors"].as_array().is_none_or(|e| e.is_empty()),
@@ -53,13 +54,13 @@ async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Vec<Value> {
 
 /// A step that the page says `re`, a JavaScript regular expression as the
 /// run's driver reads one, within 5 s of the step before.
-fn says(re: &str) -> Value {
+pub(crate) fn says(re: &str) -> Value {
     json!({ "wait": re, "within": 5_000 })
 }
 
 /// The address `who`'s own **House rules** link holds: their computer's
 /// copy (doc.py `rules_at`), as their home page lists it.
-async fn rules_at(who: &Person, group: &str) -> String {
+pub(crate) async fn rules_at(who: &Person, group: &str) -> String {
     let people = who.get(&format!("/v1/rail/people?namespace={group}")).await;
     let people = people["people"].as_array().cloned().unwrap_or_default();
     let key = people
@@ -102,9 +103,9 @@ async fn house_rules(engine: Engine) {
     let cy = scene.joins("Cy", &ana.invites(&elm).await, "Elm").await;
     // House rules in Elm's index by name, beside it in quotes its page's own <meta name="description"> line (carried.rs
     // `own`).
-    let open_it = |who: &Person| json!({ "poll": who.group_page(&elm), "re": "House rules “The rules your house agrees on\\.”", "within": 60_000, "every": 2_000 });
+    let open_it = |who: &Person| json!({ "poll": who.group_page(&elm), "re": "Group rules “The rules your group agrees on\\.”", "within": 60_000, "every": 2_000 });
 
-    // 5. Ana brings House rules, its box ticked; none starts ticked (operator, 2026-10-26). The shelf is under Elm's
+    // 5. Ana brings Group rules, its box ticked; none starts ticked (operator, 2026-10-26). The shelf is under Elm's
     // "Add an app" (grouped.js).
     let label = |app: &str| format!("#home label:has-text('{app}') input");
     let ticked = |app: &str| format!("#home label:has-text('{app}') input:checked");
@@ -117,10 +118,10 @@ async fn house_rules(engine: Engine) {
             { "wait": "Bring the ticked ones to Elm" },
             { "count": ticked("Money") },
             { "count": ticked("Events") },
-            { "count": ticked("House rules") },
-            { "check": label("House rules") },
+            { "count": ticked("Group rules") },
+            { "check": label("Group rules") },
             { "click": "Bring the ticked ones to Elm", "until": "You brought|Nothing was brought|already" },
-            says(r"You brought House rules to Elm: everyone in it can open it in a few seconds\."),
+            says(r"You brought Group rules to Elm: everyone in it can open it in a few seconds\."),
         ]),
     )
     .await;
@@ -128,7 +129,7 @@ async fn house_rules(engine: Engine) {
     assert_eq!(
         ticked,
         [0, 0, 0],
-        "step 5: none of Money, Events and House rules ticked"
+        "step 5: none of Money, Events and Group rules ticked"
     );
 
     // 6. Ana says how the house decides: most of you agree.
@@ -139,13 +140,15 @@ async fn house_rules(engine: Engine) {
         json!([
             { "goto": rules_at(&ana, &elm).await },
             { "wait": DRAWN, "within": 60_000 },
-            says(r"How does your house decide its rules\?"),
+            says(r"How does your group decide its rules\?"),
             says(r"Most of you agree\."),
             { "count": "input[name=way]" },
             { "count": "input[name=way]:checked" },
             { "check": "input[name=way][value=most]" },
-            { "click": "Make this how your house decides", "until": r"How your house decides\n" },
-            says(r"A rule holds once more than half of the people in your house when it was proposed agree, whoever proposed it among them\."),
+            { "click": "Make this how your group decides", "until": r"Waiting for your answer\n" },
+            // How it decides is in "How your house works", closed until opened.
+            { "summary": "How your group works" },
+            says(r"A rule holds once more than half of the people in your group when it was proposed agree, whoever proposed it among them\."),
         ]),
     )
     .await;
@@ -158,8 +161,8 @@ async fn house_rules(engine: Engine) {
         "ana",
         json!([
             { "fill": "#rule", "value": QUIET },
-            { "click": "Propose this rule to everyone in your house", "until": "You proposed it on" },
-            says(&format!(r"What’s proposed\n+{QUIET}\n+You proposed it on {DAY}\.")),
+            { "click": "Propose this rule to everyone in your group", "until": "You proposed it on" },
+            says(&format!(r"Waiting: {QUIET}\n+You proposed it on {DAY}\.")),
         ]),
     )
     .await;
@@ -176,7 +179,7 @@ async fn house_rules(engine: Engine) {
             { "fill": "input.why", "value": WHY },
             { "click": "Send your objection", "until": "You object" },
             says(&format!("You object: “{WHY}”")),
-            says(r"Your house has no rules yet\."),
+            says(r"Your group has no rules yet\."),
         ]),
     )
     .await;
@@ -189,7 +192,7 @@ async fn house_rules(engine: Engine) {
         json!([
             { "goto": rules_at(&bo, &elm).await },
             { "wait": format!("Cy objects: “{WHY}”"), "within": 60_000 },
-            { "click": "Agree", "in": QUIET, "until": format!("Your house’s rules\n+{QUIET}") },
+            { "click": "Agree", "in": QUIET, "until": format!("Your group’s rules\n+{QUIET}") },
             says(&format!(r"{QUIET} \(Ana proposed it on {DAY}\)")),
         ]),
     )
@@ -223,8 +226,8 @@ async fn house_rules(engine: Engine) {
         &mut browsers,
         "ana",
         json!([
-            { "poll": ana_rules, "re": r"Everyone in your house has a say: (Cy and you|you and Cy)\.", "within": 60_000, "every": 2_000 },
-            says(&format!(r"Your house’s rules\n+{QUIET} \(you proposed it on {DAY}\)")),
+            { "poll": ana_rules, "re": r"Everyone in your group has a say: (Cy and you|you and Cy)\.", "within": 60_000, "every": 2_000 },
+            says(&format!(r"Your group’s rules\n+{QUIET} \(you proposed it on {DAY}\)")),
             says(&format!(r"Bo had a say from {DAY} until {DAY}, when they left\.")),
         ]),
     )

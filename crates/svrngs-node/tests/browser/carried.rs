@@ -280,13 +280,13 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
     keep_folder(&ada, &folder).await;
     let canon = repo().join("apps/canon");
     let rules = folder.join("apps/House-rules");
-    std::fs::create_dir_all(rules.join("vendor")).unwrap();
+    std::fs::create_dir_all(rules.join("vendor/decide")).unwrap();
     for f in [
         "index.html",
         "index.js",
         "house.js",
-        "vendor/call.mjs",
-        "vendor/canon.js",
+        "vendor/decide/call.mjs",
+        "vendor/decide/decide.js",
     ] {
         std::fs::copy(canon.join(f), rules.join(f)).unwrap();
     }
@@ -392,7 +392,7 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
     assert!(
         listed["lent"].as_array().is_some_and(|l| l
             .iter()
-            .any(|b| b.as_str().is_some_and(|b| b == "House rules"))),
+            .any(|b| b.as_str().is_some_and(|b| b == "Group rules"))),
         "{seen:#}"
     );
     drop((ada, cy));

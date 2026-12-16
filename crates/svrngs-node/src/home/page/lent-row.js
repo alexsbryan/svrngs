@@ -33,7 +33,7 @@ import { html, useEffect, useMachine, useRef } from '../ui/view.js?v=__VERSION__
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { CHANGE } from './lend-change.js?v=__VERSION__';
 import { GroupChoice, called } from './group-choice.js?v=__VERSION__';
-import { clock, many, nextAt, notReady, notRunning } from '../question.js?v=__VERSION__';
+import { clock, houseLine, many, nextAt, notReady, notRunning } from '../question.js?v=__VERSION__';
 import { answered } from './running-look.js?v=__VERSION__';
 import { KeepRunning, approving } from './keep-running.js?v=__VERSION__';
 import { Borrowing } from './lent-borrow.js?v=__VERSION__';
@@ -67,6 +67,26 @@ import { address } from './grouped.js?v=__VERSION__';
  */
 
 /** @import { Signed } from './lend-change.js?v=__VERSION__' */
+
+/**
+ * A house the lend reaches, as it narrows it (door/house.rs `shown`), or why that can't be read.
+ * @typedef {{ group: string, house: Parameters<typeof houseLine>[0] & { rules: string } | { why: string } }} House
+ */
+
+// Each house's line for the lend, its group named, and the way to its House rules page at this lend.
+/** @param {{ lend: Lend & { houses?: House[] }, groups: Choice[] }} props */
+function Houses({ lend, groups }) {
+  const one = (/** @type {House} */ { group, house }) => {
+    const name = nameOf(group, groups);
+    if ('why' in house) return html`<p>${name}’s Group rules can’t be read just now.</p>`;
+    const [line, ...why] = houseLine(house);
+    const at = `${house.rules}#${encodeURIComponent(lend.name)}`;
+    return html`<p>${name}: ${line} <a href=${at} target="_blank">Group rules</a></p>${why.map((said) => html`<p>${said}</p>`)}`;
+  };
+  return (
+    (lend.houses ?? []).length > 0 && html`<h3>Your groups</h3>${(lend.houses ?? []).map(one)}`
+  );
+}
 
 // What a lend's app form is filled with, the one time its lender turns
 // signing people in with svrngs on: the issuer, the client and its secret,
@@ -361,6 +381,25 @@ function HowMany({ lend, state, doing, send }) {
   `;
 }
 
+// The most one change its app declares may ask, each its own line in its lender's words, "Feature: up to [3] days at a
+// time": its lender's own, else the declared top; anywhere in the declared range (lend/governed.rs `judged`).
+/** @param {{ lend: Lend, state: State, doing: { state: string }, send: (message: Message) => void }} props */
+function Most({ lend, state, doing, send }) {
+  const one = (/** @type {import('../contract.js?v=__VERSION__').GovernedOp} */ { verb, key }) => {
+    if (!key) return null;
+    const value = state[`most ${verb}`] ?? String(lend.most?.[verb]?.value ?? key.max);
+    const typed = (/** @type {Targeted<HTMLInputElement>} */ input) =>
+      send({ type: 'typed', field: `most ${verb}`, value: input.currentTarget.value });
+    const attrs = { type: 'number', min: key.min, max: key.max, step: key.step };
+    const saved = { type: 'most', verb, unit: key.unit, value };
+    return html`<p>
+      <label>${verb.charAt(0).toUpperCase()}${verb.slice(1)}: up to <input value=${value} onInput=${typed} ...${attrs} /> ${key.unit} at a time</label>
+      <${Act} words="Save" doing=${doing} on=${saved} send=${send} />
+    </p>`;
+  };
+  return html`${(lend.governed?.ops ?? []).map(one)}`;
+}
+
 // Bundles (GIVE §6.1 #7): a companion unbundles; a lend alone bundles with another alone, which then decides
 // who can open it and how many at once. Each asks first what changes (`Asking`). No "…": here it means still at work.
 /** @param {{ lend: Lend, can: string[], state: State, doing: { state: string }, send: (message: Message) => void }} props */
@@ -465,6 +504,8 @@ export function LendPage({
         : html`<${Mine} lend=${lend} shut=${why(lend)} state=${state} doing=${doing} send=${send} />`
     }
     <p hidden=${!why(lend)}>${why(lend)}</p>
+    <${Most} lend=${lend} state=${state} doing=${doing} send=${send} />
+    <${Houses} lend=${lend} groups=${groups} />
     <${Keep} lend=${lend} doing=${doing} send=${send} />
     <div class="parts">
       ${

@@ -108,6 +108,40 @@ impl Standing {
     }
 }
 
+/// Who stands in each held, seeded, readable group, read once ([`RingRail::standing_now`]) for every question one request
+/// asks.
+#[derive(Debug, Clone, Default)]
+pub struct Stood(Vec<(String, Standing)>);
+
+impl Stood {
+    /// Whether `actor` stands in `namespace`, as [`Standing::names`] says; a group not read here, nobody.
+    pub fn names(&self, namespace: &str, actor: &str) -> bool {
+        self.0.iter().any(|(ns, s)| ns == namespace && s.names(actor))
+    }
+
+    /// The first group `eligible` accepts that `actor` stands in, as [`Stood::standings_in`] says.
+    pub fn standing_in(&self, actor: &str, eligible: impl Fn(&str) -> bool) -> Option<(String, Member)> {
+        self.standings_in(actor, eligible).into_iter().next()
+    }
+
+    /// Every group `eligible` accepts and `actor` stands in, in order, as which [`Member`]; none when two name the key
+    /// as different people.
+    pub fn standings_in(&self, actor: &str, eligible: impl Fn(&str) -> bool) -> Vec<(String, Member)> {
+        let found: Vec<_> = (self.0.iter())
+            .filter(|(ns, _)| eligible(ns))
+            .filter_map(|(ns, s)| Some((ns.clone(), s.member(actor)?.clone())))
+            .collect();
+        let first = found.first().map(|(_, m)| &m.person_key);
+        if let Some((ns, _)) = found.iter().find(|(_, o)| Some(&o.person_key) != first) {
+            tracing::warn!(target: "register", actor, namespace = ns, "register: refused — two eligible groups name the key as different people");
+            return Vec::new();
+        }
+        let groups: Vec<_> = found.iter().map(|(ns, _)| ns).collect();
+        tracing::debug!(target: "register", actor, ?groups, first = ?found.first(), "register: the eligible groups held here the key stands in, and as whom, or none");
+        found
+    }
+}
+
 /// The register `m` says, removals read from `removes`: the one decider, which [`RingRail::standing`] and `register`
 /// answer with via the kept fold.
 pub(crate) fn register_of(m: &Membership, removes: &[Op<SignedOp>], namespace: &str) -> Register {
@@ -303,20 +337,19 @@ impl RingRail {
     /// The first held group `eligible` accepts and `actor` stands in (LENDING_SCOPE); a key named as two people across
     /// eligible groups is refused.
     pub fn standing_in(&self, actor: &str, eligible: impl Fn(&str) -> bool) -> Option<(String, Member)> {
-        let mut found = self
-            .registers()?
-            .filter(|(ns, _)| eligible(ns))
-            .filter_map(|(ns, r)| self.member_in(ns, r, actor));
-        let first = found.next();
-        let two = first
-            .as_ref()
-            .and_then(|(_, m)| found.find(|(_, o)| o.person_key != m.person_key));
-        if let Some((ns, _)) = two {
-            tracing::warn!(target: "register", actor, namespace = ns, "register: refused — two eligible groups name the key as different people");
-            return None;
-        }
-        tracing::debug!(target: "register", actor, found = ?first, "register: the eligible group held here the key stands in, and as whom, or none");
-        first
+        self.standings_in(actor, eligible).into_iter().next()
+    }
+
+    /// Every held group `eligible` accepts and `actor` stands in, in order, as which [`Member`]; none when two name the
+    /// key as different people.
+    pub fn standings_in(&self, actor: &str, eligible: impl Fn(&str) -> bool) -> Vec<(String, Member)> {
+        self.standing_now().standings_in(actor, eligible)
+    }
+
+    /// Who stands in each group held here, read once: what one request asks of every question it has about standing.
+    pub fn standing_now(&self) -> Stood {
+        let held = self.registers().into_iter().flatten();
+        Stood(held.map(|(ns, r)| (ns.clone(), self.stood(&ns, r))).collect())
     }
 
     /// The first held group with a visit for `key`: its register and the visit, live or not (guests-door;

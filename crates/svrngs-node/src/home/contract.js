@@ -1,6 +1,6 @@
-// Made by `cargo xtask contract` from contract/svrngs.yaml 1.1: edit that, never this.
+// Made by `cargo xtask contract` from contract/svrngs.yaml 1.2: edit that, never this.
 
-export const CONTRACT = '1.1';
+export const CONTRACT = '1.2';
 
 export const HEADER = Object.freeze({
   PREFIX: 'x-svrngs-',
@@ -301,6 +301,8 @@ export const STATUS = Object.freeze({
  * @property {{ back: { at: number } | "done" | null, held: Held }} [mine] its lender using it themselves, `back` null when that can't be read
  * @property {string} [part_of] the main lend it goes with
  * @property {number} [usual] its program's own port, on every lend in a set
+ * @property {Governed} [governed] what its app lets its groups govern, as its app declares it, each `max` its range's top; absent for none
+ * @property {Record<string, { value: number, unit: string }>} [most] its lender's most for each of those, by verb, within the declared range; absent for none, so each range's top
  */
 
 /**
@@ -322,10 +324,11 @@ export const STATUS = Object.freeze({
  */
 
 /**
- * An app on the group's shelf, by its kind, and its own page's line, null where its page says none.
+ * An app on the group's shelf, by its kind, its own page's line, null where its page says none, and its page's own title, which people see it as, null where its page gives none.
  * @typedef {object} Shelved
  * @property {string} name
  * @property {string | null} [words]
+ * @property {string | null} [title]
  */
 
 /**
@@ -372,7 +375,66 @@ export const STATUS = Object.freeze({
  * @property {unknown} link
  * @property {Array<string>} people
  * @property {Array<Span> | null} spans each person's time in the group, `null` while its record is unread
+ * @property {Shared} shared
  * @property {Array<Entry>} ops
+ */
+
+/**
+ * What the group's people share with it from their own computers, as this computer last heard it, asked again once that is 20 seconds old: each lend that reaches the group, and whose computers didn't say. Nothing about another group, nor a lend that reaches only another. A carried app is not one.
+ * @typedef {object} Shared
+ * @property {Array<SharedLend>} lends
+ * @property {Array<{ person: string, person_key: string }>} unlisted each person whose computer didn't say what it shares, so what they share isn't listed
+ */
+
+/**
+ * One lend that reaches the group: its name, its id, as the group's settings name it, its label, who lends it, how many its lender lets in at once and whether guests, and each operation its app lets the group govern.
+ * @typedef {object} SharedLend
+ * @property {string} name
+ * @property {string | null} thing its id, minted when first lent and kept through every change; one lent again under the same name gets a new one. `null` for one lent before ids, or by an older svrngs
+ * @property {string} label
+ * @property {string} lender the person who lends it, by name
+ * @property {string} lender_key that person's first key
+ * @property {number | null} at_once how many its lender lets in at once, `null` for no limit
+ * @property {boolean} guests whether its lender lets a member's guests open it
+ * @property {Array<Governs> | null} governed each operation its app declares, `[]` for none; `null` where its lender's computer said them in a way this svrngs can't read
+ */
+
+/**
+ * One operation a lend's app lets the group govern, and the most its lender lets one ask for.
+ * @typedef {object} Governs
+ * @property {string} verb as the app declares it, `POST /ops/v1/<verb>`
+ * @property {string} [unit] what its amount is counted in; absent for an operation with no amount
+ * @property {number} [most] the most its lender lets one ask for, in `unit`; absent with `unit`
+ */
+
+/**
+ * What a lend's app lets its groups govern, `governed` in its head (svrn-docs APP_CONTRACT.md v1): one entry per `POST /ops/v1/<verb>`, read whole or the lend refused. Its verbs are each named once, and there is at least one; a key written twice, or `null` where a field is absent, is refused.
+ * @typedef {object} Governed
+ * @property {1} v the one version svrngs reads; any other refuses the lend
+ * @property {Array<GovernedOp>} ops
+ */
+
+/**
+ * One governed operation, its verb, and the amount it carries, if any.
+ * @typedef {object} GovernedOp
+ * @property {GovernedWord} verb
+ * @property {GovernedAmount} [key]
+ */
+
+/**
+ * An operation's one amount: its body key, its unit, the range the lender offers, from `min` to `max` and never ending before it begins, its step, and whether the app may run lower. None defaults.
+ * @typedef {object} GovernedAmount
+ * @property {GovernedWord} name
+ * @property {GovernedWord} unit
+ * @property {number} min
+ * @property {number} max
+ * @property {number} step
+ * @property {boolean} may_lower
+ */
+
+/**
+ * A verb, key or unit, compared byte for byte; no alias reads as it.
+ * @typedef {string} GovernedWord
  */
 
 /**

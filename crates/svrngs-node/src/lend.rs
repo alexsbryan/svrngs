@@ -14,8 +14,11 @@ use crate::events::{Change, Event, Svrngs};
 use crate::origin::OWN_PASS_FOR;
 
 pub use eudoxia_community::binding::Approved;
+pub use eudoxia_community::group::ThingId;
+pub use governed::{most, Most, Unoffered};
 pub use mine::{keep_mine, limit, mine, mine_path, pauses, Back, Held, Limited, Mine, Using};
 
+pub mod governed;
 mod mine;
 #[cfg(any(test, feature = "test-support"))]
 mod tests_support;
@@ -345,6 +348,9 @@ pub struct Terms {
     /// all its selected groups (bash-limit).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<NonZeroU16>,
+    /// Its lender's most for each declared change, by verb (CONCENTRIC_ACCESS.md); absent is the range's top.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub most: governed::Mosts,
     /// Each read as [`RefusedPath::parse`] reads it ([`read`]).
     #[serde(default)]
     pub refused: Vec<RefusedPath>,
@@ -392,6 +398,10 @@ pub struct Terms {
     /// none, not today. Old svrngs refuses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<i64>,
+    /// What a group's settings name it by: minted when first lent, kept through changes, never given to one lent again
+    /// under its name. Old svrngs refuses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thing: Option<ThingId>,
     /// Its lender's choice that it is for programs, not a tab: what it can do, never its kind, so its cell leads with
     /// Play. Older svrngs refuses it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -423,6 +433,9 @@ pub struct Terms {
     /// A disk snapshot for renewal, absent in a draft or during a concurrent edit.
     #[serde(skip)]
     pub revision: Option<u64>,
+    /// What its app lets its groups govern, read from and written to its [`Head`]: an old svrngs refuses the file.
+    #[serde(skip)]
+    pub governed: Option<governed::Governed>,
 }
 
 /// Beside [`Terms`], first in file: its port, `raw` absent for a page's, `device` for a device's; its program, never defaulted.
@@ -436,6 +449,13 @@ struct Head {
     /// Older svrngs reads it as an unknown term and refuses the lend, lending the rest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     device: Option<crate::device::Device>,
+    /// Older svrngs reads it as an unknown term and refuses the lend; `null` or a version unknown here is refused.
+    #[serde(
+        default,
+        deserialize_with = "svrngs_contract::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    governed: Option<governed::Governed>,
 }
 
 /// A set's terms, as its main's file names them: a companion's file holds none, so a set cannot drift (GIVE §6.1 #2).
@@ -710,6 +730,16 @@ pub struct Offered {
     /// Its program's own port, on every lend in a set ([`Lend::usual`]), so a friend's Connect keeps the spacing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usual: Option<NonZeroU16>,
+    /// What its app lets its groups govern ([`Terms::governed`]), as sent: read where used, so a newer `v` never fails
+    /// a whole list. Absent for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub governed: Option<serde_json::Value>,
+    /// Its lender's most for each of those ([`Terms::most`]), as sent; absent for none, so each range's top.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub most: Option<serde_json::Value>,
+    /// Its id ([`Terms::thing`]); absent for one lent before ids. Older svrngs passes over it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thing: Option<ThingId>,
 }
 
 /// Why nobody can open a lend, and when its lender's door first judged it
@@ -1024,7 +1054,8 @@ fn stored(
         return Ok(None);
     };
     let parsed = parse(&text).map_err(|source| LendError::Malformed { path, source });
-    let (head, mut terms, _) = parsed?;
+    let (mut head, mut terms, _) = parsed?;
+    terms.governed = head.governed.take();
     for refused in &terms.refused {
         RefusedPath::parse(refused.as_str())?;
     }
@@ -1048,6 +1079,7 @@ fn stored(
 fn parse(
     text: &str,
 ) -> Result<(Head, Terms, serde_json::Map<String, serde_json::Value>), serde_json::Error> {
+    governed::once(text)?;
     let mut file: serde_json::Map<String, serde_json::Value> = serde_json::from_str(text)?;
     let mut take = |keys: &[&str]| {
         let taken = keys
@@ -1055,12 +1087,17 @@ fn parse(
             .filter_map(|k| Some((k.to_string(), file.remove(*k)?)));
         serde_json::Map::from_iter(taken)
     };
-    let head = take(&["port", "raw", "kind", "device"]);
+    let head = take(&["port", "raw", "kind", "device", "governed"]);
     let before = take(&BEFORE);
     let head: Head = serde_json::from_value(head.into())?;
     if head.raw.is_some() && head.device.is_some() {
         return Err(serde::de::Error::custom(
             "a device is lent as a page, never with `raw`",
+        ));
+    }
+    if head.raw.is_some() && head.governed.is_some() {
+        return Err(serde::de::Error::custom(
+            "a raw port carries no request the door can read, so it governs none",
         ));
     }
     Ok((head, serde_json::from_value(file.into())?, before))
@@ -1087,6 +1124,25 @@ pub fn stamp(data_dir: &Path, groups: &[String]) {
         });
         if let Err(e) = lent {
             tracing::warn!(target: "lend", lend = %name, error = %e, "lend: refused — a legacy declaration cannot be stamped, so it stays legacy, lent to no group");
+        }
+    }
+}
+
+/// Gives each lend from before ids its id as svrngs starts, before it answers anything (as [`stamp`]): every read after
+/// names a lend alike.
+#[track_caller]
+pub fn mint(data_dir: &Path) {
+    let listed = all(data_dir).inspect_err(|e| tracing::warn!(target: "lend", error = %e, "lend: refused — the declarations cannot be listed, so none is given an id; each reads as before ids"));
+    for lend in listed.into_iter().flatten().flatten() {
+        let bare = lend.terms.thing.is_none();
+        tracing::debug!(target: "lend", lend = %lend.name, bare, "lend: one from before ids given its id as svrngs starts, else kept");
+        if !bare {
+            continue;
+        }
+        let keep = |had: Option<Lend>, _| had;
+        let given = changed_minting(data_dir, &lend.name, (None, true), Credentials::Keep, keep);
+        if let Err(e) = given {
+            tracing::warn!(target: "lend", lend = %lend.name, error = %e, "lend: refused — its id could not be kept, so it reads as one from before ids");
         }
     }
 }
@@ -1176,6 +1232,7 @@ pub(crate) fn publish(
         // published again.
         let had = had.map(|had| had.terms);
         lend.terms.source = had.as_ref().and_then(|had| had.source.clone());
+        lend.terms.most = had.as_ref().map(|had| had.most.clone()).unwrap_or_default();
         lend.terms.keys = had.map(|had| had.keys).unwrap_or_default();
         Some(lend)
     })?
@@ -1239,6 +1296,14 @@ pub fn trust_for(
     Ok(found)
 }
 
+/// A new lend's id: 16 drawn bytes, so no two lends, here or on another computer, are minted alike.
+#[expect(clippy::disallowed_methods, reason = "draws a new lend's id")]
+fn minted() -> ThingId {
+    let mut id = [0u8; 16];
+    getrandom::fill(&mut id).expect("failed to draw a lend's id");
+    ThingId(hex::encode(id))
+}
+
 /// The one change of a lend's declaration, at revision `if_rev` when asked, its secret kept or replaced;
 /// `#[track_caller]` throughout keeps the asker.
 #[track_caller]
@@ -1246,6 +1311,18 @@ fn changed(
     dir: &Path,
     name: &LendName,
     if_rev: Option<u64>,
+    secret: Credentials<'_>,
+    edit: impl FnOnce(Option<Lend>, u64) -> Option<Lend>,
+) -> Result<Option<u64>, LendError> {
+    changed_minting(dir, name, (if_rev, false), secret, edit)
+}
+
+/// [`changed`], minting an id for a lend from before ids where `mint`: only [`mint`] asks, as svrngs starts.
+#[track_caller]
+fn changed_minting(
+    dir: &Path,
+    name: &LendName,
+    (if_rev, mint): (Option<u64>, bool),
     secret: Credentials<'_>,
     edit: impl FnOnce(Option<Lend>, u64) -> Option<Lend>,
 ) -> Result<Option<u64>, LendError> {
@@ -1257,15 +1334,26 @@ fn changed(
         return Err(LendError::RevisionChanged(name.clone()));
     }
     let had = stored(dir, name, Some(rev))?;
+    let had_governed = had.as_ref().map(|l| l.terms.governed.clone());
     let since = (had.as_ref()).map_or_else(crate::door::unix_now, |l| l.terms.since);
+    // A thing lent anew gets an id; one from before ids only at start ([`mint`]): no change renames it between reads.
+    let thing = match &had {
+        None => Some(minted()),
+        Some(l) => l.terms.thing.clone().or_else(|| mint.then(minted)),
+    };
     mine::forget_if(dir, name, had.is_none())?;
     // The revision this change takes, which `advance` writes below; at the
     // counter's end `advance` refuses, so nothing is written with it.
     let Some(mut lend) = edit(had, rev.saturating_add(1)) else {
         return Ok(None);
     };
-    tracing::debug!(target: "lend", %name, ?since, "lend: when it was first lent, kept, or now for a new one");
-    lend.terms.since = since;
+    tracing::debug!(target: "lend", %name, ?since, ?thing, mint, "lend: when it was first lent and its id, kept, or now for a new one");
+    (lend.terms.since, lend.terms.thing) = (since, thing);
+    // Only a declaration written whole sets what its app governs: no edit, publish or re-lend strips it unseen.
+    if let Some(had) = &had_governed {
+        tracing::debug!(target: "lend", %name, kept = had.is_some(), "lend: what its app governs, kept from its file through this change");
+        lend.terms.governed = had.clone();
+    }
     let rev = advance(&slot, rev)?;
     if let Credentials::Replace(secret) = secret {
         replace_secret(dir, &lend, secret)?;
@@ -1397,6 +1485,7 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
         raw,
         kind: lend.kind.clone(),
         device,
+        governed: lend.terms.governed.clone(),
     };
     let mut terms = lend.terms.clone();
     terms.usual = terms.usual.filter(|u| Some(*u) != lend.port());

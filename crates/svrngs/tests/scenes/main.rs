@@ -75,6 +75,10 @@ mod creator;
 mod events;
 // House rules (svrn-docs rings/demo/house-rules.md): a rule agreed holds after one leaves.
 mod house_rules;
+// Film night (svrn-docs HOUSE_ACCESS_WORK story 1): the House rules page sets Ada's films limit, her door keeps to it.
+mod film_night;
+// Who can change the catalogue (svrn-docs HOUSE_ACCESS_WORK story 2): two curator lifecycles, changes from the app's page.
+mod curator;
 // Grapevine (svrn-docs rings/demo/grapevine.md): an ask carried a ring away, sealed replies.
 mod grapevine;
 // Grapevine's step 12 alone (redial.rs): a computer restarted while another

@@ -1,0 +1,4 @@
+# The catalogue's nouns: what knows its films and who features them lives in apps/catalogue/. The infra may not use them (scripts/vocab_check.py).
+catalogue
+curator
+curators

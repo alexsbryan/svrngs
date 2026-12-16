@@ -1,6 +1,6 @@
-//! Made by `cargo xtask contract` from contract/svrngs.yaml 1.1: edit that, never this.
+//! Made by `cargo xtask contract` from contract/svrngs.yaml 1.2: edit that, never this.
 
-pub const CONTRACT: &str = "1.1";
+pub const CONTRACT: &str = "1.2";
 
 pub mod header {
     pub const PREFIX: &str = "x-svrngs-";
@@ -805,6 +805,8 @@ pub struct Lend<
     MineT,
     PartOfT,
     UsualT,
+    GovernedT,
+    MostT,
 > {
     pub key: KeyT,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -842,6 +844,10 @@ pub struct Lend<
     pub part_of: Option<PartOfT>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usual: Option<UsualT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub governed: Option<GovernedT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub most: Option<MostT>,
 }
 
 /// `ReadLend`, as contract/svrngs.yaml says it.
@@ -862,10 +868,12 @@ pub struct ReadLend<LabelT, PersonT, NameT, KindT, TickedT, NewT, SendsT, Sendin
 
 /// `Shelved`, as contract/svrngs.yaml says it.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
-pub struct Shelved<NameT, WordsT> {
+pub struct Shelved<NameT, WordsT, TitleT> {
     pub name: NameT,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub words: Option<WordsT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<TitleT>,
 }
 
 /// `Change`, as contract/svrngs.yaml says it.
@@ -908,7 +916,7 @@ pub struct Span<PersonT, JoinedT, LeftT, PersonKeyT> {
 
 /// `Acts`, as contract/svrngs.yaml says it.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
-pub struct Acts<YouT, YouKeyT, GroupT, PageT, LinkT, PeopleT, SpansT, OpsT> {
+pub struct Acts<YouT, YouKeyT, GroupT, PageT, LinkT, PeopleT, SpansT, SharedT, OpsT> {
     pub you: YouT,
     pub you_key: YouKeyT,
     pub group: GroupT,
@@ -916,7 +924,69 @@ pub struct Acts<YouT, YouKeyT, GroupT, PageT, LinkT, PeopleT, SpansT, OpsT> {
     pub link: LinkT,
     pub people: PeopleT,
     pub spans: SpansT,
+    pub shared: SharedT,
     pub ops: OpsT,
+}
+
+/// `Shared`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Shared<LendsT, UnlistedT> {
+    pub lends: LendsT,
+    pub unlisted: UnlistedT,
+}
+
+/// `SharedLend`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct SharedLend<NameT, ThingT, LabelT, LenderT, LenderKeyT, AtOnceT, GuestsT, GovernedT> {
+    pub name: NameT,
+    pub thing: ThingT,
+    pub label: LabelT,
+    pub lender: LenderT,
+    pub lender_key: LenderKeyT,
+    pub at_once: AtOnceT,
+    pub guests: GuestsT,
+    pub governed: GovernedT,
+}
+
+/// `Governs`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Governs<VerbT, UnitT, MostT> {
+    pub verb: VerbT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<UnitT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub most: Option<MostT>,
+}
+
+/// `Governed`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Governed<VT, OpsT> {
+    pub v: VT,
+    pub ops: OpsT,
+}
+
+/// `GovernedOp`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GovernedOp<VerbT, KeyT> {
+    pub verb: VerbT,
+    #[serde(default = "Option::default", deserialize_with = "crate::present")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(bound(deserialize = "KeyT: serde::Deserialize<'de>"))]
+    pub key: Option<KeyT>,
+}
+
+/// `GovernedAmount`, as contract/svrngs.yaml says it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GovernedAmount<NameT, UnitT, MinT, MaxT, StepT, MayLowerT> {
+    pub name: NameT,
+    pub unit: UnitT,
+    pub min: MinT,
+    pub max: MaxT,
+    pub step: StepT,
+    pub may_lower: MayLowerT,
 }
 
 /// `Written`, as contract/svrngs.yaml says it.

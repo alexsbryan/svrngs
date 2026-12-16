@@ -489,6 +489,9 @@ enum LendChange {
     Mine(Option<lend::Back>),
     /// The lend whose set it goes with, or none to stand alone (GIVE §6.1 #7): asked first, then its yes.
     With(Option<LendName>),
+    /// The most one change its app declares may ask, its verb, the most and its unit: within what it declares
+    /// ([`lend::most`]).
+    Most(String, i64, String),
 }
 
 /// `GET /lent`: what this computer lends, each limit and use as a member is told it, and which sign in with svrngs;
@@ -552,6 +555,24 @@ async fn lent(State(at): State<Asking>) -> Response {
         tracing::debug!(target: "home", lend = %l.name, read, by, "home: how apps read a lend, by its groups' terms and svrngs's, or why those can't be read");
         readers.extend(read.then(|| (l.name.to_string(), said)));
     }
+    // Each house a lend reaches, as it narrows the lend, where the group's folder here carries House rules.
+    let (carried, mut houses) = (at.door.folders.carried(), BTreeMap::new());
+    let rules = |g: &str| svrngs_core::pass::carried_name(env!("SVRNGS_HOUSE_RULES_KIND"), g);
+    for l in all
+        .iter()
+        .filter(|l| !matches!(l.source, lend::Source::Carried(..)))
+    {
+        let groups = l.terms.audience.ids().unwrap_or_default();
+        for g in groups
+            .iter()
+            .filter(|g| carried.iter().any(|c| c.name.as_str() == rules(g)))
+        {
+            let shown = crate::door::house::shown(&at.door, l, g).await;
+            let shown = shown.unwrap_or_else(|why| serde_json::json!({ "why": why }));
+            let line = houses.entry(l.name.to_string()).or_insert_with(Vec::new);
+            line.push(serde_json::json!({ "group": g, "house": shown }));
+        }
+    }
     let usage = at
         .door
         .using
@@ -561,7 +582,7 @@ async fn lent(State(at): State<Asking>) -> Response {
             tracing::warn!(target: "home", why, "home: shared HTTP activity cannot be read");
         })
         .ok();
-    Json(serde_json::json!({ "lent": lent, "signing": signing, "readers": readers, "headers": headers, "sharing": sharing, "borrowing": borrowing, "usage": usage, "proposed": proposed, "devices": devices }))
+    Json(serde_json::json!({ "lent": lent, "signing": signing, "readers": readers, "headers": headers, "sharing": sharing, "borrowing": borrowing, "usage": usage, "proposed": proposed, "devices": devices, "houses": houses }))
         .into_response()
 }
 
@@ -577,6 +598,10 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
                 return Ok(Json(serde_json::json!({ "confirm": words })).into_response())
             }
             done => done.map(|l| l == lend::Limited::Set),
+        },
+        LendChange::Most(verb, to, unit) => match lend::most(dir, &c.lend, (&verb, to, &unit)) {
+            Ok(lend::Most::Refused(why)) => return Err(err(StatusCode::CONFLICT, why.to_string())),
+            done => done.map(|m| m == lend::Most::Set),
         },
         LendChange::Mine(back) => {
             let now = crate::door::unix_now().ok_or_else(|| refuse(Kind::Fault, UNCHANGED))?;
@@ -746,6 +771,7 @@ fn kind_of(change: &LendChange) -> &'static str {
         LendChange::AtOnce(..) => "at-once",
         LendChange::Mine(_) => "mine",
         LendChange::With(_) => "with",
+        LendChange::Most(..) => "most",
     }
 }
 

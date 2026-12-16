@@ -140,8 +140,15 @@ Your page asks `svrngs/acts`, at its own address.
   wrote it, plus `you` and `you_key` (who's asking), `group`, `people`
   (names), `spans` (each person's time in the group: `person`,
   `person_key`, `joined`, `left`; null while svrngs is still settling who's
-  in), and `page` and `link`, the group's page and your app's link on it
-  ([send the link](database.md#send-the-link)). Each entry has `id`,
+  in), `page` and `link`, the group's page and your app's link on it
+  ([send the link](database.md#send-the-link)), and `shared`, what the
+  group's people share with it: `lends`, each with `name`, `label`,
+  `lender`, `lender_key` and `governed` (each operation its app lets the
+  group govern, `verb`, and `unit` and `most`, the lender's own most, where
+  it has an amount; `null` where svrngs can't read them), and `unlisted`,
+  each `person` and `person_key` whose computer didn't say. It is as this
+  computer last heard it, asked again once 20 seconds old, and never names
+  another group's lends. Each entry has `id`,
   `actor` (the key that signed it), `seq` (its place among that key's
   entries), `ts_unix`, `person`, `person_key`, `payload` and `voided`; a
   correction also has `corrects`, the entry it replaces, and no `payload`
@@ -301,7 +308,7 @@ listed under [What's going](#whats-going).
 | Call | Gives | Refused with |
 |---|---|---|
 | Files beside `index.html` | Each file, as the version this person accepted | the browser, for anything from another server or written inside the page |
-| `GET svrngs/acts` | This app's entries, and `you`, `you_key`, `group`, `people`, `spans`, `page`, `link` | `closed` outside the group |
+| `GET svrngs/acts` | This app's entries, and `you`, `you_key`, `group`, `people`, `spans`, `page`, `link`, `shared` | `closed` outside the group |
 | `POST svrngs/acts` | One entry, signed as the person: `{op}`, or `{corrects, op}` for one of its own | `closed` for a reader or another app's entry; `limit` past the count; `path` for anything else |
 | `POST svrngs/sql` | With a `schema.sql` beside `index.html`, the app's own database in the group: `{sql, params}`, one read, gives `{rows, more}`; `{write: [op, ...]}`, each op `{insert: <table>, row}`, `{update: <table>, key, set}` or `{delete: <table>, key}`, writes rows by key as the person and gives `{count}`. A read says `syncing: true` while this computer's copy hasn't caught up. It never reaches the record | a word below, with the database's own finer word in `refused` and `words`, as the table after the words says |
 | `GET svrngs/sql?q=` | That read's `{rows, more}` as an event stream, now and again each time they change; with `&ended`, a last `event: ended`, `{error, kind}`, says why one ended | as the read above |

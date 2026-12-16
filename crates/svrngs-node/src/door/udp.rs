@@ -255,12 +255,13 @@ type Opening = mpsc::Sender<Vec<u8>>;
 pub(super) async fn admitted(lent: &Lending<'_>, what: &str) -> Result<Option<InFlight>, String> {
     let (door, actor, lend, _, conn) = *lent;
     let live = live(door, lend)?;
-    let Some((group, member)) = member_for(&door.rail, &live, actor) else {
+    let here = super::Here::now(&door.rail);
+    let Some((group, member)) = here.member_for(&live, actor) else {
         tracing::debug!(target: "door", actor, what, lend = %lend.name, "raw: a use refused — the dialer stands in no group this lend is lent to now");
         return Err(LENDS_NOTHING.into());
     };
     let whose = member.person_key;
-    let own = || super::mine::lenders_own(door, &group, &whose);
+    let own = || here.lenders_own(&group, &whose);
     let facing = super::mine::facing(door, &live, own);
     let keeps = super::mine::keeps(door, &facing);
     let counted = match &facing {
@@ -268,16 +269,31 @@ pub(super) async fn admitted(lent: &Lending<'_>, what: &str) -> Result<Option<In
         Facing::Own => return Ok(None),
         Facing::Waits(held) => return Err(super::mine::words(door, &live, held, false).0),
     };
-    let at = crate::network::guess(Via(conn.clone()).observe().and_then(|o| o.addr));
-    match super::mine::ask(door, (&facing, counted), (&whose, at), None, own).await {
-        Some((Verdict::Full { using, limit }, _)) => {
-            tracing::info!(target: "door", person = whose, lend = %lend.name, what, using, limit,
-                "raw: a use refused — as many people as the lend's limit are using it");
-            Err(busy_words(lend, using, limit, keeps.as_deref()))
-        }
-        Some((_, held)) => Ok(held),
-        None => Err(super::UNCOUNTED.into()),
-    }
+    let path = Via(conn.clone()).observe();
+    let at = crate::network::guess(path.as_ref().and_then(|o| o.addr));
+    tracing::debug!(target: "door", actor, lend = %lend.name, addr = ?path.as_ref().map(|o| o.addr), ?at, "raw: where the dialer is guessed from their path's address, none seen away");
+    let houses = here.houses_for(&live, actor, None);
+    let own = own();
+    let judged = super::mine::judged(door, counted, houses, (&whose, false, own)).await;
+    let asked =
+        super::mine::ask_through(door, (&facing, counted), (&whose, at), None, (judged, own)).await;
+    let (_, asked) = asked.map_err(|barred| super::barred_words(lend, &barred, false))?;
+    let Some((verdict, held)) = asked else {
+        return Err(super::UNCOUNTED.into());
+    };
+    let Verdict::Full {
+        using,
+        limit,
+        whose: by,
+    } = verdict
+    else {
+        return Ok(held);
+    };
+    tracing::info!(target: "door", person = whose, lend = %lend.name, what, using, limit, ?by,
+        "raw: a use refused — as many people as the lender's or its house's number are using it");
+    // A raw port is a member's own: no guest reaches it (`through`).
+    let keeps = keeps.as_deref();
+    Err(busy_words(lend, using, limit, keeps, (by, false)))
 }
 
 /// A raw lend as its declaration says now, re-read, not captured at open; an unreadable or missing one reaches nothing:

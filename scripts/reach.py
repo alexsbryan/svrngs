@@ -169,7 +169,7 @@ def strays(tree):
         built = any(re.search(rf"(?<![\w./-]){re.escape(folder.as_posix())}/", said) for said in tree.said.values())
         if folder != Path(".") and folder.as_posix() not in members and not built:
             yield (f"{f}: no step of scripts/check.sh builds it and it is no member of the workspace, so it breaks unseen: "
-                   f"build it in a step whose command names its folder (`canon's page` for a crate, `doc bundle` for a package), or remove it")
+                   f"build it in a step whose command names its folder (`web rustfmt and clippy` for a crate, `doc bundle` for a package), or remove it")
 
 
 def main():

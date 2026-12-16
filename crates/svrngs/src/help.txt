@@ -167,6 +167,15 @@ so it couldn't judge.
       While you're using <name> (`svrngs mine`), a --limit that would pause
       sharing says so and asks for --pause.
 
+  svrngs share <name> --most <change>=<n><unit>
+      Set the most one ask of <name> may be for, as its app counts it:
+      `--most feature=3days` lets each ask feature it for up to 3 days at
+      a time. Raise or lower it anywhere in what <name> declares, in the
+      unit it declares; higher, or a change it doesn't declare, is
+      refused, and nothing changes. It applies from the next request and
+      stays when <name> is shared or declared again. Also on your home
+      page, under <name>.
+
   svrngs share <ticket> --alpn <alpn> [--pair <code>] [--group <group>]... [--program <name>] [--name <name>]
       Lend a device that runs iroh by the ticket it prints, as a page, to
       everyone in each --group. svrngs must be running. It reaches the

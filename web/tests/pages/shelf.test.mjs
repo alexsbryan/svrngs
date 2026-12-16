@@ -47,9 +47,9 @@ const out = (v) => {
 };
 
 const SHELVED = [
-  { name: 'Money', words: 'who owes whom, and for what.' },
-  { name: 'Events', words: 'the get-togethers people post.' },
-  { name: 'House-rules', words: 'the rules your house agrees.' },
+  { name: 'Money', words: 'who owes whom, and for what.', title: 'Money' },
+  { name: 'Events', words: 'the get-togethers people post.', title: 'Events' },
+  { name: 'House-rules', words: 'the rules your group agrees.', title: 'Group rules' },
 ];
 const house = { id: 'g1', name: 'house' };
 const money = { group: 'g1', kind: 'Money' };
@@ -72,7 +72,7 @@ const box = (words) => `<p><label><input type="checkbox"></input> ${words}</labe
 const BOXES = {
   Money: box('Money: who owes whom, and for what.'),
   Events: box('Events: the get-togethers people post.'),
-  'House-rules': box('House rules: the rules your house agrees.'),
+  'House-rules': box('Group rules: the rules your group agrees.'),
 };
 const lead = (name) =>
   `<legend>These are svrngs’s examples, to use or to change. Tick what you want and press the button: it goes in ${name}’s folder, and everyone in ${name} can open it in a few seconds.</legend>`;
@@ -94,7 +94,7 @@ test('it says how to add an app before the boxes, and what is here already in on
     [
       house,
       SHELVED.map((a) => ({ group: 'g1', kind: a.name })),
-      '<p>Money, Events and House rules are already in house.</p>',
+      '<p>Money, Events and Group rules are already in house.</p>',
     ],
     [
       { id: 'g2' },
@@ -135,7 +135,7 @@ test('a tick is kept, and the button brings the ticked ones still offered', () =
   const drawing = out(drawn(ticked, send, { g: house, lent: [], shelf: SHELVED }));
   assert.ok(
     drawing.includes(
-      '<label><input checked type="checkbox"></input> House rules: the rules your house agrees.</label>',
+      '<label><input checked type="checkbox"></input> Group rules: the rules your group agrees.</label>',
     ),
     drawing,
   );
@@ -144,7 +144,15 @@ test('a tick is kept, and the button brings the ticked ones still offered', () =
     (kid) => kid?.props?.['aria-live'],
   ).props.children[0];
   act.type(act.props)[0].props.onClick();
-  assert.deepEqual(sent, [{ type: 'bring', g: house, name: 'house', apps: ['House-rules'] }]);
+  assert.deepEqual(sent, [
+    {
+      type: 'bring',
+      g: house,
+      name: 'house',
+      apps: ['House-rules'],
+      called: { 'House-rules': 'Group rules' },
+    },
+  ]);
 });
 
 test('each answer said beside the button, the words above the boxes kept', () => {
@@ -229,16 +237,52 @@ test('what it brought is offered no more, its tick gone; all brought, the answer
     drawing,
   );
   const all = step(
-    step(brought, { type: 'bring', g: house, name: 'house', apps: ['Events', 'House-rules'] })
-      .state,
+    step(brought, {
+      type: 'bring',
+      g: house,
+      name: 'house',
+      apps: ['Events', 'House-rules'],
+      called: { Events: 'Events', 'House-rules': 'Group rules' },
+    }).state,
     { type: 'brought', answers: [{ app: 'Events' }, { app: 'House-rules', already: true }] },
   ).state;
   const alone = out(drawn(all, send, { g: house, lent: [], shelf: SHELVED }));
   assert.ok(
     alone.endsWith(
-      '<p aria-live="polite"><button>Bring the ticked ones to house</button> You brought Events to house: everyone in it can open it in a few seconds. House rules is already in house.</p></section>',
+      '<p aria-live="polite"><button>Bring the ticked ones to house</button> You brought Events to house: everyone in it can open it in a few seconds. Group rules is already in house.</p></section>',
     ),
     alone,
+  );
+});
+
+// An app is seen by the title its page gives itself (carried.rs `shelf`) and ticked, brought and answered by its kind,
+// what its folder and its group's record carry: House-rules is seen as "Group rules", never "House rules"; a shelf
+// entry with no title is seen by its kind. Planted, watched failing: shelf.js saying `spoken(app.name)` again.
+test('an app is seen by its title, and ticked, brought and answered by its kind', () => {
+  const HOUSE = /House[ -]rules/;
+  const ticked = step(FIRST, { type: 'tick', app: 'House-rules', on: true }).state;
+  const shown = drawn(ticked, send, { g: house, lent: [], shelf: SHELVED });
+  assert.ok(out(shown).includes(' Group rules: the rules your group agrees.'), out(shown));
+  assert.doesNotMatch(out(shown), HOUSE);
+  sent.length = 0;
+  const act = shown.props.children.find((kid) => kid?.props?.['aria-live']).props.children[0];
+  act.type(act.props)[0].props.onClick();
+  const [bring] = sent;
+  assert.deepEqual([bring.apps, bring.called], [['House-rules'], { 'House-rules': 'Group rules' }]);
+  const brought = step(step(ticked, bring).state, {
+    type: 'brought',
+    answers: [{ app: 'House-rules' }],
+  }).state;
+  assert.deepEqual(brought.brought, ['House-rules']);
+  assert.match(brought.said, /^You brought Group rules to house:/);
+  const lent = [{ group: 'g1', kind: 'House-rules' }];
+  const here = out(drawn(FIRST, send, { g: house, lent, shelf: SHELVED }));
+  assert.ok(here.includes('<p>Group rules is already in house.</p>'), here);
+  assert.doesNotMatch(here, HOUSE);
+  const untitled = [{ name: 'House-rules', words: null }];
+  assert.ok(
+    out(drawn(FIRST, send, { g: house, lent, shelf: untitled })).includes('House rules is already'),
+    'no title: its kind, spoken',
   );
 });
 

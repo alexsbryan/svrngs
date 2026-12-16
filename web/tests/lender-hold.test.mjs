@@ -2,7 +2,8 @@
 // A lender using their own lend, on the home page (svrn-docs
 // rings/current/LENDER_HOLD.md §3.7, §3.10): a member's words drawn from
 // the node's decision, never a limit compared here, and the row's machine
-// asking, pausing and holding for an hour.
+// asking, pausing and holding for an hour; and the most per change it sets
+// (CONCENTRIC_ACCESS.md, the owner's layer), judged by the node.
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { test } from 'node:test';
@@ -95,4 +96,28 @@ test('the row holds for an hour from the press, and asks before it pauses sharin
   assert.deepEqual(paused, { run: 'change', to, yes: true, failed: 'refused' });
   const { state: cancelled } = step(asked, { type: 'changed', why: 'not paused' });
   assert.equal(cancelled.asking, undefined);
+});
+
+// Planted, watched failing: the most sent as typed, a string, which home.rs
+// `LendChange::Most` refuses to read.
+test('the most per change is sent as its verb, a number and its unit; a word is refused here', () => {
+  const { step } = CHANGE('films', () => {});
+  const idle = { at: { change: 'idle' }, said: '', groups: [] };
+  const typed = step(idle, { type: 'typed', field: 'most feature', value: '2' }).state;
+  assert.equal(typed['most feature'], '2');
+  const {
+    state,
+    effects: [sent],
+  } = step(typed, { type: 'most', verb: 'feature', unit: 'days', value: '2' });
+  assert.equal(state.at.change, 'changing');
+  assert.deepEqual(sent, {
+    run: 'change',
+    to: { most: ['feature', 2, 'days'] },
+    failed: 'refused',
+  });
+  const word = step(idle, { type: 'most', verb: 'feature', unit: 'days', value: 'two' });
+  assert.deepEqual(
+    [word.state.at.change, word.state.said, word.effects ?? []],
+    ['refused', ' Say a whole number.', []],
+  );
 });

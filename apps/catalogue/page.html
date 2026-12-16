@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Catalogue</title>
+  </head>
+  <body>
+    <main>
+      <h1 id="film">Catalogue</h1>
+      <p id="featured">Reading what is featured…</p>
+      <form id="feature">
+        <p>
+          <label
+            >Feature it for <input id="days" type="number" min="1" step="1" value="1" /> days</label
+          >
+        </p>
+        <fieldset id="as">
+          <legend>Make this change in your group</legend>
+        </fieldset>
+        <p>
+          <label><input id="in-role" type="checkbox" checked /> as curator</label>
+        </p>
+        <p><button id="send" type="submit" disabled>Feature it</button></p>
+      </form>
+      <p id="said" role="status"></p>
+    </main>
+    <script type="module" src="/page.js"></script>
+  </body>
+</html>

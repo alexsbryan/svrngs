@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::{Admission, AdmittedOp, Invited, OpId};
 
-/// The admitted acts in their one order, voided ones marked, for the record API; an app folds them itself.
+/// Admitted acts in order, voids marked: JSON for the record API, a slice for the door. Only `Admission::wire` vouches.
 ///
 /// ```
 /// fn log(a: &svrngs_core::Admission) -> String {
@@ -21,7 +21,7 @@ use crate::{Admission, AdmittedOp, Invited, OpId};
 /// ```
 #[derive(serde::Serialize)]
 #[serde(transparent)]
-pub struct Wire<'a>(&'a [AdmittedOp]);
+pub struct Wire<'a>(pub &'a [AdmittedOp]);
 
 impl Admission {
     /// The issuer's last counting invitation, even when it has expired.

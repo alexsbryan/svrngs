@@ -33,7 +33,7 @@ getrandom = "0.3"
 svrngs-contract = { workspace = true }
 # Who may change an owned row, Eudoxia's rule (svrn-docs APP_STATE §4, "Who
 # may write which row"), at the pin svrngs-node and svrngs-core hold.
-eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "5b0d3722631c958590e58550ab994c1cee1db211" }
+eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "66b03d47a4cee767cf9595502d39e0dede01fa07" }
 
 # A Windows file's volume and index, its inode, for `identity` (lib.rs):
 # std keeps them unstable. The version the lock already holds.

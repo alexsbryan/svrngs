@@ -143,10 +143,13 @@ pub(crate) fn brings(page: &str, file: &str) -> bool {
     shelved.is_some_and(|(_, files)| file == "look.css" || files.iter().any(|(f, _)| *f == file))
 }
 
-/// The shelf as pages list it: each app's name and its page's own one line ([`shelved`]), so shelf and app cell say the
-/// same.
+/// The shelf as pages list it: each app's name, kind and folder, and its page's own line and title ([`own`]); seen by
+/// its title, never its kind.
 pub(crate) fn shelf() -> Value {
-    let said = |(name, _): &(&str, &[File])| json!({ "name": name, "words": shelved(name) });
+    let said = |(name, _): &(&str, &[File])| {
+        let (title, words) = shipped(name, "index.html").map(own).unwrap_or_default();
+        json!({ "name": name, "words": words, "title": title })
+    };
     SHELF.iter().map(said).collect()
 }
 
@@ -687,6 +690,7 @@ impl Door {
             let said = |p: Result<Option<String>, String>| {
                 p.map_or_else(|why| json!({ "unread": why }), |p| json!(p))
             };
+            let shared = crate::shared::told(self, group, people).await;
             let read = svrngs_contract::Acts {
                 you: &people[key].person,
                 you_key: &people[key].person_key,
@@ -695,6 +699,7 @@ impl Door {
                 link: said(link),
                 people: all,
                 spans,
+                shared,
                 ops,
             };
             return Ok(Json(read).into_response());

@@ -63,8 +63,28 @@ fn an_app_says_its_own_name_and_line_as_plain_text_in_bounds() {
     let words = "Who owes whom in your group, and for what.";
     assert_eq!(
         money,
-        serde_json::json!({ "name": "Money", "words": words })
+        serde_json::json!({ "name": "Money", "words": words, "title": "Money" })
     );
+}
+
+/// A shelf app is seen by its page's title, its kind kept for records: House-rules reads "Group rules". Planted:
+/// `shelf` without `title`.
+#[test]
+fn a_shelf_app_is_seen_by_its_title_its_kind_kept() {
+    let says_house =
+        |t: &str| (t.split_whitespace()).any(|w| w.to_lowercase().starts_with("house"));
+    assert!(says_house("House rules"), "the test itself finds one");
+    let shelf = shelf();
+    let shelf = shelf.as_array().unwrap();
+    let kind = env!("SVRNGS_HOUSE_RULES_KIND");
+    let rules = shelf.iter().find(|a| a["name"] == kind).unwrap();
+    assert_eq!(
+        (kind, &rules["title"]),
+        ("House-rules", &serde_json::json!("Group rules"))
+    );
+    let titles: Vec<&str> = shelf.iter().map(|a| a["title"].as_str().unwrap()).collect();
+    assert_eq!(titles.len(), 6, "every app titled: {shelf:#?}");
+    assert!(!titles.iter().any(|t| says_house(t)), "{titles:?}");
 }
 
 /// A path the walk finds is named by `/` on every system: on Windows the

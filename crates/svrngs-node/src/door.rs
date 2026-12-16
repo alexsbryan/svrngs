@@ -25,7 +25,7 @@ use crate::events::{Event, Opens};
 use crate::iroh::{Dialer, Via};
 use crate::lend::{self, Back, Hold, Lend, LendName, Offered, Source};
 use crate::network::Whereabouts;
-use crate::register::Member;
+use crate::register::{Member, Stood};
 use crate::ring_routes::err;
 use crate::share::{dropped_of, ShareRefusal};
 use crate::surface::AppRoute;
@@ -33,7 +33,7 @@ use crate::uid::Unread;
 use crate::{register::Visiting, Person, RingRail};
 use bound::Unsent;
 use eudoxia_community::lend::{self as rules, Admit, Asked};
-use limit::{Counts, Reads, Verdict, READS_A_MINUTE};
+use limit::{Bound, Counts, Reads, Verdict, READS_A_MINUTE};
 use serde_json::Value;
 use svrngs_contract::header::{ASK as ASK_HEADER, VOUCHED as VOUCHED_HEADER};
 use svrngs_contract::{header::CONTRACT as CONTRACT_HEADER, Refusal as Shape, CONTRACT};
@@ -43,12 +43,15 @@ use svrngs_core::token::Group;
 pub mod bound;
 pub mod choices;
 pub(crate) mod feed;
+pub mod governed;
+pub(crate) mod house;
 pub mod limit;
 pub(crate) mod mine;
 pub(crate) mod named;
 pub mod tcp;
 pub mod udp;
 pub(crate) mod usage;
+pub(crate) mod words;
 
 /// The headers the door sets on what it carries to a lend, and on its own answers: each named once, in
 /// contract/svrngs.yaml, which says what each tells.
@@ -94,6 +97,12 @@ pub const PASS_HEADER: &str = "x-svrngs-pass";
 /// The link a phone's worker presents with its pass (capability-signed), carrying the pass to the worker's dialling
 /// key. Without it the dialer holds it.
 pub const LINK_HEADER: &str = "x-svrngs-link";
+/// The one house a member's page chose to ask through; without it, any of theirs. Under [`IDENTITY_PREFIX`]: no
+/// service receives it.
+pub const HOUSE_HEADER: &str = "x-svrngs-house";
+/// The role a change says it is made as ("as curator"): the house's decision judges it. Under [`IDENTITY_PREFIX`]: no
+/// service receives it.
+pub const ROLE_HEADER: &str = "x-svrngs-role";
 
 /// Said to a computer in none of this one's groups, by the door and the
 /// node alike, in the asker's words: this computer is the one they reached.
@@ -236,6 +245,10 @@ pub struct Door {
     /// The lender's sign-in key and this run's codes, shared with the record API's provider: one key, one code store,
     /// whichever channel asks.
     pub(crate) oidc: crate::oidc::Provider,
+    /// Each group's owner, holding what it read and learned across requests ([`house::Groups`]).
+    pub(crate) groups: house::Groups,
+    /// What each group's people share with it, as last heard ([`crate::shared`]).
+    pub(crate) shared: crate::shared::Heard,
 }
 
 /// Whether this computer's own key stands in `group` now: the one answer the door, the home page and code redemption
@@ -248,11 +261,64 @@ pub(crate) fn stands_here(rail: &RingRail, group: &str) -> bool {
 /// Whether `group` reaches `lend` now: chosen for it and still stood in by this computer's key, asked at each use
 /// (LENDING_SCOPE, "One policy").
 pub(crate) fn reached(rail: &RingRail, lend: &Lend, group: &str) -> bool {
-    let reached = lend.reaches(group) && stands_here(rail, group);
+    reached_if(lend, group, || stands_here(rail, group))
+}
+
+/// The one rule [`reached`] and [`Here::reached`] ask: chosen for `lend`, and `stands` says this computer stands there.
+fn reached_if(lend: &Lend, group: &str, stands: impl FnOnce() -> bool) -> bool {
+    let reached = lend.reaches(group) && stands();
     if !reached && lend.reaches(group) {
         tracing::debug!(target: "door", lend = %lend.name, group, "door: a chosen group this computer no longer stands in reaches nothing");
     }
     reached
+}
+
+/// Who stands where, read once for one request ([`Stood`]), and this computer's key; the next request, and a governed
+/// handoff, read anew.
+pub(crate) struct Here {
+    stood: Stood,
+    me: String,
+}
+
+impl Here {
+    /// The groups read now, `me` this computer's key.
+    pub(crate) fn now(rail: &RingRail) -> Self {
+        let here = Self {
+            stood: rail.standing_now(),
+            me: crate::actor_of(rail.signer()),
+        };
+        tracing::debug!(target: "door", "door: who stands where, read once for this request");
+        here
+    }
+
+    /// [`reached`], in this reading.
+    pub(crate) fn reached(&self, lend: &Lend, group: &str) -> bool {
+        reached_if(lend, group, || self.stood.names(group, &self.me))
+    }
+
+    /// [`member_for`], in this reading.
+    pub(crate) fn member_for(&self, lend: &Lend, actor: &str) -> Option<(String, Member)> {
+        self.stood
+            .standing_in(actor, |group| self.reached(lend, group))
+    }
+
+    /// Every eligible group `actor` stands in, in order, each tried in turn; only `chosen`, if they asked through one.
+    pub(crate) fn houses_for(&self, lend: &Lend, actor: &str, chosen: Option<&str>) -> Vec<String> {
+        let eligible = |group: &str| self.reached(lend, group) && chosen.is_none_or(|c| c == group);
+        let houses: Vec<_> = (self.stood.standings_in(actor, eligible).into_iter())
+            .map(|(g, _)| g)
+            .collect();
+        tracing::debug!(target: "door", actor, lend = %lend.name, chosen, ?houses, "door: the houses a person may use a lend through, each tried in turn");
+        houses
+    }
+
+    /// Whether `person`, asking through `group`, is the person this computer's key stands as there: the lender.
+    pub(crate) fn lenders_own(&self, group: &str, person: &str) -> bool {
+        let own = self.stood.standing_in(&self.me, |g| g == group);
+        let own = own.is_some_and(|(_, m)| m.person_key == person);
+        tracing::debug!(target: "door", group, person, own, "door: whether the asker is the person this computer stands as, the lender");
+        own
+    }
 }
 
 /// The door's routes, for the members' protocol's router: a lend, every method, the list of what this computer lends,
@@ -289,15 +355,23 @@ enum Use {
     /// A person asks for a lend; the verdict comes with the hold of a use let in, which ends it when dropped, so an
     /// asker gone before hearing ends its own.
     Ask(
-        Box<(Lend, Option<lend::Key>)>,
+        Box<(Lend, Option<lend::Key>, Option<limit::House>)>,
         String,
         Whereabouts,
         Option<Label>,
         oneshot::Sender<(Verdict, Option<InFlight>)>,
     ),
-    Ended(limit::Of, String),
+    Ended(limit::Of, limit::At),
     /// Who one count counts ([`Counts::used`]).
     Used(limit::Of, oneshot::Sender<limit::Used>),
+    /// A person asks for a lend through the houses that let them in ([`Counts::through`]), one message, so one house.
+    Through(
+        Box<(Lend, Vec<limit::House>, Vec<String>)>,
+        String,
+        Whereabouts,
+        Option<Label>,
+        oneshot::Sender<Through>,
+    ),
     /// A flow's own socket, by its address, opened on a UDP lend, or closed.
     Flow(LendName, std::net::SocketAddr, bool),
     /// The flows a check of a lend names, given the peers its read found connected: those named, and those opened
@@ -311,6 +385,30 @@ enum Use {
     Page(LendName, Option<lend::Approved>),
     /// What is kept of a lend's page ([`Using::unready`]).
     Unready(LendName, oneshot::Sender<Option<Said>>),
+}
+
+/// The house a use was let in through, its verdict and hold; or each house's refusal of it as full.
+type Through = Result<(String, Verdict, Option<InFlight>), Vec<(String, Verdict)>>;
+
+/// The hold of a use `verdict` let in at its place (`actor`, where, `house`), ending it when dropped; `Err` when
+/// nobody holds the count to end it.
+fn held(
+    counts: &mut Counts,
+    hold: &mpsc::WeakUnboundedSender<Use>,
+    verdict: Verdict,
+    (of, actor, whereabouts, house): (limit::Of, String, Whereabouts, Option<String>),
+    now: Instant,
+) -> Result<Option<InFlight>, ()> {
+    let at = (actor, whereabouts == Whereabouts::Home, house);
+    match (verdict, hold.upgrade()) {
+        // A use at home is held too, apart from one away: its house counts it ([`Counts::ask`]).
+        (Verdict::In { .. } | Verdict::Home, Some(using)) => Ok(Some(InFlight(using, of, at))),
+        (Verdict::In { .. } | Verdict::Home, None) => {
+            counts.end(&of, &at, now);
+            Err(())
+        }
+        _ => Ok(None),
+    }
 }
 
 /// The approval a lend's page said 503 under, and since when.
@@ -342,25 +440,47 @@ impl Using {
                 let now = now();
                 match u {
                     Use::Ask(asked, actor, whereabouts, app, answer) => {
-                        let (lend, by) = (&asked.0, asked.1.as_ref());
+                        let (lend, by, house) = (&asked.0, asked.1.as_ref(), asked.2.as_ref());
                         // An app's read is held to its rate before its person is counted.
                         let at = |app| (lend.name.clone(), actor.clone(), app);
                         let wait = app.and_then(|app| reads.read(at(app), now));
-                        let verdict = (wait.map(Verdict::TooFast))
-                            .unwrap_or_else(|| counts.ask((lend, by), &actor, whereabouts, now));
+                        let verdict = (wait.map(Verdict::TooFast)).unwrap_or_else(|| {
+                            counts.ask((lend, by, house), &actor, whereabouts, now)
+                        });
                         let of = (lend.name.clone(), by.map(lend::Key::since));
-                        let held = match (verdict, hold.upgrade()) {
-                            (Verdict::In { .. }, Some(using)) => Some(InFlight(using, of, actor)),
-                            (Verdict::In { .. }, None) => {
-                                counts.end(&of, &actor, now);
-                                continue;
-                            }
-                            _ => None,
+                        let place = (of, actor, whereabouts, house.map(|h| h.0.clone()));
+                        let Ok(held) = held(&mut counts, &hold, verdict, place, now) else {
+                            continue;
                         };
                         // Unheard, the hold drops with the answer and ends the use.
                         let _ = answer.send((verdict, held));
                     }
-                    Use::Ended(lend, actor) => counts.end(&lend, &actor, now),
+                    Use::Through(asked, actor, whereabouts, app, answer) => {
+                        let (lend, houses, theirs) = (&asked.0, &asked.1[..], &asked.2[..]);
+                        let at = |app| (lend.name.clone(), actor.clone(), app);
+                        let wait = app.and_then(|app| reads.read(at(app), now));
+                        let got = match wait {
+                            Some(wait) => (houses.first().cloned())
+                                .map(|h| (h, Verdict::TooFast(wait)))
+                                .ok_or_else(Vec::new),
+                            None => {
+                                counts.through((lend, houses, theirs), &actor, whereabouts, now)
+                            }
+                        };
+                        let answered = match got {
+                            Ok((house, verdict)) => {
+                                let of = (lend.name.clone(), None);
+                                let place = (of, actor, whereabouts, Some(house.0.clone()));
+                                let Ok(held) = held(&mut counts, &hold, verdict, place, now) else {
+                                    continue;
+                                };
+                                Ok((house.0, verdict, held))
+                            }
+                            Err(full) => Err(full),
+                        };
+                        let _ = answer.send(answered);
+                    }
+                    Use::Ended(lend, at) => counts.end(&lend, &at, now),
                     Use::Read(at, answer) => drop(answer.send(reads.read(at, now).is_none())),
                     Use::Used(of, answer) => drop(answer.send(counts.used(&of, now))),
                     // Said again under the same approval, it is since the first; any other answer drops it.
@@ -410,11 +530,11 @@ impl Using {
         self.1.usage.read().await
     }
 
-    /// `actor` asks for `lend`: the verdict and the hold of a use let in; `None` when the count's task is gone, which
-    /// is no verdict at all.
+    /// `actor` asks for `lend`, through a house if any: the verdict and a use's hold; `None` when the count's task is
+    /// gone.
     async fn ask(
         &self,
-        (lend, by): (&Lend, Option<&lend::Key>),
+        (lend, by, house): (&Lend, Option<&lend::Key>, Option<limit::House>),
         actor: &str,
         whereabouts: Whereabouts,
         app: Option<&Label>,
@@ -425,8 +545,25 @@ impl Using {
         if by.is_none() {
             lend.name = lend.counted_as().clone();
         }
-        let (lend, actor) = (Box::new((lend, by.cloned())), actor.to_string());
+        let (lend, actor) = (Box::new((lend, by.cloned(), house)), actor.to_string());
         let asked = Use::Ask(lend, actor, whereabouts, app.cloned(), answer);
+        self.0.send(asked).ok()?;
+        told.await.ok()
+    }
+
+    /// `actor` asks for `lend` through the `houses` that let them in, of `theirs`, in one message ([`Counts::through`]).
+    async fn through(
+        &self,
+        lend: &Lend,
+        (houses, theirs): (Vec<limit::House>, Vec<String>),
+        (actor, whereabouts): (&str, Whereabouts),
+        app: Option<&Label>,
+    ) -> Option<Through> {
+        let (answer, told) = oneshot::channel();
+        let mut lend = lend.clone();
+        lend.name = lend.counted_as().clone();
+        let asked = Box::new((lend, houses, theirs));
+        let asked = Use::Through(asked, actor.to_string(), whereabouts, app.cloned(), answer);
         self.0.send(asked).ok()?;
         told.await.ok()
     }
@@ -487,8 +624,8 @@ impl Drop for Flowing {
 }
 
 /// One request's use of a lend, ended when dropped: the count's task told,
-/// what it is counted in, and the person or computer using it.
-struct InFlight(mpsc::UnboundedSender<Use>, limit::Of, String);
+/// what it is counted in, and the place it holds there ([`limit::At`]).
+struct InFlight(mpsc::UnboundedSender<Use>, limit::Of, limit::At);
 
 impl Drop for InFlight {
     fn drop(&mut self) {
@@ -629,6 +766,9 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             source: lend.terms.source,
             usual,
             part_of: lend.terms.part_of,
+            governed: (lend.terms.governed.as_ref()).and_then(|g| serde_json::to_value(g).ok()),
+            most: (!lend.terms.most.is_empty()).then(|| serde_json::to_value(&lend.terms.most).ok()).flatten(),
+            thing: lend.terms.thing,
         })
     });
     let offered = n0_future::join_all(each).await;
@@ -1406,9 +1546,9 @@ async fn carry_vouched(
     let told = vouched_told(vouched.by.key.as_str(), retry);
     // Counted by computer under the key's own entry, wherever it is: the
     // key's limit, if its lender set one, is of computers, not upload (B4).
-    let by = (lend, Some(&vouched.by));
+    let by = (lend, Some(&vouched.by), None);
     let held = match door.using.ask(by, holder, Whereabouts::Away, None).await {
-        Some((Verdict::Full { using, limit }, _)) => {
+        Some((Verdict::Full { using, limit, .. }, _)) => {
             tracing::info!(target: "door", holder, by = vouched.by.name, lend = %lend.name, using, limit, "door: refused — as many computers as its lender lets this key have at once have an answer open under it");
             // The library's door names no person; the member's computer
             // says it in the names its link carries.
@@ -1430,7 +1570,7 @@ async fn carry_vouched(
         path,
         req,
         carried,
-        (true, None),
+        (true, None, None),
     )
     .await
 }
@@ -1587,7 +1727,7 @@ pub(crate) fn lender_of(door: &Door) -> Option<Person> {
 // HTTP, pass issuers and raw admission and sweeps resolve one eligible-group identity. The caller gives the current
 // lend; owner-origin access is apart.
 pub(crate) fn member_for(rail: &RingRail, lend: &Lend, actor: &str) -> Option<(String, Member)> {
-    rail.standing_in(actor, |group| reached(rail, lend, group))
+    Here::now(rail).member_for(lend, actor)
 }
 
 /// One request for a lend, from `who`: refused by name, or carried to the
@@ -1624,6 +1764,9 @@ pub(crate) async fn lend_for(
         .filter(|h| req.headers_mut().remove(h.as_str()).is_some())
         .collect();
     tracing::debug!(target: "door", actor, lend = %lend.name, ?dropped, "door: the headers its program's terms drop, taken off the request");
+    let governed = governed::read(&lend, &service_path, &mut req).await?;
+    // Who stands where, read once for every standing question below.
+    let here = Here::now(&door.rail);
     // A carried app reaches its own group; a declared lend its explicit audience, read fresh so a narrowing acts at the
     // next request (LENDING_SCOPE).
     let opened = match &who {
@@ -1638,7 +1781,7 @@ pub(crate) async fn lend_for(
             Opened::ByGroup(Asker::new(whose, actor, (group, person), app))
         }
         Who::Member(_) => {
-            let Some((group, member)) = member_for(&door.rail, &lend, &actor) else {
+            let Some((group, member)) = here.member_for(&lend, &actor) else {
                 tracing::debug!(target: "door", actor, lend = %lend.name,
                     "door: refused — the dialer stands in no group this lend is lent to");
                 return Err(refuse(Kind::Closed, LENDS_NOTHING));
@@ -1651,11 +1794,16 @@ pub(crate) async fn lend_for(
             None => Opened::ByGroup(holder_of(door, dialer, req.headers(), &lend).await?),
         },
     };
+    // A holder let in above may stand only since (holder_of's wait): who stands where read again for them.
+    let here = match &who {
+        Who::Holder(_) => Here::now(&door.rail),
+        _ => here,
+    };
     // The lender's own person never waits on their own hold nor is refused by their own limit ([`mine::ask`]); a key or
     // guest always is (LENDER_HOLD §3.2).
     let lender = |a: &Asker| {
         let own = matches!(who, Who::Own(_));
-        own || a.host.is_none() && mine::lenders_own(door, &a.group, a.actor.as_str())
+        own || a.host.is_none() && here.lenders_own(&a.group, a.actor.as_str())
     };
     let own = || matches!(&opened, Opened::ByGroup(a) if lender(a));
     let facing = match mine::facing(door, &lend, own) {
@@ -1666,6 +1814,7 @@ pub(crate) async fn lend_for(
         facing => facing,
     };
     let mut asker = match opened {
+        Opened::ByKey(_) if governed.is_some() => return Err(governed::unhoused(&lend)),
         Opened::ByKey(by) => return carry_vouched(door, &lend, by, (service_path, via), req).await,
         Opened::ByGroup(asker) => asker,
     };
@@ -1762,17 +1911,61 @@ pub(crate) async fn lend_for(
         mine::Facing::Counted(counted) | mine::Facing::Kept(counted) => (counted, whereabouts),
         _ => (&lend, Whereabouts::Home),
     };
-    let (faced, theirs) = ((&facing, counted), || lender(&asker));
-    let asked = mine::ask(door, faced, (actor, whereabouts), reading, theirs);
-    let Some((verdict, held)) = asked.await else {
+    let host = asker.host.is_some();
+    // A member comes in through any of their houses that lets them, or the one their page chose; others through theirs.
+    let houses = match (&who, host) {
+        (Who::Member(_) | Who::Holder(_), false) => {
+            let chosen = (req.headers().get(HOUSE_HEADER)).and_then(|v| v.to_str().ok());
+            here.houses_for(&lend, asker.device.as_str(), chosen)
+        }
+        _ => vec![asker.group.clone()],
+    };
+    // A governed change is judged once, by the one group it names (or the asker's only one), before it is counted.
+    let own = lender(&asker);
+    let (judged, governed) = match governed {
+        Some(checked) => {
+            let role = governed::role_named(req.headers())?;
+            let named = req.headers().contains_key(HOUSE_HEADER);
+            let group = governed::one_group(&lend, houses, (named, host || own))?;
+            let who = match (&asker.host, own) {
+                (_, true) => governed::Who::Owner,
+                (Some(_), _) => governed::Who::Guest,
+                (None, _) => governed::Who::Member(asker.actor.0.clone()),
+            };
+            let device = asker.device.to_string();
+            let at = governed::Asker {
+                group: group.clone(),
+                who,
+                device,
+                role,
+            };
+            let (house, _, witness) = governed::judge(door, &lend, &at, &checked).await?;
+            let house = house.unwrap_or((group.clone(), None));
+            (vec![(group, Ok(house))], Some((at, checked, witness)))
+        }
+        None => {
+            let judged = mine::judged(door, counted, houses, (actor, host, own)).await;
+            (judged, None)
+        }
+    };
+    let faced = (&facing, counted);
+    let asked = mine::ask_through(door, faced, (actor, whereabouts), reading, (judged, own)).await;
+    let (group, asked) = asked.map_err(|barred| barred_by(&lend, &barred, host))?;
+    asker.group = group;
+    let Some((verdict, held)) = asked else {
         tracing::warn!(target: "door", lend = %lend.name, "door: refused — no count of who uses the lend, so none can be let in");
         return Err(refuse(Kind::Fault, UNCOUNTED));
     };
     let share = match verdict {
-        Verdict::Full { using, limit } => {
-            tracing::info!(target: "door", person = asker.person.as_str(), lend = %lend.name, using, limit,
-                "door: refused — as many people as the lend's limit are using it");
-            return Err(busy(&lend, using, limit, mine::keeps(door, &facing)));
+        Verdict::Full {
+            using,
+            limit,
+            whose,
+        } => {
+            tracing::info!(target: "door", person = asker.person.as_str(), lend = %lend.name, using, limit, ?whose,
+                "door: refused — as many people as the lender's or its house's number are using it");
+            let whose = (whose, asker.host.is_some());
+            return Err(busy(&lend, using, limit, mine::keeps(door, &facing), whose));
         }
         Verdict::TooFast(wait) => {
             tracing::info!(target: "door", person = asker.person.as_str(), lend = %lend.name, app = ?reading.map(Label::as_str), ?wait,
@@ -1781,7 +1974,7 @@ pub(crate) async fn lend_for(
         }
         Verdict::Home => {
             tracing::info!(target: "door", person = asker.person.as_str(), lend = %lend.name, addr = ?observed.as_ref().and_then(|o| o.addr),
-                "door: guessed in this computer's home — the path ends at a private address — so not counted and told no share");
+                "door: guessed in this computer's home — the path ends at a private address — so counted by its house alone, not its lender's number, and told no share");
             None
         }
         Verdict::In { people, share } => {
@@ -1802,7 +1995,16 @@ pub(crate) async fn lend_for(
         (_, Some(_)) => Some((Watched::Guest(asker.device.to_string()), asker.until)),
         (_, None) => Some((Watched::Member(asker.device.to_string()), asker.until)),
     };
-    let told = person_headers(&door.rail, &lend, &asker)?;
+    let mut told = person_headers(&door.rail, &lend, &asker)?;
+    let handoff = match governed {
+        None => None,
+        Some((at, checked, admitted)) => {
+            let house =
+                HeaderValue::from_str(&asker.group).map_err(|_| refuse(Kind::Fault, UNCOUNTED))?;
+            told.push((HeaderName::from_static(HOUSE_HEADER), house));
+            Some(governed::Handoff::new(&lend, at, (checked, admitted)))
+        }
+    };
     // Only a member's computer takes a hash, never a guest's visit nor the lender's own page (§13.4 a).
     let takes =
         matches!(who, Who::Member(_)) && asker.host.is_none() && req.method() == Method::GET;
@@ -1817,7 +2019,7 @@ pub(crate) async fn lend_for(
         service_path,
         req,
         (share, held, watched, secret),
-        (!matches!(who, Who::Own(_)), named),
+        (!matches!(who, Who::Own(_)), named, handoff),
     )
     .await
 }
@@ -1922,20 +2124,79 @@ fn read_too_fast(lender: Option<Person>, lend: &Lend, wait: Duration) -> Respons
     ([(header::RETRY_AFTER, secs.to_string())], refused).into_response()
 }
 
-/// Refuses a newcomer past `lend`'s `limit`: the reason in a person's words, the number the lender's choice
-/// (bash-limit), and figures for an app.
-fn busy(lend: &Lend, using: u32, limit: std::num::NonZeroU16, keeps: Option<String>) -> Response {
-    let words = busy_words(lend, using, limit, keeps.as_deref());
+/// Refuses a newcomer past `lend`'s `limit`: the reason in a person's words, whose choice the number is (bash-limit),
+/// and figures for an app.
+fn busy(
+    lend: &Lend,
+    using: u32,
+    limit: NonZeroU16,
+    keeps: Option<String>,
+    whose: (Bound, bool),
+) -> Response {
+    let words = busy_words(lend, using, limit, keeps.as_deref(), whose);
     let mut said = refusal(Kind::Full, words);
     (said.using, said.limit) = (Some(using), Some(limit.get()));
     refuse_with(said)
 }
 
-/// [`busy`]'s reason, also told to a refused UDP flow; with the name of a lender who `keeps` a place for themselves,
-/// `limit` the others' ([`mine`]).
-fn busy_words(lend: &Lend, using: u32, limit: std::num::NonZeroU16, keeps: Option<&str>) -> String {
+/// What someone none of whose houses let them in is told: a house's own words, or each house's by name; a `guest`'s
+/// house is their host's.
+fn barred_by(lend: &Lend, barred: &mine::Refusals, guest: bool) -> Response {
+    let words = barred_words(lend, barred, guest);
+    tracing::info!(target: "door", lend = %lend.name, houses = barred.len(), words, "door: refused — none of the person's houses lets them in");
+    let full = barred
+        .iter()
+        .all(|(_, b)| matches!(b, mine::Barred::Full(..)));
+    match barred[..] {
+        [(_, mine::Barred::Full(using, limit))] => {
+            busy(lend, using, limit, None, (Bound::House, guest))
+        }
+        _ => refuse(if full { Kind::Full } else { Kind::Closed }, words),
+    }
+}
+
+/// [`barred_by`]'s words, told to a raw use too.
+fn barred_words(lend: &Lend, barred: &mine::Refusals, guest: bool) -> String {
+    let name = lend.name.as_str();
+    let said = |b: &mine::Barred| match b {
+        mine::Barred::Shut(shut) => shut.words(name),
+        mine::Barred::Full(using, limit) => {
+            busy_words(lend, *using, *limit, None, (Bound::House, guest))
+        }
+    };
+    let through = |(g, b): &(String, mine::Barred)| {
+        words::say("houses.through", &[("house", g), ("said", &said(b))])
+    };
+    match &barred[..] {
+        [] => words::say("houses.unchosen", &[("name", name)]),
+        [(_, one)] => said(one),
+        each => {
+            let each: Vec<_> = each.iter().map(through).collect();
+            words::say("houses.none", &[("name", name), ("each", &each.join(" "))])
+        }
+    }
+}
+
+/// [`busy`]'s reason, told to a raw use too: `limit` the others' if a lender `keeps` a place ([`mine`]); `whose` number.
+/// A guest's house is their host's.
+fn busy_words(
+    lend: &Lend,
+    using: u32,
+    limit: NonZeroU16,
+    keeps: Option<&str>,
+    (whose, guest): (Bound, bool),
+) -> String {
     let people = |n: u32| if n == 1 { "person" } else { "people" };
     let limit = limit.get();
+    tracing::debug!(target: "door", ?whose, guest, "door: a full lend said by whose number it is, a guest's house as their host's");
+    // Never names who holds them: a place is held for its window after a use ends, so "watching now" may be false.
+    if whose == Bound::House {
+        // A guest has no say in their host's house, so is never sent to House rules.
+        let size = ["one", "two", "many"][usize::from(limit.min(3)) - 1];
+        let key = format!("full.{}.{size}", ["house", "guest"][usize::from(guest)]);
+        let fills = [("name", lend.name.as_str()), ("n", &limit.to_string())];
+        return words::say(&key, &fills);
+    }
     if let Some(by) = keeps {
         let all = limit + 1;
         let others = if using == 1 { "other person" } else { "others" };
@@ -1966,23 +2227,34 @@ pub(crate) fn held_words(lender: Option<&str>, name: &LendName, held: Hold) -> S
     }
 }
 
+/// What a carried request came to short of an answer: never sent, refused at its last check, or its answer lost once sent.
+enum Undone {
+    Unsent(Unsent),
+    Refused(Response),
+    Lost(Option<governed::Attest>),
+}
+
+/// The lend's service's own answer, as it streams back.
+type Answered = axum::http::Response<hyper::body::Incoming>;
+
 /// Sends `request` on a new checked HTTP/1 connection to the service, with upgrades; else why, at warn: nothing takes
 /// it, not as approved, no answer.
 async fn send_to(
     (door, lend): (&Door, &Lend),
     request: axum::http::Request<Body>,
-) -> Result<axum::http::Response<hyper::body::Incoming>, Unsent> {
+    handoff: Option<&governed::Handoff>,
+) -> Result<(Answered, Option<governed::Attest>), Undone> {
     let target = target(door, lend);
     let bound = target.open().await;
     self::judged(door, lend, bound.as_ref().map(drop).map_err(|u| *u));
-    let tcp = bound?.stream();
+    let tcp = bound.map_err(Undone::Unsent)?.stream();
     let lend = lend.name.as_str();
     let handshake = hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(tcp));
     let shaken = handshake.await.inspect_err(|e| {
         tracing::warn!(target: "door", lend, error = %e, "door: no HTTP/1 connection to the lend's service");
     });
     let Ok((mut sender, conn)) = shaken else {
-        return Err(target.away().await);
+        return Err(Undone::Unsent(target.away().await));
     };
     // Drives the connection until the response body is read to its end.
     let name = lend.to_string();
@@ -1991,12 +2263,23 @@ async fn send_to(
             tracing::debug!(target: "door", lend = %name, error = %e, "door: the connection to the lend's service ended in error");
         }
     });
+    // A governed request's last check, after the open and handshake: nothing awaits between it and the write.
+    let attest = match handoff {
+        Some(h) => Some(h.last(door).await.map_err(Undone::Refused)?),
+        None => None,
+    };
+    if let Some(h) = handoff {
+        h.handing();
+        #[cfg(any(test, feature = "test-support"))]
+        governed::pause::handed(&door.data_dir, lend).await;
+    }
     let answer = sender.send_request(request).await.inspect_err(|e| {
         tracing::warn!(target: "door", lend, error = %e, "door: the lend's service did not answer");
     });
-    match answer {
-        Ok(answer) => Ok(answer),
-        Err(_) => Err(target.away().await),
+    match (answer, handoff) {
+        (Ok(answer), _) => Ok((answer, attest)),
+        (Err(_), Some(_)) => Err(Undone::Lost(attest)),
+        (Err(_), None) => Err(Undone::Unsent(target.away().await)),
     }
 }
 
@@ -2101,6 +2384,13 @@ fn tell_share(headers: &mut HeaderMap, share: Option<u64>) {
     }
 }
 
+/// Whether a request is another computer's, the hash a member's computer takes, and a governed request's last check.
+type Carried = (
+    bool,
+    Option<(Option<Label>, String)>,
+    Option<governed::Handoff>,
+);
+
 /// Carries `req` to the service at `path`, head rewritten, streaming the answer back. A large answer over the relay is
 /// refused while the share is spent.
 async fn forward(
@@ -2110,7 +2400,7 @@ async fn forward(
     path: String,
     mut req: Request,
     (share, held, watched, secret): Told,
-    (shared, takes): (bool, Option<(Option<Label>, String)>),
+    (shared, takes, handoff): Carried,
 ) -> Result<Response, Response> {
     let relay = via.as_ref().and_then(Via::observe).and_then(|o| o.relay);
     let over_build = relay.is_some_and(|r| door.folders.host.build.contains(&r.into()));
@@ -2182,8 +2472,23 @@ async fn forward(
     let watching = watched.is_some();
     let mut cut = Box::pin(withdrawn(door, lend, watched));
     let sent = tokio::select! {
-        sent = send_to((door, lend), request) => sent,
-        cut = &mut cut => return Err(carriage.refused(cut.said(door, lend))),
+        sent = send_to((door, lend), request, handoff.as_ref()) => sent,
+        // Cut after a governed request went: its outcome is unknown, never said as not sent.
+        cut = &mut cut => return Err(carriage.refused(match handoff.as_ref().filter(|h| h.handed()) {
+            Some(h) => h.unknown(None),
+            None => cut.said(door, lend),
+        })),
+    };
+    let (sent, attest) = match sent {
+        Ok((answer, attest)) => (Ok(answer), attest),
+        Err(Undone::Unsent(unsent)) => (Err(unsent), None),
+        Err(Undone::Refused(refused)) => return Err(carriage.refused(refused)),
+        Err(Undone::Lost(attest)) => {
+            let h = handoff
+                .as_ref()
+                .expect("only a governed request is lost after handoff");
+            return Err(carriage.refused(h.unknown(attest)));
+        }
     };
     let mut answer = match (sent.map(|a| a.map(Body::new)), takes) {
         (Ok(answer), Some(takes)) => takes.answered((door, lend, actor), answer).await,
@@ -2239,6 +2544,7 @@ async fn forward(
     parts.headers.remove(SHARE_HEADER);
     parts.headers.remove(REFUSED_HEADER);
     parts.headers.remove(CONTRACT_HEADER);
+    parts.headers.remove(governed::ATTEST_HEADER);
     tell_share(&mut parts.headers, share);
     tracing::debug!(target: "door", actor, lend = %lend.name, status = parts.status.as_u16(),
         "door: the lend's service answered; streaming it back");
@@ -2270,7 +2576,11 @@ async fn forward(
         ),
         None => Body::new(body),
     };
-    Ok((parts.status, parts.headers, body).into_response())
+    let said = (parts.status, parts.headers, body).into_response();
+    Ok(match attest {
+        Some(attest) => attest.on(said),
+        None => said,
+    })
 }
 
 #[cfg(test)]

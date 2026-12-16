@@ -57,8 +57,8 @@ yourself and [lend to your group](lend.md).
   budget together.
 - **Kitchen.** Lend [Mealie](https://mealie.io/) for a shared recipe box or
   [Grocy](https://grocy.info/) to track the pantry.
-- **[House Meeting](apps.md#house-rules-agree-how-your-house-runs).** Agree
-  how your house decides things, then propose one and let people agree or
+- **[House Meeting](apps.md#group-rules-agree-how-your-group-runs).** Agree
+  how your group decides things, then propose one and let people agree or
   object.
 - **[Writers' Room](../../apps/doc/README.md).** Write together and see
   who is typing where. If the host drops off briefly, keep typing; your

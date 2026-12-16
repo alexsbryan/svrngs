@@ -196,6 +196,7 @@ async fn a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking(
             follows: None,
             keep: None,
             since: None,
+            thing: None,
             for_programs: false,
             tells_origin: false,
             links: None,
@@ -203,6 +204,8 @@ async fn a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking(
             part_of: None,
             usual: None,
             revision: None,
+            governed: None,
+            most: Default::default(),
         },
     };
     // What answers on its port approved, as `svrngs share` does: the door
@@ -506,6 +509,7 @@ async fn phone_joins_through(
             follows: None,
             keep: None,
             since: None,
+            thing: None,
             for_programs: false,
             tells_origin: false,
             links: None,
@@ -513,6 +517,8 @@ async fn phone_joins_through(
             part_of: None,
             usual: None,
             revision: None,
+            governed: None,
+            most: Default::default(),
         },
     };
     // Approved as the shelf above is.

@@ -116,6 +116,8 @@ pub enum Verb {
     /// `mine`: its lender using it for so long, until they say (`None`),
     /// or done (`--done`).
     Mine(LendName, Option<Option<ForSpan>>),
+    /// `share <name> --most <change>=<n><unit>`: the most one ask of a change its app declares may be for.
+    Most(LendName, MostAsked),
     /// Each `--group` as typed, taken from its audience; else each `--key` (a key or its name), taken from its keys;
     /// with neither, it is withdrawn.
     Unshare(LendName, Vec<String>, Vec<String>),
@@ -245,6 +247,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let mut more = Vec::new();
     let (mut minutes, mut done, mut pause, mut stop) = (None, false, false, false);
     let mut with = None;
+    let mut most = None;
     while let Some(arg) = it.next() {
         // Every valued flag is read here and refused one way, `not`; `--relay` and `--joined` only where they are
         // flags. A pattern, never split text (#147).
@@ -256,7 +259,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--key" => verb == "unshare",
             "--from" => verb == "trust",
             "--for" => verb == "mine",
-            "--with" => verb == "share",
+            "--with" | "--most" => verb == "share",
             "--alpn" | "--pair" => verb == "share",
             "--as" | "--origin" | "--name" | "--program" | "--kind" | "--pid" | "--limit"
             | "--refuse" | "--upload" | "--reads" | "--sign-in" | "--folder" | "--group"
@@ -325,6 +328,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                 let main = (raw != "none").then(|| lend_name(&raw).map_err(|why| format!("--with {why}")));
                 with = Some(main.transpose()?.map_or(share::With::Alone, share::With::Main));
             }
+            "--most" if valued => most = Some(MostAsked::parse(&raw).ok_or_else(|| not(MOST))?),
             "--done" if verb == "mine" => done = true,
             "--pause" if verb == "share" => pause = true,
             "--stop" if verb == "share" => stop = true,
@@ -472,6 +476,25 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                 },
                 groups,
             ))
+        }
+        "share" if most.is_some() => {
+            let alone = groups.is_empty()
+                && name.is_none()
+                && kind.is_none()
+                && limit.is_none()
+                && with.is_none();
+            let others = page
+                || asks.is_some()
+                || sign_in
+                || tells_origin
+                || carries.is_some()
+                || pid.is_some();
+            if !alone || others || preview || readers || replace || pause {
+                return Err(format!(
+                    "--most changes that alone: `svrngs share <name> --most {MOST}`"
+                ));
+            }
+            Ok(Verb::Most(lent("share")?, most.expect("--most")))
         }
         "share" if pair.is_some() => {
             Err("--pair pairs a device shared by its ticket: give --alpn too".into())
@@ -726,6 +749,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         Verb::Unshare(name, groups, _) => unshare(here, &name, &groups).await?.to_string(),
         Verb::Trust(name, key, words) => trust(&root, &name, key, words)?.to_string(),
         Verb::Mine(name, minutes) => mine(&root, &name, minutes)?,
+        Verb::Most(name, asked) => set_most(&root, &name, &asked)?,
         Verb::LendTo(name, to, from) => lend_to(&root, relay, &name, to, from)?.to_string(),
         Verb::Borrow(link) => {
             let new = svrngs_node::borrow::keep(&root, &link);
@@ -2993,6 +3017,46 @@ pub fn mine(
             format!("You keep one place of {name} {until}. Your group shares the rest.\n")
         }
     })
+}
+
+/// What `--most` takes: `feature=3days`.
+const MOST: &str = "<change>=<n><unit>, as feature=3days";
+
+/// A change's verb, its most and unit, as `--most` gives them: `feature=3days`, or `feature=3 days`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MostAsked {
+    verb: String,
+    most: i64,
+    unit: String,
+}
+
+impl MostAsked {
+    pub fn parse(raw: &str) -> Option<Self> {
+        let (verb, amount) = raw.split_once('=')?;
+        let digits = amount.find(|c: char| !(c.is_ascii_digit() || c == '-'))?;
+        let (most, unit) = (amount[..digits].parse().ok()?, amount[digits..].trim());
+        let words = !verb.is_empty() && !unit.is_empty();
+        words.then(|| Self {
+            verb: verb.to_string(),
+            most,
+            unit: unit.to_string(),
+        })
+    }
+}
+
+/// `svrngs share <name> --most`: the home page's own write ([`lend::most`]), judged against the declaration.
+pub fn set_most(root: &Path, name: &LendName, asked: &MostAsked) -> Result<String, Refusal> {
+    let still = "is shared as it was";
+    let kept = lend::most(root, name, (&asked.verb, asked.most, &asked.unit));
+    tracing::debug!(target: "cli", lend = %name, ?asked, kept = ?kept.as_ref().ok(), "cli: share --most — its lender's most for one change, kept or refused");
+    match kept.map_err(unkept(name, still))? {
+        lend::Most::Set => {
+            let said = lend::governed::most_said(&asked.verb, asked.most, &asked.unit);
+            Ok(format!("{name}: {said}, from the next request.\n"))
+        }
+        lend::Most::Unlent => Err(not_lent(root, name)),
+        lend::Most::Refused(why) => Err(Refused::Said(format!("{why} Nothing changed.")).into()),
+    }
 }
 
 /// Lend `name` as declared here; refused as [`unkept`] with what `still` holds, or as [`not_lent`].

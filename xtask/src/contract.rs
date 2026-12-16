@@ -347,6 +347,8 @@ fn structs(doc: &Value) -> Result<String, String> {
     let object = |(_, s): &(&Value, &Value)| s["properties"].is_mapping() || s["allOf"].is_sequence();
     for (name, s) in schemas.iter().filter(object) {
         let name = name.as_str().ok_or("a schema's name is text")?;
+        // A closed schema is one svrngs reads: none of its fields unnamed, one not required absent and never `null`.
+        let read = s["additionalProperties"] == false;
         let (mut body, mut types) = (String::new(), Vec::new());
         for s in s["allOf"].as_sequence().map_or(vec![s], |all| all.iter().collect()) {
             if let Some(of) = s["$ref"].as_str().and_then(|r| r.rsplit('/').next()) {
@@ -357,7 +359,13 @@ fn structs(doc: &Value) -> Result<String, String> {
             for (f, req, _) in fields(s) {
                 let t = variant(f) + "T";
                 let f = if f == "in" { "r#in" } else { f };
-                let skip = if req { "" } else { SKIP };
+                // Read through `present`, which serde can't see needs its type read: that bound said for it.
+                let bound = format!("    #[serde(bound(deserialize = \"{t}: serde::Deserialize<'de>\"))]\n");
+                let skip = match (req, read) {
+                    (true, _) => String::new(),
+                    (false, false) => SKIP.into(),
+                    (false, true) => format!("{PRESENT}{SKIP}{bound}"),
+                };
                 let held = if req { t.clone() } else { format!("Option<{t}>") };
                 body += &format!("{skip}    pub {f}: {held},\n");
                 types.push(t);
@@ -366,7 +374,8 @@ fn structs(doc: &Value) -> Result<String, String> {
         let one = format!("pub struct {name}<{}> {{", types.join(", "));
         let many = format!("pub struct {name}<\n    {},\n> {{", types.join(",\n    "));
         let head = if one.len() <= 120 { one } else { many };
-        out += &format!("\n/// `{name}`, as {DOCUMENT} says it.\n{DERIVE}{head}\n{body}}}\n");
+        let derive = if read { READ } else { DERIVE };
+        out += &format!("\n/// `{name}`, as {DOCUMENT} says it.\n{derive}{head}\n{body}}}\n");
     }
     Ok(out)
 }
@@ -374,3 +383,7 @@ fn structs(doc: &Value) -> Result<String, String> {
 /// What each struct derives, and what a field the document doesn't require says when it is `None`: nothing.
 const DERIVE: &str = "#[derive(Debug, Clone, PartialEq, serde::Serialize)]\n";
 const SKIP: &str = "    #[serde(skip_serializing_if = \"Option::is_none\")]\n";
+/// What a closed schema's struct derives, read too; and a field it doesn't require, read absent but never `null`.
+const READ: &str =
+    "#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]\n#[serde(deny_unknown_fields)]\n";
+const PRESENT: &str = "    #[serde(default = \"Option::default\", deserialize_with = \"crate::present\")]\n";

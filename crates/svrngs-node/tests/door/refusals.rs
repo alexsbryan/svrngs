@@ -985,6 +985,12 @@ async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
     let kept = std::fs::read_to_string(world.dir.path().join(svrngs_node::events::FILE)).unwrap();
     let written = (kept.lines())
         .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        // The start's own write, giving a lend from before ids its id (lend.rs `mint`), aside.
+        .filter(|e| {
+            !e["code"]
+                .as_str()
+                .is_some_and(|c| c.contains("src/node.rs"))
+        })
         .find(|e| e["event"] == "lend-written" && e["lend"] == "old")
         .unwrap_or_else(|| panic!("{kept}"));
     let code = written["code"].as_str().unwrap();
@@ -1209,6 +1215,12 @@ async fn an_approval_from_before_follows_is_carried_through_a_restart_after_one_
     let kept = std::fs::read_to_string(world.dir.path().join(svrngs_node::events::FILE)).unwrap();
     let written = (kept.lines())
         .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        // The start's own write, giving a lend from before ids its id (lend.rs `mint`), aside.
+        .filter(|e| {
+            !e["code"]
+                .as_str()
+                .is_some_and(|c| c.contains("src/node.rs"))
+        })
         .find(|e| e["event"] == "lend-written" && e["lend"] == "serve")
         .unwrap_or_else(|| panic!("{kept}"));
     let code = written["code"].as_str().unwrap();

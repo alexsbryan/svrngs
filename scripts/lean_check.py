@@ -55,10 +55,14 @@ BUDGET = {
     # The Android release changes in #65 cut 2 more, to 47,596.
     # Locked writes, exact receipts and Keeper ownership, 279 approved after cutting 36 on 2026-12-13, take 47,596 to 47,875.
     # A visit names only its group's lends, since the Visit stays in that group's record (LENDING_SCOPE), 4; one cut: 47,878.
-    ".": 47879,
+    # Group settings (operator-approved raise, 2026-12-16), after a lean rebuild of the pre-lean 49,791 put the rules in
+    # eudoxia: the door's read and check of a group's record (door/house.rs 606, door/governed.rs 443, door.rs 260),
+    # a governed lend's terms (lend/governed.rs 210), what a member shares (shared.rs 161), the rest in 18 files, 2,087.
+    ".": 49966,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
-    "js": 12435,
+    # Group settings (approved with the same raise): the Group rules page (index.js 408, house.js 349), the rest 89, 846.
+    "js": 13281,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}
@@ -75,7 +79,8 @@ BLOCK_COMMENTS = {".html": ("<!--", "-->"), ".css": ("/*", "*/"), ".ps1": ("<#",
 # Each generated file, not counted, by what makes it: a file or folder here, counted wherever it lives, or another
 # project's release, `<crate> at <project> <version>`; then how (ruling B, can-1b38c6ff0615; svrn-docs INTERFACE.md §15.4).
 GENERATED = {"apps/give/page/vendor/fold.js": ("apps/give/fold", "by wasm2js (apps/give/fold.test.mjs)"),
-             "apps/canon/vendor/canon.js": ("canon-core at canon 0.5.0", "by wasm2js (apps/canon/canon.test.mjs)"),
+             "apps/canon/vendor/decide/decide.js": ("eudoxia-community at eudoxia 0.1.0",
+                                                    "by wasm2js (apps/canon/canon.test.mjs)"),
              "crates/svrngs-contract/src/generated.rs": ("xtask/src/contract.rs", "from contract/svrngs.yaml"),
              "crates/svrngs-node/src/home/contract.js": ("xtask/src/contract.rs", "from contract/svrngs.yaml")}
 RELEASED = re.compile(r"[\w-]+ at [\w-]+ \d+\.\d+\.\d+")

@@ -17,7 +17,7 @@ import touched  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent.parent
 # The binaries that build the phone's site (harness.rs `site`).
 SITE = {"browser", "conformance", "join_page", "pages", "scenes"}
-EVERY = {"acceptance", "app laws", "canon's page", "clippy", "doc bundle", "gate image", "mac images", "mac upgrade", "page integration", "podman forwarder", "tests", "typed lint", "types",
+EVERY = {"acceptance", "app laws", "clippy", "doc bundle", "gate image", "mac images", "mac upgrade", "page integration", "podman forwarder", "tests", "typed lint", "types",
          "upgrade", "web rustfmt and clippy"}
 
 
@@ -86,7 +86,6 @@ class Plans(unittest.TestCase):
     # folder. Planted, watched failing: the folder left to the cheap steps.
     def test_a_crate_of_its_own_reaches_the_step_that_builds_it(self):
         self.assertIn("doc bundle", plan("apps/doc/bundle/entry.js")[0])
-        self.assertIn("canon's page", plan("apps/canon/build/src/lib.rs")[0])
 
     def test_what_the_cheap_steps_alone_read_reaches_no_slow_one(self):
         self.assertEqual(plan("docs/DESIGN.md", "scripts/lean_check.py", ".github/workflows/check.yml"), (set(), ""))
@@ -119,9 +118,6 @@ class Plans(unittest.TestCase):
                 self.assertLessEqual(SITE | {"canaries", "scale", "internet", "cases"}, binaries(tests))
                 self.assertNotIn("xenia", binaries(tests))  # no step of the gate runs it
         self.assertLessEqual(SITE, binaries(plan("web/tests/nothing-names-this.mjs")[1]))
-
-    def test_the_plan_is_shell_quotable_with_a_step_s_apostrophe(self):
-        self.assertIn("canon's page", plan("scripts/release.sh")[0])
 
 
 class NodeRun(unittest.TestCase):

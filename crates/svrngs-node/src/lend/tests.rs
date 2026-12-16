@@ -139,6 +139,7 @@ fn lend(name: &str, port: u16) -> Lend {
         kind: Program::parse("k").unwrap(),
         terms: crate::lend::Terms {
             since: None,
+            thing: None,
             for_programs: false,
             tells_origin: false,
             audience: Audience::Selected(vec!["house".to_string()]),
@@ -159,6 +160,8 @@ fn lend(name: &str, port: u16) -> Lend {
             part_of: None,
             usual: None,
             revision: None,
+            governed: None,
+            most: Default::default(),
         },
     }
 }
@@ -289,6 +292,61 @@ fn a_lend_from_v1_12_2_written_again_keeps_what_v1_12_2_wrote() {
     assert_eq!(now["command"]["digest"], serde_json::json!("5f1c"));
 }
 
+/// A lend's id is minted once and kept through changes; lent again under its name, it gets another. Planted: the id
+/// kept by name.
+#[test]
+fn a_lend_keeps_its_id_through_changes_and_one_lent_again_under_its_name_gets_another() {
+    let root = tempfile::tempdir().unwrap();
+    let shelf = lend("shelf", 8096);
+    let thing = || {
+        let lent = read(root.path(), &shelf.name).unwrap().unwrap();
+        lent.terms.thing.expect("an id once lent")
+    };
+    let again = |lend: &Lend| {
+        let rev = revision(root.path(), &lend.name).unwrap();
+        publish(root.path(), lend.clone(), rev, (Credentials::Keep, false)).unwrap();
+    };
+    again(&shelf);
+    let first = thing();
+    mutate(root.path(), &shelf.name, |l| l.terms.for_programs = true).unwrap();
+    again(&shelf);
+    assert_eq!(thing(), first, "kept through a change and a republish");
+    assert!(withdraw(root.path(), &shelf.name).unwrap());
+    again(&shelf);
+    assert_ne!(thing(), first, "lent again under its name: a new thing");
+}
+
+/// A lend from before ids gets its id once, at start, never from a later change. Planted: an id minted at a lend's first
+/// change.
+#[test]
+fn a_lend_from_before_ids_is_given_one_at_start_and_never_by_a_later_change() {
+    let root = tempfile::tempdir().unwrap();
+    let lends = lends_dir(root.path());
+    std::fs::create_dir_all(&lends).unwrap();
+    let bare = |name: &str| {
+        std::fs::write(
+            lends.join(format!("{name}.json")),
+            r#"{"port":9,"kind":"pad","groups":["house"]}"#,
+        )
+        .unwrap();
+        LendName::parse(name).unwrap()
+    };
+    let thing = |name: &LendName| read(root.path(), name).unwrap().unwrap().terms.thing;
+    let early = bare("early");
+    mint(root.path());
+    let given = thing(&early).expect("given at start");
+    mint(root.path());
+    mutate(root.path(), &early, |l| l.terms.for_programs = true).unwrap();
+    assert_eq!(thing(&early), Some(given), "once, then kept");
+    let late = bare("late");
+    mutate(root.path(), &late, |l| l.terms.for_programs = true).unwrap();
+    assert_eq!(
+        thing(&late),
+        None,
+        "a change while svrngs answers mints none"
+    );
+}
+
 /// A lend keeps the day it was first lent through changes and republishing; one from before this says none and stays
 /// none, never today.
 #[test]
@@ -405,9 +463,9 @@ fn a_limit_declared_is_kept_and_one_absent_is_none() {
         let lend = read(root.path(), &name).unwrap().unwrap();
         let mut counts = Counts::default();
         for who in ["ana", "bo", "cy"] {
-            counts.ask((&lend, None), who, Whereabouts::Away, now);
+            counts.ask((&lend, None, None), who, Whereabouts::Away, now);
         }
-        counts.ask((&lend, None), "dee", Whereabouts::Away, now)
+        counts.ask((&lend, None, None), "dee", Whereabouts::Away, now)
     };
     let before = "{\n  \"port\": 8096,\n  \"kind\": \"k\",\n  \"limit\": 3,\n  \"refused\": []\n}";
     assert!(matches!(fourth(before), Verdict::Full { using: 3, .. }));
@@ -549,6 +607,7 @@ fn offered(groups: Option<Vec<String>>, carried: Option<&str>) -> Offered {
         links: None,
         source: None,
         since: None,
+        thing: None,
         for_programs: false,
         name: LendName::parse("jellyfin").unwrap(),
         kind: Program::parse("k").unwrap(),
@@ -570,6 +629,8 @@ fn offered(groups: Option<Vec<String>>, carried: Option<&str>) -> Offered {
         unread: None,
         part_of: None,
         usual: None,
+        governed: None,
+        most: Default::default(),
     }
 }
 
@@ -1035,6 +1096,8 @@ fn a_file_with_no_key_is_today_s_and_one_with_a_key_is_refused_by_an_older_build
     let mut with: serde_json::Map<String, serde_json::Value> =
         serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     let keys = with.remove("keys").expect("a key trusted is written");
+    // A lend from before ids gets one only as svrngs starts (lend.rs `mint`): a rewrite mints none.
+    assert!(!with.contains_key("thing"), "{with:?}");
     assert_eq!(
         keys,
         serde_json::json!([{"key": "a".repeat(64), "name": "Film Club", "longest": 300, "since": 2}])

@@ -13,7 +13,11 @@ svrngs-contract = { workspace = true }
 # An app database's calls between members, as svrngs-db writes them.
 postcard = { version = "1.1.3", default-features = false, features = ["alloc"] }
 # The community profile decides who may use a lend and what an app may write.
-eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "5b0d3722631c958590e58550ab994c1cee1db211" }
+# `canon`: its group engine (group::fold, layers, check), the one judgment the Group rules page runs too.
+eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "66b03d47a4cee767cf9595502d39e0dede01fa07", features = ["canon"] }
+# The digest the door's evidence and kept marks are named by (door/house.rs); never in svrngs-core, which keeps
+# governance out (svrn-docs HOUSE_DECISIONS_SET_LENDS §3.3).
+canon-core = { git = "https://github.com/alexsbryan/canon", rev = "a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d" }
 svrngs-runtime = { workspace = true }
 # Each carried app's database in each group, which the node owns as it owns
 # the runtime (svrn-docs rings/current/APP_STATE.md §10).

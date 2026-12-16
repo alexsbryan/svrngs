@@ -164,8 +164,8 @@ changes had broken (e1ce2353). The cheap step `reach`
   forwarder`.
 - each `Cargo.toml` and `package.json`, but under `vendor/` or
   `node_modules/`, is a member of the workspace or in a folder a step
-  names, in its command or a file it runs, which builds it: `canon's page` (`apps/canon/build.sh --check`)
-  and `doc bundle` (`apps/doc/bundle/build.sh --check`, the vendored bytes
+  names, in its command or a file it runs, which builds it: `doc bundle`
+  (`apps/doc/bundle/build.sh --check`, the vendored bytes
   held to what the pins build).
   A crate no host can build, such as an ESP32's firmware, is named in
   `ELSEWHERE` in `reach.py`, with why; no other folder is let off. Its
@@ -534,9 +534,8 @@ private systemd manager; the whole gate judges it.
 Not nextest (no dependency here), nor a binary per kind (moves tests).
 It shares `target/` with the gate, so either warms the other; its own would
 start cold and double the disk.
-Its shell plan quotes step names as data, including `canon's page`: a planted
-unquoted apostrophe made `eval` try to run step names as commands before the
-fixed plan evaluated and selected the intended steps.
+Its shell plan quotes step names as data (`shlex.quote`), so a step name may
+hold any character `eval` would otherwise run.
 
 Timed on this Mac (12 cores, load under 8, CARGO_BUILD_JOBS=12, the gate's
 lock), a one-line change to crates/svrngs-node/src/node.rs: 377 s cold (empty

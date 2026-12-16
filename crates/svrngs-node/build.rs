@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Embeds the shelf (each app src/shelf.txt lists) and the programs' terms, so svrngs's own code names no app
-//! (scripts/vocab_check.py).
+//! Embeds the shelf (src/shelf.txt) and the programs' terms, and says where House rules is, so svrngs's own code
+//! names no app (scripts/vocab_check.py).
 
 use std::path::{Path, PathBuf};
 
@@ -13,11 +13,13 @@ fn main() {
     let file = |at: &Path, f: &str| format!("({f:?}, include_str!({:?}))", at.join(f));
     let kit = file(&here.join("../../apps/kit"), "kit.js");
     let mut shelf = String::from("&[");
+    let mut rules = None;
     let lines = listed
         .lines()
         .filter(|l| !l.starts_with('#') && !l.trim().is_empty());
     for fields in lines.map(|l| l.split('\t').collect::<Vec<_>>()) {
         let [name, app, beside]: [&str; 3] = fields.try_into().expect("three shelf fields");
+        rules = rules.or((name == "House-rules").then(|| (name.to_string(), app.to_string())));
         let (app, beside) = (here.join("../../apps").join(app), beside.split(' '));
         let files = Vec::from_iter(["index.html", "index.js"].into_iter().chain(beside));
         let files: Vec<_> = files.into_iter().map(|f| file(&app, f)).collect();
@@ -25,6 +27,11 @@ fn main() {
     }
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
     std::fs::write(out.join("shelf.rs"), shelf + "]").expect("the shelf is written");
+    // House rules by its shelf line: the `app` its entries carry is its folder, the record's part that decides (door/house.rs).
+    let (kind, rules) = rules.expect("the shelf holds House rules");
+    println!("cargo::rustc-env=SVRNGS_HOUSE_RULES_APP={rules}");
+    // Its kind in a group's folder, which names its page there (lend.rs `Lend::carried`).
+    println!("cargo::rustc-env=SVRNGS_HOUSE_RULES_KIND={kind}");
 
     // By name, never filesystem order. A file holding another program's row is refused: a row answers by its word, so
     // it would silently be those terms.

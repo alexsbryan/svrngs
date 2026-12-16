@@ -407,6 +407,80 @@ async fn a_page_s_503_is_said_since_it_began_under_the_approval_it_was_seen_unde
     assert_eq!(since(Some(&seen)).await, None, "it answered");
 }
 
+/// Bo's two first requests at once, one judged while only the terrace let him in: one house. Planted: two-step
+/// `Using::through`.
+#[tokio::test]
+async fn two_first_requests_at_once_take_places_through_one_house() {
+    let (using, _ended) = Using::spawn(None);
+    let lend = port_lend("films", &["elm", "terrace"]);
+    let house = |g: &str| (g.to_string(), NonZeroU16::new(1));
+    let theirs = vec!["elm".to_string(), "terrace".to_string()];
+    let bo = ("bo", Whereabouts::Away);
+    let (first, second) = tokio::join!(
+        using.through(&lend, (vec![house("terrace")], theirs.clone()), bo, None),
+        using.through(
+            &lend,
+            (vec![house("elm"), house("terrace")], theirs),
+            bo,
+            None
+        ),
+    );
+    let through = |t: Option<Through>| t.expect("counted").ok().map(|(group, ..)| group);
+    let (first, second) = (through(first), through(second));
+    assert_eq!(first.as_deref(), Some("terrace"));
+    assert_eq!(
+        second, first,
+        "his second request, though Elm had room, stays in the terrace"
+    );
+}
+
+/// Bo and Cy race for the terrace's last place: one admission, the first sent, either order. Planted: a place chosen
+/// but not taken in one step.
+#[tokio::test]
+async fn the_last_place_raced_by_two_people_is_one_admission_in_either_order() {
+    let lend = port_lend("films", &["terrace"]);
+    let terrace = ("terrace".to_string(), NonZeroU16::new(1));
+    for (first, second) in [("bo", "cy"), ("cy", "bo")] {
+        let (using, _ended) = Using::spawn(None);
+        let ask = |who| {
+            using.ask(
+                (&lend, None, Some(terrace.clone())),
+                who,
+                Whereabouts::Away,
+                None,
+            )
+        };
+        // `join!` polls in order, so `first`'s message is sent first: the ordering forced.
+        let (a, b) = tokio::join!(ask(first), ask(second));
+        let (a, b) = (a.expect("counted"), b.expect("counted"));
+        let won = |v: &Verdict| matches!(v, Verdict::In { .. });
+        assert_eq!(
+            (won(&a.0), won(&b.0)),
+            (true, false),
+            "{first} sent first: {:?} {:?}",
+            a.0,
+            b.0
+        );
+        assert!(
+            matches!(
+                b.0,
+                Verdict::Full {
+                    whose: limit::Bound::House,
+                    ..
+                }
+            ),
+            "{:?}",
+            b.0
+        );
+        let used = using
+            .used((lend.name.clone(), None))
+            .await
+            .expect("counted");
+        assert_eq!(used.0, 1, "one person counted, {first} first");
+        drop((a, b));
+    }
+}
+
 fn outcome_name(outcome: &feed::Outcome) -> &'static str {
     match outcome {
         feed::Outcome::Answered { .. } => "answered",
@@ -568,6 +642,7 @@ fn port_lend(name: &str, groups: &[&str]) -> Lend {
         kind: lend::Program::parse("k").unwrap(),
         terms: crate::lend::Terms {
             since: None,
+            thing: None,
             for_programs: false,
             tells_origin: false,
             audience: lend::Audience::Selected(groups.iter().map(|g| g.to_string()).collect()),
@@ -588,6 +663,8 @@ fn port_lend(name: &str, groups: &[&str]) -> Lend {
             part_of: None,
             usual: None,
             revision: None,
+            governed: None,
+            most: Default::default(),
         },
     }
 }
@@ -841,14 +918,27 @@ fn past_the_others_limit_the_lenders_place_is_said_in_agreement() {
     let shelf = port_lend("shelf", &["house"]);
     let limit = |n| NonZeroU16::new(n).unwrap();
     assert_eq!(
-        busy_words(&shelf, 1, limit(1), Some("ada")),
+        busy_words(&shelf, 1, limit(1), Some("ada"), (Bound::Lender, false)),
         "shelf is lent to 2 people at once. ada is using one place and 1 other person the rest: try again when one stops."
     );
-    let two = busy_words(&shelf, 2, limit(2), Some("ada"));
+    let two = busy_words(&shelf, 2, limit(2), Some("ada"), (Bound::Lender, false));
     assert!(
         two.contains("ada is using one place and 2 others the rest"),
         "{two}"
     );
+}
+
+/// A guest past their host's house's number is told it's their host's, and to ask their host, never sent to House rules.
+#[test]
+fn a_guest_past_a_houses_number_is_told_it_is_their_hosts() {
+    let shelf = port_lend("shelf", &["house"]);
+    let limit = |n| NonZeroU16::new(n).unwrap();
+    assert_eq!(
+        busy_words(&shelf, 2, limit(2), None, (Bound::House, true)),
+        "The two places your host's group has for shelf are taken. Try again later or ask your host."
+    );
+    let member = busy_words(&shelf, 2, limit(2), None, (Bound::House, false));
+    assert_eq!(member, "Both shelf places for your group are taken. Try again later, or suggest a change in Group rules.");
 }
 
 /// A newcomer past the limit is told why, how many, and that the number is the lender's choice, in a 503 marked `full`.
@@ -857,7 +947,7 @@ fn past_the_others_limit_the_lenders_place_is_said_in_agreement() {
 async fn a_newcomer_past_the_limit_is_told_the_number_and_whose_it_is() {
     let shelf = port_lend("shelf", &["house"]);
     let limit = |n| NonZeroU16::new(n).unwrap();
-    let words = busy_words(&shelf, 3, limit(3), None);
+    let words = busy_words(&shelf, 3, limit(3), None, (Bound::Lender, false));
     assert!(
         words.starts_with("shelf is lent to 3 people at once, and 3 are using it now"),
         "{words}"
@@ -865,12 +955,12 @@ async fn a_newcomer_past_the_limit_is_told_the_number_and_whose_it_is() {
     assert!(words.ends_with(
         "That number is the choice of the person who lends it, and they can change it."
     ));
-    let one = busy_words(&shelf, 1, limit(1), None);
+    let one = busy_words(&shelf, 1, limit(1), None, (Bound::Lender, false));
     assert!(
         one.starts_with("shelf is lent to 1 person at once, and 1 is using it now"),
         "{one}"
     );
-    let answer = busy(&shelf, 3, limit(3), None);
+    let answer = busy(&shelf, 3, limit(3), None, (Bound::Lender, false));
     assert_eq!(said(&answer).0, 503);
     assert_eq!(said(&answer).1, Some("full"));
     let body = axum::body::to_bytes(answer.into_body(), usize::MAX)
@@ -1132,7 +1222,12 @@ fn one_person_s_two_devices_resolve_to_one_person_key() {
     let t0 = now();
     for device in [2, 6] {
         let (_, member) = member_for(&a, &one, &actor(device)).unwrap();
-        let verdict = counts.ask((&one, None), &member.person_key, Whereabouts::Away, t0);
+        let verdict = counts.ask(
+            (&one, None, None),
+            &member.person_key,
+            Whereabouts::Away,
+            t0,
+        );
         assert!(
             matches!(verdict, Verdict::In { .. }),
             "device {device}: {verdict:?}"
@@ -1150,7 +1245,12 @@ async fn an_app_past_its_rate_is_refused_with_the_words_and_when_to_read_again()
     let (mut taken, mut refused) = (0u64, None);
     while refused.is_none() && taken <= u64::from(READS_A_MINUTE) {
         let (verdict, held) = using
-            .ask((&shelf, None), &actor(7), Whereabouts::Away, Some(&app))
+            .ask(
+                (&shelf, None, None),
+                &actor(7),
+                Whereabouts::Away,
+                Some(&app),
+            )
             .await
             .unwrap();
         match verdict {
@@ -1169,7 +1269,7 @@ async fn an_app_past_its_rate_is_refused_with_the_words_and_when_to_read_again()
     };
     assert!(unheld && wait > Duration::ZERO, "{wait:?}");
     let own = using
-        .ask((&shelf, None), &actor(7), Whereabouts::Away, None)
+        .ask((&shelf, None, None), &actor(7), Whereabouts::Away, None)
         .await;
     assert!(
         matches!(own, Some((Verdict::In { .. }, Some(_)))),
@@ -1397,6 +1497,7 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
         ("crates/svrngs-node/src/folder.rs", "times the fetch's dial, first byte and last byte for their trace (perf-1); no decision reads it"),
         ("crates/svrngs-node/src/group.rs", "draws a group's salt"),
         ("crates/svrngs-node/src/invite.rs", "draws a link's secret"),
+        ("crates/svrngs-node/src/lend.rs", "draws a new lend's id"),
         (
             "apps/svrngs-keeper/src/keep/control.rs",
             "the controller's loop is its edge, its tick kept by the clock",
@@ -3133,7 +3234,7 @@ async fn a_set_counts_a_person_once_under_its_main() {
     let ask = async |lend: &Lend, who: u8| {
         let who = actor(who);
         using
-            .ask((lend, None), &who, Whereabouts::Away, None)
+            .ask((lend, None, None), &who, Whereabouts::Away, None)
             .await
             .unwrap()
     };

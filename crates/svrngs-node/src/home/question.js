@@ -67,6 +67,14 @@
 // navidrome", by key (`lentBy`), never by a name anyone can take.
 /** @param {string} kind */
 export const spoken = (kind) => kind.replaceAll('-', ' ');
+// An app of `shelf` by the title its page gives itself (carried.rs `shelf`), else its kind `spoken`: a kind stays
+// what records and folders carry, so "House-rules" is seen as its page's "Group rules".
+/**
+ * @param {Shelved[]} shelf
+ * @param {string} kind
+ */
+export const shelfName = (shelf, kind) =>
+  shelf.find((app) => app.name === kind)?.title ?? spoken(kind);
 // A lend's label, the first name of its origin here: what /to, /choices
 // and /reaching name it by. A split answers one part at least, so its
 // first is there.
@@ -631,4 +639,57 @@ export const inUse = ({ mine, person }) => {
   return at !== null
     ? ` ${person} is using it. Try again after ${clock(at)}.`
     : ` ${person} is using it.`;
+};
+
+/** Who holds `job`, by name, or that nobody does. */
+const holds = (
+  /** @type {{ role: string, holders: { member: string }[] }} */ job,
+  /** @type {(keys: string[]) => string} */ who,
+) => {
+  const held = job.holders.map((holder) => holder.member);
+  if (!held.length) return `nobody is ${job.role}`;
+  return `${who(held)} ${held.length > 1 ? 'are' : 'is'} ${job.role}`;
+};
+/** The house's own count, at home or away (House rules' `HOUSE`). */
+const ofHouse = (/** @type {number} */ count) =>
+  `up to ${count} of your group at once, at home or away`;
+/**
+ * How many at once as two counts, never combined (door/house.rs `through`): yours, of those away
+ * from your home, and the house's own (`ours`), of its people at home or away; its parts, then why.
+ * @param {number | null} yours
+ * @param {number | null} ours
+ * @returns {[string[], string[]]}
+ */
+const atOnce = (yours, ours) => {
+  const away = yours == null ? [] : [`up to ${yours} at once from away`];
+  if (ours == null) return [away.length ? away : ['any number at once'], []];
+  const any = yours == null ? '; you allow any number' : '';
+  const why = [
+    ...(yours == null
+      ? []
+      : [
+          `Up to ${yours} at once from away: you allow ${yours}; anyone at your home isn’t counted.`,
+        ]),
+    `Up to ${ours} of your group at once, at home or away: your group agreed ${ours}${any}.`,
+  ];
+  return [[...away, ofHouse(ours)], why];
+};
+/**
+ * What a group makes of a lend of yours, from the layers eudoxia's `layers` gives (door/house.rs `shown`): one line
+ * of what applies, then why, with both counts at once (`atOnce`) and each other part the group narrowed.
+ * @param {{ layers: { owner: { at_once: number | null, guests: boolean }, group: { at_once: number | null, no_guests: boolean, members: string[] | null } }, jobs: { role: string, holders: { member: string }[] }[], people: Record<string, string> }} house
+ */
+export const houseLine = ({ layers: { owner, group }, jobs, people }) => {
+  const who = (/** @type {string[]} */ keys) =>
+    keys.map((key) => people[key] ?? 'someone who left').join(' and ');
+  const [counts, why] = atOnce(owner.at_once, group.at_once);
+  const guests = owner.guests && !group.no_guests;
+  const parts = [...counts, guests ? 'guests welcome' : 'no guests'];
+  if (group.members) parts.push(group.members.length ? `only ${who(group.members)}` : 'no one');
+  for (const job of jobs) parts.push(holds(job, who));
+  if (owner.guests && group.no_guests)
+    why.push('No guests: you welcome guests, your group agreed none.');
+  if (group.members) why.push('Only some of your group: your group agreed who.');
+  const line = parts.join(' · ');
+  return [`${line.charAt(0).toUpperCase()}${line.slice(1)}.`, ...why];
 };

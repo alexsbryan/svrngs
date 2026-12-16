@@ -57,8 +57,19 @@ export const LENDING = {
   io: {
     read: ({ n: serial }) =>
       get('/lent').then(
-        /** @param {{ lent: Lend[], signing: string[], readers: Record<string, AppsAccount>, headers: Record<string, string[]>, sharing?: Record<string, number>, proposed?: Record<string, string>, devices?: Record<string, string>, borrowing?: Record<string, import('./lent-borrow.js?v=__VERSION__').Borrower[]>, usage?: { since: number, lends: Record<string, { requests: number, errors: number, in_bytes: number, out_bytes: number, last_at: number }> } | null }} answer */
-        ({ lent, signing, readers, headers, sharing, proposed, devices, borrowing, usage }) => ({
+        /** @param {{ lent: Lend[], signing: string[], readers: Record<string, AppsAccount>, headers: Record<string, string[]>, sharing?: Record<string, number>, proposed?: Record<string, string>, devices?: Record<string, string>, borrowing?: Record<string, import('./lent-borrow.js?v=__VERSION__').Borrower[]>, houses?: Record<string, import('./lent-row.js?v=__VERSION__').House[]>, usage?: { since: number, lends: Record<string, { requests: number, errors: number, in_bytes: number, out_bytes: number, last_at: number }> } | null }} answer */
+        ({
+          lent,
+          signing,
+          readers,
+          headers,
+          sharing,
+          proposed,
+          devices,
+          borrowing,
+          houses,
+          usage,
+        }) => ({
           type: 'answered',
           n: serial,
           lent: lent
@@ -69,6 +80,7 @@ export const LENDING = {
               proposed: proposed?.[lend.name],
               device: devices?.[lend.name],
               borrowing: borrowing?.[lend.name],
+              houses: houses?.[lend.name],
               activity: lend.raw
                 ? undefined
                 : usage && {

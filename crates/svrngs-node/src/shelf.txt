@@ -3,17 +3,19 @@
 # the home page or a phone (crates/svrngs-node/src/carried.rs, `bring`). Kept as
 # data, as src/programs/ is, so svrngs's code names no app (scripts/
 # vocab_check.py): build.rs embeds each line's files. One app a line, its
-# fields apart by a tab: its name in a group, a `-` in it said as a space
-# (home/question.js `spoken`), its folder under apps/, and its files beside
-# index.html and index.js, apart by a space. What it is, it says itself, in
-# its page's own <meta name="description">, as every app does (carried.rs
-# `own`). Each is brought as index.html, index.js, those files, svrngs's
+# fields apart by a tab: its name in a group, the kind its folder and its
+# records carry, its folder under apps/, and its files beside index.html and
+# index.js, apart by a space. What it is called and what it is, it says
+# itself, in its page's own <title> and <meta name="description">, as every
+# app does (carried.rs `own`): House-rules is seen as its page's "Group
+# rules", and an app with no title by its name, a `-` said as a space
+# (home/question.js `shelfName`). Each is brought as index.html, index.js, those files, svrngs's
 # look.css and the apps' kit.js (apps/kit/kit.js). Give's name is `give`, lowercase: the folder every group's Give
 # is in already, and the kind its acts are read and said by (custody.rs
 # `APP`), which a group's other members' computers and pages read too.
 Money	expenses	expenses.js
 Events	events	events.js
-House-rules	canon	house.js vendor/canon.js vendor/call.mjs vendor/LICENSE
+House-rules	canon	house.js vendor/decide/decide.js vendor/decide/call.mjs vendor/decide/LICENSE
 Movie-Night	movie-night	match.js plant.js style.css reads.txt
 Magnets	magnets	board.js style.css pack.json schema.sql
 give	give/page	style.css vendor/call.mjs vendor/fold.js cards.json

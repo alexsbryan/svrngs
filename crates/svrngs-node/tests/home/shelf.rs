@@ -61,8 +61,8 @@ async fn the_shelf_brings_each_app_with_its_look_and_house_rules_with_canon() {
     }
     let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     assert_eq!(
-        std::fs::read(folder.join("apps/House-rules/vendor/canon.js")).unwrap(),
-        std::fs::read(repo.join("apps/canon/vendor/canon.js")).unwrap(),
+        std::fs::read(folder.join("apps/House-rules/vendor/decide/decide.js")).unwrap(),
+        std::fs::read(repo.join("apps/canon/vendor/decide/decide.js")).unwrap(),
         "House rules brings canon's build as vendored"
     );
     let (mut listed, t0) = (Vec::new(), std::time::Instant::now());
@@ -79,6 +79,14 @@ async fn the_shelf_brings_each_app_with_its_look_and_house_rules_with_canon() {
             .map(|l| l["kind"].as_str().unwrap_or_default().to_string())
             .collect();
         listed.sort();
+        // Brought as House-rules, its folder and kind, and seen on the shelf by its page's title.
+        let rules =
+            (seen["shelf"].as_array().into_iter().flatten()).find(|a| a["name"] == "House-rules");
+        assert_eq!(
+            rules.map(|a| &a["title"]),
+            Some(&json!("Group rules")),
+            "{seen:#}"
+        );
         if listed.len() == 3 {
             break;
         }

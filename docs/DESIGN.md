@@ -1135,15 +1135,13 @@ of the plan: what a computer reads from the record, a phone from the
 group's listing, so a lender who hides a folder from it can hide that too).
 
 Each act stays its signer's: its `person` says whose device wrote it, and
-its `person_key` whose person, the same from each of their devices; an
-older act's `on_behalf_of` says whom its computer spoke for (§6), and the
-node's answer adds `on_behalf_of_key`, that person's first key, where one
-person of that name had joined by the act's time (`ops_json`,
-`crates/svrngs-node/src/rail.rs`; admission carries the name and
-interprets nothing). Money's,
-Events' and the grapevine's folds keep both, `by` and `via`, and their pages
-say an entry an older svrngs wrote for another person as "bo, through cy’s
-computer". Money and Events keep each person by that first key, `key`, and
+its `person_key` whose person, the same from each of their devices. An act
+an older svrngs signed for another person (`on_behalf_of`) is nobody's (§6):
+the interpreter counts no line said for another (svrngs-core
+`authority/evidence.rs`, `delegated`), so admission hands it to no app, and
+names it a gap (`admit.rs`, `NotAMember`). A name says whom it meant, never
+that they agreed. Money's, Events' and the grapevine's folds still keep `by`
+and `via` apart, a path no admitted entry takes. Money and Events keep each person by that first key, `key`, and
 say them by name: two people of one name are two balances and two who are
 coming, told apart by when each joined, and one person's computer, phone
 and older entries are one (`who`, `apps/expenses/expenses.js`,
@@ -1180,12 +1178,132 @@ Ordinary sync still asks for missing twins and advances its marks as before.
 (`apps/canon/`, brought as `House-rules`; `apps/canon/README.md`).
 canon-core, built to plain JavaScript, decides every answer on it: what is
 a rule, what waits, who has a say. svrngs carries its entries and vouches
-for who wrote them; it neither reads nor enforces a rule. The house's people
+for who wrote them, and enforces one thing only: a lend rule the house agreed
+as a value (`svrngs.lend-terms/1`, pinned by its rule), which narrows what a
+lend lets through that house and never more than its lender offers (svrn-docs
+`rings/current/HOUSE_DECISIONS_SET_LENDS.md` §7). Every proposal, answer
+and setting the house holds, and what a use through it may do, are
+eudoxia's lean engine's (`group::fold`, `layers`, `check`): the door links
+it (`door/house.rs`), and the page runs the same build as plain JavaScript
+(`apps/canon/vendor/decide/`, pinned), its only calls. Each turns the
+record into canon's acts and asks it; neither reads, narrows or orders a
+refusal itself. Its reasons and states are closed sets, said in each
+surface's own words; the door keeps only its count of people at once
+(`door/limit.rs`), fed by the limit decided, and each group's owner keeps
+its record between requests, each entry converted once by its op id: where
+only other apps' lines moved at its end, eudoxia reads on from its last fold
+(`group::advance`, the answer a fold anew gives), else folds it whole; a
+request reads who stands where once (`door::Here`). Both reproduce eudoxia's
+vectors from the one pinned copy (`door/house_vectors_tests.rs`,
+`apps/canon/lends.test.mjs`). The house's people
 are the house: from `spans`, every computer builds canon's own grants of a
 say in memory — a `house:<group>` grant at each `joined`, a withdrawal at
-each `left` — and records none of them. The first person to open it answers
+each `left` — and records none of them. canon's actor for a person is
+`human:<first key>`, never their name, which a leaver frees for a newcomer.
+An entry signed for someone else never reaches House rules, which admission
+counts as nobody's (above, and §6); the page and the door read one only
+as older records did, for the one person of that name who had joined by
+its time, a path no admitted entry takes. Ids are canon's, made at each
+read and never stored. An entry the page writes now says so (`refs: 2`),
+and the ids it names are canon's ids now. An older entry may name another by
+the id a page before keys made (its writer's name as actor): each such
+reference names the one entry it can, by either id; one that could name two
+is folded as its act under every reading. Where every reading
+answers a question alike it is answered; where they differ that question is
+unknown, and only it: a lend whose answer differs waits, the rest open, and
+an answer that could be the house agreeing to set limits may hold every lend.
+Nothing is picked by when it arrived, and no reading is dropped.
+A correction never erases an entry. It says no why, so page and door
+read it as its writer taking the entry back then: the voided entry stays,
+and canon gets the corrector's undoing (a `revert` at the correction's
+time) and judges it by its own rule. canon removes a proposal undone
+before it was agreed, keeps an agreed rule, and today still counts a yes
+its writer took back or changed even before the rule was agreed; that
+an entry never validly happened can't be said yet. A gap between verified
+entries (`SequenceHole`, `WrongPrevious`, or a writer's newest act held
+here now gone) is evidence an act is missing; a tail not seen yet is no
+signal at all. The door holds a gap as its caution says (`Caution`, a
+closed set; no house can choose yet). Light, the default, so a group that
+never wrote House rules isn't closed by one slow phone, holds a house
+with a sign of House rules: a rule of its own in the record,
+or a gap in the record of anyone ever seen here writing House rules,
+which any agreement to set limits needs, so a lost one still counts.
+Strict holds any. Light's limit is
+stated, not relabelled: on a first copy whose House rules all sit in a
+tail not seen yet, it can let in a use the house's whole rule withholds;
+the promise covers agreements verified here only. What was verified
+here (each writer's newest entry, and who writes House rules) is kept in
+`<data>/house/<group>.json` once anyone was seen writing House rules, and
+before anything read from it is told; a group with no such writer keeps
+nothing, as what it learned decides nothing. Beside the file, a mark
+(`<group>.kept`) commits to it independently: the group, a version and a
+digest of what was learned, with its own copy. Each keep writes the mark
+first, then the file, each synced and its folder synced
+(`declared.rs` `write_whole`). Neither file is a first use; a file
+missing, unreadable, unmarked, or not what its mark commits to is
+continuity lost, read unread whatever the record holds, cold or warm, and
+never replaced by what a first use learns. It ends only where the record
+holds every newest entry the mark and the file each name: then a
+checkpoint covering both and the record is kept, mark first, never older
+evidence over newer, and the next read goes on from it; otherwise nothing
+is written, and nobody's word for a shorter record clears it. The claim
+reaches only as far as that folder lasts: rolling back every local anchor
+together, the file and its mark, is undetectable here and reads as a
+first use. A newest entry proves a chain moved on only where it never
+branched, so each fork seen is kept too, every line of it whole
+(eudoxia's `Learned::forks`): a later copy holding one branch alone, and
+no fork, is read with the other put back and the fork told again, as
+undecided as it was, and an answer that decides it either way still does.
+A fork, one writer's lines at one place in their chain (`SequenceFork`),
+is told whole only when there are exactly two House rules acts there and
+nothing after: each is a reading. Otherwise, with no ancestry to place
+branches, each act of that writer from the fork on may be absent, so
+whatever any of them could decide waits and the rest stays open; an
+undoing of one of those acts is already its absent reading. A fresh
+answer by the writer is one more such act and settles nothing alone;
+others' answers can make the outcome the same either way. No house
+procedure for settling a fork exists yet. The page sees no chain, so
+holes and forks are the door's alone, and it says its limits are a
+preview of what reached this computer, and of each agreed one, "The
+lender hasn’t confirmed this change", until the lender's own report exists.
+Only canon's own reference fields, and a lend value's `about`, are read so. The first person to open it answers
 "How does your house decide its rules?", and that answer is itself a rule
 the house can change.
+
+A lend may name what its app lets a house govern (`governed` in its head,
+svrn-docs `rings/current/APP_CONTRACT.md` v1): each `POST /ops/v1/<verb>`
+with at most one whole-number amount, the range's top the lender's offer
+to houses. The door reads such a request exactly or refuses it, judges it
+by eudoxia's `check` through one house (the one named, `x-svrngs-house`, else
+the one where the person holds, by its settings now, a job that makes the change,
+else they are asked to choose) before the app sees it, never retried through
+another, and attests what it ruled and sent (`door/governed.rs`). Handoff is
+the final check: the lend read again, the asker still let in, the house asked
+again, after every wait and just before the write. A withdrawal the door has installed before its final
+check at handoff stops the change; one installed after it does not, and a
+lost answer after handoff is said unknown, never retried. The lender's own
+use is judged by no house and capped by no offer: the app keeps its own
+range. Others' are judged against each office the house keeps the
+operation for (eudoxia `Terms::office`), the house's ceiling and the
+lender's (`Offer::operations`, from the range's top); over the lower,
+nothing is sent and decide's most permitted, on the declared step, is
+offered. By default (eudoxia `TakesUp::WithEachChange`) a role is taken up
+for one command: the authenticated request selects it by name
+(`x-svrngs-role: curator`, taken off before the app) and decide stands it on
+the appointment, and where it takes effect on acceptance her acceptance
+(`svrngs.accepts/1`), she holds it by when asked. The name is a selection,
+never authority: decide checks the person, the house, the appointment and
+the acceptance; it says nothing of a human click. A house may choose
+"holding is enough" (`takes_up: holding`), where one holding exactly one
+appointment needs to name nothing. At handoff the door asks again under
+exactly the appointment and acceptance the admission stood on
+(`Given::Standing`), never by the role's name alone, and sends nothing unless
+the answer stands on the same: a command let in under one appointment never
+goes out under a later one, while a new request is judged afresh. A role a
+session took up (`Using`, gone when svrngs stops) is kept only as the seam
+for a later once-a-session opt-in; the default needs none. A permission
+standing on a role the door didn't send, by name or exactly, is never let
+in.
 
 **Give** is the app a group keeps: an app whose state is one directory runs
 on one member's computer at a time, in rootless Podman from the app's own
@@ -2727,6 +2845,26 @@ in three homes on Sam's library at once is the normal evening.
   limit, and others share what is left (`door::mine::ask`). While its lender
   keeps a hold on it ("I'm using it") with a limit above 1, the limit others
   share is one fewer, and a change that would make it a pause asks first.
+  A house that agreed a lend rule narrows this through itself: a member it
+  doesn't name and a guest it closed to are refused, and the lender's own use
+  is never its to narrow (`door/house.rs`). Its number of people at once
+  counts only those that house let in, on the lender's Wi-Fi too; the
+  lender's own number still counts everyone away from it. Each use holds its
+  place (whose, at home or away, through which house) until it ends, so one
+  person's use through one house or at home never stands in for a place
+  under another number (`door/limit.rs` `At`). A busy house can fill the
+  lender's places, but not another house's. Someone refused by the house's
+  number is told it is the house's rule and where to suggest a change
+  (`door/limit.rs` `Bound`). A page, a raw port and a lend's
+  part all ask it in one place (`door/mine.rs` `ask`). The house is read at
+  the door's own clock: an entry dated after it is not yet in force. A house
+  record canon can't read opens nothing, nor does one that has House rules
+  entries while some author's chain is missing an act, which may be a vote or
+  a rule; an older answer read two ways shuts only a lend its readings decide
+  differently. A rule the house agreed that this computer can't read shuts the
+  lend it names, or every lend through the house if it names none, and says
+  so; it is never enforced in part or passed over. A visit's longest and a
+  house's guests at once are read but not yet enforced.
 - *The same room* counts as one person, whoever holds the remote ("The
   room").
 - *A large answer that does not change is passed on by its hash.* A `GET`
@@ -3188,7 +3326,7 @@ holds svrngs's own code, not its dependencies.
 
 | Invariant | Held by | State |
 |---|---|---|
-| Same acts, same state: a group's state is a pure function of its set of acts, and of its seed, which its namespace hashes (`Seed::id`) | svrngs-core is `no_std`, and `lean_check` keeps it so; an adapter reads a group only through the runtime's queries (`admission`, `standing`, `invite_for`), since the journal is crate-private to svrngs-runtime; and it reads an admission only as a fold made in svrngs-core (`Admission::membership`, `Admission::invites`) or as `wire()`, the acts serialized for an app to fold, since the acts are private to the core | holds for every adapter; `wire()`'s JSON can be parsed back into acts, and no gate refuses that; inside the core, the projection of the interpreter's facts still sorts the counted acts by time, for visits and relays |
+| Same acts, same state: a group's state is a pure function of its set of acts, and of its seed, which its namespace hashes (`Seed::id`) | svrngs-core is `no_std`, and `lean_check` keeps it so; an adapter reads a group only through the runtime's queries (`admission`, `standing`, `invite_for`), since the journal is crate-private to svrngs-runtime; and it reads an admission only as a fold made in svrngs-core (`Admission::membership`, `Admission::invites`) or as `wire()`, the admitted acts in their order, which an app reads serialized and the door's group read borrows as `Wire`'s slice; `Admission` is their one trusted origin, since a `Wire` anyone builds around a slice proves nothing | holds for every adapter; `wire()`'s JSON can be parsed back into acts, and no gate refuses that; inside the core, the projection of the interpreter's facts still sorts the counted acts by time, for visits and relays |
 | No act, no effect: nothing that cannot be undone to a group happens but from an act in its record. What is one computer's own — its keys, its lends and their secrets, a person's yes and stop to them, its folders' kept state, an app's blob and its lifetime — is kept in that computer's files (the State column above) and never in the record; a lent service's own state is its own, and the member door only carries a request to it | a store appends only `Authored` lines, which only `commit` makes after a `Command` decided under the write lock; a peer's lines enter by `ingest_all` unjudged, and every fold judges them; nothing deletes a line, and a `Seal` an older build wrote is held as an act that does nothing; what follows an act is written after it and driven by its writer: a cut told to the computers it cut, a leave told by the leaver's round until each computer answers | every act this computer signs goes through `commit`, a peer's through `ingest_all`; the journal's `append` is a test fixture |
 | Both | the core never depends on the node; the clock, randomness and locks live only where an adapter holds one (`clippy.toml` bans them; each site carries `#[expect(…, reason)]`, which fails once the site is gone) | holds |
 

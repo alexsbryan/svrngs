@@ -17,7 +17,7 @@
 import { html, useEffect, useMachine } from './view.js?v=__VERSION__';
 import { assertNever, go, no } from './machine.js?v=__VERSION__';
 import { Act, Fold, Tick } from './parts.js?v=__VERSION__';
-import { list, spoken } from '../question.js?v=__VERSION__';
+import { list, shelfName, spoken } from '../question.js?v=__VERSION__';
 /** @import { Machine, Store } from './machine.js?v=__VERSION__' */
 /** @import { Drawn, Targeted } from './view.js?v=__VERSION__' */
 /** @import { Shelved } from '../question.js?v=__VERSION__' */
@@ -42,8 +42,8 @@ import { list, spoken } from '../question.js?v=__VERSION__';
 /**
  * SHELF's state: where its bring is; the apps ticked, and those brought,
  * by kind; whether its fold is open; what its bring said; the group's
- * name, as the bring under way names it; and how often the group was read
- * again without naming all it brought.
+ * name and its apps', by kind, as the bring under way names them; and how
+ * often the group was read again without naming all it brought.
  * @typedef {object} ShelfState
  * @property {{ bring: 'idle' | 'bringing' | 'brought' | 'refused' }} at
  * @property {Record<string, number>} [asked]
@@ -52,6 +52,7 @@ import { list, spoken } from '../question.js?v=__VERSION__';
  * @property {boolean} open
  * @property {string} said
  * @property {string} [name]
+ * @property {Record<string, string>} [called]
  * @property {number} [tries]
  */
 
@@ -62,7 +63,7 @@ import { list, spoken } from '../question.js?v=__VERSION__';
  * @template {ShelfGroup} G
  * @typedef {{ type: 'tick', app: string, on: boolean }
  *   | { type: 'fold', fold: 'shelf', open: boolean }
- *   | { type: 'bring', g: G, name: string, apps: string[] }
+ *   | { type: 'bring', g: G, name: string, apps: string[], called: Record<string, string> }
  *   | { type: 'brought', answers: Brought[], why: string }
  *   | { type: 'told', why: string }
  *   | { type: 'listed', missing: string[], why: string }
@@ -77,11 +78,14 @@ import { list, spoken } from '../question.js?v=__VERSION__';
  *   | { run: 'after', ms: number, failed: 'told' }} ShelfEffect
  */
 
-/** @param {string} name */
-const done = (name) => (/** @type {Brought} */ answer) =>
-  answer.already
-    ? `${spoken(answer.app)} is already in ${name}.`
-    : `You brought ${spoken(answer.app)} to ${name}: everyone in it can open it in a few seconds.`;
+// Each app said as the shelf shows it (`called`, by kind), never by the kind it is brought as.
+/** @param {string} name @param {Record<string, string>} called */
+const done = (name, called) => (/** @type {Brought} */ answer) => {
+  const app = called[answer.app] ?? spoken(answer.app);
+  return answer.already
+    ? `${app} is already in ${name}.`
+    : `You brought ${app} to ${name}: everyone in it can open it in a few seconds.`;
+};
 const BUSY = 'a bring is under way, and is answered first';
 const TRIES = 4;
 // Whether `app` is on `group`'s table, as its read `lent` says.
@@ -117,13 +121,15 @@ export const SHELF = (bring, after) => ({
         return go(
           state,
           { bring: 'bringing' },
-          { name: message.name },
+          { name: message.name, called: message.called },
           { run: 'bring', g: message.g, apps: message.apps, failed: 'unbrought' },
         );
       case 'brought': {
         const apps = message.answers.map((answer) => answer.app);
-        // `name` is the bring's, which this answers.
-        const answered = message.answers.map(done(/** @type {string} */ (state.name)));
+        // `name` and `called` are the bring's, which this answers.
+        const answered = message.answers.map(
+          done(/** @type {string} */ (state.name), state.called ?? {}),
+        );
         return go(
           state,
           { bring: 'brought' },
@@ -234,7 +240,8 @@ export function drawn(state, send, { g: group, lent, shelf, joined, more }) {
   const tick = (/** @type {string} */ app) => (/** @type {Targeted<HTMLInputElement>} */ ticked) =>
     send({ type: 'tick', app: app, on: ticked.currentTarget.checked });
   const bringing = state.at.bring === 'bringing';
-  const here = shelf.filter(listed).map((app) => spoken(app.name));
+  const said = (/** @type {string} */ app) => shelfName(shelf, app);
+  const here = shelf.filter(listed).map((app) => said(app.name));
   // The shelf's apps are examples, to use or to change (docs/guide/apps.md,
   // "Make them your own"), and said so, never the list of what a group may
   // have. Then how, and what comes of it, in the words said after a bring
@@ -244,7 +251,7 @@ export function drawn(state, send, { g: group, lent, shelf, joined, more }) {
   // boxes and never in their legend, which is read with each box.
   const how = html`<p><a href="https://github.com/alexsbryan/svrngs/blob/main/docs/guide/examples.md">See how they’re made</a>, and how to change one.</p>`;
   const boxes = offered.map((app) => {
-    const words = ` ${spoken(app.name)}${app.words ? `: ${app.words}` : ''}`;
+    const words = ` ${said(app.name)}${app.words ? `: ${app.words}` : ''}`;
     return html`<${Tick}
       disabled=${bringing}
       on=${state.ticked.includes(app.name)}
@@ -252,6 +259,7 @@ export function drawn(state, send, { g: group, lent, shelf, joined, more }) {
     >${words}<//>`;
   });
   const apps = offered.map((app) => app.name).filter((app) => state.ticked.includes(app));
+  const called = Object.fromEntries(apps.map((app) => [app, said(app)]));
   const doing = { state: bringing ? 'busy' : state.at.bring, said: state.said && ` ${state.said}` };
   const bringLine =
     (offered.length > 0 || state.said) &&
@@ -260,7 +268,7 @@ export function drawn(state, send, { g: group, lent, shelf, joined, more }) {
         <${Act}
           words=${`Bring the ticked ones to ${name}`}
           doing=${doing}
-          on=${{ type: 'bring', g: group, name, apps }}
+          on=${{ type: 'bring', g: group, name, apps, called }}
           send=${send}
         />
         ${bringing && ' Bringing…'}

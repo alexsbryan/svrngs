@@ -1,0 +1,42 @@
+# What a person is told when their group's settings shut them out of a lend, or refuse a change they asked of one:
+# svrngs's own words, one sentence a line, after its keys and a tab. A key is `shut.` or `change.` and the reason as
+# eudoxia spells it (`not_activated`), `.missing` or `.forked` after it where the sentence names whose record it waits
+# on; `full.` a group's number taken, by the group's own or a guest's host's and how many; `houses.` a person's groups
+# none of which let them in. One sentence may have several keys, space apart. door/words.rs `say` fills each `{name}`.
+shut.incomplete.missing	We're missing part of {who}'s record of Group rules, so {name} stays closed until it arrives.
+shut.unsure.forked shut.limit.forked	We have two different versions of some of {who}'s Group rules answers, so {name} stays closed until the rest of your group's answers decide it either way.
+shut.guests	Your host's group doesn't let guests use {name}. Ask your host: their group can change that in Group rules.
+shut.members	Your group's rule lets only the members it names use {name}, and you're not one of them. Suggest a change in Group rules.
+shut.unread shut.malformed shut.unsupported	This computer can't read your group's rules for {name} right now, so {name} stays closed. Try again later; if it keeps happening, tell whoever lends {name}.
+shut.incomplete	We're missing part of your group's record of Group rules, so {name} stays closed until it arrives.
+shut.unsure	An answer an older Group rules wrote could be about either of two rules, and they say different things for {name}, so {name} stays closed until that's settled. Group rules shows which answer it is.
+shut.limit	Too many answers an older Group rules wrote could each mean two things for this computer to check {name}, so {name} stays closed until they're settled. Group rules shows them.
+shut.unreadable	Your group agreed a rule for {name} that this version of svrngs can't follow, so {name} stays closed. Whoever lends {name} can update svrngs, or your group can change the rule in Group rules.
+shut.full	As many as your group lets use {name} at once already are. Try again later.
+shut.not_activated shut.stale_activation shut.mixed_revisions shut.awaiting_acceptance shut.withdrawn shut.nobody_holds shut.not_appointed shut.over_group shut.over_owner	Your group keeps this change to {name} for a role, and its rule doesn't let you make it now. Group rules shows who can.
+change.unsupported	Your group can't yet decide who may make this change to {name}, so nothing was sent.
+change.members	Your group hasn't given you this change to {name}, so nothing was sent. You can ask your group in Group rules.
+change.not_activated	You're {role} in your group, but this change doesn't say it's made as {role}, so nothing was sent. Choose "as {role}" where you make it, then send it again.
+change.stale_activation	Your appointment as {role} changed after this change was let in, so nothing was sent. Send it again to make it as {role} now.
+change.mixed_revisions	Your group changed how its {role} is chosen after you were appointed, so your appointment no longer counts and nothing was sent. Your group can appoint you again in Group rules.
+change.awaiting_acceptance	Your group is waiting for you to accept being {role}, so nothing was sent. Accept it in Group rules, then send it again.
+change.withdrawn	Your group took back your appointment as {role}, so nothing was sent. You can still use {name}, and ask your group to reconsider in Group rules.
+change.nobody_holds	Your group keeps this change to {name} for its {role}, and nobody is {role} now, so nothing was sent. Your group can choose one in Group rules.
+change.not_appointed	Your group keeps this change to {name} for its {role}, and you're not {role}, so nothing was sent. You can ask your group in Group rules.
+change.over_group	Your group's rule lets its {role} ask at most {most} {unit} of {name}, so nothing was sent.{offer} Your group can change that limit in Group rules.
+change.over_owner	Whoever lends {name} lets it take at most {most} {unit}, and your group can't raise that, so nothing was sent.{offer}
+change.offer	 {value} {unit} is allowed: send it again with {value} to use it.
+change.shut	{shut} Nothing was sent.
+change.role_unread	A change names its role as your group names it, in plain letters. Nothing was sent.
+change.unnamed	{name} is shared with more than one of your groups: choose the group this change is for. Nothing was sent.
+change.pass	A pass can't change {name}: ask as yourself, through your group. Nothing was sent.
+change.waited	{name} changed, or your place in it did, while your change waited, so nothing was sent.
+full.guest.one	The one place your host's group has for {name} is taken. Try again later or ask your host.
+full.guest.two	The two places your host's group has for {name} are taken. Try again later or ask your host.
+full.guest.many	The {n} places your host's group has for {name} are taken. Try again later or ask your host.
+full.house.one	The one {name} place for your group is taken. Try again later, or suggest a change in Group rules.
+full.house.two	Both {name} places for your group are taken. Try again later, or suggest a change in Group rules.
+full.house.many	All {n} {name} places for your group are taken. Try again later, or suggest a change in Group rules.
+houses.unchosen	{name} isn't shared with you through the group you chose.
+houses.none	None of your groups lets you use {name} now. {each}
+houses.through	Through {house}: {said}

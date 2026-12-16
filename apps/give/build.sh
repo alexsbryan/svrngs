@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # build.sh — give's fold to plain JavaScript, for give's carried page
 # (give-app-keep; svrn-docs rings/current/GIVE.md §7a decision 2), as
-# apps/canon/build.sh builds canon-core: the keeper program links
+# eudoxia's community/wasm/build.sh builds House rules' decide and canon: the keeper program links
 # apps/give/fold, and the page runs this build of the same source, so the
 # keeper fact has one decider.
 #
@@ -53,7 +53,7 @@ CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_LTO=true CARGO_PROFILE_R
 WASM="$OUT/cargo/wasm32-unknown-unknown/release/give_fold.wasm"
 
 # wasm2js reads MVP wasm, and Rust 1.95 writes bulk memory, sign extension
-# and saturating float-to-int for this target (apps/canon/build.sh): lowered
+# and saturating float-to-int for this target (755 validator errors as written): lowered
 # first by wasm-opt, then translated.
 echo "through wasm-opt's lowerings and wasm2js -O…"
 wasm-opt "$WASM" --enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int \

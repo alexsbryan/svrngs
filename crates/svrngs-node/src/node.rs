@@ -385,6 +385,7 @@ impl Node {
         let start = crate::events::Event::Start(crate::events::Svrngs::here());
         crate::events::keep(&data_dir, &start);
         crate::lend::stamp(&data_dir, &stood_in);
+        crate::lend::mint(&data_dir);
         // Notify holds a permit for a change during a round, so the next
         // round carries it rather than waiting on the interval.
         let nudge = Arc::new(Notify::new());
@@ -455,6 +456,8 @@ impl Node {
             choices: crate::door::choices::Choices::spawn(),
             folders: folders.clone(),
             oidc: oidc.clone(),
+            groups: Default::default(),
+            shared: Default::default(),
         };
         door_in.send_replace(Some(door.clone()));
         // Each lend judged while the program it approves still runs, then Keep, which may move Keeper's (K-UP-03).

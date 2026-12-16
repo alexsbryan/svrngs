@@ -120,6 +120,7 @@ export function Acting({ s: homeState, home }) {
       doing: doingIn(group.id, state),
       open: state.folds?.changes,
       send: yes(group),
+      shelf: lends(group).shelf,
     });
     // A group's new versions under its name, as each group has its own.
     const row = html`<p><${Badge}>Group<//> ${group.name ?? 'Your group'}</p>`;

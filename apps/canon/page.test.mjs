@@ -4,8 +4,9 @@
 // read from the trust floor (scripts/trust_floor.txt, `page carried`), and
 // answers `svrngs/acts` as svrngs's door does (crates/svrngs-node/src/
 // carried.rs `acts`). What only a browser does with the page: its module
-// and the vendored build load under that policy, it reads the house, and a
-// press writes and draws again, with no page error. The whole scene, every
+// and the vendored build load under that policy, it reads the house, a
+// press writes and draws again, and a shared thing's link opens its page in
+// place, with no page error. The whole scene, every
 // word, is house-page.test.mjs's, index.js in Node. Without Playwright or
 // its browser this fails naming the install (`launch` exits 3); it never
 // skips.
@@ -40,6 +41,23 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8',
 };
 
+/** Ada's films, shared with the house: four at once, guests welcome. */
+const SHARED = {
+  lends: [
+    {
+      name: 'films',
+      thing: 'films-id',
+      label: 'films',
+      lender: 'ada',
+      lender_key: 'ada-key',
+      at_once: 4,
+      guests: true,
+      governed: [],
+    },
+  ],
+  unlisted: [],
+};
+
 /** The app at an origin of its own, for `spans`: who asks is the `x-person` header, whose computer wrote it `x-computer`. */
 async function serve(spans) {
   const policy = await carriedPolicy();
@@ -52,9 +70,17 @@ async function serve(spans) {
     if (path === '/svrngs/acts') {
       if (req.method === 'GET') {
         const people = spans.filter((s) => s.left == null).map((s) => s.person);
-        return res
-          .writeHead(200, { 'content-type': 'application/json' })
-          .end(JSON.stringify({ you, group: 'house1', people, spans, ops }));
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(
+          JSON.stringify({
+            you,
+            you_key: `${you}-key`,
+            group: 'house1',
+            people,
+            spans,
+            shared: SHARED,
+            ops,
+          }),
+        );
       }
       let body = '';
       for await (const chunk of req) body += chunk;
@@ -63,6 +89,7 @@ async function serve(spans) {
         id: `op${++n}`,
         ts_unix: Math.floor(Date.now() / 1000),
         person: req.headers['x-computer'] ?? you,
+        person_key: `${req.headers['x-computer'] ?? you}-key`,
         on_behalf_of: you,
         voided: false,
         payload: op,
@@ -88,11 +115,12 @@ async function serve(spans) {
 }
 
 for (const engine of ['chromium', 'webkit']) {
-  test(`the page loads under a carried policy, reads the house and writes a choice (${engine})`, async () => {
+  test(`the page loads under a carried policy, reads the group and writes a choice (${engine})`, async () => {
     const founders = ['ana', 'bo', 'cy', 'dee'].map((person) => ({
       person,
       joined: null,
       left: null,
+      person_key: `${person}-key`,
     }));
     const server = await serve(founders);
     const { context, close } = await launch(engine);
@@ -103,29 +131,46 @@ for (const engine of ['chromium', 'webkit']) {
       await context.setExtraHTTPHeaders({ 'x-person': 'ana', 'x-computer': 'ana' });
       await page.goto(server.at);
       await page.waitForFunction(
-        () => !document.body.innerText.includes('Reading your house'),
+        () => !document.body.innerText.includes('Reading your group'),
         null,
         // A hang guard (web/tests/timing.mjs): load only makes the page later.
         { timeout: HANG_GUARD_MS },
       );
-      assert.match(await page.innerText('main'), /How does your house decide its rules\?/);
+      assert.match(await page.innerText('main'), /How does your group decide its rules\?/);
       await page.check('input[name=way][value=most]');
       const before = await page.innerText('main');
       await page
-        .getByRole('button', { name: 'Make this how your house decides', exact: true })
+        .getByRole('button', { name: 'Make this how your group decides', exact: true })
         .click();
       // A save says "Saving…", then "Saved.", before the house's record is read again and drawn; wait for that.
       await page.waitForFunction(
         (b) => {
           const now = document.querySelector('main').innerText;
-          return now !== b && now.includes('How your house decides');
+          return now !== b && now.includes('Waiting for your answer');
         },
         before,
         { timeout: HANG_GUARD_MS },
       );
       assert.match(
         await page.innerText('main'),
-        /How your house decides\n+A rule holds once more than half of the people in your house when it was proposed agree, whoever proposed it among them\./,
+        /Shared with your group\n+Films · ada’s\n+Up to 4 at once from away · guests welcome/,
+      );
+      await page.click('summary:has-text("How your group works")');
+      assert.match(
+        await page.innerText('main'),
+        /How your group decides\n+A rule holds once more than half of the people in your group when it was proposed agree, whoever proposed it among them\./,
+      );
+      await page.click('a:has-text("Films · ada’s")');
+      await page.waitForFunction(
+        () => document.querySelector('main').innerText.includes('As ada set it'),
+        null,
+        {
+          timeout: HANG_GUARD_MS,
+        },
+      );
+      assert.match(
+        await page.innerText('main'),
+        /Up to 4 at once from away · guests welcome\.\n+As ada set it: your group hasn’t set any limits on films\./,
       );
       assert.deepEqual(errors, []);
     } finally {

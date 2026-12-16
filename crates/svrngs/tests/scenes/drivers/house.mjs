@@ -18,9 +18,11 @@
 //                                               page's list holding `in`),
 //                                               then wait until the words
 //                                               match `until`, else change
-//     {"summary": words}                        open a <details> by its words
+//     {"summary": words}                        open a shown <details> by its words
 //     {"check" | "uncheck": selector}           tick or untick
 //     {"fill": selector, "value"}               type into it
+//     {"select": selector, "label"}             choose the option saying it
+//     {"shot": path}                            the whole page, as a PNG there
 //     {"lent": words, "until": re}              the phone: open the app with
 //                                               those words from the group's
 //                                               list, until its words match
@@ -111,12 +113,18 @@ async function step(page, s) {
   }
   if (s.summary)
     return page
-      .locator('summary', { hasText: s.summary })
+      .locator('summary:visible', { hasText: s.summary })
       .first()
       .click({ timeout: HANG_GUARD_MS });
   if (s.check) return page.locator(s.check).first().check({ timeout: HANG_GUARD_MS });
   if (s.uncheck) return page.locator(s.uncheck).first().uncheck({ timeout: HANG_GUARD_MS });
   if (s.fill) return page.locator(s.fill).first().fill(s.value, { timeout: HANG_GUARD_MS });
+  if (s.select)
+    return page
+      .locator(s.select)
+      .first()
+      .selectOption({ label: s.label }, { timeout: HANG_GUARD_MS });
+  if (s.shot) return page.screenshot({ path: s.shot, fullPage: true, animations: 'disabled' });
   if (s.lent) {
     await page
       .locator('#lent button', { hasText: s.lent })

@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "svrngs app contract",
-    "version": "1.1",
+    "version": "1.2",
     "description": "What an app asks of svrngs and what svrngs tells it: the calls a folder app makes at its own origin, the loopback routes a program asks, the headers svrngs sets and reads, the words it refuses with, and the limits on what an app asks.",
     "license": {
       "name": "AGPL-3.0-or-later",
@@ -48,7 +48,7 @@
           "folder"
         ],
         "operationId": "readActs",
-        "summary": "This app's entries, and `you`, `you_key`, `group`, `people`, `spans`, `page`, `link`.",
+        "summary": "This app's entries, and `you`, `you_key`, `group`, `people`, `spans`, `page`, `link`, `shared`.",
         "x-svrngs-settling": "until how an app reads a large record, a page at a time or whole, is decided",
         "responses": {
           "200": {
@@ -89,6 +89,32 @@
                       "left": null
                     }
                   ],
+                  "shared": {
+                    "lends": [
+                      {
+                        "name": "films",
+                        "thing": "3f9c2a71d04e8b65c1a7e29d50b4f816",
+                        "label": "mnhqbxzkfe4ldswyh4o3x3jsgllzzvxlu5f5qbnwcwvwyxwrqgfa",
+                        "lender": "Ana",
+                        "lender_key": "dea210f058b407db5c1b5ea89b2e42a57221c003dba55e2f1776a75a3254d386",
+                        "at_once": 6,
+                        "guests": true,
+                        "governed": [
+                          {
+                            "verb": "feature",
+                            "unit": "days",
+                            "most": 3
+                          }
+                        ]
+                      }
+                    ],
+                    "unlisted": [
+                      {
+                        "person": "Bo",
+                        "person_key": "e52e1ceda3c73b493c102c8085db4343bae2f6f9fec59b841578b1c89bb0b206"
+                      }
+                    ]
+                  },
                   "ops": [
                     {
                       "id": "7d0c3f1e6a2b9c4d58e1f07a3b6c2d9e4f1a8b5c7d3e0f2a6b9c1d4e7f0a3b5c",
@@ -2469,6 +2495,29 @@
           "usual": {
             "type": "integer",
             "description": "its program's own port, on every lend in a set"
+          },
+          "governed": {
+            "$ref": "#/components/schemas/Governed",
+            "description": "what its app lets its groups govern, as its app declares it, each `max` its range's top; absent for none"
+          },
+          "most": {
+            "type": "object",
+            "description": "its lender's most for each of those, by verb, within the declared range; absent for none, so each range's top",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "value",
+                "unit"
+              ],
+              "properties": {
+                "value": {
+                  "type": "integer"
+                },
+                "unit": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       },
@@ -2533,7 +2582,7 @@
       },
       "Shelved": {
         "type": "object",
-        "description": "An app on the group's shelf, by its kind, and its own page's line, null where its page says none.",
+        "description": "An app on the group's shelf, by its kind, its own page's line, null where its page says none, and its page's own title, which people see it as, null where its page gives none.",
         "required": [
           "name"
         ],
@@ -2542,6 +2591,12 @@
             "type": "string"
           },
           "words": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
             "type": [
               "string",
               "null"
@@ -2672,6 +2727,7 @@
           "link",
           "people",
           "spans",
+          "shared",
           "ops"
         ],
         "properties": {
@@ -2702,6 +2758,9 @@
               "$ref": "#/components/schemas/Span"
             }
           },
+          "shared": {
+            "$ref": "#/components/schemas/Shared"
+          },
           "ops": {
             "type": "array",
             "items": {
@@ -2709,6 +2768,198 @@
             }
           }
         }
+      },
+      "Shared": {
+        "type": "object",
+        "description": "What the group's people share with it from their own computers, as this computer last heard it, asked again once that is 20 seconds old: each lend that reaches the group, and whose computers didn't say. Nothing about another group, nor a lend that reaches only another. A carried app is not one.",
+        "required": [
+          "lends",
+          "unlisted"
+        ],
+        "properties": {
+          "lends": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedLend"
+            }
+          },
+          "unlisted": {
+            "type": "array",
+            "description": "each person whose computer didn't say what it shares, so what they share isn't listed",
+            "items": {
+              "type": "object",
+              "required": [
+                "person",
+                "person_key"
+              ],
+              "properties": {
+                "person": {
+                  "type": "string"
+                },
+                "person_key": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "SharedLend": {
+        "type": "object",
+        "description": "One lend that reaches the group: its name, its id, as the group's settings name it, its label, who lends it, how many its lender lets in at once and whether guests, and each operation its app lets the group govern.",
+        "required": [
+          "name",
+          "thing",
+          "label",
+          "lender",
+          "lender_key",
+          "at_once",
+          "guests",
+          "governed"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "thing": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "its id, minted when first lent and kept through every change; one lent again under the same name gets a new one. `null` for one lent before ids, or by an older svrngs"
+          },
+          "label": {
+            "type": "string"
+          },
+          "lender": {
+            "type": "string",
+            "description": "the person who lends it, by name"
+          },
+          "lender_key": {
+            "type": "string",
+            "description": "that person's first key"
+          },
+          "at_once": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "how many its lender lets in at once, `null` for no limit"
+          },
+          "guests": {
+            "type": "boolean",
+            "description": "whether its lender lets a member's guests open it"
+          },
+          "governed": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "each operation its app declares, `[]` for none; `null` where its lender's computer said them in a way this svrngs can't read",
+            "items": {
+              "$ref": "#/components/schemas/Governs"
+            }
+          }
+        }
+      },
+      "Governs": {
+        "type": "object",
+        "description": "One operation a lend's app lets the group govern, and the most its lender lets one ask for.",
+        "required": [
+          "verb"
+        ],
+        "properties": {
+          "verb": {
+            "type": "string",
+            "description": "as the app declares it, `POST /ops/v1/<verb>`"
+          },
+          "unit": {
+            "type": "string",
+            "description": "what its amount is counted in; absent for an operation with no amount"
+          },
+          "most": {
+            "type": "integer",
+            "description": "the most its lender lets one ask for, in `unit`; absent with `unit`"
+          }
+        }
+      },
+      "Governed": {
+        "type": "object",
+        "description": "What a lend's app lets its groups govern, `governed` in its head (svrn-docs APP_CONTRACT.md v1): one entry per `POST /ops/v1/<verb>`, read whole or the lend refused. Its verbs are each named once, and there is at least one; a key written twice, or `null` where a field is absent, is refused.",
+        "additionalProperties": false,
+        "required": [
+          "v",
+          "ops"
+        ],
+        "properties": {
+          "v": {
+            "const": 1,
+            "description": "the one version svrngs reads; any other refuses the lend"
+          },
+          "ops": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/GovernedOp"
+            }
+          }
+        }
+      },
+      "GovernedOp": {
+        "type": "object",
+        "description": "One governed operation, its verb, and the amount it carries, if any.",
+        "additionalProperties": false,
+        "required": [
+          "verb"
+        ],
+        "properties": {
+          "verb": {
+            "$ref": "#/components/schemas/GovernedWord"
+          },
+          "key": {
+            "$ref": "#/components/schemas/GovernedAmount"
+          }
+        }
+      },
+      "GovernedAmount": {
+        "type": "object",
+        "description": "An operation's one amount: its body key, its unit, the range the lender offers, from `min` to `max` and never ending before it begins, its step, and whether the app may run lower. None defaults.",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "unit",
+          "min",
+          "max",
+          "step",
+          "may_lower"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/GovernedWord"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/GovernedWord"
+          },
+          "min": {
+            "type": "integer"
+          },
+          "max": {
+            "type": "integer"
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4294967295
+          },
+          "may_lower": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GovernedWord": {
+        "type": "string",
+        "description": "A verb, key or unit, compared byte for byte; no alias reads as it.",
+        "pattern": "^[a-z][a-z0-9_]{0,31}$"
       },
       "Written": {
         "type": "object",

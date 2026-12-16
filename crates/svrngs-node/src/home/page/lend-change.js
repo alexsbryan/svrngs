@@ -46,7 +46,8 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  * every other setting (SCOPE_PARALLEL.md, `POST /lent`).
  * Or its lender using it until a Unix second, until done, or done (`null`).
  * Or the lend whose set it goes with, or alone (`null`).
- * @typedef {{ limit: number | null } | { groups: string[] } | 'stop' | 'sends' | { with: string | null }
+ * Or the most one change its app declares may ask: its verb, the most, its unit (home.rs `LendChange::Most`).
+ * @typedef {{ limit: number | null } | { most: [string, number, string] } | { groups: string[] } | 'stop' | 'sends' | { with: string | null }
  *   | { mine: { at: number } | 'done' | null }
  *   | { readers: { name: string, password: string } } | { key: string }
  *   | { header: { name: string, value: string } } | { 'for-programs': boolean }
@@ -62,8 +63,8 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
 
 /**
  * A lend's row's state: its fields, and the computers at once typed on
- * each borrowing group's line, by the group's name.
- * @typedef {Fields & { [field: `limit ${string}`]: string | undefined }} State
+ * each borrowing group's line, by the group's name, and the most typed for each change, by its verb.
+ * @typedef {Fields & { [field: `limit ${string}` | `most ${string}`]: string | undefined }} State
  */
 
 /**
@@ -105,6 +106,7 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  *   | { type: 'audience' }
  *   | { type: 'sign' }
  *   | { type: 'many', value: string }
+ *   | { type: 'most', verb: string, unit: string, value: string }
  *   | { type: 'approve', shown: Shown }
  *   | { type: 'changed', why: string, answer?: Partial<Borrowed> }
  *   | { type: 'signed', c: Signed, why: string }
@@ -222,6 +224,11 @@ export const CHANGE = (lend, home) => ({
         if (!/^[1-9][0-9]*$/.test(message.value))
           return go(state, { change: 'refused' }, { said: ' Say how many: 1 or more.' });
         return change(state, { limit: Number(message.value) });
+      // A whole number, judged against what the lend declares by the node, which says why it refuses.
+      case 'most':
+        if (!/^-?[0-9]+$/.test(message.value))
+          return go(state, { change: 'refused' }, { said: ' Say a whole number.' });
+        return change(state, { most: [message.verb, Number(message.value), message.unit] });
       case 'changed': {
         const borrowed = message.answer?.to ? message.answer : state.borrowed;
         return go(state, { change: 'idle' }, { ...CLEARED, borrowed });

@@ -5,10 +5,13 @@
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod borrow;
+mod catalogue;
 mod club;
 mod code;
 #[path = "../common/mod.rs"]
 mod common;
+mod curator;
+mod house;
 mod key;
 mod lists;
 mod live;
@@ -28,6 +31,7 @@ mod timing;
 mod unjudged;
 
 use std::net::SocketAddr;
+use std::path::Path;
 use std::time::Duration;
 use svrngs_node::iroh::Net as _;
 
@@ -57,13 +61,18 @@ fn no_seed(_: &std::path::Path) -> Result<Option<String>, String> {
 
 /// A node of this binary: no relay, listening on 127.0.0.1 alone (#33).
 async fn start(seed: u8, dir: &std::path::Path) -> Node {
+    start_on(seed, dir, true).await
+}
+
+/// [`start`], its peers listened for on this host's network too unless `loopback_only`.
+async fn start_on(seed: u8, dir: &std::path::Path, loopback_only: bool) -> Node {
     Node::start(
         dir.to_path_buf(),
         signing(seed),
         &RelayConfig {
             relay_urls: Vec::new(),
             n0_services: false,
-            loopback_only: true,
+            loopback_only,
         },
         no_seed,
         "127.0.0.1:0".parse().unwrap(),
@@ -288,7 +297,16 @@ impl World {
         Self::of(before, true).await
     }
 
+    /// [`World::new`] with A listening on this host's network too: a dial at its private address is at A's home.
+    async fn on_lan(before: impl FnOnce(&std::path::Path)) -> Self {
+        Self::started(before, false, false).await
+    }
+
     async fn of(before: impl FnOnce(&std::path::Path), wire: bool) -> Self {
+        Self::started(before, wire, true).await
+    }
+
+    async fn started(before: impl FnOnce(&std::path::Path), wire: bool, loopback: bool) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let rail = svrngs_runtime::RingRail::new(dir.path(), std::sync::Arc::new(signing(1)));
         let people = |list: &[(&str, &[u8])]| {
@@ -315,7 +333,7 @@ impl World {
         before(dir.path());
         let a = match wire {
             true => on_wire::start(1, dir.path()).await,
-            false => start(1, dir.path()).await,
+            false => start_on(1, dir.path(), loopback).await,
         };
         if wire && !origins::answering() {
             answer_at_a();
@@ -323,10 +341,31 @@ impl World {
         World { a, dir, wire }
     }
 
+    /// A stopped and started again over its data dir (kept.rs's restart), its peers listened for on this host's network
+    /// too unless `loopback_only`.
+    async fn restarted(self, loopback_only: bool) -> Self {
+        self.restarted_after(loopback_only, |_| {}).await
+    }
+
+    /// [`Self::restarted`], `between` done to its data dir while it is down.
+    async fn restarted_after(self, loopback_only: bool, between: impl FnOnce(&Path)) -> Self {
+        let World { a, dir, wire } = self;
+        a.net().close().await;
+        drop(a);
+        between(dir.path());
+        let a = match wire {
+            true => on_wire::start(1, dir.path()).await,
+            false => start_on(1, dir.path(), loopback_only).await,
+        };
+        World { a, dir, wire }
+    }
+
     /// A lends `name` as `body` declares it.
-    fn lend(&self, name: &str, body: serde_json::Value) {
+    fn lend(&self, name: &str, mut body: serde_json::Value) {
         let dir = lend::lends_dir(self.dir.path());
         std::fs::create_dir_all(&dir).unwrap();
+        // The id svrngs mints when a lend is first declared, here by name so a test's group settings can name it.
+        body["thing"] = format!("{name}-thing").into();
         let body = svrngs_node::node::approving(&body);
         std::fs::write(dir.join(format!("{name}.json")), body).unwrap();
     }

@@ -92,6 +92,8 @@ pub mod door;
 pub mod events;
 pub mod http;
 pub mod lend;
+// What a group's people share with it, as a carried page is told it.
+pub(crate) mod shared;
 // A device that runs iroh, lent by its ticket through a pipe of the node's.
 pub mod device;
 // A borrow link: the key a group borrows one lend by (borrow-link).

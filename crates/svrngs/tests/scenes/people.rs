@@ -716,7 +716,7 @@ impl Person {
     }
 
     /// The pid of its svrngs, while it runs.
-    fn pid(&self) -> u32 {
+    pub(crate) fn pid(&self) -> u32 {
         match &self.runs {
             Runs::Process(child) => child.id(),
             #[cfg(target_os = "linux")]

@@ -154,19 +154,29 @@ pub(crate) async fn admits(door: &Door, lent: &Lending, actor: &str, at: Whereab
     let (name, since) = lent;
     let lend = crate::lend::read(&door.data_dir, name).ok().flatten();
     let lend = lend.filter(|l| l.terms.since == *since);
-    let member = |l: &Lend| super::member_for(&door.rail, l, actor);
+    let here = super::Here::now(&door.rail);
+    let member = |l: &Lend| here.member_for(l, actor);
     let member = lend.as_ref().and_then(member);
     let facing = lend.as_ref().map(|l| mine::facing(door, l, || false));
     let counted = match &facing {
         Some(Facing::Counted(c) | Facing::Kept(c)) => Some(c),
         _ => None,
     };
-    let (Some(facing), Some(counted), Some((_, m))) = (&facing, counted, member) else {
+    let (Some(facing), Some(counted), Some((g, m))) = (&facing, counted, member) else {
         tracing::debug!(target: "door", lend = %name, actor, "door: a lend's part refused — not lent so now, the asker stands in none of its groups, or its lender is using it");
         return false;
     };
-    let asked = mine::ask(door, (facing, counted), (&m.person_key, at), None, || false).await;
-    let verdict = asked.map(|(v, _)| v);
+    let houses = here.houses_for(counted, actor, None);
+    let own = here.lenders_own(&g, &m.person_key);
+    let judged = mine::judged(door, counted, houses, (&m.person_key, false, own)).await;
+    let asked = mine::ask_through(
+        door,
+        (facing, counted),
+        (&m.person_key, at),
+        None,
+        (judged, own),
+    );
+    let verdict = asked.await.ok().and_then(|(_, a)| a).map(|(v, _)| v);
     tracing::debug!(target: "door", lend = %name, actor, ?verdict, "door: a lend's part, let in as an ask would be, or refused by the limit");
     matches!(verdict, Some(Verdict::In { .. } | Verdict::Home))
 }
@@ -176,8 +186,8 @@ async fn read(door: Door, lend: Lend, key: Key, (size, validator): (u64, Valid))
     let asked = Request::get(&key.target).body(Body::empty());
     let mut asked = asked.expect("a target the door sent");
     *asked.headers_mut() = key.head.clone();
-    let answer = send_to((&door, &lend), asked).await;
-    let whole = answer.ok().filter(|a| {
+    let answer = send_to((&door, &lend), asked, None).await;
+    let whole = answer.ok().map(|(a, _)| a).filter(|a| {
         let shaped = unix_now().and_then(|t| shape(a.status(), a.headers(), t).ok());
         a.status() == StatusCode::OK && shaped.as_ref() == Some(&(size, validator.clone()))
     });

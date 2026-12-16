@@ -812,7 +812,7 @@ async fn not_answering(engine: Engine) {
         json!([
             { "goto": ana.group_page(&house) },
             { "unfold": "details:has(> summary:text-is(\"Add an app\"))" },
-            { "check": tick("House rules") },
+            { "check": tick("Group rules") },
             { "check": tick("Money") },
             { "click": format!("Bring the ticked ones to {HOUSE}"), "until": "You brought" },
         ]),
@@ -820,14 +820,14 @@ async fn not_answering(engine: Engine) {
     .await;
     let rules = ana.opens(&house, "House-rules").await;
     let money = ana.opens(&house, "Money").await;
-    let drawn = r"How does your house decide its rules\?";
+    let drawn = r"How does your group decide its rules\?";
     steps(
         &mut browsers,
         "rules",
         json!([
             { "goto": rules },
             { "wait": drawn, "within": 60_000 },
-            { "shot": "apps-rules", "say": "Ana has House rules open in a tab." },
+            { "shot": "apps-rules", "say": "Ana has Group rules open in a tab." },
         ]),
     )
     .await;
@@ -844,13 +844,13 @@ async fn not_answering(engine: Engine) {
     .await;
 
     ana.cut_power().await;
-    let down = "Your house’s rules can’t be read just now: svrngs on this computer isn’t answering. This page will try again by itself.";
+    let down = "Your group’s rules can’t be read just now: svrngs on this computer isn’t answering. This page will try again by itself.";
     steps(
         &mut browsers,
         "rules",
         json!([
             { "wait": exact(down), "within": 30_000 },
-            { "shot": "apps-down", "say": "svrngs stops on her computer. House rules shows nothing from before as current: it says it can’t be read just now, and will try again by itself." },
+            { "shot": "apps-down", "say": "svrngs stops on her computer. Group rules shows nothing from before as current: it says it can’t be read just now, and will try again by itself." },
         ]),
     )
     .await;
@@ -871,7 +871,7 @@ async fn not_answering(engine: Engine) {
         "rules",
         json!([
             { "wait": drawn, "within": 60_000 },
-            { "shot": "apps-back", "say": "svrngs starts again, and House rules comes back by itself." },
+            { "shot": "apps-back", "say": "svrngs starts again, and Group rules comes back by itself." },
         ]),
     )
     .await;
@@ -884,7 +884,7 @@ async fn not_answering(engine: Engine) {
         ]),
     )
     .await;
-    eprintln!("not answering: House rules and Money said svrngs wasn't answering, then came back");
+    eprintln!("not answering: Group rules and Money said svrngs wasn't answering, then came back");
     drop(ana);
 }
 

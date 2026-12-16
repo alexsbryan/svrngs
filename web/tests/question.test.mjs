@@ -15,6 +15,19 @@ const source = (dir) =>
     .map((name) => readFileSync(new URL(dir + name, ROOT), 'utf8'))
     .join('');
 
+/** The old fixture ({lent, offer, house, basis, roles}) as the layers `shown` now sends: the same facts, re-encoded. */
+const layered = ({ lent, offer, house, basis, roles, people }) => {
+  const by = new Set(basis.map((held) => held.field));
+  const ours = by.has('at_once') ? offer.limit : (house ?? null);
+  const group = { at_once: ours, no_guests: lent.guests && !offer.guests, members: offer.members };
+  return {
+    layers: { owner: { at_once: lent.limit, guests: lent.guests }, group },
+    jobs: roles,
+    people,
+  };
+};
+const houseLine = (/** @type {any} */ old) => q.houseLine(layered(old));
+
 test('what acts as you is said in one wording', () => {
   const notes = { person: 'cy', name: 'notes', kind: 'notes', reads: ['films'] };
   const at = 1_791_100_000;
@@ -223,5 +236,89 @@ test('a lend alias never collides within a group, including opposite time zones'
   assert.deepEqual(
     asked.map((alias) => q.aliased(alias, lent, rows).map((one) => one.key)),
     [['a1'], ['a2'], ['s1'], ['s2'], ['a1'], [], [], [], []],
+  );
+});
+
+test('a lend of yours says each house’s one line, and each part the house narrowed with both settings', () => {
+  const people = { 'kim-key': 'Kim', 'bo-key': 'Bo' };
+  const lent = { limit: 6, guests: true };
+  const roles = [{ role: 'curator', holders: [{ member: 'kim-key' }] }];
+  assert.deepEqual(
+    houseLine({ lent, offer: { ...lent, members: null }, basis: [], roles: [], people }),
+    ['Up to 6 at once from away · guests welcome.'],
+  );
+  const open = { limit: null, guests: true };
+  assert.deepEqual(
+    houseLine({ lent: open, offer: { ...open, members: null }, basis: [], roles: [], people }),
+    ['Any number at once · guests welcome.'],
+  );
+  const offer = { limit: 4, guests: false, members: ['bo-key', 'kim-key'] };
+  const basis = ['at_once', 'guests', 'members'].map((field) => ({ field, rule: 'r' }));
+  assert.deepEqual(houseLine({ lent, offer, house: 4, basis, roles, people }), [
+    'Up to 6 at once from away · up to 4 of your group at once, at home or away · no guests · only Bo and Kim · Kim is curator.',
+    'Up to 6 at once from away: you allow 6; anyone at your home isn’t counted.',
+    'Up to 4 of your group at once, at home or away: your group agreed 4.',
+    'No guests: you welcome guests, your group agreed none.',
+    'Only some of your group: your group agreed who.',
+  ]);
+});
+
+test('a house looser than you still says its own count, at home or away, beside yours from away', () => {
+  const lent = { limit: 2, guests: true };
+  const offer = { ...lent, members: null };
+  assert.deepEqual(houseLine({ lent, offer, house: 5, basis: [], roles: [], people: {} }), [
+    'Up to 2 at once from away · up to 5 of your group at once, at home or away · guests welcome.',
+    'Up to 2 at once from away: you allow 2; anyone at your home isn’t counted.',
+    'Up to 5 of your group at once, at home or away: your group agreed 5.',
+  ]);
+  const open = { limit: null, guests: true };
+  assert.deepEqual(
+    houseLine({
+      lent: open,
+      offer: { ...open, members: null },
+      house: 5,
+      basis: [],
+      roles: [],
+      people: {},
+    }),
+    [
+      'Up to 5 of your group at once, at home or away · guests welcome.',
+      'Up to 5 of your group at once, at home or away: your group agreed 5; you allow any number.',
+    ],
+  );
+});
+
+// People never read "house" for a group (the operator, 2026-12-15): every line houseLine can say, each part and each
+// why, says "group". Planted: one of its sentences put back to "your house".
+test('no line of houseLine says house, whatever the group narrowed', () => {
+  const people = { 'kim-key': 'Kim' };
+  const roles = [{ role: 'curator', holders: [{ member: 'kim-key' }] }];
+  const said = [];
+  for (const limit of [null, 3])
+    for (const house of [undefined, null, 5])
+      for (const members of [null, [], ['kim-key'], ['gone-key']])
+        for (const fields of [
+          [],
+          ['at_once'],
+          ['guests', 'members'],
+          ['at_once', 'guests', 'members'],
+        ])
+          said.push(
+            ...houseLine({
+              lent: { limit, guests: true },
+              offer: { limit: 2, guests: !fields.includes('guests'), members },
+              house,
+              basis: fields.map((field) => ({ field })),
+              roles: fields.length ? roles : [],
+              people,
+            }),
+          );
+  assert.ok(
+    said.some((line) => /your group agreed/.test(line)),
+    'the group’s reasons are said',
+  );
+  assert.deepEqual(
+    said.filter((line) => /\bhouses?\b|house[’']s/i.test(line)),
+    [],
   );
 });

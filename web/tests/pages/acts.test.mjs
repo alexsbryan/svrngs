@@ -201,6 +201,32 @@ test('a yes to a new version: sent by its button, its line said in its place onc
   assert.ok(busy.includes('<button disabled>Open the new version</button></p>'), busy);
 });
 
+// A changed app is said as the group's shelf shows it, by its page's title, and its yes sent by its kind, the record's;
+// one the shelf has no title for, by its kind. Planted, watched failing: changes.js saying `spoken(change.app)` again.
+test('a changed app is said by its shelf title, its yes sent by its kind', () => {
+  const changed = [{ group: 'g1', app: 'House-rules', by_key: 'pc', at: 1_792_000_000 }];
+  const shelf = [{ name: 'House-rules', title: 'Group rules' }];
+  const line = out(Changes({ g: house, changed, rows, me: 'ka', send, shelf }));
+  assert.match(line, /<p>Group rules: cy changed its files on /);
+  assert.doesNotMatch(line, /House[ -]rules/);
+  sent.length = 0;
+  each(
+    Changes({ g: house, changed, rows, me: 'ka', send, shelf }),
+    (v) => v.type === 'button' && v.props.onClick(),
+  );
+  assert.deepEqual(sent, [{ type: 'yes', app: 'House-rules' }]);
+  const done = { 'House-rules': { state: 'done' } };
+  assert.ok(
+    out(Changes({ g: house, changed, rows, me: 'ka', send, shelf, doing: done })).includes(
+      '<p>Group rules opens at its new version for you now.</p>',
+    ),
+  );
+  const untitled = out(
+    Changes({ g: house, changed, rows, me: 'ka', send, shelf: [{ name: 'House-rules' }] }),
+  );
+  assert.match(untitled, /<p>House rules: cy changed/);
+});
+
 test('what apps use drawn as question.js `uses` draws it, a line each, as `li` and as `p`; Stop sent with both labels', async () => {
   const film = { person: 'cy', name: 'shelf', kind: 'k', asks: 'It lends your shelf.', key: 'kc' };
   const page = { person: 'ada', name: 'page', kind: 'k', key: 'ka' };

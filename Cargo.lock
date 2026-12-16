@@ -466,6 +466,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "canon-core"
+version = "0.8.0"
+source = "git+https://github.com/alexsbryan/canon?rev=a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d#a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d"
+dependencies = [
+ "ed25519-compact",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "canon-institution"
+version = "0.8.0"
+source = "git+https://github.com/alexsbryan/canon?rev=a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d#a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d"
+dependencies = [
+ "canon-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cap-primitives"
 version = "3.4.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1170,6 +1191,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "ed25519-compact"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9547879431a90e352a35863a54416d92898a787b9af09e6ae2e09a96bd78be80"
+
+[[package]]
 name = "ed25519-dalek"
 version = "2.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1264,8 +1291,10 @@ dependencies = [
 [[package]]
 name = "eudoxia"
 version = "0.1.0"
-source = "git+https://github.com/alexsbryan/eudoxia?rev=5b0d3722631c958590e58550ab994c1cee1db211#5b0d3722631c958590e58550ab994c1cee1db211"
+source = "git+https://github.com/alexsbryan/eudoxia?rev=66b03d47a4cee767cf9595502d39e0dede01fa07#66b03d47a4cee767cf9595502d39e0dede01fa07"
 dependencies = [
+ "canon-core",
+ "canon-institution",
  "ed25519-dalek 2.2.0",
  "serde",
  "serde_json",
@@ -1275,10 +1304,14 @@ dependencies = [
 [[package]]
 name = "eudoxia-community"
 version = "0.1.0"
-source = "git+https://github.com/alexsbryan/eudoxia?rev=5b0d3722631c958590e58550ab994c1cee1db211#5b0d3722631c958590e58550ab994c1cee1db211"
+source = "git+https://github.com/alexsbryan/eudoxia?rev=66b03d47a4cee767cf9595502d39e0dede01fa07#66b03d47a4cee767cf9595502d39e0dede01fa07"
 dependencies = [
+ "canon-core",
+ "canon-institution",
  "eudoxia",
  "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -4971,6 +5004,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "blake3",
+ "canon-core",
  "cap-std",
  "chrono",
  "ed25519-dalek 2.2.0",

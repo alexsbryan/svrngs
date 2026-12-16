@@ -5,7 +5,7 @@
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 
-use super::limit::{Verdict, WINDOW};
+use super::limit::{Bound, House, Verdict, WINDOW};
 use super::{lender_of, member_for, refusal, refuse, refuse_with, unix_now, Door, InFlight, Kind};
 use crate::lend::{self, Back, Held, Lend, Mine};
 use crate::network::Whereabouts;
@@ -40,24 +40,128 @@ pub(crate) fn facing(door: &Door, lend: &Lend, own: impl FnOnce() -> bool) -> Fa
     }
 }
 
-/// The count for `actor` of the lend as `facing` counts it; a lender refused past the limit with no hold is asked again
-/// with no limit (DESIGN §3).
+/// The count for `actor` of the lend, and of the group's own number `housed` unless `own`; the lender past the limit,
+/// unlimited (DESIGN §3).
 pub(super) async fn ask(
     door: &Door,
     (facing, counted): (&Facing, &Lend),
     (actor, at): (&str, Whereabouts),
     reading: Option<&Label>,
-    own: impl FnOnce() -> bool,
+    (housed, own): (Option<House>, bool),
 ) -> Option<(Verdict, Option<InFlight>)> {
-    let asked = door.using.ask((counted, None), actor, at, reading).await;
+    // Every way in is judged by its group first (house.rs), so a group narrows them all; never the lender's own use.
+    tracing::debug!(target: "door", actor, lend = %counted.name, ?housed, own, "door: a use counted, under its group's number unless the lender's own");
+    let housed = housed.filter(|_| !own);
+    let asked = door
+        .using
+        .ask((counted, None, housed), actor, at, reading)
+        .await;
     let full = matches!(asked, Some((Verdict::Full { .. }, _)));
-    if !(full && matches!(facing, Facing::Counted(_)) && own()) {
+    if !(full && matches!(facing, Facing::Counted(_)) && own) {
         return asked;
     }
     tracing::debug!(target: "door", actor, lend = %counted.name, "door: its lender's own request, past the limit, let in and counted — a lender is never refused by their own limit");
     let mut unlimited = counted.clone();
     unlimited.terms.limit = None;
-    door.using.ask((&unlimited, None), actor, at, None).await
+    door.using
+        .ask((&unlimited, None, None), actor, at, None)
+        .await
+}
+
+/// Why one group a person asked through didn't let them in: its settings shut them, or its own number is full.
+pub(crate) enum Barred {
+    Shut(super::house::Shut),
+    Full(u32, std::num::NonZeroU16),
+}
+
+/// Each group a person asked through and why it didn't let them in, in the order asked.
+pub(crate) type Refusals = Vec<(String, Barred)>;
+
+/// Each group as it judged the person, in the order asked: let in under its own number, or shut.
+pub(crate) type Judged = Vec<(String, Result<House, super::house::Shut>)>;
+
+/// Each of `groups` as it judges `person` (a guest if `guest`) using `lend`; the lender's own use judged by none.
+pub(super) async fn judged(
+    door: &Door,
+    lend: &Lend,
+    groups: Vec<String>,
+    (person, guest, own): (&str, bool, bool),
+) -> Judged {
+    let mut judged = Vec::new();
+    for group in groups {
+        let through = match own {
+            true => Ok((group.clone(), None)),
+            false => super::house::through(door, lend, (&group, guest), person).await,
+        };
+        judged.push((group, through));
+    }
+    judged
+}
+
+/// [`ask`] through each group `judged` lets in; of two or more, counted in one step ([`super::Using::through`]).
+pub(super) async fn ask_through(
+    door: &Door,
+    faced: (&Facing, &Lend),
+    asker: (&str, Whereabouts),
+    mut reading: Option<&Label>,
+    (judged, own): (Judged, bool),
+) -> Result<(String, Option<(Verdict, Option<InFlight>)>), Refusals> {
+    let groups: Vec<String> = judged.iter().map(|(g, _)| g.clone()).collect();
+    let mut barred = Vec::new();
+    if let ([_, _, ..], false) = (&judged[..], own) {
+        let mut houses_in = Vec::new();
+        for (group, judged) in judged {
+            match judged {
+                Ok(house) => houses_in.push(house),
+                Err(shut) => barred.push((group, Barred::Shut(shut))),
+            }
+        }
+        let theirs = (houses_in, groups.clone());
+        let Some(asked) = door.using.through(faced.1, theirs, asker, reading).await else {
+            return Ok((groups[0].clone(), None));
+        };
+        match asked {
+            Ok((group, verdict, held)) => {
+                tracing::debug!(target: "door", actor = asker.0, lend = %faced.1.name, group, ?verdict, "door: answered through this group: let in, or refused by the lender's own number");
+                return Ok((group, Some((verdict, held))));
+            }
+            Err(full) => barred.extend(full.into_iter().filter_map(|(g, v)| match v {
+                Verdict::Full { using, limit, .. } => Some((g, Barred::Full(using, limit))),
+                _ => None,
+            })),
+        }
+        barred.sort_by_key(|(g, _)| groups.iter().position(|h| h == g));
+    } else {
+        for (group, judged) in judged {
+            let housed = match judged {
+                Ok(house) => house,
+                Err(shut) => {
+                    barred.push((group, Barred::Shut(shut)));
+                    continue;
+                }
+            };
+            let asked = ask(door, faced, asker, reading, (Some(housed), own)).await;
+            tracing::debug!(target: "door", actor = asker.0, lend = %faced.1.name, group, "door: a use counted through one of the person's groups, the next only if its number is full");
+            match asked {
+                Some((
+                    Verdict::Full {
+                        using,
+                        limit,
+                        whose: Bound::House,
+                    },
+                    _,
+                )) => {
+                    // An app's read was counted by this ask, so the next group doesn't count it again.
+                    reading = None;
+                    barred.push((group, Barred::Full(using, limit)));
+                }
+                asked => return Ok((group, asked)),
+            }
+        }
+    }
+    let refused: Vec<_> = barred.iter().map(|(g, _)| g).collect();
+    tracing::debug!(target: "door", actor = asker.0, lend = %faced.1.name, ?refused, "door: refused — none of the person's groups lets them in");
+    Err(barred)
 }
 
 /// The lender's name where they keep a place, for the words of someone past
@@ -95,11 +199,7 @@ pub(crate) fn held_on(door: &Door, lend: &Lend) -> Result<Option<(Mine, Held)>, 
 /// Whether `person`, asking through `group`, is the person this computer's
 /// key stands as there: the lender, who never waits on their own hold.
 pub(crate) fn lenders_own(door: &Door, group: &str, person: &str) -> bool {
-    let me = hex::encode(door.key);
-    let own = door.rail.standing_in(&me, |g| g == group);
-    let own = own.is_some_and(|(_, m)| m.person_key == person);
-    tracing::debug!(target: "door", group, person, own, "door: whether the asker is the person this computer stands as, the lender");
-    own
+    super::Here::now(&door.rail).lenders_own(group, person)
 }
 
 /// The hold that cuts `device`'s use of `lend` once it outlasts the lock by [`WINDOW`], asked each sweep; an unreadable

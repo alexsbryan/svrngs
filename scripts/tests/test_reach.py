@@ -112,7 +112,7 @@ class Reach(unittest.TestCase):
         status, broken = reached(tree(**{stray: "[package]\n"}))
         self.assertEqual(status, 1)
         self.assertEqual(broken, [f"BROKEN  {stray}: no step of scripts/check.sh builds it and it is no member of the workspace, so it breaks unseen: "
-                                  "build it in a step whose command names its folder (`canon's page` for a crate, `doc bundle` for a package), or remove it"])
+                                  "build it in a step whose command names its folder (`web rustfmt and clippy` for a crate, `doc bundle` for a package), or remove it"])
         built = CHECK + 'step "z" env CARGO_TARGET_DIR=target/z cargo check --locked --manifest-path spikes/z/crate/Cargo.toml\n'
         self.assertEqual(reached(tree(**{stray: "[package]\n", "scripts/check.sh": built})), (0, []))
         # Named by a file a step runs, as web/tests/run.mjs names resolver/.
