@@ -125,7 +125,12 @@ function fixture(t) {
     ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))),
     PATH: `${join(at, 'bin')}:${process.env.PATH}`,
     GNUPGHOME: join(at, 'gpg'),
+    // The Android app as svrngs-mobile's sign.sh leaves it (RELEASES.md "The Android app").
+    SVRNGS_ANDROID: join(at, 'android'),
   };
+  mkdirSync(env.SVRNGS_ANDROID);
+  writeFileSync(join(env.SVRNGS_ANDROID, 'svrngs-android.apk'), 'the app\n');
+  writeFileSync(join(env.SVRNGS_ANDROID, 'android.json'), '{"version": 35, "name": "0.0.35"}\n');
   const put = (path, text, mode = 0o644) => {
     mkdirSync(dirname(join(repo, path)), { recursive: true });
     writeFileSync(join(repo, path), text);
@@ -310,6 +315,12 @@ test('build builds the commit that set the version, by its own scripts, in the k
     `lockf -k /tmp/svrngs-gate.lock scripts/build-web.sh --out ${f.site}`,
   ]);
   assert.ok(!existsSync(join(f.work, 'target/release-bins')));
+  // The Android app the page links, as signed, beside the downloads.
+  for (const file of ['svrngs-android.apk', 'android.json'])
+    assert.equal(
+      readFileSync(join(f.site, 'get', file), 'utf8'),
+      readFileSync(join(f.env.SVRNGS_ANDROID, file), 'utf8'),
+    );
 
   // The same tree again, at the commit named, with no target/debug left.
   mkdirSync(join(f.work, 'target/debug'), { recursive: true });
@@ -318,6 +329,15 @@ test('build builds the commit that set the version, by its own scripts, in the k
   assert.match(f.state(), new RegExp(`COMMIT=${f.after}\n`));
   assert.equal(readFileSync(join(f.site, 'index.html'), 'utf8'), 'after\n');
   assert.ok(!existsSync(join(f.work, 'target/debug')));
+});
+
+test('build stops without the Android app the page links, and keeps no build', (t) => {
+  const f = fixture(t);
+  rmSync(join(f.env.SVRNGS_ANDROID, 'android.json'));
+  const said = f.release('build');
+  assert.equal(said.status, 1, said.stderr);
+  assert.match(said.stderr, /page would link an Android app it lacks/);
+  assert.ok(!existsSync(join(f.work, 'target/release.state')));
 });
 
 test('build refuses a release tree with changes of its own, and builds nothing', (t) => {

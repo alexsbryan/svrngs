@@ -65,6 +65,7 @@ const page = machine(
   parts.first({
     fine: matchMedia('(pointer: fine)').matches,
     windows: /Windows/.test(navigator.userAgent),
+    android: /Android/.test(navigator.userAgent),
     windowsRelease,
     // iPhone Safari's own: false outside a Home Screen web app, absent in
     // every other browser (web/page/name-form.js `NameForm`), so no lib declares it.

@@ -189,7 +189,8 @@ build() {
   mv "$bins/get" "$SITE/get"
   # The phone's app as svrngs-mobile's android/sign.sh leaves it on this Mac, with android.json, the version it checks for.
   local android=${SVRNGS_ANDROID:-$(dirname "$PWD")/svrngs-mobile/android/out}
-  if [ -s "$android/android.json" ]; then cp "$android/svrngs-android.apk" "$android/android.json" "$SITE/get/"; else say "no $android/android.json, so $TAG's page offers no Android app"; fi
+  # The page links it on every Android phone (web/page/phone-app.js), so a page without it is not built.
+  if [ -s "$android/android.json" ]; then cp "$android/svrngs-android.apk" "$android/android.json" "$SITE/get/"; else stop "no $android/android.json, so $TAG's page would link an Android app it lacks. Sign one there (svrngs-mobile android/sign.sh, RELEASES.md \"The Android app\") or name its folder with SVRNGS_ANDROID, then build again"; fi
   rm -r "$bins"
   cp web/vercel.json "$SITE/vercel.json"
   printf 'TAG=%q\nCOMMIT=%q\nSITE=%q\nLOG=%q\n' "$TAG" "$COMMIT" "$SITE" "$LOG" >"$STATE"
