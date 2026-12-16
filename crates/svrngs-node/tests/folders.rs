@@ -75,6 +75,23 @@ impl Group {
         }
     }
 
+    /// [`Self::new`] at the bounds a computer ships with, a path's window of a minute ([`WINDOW`]).
+    async fn as_shipped() -> Self {
+        let dirs: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+        let ana = start(1, dirs[0].path()).await;
+        let ben = start(2, dirs[1].path()).await;
+        let cy = start(3, dirs[2].path()).await;
+        let group = Group {
+            ana,
+            ben,
+            cy,
+            _dirs: dirs,
+        };
+        found("films", 9, &group.ana, &[(&group.ben, 2), (&group.cy, 3)]);
+        group.settle().await;
+        group
+    }
+
     /// Ana's, Ben's and Cy's computers, in no group yet.
     async fn computers() -> Self {
         let dirs: Vec<_> = (0..3).map(|_| unpaced()).collect();
@@ -269,6 +286,57 @@ async fn a_link_in_a_synced_directory_is_not_followed() {
     group.close().await;
 }
 
+/// **No file goes through a linked directory, either way.** Red with the watch and `look_at` following links:
+/// `notes/secret.bin` recorded, and at Ben.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_file_reached_through_a_linked_directory_is_never_recorded_or_written() {
+    let group = Group::new().await;
+    let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (out_a, out_b) = (ra.path().join("outside"), rb.path().join("outside"));
+    for (root, out, name) in [(&ra, &out_a, "notes"), (&rb, &out_b, "inbox")] {
+        std::fs::create_dir_all(root.path().join("Shared")).unwrap();
+        std::fs::create_dir_all(out).unwrap();
+        std::os::unix::fs::symlink(out, root.path().join("Shared").join(name)).unwrap();
+    }
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    // Ana's watch is armed once a first file of hers reaches Ben, so what follows is told, not walked.
+    std::fs::write(ana.join("a.bin"), b"first").unwrap();
+    until("Ana's first file reaches Ben", &group, || {
+        ben.join("a.bin").exists()
+    })
+    .await;
+    let secret = noise(30_000, b"secret");
+    std::fs::write(out_a.join("secret.bin"), &secret).unwrap();
+    std::fs::create_dir_all(ana.join("inbox")).unwrap();
+    let sent = noise(20_000, b"sent");
+    std::fs::write(ana.join("inbox/in.bin"), &sent).unwrap();
+    let own = noise(20_000, b"own");
+    std::fs::write(ana.join("z.bin"), &own).unwrap();
+    let held = || std::fs::read(ben.join("z.bin")).ok().as_ref() == Some(&own);
+    until("Ana's own file reaches Ben", &group, held).await;
+    // Placed in path order, both paths are written before `z.bin`, so each would have reached Ben by now.
+    let recorded = writer_of(&group.ana, "notes/secret.bin");
+    let at_ben = std::fs::read(ben.join("notes/secret.bin")).ok();
+    let through = std::fs::read(out_b.join("in.bin")).ok();
+    assert_eq!(
+        recorded, None,
+        "a file outside Ana's folder is never recorded"
+    );
+    assert_eq!(
+        at_ben, None,
+        "a file outside Ana's folder never reaches Ben"
+    );
+    assert_eq!(
+        through, None,
+        "a received file is never written through Ben's link"
+    );
+    group.close().await;
+}
+
 /// **An idle directory wakes no step of its own:** opening it fires inotify (notify 8.2.0); svrn-docs
 /// rings/demo/runs/phone-home/2026-11-20, finding 3.
 #[tokio::test]
@@ -387,8 +455,8 @@ async fn a_hash_the_record_stopped_placing_is_refused_at_the_next_get() {
     );
 }
 
-/// **A step's act names its changes in the walk's order** (perf-2 e). Red with `buffered_unordered`: the 8 MB file
-/// named after files met after it.
+/// **A step's act names its changes in the order it looks at them** (perf-2 e). Red with `buffered_unordered`: the 8 MB
+/// file named after smaller ones.
 #[tokio::test]
 async fn a_step_s_act_names_its_changes_in_the_walk_s_order() {
     let (dir, ra) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -399,11 +467,13 @@ async fn a_step_s_act_names_its_changes_in_the_walk_s_order() {
     for k in 0..24 {
         std::fs::write(shared.join(format!("w{k:02}.bin")), b"").unwrap();
     }
-    let walked: Vec<String> = std::fs::read_dir(&shared)
+    let mut walked: Vec<String> = std::fs::read_dir(&shared)
         .unwrap()
         .flatten()
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
+    // Each new file waits to be still, so the step looks at it again among the paths that wait, which go by name.
+    walked.sort();
     for (i, name) in walked.iter().enumerate() {
         let len = if i == 0 { 8 << 20 } else { (24 - i) << 10 };
         std::fs::write(shared.join(name), noise(len, name.as_bytes())).unwrap();
@@ -421,7 +491,7 @@ async fn a_step_s_act_names_its_changes_in_the_walk_s_order() {
     ana.net().close().await;
     let mut named = walked.clone();
     named.sort_by_key(|n| line.find(n.as_str()));
-    assert_eq!(named, walked, "the act's order is the walk's");
+    assert_eq!(named, walked, "the act's order is the order looked at");
 }
 
 /// **A save by rename is synced, and a directory moved whole** (perf-2 f). Red with `Modify(Name)` events dropped: the
@@ -2196,6 +2266,208 @@ async fn a_paced_folder_is_said_on_its_row_and_its_change_waits_on_the_disk() {
     );
     assert!(shared.join("three.txt").exists());
     ana.net().close().await;
+}
+
+/// A path's window as a computer ships with it (svrngs-core pace.rs `Bounds`): what a finished file must not wait for.
+const WINDOW: Duration = Duration::from_secs(60);
+
+/// `bytes` written at `at` a MiB at a time, 100 ms apart, as a download or an export writes; when it began.
+async fn written_slowly(at: &Path, bytes: &[u8]) -> std::time::Instant {
+    let began = std::time::Instant::now();
+    let mut file = std::fs::File::create(at).unwrap();
+    for part in bytes.chunks(1 << 20) {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        std::io::Write::write_all(&mut file, part).unwrap();
+    }
+    began
+}
+
+/// Each version of `path` in Ana's own lines: its size, or none for a delete.
+fn ana_s_versions_of(node: &Node, path: &str) -> Vec<Option<u64>> {
+    let lines = lines_of(node, &actor_of(&signing(1)));
+    let changes = lines.into_iter().flat_map(|op| match op.kind.act {
+        RailAct::Synced { changes, .. } => changes,
+        _ => Vec::new(),
+    });
+    let named = changes.filter(|c| c.path.as_str() == path);
+    named.map(|c| c.now.map(|(_, size)| size)).collect()
+}
+
+/// **A file being written goes once, whole, without waiting out its window**, in place or renamed in; a temp name
+/// leaves as soon. Plant: 60 s each.
+#[tokio::test]
+async fn a_file_still_being_written_goes_once_whole_and_a_temp_name_leaves_as_soon() {
+    common::traced();
+    let group = Group::as_shipped().await;
+    let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (ana, ben) = (
+        both_ways(&group.ana, ra.path()).await,
+        both_ways(&group.ben, rb.path()).await,
+    );
+    for (name, written_as) in [
+        ("slow.bin", "slow.bin"),
+        ("renamed.bin", "renamed.bin.part"),
+    ] {
+        let whole = noise(8 << 20, name.as_bytes());
+        let began = written_slowly(&ana.join(written_as), &whole).await;
+        std::fs::rename(ana.join(written_as), ana.join(name)).unwrap();
+        let whole_at_ben = || std::fs::read(ben.join(name)).ok().as_ref() == Some(&whole);
+        until(
+            "the whole file reaches Ben, and no temp name",
+            &group,
+            || whole_at_ben() && !ben.join("renamed.bin.part").exists(),
+        )
+        .await;
+        let waited = began.elapsed();
+        assert!(waited < WINDOW, "{name} waited {waited:?}, a path's window");
+        let once = vec![Some(whole.len() as u64)];
+        assert_eq!(
+            ana_s_versions_of(&group.ana, name),
+            once,
+            "{name}: once, whole"
+        );
+        let part = ana_s_versions_of(&group.ana, "renamed.bin.part");
+        assert_eq!(
+            part,
+            vec![],
+            "a temp name still being written is never recorded"
+        );
+    }
+    // A temp name recorded whole, then renamed into place.
+    let began = std::time::Instant::now();
+    std::fs::write(ana.join("notes.txt.tmp"), b"notes").unwrap();
+    until("Ana's temp file reaches Ben", &group, || {
+        ben.join("notes.txt.tmp").exists()
+    })
+    .await;
+    std::fs::rename(ana.join("notes.txt.tmp"), ana.join("notes.txt")).unwrap();
+    until("the rename reaches Ben", &group, || {
+        ben.join("notes.txt").exists() && !ben.join("notes.txt.tmp").exists()
+    })
+    .await;
+    let waited = began.elapsed();
+    assert!(
+        waited < WINDOW,
+        "the temp name's delete waited {waited:?}, a path's window"
+    );
+    group.close().await;
+}
+
+/// `n` changes in Cy's folder, each replacing a version of Ben's, as a step that rewrote them writes: 219 bytes each.
+fn rewritten(n: usize) -> svrngs_core::SyncFolder {
+    use svrngs_core::{Change, ContentHash, Entry, SyncPath};
+    let path = |i: usize| SyncPath::parse(&format!("d{:03}/f{i:06}.txt", i / 500)).unwrap();
+    let change = |i: usize| Change {
+        path: path(i),
+        now: Some((
+            ContentHash::from_bytes(*blake3::hash(&i.to_le_bytes()).as_bytes()),
+            4,
+        )),
+        base: Some(Entry {
+            key: actor_of(&signing(2)),
+            seq: 7,
+            path: path(i),
+        }),
+    };
+    svrngs_core::SyncFolder {
+        folder: "Shared".into(),
+        changes: (0..n).map(change).collect(),
+    }
+}
+
+/// How many of `lines` `node` holds.
+fn holds(node: &Node, lines: &[svrngs_core::Op<svrngs_core::SignedOp>]) -> usize {
+    let held: std::collections::BTreeSet<_> = (lines_of(node, &lines[0].actor).into_iter())
+        .map(|op| op.id)
+        .collect();
+    lines.iter().filter(|l| held.contains(&l.id)).count()
+}
+
+/// Cy's next line after `lines`, a small one, and the rounds until Ana and Ben hold them all: a line its writer wrote
+/// later never waits behind one.
+async fn reach_everyone(
+    group: &Group,
+    mut lines: Vec<svrngs_core::Op<svrngs_core::SignedOp>>,
+    what: &str,
+) {
+    let next = svrngs_core::SyncFolder {
+        folder: "Shared".into(),
+        changes: rewritten(1).changes,
+    };
+    let ns = seed("films", 9).id();
+    lines.extend(
+        group
+            .cy
+            .rail()
+            .commit(&ns, &next)
+            .unwrap()
+            .unwrap()
+            .lines()
+            .to_vec(),
+    );
+    seen(what, group, || {
+        let held = (holds(&group.ana, &lines), holds(&group.ben, &lines));
+        (held == (lines.len(), lines.len()))
+            .then_some(())
+            .ok_or(format!("of {}, held {held:?}", lines.len()))
+    })
+    .await;
+}
+
+/// **An older build's line past 8 MiB reaches this build, and its writer's later lines too.** Plant: the 8 MiB read
+/// limit, as before.
+#[tokio::test]
+async fn an_older_build_s_long_line_reaches_this_build_and_its_writer_s_next_lines_too() {
+    let group = Group::over_quic().await;
+    let ns = seed("films", 9).id();
+    let first = group.cy.rail().commit(&ns, &rewritten(1)).unwrap().unwrap();
+    let last = first.lines().last().unwrap();
+    // Signed and held as Cy's own, past the bound this build writes within, as a build before it could have written.
+    let act = RailAct::Synced {
+        folder: "Shared".into(),
+        changes: rewritten(50_000).changes,
+    };
+    let long = svrngs_core::tests_support::after_in(&ns, &signing(3), last, last.ts_unix + 1, act);
+    let bytes = serde_json::to_vec(&long).unwrap().len();
+    assert!(
+        bytes > 8 << 20,
+        "a line of {bytes} bytes, past an older build's 8 MiB body"
+    );
+    assert_eq!(group.cy.rail().ingest_all(&ns, &[long.clone()]).unwrap(), 1);
+    reach_everyone(
+        &group,
+        vec![long],
+        "Cy's long line, and the next, reach Ana and Ben",
+    )
+    .await;
+    group.close().await;
+}
+
+/// **One change of 50,000 files reaches every member over QUIC, and its writer's next line too.** Plant: one
+/// 10.44 MiB line, which no member takes.
+#[tokio::test]
+async fn a_change_of_50_000_files_reaches_every_member_and_its_writer_s_next_line_too() {
+    let group = Group::over_quic().await;
+    let ns = seed("films", 9).id();
+    let written = group
+        .cy
+        .rail()
+        .commit(&ns, &rewritten(50_000))
+        .unwrap()
+        .unwrap();
+    let lines = written.lines().to_vec();
+    reach_everyone(
+        &group,
+        lines.clone(),
+        "Cy's change of 50,000 files reaches Ana and Ben",
+    )
+    .await;
+    let longest = lines
+        .iter()
+        .map(|l| serde_json::to_vec(l).unwrap().len())
+        .max();
+    assert!(longest <= Some(svrngs_core::LINE_MOST), "{longest:?} bytes");
+    group.close().await;
 }
 
 // ── Bytes an app placed, by hash, with a lifetime (onair-blob) ────────

@@ -153,6 +153,22 @@ fn device_of(dir: &Path) -> Option<Option<u64>> {
     Some(on)
 }
 
+/// Watches each of `made` and each directory under it, watching before listing: notify 8.2.0 lists a new directory
+/// first (inotify.rs `add_watch`).
+pub(super) fn watch_made<W: notify::Watcher>(mut w: W, mut made: Vec<PathBuf>) -> W {
+    // FSEvents and ReadDirectoryChangesW watch a tree whole, so no directory under it waits on a watch of its own.
+    let inotify = cfg!(any(target_os = "linux", target_os = "android"));
+    while let Some(at) = made.pop().filter(|_| inotify) {
+        let watched = w.watch(&at, RecursiveMode::Recursive);
+        let listed = std::fs::read_dir(&at);
+        tracing::debug!(target: "folder", dir = %at.display(), watched = ?watched.err(), listed = listed.is_ok(), "synced: a directory made, watched before it is listed, so one made in it is listed or told");
+        let under = listed.into_iter().flatten().flatten();
+        let under = under.filter(|d| d.file_type().is_ok_and(|t| t.is_dir()));
+        made.extend(under.map(|d| d.path()));
+    }
+    w
+}
+
 /// What this computer last took or wrote at a path: the record's entry, and
 /// the file's mtime then.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -244,17 +260,15 @@ impl Folders {
 
     /// The device a folder's directory was on when shared, kept beside its kept state; none before it was kept.
     fn kept_device(&self, group: &str, folder: &str) -> Option<u64> {
-        let at = self
-            .data_dir
-            .join(format!("synced-{group}-{folder}.device"));
+        let name = format!("synced-{group}-{folder}.device");
+        let at = self.data_dir.join(name);
         std::fs::read_to_string(at).ok()?.trim().parse().ok()
     }
 
     /// Keeps the device a folder's directory is on, so a step on an unplugged disk's empty mount point is refused.
     fn keep_device(&self, group: &str, folder: &str, on: u64) -> Result<(), FolderError> {
-        let at = self
-            .data_dir
-            .join(format!("synced-{group}-{folder}.device"));
+        let name = format!("synced-{group}-{folder}.device");
+        let at = self.data_dir.join(name);
         tracing::debug!(target: "folder", namespace = group, folder, on, "synced: the device the folder's directory is on, kept");
         write_whole(&at, on.to_string().as_bytes())
     }
@@ -314,11 +328,14 @@ impl Folders {
             let opened = |e: &notify::Event| e.kind.is_access() && e.kind != Access(Close(AccessMode::Write));
             let arm = || {
                 let told = tx.clone();
-                notify::recommended_watcher(move |e: notify::Result<notify::Event>| match e {
+                let handler = move |e: notify::Result<notify::Event>| match e {
                     Ok(e) if opened(&e) => tracing::trace!(target: "folder", paths = ?e.paths, "synced: not woken by an open"),
                     e => drop(told.send(e)),
-                })
+                };
+                // The walk follows no link, so neither does the watch: a linked tree elsewhere is not the folder's.
+                notify::RecommendedWatcher::new(handler, notify::Config::default().with_follow_symlinks(false))
                 .and_then(|mut w| w.watch(&dir, RecursiveMode::Recursive).map(|()| w))
+                .map(|w| watch_made(w, vec![dir.clone()]))
             };
             let mut watching = arm();
             let every = match &watching {
@@ -388,14 +405,19 @@ impl Folders {
                         while let Ok(e) = events.try_recv() {
                             said.push(Some(e));
                         }
-                        let mut paths = BTreeSet::new();
-                        let mut whole = false;
+                        let (mut paths, mut made, mut whole) = (BTreeSet::new(), Vec::new(), false);
                         for e in said.into_iter().flatten() {
                             match e {
-                                Ok(e) if !e.need_rescan() => paths.extend(e.paths),
+                                Ok(e) if !e.need_rescan() => {
+                                    let to = e.kind.is_create() || matches!(e.kind, notify::EventKind::Modify(notify::event::ModifyKind::Name(_)));
+                                    made.extend(e.paths.iter().filter(|p| to && std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir())).cloned());
+                                    paths.extend(e.paths);
+                                }
                                 _ => whole = true,
                             }
                         }
+                        // Dropped events may have named a directory made, so a rescan watches every directory again.
+                        watching = watching.map(|w| watch_made(w, if whole { vec![dir.clone()] } else { made }));
                         if whole {
                             tracing::debug!(target: "folder", namespace = group, folder, "synced: the OS says it dropped events, so the directory is walked whole");
                             Look::Everything
@@ -441,17 +463,12 @@ impl Folders {
                     return false;
                 }
             };
-            let Some(key) = kept
-                .iter()
-                .find(|(_, d)| d.as_path() == dir)
-                .map(|(k, _)| k.clone())
-            else {
+            let found = kept.iter().find(|(_, d)| d.as_path() == dir);
+            let Some(key) = found.map(|(k, _)| k.clone()) else {
                 return false;
             };
-            let rest = kept
-                .iter()
-                .filter(|(k, _)| **k != key)
-                .map(|((g, _), d)| (g, d));
+            let rest = kept.iter().filter(|(k, _)| **k != key);
+            let rest = rest.map(|((g, _), d)| (g, d));
             stopped = self.write_kept(rest).map(|()| key.clone());
             stopped.is_ok() && kept.remove(&key).is_some()
         });
@@ -478,10 +495,8 @@ impl Folders {
         let all = self.waiting.borrow();
         let here = all.iter().filter(|((g, _), _)| g == group);
         let who = |k: &String| register.members.get(k).map(|m| m.person.clone());
-        Some(
-            here.flat_map(|(_, on)| on.iter().map(|(k, n)| (who(k), *n)))
-                .collect(),
-        )
+        let writers = here.flat_map(|(_, on)| on.iter().map(|(k, n)| (who(k), *n)));
+        Some(writers.collect())
     }
 
     /// Every path with more than one version in `group`'s folders kept in `dirs`, for `/v1/groups`; `None` when its
@@ -492,11 +507,8 @@ impl Folders {
         for dir in dirs {
             let folder = folder_of(dir, group);
             let mut heads: BTreeMap<&SyncPath, Vec<SyncPath>> = BTreeMap::new();
-            for p in read
-                .placed
-                .iter()
-                .filter(|p| p.folder == folder && !p.path.never_synced())
-            {
+            let here = |p: &&Placed| p.folder == folder && !p.path.never_synced();
+            for p in read.placed.iter().filter(here) {
                 heads.entry(&p.entry.path).or_default().push(p.path.clone());
             }
             // The layout's order: each path's first version is the one at it.
@@ -516,11 +528,8 @@ impl Folders {
     pub(crate) async fn keep_versions(&self, k: &super::Keeping) -> Result<(), FolderError> {
         let folder = folder_of(&k.dir, &k.group);
         let read = self.layout(&k.group)?;
-        let heads = read
-            .placed
-            .iter()
-            .filter(|p| p.folder == folder && p.entry.path == k.path);
-        let heads: Vec<&Placed> = heads.collect();
+        let at = |p: &&Placed| p.folder == folder && p.entry.path == k.path;
+        let heads: Vec<&Placed> = read.placed.iter().filter(at).collect();
         let chosen = k.keep.as_ref().map(|c| heads.iter().find(|p| p.path == *c));
         let change = |p: &Placed, path: &SyncPath, now: bool| Change {
             path: path.clone(),
@@ -560,9 +569,8 @@ impl Folders {
     /// Which of `dirs` have changes that wait, and why, for `/v1/groups`.
     pub(crate) fn waits_of(&self, dirs: &[PathBuf]) -> Vec<(PathBuf, super::pacing::Waits)> {
         let waits = self.waits.borrow();
-        dirs.iter()
-            .filter_map(|d| Some((d.clone(), *waits.get(d)?)))
-            .collect()
+        let waiting = |d: &PathBuf| Some((d.clone(), *waits.get(d)?));
+        dirs.iter().filter_map(waiting).collect()
     }
 
     /// Who stands in `group`, as [`crate::RingRail::standings`] reads it;
@@ -659,10 +667,8 @@ impl Folders {
         let mut changes = Vec::new();
         let mut taken = BTreeMap::new();
         // What the record places at each path of this folder, so a file never held with those bytes is adopted.
-        let here = placed
-            .placed
-            .iter()
-            .filter(|p| p.folder == folder && !p.beside);
+        let ours = |p: &&Placed| p.folder == folder && !p.beside;
+        let here = placed.placed.iter().filter(ours);
         let at: BTreeMap<&SyncPath, &Placed> = here.map(|p| (&p.path, p)).collect();
         let (mut seen, mut found, mut known) = (BTreeSet::new(), Vec::new(), None);
         // What this step took or fetched, held from the store's sweep until
@@ -672,8 +678,8 @@ impl Folders {
         // What is looked at: every file, or what the OS named; and under
         // which paths a file held but not found is a delete.
         let (walked, scopes) = match look {
-            Look::Everything => (self.walk(dir, "")?, vec![String::new()]),
-            Look::Paths(paths) => self.look_at(dir, paths)?,
+            Look::Everything => (Self::walk(dir, "")?, vec![String::new()]),
+            Look::Paths(paths) => Self::look_at(dir, paths)?,
         };
         let (walk_ms, t) = (ms(t), Instant::now());
         for (rel, path, meta) in walked {
@@ -706,8 +712,9 @@ impl Folders {
             tracing::debug!(target: "folder", folder, path = %rel, size = meta.len(), mtime = ?meta.modified().ok(), ?was, "synced: found on disk, changed since it was last held");
             found.push((rel, path, meta));
         }
-        // A path changed again within its window, or while this computer is paced, waits on the disk (pacing.rs).
-        found.retain(|(rel, ..)| pace.goes(rel, now));
+        // A path not yet still, changed again within its window, or while this computer is paced, waits on the disk.
+        found
+            .retain(|(rel, _, meta)| pace.goes(rel, Some((meta.len(), meta.modified().ok())), now));
         // Taken several at once, each answered in the walk's order, never
         // the order the imports finished: the act names them so (perf-2 e).
         let took = n0_future::stream::iter(found)
@@ -749,7 +756,7 @@ impl Folders {
         changes.extend(
             held.iter()
                 .filter(|(rel, _)| !seen.contains(*rel) && scopes.iter().any(|s| under(rel, s)))
-                .filter(|(rel, _)| pace.goes(rel, now))
+                .filter(|(rel, _)| pace.goes(rel, None, now))
                 .map(|(rel, h)| Change {
                     path: rel.clone(),
                     now: None,
@@ -792,11 +799,8 @@ impl Folders {
             _ => self.layout(group)?,
         };
         let awaiting = placed.awaiting.clone();
-        let placed: Vec<&Placed> = placed
-            .placed
-            .iter()
-            .filter(|p| p.folder == folder && !p.path.never_synced())
-            .collect();
+        let ours = |p: &&Placed| p.folder == folder && !p.path.never_synced();
+        let placed: Vec<&Placed> = placed.placed.iter().filter(ours).collect();
         let (fetched, unwritten, waiting) = self
             .apply(
                 dir,

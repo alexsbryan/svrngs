@@ -219,6 +219,10 @@ impl RingRail {
                 "This computer can write at most {} entries in a group at once. Split the batch.",
                 self.bounds().data_an_hour
             ))),
+            Err(Refused::TooLarge) => Err(RailError::Rejected(format!(
+                "One entry in a group's record holds at most {} MiB, and this is more. Split it.",
+                svrngs_core::LINE_MOST >> 20
+            ))),
             Err(Refused::Uncounted(why)) => Err(RailError::Rejected(why.to_string())),
             Err(Refused::Paced { retry_after }) => Err(RailError::Paced { retry_after }),
         }

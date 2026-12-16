@@ -38,7 +38,8 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
            "rusqlite", "sqlx", "notify", "mio"}
 BUDGET = {
     # Main's 3,643 and record-bounds' 484 (canon can-835d411b7d42, amended as can-26844eb26924): 4,127.
-    "crates/svrngs-core": 4128,
+    # A line held to one exchange's budget, a folder's change split into lines that fit, 22 approved on 2026-12-14: 4,149.
+    "crates/svrngs-core": 4150,
     # Main's 44,257 (its cap 44,260: #47, #49, a restarted peer's redial) and broadcast's 1,298 over their merge base,
     # within its approved +1,302 on 470243d29 and +16 of 2026-12-10 (the silent rest, the pace's ceiling): 45,555.
     # #52's approved 20 and the 3 its base held under the cap, lost in that merge: 45,578.
@@ -54,11 +55,14 @@ BUDGET = {
     # Shared app records, fetch guards, upstream targets and loopback bindings (#64) cut 4 from 47,602.
     # The Android release changes in #65 cut 2 more, to 47,596.
     # Locked writes, exact receipts and Keeper ownership, 279 approved after cutting 36 on 2026-12-13, take 47,596 to 47,875.
-    # A visit names only its group's lends, since the Visit stays in that group's record (LENDING_SCOPE), 4; one cut: 47,878.
+    # Four folder faults (a file still being written, a line too long to send, an unwatched new directory, a linked
+    # directory), 54 approved on 2026-12-14 after cutting 26: 47,929.
+    # A visit names only its group's lends, since the Visit stays in that group's record (LENDING_SCOPE), 4; one cut.
     # Group settings (operator-approved raise, 2026-12-16), after a lean rebuild of the pre-lean 49,791 put the rules in
     # eudoxia: the door's read and check of a group's record (door/house.rs 606, door/governed.rs 443, door.rs 260),
-    # a governed lend's terms (lend/governed.rs 210), what a member shares (shared.rs 161), the rest in 18 files, 2,087.
-    ".": 49966,
+    # a governed lend's terms (lend/governed.rs 210), what a member shares (shared.rs 161), the rest in 18 files, 2,087;
+    # 49,965 on its own, 50,014 merged with the folder faults above.
+    ".": 50015,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # Group settings (approved with the same raise): the Group rules page (index.js 408, house.js 349), the rest 89, 846.

@@ -23,6 +23,9 @@ open up, run and change one: [Examples](../docs/guide/examples.md).
 searches for each friend), `doc/` (a document written together), [`drop/`](drop/) (short notes and
 files), and `club/` (one model lent to whole rings, each by its own key;
 its fixture backend so far).
+[Shoebox](https://github.com/alexsbryan/shoebox), in a repository of its own,
+keeps every version of a group's folder and lends a page to browse them and
+put any back.
 
 **Yours alone**: a program on your computer, for you, that asks svrngs.
 `pantry/` (every friend's model behind one address), `model-kit/` (eight

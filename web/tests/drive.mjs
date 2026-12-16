@@ -174,7 +174,10 @@ async function httpChecks(a) {
 
 const server = await serve(args.site);
 const origin = `http://127.0.0.1:${server.address().port}/`;
-const { context, close } = await launch(args.engine);
+// A browser of its own (page.mjs `launch`, `own`): this page's reopens failed
+// fast, "WebKit encountered an internal error", only in a whole run's shared
+// WebKit, once as three contexts there failed at one moment; alone it passed.
+const { context, close } = await launch(args.engine, { own: true });
 const away = await offline(context);
 const logs = [];
 try {

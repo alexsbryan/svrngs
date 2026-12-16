@@ -346,7 +346,8 @@ async function opened(context) {
 // `unopened`: a context svrngs opened no host in, as a browser no open
 // reached (give-session). With `own`, a browser of its own, never the run's shared one: for a
 // driver whose run can crash Playwright's server, so the crash ends this
-// driver alone (harness.rs `browsers`; navigate.mjs).
+// driver alone (harness.rs `browsers`; navigate.mjs), or whose page another
+// test's context in the shared WebKit can fail (drive.mjs).
 // A context in `browser`.
 const inside = async (browser, options) => ({
   browser,
