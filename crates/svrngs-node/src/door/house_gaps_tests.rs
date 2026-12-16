@@ -653,12 +653,13 @@ fn requests_judging_one_house_at_once_never_lose_what_it_verified() {
                             let state = state.unwrap();
                             let asked = use_of(&server(), member("Mira-key"));
                             let d = group::check(&state, &offer(&server()), &asked);
-                            (answer_of(d, false, None), n)
+                            // Read in the turn, as the door reads them: between turns another may be mid-write.
+                            let kept = read_kept(at.as_path(), GROUP);
+                            let writers = kept.expect("the house's file reads").writers.len();
+                            (answer_of(d, false, None), n, writers)
                         };
-                        let (a, n) = rt.block_on(groups.turn(GROUP, judge)).unwrap();
+                        let (a, n, writers) = rt.block_on(groups.turn(GROUP, judge)).unwrap();
                         assert_eq!(a.verdict, Verdict::Permitted, "round {round}, {n} entries");
-                        let kept = read_kept(dir.path(), GROUP);
-                        let writers = kept.expect("the house's file reads").writers.len();
                         assert!(
                             writers >= seen,
                             "round {round}: {writers} writers after {seen}"
