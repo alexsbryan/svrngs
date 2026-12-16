@@ -59,7 +59,7 @@ pub(crate) fn says(re: &str) -> Value {
 }
 
 /// The address `who`'s own **House rules** link holds: their computer's
-/// copy (doc.py `rules_at`), as their home page lists it.
+/// copy (doc.py `rules_at`), as their home page lists it, once it has arrived.
 pub(crate) async fn rules_at(who: &Person, group: &str) -> String {
     let people = who.get(&format!("/v1/rail/people?namespace={group}")).await;
     let people = people["people"].as_array().cloned().unwrap_or_default();
@@ -68,14 +68,24 @@ pub(crate) async fn rules_at(who: &Person, group: &str) -> String {
         .find(|p| p["person"] == who.name.as_str() && p["device"] == "computer")
         .map(|p| p["key"].clone())
         .expect("the person's computer is in the group");
-    let lends = who.get(&format!("/v1/lends?namespace={group}")).await;
-    let lends = lends["lent"].as_array().cloned().unwrap_or_default();
-    lends
-        .iter()
-        .find(|l| l["kind"] == "House-rules" && l["key"] == key)
-        .and_then(|l| l["origin"].as_str())
-        .unwrap_or_else(|| panic!("{} lists no House rules of its own: {lends:#?}", who.name))
-        .to_string()
+    // Brought apps arrive "in a few seconds" (house_rules step 5): a folder takes a new file once it is still (#68).
+    let by = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        let lends = who.get(&format!("/v1/lends?namespace={group}")).await;
+        let lends = lends["lent"].as_array().cloned().unwrap_or_default();
+        let own = lends
+            .iter()
+            .find(|l| l["kind"] == "House-rules" && l["key"] == key);
+        if let Some(origin) = own.and_then(|l| l["origin"].as_str()) {
+            return origin.to_string();
+        }
+        assert!(
+            std::time::Instant::now() < by,
+            "{} lists no House rules of its own: {lends:#?}",
+            who.name
+        );
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
 }
 
 scene!(
