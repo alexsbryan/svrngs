@@ -89,13 +89,22 @@ fn declared(names: &Names, resource: &str, port: u16, groups: &[&str]) -> serde_
 
 /// Another app's stand-in: each command logged as airlock-sim logs one that ran. No interlock: that is the app's.
 async fn recorder(dir: &std::path::Path, read: &'static str) -> (u16, std::path::PathBuf) {
+    holding(dir, read, None).await
+}
+
+/// [`recorder`], each command's answer kept back after its receipt is logged, until `hold` is notified.
+async fn holding(
+    dir: &std::path::Path,
+    read: &'static str,
+    hold: Option<std::sync::Arc<tokio::sync::Notify>>,
+) -> (u16, std::path::PathBuf) {
     let log = dir.join(format!("effects-{}.jsonl", rand_suffix()));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let kept = log.clone();
     tokio::spawn(async move {
         while let Ok((mut sock, _)) = listener.accept().await {
-            let kept = kept.clone();
+            let (kept, hold) = (kept.clone(), hold.clone());
             tokio::spawn(async move {
                 let mut got = Vec::new();
                 let (head, body) = loop {
@@ -131,6 +140,9 @@ async fn recorder(dir: &std::path::Path, read: &'static str) -> (u16, std::path:
                             .unwrap();
                         std::io::Write::write_all(&mut file, format!("{line}\n").as_bytes())
                             .unwrap();
+                        if let Some(hold) = &hold {
+                            hold.notified().await;
+                        }
                         ("200 OK", serde_json::json!({ "ran": verb }))
                     }
                     ("GET", None) if path == read => {
@@ -719,4 +731,147 @@ async fn a_listed_keys_holder_sends_a_governed_lend_no_command() {
     assert_eq!(status, 403, "{said}");
     assert!(said.contains("closed"), "{said}");
     assert_eq!(effects(&log).len(), 0, "nothing reached the printer");
+}
+
+/// house-review's stall: a command admitted, then held at its handoff while an approval is withdrawn, is never sent.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_held_at_its_handoff_is_never_sent_once_an_approval_is_withdrawn() {
+    let names = Names {
+        resource: "kiln",
+        ..FAMILIAR
+    };
+    let world = World::new(|dir| {
+        let rail = svrngs_runtime::RingRail::new(dir, std::sync::Arc::new(super::signing(1)));
+        let people = [("ada", 1), ("cy", 3), ("dee", 4)].map(|(p, k)| {
+            (
+                svrngs_node::Person::parse(p).unwrap(),
+                vec![svrngs_node::actor_of(&super::signing(k))],
+            )
+        });
+        rail.set_seed(
+            MAKER,
+            &svrngs_node::Roster::new(people.into_iter().collect()),
+        )
+        .unwrap();
+    })
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let (_sim, port, _sensor, log) = printer(dir.path()).await;
+    let res = names.resource;
+    let governed = |groups: &[&str]| {
+        let mut lend = declared(&names, res, port, groups);
+        lend["governed"]["requires"] = serde_json::json!([MAKER]);
+        lend
+    };
+    world.lend(res, governed(&[NS]));
+    let bo: SocketAddr = world.as_key(2, Alpn::Member).await;
+    let (set, ok) = (names.set_on(res), names.at(240));
+    let mut rec = Record::new();
+    let room = canon_core::ActKind::Ratification {
+        text: "Everyone agrees.".into(),
+        rule: canon_core::Ratify::Unanimous,
+        scope: Some(house()),
+        governs: Some(canon_core::Governs::All),
+        personal: None,
+    };
+    let room = rec.write(&world, CY, room);
+    rec.write(&world, DEE, yes(&room));
+    rec.write(&world, ADA, yes(&room));
+    let adopt = |rec: &mut Record| {
+        let grant = rec.write(&world, CY, approval(&names, res, true, &[2]));
+        rec.write(&world, CY, placed(&grant));
+        rec.write(&world, DEE, yes(&grant));
+        rec.write(&world, ADA, yes(&grant));
+        grant
+    };
+    let grant = adopt(&mut rec);
+    // One command admitted and held at its handoff, `withdraw` run while it waits; its answer once let go.
+    let held = async |withdraw: &mut dyn FnMut()| {
+        let stall = svrngs_node::door::stall::Stall::at_handoff(world.dir.path(), res);
+        let (set, ok) = (set.clone(), ok.clone());
+        let ask = tokio::spawn(async move {
+            let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
+            on(&mut sock, "POST", &set, JSON, &ok).await
+        });
+        tokio::time::timeout(Duration::from_secs(10), stall.reached())
+            .await
+            .expect("admitted, then held");
+        withdraw();
+        stall.release();
+        ask.await.unwrap()
+    };
+
+    // Let go unwithdrawn: sent, one effect.
+    let (status, said) = held(&mut || {}).await;
+    assert_eq!(
+        (status, effects(&log).len()),
+        (200, 1),
+        "unwithdrawn: {said}"
+    );
+
+    // The house withdraws while it waits: never sent, refused as closed.
+    let (status, said) = held(&mut || {
+        let out = rec.write(
+            &world,
+            CY,
+            canon_core::ActKind::Retract {
+                target: grant.clone(),
+                rationale: "out".into(),
+            },
+        );
+        rec.write(&world, DEE, yes(&out));
+        rec.write(&world, ADA, yes(&out));
+    })
+    .await;
+    assert_eq!(
+        (status, effects(&log).len()),
+        (403, 1),
+        "the house withdrew at the handoff: {said}"
+    );
+    assert!(said.contains("closed"), "{said}");
+
+    // Approved again; its owner withdraws while it waits: never sent.
+    adopt(&mut rec);
+    let (status, said) = held(&mut || world.lend(res, governed(&[]))).await;
+    assert_eq!(
+        (status, effects(&log).len()),
+        (403, 1),
+        "its owner withdrew at the handoff: {said}"
+    );
+}
+
+/// A command already handed off when its owner withdraws: received, and the door says it was sent, never "not sent".
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_withdrawn_after_its_handoff_is_said_to_have_been_sent() {
+    let names = Names {
+        resource: "quorl-9",
+        ..UNFAMILIAR
+    };
+    let world = World::new(|_| {}).await;
+    let dir = tempfile::tempdir().unwrap();
+    let hold = std::sync::Arc::new(tokio::sync::Notify::new());
+    let (port, log) = holding(dir.path(), names.read, Some(hold.clone())).await;
+    let res = names.resource;
+    world.lend(res, declared(&names, res, port, &[NS]));
+    let bo: SocketAddr = world.as_key(2, Alpn::Member).await;
+    let (set, ok) = (names.set_on(res), names.at(240));
+    let ask = tokio::spawn(async move {
+        let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
+        on(&mut sock, "POST", &set, JSON, &ok).await
+    });
+    for _ in 0..200 {
+        if !effects(&log).is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(effects(&log).len(), 1, "handed off and received");
+    world.lend(res, declared(&names, res, port, &[]));
+    let (status, said) = ask.await.unwrap();
+    hold.notify_one();
+    assert_eq!(status, 403, "{said}");
+    assert!(
+        said.contains("before it was withdrawn"),
+        "said to have been sent: {said}"
+    );
 }

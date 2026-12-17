@@ -1192,8 +1192,11 @@ lifted there only as the procedure the house chose for that room says, never
 by undoing that procedure under the older reading; an approval is a rule whose text is
 canonical JSON naming the lender, resource, verb, key and people, and
 nothing else counts. The door matches those to the lend, and eudoxia
-composes the lender's yes and each house's answer, last before the command
-is handed over (`crates/svrngs-node/src/door/governed/`). A listed key names no person, so
+composes the lender's yes and each house's answer when the command is
+admitted, and again once its connection to the service is open, last before
+it is handed over (door.rs `handoff`): a withdrawal the door knows of by
+then sends nothing, and one after the handoff is said as sent, since the
+command may have run (`crates/svrngs-node/src/door/governed/`). A listed key names no person, so
 it sends a governed lend no command. The house's people
 are the house: from `spans`, every computer builds canon's own grants of a
 say in memory — a `house:<group>` grant at each `joined`, a withdrawal at

@@ -64,7 +64,9 @@ BUDGET = {
     # Demo 3's governed exact commands at the door and apps/airlock-sim, the other 142: 48,378.
     # Demo 3's makerspace approval: canon 0.8.0's institution reader for a house's room, eudoxia composing it with the
     # lender's, a listed key and a raw port refused on a governed lend; 297 approved on 2026-12-17 after cutting 4: 48,675.
-    ".": 48676,
+    # The stall at a command's handoff: the use and a governed command judged again once the connection is open, a cut
+    # after it said as sent, and the test's pause; 103 of the 270 approved on 2026-12-17: 48,778.
+    ".": 48779,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.

@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -47,6 +47,8 @@ pub(crate) mod governed;
 pub mod limit;
 pub(crate) mod mine;
 pub(crate) mod named;
+#[cfg(any(test, feature = "test-support"))]
+pub mod stall;
 pub mod tcp;
 pub mod udp;
 pub(crate) mod usage;
@@ -787,7 +789,7 @@ pub(crate) fn splice<H: Send + 'static>(
 
 /// Whose use an answer is cut by (AGENTS 9): a member's or pass holder's device, or a guest's visit key. An owner never
 /// loses their own lend.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 enum Watched {
     Member(String),
     Guest(String),
@@ -842,44 +844,51 @@ fn withdrawn(
         let first = tokio::time::Instant::now() + (udp::SWEEP - into);
         let mut every = tokio::time::interval_at(first, udp::SWEEP);
         loop {
-            // A listed key's use, each fact by name: (its signer removed by a
-            // group held here, its holder removed, its entry still listed).
-            let mut facts = None;
-            let let_in = match &watched {
-                Watched::Member(device) => udp::stands(&door, device, &lend),
-                Watched::Guest(key) => {
-                    udp::live(&door, &lend).is_ok_and(|l| guest_admitted(&door.rail, key, &l))
-                }
-                Watched::Vouched(by, holder) => {
-                    let removed = |k: &str| door.rail.removed_anywhere(k).is_some();
-                    // By its key and stamp, so its limit changed keeps it.
-                    let same = |k: &lend::Key| k.key == by.key && k.since() == by.since();
-                    let listed =
-                        udp::live(&door, &lend).is_ok_and(|l| l.terms.keys.iter().any(same));
-                    *facts.insert((removed(by.key.as_str()), removed(holder), listed))
-                        == (false, false, true)
-                }
-            };
-            // A lock held past its grace cuts all but the lender's own.
-            let device = match &watched {
-                Watched::Member(device) => Some(device.as_str()),
-                _ => None,
-            };
-            let linked = matches!(watched, Watched::Vouched(..));
-            let cut = match mine::past_grace(&door, &lend, device) {
-                Some(held) if let_in => Cut::Held(held, linked),
-                _ => Cut::Withdrawn,
-            };
-            let let_in = let_in && matches!(cut, Cut::Withdrawn);
-            // No clock, no pass judged: as at the door ([`unix_now`]).
-            let live = rules::recheck(&door.key, lend.name.as_str(), let_in, until, unix_now());
-            if !live {
-                tracing::debug!(target: "door", lend = %lend.name, ?watched, until, let_in, ?facts, "door: a use no longer let in — its standing or visit gone, or its lender's lock past its grace; for a listed key's use, its facts (signer removed, holder removed, still listed, unlisted too when its declaration cannot be read); or the pass carrying it lapsed, by the community profile's rules — so it is cut");
+            if let Some(cut) = standing(&door, &lend, &watched, until) {
                 return cut;
             }
             every.tick().await;
         }
     }
+}
+
+/// Why `watched`, let into `lend`, would no longer be, asked now by the decision that let it in; none while it stands.
+fn standing(door: &Door, lend: &Lend, watched: &Watched, until: Option<i64>) -> Option<Cut> {
+    // A listed key's use, each fact by name: (its signer removed by a
+    // group held here, its holder removed, its entry still listed).
+    let mut facts = None;
+    let let_in = match watched {
+        Watched::Member(device) => udp::stands(door, device, lend),
+        Watched::Guest(key) => {
+            udp::live(door, lend).is_ok_and(|l| guest_admitted(&door.rail, key, &l))
+        }
+        Watched::Vouched(by, holder) => {
+            let removed = |k: &str| door.rail.removed_anywhere(k).is_some();
+            // By its key and stamp, so its limit changed keeps it.
+            let same = |k: &lend::Key| k.key == by.key && k.since() == by.since();
+            let listed = udp::live(door, lend).is_ok_and(|l| l.terms.keys.iter().any(same));
+            *facts.insert((removed(by.key.as_str()), removed(holder), listed))
+                == (false, false, true)
+        }
+    };
+    // A lock held past its grace cuts all but the lender's own.
+    let device = match watched {
+        Watched::Member(device) => Some(device.as_str()),
+        _ => None,
+    };
+    let linked = matches!(watched, Watched::Vouched(..));
+    let cut = match mine::past_grace(door, lend, device) {
+        Some(held) if let_in => Cut::Held(held, linked),
+        _ => Cut::Withdrawn,
+    };
+    let let_in = let_in && matches!(cut, Cut::Withdrawn);
+    // No clock, no pass judged: as at the door ([`unix_now`]).
+    let live = rules::recheck(&door.key, lend.name.as_str(), let_in, until, unix_now());
+    if !live {
+        tracing::debug!(target: "door", lend = %lend.name, ?watched, until, let_in, ?facts, "door: a use no longer let in — its standing or visit gone, or its lender's lock past its grace; for a listed key's use, its facts (signer removed, holder removed, still listed, unlisted too when its declaration cannot be read); or the pass carrying it lapsed, by the community profile's rules — so it is cut");
+        return Some(cut);
+    }
+    None
 }
 
 /// Whether the guest with visit key `key` would be let into `lend` now: [`guest_of`]'s decision asked again, never a
@@ -1534,7 +1543,7 @@ async fn carry_vouched(
         path,
         req,
         carried,
-        (true, None),
+        (true, None, None),
     )
     .await
 }
@@ -1807,13 +1816,14 @@ pub(crate) async fn lend_for(
         return Err(refuse(Kind::Kept, words));
     }
     // A governed lend's exact request, rebuilt from its declaration, or nothing sent (APP_CONTRACT "Exact commands").
-    let mut commanded = None;
+    let (mut commanded, mut frozen) = (None, None);
     if let Some(governed) = &lend.terms.governed {
         let (exact, asked) = governed::rebuilt(governed, &service_path, req).await.map_err(|why| {
             tracing::info!(target: "door", actor, lend = %lend.name, why, "door: refused — not a command or read its lend declares");
             refuse(Kind::Path, why)
         })?;
         req = exact;
+        frozen = asked.map(|(c, n)| (governed.resource.clone(), c.clone(), n));
         commanded = asked
             .filter(|_| !governed.requires.is_empty())
             .map(|a| (governed, a));
@@ -1933,28 +1943,10 @@ pub(crate) async fn lend_for(
         matches!(who, Who::Member(_)) && asker.host.is_none() && req.method() == Method::GET;
     let takes = takes && req.headers().contains_key(named::BLOB_HEADER);
     let named = takes.then(|| (reading.cloned(), asker.group.clone()));
-    // The lender's and each required house's approval, composed by eudoxia, last after every wait (APP_CONTRACT).
-    if let Some((governed, asked)) = commanded {
-        let me = hex::encode(door.key);
-        let now = unix_now().ok_or_else(|| "this computer's clock can't be read".to_string());
-        let judged = now.and_then(|now| {
-            governed::house::judged(&door.rail, &me, (governed, asked), actor, now)
-        });
-        match judged {
-            Ok(None) => {}
-            Ok(Some(no)) => {
-                tracing::info!(target: "door", actor, lend = %lend.name, no, "door: refused — not every party it requires approves this command");
-                let words = format!(
-                    "{no} not approved {} of {} for you",
-                    asked.0.verb, lend.name
-                );
-                return Err(refuse(Kind::Closed, words));
-            }
-            Err(why) => {
-                tracing::warn!(target: "door", actor, lend = %lend.name, why, "door: refused — a party it requires can't be judged");
-                return Err(refuse(Kind::Fault, why));
-            }
-        }
+    // The lender's and each required house's approval, composed by eudoxia, after every wait (APP_CONTRACT); again at
+    // the handoff ([`handoff`]).
+    if let Some(commanded) = commanded {
+        approved(door, &lend, commanded, actor)?;
     }
     let Asker { group, person, .. } = &asker;
     let known = (group.clone(), person.clone(), asker.actor.clone());
@@ -1965,7 +1957,7 @@ pub(crate) async fn lend_for(
         service_path,
         req,
         (share, held, watched, secret),
-        (!matches!(who, Who::Own(_)), named),
+        (!matches!(who, Who::Own(_)), named, frozen),
     )
     .await
 }
@@ -2127,24 +2119,32 @@ pub(crate) fn held_words(lender: Option<&str>, name: &LendName, held: Hold) -> S
     }
 }
 
-/// Sends `request` on a new checked HTTP/1 connection to the service, with upgrades; else why, at warn: nothing takes
-/// it, not as approved, no answer.
+/// Sends `request` to the service on a new checked HTTP/1 connection if `last` lets it in once open (else its refusal);
+/// else why.
 async fn send_to(
     (door, lend): (&Door, &Lend),
     request: axum::http::Request<Body>,
-) -> Result<axum::http::Response<hyper::body::Incoming>, Unsent> {
+    last: impl FnOnce() -> Result<(), Response>,
+) -> Result<Result<axum::http::Response<hyper::body::Incoming>, Unsent>, Response> {
     let target = target(door, lend);
     let bound = target.open().await;
     self::judged(door, lend, bound.as_ref().map(drop).map_err(|u| *u));
-    let tcp = bound?.stream();
+    let tcp = match bound {
+        Ok(bound) => bound.stream(),
+        Err(unsent) => return Ok(Err(unsent)),
+    };
     let lend = lend.name.as_str();
     let handshake = hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(tcp));
     let shaken = handshake.await.inspect_err(|e| {
         tracing::warn!(target: "door", lend, error = %e, "door: no HTTP/1 connection to the lend's service");
     });
     let Ok((mut sender, conn)) = shaken else {
-        return Err(target.away().await);
+        return Ok(Err(target.away().await));
     };
+    #[cfg(any(test, feature = "test-support"))]
+    stall::pause(&door.data_dir, lend).await;
+    // Nothing is handed to the service but what is let in now, its connection open.
+    last()?;
     // Drives the connection until the response body is read to its end.
     let name = lend.to_string();
     tokio::spawn(async move {
@@ -2156,8 +2156,8 @@ async fn send_to(
         tracing::warn!(target: "door", lend, error = %e, "door: the lend's service did not answer");
     });
     match answer {
-        Ok(answer) => Ok(answer),
-        Err(_) => Err(target.away().await),
+        Ok(answer) => Ok(Ok(answer)),
+        Err(_) => Ok(Err(target.away().await)),
     }
 }
 
@@ -2262,6 +2262,72 @@ fn tell_share(headers: &mut HeaderMap, share: Option<u64>) {
     }
 }
 
+/// A governed command as admitted: its resource, its declaration and its key's value, judged again at the handoff.
+type Frozen = (crate::lend::Program, crate::lend::Command, Option<i64>);
+
+/// Whether it is shared, a hash it takes for the store, and a governed command as admitted.
+type Carried = (bool, Option<(Option<Label>, String)>, Option<Frozen>);
+
+/// The lender's and each house's answer on `commanded`, composed by eudoxia: none, or the refusal.
+fn approved(
+    door: &Door,
+    lend: &Lend,
+    (governed, asked): (&crate::lend::Governed, governed::Asked<'_>),
+    actor: &str,
+) -> Result<(), Response> {
+    let me = hex::encode(door.key);
+    let now = unix_now().ok_or_else(|| "this computer's clock can't be read".to_string());
+    let judged =
+        now.and_then(|now| governed::house::judged(&door.rail, &me, (governed, asked), actor, now));
+    match judged {
+        Ok(None) => Ok(()),
+        Ok(Some(no)) => {
+            tracing::info!(target: "door", actor, lend = %lend.name, no, "door: refused — not every party it requires approves this command");
+            let words = format!(
+                "{no} not approved {} of {} for you",
+                asked.0.verb, lend.name
+            );
+            Err(refuse(Kind::Closed, words))
+        }
+        Err(why) => {
+            tracing::warn!(target: "door", actor, lend = %lend.name, why, "door: refused — a party it requires can't be judged");
+            Err(refuse(Kind::Fault, why))
+        }
+    }
+}
+
+/// The last check before the handoff: the use still let in, a governed command still declared and approved now.
+fn handoff(
+    door: &Door,
+    lend: &Lend,
+    watched: Option<&(Watched, Option<i64>)>,
+    frozen: Option<&Frozen>,
+    actor: &str,
+) -> Result<(), Response> {
+    if let Some(cut) = watched.and_then(|(w, until)| standing(door, lend, w, *until)) {
+        return Err(cut.said(door, lend));
+    }
+    let Some((resource, command, n)) = frozen else {
+        return Ok(());
+    };
+    let live = udp::live(door, lend).map_err(|why| refuse(Kind::Closed, why))?;
+    let governed = live
+        .terms
+        .governed
+        .as_ref()
+        .filter(|g| g.resource == *resource);
+    let Some((governed, command)) =
+        governed.and_then(|g| Some((g, g.commands.iter().find(|c| *c == command)?)))
+    else {
+        tracing::info!(target: "door", actor, lend = %lend.name, "door: refused at the handoff — the command is no longer declared as admitted");
+        return Err(refuse(Kind::Closed, NO_LONGER));
+    };
+    match governed.requires.is_empty() {
+        true => Ok(()),
+        false => approved(door, &live, (governed, (command, *n)), actor),
+    }
+}
+
 /// Carries `req` to the service at `path`, head rewritten, streaming the answer back. A large answer over the relay is
 /// refused while the share is spent.
 async fn forward(
@@ -2271,7 +2337,7 @@ async fn forward(
     path: String,
     mut req: Request,
     (share, held, watched, secret): Told,
-    (shared, takes): (bool, Option<(Option<Label>, String)>),
+    (shared, takes, frozen): Carried,
 ) -> Result<Response, Response> {
     let relay = via.as_ref().and_then(Via::observe).and_then(|o| o.relay);
     let over_build = relay.is_some_and(|r| door.folders.host.build.contains(&r.into()));
@@ -2368,10 +2434,30 @@ async fn forward(
     // The answer's body holds the use until the member has it whole or leaves. A use withdrawn before the service's
     // head ends the ask and its connection.
     let watching = watched.is_some();
+    // Whether a governed command was handed to its service: cut after that, it may have run, and is said so.
+    let (handed, governed) = (AtomicBool::new(false), frozen.is_some());
+    let last = {
+        let (watched, handed) = (watched.clone(), &handed);
+        move || {
+            handoff(door, lend, watched.as_ref(), frozen.as_ref(), actor)?;
+            handed.store(true, Ordering::Relaxed);
+            Ok(())
+        }
+    };
     let mut cut = Box::pin(withdrawn(door, lend, watched));
     let sent = tokio::select! {
-        sent = send_to((door, lend), request) => sent,
-        cut = &mut cut => return Err(carriage.refused(cut.said(door, lend))),
+        sent = send_to((door, lend), request, last) => sent,
+        cut = &mut cut => return Err(carriage.refused(match governed && handed.load(Ordering::Relaxed) {
+            true => {
+                tracing::info!(target: "door", actor, lend = %lend.name, "door: a use cut after its request was handed off — it may have run");
+                refuse(Kind::Closed, format!("this was sent to {} before it was withdrawn, and may have run", lend.name))
+            }
+            false => cut.said(door, lend),
+        })),
+    };
+    let sent = match sent {
+        Ok(sent) => sent,
+        Err(no) => return Err(carriage.refused(no)),
     };
     let mut answer = match (sent.map(|a| a.map(Body::new)), takes) {
         (Ok(answer), Some(takes)) => takes.answered((door, lend, actor), answer).await,
