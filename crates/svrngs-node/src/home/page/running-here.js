@@ -163,6 +163,25 @@ const Lit = ({ state, names, done }) => {
   return html`<li><p class="lit" tabindex="-1" data-lent=${lent.name} ref=${done}>Lent to ${names}.${saved}</p></li>`;
 };
 
+// What it counts and commands, as it says of itself (home.rs `lend_one`), once reviewed: each person's allowance in its
+// own unit, and whose agreement its commands need as well as yours, chosen with the yes so they hold from its first use.
+/** @param {{ state: Lend, groups: FoundProps['groups'], send: (message: Lending) => void }} props */
+const Terms = ({ state, groups, send }) => {
+  if (!state.review) return null;
+  const commands = /** @type {{ verb: string }[]} */ (state.says?.governed?.commands ?? []);
+  const allowance = ({ unit: counted }) => {
+    const name = /** @type {`allowance ${string}`} */ (`allowance ${counted}`);
+    return html`<p><${Field} name=${name} words=${`Each person may use, in ${counted} (empty for no limit): `} value=${state[name] ?? ''} attrs=${{ type: 'number', min: 0 }} send=${send} /></p>`;
+  };
+  return html`
+    ${(state.measured?.can ?? []).map(allowance)}
+    ${
+      commands.length > 0 &&
+      html`<p>Its commands (${commands.map((cmd) => cmd.verb).join(', ')}) also need the agreement of:</p>
+      <${GroupChoice} groups=${groups} ticked=${state.requires ?? []} send=${(tick) => send({ ...tick, type: 'require' })} />`
+    }`;
+};
+
 /** @param {FoundProps} props */
 export function Found({ r: shown, groups, home, open = false }) {
   const [state, send] = useMachine('LEND', LEND(home), unlent(shown));
@@ -192,6 +211,7 @@ export function Found({ r: shown, groups, home, open = false }) {
           send=${send}
         />
         <${KeepBack} state=${state} kind=${kind} waiting=${busy === 'busy'} send=${send} />
+        <${Terms} state=${state} groups=${groups} send=${send} />
         <${Act}
           words=${state.review ? 'Yes, lend it' : words}
           doing=${{ state: busy }}

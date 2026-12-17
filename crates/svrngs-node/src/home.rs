@@ -1013,6 +1013,14 @@ struct ToLend {
     /// Its lender's answer to which paths friends can't reach, as typed (`share::kept_answer`); none before it's asked.
     #[serde(default)]
     keeps: Option<String>,
+    /// What its service said of itself at the review, posted back with the yes (`described::says_itself`).
+    #[serde(default)]
+    says: Option<Value>,
+    /// Its lender's allowances and the groups whose agreement its commands need, chosen with the yes.
+    #[serde(default)]
+    allowances: Vec<(lend::Measure, std::num::NonZeroU64)>,
+    #[serde(default)]
+    requires: Vec<Program>,
     /// Its lender's yes to saving that answer as its groups' `programs/<word>.txt` (can-73253e18435e).
     #[serde(default)]
     save: bool,
@@ -1033,7 +1041,7 @@ async fn lend_one(
     };
     // What the page sent: a port that is none, 0 or past 65535, else a
     // body the page never sends.
-    let Json(ToLend { port, raw, name, kind, groups, terms, pid, start, token, keeps, save }) = asked.map_err(|e| match e {
+    let Json(ToLend { port, raw, name, kind, groups, terms, pid, start, token, keeps, save, says, allowances, requires }) = asked.map_err(|e| match e {
         JsonRejection::JsonDataError(_) => refused("That is not something running on this computer: look again, then lend it from the list.", &e),
         _ => refused("This computer could not read what the page sent: reload the page, then try again.", &e),
     })?;
@@ -1099,6 +1107,44 @@ async fn lend_one(
         _ => refused(&e.to_string(), &e),
     };
     let mut lend = share::lend_of(&asked, known, &terms).map_err(said)?;
+    // What its service says of itself, its lender's to review: read again at the yes, and refused if it changed.
+    let itself = match raw {
+        None => crate::described::says_itself(port).await,
+        Some(_) => Ok(None),
+    };
+    let itself = itself.map_err(|why| refused(&why, &"what it says of itself"))?;
+    if path.as_str() == "/running/confirm"
+        && says.unwrap_or_default() != serde_json::to_value(&itself).unwrap_or_default()
+    {
+        let changed = "What it says of itself changed since you looked: look again, then lend it.";
+        return Err(refused(changed, &"what it says of itself"));
+    }
+    if let Some(itself) = itself.clone() {
+        itself.onto(&mut lend.terms);
+    }
+    // Its lender's terms in force from its first use, never after: what nothing here counts or commands is refused.
+    let (counted, ids) = (lend.counts(), requires.iter().map(|g| g.to_string()));
+    chosen(&at, &ids.collect::<Vec<_>>())?;
+    let uncounted = allowances.iter().any(|(m, _)| !counted.contains(m));
+    if uncounted || (!requires.is_empty() && lend.terms.governed.is_none()) {
+        return Err(refused(
+            "It doesn't count or take commands like that: look again.",
+            &"its terms",
+        ));
+    }
+    let (reset, period) = (lend::Reset::Explicit, 0);
+    let each = allowances
+        .into_iter()
+        .map(|(measure, per_person)| lend::Allowance {
+            measure,
+            per_person,
+            reset,
+            period,
+        });
+    lend.terms.allowances = each.collect();
+    if let Some(governed) = lend.terms.governed.as_mut() {
+        governed.requires = requires;
+    }
     // A program with no shipped terms asks which paths to keep back; the answer is the lend's own (can-73253e18435e).
     let ask = share::asks_paths(&lend.kind, raw)
         .then(|| asked_paths(dir, &mut lend, keeps.as_deref(), &by));
@@ -1170,7 +1216,7 @@ async fn lend_one(
     let rows: Vec<&str> = rows.filter(listed).collect();
     tracing::debug!(target: "home", %name, sends = sends.len(), keeps = lend.terms.refused.len(), rows = rows.len(), "home: reviewed; nothing lent until its lender confirms");
     let said = confirming.then_some(plan::REVIEW_AGAIN);
-    Ok(Json(serde_json::json!({"token": reviewed.token, "said": said, "terms": terms, "review": reviewed.words(), "ask": ask, "details": {"sends": sends, "keeps": lend.terms.refused, "rows": rows, "by": by}})).into_response())
+    Ok(Json(serde_json::json!({"token": reviewed.token, "said": said, "terms": terms, "review": reviewed.words(), "ask": ask, "says": itself, "measured": lend.measured(), "details": {"sends": sends, "keeps": lend.terms.refused, "rows": rows, "by": by}})).into_response())
 }
 
 /// The one question of a lend of a program with no shipped terms: `lend` keeps `keeps`, its lender's answer, else the

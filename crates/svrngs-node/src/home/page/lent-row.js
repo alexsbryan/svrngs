@@ -383,35 +383,34 @@ function Allowances({ lend: { measured }, state, doing, send }) {
   });
 }
 
-/** @param {import('../question.js?v=__VERSION__').Bound | undefined} set the number a condition holds, as typed */
-const keptOf = (set) => {
-  if (set === undefined) return '';
-  return String('at_least' in set ? set.at_least : set.more_than);
-};
+/** @param {import('../question.js?v=__VERSION__').Bound | undefined} set the number a condition holds @param {number} per */
+const keptOf = (set, per) =>
+  set === undefined ? '' : String(('at_least' in set ? set.at_least : set.more_than) / per);
 
-/** @param {string} how @param {string} value the condition typed, none when no number is */
-const boundOf = (how, value) => {
+/** @param {string} how @param {string} value the condition typed, none when no number is @param {number} per */
+const boundOf = (how, value, per) => {
   if (value === '') return null;
-  return how === 'more_than' ? { more_than: Number(value) } : { at_least: Number(value) };
+  const amount = Math.round(Number(value) * per);
+  return how === 'more_than' ? { more_than: amount } : { at_least: amount };
 };
 
-// Each reading its service declares (home.rs `measured`): a borrower's request starts only while it is at least, or
-// more than, the number typed. No reading's meaning is known here; its service holds the condition.
+// Each reading its service declares (home.rs `measured`), in its service's words and unit: a request starts only while
+// it is at least, or more than, the number typed. No reading's meaning is known here; its service holds the condition.
 /** @param {{ lend: Lend, state: State, doing: { state: string }, send: (message: Message) => void }} props */
 function Conditions({ lend: { measured }, state, doing, send }) {
-  return (measured?.readings ?? []).map((reading) => {
+  return (measured?.readings ?? []).map(({ reading, says, unit, per }) => {
     const set = measured?.conditions.find((one) => one.reading === reading)?.bound;
     const how = state[`how ${reading}`] ?? (set && 'more_than' in set ? 'more_than' : 'at_least');
-    const value = state[`when ${reading}`] ?? keptOf(set);
-    const bound = boundOf(how, value);
+    const value = state[`when ${reading}`] ?? keptOf(set, per);
+    const bound = boundOf(how, value, per);
     const to = { type: 'change', to: { condition: [reading, bound] } };
     const options = [
       ['at_least', 'at least'],
       ['more_than', 'more than'],
     ];
-    return html`<p>Start each person's request only while ${reading} is
+    return html`<p>Start each person's request only while ${says} is
       <${Field} name=${`how ${reading}`} value=${how} options=${options} send=${send} />
-      <${Field} name=${`when ${reading}`} value=${value} attrs=${{ type: 'number', min: 0 }} send=${send} />
+      <${Field} name=${`when ${reading}`} value=${value} attrs=${{ type: 'number', min: 0 }} send=${send} /> ${unit}
       <${Act} words=${bound === null ? 'Drop this condition' : 'Set this condition'} doing=${doing} on=${to} send=${send} />
     </p>`;
   });

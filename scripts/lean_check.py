@@ -68,13 +68,17 @@ BUDGET = {
     # after it said as sent, and the test's pause; 103 of the 270 approved on 2026-12-17: 48,778.
     # The handoff bound to its target (port and approved program), and a lost reply after it said as of unknown outcome,
     # 8 more of the 270: 48,786.
-    ".": 48787,
+    # A service's own description read at share (RFC 8631 service-desc), its readings in its words and units, and its
+    # lender's allowances and required houses chosen with the yes; 103 more of the 270: 48,889.
+    ".": 48890,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
     # An allowance of 0, blank or not a number refused on the page, Remove limit its own press: 8 of the 44 approved
     # by the operator on 2026-12-17 for the House rules page and screen: 12,486.
-    "js": 12487,
+    # The share's review offering those terms and the lend's conditions in the service's units, 35 more of the 44
+    # after cutting 13 (a reformatted constant, a refusal's call, the review's helpers): 12,521.
+    "js": 12522,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

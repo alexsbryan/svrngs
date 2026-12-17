@@ -15,6 +15,11 @@ use hyper::{Request, Response, StatusCode};
 use serde_json::{Value, json};
 use tokio::sync::{Semaphore, mpsc, oneshot};
 
+/// What it counts and reads, as its lender reads them: idle in minutes, memory in GB, each of its own count.
+const SAYS: &str = r#"{"svrngs":{"v":1,"counts":["tokens"],"readings":[
+{"reading":"model.idle_seconds","says":"time since you last used the model","unit":"minutes","per":60},
+{"reading":"memory.available_bytes","says":"memory free","unit":"GB","per":1000000000}]}}"#;
+
 /// The unit this adapter counts and declares: input plus output tokens, by the model's own tokenizer.
 const UNIT: &str = "tokens";
 /// The fields a borrower's chat may carry: none of them widens the model's work past `max_tokens`.
@@ -216,6 +221,15 @@ async fn handle(state: Arc<State>, lent: bool, req: Request<Incoming>) -> Result
         ));
     };
     let path = parts.uri.path_and_query().map_or("/", |p| p.as_str()).to_string();
+    // What it says of itself, for its lender's review at share (RFC 8631 `service-desc`): no person's use.
+    if parts.method == hyper::Method::GET && (path == "/" || path == "/svrngs.json") {
+        let mut said = answer_bytes(StatusCode::OK, Bytes::from_static(SAYS.as_bytes()));
+        said.headers_mut().insert(
+            "link",
+            hyper::header::HeaderValue::from_static("</svrngs.json>; rel=\"service-desc\""),
+        );
+        return Ok(said);
+    }
     if lent && !door {
         return Ok(refused(
             StatusCode::FORBIDDEN,

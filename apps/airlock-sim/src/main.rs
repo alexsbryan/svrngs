@@ -13,6 +13,11 @@ use tokio::sync::{mpsc, oneshot};
 
 /// The local cutoff: at this measured temperature or above, a command is dropped, whatever was permitted.
 const CUTOFF: f64 = 260.0;
+/// Its exact commands, as its lender reviews them: set a temperature up to 260 °C, list its files; its status read.
+const SAYS: &str = r#"{"svrngs":{"v":1,"governed":{"v":1,"resource":"printer","reads":["/status"],"commands":[
+{"verb":"set_temperature","key":{"name":"celsius","unit":"celsius","min":0,"max":260,"step":5,"may_lower":false}},
+{"verb":"list_files"}]}}}"#;
+
 /// How old a reading may be and still be one.
 const FRESH: u64 = 5;
 
@@ -111,6 +116,13 @@ async fn handle(
         .unwrap_or_default();
     let (reply, said) = oneshot::channel();
     let ask = match path.strip_prefix("/ops/v1/") {
+        // What it says of itself, for its lender's review at share (RFC 8631 `service-desc`): its exact commands.
+        _ if method == hyper::Method::GET && (path == "/" || path == "/svrngs.json") => {
+            let mut said = answer(StatusCode::OK, serde_json::from_str(SAYS).unwrap_or_default());
+            said.headers_mut()
+                .insert("link", r#"</svrngs.json>; rel="service-desc""#.parse().unwrap());
+            return Ok(said);
+        }
         _ if method == hyper::Method::GET && path == "/status" => {
             let (status, said) = oneshot::channel();
             let _ = printer.send(Ask::Status(status)).await;

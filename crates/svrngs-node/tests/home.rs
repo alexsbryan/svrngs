@@ -830,7 +830,7 @@ async fn what_a_service_declares_is_offered_and_nothing_else_is_kept() {
     );
     assert_eq!(
         row["measured"]["readings"],
-        serde_json::json!(["model.idle_seconds"]),
+        serde_json::json!([{ "reading": "model.idle_seconds", "says": "model.idle_seconds", "unit": "", "per": 1 }]),
         "{row:#}"
     );
     let post = |to: &str| format!(r#"{{"lend":"model","to":{to}}}"#);
@@ -2586,5 +2586,133 @@ async fn the_home_page_says_where_svrngs_is_and_what_holds_its_port() {
     assert_eq!(held["run"], "svrngs restart", "{held}");
     let words = held["said"].as_str().unwrap();
     assert!(words.starts_with(&format!("Port {chosen}, where you keep svrngs, is held by test in ~/test, so svrngs is at http://svrngs.localhost:{bound}/ for now")), "{words}");
+    alex.net().close().await;
+}
+
+/// A service on `port`'s listener that says of itself `says` at `/svrngs.json`, linked from `/` (RFC 8631); each ask
+/// answered once and closed.
+fn says_itself(running: std::net::TcpListener, says: &'static str) {
+    running.set_nonblocking(true).unwrap();
+    let listener = tokio::net::TcpListener::from_std(running).unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                let mut head = vec![0u8; 4096];
+                let n = sock.read(&mut head).await.unwrap_or(0);
+                let asked = String::from_utf8_lossy(&head[..n]).to_string();
+                let body = if asked.starts_with("GET /svrngs.json") {
+                    says
+                } else {
+                    "{}"
+                };
+                let answer = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nLink: </svrngs.json>; rel=\"service-desc\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = sock.write_all(answer.as_bytes()).await;
+            });
+        }
+    });
+}
+
+/// **What a service says of itself is reviewed, and the terms chosen with the yes hold from its first use**; a changed
+/// one is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_yes() {
+    const SAYS: &str = r#"{"svrngs":{"v":1,"counts":["tokens"],"readings":[{"reading":"model.idle_seconds","says":"time since you last used it","unit":"minutes","per":60}],"governed":{"v":1,"resource":"oven","commands":[{"verb":"bake"}]}}}"#;
+    let dir = tempfile::tempdir().unwrap();
+    let alex = on_wire::start(1, dir.path()).await;
+    let alex_is = (
+        svrngs_node::Person::parse("alex").unwrap(),
+        vec![svrngs_node::actor_of(&signing(1))],
+    );
+    alex.rail()
+        .set_seed(NS, &Roster::new([alex_is].into_iter().collect()))
+        .unwrap();
+    let home = format!("svrngs.localhost:{}", alex.api_addr().port());
+    let own =
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{home}\r\n");
+    let running = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = running.local_addr().unwrap().port();
+    on_wire::answers(&alex, port, Ok(svrngs_node::node::answering()));
+    says_itself(running, SAYS);
+    let body = format!(
+        r#"{{"port":{port},"name":"oven","kind":"oven","groups":["{NS}"],"pid":1,"start":1,"keeps":""}}"#
+    );
+    let review = ask(&Browser::of(&alex), "POST", &home, "/running", &own, &body).await;
+    let reviewed = review.json();
+    assert_eq!(
+        reviewed["says"]["governed"]["resource"], "oven",
+        "{reviewed}"
+    );
+    let units: Vec<_> = (reviewed["measured"]["can"].as_array().unwrap().iter())
+        .map(|c| c["unit"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(units, ["GB", "tokens"], "what can be counted, in its units");
+    let token = reviewed["token"].as_str().expect("a review").to_owned();
+    let says: serde_json::Value = serde_json::from_str(SAYS).unwrap();
+    let yes = |said: &serde_json::Value, requires: &str| {
+        format!(
+            r#"{},"token":"{token}","says":{},"allowances":[[{{"service":"tokens"}},100000]],"requires":[{requires}]}}"#,
+            body.trim_end_matches('}'),
+            said
+        )
+    };
+    // A house required of what takes no commands, or a description other than the one reviewed: refused, nothing lent.
+    let mut other = says["svrngs"].clone();
+    other["governed"]["commands"][0]["verb"] = "burn".into();
+    let changed = ask(
+        &Browser::of(&alex),
+        "POST",
+        &home,
+        "/running/confirm",
+        &own,
+        &yes(&other, &format!("\"{NS}\"")),
+    )
+    .await;
+    assert_eq!(changed.status, 400, "{}", changed.json());
+    assert!(
+        changed
+            .json()
+            .to_string()
+            .contains("changed since you looked"),
+        "{}",
+        changed.json()
+    );
+    let oven = lend::LendName::parse("oven").unwrap();
+    assert!(
+        lend::read(dir.path(), &oven).unwrap().is_none(),
+        "nothing lent"
+    );
+
+    let lent = ask(
+        &Browser::of(&alex),
+        "POST",
+        &home,
+        "/running/confirm",
+        &own,
+        &yes(&says["svrngs"], &format!("\"{NS}\"")),
+    )
+    .await;
+    assert_eq!(lent.status, 200, "{}", lent.json());
+    let terms = lend::read(dir.path(), &oven).unwrap().unwrap().terms;
+    let governed = terms.governed.expect("its commands, as it said them");
+    assert_eq!(
+        governed
+            .requires
+            .iter()
+            .map(|g| g.as_str())
+            .collect::<Vec<_>>(),
+        [NS],
+        "the house chosen with the yes"
+    );
+    assert_eq!(
+        terms.allowances.len(),
+        1,
+        "the allowance chosen with the yes, in force from its first use"
+    );
+    assert_eq!(terms.allowances[0].per_person.get(), 100_000);
+    assert_eq!(
+        terms.declares.shown[0].unit,
+        serde_json::from_value(serde_json::json!("minutes")).unwrap()
+    );
     alex.net().close().await;
 }

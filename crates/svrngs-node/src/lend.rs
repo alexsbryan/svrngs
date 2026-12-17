@@ -224,6 +224,60 @@ pub struct Declares {
     pub measures: Vec<Program>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub readings: Vec<Reading>,
+    /// How each reading reads to its lender, as its service declared it ([`SaysItself`]); none from `--readings`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shown: Vec<Shown>,
+}
+
+/// A declared reading in its service's words: the unit typed, and how many of its own make one ([`Measure::unit`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shown {
+    pub reading: Reading,
+    pub says: Says,
+    pub unit: Says,
+    pub per: NonZeroU64,
+}
+
+/// A service's words for its lender: 1 to 64 characters, none a control.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Says(String);
+
+impl TryFrom<String> for Says {
+    type Error = &'static str;
+    fn try_from(words: String) -> Result<Self, Self::Error> {
+        let fits =
+            (1..=64).contains(&words.chars().count()) && !words.chars().any(char::is_control);
+        fits.then_some(Says(words))
+            .ok_or("a service's words: 1 to 64 characters, none a control")
+    }
+}
+
+/// What a service says of itself for its lender's review (described.rs `says_itself`): counts, readings, commands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SaysItself {
+    pub v: Version,
+    #[serde(default)]
+    pub counts: Vec<Program>,
+    #[serde(default)]
+    pub readings: Vec<Shown>,
+    #[serde(default, deserialize_with = "governed_there")]
+    pub governed: Option<Governed>,
+}
+
+impl SaysItself {
+    /// Onto `terms`: what it counts and reads, and its commands; its lender's own terms kept.
+    pub fn onto(self, terms: &mut Terms) {
+        let readings = self.readings.iter().map(|s| s.reading.clone()).collect();
+        terms.declares = Declares {
+            measures: self.counts,
+            readings,
+            shown: self.readings,
+        };
+        terms.governed = self.governed;
+    }
 }
 
 impl Declares {
@@ -636,7 +690,15 @@ impl Lend {
     pub fn measured(&self) -> serde_json::Value {
         let unit = |m: &Measure| serde_json::json!({ "measure": m, "unit": m.unit().0, "per": m.unit().1 });
         let can: Vec<_> = self.counts().iter().map(unit).collect();
-        let (readings, set) = (&self.terms.declares.readings, &self.terms.allowances);
+        let shown = |r: &Reading| {
+            let s = self.terms.declares.shown.iter().find(|s| s.reading == *r);
+            let (says, unit, per) = s.map_or((r.0.as_str(), "", 1), |s| {
+                (s.says.0.as_str(), s.unit.0.as_str(), s.per.get())
+            });
+            serde_json::json!({ "reading": r, "says": says, "unit": unit, "per": per })
+        };
+        let readings: Vec<_> = self.terms.declares.readings.iter().map(shown).collect();
+        let set = &self.terms.allowances;
         serde_json::json!({ "can": can, "set": set, "readings": readings, "conditions": self.terms.conditions })
     }
 

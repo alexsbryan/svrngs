@@ -69,6 +69,9 @@ test('a new lend chooses its groups and sends exactly those stable ids', () => {
       start: null,
       keeps: null,
       save: false,
+      says: null,
+      allowances: [],
+      requires: [],
       failed: 'refused',
     },
   ]);
@@ -327,4 +330,30 @@ test('an allowance of 0, blank or not a number keeps the limit, and a real one i
     per: 1e9,
   });
   assert.deepEqual(out[0][0].to, { allowance: ['http-body-out', 10_000_000_000] });
+});
+
+// A review of a service that says what it counts and commands: the allowance typed in its unit and the house ticked are
+// posted with the yes, and an allowance of 0 is refused before any post (home.rs `lend_one`). Planted, watched failing:
+// `requires` always [].
+test('a review posts back what the service said, the allowance typed and the house its commands need', () => {
+  const says = { v: 1, governed: { v: 1, resource: 'oven', commands: [{ verb: 'bake' }] } };
+  const measured = { can: [{ measure: { service: 'tokens' }, unit: 'tokens', per: 1 }] };
+  const review = { token: 'reviewed', keeps: [], sends: [] };
+  const drawn = { type: 'drawn', drawn: { terms: '', said: '', review, says, measured } };
+  const start = [
+    { type: 'choose', id: 'house', on: true },
+    { type: 'lend' },
+    drawn,
+    { type: 'require', id: 'maker', on: true },
+  ];
+  const typed = (value) => ({ type: 'typed', field: 'allowance tokens', value });
+  const [, out] = run(LEND, NEW, ...start, typed('100000'), { type: 'lend' });
+  const yes = out.at(-1)[0];
+  assert.deepEqual(
+    [yes.says, yes.allowances, yes.requires, yes.token],
+    [says, [[{ service: 'tokens' }, 100_000]], ['maker'], 'reviewed'],
+  );
+  const [refused, none] = run(LEND, NEW, ...start, typed('0'), { type: 'lend' });
+  assert.deepEqual(none.at(-1), [], 'nothing posted');
+  assert.match(refused.said, /more than 0, or empty for no limit/);
 });
