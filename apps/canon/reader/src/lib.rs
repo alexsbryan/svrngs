@@ -2,7 +2,7 @@
 //! A house's command approvals in force (HOUSE_ACCESS_RIGOR §3), by canon's institution reader for its adopted room,
 //! never the fold.
 
-use canon_core::{Act, ActId, ActKind, Scope, Status};
+use canon_core::{Act, ActId, ActKind, Commitment, Scope, Status};
 use canon_institution::{Adopted, adopted};
 use serde::{Deserialize, Serialize};
 
@@ -56,21 +56,51 @@ pub fn in_force(
     spans: &[Span],
     at: i64,
 ) -> Result<Vec<(ActId, Command)>, String> {
+    let room = room(group, entries, spans, at)?.unwrap_or_default();
+    Ok(room
+        .into_iter()
+        .filter(|h| h.2 == "approved")
+        .map(|(id, c, _)| (id, c))
+        .collect())
+}
+
+/// Each exact approval in `group`'s commands room at `at`: "approved", "waiting" or "ended"; none if no procedure.
+pub fn room(group: &str, entries: &[serde_json::Value], spans: &[Span], at: i64) -> Result<Option<Vec<Held>>, String> {
     let (root, room) = Scope::new(ROOT).zip(Scope::new(ROOM)).ok_or("no room")?;
     let stated = membership(group, spans, &root);
     let ours: Vec<_> = stated.iter().map(|a| a.id.clone()).collect();
     let acts = (entries.iter().map(|e| written(e, &ours, &root))).collect::<Result<Vec<_>, _>>()?;
     let acts: Vec<_> = acts.into_iter().flatten().collect();
     let Adopted::Read(_, read) = adopted(&acts, &stated, &room, at)? else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
-    let state = read.projection();
-    let held = (state.commitments().iter())
-        .filter(|c| matches!(c.status(), Status::Active) && state.scope_of(c.id()) == Some(&room));
-    Ok(held
-        .filter_map(|c| exact(c.text()).map(|cmd| (c.id().clone(), cmd)))
-        .collect())
+    let (state, pending) = (read.projection(), read.to_json()["pending"].take());
+    let ended = |c: &Commitment| {
+        if *c.status() == Status::Active {
+            "approved"
+        } else {
+            "ended"
+        }
+    };
+    let held = (state.commitments().iter()).filter(|c| state.scope_of(c.id()) == Some(&room));
+    let mut all: Vec<_> = held
+        .map(|c| (c.id().to_string(), c.text().to_owned(), ended(c)))
+        .collect();
+    for p in pending.as_array().into_iter().flatten() {
+        if p["scope"] == ROOM && p["status"]["status"] == "proposed" {
+            all.push((
+                p["id"].as_str().unwrap_or("").into(),
+                p["text"].as_str().unwrap_or("").into(),
+                "waiting",
+            ));
+        }
+    }
+    let parse = |(id, text, s): (String, String, _)| Some((serde_json::from_value(id.into()).ok()?, exact(&text)?, s));
+    Ok(Some(all.into_iter().filter_map(parse).collect()))
 }
+
+/// One exact approval in the room: its id, the command, and how it stands.
+pub type Held = (ActId, Command, &'static str);
 
 /// `text` as one exact approval, only if it is that and in its one canonical form.
 fn exact(text: &str) -> Option<Command> {

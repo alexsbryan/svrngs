@@ -14,7 +14,8 @@ phone in your group, so nobody keeps a server on and nobody keeps the book.
   ([open one up](../../docs/guide/examples.md#2-open-one-up)).
 
 Underneath it is [canon](https://github.com/alexsbryan/canon), a library for
-a group's rules, at its release 0.5.0. canon decides every answer the page
+a group's rules, at its release 0.8.0 and on, the commit the door reads a
+house's approvals with. canon decides every answer the page
 gives: what is a rule, what is still waiting, who has a say. The page only
 says those answers in plain words. svrngs carries the entries in your
 group's record and vouches for who wrote each one; it never reads a rule or
@@ -45,8 +46,8 @@ canon can also draw people by lot, rotate a shared thing, and let a smaller
 group decide its own corner. The page offers none of these yet. In canon
 0.5.0 the house, which gives everyone their say, would be counted among the
 people in those draws and rotations (canon `draw.rs:179-183`,
-`allot.rs:200-205`, `policy.rs:537-552`). They wait for a canon that counts
-only people there.
+`allot.rs:200-205`, `policy.rs:537-552`); whether 0.8.0 still does is not
+yet checked. They wait for a canon that counts only people there.
 
 ## The files
 

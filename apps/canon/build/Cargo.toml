@@ -17,6 +17,10 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 canon-core = { path = "../../../target/canon/src/crates/canon-core" }
+# The door's reader of a house's approvals (../reader), the one the node links, so the page shows what the door
+# reads; canon-readers is what canon-cli's replay.rs reads draws, pools and reviews with.
+canon-readers = { path = "../../../target/canon/src/crates/canon-readers", optional = true }
+house-rules-reader = { path = "../reader" }
 # As canon-cli takes them (canon's Cargo.toml [workspace.dependencies]): its
 # replay.rs is compiled here unchanged and reads both with std.
 serde = { version = "1", features = ["derive"] }
@@ -26,7 +30,7 @@ serde_json = { version = "1", features = ["raw_value"] }
 # `--no-default-features` builds without it, for the measure of its share.
 [features]
 default = ["replay"]
-replay = []
+replay = ["dep:canon-readers"]
 
 # Small first: the page downloads this. Panics abort, as a trap.
 [profile.release]
@@ -35,5 +39,11 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# The reader names canon by its repository at the same commit as PIN; here that is the tree build.sh unpacked, so
+# one canon-core is built, not two.
+[patch."https://github.com/alexsbryan/canon"]
+canon-core = { path = "../../../target/canon/src/crates/canon-core" }
+canon-institution = { path = "../../../target/canon/src/crates/canon-institution" }
 
 [workspace]

@@ -70,7 +70,9 @@ BUDGET = {
     # 8 more of the 270: 48,786.
     # A service's own description read at share (RFC 8631 service-desc), its readings in its words and units, and its
     # lender's allowances and required houses chosen with the yes; 103 more of the 270: 48,889.
-    ".": 48890,
+    # House rules' page reads the commands room as the door does: the reader's room, each approval approved, waiting or
+    # ended, which in_force is now made from; 26 more of the 270: 48,915.
+    ".": 48916,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
@@ -95,7 +97,7 @@ BLOCK_COMMENTS = {".html": ("<!--", "-->"), ".css": ("/*", "*/"), ".ps1": ("<#",
 # Each generated file, not counted, by what makes it: a file or folder here, counted wherever it lives, or another
 # project's release, `<crate> at <project> <version>`; then how (ruling B, can-1b38c6ff0615; svrn-docs INTERFACE.md §15.4).
 GENERATED = {"apps/give/page/vendor/fold.js": ("apps/give/fold", "by wasm2js (apps/give/fold.test.mjs)"),
-             "apps/canon/vendor/canon.js": ("canon-core at canon 0.5.0", "by wasm2js (apps/canon/canon.test.mjs)"),
+             "apps/canon/vendor/canon.js": ("canon-core at canon 0.8.0", "with apps/canon/reader, counted, by wasm2js (apps/canon/canon.test.mjs)"),
              "crates/svrngs-contract/src/generated.rs": ("xtask/src/contract.rs", "from contract/svrngs.yaml"),
              "crates/svrngs-node/src/home/contract.js": ("xtask/src/contract.rs", "from contract/svrngs.yaml")}
 RELEASED = re.compile(r"[\w-]+ at [\w-]+ \d+\.\d+\.\d+")

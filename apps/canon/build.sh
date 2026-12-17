@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# build.sh — canon-core to plain JavaScript, for House rules (row canon-spike;
+# build.sh — canon-core and the door's reader (apps/canon/reader) to plain
+# JavaScript, for House rules (row canon-spike;
 # svrn-docs rings/current/CANON_IN_SVRNGS.md §3, WHAT_RUNS_AS_YOU.md §6).
 #
 #   apps/canon/build.sh            build, then prove: canon's fixtures replayed
-#                                  by canon-cli, the wasm and the JavaScript
+#                                  by canon-cli, the wasm and the JavaScript,
+#                                  and the door's reader's cases answered alike
 #   apps/canon/build.sh --measure  also time a house of 300 acts
 #   apps/canon/build.sh --vendor   also copy the proven build into
 #                                  apps/canon/vendor/ and pin its sha256s
@@ -24,10 +26,12 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
 
-# canon release 0.5.0, tag v0.5.0, as adopted: "contract: adopt 1b178c6…
-# (release 0.5.0) as the standard" (b0f55ce). It counts a rule as a share of
-# whoever holds a scope when each proposal is written.
-PIN=1b178c6840c68ee92d6c20c67261db8342decbbf
+# canon release 0.8.0 and 11 commits after its tag v0.8.0: the commit the door's
+# reader of a house's approvals pins (apps/canon/reader/Cargo.toml), so the page
+# and the door read one canon (the operator, 2026-12-17: "no reason to stay
+# fixed on an old canon version"). It counts a rule as a share of whoever
+# holds a scope when each proposal is written.
+PIN=a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d
 BINARYEN=133
 CANON="${CANON:-$HOME/dev/canon}"
 REPO=https://github.com/alexsbryan/canon.git
@@ -69,7 +73,7 @@ if [ "$(cat "$OUT/src/.commit" 2>/dev/null)" != "$PIN" ]; then
   if ! git -C "$CANON" cat-file -e "$PIN^{commit}" 2>/dev/null; then
     CANON="$OUT/git"
     git -C "$CANON" cat-file -e "$PIN^{commit}" 2>/dev/null || { git init -q --bare "$CANON" && git -C "$CANON" fetch -q --depth 1 "$REPO" "$PIN"; } \
-      || absent "no canon checkout here has $PIN (canon 0.5.0), and $REPO did not give it: set CANON to a canon checkout that has it"
+      || absent "no canon checkout here has $PIN (canon 0.8.0 and on, the reader's pin), and $REPO did not give it: set CANON to a canon checkout that has it"
   fi
   echo "canon at $PIN, from $CANON"
   rm -rf "$OUT/src" && mkdir -p "$OUT/src"
@@ -114,6 +118,9 @@ echo "canon-cli at the same commit, canon's own governance bar there, and canon-
 
 echo "the proof: every fixture replayed by canon-cli, the wasm and the JavaScript…"
 node apps/canon/build/prove.mjs "$OUT/cli/release/canon" "$OUT/src" "$WASM" "$OUT/canon.js"
+echo "and the door's reader: every case in apps/canon/reader/cases.json, answered by the wasm and the JavaScript as the reader answers it…"
+cargo test --quiet --locked -p house-rules-reader --test cases
+node apps/canon/room.test.mjs --wasm "$WASM" --js "$OUT/canon.js"
 
 size() { printf "%-16s %9d bytes, gzip -9 %8d\n" "$1" "$(wc -c <"$2")" "$(gzip -9c "$2" | wc -c)"; }
 size "wasm" "$WASM"
