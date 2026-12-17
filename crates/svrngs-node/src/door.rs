@@ -2228,20 +2228,15 @@ async fn forward(
             return Err(refuse(Kind::Closed, words));
         };
         let mut m = Metered::of(door, lend, person, limit);
-        let words = match m.next().await {
-            Some(0) => format!("You’ve used all {limit} bytes of {} that {by} gives each person, until {by} resets it.", lend.name),
-            None => UNCOUNTED.to_string(),
+        let (kind, words) = match m.next().await {
+            Some(0) => (Kind::Limit, format!("You’ve used all {limit} bytes of {} that {by} gives each person, until {by} resets it.", lend.name)),
+            None => (Kind::Fault, UNCOUNTED.to_string()),
             Some(left) => {
                 meter = Some((m, left));
-                String::new()
+                (Kind::Limit, String::new())
             }
         };
         if meter.is_none() {
-            let kind = if words == UNCOUNTED {
-                Kind::Fault
-            } else {
-                Kind::Limit
-            };
             tracing::info!(target: "door", actor, lend = %lend.name, ?kind, "door: refused — the person's allowance is spent, or its count cannot be read");
             return Err(refuse(kind, words));
         }

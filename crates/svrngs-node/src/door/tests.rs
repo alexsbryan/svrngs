@@ -3192,3 +3192,29 @@ fn the_headers_the_door_tells_a_service_are_the_document_s_and_its_the_door_s() 
         "contract/svrngs.yaml's lentRequest headers, then the door's"
     );
 }
+
+/// A hold never closed counts at its maximum; a close frees only its unused part, once. Planted: an open hold counted as 0.
+#[tokio::test]
+async fn a_hold_never_closed_counts_at_its_maximum_and_a_close_frees_the_rest_once() {
+    let (usage, _ended) = usage::Usage::spawn(None);
+    let account = |want| ("shelf/kim/http-body-out/0".to_string(), 100, want);
+    let (lost, held) = usage.reserve(account(70)).await.unwrap();
+    assert_eq!(held, 70);
+    assert_eq!(
+        usage.reserve(account(31)).await.unwrap().1,
+        30,
+        "70 held, so 30 are left"
+    );
+    assert_eq!(
+        usage.reserve(account(1)).await.unwrap().1,
+        0,
+        "spent and held fill the limit"
+    );
+    usage.close(lost, 50);
+    usage.close(lost, 10);
+    assert_eq!(
+        usage.reserve(account(100)).await.unwrap().1,
+        20,
+        "50 spent, 30 held: the second close frees nothing"
+    );
+}

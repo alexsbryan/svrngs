@@ -273,3 +273,20 @@ async fn no_person_known_is_refused_where_each_person_has_an_allowance() {
     );
     assert!(heads.lock().unwrap().is_empty(), "the service was asked");
 }
+
+/// A count that cannot be read gives no allowance: the ask is refused as a fault before its service, never let through.
+#[tokio::test]
+async fn an_unreadable_count_refuses_the_ask_as_a_fault_and_never_reaches_the_service() {
+    // usage.sqlite a directory: the door's count cannot open it, as a full or broken disk would leave it.
+    let world = World::new(|dir| std::fs::create_dir_all(dir.join("usage.sqlite")).unwrap()).await;
+    let (origin, heads) = origins::head_origin().await;
+    world.lend(
+        "shelf",
+        serde_json::json!({ "port": origin.port(), "kind": "k", "refused": [], "groups": [super::NS],
+            "allowances": [{ "measure": "http-body-out", "per_person": ALLOWED, "reset": "explicit" }] }),
+    );
+    let bo = world.as_key(2, Alpn::Member).await;
+    let reply = ask(bo, "GET", "/lend/shelf/film", "").await;
+    assert_eq!(kind(&reply).as_deref(), Some("fault"), "{}", reply.text);
+    assert!(heads.lock().unwrap().is_empty(), "the service was asked");
+}

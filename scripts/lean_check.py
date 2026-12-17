@@ -59,7 +59,8 @@ BUDGET = {
     # directory), 54 approved on 2026-12-14 after cutting 26: 47,929.
     # House access demo 1, a per-person allowance of answer bytes at the door, 184 approved on 2026-12-17 after cutting
     # 52 (its own first draft 43, the usage thread to one match 9): 48,113.
-    ".": 48114,
+    # The refusal's kind returned beside its words, 5 fewer: 48,108.
+    ".": 48109,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     "js": 12435,
