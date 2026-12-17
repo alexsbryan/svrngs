@@ -191,6 +191,29 @@ impl DropHeader {
     }
 }
 
+/// An amount of one measure each person may use of a lend, until its lender resets it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Allowance {
+    pub measure: Measure,
+    pub per_person: NonZeroU64,
+    pub reset: Reset,
+}
+
+/// What the door counts: the body bytes of the answers it sends a person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Measure {
+    HttpBodyOut,
+}
+
+/// When a balance starts again: only when its lender says so, never at an edit or a restart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Reset {
+    Explicit,
+}
+
 /// The upload a lend's lender says it may use, bits a second: declared, never measured (DESIGN §3), so the share told
 /// each request says it is declared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -356,6 +379,9 @@ pub struct Terms {
         skip_serializing_if = "Option::is_none"
     )]
     pub upload: Option<Upload>,
+    /// What each person may use of it, across devices, edits and restarts, until its lender resets it. Older svrngs refuses.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowances: Vec<Allowance>,
     /// The lend kinds its pages read (u5-2, `share --reads`): a phone's page passes its opener to the group's lends of
     /// each, as that person (DESIGN §3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

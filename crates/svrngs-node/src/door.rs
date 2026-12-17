@@ -923,6 +923,104 @@ where
     Body::new(http_body_util::StreamBody::new(frames))
 }
 
+/// How often a member's stream has been flushed ([`crate::iroh`] `Flushing`): its HTTP connection's buffer written.
+#[derive(Clone)]
+pub(crate) struct Flushed(pub(crate) tokio::sync::watch::Receiver<u64>);
+
+/// Answer bytes one hold reserves: one durable write a block, so 10 GB is 2,500 of them.
+const BLOCK: u64 = 4_000_000;
+
+/// The answer bytes `lend` lets each person use, if it sets an allowance of them.
+fn byte_limit(lend: &Lend) -> Option<u64> {
+    let by = |a: &&lend::Allowance| a.measure == lend::Measure::HttpBodyOut;
+    Some(lend.terms.allowances.iter().find(by)?.per_person.get())
+}
+
+/// One answer's use of its person's allowance of answer bytes, a block held at a time; the account never the asker's.
+struct Metered(Door, LendName, usage::Account, Option<(i64, u64)>);
+
+impl Metered {
+    fn of(door: &Door, lend: &Lend, person: &PersonKey, limit: u64) -> Self {
+        let account = format!("{}/{person}/http-body-out/0", lend.name);
+        Self(
+            door.clone(),
+            lend.name.clone(),
+            (account, limit, BLOCK),
+            None,
+        )
+    }
+
+    /// Closes the open hold; holds the next under the lend's limit now: its size, 0 when spent, none when uncounted.
+    async fn next(&mut self) -> Option<u64> {
+        self.close();
+        let lend = find(&self.0, self.1.as_str()).ok().flatten();
+        self.2 .1 = lend.as_ref().and_then(byte_limit).unwrap_or(0);
+        let held = self.0.using.1.usage.reserve(self.2.clone()).await;
+        self.3 = held.filter(|h| h.1 > 0).map(|(hold, _)| (hold, 0));
+        held.map(|h| h.1)
+    }
+
+    fn close(&mut self) {
+        let usage = &self.0.using.1.usage;
+        let _ = self.3.take().map(|(hold, sent)| usage.close(hold, sent));
+    }
+}
+
+impl Drop for Metered {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+/// `body` sent only within held blocks, a frame split at the last allowed byte; past it the answer ends short, once
+/// what was sent is written out.
+fn metered<B>(mut body: B, mut meter: Metered, mut left: u64, flushed: Option<Flushed>) -> Body
+where
+    B: hyper::body::Body<Data = axum::body::Bytes> + Send + Unpin + 'static,
+    B::Error: Into<axum::BoxError> + Send,
+{
+    let (tx, rx) = mpsc::channel::<Result<hyper::body::Frame<_>, axum::BoxError>>(1);
+    tokio::spawn(async move {
+        while let Some(frame) = body.frame().await {
+            let mut data = match frame.map(hyper::body::Frame::into_data) {
+                Ok(Ok(data)) => data,
+                Ok(Err(trailers)) => {
+                    let _ = tx.send(Ok(trailers)).await;
+                    continue;
+                }
+                Err(e) => return drop(tx.send(Err(e.into())).await),
+            };
+            while !data.is_empty() {
+                left = if left == 0 {
+                    meter.next().await.unwrap_or(0)
+                } else {
+                    left
+                };
+                if left == 0 {
+                    tracing::info!(target: "door", account = meter.2.0, "door: an answer ended at its person's last allowed byte, or its count unread");
+                    // Hyper drops what it still buffers when an answer ends short: an empty frame makes it loop and flush.
+                    if let (Ok(nudge), Some(Flushed(mut seen))) = (tx.reserve().await, flushed) {
+                        seen.borrow_and_update();
+                        nudge.send(Ok(hyper::body::Frame::data(axum::body::Bytes::new())));
+                        let _ = seen.changed().await;
+                    }
+                    return;
+                }
+                let part = data.split_to(left.min(data.len() as u64) as usize);
+                let sent = part.len() as u64;
+                if tx.send(Ok(hyper::body::Frame::data(part))).await.is_err() {
+                    return;
+                }
+                left -= sent;
+                let _ = meter.3.as_mut().map(|h| h.1 += sent);
+            }
+        }
+    });
+    let frames =
+        n0_future::stream::unfold(rx, |mut rx| async move { Some((rx.recv().await?, rx)) });
+    Body::new(http_body_util::StreamBody::new(frames))
+}
+
 /// The head the service sees: client headers less hop-by-hop, [`IDENTITY_PREFIX`] and secret ones; then who asks; then
 /// the secret. Returns the displaced.
 fn rewrite_headers(
@@ -2118,6 +2216,37 @@ async fn forward(
     if over_share(spent, req.headers().contains_key(header::RANGE), None) {
         return Err(share_spent(door, lend));
     }
+    // Held before the service is asked; an allowance is a person's, so an ask with no person known is refused (APP_CONTRACT).
+    let (mut meter, by) = (
+        None,
+        lender_of(door).map_or("Its lender".into(), |p| p.to_string()),
+    );
+    if let Some(limit) = byte_limit(lend).filter(|_| shared) {
+        let Some((_, _, person)) = &who else {
+            tracing::info!(target: "door", actor, lend = %lend.name, "door: refused — an allowance is a person's, and none is known");
+            let words = format!("{by} gives each person an allowance of {}, so it opens only as a person in a group.", lend.name);
+            return Err(refuse(Kind::Closed, words));
+        };
+        let mut m = Metered::of(door, lend, person, limit);
+        let words = match m.next().await {
+            Some(0) => format!("You’ve used all {limit} bytes of {} that {by} gives each person, until {by} resets it.", lend.name),
+            None => UNCOUNTED.to_string(),
+            Some(left) => {
+                meter = Some((m, left));
+                String::new()
+            }
+        };
+        if meter.is_none() {
+            let kind = if words == UNCOUNTED {
+                Kind::Fault
+            } else {
+                Kind::Limit
+            };
+            tracing::info!(target: "door", actor, lend = %lend.name, ?kind, "door: refused — the person's allowance is spent, or its count cannot be read");
+            return Err(refuse(kind, words));
+        }
+    }
+    let flushed = req.extensions().get::<Flushed>().cloned();
     let range = req.headers().get(header::RANGE);
     let (said, name) = (&door.using.1, lend.name.to_string());
     let ask = shared.then(|| said.ask(feed::Direction::AskedOfYou, who, name, via.as_ref()));
@@ -2255,6 +2384,10 @@ async fn forward(
     carriage.answered = Some((parts.status.as_u16(), length));
     tracing::debug!(target: "carriage", lend = %lend.name, range = ?carriage.range, status = parts.status.as_u16(),
         content_range = ?parts.headers.get(header::CONTENT_RANGE), ms = carriage.began.elapsed().as_millis(), "door: answered");
+    let body = match meter {
+        Some((meter, left)) => metered(body, meter, left, flushed),
+        None => Body::new(body),
+    };
     let body = body.map_frame(move |frame| {
         let _ = &held;
         let carried = &mut carriage;

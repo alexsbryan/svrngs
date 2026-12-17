@@ -23,6 +23,10 @@ enum Ask {
     Read(oneshot::Sender<Result<Snapshot, String>>),
     Changed(events::Event),
     FirstJudgedHeld(crate::lend::LendName, oneshot::Sender<Option<i64>>),
+    /// At most `want` of an account's `limit` ([`reserve`]): the hold and what it holds, none when the count fails.
+    Reserve(Account, oneshot::Sender<Option<(i64, u64)>>),
+    /// What a hold used, once; the rest freed. One never closed stays held (APP_CONTRACT "Measured use").
+    Close(i64, u64),
     /// Its owner's end ([`Ended`]): what was asked before it is written,
     /// then the file is closed and the thread ends.
     Stop,
@@ -70,45 +74,57 @@ impl Usage {
                     CREATE TABLE IF NOT EXISTS usage (
                         lend TEXT PRIMARY KEY, requests INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0,
                         in_bytes INTEGER NOT NULL DEFAULT 0, out_bytes INTEGER NOT NULL DEFAULT 0, last_at INTEGER NOT NULL DEFAULT 0
-                    );")?;
+                    );
+                    CREATE TABLE IF NOT EXISTS holds (account TEXT NOT NULL,
+                        maximum INTEGER NOT NULL CHECK(maximum > 0), actual INTEGER CHECK(actual BETWEEN 0 AND maximum));
+                    CREATE INDEX IF NOT EXISTS holds_by_account ON holds(account);")?;
                 Ok(db)
             }).map_err(|e| e.to_string());
             // Its file closed as the closure ends, before its owner's wait does.
             for ask in rx.iter().take_while(|ask| !matches!(ask, Ask::Stop)) {
-                if let Ask::Fault(why) = ask {
-                    tracing::warn!(target: "usage", why, "usage: the local count cannot be trusted");
-                    db = Err(why.into());
-                    continue;
-                }
-                if let Ask::Changed(event) = ask {
-                    if let Some(dir) = &dir {
-                        last.keep(dir, event);
+                let write = match (ask, &mut db) {
+                    (Ask::Fault(why), db) => {
+                        tracing::warn!(target: "usage", why, "usage: the local count cannot be trusted");
+                        *db = Err(why.into());
+                        continue;
                     }
-                    continue;
-                }
-                if let Ask::FirstJudgedHeld(lend, reply) = ask {
-                    let _ = reply.send(last.first_judged_held(&lend));
-                    continue;
-                }
-                if let Ask::Read(reply) = ask {
-                    let read = |db| snapshot(db).map_err(|e| e.to_string());
-                    let _ = reply.send(db.as_ref().map_err(Clone::clone).and_then(read));
-                    continue;
-                }
-                let Ok(conn) = &mut db else { continue };
-                let write = match ask {
-                    Ask::Began(lend, at) => conn.execute(
+                    (Ask::Changed(event), _) => {
+                        let _ = dir.as_ref().map(|dir| last.keep(dir, event));
+                        continue;
+                    }
+                    (Ask::FirstJudgedHeld(lend, reply), _) => {
+                        let _ = reply.send(last.first_judged_held(&lend));
+                        continue;
+                    }
+                    (Ask::Read(reply), db) => {
+                        let read = |db| snapshot(db).map_err(|e| e.to_string());
+                        let _ = reply.send(db.as_ref().map_err(Clone::clone).and_then(read));
+                        continue;
+                    }
+                    (Ask::Reserve(asked, reply), db) => {
+                        let held = db.as_mut().map_err(|e| e.clone());
+                        let held = held.and_then(|db| reserve(db, &asked).map_err(|e| e.to_string()));
+                        tracing::debug!(target: "usage", account = asked.0, want = asked.2, ?held, "usage: a hold asked within its limit; an error gives none");
+                        let _ = reply.send(held.ok());
+                        continue;
+                    }
+                    (_, Err(_)) | (Ask::Stop, _) => continue,
+                    (Ask::Close(hold, used), Ok(conn)) => {
+                        let closed = conn.execute("UPDATE holds SET actual=?2 WHERE rowid=?1 AND actual IS NULL AND ?2<=maximum", params![hold, used]);
+                        if !matches!(closed, Ok(1)) {
+                            tracing::warn!(target: "usage", hold, used, ?closed, "usage: a hold not closed: unknown, closed already or over its maximum, so it stays as it was");
+                        }
+                        continue;
+                    }
+                    (Ask::Began(lend, at), Ok(conn)) => conn.execute(
                         "INSERT INTO usage (lend, requests, last_at) VALUES (?1, 1, ?2)
                         ON CONFLICT(lend) DO UPDATE SET requests=requests+1, last_at=?2",
                         params![lend, at],
                     ),
-                    Ask::Ended(lend, received, out, error) => conn.execute(
+                    (Ask::Ended(lend, received, out, error), Ok(conn)) => conn.execute(
                         "UPDATE usage SET in_bytes=in_bytes+?2, out_bytes=out_bytes+?3, errors=errors+?4 WHERE lend=?1",
                         params![lend, received, out, error],
                     ),
-                    Ask::Read(_) | Ask::Fault(_) | Ask::Stop | Ask::Changed(_) | Ask::FirstJudgedHeld(..) => {
-                        unreachable!()
-                    }
                 };
                 if let Err(e) = write {
                     tracing::warn!(target: "usage", error = %e, "usage: the local count failed; usage is unreadable until this computer restarts");
@@ -154,11 +170,39 @@ impl Usage {
         read.await.ok().flatten()
     }
 
+    /// A hold on `account`: its id and what it holds, 0 when the balance is spent; none when the count cannot say.
+    pub(super) async fn reserve(&self, account: Account) -> Option<(i64, u64)> {
+        let (reply, read) = oneshot::channel();
+        self.0.send(Ask::Reserve(account, reply)).ok()?;
+        read.await.ok().flatten()
+    }
+
+    pub(super) fn close(&self, hold: i64, used: u64) {
+        let _ = self.0.send(Ask::Close(hold, used));
+    }
+
     pub(super) async fn read(&self) -> Result<Snapshot, String> {
         let (reply, read) = oneshot::channel();
         self.0.send(Ask::Read(reply)).map_err(|e| e.to_string())?;
         read.await.map_err(|e| e.to_string())?
     }
+}
+
+/// One balance, its limit and the most one hold asks: the account names a lend, person, measure and period, never the
+/// asker's choice.
+pub(crate) type Account = (String, u64, u64);
+
+/// A hold within its limit, durable before any use: every hold counts, one open at its maximum (house-lab f6d22d8
+/// clean/src/meter.rs `used`).
+fn reserve(db: &mut Connection, (account, limit, want): &Account) -> rusqlite::Result<(i64, u64)> {
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let sum = "SELECT coalesce(sum(coalesce(actual, maximum)), 0) FROM holds WHERE account=?1";
+    let held = (*want).min(limit.saturating_sub(tx.query_row(sum, [account], |r| r.get(0))?));
+    let insert = "INSERT INTO holds (account, maximum) SELECT ?1, ?2 WHERE ?2 > 0";
+    tx.execute(insert, params![account, held])?;
+    let hold = tx.last_insert_rowid();
+    tx.commit()?;
+    Ok((hold, held))
 }
 
 /// What `db` holds, or SQLite's why it cannot be read, said in words once

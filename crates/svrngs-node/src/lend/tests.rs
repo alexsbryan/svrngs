@@ -146,6 +146,7 @@ fn lend(name: &str, port: u16) -> Lend {
             limit: NonZeroU16::new(3),
             refused: vec![refused("/admin")],
             upload: None,
+            allowances: Vec::new(),
             reads: Vec::new(),
             sign_in_with_svrngs: None,
             asks: None,

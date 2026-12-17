@@ -28,6 +28,7 @@ fn shelf(upload: Option<u64>) -> Lend {
             refused: Vec::new(),
             // Read as a declaration's `upload_bps` is.
             upload: upload.map(|b| serde_json::from_value(serde_json::json!(b)).unwrap()),
+            allowances: Vec::new(),
             reads: Vec::new(),
             sign_in_with_svrngs: None,
             asks: None,

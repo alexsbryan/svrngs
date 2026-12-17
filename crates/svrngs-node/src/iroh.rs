@@ -887,6 +887,34 @@ where
     AbortOnDropHandle::new(task)
 }
 
+/// Counts flushes: Hyper flushes once its buffer is written (hyper proto/h1/io.rs `poll_flush`), so the door knows a frame left.
+struct Flushing<S>(S, tokio::sync::watch::Sender<u64>);
+
+impl<S: tokio::io::AsyncWrite + Unpin> tokio::io::AsyncWrite for Flushing<S> {
+    fn poll_write(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        std::pin::Pin::new(&mut self.0).poll_write(cx, buf)
+    }
+
+    fn poll_flush(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        self.1.send_modify(|n| *n += 1);
+        std::pin::Pin::new(&mut self.0).poll_flush(cx)
+    }
+
+    fn poll_shutdown(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.0).poll_shutdown(cx)
+    }
+}
+
 /// One bi-stream is one HTTP/1 connection: each request gets the dialer as [`Dialer`], its connection as [`Via`], and
 /// `router` answers.
 async fn serve_stream(
@@ -897,11 +925,14 @@ async fn serve_stream(
     router: axum::Router,
 ) {
     use tower::ServiceExt;
-    let io = hyper_util::rt::TokioIo::new(tokio::io::join(recv, send));
+    let (flushed, told) = tokio::sync::watch::channel(0);
+    let io = hyper_util::rt::TokioIo::new(tokio::io::join(recv, Flushing(send, flushed)));
     let service =
         hyper::service::service_fn(move |mut req: hyper::Request<hyper::body::Incoming>| {
             req.extensions_mut().insert(dialer);
             req.extensions_mut().insert(via.clone());
+            req.extensions_mut()
+                .insert(crate::door::Flushed(told.clone()));
             router.clone().oneshot(req)
         });
     // svrngs (u5-2): with upgrades, so the door carries a WebSocket.

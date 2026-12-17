@@ -575,6 +575,7 @@ fn port_lend(name: &str, groups: &[&str]) -> Lend {
             limit: NonZeroU16::new(3),
             refused: Vec::new(),
             upload: None,
+            allowances: Vec::new(),
             reads: Vec::new(),
             sign_in_with_svrngs: None,
             asks: None,
