@@ -1180,7 +1180,20 @@ Ordinary sync still asks for missing twins and advances its marks as before.
 (`apps/canon/`, brought as `House-rules`; `apps/canon/README.md`).
 canon-core, built to plain JavaScript, decides every answer on it: what is
 a rule, what waits, who has a say. svrngs carries its entries and vouches
-for who wrote them; it neither reads nor enforces a rule. The house's people
+for who wrote them. It reads one kind of rule only, and only for a lend that
+asks: a governed lend's `requires` names the groups whose approval each
+exact command needs as well as its lender's (svrn-docs
+`rings/current/HOUSE_ACCESS_RIGOR.md` §3). For each command the door reads
+that group's House rules entries and hands them, with who stood when, to
+House rules' own reader (`apps/canon/reader`, pure, linked as Give's fold
+is): canon's institution reader (canon 0.8.0 `adopted`) in the room
+`house.commands` the house adopted it for, so one member alone can neither
+adopt nor lift an approval there; an approval is a rule whose text is
+canonical JSON naming the lender, resource, verb, key and people, and
+nothing else counts. The door matches those to the lend, and eudoxia
+composes the lender's yes and each house's answer, last before the command
+is handed over (`crates/svrngs-node/src/door/governed/`). A listed key names no person, so
+it sends a governed lend no command. The house's people
 are the house: from `spans`, every computer builds canon's own grants of a
 say in memory — a `house:<group>` grant at each `joined`, a withdrawal at
 each `left` — and records none of them. The first person to open it answers

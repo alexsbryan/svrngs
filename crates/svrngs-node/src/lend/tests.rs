@@ -1551,3 +1551,22 @@ fn a_governed_declaration_is_kept_through_an_edit_and_never_read_as_none() {
         .governed
         .is_some());
 }
+
+/// Exact commands are HTTP's: a raw port declaring them refuses the lend, never serves its bytes unread.
+#[test]
+fn a_raw_port_declaring_exact_commands_refuses_the_lend() {
+    let dir = tempfile::tempdir().unwrap();
+    let lends = lends_dir(dir.path());
+    std::fs::create_dir_all(&lends).unwrap();
+    let name = LendName::parse("printer").unwrap();
+    let governed = serde_json::json!({ "v": 1, "resource": "printer", "commands": [{ "verb": "list_files" }] });
+    for raw in [None, Some("tcp")] {
+        let mut body =
+            serde_json::json!({ "port": 9, "kind": "airlock", "groups": [], "governed": governed });
+        if let Some(raw) = raw {
+            body["raw"] = raw.into();
+        }
+        std::fs::write(lends.join("printer.json"), body.to_string()).unwrap();
+        assert_eq!(read(dir.path(), &name).is_err(), raw.is_some(), "{raw:?}");
+    }
+}

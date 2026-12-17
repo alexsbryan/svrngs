@@ -15,7 +15,7 @@ fn airlock() -> Governed {
 #[test]
 fn a_command_is_carried_only_as_its_declaration_says() {
     let set = "/ops/v1/set_temperature";
-    let ok = |path, body: &str| command(&airlock(), path, body.as_bytes());
+    let ok = |path, body: &str| command(&airlock(), path, body.as_bytes()).map(|(sent, _)| sent);
     assert_eq!(
         ok(set, r#"{"celsius":240}"#),
         Ok(serde_json::json!({ "celsius": 240 }))
@@ -67,6 +67,7 @@ async fn asked(
         req.body(Body::from(body.to_string())).unwrap(),
     )
     .await
+    .map(|(req, _)| req)
 }
 
 /// A rebuilt request carries no client header, query, upgrade or encoding: only its method, path and rebuilt body.

@@ -256,6 +256,9 @@ pub struct Governed {
     pub commands: Vec<Command>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reads: Vec<RefusedPath>,
+    /// The groups whose adopted approval each command needs as well as its lender's (door/governed/house.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<Program>,
 }
 
 /// A `governed` that is there, read whole: absent is none, but `null` is refused, never read as ungoverned.
@@ -1011,6 +1014,10 @@ impl Offered {
 /// Why a lend could not be read.
 #[derive(Debug, thiserror::Error)]
 pub enum LendError {
+    #[error(
+        "{0} declares exact commands on a raw port or a device, whose bytes the door never reads"
+    )]
+    Governed(LendName),
     #[error("{0:?} is not a lend's name (letters, digits, - and _ only)")]
     NotAName(String),
     #[error("{0:?} is not a program's name (letters, digits, - and _ only)")]
@@ -1215,6 +1222,10 @@ fn stored(
     terms.sign_in_with_svrngs = client.transpose()?;
     terms.revision = revision;
     terms.governed = head.governed;
+    // Exact commands are HTTP's: a raw port or a device carries bytes the door never reads, so it can't hold them.
+    if terms.governed.is_some() && (head.raw.is_some() || head.device.is_some()) {
+        return Err(LendError::Governed(name.clone()));
+    }
     Ok(Some(Lend {
         name: name.clone(),
         source: match (head.raw, head.device) {

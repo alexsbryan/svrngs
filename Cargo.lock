@@ -478,6 +478,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "canon-core"
+version = "0.8.0"
+source = "git+https://github.com/alexsbryan/canon?rev=a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d#a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d"
+dependencies = [
+ "ed25519-compact",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "canon-institution"
+version = "0.8.0"
+source = "git+https://github.com/alexsbryan/canon?rev=a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d#a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d"
+dependencies = [
+ "canon-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cap-primitives"
 version = "3.4.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1140,6 +1161,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "ed25519-compact"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9547879431a90e352a35863a54416d92898a787b9af09e6ae2e09a96bd78be80"
+
+[[package]]
 name = "ed25519-dalek"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1704,6 +1731,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
 dependencies = [
  "digest 0.11.3",
+]
+
+[[package]]
+name = "house-rules-reader"
+version = "0.1.0"
+dependencies = [
+ "canon-core",
+ "canon-institution",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -4904,14 +4941,17 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "blake3",
+ "canon-core",
  "cap-std",
  "chrono",
  "ed25519-dalek",
+ "eudoxia",
  "eudoxia-community",
  "form_urlencoded",
  "getrandom 0.3.4",
  "give-fold",
  "hex",
+ "house-rules-reader",
  "http-body-util",
  "hyper",
  "hyper-util",

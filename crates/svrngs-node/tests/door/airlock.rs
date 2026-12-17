@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use svrngs_core::alpn::Alpn;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use super::{origins, World, NS};
+use super::{origins, pass, World, NS};
 
 fn now() -> u64 {
     SystemTime::now()
@@ -217,4 +217,331 @@ async fn the_printer_takes_one_exact_command_while_permitted_and_drops_it_when_h
         "status reads go on"
     );
     let _ = origins::byte_at(0);
+}
+
+/// The makerspace: a group of its own on Ada's computer, House rules' acts written as each member's own device does.
+const MAKER: &str = "maker";
+
+/// The makerspace's record as House rules writes it: each act its writer's device's, minted as canon mints it, so a
+/// test names the page's ids.
+struct Record {
+    last: std::collections::BTreeMap<u8, svrngs_core::Op<svrngs_core::SignedOp>>,
+    at: i64,
+}
+
+impl Record {
+    fn new() -> Self {
+        let at = now() as i64 - 1_000;
+        Record {
+            last: Default::default(),
+            at,
+        }
+    }
+
+    /// `kind`, written by `person` with key `seed`; canon's id for it.
+    fn write(
+        &mut self,
+        world: &World,
+        (seed, person): (u8, &str),
+        kind: canon_core::ActKind,
+    ) -> canon_core::ActId {
+        let (key, ts) = (super::signing(seed), self.at);
+        self.at += 1;
+        let id = canon_core::Act::new(kind.clone(), ts, format!("human:{person}")).id;
+        let entry = serde_json::json!({ "kind": "act", "app": "canon", "act": kind });
+        let act = svrngs_node::RailAct::from_json(serde_json::json!({ "op": "record",
+            "payload": { "kind": "House-rules/act", "app": "canon", "act": entry["act"] } }))
+        .unwrap();
+        let op = match self.last.get(&seed) {
+            None => svrngs_core::tests_support::signed_in(MAKER, &key, ts, 0, act),
+            Some(prev) => svrngs_core::tests_support::after_in(MAKER, &key, prev, ts, act),
+        };
+        assert_eq!(
+            world.a.rail().ingest_all(MAKER, &[op.clone()]).unwrap(),
+            1,
+            "{person}'s act held"
+        );
+        self.last.insert(seed, op);
+        id
+    }
+}
+
+const CY: (u8, &str) = (3, "cy");
+const DEE: (u8, &str) = (4, "dee");
+const ADA: (u8, &str) = (1, "ada");
+
+/// The makerspace's room for command approvals, under House rules' own `house`.
+fn house() -> canon_core::Scope {
+    canon_core::Scope::new("house.commands").unwrap()
+}
+
+/// The exact approval: `people` (first keys) may send `verb` on Ada's `resource`, its key (unit, least, most) or
+/// none; celsius isn't fahrenheit.
+fn approval(
+    resource: &str,
+    verb: &str,
+    key: Option<(&str, i64, i64)>,
+    people: &[u8],
+) -> canon_core::ActKind {
+    let people: Vec<_> = people
+        .iter()
+        .map(|k| svrngs_node::actor_of(&super::signing(*k)))
+        .collect();
+    let key = key.map(|(unit, min, max)| serde_json::json!({ "name": unit, "unit": unit, "min": min, "max": max }));
+    let text = serde_json::json!({ "svrngs.command": { "v": 1, "lender": svrngs_node::actor_of(&super::signing(1)),
+        "resource": resource, "verb": verb, "key": key, "people": people } });
+    canon_core::ActKind::Assert {
+        text: text.to_string(),
+        from: None,
+        source: None,
+    }
+}
+
+fn placed(id: &canon_core::ActId) -> canon_core::ActKind {
+    canon_core::ActKind::Scoped {
+        commitment: id.clone(),
+        scope: house(),
+    }
+}
+
+fn yes(id: &canon_core::ActId) -> canon_core::ActKind {
+    canon_core::ActKind::Position {
+        about: id.to_string(),
+        citing: None,
+        pull: canon_core::Pull::Toward,
+        because: String::new(),
+    }
+}
+
+/// The makerspace agrees as well as its owner (HOUSE_ACCESS_RIGOR §3): nothing is sent until its room adopts the
+/// exact approval, nor once withdrawn.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_printer_takes_a_command_only_while_the_makerspace_has_adopted_its_approval() {
+    makerspace(false).await;
+}
+
+/// The same, Dee's lone undoing of the room's rule written after her yes, not before the proposal (house-review's
+/// second ordering): still one yes short.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lone_undoing_after_the_first_yes_still_leaves_the_approval_one_yes_short() {
+    makerspace(true).await;
+}
+
+async fn makerspace(late: bool) {
+    let world = World::new(|dir| {
+        let rail = svrngs_runtime::RingRail::new(dir, std::sync::Arc::new(super::signing(1)));
+        let people = [("ada", 1), ("cy", 3), ("dee", 4)].map(|(p, k)| {
+            (
+                svrngs_node::Person::parse(p).unwrap(),
+                vec![svrngs_node::actor_of(&super::signing(k))],
+            )
+        });
+        rail.set_seed(
+            MAKER,
+            &svrngs_node::Roster::new(people.into_iter().collect()),
+        )
+        .unwrap();
+    })
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let (_sim, port, _sensor, log) = printer(dir.path()).await;
+    let mut lend = declared(port, &[NS]);
+    lend["governed"]["requires"] = serde_json::json!([MAKER]);
+    world.lend("printer", lend);
+    let bo: SocketAddr = world.as_key(2, Alpn::Member).await;
+    let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
+    let ran = |log: &std::path::Path| effects(log).iter().filter(|e| e["ran"].is_string()).count();
+    // Each command runs (`want` one more) or the door refuses it as closed, nothing at the simulator, drops counted;
+    // status reads go on.
+    let sends = async |sock: &mut tokio::net::TcpStream, why: &str, want: usize| {
+        let (before, had) = (effects(&log).len(), ran(&log));
+        let (status, said) = on(sock, "POST", SET, JSON, r#"{"celsius":240}"#).await;
+        let (read, _) = on(sock, "GET", "/lend/printer/status", "", "").await;
+        assert_eq!(read, 200, "{why}: status reads go on");
+        assert_eq!(ran(&log), want, "{why}: {status} {said}");
+        match want > had {
+            true => assert_eq!(status, 200, "{why}: {said}"),
+            false => {
+                assert_eq!(
+                    (status, effects(&log).len()),
+                    (403, before),
+                    "{why}: the door refuses, nothing sent: {said}"
+                );
+                assert!(said.contains("closed"), "{why}: {said}");
+            }
+        }
+    };
+
+    // The house decides by most of it, and adopts everyone's agreement for its room by that rule.
+    let mut rec = Record::new();
+    let most = canon_core::ActKind::Ratification {
+        text: "Most of you agree.".into(),
+        rule: canon_core::Ratify::Majority,
+        scope: None,
+        governs: None,
+        personal: None,
+    };
+    rec.write(&world, CY, most);
+    let room = canon_core::ActKind::Ratification {
+        text: "Everyone agrees.".into(),
+        rule: canon_core::Ratify::Unanimous,
+        scope: Some(house()),
+        governs: Some(canon_core::Governs::All),
+        personal: None,
+    };
+    let room = rec.write(&world, CY, room);
+    rec.write(&world, DEE, yes(&room));
+    rec.write(&world, ADA, yes(&room));
+    sends(&mut sock, "no decision", 0).await;
+    // Dee alone undoes the room's rule: under the fold alone, the house's majority would decide the room again.
+    let undo = canon_core::ActKind::Revert {
+        targets: vec![room.clone()],
+        rationale: "out".into(),
+    };
+    if !late {
+        rec.write(&world, DEE, undo.clone());
+    }
+
+    // Placed in the house's own room and adopted there by most of it: not the commands' room.
+    let outside = rec.write(
+        &world,
+        CY,
+        approval(
+            "printer",
+            "set_temperature",
+            Some(("celsius", 0, 260)),
+            &[2],
+        ),
+    );
+    let root = canon_core::Scope::new("house").unwrap();
+    let scoped = canon_core::ActKind::Scoped {
+        commitment: outside.clone(),
+        scope: root,
+    };
+    rec.write(&world, CY, scoped);
+    rec.write(&world, DEE, yes(&outside));
+    sends(&mut sock, "adopted outside the room", 0).await;
+
+    // Proposed in the room; then one yes short of everyone, most of the house (the fold alone would say yes).
+    let grant = rec.write(
+        &world,
+        CY,
+        approval(
+            "printer",
+            "set_temperature",
+            Some(("celsius", 0, 260)),
+            &[2],
+        ),
+    );
+    rec.write(&world, CY, placed(&grant));
+    sends(&mut sock, "proposed only", 0).await;
+    rec.write(&world, DEE, yes(&grant));
+    if late {
+        rec.write(&world, DEE, undo);
+    }
+    sends(&mut sock, "one yes short, the room's rule undone by one", 0).await;
+
+    // Dee alone adds a verb: never heard.
+    let added = rec.write(&world, DEE, approval("printer", "list_files", None, &[2]));
+    rec.write(&world, DEE, placed(&added));
+    let (status, said) = on(
+        &mut sock,
+        "POST",
+        "/lend/printer/ops/v1/list_files",
+        JSON,
+        "{}",
+    )
+    .await;
+    assert_eq!(status, 403, "a lone addition: {said}");
+    assert_eq!(effects(&log).len(), 0, "a lone addition: nothing sent");
+
+    // Everyone agrees: one command, one effect. Dee alone replacing it changes nothing.
+    rec.write(&world, ADA, yes(&grant));
+    sends(&mut sock, "adopted", 1).await;
+    let instead = canon_core::ActKind::Supersede {
+        text: "Only Cy.".into(),
+        old: vec![grant.clone()],
+        rationale: String::new(),
+    };
+    rec.write(&world, DEE, instead);
+    sends(&mut sock, "a lone replacement", 2).await;
+
+    // A removal proposed changes nothing; adopted, the next command on this connection is never sent.
+    let out = canon_core::ActKind::Retract {
+        target: grant.clone(),
+        rationale: "withdrawn".into(),
+    };
+    let out = rec.write(&world, CY, out);
+    sends(&mut sock, "a removal proposed", 3).await;
+    rec.write(&world, DEE, yes(&out));
+    rec.write(&world, ADA, yes(&out));
+    sends(&mut sock, "withdrawn", 3).await;
+
+    // Approved again by everyone: heard again.
+    let again = rec.write(
+        &world,
+        CY,
+        approval(
+            "printer",
+            "set_temperature",
+            Some(("celsius", 0, 260)),
+            &[2],
+        ),
+    );
+    rec.write(&world, CY, placed(&again));
+    rec.write(&world, DEE, yes(&again));
+    rec.write(&world, ADA, yes(&again));
+    sends(&mut sock, "approved again", 4).await;
+
+    // Its owner withdraws, the house's approval standing: the same command on the same connection is never sent.
+    world.lend("printer", declared(port, &[]));
+    let (status, said) = on(&mut sock, "POST", SET, JSON, r#"{"celsius":240}"#).await;
+    assert_eq!(
+        (status, effects(&log).len()),
+        (403, 4),
+        "the owner's withdrawal: {said}"
+    );
+    // Restored, with a second house required that has decided nothing: its silence is a no, never a yes.
+    let mut lend = declared(port, &[NS]);
+    lend["governed"]["requires"] = serde_json::json!([MAKER, "yard"]);
+    world.lend("printer", lend);
+    let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
+    sends(&mut sock, "a second house silent", 4).await;
+
+    // The same verb re-declared in fahrenheit: the vote for celsius is not its.
+    let mut lend = declared(port, &[NS]);
+    lend["governed"]["requires"] = serde_json::json!([MAKER]);
+    lend["governed"]["commands"][0]["key"]["unit"] = "fahrenheit".into();
+    world.lend("printer", lend);
+    let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
+    sends(&mut sock, "another unit", 4).await;
+}
+
+/// A listed key's holder names no person, so a governed lend takes no command of theirs: closed, nothing at the printer.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listed_keys_holder_sends_a_governed_lend_no_command() {
+    let world = World::new(|_| {}).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (_sim, port, _sensor, log) = printer(dir.path()).await;
+    let mut lend = declared(port, &[NS]);
+    let key = svrngs_node::actor_of(&super::signing(30));
+    lend["keys"] =
+        serde_json::json!([{ "key": key, "name": "Film Club", "longest": 120, "since": 1 }]);
+    world.lend("printer", lend);
+    let label = world.label("printer");
+    let nora = world.as_key(20, Alpn::Lend).await;
+    let held = pass(30, 20, &label, &[], now() as i64 + 60);
+    let mut sock = tokio::net::TcpStream::connect(nora).await.unwrap();
+    let path = format!("/lend/{label}/ops/v1/set_temperature");
+    let (status, said) = on(
+        &mut sock,
+        "POST",
+        &path,
+        &format!("{held}{JSON}"),
+        r#"{"celsius":240}"#,
+    )
+    .await;
+    assert_eq!(status, 403, "{said}");
+    assert!(said.contains("closed"), "{said}");
+    assert_eq!(effects(&log).len(), 0, "nothing reached the printer");
 }

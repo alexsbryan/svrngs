@@ -7,7 +7,10 @@ use axum::extract::Request;
 use axum::http::{header, HeaderValue, Method};
 use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
 
-use crate::lend::Governed;
+use crate::lend::{Command, Governed};
+
+pub(crate) mod compose;
+pub(crate) mod house;
 
 /// The most a command's body may be: a verb's one key and its number, with room for spacing.
 const MOST: usize = 1024;
@@ -38,8 +41,15 @@ impl<'de> Deserialize<'de> for Fields {
     }
 }
 
+/// One command asked: its declaration and the value of its one key, if it takes one.
+pub(crate) type Asked<'a> = (&'a Command, Option<i64>);
+
 /// The body `path` asks of `governed`, rebuilt from its declaration: `{}` or its one key, or why it is refused.
-fn command(governed: &Governed, path: &str, body: &[u8]) -> Result<serde_json::Value, String> {
+fn command<'a>(
+    governed: &'a Governed,
+    path: &str,
+    body: &[u8],
+) -> Result<(serde_json::Value, Asked<'a>), String> {
     let verb = path
         .strip_prefix("/ops/v1/")
         .ok_or("a governed lend answers its commands and reads alone")?;
@@ -49,7 +59,7 @@ fn command(governed: &Governed, path: &str, body: &[u8]) -> Result<serde_json::V
     let Fields(fields) = serde_json::from_slice(body)
         .map_err(|e| format!("its body is not one JSON object: {e}"))?;
     match (&asked.key, fields.as_slice()) {
-        (None, []) => Ok(serde_json::json!({})),
+        (None, []) => Ok((serde_json::json!({}), (asked, None))),
         (Some(key), [(name, value)]) if name == key.name.as_str() => {
             let n = value
                 .as_i64()
@@ -62,20 +72,20 @@ fn command(governed: &Governed, path: &str, body: &[u8]) -> Result<serde_json::V
                     "{name} may be {low} to {high} {unit} in steps of {step}; {n} is sent nowhere"
                 ));
             }
-            Ok(serde_json::json!({ name: n }))
+            Ok((serde_json::json!({ name: n }), (asked, Some(n))))
         }
         (None, _) => Err(format!("{verb} takes no input")),
         (Some(key), _) => Err(format!("{verb} takes {} alone", key.name)),
     }
 }
 
-/// `req` rebuilt as the exact request `governed` allows at `path`, or why not: a read a bare GET, a command a POST;
-/// no query, upgrade or extra header.
-pub(crate) async fn rebuilt(
-    governed: &Governed,
+/// `req` rebuilt as the exact request `governed` allows at `path`, with the command asked (none for a read), or why
+/// not.
+pub(crate) async fn rebuilt<'a>(
+    governed: &'a Governed,
     path: &str,
     req: Request,
-) -> Result<Request, String> {
+) -> Result<(Request, Option<Asked<'a>>), String> {
     let (parts, body) = req.into_parts();
     let carried = parts.uri.query().is_none() && crate::door::upgrade_of(&parts.headers).is_none();
     if !carried || parts.headers.contains_key(header::CONTENT_ENCODING) {
@@ -89,9 +99,12 @@ pub(crate) async fn rebuilt(
         && governed.reads.iter().any(|r| r.as_str() == path);
     let json = parts.headers.get(header::CONTENT_TYPE)
         == Some(&HeaderValue::from_static("application/json"));
-    let sent = match (read, parts.method == Method::POST && json) {
-        (true, _) => Bytes::new(),
-        (false, true) => Bytes::from(command(governed, path, &body)?.to_string()),
+    let (sent, asked) = match (read, parts.method == Method::POST && json) {
+        (true, _) => (Bytes::new(), None),
+        (false, true) => {
+            let (sent, asked) = command(governed, path, &body)?;
+            (Bytes::from(sent.to_string()), Some(asked))
+        }
         (false, false) => {
             return Err(
                 "a governed lend takes its commands as JSON POSTs, its reads as GETs".into(),
@@ -102,7 +115,8 @@ pub(crate) async fn rebuilt(
     if !read {
         exact = exact.header(header::CONTENT_TYPE, "application/json");
     }
-    exact.body(Body::from(sent)).map_err(|e| e.to_string())
+    let exact = exact.body(Body::from(sent)).map_err(|e| e.to_string())?;
+    Ok((exact, asked))
 }
 
 #[cfg(test)]

@@ -1,0 +1,18 @@
+# House rules' reader of a house's command approvals: which of its entries count, as the page counts them
+# (../house.js), canon 0.8.0's institution reader for the room the house adopted, and the typed approval text. The
+# node links it for a governed lend that requires a house (crates/svrngs-node/src/door/governed/house.rs), as it links
+# Give's fold; the app keeps its format.
+#
+# Pure: JSON in, values out, no clock, no I/O, no svrngs type.
+[package]
+name = "house-rules-reader"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+canon-core = { git = "https://github.com/alexsbryan/canon", rev = "a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d" }
+canon-institution = { git = "https://github.com/alexsbryan/canon", rev = "a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d" }

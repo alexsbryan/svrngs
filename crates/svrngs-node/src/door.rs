@@ -1770,6 +1770,15 @@ pub(crate) async fn lend_for(
         facing => facing,
     };
     let mut asker = match opened {
+        // A governed lend's command binds a verified person (APP_CONTRACT "Exact commands"); a listed key names none.
+        Opened::ByKey(_) if lend.terms.governed.is_some() => {
+            tracing::info!(target: "door", lend = %lend.name, "door: refused — a governed lend opened by a listed key, no person");
+            let words = format!(
+                "{} takes its commands from a person of its groups, not a key",
+                lend.name
+            );
+            return Err(refuse(Kind::Closed, words));
+        }
         Opened::ByKey(by) => return carry_vouched(door, &lend, by, (service_path, via), req).await,
         Opened::ByGroup(asker) => asker,
     };
@@ -1798,11 +1807,16 @@ pub(crate) async fn lend_for(
         return Err(refuse(Kind::Kept, words));
     }
     // A governed lend's exact request, rebuilt from its declaration, or nothing sent (APP_CONTRACT "Exact commands").
+    let mut commanded = None;
     if let Some(governed) = &lend.terms.governed {
-        req = governed::rebuilt(governed, &service_path, req).await.map_err(|why| {
+        let (exact, asked) = governed::rebuilt(governed, &service_path, req).await.map_err(|why| {
             tracing::info!(target: "door", actor, lend = %lend.name, why, "door: refused — not a command or read its lend declares");
             refuse(Kind::Path, why)
         })?;
+        req = exact;
+        commanded = asked
+            .filter(|_| !governed.requires.is_empty())
+            .map(|a| (governed, a));
     }
     if service_path == crate::oidc::AUTHORIZE_PATH {
         let Some(client) = lend.terms.sign_in_with_svrngs.as_ref() else {
@@ -1919,6 +1933,29 @@ pub(crate) async fn lend_for(
         matches!(who, Who::Member(_)) && asker.host.is_none() && req.method() == Method::GET;
     let takes = takes && req.headers().contains_key(named::BLOB_HEADER);
     let named = takes.then(|| (reading.cloned(), asker.group.clone()));
+    // The lender's and each required house's approval, composed by eudoxia, last after every wait (APP_CONTRACT).
+    if let Some((governed, asked)) = commanded {
+        let me = hex::encode(door.key);
+        let now = unix_now().ok_or_else(|| "this computer's clock can't be read".to_string());
+        let judged = now.and_then(|now| {
+            governed::house::judged(&door.rail, &me, (governed, asked), actor, now)
+        });
+        match judged {
+            Ok(None) => {}
+            Ok(Some(no)) => {
+                tracing::info!(target: "door", actor, lend = %lend.name, no, "door: refused — not every party it requires approves this command");
+                let words = format!(
+                    "{no} not approved {} of {} for you",
+                    asked.0.verb, lend.name
+                );
+                return Err(refuse(Kind::Closed, words));
+            }
+            Err(why) => {
+                tracing::warn!(target: "door", actor, lend = %lend.name, why, "door: refused — a party it requires can't be judged");
+                return Err(refuse(Kind::Fault, why));
+            }
+        }
+    }
     let Asker { group, person, .. } = &asker;
     let known = (group.clone(), person.clone(), asker.actor.clone());
     forward(
