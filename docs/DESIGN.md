@@ -1187,8 +1187,9 @@ exact command needs as well as its lender's (svrn-docs
 that group's House rules entries and hands them, with who stood when, to
 House rules' own reader (`apps/canon/reader`, pure, linked as Give's fold
 is): canon's institution reader (canon 0.8.0 `adopted`) in the room
-`house.commands` the house adopted it for, so one member alone can neither
-adopt nor lift an approval there; an approval is a rule whose text is
+`house.commands` the house adopted it for, so an approval is adopted or
+lifted there only as the procedure the house chose for that room says, never
+by undoing that procedure under the older reading; an approval is a rule whose text is
 canonical JSON naming the lender, resource, verb, key and people, and
 nothing else counts. The door matches those to the lend, and eudoxia
 composes the lender's yes and each house's answer, last before the command
