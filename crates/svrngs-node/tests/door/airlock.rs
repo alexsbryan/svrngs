@@ -17,12 +17,165 @@ fn now() -> u64 {
         .as_secs()
 }
 
-/// The printer's own declaration, as its lender wrote it in the lend's Head.
-fn declared(port: u16, groups: &[&str]) -> serde_json::Value {
+/// Every app-defined name a run uses (APP_CONTRACT's overfitting check 1): its meaning, approvals and thresholds fixed.
+struct Names {
+    /// The lend, and the resource it declares.
+    resource: &'static str,
+    /// Another resource of the same lender's, outside every grant (overfitting check 2).
+    outside: &'static str,
+    /// The command with a key, and the one without.
+    set: &'static str,
+    list: &'static str,
+    /// A verb it never declares.
+    undeclared: &'static str,
+    /// The key's name, its unit and another unit.
+    key: &'static str,
+    unit: &'static str,
+    other_unit: &'static str,
+    /// The read that stays open.
+    read: &'static str,
+    /// Whether apps/airlock-sim stands behind it: its own names, its interlock.
+    sim: bool,
+}
+
+const FAMILIAR: Names = Names {
+    resource: "printer",
+    outside: "laser",
+    set: "set_temperature",
+    list: "list_files",
+    undeclared: "eject",
+    key: "celsius",
+    unit: "celsius",
+    other_unit: "fahrenheit",
+    read: "/status",
+    sim: true,
+};
+const UNFAMILIAR: Names = Names {
+    resource: "quorl-7",
+    outside: "ombu-2",
+    set: "tamp_glow",
+    list: "enum_reels",
+    undeclared: "plosh",
+    key: "vesk",
+    unit: "dask",
+    other_unit: "brin",
+    read: "/gauge",
+    sim: false,
+};
+
+impl Names {
+    /// The command with a key, asked of `lend`.
+    fn set_on(&self, lend: &str) -> String {
+        format!("/lend/{lend}/ops/v1/{}", self.set)
+    }
+
+    /// Its body, the key at `n`.
+    fn at(&self, n: i64) -> String {
+        serde_json::json!({ self.key: n }).to_string()
+    }
+
+    fn read_path(&self) -> String {
+        format!("/lend/{}{}", self.resource, self.read)
+    }
+}
+
+/// The resource's own declaration, as its lender wrote it in the lend's Head.
+fn declared(names: &Names, resource: &str, port: u16, groups: &[&str]) -> serde_json::Value {
     serde_json::json!({ "port": port, "kind": "airlock", "refused": [], "groups": groups,
-        "governed": { "v": 1, "resource": "printer", "reads": ["/status"], "commands": [
-            { "verb": "set_temperature", "key": { "name": "celsius", "unit": "celsius", "min": 0, "max": 260, "step": 5, "may_lower": false } },
-            { "verb": "list_files" } ] } })
+        "governed": { "v": 1, "resource": resource, "reads": [names.read], "commands": [
+            { "verb": names.set, "key": { "name": names.key, "unit": names.unit, "min": 0, "max": 260, "step": 5, "may_lower": false } },
+            { "verb": names.list } ] } })
+}
+
+/// Another app's stand-in: each command logged as airlock-sim logs one that ran. No interlock: that is the app's.
+async fn recorder(dir: &std::path::Path, read: &'static str) -> (u16, std::path::PathBuf) {
+    let log = dir.join(format!("effects-{}.jsonl", rand_suffix()));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let kept = log.clone();
+    tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let kept = kept.clone();
+            tokio::spawn(async move {
+                let mut got = Vec::new();
+                let (head, body) = loop {
+                    let mut chunk = [0u8; 4096];
+                    let n = sock.read(&mut chunk).await.unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    got.extend_from_slice(&chunk[..n]);
+                    let text = String::from_utf8_lossy(&got).into_owned();
+                    let Some(split) = text.find("\r\n\r\n") else {
+                        continue;
+                    };
+                    let length = super::header_values(&text[..split], "content-length")
+                        .first()
+                        .and_then(|l| l.parse().ok())
+                        .unwrap_or(0);
+                    if got.len() >= split + 4 + length {
+                        break (text[..split].to_string(), text[split + 4..].to_string());
+                    }
+                };
+                let mut words = head.split_whitespace();
+                let (method, path) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
+                let (status, said) = match (method, path.strip_prefix("/ops/v1/")) {
+                    ("POST", Some(verb)) => {
+                        let asked: serde_json::Value =
+                            serde_json::from_str(&body).unwrap_or_default();
+                        let line = serde_json::json!({ "ran": verb, "asked": asked });
+                        let mut file = std::fs::OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(&kept)
+                            .unwrap();
+                        std::io::Write::write_all(&mut file, format!("{line}\n").as_bytes())
+                            .unwrap();
+                        ("200 OK", serde_json::json!({ "ran": verb }))
+                    }
+                    ("GET", None) if path == read => {
+                        ("200 OK", serde_json::json!({ "read": read }))
+                    }
+                    _ => (
+                        "404 Not Found",
+                        serde_json::json!({ "error": "no such command" }),
+                    ),
+                };
+                let said = said.to_string();
+                let answer = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{said}",
+                    said.len()
+                );
+                let _ = sock.write_all(answer.as_bytes()).await;
+                let _ = sock.shutdown().await;
+            });
+        }
+    });
+    (port, log)
+}
+
+/// A distinct log name for each stand-in in one directory.
+fn rand_suffix() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The app behind `names`: the simulator (its sensor) or the stand-in; its port and log, and what keeps it running.
+async fn app(
+    dir: &std::path::Path,
+    names: &Names,
+) -> (
+    Option<tokio::process::Child>,
+    u16,
+    Option<std::path::PathBuf>,
+    std::path::PathBuf,
+) {
+    if names.sim {
+        let (child, port, sensor, log) = printer(dir).await;
+        return (Some(child), port, Some(sensor), log);
+    }
+    let (port, log) = recorder(dir, names.read).await;
+    (None, port, None, log)
 }
 
 /// The simulator, built and started on a port of its own: its sensor file and its log.
@@ -117,35 +270,49 @@ async fn on(
 }
 
 const JSON: &str = "Content-Type: application/json\r\n";
-const SET: &str = "/lend/printer/ops/v1/set_temperature";
 
 /// Owner's approval alone: permitted, one effect; withdrawn, none, on an open connection too; hot or stale, dropped,
 /// never replayed.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_printer_takes_one_exact_command_while_permitted_and_drops_it_when_hot() {
+    owner_alone(FAMILIAR).await;
+}
+
+/// APP_CONTRACT's overfitting checks 1 and 2: every app-defined name unfamiliar, the same decisions;
+/// a resource outside the grant hears nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn under_unfamiliar_names_the_owner_alone_decides_the_same() {
+    owner_alone(UNFAMILIAR).await;
+}
+
+async fn owner_alone(names: Names) {
     let world = World::new(|_| {}).await;
     let dir = tempfile::tempdir().unwrap();
-    let (_sim, port, sensor, log) = printer(dir.path()).await;
-    world.lend("printer", declared(port, &[NS]));
+    let (_app, port, sensor, log) = app(dir.path(), &names).await;
+    let lend = names.resource;
+    world.lend(lend, declared(&names, lend, port, &[NS]));
     let bo: SocketAddr = world.as_key(2, Alpn::Member).await;
     let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
     let ran = |log: &std::path::Path| effects(log).iter().filter(|e| e["ran"].is_string()).count();
+    let set = names.set_on(lend);
+    let (ok, hot, twice) = (
+        names.at(240),
+        names.at(300),
+        format!(r#"{{"{0}":240,"{0}":260}}"#, names.key),
+    );
 
     // Permitted and under the cutoff: one command, one effect.
-    let (status, said) = on(&mut sock, "POST", SET, JSON, r#"{"celsius":240}"#).await;
+    let (status, said) = on(&mut sock, "POST", &set, JSON, &ok).await;
     assert_eq!(status, 200, "{said}");
     assert_eq!(ran(&log), 1, "one effect at the printer");
     // The same request in any other form reaches nothing.
+    let undeclared = format!("/lend/{lend}/ops/v1/{}", names.undeclared);
     for (path, headers, body) in [
-        (format!("{SET}?celsius=300"), JSON, r#"{"celsius":240}"#),
-        (SET.to_string(), JSON, r#"{"celsius":300}"#),
-        (SET.to_string(), JSON, r#"{"celsius":240,"celsius":260}"#),
-        ("/lend/printer/ops/v1/eject".to_string(), JSON, "{}"),
-        (
-            SET.to_string(),
-            "Content-Type: text/plain\r\n",
-            r#"{"celsius":240}"#,
-        ),
+        (format!("{set}?{}=300", names.key), JSON, ok.as_str()),
+        (set.clone(), JSON, hot.as_str()),
+        (set.clone(), JSON, twice.as_str()),
+        (undeclared, JSON, "{}"),
+        (set.clone(), "Content-Type: text/plain\r\n", ok.as_str()),
     ] {
         let (status, said) = on(&mut sock, "POST", &path, headers, body).await;
         assert!(
@@ -154,49 +321,62 @@ async fn the_printer_takes_one_exact_command_while_permitted_and_drops_it_when_h
         );
     }
     assert_eq!(effects(&log).len(), 1, "nothing else reached the printer");
-    let (status, said) = on(&mut sock, "GET", "/lend/printer/status", "", "").await;
+    let (status, said) = on(&mut sock, "GET", &names.read_path(), "", "").await;
     assert_eq!(status, 200, "{said}");
-    let read: serde_json::Value = serde_json::from_str(&said).unwrap();
+    if names.sim {
+        let read: serde_json::Value = serde_json::from_str(&said).unwrap();
+        assert_eq!(
+            (
+                read["measured_celsius"].as_f64(),
+                read["target_celsius"].as_i64()
+            ),
+            (Some(200.0), Some(240)),
+            "measured, apart from what was asked"
+        );
+    }
+
+    // The same permitted command, its target alone another resource of its lender's that no grant names: no handoff.
+    let (other, other_log) = recorder(dir.path(), names.read).await;
+    world.lend(names.outside, declared(&names, names.outside, other, &[]));
+    let (status, said) = on(&mut sock, "POST", &names.set_on(names.outside), JSON, &ok).await;
+    assert!(
+        (400..500).contains(&status),
+        "outside the grant: {status} {said}"
+    );
     assert_eq!(
-        (
-            read["measured_celsius"].as_f64(),
-            read["target_celsius"].as_i64()
-        ),
-        (Some(200.0), Some(240)),
-        "measured, apart from what was asked"
+        effects(&other_log).len(),
+        0,
+        "outside the grant: nothing handed off"
     );
 
     // Its owner withdraws: the next command on this open connection is refused before the printer.
-    world.lend("printer", declared(port, &[]));
-    let (status, _) = on(&mut sock, "POST", SET, JSON, r#"{"celsius":240}"#)
-        .await
-        .clone();
+    world.lend(lend, declared(&names, lend, port, &[]));
+    let (status, _) = on(&mut sock, "POST", &set, JSON, &ok).await;
     assert!((400..500).contains(&status), "withdrawn: {status}");
     assert_eq!(effects(&log).len(), 1, "withdrawn: nothing sent");
-    world.lend("printer", declared(port, &[NS]));
+    world.lend(lend, declared(&names, lend, port, &[NS]));
     let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
     assert_eq!(
-        on(&mut sock, "POST", SET, JSON, r#"{"celsius":240}"#)
-            .await
-            .0,
+        on(&mut sock, "POST", &set, JSON, &ok).await.0,
         200,
         "restored"
     );
 
+    // The interlock is the simulator's own, apart from the door: it holds only where the simulator stands.
+    let Some(sensor) = sensor else {
+        return;
+    };
+    let cool = names.at(100);
     // At 260 °C measured, or no fresh reading, the printer drops it itself, permitted or not; cooling replays nothing.
     std::fs::write(&sensor, format!("260 {}", now())).unwrap();
     assert_eq!(
-        on(&mut sock, "POST", SET, JSON, r#"{"celsius":100}"#)
-            .await
-            .0,
+        on(&mut sock, "POST", &set, JSON, &cool).await.0,
         409,
         "dropped at 260 though 100 was asked"
     );
     std::fs::write(&sensor, format!("150 {}", now() - 60)).unwrap();
     assert_eq!(
-        on(&mut sock, "POST", SET, JSON, r#"{"celsius":100}"#)
-            .await
-            .0,
+        on(&mut sock, "POST", &set, JSON, &cool).await.0,
         409,
         "dropped without a fresh reading"
     );
@@ -204,15 +384,13 @@ async fn the_printer_takes_one_exact_command_while_permitted_and_drops_it_when_h
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(ran(&log), 2, "cooling replayed nothing");
     assert_eq!(
-        on(&mut sock, "POST", SET, JSON, r#"{"celsius":100}"#)
-            .await
-            .0,
+        on(&mut sock, "POST", &set, JSON, &cool).await.0,
         200,
         "a fresh request runs"
     );
     assert_eq!(ran(&log), 3);
     assert_eq!(
-        on(&mut sock, "GET", "/lend/printer/status", "", "").await.0,
+        on(&mut sock, "GET", &names.read_path(), "", "").await.0,
         200,
         "status reads go on"
     );
@@ -275,19 +453,21 @@ fn house() -> canon_core::Scope {
     canon_core::Scope::new("house.commands").unwrap()
 }
 
-/// The exact approval: `people` (first keys) may send `verb` on Ada's `resource`, its key (unit, least, most) or
-/// none; celsius isn't fahrenheit.
-fn approval(
-    resource: &str,
-    verb: &str,
-    key: Option<(&str, i64, i64)>,
-    people: &[u8],
-) -> canon_core::ActKind {
+/// The exact approval: `people` may send on Ada's `resource` the keyed command of `names`, or else its keyless one.
+fn approval(names: &Names, resource: &str, keyed: bool, people: &[u8]) -> canon_core::ActKind {
     let people: Vec<_> = people
         .iter()
         .map(|k| svrngs_node::actor_of(&super::signing(*k)))
         .collect();
-    let key = key.map(|(unit, min, max)| serde_json::json!({ "name": unit, "unit": unit, "min": min, "max": max }));
+    let (verb, key) = match keyed {
+        true => (
+            names.set,
+            Some(
+                serde_json::json!({ "name": names.key, "unit": names.unit, "min": 0, "max": 260 }),
+            ),
+        ),
+        false => (names.list, None),
+    };
     let text = serde_json::json!({ "svrngs.command": { "v": 1, "lender": svrngs_node::actor_of(&super::signing(1)),
         "resource": resource, "verb": verb, "key": key, "people": people } });
     canon_core::ActKind::Assert {
@@ -317,17 +497,24 @@ fn yes(id: &canon_core::ActId) -> canon_core::ActKind {
 /// exact approval, nor once withdrawn.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_printer_takes_a_command_only_while_the_makerspace_has_adopted_its_approval() {
-    makerspace(false).await;
+    makerspace(false, FAMILIAR).await;
 }
 
 /// The same, Dee's lone undoing of the room's rule written after her yes, not before the proposal (house-review's
 /// second ordering): still one yes short.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lone_undoing_after_the_first_yes_still_leaves_the_approval_one_yes_short() {
-    makerspace(true).await;
+    makerspace(true, FAMILIAR).await;
 }
 
-async fn makerspace(late: bool) {
+/// Overfitting checks 1 and 2 with the makerspace: unfamiliar names, the same decisions; its approval reaches no
+/// other resource.
+#[tokio::test(flavor = "multi_thread")]
+async fn under_unfamiliar_names_the_makerspace_decides_the_same() {
+    makerspace(false, UNFAMILIAR).await;
+}
+
+async fn makerspace(late: bool, names: Names) {
     let world = World::new(|dir| {
         let rail = svrngs_runtime::RingRail::new(dir, std::sync::Arc::new(super::signing(1)));
         let people = [("ada", 1), ("cy", 3), ("dee", 4)].map(|(p, k)| {
@@ -344,20 +531,25 @@ async fn makerspace(late: bool) {
     })
     .await;
     let dir = tempfile::tempdir().unwrap();
-    let (_sim, port, _sensor, log) = printer(dir.path()).await;
-    let mut lend = declared(port, &[NS]);
-    lend["governed"]["requires"] = serde_json::json!([MAKER]);
-    world.lend("printer", lend);
+    let (_app, port, _sensor, log) = app(dir.path(), &names).await;
+    let res = names.resource;
+    let governed = |resource: &str, port: u16, groups: &[&str], requires: serde_json::Value| {
+        let mut lend = declared(&names, resource, port, groups);
+        lend["governed"]["requires"] = requires;
+        lend
+    };
+    world.lend(res, governed(res, port, &[NS], serde_json::json!([MAKER])));
     let bo: SocketAddr = world.as_key(2, Alpn::Member).await;
     let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
     let ran = |log: &std::path::Path| effects(log).iter().filter(|e| e["ran"].is_string()).count();
-    // Each command runs (`want` one more) or the door refuses it as closed, nothing at the simulator, drops counted;
-    // status reads go on.
+    let (set, ok, read) = (names.set_on(res), names.at(240), names.read_path());
+    // Each command runs (`want` one more) or the door refuses it as closed, nothing at the app, drops counted;
+    // reads go on.
     let sends = async |sock: &mut tokio::net::TcpStream, why: &str, want: usize| {
         let (before, had) = (effects(&log).len(), ran(&log));
-        let (status, said) = on(sock, "POST", SET, JSON, r#"{"celsius":240}"#).await;
-        let (read, _) = on(sock, "GET", "/lend/printer/status", "", "").await;
-        assert_eq!(read, 200, "{why}: status reads go on");
+        let (status, said) = on(sock, "POST", &set, JSON, &ok).await;
+        let (got, _) = on(sock, "GET", &read, "", "").await;
+        assert_eq!(got, 200, "{why}: reads go on");
         assert_eq!(ran(&log), want, "{why}: {status} {said}");
         match want > had {
             true => assert_eq!(status, 200, "{why}: {said}"),
@@ -403,16 +595,7 @@ async fn makerspace(late: bool) {
     }
 
     // Placed in the house's own room and adopted there by most of it: not the commands' room.
-    let outside = rec.write(
-        &world,
-        CY,
-        approval(
-            "printer",
-            "set_temperature",
-            Some(("celsius", 0, 260)),
-            &[2],
-        ),
-    );
+    let outside = rec.write(&world, CY, approval(&names, res, true, &[2]));
     let root = canon_core::Scope::new("house").unwrap();
     let scoped = canon_core::ActKind::Scoped {
         commitment: outside.clone(),
@@ -423,16 +606,7 @@ async fn makerspace(late: bool) {
     sends(&mut sock, "adopted outside the room", 0).await;
 
     // Proposed in the room; then one yes short of everyone, most of the house (the fold alone would say yes).
-    let grant = rec.write(
-        &world,
-        CY,
-        approval(
-            "printer",
-            "set_temperature",
-            Some(("celsius", 0, 260)),
-            &[2],
-        ),
-    );
+    let grant = rec.write(&world, CY, approval(&names, res, true, &[2]));
     rec.write(&world, CY, placed(&grant));
     sends(&mut sock, "proposed only", 0).await;
     rec.write(&world, DEE, yes(&grant));
@@ -442,22 +616,31 @@ async fn makerspace(late: bool) {
     sends(&mut sock, "one yes short, the room's rule undone by one", 0).await;
 
     // Dee alone adds a verb: never heard.
-    let added = rec.write(&world, DEE, approval("printer", "list_files", None, &[2]));
+    let added = rec.write(&world, DEE, approval(&names, res, false, &[2]));
     rec.write(&world, DEE, placed(&added));
-    let (status, said) = on(
-        &mut sock,
-        "POST",
-        "/lend/printer/ops/v1/list_files",
-        JSON,
-        "{}",
-    )
-    .await;
+    let list = format!("/lend/{res}/ops/v1/{}", names.list);
+    let (status, said) = on(&mut sock, "POST", &list, JSON, "{}").await;
     assert_eq!(status, 403, "a lone addition: {said}");
     assert_eq!(effects(&log).len(), 0, "a lone addition: nothing sent");
 
     // Everyone agrees: one command, one effect. Dee alone replacing it changes nothing.
     rec.write(&world, ADA, yes(&grant));
     sends(&mut sock, "adopted", 1).await;
+    // Overfitting check 2: the same command, only its target another resource lent the same way.
+    // The approval names the first, so nothing is handed off.
+    let (other, other_log) = recorder(dir.path(), names.read).await;
+    world.lend(
+        names.outside,
+        governed(names.outside, other, &[NS], serde_json::json!([MAKER])),
+    );
+    let (status, said) = on(&mut sock, "POST", &names.set_on(names.outside), JSON, &ok).await;
+    assert_eq!(status, 403, "outside the grant: {said}");
+    assert!(said.contains("closed"), "outside the grant: {said}");
+    assert_eq!(
+        effects(&other_log).len(),
+        0,
+        "outside the grant: nothing handed off"
+    );
     let instead = canon_core::ActKind::Supersede {
         text: "Only Cy.".into(),
         old: vec![grant.clone()],
@@ -478,41 +661,32 @@ async fn makerspace(late: bool) {
     sends(&mut sock, "withdrawn", 3).await;
 
     // Approved again by everyone: heard again.
-    let again = rec.write(
-        &world,
-        CY,
-        approval(
-            "printer",
-            "set_temperature",
-            Some(("celsius", 0, 260)),
-            &[2],
-        ),
-    );
+    let again = rec.write(&world, CY, approval(&names, res, true, &[2]));
     rec.write(&world, CY, placed(&again));
     rec.write(&world, DEE, yes(&again));
     rec.write(&world, ADA, yes(&again));
     sends(&mut sock, "approved again", 4).await;
 
     // Its owner withdraws, the house's approval standing: the same command on the same connection is never sent.
-    world.lend("printer", declared(port, &[]));
-    let (status, said) = on(&mut sock, "POST", SET, JSON, r#"{"celsius":240}"#).await;
+    world.lend(res, declared(&names, res, port, &[]));
+    let (status, said) = on(&mut sock, "POST", &set, JSON, &ok).await;
     assert_eq!(
         (status, effects(&log).len()),
         (403, 4),
         "the owner's withdrawal: {said}"
     );
     // Restored, with a second house required that has decided nothing: its silence is a no, never a yes.
-    let mut lend = declared(port, &[NS]);
-    lend["governed"]["requires"] = serde_json::json!([MAKER, "yard"]);
-    world.lend("printer", lend);
+    world.lend(
+        res,
+        governed(res, port, &[NS], serde_json::json!([MAKER, "yard"])),
+    );
     let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
     sends(&mut sock, "a second house silent", 4).await;
 
-    // The same verb re-declared in fahrenheit: the vote for celsius is not its.
-    let mut lend = declared(port, &[NS]);
-    lend["governed"]["requires"] = serde_json::json!([MAKER]);
-    lend["governed"]["commands"][0]["key"]["unit"] = "fahrenheit".into();
-    world.lend("printer", lend);
+    // The same verb re-declared in another unit: the vote for the first is not its.
+    let mut lend = governed(res, port, &[NS], serde_json::json!([MAKER]));
+    lend["governed"]["commands"][0]["key"]["unit"] = names.other_unit.into();
+    world.lend(res, lend);
     let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
     sends(&mut sock, "another unit", 4).await;
 }
@@ -520,25 +694,26 @@ async fn makerspace(late: bool) {
 /// A listed key's holder names no person, so a governed lend takes no command of theirs: closed, nothing at the printer.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_listed_keys_holder_sends_a_governed_lend_no_command() {
+    let names = FAMILIAR;
     let world = World::new(|_| {}).await;
     let dir = tempfile::tempdir().unwrap();
     let (_sim, port, _sensor, log) = printer(dir.path()).await;
-    let mut lend = declared(port, &[NS]);
+    let mut lend = declared(&names, names.resource, port, &[NS]);
     let key = svrngs_node::actor_of(&super::signing(30));
     lend["keys"] =
         serde_json::json!([{ "key": key, "name": "Film Club", "longest": 120, "since": 1 }]);
-    world.lend("printer", lend);
-    let label = world.label("printer");
+    world.lend(names.resource, lend);
+    let label = world.label(names.resource);
     let nora = world.as_key(20, Alpn::Lend).await;
     let held = pass(30, 20, &label, &[], now() as i64 + 60);
     let mut sock = tokio::net::TcpStream::connect(nora).await.unwrap();
-    let path = format!("/lend/{label}/ops/v1/set_temperature");
+    let path = format!("/lend/{label}/ops/v1/{}", names.set);
     let (status, said) = on(
         &mut sock,
         "POST",
         &path,
         &format!("{held}{JSON}"),
-        r#"{"celsius":240}"#,
+        &names.at(240),
     )
     .await;
     assert_eq!(status, 403, "{said}");
