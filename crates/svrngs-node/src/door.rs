@@ -43,6 +43,7 @@ use svrngs_core::token::Group;
 pub mod bound;
 pub mod choices;
 pub(crate) mod feed;
+pub(crate) mod governed;
 pub mod limit;
 pub(crate) mod mine;
 pub(crate) mod named;
@@ -1795,6 +1796,13 @@ pub(crate) async fn lend_for(
             "door: refused — the lend refuses this path");
         let words = format!("{} is lent without {}", lend.name, refused.as_str());
         return Err(refuse(Kind::Kept, words));
+    }
+    // A governed lend's exact request, rebuilt from its declaration, or nothing sent (APP_CONTRACT "Exact commands").
+    if let Some(governed) = &lend.terms.governed {
+        req = governed::rebuilt(governed, &service_path, req).await.map_err(|why| {
+            tracing::info!(target: "door", actor, lend = %lend.name, why, "door: refused — not a command or read its lend declares");
+            refuse(Kind::Path, why)
+        })?;
     }
     if service_path == crate::oidc::AUTHORIZE_PATH {
         let Some(client) = lend.terms.sign_in_with_svrngs.as_ref() else {

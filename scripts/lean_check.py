@@ -61,7 +61,8 @@ BUDGET = {
     # 52 (its own first draft 43, the usage thread to one match 9): 48,113.
     # The refusal's kind returned beside its words, 5 fewer: 48,108.
     # House access demos 1 and 2 (screen sharing, declared model terms), 128 of the 270 approved on 2026-12-17: 48,236.
-    ".": 48237,
+    # Demo 3's governed exact commands at the door and apps/airlock-sim, the other 142: 48,378.
+    ".": 48379,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.

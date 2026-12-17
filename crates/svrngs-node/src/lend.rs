@@ -247,6 +247,63 @@ impl TryFrom<String> for Reading {
     }
 }
 
+/// The exact commands and reads a lend's door lets through, nothing else; in its Head, so an old svrngs refuses the lend.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Governed {
+    pub v: Version,
+    pub resource: Program,
+    pub commands: Vec<Command>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reads: Vec<RefusedPath>,
+}
+
+/// A `governed` that is there, read whole: absent is none, but `null` is refused, never read as ungoverned.
+fn governed_there<'de, D: serde::Deserializer<'de>>(read: D) -> Result<Option<Governed>, D::Error> {
+    Governed::deserialize(read).map(Some)
+}
+
+/// The one version of [`Governed`] this svrngs reads: any other, null or absent is refused, never read as none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+pub struct Version;
+
+impl TryFrom<u8> for Version {
+    type Error = &'static str;
+    fn try_from(v: u8) -> Result<Self, Self::Error> {
+        (v == 1)
+            .then_some(Version)
+            .ok_or("governed version 1 is the one this svrngs reads")
+    }
+}
+
+impl From<Version> for u8 {
+    fn from(_: Version) -> u8 {
+        1
+    }
+}
+
+/// One command: `POST /ops/v1/<verb>` with `{}` or its one integer key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Command {
+    pub verb: Program,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<Input>,
+}
+
+/// A command's one integer input: its name, unit, range, step, and whether a lower value may be suggested.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Input {
+    pub name: Program,
+    pub unit: Program,
+    pub min: i64,
+    pub max: i64,
+    pub step: NonZeroU64,
+    pub may_lower: bool,
+}
+
 /// A lender's condition on a reading its service takes: a start goes ahead only while it holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -520,6 +577,9 @@ pub struct Terms {
     /// A disk snapshot for renewal, absent in a draft or during a concurrent edit.
     #[serde(skip)]
     pub revision: Option<u64>,
+    /// Its exact commands, read from and written to its Head ([`Governed`]), never its terms.
+    #[serde(skip)]
+    pub governed: Option<Governed>,
 }
 
 /// Beside [`Terms`], first in file: its port, `raw` absent for a page's, `device` for a device's; its program, never defaulted.
@@ -530,6 +590,13 @@ struct Head {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     raw: Option<Raw>,
     kind: Program,
+    /// Its exact commands ([`Governed`]); an svrngs from before refuses the lend.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "governed_there"
+    )]
+    governed: Option<Governed>,
     /// Older svrngs reads it as an unknown term and refuses the lend, lending the rest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     device: Option<crate::device::Device>,
@@ -1147,6 +1214,7 @@ fn stored(
     let client = terms.sign_in_with_svrngs.map(SignInWithSvrngs::checked);
     terms.sign_in_with_svrngs = client.transpose()?;
     terms.revision = revision;
+    terms.governed = head.governed;
     Ok(Some(Lend {
         name: name.clone(),
         source: match (head.raw, head.device) {
@@ -1171,7 +1239,7 @@ fn parse(
             .filter_map(|k| Some((k.to_string(), file.remove(*k)?)));
         serde_json::Map::from_iter(taken)
     };
-    let head = take(&["port", "raw", "kind", "device"]);
+    let head = take(&["port", "raw", "kind", "governed", "device"]);
     let before = take(&BEFORE);
     let head: Head = serde_json::from_value(head.into())?;
     if head.raw.is_some() && head.device.is_some() {
@@ -1512,6 +1580,7 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
         port,
         raw,
         kind: lend.kind.clone(),
+        governed: lend.terms.governed.clone(),
         device,
     };
     let mut terms = lend.terms.clone();
