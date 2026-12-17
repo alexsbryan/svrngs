@@ -2751,6 +2751,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "model-adapter"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "module-lattice"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

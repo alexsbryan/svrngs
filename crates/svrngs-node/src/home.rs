@@ -489,6 +489,12 @@ enum LendChange {
     Mine(Option<lend::Back>),
     /// The lend whose set it goes with, or none to stand alone (GIVE §6.1 #7): asked first, then its yes.
     With(Option<LendName>),
+    /// Each person's allowance of a measure, none to stop counting it ([`lend::Allowance`]).
+    Allowance(lend::Measure, Option<std::num::NonZeroU64>),
+    /// A new balance for each person's allowance of a measure: what they used before counts no longer.
+    Reset(lend::Measure),
+    /// A condition on a reading its service declared, none to drop it ([`lend::Condition`]).
+    Condition(lend::Reading, Option<lend::Bound>),
 }
 
 /// `GET /lent`: what this computer lends, each limit and use as a member is told it, and which sign in with svrngs;
@@ -614,6 +620,39 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
             }
             lend::regroup(dir, &c.lend, set.map(|m| m.name))
         }
+        // Only what something here counts: an allowance nobody holds would be a promise nobody keeps.
+        LendChange::Allowance(measure, per_person) => match lend::read(dir, &c.lend) {
+            Ok(Some(lent)) if !lent.counts().contains(&measure) => {
+                tracing::debug!(target: "home", lend = %c.lend, ?measure, "home: refused — an allowance of what nothing here counts");
+                return Err(refuse(Kind::Closed, "Nothing here counts that, so no allowance of it can be kept."));
+            }
+            _ => lend::mutate(dir, &c.lend, |lend| {
+                let set = &mut lend.terms.allowances;
+                let period = set.iter().find(|a| a.measure == measure).map_or(0, |a| a.period);
+                set.retain(|a| a.measure != measure);
+                let (reset, kept) = (lend::Reset::Explicit, measure.clone());
+                set.extend(per_person.map(|per_person| lend::Allowance { measure: kept, per_person, reset, period }));
+                tracing::debug!(target: "lend", lend = %c.lend, ?measure, ?per_person, period, "lend: each person's allowance changed, its balance kept");
+            }),
+        },
+        // A condition on a reading its service declared, or none to drop it.
+        LendChange::Condition(reading, bound) => match lend::read(dir, &c.lend) {
+            Ok(Some(lent)) if !lent.terms.declares.readings.contains(&reading) => {
+                tracing::debug!(target: "home", lend = %c.lend, ?reading, "home: refused — a condition on a reading its service does not take");
+                return Err(refuse(Kind::Closed, "Its service doesn't read that, so no condition on it can be kept."));
+            }
+            _ => lend::mutate(dir, &c.lend, |lend| {
+                lend.terms.conditions.retain(|c| c.reading != reading);
+                let kept = bound.map(|bound| lend::Condition { reading: reading.clone(), bound });
+                lend.terms.conditions.extend(kept);
+                tracing::debug!(target: "lend", lend = %c.lend, ?reading, ?bound, "lend: a condition on its service's reading changed");
+            }),
+        },
+        LendChange::Reset(measure) => lend::mutate(dir, &c.lend, |lend| {
+            let set = lend.terms.allowances.iter_mut().filter(|a| a.measure == measure);
+            set.for_each(|a| a.period += 1);
+            tracing::debug!(target: "lend", lend = %c.lend, ?measure, "lend: each person's allowance reset by its lender");
+        }),
         LendChange::Stop => {
             let off = |key, name| crate::room::owner::off(&at.room, key, name);
             crate::room::withdraw(dir, &at.host.actor, &c.lend, off).await
@@ -746,6 +785,9 @@ fn kind_of(change: &LendChange) -> &'static str {
         LendChange::AtOnce(..) => "at-once",
         LendChange::Mine(_) => "mine",
         LendChange::With(_) => "with",
+        LendChange::Allowance(..) => "allowance",
+        LendChange::Reset(_) => "reset",
+        LendChange::Condition(..) => "condition",
     }
 }
 
@@ -1024,6 +1066,7 @@ async fn lend_one(
         refused: Vec::new(),
         upload: None,
         reads: Vec::new(),
+        declares: Default::default(),
         asks: None,
         sign_in: false,
         readers: false,

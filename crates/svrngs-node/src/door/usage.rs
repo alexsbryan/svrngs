@@ -104,7 +104,7 @@ impl Usage {
                     (Ask::Reserve(asked, reply), db) => {
                         let held = db.as_mut().map_err(|e| e.clone());
                         let held = held.and_then(|db| reserve(db, &asked).map_err(|e| e.to_string()));
-                        tracing::debug!(target: "usage", account = asked.0, want = asked.2, ?held, "usage: a hold asked within its limit; an error gives none");
+                        tracing::debug!(target: "usage", account = asked.0, want = ?asked.2, ?held, "usage: a hold asked within its limit; an error gives none");
                         let _ = reply.send(held.ok());
                         continue;
                     }
@@ -188,16 +188,18 @@ impl Usage {
     }
 }
 
-/// One balance, its limit and the most one hold asks: the account names a lend, person, measure and period, never the
-/// asker's choice.
-pub(crate) type Account = (String, u64, u64);
+/// One balance, its limit, and the least and most one hold asks: the account names a lend, person, measure and period.
+pub(crate) type Account = (String, u64, std::ops::RangeInclusive<u64>);
 
 /// A hold within its limit, durable before any use: every hold counts, one open at its maximum (house-lab f6d22d8
 /// clean/src/meter.rs `used`).
 fn reserve(db: &mut Connection, (account, limit, want): &Account) -> rusqlite::Result<(i64, u64)> {
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let sum = "SELECT coalesce(sum(coalesce(actual, maximum)), 0) FROM holds WHERE account=?1";
-    let held = (*want).min(limit.saturating_sub(tx.query_row(sum, [account], |r| r.get(0))?));
+    let left = limit.saturating_sub(tx.query_row(sum, [account], |r| r.get(0))?);
+    let held = Some(left.min(*want.end()))
+        .filter(|h| h >= want.start())
+        .unwrap_or(0);
     let insert = "INSERT INTO holds (account, maximum) SELECT ?1, ?2 WHERE ?2 > 0";
     tx.execute(insert, params![account, held])?;
     let hold = tx.last_insert_rowid();

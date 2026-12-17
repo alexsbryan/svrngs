@@ -15,36 +15,50 @@ const ALLOWED: u64 = 10_000_000;
 const FILE: u64 = 12_000_000;
 /// What the door holds a block at a time (door.rs `BLOCK`): a lowered limit applies from the next block.
 const BLOCK: u64 = 4_000_000;
-/// The group the lend is lent to, held by A: ada, Kim on two devices (her phone her first key), Bo and Jo.
-const YARD: &str = "yard";
 
-fn seed_yard(pair: &Pair) {
+/// A run's app-defined names: lend, group, lender, then Kim (keys 3, 4), Bo (2), Jo (5); the overfitting check renames them.
+struct Names {
+    lend: &'static str,
+    group: &'static str,
+    people: [&'static str; 4],
+}
+
+const FAMILIAR: Names = Names {
+    lend: "shelf",
+    group: "yard",
+    people: ["ada", "kim", "bo", "jo"],
+};
+const UNFAMILIAR: Names = Names {
+    lend: "quorl-7",
+    group: "ombu",
+    people: ["tesk", "vaun", "irl", "pemba"],
+};
+
+fn seed(pair: &Pair, names: &Names) {
     let keys = |seeds: &[u8]| seeds.iter().map(|s| actor_of(&signing(*s))).collect();
-    let people = [
-        ("ada", &[1][..]),
-        ("kim", &[3, 4]),
-        ("bo", &[2]),
-        ("jo", &[5]),
-    ];
-    let members = people
-        .iter()
-        .map(|(name, seeds)| (svrngs_node::Person::parse(name).unwrap(), keys(seeds)));
+    let seeds: [&[u8]; 4] = [&[1], &[3, 4], &[2], &[5]];
+    let members = (names.people.iter().zip(seeds))
+        .map(|(name, s)| (svrngs_node::Person::parse(name).unwrap(), keys(s)));
     pair.a
         .rail()
-        .set_seed(YARD, &svrngs_node::Roster::new(members.collect()))
+        .set_seed(names.group, &svrngs_node::Roster::new(members.collect()))
         .unwrap();
 }
 
-/// The lend file's terms: `shelf` on `port` to the yard, with a per-person allowance of outbound body bytes.
-fn lend_with_allowance(dir: &std::path::Path, port: u16, per_person: u64) {
+/// The lend file's terms: the lend on `port` to the group, with a per-person allowance of outbound body bytes, after
+/// `period` resets by its lender.
+fn lend_with_allowance(
+    dir: &std::path::Path,
+    names: &Names,
+    port: u16,
+    (per_person, period): (u64, u32),
+) {
     let lends = svrngs_node::lend::lends_dir(dir);
     std::fs::create_dir_all(&lends).unwrap();
-    let body = serde_json::json!({
-        "port": port, "kind": "k", "refused": [], "groups": [YARD],
-        "allowances": [{ "measure": "http-body-out", "per_person": per_person, "reset": "explicit" }],
-    });
+    let allowance = serde_json::json!({ "measure": "http-body-out", "per_person": per_person, "reset": "explicit", "period": period });
+    let body = serde_json::json!({ "port": port, "kind": "k", "refused": [], "groups": [names.group], "allowances": [allowance] });
     std::fs::write(
-        lends.join("shelf.json"),
+        lends.join(format!("{}.json", names.lend)),
         svrngs_node::node::approving(&body),
     )
     .unwrap();
@@ -59,9 +73,9 @@ struct Got {
 }
 
 /// A GET of the film from `from` through `bridge`, the reply read to its end.
-async fn fetch(bridge: SocketAddr, from: u64) -> Got {
+async fn fetch(bridge: SocketAddr, lend: &str, from: u64) -> Got {
     let mut sock = tokio::net::TcpStream::connect(bridge).await.unwrap();
-    let ask = format!("GET /lend/shelf/film.bin HTTP/1.1\r\nHost: local\r\nRange: bytes={from}-\r\nConnection: close\r\n\r\n");
+    let ask = format!("GET /lend/{lend}/film.bin HTTP/1.1\r\nHost: local\r\nRange: bytes={from}-\r\nConnection: close\r\n\r\n");
     sock.write_all(ask.as_bytes()).await.unwrap();
     let mut reply = Vec::new();
     let _ = tokio::time::timeout(timing::HANG_GUARD, sock.read_to_end(&mut reply))
@@ -103,6 +117,13 @@ async fn fetch(bridge: SocketAddr, from: u64) -> Got {
     }
 }
 
+/// Where `key` dials A as a member.
+async fn at(a: &svrngs_node::node::Node, key: u8) -> SocketAddr {
+    common::bridge_as(&signing(key), a, Alpn::Member)
+        .await
+        .local_addr()
+}
+
 /// The refusal of a spent allowance: 429, marked `limit`, no body byte.
 fn spent() -> Got {
     Got {
@@ -112,34 +133,22 @@ fn spent() -> Got {
     }
 }
 
-/// A over a 12,000,000-byte film, lent to the yard with [`ALLOWED`] each.
-async fn lending() -> Pair {
+/// Kim's two devices share one allowance to its last byte; Bo and Jo keep theirs, across a restart; a reset starts it anew.
+async fn the_byte_allowance_holds(names: Names) {
+    common::traced();
     let pair = Pair::new().await;
     let file = pair.dir.path().join("film.bin");
     std::fs::write(&file, (0..FILE).map(origins::byte_at).collect::<Vec<u8>>()).unwrap();
     let origin = origins::range_origin(file, FILE).await;
-    lend_with_allowance(pair.dir.path(), origin.port(), ALLOWED);
-    seed_yard(&pair);
-    pair
-}
+    lend_with_allowance(pair.dir.path(), &names, origin.port(), (ALLOWED, 0));
+    seed(&pair, &names);
+    let (phone, laptop) = (at(&pair.a, 3).await, at(&pair.a, 4).await);
 
-/// Kim's two devices share one allowance to its last byte, then are refused; Bo and Jo keep theirs, across A's restart.
-#[tokio::test]
-async fn kims_two_devices_share_one_byte_allowance_to_its_last_byte_and_bo_keeps_his() {
-    common::traced();
-    let pair = lending().await;
-    let phone = common::bridge_as(&signing(3), &pair.a, Alpn::Member)
-        .await
-        .local_addr();
-    let laptop = common::bridge_as(&signing(4), &pair.a, Alpn::Member)
-        .await
-        .local_addr();
-
-    let (one, two) = tokio::join!(fetch(phone, 0), fetch(laptop, 0));
+    let (one, two) = tokio::join!(fetch(phone, names.lend, 0), fetch(laptop, names.lend, 0));
     assert_eq!(
         one.bytes + two.bytes,
         ALLOWED,
-        "Kim's devices together reach the last allowed byte and no more: {one:?} {two:?}"
+        "Kim's devices together reach the last allowed byte: {one:?} {two:?}"
     );
     assert!(
         one.bytes > 0 && two.bytes > 0,
@@ -147,15 +156,12 @@ async fn kims_two_devices_share_one_byte_allowance_to_its_last_byte_and_bo_keeps
     );
     for (device, bridge) in [("phone", phone), ("laptop", laptop)] {
         assert_eq!(
-            fetch(bridge, 0).await,
+            fetch(bridge, names.lend, 0).await,
             spent(),
             "Kim's {device} past the allowance"
         );
     }
-    let bo = common::bridge_as(&signing(2), &pair.a, Alpn::Member)
-        .await
-        .local_addr();
-    let got = fetch(bo, 0).await;
+    let got = fetch(at(&pair.a, 2).await, names.lend, 0).await;
     assert_eq!(
         (got.status, got.bytes),
         (206, ALLOWED),
@@ -167,20 +173,38 @@ async fn kims_two_devices_share_one_byte_allowance_to_its_last_byte_and_bo_keeps
     pair.a.net().close().await;
     drop(pair.a);
     let a = start(1, &dir).await;
-    let phone = common::bridge_as(&signing(3), &a, Alpn::Member)
-        .await
-        .local_addr();
-    assert_eq!(fetch(phone, 0).await, spent(), "Kim after the restart");
-    let jo = common::bridge_as(&signing(5), &a, Alpn::Member)
-        .await
-        .local_addr();
-    let got = fetch(jo, 0).await;
+    assert_eq!(
+        fetch(at(&a, 3).await, names.lend, 0).await,
+        spent(),
+        "Kim after the restart"
+    );
+    let got = fetch(at(&a, 5).await, names.lend, 0).await;
     assert_eq!(
         (got.status, got.bytes),
         (206, ALLOWED),
         "Jo, untouched, through the restarted lend"
     );
+
+    // Its lender starts everyone again: a new balance for each, the old kept as it was.
+    lend_with_allowance(&dir, &names, origin.port(), (ALLOWED, 1));
+    let got = fetch(at(&a, 4).await, names.lend, 0).await;
+    assert_eq!(
+        (got.status, got.bytes),
+        (206, ALLOWED),
+        "Kim's laptop after her lender starts everyone again"
+    );
     a.net().close().await;
+}
+
+#[tokio::test]
+async fn kims_two_devices_share_one_byte_allowance_to_its_last_byte_and_bo_keeps_his() {
+    the_byte_allowance_holds(FAMILIAR).await;
+}
+
+/// APP_CONTRACT's overfitting check 1: every app-defined name unfamiliar, the same decisions, balances and reasons.
+#[tokio::test]
+async fn the_byte_allowance_holds_the_same_under_names_no_code_has_seen() {
+    the_byte_allowance_holds(UNFAMILIAR).await;
 }
 
 /// An origin that sends `first` bytes of a `total`-byte answer, then the rest only once `go` is notified.
@@ -211,10 +235,10 @@ async fn gated_origin(total: u64, first: u64, go: Arc<tokio::sync::Notify>) -> S
 #[tokio::test]
 async fn a_limit_lowered_during_an_open_answer_holds_from_the_next_block() {
     let pair = Pair::new().await;
-    seed_yard(&pair);
+    seed(&pair, &FAMILIAR);
     let go = Arc::new(tokio::sync::Notify::new());
     let origin = gated_origin(FILE, 100_000, go.clone()).await;
-    lend_with_allowance(pair.dir.path(), origin.port(), ALLOWED);
+    lend_with_allowance(pair.dir.path(), &FAMILIAR, origin.port(), (ALLOWED, 0));
     let phone = common::bridge_as(&signing(3), &pair.a, Alpn::Member)
         .await
         .local_addr();
@@ -231,7 +255,7 @@ async fn a_limit_lowered_during_an_open_answer_holds_from_the_next_block() {
         );
         reply.extend_from_slice(&chunk[..n]);
     }
-    lend_with_allowance(pair.dir.path(), origin.port(), BLOCK / 2);
+    lend_with_allowance(pair.dir.path(), &FAMILIAR, origin.port(), (BLOCK / 2, 0));
     go.notify_one();
     let _ = tokio::time::timeout(timing::HANG_GUARD, sock.read_to_end(&mut reply))
         .await
@@ -243,7 +267,7 @@ async fn a_limit_lowered_during_an_open_answer_holds_from_the_next_block() {
         "the first block, held under the old limit, and nothing past it"
     );
     assert_eq!(
-        fetch(phone, 0).await,
+        fetch(phone, FAMILIAR.lend, 0).await,
         spent(),
         "Kim's next ask under the lowered limit"
     );
@@ -289,4 +313,47 @@ async fn an_unreadable_count_refuses_the_ask_as_a_fault_and_never_reaches_the_se
     let reply = ask(bo, "GET", "/lend/shelf/film", "").await;
     assert_eq!(kind(&reply).as_deref(), Some("fault"), "{}", reply.text);
     assert!(heads.lock().unwrap().is_empty(), "the service was asked");
+}
+
+/// A declared lend's service is told its terms in `x-svrngs-terms`; others none; a client's own never. Planted: sent always.
+#[tokio::test]
+async fn the_service_is_told_its_lender_s_terms_only_where_it_declared_them() {
+    let world = World::new(|_| {}).await;
+    let (origin, heads) = origins::head_origin().await;
+    let declared = serde_json::json!({ "port": origin.port(), "kind": "k", "refused": [], "groups": [super::NS],
+        "declares": { "measures": ["tokens"], "readings": ["model.idle_seconds"] },
+        "allowances": [{ "measure": { "service": "tokens" }, "per_person": 100_000, "reset": "explicit" }],
+        "conditions": [{ "reading": "model.idle_seconds", "bound": { "at_least": 900 } }] });
+    world.lend("model", declared);
+    world.lend("plain", serde_json::json!({ "port": origin.port(), "kind": "k", "refused": [], "groups": [super::NS] }));
+    let bo = world.as_key(2, Alpn::Member).await;
+    let forged = "x-svrngs-terms: {\"allowances\":[]}\r\n";
+    for lend in ["model", "plain"] {
+        let reply = ask(bo, "GET", &format!("/lend/{lend}/v1/models"), forged).await;
+        assert!(reply.status < 500, "{}", reply.text);
+    }
+    let told = heads.lock().unwrap().clone();
+    let terms = |head: &str| {
+        super::header_values(head, "x-svrngs-terms")
+            .into_iter()
+            .map(String::from)
+            .collect::<Vec<_>>()
+    };
+    let want = serde_json::json!({
+        "allowances": [{ "measure": { "service": "tokens" }, "per_person": 100_000, "reset": "explicit" }],
+        "conditions": [{ "reading": "model.idle_seconds", "bound": { "at_least": 900 } }] });
+    let model: Vec<serde_json::Value> = terms(&told[0])
+        .iter()
+        .map(|t| serde_json::from_str(t).unwrap())
+        .collect();
+    assert_eq!(
+        model,
+        [want],
+        "the declared lend's service is told its terms, and only the door's"
+    );
+    assert!(
+        terms(&told[1]).is_empty(),
+        "the undeclared lend's service is told none: {}",
+        told[1]
+    );
 }

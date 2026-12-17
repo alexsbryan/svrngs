@@ -90,6 +90,10 @@ mod keeping;
 mod films;
 // The model and film's shared HTTP counts, before and after their lender restarts.
 mod usage;
+// House access demo 1 (svrn-docs rings/current/HOUSE_ACCESS_RIGOR.md §1): a stock server lent with an allowance each.
+mod media;
+// House access demo 2 (svrn-docs rings/current/HOUSE_ACCESS_RIGOR.md §2): a real model lent with tokens and conditions.
+mod inference;
 // Movie night (svrn-docs rings/demo/b.md): a newcomer from the link to the film on a TV.
 mod night;
 // Movie Night (apps/movie-night): a newcomer searches a friend's films.

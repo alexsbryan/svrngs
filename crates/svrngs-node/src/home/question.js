@@ -20,6 +20,14 @@
  */
 
 /**
+ * Each measure a lend's door can count, with the unit its lender types and how many it counts, and the allowances set.
+ * @typedef {string | { service: string }} Measure
+ * @typedef {{ at_least: number } | { more_than: number }} Bound
+ * @typedef {{ can: { measure: Measure, unit: string, per: number }[], set: { measure: Measure, per_person: number }[],
+ *   readings: string[], conditions: { reading: string, bound: Bound }[] }} Measured
+ */
+
+/**
  * What svrngs's own pages read of a lend beside the app contract's.
  * @typedef {object} Shown
  * @property {'another' | 'unjudged' | 'unapproved' | 'changed'} [held] why nobody can
@@ -37,6 +45,8 @@
  *   and needing selection (SCOPE_PARALLEL.md, owner `GET /lent`)
  * @property {string[]} [trusts] its lender's words for each key it trusts, in
  *   its lender's own `/lent` alone (door.rs `offered`)
+ * @property {Measured} [measured] what its door can count of each person, in the unit its lender types, and the
+ *   allowances set, in its lender's own `/lent` alone (home.rs `measured`)
  * @property {string} [called] its lender, as `called` tells namesakes apart
  * @property {boolean} [yours] whether its lender is the person looking (`lentBy`)
  * @property {string} [proposed] the folder an agent's share suggested showing its

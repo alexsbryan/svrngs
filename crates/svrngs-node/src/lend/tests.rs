@@ -147,6 +147,8 @@ fn lend(name: &str, port: u16) -> Lend {
             refused: vec![refused("/admin")],
             upload: None,
             allowances: Vec::new(),
+            declares: Default::default(),
+            conditions: Vec::new(),
             reads: Vec::new(),
             sign_in_with_svrngs: None,
             asks: None,
@@ -545,6 +547,7 @@ fn offered(groups: Option<Vec<String>>, carried: Option<&str>) -> Offered {
     Offered {
         token: None,
         trusts: Vec::new(),
+        measured: None,
         mine: None,
         holds: None,
         links: None,

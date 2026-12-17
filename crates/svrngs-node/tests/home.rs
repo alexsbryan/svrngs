@@ -715,6 +715,161 @@ async fn a_readers_key_is_pasted_on_the_home_page_and_never_told() {
     }
 }
 
+/// **Each person's allowance is set, started again and cleared from the lend's row**, told what the door counts, in its unit.
+#[tokio::test]
+async fn an_allowance_is_set_started_again_and_cleared_from_the_lend_s_row() {
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (_alex, sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
+    tokio::time::timeout(timing::HANG_GUARD, sam.round())
+        .await
+        .expect("Sam's computer hears it lets Sam in");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    key_stand_in(listener);
+    on_wire::forward(&sam, port);
+    let at = lend::lends_dir(sam_dir.path());
+    std::fs::create_dir_all(&at).unwrap();
+    let body = serde_json::json!({ "port": port, "kind": "k", "groups": [NS] });
+    std::fs::write(at.join("film.json"), svrngs_node::node::approving(&body)).unwrap();
+    let (browser, home) = (
+        &Browser::of(&sam),
+        format!("svrngs.localhost:{}", sam.api_addr().port()),
+    );
+    let own =
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{home}\r\n");
+    let film = lend::LendName::parse("film").unwrap();
+    let set = || {
+        lend::read(sam_dir.path(), &film)
+            .unwrap()
+            .unwrap()
+            .terms
+            .allowances
+    };
+
+    let listed = ask(browser, "GET", &home, "/lent", &own, "").await.json();
+    let can = serde_json::json!({ "can": [{ "measure": "http-body-out", "unit": "GB", "per": 1_000_000_000u64 }], "set": [], "readings": [], "conditions": [] });
+    let row = listed["lent"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["name"] == "film")
+        .cloned();
+    assert_eq!(row.map(|l| l["measured"].clone()), Some(can), "{listed:#}");
+    for (to, period, per_person) in [
+        (
+            r#"{"allowance":["http-body-out",10000000000]}"#,
+            0,
+            Some(10_000_000_000),
+        ),
+        (r#"{"reset":"http-body-out"}"#, 1, Some(10_000_000_000)),
+        (
+            r#"{"allowance":["http-body-out",5000000000]}"#,
+            1,
+            Some(5_000_000_000),
+        ),
+        (r#"{"allowance":["http-body-out",null]}"#, 0, None),
+    ] {
+        let said = ask(
+            browser,
+            "POST",
+            &home,
+            "/lent",
+            &own,
+            &format!(r#"{{"lend":"film","to":{to}}}"#),
+        )
+        .await;
+        assert_eq!(said.status, 204, "{to}: {}", said.body);
+        let now = set();
+        assert_eq!(
+            now.first().map(|a| (a.period, a.per_person.get())),
+            per_person.map(|p| (period, p)),
+            "{to}: {now:?}"
+        );
+    }
+}
+
+/// **Declared units and readings are offered on a lend's row**, others refused. Planted: the declares check skipped.
+#[tokio::test]
+async fn what_a_service_declares_is_offered_and_nothing_else_is_kept() {
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (_alex, sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
+    tokio::time::timeout(timing::HANG_GUARD, sam.round())
+        .await
+        .expect("Sam's computer hears it lets Sam in");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    key_stand_in(listener);
+    on_wire::forward(&sam, port);
+    let at = lend::lends_dir(sam_dir.path());
+    std::fs::create_dir_all(&at).unwrap();
+    let body = serde_json::json!({ "port": port, "kind": "k", "groups": [NS],
+        "declares": { "measures": ["tokens"], "readings": ["model.idle_seconds"] } });
+    std::fs::write(at.join("model.json"), svrngs_node::node::approving(&body)).unwrap();
+    let (browser, home) = (
+        &Browser::of(&sam),
+        format!("svrngs.localhost:{}", sam.api_addr().port()),
+    );
+    let own =
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{home}\r\n");
+    let name = lend::LendName::parse("model").unwrap();
+    let read = || lend::read(sam_dir.path(), &name).unwrap().unwrap().terms;
+
+    let listed = ask(browser, "GET", &home, "/lent", &own, "").await.json();
+    let row = listed["lent"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["name"] == "model")
+        .cloned()
+        .unwrap();
+    let can = &row["measured"]["can"];
+    assert_eq!(
+        can[1],
+        serde_json::json!({ "measure": { "service": "tokens" }, "unit": "tokens", "per": 1 }),
+        "{row:#}"
+    );
+    assert_eq!(
+        row["measured"]["readings"],
+        serde_json::json!(["model.idle_seconds"]),
+        "{row:#}"
+    );
+    let post = |to: &str| format!(r#"{{"lend":"model","to":{to}}}"#);
+    for (to, status) in [
+        (r#"{"allowance":[{"service":"tokens"},100000]}"#, 204),
+        (r#"{"allowance":[{"service":"words"},100000]}"#, 403),
+        (
+            r#"{"condition":["model.idle_seconds",{"at_least":900}]}"#,
+            204,
+        ),
+        (r#"{"condition":["gpu.temperature",{"at_least":1}]}"#, 403),
+    ] {
+        let said = ask(browser, "POST", &home, "/lent", &own, &post(to)).await;
+        assert_eq!(said.status, status, "{to}: {}", said.body);
+    }
+    let terms = read();
+    assert_eq!(
+        terms.allowances.len(),
+        1,
+        "only the declared unit's allowance kept: {terms:?}"
+    );
+    assert_eq!(
+        terms.conditions.len(),
+        1,
+        "only the declared reading's condition kept: {terms:?}"
+    );
+    let dropped = ask(
+        browser,
+        "POST",
+        &home,
+        "/lent",
+        &own,
+        &post(r#"{"condition":["model.idle_seconds",null]}"#),
+    )
+    .await;
+    assert_eq!(dropped.status, 204, "{}", dropped.body);
+    assert!(read().conditions.is_empty(), "the condition dropped");
+}
+
 /// **A header the door adds to each request is given on the home page** (DESIGN §3, call 4); values never shown.
 /// Planted: wrong dir; `x-svrngs-key`.
 #[tokio::test]

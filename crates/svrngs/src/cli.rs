@@ -225,6 +225,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let (mut name, mut kind, mut limit, mut refused) = (None, None, None, Vec::new());
     let mut upload = None;
     let mut reads = Vec::new();
+    let mut declares = svrngs_node::lend::Declares::default();
     let (mut folder, mut groups, mut keys) = (None, Vec::new(), Vec::new());
     let (mut words, mut from) = (None, None);
     let mut asks = None;
@@ -260,7 +261,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--alpn" | "--pair" => verb == "share",
             "--as" | "--origin" | "--name" | "--program" | "--kind" | "--pid" | "--limit"
             | "--refuse" | "--upload" | "--reads" | "--sign-in" | "--folder" | "--group"
-            | "--ask" => true,
+            | "--ask" | "--counts" | "--readings" => true,
             _ => false,
         };
         let raw = match valued {
@@ -303,6 +304,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                 upload = Some(Upload::from_mbit(raw.parse().map_err(|_| not(what))?));
             }
             "--reads" => reads.push(Program::parse(&raw).map_err(|_| not(A_PROGRAM))?),
+            "--counts" => declares.measures.push(Program::parse(&raw).map_err(|_| not(A_PROGRAM))?),
+            "--readings" => {
+                let each = raw.split(',').map(|r| svrngs_node::lend::Reading::try_from(r.trim().to_string()));
+                declares.readings.extend(each.collect::<Result<Vec<_>, _>>().map_err(|e| format!("--readings: {e}"))?);
+            }
             "--sign-in" => {
                 return Err("--sign-in is gone: svrngs no longer runs a program of yours to sign people in; sign-in with svrngs is the door's own".into())
             }
@@ -490,6 +496,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                     refused,
                     upload,
                     reads,
+                    declares,
                     asks,
                     sign_in,
                     readers,

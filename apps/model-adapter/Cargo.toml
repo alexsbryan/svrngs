@@ -1,0 +1,27 @@
+# model-adapter: the thin adapter house access demo 2 lends in front of a local model (svrn-docs
+# rings/current/HOUSE_ACCESS_RIGOR.md §2, APP_CONTRACT.md "Measured use"). It owns the facts and effects svrngs can't:
+# the owner's own use, the host's available memory and each person's tokens, held before work and closed once.
+#
+# It links no svrngs crate: svrngs tells it the asker and the lender's terms in headers on the door's own requests,
+# which the lend's secret proves. A member of the workspace only so the gate's rustfmt, clippy and tests reach it.
+[package]
+name = "model-adapter"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[dependencies]
+bytes = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"

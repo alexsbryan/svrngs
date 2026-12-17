@@ -50,7 +50,10 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  *   | { mine: { at: number } | 'done' | null }
  *   | { readers: { name: string, password: string } } | { key: string }
  *   | { header: { name: string, value: string } } | { 'for-programs': boolean }
- *   | { borrow: [string, string | null, boolean] } | { 'at-once': [string, number | null] }} To
+ *   | { borrow: [string, string | null, boolean] } | { 'at-once': [string, number | null] }
+ *   | { allowance: [import('../question.js?v=__VERSION__').Measure, number | null] }
+ *   | { reset: import('../question.js?v=__VERSION__').Measure }
+ *   | { condition: [string, import('../question.js?v=__VERSION__').Bound | null] }} To
  */
 
 /**
@@ -63,7 +66,8 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
 /**
  * A lend's row's state: its fields, and the computers at once typed on
  * each borrowing group's line, by the group's name.
- * @typedef {Fields & { [field: `limit ${string}`]: string | undefined }} State
+ * @typedef {Fields & { [field: `limit ${string}`]: string | undefined;
+ *   [field: `how ${string}` | `when ${string}` | `allowance ${string}`]: string | undefined }} State
  */
 
 /**

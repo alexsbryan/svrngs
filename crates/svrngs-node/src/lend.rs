@@ -192,19 +192,84 @@ impl DropHeader {
 }
 
 /// An amount of one measure each person may use of a lend, until its lender resets it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Allowance {
     pub measure: Measure,
     pub per_person: NonZeroU64,
     pub reset: Reset,
+    /// How many times its lender has reset it: each a new balance for everyone, the old one kept as it was.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub period: u32,
 }
 
-/// What the door counts: the body bytes of the answers it sends a person.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// What is counted: the body bytes of the answers the door sends a person, or a unit the lend's service counts itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Measure {
     HttpBodyOut,
+    /// Declared by its lender at share ([`Declares`]); the door tells the service each allowance and it holds them.
+    Service(Program),
+}
+
+/// What a lend's service counts and reads, declared at share: the page offers terms on these; the door tells them it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Declares {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub measures: Vec<Program>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub readings: Vec<Reading>,
+}
+
+impl Declares {
+    fn is_empty(&self) -> bool {
+        self.measures.is_empty() && self.readings.is_empty()
+    }
+}
+
+/// A reading a service takes for itself, by its own name: letters, digits, `.`, `-` and `_`, at most 64.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Reading(String);
+
+impl TryFrom<String> for Reading {
+    type Error = &'static str;
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        let ok = |c: char| c.is_ascii_alphanumeric() || ".-_".contains(c);
+        let fits = (1..=64).contains(&name.len()) && name.chars().all(ok);
+        fits.then_some(Reading(name))
+            .ok_or("a reading's name: letters, digits, ., - and _, at most 64")
+    }
+}
+
+/// A lender's condition on a reading its service takes: a start goes ahead only while it holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Condition {
+    pub reading: Reading,
+    pub bound: Bound,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Bound {
+    AtLeast(u64),
+    MoreThan(u64),
+}
+
+impl Measure {
+    /// How a person reads an amount of it: the unit a lender types, and how many it counts (decimal, as the demos state).
+    pub fn unit(&self) -> (String, u64) {
+        match self {
+            Measure::HttpBodyOut => ("GB".into(), 1_000_000_000),
+            Measure::Service(unit) => (unit.to_string(), 1),
+        }
+    }
 }
 
 /// When a balance starts again: only when its lender says so, never at an edit or a restart.
@@ -382,6 +447,12 @@ pub struct Terms {
     /// What each person may use of it, across devices, edits and restarts, until its lender resets it. Older svrngs refuses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allowances: Vec<Allowance>,
+    /// What its service counts and reads, as its lender declared at share. Older svrngs refuses.
+    #[serde(default, skip_serializing_if = "Declares::is_empty")]
+    pub declares: Declares,
+    /// Its lender's conditions on those readings, told its service with each request. Older svrngs refuses.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conditions: Vec<Condition>,
     /// The lend kinds its pages read (u5-2, `share --reads`): a phone's page passes its opener to the group's lends of
     /// each, as that person (DESIGN §3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -491,6 +562,27 @@ struct Declared<'a> {
 }
 
 impl Lend {
+    /// What is counted here ([`Lend::counts`]) in its unit, the readings declared, and the terms set: the page's controls.
+    pub fn measured(&self) -> serde_json::Value {
+        let unit = |m: &Measure| serde_json::json!({ "measure": m, "unit": m.unit().0, "per": m.unit().1 });
+        let can: Vec<_> = self.counts().iter().map(unit).collect();
+        let (readings, set) = (&self.terms.declares.readings, &self.terms.allowances);
+        serde_json::json!({ "can": can, "set": set, "readings": readings, "conditions": self.terms.conditions })
+    }
+
+    /// What can be counted of each person here: answer bytes on an HTTP port, and what its service declares it counts.
+    pub fn counts(&self) -> Vec<Measure> {
+        let door = matches!(self.source, Source::Port(_)).then_some(Measure::HttpBodyOut);
+        let service = self
+            .terms
+            .declares
+            .measures
+            .iter()
+            .cloned()
+            .map(Measure::Service);
+        door.into_iter().chain(service).collect()
+    }
+
     /// This lend's label on `lender`'s computer: a carried app's is its group's one, whoever carries it; a declared
     /// lend's, its lender's. The one decider.
     pub fn label(&self, lender: &[u8; 32]) -> Label {
@@ -700,6 +792,9 @@ pub struct Offered {
     /// a member's; absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trusts: Vec<String>,
+    /// What its door can count of each person, in the unit its lender types, and the allowances set: its lender's list only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measured: Option<serde_json::Value>,
     /// Its lender using it themselves ([`Using`]), absent when they aren't:
     /// what a page says of it, decided by the node, never by the page.
     #[serde(default, skip_serializing_if = "Option::is_none")]

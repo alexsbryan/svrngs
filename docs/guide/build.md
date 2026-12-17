@@ -426,6 +426,7 @@ they can't be forged through svrngs.
 | `x-svrngs-label`, `x-svrngs-pages` | where your app is lent, and the page of each group the asking device is in that your lend reaches | write a link into your app |
 | `x-svrngs-app` | the app page asking for them, by its label, when their pass names one | tell which app asks |
 | `x-svrngs-declared-share-bps` | their share of the upload you declared with `--upload`, in bits a second, unless they seem to be at your home | size what you send them |
+| `x-svrngs-terms` | where you lent it with `--counts` or `--readings`, the allowances and conditions its lender set, as JSON, read at this request | hold each person to them yourself: svrngs counts none of your units |
 | `x-svrngs-vouched`, `x-svrngs-ask` | on an ask a library's key vouched for, in place of who's asking: that key, and a mark of the ask when its client sent an `Idempotency-Key` | serve a library's borrowers; answer an ask sent again once |
 | `x-svrngs-contract` | the version of svrngs's app contract the lending computer follows, such as `0.1` | check it's a version you know |
 | `x-forwarded-host`, `x-forwarded-proto` | the browser's address and scheme, only if your lend signs people in with svrngs or was lent `--tells-origin` | write a full link to your app |

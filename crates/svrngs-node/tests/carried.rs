@@ -2378,6 +2378,7 @@ async fn a_carried_taste_sends() {
         refused: Vec::new(),
         upload: None,
         reads: Vec::new(),
+        declares: Default::default(),
         asks: None,
         sign_in: false,
         readers: false,

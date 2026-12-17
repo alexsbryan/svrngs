@@ -148,6 +148,8 @@ pub struct Share {
     pub upload: Option<Upload>,
     /// The kinds of lend its pages read (u5-2).
     pub reads: Vec<Program>,
+    /// `--counts` and `--readings`: what its service counts and reads for its lender's terms ([`lend::Declares`]).
+    pub declares: crate::lend::Declares,
     /// What an app receives of it, in its lender's words (sup-2).
     pub asks: Option<String>,
     /// `--sign-in-with-svrngs`: it signs each person in as themselves, with
@@ -960,6 +962,7 @@ pub fn lend_of(
             sends,
             drops,
             tells_origin: share.tells_origin,
+            declares: share.declares.clone(),
             ..lend::Terms::default()
         },
     })

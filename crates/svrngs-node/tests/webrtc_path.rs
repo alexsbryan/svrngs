@@ -293,6 +293,8 @@ async fn a_native_peer_carries_a_stream_over_the_wire_and_falls_back_in_four_sec
             refused: Vec::new(),
             upload: None,
             allowances: Vec::new(),
+            declares: Default::default(),
+            conditions: Vec::new(),
             reads: Vec::new(),
             sign_in_with_svrngs: None,
             asks: None,

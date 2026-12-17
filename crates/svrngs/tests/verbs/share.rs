@@ -30,6 +30,7 @@ fn share_of(port: u16, kind: &str) -> Share {
         refused: Vec::new(),
         upload: None,
         reads: Vec::new(),
+        declares: Default::default(),
         asks: None,
         sign_in: false,
         readers: false,
