@@ -2316,10 +2316,14 @@ fn handoff(
         .governed
         .as_ref()
         .filter(|g| g.resource == *resource);
+    // The target bound as admitted: the same port, and the same program approved on it.
+    let bound =
+        live.program_port() == lend.program_port() && live.terms.approved == lend.terms.approved;
+    let governed = governed.filter(|_| bound);
     let Some((governed, command)) =
         governed.and_then(|g| Some((g, g.commands.iter().find(|c| *c == command)?)))
     else {
-        tracing::info!(target: "door", actor, lend = %lend.name, "door: refused at the handoff — the command is no longer declared as admitted");
+        tracing::info!(target: "door", actor, lend = %lend.name, "door: refused at the handoff — the command, or where it goes, is no longer declared as admitted");
         return Err(refuse(Kind::Closed, NO_LONGER));
     };
     match governed.requires.is_empty() {
@@ -2462,6 +2466,12 @@ async fn forward(
     let mut answer = match (sent.map(|a| a.map(Body::new)), takes) {
         (Ok(answer), Some(takes)) => takes.answered((door, lend, actor), answer).await,
         (Ok(answer), None) => answer,
+        // Handed off and no answer: the outcome is unknown, never "not sent" (APP_CONTRACT command check 3).
+        (Err(_), _) if governed && handed.load(Ordering::Relaxed) => {
+            tracing::info!(target: "door", actor, lend = %lend.name, "door: a command handed off, its answer lost — its outcome unknown");
+            let words = format!("this was sent to {name} and no answer came, so it may have run: check before asking again");
+            return Err(carriage.refused(refuse(Kind::Away, words)));
+        }
         (Err(unsent), _) => {
             let words = match unsent {
                 Unsent::Away => away,
