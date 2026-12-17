@@ -303,3 +303,28 @@ test('a set joined or left is asked first, and its yes posts it again', () => {
     assert.equal(s.asking?.words, 'query was for nobody yet.');
   }
 });
+
+// An allowance typed as 0, blank or not a number is refused, said, and nothing posted: the limit stays; a real amount is
+// posted in the measure's own unit (house-review: zero/blank never grants unlimited). Planted, watched failing: 0 posted
+// as no limit.
+test('an allowance of 0, blank or not a number keeps the limit, and a real one is posted', () => {
+  const change = CHANGE('films', {});
+  const first = { at: { change: 'idle' }, said: '', groups: [] };
+  for (const value of ['0', '', 'ten', '-3']) {
+    const [s, out] = run(change, first, {
+      type: 'allowance',
+      measure: 'http-body-out',
+      value,
+      per: 1e9,
+    });
+    assert.deepEqual(out, [[]], `${JSON.stringify(value)}: nothing posted`);
+    assert.match(s.said, /more than 0\. The limit stays as it was/, JSON.stringify(value));
+  }
+  const [, out] = run(change, first, {
+    type: 'allowance',
+    measure: 'http-body-out',
+    value: '10',
+    per: 1e9,
+  });
+  assert.deepEqual(out[0][0].to, { allowance: ['http-body-out', 10_000_000_000] });
+});

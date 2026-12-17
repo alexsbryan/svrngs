@@ -362,7 +362,8 @@ function HowMany({ lend, state, doing, send }) {
 }
 
 // Each person's allowance of what its door can count (home.rs `measured`), typed in the unit the node names: no measure
-// is known here, so the next app's shows the same. Start again gives everyone a new balance; a new amount keeps theirs.
+// is known here, so the next app's shows the same. Start again gives everyone a new balance; a new amount keeps theirs;
+// Remove limit is its own press, never 0 or blank.
 /** @param {{ lend: Lend, state: State, doing: { state: string }, send: (message: Message) => void }} props */
 function Allowances({ lend: { measured }, state, doing, send }) {
   return (measured?.can ?? []).map(({ measure, unit, per }) => {
@@ -370,13 +371,14 @@ function Allowances({ lend: { measured }, state, doing, send }) {
       (one) => JSON.stringify(one.measure) === JSON.stringify(measure),
     );
     const value = state[`allowance ${unit}`] ?? (set ? String(set.per_person / per) : '');
-    const amount = Number(value) > 0 ? Math.round(Number(value) * per) : null;
-    const to = { type: 'change', to: { allowance: [measure, amount] } };
+    const to = { type: 'allowance', measure, value, per };
     const again = { type: 'change', to: { reset: measure } };
+    const off = { type: 'change', to: { allowance: [measure, null] } };
     return html`<p>
       <${Field} name=${`allowance ${unit}`} words=${`Each person may use, in ${unit}: `} value=${value} attrs=${{ type: 'number', min: 0 }} send=${send} />
-      <${Act} words=${amount === null ? 'Let each use any amount' : 'Set what each may use'} doing=${doing} on=${to} send=${send} />
+      <${Act} words="Set what each may use" doing=${doing} on=${to} send=${send} />
       ${set && html`<${Act} words="Start everyone again" doing=${doing} on=${again} send=${send} />`}
+      ${set && html`<${Act} words="Remove limit" doing=${doing} on=${off} send=${send} />`}
     </p>`;
   });
 }

@@ -72,7 +72,9 @@ BUDGET = {
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
-    "js": 12479,
+    # An allowance of 0, blank or not a number refused on the page, Remove limit its own press: 8 of the 44 approved
+    # by the operator on 2026-12-17 for the House rules page and screen: 12,486.
+    "js": 12487,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}
