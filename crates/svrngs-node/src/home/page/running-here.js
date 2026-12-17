@@ -169,7 +169,7 @@ const Lit = ({ state, names, done }) => {
 const Terms = ({ state, groups, send }) => {
   if (!state.review) return null;
   const commands = /** @type {{ verb: string }[]} */ (state.says?.governed?.commands ?? []);
-  const allowance = ({ unit: counted }) => {
+  const allowance = (/** @type {{ unit: string }} */ { unit: counted }) => {
     const name = /** @type {`allowance ${string}`} */ (`allowance ${counted}`);
     return html`<p><${Field} name=${name} words=${`Each person may use, in ${counted} (empty for no limit): `} value=${state[name] ?? ''} attrs=${{ type: 'number', min: 0 }} send=${send} /></p>`;
   };
@@ -178,7 +178,7 @@ const Terms = ({ state, groups, send }) => {
     ${
       commands.length > 0 &&
       html`<p>Its commands (${commands.map((cmd) => cmd.verb).join(', ')}) also need the agreement of:</p>
-      <${GroupChoice} groups=${groups} ticked=${state.requires ?? []} send=${(tick) => send({ ...tick, type: 'require' })} />`
+      <${GroupChoice} groups=${groups} ticked=${state.requires ?? []} send=${(/** @type {{ id: string, on: boolean }} */ tick) => send({ ...tick, type: 'require' })} />`
     }`;
 };
 

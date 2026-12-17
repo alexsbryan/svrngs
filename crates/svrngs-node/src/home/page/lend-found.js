@@ -135,7 +135,7 @@ const allowed = (state) =>
 const chosenTerms = (state) => ({
   says: state.says ?? null,
   allowances: allowed(state).filter(([, amount]) => amount !== null),
-  requires: state.says?.governed ? (state.requires ?? []) : [],
+  requires: state.says?.governed != null ? (state.requires ?? []) : [],
 });
 
 /**
