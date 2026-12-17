@@ -40,6 +40,20 @@ when someone joins today, and the house itself never has a say.
 Each entry is the person svrngs says wrote it. An entry written through
 someone else's computer says so: "bo, through dee's computer".
 
+## Commands on shared things
+
+A shared printer or model can ask that a house agree to each exact command
+as well as its lender (a governed lend's `requires`). The page's section
+"What your house lets people do with shared things" asks once how your house
+approves those, and that choice is adopted as any change is. Each approval
+then waits in "What's proposed", with Agree and Object, until the way your
+house chose says it holds; then it is listed with "Propose withdrawing it".
+What the page says of each is the door's own reading (`reader/`, built into
+`vendor/` with canon), never canon's fold, so the page cannot show an
+approval the door would not keep. People are counted, never named: the page
+knows only your own key. An entry the reader can't read means nothing is
+approved, on the page as at the door.
+
 ## What waits
 
 canon can also draw people by lot, rotate a shared thing, and let a smaller
@@ -60,6 +74,8 @@ yet checked. They wait for a canon that counts only people there.
   (`vendor/README.md`), with canon's licence, the GNU AGPL 3.0.
 - `build.sh`, `build/`: how `vendor/` is built and proven against canon's
   own command line.
+- `reader/`: the door's reader of the commands room, and `reader/cases.json`,
+  answered alike by it and by `vendor/` (`room.test.mjs`).
 - `laws.test.mjs`, `page.test.mjs`, `canon.test.mjs`: the laws house.js
   keeps, the page in Chromium and in WebKit as an iPhone, and the vendored
   build checked byte for byte. `scripts/check.sh` runs them.

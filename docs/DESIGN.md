@@ -1196,7 +1196,7 @@ composes the lender's yes and each house's answer when the command is
 admitted, and again once its connection to the service is open, last before
 it is handed over (door.rs `handoff`): a withdrawal the door knows of by
 then sends nothing, and one after the handoff is said as sent, since the
-command may have run (`crates/svrngs-node/src/door/governed/`). A listed key names no person, so
+command may have run (`crates/svrngs-node/src/door/governed/`). House rules' page reads the room with the same reader, built into its JavaScript with canon, so the page never shows an approval the door would not keep. A listed key names no person, so
 it sends a governed lend no command. The house's people
 are the house: from `spans`, every computer builds canon's own grants of a
 say in memory — a `house:<group>` grant at each `joined`, a withdrawal at

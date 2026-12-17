@@ -99,12 +99,16 @@ function house(spans) {
     if ((init.method ?? 'GET') === 'GET') {
       const people = spans.filter((s) => s.left == null).map((s) => s.person);
       // A copy: a body is the record as it stood when answered.
-      return answer(structuredClone({ you: at.person, group: 'house1', people, spans, ops }));
+      const you_key = `${at.person}-key`;
+      return answer(
+        structuredClone({ you: at.person, you_key, group: 'house1', people, spans, ops }),
+      );
     }
     const { op } = JSON.parse(init.body);
     ops.push({
       id: `op${++n}`,
-      ts_unix: Math.floor(Date.now() / 1000),
+      // As svrngs times a new entry, after every one it holds (crates/svrngs-core/src/command.rs:243-250).
+      ts_unix: Math.max(Math.floor(Date.now() / 1000), (ops.at(-1)?.ts_unix ?? 0) + 1),
       person: at.computer ?? at.person,
       on_behalf_of: at.person,
       voided: false,
@@ -112,7 +116,7 @@ function house(spans) {
     });
     return answer({});
   };
-  return { at, fetch, settle };
+  return { at, fetch, settle, ops };
 }
 
 /** How many times a page has loaded: each load's module URL is new, so index.js runs anew. */
@@ -214,6 +218,71 @@ test('a house answers the question, proposes a rule, and two others agree to it'
   assert.match(text(list('rules')), /^Quiet hours are 10pm to 7am \(ana proposed it on /);
   assert.match(main(), /Nothing is waiting on anyone\./);
   assert.match(main(), /Everyone in your house has a say: ana, bo, you and dee\./);
+
+  // The house chooses how it approves a command on a shared thing, and agrees to it as it agrees to a rule.
+  await as('ana');
+  [...app.all()].find(
+    (e) => e.tag === 'input' && e.name === 'room' && e.value === 'everyone',
+  ).checked = true;
+  await press('Make this how your house approves commands');
+  assert.match(
+    text(list('proposed')),
+    /Approve commands on shared things this way: A rule holds once everyone/,
+  );
+  await as('bo');
+  await press('Agree');
+  await as('cy');
+  await press('Agree');
+  assert.match(main(), /Each command is approved on its own\. A rule holds once everyone/);
+  // Ana asks her house to approve one command for Bo, as her lend's page does: the words placed in the room.
+  const { bind } = await import('./vendor/call.mjs');
+  const call = bind(await import('./vendor/canon.js'));
+  const text1 = JSON.stringify({
+    'svrngs.command': {
+      key: { max: 260, min: 0, name: 'temperature', unit: 'celsius' },
+      lender: 'ana-key',
+      people: ['bo-key'],
+      resource: 'printer',
+      v: 1,
+      verb: 'set_temperature',
+    },
+  });
+  const ts = record.ops.at(-1).ts_unix + 1;
+  const ask = { op: 'assert', text: text1 };
+  const id = JSON.parse(call({ call: 'act', kind: ask, ts_unix: ts, actor: 'human:ana' })).id;
+  for (const [n, act] of [ask, { op: 'scoped', commitment: id, scope: 'house.commands' }].entries())
+    record.ops.push({
+      id: `ask${n}`,
+      ts_unix: ts + n,
+      person: 'ana',
+      voided: false,
+      payload: { kind: 'act', app: 'canon', act },
+    });
+  const words =
+    /One person \(you among them\) may set temperature with temperature from 0 to 260 celsius on a printer\./;
+  for (const person of ['bo', 'cy']) {
+    await as(person);
+    assert.match(text(list('proposed')), /Approve: One person/);
+    await press('Agree');
+    assert.doesNotMatch(main(), /Propose withdrawing it/, `${person}: not everyone agreed yet`);
+  }
+  await as('bo');
+  assert.match(
+    text(list('proposed')),
+    words,
+    'Bo is counted, never named, and told he is among them',
+  );
+  await as('dee');
+  await press('Agree');
+  assert.match(
+    main(),
+    /What your house lets people do with shared things\n.*\n.*on a printer\. Propose withdrawing it/,
+  );
+  await as('ana');
+  assert.match(main(), /on your printer\. Propose withdrawing it/);
+  await press('Propose withdrawing it');
+  assert.match(text(list('proposed')), /Withdraw: One person may set temperature/);
+  assert.doesNotMatch(text(list('rules')), /svrngs/, 'an approval is never listed as a house rule');
   for (const words of said) assert.doesNotMatch(words, NOT_SAID);
   // Each decision traced at debug, house.js's included (#210).
   for (const what of [
@@ -222,6 +291,7 @@ test('a house answers the question, proposes a rule, and two others agree to it'
     'sent',
     'canon asked',
     'how the house decides',
+    'commands room',
   ]) {
     assert.ok(
       traced.some((l) => l.startsWith(`House rules: ${what} `)),

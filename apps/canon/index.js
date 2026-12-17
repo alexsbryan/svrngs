@@ -11,6 +11,7 @@
 import { bind } from './vendor/call.mjs';
 import * as build from './vendor/canon.js';
 import { CHOICES, agree, decide, fold, object, payload, propose } from './house.js';
+import { approves, withdraw } from './house.js';
 import { button, el, poll, reader, writer } from './kit.js';
 
 const call = bind(build);
@@ -96,39 +97,29 @@ function draw(read) {
   const ticked = (name) => app.querySelector(`input[name=${name}]:checked`)?.value;
   // The way ticked under `name`, sent as how the house decides; or asked for first.
   const choose = (name) => () =>
-    ticked(name) ? send(decide(ticked(name))) : said.replaceChildren('Choose one first.');
-  const people = el(
-    'section',
-    '',
-    el('h2', 'Who has a say'),
-    el(
-      'p',
-      `Everyone in your house has a say: ${list(view.deciding.map((p) => (p === you ? 'you' : p)))}.`,
-    ),
-  );
+    ticked(name)
+      ? send((name === 'room' ? approves : decide)(ticked(name)))
+      : said.replaceChildren('Choose one first.');
+  const all = `Everyone in your house has a say: ${list(view.deciding.map((p) => (p === you ? 'you' : p)))}.`;
+  const people = el('section', '', el('h2', 'Who has a say'), el('p', all));
   for (const s of view.spans.filter((s) => s.joined != null || s.left != null)) {
-    const name = s.person === you ? 'You' : s.person;
-    people.append(
-      el(
-        'p',
-        s.left == null
-          ? `${name} joined on ${day(s.joined)}.`
-          : `${name} had a say${s.joined == null ? '' : ` from ${day(s.joined)}`} until ${day(s.left)}, when they left.`,
-      ),
-    );
+    const [name, from] = [
+      s.person === you ? 'You' : s.person,
+      s.joined == null ? '' : ` from ${day(s.joined)}`,
+    ];
+    const until = `${name} had a say${from} until ${day(s.left)}, when they left.`;
+    people.append(el('p', s.left == null ? `${name} joined on ${day(s.joined)}.` : until));
   }
   const notes = el('section');
-  if (view.dropped.length)
+  const [n, dropped] = [
+    view.dropped.length,
+    (d) => `${cap(who(d.by ?? 'someone', d.via))}: ${d.why}.`,
+  ];
+  const uncounted = `${n === 1 ? 'One entry isn’t' : `${n} entries aren’t`} counted:`;
+  if (n)
     notes.append(
-      el(
-        'p',
-        `${view.dropped.length === 1 ? 'One entry isn’t' : `${view.dropped.length} entries aren’t`} counted:`,
-      ),
-      el(
-        'ul',
-        '',
-        ...view.dropped.map((d) => el('li', `${cap(who(d.by ?? 'someone', d.via))}: ${d.why}.`)),
-      ),
+      el('p', uncounted),
+      el('ul', '', ...view.dropped.map((d) => el('li', dropped(d)))),
     );
   if (view.ungoverned.length)
     notes.append(
@@ -199,11 +190,24 @@ function draw(read) {
       why,
     ];
   };
+  // An approval in words: the page knows your key alone, so other people are counted, never named.
+  const does = ({ command: c }) => {
+    const [n, k, mine] = [c.people.length, c.key, c.people.includes(read.you_key)];
+    const them = `${n === 1 ? 'One person' : `${n} people`}${mine ? ' (you among them)' : ''}`;
+    const key = k ? ` with ${k.name} from ${k.min} to ${k.max} ${k.unit}` : '';
+    return `${them} may ${c.verb.replaceAll('_', ' ')}${key} on ${c.lender === read.you_key ? 'your' : 'a'} ${c.resource}.`;
+  };
+  const r = view.room;
+  const held = r.approvals.filter((a) => a.status === 'approved');
+  const asking = !r.unread && !r.adopted && !r.proposed.length;
   const rules = view.rules.filter((c) => c.status.status === 'active');
   const change = (c) => `Change how your house decides: ${how(c.rule)}`;
   const proposed = [
     ...view.rules.filter((c) => c.status.status === 'proposed').map((c) => [c.text, c]),
     ...view.changes.filter((c) => c.verdict.verdict === 'proposed').map((c) => [change(c), c]),
+    ...r.proposed.map((c) => [`Approve commands on shared things this way: ${how(c.rule)}`, c]),
+    ...r.approvals.filter((a) => a.status === 'waiting').map((a) => [`Approve: ${does(a)}`, a]),
+    ...held.flatMap((a) => a.out.map((o) => [`Withdraw: ${does(a)}`, o])),
   ].map(([text, c]) => el('li', '', el('p', '', el('strong', text)), ...voices(c)));
   // One person's objection stops it, or, under a share of the house, too
   // many objected or left for it to be agreed; canon says which by `by`.
@@ -254,6 +258,19 @@ function draw(read) {
       }),
     ),
     said,
+    el('h2', 'What your house lets people do with shared things'),
+    el('p', r.unread ? 'Nothing is approved: one of your house’s entries can’t be read here.' : ''),
+    el('p', r.adopted ? `Each command is approved on its own. ${how(r.rule ?? {})}` : ''),
+    ...(asking
+      ? [el('p', `How does your house approve a command on a shared thing?`), ...ways('room')]
+      : []),
+    ...(asking
+      ? [el('p', '', button('Make this how your house approves commands', choose('room')))]
+      : []),
+    ...held.map((a) => {
+      const out = button('Propose withdrawing it', () => send(withdraw(a.id)));
+      return el('p', '', el('strong', does(a)), ' ', a.out.length ? '' : out);
+    }),
     el(
       'details',
       '',

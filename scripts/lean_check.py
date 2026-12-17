@@ -80,7 +80,11 @@ BUDGET = {
     # by the operator on 2026-12-17 for the House rules page and screen: 12,486.
     # The share's review offering those terms and the lend's conditions in the service's units, 35 more of the 44
     # after cutting 13 (a reformatted constant, a refusal's call, the review's helpers): 12,521.
-    "js": 12522,
+    # House rules' page says the house's commands room as the door's reader reads it: how it approves, each approval
+    # waiting or approved in the house's words, Agree, Object and withdrawing; the last of the 44 and 48 of the 60 approved on 2026-12-17
+    # for the House rules piece, after cutting 12 (the who-has-a-say and uncounted lines built before their element,
+    # the section reusing the proposed list): 12,570.
+    "js": 12571,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}
