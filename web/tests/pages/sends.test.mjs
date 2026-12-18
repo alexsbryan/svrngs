@@ -152,3 +152,30 @@ test('a carried app the policy blanks is told why on its card', async () => {
   const row = page.text('#home .index li')[0];
   for (const words of said) assert.ok(row.includes(words), `the card lacks ${words}: ${row}`);
 });
+
+test('finding an app and clearing the results keeps an unticked permission off', async () => {
+  const other = Array.from({ length: 8 }, (_, i) => ({
+    ...probe(false),
+    person: 'Sam',
+    key: SAM,
+    group: null,
+    display: i === 1 ? '👩🏽‍🚀 Café' : undefined,
+    name: 'library-' + i,
+    kind: 'books',
+    origin: `http://library-${i}.localhost:4000/`,
+    reads: [],
+    reading: undefined,
+  }));
+  const page = await open(`${AT}/`, answers(true, [probe(true), ...other]));
+  await page.tick('#home .index details input', 0);
+  const before = ticks(page);
+  assert.equal(before.reads, '');
+  const search = '#home .index input[type=search]';
+  for (const text of ['SAM cafe\u0301', '👩🏽‍🚀', 'library-1']) {
+    await page.type(search, text);
+    assert.deepEqual(page.text('#home .index output'), ['1 / 9']);
+  }
+  await page.type(search, '');
+  assert.deepEqual(ticks(page), before);
+  assert.deepEqual(page.went, []);
+});

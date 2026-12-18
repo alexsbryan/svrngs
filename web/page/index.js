@@ -20,12 +20,13 @@ import { notLent } from './page.js?v=__VERSION__';
 /**
  * The fields this flow owns (`owns`): the label of the lend opening, and
  * why it did not open.
- * @typedef {{ opening?: string, unopened?: string }} Fields
+ * @typedef {{ opening?: string, unopened?: string, appQuery?: string }} Fields
  */
 
 /**
  * The messages this flow takes.
  * @typedef {{ type: 'open', label: string, at?: string }
+ *   | { type: 'find-app', query: string }
  *   | { type: 'handed' }
  *   | { type: 'unopened', said?: string, why?: string }} Message
  */
@@ -35,7 +36,7 @@ import { notLent } from './page.js?v=__VERSION__';
  * @typedef {Hand & { run: 'hand', group: Group, failed: string }} Effect
  */
 
-export const owns = ['opening', 'unopened'];
+export const owns = ['opening', 'unopened', 'appQuery'];
 export const states = /** @type {const} */ ({ open: ['shut', 'opening', 'handed', 'refused'] });
 
 /**
@@ -46,6 +47,7 @@ const opening = (state) => state.lent?.find((one) => one.label === state.opening
 
 /** @type {Takes<State, Message, Effect>} */
 export const takes = {
+  'find-app': (state, { query }) => go(state, {}, { appQuery: query }),
   open: (state, { label, at }) => {
     const lend = state.lent?.find((one) => one.label === label);
     if (!lend) return notLent(state, label);

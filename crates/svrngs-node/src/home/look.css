@@ -68,7 +68,7 @@
   /* A label wraps as one piece with the field it names. */
   label { display: inline-block; font-weight: 600; }
   /* A form, the group's page's (web/index.html): one field under another. */
-  form { display: grid; gap: 0.5rem; justify-items: start; }
+  form:where(:not([popover]), :popover-open) { display: grid; gap: 0.5rem; justify-items: start; }
 
   /* A list is rows between rules; two lists in a row share the rule between them. */
   /* No marker, as `list-style-type: ""`, not `none`: Safari tells VoiceOver
@@ -105,6 +105,10 @@
 }
 
 @layer parts {
+  .find { display: flex; align-items: center; gap: 0.5rem; margin-block: 0.5rem; font-weight: 650; }
+  .find input[type="search"] { flex: 1; width: 0; margin: 0; min-height: 2.65rem; }
+  .find output { font: bold 0.8rem var(--mono); }
+
   /* A badge (ui/badge.js): a word in a thin box, in the ink around it, so
      it reads on a group's banner as on the page. */
   .badge { display: inline-block; padding: 0 0.3em; border: 1px solid currentColor; font-size: 0.7em; font-weight: 700; letter-spacing: 0.06em; line-height: 1.4; text-transform: uppercase; vertical-align: 0.15em; }

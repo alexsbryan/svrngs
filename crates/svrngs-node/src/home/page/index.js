@@ -10,6 +10,7 @@
 // a thing's name as its way in (lend-name.js), and a remark only where it
 // differs. Then, in one line, the computers whose lends are not listed,
 // said by why, so what a computer lends is never stale and never nobody's.
+import { findApps } from '../ui/door.js?v=__VERSION__';
 import { html } from '../ui/view.js?v=__VERSION__';
 import { called, computers, lentBy, main, named, once } from '../question.js?v=__VERSION__';
 import { LendName } from './lend-name.js?v=__VERSION__';
@@ -67,23 +68,25 @@ const says = (lend, me) => {
 
 /**
  * A grid's caption, its lends, the caption's id, and what a cell is drawn with.
- * @typedef {Pick<PlaceProps, 'g' | 's' | 'me'> & { caption: string, lent: Lent[], by: string }} GridProps
+ * @typedef {Pick<PlaceProps, 'g' | 's' | 'me'> & { caption: string, lent: Lent[], by: string, matches: (app: Lent) => boolean }} GridProps
  */
 
 // A grid under its caption, a list named by it. `role="list"`: a list
 // drawn with no markers is no list to VoiceOver without it. A lend's
 // origin is its own, so it keys its cell.
 /** @param {GridProps} props */
-function Grid({ caption, lent, by, ...props }) {
+function Grid({ caption, lent, by, matches, ...props }) {
+  const hidden = !lent.some(matches);
   const id = caption ? by : undefined;
   const cells = lent.map(
-    (lend) => html`<li key=${lend.origin}><${LendName} l=${lend} by=${id} ...${props} /></li>`,
+    (lend) =>
+      html`<li key=${lend.origin} hidden=${!matches(lend)}><${LendName} l=${lend} by=${id} ...${props} /></li>`,
   );
-  return html`${caption && html`<p id=${by}>${caption}</p>`}<ul role="list" aria-labelledby=${id}>${cells}</ul>`;
+  return html`${caption && html`<p hidden=${hidden} id=${by}>${caption}</p>`}<ul hidden=${hidden} role="list" aria-labelledby=${id}>${cells}</ul>`;
 }
 
 /** @param {PlaceProps} props */
-function Index({ g: group, s: state, me }) {
+function Index({ g: group, s: state, me, find }) {
   const { lends } = state;
   if (!lends)
     return html`<div class="index"><p>Asking each computer in the group what it lends…</p></div>`;
@@ -93,13 +96,16 @@ function Index({ g: group, s: state, me }) {
   const lent = once(listed.map((lend) => lentBy(lend, people, me))).sort(
     (one, other) => place(one, me) - place(other, me) || named(one).localeCompare(named(other)),
   );
-  const grids = Map.groupBy(lent, (lend) => says(lend, me));
+  const { matches, field } = findApps(lent, find);
+  const caption = (/** @type {Lent} */ app) => says(app, me);
+  const captions = new Set(lent.map(caption));
   const under = unsaid(lends, people) || (lent.length ? '' : 'Nobody lends anything here yet.');
   return html`
     <div class="index">
-      ${[...grids].map(
-        ([caption, each], at) =>
-          html`<${Grid} caption=${caption} lent=${each} by=${`says-${group.id}-${at}`} g=${group} s=${state} me=${me} />`,
+      ${field}
+      ${[...captions].map(
+        (words, at) =>
+          html`<${Grid} matches=${matches} caption=${words} lent=${lent.filter((app) => caption(app) === words)} by=${`says-${group.id}-${at}`} g=${group} s=${state} me=${me} />`,
       )}
       ${under && html`<p>${under}</p>`}
     </div>

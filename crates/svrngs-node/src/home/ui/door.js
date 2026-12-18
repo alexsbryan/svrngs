@@ -19,7 +19,7 @@ import { displayed } from './parts.js?v=__VERSION__';
 import { html } from './view.js?v=__VERSION__';
 import { called, named, personOf } from '../question.js?v=__VERSION__';
 /** @import { Lend, Named, PeopleRow } from '../question.js?v=__VERSION__' */
-/** @import { Drawn } from './view.js?v=__VERSION__' */
+/** @import { Drawn, Targeted } from './view.js?v=__VERSION__' */
 
 /**
  * A lend as the door draws it: its group, when an app the group carries;
@@ -62,11 +62,9 @@ const people = (rows, me) => {
       (other) => other.person === person.person && other.person_key !== you,
     );
     const when = () => nth(namesakes.indexOf(person) + 1);
-    return [
-      person,
-      called(rows, person.person_key, when, you),
-      rows.filter((row) => row.person_key === person.person_key).map((row) => row.device),
-    ];
+    const theirs = rows.filter((row) => row.person_key === person.person_key);
+    const name = called(rows, person.person_key, when, you);
+    return [person, name, theirs.map((row) => row.device)];
   });
 };
 
@@ -78,6 +76,30 @@ export function appTitle(lend, rows = [], me) {
   const same = rows.filter((row) => row.person === lend.person || row.key === me);
   const who = people(same, me).find(([row]) => row.person_key === by);
   return displayed(lend, named({ ...lend, called: who?.[1] ?? lend.called }));
+}
+
+// The query is local to the list. A page read can change the matches, never the request made by an opener.
+/** @typedef {[string, (text: string) => void]} Find */
+/** @param {string} text */
+const folded = (text) => text.normalize('NFC').toLowerCase();
+/** @param {Lend[]} apps @param {Find} find */
+export function findApps(apps, [text, set]) {
+  const terms = folded(text).trim().split(/\s+/);
+  const matches = (/** @type {Lend} */ app) => {
+    if (!text) return true;
+    const extra = app.group ? '' : [app.person, app.display].join(' ');
+    const words = folded([named(app), app.name, app.kind, extra].join(' '));
+    return terms.every((part) => words.includes(part));
+  };
+  const input = (/** @type {Targeted<HTMLInputElement>} */ event) => set(event.currentTarget.value);
+  const label = 'Find an app or lender';
+  const count = text ? apps.filter(matches).length : 0;
+  if (!text && apps.length <= 8) return { matches, field: null };
+  const field = html`<div class="find">
+    <input type="search" aria-label=${label} placeholder=${label} autocomplete="off" value=${text} onInput=${input} />
+    <output>${text && (count ? `${count} / ${apps.length}` : 'No matches')}</output>
+  </div>`;
+  return { matches, field };
 }
 
 // What a person's devices add to their words: a phone beside a computer,
