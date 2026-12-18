@@ -205,8 +205,8 @@ const Terms = ({ state, groups, send }) => {
     <${Conditions} lend=${state} state=${state} send=${send} />
     ${
       commands.length > 0 &&
-      html`<p>Before anyone can use its commands (${commands.map((cmd) => cmd.verb.replaceAll('_', ' ')).join(', ')}), these groups must also agree:</p>
-      <${GroupChoice} groups=${groups} ticked=${state.requires ?? []} send=${(/** @type {{ id: string, on: boolean }} */ tick) => send({ ...tick, type: 'require' })} />`
+      html`<details><summary>More settings</summary><p>Before anyone can use its commands (${commands.map((cmd) => cmd.verb.replaceAll('_', ' ')).join(', ')}), these groups must also agree:</p>
+      <${GroupChoice} groups=${groups} ticked=${state.requires ?? []} send=${(/** @type {{ id: string, on: boolean }} */ tick) => send({ ...tick, type: 'require' })} /></details>`
     }`;
 };
 
