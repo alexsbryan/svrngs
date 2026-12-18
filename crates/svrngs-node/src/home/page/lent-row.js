@@ -374,12 +374,7 @@ function HowMany({ lend, state, doing, send }) {
   const value = state.many ?? String(lend.limit ?? '');
   const everyone = { type: 'change', to: { limit: null } };
   return html`
-    <${Field}
-      words="How many people at once: "
-      value=${value}
-      attrs=${{ type: 'number', min: 1 }}
-      send=${send}
-    />
+    <${Field} words="How many people at once: " value=${value} attrs=${{ type: 'number', min: 1 }} send=${send} />
     <${Act} words="Let in this many" doing=${doing} on=${{ type: 'many', value }} send=${send} />
     ${(lend.limit ?? 0) > 0 && html`<${Act} words="Let everyone in" doing=${doing} on=${everyone} send=${send} />`}
   `;
@@ -485,19 +480,10 @@ export function Lent({ l: lend, account, groups, home, run, runs, going = [] }) 
 }
 
 /** @param {LentProps} props */
-export function LendPage({
-  l: lend,
-  signs,
-  account,
-  headers,
-  groups,
-  home,
-  run,
-  runs,
-  me,
-  can = [],
-}) {
-  const { state, send, doing } = useChange(lend, home);
+export function LendPage(props) {
+  const { l: lend, signs, account, headers, groups, home, run, runs, me, can = [] } = props;
+  const edit = useChange(lend, home);
+  const { state, send, doing } = edit;
   // What two of the page's acts send, named so each act is one line.
   const [sign, audience] = [{ type: 'sign' }, { type: 'audience' }];
   const signIn = signs
@@ -508,7 +494,7 @@ export function LendPage({
     ${
       lend.part_of
         ? html`<p>Bundled with ${lend.part_of}, which decides who can open it and how many at once.</p>`
-        : html`<${Mine} lend=${lend} shut=${why(lend)} state=${state} doing=${doing} send=${send} />`
+        : html`<${Mine} lend=${lend} shut=${why(lend)} ...${edit} />`
     }
     <p hidden=${!why(lend)}>${why(lend)}</p>
     <${Keep} lend=${lend} doing=${doing} send=${send} />
@@ -517,29 +503,24 @@ export function LendPage({
         !lend.part_of &&
         html`<div>
           <h3>Who can open it</h3>
-          <${GroupChoice}
-            groups=${groups}
-            ticked=${state.groups}
-            waiting=${state.at.change === 'changing'}
-            send=${send}
-          />
+          <${GroupChoice} groups=${groups} ticked=${state.groups} waiting=${doing.state === 'busy'} send=${send} />
           <${Act} words="Save who can open this" doing=${doing} on=${audience} send=${send} />
           <${Programs} lend=${lend} doing=${doing} send=${send} />
-          <${Allowances} lend=${lend} state=${state} doing=${doing} send=${send} />
-          <${Conditions} lend=${lend} state=${state} doing=${doing} send=${send} />
+          <${Allowances} lend=${lend} ...${edit} />
+          <${Conditions} lend=${lend} ...${edit} />
           ${(lend.measured?.requests ?? []).map((ask) => html`<${HouseAsks} ask=${ask} groups=${groups} />`)}
         </div>`
       }
-      <${Borrowing} lend=${lend} groups=${groups} state=${state} doing=${doing} send=${send} />
+      <${Borrowing} lend=${lend} groups=${groups} ...${edit} />
       <${LendCode} lend=${lend} who=${groupNames(lend, groups)} me=${me} home=${home} />
     </div>
-    <${Apps} name=${lend.name} account=${account} state=${state} doing=${doing} send=${send} />
+    <${Apps} name=${lend.name} account=${account} ...${edit} />
     <details>
       <summary>More settings</summary>
-      <${HowMany} lend=${lend} state=${state} doing=${doing} send=${send} />
-      <${GoesWith} lend=${lend} can=${can} state=${state} doing=${doing} send=${send} />
-      <${Asking} state=${state} doing=${doing} send=${send} />
-      <${Headers} name=${lend.name} kept=${headers} state=${state} doing=${doing} send=${send} />
+      <${HowMany} lend=${lend} ...${edit} />
+      <${GoesWith} lend=${lend} can=${can} ...${edit} />
+      <${Asking} ...${edit} />
+      <${Headers} name=${lend.name} kept=${headers} ...${edit} />
       ${signIn}
       ${state.shown && html`<${SigningOn} c=${state.shown} />`}
     </details>
