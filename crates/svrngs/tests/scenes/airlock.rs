@@ -179,7 +179,9 @@ async fn airlock(engine: Engine) {
         { "fill": field("name"), "value": "printer" },
         { "fill": field("kind"), "value": "airlock" },
         { "check": format!("{row} label:has-text(\"{HOUSE}\") input") },
-        { "pick": "^Lend ", "at": row, "until": "must also agree", "within": 60_000 },
+        { "pick": "^Lend ", "at": row, "until": "More settings", "within": 60_000 },
+        // Whose agreement its commands also need is folded away: lending it yourself is the common way, and asks none.
+        { "unfold": format!("{row} details:has(> summary:text-is(\"More settings\"))") },
         // The second Makerspace box: the first says who can open it, this one whose agreement its commands need.
         { "check": format!("{row} label:has-text(\"{MAKER}\") input >> nth=1") },
         { "shot": "airlock-share", "say": "Sam lends the printer to House; its commands also need Makerspace's agreement.", "at": row },
