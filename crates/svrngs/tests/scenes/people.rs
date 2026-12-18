@@ -1277,3 +1277,11 @@ impl Browsers {
         got
     }
 }
+
+/// A port nothing listens on now among those Lend apps offers (share.rs `OFFERED`, 1024 to 49151), past 20000.
+pub fn offered_port() -> u16 {
+    let from = 20_000 + (std::process::id() % 20_000) as u16;
+    (from..=49_151)
+        .find(|p| std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok())
+        .expect("a free port Lend apps offers")
+}

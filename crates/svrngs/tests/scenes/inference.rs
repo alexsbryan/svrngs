@@ -10,7 +10,6 @@ use crate::people::{Browsers, Person, Scene};
 
 const DRIVER: &str = "crates/svrngs/tests/scenes/hold.mjs";
 const HOUSE: &str = "House";
-const PAGE: &str = "#lent.lend";
 const TOKENS: u64 = 100_000;
 /// Sam's idle time in seconds: the demo's 900, or `SCENES_MODEL_IDLE`'s; 899 and 900 are apps/model-
 /// adapter/src/gate.rs's own test.
@@ -96,12 +95,11 @@ async fn inference(engine: Engine) {
     let data = scene.scratch("adapter");
     std::fs::create_dir_all(&data).unwrap();
     std::fs::write(data.join("secret"), &secret).unwrap();
-    // The lent port and Sam's own, both held until both are known.
-    let pair = [0, 1].map(|_| std::net::TcpListener::bind("127.0.0.1:0").unwrap());
-    let [port, own] = pair
-        .each_ref()
-        .map(|l| l.local_addr().unwrap().port().to_string());
-    drop(pair);
+    // The lent port, one Lend apps offers, and Sam's own, held until both are known.
+    let port = crate::people::offered_port().to_string();
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let own = held.local_addr().unwrap().port().to_string();
+    drop(held);
     let _adapter =
         tokio::process::Command::new(crate::harness::repo().join("target/debug/model-adapter"))
             .args([
@@ -134,48 +132,29 @@ async fn inference(engine: Engine) {
         .await;
     laptop.group_named(HOUSE).await;
     let bo = scene.joins("Bo", &invite, HOUSE).await;
-    let declares = [
-        "--counts",
-        "tokens",
-        "--readings",
-        "model.idle_seconds,memory.available_bytes",
-    ];
-    let args = [
-        &[
-            "share",
-            &port,
-            "--program",
-            "model",
-            "--name",
-            "model",
-            "--group",
-            HOUSE,
-        ][..],
-        &declares,
-    ]
-    .concat();
-    let shared = scene.command(&sam, &args, "\n").await;
-    assert!(shared.contains("You lend model"), "{shared}");
-    // The adapter's credential: the door sends it with each ask it carries, so the adapter knows its asks from Sam's own.
+    // A blank share on Sam's home page, its terms picked in the review: in force from Kim's first request.
+    let (idle, row) = (idle(), format!("#running li:has-text('localhost:{port}')"));
+    let field = |name: &str| format!("{row} [name=\"{name}\"]");
+    let minutes = format!("{}", idle as f64 / 60.0);
+    steps(&mut browsers, "sam", json!([
+        { "goto": format!("{}?view=computer", sam.home_page()) },
+        { "click": "Lend apps", "at": "#lent > header", "until": format!("localhost:{port}"), "within": 60_000 },
+        { "unfold": format!("{row} details") },
+        { "fill": field("name"), "value": "model" },
+        { "fill": field("kind"), "value": "model" },
+        { "check": format!("{row} label:has-text(\"{HOUSE}\") input") },
+        { "pick": "^Lend ", "at": row, "until": "Each person may use, in tokens", "within": 60_000 },
+        { "fill": field("allowance tokens"), "value": TOKENS.to_string() },
+        { "fill": field("when model.idle_seconds"), "value": minutes },
+        { "select": field("how memory.available_bytes"), "value": "more_than" },
+        { "fill": field("when memory.available_bytes"), "value": "8" },
+        { "shot": "inference-terms-set", "say": "Sam lends the model to House from his home page: 100,000 tokens each, only after 15 minutes idle and while more than 8 GB is free.", "at": row },
+        { "click": "Yes, lend it", "at": row, "until": format!("Lent to {HOUSE}\\."), "within": 60_000 },
+    ])).await;
+    // Service setup, not sharing: the adapter's credential the door sends with each ask. Still a file.
     let kept = sam.home.join(".svrngs/secrets/lends/model");
     svrngs_node::declared::write_declared_in(&kept, "authorization", &format!("Bearer {secret}"))
         .unwrap();
-
-    // On the lend's own page: 100,000 tokens each, idle at least `idle()` s, more than 8 GB free.
-    let (idle, at) = (idle(), |field: &str| {
-        format!("{PAGE} p:has([name=\"{field}\"])")
-    });
-    steps(&mut browsers, "sam", json!([
-        { "goto": format!("{}?view=computer&lend=model", sam.home_page()) },
-        { "fill": format!("{PAGE} input[name=\"allowance tokens\"]"), "value": TOKENS.to_string() },
-        { "click": "Set what each may use", "at": at("allowance tokens") },
-        { "fill": format!("{PAGE} input[name=\"when model.idle_seconds\"]"), "value": idle.to_string() },
-        { "click": "Set this condition", "at": at("when model.idle_seconds") },
-        { "select": format!("{PAGE} select[name=\"how memory.available_bytes\"]"), "value": "more_than" },
-        { "fill": format!("{PAGE} input[name=\"when memory.available_bytes\"]"), "value": "8000000000" },
-        { "click": "Set this condition", "at": at("when memory.available_bytes") },
-        { "shot": "inference-terms-set", "say": "Sam gives each person 100,000 tokens, when the model is idle and has memory free.", "at": PAGE },
-    ])).await;
     let lend_file = sam.home.join(".svrngs/lends/model.json");
     let set = || {
         let read: Value =

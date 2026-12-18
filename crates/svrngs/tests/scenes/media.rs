@@ -96,12 +96,8 @@ async fn media(engine: Engine) {
         .unwrap()
         .set_len(total)
         .unwrap();
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-        .to_string();
+    // One Lend apps offers, so Sam finds it on his home page.
+    let port = crate::people::offered_port().to_string();
     let name = format!("svrngs-media-{port}");
     let ran = crate::podman::podman()
         .args([
@@ -146,31 +142,20 @@ async fn media(engine: Engine) {
     let laptop = scene.start("KimLaptop", &["join", &device]).await;
     laptop.group_named(HOUSE).await;
     let bo = scene.joins("Bo", &invite, HOUSE).await;
-    let shared = scene
-        .command(
-            &sam,
-            &[
-                "share",
-                &port,
-                "--program",
-                "nginx",
-                "--name",
-                "film",
-                "--group",
-                HOUSE,
-            ],
-            "\n",
-        )
-        .await;
-    assert!(shared.contains("You lend film"), "{shared}");
-
-    // On the lend's own page, Sam gives each person `gb` GB.
-    let settings = format!("{}?view=computer&lend=film", sam.home_page());
+    // A blank share on Sam's home page, each person's GB of the door's count picked in its review.
+    let row = format!("#running li:has-text('localhost:{port}')");
+    let field = |name: &str| format!("{row} [name=\"{name}\"]");
     steps(&mut browsers, "sam", json!([
-        { "goto": settings },
-        { "fill": format!("{PAGE} input[name=\"allowance GB\"]"), "value": gb.to_string() },
-        { "click": "Set what each may use", "at": PAGE },
-        { "shot": "media-allowance-set", "say": "Sam gives each person an allowance of the film's bytes on its page.", "at": PAGE },
+        { "goto": format!("{}?view=computer", sam.home_page()) },
+        { "click": "Lend apps", "at": "#lent > header", "until": format!("localhost:{port}"), "within": 60_000 },
+        { "unfold": format!("{row} details") },
+        { "fill": field("name"), "value": "film" },
+        { "fill": field("kind"), "value": "nginx" },
+        { "check": format!("{row} label:has-text(\"{HOUSE}\") input") },
+        { "pick": "^Lend ", "at": row, "until": "Each person may use, in GB", "within": 60_000 },
+        { "fill": field("allowance GB"), "value": gb.to_string() },
+        { "shot": "media-allowance-set", "say": "Sam lends the film server to House from his home page, each person an allowance of its bytes.", "at": row },
+        { "click": "Yes, lend it", "at": row, "until": format!("Lent to {HOUSE}\\."), "within": 60_000 },
     ])).await;
     let lend_file = sam.home.join(".svrngs/lends/film.json");
     let set = || {
