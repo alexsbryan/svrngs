@@ -17,8 +17,10 @@
 // here in at its address. So a cell has one way in, its name, drawn
 // heaviest (look.css), and the rarer ways wait behind one press.
 import { html } from '../ui/view.js?v=__VERSION__';
+import { Copy } from '../ui/copy.js?v=__VERSION__';
 import {
   agreed,
+  askAgain,
   brought,
   label,
   may,
@@ -26,6 +28,7 @@ import {
   notReady,
   notRunning,
   inUse,
+  left,
   main,
   opens,
 } from '../question.js?v=__VERSION__';
@@ -102,7 +105,10 @@ export function LendName({ l: lend, by, g: group, s: state, me }) {
   // here; that it is on is the usual, so only that it is full, that its
   // program is not running on its lender's computer, or that its lender is
   // using it, is said.
-  const full = `${opens(lend) === 'full' ? ' Full now.' : ''}${notRunning(lend)}${notReady(lend)}${inUse(lend)}`;
+  const full = `${opens(lend) === 'full' ? ' Full now.' : ''}${notRunning(lend)}${notReady(lend)}${inUse(lend)}${left(lend)}`;
   const bringer = brought(lend, state.people, me);
-  return html`${opener}${' '}<span id=${`said-${id}`}>${agreed(lend, group, [may(lend, group)])}${bringer}${full}</span>${' '}${address}`;
+  const ask = askAgain(lend);
+  const says = { copy: `Copy a message to ${lend.person}`, copied: 'Copied.' };
+  const copy = ask && html`<${Copy} text=${ask} words=${says} />${' '}`;
+  return html`${opener}${' '}<span id=${`said-${id}`}>${agreed(lend, group, [may(lend, group)])}${bringer}${full}</span>${' '}${copy}${address}`;
 }

@@ -527,7 +527,8 @@ async fn lends(
         tracing::debug!(target: "door", actor, "door: lends refused — the dialer stands in no group held here");
         return Err(err(StatusCode::FORBIDDEN, LENDS_NOTHING));
     }
-    let mut offered = offered(&door, false).await?;
+    let whose = PersonKey::resolved(&door, &actor).map(|k| k.2);
+    let mut offered = offered(&door, false, whose.as_ref()).await?;
     // A group both stand in, as a lend's use asks ([`reached`]): one this
     // computer has left lists nothing it would refuse to open.
     let stands = |g: &str| door.rail.standing(g).is_ok_and(|s| s.names(&actor));
@@ -587,7 +588,11 @@ fn request(door: &Door, lend: &Lend, mut measured: serde_json::Value) -> serde_j
 
 /// Every lend declared and app carried here with its users, or a 500 in words. Probed at once, so a silent port holds
 /// the list one [`ANSWER_WAIT`].
-pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, Response> {
+pub(crate) async fn offered(
+    door: &Door,
+    lender: bool,
+    asker: Option<&PersonKey>,
+) -> Result<Vec<Offered>, Response> {
     let declared = lend::all(&door.data_dir).map_err(|e| {
         tracing::warn!(target: "door", error = %e, "door: lends — the declarations cannot be read");
         err(
@@ -647,6 +652,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
         let usual = lend.usual().filter(|_| in_set);
         tracing::debug!(target: "door", lend = %lend.name, part_of = ?lend.terms.part_of, in_set, "door: lends — a lend in a set listed with its main and its program's port");
         let measured = lender.then(|| request(door, &lend, lend.measured()));
+        let given = given(door, &lend, asker).await;
         let (group, groups, raw) = match lend.source {
             Source::Carried(_, group) => (Some(group.clone()), Some(vec![group]), None),
             Source::Port(_) | Source::Device(..) => (None, lend.terms.audience.ids().map(<[String]>::to_vec), None),
@@ -676,6 +682,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             token,
             trusts: lend.terms.keys.iter().filter(|_| lender).map(|k| k.name.clone()).collect(),
             measured,
+            given,
             mine: held_by_lender,
             holds,
             links: lend.terms.links,
@@ -686,6 +693,29 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
     });
     let offered = n0_future::join_all(each).await;
     Ok(offered.into_iter().flatten().collect())
+}
+
+/// What `asker` has left of each allowance `lend` sets, by the door's count; no `left` where its service counts or
+/// the count can't be read.
+async fn given(door: &Door, lend: &Lend, asker: Option<&PersonKey>) -> Vec<lend::Given> {
+    let (Some(person), set @ [_, ..]) = (asker, &lend.terms.allowances[..]) else {
+        return Vec::new();
+    };
+    let used = door.using.1.usage.used(lend.name.to_string()).await;
+    let told = set.iter().map(|a| {
+        let ((unit, per), limit) = (a.measure.unit(), a.per_person.get());
+        let spent = |u: &BTreeMap<String, u64>| u.get(&account(lend, person, a.period)).map_or(0, |s| *s);
+        let counted = used.as_ref().filter(|_| a.measure == lend::Measure::HttpBodyOut);
+        let left = counted.map(|u| limit.saturating_sub(spent(u)));
+        tracing::debug!(target: "door", lend = %lend.name, %person, unit, limit, ?left, "door: lends — an allowance told to the person it is given, with what the door counts left");
+        lend::Given { unit, per, limit, left }
+    });
+    told.collect()
+}
+
+/// The account of `person`'s answer bytes on `lend` since its lender's `period`th reset.
+fn account(lend: &Lend, person: &PersonKey, period: u32) -> String {
+    format!("{}/{person}/http-body-out/{period}", lend.name)
 }
 
 /// Judges once at start each lend svrngs may approve or complete ([`bound::adopted`]), before Keep may move its program.
@@ -1001,13 +1031,8 @@ struct Metered(Door, LendName, usage::Account, Option<(i64, u64)>);
 
 impl Metered {
     fn of(door: &Door, lend: &Lend, person: &PersonKey, (limit, period): (u64, u32)) -> Self {
-        let account = format!("{}/{person}/http-body-out/{period}", lend.name);
-        Self(
-            door.clone(),
-            lend.name.clone(),
-            (account, limit, 1..=BLOCK),
-            None,
-        )
+        let account = (account(lend, person, period), limit, 1..=BLOCK);
+        Self(door.clone(), lend.name.clone(), account, None)
     }
 
     /// Closes the open hold; holds the next under the lend's limit now: its size, 0 when spent, none when uncounted.
@@ -2403,7 +2428,7 @@ async fn forward(
         lender_of(door).map_or("Its lender".into(), |p| p.to_string()),
     );
     if let Some(allowance) = byte_allowance(lend).filter(|_| shared) {
-        let limit = allowance.per_person.get();
+        let (limit, (unit, per)) = (allowance.per_person.get(), allowance.measure.unit());
         let Some((_, _, person)) = &who else {
             tracing::info!(target: "door", actor, lend = %lend.name, "door: refused — an allowance is a person's, and none is known");
             let words = format!("{by} gives each person an allowance of {}, so it opens only as a person in a group.", lend.name);
@@ -2411,7 +2436,7 @@ async fn forward(
         };
         let mut m = Metered::of(door, lend, person, (limit, allowance.period));
         let (kind, words) = match m.next().await {
-            Some(0) => (Kind::Limit, format!("You’ve used all {limit} bytes of {} that {by} gives each person, until {by} resets it.", lend.name)),
+            Some(0) => (Kind::Limit, format!("You’ve used the {} {unit} of {} that {by} gives each person. {by} can start it again: ask in your group’s chat.", limit as f64 / per as f64, lend.name)),
             None => (Kind::Fault, UNCOUNTED.to_string()),
             Some(left) => {
                 meter = Some((m, left));

@@ -1157,6 +1157,84 @@ async fn a_visit_is_listed_on_every_computer_and_its_host_s_stop_ends_it_on_each
     house.close().await;
 }
 
+/// A phone asking through another person's computer is told no balance of theirs. Planted: their list passed on
+/// whole.
+#[tokio::test]
+async fn a_phone_asking_through_another_person_s_computer_is_told_no_balance_of_theirs() {
+    let house = House::new().await;
+    let (alex, sam, id) = (&house.alex, house.sam.as_ref().unwrap(), &house.id);
+    svrngs_core::tests_support::let_in_by(id, &signing(3), "kim", |act| {
+        let act = svrngs_core::tests_support::Fixture { act };
+        alex.rail().commit(id, &act).unwrap().unwrap().lines()[0]
+            .id
+            .clone()
+    });
+    let synced = sam.host().sync_with(id, &alex.net().addr()).await;
+    assert!(synced.stop.is_none(), "{synced:?}");
+    const EACH: u64 = 5_000_000_000;
+    for (dir, name) in [(&house.alex_dir, "telly"), (&house.sam_dir, "films")] {
+        let at = lend::lends_dir(dir.path());
+        std::fs::create_dir_all(&at).unwrap();
+        let allowance = serde_json::json!({ "measure": "http-body-out", "per_person": EACH, "reset": "explicit" });
+        let body = serde_json::json!({ "port": 8096, "kind": "media", "groups": [id], "allowances": [allowance] });
+        let body = svrngs_node::node::approving(&body);
+        std::fs::write(at.join(format!("{name}.json")), body).unwrap();
+    }
+    let told_of = |lent: &serde_json::Value, name: &str| {
+        let lent = lent
+            .as_array()
+            .unwrap_or_else(|| panic!("a list: {lent:#}"));
+        let lend = lent.iter().find(|l| l["name"] == name);
+        lend.unwrap_or_else(|| panic!("{name} is listed: {lent:#?}"))["given"].clone()
+    };
+    // Kim has a phone and no computer, so she is named unanswered; Sam's computer is awake, and a read without it is slow.
+    let slow = |body: &serde_json::Value| {
+        let unanswered = body["unanswered"].as_array();
+        unanswered.is_some_and(|u| u.iter().any(|named| named["person"] == "sam"))
+    };
+    let given =
+        serde_json::json!([{ "unit": "GB", "per": 1_000_000_000, "limit": EACH, "left": EACH }]);
+
+    let own = common::read_answered(|| house.lends(), slow).await;
+    let own = own.expect("Sam's computer answers Alex's");
+    assert_eq!(
+        told_of(&own["lent"], "films"),
+        given,
+        "Alex is told what Alex has left of Sam's films"
+    );
+
+    let bridge = on_wire::bridge_as(&signing(3), alex, svrngs_node::iroh::Alpn::Member).await;
+    let phone = || async {
+        let route = svrngs_node::node::PEOPLE_LENDS_ROUTE;
+        let asked = on_wire::http()
+            .get(format!("http://{}{route}", bridge.local_addr()))
+            .header(
+                "x-svrngs-version",
+                svrngs_node::version::VERSION.to_string(),
+            );
+        asked
+            .send()
+            .await
+            .unwrap()
+            .json::<serde_json::Value>()
+            .await
+            .unwrap()
+    };
+    let told = common::read_answered(phone, slow).await;
+    let told = told.expect("Sam's computer answers Alex's for Kim's phone");
+    assert_eq!(
+        told_of(&told["lent"], "telly"),
+        given,
+        "Kim's phone is told what Kim has left of the lend of the computer it reached"
+    );
+    assert_eq!(
+        told_of(&told["lent"], "films"),
+        serde_json::Value::Null,
+        "and nothing of what Alex has left of Sam's films"
+    );
+    house.close().await;
+}
+
 /// **A lent page is not held by a computer that never answers** (asleep-1-none-held (b)): reads answer within
 /// `ANSWER_WITHIN`, the asleep named.
 #[tokio::test(start_paused = true)]

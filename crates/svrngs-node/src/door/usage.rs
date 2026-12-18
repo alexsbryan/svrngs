@@ -25,6 +25,8 @@ enum Ask {
     FirstJudgedHeld(crate::lend::LendName, oneshot::Sender<Option<i64>>),
     /// At most `want` of an account's `limit` ([`reserve`]): the hold and what it holds, none when the count fails.
     Reserve(Account, oneshot::Sender<Option<(i64, u64)>>),
+    /// What each account of a lend has used ([`used`]); none when the count cannot say.
+    Used(String, oneshot::Sender<Option<BTreeMap<String, u64>>>),
     /// What a hold used, once; the rest freed. One never closed stays held (APP_CONTRACT "Measured use").
     Close(i64, u64),
     /// Its owner's end ([`Ended`]): what was asked before it is written,
@@ -108,6 +110,10 @@ impl Usage {
                         let _ = reply.send(held.ok());
                         continue;
                     }
+                    (Ask::Used(lend, reply), db) => {
+                        let _ = reply.send(db.as_ref().ok().and_then(|db| used(db, &lend).ok()));
+                        continue;
+                    }
                     (_, Err(_)) | (Ask::Stop, _) => continue,
                     (Ask::Close(hold, used), Ok(conn)) => {
                         let closed = conn.execute("UPDATE holds SET actual=?2 WHERE rowid=?1 AND actual IS NULL AND ?2<=maximum", params![hold, used]);
@@ -177,6 +183,13 @@ impl Usage {
         read.await.ok().flatten()
     }
 
+    /// What each account of `lend` has used, by account; none when the count cannot say.
+    pub(super) async fn used(&self, lend: String) -> Option<BTreeMap<String, u64>> {
+        let (reply, read) = oneshot::channel();
+        self.0.send(Ask::Used(lend, reply)).ok()?;
+        read.await.ok().flatten()
+    }
+
     pub(super) fn close(&self, hold: i64, used: u64) {
         let _ = self.0.send(Ask::Close(hold, used));
     }
@@ -205,6 +218,14 @@ fn reserve(db: &mut Connection, (account, limit, want): &Account) -> rusqlite::R
     let hold = tx.last_insert_rowid();
     tx.commit()?;
     Ok((hold, held))
+}
+
+/// Each account of `lend` with what its holds sum to, as [`reserve`] counts them: one open at its maximum.
+fn used(db: &Connection, lend: &str) -> rusqlite::Result<BTreeMap<String, u64>> {
+    let sum = "SELECT account, sum(coalesce(actual, maximum)) FROM holds WHERE account>=?1||'/' AND account<?1||'0' GROUP BY account";
+    let mut sums = db.prepare(sum)?;
+    let sums = sums.query_map([lend], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    sums.collect()
 }
 
 /// What `db` holds, or SQLite's why it cannot be read, said in words once

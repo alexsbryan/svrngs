@@ -131,7 +131,7 @@ export function Borrowing({ lend, groups = [], state, doing, send }) {
     <div>
       <h3>Lend by link</h3>
       <p>
-        Anyone with the link can use ${lend.name}, with the same limits.
+        ${lend.measured?.set[0] ? `A link opens ${lend.name} only once you take away what you give each person: a link doesn’t say who is using it.` : `Anyone with the link can use ${lend.name}, with the same limits.`}
         <${Pop} id=${`link-${lend.name}`} name=${`About lending ${lend.name} by link`}>
           Like a library: say a book club you’re not in wants ${lend.name}. Type Book club below, send them the link, and they use it as you lend it, never your files, your other programs, or who else borrows it. Stop it here any time.
         <//>

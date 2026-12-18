@@ -5,10 +5,13 @@
 // to keep.
 import { html } from '../ui/view.js?v=__VERSION__';
 import { Keep } from '../ui/parts.js?v=__VERSION__';
+import { Copy } from '../ui/copy.js?v=__VERSION__';
 import {
   agreed,
   alias,
   aliased,
+  askAgain,
+  left,
   named,
   notReady,
   notRunning,
@@ -46,7 +49,8 @@ const kept = (state, lend) => {
 
 /** @param {LendLineProps} props */
 export function LendLine({ state, lend, send }) {
-  const full = `${opens(lend) === 'full' ? ' Full now.' : ''}${notRunning(lend)}${notReady(lend)}`;
+  const full = `${opens(lend) === 'full' ? ' Full now.' : ''}${notRunning(lend)}${notReady(lend)}${left(lend)}`;
+  const ask = askAgain(lend);
   const reads = lend.reads ?? [];
   const lent = /** @type {Lent[]} */ (state.lent);
   const reading = reads.length ? readingOf(lend, lent, state.group.reads?.[lend.label]) : undefined;
@@ -57,6 +61,7 @@ export function LendLine({ state, lend, send }) {
     <span>
       <button onClick=${() => send({ type: 'open', label: lend.label })}>${named(lend)}</button>
       ${agrees}
+      ${ask && html`${' '}<${Copy} text=${ask} words=${{ copy: `Copy a message to ${lend.person}`, copied: 'Copied.' }} />`}
       ${keep}
     </span>
   `;

@@ -500,7 +500,7 @@ enum LendChange {
 /// `GET /lent`: what this computer lends, each limit and use as a member is told it, and which sign in with svrngs;
 /// never their secret (SIGN_IN §5).
 async fn lent(State(at): State<Asking>) -> Response {
-    let lent = crate::door::offered(&at.door, true).await;
+    let lent = crate::door::offered(&at.door, true, None).await;
     let (lent, all) = match (lent, lend::all(&at.door.data_dir)) {
         (Ok(lent), Ok(all)) => (lent, all),
         (Err(refused), _) => return refused,

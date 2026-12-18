@@ -84,7 +84,9 @@ BUDGET = {
     # A house that can't approve commands says why, by cause, on its page and on the lend's page that asked it, which
     # then offers no request to copy. 4 more, approved by the operator 2026-12-18 after a pass that cut 7 (the
     # keyless check folded into the key's, the causes' words kept to a line): 48,999.
-    ".": 49000,
+    # A friend told what they were given and have left, by person and never another's (svrn-docs GIVE_BUT_BOUNDED A):
+    # 48, approved by the operator 2026-12-18, after tightening the first working version's 59: 49,047.
+    ".": 49048,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
@@ -109,7 +111,9 @@ BUDGET = {
     # ordered: 39 more, approved by the operator 2026-12-17; 38 used, the rest given back: 12,714.
     # The lend's page says a house can't approve now, in the reader's words: 2 more, approved by the operator
     # 2026-12-18: 12,716.
-    "js": 12717,
+    # What a friend has left on both pages' lines, and the message to copy once it is used (GIVE_BUT_BOUNDED A): 25,
+    # approved by the operator 2026-12-18, after tightening the first working version's 29: 12,741.
+    "js": 12742,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

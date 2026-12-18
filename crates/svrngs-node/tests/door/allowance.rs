@@ -216,6 +216,79 @@ async fn the_byte_allowance_holds_the_same_under_names_no_code_has_seen() {
     the_byte_allowance_holds(UNFAMILIAR).await;
 }
 
+/// What `lend`'s own list tells the member dialing at `at` of their allowance: `given`, absent as null.
+async fn given(at: SocketAddr, lend: &str) -> serde_json::Value {
+    let reply = ask(at, "GET", "/lends", "x-svrngs-version: 5\r\n").await;
+    let body = reply.text.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+    let lends: serde_json::Value = serde_json::from_str(body).expect(&reply.text);
+    let listed = lends["lends"].as_array().expect(&reply.text);
+    let lend = listed
+        .iter()
+        .find(|l| l["name"] == lend)
+        .expect(&reply.text);
+    lend["given"].clone()
+}
+
+/// A friend's list says what they have left, the same on each device; the refusal is in its lender's unit. Planted: a
+/// balance per device; bytes.
+#[tokio::test]
+async fn a_friend_s_list_says_what_they_have_left_and_nothing_of_anyone_else_s() {
+    let (pair, names) = (Pair::new().await, FAMILIAR);
+    let file = pair.dir.path().join("film.bin");
+    std::fs::write(&file, (0..FILE).map(origins::byte_at).collect::<Vec<u8>>()).unwrap();
+    let origin = origins::range_origin(file, FILE).await;
+    lend_with_allowance(pair.dir.path(), &names, origin.port(), (ALLOWED, 0));
+    seed(&pair, &names);
+    let (phone, laptop, bo) = (
+        at(&pair.a, 3).await,
+        at(&pair.a, 4).await,
+        at(&pair.a, 2).await,
+    );
+    let left = |left: u64| serde_json::json!([{ "unit": "GB", "per": 1_000_000_000, "limit": ALLOWED, "left": left }]);
+    assert_eq!(
+        given(phone, names.lend).await,
+        left(ALLOWED),
+        "Kim, before any use"
+    );
+
+    const USED: u64 = 3_000_000;
+    assert_eq!(fetch(phone, names.lend, FILE - USED).await.bytes, USED);
+    // Her answer's hold is closed as its stream ends, so the figure may read a block low for a moment, never high.
+    let settled = async {
+        while given(phone, names.lend).await != left(ALLOWED - USED) {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(timing::HANG_GUARD, settled)
+        .await
+        .unwrap_or_else(|_| panic!("Kim's phone is told what she has left"));
+    assert_eq!(
+        given(laptop, names.lend).await,
+        left(ALLOWED - USED),
+        "Kim's laptop is told the same: the balance is the person's"
+    );
+    assert_eq!(
+        given(bo, names.lend).await,
+        left(ALLOWED),
+        "Bo's list says his own, nothing of Kim's"
+    );
+
+    assert_eq!(fetch(laptop, names.lend, 0).await.bytes, ALLOWED - USED);
+    assert_eq!(
+        given(phone, names.lend).await,
+        left(0),
+        "Kim, with none left"
+    );
+    let refused = ask(phone, "GET", "/lend/shelf/film.bin", "").await;
+    let words = "You’ve used the 0.01 GB of shelf that ada gives each person. ada can start it again: ask in your group’s chat.";
+    assert!(
+        refused.text.contains(words),
+        "the lender's unit and the next step: {}",
+        refused.text
+    );
+    pair.a.net().close().await;
+}
+
 /// An origin that sends `first` bytes of a `total`-byte answer, then the rest only once `go` is notified.
 async fn gated_origin(total: u64, first: u64, go: Arc<tokio::sync::Notify>) -> SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
