@@ -2651,7 +2651,7 @@ async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_y
     let says: serde_json::Value = serde_json::from_str(SAYS).unwrap();
     let yes = |said: &serde_json::Value, requires: &str| {
         format!(
-            r#"{},"token":"{token}","says":{},"allowances":[[{{"service":"tokens"}},100000]],"requires":[{requires}]}}"#,
+            r#"{},"token":"{token}","says":{},"allowances":[[{{"service":"tokens"}},100000]],"requires":[{requires}],"conditions":[{{"reading":"model.idle_seconds","bound":{{"at_least":900}}}}]}}"#,
             body.trim_end_matches('}'),
             said
         )
@@ -2683,6 +2683,29 @@ async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_y
         "nothing lent"
     );
 
+    let unread = yes(&says["svrngs"], &format!("\"{NS}\"")).replace(
+        r#""reading":"model.idle_seconds","bound""#,
+        r#""reading":"model.mood","bound""#,
+    );
+    let unread = ask(
+        &Browser::of(&alex),
+        "POST",
+        &home,
+        "/running/confirm",
+        &own,
+        &unread,
+    )
+    .await;
+    assert_eq!(
+        unread.status,
+        400,
+        "a condition on what it doesn't read: {}",
+        unread.json()
+    );
+    assert!(
+        lend::read(dir.path(), &oven).unwrap().is_none(),
+        "nothing lent"
+    );
     let lent = ask(
         &Browser::of(&alex),
         "POST",
@@ -2710,6 +2733,12 @@ async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_y
         "the allowance chosen with the yes, in force from its first use"
     );
     assert_eq!(terms.allowances[0].per_person.get(), 100_000);
+    // house-review: the owner active on the first request must already hold it back, so the condition is chosen here too.
+    assert_eq!(
+        serde_json::to_value(&terms.conditions).unwrap(),
+        serde_json::json!([{ "reading": "model.idle_seconds", "bound": { "at_least": 900 } }]),
+        "the condition chosen with the yes, in force from its first use"
+    );
     assert_eq!(
         terms.declares.shown[0].unit,
         serde_json::from_value(serde_json::json!("minutes")).unwrap()

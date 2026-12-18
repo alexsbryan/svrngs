@@ -72,6 +72,7 @@ test('a new lend chooses its groups and sends exactly those stable ids', () => {
       says: null,
       allowances: [],
       requires: [],
+      conditions: [],
       failed: 'refused',
     },
   ]);
@@ -337,7 +338,15 @@ test('an allowance of 0, blank or not a number keeps the limit, and a real one i
 // `requires` always [].
 test('a review posts back what the service said, the allowance typed and the house its commands need', () => {
   const says = { v: 1, governed: { v: 1, resource: 'oven', commands: [{ verb: 'bake' }] } };
-  const measured = { can: [{ measure: { service: 'tokens' }, unit: 'tokens', per: 1 }] };
+  const readings = [
+    {
+      reading: 'model.idle_seconds',
+      says: 'time since you last used it',
+      unit: 'minutes',
+      per: 60,
+    },
+  ];
+  const measured = { can: [{ measure: { service: 'tokens' }, unit: 'tokens', per: 1 }], readings };
   const review = { token: 'reviewed', keeps: [], sends: [] };
   const drawn = { type: 'drawn', drawn: { terms: '', said: '', review, says, measured } };
   const start = [
@@ -347,8 +356,11 @@ test('a review posts back what the service said, the allowance typed and the hou
     { type: 'require', id: 'maker', on: true },
   ];
   const typed = (value) => ({ type: 'typed', field: 'allowance tokens', value });
-  const [, out] = run(LEND, NEW, ...start, typed('100000'), { type: 'lend' });
+  const idle = { type: 'typed', field: 'when model.idle_seconds', value: '15' };
+  const [, out] = run(LEND, NEW, ...start, typed('100000'), idle, { type: 'lend' });
   const yes = out.at(-1)[0];
+  // house-review: an owner active at its first request is already held back, so the condition goes with the yes too.
+  assert.deepEqual(yes.conditions, [{ reading: 'model.idle_seconds', bound: { at_least: 900 } }]);
   assert.deepEqual(
     [yes.says, yes.allowances, yes.requires, yes.token],
     [says, [[{ service: 'tokens' }, 100_000]], ['maker'], 'reviewed'],

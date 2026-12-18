@@ -72,7 +72,9 @@ BUDGET = {
     # lender's allowances and required houses chosen with the yes; 103 more of the 270: 48,889.
     # House rules' page reads the commands room as the door does: the reader's room, each approval approved, waiting or
     # ended, which in_force is now made from; 26 more of the 270: 48,915.
-    ".": 48916,
+    # A share's conditions on what its service reads chosen with its yes, as its allowances are, refused on a reading it
+    # doesn't declare; 4 more of the 270 (244 used): 48,919.
+    ".": 48920,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
@@ -84,7 +86,9 @@ BUDGET = {
     # waiting or approved in the house's words, Agree, Object and withdrawing; the last of the 44 and 48 of the 60 approved on 2026-12-17
     # for the House rules piece, after cutting 12 (the who-has-a-say and uncounted lines built before their element,
     # the section reusing the proposed list): 12,570.
-    "js": 12571,
+    # The same condition inputs at a share's review, posted with its yes (house-review: an owner active at the first
+    # request); 9 more of the 60 (57 used): 12,579.
+    "js": 12580,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

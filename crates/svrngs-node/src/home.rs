@@ -1021,6 +1021,9 @@ struct ToLend {
     allowances: Vec<(lend::Measure, std::num::NonZeroU64)>,
     #[serde(default)]
     requires: Vec<Program>,
+    /// And its conditions on what its service reads, so an owner active at its first request already holds it back.
+    #[serde(default)]
+    conditions: Vec<lend::Condition>,
     /// Its lender's yes to saving that answer as its groups' `programs/<word>.txt` (can-73253e18435e).
     #[serde(default)]
     save: bool,
@@ -1041,7 +1044,7 @@ async fn lend_one(
     };
     // What the page sent: a port that is none, 0 or past 65535, else a
     // body the page never sends.
-    let Json(ToLend { port, raw, name, kind, groups, terms, pid, start, token, keeps, save, says, allowances, requires }) = asked.map_err(|e| match e {
+    let Json(ToLend { port, raw, name, kind, groups, terms, pid, start, token, keeps, save, says, allowances, requires, conditions }) = asked.map_err(|e| match e {
         JsonRejection::JsonDataError(_) => refused("That is not something running on this computer: look again, then lend it from the list.", &e),
         _ => refused("This computer could not read what the page sent: reload the page, then try again.", &e),
     })?;
@@ -1125,7 +1128,9 @@ async fn lend_one(
     // Its lender's terms in force from its first use, never after: what nothing here counts or commands is refused.
     let (counted, ids) = (lend.counts(), requires.iter().map(|g| g.to_string()));
     chosen(&at, &ids.collect::<Vec<_>>())?;
-    let uncounted = allowances.iter().any(|(m, _)| !counted.contains(m));
+    let unread = |c: &lend::Condition| !lend.terms.declares.readings.contains(&c.reading);
+    let uncounted =
+        allowances.iter().any(|(m, _)| !counted.contains(m)) || conditions.iter().any(unread);
     if uncounted || (!requires.is_empty() && lend.terms.governed.is_none()) {
         return Err(refused(
             "It doesn't count or take commands like that: look again.",
@@ -1142,6 +1147,7 @@ async fn lend_one(
             period,
         });
     lend.terms.allowances = each.collect();
+    lend.terms.conditions = conditions;
     if let Some(governed) = lend.terms.governed.as_mut() {
         governed.requires = requires;
     }

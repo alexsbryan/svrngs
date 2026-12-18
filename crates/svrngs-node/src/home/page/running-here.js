@@ -11,7 +11,7 @@
 import { html, useEffect, useMachine, useRef, useState } from '../ui/view.js?v=__VERSION__';
 import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
-import { LEND } from './lend-found.js?v=__VERSION__';
+import { LEND, boundOf } from './lend-found.js?v=__VERSION__';
 import { GroupChoice } from './group-choice.js?v=__VERSION__';
 import { answered, needs } from './running-look.js?v=__VERSION__';
 import { again, get, post } from './routes.js?v=__VERSION__';
@@ -163,6 +163,33 @@ const Lit = ({ state, names, done }) => {
   return html`<li><p class="lit" tabindex="-1" data-lent=${lent.name} ref=${done}>Lent to ${names}.${saved}</p></li>`;
 };
 
+/** @param {import('../question.js?v=__VERSION__').Bound | undefined} set the number a condition holds @param {number} per */
+const keptOf = (set, per) =>
+  set === undefined ? '' : String(('at_least' in set ? set.at_least : set.more_than) / per);
+
+// Each reading its service declares (home.rs `measured`), in its service's words and unit: a request starts only while
+// it is at least, or more than, the number typed. No reading's meaning is known here; its service holds the condition.
+// At a share's review there is no lend yet: the same inputs, posted with its yes (no `doing`, no press of their own).
+/** @param {{ lend: { measured?: import('./lend-found.js?v=__VERSION__').Measured | null }, state: any, doing?: { state: string }, send: (message: any) => void }} props */
+export function Conditions({ lend: { measured }, state, doing, send }) {
+  return (measured?.readings ?? []).map(({ reading, says, unit, per }) => {
+    const set = measured?.conditions?.find((one) => one.reading === reading)?.bound;
+    const how = state[`how ${reading}`] ?? (set && 'more_than' in set ? 'more_than' : 'at_least');
+    const value = state[`when ${reading}`] ?? keptOf(set, per);
+    const bound = boundOf(how, value, per);
+    const to = { type: 'change', to: { condition: [reading, bound] } };
+    const options = [
+      ['at_least', 'at least'],
+      ['more_than', 'more than'],
+    ];
+    return html`<p>Start each person's request only while ${says} is
+      <${Field} name=${`how ${reading}`} value=${how} options=${options} send=${send} />
+      <${Field} name=${`when ${reading}`} value=${value} attrs=${{ type: 'number', min: 0 }} send=${send} /> ${unit}
+      ${doing && html`<${Act} words=${bound === null ? 'Drop this condition' : 'Set this condition'} doing=${doing} on=${to} send=${send} />`}
+    </p>`;
+  });
+}
+
 // What it counts and commands, as it says of itself (home.rs `lend_one`), once reviewed: each person's allowance in its
 // own unit, and whose agreement its commands need as well as yours, chosen with the yes so they hold from its first use.
 /** @param {{ state: Lend, groups: FoundProps['groups'], send: (message: Lending) => void }} props */
@@ -175,6 +202,7 @@ const Terms = ({ state, groups, send }) => {
   };
   return html`
     ${(state.measured?.can ?? []).map(allowance)}
+    <${Conditions} lend=${state} state=${state} send=${send} />
     ${
       commands.length > 0 &&
       html`<p>Its commands (${commands.map((cmd) => cmd.verb).join(', ')}) also need the agreement of:</p>

@@ -46,11 +46,12 @@ import { chosen } from './group-choice.js?v=__VERSION__';
  * @property {string} [keeps] the paths typed to keep back, offered filled
  * @property {boolean} [save] its lender's yes to saving them as the group's terms
  * @property {any} [says] what its service says of itself, posted back with the yes (home.rs `lend_one`)
- * @property {{ can: { measure: any, unit: string, per: number }[] }} [measured] what can be counted of each person
+ * @property {Measured} [measured] what can be counted of each person, and what its service reads (lend.rs `measured`)
  * @property {string[]} [requires] the groups whose agreement its commands need as well, by id
  * @property {Shown} [l]
  */
-/** @typedef {Fields & { [field: `allowance ${string}`]: string | undefined }} State */
+/** @typedef {{ can: { measure: any, unit: string, per: number }[], readings?: { reading: string, says: string, unit: string, per: number }[], conditions?: { reading: string, bound: import('../question.js?v=__VERSION__').Bound }[] }} Measured */
+/** @typedef {Fields & { [field: `allowance ${string}` | `how ${string}` | `when ${string}`]: string | undefined }} State */
 
 /**
  * The one question a program svrngs ships no terms for asks (home.rs
@@ -69,7 +70,7 @@ import { chosen } from './group-choice.js?v=__VERSION__';
  * The messages a program found takes: its name or what it is typed; a
  * group ticked or unticked, by its stable id; Lend pressed; it lent; HOME
  * told; or the lend refused, with why.
- * @typedef {{ type: 'typed', field: 'name' | 'kind' | 'raw' | 'keeps' | `allowance ${string}`, value: string }
+ * @typedef {{ type: 'typed', field: 'name' | 'kind' | 'raw' | 'keeps' | `allowance ${string}` | `how ${string}` | `when ${string}`, value: string }
  *   | { type: 'choose', id: string, on: boolean }
  *   | { type: 'save', on: boolean }
  *   | { type: 'lend' }
@@ -120,6 +121,13 @@ const lending = (state) => ({
   failed: 'refused',
 });
 
+/** @param {string} how @param {string} value the condition typed, none when no number is @param {number} per */
+export const boundOf = (how, value, per) => {
+  if (value === '') return null;
+  const amount = Math.round(Number(value) * per);
+  return how === 'more_than' ? { more_than: amount } : { at_least: amount };
+};
+
 // Each allowance typed with the review, in its measure's own count: empty is none set, and one not more than 0 NaN.
 /** @param {State} state @returns {[any, number | null][]} */
 const allowed = (state) =>
@@ -136,6 +144,15 @@ const chosenTerms = (state) => ({
   says: state.says ?? null,
   allowances: allowed(state).filter(([, amount]) => amount !== null),
   requires: state.says?.governed != null ? (state.requires ?? []) : [],
+  // Its conditions, as a live lend's are typed (lent-row.js `Conditions`): in force from its first request.
+  conditions: (state.measured?.readings ?? []).flatMap(({ reading, per }) => {
+    const bound = boundOf(
+      state[`how ${reading}`] ?? 'at_least',
+      state[`when ${reading}`] ?? '',
+      per,
+    );
+    return bound ? [{ reading, bound }] : [];
+  }),
 });
 
 /**
@@ -170,7 +187,7 @@ export const LEND = (home) => ({
     switch (message.type) {
       case 'typed':
         // The paths typed are posted with the next press; its review stands.
-        if (message.field === 'keeps' || message.field.startsWith('allowance '))
+        if (message.field === 'keeps' || /^(allowance|how|when) /.test(message.field))
           return go(state, {}, { [message.field]: message.value });
         return go(state, {}, { [message.field]: message.value, ...UNSAID });
       case 'save':

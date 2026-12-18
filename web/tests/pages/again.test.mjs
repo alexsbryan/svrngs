@@ -349,6 +349,7 @@ test('a lend from what runs here is in the index and in What you lend at once', 
       says: null,
       allowances: [],
       requires: [],
+      conditions: [],
     },
     {
       port,
@@ -365,6 +366,7 @@ test('a lend from what runs here is in the index and in What you lend at once', 
       says: null,
       allowances: [],
       requires: [],
+      conditions: [],
     },
   ]);
   assert.deepEqual(at.text(`${row} p.lit`), ['Lent to house.']);
