@@ -489,6 +489,8 @@ enum LendChange {
     Mine(Option<lend::Back>),
     /// The lend whose set it goes with, or none to stand alone (GIVE §6.1 #7): asked first, then its yes.
     With(Option<LendName>),
+    /// When it ends, none for until its lender stops it, and whether each person's amounts start again with it.
+    Ends(Option<i64>, bool),
     /// Each person's allowance of a measure, none to stop counting it ([`lend::Allowance`]).
     Allowance(lend::Measure, Option<std::num::NonZeroU64>),
     /// A new balance for each person's allowance of a measure: what they used before counts no longer.
@@ -653,6 +655,17 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
             set.for_each(|a| a.period += 1);
             tracing::debug!(target: "lend", lend = %c.lend, ?measure, "lend: each person's allowance reset by its lender");
         }),
+        // A set's is its main's, as its limit is; one not after now is refused, never kept as ended at once.
+        LendChange::Ends(ends, again) => match crate::door::unix_now() {
+            Some(now) if ends.is_none_or(|at| at > now) => lend::deciding(dir, &c.lend).and_then(|main| {
+                lend::mutate(dir, &main, |lend| {
+                    tracing::debug!(target: "lend", lend = %main, was = ?lend.terms.ends, now = ?ends, again, "lend: its end changed, each person's amounts started again where its lender said so");
+                    lend.terms.ends = ends;
+                    lend.terms.allowances.iter_mut().filter(|_| again).for_each(|a| a.period += 1);
+                })
+            }),
+            _ => Err(lend::LendError::Passed),
+        },
         LendChange::Stop => {
             let off = |key, name| crate::room::owner::off(&at.room, key, name);
             crate::room::withdraw(dir, &at.host.actor, &c.lend, off).await
@@ -787,6 +800,7 @@ fn kind_of(change: &LendChange) -> &'static str {
         LendChange::With(_) => "with",
         LendChange::Allowance(..) => "allowance",
         LendChange::Reset(_) => "reset",
+        LendChange::Ends(..) => "ends",
         LendChange::Condition(..) => "condition",
     }
 }

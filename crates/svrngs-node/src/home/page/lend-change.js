@@ -13,7 +13,7 @@
 import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { again, post } from './routes.js?v=__VERSION__';
 import { chosen } from './group-choice.js?v=__VERSION__';
-import { nextAt } from '../question.js?v=__VERSION__';
+import { endAt, nextAt } from '../question.js?v=__VERSION__';
 
 // Why a group's computers at once typed is refused.
 const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
@@ -47,6 +47,7 @@ const ALLOWANCE = 'Say how much each person may use: more than 0. The limit stay
  * every other setting (SCOPE_PARALLEL.md, `POST /lent`).
  * Or its lender using it until a Unix second, until done, or done (`null`).
  * Or the lend whose set it goes with, or alone (`null`).
+ * Or its end, a Unix second or none (`null`), and whether each person's amounts start again with it.
  * @typedef {{ limit: number | null } | { groups: string[] } | 'stop' | 'sends' | { with: string | null }
  *   | { mine: { at: number } | 'done' | null }
  *   | { readers: { name: string, password: string } } | { key: string }
@@ -54,6 +55,7 @@ const ALLOWANCE = 'Say how much each person may use: more than 0. The limit stay
  *   | { borrow: [string, string | null, boolean] } | { 'at-once': [string, number | null] }
  *   | { allowance: [import('../question.js?v=__VERSION__').Measure, number | null] }
  *   | { reset: import('../question.js?v=__VERSION__').Measure }
+ *   | { ends: [number | null, boolean] }
  *   | { condition: [string, import('../question.js?v=__VERSION__').Bound | null] }} To
  */
 
@@ -90,6 +92,7 @@ const ALLOWANCE = 'Say how much each person may use: more than 0. The limit stay
  * @property {string} [library] the library's, kept for each link after
  * @property {Partial<Borrowed>} [borrowed] what its last borrow change answered
  * @property {string} [until] the time typed for I'm using it, as `<input type=time>` gives it
+ * @property {string} [ends] the end picked, before its button is pressed (question.js `endAt`)
  * @property {{ words: string, to: To }} [asking] a change the node asked about first
  */
 
@@ -105,6 +108,7 @@ const ALLOWANCE = 'Say how much each person may use: more than 0. The limit stay
  *   | { type: 'change', to: To }
  *   | { type: 'hour' }
  *   | { type: 'until' }
+ *   | { type: 'ends', again: boolean }
  *   | { type: 'ask', words: string, to: To }
  *   | { type: 'pause', to: To }
  *   | { type: 'audience' }
@@ -134,6 +138,7 @@ const CLEARED = {
   header: undefined,
   secret: undefined,
   until: undefined,
+  ends: undefined,
   asking: undefined,
   said: '',
 };
@@ -216,6 +221,8 @@ export const CHANGE = (lend, home) => ({
         return change(state, { mine: { at: Math.floor(Date.now() / 1000) + 3600 } });
       case 'until':
         return change(state, { mine: { at: nextAt(state.until ?? '') } });
+      case 'ends':
+        return change(state, { ends: [endAt(state.ends), message.again] });
       case 'ask':
         return go(state, { change: 'idle' }, { asking: { words: message.words, to: message.to } });
       case 'pause':

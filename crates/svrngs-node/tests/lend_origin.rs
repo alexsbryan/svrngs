@@ -275,6 +275,32 @@ async fn each_lend_opens_at_an_origin_of_its_own_on_this_computer() {
     alex.endpoint().close().await;
 }
 
+/// **A lender's own computer is refused its own lend past its end**, its service unasked. Planted: the end left out of
+/// door/mine.rs `facing`.
+#[tokio::test]
+async fn a_lender_s_own_computer_is_refused_its_own_lend_past_its_end() {
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (alex, _sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
+    let (gone, heads) = origins::head_origin().await;
+    let at = lend::lends_dir(alex_dir.path());
+    std::fs::create_dir_all(&at).unwrap();
+    let ends = svrngs_node::door::unix_now().unwrap() - 60;
+    let lent =
+        serde_json::json!({ "port": gone.port(), "kind": "app", "groups": [NS], "ends": ends });
+    std::fs::write(at.join("gone.json"), svrngs_node::node::approving(&lent)).unwrap();
+    let label = Label::of(alex.endpoint().id().as_bytes(), "gone");
+    let host = format!("{label}.localhost:{}", alex.api_addr().port());
+    let rest = "GET /x HTTP/1.1\r\nConnection: close\r\n";
+    let (head, sock) = asked(&Browser::of(&alex), &host, rest).await;
+    let said = body(sock).await;
+    assert!(head.starts_with("HTTP/1.1 403"), "{head}{said}");
+    assert!(
+        said.contains("lent gone until about a minute ago"),
+        "{said}"
+    );
+    assert_eq!(heads.lock().unwrap().len(), 0, "its service was asked");
+}
+
 /// **The record answers no lend's origin, and no page** (u5-2): 403 `from_a_page`. Planted: record routes before the
 /// host (`to_a_lend` unlayered).
 #[tokio::test]

@@ -92,6 +92,31 @@ test('a friend is told what they have left of what they were given, and what to 
       assert.ok(source(page).includes(said), `${page} says ${said}`);
 });
 
+// GIVE_BUT_BOUNDED C: a friend is told when a lend ends before it does; once it has, whose it was, with a sentence
+// for the group's chat. Ended is its lender's door's word (door/mine.rs `ended`), never this reader's clock.
+test('a friend is told when a lend ends, and whose it was and what to send once it has', () => {
+  const at = Math.floor(new Date(2030, 0, 4, 21, 0).getTime() / 1000);
+  const lend = (more) => ({ person: 'Ana', name: 'jellyfin', kind: 'jellyfin', ...more });
+  const given = [{ unit: 'GB', per: 1e9, limit: 10e9, left: 6.2e9 }];
+  assert.equal(q.left(lend({ ends: at })), ` Lent until ${q.clock(at)}.`);
+  assert.equal(
+    q.left(lend({ ends: at, given })),
+    ` You have 6.2 of 10 GB left. Lent until ${q.clock(at)}.`,
+  );
+  // Past by this clock, and not said ended by its door: nothing here calls it ended.
+  assert.equal(q.left(lend({ ends: 1 })), ` Lent until ${q.clock(1)}.`);
+  assert.equal(q.askAgain(lend({ ends: 1 })), undefined);
+  assert.equal(
+    q.left(lend({ ends: at, ended: true, given })),
+    ` Ana lent it until ${q.clock(at)}.`,
+  );
+  assert.equal(
+    q.askAgain(lend({ ends: at, ended: true, given })),
+    `Ana, jellyfin ended ${q.clock(at)}. Could you lend it again?`,
+  );
+  assert.equal(q.left(lend({})), '');
+});
+
 test('the open says what an app does in one wording', () => {
   for (const page of PAGES) assert.ok(source(page).includes('agreed('), page);
   const carried = (kind) => ({ group: 'g', kind, person: 'cy', name: 'x', reads: [] });
