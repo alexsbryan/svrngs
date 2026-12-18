@@ -83,19 +83,21 @@ pub fn room(group: &str, entries: &[serde_json::Value], spans: &[Span], at: i64)
         let first = held.next().flatten();
         held.all(|k| k == first).then_some(first).flatten()
     };
+    if let Some(s) = spans.iter().find(|s| key(&s.person).is_none()) {
+        let both = format!("two of its people are both called {}, and it counts by name", s.person);
+        return Err(if s.person_key.is_some() { both } else { OLD.into() });
+    }
     let mut signed = std::collections::HashMap::new();
     for (a, e) in acts.iter().flatten() {
-        let mine = e["on_behalf_of"].is_null() || e["on_behalf_of"] == e["person"];
-        let k = e["person_key"]
-            .as_str()
-            .filter(|k| mine && e["person"].as_str().and_then(key) == Some(*k));
-        let k = k.ok_or(UNBOUND)?;
-        if signed.insert(a.id.to_string(), k).is_some_and(|was| was != k) {
-            return Err(UNBOUND.into());
+        let who = e["person"].as_str().unwrap_or("someone");
+        let k = e["person_key"].as_str().unwrap_or("");
+        if let Some(whose) = e["on_behalf_of"].as_str().filter(|w| *w != who) {
+            let said = format!("{whose}’s entry was written on {who}’s computer, not their own");
+            return Err(said);
         }
-    }
-    if spans.iter().any(|s| key(&s.person).is_none()) {
-        return Err(UNBOUND.into());
+        if key(who) != Some(k) || signed.insert(a.id.to_string(), k).is_some_and(|was| was != k) {
+            return Err(format!("an entry signed as {who} isn’t by {who}’s key"));
+        }
     }
     let acts: Vec<_> = acts.into_iter().flatten().map(|(a, _)| a).collect();
     let Adopted::Read(_, read) = adopted(&acts, &stated, &room, at)? else {
@@ -130,9 +132,8 @@ pub fn room(group: &str, entries: &[serde_json::Value], spans: &[Span], at: i64)
     Ok(Some(all.into_iter().filter_map(parse).collect()))
 }
 
-/// Why a room's decision is withheld: an entry it rests on is bound to no one key.
-const UNBOUND: &str =
-    "an entry the house's commands rest on can't be tied to the one person who wrote it, so they approve nothing";
+/// Why a room is withheld where its record names no keys: only an svrngs older than its page leaves them out.
+const OLD: &str = "svrngs on this computer is too old to tell its people apart, so update it";
 
 /// One exact approval in the room: its id, the command, and how it stands.
 pub type Held = (ActId, Command, &'static str);
@@ -192,7 +193,7 @@ fn written(entry: &serde_json::Value, ours: &[ActId], root: &Scope) -> Result<Op
     for envelope in ["id", "v", "ts_unix", "actor", "refs", "sig"] {
         fields.remove(envelope);
     }
-    let kind: ActKind = serde_json::from_value(act).map_err(|e| e.to_string())?;
+    let kind: ActKind = serde_json::from_value(act).map_err(|e| format!("one of its entries can’t be read ({e})"))?;
     let never = match &kind {
         ActKind::Key { .. } => true,
         ActKind::Grant { scope, .. } | ActKind::Withdraw { scope, .. } => root.covers(scope),

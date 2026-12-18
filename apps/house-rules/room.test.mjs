@@ -71,7 +71,14 @@ function cases(call) {
       });
     }
     done[c.name] = { entries, ids };
-    return { name: c.name, entries, at: c.at, spans: c.spans, expect: resolve(c.expect, ids, '') };
+    return {
+      name: c.name,
+      entries,
+      at: c.at,
+      spans: c.spans,
+      says: c.says ?? '',
+      expect: resolve(c.expect, ids, ''),
+    };
   });
 }
 
@@ -93,7 +100,9 @@ test('every case in reader/cases.json answered by the page’s build as by the d
           adopted: room.adopted,
           approvals: room.approvals.map((a) => ({ id: a.id, status: a.status })),
         };
-      } catch {
+      } catch (e) {
+        // The words people are shown: each case's `says` is in them, from the page's build as from the door's.
+        assert.ok(e.message.includes(c.says), `${build}: ${c.name}: ${e.message}`);
         got = { error: true };
       }
       assert.deepEqual(got, c.expect, `${build}: ${c.name}`);

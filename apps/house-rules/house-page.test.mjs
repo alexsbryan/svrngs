@@ -438,7 +438,10 @@ test('a house answers the question, proposes a rule, and two others agree to it'
   await press('Propose this rule to everyone in your house');
   await as('ana');
   assert.match(text(list('proposed')), /Bo, through dee’s computer proposed it on/);
-  assert.match(main(), /Nothing is approved: an entry can’t be read or tied to one person\./);
+  assert.match(
+    main(),
+    /Your house can’t approve commands right now: bo’s entry was written on dee’s computer, not their own\./,
+  );
   assert.doesNotMatch(main(), /Approved: |Approve: /, 'nothing the door would not keep');
   for (const words of said) assert.doesNotMatch(words, NOT_SAID);
   // Each decision traced at debug, house.js's included (#210).

@@ -564,7 +564,10 @@ fn request(door: &Door, lend: &Lend, mut measured: serde_json::Value) -> serde_j
         let (resource, commands) = (&governed.resource, &governed.commands);
         // What the house holds now for each person, exactly as declared (house-review): words for its lender, never
         // a yes.
-        let held = unix_now().and_then(|t| governed::house::held(&door.rail, house.as_str(), &me, t).ok()).unwrap_or_default();
+        let held = unix_now().ok_or_else(|| "this computer’s clock can’t be read".to_string());
+        let held = held.and_then(|t| governed::house::held(&door.rail, house.as_str(), &me, t));
+        // Withheld is said, never shown as not yet agreed: asking again would change nothing.
+        let (unread, held) = (held.as_ref().err().cloned(), held.unwrap_or_default());
         let exact = |c: &house_rules_reader::Command, d: &crate::lend::Command| {
             let key = match (&c.key, &d.key) {
                 (None, None) => true,
@@ -575,7 +578,7 @@ fn request(door: &Door, lend: &Lend, mut measured: serde_json::Value) -> serde_j
         };
         let verbs = |k: &String| commands.iter().filter(|d| held.iter().any(|c| c.people.contains(k) && exact(c, d))).map(|d| d.verb.to_string()).collect::<Vec<_>>();
         let agreed: serde_json::Map<_, _> = people.iter().filter_map(|p| p["key"].as_str()).map(|k| (k.to_owned(), verbs(&k.to_owned()).into())).collect();
-        Some(serde_json::json!({ "v": 1, "group": house, "lender": lender.person_key, "resource": resource, "commands": commands, "people": people, "agreed": agreed }))
+        Some(serde_json::json!({ "v": 1, "group": house, "lender": lender.person_key, "resource": resource, "commands": commands, "people": people, "agreed": agreed, "unread": unread }))
     });
     measured["requests"] = asks.collect::<Vec<_>>().into();
     tracing::debug!(target: "door", lend = %lend.name, requests = measured["requests"].as_array().map(Vec::len), "door: lends — what it asks each house it requires, for its lender to copy");

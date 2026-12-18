@@ -124,6 +124,8 @@ export const lentTo = (lend, groups) => {
  */
 const HouseAsks = ({ ask, groups }) => {
   const house = nameOf(ask.group, groups);
+  if (ask.unread)
+    return html`<p>${house} can’t approve commands right now: ${ask.unread}. Asking again won’t change that.</p>`;
   return ask.people.map((who) => {
     const verbs = (ask.agreed?.[who.key] ?? []).map((verb) => verb.replaceAll('_', ' '));
     const copy = JSON.stringify({ ...ask, people: [who], agreed: undefined });

@@ -11,14 +11,14 @@ use crate::lend::Governed;
 /// The app whose entries hold a house's decisions.
 const APP: &str = "House-rules";
 
-/// `group`'s approvals in force at `now` of `me`'s lends there, and `me`'s person key there; none if `me` isn't in it.
+/// `group`'s approvals in force at `now` of `me`'s lends there; none if `me` isn't in it; else why it approves none.
 pub(crate) fn held(
     rail: &RingRail,
     group: &str,
     me: &str,
     now: i64,
 ) -> Result<Vec<Command>, String> {
-    let unread = |e: &dyn std::fmt::Display| format!("{group}'s record can't be read here: {e}");
+    let unread = |e: &dyn std::fmt::Display| format!("its record can’t be read here ({e})");
     let Some((_, lender)) = rail.standing_in(me, |g| g == group) else {
         return Ok(Vec::new());
     };
@@ -27,7 +27,8 @@ pub(crate) fn held(
         serde_json::to_value(admission.membership().spans()).and_then(serde_json::from_value);
     let spans: Vec<Span> = spans.map_err(|e| unread(&e))?;
     let entries = admission.app_wire(APP).map_err(|e| unread(&e))?;
-    let held = in_force(group, &entries, &spans, now).map_err(|e| unread(&e))?;
+    // The reader's own words, for its lender's page and the asker alike.
+    let held = in_force(group, &entries, &spans, now)?;
     Ok(held
         .into_iter()
         .map(|(_, c)| c)
@@ -44,7 +45,8 @@ fn approves(
     person: &str,
     now: i64,
 ) -> Result<bool, String> {
-    let held = held(rail, group, me, now)?;
+    let held = held(rail, group, me, now)
+        .map_err(|e| format!("{group} can’t approve commands right now: {e}"))?;
     let covers = |c: &Command| {
         let key = match (&c.key, &asked.0.key, asked.1) {
             (None, None, None) => true,

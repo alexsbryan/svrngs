@@ -76,7 +76,12 @@ fn every_case_answered_as_the_file_expects() {
         let spans = own.and_then(|c| c.get("spans")).unwrap_or(&file["spans"]);
         let spans: Vec<house_rules_reader::Span> = serde_json::from_value(spans.clone()).unwrap();
         let got = match house_rules_reader::room(group, &entries, &spans, at) {
-            Err(_) => json!({ "error": true }),
+            Err(said) => {
+                // The words people are shown: each case's `says` is in them.
+                let says = own.and_then(|c| c["says"].as_str()).unwrap_or("");
+                assert!(said.contains(says), "{name}: {said:?} holds {says:?}");
+                json!({ "error": true })
+            }
             Ok(room) => {
                 let each = |(id, _, status): &house_rules_reader::Held| json!({ "id": id, "status": status });
                 json!({ "adopted": room.is_some(), "approvals": room.iter().flatten().map(each).collect::<Vec<_>>() })
