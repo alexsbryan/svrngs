@@ -147,13 +147,10 @@
     p { display: flex; flex-wrap: wrap; gap: 0 var(--gutter); max-width: none; }
     p:first-child { background: var(--ink); padding-inline: clamp(0.35rem, 5vw - 0.65rem, 0.75rem); color: var(--paper); font-size: clamp(0.82rem, 3vw, 1rem); gap: 0 clamp(0.4rem, 4vw - 0.4rem, 1em); }
     a { display: inline-block; padding: 0.75rem 0; color: inherit; font-weight: 700; }
-    p:first-child a:last-child { margin-left: auto; }
-    p:first-child a:not(:hover, [aria-current]) { text-decoration: none; }
-    p:first-child a { text-decoration-thickness: 0.18em; outline-color: currentColor; }
+    p:first-child a { text-decoration-thickness: 0.18em; outline-color: currentColor; &:last-child { margin-left: auto; } &:not(:hover, [aria-current]) { text-decoration: none; } }
   }
   .trail ol { margin: 0; padding: 0; font: 0.8125rem var(--mono); }
-  .trail li { display: inline; padding: 0; border: 0; }
-  .trail li + li::before { content: "/" / ""; padding: 0 0.5rem; }
+  .trail li { display: inline; padding: 0; border: 0; & + li::before { content: "/" / ""; padding: 0 0.5rem; } }
   :is(.group-list, h1) .badge { float: right; }
   .group-list { --track: 21rem; --inset: 1rem;
     li { position: relative; background: var(--group); color: var(--on-colour); &:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; } }

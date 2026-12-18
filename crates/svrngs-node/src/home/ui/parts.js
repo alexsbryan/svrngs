@@ -155,22 +155,11 @@ export function Field({ shape = 'wrap', id, name = id, words, value, attrs = {},
   const choices = options?.map(
     ([optionValue, optionWords]) => html`<option value=${optionValue}>${optionWords}</option>`,
   );
+  const field = { name, value };
+  const ref = shape === 'for' ? focus : undefined;
   const box = options
-    ? html`
-        <select name=${name} value=${value} onChange=${typed}>
-          ${choices}
-        </select>
-      `
-    : html`
-        <input
-          ref=${shape === 'for' ? focus : undefined}
-          id=${id}
-          name=${name}
-          value=${value}
-          onInput=${typed}
-          ...${attrs}
-        />
-      `;
+    ? html`<select ...${field} onChange=${typed}>${choices}</select>`
+    : html`<input ref=${ref} id=${id} ...${field} onInput=${typed} ...${attrs} />`;
   return shape === 'for'
     ? html`<label for=${id}>${words}</label>${box}`
     : html`<label>${words}${box}</label>`;
