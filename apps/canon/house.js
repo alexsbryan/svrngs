@@ -181,7 +181,8 @@ export function payload(act) {
 }
 
 /** The house's commands room: whether it chose how it approves there and that rule, the choice proposed, each
- * approval as the reader says it stands, and each withdrawal proposed of it. */
+ * approval as the reader says it stands, and each withdrawal proposed of it. Read at the clock, as the door reads at
+ * its now, never at a newer entry's time: a yes dated ahead must not read as approved before the door would. */
 function room(call, read, at, { canon, lines, whose, said, trace }) {
   let r;
   try {
@@ -308,7 +309,7 @@ export function fold(call, read, asked, trace = () => {}) {
   return {
     rule,
     rules: canon.commitments.filter((c) => whose(c.id) && !roomy(c)).map(entry),
-    room: room(call, read, now, { canon, lines, whose, said, trace }),
+    room: room(call, read, asked, { canon, lines, whose, said, trace }),
     changes,
     deciding: standing.filter((p) => call({ call: 'seat', acts, actor: human(p), now }) === 'held'),
     spans: read.spans,

@@ -149,7 +149,13 @@ test('a house answers the question, proposes a rule, and two others agree to it'
   let app;
   const said = [];
   const main = () => text(app);
+  // The page's clock and svrngs's: each load 10 s after the last, so an entry is ahead of its reader only when dated so.
+  const clock = { now: Math.floor(Date.now() / 1000) };
+  const realNow = Date.now;
+  Date.now = () => clock.now * 1000;
+  t.after(() => (Date.now = realNow));
   const as = async (person, computer = person) => {
+    clock.now += 10;
     Object.assign(record.at, { person, computer });
     // A page loaded: index.html's main, then its module.
     app = new Element('main');
@@ -268,6 +274,21 @@ test('a house answers the question, proposes a rule, and two others agree to it'
   }
   await as('bo');
   assert.match(text(list('proposed')), words, 'Bo is told the grant is his');
+  // house-review: a yes dated ahead of the clock is not yet a yes, on the page as at the door (which asks at its now).
+  record.ops.push({
+    id: 'ahead',
+    ts_unix: clock.now + 3600,
+    person: 'dee',
+    voided: false,
+    payload: {
+      kind: 'act',
+      app: 'canon',
+      act: { op: 'position', about: id, pull: 'toward', because: '' },
+    },
+  });
+  await as('ana');
+  assert.doesNotMatch(main(), /Propose withdrawing it/, 'a yes dated an hour ahead: still waiting');
+  record.ops.pop();
   await as('dee');
   await press('Agree');
   assert.match(
