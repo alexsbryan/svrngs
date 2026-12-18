@@ -301,6 +301,47 @@ test('a readers’ key is pasted on the home page, and sent once, to /lent alone
   assert.deepEqual([page.went, page.unanswered], [[], []]);
 });
 
+// A lend whose commands a house must also approve (door.rs `request`): its page offers the request to copy for each
+// person, or what the house agreed; a house that can approve nothing now is said with its reason, and no request
+// is offered, since asking again would change nothing.
+test('a house that can’t approve commands now is said on the lend’s page, with no request to copy', async () => {
+  const ask = {
+    v: 1,
+    group: 'house',
+    lender: ADA,
+    resource: 'printer',
+    commands: [{ verb: 'set_temperature' }],
+    people: [{ key: CY, name: 'cy' }],
+    agreed: { [CY]: [] },
+  };
+  const drawn = async (unread) => {
+    const measured = {
+      can: [],
+      set: [],
+      readings: [],
+      conditions: [],
+      requests: [{ ...ask, unread }],
+    };
+    const lent = lend('printer', { kind: 'airlock', limit: null, measured });
+    const kept = { lent: [lent], signing: [], readers: {}, headers: {} };
+    const page = await open(
+      `${AT}/?view=computer&lend=printer`,
+      ada({ lent: [lent], 'GET /lent': () => kept }),
+    );
+    return page.text('#lent').join('\n');
+  };
+  const asking = await drawn(null);
+  assert.match(asking, /must also agree before cy can use its commands: copy this request/);
+  const withheld = await drawn(
+    'two of its people are both called sam, and agreement is counted by name',
+  );
+  assert.match(
+    withheld,
+    / can’t approve commands right now: two of its people are both called sam, and agreement is counted by name\. Asking again won’t change that\./,
+  );
+  assert.doesNotMatch(withheld, /copy this request|Show the request/);
+});
+
 // A lend's page takes headers the door adds to each request: it says none
 // is kept, with llama-server's --api-key as the example; Authorization by
 // default, the value typed and added, it names the header kept, never what

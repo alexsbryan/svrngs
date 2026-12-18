@@ -336,7 +336,7 @@ function draw(read) {
     ),
     said,
     el('h2', 'What your house lets people do with shared things'),
-    el('p', r.unread ? 'Nothing is approved: an entry can’t be read or tied to one person.' : ''),
+    el('p', r.unread ? `Your house can’t approve commands right now: ${r.unread}.` : ''),
     el('p', r.adopted ? `Each command is approved on its own. ${how(r.rule ?? {})}` : ''),
     ...(asking
       ? [el('p', `How does your house approve a command on a shared thing?`), ...ways('room')]

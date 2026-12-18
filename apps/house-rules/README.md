@@ -65,12 +65,18 @@ did, beside the end of their ID, with each ID whole under "Full IDs": that
 name is the lender's word, and nothing checks it.
 
 An entry the reader can't read means nothing is approved, on the page as at
-the door. So does one it can't tie to a single person's key: written through
-someone else's computer, written by a svrngs too old to give a key, or under
-a name two keys hold in your house. This is a known limit, and a blunt one:
-any such entry among your house's rules, even about something else, leaves
-its commands unapproved, and the page has no way yet to set that entry
-aside. Ordinary rules are not held to it: they still count each person by
+the door. So does one it can't tie to a single person's key: written on
+someone else's computer, or under a name two people in your house share.
+The page says which, in the reader's own words ("Your house can't approve
+commands right now: two of its people are both called sam, and it counts by
+name"), and so does the page of a lend that asked for your house's agreement,
+which then offers no request to copy, since asking again would change
+nothing. A borrower refused at the door is told the same.
+
+This is a known limit, and a blunt one: any such entry among your house's
+rules, even about something else, leaves its commands unapproved, and the
+page has no way yet to set that entry aside; two people sharing a name stay
+that way. Ordinary rules are not held to it: they still count each person by
 name.
 
 ## What waits

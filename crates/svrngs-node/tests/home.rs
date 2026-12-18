@@ -2749,8 +2749,27 @@ async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_y
         oven["measured"]["requests"],
         serde_json::json!([{ "v": 1, "group": NS, "lender": svrngs_node::actor_of(&signing(1)), "resource": "oven",
             "commands": [{ "verb": "bake" }], "people": [{ "key": svrngs_node::actor_of(&signing(2)), "name": "bo" }],
-            "agreed": { svrngs_node::actor_of(&signing(2)): [] } }]),
+            "agreed": { svrngs_node::actor_of(&signing(2)): [] }, "unread": null }]),
         "{oven}"
+    );
+    // An entry of the house's that canon can't read: nothing is approved, and Alex's page is told why, never "not yet".
+    let unreadable = svrngs_node::RailAct::from_json(serde_json::json!({ "op": "record",
+        "payload": { "kind": "House-rules/act", "app": "canon", "act": { "op": "assert" } } }))
+    .unwrap();
+    let op = svrngs_core::tests_support::signed_in(NS, &signing(2), 1_800_000_000, 0, unreadable);
+    assert_eq!(
+        alex.rail().ingest_all(NS, &[op]).unwrap(),
+        1,
+        "Bo's entry held"
+    );
+    let listed = ask(&Browser::of(&alex), "GET", &home, "/lent", &own, "")
+        .await
+        .json();
+    let oven = (listed["lent"].as_array().unwrap().iter()).find(|l| l["name"] == "oven");
+    let unread = oven.unwrap()["measured"]["requests"][0]["unread"].as_str();
+    assert!(
+        unread.is_some_and(|why| why.starts_with("one of its entries can’t be read")),
+        "{listed}"
     );
     // house-review: the owner active on the first request must already hold it back, so the condition is chosen here too.
     assert_eq!(

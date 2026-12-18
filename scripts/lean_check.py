@@ -81,7 +81,10 @@ BUDGET = {
     # A newcomer's lending made plain (UX walk, 2026-12-17): only its lender puts an approval forward, under their own
     # key, and its people are named; the lend page says what each house agreed. 65 more, approved by the operator
     # 2026-12-17 ("fix the UI issues now"); 51 used, the rest given back: 48,995.
-    ".": 48996,
+    # A house that can't approve commands says why, by cause, on its page and on the lend's page that asked it, which
+    # then offers no request to copy. 4 more, approved by the operator 2026-12-18 after a pass that cut 7 (the
+    # keyless check folded into the key's, the causes' words kept to a line): 48,999.
+    ".": 49000,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
@@ -104,7 +107,9 @@ BUDGET = {
     # (house-review): 2 more, approved by the operator 2026-12-17: 12,676.
     # The same UX walk's fixes, names and Full IDs in House rules, what was agreed on the lend page, the found list
     # ordered: 39 more, approved by the operator 2026-12-17; 38 used, the rest given back: 12,714.
-    "js": 12715,
+    # The lend's page says a house can't approve now, in the reader's words: 2 more, approved by the operator
+    # 2026-12-18: 12,716.
+    "js": 12717,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

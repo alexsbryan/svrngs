@@ -222,7 +222,7 @@ function room(call, read, at, { canon, lines, whose, said, trace, scoped }) {
   } catch (e) {
     // The door reads the same: an entry it can't read means nothing is approved (reader `in_force`).
     trace('commands room unread', { error: e.message });
-    return { unread: e.message, proposed: [], approvals: [], unplaced: [] };
+    return { unread: e.message.replace(/^canon: /, ''), proposed: [], approvals: [], unplaced: [] };
   }
   const by = (v) => canon.ratifications.filter((x) => x.scope === ROOM && x.verdict.verdict === v);
   const stand = (id) => ({ id, ...whose(id), said: said(id) });
