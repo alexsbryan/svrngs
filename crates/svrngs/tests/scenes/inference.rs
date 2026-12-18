@@ -136,6 +136,11 @@ async fn inference(engine: Engine) {
     let (idle, row) = (idle(), format!("#running li:has-text('localhost:{port}')"));
     let field = |name: &str| format!("{row} [name=\"{name}\"]");
     let minutes = format!("{}", idle as f64 / 60.0);
+    // Its caption says the idle time this run used: a short run is not shown as the demo's 15 minutes.
+    let said = match idle % 60 {
+        0 => format!("{} minutes", idle / 60),
+        _ => format!("{idle} seconds"),
+    };
     steps(&mut browsers, "sam", json!([
         { "goto": format!("{}?view=computer", sam.home_page()) },
         { "click": "Lend apps", "at": "#lent > header", "until": format!("localhost:{port}"), "within": 60_000 },
@@ -148,7 +153,7 @@ async fn inference(engine: Engine) {
         { "fill": field("when model.idle_seconds"), "value": minutes },
         { "select": field("how memory.available_bytes"), "value": "more_than" },
         { "fill": field("when memory.available_bytes"), "value": "8" },
-        { "shot": "inference-terms-set", "say": "Sam lends the model to House from his home page: 100,000 tokens each, only after 15 minutes idle and while more than 8 GB is free.", "at": row },
+        { "shot": "inference-terms-set", "say": format!("Sam lends the model to House from his home page: 100,000 tokens each, only after {said} idle and while more than 8 GB is free."), "at": row },
         { "click": "Yes, lend it", "at": row, "until": format!("Lent to {HOUSE}\\."), "within": 60_000 },
     ])).await;
     // Service setup, not sharing: the adapter's credential the door sends with each ask. Still a file.
