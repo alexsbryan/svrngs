@@ -2049,18 +2049,21 @@ in_chromium!(
 );
 async fn the_home_page_lends_what_runs_here(engine: Engine) {
     let _held = JELLYFIN.lock().await;
-    // The other engine's run lets 8096 go as its runtime ends, after the
-    // lock: waited for under the hang guard, as load only makes it later.
-    let mut bound = tokio::net::TcpListener::bind("127.0.0.1:8096").await;
+    // Free once nothing answers there (a Mac binds 127.0.0.1 beside a wildcard Jellyfin); the other engine lets it go late.
+    let held = || std::net::TcpStream::connect(("127.0.0.1", 8096)).is_ok();
     let by = std::time::Instant::now() + timing::HANG_GUARD;
-    while std::time::Instant::now() < by {
-        if bound.is_ok() {
-            break;
+    let bound = loop {
+        let bound = if held() {
+            None
+        } else {
+            tokio::net::TcpListener::bind("127.0.0.1:8096").await.ok()
+        };
+        if bound.is_some() || std::time::Instant::now() >= by {
+            break bound;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
-        bound = tokio::net::TcpListener::bind("127.0.0.1:8096").await;
-    }
-    let Ok(jellyfin) = bound else {
+    };
+    let Some(jellyfin) = bound else {
         return could_not_judge(&format!(
             "the_home_page_lends_what_runs_here::{}: something on this host holds 8096, Jellyfin's",
             engine.as_str()
