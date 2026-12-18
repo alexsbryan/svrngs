@@ -47,7 +47,10 @@ as well as its lender (a governed lend's `requires`). The page's section
 "What your house lets people do with shared things" asks once how your house
 approves those, and that choice is adopted as any change is. Each approval
 then waits in "What's proposed", with Agree and Object, until the way your
-house chose says it holds; then it is listed with "Propose withdrawing it".
+house chose says it holds; then it is listed with "Propose withdrawing it". The ask starts on the lend's own page,
+which gives its lender a request to paste here. The page shows it in words,
+refuses one for another house or from anyone but its lender, and writes
+nothing until its lender presses Propose, then Put it before your house.
 What the page says of each is the door's own reading (`reader/`, built into
 `vendor/` with canon), never canon's fold, so the page cannot show an
 approval the door would not keep. People are counted, never named: the page

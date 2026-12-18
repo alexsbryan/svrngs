@@ -2624,8 +2624,12 @@ async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_y
         svrngs_node::Person::parse("alex").unwrap(),
         vec![svrngs_node::actor_of(&signing(1))],
     );
+    let bo_is = (
+        svrngs_node::Person::parse("bo").unwrap(),
+        vec![svrngs_node::actor_of(&signing(2))],
+    );
     alex.rail()
-        .set_seed(NS, &Roster::new([alex_is].into_iter().collect()))
+        .set_seed(NS, &Roster::new([alex_is, bo_is].into_iter().collect()))
         .unwrap();
     let home = format!("svrngs.localhost:{}", alex.api_addr().port());
     let own =
@@ -2733,6 +2737,19 @@ async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_y
         "the allowance chosen with the yes, in force from its first use"
     );
     assert_eq!(terms.allowances[0].per_person.get(), 100_000);
+    // What it asks the house, for Alex to paste into its app (door.rs `request`): Alex lends, Bo may command.
+    let listed = ask(&Browser::of(&alex), "GET", &home, "/lent", &own, "")
+        .await
+        .json();
+    let oven = (listed["lent"].as_array().unwrap().iter())
+        .find(|l| l["name"] == "oven")
+        .expect("oven listed");
+    assert_eq!(
+        oven["measured"]["requests"],
+        serde_json::json!([{ "v": 1, "group": NS, "lender": svrngs_node::actor_of(&signing(1)), "resource": "oven",
+            "commands": [{ "verb": "bake" }], "people": [svrngs_node::actor_of(&signing(2))] }]),
+        "{oven}"
+    );
     // house-review: the owner active on the first request must already hold it back, so the condition is chosen here too.
     assert_eq!(
         serde_json::to_value(&terms.conditions).unwrap(),

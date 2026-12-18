@@ -503,6 +503,10 @@ export function LendPage({
           <${Programs} lend=${lend} doing=${doing} send=${send} />
           <${Allowances} lend=${lend} state=${state} doing=${doing} send=${send} />
           <${Conditions} lend=${lend} state=${state} doing=${doing} send=${send} />
+          ${(lend.measured?.requests ?? []).map(
+            (/** @type {{ group: string }} */ ask) =>
+              html`<p><label>Its commands also need ${nameOf(ask.group, groups)}'s agreement. Paste this into the app your house decides with: <input readonly value=${JSON.stringify(ask)} /></label></p>`,
+          )}
         </div>`
       }
       <${Borrowing} lend=${lend} groups=${groups} state=${state} doing=${doing} send=${send} />

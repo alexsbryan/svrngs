@@ -74,7 +74,9 @@ BUDGET = {
     # ended, which in_force is now made from; 26 more of the 270: 48,915.
     # A share's conditions on what its service reads chosen with its yes, as its allowances are, refused on a reading it
     # doesn't declare; 4 more of the 270 (244 used): 48,919.
-    ".": 48920,
+    # A governed lend's request to each house it requires, on its lender's own page (door.rs `request`): 22 more of the
+    # 270 (266 used): 48,941.
+    ".": 48942,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
@@ -89,7 +91,10 @@ BUDGET = {
     # The same condition inputs at a share's review, posted with its yes (house-review: an owner active at the first
     # request); 9 more of the 60 (57 used): 12,579.
     # Each ID in an approval also given whole, as two can share an ending (house-review at f62511f12): 1 more, 58 used.
-    "js": 12581,
+    # The lend page's request to copy, and House rules' request box: shown in words, proposed, then put before the house
+    # by a second press (D, approved 2026-12-17 at ~25): 71, the last 2 of the 60 and 25 approved, and 44 more
+    # PROVISIONAL, to be agreed with the operator at the end (2026-12-17: "We talk budget at the end"): 12,651.
+    "js": 12652,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

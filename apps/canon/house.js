@@ -56,7 +56,7 @@ const FOUNDED_AT = 1;
  * whose pools canon 0.5.0 counted the house among (draw.rs:179-183,
  * allot.rs:200-205, policy.rs:537-552), and no grant, which membership alone
  * gives. */
-export const OFFERS = Object.freeze(['assert', 'position', 'ratification', 'retract']);
+export const OFFERS = Object.freeze(['assert', 'position', 'ratification', 'retract', 'scoped']);
 /** The house's room for approving exact commands on shared things, read as the door reads it (reader/src/lib.rs). */
 export const ROOM = 'house.commands';
 /** What an act's envelope holds, which canon builds and the record never gives. */
@@ -165,6 +165,36 @@ export const approves = (choice) => ({ ...decide(choice), scope: ROOM, governs: 
 /** Proposing to withdraw `id`, an approval, decided as the room decides (reader/cases.json). */
 export const withdraw = (id) => ({ op: 'retract', target: id, rationale: '' });
 
+/** `v` as JSON with every object's keys in order: the one form the door's reader takes (reader `exact`). */
+const canonical = (v) =>
+  v && typeof v === 'object' && !Array.isArray(v)
+    ? `{${Object.keys(v)
+        .sort()
+        .map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`)
+        .join(',')}}`
+    : Array.isArray(v)
+      ? `[${v.map(canonical).join(',')}]`
+      : JSON.stringify(v);
+/** The approval a lend's `request` asks for one of its `commands`, as its exact words (reader `Command`). */
+export function approval(request, { verb, key }) {
+  const k = key && { name: key.name, unit: key.unit, min: key.min, max: key.max };
+  const { lender, resource, people } = request;
+  return {
+    op: 'assert',
+    text: canonical({ 'svrngs.command': { v: 1, lender, resource, verb, key: k ?? null, people } }),
+  };
+}
+/** `text` read as JSON, or null when it isn't. */
+export const parsed = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+/** An approval proposed, `id`, put before the house: placed in ROOM, where only the room's procedure decides it. */
+export const place = (id) => ({ op: 'scoped', commitment: id, scope: ROOM });
+
 /** A rule proposed, `text` its words. */
 export const propose = (text) => ({ op: 'assert', text });
 /** Agreeing to `about`, a proposal's id; objecting to it, `why` required. */
@@ -183,14 +213,14 @@ export function payload(act) {
 /** The house's commands room: whether it chose how it approves there and that rule, the choice proposed, each
  * approval as the reader says it stands, and each withdrawal proposed of it. Read at the clock, as the door reads at
  * its now, never at a newer entry's time: a yes dated ahead must not read as approved before the door would. */
-function room(call, read, at, { canon, lines, whose, said, trace }) {
+function room(call, read, at, { canon, lines, whose, said, trace, scoped }) {
   let r;
   try {
     r = call({ call: 'room', group: read.group, entries: read.ops ?? [], spans: read.spans, at });
   } catch (e) {
     // The door reads the same: an entry it can't read means nothing is approved (reader `in_force`).
     trace('commands room unread', { error: e.message });
-    return { unread: e.message, proposed: [], approvals: [] };
+    return { unread: e.message, proposed: [], approvals: [], unplaced: [] };
   }
   const by = (v) => canon.ratifications.filter((x) => x.scope === ROOM && x.verdict.verdict === v);
   const stand = (id) => ({ id, ...whose(id), said: said(id) });
@@ -203,6 +233,12 @@ function room(call, read, at, { canon, lines, whose, said, trace }) {
     proposed: by('proposed')
       .filter((x) => whose(x.act))
       .map((x) => ({ ...x, ...stand(x.act) })),
+    // An approval you proposed and haven't put before the house: never one, until you do (no write without you).
+    unplaced: canon.commitments
+      .filter((c) => c.text.startsWith('{"svrngs.command"') && scoped.get(c.id) !== ROOM)
+      .filter((c) => whose(c.id)?.by === read.you)
+      .map((c) => ({ id: c.id, command: parsed(c.text)?.['svrngs.command'] }))
+      .filter((u) => u.command),
     approvals: r.approvals.map((a) => ({
       ...a,
       ...stand(a.id),
@@ -309,7 +345,7 @@ export function fold(call, read, asked, trace = () => {}) {
   return {
     rule,
     rules: canon.commitments.filter((c) => whose(c.id) && !roomy(c)).map(entry),
-    room: room(call, read, asked, { canon, lines, whose, said, trace }),
+    room: room(call, read, asked, { canon, lines, whose, said, trace, scoped }),
     changes,
     deciding: standing.filter((p) => call({ call: 'seat', acts, actor: human(p), now }) === 'held'),
     spans: read.spans,

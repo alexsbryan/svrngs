@@ -240,7 +240,8 @@ test('a house answers the question, proposes a rule, and two others agree to it'
   await as('cy');
   await press('Agree');
   assert.match(main(), /Each command is approved on its own\. A rule holds once everyone/);
-  // Ana asks her house to approve one command for Bo, as her lend's page does: the words placed in the room.
+  // Ana asks her house to approve one command for Bo: she pastes the request her lend's page gives her (door.rs
+  // `request`), checks it in words, proposes it, then puts it before the house; no entry is written for her.
   const { bind } = await import('./vendor/call.mjs');
   const call = bind(await import('./vendor/canon.js'));
   const text1 = JSON.stringify({
@@ -253,17 +254,60 @@ test('a house answers the question, proposes a rule, and two others agree to it'
       verb: 'set_temperature',
     },
   });
-  const ts = record.ops.at(-1).ts_unix + 1;
-  const ask = { op: 'assert', text: text1 };
-  const id = JSON.parse(call({ call: 'act', kind: ask, ts_unix: ts, actor: 'human:ana' })).id;
-  for (const [n, act] of [ask, { op: 'scoped', commitment: id, scope: 'house.commands' }].entries())
-    record.ops.push({
-      id: `ask${n}`,
-      ts_unix: ts + n,
-      person: 'ana',
-      voided: false,
-      payload: { kind: 'act', app: 'canon', act },
+  const command = {
+    verb: 'set_temperature',
+    key: { name: 'temperature', unit: 'celsius', min: 0, max: 260, step: 1, may_lower: true },
+  };
+  const request = (group, lender) =>
+    JSON.stringify({
+      v: 1,
+      group,
+      lender,
+      resource: 'printer',
+      commands: [command],
+      people: ['bo-id'],
     });
+  const paste = async (who, words, said) => {
+    await as(who);
+    const before = record.ops.length;
+    document.getElementById('request').value = words;
+    await press('Show this request');
+    assert.match(main(), said);
+    return before;
+  };
+  // A request for another house, or one only its lender may propose: said, and nothing written.
+  let before = await paste(
+    'ana',
+    request('yard', 'ana-id'),
+    /This request is for yard, not this house\./,
+  );
+  assert.equal(record.ops.length, before, 'a request for another house writes nothing');
+  before = await paste(
+    'bo',
+    request('house1', 'ana-id'),
+    /Only the one who lends it can propose this\./,
+  );
+  assert.equal(record.ops.length, before, 'a request not yours writes nothing');
+  await paste(
+    'ana',
+    request('house1', 'ana-id'),
+    /ID …bo-id may set temperature with temperature from 0 to 260 celsius on the printer lent by you\./,
+  );
+  await press('Propose this to your house');
+  const asked1 = record.ops.find(
+    (o) => o.payload.act.op === 'assert' && o.payload.act.text === text1,
+  );
+  assert.ok(asked1, 'the exact approval, in its one form, written as Ana');
+  const id = JSON.parse(
+    call({ call: 'act', kind: asked1.payload.act, ts_unix: asked1.ts_unix, actor: 'human:ana' }),
+  ).id;
+  // Interrupted after the first write: nothing is before the house, and its lender sees how to go on.
+  await as('ana');
+  assert.match(main(), /You proposed this, but it isn’t before your house yet\./);
+  await as('dee');
+  assert.doesNotMatch(main(), /Approve: /, 'nothing to vote on, so nothing the door would hold');
+  await as('ana');
+  await press('Put it before your house');
   const words =
     /You may set temperature with temperature from 0 to 260 celsius on the printer lent by ID …ana-id\./;
   for (const person of ['bo', 'cy']) {
@@ -293,7 +337,7 @@ test('a house answers the question, proposes a rule, and two others agree to it'
   await press('Agree');
   assert.match(
     main(),
-    /What your house lets people do with shared things\n.*\n.*on the printer lent by ID …ana-id\. In full: [^\n]* Propose withdrawing it/,
+    /What your house lets people do with shared things\n[\s\S]*on the printer lent by ID …ana-id\. In full: [^\n]* Propose withdrawing it/,
   );
   await as('ana');
   assert.match(main(), /on the printer lent by you\. In full: [^\n]* Propose withdrawing it/);

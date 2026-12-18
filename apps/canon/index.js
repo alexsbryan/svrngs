@@ -11,10 +11,12 @@
 import { bind } from './vendor/call.mjs';
 import * as build from './vendor/canon.js';
 import { CHOICES, agree, decide, fold, object, payload, propose } from './house.js';
-import { approves, withdraw } from './house.js';
+import { approval, approves, parsed, place, withdraw } from './house.js';
 import { button, el, poll, reader, writer } from './kit.js';
 
 const call = bind(build);
+// A request pasted from a lend's page, shown in words until proposed: a draft, never anyone's decision.
+let shown = null;
 // Each decision the page and house.js make, at debug in the console, never
 // on the page (AGENTS.md 1; #210), as web/app.js traces the phone's page.
 const trace = (what, fields = {}) => console.debug('House rules:', what, JSON.stringify(fields));
@@ -200,6 +202,39 @@ function draw(read) {
     return `${cap(list(c.people.map(id)))} may ${c.verb.replaceAll('_', ' ')}${key} on the ${c.resource} lent by ${id(c.lender)}. ${full}`;
   };
   const r = view.room;
+  const show = () => {
+    shown = parsed(document.getElementById('request').value);
+    return shown ? draw(read) : said.replaceChildren('That isn’t a request this page can read.');
+  };
+  const other =
+    shown?.group !== read.group && `This request is for ${shown?.group}, not this house.`;
+  const no =
+    shown &&
+    (other || (shown.lender !== read.you_key && 'Only the one who lends it can propose this.'));
+  const propose1 = () => {
+    const acts = shown.commands.map((c) => ({ op: payload(approval(shown, c)) }));
+    return ((shown = null), write(acts));
+  };
+  const asked = (c) => el('p', '', el('strong', does({ command: { ...shown, ...c } })));
+  const draft = !shown
+    ? []
+    : no
+      ? [el('p', no)]
+      : [...shown.commands.map(asked), button('Propose this to your house', propose1)];
+  const box = el(
+    'label',
+    'A request from something you lend: ',
+    Object.assign(el('input'), { id: 'request' }),
+  );
+  const NOT_YET = ' You proposed this, but it isn’t before your house yet. ';
+  const unplaced = (u) =>
+    el(
+      'p',
+      '',
+      el('strong', does(u)),
+      NOT_YET,
+      button('Put it before your house', () => send(place(u.id))),
+    );
   const held = r.approvals.filter((a) => a.status === 'approved');
   const asking = !r.unread && !r.adopted && !r.proposed.length;
   const rules = view.rules.filter((c) => c.status.status === 'active');
@@ -269,6 +304,9 @@ function draw(read) {
     ...(asking
       ? [el('p', '', button('Make this how your house approves commands', choose('room')))]
       : []),
+    el('p', '', box, ' ', button('Show this request', show)),
+    ...draft,
+    ...r.unplaced.map(unplaced),
     ...held.map((a) => {
       const out = button('Propose withdrawing it', () => send(withdraw(a.id)));
       return el('p', '', el('strong', does(a)), ' ', a.out.length ? '' : out);

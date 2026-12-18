@@ -537,6 +537,30 @@ async fn lends(
     Ok(Json(serde_json::json!({ "lends": offered, "version": version })).into_response())
 }
 
+/// What a governed lend asks each house it requires, for its lender to paste into that house's app: never a decision.
+fn request(door: &Door, lend: &Lend, mut measured: serde_json::Value) -> serde_json::Value {
+    let (Some(governed), Some(groups)) = (&lend.terms.governed, lend.terms.audience.ids()) else {
+        return measured;
+    };
+    let members = |g: &String| match door.rail.standing(g) {
+        Ok(crate::register::Standing::Members(p)) => {
+            p.into_values().map(|m| m.person_key).collect()
+        }
+        _ => Vec::new(),
+    };
+    let people: std::collections::BTreeSet<String> = groups.iter().flat_map(members).collect();
+    let me = hex::encode(door.key);
+    let asks = (governed.requires.iter()).filter_map(|house| {
+        let (_, lender) = door.rail.standing_in(&me, |g| g == house.as_str())?;
+        let people: Vec<_> = people.iter().filter(|p| **p != lender.person_key).collect();
+        let (resource, commands) = (&governed.resource, &governed.commands);
+        Some(serde_json::json!({ "v": 1, "group": house, "lender": lender.person_key, "resource": resource, "commands": commands, "people": people }))
+    });
+    measured["requests"] = asks.collect::<Vec<_>>().into();
+    tracing::debug!(target: "door", lend = %lend.name, requests = measured["requests"].as_array().map(Vec::len), "door: lends — what it asks each house it requires, for its lender to copy");
+    measured
+}
+
 /// Every lend declared and app carried here with its users, or a 500 in words. Probed at once, so a silent port holds
 /// the list one [`ANSWER_WAIT`].
 pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, Response> {
@@ -598,7 +622,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
         let in_set = lend.terms.part_of.is_some() || mains.contains(&lend.name);
         let usual = lend.usual().filter(|_| in_set);
         tracing::debug!(target: "door", lend = %lend.name, part_of = ?lend.terms.part_of, in_set, "door: lends — a lend in a set listed with its main and its program's port");
-        let measured = lender.then(|| lend.measured());
+        let measured = lender.then(|| request(door, &lend, lend.measured()));
         let (group, groups, raw) = match lend.source {
             Source::Carried(_, group) => (Some(group.clone()), Some(vec![group]), None),
             Source::Port(_) | Source::Device(..) => (None, lend.terms.audience.ids().map(<[String]>::to_vec), None),
