@@ -267,6 +267,13 @@ try {
       box.x + box.width <= (await address.boundingBox()).x,
       `Address overlaps a name at ${width}`,
     );
+    // Names remain available to assistive technology even when a dot carries the visual status.
+    const person = page
+      .locator(`#group-${ids[1]} .door`)
+      .getByRole('button', { name: 'Sam, on now' });
+    const target = await person.boundingBox();
+    assert.ok(target.width >= 24 && target.height >= 24, `small person button at ${width}`);
+    assert.equal(await person.locator('..').locator('span[title="on now"]').isVisible(), true);
     const skip = shared.getByRole('link', { name: 'People' });
     if (width < 960) {
       await skip.click();

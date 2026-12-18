@@ -1626,11 +1626,12 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
   Presence is only "on now", never when last seen. Two of one name are told
   apart by which joined first, "Ana (1st)" and "Ana (2nd)", true however
   close they joined, and a person's popover says the day (`ui/door.js`
-  `people`). On the home page a cell is one line, the name with those
-  words beside it, so 28 people are four rows (`look.css`
-  `body:not(.screen) #home ul.door`), and the person looking is "you"
-  there (`question.js` `called`); the screen and the phone's page keep the
-  taller cell.
+  `people`). On the home page a dot on a lit cell stands for “on
+  now”. The button names the person and their status. The same words are
+  available on the dot and in the person's popover. A phone or an unknown
+  status still gets words. Each cell takes the whole press, including the
+  name and status. The person looking is “you” (`question.js` `called`).
+  The screen and phone retain the full status text.
 - **the index**: what is in the group, on any port, as grids of cells, the
   door's own look. What a group shares has no bound, so no word outside a
   cell grows with it: each grid is under the one sentence true of everything
@@ -1832,7 +1833,8 @@ Its card, heading and return link share one of six colours from the stable
 id. Colour helps recognition. The id in the link determines the group,
 including for namesakes. The same grid holds group cards and app links.
 Each place chooses a minimum width. Text wraps inside that width, and the
-app's Address button reserves its own space.
+app's Address button reserves its own space. Lists that share a caption
+use tighter spacing. A port and its Connect button wrap independently.
 **Shared apps** names what people can open and who provides it. **People**
 shows the whole group and who answered. The lists sit side by side when
 there is room. On narrow screens a link skips the apps to People. Visiting,
