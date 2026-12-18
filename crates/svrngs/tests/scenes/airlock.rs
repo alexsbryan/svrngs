@@ -199,14 +199,29 @@ async fn airlock(engine: Engine) {
         "sam",
         json!([
             { "goto": format!("{}?view=computer&lend=printer", sam.home_page()) },
-            { "read": "#lent.lend input[readonly]" },
+            { "read": "#lent.lend label:has-text('about Kim') input[readonly]" },
         ]),
     )
     .await;
     let request = got["done"][1]["value"]
         .as_str()
-        .expect("the request on Sam's lend page")
+        .expect("the request about Kim on Sam's lend page")
         .to_string();
+    // Only whom it asks about crosses into Makerspace's app (house-review): Kim, never Bo's name or key.
+    let (bo_person, kim_person) = (
+        crate::mixed::keys(&sam, &house, "Bo").await.1,
+        crate::mixed::keys(&sam, &house, "Kim").await.1,
+    );
+    let people: Value = serde_json::from_str::<Value>(&request).unwrap()["people"].clone();
+    assert_eq!(
+        people,
+        json!([{ "key": kim_person, "name": "Kim" }]),
+        "{request}"
+    );
+    assert!(
+        !request.contains(&bo_person) && !request.contains("\"Bo\""),
+        "{request}"
+    );
     let sam_rules = rules_at(&sam, &maker).await;
     let ask = |words: &str| {
         json!([

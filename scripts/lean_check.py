@@ -97,7 +97,9 @@ BUDGET = {
     # by a second press (D, approved 2026-12-17 at ~25): 71, the last 2 of the 60 and 25 approved, and 44 more: 12,651.
     # Who and which commands ticked by the lender, none to begin, and one press per approval put before the house
     # (house-review at aa7954544): 23 more: 12,674. The 44 and 23 approved by the operator at the end, 2026-12-17.
-    "js": 12675,
+    # A governed lend's request copied one person at a time, so only whom it asks about crosses into the house's app
+    # (house-review): 2 more, approved by the operator 2026-12-17: 12,676.
+    "js": 12677,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}
