@@ -109,9 +109,13 @@ async function standing() {
       );
     if (s.budget)
       parts.push(
-        `${(s.budget - s.spent).toLocaleString()} of ${s.budget.toLocaleString()} tokens left`,
+        `${(s.budgetLeft ?? s.budget - s.spent).toLocaleString()} of ${s.budget.toLocaleString()} tokens left`,
       );
-    if (s.yours) parts.push(`you've used ${s.yours.toLocaleString()}`);
+    if (s.allowance != null)
+      parts.push(
+        `${(s.yoursLeft ?? 0).toLocaleString()} of ${s.allowance.toLocaleString()} tokens left for you`,
+      );
+    else if (s.yours) parts.push(`you've used ${s.yours.toLocaleString()}`);
     $('standing').textContent = s.ended ?? (parts.join(' · ') || 'lent until its lender stops it');
     $('standing').classList.toggle('over', !!s.ended);
     emptyNote.textContent = `Your messages go to ${s.provider} on its lender’s account. They see how many tokens you use, not what you write. Your chat stays in this browser.`;

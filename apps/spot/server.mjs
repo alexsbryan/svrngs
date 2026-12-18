@@ -25,6 +25,8 @@ import http from 'node:http';
 import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { reportJournal } from './ledger.mjs';
+import { check as meteredCheck, meteredSpot } from './metered.mjs';
 
 const n = (x) => x.toLocaleString('en-US');
 
@@ -53,7 +55,7 @@ export function endOf(until, now = new Date()) {
  * `provider` is where /chat/completions goes on; `models` maps each name
  * lent to the provider's id.
  */
-export async function spot({ provider, models, until = null, budget = null }) {
+async function legacySpot({ provider, models, until = null, budget = null }) {
   if (!provider) throw new Error("say the provider's OpenAI address: --provider <url>");
   if (models.size === 0) throw new Error('lend a model: --model <name>=<the provider’s id>');
   const upstream = provider.replace(/\/$/, '');
@@ -183,6 +185,17 @@ export async function spot({ provider, models, until = null, budget = null }) {
   return { handle, used };
 }
 
+/** A lend: metered (the door's secret, terms and journal) or legacy (the door's provider key, in memory). */
+export async function spot(options) {
+  if (options.secret) return meteredSpot(options);
+  return legacySpot(options);
+}
+
+/** A preflight chat through the chosen upstream, without a listener or ledger. */
+export async function check(options) {
+  return meteredCheck(options);
+}
+
 /** The lend listening on this computer's loopback alone: svrngs carries everyone else to it. */
 export async function start({ port, ...options }) {
   const lend = await spot(options);
@@ -192,23 +205,73 @@ export async function start({ port, ...options }) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  const all = (flag) => process.argv.flatMap((a, i) => (a === flag ? [process.argv[i + 1]] : []));
+  const flags = process.argv.slice(2);
+  const has = (flag) => flags.includes(flag);
+  const all = (flag) => flags.flatMap((a, i) => (a === flag ? [flags[i + 1]] : []));
   const one = (flag) => all(flag)[0] ?? null;
   const models = new Map(
     all('--model').map((m) => [m.split('=')[0], m.split('=').slice(1).join('=')]),
   );
+  const budget = one('--budget') === null ? null : Number(one('--budget').replaceAll('_', ''));
+  const shared = {
+    provider: one('--provider'),
+    upstream: one('--upstream'),
+    auth: one('--auth'),
+    authProvider: one('--auth-provider'),
+    apiKeyFile: one('--api-key-file'),
+    models,
+    until: one('--until'),
+    budget,
+  };
   try {
+    if (has('--report')) {
+      const journal = one('--journal');
+      if (!journal) throw new Error('say the journal to read: --journal <file>');
+      const rep = reportJournal(journal);
+      for (const p of rep.people) {
+        console.log(
+          `spot: ${p.name || p.key} (period ${p.period}): ${n(p.used)} used (${n(p.settled)} settled, ${n(p.held)} held), ${p.holds} holds`,
+        );
+      }
+      console.log(
+        `spot: everyone: ${n(rep.global.used)} used (${n(rep.global.settled)} settled, ${n(rep.global.held)} held)`,
+      );
+      process.exit(0);
+    }
+    if (has('--check')) {
+      const result = await meteredCheck(shared);
+      const bits = [
+        `spot: check ${result.ok ? 'passed' : 'failed'}: ${result.provider} answered ${result.status}`,
+        result.tokens != null ? `${n(result.tokens)} tokens` : null,
+        result.text ? `said ${JSON.stringify(result.text.slice(0, 60))}` : null,
+        result.error ? result.error : null,
+      ].filter(Boolean);
+      console.log(bits.join(', '));
+      process.exit(result.ok ? 0 : 1);
+    }
     const port = Number(one('--port'));
     if (!Number.isInteger(port) || port <= 0) throw new Error('say its port: --port <port>');
-    const budget = one('--budget') === null ? null : Number(one('--budget').replaceAll('_', ''));
+    const secret = one('--secret');
+    if (
+      !secret &&
+      ['--upstream', '--auth', '--auth-provider', '--api-key-file', '--journal'].some((f) =>
+        flags.includes(f),
+      )
+    ) {
+      throw new Error('metered mode needs --secret <file> (and --journal <file>)');
+    }
     const lend = await start({
       port,
-      provider: one('--provider'),
-      models,
-      until: one('--until'),
-      budget,
+      ...shared,
+      secret,
+      journal: one('--journal'),
     });
     console.log(`spot: ${[...models.keys()].join(', ')} at http://127.0.0.1:${lend.port}/`);
+    if (secret) {
+      console.log(
+        `spot: metered via ${lend.provider.kind} (${lend.provider.host}); journal ${one('--journal')}`,
+      );
+    }
     const bye = () => {
       const who = [...lend.used.values()].map((u) => `${u.name} ${n(u.tokens)}`).join(', ');
       console.log(`spot: stopped. Used: ${who || 'nothing'}.`);
