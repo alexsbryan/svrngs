@@ -111,7 +111,12 @@ export const PLACES = /** @type {const} */ ([
 // 2026-11-03/home-group-gate-2.txt). Read again, it keeps what it drew.
 /** @param {GroupProps & { s: State }} props */
 function GroupRead({ g: group, s: state, places, ...props }) {
-  const drawnWith = { g: group, s: state, find: useState(''), ...props };
+  const drawnWith = {
+    g: group,
+    s: state,
+    find: useState(/** @type {import('../ui/door.js?v=__VERSION__').Query} */ ('')),
+    ...props,
+  };
   const name = group.name ?? 'this group';
   const first = state.at.people === 'reading' && !state.people;
   const unread = state.at.people === 'unread' || state.at.lends === 'unread';

@@ -87,7 +87,8 @@ BUDGET = {
     # A friend told what they were given and have left, by person and never another's (svrn-docs GIVE_BUT_BOUNDED A):
     # 48, approved by the operator 2026-12-18, after tightening the first working version's 59: 49,047.
     # Shared names reuse the change path. Its trace now lives with each change.
-    ".": 49043,
+    # The operator approved up to 130 above main on 2026-12-18. Home device support and shared styles use 129.
+    ".": 49177,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
@@ -116,7 +117,8 @@ BUDGET = {
     # approved by the operator 2026-12-18, after tightening the first working version's 29: 12,741.
     # Share reuses the lender and group places share their props. Three lines returned.
     # Shared names use the same namesake order as People, the group filter and a single grouping pass.
-    "js": 12738,
+    # Paste, device review and browsing on both pages use 123 of 130 above main, approved 2026-12-18.
+    "js": 12865,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

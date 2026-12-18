@@ -1849,12 +1849,27 @@ handover and leave) stay with People. **Shared files** opens this group's
 folder in the file manager. Each folder has its own name and **Folder
 location** discloses the path (`home/page/group-folder.js`).
 
-**Share from this computer** opens the same search and review as **Lend apps**, on its own page.
-The group's id in `?view=share&for=` suggests one audience for a new offer.
-It carries no permission. Only a current, readable group can be suggested.
-A visit never searches for programs. The person starts the search, can
-change the audience and reviews the offer before confirming. **Add an app**
-is the other way to share. It puts a folder under `apps` in the group's
+**Share from this computer** opens with a paste field. A visit starts no scan.
+An HTTP address on localhost or 127.0.0.1 with an explicit port selects
+that TCP port alone (`GET /running?port=`). Only the port leaves the page.
+The review warns when the app extends beyond the pasted URL. **Find apps
+here** lists running programs on demand and groups repeated names in long
+lists. Both paths use the existing process check, review and confirmation.
+Only a current group in `?view=share&for=` can be suggested. A changed
+audience needs a fresh review. The URL carries no permission.
+
+The same field takes an iroh device's private share line. The home route
+`POST /device` accepts only the printed ticket, protocol and optional code
+as data. A preview parses locally. A confirmation supplies groups separately,
+checks membership and uses the command's installer. The page refuses an
+existing name. Pairing can succeed even if saving fails, and a saved share
+may be unreachable. The receipt distinguishes these outcomes from the
+independent second-key check (`device.rs`). Stopping a share does not unpair.
+
+With nine apps the computer and phone offer search. With more than one
+source, **Browse by lender** groups by key and includes group files as a
+separate choice. It shows examples and counts from the same list. A filter
+changes visibility alone. **Add an app** puts a folder under `apps` in the group's
 shared files. Examples, what is already there, how to change one and the
 result of bringing one stay together (`home/page/grouped.js` `GroupPlaces`,
 `home/ui/shelf.js`, `docs/guide/examples.md`).

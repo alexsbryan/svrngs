@@ -16,7 +16,8 @@ import { LendLine } from './lend-line.js?v=__VERSION__';
 export function LentIndex({ s: state, send }) {
   const visit = state.at.visit === 'on' ? state.stay.lent : [];
   const apps = once(state.lent ?? []);
-  const set = (/** @type {string} */ query) => send({ type: 'find-app', query });
+  const set = (/** @type {import('../ui/door.js?v=__VERSION__').Query} */ query) =>
+    send({ type: 'find-app', query });
   const { field, matches } = findApps([...visit, ...apps], [state.appQuery ?? '', set]);
   const lines = apps.filter(matches).map((lend) => {
     const line = html`<${LendLine} state=${state} lend=${lend} send=${send} />`;

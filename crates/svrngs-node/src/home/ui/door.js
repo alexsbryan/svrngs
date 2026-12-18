@@ -79,13 +79,18 @@ export function appTitle(lend, rows = [], me) {
 }
 
 // The query is local to the list. A page read can change the matches, never the request made by an opener.
-/** @typedef {[string, (text: string) => void]} Find */
+// Use a key for an exact choice. Two people with the same name still have different lists.
+/** @typedef {string | { by: string, who: string }} Query */
+/** @typedef {[Query, (text: Query) => void]} Find */
 /** @param {string} text */
 const folded = (text) => text.normalize('NFC').toLowerCase();
 /** @param {Lend[]} apps @param {Find} find */
-export function findApps(apps, [text, set]) {
+export function findApps(apps, [query, set]) {
+  const text = typeof query === 'string' ? query : '';
+  const owner = (/** @type {Lend} */ app) => (app.group ? '' : app.key);
   const terms = folded(text).trim().split(/\s+/);
   const matches = (/** @type {Lend} */ app) => {
+    if (typeof query !== 'string') return owner(app) === query.by;
     if (!text) return true;
     const extra = app.group ? '' : [app.person, app.display].join(' ');
     const words = folded([named(app), app.name, app.kind, extra].join(' '));
@@ -93,12 +98,32 @@ export function findApps(apps, [text, set]) {
   };
   const input = (/** @type {Targeted<HTMLInputElement>} */ event) => set(event.currentTarget.value);
   const label = 'Find an app or lender';
-  const count = text ? apps.filter(matches).length : 0;
+  const count = apps.filter(matches).length;
+  if (typeof query !== 'string')
+    return {
+      matches,
+      field: html`<div class="find"><button onClick=${() => set('')}>All apps</button> ${query.who}<output>${count} / ${apps.length}</output></div>`,
+    };
   if (!text && apps.length <= 8) return { matches, field: null };
+  const byOwner = Map.groupBy(apps, owner);
+  const browse =
+    !text &&
+    byOwner.size > 1 &&
+    html`<details class="browse"><summary>Browse by lender</summary>
+      <div>${Array.from(byOwner, ([by, list]) => {
+        const first = /** @type {Lend} */ (list[0]);
+        const who = by ? (first.called ?? first.person) : 'Group apps';
+        const sample = list
+          .slice(0, 2)
+          .map((app) => app.display || app.title || app.name)
+          .join(' · ');
+        return html`<button onClick=${() => set({ by, who })}><strong>${who}</strong> (${list.length})<small>${sample}</small></button>`;
+      })}</div>
+    </details>`;
   const field = html`<div class="find">
     <input type="search" aria-label=${label} placeholder=${label} autocomplete="off" value=${text} onInput=${input} />
     <output>${text && (count ? `${count} / ${apps.length}` : 'No matches')}</output>
-  </div>`;
+  </div>${browse}`;
   return { matches, field };
 }
 

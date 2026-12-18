@@ -9,9 +9,16 @@ grapevine and the doc, run from a terminal.
 
 ![An app Ana lends opens only while Ana's computer is on; Money, brought to Elm, is in Elm's folder on every computer, so it opens while any of them is on.](../diagrams/guide/apps-carried.svg)
 
-Open your group. To lend a running program, press **Share from this
-computer** and **Find apps**. Check the groups ticked, press **Review**,
-then press **Yes, lend it**. The program runs on your computer.
+Open your group and press **Share from this computer**. Paste a local
+address like `http://localhost:5173`. The group gets the app on that
+port, including pages beyond the one you pasted. The page drops the
+path, query and fragment. For a program without a local web address,
+press **Find apps here** and check its folder and port. For an iroh
+[device](build.md#devices), paste its private share line.
+
+Check the app, groups and limits. Press **Review** if asked, then **Yes,
+lend it**. Leave this computer on while people use it. **Name it or
+manage access** opens the settings for this share.
 
 To give it a name everyone will see, open **This computer**, then
 **Configure** beside the app. Under **Name and icon**, type a name, tap
@@ -22,8 +29,9 @@ who lends it and its original name. **Reset** restores the original.
 Existing links and permissions stay the same.
 
 With nine or more apps, type part of a name or a lender in **Find an app
-or lender**. Try both together, like `Kim movies`. Clear the field to see
-everything again.
+or lender**. Try both together, like `Kim movies`. When several people
+share apps, **Browse by lender** shows examples from each. Choose one
+person, then **All apps** to return to the full list.
 
 To put an app in the group's files, press **Add an app**. Everyone in the
 group can open it. Pick an example or add your own folder with an
