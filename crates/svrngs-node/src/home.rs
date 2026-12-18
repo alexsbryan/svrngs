@@ -208,6 +208,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
         crate::source::page::ROUTE,
         get(crate::source::page::stands).post(crate::source::page::press),
     )
+    .route("/device", axum::routing::post(crate::device::offer))
     .route("/running", get(running).post(lend_one))
     .route("/running/confirm", axum::routing::post(lend_one))
     .route("/link", axum::routing::post(link))
@@ -836,7 +837,7 @@ async fn borrowing(at: &Asking, name: &LendName, (to, from, stop): Borrowing) ->
 
 /// A selected audience names only groups held here, by stable ID (LENDING_SCOPE): an unknown ID is refused, never
 /// stored or granted. Empty is paused.
-fn chosen(at: &Asking, groups: &[String]) -> Result<(), Response> {
+pub(crate) fn chosen(at: &Asking, groups: &[String]) -> Result<(), Response> {
     let held = at.door.rail.namespaces().map_err(|e| {
         tracing::warn!(target: "home", error = %e, "home: refused — the groups held cannot be listed");
         refuse(Kind::Fault, "this computer cannot read which groups it holds")

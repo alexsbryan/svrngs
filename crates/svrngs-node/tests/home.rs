@@ -3007,3 +3007,33 @@ async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_y
     );
     alex.net().close().await;
 }
+
+#[tokio::test]
+async fn device_preview_cannot_grant_access_and_confirmation_checks_the_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let alex = on_wire::start(1, dir.path()).await;
+    let browser = &Browser::of(&alex);
+    let home = format!("svrngs.localhost:{}", alex.api_addr().port());
+    let own =
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{home}\r\n");
+    let id = iroh::SecretKey::from_bytes(&[7; 32]).public();
+    let ticket = String::from(svrngs_node::device::Ticket(iroh::EndpointAddr::from_parts(
+        id,
+        [],
+    )));
+    let line = format!("svrngs share {ticket} --alpn test/0 --pair private-code");
+    let mut body = serde_json::json!({"line":line});
+    let preview = ask(browser, "POST", &home, "/device", &own, &body.to_string()).await;
+    assert_eq!(preview.status, 200, "{}", preview.body);
+    assert_eq!(
+        preview.json(),
+        serde_json::json!({"pair":true,"alpn":"test/0","id":id.fmt_short().to_string()})
+    );
+    body["groups"] = serde_json::json!(["somewhere-else"]);
+    let refused = ask(browser, "POST", &home, "/device", &own, &body.to_string()).await;
+    assert_eq!(refused.status, 400, "{}", refused.body);
+    assert!(refused.body.contains("not a group you are in"));
+    assert!(!refused.body.contains("private-code"));
+    assert!(!refused.body.contains(&ticket));
+    alex.net().close().await;
+}

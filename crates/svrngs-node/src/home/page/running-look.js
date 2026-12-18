@@ -7,7 +7,7 @@
 // port alone (#45). Each look is counted, so an older look's answer is
 // refused by name.
 import { reads } from '../ui/machine.js?v=__VERSION__';
-import { get } from './routes.js?v=__VERSION__';
+import { get, post } from './routes.js?v=__VERSION__';
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 
 /**
@@ -64,21 +64,25 @@ export const answered = ({ account, program, folder, unit, description }) => {
  * @property {Shown[]} [found]
  * @property {string | null} [unlisted] why UDP's ports can't be listed
  * @property {string} [why]
+ * @property {Device} [device]
  * @property {Kept} [kept] the kept program a look read the port of alone (#45)
  */
 
-/** A program svrngs keeps, by its name and port (keep/mine.rs `Row`). @typedef {{ name: string, port: number }} Kept */
+// A single port is either named by the keeper or chosen by URL. The URL itself never leaves this page.
+/** @typedef {{ name?: string, port: number, path?: boolean }} Kept */
+/** @typedef {{ line: string, id: string, alpn: string, pair: boolean, name?: string, said?: string, groups?: string[] }} Device */
+/** @typedef {{ kept?: Kept, source?: string, groups?: string[] }} Look */
 
 /**
  * The messages RUNNING takes: Look pressed; look `n` answered, or why not.
- * @typedef {{ type: 'look', kept?: Kept }
- *   | { type: 'looked', n: number, found: Shown[], unlisted: string | null, kept?: Kept, why: string }
+ * @typedef {{ type: 'look' } & Look
+ *   | { type: 'looked', n: number, found: Shown[], device?: Device, unlisted: string | null, kept?: Kept, why: string }
  *   | { type: 'unread', n: number, why: string }} Message
  */
 
 /**
  * The effect its step answers: look `n`.
- * @typedef {{ run: 'look', n: number, failed: 'unread', kept?: Kept }} Effect
+ * @typedef {{ run: 'look', n: number, failed: 'unread' } & Look} Effect
  */
 
 // What a lend needs first, as /running says from svrngs's table, in a
@@ -99,8 +103,32 @@ export const needs = (shown) => {
 export const RUNNING = {
   states: { running: ['unlooked', 'looking', 'looked', 'unread'] },
   io: {
-    look: ({ n: serial, kept }) =>
-      get(kept ? `/running?port=${kept.port}` : '/running').then(
+    look: async ({ n: serial, kept, source, groups }) => {
+      if (source !== undefined) {
+        const line = source.trim();
+        if (/^(?:share:\s*)?svrngs\s+share\s/.test(line)) {
+          const answer = await post('/device', { line, groups });
+          const device = { ...answer, groups, line: groups ? '' : line };
+          return {
+            type: 'looked',
+            n: serial,
+            found: [],
+            unlisted: null,
+            device,
+            why: groups ? 'device shared' : 'device reviewed',
+          };
+        }
+        // The node probes IPv4 exclusively. Never turn an IPv6 address into a different app on the same port.
+        const match = /^(?:http:\/\/)?(?:localhost|127\.0\.0\.1):(\d{1,5})([/?#][^\s]*)?$/i.exec(
+          line,
+        );
+        if (!match || !Number(match[1]) || Number(match[1]) > 65535)
+          throw new Error(
+            'Paste a local HTTP address with a port, like localhost:5173, or the device’s share line.',
+          );
+        kept = { port: Number(match[1]), path: !!match[2] && match[2] !== '/' };
+      }
+      return get(kept ? `/running?port=${kept.port}` : '/running').then(
         /** @param {{ running: Shown[], named: string[], unlisted: string | null }} answer */
         ({ running, named, unlisted }) => ({
           type: 'looked',
@@ -113,7 +141,8 @@ export const RUNNING = {
           kept,
           why: `${running.length} running`,
         }),
-      ),
+      );
+    },
   },
   step: reads({
     region: 'running',
@@ -121,7 +150,7 @@ export const RUNNING = {
     reading: 'looking',
     done: 'looked',
     at: 'looked',
-    fields: ['found', 'unlisted', 'kept'],
+    fields: ['found', 'unlisted', 'kept', 'device'],
     taker: 'what runs here',
   }),
 };

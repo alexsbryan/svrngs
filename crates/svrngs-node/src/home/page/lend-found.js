@@ -23,7 +23,7 @@ import { groupsAgain, post } from './routes.js?v=__VERSION__';
 import { chosen } from './group-choice.js?v=__VERSION__';
 import { endAt } from '../question.js?v=__VERSION__';
 /** @import { Home } from './group.js?v=__VERSION__' */
-/** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
+/** @import { Machine, Step } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Shown } from './running-look.js?v=__VERSION__' */
 
 /**
@@ -77,7 +77,7 @@ import { endAt } from '../question.js?v=__VERSION__';
  * @typedef {{ type: 'typed', field: 'name' | 'kind' | 'raw' | 'keeps' | `allowance ${string}` | `how ${string}` | `when ${string}`, value: string }
  *   | { type: 'choose', id: string, on: boolean }
  *   | { type: 'save', on: boolean }
- *   | { type: 'lend' }
+ *   | { type: 'lend', preview?: boolean }
  *   | { type: 'lent', l: Shown, why: string }
  *   | { type: 'drawn', drawn: { terms: string, said: string, review: State['review'], ask?: Ask, says?: any, measured?: State['measured'] } }
  *   | { type: 'require', id: string, on: boolean }
@@ -165,8 +165,9 @@ const chosenTerms = (state) => ({
 
 // A press: refused while one is under way, with no group, or with a bound typed that is none; else posted. Its end is
 // this clock's at the press a review reads back, and the yes posts that one (home.rs `lend_one`).
-/** @param {State} state @returns {import('../ui/machine.js?v=__VERSION__').Step<State, Effect>} */
-const pressed = (state) => {
+/** @param {State} state @param {boolean} [preview] @returns {Step<State,Effect>} */
+function submit(state, preview) {
+  if (preview && state.review) return no(state, 'a preview never confirms a review');
   if (state.at.lend === 'lending') return no(state, 'a lend is under way, and is answered first');
   if (state.groups.length === 0)
     return go(state, {}, { said: 'Choose which groups can open this first.' });
@@ -175,7 +176,7 @@ const pressed = (state) => {
   if (!/^([1-9]\d*)?$/.test(state.many ?? '')) return go(state, {}, { said: HOW_MANY });
   const ends = state.review ? state.ends : endAt(state.until);
   return go(state, { lend: 'lending' }, { ends }, lending({ ...state, ends }));
-};
+}
 
 /**
  * @param {Home} home
@@ -222,7 +223,7 @@ export const LEND = (home) => ({
       case 'require':
         return go(state, {}, { requires: chosen(state.requires ?? [], message) });
       case 'lend':
-        return pressed(state);
+        return submit(state, message.preview);
       case 'lent':
         return go(state, { lend: 'lent' }, { l: message.l }, { run: 'again', failed: 'told' });
       case 'drawn':

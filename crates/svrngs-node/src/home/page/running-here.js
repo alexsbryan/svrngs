@@ -14,6 +14,7 @@ import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { LEND, boundOf } from './lend-found.js?v=__VERSION__';
 import { called, GroupChoice } from './group-choice.js?v=__VERSION__';
 import { UNTIL } from '../question.js?v=__VERSION__';
+import { address } from './grouped.js?v=__VERSION__';
 import { answered, needs } from './running-look.js?v=__VERSION__';
 import { again, get, post } from './routes.js?v=__VERSION__';
 /** @import { Home } from './group.js?v=__VERSION__' */
@@ -32,11 +33,20 @@ import { again, get, post } from './routes.js?v=__VERSION__';
 export const SAID = {
   unlooked: (_, way) => way,
   looking: () => 'Looking for apps on this computer…',
-  unread: (state) => `You looked, and what runs on this computer cannot be read: ${state.why}`,
+  unread: (state, way) =>
+    way === ''
+      ? state.why
+      : `You looked, and what runs on this computer cannot be read: ${state.why}`,
   // `state.found` is the look's, which set 'looked' with it.
   looked: (state) => {
     const missed = state.unlisted ? ` UDP ports can’t be listed here: ${state.unlisted}.` : '';
     const found = /** @type {Shown[]} */ (state.found).length > 0;
+    if (state.device) return '';
+    if (state.kept && !state.kept.name) {
+      if (!found)
+        return `Nothing available to share on port ${state.kept.port}. Check the app and This computer.`;
+      return state.kept.path ? 'The group can use the whole app. The page path was discarded.' : '';
+    }
     const none = state.kept
       ? `Nothing on port ${state.kept.port} can be lent now. Start ${state.kept.name}, then press Lend again.`
       : 'No other apps found. Start one, then look again.';
@@ -72,7 +82,7 @@ const AS = [
 /**
  * A program found: it, HOME's groups to lend it to, and HOME's
  * `dispatch`, told once it is lent.
- * @typedef {{ r: Shown, groups: Choice[], home: Home, open?: boolean, to?: string, share?: boolean }} FoundProps
+ * @typedef {{ r: Shown, groups: Choice[], home: Home, open?: boolean, to?: string, share?: boolean, page?: boolean }} FoundProps
  */
 
 // The names of the groups ticked, "House and Trip", for the lend's button.
@@ -80,7 +90,7 @@ const AS = [
  * @param {Choice[]} groups
  * @param {string[]} ticked
  */
-const chosen = (groups, ticked) =>
+export const groupNames = (groups, ticked) =>
   groups.filter((group) => ticked.includes(group.id)).map((group) => called(group, groups));
 
 // A program found, unlent: its fields filled with the program the table knows by name, a UDP port a port, and the
@@ -99,8 +109,9 @@ const unlent = ({ port, raw, name, program, answer }, to) => ({
 });
 
 // A TCP port svrngs doesn't know asks which it is, page or port; a UDP one is a port (GIVE §6.1).
-/** @param {{ shown: Shown, raw: string, send: (message: import('./lend-found.js?v=__VERSION__').Message) => void }} props */
-const PageOrPort = ({ shown, raw, send }) =>
+/** @param {{ shown: Shown, raw: string, page?: boolean, send: (message: import('./lend-found.js?v=__VERSION__').Message) => void }} props */
+const PageOrPort = ({ shown, raw, send, page }) =>
+  !page &&
   !shown.kind &&
   !shown.raw &&
   html`<${Field} name="raw" words="What is it? " value=${raw} options=${AS} send=${send} />`;
@@ -112,6 +123,10 @@ const line = ({ kind, answer, port, raw }) => {
   const at = raw ? `UDP port ${port}` : `localhost:${port}`;
   return what ? `${what}, at ${at}` : `Something at ${at}`;
 };
+
+/** @param {Shown} shown */
+const processOf = ({ answer }) =>
+  answer && html`<small>${answer.folder} ${answer.pid && `· PID ${answer.pid}`}</small>`;
 
 // What svrngs keeps private of it and, once reviewed, the paths apps may
 // send to it by its terms and its groups' own rows besides, by whom, folded
@@ -156,12 +171,12 @@ const KeepBack = ({ state, kind, waiting, send }) => {
 };
 
 // A lend made, said in its line with what became of a save of its paths.
-/** @param {{ state: Lend, names: string, done: { current: HTMLParagraphElement | null } }} props */
-const Lit = ({ state, names, done }) => {
+/** @param {{ state: Lend, names: string, share?: boolean, done: { current: HTMLParagraphElement | null } }} props */
+const Lit = ({ state, names, done, share }) => {
   // `state.l` is the lend 'lent' made, which set 'lent' with it.
   const lent = /** @type {Shown} */ (state.l);
   const saved = lent.saved ? ` ${lent.saved}` : '';
-  return html`<li><p class="lit" tabindex="-1" data-lent=${lent.name} ref=${done}>Lent to ${names}.${saved}</p></li>`;
+  return html`<li><p class="lit" tabindex="-1" data-lent=${lent.name} ref=${done}>Lent to ${names}.${saved}</p>${share && html`<a href=${address('computer', '', lent.name)}>Name it or manage access</a>`}</li>`;
 };
 
 /** @param {import('../question.js?v=__VERSION__').Bound | undefined} set the number a condition holds @param {number} per */
@@ -218,12 +233,17 @@ const Bounds = ({ state, send }) =>
     <${Field} name="until" words="Until: " value=${state.until ?? 'week'} options=${UNTIL} send=${send} /></p>`;
 
 /** @param {FoundProps} props */
-export function Found({ r: shown, groups, home, open = false, to, share }) {
+export function Found({ r: shown, groups, home, open = false, to, share, page }) {
   const [state, send] = useMachine('LEND', LEND(home), unlent(shown, to));
-  const names = chosen(groups, state.groups).join(' and ');
+  // An explicit address for a known app and a single group has all the facts to draw the review.
+  useEffect(() => {
+    if (page && shown.kind && to) send({ type: 'lend', preview: true });
+  }, []);
+  const names = groupNames(groups, state.groups).join(' and ');
   const done = useRef(/** @type {HTMLParagraphElement | null} */ (null));
   useEffect(() => done.current?.focus(), [state.at.lend]);
-  if (state.at.lend === 'lent') return html`<${Lit} state=${state} names=${names} done=${done} />`;
+  if (state.at.lend === 'lent')
+    return html`<${Lit} state=${state} names=${names} done=${done} share=${share} />`;
   const fields =
     !shown.kind &&
     FIELDS.map(
@@ -239,8 +259,8 @@ export function Found({ r: shown, groups, home, open = false, to, share }) {
   return html`
     <li>
       <details open=${open}>
-        <summary>${line(shown)}</summary>
-        <${PageOrPort} shown=${shown} raw=${state.raw} send=${send} /> ${fields}
+        <summary>${line(shown)}${share && processOf(shown)}</summary>
+        <${PageOrPort} page=${page} shown=${shown} raw=${state.raw} send=${send} /> ${fields}
         <p>${needs(shown)} Who can open ${kind}?</p>
         <${GroupChoice} groups=${groups} ticked=${state.groups} waiting=${busy === 'busy'} send=${send} />
         <${Bounds} state=${state} send=${send} />

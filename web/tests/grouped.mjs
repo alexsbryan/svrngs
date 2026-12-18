@@ -99,8 +99,8 @@ try {
         if (size === null || id !== ids[1]) return listed;
         const lent = Array.from({ length: Number(size) }, (_, i) => ({
           ...hosted,
-          key: 'person-1',
-          person: 'Sam',
+          key: i === 0 ? 'person-2' : 'person-1',
+          person: i === 0 ? 'Kim' : 'Sam',
           display: 'W'.repeat(64),
           name: 'library-' + i,
           origin: 'http://library-' + i + '.localhost:1234',
@@ -170,6 +170,20 @@ try {
           return json(Object.fromEntries(ids.map((id) => [id, lends(id)])));
         }
         if (path === '/v1/room' || path === '/v1/play') return json([]);
+        if (path === '/running') {
+          sessionStorage.setItem('grouped-lookup', url.search);
+          const port = Number(url.searchParams.get('port'));
+          const running = Array.from({ length: port ? 1 : 29 }, (_, i) => ({
+            port: port || 5700 + i,
+            answer: {
+              program: i < 9 ? 'node' : 'server',
+              folder: '/project/' + i,
+              pid: 420 + i,
+              start: 22,
+            },
+          }));
+          return json({ running, named: [], unlisted: null });
+        }
         if (path === '/reaching') return json({ library: { said: 'yes', at: 1793404800 } });
         if (path === '/choices') return json({ choices: [] });
         if (path === '/lent') return json({ lent: [hosted], signing: [] });
@@ -316,6 +330,12 @@ try {
     if (count === 120) {
       const app = links.filter({ hasText: 'library-119' });
       const original = await app.getAttribute('href');
+      await shared.locator('.browse summary').click();
+      await shared.locator('.browse button').filter({ hasText: 'Kim' }).click();
+      assert.equal(await shared.locator('.index a[id^="at-"]:visible').count(), 1);
+      assert.equal(await app.isVisible(), false);
+      await shared.getByRole('button', { name: 'All apps' }).click();
+      assert.equal(await app.getAttribute('href'), original);
       await find.fill('sAm library-119');
       assert.equal(await shared.locator('.index a[id^="at-"]:visible').count(), 1);
       assert.equal(await app.getAttribute('href'), original);
@@ -358,6 +378,30 @@ try {
   const back = page.locator('[data-home-place="lent"] h1 a');
   assert.match(await back.textContent(), /House .Kim’s/);
   assert.equal(await back.getAttribute('href'), `/?group=${ids[1]}`);
+  const looked = () => page.evaluate(() => sessionStorage.getItem('grouped-lookup'));
+  assert.equal(await looked(), null);
+  await page.setViewportSize({ width: 320, height: 800 });
+  const source = page.locator('#share-source');
+  await source.evaluate((el) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', 'http://localhost:5190/album?secret=private');
+    el.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+    );
+  });
+  await page.locator('#running summary').filter({ hasText: '5190' }).waitFor();
+  assert.equal(await looked(), '?port=5190');
+  assert.equal(await source.inputValue(), '');
+  assert.equal(await page.locator('#running input:checked').count(), 1);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await page.getByRole('button', { name: 'Find apps' }).click();
+  const node = page.locator('#running summary').filter({ hasText: 'node · 9 ports' });
+  await node.click();
+  await page.locator('#running summary').filter({ hasText: '5708' }).click();
+  assert.equal(await looked(), '');
+  assert.equal(await page.locator('#running summary:visible').count(), 11);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await page.setViewportSize(original);
   await back.click();
   await shared.waitFor();
 

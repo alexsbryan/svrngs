@@ -20,13 +20,13 @@ import { notLent } from './page.js?v=__VERSION__';
 /**
  * The fields this flow owns (`owns`): the label of the lend opening, and
  * why it did not open.
- * @typedef {{ opening?: string, unopened?: string, appQuery?: string }} Fields
+ * @typedef {{ opening?: string, unopened?: string, appQuery?: import('../ui/door.js?v=__VERSION__').Query }} Fields
  */
 
 /**
  * The messages this flow takes.
  * @typedef {{ type: 'open', label: string, at?: string }
- *   | { type: 'find-app', query: string }
+ *   | { type: 'find-app', query: import('../ui/door.js?v=__VERSION__').Query }
  *   | { type: 'handed' }
  *   | { type: 'unopened', said?: string, why?: string }} Message
  */

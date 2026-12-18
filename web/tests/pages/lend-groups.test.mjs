@@ -441,3 +441,10 @@ for (const n of NAMES)
     assert.deepEqual(none.at(-1), [], 'nothing posted');
     assert.match(refused.said, /more than 0, or empty for no limit/);
   });
+
+test('a delayed automatic review cannot confirm an offer already on screen', () => {
+  const offer = { ...NEW, groups: ['house'], review: { token: 'reviewed' } };
+  const step = LEND.step(offer, { type: 'lend', preview: true });
+  assert.equal(step.effects.length, 0);
+  assert.ok(step.refused);
+});

@@ -1096,7 +1096,10 @@ test('the words outside the index’s cells are the same for 8 things and for 40
     // The index's words, less each cell's, are its captions': whatever
     // element holds a word, it is in a cell or it is one of these.
     const said = page.text('#home .index > p');
-    const outside = whole.reduce(
+    // The closed lender index holds its own cells. The captions beside the apps must still be constant.
+    const browse = page.text('#home .index > details.browse');
+    assert.equal(browse.length, Number(count > 8));
+    const outside = [...browse, ...whole].reduce(
       (rest, cell) => rest.replace(cell, ''),
       page.text('#home .index')[0],
     );
@@ -2542,4 +2545,116 @@ test('a group leads into a private review for its id, never a namesake or a scan
       [false, false],
     );
   }
+});
+
+test('Share picks one local page, keeps credentials out, and asks before publishing', async () => {
+  const picked = [];
+  const at = await home(
+    ada({
+      groups: [group({ name: 'House' })],
+      'GET /running?port=5173': {
+        running: [
+          { port: 5173, answer: { program: 'node', pid: 43, start: 12, folder: '~/studio' } },
+        ],
+        named: [],
+      },
+      'POST /running': (body) => {
+        picked.push(body);
+        return {
+          token: 'checked',
+          terms: '',
+          details: { keeps: [], sends: [] },
+          review: { promise: 'House can open it.' },
+        };
+      },
+      'POST /running/confirm': (body) => {
+        picked.push(body);
+        return { name: 'studio' };
+      },
+    }),
+    '/?view=share&for=house',
+  );
+  const submit = async (text) => {
+    await at.type('#share-source', text);
+    await at.press('#lent .source button', 'Check');
+  };
+  for (const bad of [
+    'https://localhost:5173',
+    'http://localhost.example:5173',
+    'http://kim@127.0.0.1:5173',
+    'localhost:65536',
+    'localhost:0',
+    'http://[::1]:5173',
+  ])
+    await submit(bad);
+  assert.equal(at.asked.filter(([, p]) => p.startsWith('/running')).length, 0);
+  await submit('http://127.0.0.1:5173/albums/2?token=hidden-string#page');
+  assert.deepEqual(
+    at.asked.map(([, p]) => p).filter((p) => p.startsWith('/running')),
+    ['/running?port=5173'],
+  );
+  assert.match(at.text('#running').join(' '), /whole app/);
+  assert.match(at.text('#running').join(' '), /studio/);
+  assert.equal(at.all('#share-source')[0].value, '');
+  await at.press('#running li button', 'Review');
+  assert.equal(picked.length, 1);
+  assert.deepEqual(
+    [picked[0].groups, picked[0].pid, picked[0].start, picked[0].port, picked[0].raw],
+    [['house'], 43, 12, 5173, null],
+  );
+  await at.press('#running li button', 'Yes, lend it');
+  assert.equal(picked[1].token, 'checked');
+  assert.match(at.all('#running a')[0].attributes.href, /lend=studio/);
+  assert.doesNotMatch(JSON.stringify([at.lines(), at.asked]), /hidden-string/);
+});
+
+test('Browse by lender distinguishes matching names and clears without changing links', async () => {
+  const apps = Array.from({ length: 10 }, (_, i) =>
+    lend('music' + i, { person: 'Sam', key: i === 9 ? CY : BO }),
+  );
+  const at = await home(
+    ada({ lent: apps, people: [row('Sam', BO), row('Sam', CY), row('ada', ADA)] }),
+    '/?group=house',
+  );
+  const selector = '#home .index > ul > li';
+  const visible = () =>
+    at
+      .all(selector)
+      .filter((a) => !('hidden' in a.attributes))
+      .map(words);
+  const before = visible();
+  assert.equal(before.length, 10);
+  const choices = at.text('.browse button');
+  assert.equal(choices.length, 2);
+  await at.press('.browse button', choices[0]);
+  assert.equal(visible().length, 9);
+  await at.press('.find button', 'All apps');
+  assert.deepEqual(visible(), before);
+});
+
+test('Device lines stay private and require an explicit group and a separate confirmation', async () => {
+  const line = 'share: svrngs share endpointfake --alpn test/one --pair this-is-private';
+  const calls = [];
+  const at = await home(
+    ada({
+      groups: [group({ name: 'House' })],
+      'POST /device': (body) => {
+        calls.push(body);
+        return body.groups
+          ? { name: 'device-a', said: 'Another key connected.' }
+          : { id: 'a', alpn: 'test/one', pair: true };
+      },
+    }),
+    '/?view=share',
+  );
+  await at.type('#share-source', line);
+  await at.press('#lent .source button', 'Check');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].groups, undefined);
+  assert.doesNotMatch(at.text('#lent').join(' ') + at.lines().join(' '), /this-is-private/);
+  assert.equal(at.all('#share-source')[0].value, '');
+  await at.tick('#running input[type=checkbox]');
+  await at.press('#running button', 'Pair');
+  assert.deepEqual(calls[1], { line, groups: ['house'] });
+  assert.match(at.text('#running').join(' '), /Another key connected/);
 });

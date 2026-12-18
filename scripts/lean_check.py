@@ -93,7 +93,8 @@ BUDGET = {
     # The yes carries the bounds: the review's one sentence, its token, the end checked with the yes (GIVE_BUT_BOUNDED
     # D): 29, approved by the operator 2026-12-18, after a tightening pass: 49,142.
     # Shared names reuse the change path. Its trace now lives with each change.
-    ".": 49138,
+    # The operator approved up to 130 above main on 2026-12-18. Home device support and shared styles use 129.
+    ".": 49272,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
@@ -128,7 +129,8 @@ BUDGET = {
     # approved by the operator 2026-12-18, after a tightening pass: 12,805.
     # Share reuses the lender and group places share their props. Three lines returned.
     # Shared names use the same namesake order as People, the group filter and a single grouping pass.
-    "js": 12802,
+    # Paste, device review and browsing on both pages use 123 of 130 above main, approved 2026-12-18.
+    "js": 12929,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}
