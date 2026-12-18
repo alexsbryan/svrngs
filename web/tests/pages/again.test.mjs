@@ -1031,7 +1031,7 @@ test('the door keeps what it last judged while the page, in front again, reads a
   const at = await home(answers);
   const door = () => at.all('#home .door > li').map((li) => [li.className, shown(li)]);
   const judged = [
-    ['on', 'you on now'],
+    ['on', 'you ●'],
     ['off', 'bo did not answer'],
   ];
   assert.deepEqual(door(), judged);
@@ -1043,8 +1043,8 @@ test('the door keeps what it last judged while the page, in front again, reads a
   answer(lends());
   await at.settle();
   assert.deepEqual(door(), [
-    ['on', 'you on now'],
-    ['on', 'bo on now'],
+    ['on', 'you ●'],
+    ['on', 'bo ●'],
   ]);
 });
 

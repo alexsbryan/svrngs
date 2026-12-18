@@ -366,7 +366,7 @@ test('whose computer did not answer, and who asked, are told by key', async () =
     .sort();
   assert.deepEqual(cys, [
     ['off', 'did not answer'],
-    ['on', 'on now'],
+    ['on', '●'],
   ]);
   const second = q.called(people, CY2);
   assert.deepEqual(page.text('#home .index > p'), [
@@ -410,9 +410,9 @@ test('the door draws who is on now: lit, off once answered, and in from a phone'
   await page.settle();
   assert.deepEqual(door(page), [
     ['off', 'bo did not answer'],
-    ['on', 'cy on now'],
+    ['on', 'cy ●'],
     ['phone', 'pia in from a phone'],
-    ['on', 'you on now'],
+    ['on', 'you ●'],
   ]);
   // The page as the browser's `innerText` read it: home/index.html's body
   // as served around #home, and what the page drew into it. "What can act

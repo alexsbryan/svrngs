@@ -136,7 +136,7 @@ const cell = ({ rows, lent, lends, newest, about }, [person, name, devices]) => 
   return html`
     <li key=${person.person_key} class=${drawn || undefined}>
       ${about ? about(person, name, drawn, words) : html`<strong>${name}</strong>`}
-      ${lending}${' '}<small>${words}</small>
+      ${lending}${' '}${about && drawn === 'on' && !devices.includes('browser') ? html`<span aria-hidden="true" title=${words}>●</span>` : html`<small>${words}</small>`}
     </li>
   `;
 };
