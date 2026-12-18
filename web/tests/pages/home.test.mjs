@@ -135,8 +135,10 @@ const KEPT = ['replace', '/'];
 // what Play does. The same words for one thing and for many. Planted,
 // watched failing: index.js `says` saying of a lend what is true of a
 // carried app.
-const CARRIED = 'On every group computer · Reads and writes its own entries as you.';
-const LENT = 'While the lender’s computer is on · Can write its own entries as you.';
+const CARRIED =
+  'On every group computer · Opening it lets it read and write only its own entries, as you in your group.';
+const LENT =
+  'While the lender’s computer is on · Opening it lets it write its own part of your group’s record, as you.';
 const PLAYS = `${CONNECT} opens one on this computer, for a program here to connect to.`;
 
 // The index's cells, each by its words less its popover's (wifi.js

@@ -138,7 +138,7 @@ async fn media(engine: Engine) {
         { "fill": field("name"), "value": "film" },
         { "fill": field("kind"), "value": "nginx" },
         { "check": format!("{row} label:has-text(\"{HOUSE}\") input") },
-        { "pick": "^Lend ", "at": row, "until": "Each person may use, in GB", "within": 60_000 },
+        { "pick": "^Lend ", "at": row, "until": "GB per person", "within": 60_000 },
         { "fill": field("allowance GB"), "value": gb.to_string() },
         { "shot": "media-allowance-set", "say": "Sam lends the film server to House from his home page, each person an allowance of its bytes.", "at": row },
         // An amount typed lets the review go: the next press reads it back, then the yes (GIVE_BUT_BOUNDED D).

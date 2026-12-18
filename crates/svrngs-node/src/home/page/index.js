@@ -12,7 +12,7 @@
 // said by why, so what a computer lends is never stale and never nobody's.
 import { findApps } from '../ui/door.js?v=__VERSION__';
 import { html } from '../ui/view.js?v=__VERSION__';
-import { called, computers, lentBy, main, named, once } from '../question.js?v=__VERSION__';
+import { called, computers, lentBy, main, may, named, once } from '../question.js?v=__VERSION__';
 import { LendName } from './lend-name.js?v=__VERSION__';
 import { PLAYS } from './play.js?v=__VERSION__';
 /** @import { Lends, Lent, PlaceProps } from './group.js?v=__VERSION__' */
@@ -58,12 +58,11 @@ const place = (lend, me) => {
 };
 
 // Location and consent belong to a whole list. Each opener references that list's caption by id.
-/** @param {Lent} lend @param {string} me */
-const says = (lend, me) => {
+/** @param {Lent} lend @param {string} me @param {PlaceProps['g']} group */
+const says = (lend, me, group) => {
   if (lend.raw || lend.for_programs) return lend.key === me ? '' : PLAYS;
-  if (!lend.group) return 'While the lender’s computer is on · Can write its own entries as you.';
-  const rights = (lend.reads?.length ?? 0) > 0 ? 'Reads only' : 'Reads and writes its own entries';
-  return `On every group computer · ${rights} as you.`;
+  const where = lend.group ? 'On every group computer' : 'While the lender’s computer is on';
+  return `${where} · ${may(lend, group)}`;
 };
 
 /**
@@ -97,7 +96,7 @@ function Index({ g: group, s: state, me, find }) {
     (one, other) => place(one, me) - place(other, me) || named(one).localeCompare(named(other)),
   );
   const { matches, field } = findApps(lent, find);
-  const caption = (/** @type {Lent} */ app) => says(app, me);
+  const caption = (/** @type {Lent} */ app) => says(app, me, group);
   const captions = new Set(lent.map(caption));
   const under = unsaid(lends, people) || (lent.length ? '' : 'Nobody lends anything here yet.');
   return html`

@@ -1661,8 +1661,9 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
 - **the index**: what is in the group, on any port, as grids of cells, the
   door's own look. What a group shares has no bound, so no word outside a
   cell grows with it: each grid is under the one sentence true of everything
-  in it. Each caption names the location and the permission. Apps on every
-  group computer say whether they can write entries as you. Lends depend
+  in it. Each app caption names the location and gives the same consent
+  as the phone (`question.js` `may`), including the selected group and
+  whether the app can write its own entries as you. Lends depend
   on the lender's computer being on. Ports name what Connect opens on this
   machine. Empty grids disappear. Beside one open the consent is said
   whole (`question.js` `may`). A cell is a
