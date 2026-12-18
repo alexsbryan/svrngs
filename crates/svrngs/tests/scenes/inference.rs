@@ -148,7 +148,7 @@ async fn inference(engine: Engine) {
         { "fill": field("name"), "value": "model" },
         { "fill": field("kind"), "value": "model" },
         { "check": format!("{row} label:has-text(\"{HOUSE}\") input") },
-        { "pick": "^Lend ", "at": row, "until": "Each person may use, in tokens", "within": 60_000 },
+        { "pick": "^Lend ", "at": row, "until": "tokens per person", "within": 60_000 },
         { "fill": field("allowance tokens"), "value": TOKENS.to_string() },
         { "fill": field("when model.idle_seconds"), "value": minutes },
         { "select": field("how memory.available_bytes"), "value": "more_than" },

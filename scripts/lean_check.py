@@ -117,8 +117,8 @@ BUDGET = {
     # approved by the operator 2026-12-18, after tightening the first working version's 29: 12,741.
     # Share reuses the lender and group places share their props. Three lines returned.
     # Shared names use the same namesake order as People, the group filter and a single grouping pass.
-    # Paste, device review and browsing on both pages use 123 of 130 above main, approved 2026-12-18.
-    "js": 12865,
+    # Paste, device review and browsing on both pages use 122 of 130 above main, approved 2026-12-18.
+    "js": 12864,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

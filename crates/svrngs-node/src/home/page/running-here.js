@@ -125,7 +125,7 @@ const line = ({ kind, answer, port, raw }) => {
 
 /** @param {Shown} shown */
 const processOf = ({ answer }) =>
-  answer && html`<small>${answer.folder} ${answer.pid && `· PID ${answer.pid}`}</small>`;
+  answer && html`<small>${answer.folder} ${answer.pid != null && `· PID ${answer.pid}`}</small>`;
 
 // What svrngs keeps private of it and, once reviewed, the paths apps may
 // send to it by its terms and its groups' own rows besides, by whom, folded
