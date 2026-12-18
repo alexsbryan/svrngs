@@ -672,6 +672,7 @@ pub(crate) async fn offered(
             sends: lend.terms.sends,
             since: lend.terms.since,
             for_programs: lend.terms.for_programs,
+            display: lend.terms.display,
             answering,
             unready: unready.filter(|_| answering == Some(true) && held.is_none()),
             held: held.filter(|_| lender),

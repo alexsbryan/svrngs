@@ -473,6 +473,7 @@ enum LendChange {
     /// Whether it is for programs ([`lend::Terms::for_programs`]).
     #[serde(rename = "for-programs")]
     ForPrograms(bool),
+    Display(Option<String>),
     /// Its lender's yes to the sends its shipped terms say and it lacks
     /// ([`share::unsent`]), said on its row: added in place, its keys and
     /// so its links kept.
@@ -595,6 +596,11 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
                 lend.terms.for_programs = on;
             })
         })),
+        LendChange::Display(text) => {
+            let display = text.map(svrngs_core::Name::kept).transpose()
+                .map_err(|why| refuse(Kind::Closed, why.to_string()))?;
+            ("display", lend::mutate(dir, &c.lend, |lend| lend.terms.display = display))
+        }
         LendChange::Sends => ("sends", lend::mutate(dir, &c.lend, |lend| {
             tracing::debug!(target: "lend", lend = %c.lend, had = lend.terms.sends.len(), "lend: its lender's yes to the sends its shipped terms say, added in place");
             lend.terms.sends.extend(share::unsent(lend));

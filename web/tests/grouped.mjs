@@ -56,7 +56,7 @@ try {
         limit: 2,
         using: 0,
       };
-      const lends = (id) => ({
+      const usual = (id) => ({
         lent: [
           {
             key: 'person-0',
@@ -93,6 +93,20 @@ try {
         older: [],
         changed: [{ group: id, app: 'Money', by: 'Kim', by_key: 'person-2', at: 1793404900 }],
       });
+      const size = sessionStorage.getItem('grouped-size');
+      const lends = (id) => {
+        const listed = usual(id);
+        if (size === null || id !== ids[1]) return listed;
+        const lent = Array.from({ length: Number(size) }, (_, i) => ({
+          ...hosted,
+          key: 'person-1',
+          person: 'Sam',
+          display: 'W'.repeat(64),
+          name: 'library-' + i,
+          origin: 'http://library-' + i + '.localhost:1234',
+        }));
+        return { ...listed, lent, unanswered: [] };
+      };
       const original = window.fetch;
       const writes = JSON.parse(sessionStorage.getItem('grouped-writes') ?? '[]');
       window.fetch = async (input, init) => {
@@ -280,6 +294,42 @@ try {
       assert.equal(await page.evaluate(() => document.activeElement.id), `people-${ids[1]}`);
     } else assert.equal(await skip.count(), 0);
   }
+  // Repeated names stress the layout without granting any one of them another's destination.
+  for (const count of [0, 1, 40, 120]) {
+    await page.evaluate((n) => sessionStorage.setItem('grouped-size', String(n)), count);
+    await page.reload();
+    const links = shared.locator('.index a[id^="at-"]');
+    if (count) await links.nth(count - 1).waitFor({ timeout: HANG_GUARD_MS });
+    else
+      await shared
+        .getByText('Nobody lends anything here yet.', { exact: false })
+        .waitFor({ timeout: HANG_GUARD_MS });
+    assert.equal(await links.count(), count);
+    assert.equal(await shared.locator('.index bdi').count(), count);
+    assert.equal(await links.evaluateAll((all) => new Set(all.map((a) => a.href)).size), count);
+    for (const width of [320, 390, 959, 960, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const fits = await links.evaluateAll((all) =>
+        all.every((a) => {
+          const link = a.getBoundingClientRect();
+          const button = a.closest('li').querySelector('button').getBoundingClientRect();
+          return (
+            link.width >= 24 &&
+            link.height >= 24 &&
+            link.right <= button.left &&
+            button.width >= 24 &&
+            button.height >= 24 &&
+            button.right <= innerWidth
+          );
+        }),
+      );
+      assert.ok(fits, `${count} app links and addresses at ${width}px`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    }
+  }
+  await page.evaluate(() => sessionStorage.removeItem('grouped-size'));
+  await page.reload();
+  await address.waitFor();
   await page.setViewportSize(original);
   await shared.locator('.share').click();
   await page.getByRole('button', { name: 'Find apps' }).waitFor();

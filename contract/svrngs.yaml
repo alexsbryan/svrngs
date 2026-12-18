@@ -1559,6 +1559,9 @@ components:
         since:
           type: integer
           description: when a lend was first lent, in seconds, where its lender's declaration says
+        display:
+          type: string
+          description: "Optional lender-supplied display text, up to 64 UTF-8 bytes. Show beside the real name. Never an identifier."
         for_programs:
           type: boolean
           description: "its lender's choice that it is for programs: its cell leads with Play and the address it copies"

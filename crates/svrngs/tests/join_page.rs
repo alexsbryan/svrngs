@@ -201,6 +201,7 @@ async fn a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking(
             keep: None,
             since: None,
             for_programs: false,
+            display: None,
             tells_origin: false,
             links: None,
             source: None,
@@ -515,6 +516,7 @@ async fn phone_joins_through(
             keep: None,
             since: None,
             for_programs: false,
+            display: Some(svrngs_core::Name::kept("★ Field notes".into()).unwrap()),
             tells_origin: false,
             links: None,
             source: None,
@@ -566,6 +568,11 @@ async fn a_browser_under_the_published_policy_joins_through_the_public_fallback(
     // of the group's record.
     let first = &seen["first"];
     assert!(in_house(first, "Pia"), "{seen:#}");
+    assert_eq!(
+        first["lent"],
+        json!([format!("★ Field notes {SHELF}")]),
+        "{seen:#}"
+    );
     for again in ["again", "alone"] {
         assert!(in_house(&seen[again], "Pia"), "{again}:\n{seen:#}");
     }

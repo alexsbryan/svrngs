@@ -30,7 +30,7 @@
 // (running-here.js `Run`), and last its activity, read after what changes
 // it (the operator, 2026-12-05).
 import { html, useEffect, useMachine, useRef } from '../ui/view.js?v=__VERSION__';
-import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
+import { Act, displayed, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { CHANGE } from './lend-change.js?v=__VERSION__';
 import { GroupChoice, called } from './group-choice.js?v=__VERSION__';
 import { clock, many, nextAt, notReady, notRunning } from '../question.js?v=__VERSION__';
@@ -262,8 +262,8 @@ const linked = (set) =>
 
 // A lend's name, and a device lent by its ticket said so by its key (home.rs `lent`).
 /** @param {Lend} lend */
-const titled = ({ name, device }) =>
-  html`<strong>${name}</strong>${device && ` · a device, ${device}`}`;
+const titled = (lend) =>
+  html`<strong>${displayed(lend, lend.name)}</strong>${lend.device && ` · a device, ${lend.device}`}`;
 
 // Whether a lend's code is shown, or an agent's share suggested showing
 // it (lend-code.js), said inside its line; nothing else lit by it.
@@ -479,6 +479,27 @@ export function Lent({ l: lend, account, groups, home, run, runs, going = [] }) 
   `;
 }
 
+// The symbol is part of the text. A person can also type or paste one of their own.
+const icons = { '★': 'Star', '♥': 'Heart', '♫': 'Music', '◆': 'Gem', '✿': 'Flower', '☀': 'Sun' };
+/** @param {Lend} lend @param {ReturnType<typeof useChange>} edit */
+function appearance(lend, { state, send, doing }) {
+  const display = state.display ?? lend.display ?? '';
+  const plain = Object.hasOwn(icons, display.charAt(0)) ? display.slice(1).trimStart() : display;
+  const icon = (/** @type {[string, string]} */ [symbol, name]) => {
+    const value = symbol === display[0] ? plain : symbol + ' ' + plain;
+    return html`<button type="button" disabled=${doing.state === 'busy'} aria-label=${name} aria-pressed=${symbol === display[0]} onClick=${() => send({ type: 'typed', field: 'display', value })}>${symbol}</button>`;
+  };
+  const save = { type: 'change', to: { display: display.trim() || null } };
+  return html`<details class="appearance">
+      <summary>Name and icon</summary>
+      <${Field} name="display" words="Display name for everyone" value=${display} attrs=${{ placeholder: lend.name }} send=${send} />
+      <div>${Object.entries(icons).map(icon)}</div>
+      <${Act} words="Save name" doing=${doing} send=${send} on=${save} />
+      ${lend.display && html`<${Act} words="Reset" doing=${doing} send=${send} on=${{ type: 'change', to: { display: null } }} />`}
+      <span class="bad" aria-live="polite">${state.displayError}</span>
+    </details>`;
+}
+
 /** @param {LentProps} props */
 export function LendPage(props) {
   const { l: lend, signs, account, headers, groups, home, run, runs, me, can = [] } = props;
@@ -490,7 +511,8 @@ export function LendPage(props) {
     ? html`Sign-in credentials created; app setup still required. Follow the app’s OpenID Connect setup guide, then test sign-in through your group’s app list. <a href="https://github.com/alexsbryan/svrngs/tree/main/apps">App setup guides</a>. `
     : html`<${Act} words="Sign people in with svrngs" doing=${doing} on=${sign} send=${send} />`;
   return html`
-    <h1>${line(lend, groups)}</h1>
+    <h1 aria-live="polite">${line(lend, groups)}</h1>
+    ${!lend.part_of && appearance(lend, edit)}
     ${
       lend.part_of
         ? html`<p>Bundled with ${lend.part_of}, which decides who can open it and how many at once.</p>`

@@ -13,6 +13,13 @@ Open your group. To lend a running program, press **Share from this
 computer** and **Find apps**. Check the groups ticked, press **Review**,
 then press **Yes, lend it**. The program runs on your computer.
 
+To give it a name everyone will see, open **This computer**, then
+**Configure** beside the app. Under **Name and icon**, type a name, tap
+a symbol if you like, and press **Save name**. The same name appears in
+every group you lend it to when they next read the list. People still see
+who lends it and its original name. **Reset** restores the original.
+Existing links and permissions stay the same.
+
 To put an app in the group's files, press **Add an app**. Everyone in the
 group can open it. Pick an example or add your own folder with an
 `index.html` under `apps`.

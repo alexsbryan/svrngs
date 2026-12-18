@@ -13,6 +13,11 @@ import { html } from './view.js?v=__VERSION__';
  * @typedef {{ state?: string, said?: string }} Doing
  */
 
+// A lender can decorate the way in, never replace its identity or name a group-carried app.
+/** @param {{display?:string, group?:string | null}} lend @param {Drawn} real */
+export const displayed = ({ display, group }, real) =>
+  display && !group ? html`<bdi>${display}</bdi> <small>${real}</small>` : real;
+
 const IDLE = { state: 'idle', said: '' };
 
 // A button and its answer, a text node beside it (" Copied."), or in its place (`answer: 'instead'`, as the

@@ -143,6 +143,46 @@ const PLAYS = `${CONNECT} opens one on this computer, for a program here to conn
 // `Address`): what a person reads in the cell before pressing Address.
 const cells = (page) => page.all('#home .index > ul > li').map(shown);
 
+test('identical display names keep distinct origins, lenders and original names', async () => {
+  const display = '★ <img src=x>';
+  const one = lend('loans', { display });
+  const two = lend('books', { display, key: BO, person: 'bo' });
+  const carried = lend('ledger', { group: 'house', display: 'False title' });
+  const page = await home(ada({ lent: [one, two, carried] }), '/?group=house');
+  assert.equal(page.all('#home .index img').length, 0);
+  assert.deepEqual(page.text('#home .index bdi'), [display, display]);
+  for (const app of [one, two]) {
+    const link = page
+      .all('#home .index a')
+      .find((a) => a.attributes.href === `/to?${new URLSearchParams({ lend: q.label(app) })}`);
+    assert.ok(link);
+    assert.ok(shown(link).includes(display), JSON.stringify(shown(link)));
+    assert.ok(shown(link).includes(q.named({ ...app, yours: app.key === ADA })), shown(link));
+  }
+  assert.ok(!cells(page).join(' ').includes('False title'));
+});
+
+test('two Sams lending the same app with the same title on the same day match People', async () => {
+  const people = [row('ada', ADA, 'started'), row('Sam', BO), row('Sam', CY)];
+  const lent = [CY, BO].map((key) =>
+    lend('cinema', {
+      person: 'Sam',
+      key,
+      display: '★ Movies',
+      origin: `http://app${key}.localhost:4000/`,
+    }),
+  );
+  const page = await home(ada({ people, lent }), '/?group=house');
+  for (const [key, order] of [
+    [BO, '1st'],
+    [CY, '2nd'],
+  ]) {
+    const link = page.all('#home .index a').find((a) => a.attributes.href === '/to?lend=app' + key);
+    assert.ok(link);
+    assert.ok(shown(link).includes(`★ Movies Sam (${order})’s cinema`), shown(link));
+  }
+});
+
 // browser::the_home_page_asks_in_the_one_wording: the ask heads its
 // question as question.js words it, the lend named with its kind; an ask of
 // an app and a lend not lent says `unlent`.
@@ -1200,7 +1240,7 @@ test('each lend is one line, its settings on its page, and the wide button is th
   const all = settings.text('#lent button');
   for (const words of ['Let in this many', 'Save who can open this', 'Stop lending'])
     assert.ok(all.includes(words), all.join());
-  assert.deepEqual(settings.text('#lent > details > summary'), ['More settings']);
+  assert.deepEqual(settings.text('#lent > details > summary'), ['Name and icon', 'More settings']);
   const more = settings.text('#lent > details button');
   for (const words of ['Let in this many', 'Sign people in with svrngs'])
     assert.ok(more.includes(words), more.join());

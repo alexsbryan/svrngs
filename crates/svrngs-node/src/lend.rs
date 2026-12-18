@@ -607,6 +607,9 @@ pub struct Terms {
     /// Play. Older svrngs refuses it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub for_programs: bool,
+    /// The lender's display text. The original name still decides the origin, account, permissions and bundle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<svrngs_core::Name>,
     /// `share --tells-origin`: its service is told the browser's origin, as one signing in with svrngs is, for an app's
     /// own callback.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -900,6 +903,9 @@ pub struct Offered {
     /// Its lender's choice that it is for programs ([`Terms::for_programs`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub for_programs: bool,
+    /// The lender's display text. The original name still decides the origin, account, permissions and bundle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<svrngs_core::Name>,
     /// Whether its service took a connection as it was listed: `false` means its program isn't running, told before
     /// opening, not by a 502. Absent if unread.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1446,6 +1452,7 @@ pub(crate) fn publish(
         // A key, and a yes to show its code, are given and taken away by their own asks, never by a declaration
         // published again.
         let had = had.map(|had| had.terms);
+        lend.terms.display = had.as_ref().and_then(|had| had.display.clone());
         lend.terms.source = had.as_ref().and_then(|had| had.source.clone());
         lend.terms.keys = had.map(|had| had.keys).unwrap_or_default();
         Some(lend)

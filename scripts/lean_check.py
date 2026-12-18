@@ -86,7 +86,8 @@ BUDGET = {
     # keyless check folded into the key's, the causes' words kept to a line): 48,999.
     # A friend told what they were given and have left, by person and never another's (svrn-docs GIVE_BUT_BOUNDED A):
     # 48, approved by the operator 2026-12-18, after tightening the first working version's 59: 49,047.
-    ".": 49048,
+    # Shared names reuse the change path. Its trace now lives with each change.
+    ".": 49043,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
@@ -114,7 +115,8 @@ BUDGET = {
     # What a friend has left on both pages' lines, and the message to copy once it is used (GIVE_BUT_BOUNDED A): 25,
     # approved by the operator 2026-12-18, after tightening the first working version's 29: 12,741.
     # Share reuses the lender and group places share their props. Three lines returned.
-    "js": 12739,
+    # Shared names use the same namesake order as People, the group filter and a single grouping pass.
+    "js": 12738,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}
