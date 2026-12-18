@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Share shows the same search and review on their own. A link only suggests who gets the app.
 // "What you lend": what this computer lends (lent-read.js LENDING), each a
 // line of its own (lent-row.js), and the programs svrngs runs that are
 // not lent (running-here.js `useRuns`), each a line too. Beside its
@@ -16,7 +17,8 @@ import { html, useEffect, useMachine } from '../ui/view.js?v=__VERSION__';
 import { Act } from '../ui/parts.js?v=__VERSION__';
 import { LENDING } from './lent-read.js?v=__VERSION__';
 import { LendPage, Lent } from './lent-row.js?v=__VERSION__';
-import { lendShown } from './grouped.js?v=__VERSION__';
+import { called } from './group-choice.js?v=__VERSION__';
+import { address, colour, lendShown } from './grouped.js?v=__VERSION__';
 import { RUNNING } from './running-look.js?v=__VERSION__';
 import { Found, LendHere, Run, SAID, useRuns } from './running-here.js?v=__VERSION__';
 /** @import { Choice } from './group-choice.js?v=__VERSION__' */
@@ -43,6 +45,23 @@ const own = (state, name, of) => {
   if (!state.lent) return said(state, 0);
   return html`<p class="bad">${name} is not lent from this computer. Open This computer to see what you lend.</p>`;
 };
+
+// A link suggests an audience, never a search or permission. Drop the draft if the group disappears.
+/** @param {HOME.State} state */
+const audience = (state) =>
+  state.q.view !== 'share'
+    ? undefined
+    : state.groups?.find(
+        (group) =>
+          group.id === state.q.for && !group.left && group.removed === false && !group.older,
+      );
+
+/** @param {Choice[]} groups @param {Choice | undefined} to @param {string | null} [target] */
+function destination(groups, to, target) {
+  if (to)
+    return html`<h1 data-colour=${colour(to.id)}>Share<small>← <a href=${address('groups', to.id)}>${called(to, groups)}</a></small></h1>`;
+  return html`<h1>Share an app</h1>${target && html`<p class="bad">That group is unavailable. Choose who can open the app.</p>`}`;
+}
 
 // Read again on each of HOME's rounds; HOME's groups to lend one to, and
 // HOME told it was read, once.
@@ -101,6 +120,8 @@ export function Lending({ s, home }) {
       const how = row.presses[0]?.[0] === 'stop' ? 'running' : 'stopped';
       return html`<li key=${row.name}><${Run} row=${row} runs=${runs} home=${home}>${row.name} · ${how}, not lent ${way('Lend', { 'aria-label': `Lend ${row.name}` }, (row.port ?? 0) > 0 ? { kept: { name: row.name, port: row.port } } : {})}<//></li>`;
     });
+  const share = s.q.view === 'share';
+  const to = audience(s);
   // What svrngs knows first, then other pages and ports, UDP last: the one a person lends is rarely a helper's.
   const rank = (/** @type {Shown} */ row) => (row.kind ? 0 : 1 + Number(Boolean(row.raw)));
   const looked = look.at.running === 'looked' ? /** @type {Shown[]} */ (look.found) : [];
@@ -108,18 +129,22 @@ export function Lending({ s, home }) {
     .toSorted((one, two) => rank(one) - rank(two))
     .map(
       (row) =>
-        html`<${Found} key=${`${look.asked?.running}:${row.raw ?? ''}${row.port}`} r=${look.kept ? { ...row, name: look.kept.name } : row} groups=${groups} home=${home} open=${Boolean(look.kept)} />`,
+        html`<${Found} share=${share} to=${to?.id} key=${`${to?.id ?? ''}:${look.asked?.running}:${row.raw ?? ''}${row.port}`} r=${look.kept ? { ...row, name: look.kept.name } : row} groups=${groups} home=${home} open=${Boolean(look.kept)} />`,
     );
-  // The programs svrngs runs are listed whether or not the lends are read;
-  // a list is drawn only with something in it, as an empty one is announced.
+  const hint = () =>
+    share
+      ? 'Review before sharing.'
+      : way('Click here to search your machine for apps you can share', { class: 'link' });
+  const results = html`<div id="running">
+    <p role="status">${SAID[look.at.running](look, hint())}${runs.said}</p>
+    ${found.length > 0 && html`<ul>${found}</ul>`}
+  </div>`;
+  if (share)
+    return html`${destination(groups, to, s.q.for)}<section id="lent"><header><h2>Running here</h2>${way('Find apps')}</header>${results}</section>`;
   return html`
     <section id="lent">
       <header><h2>What you lend</h2> ${way('Lend apps')}</header>
-      <div id="running">
-        <p role="status">${SAID[look.at.running](look, way('Click here to search your machine for apps you can share', { class: 'link' }))}${runs.said}</p>
-        ${found.length > 0 && html`<ul>${found}</ul>`}
-      </div>
-      ${said(state, rows.length + idle.length)}
+      ${results}${said(state, rows.length + idle.length)}
       ${rows.length + idle.length > 0 && html`<ul>${rows}${idle}</ul>`}
       <${LendHere} on=${runs.lending} home=${home} />
     </section>

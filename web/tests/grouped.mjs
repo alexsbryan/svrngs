@@ -191,11 +191,15 @@ try {
     if (foot) await page.locator('#home p.address').waitFor();
     const button = page.getByRole('button', { name: 'Check the connection', exact: true });
     assert.equal(await page.locator('#intro').isVisible(), intro, `${name}: intro`);
-    assert.equal(await button.count(), foot ? 1 : 0, `${name}: the connection button`);
+    assert.equal(
+      await button.count(),
+      foot || name === 'settings' ? 1 : 0,
+      `${name}: the connection button`,
+    );
     assert.equal(await page.locator('#home p.address').count(), foot ? 1 : 0, `${name}: address`);
     assert.equal(await page.locator('#again').isVisible(), foot, `${name}: how it opens again`);
   };
-  const TWO = ['All your groups', 'This computer'];
+  const ROOTS = ['All your groups', 'Share', 'This computer', 'Settings'];
   const inventory = async (selector) => {
     await page.locator(selector).evaluateAll((roots) => {
       for (const root of roots) {
@@ -236,7 +240,7 @@ try {
   assert.equal(await page.locator('.group-list a').count(), 3);
   assert.deepEqual(
     (await links()).filter((name) => !/^(House|Welcome room) /.test(name)),
-    [...TWO, 'Join a group', 'Make a group', 'Open a link', 'Groups you left'],
+    [...ROOTS, 'Join a group', 'Make a group', 'Open a link', 'Groups you left'],
     'the overview offers these and no way back to A',
   );
   assert.equal(await page.locator('#home details:visible').count(), 0, 'nothing to unfold');
@@ -247,6 +251,37 @@ try {
     fullPage: true,
   });
   assert.ok(overview.length > 0);
+
+  // A long name must never sit behind Address. A narrow screen can skip the list without opening an app.
+  const original = page.viewportSize();
+  await page.locator('.group-list a').nth(1).click();
+  const shared = page.locator(`#group-${ids[1]} .shared`);
+  const opener = shared.locator('.index a[id^="at-"]').first();
+  const address = opener.locator('..').getByRole('button', { name: /^Address of/ });
+  await address.waitFor();
+  for (const width of [320, 390, 960, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    const box = await opener.boundingBox();
+    assert.ok(
+      box.x + box.width <= (await address.boundingBox()).x,
+      `Address overlaps a name at ${width}`,
+    );
+    const skip = shared.getByRole('link', { name: 'People' });
+    if (width < 960) {
+      await skip.click();
+      assert.equal(await page.evaluate(() => document.activeElement.id), `people-${ids[1]}`);
+    } else assert.equal(await skip.count(), 0);
+  }
+  await page.setViewportSize(original);
+  await shared.locator('.share').click();
+  await page.getByRole('button', { name: 'Find apps' }).waitFor();
+  assert.equal(await page.locator('#network:visible, #acts:visible, #lending:visible').count(), 0);
+  const back = page.locator('[data-home-place="lent"] h1 a');
+  assert.match(await back.textContent(), /House .Kim’s/);
+  assert.equal(await back.getAttribute('href'), `/?group=${ids[1]}`);
+  await back.click();
+  await shared.waitFor();
 
   // Each place's controls, counted as drawn (`drawn`), said at the end.
   const controls = {};
@@ -296,7 +331,7 @@ try {
     await group
       .getByRole('button', { name: /^Open shared files in (Finder|your file manager)$/ })
       .waitFor();
-    assert.deepEqual(await links(), TWO, 'a group page has no Switch group, no tools row');
+    assert.deepEqual(await links(), ROOTS, 'a group page has no Switch group, no tools row');
     assert.equal(await group.locator('h1').isVisible(), true, 'its banner heads the page');
     await shows('a group', {});
     assert.equal(await group.getByRole('button', { name: /^Leave / }).isVisible(), false);
@@ -424,12 +459,14 @@ try {
   );
   for (const [view, names] of Object.entries({
     computer: ['acts', 'lent'],
+    settings: ['acts', 'network'],
+    share: ['lent'],
     open: ['open'],
     join: ['join'],
     make: ['make'],
   })) {
     await visit(`?view=${view}`);
-    assert.deepEqual(await links(), TWO, `${view} has no Switch group, no tools row`);
+    assert.deepEqual(await links(), ROOTS, `${view} has no Switch group, no tools row`);
     for (const name of names) {
       await page.locator(`#${name}`).waitFor();
       await drawn(`#${name}`, `${name} draws its controls`);
@@ -495,7 +532,7 @@ try {
     assert.equal(await page.locator('#lent').isVisible(), false);
   }
   await visit('?group=missing');
-  await page.getByText('This group is not available here.', { exact: false }).waitFor();
+  await page.getByText('Group unavailable.', { exact: false }).waitFor();
   assert.equal(await page.locator('#home > section[id^="group-"]:visible').count(), 0);
 
   for (const mode of ['left', 'removed', 'lends-unread', 'empty']) {
@@ -503,7 +540,7 @@ try {
     await page.goto(`${origin}/?group=${ids[2]}`);
     await page.reload();
     const expected = {
-      left: 'This group is not available here.',
+      left: 'Group unavailable.',
       removed: 'You are no longer in Welcome room.',
       'lends-unread': 'cannot read what Welcome room lends',
       empty: 'You’re in no group yet.',

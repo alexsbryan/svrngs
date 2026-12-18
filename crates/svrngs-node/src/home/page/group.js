@@ -10,7 +10,7 @@
 import { html } from '../ui/view.js?v=__VERSION__';
 import { whose } from '../question.js?v=__VERSION__';
 import { unasked } from './group-reading.js?v=__VERSION__';
-import { GroupPlaces } from './grouped.js?v=__VERSION__';
+import { colour, GroupPlaces } from './grouped.js?v=__VERSION__';
 import { Badge } from '../ui/badge.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { Lend, Named, Removal, PeopleRow, Shelved } from '../question.js?v=__VERSION__' */
@@ -85,14 +85,6 @@ const BACKUP = {
  * @property {Drawn} [notice] what needs the person, said under the heading (grouped.js `Notice`)
  */
 
-// The colour a group is drawn in on every page, one of look.css's twelve
-// `data-colour`s, derived from its id.
-/** @param {string} id */
-export const colour = (id) => {
-  let hash = 0;
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) % 12;
-  return hash;
-};
 // Each place of a group's section, in the order it draws them: the index,
 // its people, its folder, the links made here, leaving, removals, who is
 // visiting, the shelf, and its link to a screen (`show`). A file that
@@ -117,22 +109,18 @@ export const PLACES = /** @type {const} */ ([
 // should show as loading until they're loaded"; svrn-docs rings/demo/runs/webkit-wall/
 // 2026-11-03/home-group-gate-2.txt). Read again, it keeps what it drew.
 /** @param {GroupProps & { s: State }} props */
-function GroupRead({ g: group, s: state, places, home, me, joined }) {
+function GroupRead({ g: group, s: state, places, ...props }) {
   const name = group.name ?? 'this group';
   const first = state.at.people === 'reading' && !state.people;
   const unread = state.at.people === 'unread' || state.at.lends === 'unread';
   /** @param {readonly PlaceName[]} names */
   const drawn = (names) =>
-    names.map((place) => {
-      const Place = places[place];
-      if (!Place) return null;
-      return html`
-      <${Place} g=${group} s=${state} home=${home} me=${me} joined=${joined} />
-    `;
-    });
+    names.map(
+      (place) => places[place] && html`<${places[place]} g=${group} s=${state} ...${props} />`,
+    );
   return html`
     ${first && html`<p class="said">Reading ${name}…</p>`}
-    <${GroupPlaces} draw=${drawn} />
+    <${GroupPlaces} draw=${drawn} s=${state} />
     ${unread && html`<p>This computer cannot read what ${name} lends: ${state.why}</p>`}
   `;
 }

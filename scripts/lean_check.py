@@ -113,7 +113,8 @@ BUDGET = {
     # 2026-12-18: 12,716.
     # What a friend has left on both pages' lines, and the message to copy once it is used (GIVE_BUT_BOUNDED A): 25,
     # approved by the operator 2026-12-18, after tightening the first working version's 29: 12,741.
-    "js": 12742,
+    # Share reuses the lender and group places share their props. Three lines returned.
+    "js": 12739,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

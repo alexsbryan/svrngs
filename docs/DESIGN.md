@@ -1634,16 +1634,10 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
 - **the index**: what is in the group, on any port, as grids of cells, the
   door's own look. What a group shares has no bound, so no word outside a
   cell grows with it: each grid is under the one sentence true of everything
-  in it, which names only the group, in one short line read at a glance (a
-  newcomer reads 20 to 40 words a step): where its things are, so when they
-  open, since both kinds sit under one heading, then what opening one lets
-  it do, as you in that group — the group's own apps ("On every computer
-  in the group. Each opens as you in Garden, reading and writing only its
-  own entries."), what people's computers lend that opens in a tab ("On
-  its lender’s computer, while it’s on. Each opens as you in Garden, and
-  may write its own part of the record."), and ports ("Play opens one on
-  this computer, for a program here to connect to."), each said of one
-  thing and of many alike. A grid with nothing in it is not drawn. Beside one open the consent is said
+  in it. Each caption names the location and the permission. Apps on every
+  group computer say whether they can write entries as you. Lends depend
+  on the lender's computer being on. Ports name what Connect opens on this
+  machine. Empty grids disappear. Beside one open the consent is said
   whole (`question.js` `may`). A cell is a
   thing's name as its way in, a link that opens it in a tab, so it reads as
   the app's way in and never its files; a port by its name with its Play;
@@ -1804,8 +1798,9 @@ each line is whole in itself, naming its event and its lend or label,
 so `grep jellyfin ~/.svrngs/events.jsonl` finds a lend's story, a
 friend's by its name or label too.
 
-The home page's one layout, at `/`, gives the capabilities three places:
-an overview of groups, one group's workspace, and **This computer**. Each
+At `/` people choose a group, then open what others share or offer something
+of their own. **This computer** is the place to manage what runs here across
+groups. **Settings** links straight to the network and security controls. Each
 group is linked by its stable id, with maker and joining date still saying
 which namesake it is. Ordinary links, Back and refresh keep the selected
 destination; a join, a make or a leave lands on the overview, and Stop
@@ -1824,7 +1819,7 @@ every one, and on a card only where it differs or cannot be read
 hidden section last read, one line: how many are on now, how many apps are shared, and
 versions to review; nothing before that read, and "cannot read" when a read
 failed, never an older count (`home/page/grouped.js` `Live`). Every other page's
-navigation is only **All your groups** and **This computer**, the two roots,
+navigation links **All your groups**, **Share**, **This computer** and **Settings**,
 and under them a breadcrumb says which root the page is under and the
 page's own name, the root a link back (`home/page/grouped.js` `trail`); a
 group's own banner is its page's heading. The first layout, **A**, the groups on one
@@ -1832,32 +1827,30 @@ page, went on 2026-12-04 (the operator); an old `/?ui=a` or `/?ui=b`
 bookmark opens this one (`home/page/home-reading.js` `first`,
 `home/page/grouped.js`).
 
-A group's workspace is what is, then what is done. Under the banner, first what
-needs the person: a new version to review (`home/page/grouped.js`
-`Notice`). Then what a person opens the page for: **Shared apps**, the app
-index. Then **People**, the door and any removals, drawn whole at any
-size under its own heading, never folded or said as a count: a lit cell
-says who is on at a glance. Then **Shared files**: **Open shared files
-in Finder**, or "in your file manager" off a Mac, opens the group's folder
-in a window of its own, each of several folders named by its own name, and
-**Folder location**, closed at first, says where it is
-(`home/page/group-folder.js`). After those, what is done now and then: who
-you have over, with who else is visiting, and every invitation and
-device-link control, unfolded, one row of buttons that wraps. Last the folds: **Add an
-app** opens on what an app here is, a folder under `apps` in the group's
-shared files that anyone in it can put there, and where that folder is
-opened from: the thing a group extends leads. Under it the shelf, whose
-apps are said to be examples, to use or to change, never the list of what
-a group may have: what is in the group already is one line by name; the
-legend of the boxes says how to bring one and what comes of it; after the
-boxes, never in their legend, a link to how they're made and changed
-(`docs/guide/examples.md`); the answer
-to a bring is told to a screen reader; and last, on the home page alone,
-the other way to add something, a program running here lent from **This
-computer** (`home/page/grouped.js` `GroupPlaces`, `home/ui/shelf.js`,
-`home/page/shelf.js`); **Manage this group** holds the
-presentation screen, handover and leave (`home/page/grouped.js`
-`GroupPlaces`).
+A group keeps its name, maker and any version notices above two lists.
+Its card, heading and return link share one of six colours from the stable
+id. Colour helps recognition. The id in the link determines the group,
+including for namesakes. The same grid holds group cards and app links.
+Each place chooses a minimum width. Text wraps inside that width, and the
+app's Address button reserves its own space.
+**Shared apps** names what people can open and who provides it. **People**
+shows the whole group and who answered. The lists sit side by side when
+there is room. On narrow screens a link skips the apps to People. Visiting,
+inviting, linking a device and **Manage this group** (presentation screen,
+handover and leave) stay with People. **Shared files** opens this group's
+folder in the file manager. Each folder has its own name and **Folder
+location** discloses the path (`home/page/group-folder.js`).
+
+**Share from this computer** opens the same search and review as **Lend apps**, on its own page.
+The group's id in `?view=share&for=` suggests one audience for a new offer.
+It carries no permission. Only a current, readable group can be suggested.
+A visit never searches for programs. The person starts the search, can
+change the audience and reviews the offer before confirming. **Add an app**
+is the other way to share. It puts a folder under `apps` in the group's
+shared files. Examples, what is already there, how to change one and the
+result of bringing one stay together (`home/page/grouped.js` `GroupPlaces`,
+`home/ui/shelf.js`, `docs/guide/examples.md`).
+
 **This computer** is what a person opens it for, in four places, the
 rest a press away or gone (the operator, 2026-12-04, #25). **What you
 lend**, with **Lend apps** beside its heading and the same look as a
@@ -3749,7 +3742,7 @@ from the journal waits in PLAN §2.
   a fork of the chain freezes the visits on its branches. There is no cap
   on a group's guests: each computer has its own slots. How many is the
   keeper's: a `GuestSlots{per_computer}`, an office act counted only as the
-  keeper's (`SlotsAt`; the home page's One fewer and One more, home.rs
+  keeper's (`SlotsAt`, the − and + beside **Guest limit per computer**, home.rs
   `POST /slots`), at most `GUESTS_MOST` (8), two while none is said
   (`GUESTS_DEFAULT`; line version 16). A visit names the setting its host's
   computer held when it wrote it (`Visit::under`) and is judged under that

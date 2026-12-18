@@ -9,10 +9,13 @@ grapevine and the doc, run from a terminal.
 
 ![An app Ana lends opens only while Ana's computer is on; Money, brought to Elm, is in Elm's folder on every computer, so it opens while any of them is on.](../diagrams/guide/apps-carried.svg)
 
-On your home page, open your group and press **Add an app**. It opens on
-what an app is: *"An app here is a folder in this group’s shared files,
-under apps: a page, index.html, and whatever it needs."* Under that, each
-example has a tick box and its own one-line description:
+Open your group. To lend a running program, press **Share from this
+computer** and **Find apps**. Check the groups ticked, press **Review**,
+then press **Yes, lend it**. The program runs on your computer.
+
+To put an app in the group's files, press **Add an app**. Everyone in the
+group can open it. Pick an example or add your own folder with an
+`index.html` under `apps`.
 
 - **Money**: Who owes whom in your group, and for what.
 - **Events**: Plan get-togethers and see who’s coming.

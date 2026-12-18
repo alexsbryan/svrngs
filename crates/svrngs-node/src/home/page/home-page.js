@@ -142,23 +142,14 @@ export function Home({ store, flows, places }) {
   const [said] = placed(state);
   const share = shareSaid(state);
   const groups = /** @type {Held[]} */ (state.groups);
+  const common = { joined: query.joined, me: state.key, places, home };
   const sections = groups
     .filter((group) => !group.left)
-    .map(
-      (group) => html`
-        <${Group}
-          key=${group.id}
-          g=${group}
-          joined=${query.joined}
-          me=${state.key}
-          s=${state.reads[group.id]}
-          places=${places}
-          home=${home}
-          hidden=${query.group !== group.id}
-          notice=${query.group === group.id && html`<${Notice} s=${state} g=${group} />`}
-        />
-      `,
-    );
+    .map((group) => {
+      const hidden = query.group !== group.id;
+      const notice = !hidden && html`<${Notice} s=${state} g=${group} />`;
+      return html`<${Group} key=${group.id} g=${group} s=${state.reads[group.id]} hidden=${hidden} notice=${notice} ...${common} />`;
+    });
   const after = PLACES.map((place) => {
     const drawn = (groups.length > 0 || !MEMBERS.includes(place)) && Place(place);
     return html`<div data-home-place=${place} hidden=${!exposes(state, place)}>${drawn}</div>`;

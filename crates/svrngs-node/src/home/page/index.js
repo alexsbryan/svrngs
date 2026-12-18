@@ -56,27 +56,13 @@ const place = (lend, me) => {
   return (lend.reads ?? []).length > 0 ? 1.5 : 1;
 };
 
-// The sentences true of everything in a lend's grid, its caption: where it
-// runs, so when it opens, an app the group carries in its folder on every
-// computer (DESIGN §3, "Or a folder the group carries") and a lend on its
-// lender's, so a person never learns the difference by one not opening;
-// then what opening one lets it do, as you in that group, the consent `may` says beside
-// one open, said for many in a line read at a glance: a newcomer reads 20
-// to 40 words a step, and the two captions were 71. "Each" says it of one
-// and of many alike.
-// Or what Play does; none for this computer's port.
-/** @param {Lent} lend @param {PlaceProps['g']} group @param {string} me */
-const says = (lend, group, me) => {
-  if (place(lend, me) === 3) return '';
-  if (lend.raw || lend.for_programs) return PLAYS;
-  const as = `Each opens as you in ${group.name ?? 'your group'}`;
-  if (!lend.group)
-    return `On its lender’s computer, while it’s on. ${as}, and may write its own part of the record.`;
-  const what =
-    (lend.reads ?? []).length > 0
-      ? 'reading but never writing'
-      : 'reading and writing only its own entries';
-  return `On every computer in the group. ${as}, ${what}.`;
+// Location and consent belong to a whole list. Each opener references that list's caption by id.
+/** @param {Lent} lend @param {string} me */
+const says = (lend, me) => {
+  if (lend.raw || lend.for_programs) return lend.key === me ? '' : PLAYS;
+  if (!lend.group) return 'While the lender’s computer is on · Can write its own entries as you.';
+  const rights = (lend.reads?.length ?? 0) > 0 ? 'Reads only' : 'Reads and writes its own entries';
+  return `On every group computer · ${rights} as you.`;
 };
 
 /**
@@ -110,7 +96,7 @@ function Index({ g: group, s: state, me }) {
   /** @type {Map<string, Lent[]>} */
   const grids = new Map();
   for (const lend of lent) {
-    const caption = says(lend, group, me);
+    const caption = says(lend, me);
     grids.set(caption, [...(grids.get(caption) ?? []), lend]);
   }
   const under = unsaid(lends, people) || (lent.length ? '' : 'Nobody lends anything here yet.');
