@@ -103,6 +103,32 @@ const home = (answers, path = '/') => open(`${AT}${path}`, answers);
 // A lend's own page, where its settings are (grouped.js `lendShown`).
 const own = (/** @type {string} */ name) => `/?view=computer&lend=${name}`;
 
+test('a lender previews the icon, saves one display name and can restore the original', async () => {
+  let shelf = lend('shelf', { limit: 1 });
+  const posted = [];
+  const page = await home(
+    ada({
+      lent: [shelf],
+      'GET /lent': () => ({ lent: [shelf], signing: [], readers: {} }),
+      'POST /lent': (body) => {
+        posted.push(body);
+        shelf = { ...shelf, ...body.to };
+        return { status: 204 };
+      },
+    }),
+    own('shelf'),
+  );
+  await page.type('#lent input[name=display]', 'Field notes');
+  for (const icon of ['♥', '♥', '♫', '★']) await page.press('.appearance button', icon);
+  assert.deepEqual(posted, []);
+  await page.press('.appearance button', 'Save name');
+  assert.deepEqual(posted, [{ lend: 'shelf', to: { display: '★ Field notes' } }]);
+  assert.match(page.text('#lent > h1')[0], /★ Field notes shelf .*0 of 1 using/);
+  await page.press('.appearance button', 'Reset');
+  assert.deepEqual(posted[1], { lend: 'shelf', to: { display: null } });
+  assert.match(page.text('#lent > h1')[0], /^shelf ·/);
+});
+
 // browser::the_home_page_changes_a_lend_s_limit_in_place, the page's half:
 // ada's shelf lets one in at once; her row says so, and four, then
 // everyone, then Stop lending, each posted to /lent (home.rs `change`,

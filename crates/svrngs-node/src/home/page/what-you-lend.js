@@ -17,6 +17,7 @@ import { html, useEffect, useMachine } from '../ui/view.js?v=__VERSION__';
 import { Act } from '../ui/parts.js?v=__VERSION__';
 import { LENDING } from './lent-read.js?v=__VERSION__';
 import { LendPage, Lent } from './lent-row.js?v=__VERSION__';
+import { awaited } from './group-reading.js?v=__VERSION__';
 import { called } from './group-choice.js?v=__VERSION__';
 import { address, colour, lendShown } from './grouped.js?v=__VERSION__';
 import { RUNNING } from './running-look.js?v=__VERSION__';
@@ -48,13 +49,8 @@ const own = (state, name, of) => {
 
 // A link suggests an audience, never a search or permission. Drop the draft if the group disappears.
 /** @param {HOME.State} state */
-const audience = (state) =>
-  state.q.view !== 'share'
-    ? undefined
-    : state.groups?.find(
-        (group) =>
-          group.id === state.q.for && !group.left && group.removed === false && !group.older,
-      );
+const audience = ({ q, groups = [] }) =>
+  q.view === 'share' ? awaited(groups).find((group) => group.id === q.for) : undefined;
 
 /** @param {Choice[]} groups @param {Choice | undefined} to @param {string | null} [target] */
 function destination(groups, to, target) {

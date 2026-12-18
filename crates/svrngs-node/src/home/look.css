@@ -138,13 +138,14 @@
     max-width: 74rem; overflow-wrap: anywhere;
     h1 { margin: 1rem 0; padding: 1.25rem var(--gutter); font-size: clamp(2.3rem, 5vw, 4.5rem); letter-spacing: -0.06em; }
     h1 :is(.badge, small), .group-list a span { display: block; width: fit-content; margin-top: 0.65rem; font: bold 0.8rem/1.5 var(--mono); letter-spacing: 0; }
+    h1.long { font-size: clamp(1.35rem, 3.4vw, 2.6rem); line-height: 1.05; }
     h1 a { color: inherit; background: none; outline-color: currentColor; }
     section[data-colour] { border-top: 0; padding-top: 0; }
     &:not(:has(.grouped-nav[data-view="computer"])) #again, &:has(.grouped-nav:not([data-view="groups"])) #intro { display: none; }
   }
   .grouped-nav {
     p { display: flex; flex-wrap: wrap; gap: 0 var(--gutter); max-width: none; }
-    p:first-child { background: var(--ink); padding-inline: 0.75rem; color: var(--paper); font-size: clamp(0.82rem, 3vw, 1rem); gap: 0 1em; }
+    p:first-child { background: var(--ink); padding-inline: clamp(0.35rem, 5vw - 0.65rem, 0.75rem); color: var(--paper); font-size: clamp(0.82rem, 3vw, 1rem); gap: 0 clamp(0.4rem, 4vw - 0.4rem, 1em); }
     a { display: inline-block; padding: 0.75rem 0; color: inherit; font-weight: 700; }
     p:first-child a:last-child { margin-left: auto; }
     p:first-child a:not(:hover, [aria-current]) { text-decoration: none; }
@@ -162,7 +163,7 @@
     small { display: block; margin-right: 2rem; font: 0.8125rem/1.5 var(--mono); }
   }
   .commons { display: grid; gap: var(--gutter); grid-template-columns: minmax(0, 1fr);
-    @media (min-width: 60rem) { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); header a[href^="#"] { display: none; } }
+    @media (min-width: 60rem) { grid-template-columns: minmax(0, 1fr) minmax(17rem, 31%); header a[href^="#"] { display: none; } }
     h2 { margin: 0; padding-block: 0.85rem; font-size: clamp(1.6rem, 3vw, 2rem); letter-spacing: -0.045em; }
     > div, .shared > h2 { border-top: var(--rule); }
     .shared > h2 { margin-top: 1.5rem; }
@@ -219,12 +220,14 @@
   }
   /* Each caption covers one or many. A shared caption leaves a smaller gap between entries. */
   div.index {
-    > ul:has(> li + li) { --inset: 0.25rem; gap: 0.2rem; --track: 13.5rem; --app-size: 1.05rem; }
+    a > small { display: block; font: 0.8125rem/1.45 var(--mono); letter-spacing: 0; }
+    li:has(bdi) > a[id^="at-"] { text-decoration: none; bdi { text-decoration: underline; } }
+    > ul:has(> li + li) { --inset: 0.25rem; gap: 0.2rem; --track: 12.25rem; --app-size: 1.05rem; }
     .name { display: block; }
     > ul > li { position: relative;
       &:has(:target) { outline: 3px solid var(--link); outline-offset: 2px; }
       > a[id^="at-"] { display: inline-block; max-width: 100%; font-size: var(--app-size, 1.25rem); font-weight: 800; letter-spacing: -0.025em; color: inherit; background: none; &:hover { text-decoration-thickness: 0.18em; } }
-      > a[id^="at-"]::after { content: " ↗" / ""; }
+      > a[id^="at-"]:not(:has(bdi))::after, > a[id^="at-"] bdi::after { content: "\a0↗" / ""; }
       > :is(span, form) button { margin: 0; }
       &:has(form) { grid-column: 1 / -1; }
       /* The address reserves its own column even for an unbroken app name. */
@@ -293,7 +296,10 @@
        width, never a third of it each. */
     &:has(> h1) { border-top: 0; padding-top: 0; .parts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); } }
     > h1 { margin: 0 0 0.75rem; padding: 0; border: 0; background: none; color: inherit; font-size: 1.1rem; font-weight: 400; line-height: 1.4; letter-spacing: 0; }
+    > h1 strong small { display: inline; font: 1rem var(--mono); }
     > h1 > span > strong:first-child { margin-right: 0.25rem; font-size: 1.75rem; font-weight: 900; letter-spacing: -0.03em; }
+    .appearance > div { display: flex; gap: 0.25rem; max-width: 22rem; button { flex: 1; margin-inline: 0; padding-inline: 0; min-height: 2.3rem; } }
+    .appearance button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
     h3 { margin: 0 0 0.4rem; font-size: 1.05rem; font-weight: 800; }
     /* A lend's fields and buttons, in the home page's rhythm (`#home`, above);
        More settings framed as its other parts. */

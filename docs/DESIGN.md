@@ -1896,9 +1896,22 @@ apps to run here (`running-here.js` `LendHere`); a program svrngs runs that is n
 Lend and Stop (`home/page/what-you-lend.js`). Each lend has a page, as
 each group has (`/?view=computer&lend=<name>`, `home/page/grouped.js`
 `lendShown`), so This computer stays four short lists however many
-settings a lend has: headed by its line, it holds every setting
-unfolded, one wide column, and says so plainly when the name is not lent
-here, as an old bookmark's may not be (`home/page/lent-row.js` `LendPage`).
+settings a lend has. It shows the lend's line, or says plainly when that
+name is no longer lent here (`home/page/lent-row.js` `LendPage`).
+
+Under **Name and icon** the lender alone can set one optional display
+name for a main lend. A symbol is part of the text (one `svrngs_core::Name`,
+64 UTF-8 bytes in all). **Reset** or saving a blank field clears it.
+The same local change as a limit edit keeps it in `Terms`. The next read
+of `Offered` carries it to every audience. Lists show it as text beside
+the original identity. For namesakes the member list and the decorated
+app use the same order of joining, even on one day (`ui/door.js`).
+A group-carried app keeps its own title. A display
+name may be duplicated or misleading, so it never selects an app, answers
+a consent question or determines a permission, link or address.
+An older page can show the original alone. Clear the display name before
+downgrading the lender to a version whose `Terms` rejects the field.
+
 A lend bundled with another (GIVE §6.1) says so there, in place of
 who can open it and how many at once, with Unbundle under More
 settings; a lend alone has Bundle with there, and each says what changes

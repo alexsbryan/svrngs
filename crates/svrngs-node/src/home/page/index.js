@@ -93,12 +93,7 @@ function Index({ g: group, s: state, me }) {
   const lent = once(listed.map((lend) => lentBy(lend, people, me))).sort(
     (one, other) => place(one, me) - place(other, me) || named(one).localeCompare(named(other)),
   );
-  /** @type {Map<string, Lent[]>} */
-  const grids = new Map();
-  for (const lend of lent) {
-    const caption = says(lend, me);
-    grids.set(caption, [...(grids.get(caption) ?? []), lend]);
-  }
+  const grids = Map.groupBy(lent, (lend) => says(lend, me));
   const under = unsaid(lends, people) || (lent.length ? '' : 'Nobody lends anything here yet.');
   return html`
     <div class="index">

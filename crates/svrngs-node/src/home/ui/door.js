@@ -15,15 +15,16 @@
 // in nobody's window. `counted` is what the screen counts of it
 // (group-screen.js): its people, those on now, and the things in their
 // windows.
+import { displayed } from './parts.js?v=__VERSION__';
 import { html } from './view.js?v=__VERSION__';
-import { called, personOf } from '../question.js?v=__VERSION__';
-/** @import { Named, PeopleRow } from '../question.js?v=__VERSION__' */
+import { called, named, personOf } from '../question.js?v=__VERSION__';
+/** @import { Lend, Named, PeopleRow } from '../question.js?v=__VERSION__' */
 /** @import { Drawn } from './view.js?v=__VERSION__' */
 
 /**
  * A lend as the door draws it: its group, when an app the group carries;
  * its lender's key; where it opens; and its name.
- * @typedef {{ group?: string | null, key: string, origin: string, name: string }} DoorLent
+ * @typedef {{ group?: string | null, key: string, origin: string, name: string, display?: string }} DoorLent
  */
 
 /**
@@ -68,6 +69,16 @@ const people = (rows, me) => {
     ];
   });
 };
+
+// On matching names use the same ordinal as People, even when both joined today. Aliases still use the recorded day.
+/** @param {Lend} lend @param {PeopleRow[]} [rows] @param {string} [me] */
+export function appTitle(lend, rows = [], me) {
+  if (!lend.display || lend.group) return named(lend);
+  const by = personOf(rows, lend.key);
+  const same = rows.filter((row) => row.person === lend.person || row.key === me);
+  const who = people(same, me).find(([row]) => row.person_key === by);
+  return displayed(lend, named({ ...lend, called: who?.[1] ?? lend.called }));
+}
 
 // What a person's devices add to their words: a phone beside a computer,
 // or a phone alone.
@@ -120,7 +131,7 @@ const theirs = (rows, lent, person, newest) =>
     .filter((lend) => !lend.group && personOf(rows, lend.key) === person.person_key)
     .map((lend) => {
       const fresh = lend.origin === newest && html`${' '}<mark>new</mark>`;
-      return html`${' '}<a href=${lend.origin} target="_blank">${lend.name}</a>${fresh}`;
+      return html`${' '}<a href=${lend.origin} target="_blank">${displayed(lend, lend.name)}</a>${fresh}`;
     });
 
 // A person's cell: their name, their own lends, then how they are judged.

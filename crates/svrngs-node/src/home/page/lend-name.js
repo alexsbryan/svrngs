@@ -16,6 +16,7 @@
 // another computer's lend no folder carries, its Play, which lets a program
 // here in at its address. So a cell has one way in, its name, drawn
 // heaviest (look.css), and the rarer ways wait behind one press.
+import { appTitle } from '../ui/door.js?v=__VERSION__';
 import { html } from '../ui/view.js?v=__VERSION__';
 import { Copy } from '../ui/copy.js?v=__VERSION__';
 import {
@@ -24,7 +25,6 @@ import {
   brought,
   label,
   may,
-  named,
   notReady,
   notRunning,
   inUse,
@@ -47,12 +47,12 @@ import { CodeLink } from './code-view.js?v=__VERSION__';
 // A port, or a lend for programs: its name, a line of its own, then the Play that opens it
 // for a program here and copies its address, else, this computer's own,
 // said so; one for programs keeps its Address too.
-/** @param {{ l: Lent, by?: string, id: string, round: number, address: unknown, set: Lent[] }} props */
-function Played({ l: lend, by, id, round, address, set }) {
+/** @param {{ l: Lent, by?: string, id: string, round: number, address: unknown, set: Lent[], title: unknown }} props */
+function Played({ l: lend, by, id, round, address, set, title }) {
   const how = by
     ? html`<${Turn} l=${lend} round=${round} by=${by} id=${`at-${id}`} set=${set} />`
     : 'A port this computer lends.';
-  return html`<span class="name">${named(lend)}</span> ${how}${!lend.raw && html` ${address}`}`;
+  return html`<span class="name">${title}</span> ${how}${!lend.raw && html` ${address}`}`;
 }
 
 // The lends going with `lend`, one cell with it: its Connect opens every port of them (GIVE §6.1).
@@ -82,9 +82,10 @@ export function LendName({ l: lend, by, g: group, s: state, me }) {
   const id = `${group.id}-${label(lend)}`;
   // Its code, where its lender shows it, after Address, which is for getting in.
   const address = html`<${Address} l=${lend} id=${`address-${id}`} round=${round} me=${me} /><${CodeLink} l=${lend} g=${group} />`;
+  const title = appTitle(lend, state.people?.people, me);
   const set = going(state, lend);
   if (played(lend, set))
-    return html`<${Played} l=${lend} by=${by} id=${id} round=${round} address=${address} set=${set} />${pages(set)}`;
+    return html`<${Played} title=${title} l=${lend} by=${by} id=${id} round=${round} address=${address} set=${set} />${pages(set)}`;
   // A lend reading friends' lends opens by the form posting its yes; any
   // other through `/to` (home.rs), which gives its origin a code of its
   // own that becomes its session there. Each way in is described by its
@@ -93,11 +94,11 @@ export function LendName({ l: lend, by, g: group, s: state, me }) {
   // above it, still hears what opening it lets it do.
   const said = `${by} said-${id}`;
   const to = `/to?${new URLSearchParams({ lend: label(lend) })}`;
-  const words = `Open ${named(lend)}`;
+  const words = html`Open ${title}`;
   const plain =
     lend.reads && lend.reads.length > 0
       ? html`<${Reach} app=${label(lend)} words=${words} aria-describedby=${said} id=${`at-${id}`} />`
-      : html`<a id=${`at-${id}`} href=${to} target="_blank" aria-describedby=${said}>${named(lend)}</a>`;
+      : html`<a id=${`at-${id}`} href=${to} target="_blank" aria-describedby=${said}>${title}</a>`;
   const opener = lend.reading
     ? html`<${Opening} app=${label(lend)} words=${words} reading=${lend.reading} kinds=${lend.reads ?? []} by=${said} id=${`at-${id}`} />`
     : plain;
