@@ -1,7 +1,7 @@
 # Give's one fold: who keeps each app, from give's own acts in the record's
 # order (svrn-docs rings/current/GIVE.md §7, §7a decision 2). The keeper
 # program links it (apps/give), and apps/give/build.sh builds it to plain
-# JavaScript for the carried page, as apps/canon/build.sh builds canon-core;
+# JavaScript for the carried page, as apps/house-rules/build.sh builds canon-core;
 # cases.json is run against both builds (tests/cases.rs, ../fold.test.mjs).
 #
 # Pure: JSON in, JSON out, no clock, no I/O, so the same bytes decide on a

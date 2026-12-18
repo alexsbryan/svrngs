@@ -47,6 +47,7 @@ fn share_of(origin: SocketAddr, kind: &str) -> Share {
         refused: Vec::new(),
         upload: None,
         reads: Vec::new(),
+        declares: Default::default(),
         asks: None,
         sign_in: false,
         readers: false,

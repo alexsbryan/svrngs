@@ -308,7 +308,7 @@ test('what you lend, empty, says so beside the way to lend', async () => {
   assert.deepEqual(page.text('#lent > header'), ['What you lend Lend apps']);
   const hint = 'Click here to search your machine for apps you can share';
   assert.deepEqual(page.text('#running > p'), [hint]);
-  assert.deepEqual(page.text('#lent > p'), ['Nothing yet.']);
+  assert.deepEqual(page.text('#lent > p'), ['You lend nothing yet.']);
   assert.deepEqual([...page.all('#lent ul'), ...page.all('#using ul#borrowed')], []);
   assert.deepEqual(page.all('#using > p'), []);
   // The link in words looks, as the button does.

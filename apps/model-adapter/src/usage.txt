@@ -1,0 +1,1 @@
+model-adapter --listen <lent port> --owner <the owner's own port> --model <llama-server port> --secret <file holding the lend's secret> --data <dir> [--memory "<command printing available bytes>"]

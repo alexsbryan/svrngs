@@ -2,7 +2,7 @@
 resolver = "3"
 # Give's fold, svrngs-keeper and the iroh-device crates are here so the gate's
 # rustfmt, clippy and tests reach them; none links a svrngs crate (their Cargo.toml).
-members = ["crates/svrngs-core", "crates/svrngs-runtime", "crates/svrngs-node", "crates/svrngs-db", "crates/svrngs-kx", "crates/svrngs-contract", "crates/svrngs", "apps/give/fold", "apps/svrngs-keeper", "apps/iroh-device", "apps/iroh-device-linux", "xtask"]
+members = ["crates/svrngs-core", "crates/svrngs-runtime", "crates/svrngs-node", "crates/svrngs-db", "crates/svrngs-kx", "crates/svrngs-contract", "crates/svrngs", "apps/give/fold", "apps/house-rules/reader", "apps/svrngs-keeper", "apps/iroh-device", "apps/iroh-device-linux", "apps/model-adapter", "apps/airlock-sim", "xtask"]
 # Kept out, so cr-sqlite's bundle in vendor/cr-sqlite is a workspace of its
 # own and README.md's `cargo fetch --manifest-path` reaches it ("Work on
 # svrngs"). A worktree under .claude/worktrees is kept out too: cargo walks
@@ -23,7 +23,7 @@ svrngs-node = { path = "crates/svrngs-node" }
 svrngs-kx = { path = "crates/svrngs-kx" }
 svrngs-contract = { path = "crates/svrngs-contract" }
 blake3 = "1.8"
-ed25519-dalek = "2"
+ed25519-dalek = "3"
 hex = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

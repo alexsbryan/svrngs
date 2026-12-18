@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
-# build.sh — canon-core to plain JavaScript, for House rules (row canon-spike;
+# build.sh — canon-core and the door's reader (apps/house-rules/reader) to plain
+# JavaScript, for House rules (row canon-spike;
 # svrn-docs rings/current/CANON_IN_SVRNGS.md §3, WHAT_RUNS_AS_YOU.md §6).
 #
-#   apps/canon/build.sh            build, then prove: canon's fixtures replayed
-#                                  by canon-cli, the wasm and the JavaScript
-#   apps/canon/build.sh --measure  also time a house of 300 acts
-#   apps/canon/build.sh --vendor   also copy the proven build into
-#                                  apps/canon/vendor/ and pin its sha256s
-#   apps/canon/build.sh --check    only hold the wrapper to rustfmt and clippy
+#   apps/house-rules/build.sh            build, then prove: canon's fixtures replayed
+#                                  by canon-cli, the wasm and the JavaScript,
+#                                  and the door's reader's cases answered alike
+#   apps/house-rules/build.sh --measure  also time a house of 300 acts
+#   apps/house-rules/build.sh --vendor   also copy the proven build into
+#                                  apps/house-rules/vendor/ and pin its sha256s
+#   apps/house-rules/build.sh --check    only hold the wrapper to rustfmt and clippy
 #                                  (scripts/check.sh `canon's page`)
 #
 # canon is read from a checkout ($CANON, else ~/dev/canon, as scripts/ports.py
 # reads commonwealth-ai's), or, where it has no pinned commit, from canon's
 # public repository, fetched once into target/canon/git: by `git archive` of
 # the pinned commit alone, so a working tree never reaches the build. The
-# svrngs workspace never builds any of this: apps/canon/build/ is a
+# svrngs workspace never builds any of this: apps/house-rules/build/ is a
 # workspace of its own, which the gate's `canon's page` step checks.
 #
 # Needs Rust 1.95.0 with wasm32-unknown-unknown (canon's rust-toolchain.toml),
@@ -24,15 +26,17 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
 
-# canon release 0.5.0, tag v0.5.0, as adopted: "contract: adopt 1b178c6…
-# (release 0.5.0) as the standard" (b0f55ce). It counts a rule as a share of
-# whoever holds a scope when each proposal is written.
-PIN=1b178c6840c68ee92d6c20c67261db8342decbbf
+# canon release 0.8.0 and 11 commits after its tag v0.8.0: the commit the door's
+# reader of a house's approvals pins (apps/house-rules/reader/Cargo.toml), so the page
+# and the door read one canon (the operator, 2026-12-17: "no reason to stay
+# fixed on an old canon version"). It counts a rule as a share of whoever
+# holds a scope when each proposal is written.
+PIN=a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d
 BINARYEN=133
 CANON="${CANON:-$HOME/dev/canon}"
 REPO=https://github.com/alexsbryan/canon.git
 OUT="$ROOT/target/canon"
-VENDOR="$ROOT/apps/canon/vendor"
+VENDOR="$ROOT/apps/house-rules/vendor"
 
 MEASURE="" DO_VENDOR="" CHECK=""
 for a in "$@"; do
@@ -69,7 +73,7 @@ if [ "$(cat "$OUT/src/.commit" 2>/dev/null)" != "$PIN" ]; then
   if ! git -C "$CANON" cat-file -e "$PIN^{commit}" 2>/dev/null; then
     CANON="$OUT/git"
     git -C "$CANON" cat-file -e "$PIN^{commit}" 2>/dev/null || { git init -q --bare "$CANON" && git -C "$CANON" fetch -q --depth 1 "$REPO" "$PIN"; } \
-      || absent "no canon checkout here has $PIN (canon 0.5.0), and $REPO did not give it: set CANON to a canon checkout that has it"
+      || absent "no canon checkout here has $PIN (canon 0.8.0 and on, the reader's pin), and $REPO did not give it: set CANON to a canon checkout that has it"
   fi
   echo "canon at $PIN, from $CANON"
   rm -rf "$OUT/src" && mkdir -p "$OUT/src"
@@ -79,7 +83,7 @@ fi
 
 echo "the wrapper, for wasm32-unknown-unknown (release), held to rustfmt and clippy…"
 (
-  cd apps/canon/build
+  cd apps/house-rules/build
   export CARGO_TARGET_DIR="$OUT/cargo"
   cargo fmt --check
   cargo clippy --quiet --locked --target wasm32-unknown-unknown --all-targets -- -D warnings
@@ -113,14 +117,17 @@ echo "canon-cli at the same commit, canon's own governance bar there, and canon-
 )
 
 echo "the proof: every fixture replayed by canon-cli, the wasm and the JavaScript…"
-node apps/canon/build/prove.mjs "$OUT/cli/release/canon" "$OUT/src" "$WASM" "$OUT/canon.js"
+node apps/house-rules/build/prove.mjs "$OUT/cli/release/canon" "$OUT/src" "$WASM" "$OUT/canon.js"
+echo "and the door's reader: every case in apps/house-rules/reader/cases.json, answered by the wasm and the JavaScript as the reader answers it…"
+cargo test --quiet --locked -p house-rules-reader --test cases
+node apps/house-rules/room.test.mjs --wasm "$WASM" --js "$OUT/canon.js"
 
 size() { printf "%-16s %9d bytes, gzip -9 %8d\n" "$1" "$(wc -c <"$2")" "$(gzip -9c "$2" | wc -c)"; }
 size "wasm" "$WASM"
 size "JavaScript" "$OUT/canon.js"
 
 if [ -n "$MEASURE" ]; then
-  (cd apps/canon/build && CARGO_TARGET_DIR="$OUT/slim" \
+  (cd apps/house-rules/build && CARGO_TARGET_DIR="$OUT/slim" \
     cargo build --quiet --locked --release --target wasm32-unknown-unknown --no-default-features)
   SLIM="$OUT/slim/wasm32-unknown-unknown/release/canon_page.wasm"
   wasm-opt "$SLIM" --enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int \
@@ -130,17 +137,17 @@ if [ -n "$MEASURE" ]; then
   wasm2js -O "$OUT/slim.wasm" -o "$OUT/slim.js"
   size "wasm, no replay" "$SLIM"
   size "JS, no replay" "$OUT/slim.js"
-  node apps/canon/build/house.mjs "$WASM" "$OUT/canon.js" "$OUT/house.jsonl"
+  node apps/house-rules/build/house.mjs "$WASM" "$OUT/canon.js" "$OUT/house.jsonl"
   now=$(( $(tail -1 "$OUT/house.jsonl" | sed 's/.*"ts_unix":\([0-9]*\).*/\1/') + 3 * 86400 ))
-  (cd apps/canon/build && CARGO_TARGET_DIR="$OUT/cargo" \
+  (cd apps/house-rules/build && CARGO_TARGET_DIR="$OUT/cargo" \
     cargo run --quiet --locked --release --example time -- "$OUT/house.jsonl" "$now")
 fi
 
 if [ -n "$DO_VENDOR" ]; then
   mkdir -p "$VENDOR"
   cp "$OUT/canon.js" "$VENDOR/canon.js"
-  cp apps/canon/build/call.mjs "$VENDOR/call.mjs"
+  cp apps/house-rules/build/call.mjs "$VENDOR/call.mjs"
   cp "$OUT/src/LICENSE" "$VENDOR/LICENSE"
-  echo "vendored into apps/canon/vendor/; pin these in its README.md:"
+  echo "vendored into apps/house-rules/vendor/; pin these in its README.md:"
   (cd "$VENDOR" && shasum -a 256 canon.js call.mjs LICENSE)
 fi

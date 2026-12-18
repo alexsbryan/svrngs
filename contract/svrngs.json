@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "svrngs app contract",
-    "version": "1.1",
+    "version": "1.2",
     "description": "What an app asks of svrngs and what svrngs tells it: the calls a folder app makes at its own origin, the loopback routes a program asks, the headers svrngs sets and reads, the words it refuses with, and the limits on what an app asks.",
     "license": {
       "name": "AGPL-3.0-or-later",
@@ -932,6 +932,9 @@
             "$ref": "#/components/parameters/HeaderPages"
           },
           {
+            "$ref": "#/components/parameters/HeaderTerms"
+          },
+          {
             "$ref": "#/components/parameters/HeaderShare"
           },
           {
@@ -1100,6 +1103,14 @@
           "type": "string"
         }
       },
+      "HeaderTerms": {
+        "name": "x-svrngs-terms",
+        "in": "header",
+        "description": "Where the lend's lender declared what its service counts or reads, the allowances and conditions they set, read at this request: `{\"allowances\": [...], \"conditions\": [...]}` as JSON, ASCII. The service holds them itself: svrngs counts none of a service's units. Absent where nothing is declared.",
+        "schema": {
+          "type": "string"
+        }
+      },
       "HeaderShare": {
         "name": "x-svrngs-declared-share-bps",
         "in": "header",
@@ -1225,6 +1236,7 @@
           "x-svrngs-label",
           "x-svrngs-contract",
           "x-svrngs-pages",
+          "x-svrngs-terms",
           "x-svrngs-declared-share-bps",
           "x-svrngs-vouched",
           "x-svrngs-ask",

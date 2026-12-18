@@ -715,6 +715,161 @@ async fn a_readers_key_is_pasted_on_the_home_page_and_never_told() {
     }
 }
 
+/// **Each person's allowance is set, started again and cleared from the lend's row**, told what the door counts, in its unit.
+#[tokio::test]
+async fn an_allowance_is_set_started_again_and_cleared_from_the_lend_s_row() {
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (_alex, sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
+    tokio::time::timeout(timing::HANG_GUARD, sam.round())
+        .await
+        .expect("Sam's computer hears it lets Sam in");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    key_stand_in(listener);
+    on_wire::forward(&sam, port);
+    let at = lend::lends_dir(sam_dir.path());
+    std::fs::create_dir_all(&at).unwrap();
+    let body = serde_json::json!({ "port": port, "kind": "k", "groups": [NS] });
+    std::fs::write(at.join("film.json"), svrngs_node::node::approving(&body)).unwrap();
+    let (browser, home) = (
+        &Browser::of(&sam),
+        format!("svrngs.localhost:{}", sam.api_addr().port()),
+    );
+    let own =
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{home}\r\n");
+    let film = lend::LendName::parse("film").unwrap();
+    let set = || {
+        lend::read(sam_dir.path(), &film)
+            .unwrap()
+            .unwrap()
+            .terms
+            .allowances
+    };
+
+    let listed = ask(browser, "GET", &home, "/lent", &own, "").await.json();
+    let can = serde_json::json!({ "can": [{ "measure": "http-body-out", "unit": "GB", "per": 1_000_000_000u64 }], "set": [], "readings": [], "conditions": [] });
+    let row = listed["lent"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["name"] == "film")
+        .cloned();
+    assert_eq!(row.map(|l| l["measured"].clone()), Some(can), "{listed:#}");
+    for (to, period, per_person) in [
+        (
+            r#"{"allowance":["http-body-out",10000000000]}"#,
+            0,
+            Some(10_000_000_000),
+        ),
+        (r#"{"reset":"http-body-out"}"#, 1, Some(10_000_000_000)),
+        (
+            r#"{"allowance":["http-body-out",5000000000]}"#,
+            1,
+            Some(5_000_000_000),
+        ),
+        (r#"{"allowance":["http-body-out",null]}"#, 0, None),
+    ] {
+        let said = ask(
+            browser,
+            "POST",
+            &home,
+            "/lent",
+            &own,
+            &format!(r#"{{"lend":"film","to":{to}}}"#),
+        )
+        .await;
+        assert_eq!(said.status, 204, "{to}: {}", said.body);
+        let now = set();
+        assert_eq!(
+            now.first().map(|a| (a.period, a.per_person.get())),
+            per_person.map(|p| (period, p)),
+            "{to}: {now:?}"
+        );
+    }
+}
+
+/// **Declared units and readings are offered on a lend's row**, others refused. Planted: the declares check skipped.
+#[tokio::test]
+async fn what_a_service_declares_is_offered_and_nothing_else_is_kept() {
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (_alex, sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
+    tokio::time::timeout(timing::HANG_GUARD, sam.round())
+        .await
+        .expect("Sam's computer hears it lets Sam in");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    key_stand_in(listener);
+    on_wire::forward(&sam, port);
+    let at = lend::lends_dir(sam_dir.path());
+    std::fs::create_dir_all(&at).unwrap();
+    let body = serde_json::json!({ "port": port, "kind": "k", "groups": [NS],
+        "declares": { "measures": ["tokens"], "readings": ["model.idle_seconds"] } });
+    std::fs::write(at.join("model.json"), svrngs_node::node::approving(&body)).unwrap();
+    let (browser, home) = (
+        &Browser::of(&sam),
+        format!("svrngs.localhost:{}", sam.api_addr().port()),
+    );
+    let own =
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{home}\r\n");
+    let name = lend::LendName::parse("model").unwrap();
+    let read = || lend::read(sam_dir.path(), &name).unwrap().unwrap().terms;
+
+    let listed = ask(browser, "GET", &home, "/lent", &own, "").await.json();
+    let row = listed["lent"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["name"] == "model")
+        .cloned()
+        .unwrap();
+    let can = &row["measured"]["can"];
+    assert_eq!(
+        can[1],
+        serde_json::json!({ "measure": { "service": "tokens" }, "unit": "tokens", "per": 1 }),
+        "{row:#}"
+    );
+    assert_eq!(
+        row["measured"]["readings"],
+        serde_json::json!([{ "reading": "model.idle_seconds", "says": "model.idle_seconds", "unit": "", "per": 1 }]),
+        "{row:#}"
+    );
+    let post = |to: &str| format!(r#"{{"lend":"model","to":{to}}}"#);
+    for (to, status) in [
+        (r#"{"allowance":[{"service":"tokens"},100000]}"#, 204),
+        (r#"{"allowance":[{"service":"words"},100000]}"#, 403),
+        (
+            r#"{"condition":["model.idle_seconds",{"at_least":900}]}"#,
+            204,
+        ),
+        (r#"{"condition":["gpu.temperature",{"at_least":1}]}"#, 403),
+    ] {
+        let said = ask(browser, "POST", &home, "/lent", &own, &post(to)).await;
+        assert_eq!(said.status, status, "{to}: {}", said.body);
+    }
+    let terms = read();
+    assert_eq!(
+        terms.allowances.len(),
+        1,
+        "only the declared unit's allowance kept: {terms:?}"
+    );
+    assert_eq!(
+        terms.conditions.len(),
+        1,
+        "only the declared reading's condition kept: {terms:?}"
+    );
+    let dropped = ask(
+        browser,
+        "POST",
+        &home,
+        "/lent",
+        &own,
+        &post(r#"{"condition":["model.idle_seconds",null]}"#),
+    )
+    .await;
+    assert_eq!(dropped.status, 204, "{}", dropped.body);
+    assert!(read().conditions.is_empty(), "the condition dropped");
+}
+
 /// **A header the door adds to each request is given on the home page** (DESIGN §3, call 4); values never shown.
 /// Planted: wrong dir; `x-svrngs-key`.
 #[tokio::test]
@@ -2431,5 +2586,181 @@ async fn the_home_page_says_where_svrngs_is_and_what_holds_its_port() {
     assert_eq!(held["run"], "svrngs restart", "{held}");
     let words = held["said"].as_str().unwrap();
     assert!(words.starts_with(&format!("Port {chosen}, where you keep svrngs, is held by test in ~/test, so svrngs is at http://svrngs.localhost:{bound}/ for now")), "{words}");
+    alex.net().close().await;
+}
+
+/// A service on `port`'s listener that says of itself `says` at `/svrngs.json`, linked from `/` (RFC 8631); each ask
+/// answered once and closed.
+fn says_itself(running: std::net::TcpListener, says: &'static str) {
+    running.set_nonblocking(true).unwrap();
+    let listener = tokio::net::TcpListener::from_std(running).unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                let mut head = vec![0u8; 4096];
+                let n = sock.read(&mut head).await.unwrap_or(0);
+                let asked = String::from_utf8_lossy(&head[..n]).to_string();
+                let body = if asked.starts_with("GET /svrngs.json") {
+                    says
+                } else {
+                    "{}"
+                };
+                let answer = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nLink: </svrngs.json>; rel=\"service-desc\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = sock.write_all(answer.as_bytes()).await;
+            });
+        }
+    });
+}
+
+/// **What a service says of itself is reviewed, and the terms chosen with the yes hold from its first use**; a changed
+/// one is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_yes() {
+    const SAYS: &str = r#"{"svrngs":{"v":1,"counts":["tokens"],"readings":[{"reading":"model.idle_seconds","says":"time since you last used it","unit":"minutes","per":60}],"governed":{"v":1,"resource":"oven","commands":[{"verb":"bake"}]}}}"#;
+    let dir = tempfile::tempdir().unwrap();
+    let alex = on_wire::start(1, dir.path()).await;
+    let alex_is = (
+        svrngs_node::Person::parse("alex").unwrap(),
+        vec![svrngs_node::actor_of(&signing(1))],
+    );
+    let bo_is = (
+        svrngs_node::Person::parse("bo").unwrap(),
+        vec![svrngs_node::actor_of(&signing(2))],
+    );
+    alex.rail()
+        .set_seed(NS, &Roster::new([alex_is, bo_is].into_iter().collect()))
+        .unwrap();
+    let home = format!("svrngs.localhost:{}", alex.api_addr().port());
+    let own =
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{home}\r\n");
+    let running = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = running.local_addr().unwrap().port();
+    on_wire::answers(&alex, port, Ok(svrngs_node::node::answering()));
+    says_itself(running, SAYS);
+    let body = format!(
+        r#"{{"port":{port},"name":"oven","kind":"oven","groups":["{NS}"],"pid":1,"start":1,"keeps":""}}"#
+    );
+    let review = ask(&Browser::of(&alex), "POST", &home, "/running", &own, &body).await;
+    let reviewed = review.json();
+    assert_eq!(
+        reviewed["says"]["governed"]["resource"], "oven",
+        "{reviewed}"
+    );
+    let units: Vec<_> = (reviewed["measured"]["can"].as_array().unwrap().iter())
+        .map(|c| c["unit"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(units, ["GB", "tokens"], "what can be counted, in its units");
+    let token = reviewed["token"].as_str().expect("a review").to_owned();
+    let says: serde_json::Value = serde_json::from_str(SAYS).unwrap();
+    let yes = |said: &serde_json::Value, requires: &str| {
+        format!(
+            r#"{},"token":"{token}","says":{},"allowances":[[{{"service":"tokens"}},100000]],"requires":[{requires}],"conditions":[{{"reading":"model.idle_seconds","bound":{{"at_least":900}}}}]}}"#,
+            body.trim_end_matches('}'),
+            said
+        )
+    };
+    // A house required of what takes no commands, or a description other than the one reviewed: refused, nothing lent.
+    let mut other = says["svrngs"].clone();
+    other["governed"]["commands"][0]["verb"] = "burn".into();
+    let changed = ask(
+        &Browser::of(&alex),
+        "POST",
+        &home,
+        "/running/confirm",
+        &own,
+        &yes(&other, &format!("\"{NS}\"")),
+    )
+    .await;
+    assert_eq!(changed.status, 400, "{}", changed.json());
+    assert!(
+        changed
+            .json()
+            .to_string()
+            .contains("changed since you looked"),
+        "{}",
+        changed.json()
+    );
+    let oven = lend::LendName::parse("oven").unwrap();
+    assert!(
+        lend::read(dir.path(), &oven).unwrap().is_none(),
+        "nothing lent"
+    );
+
+    let unread = yes(&says["svrngs"], &format!("\"{NS}\"")).replace(
+        r#""reading":"model.idle_seconds","bound""#,
+        r#""reading":"model.mood","bound""#,
+    );
+    let unread = ask(
+        &Browser::of(&alex),
+        "POST",
+        &home,
+        "/running/confirm",
+        &own,
+        &unread,
+    )
+    .await;
+    assert_eq!(
+        unread.status,
+        400,
+        "a condition on what it doesn't read: {}",
+        unread.json()
+    );
+    assert!(
+        lend::read(dir.path(), &oven).unwrap().is_none(),
+        "nothing lent"
+    );
+    let lent = ask(
+        &Browser::of(&alex),
+        "POST",
+        &home,
+        "/running/confirm",
+        &own,
+        &yes(&says["svrngs"], &format!("\"{NS}\"")),
+    )
+    .await;
+    assert_eq!(lent.status, 200, "{}", lent.json());
+    let terms = lend::read(dir.path(), &oven).unwrap().unwrap().terms;
+    let governed = terms.governed.expect("its commands, as it said them");
+    assert_eq!(
+        governed
+            .requires
+            .iter()
+            .map(|g| g.as_str())
+            .collect::<Vec<_>>(),
+        [NS],
+        "the house chosen with the yes"
+    );
+    assert_eq!(
+        terms.allowances.len(),
+        1,
+        "the allowance chosen with the yes, in force from its first use"
+    );
+    assert_eq!(terms.allowances[0].per_person.get(), 100_000);
+    // What it asks the house, for Alex to paste into its app (door.rs `request`): Alex lends, Bo may command, none
+    // agreed yet.
+    let listed = ask(&Browser::of(&alex), "GET", &home, "/lent", &own, "")
+        .await
+        .json();
+    let oven = (listed["lent"].as_array().unwrap().iter())
+        .find(|l| l["name"] == "oven")
+        .expect("oven listed");
+    assert_eq!(
+        oven["measured"]["requests"],
+        serde_json::json!([{ "v": 1, "group": NS, "lender": svrngs_node::actor_of(&signing(1)), "resource": "oven",
+            "commands": [{ "verb": "bake" }], "people": [{ "key": svrngs_node::actor_of(&signing(2)), "name": "bo" }],
+            "agreed": { svrngs_node::actor_of(&signing(2)): [] } }]),
+        "{oven}"
+    );
+    // house-review: the owner active on the first request must already hold it back, so the condition is chosen here too.
+    assert_eq!(
+        serde_json::to_value(&terms.conditions).unwrap(),
+        serde_json::json!([{ "reading": "model.idle_seconds", "bound": { "at_least": 900 } }]),
+        "the condition chosen with the yes, in force from its first use"
+    );
+    assert_eq!(
+        terms.declares.shown[0].unit,
+        serde_json::from_value(serde_json::json!("minutes")).unwrap()
+    );
     alex.net().close().await;
 }

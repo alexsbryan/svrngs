@@ -14,11 +14,15 @@ phone in your group, so nobody keeps a server on and nobody keeps the book.
   ([open one up](../../docs/guide/examples.md#2-open-one-up)).
 
 Underneath it is [canon](https://github.com/alexsbryan/canon), a library for
-a group's rules, at its release 0.5.0. canon decides every answer the page
+a group's rules, at its release 0.8.0 and on, the commit the door reads a
+house's approvals with. canon decides every answer the page
 gives: what is a rule, what is still waiting, who has a say. The page only
 says those answers in plain words. svrngs carries the entries in your
-group's record and vouches for who wrote each one; it never reads a rule or
-enforces one (svrn-docs `rings/current/CANON_IN_SVRNGS.md`).
+group's record and vouches for who wrote each one. It reads no rule and
+enforces none (svrn-docs `rings/current/CANON_IN_SVRNGS.md`), with one
+exception: a lend whose lender asked for a house's agreement reads that
+house's approvals of its exact commands, and its door lets a command through
+only while one stands ([Commands on shared things](#commands-on-shared-things)).
 
 ## How it works
 
@@ -39,14 +43,44 @@ when someone joins today, and the house itself never has a say.
 Each entry is the person svrngs says wrote it. An entry written through
 someone else's computer says so: "bo, through dee's computer".
 
+## Commands on shared things
+
+A shared printer or model can ask that a house agree to each exact command
+as well as its lender (a governed lend's `requires`). The page's section
+"What your house lets people do with shared things" asks once how your house
+approves those, and that choice is adopted as any change is. Each approval
+then waits in "What's proposed", with Agree and Object, until the way your
+house chose says it holds; then it is listed with "Propose withdrawing it". The ask starts on the lend's own page,
+which gives its lender a request to paste here. The page shows it in words,
+refuses one for another house or from anyone but its lender, and writes
+nothing until its lender presses Propose, then Put it before your house.
+What the page says of each is the door's own reading (`reader/`, built into
+`vendor/` with canon), never canon's fold, so the page cannot show an
+approval the door would not keep.
+
+An approval counts only as its lender's own: put forward under the lender's
+key, never by anyone else or on the lender's behalf. The page names someone in
+your house as your group's record does. Anyone else it names as their lender
+did, beside the end of their ID, with each ID whole under "Full IDs": that
+name is the lender's word, and nothing checks it.
+
+An entry the reader can't read means nothing is approved, on the page as at
+the door. So does one it can't tie to a single person's key: written through
+someone else's computer, written by a svrngs too old to give a key, or under
+a name two keys hold in your house. This is a known limit, and a blunt one:
+any such entry among your house's rules, even about something else, leaves
+its commands unapproved, and the page has no way yet to set that entry
+aside. Ordinary rules are not held to it: they still count each person by
+name.
+
 ## What waits
 
 canon can also draw people by lot, rotate a shared thing, and let a smaller
 group decide its own corner. The page offers none of these yet. In canon
 0.5.0 the house, which gives everyone their say, would be counted among the
 people in those draws and rotations (canon `draw.rs:179-183`,
-`allot.rs:200-205`, `policy.rs:537-552`). They wait for a canon that counts
-only people there.
+`allot.rs:200-205`, `policy.rs:537-552`); whether 0.8.0 still does is not
+yet checked. They wait for a canon that counts only people there.
 
 ## The files
 
@@ -59,6 +93,8 @@ only people there.
   (`vendor/README.md`), with canon's licence, the GNU AGPL 3.0.
 - `build.sh`, `build/`: how `vendor/` is built and proven against canon's
   own command line.
+- `reader/`: the door's reader of the commands room, and `reader/cases.json`,
+  answered alike by it and by `vendor/` (`room.test.mjs`).
 - `laws.test.mjs`, `page.test.mjs`, `canon.test.mjs`: the laws house.js
   keeps, the page in Chromium and in WebKit as an iPhone, and the vendored
   build checked byte for byte. `scripts/check.sh` runs them.

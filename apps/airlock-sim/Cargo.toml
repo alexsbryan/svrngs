@@ -1,0 +1,22 @@
+# airlock-sim: the printer house access demo 3 lends (svrn-docs rings/current/HOUSE_ACCESS_RIGOR.md §3). It takes the
+# exact commands the door lets through and still drops one locally when its own sensor reads 260 °C or more, or has no
+# fresh reading; a dropped command is never queued. Every effect and drop is logged for an independent look.
+#
+# It links no svrngs crate. A member of the workspace only so the gate's rustfmt, clippy and tests reach it.
+[package]
+name = "airlock-sim"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[dependencies]
+bytes = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -350,6 +350,7 @@ fn the_home_page_and_a_lend_answer_at_one_address_across_a_restart() {
         refused: Vec::new(),
         upload: None,
         reads: Vec::new(),
+        declares: Default::default(),
         asks: None,
         sign_in: false,
         readers: false,

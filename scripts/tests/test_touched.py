@@ -86,7 +86,7 @@ class Plans(unittest.TestCase):
     # folder. Planted, watched failing: the folder left to the cheap steps.
     def test_a_crate_of_its_own_reaches_the_step_that_builds_it(self):
         self.assertIn("doc bundle", plan("apps/doc/bundle/entry.js")[0])
-        self.assertIn("canon's page", plan("apps/canon/build/src/lib.rs")[0])
+        self.assertIn("canon's page", plan("apps/house-rules/build/src/lib.rs")[0])
 
     def test_what_the_cheap_steps_alone_read_reaches_no_slow_one(self):
         self.assertEqual(plan("docs/DESIGN.md", "scripts/lean_check.py", ".github/workflows/check.yml"), (set(), ""))
@@ -115,7 +115,7 @@ class Plans(unittest.TestCase):
             with self.subTest(path=path):
                 steps, tests = plan(path)
                 self.assertEqual(steps, EVERY)
-                self.assertTrue(tests.startswith("-p give-fold -p iroh-device -p svrngs -p svrngs-contract -p svrngs-core -p svrngs-db -p svrngs-keeper -p svrngs-kx -p svrngs-node -p svrngs-runtime --lib --bins"))
+                self.assertTrue(tests.startswith("-p give-fold -p house-rules-reader -p iroh-device -p model-adapter -p svrngs -p svrngs-contract -p svrngs-core -p svrngs-db -p svrngs-keeper -p svrngs-kx -p svrngs-node -p svrngs-runtime --lib --bins"))
                 self.assertLessEqual(SITE | {"canaries", "scale", "internet", "cases"}, binaries(tests))
                 self.assertNotIn("xenia", binaries(tests))  # no step of the gate runs it
         self.assertLessEqual(SITE, binaries(plan("web/tests/nothing-names-this.mjs")[1]))

@@ -172,7 +172,7 @@ export function KeepRunning({ lend, who, home }) {
   if ((lend.sharing ?? 0) === 0) return null;
   const doing = { state: at === 'starting' ? 'busy' : 'idle' };
   const line = `svrngs keep ${lend.sharing} -- `;
-  const offer = html`<p>${who && `${who} can open it only while it’s running. `}svrngs can keep it running, even after a restart.
+  const offer = html`<p>${who && `${who} can open it only while it’s running. `}If it starts again on its own, like an app you open, skip this. Otherwise svrngs can keep it running, even after a restart.
     Stop your copy. In the terminal you started it in, press Up to bring its command back and Ctrl+A to go to its start, paste this, and press Enter:</p>
     <p><code>${line}</code> <${Copy} text=${line} words=${{ copy: 'Copy', copied: 'Copied.', unwritten: 'Select it to copy it.' }} /></p>
     <p>Didn’t start it in a terminal? <${Act} words="Keep it running" doing=${doing} on=${{ type: 'keep' }} send=${send} /></p>`;

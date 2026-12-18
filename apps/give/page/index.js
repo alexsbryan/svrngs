@@ -36,7 +36,7 @@ const TO = 'svrngs-to';
 const reached = new Map();
 const fold = bind(build);
 // Each decision, at debug in the console, never on the page (AGENTS.md 1),
-// as House rules traces its own (apps/canon/index.js).
+// as House rules traces its own (apps/house-rules/index.js).
 const trace = (what, fields = {}) => console.debug('Give:', what, JSON.stringify(fields));
 const told = new Set();
 const app = document.getElementById('app');

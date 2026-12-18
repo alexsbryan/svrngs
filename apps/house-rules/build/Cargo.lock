@@ -13,7 +13,7 @@ dependencies = [
 
 [[package]]
 name = "canon-core"
-version = "0.5.0"
+version = "0.8.0"
 dependencies = [
  "ed25519-compact",
  "serde",
@@ -22,8 +22,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "canon-institution"
+version = "0.8.0"
+dependencies = [
+ "canon-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "canon-page"
 version = "0.1.0"
+dependencies = [
+ "canon-core",
+ "canon-readers",
+ "house-rules-reader",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "canon-readers"
+version = "0.8.0"
 dependencies = [
  "canon-core",
  "serde",
@@ -79,6 +99,16 @@ checksum = "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
 dependencies = [
  "typenum",
  "version_check",
+]
+
+[[package]]
+name = "house-rules-reader"
+version = "0.1.0"
+dependencies = [
+ "canon-core",
+ "canon-institution",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

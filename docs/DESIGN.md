@@ -87,7 +87,7 @@ app, for the next developer to copy and bend: Money, a group's shared book
 (`apps/expenses/`); Events, a post and who came (`apps/events/`); the
 grapevine, an ask carried from group to group by the people in both, where
 a developer adds a kind of ask in one file (`apps/grapevine/`); House
-rules, where a house decides its rules (`apps/canon/`); and Give, an app
+rules, where a house decides its rules (`apps/house-rules/`); and Give, an app
 the group keeps on one member's computer at a time, a carried page and a
 program of its own beside svrngs (`apps/give/`). Never the finished
 apps: the community builds those. Each example is a folder to use, open
@@ -1177,10 +1177,27 @@ a permanent refusal for its own set and continues to the new one.
 Ordinary sync still asks for missing twins and advances its marks as before.
 
 **House rules** is the carried app where a house decides its rules
-(`apps/canon/`, brought as `House-rules`; `apps/canon/README.md`).
+(`apps/house-rules/`, brought as `House-rules`; `apps/house-rules/README.md`).
 canon-core, built to plain JavaScript, decides every answer on it: what is
 a rule, what waits, who has a say. svrngs carries its entries and vouches
-for who wrote them; it neither reads nor enforces a rule. The house's people
+for who wrote them. It reads one kind of rule only, and only for a lend that
+asks: a governed lend's `requires` names the groups whose approval each
+exact command needs as well as its lender's (svrn-docs
+`rings/current/HOUSE_ACCESS_RIGOR.md` §3). For each command the door reads
+that group's House rules entries and hands them, with who stood when, to
+House rules' own reader (`apps/house-rules/reader`, pure, linked as Give's fold
+is): canon's institution reader (canon 0.8.0 `adopted`) in the room
+`house.commands` the house adopted it for, so an approval is adopted or
+lifted there only as the procedure the house chose for that room says, never
+by undoing that procedure under the older reading; an approval is a rule whose text is
+canonical JSON naming the lender, resource, verb, key and people, and
+nothing else counts. The door matches those to the lend, and eudoxia
+composes the lender's yes and each house's answer when the command is
+admitted, and again once its connection to the service is open, last before
+it is handed over (door.rs `handoff`): a withdrawal the door knows of by
+then sends nothing, and one after the handoff is said as sent, since the
+command may have run (`crates/svrngs-node/src/door/governed/`). House rules' page reads the room with the same reader, built into its JavaScript with canon, so the page never shows an approval the door would not keep. A listed key names no person, so
+it sends a governed lend no command. The house's people
 are the house: from `spans`, every computer builds canon's own grants of a
 say in memory — a `house:<group>` grant at each `joined`, a withdrawal at
 each `left` — and records none of them. The first person to open it answers

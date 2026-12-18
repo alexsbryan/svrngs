@@ -575,6 +575,10 @@ fn port_lend(name: &str, groups: &[&str]) -> Lend {
             limit: NonZeroU16::new(3),
             refused: Vec::new(),
             upload: None,
+            allowances: Vec::new(),
+            declares: Default::default(),
+            conditions: Vec::new(),
+            governed: None,
             reads: Vec::new(),
             sign_in_with_svrngs: None,
             asks: None,
@@ -3160,7 +3164,12 @@ async fn a_set_counts_a_person_once_under_its_main() {
 #[test]
 fn the_headers_the_door_tells_a_service_are_the_document_s_and_its_the_door_s() {
     let (_dir, rail) = held(1, &[(HOUSE, &[("ada", &[1]), ("bo", &[2])])]);
-    let app = port_lend("app", &[HOUSE]);
+    // A lend that declares what its service counts, so the terms it is told are among them.
+    let mut app = port_lend("app", &[HOUSE]);
+    app.terms
+        .declares
+        .measures
+        .push(crate::lend::Program::parse("tokens").unwrap());
     let bo = (HOUSE.to_string(), Person::parse("bo").unwrap());
     let page = Some(Label::of(&[2; 32], "board"));
     let asker = Asker::new(PersonKey(actor(2)), actor(2), bo, page);
@@ -3190,4 +3199,83 @@ fn the_headers_the_door_tells_a_service_are_the_document_s_and_its_the_door_s() 
         told,
         "contract/svrngs.yaml's lentRequest headers, then the door's"
     );
+}
+
+/// A hold never closed counts at its maximum; a close frees only its unused part, once. Planted: an open hold counted as 0.
+#[tokio::test]
+async fn a_hold_never_closed_counts_at_its_maximum_and_a_close_frees_the_rest_once() {
+    let (usage, _ended) = usage::Usage::spawn(None);
+    let account = |want| ("shelf/kim/http-body-out/0".to_string(), 100, 1..=want);
+    let (lost, held) = usage.reserve(account(70)).await.unwrap();
+    assert_eq!(held, 70);
+    assert_eq!(
+        usage.reserve(account(31)).await.unwrap().1,
+        30,
+        "70 held, so 30 are left"
+    );
+    assert_eq!(
+        usage.reserve(account(1)).await.unwrap().1,
+        0,
+        "spent and held fill the limit"
+    );
+    usage.close(lost, 50);
+    usage.close(lost, 10);
+    assert_eq!(
+        usage.reserve(account(100)).await.unwrap().1,
+        20,
+        "50 spent, 30 held: the second close frees nothing"
+    );
+}
+
+/// APP_CONTRACT "Measured use"'s test for each unit and overfitting check 3. Planted: the limit fixed at 100 in `reserve`.
+#[tokio::test]
+async fn the_shared_allowance_test_holds_on_one_durable_meter() {
+    let dir = tempfile::tempdir().unwrap();
+    let (usage, ended) = usage::Usage::spawn(Some(dir.path().to_path_buf()));
+    let ask = |who: &str, limit, want| (format!("model/{who}/tokens/0"), limit, want..=want);
+    let held = |at: Option<(i64, u64)>| at.unwrap().1;
+    let (first, _) = usage.reserve(ask("kim", 100, 70)).await.unwrap();
+    assert_eq!(
+        held(usage.reserve(ask("kim", 100, 31)).await),
+        0,
+        "another device of Kim's fails at 31"
+    );
+    let (second, got) = usage.reserve(ask("kim", 100, 30)).await.unwrap();
+    assert_eq!(got, 30, "and fits at 30");
+    usage.close(first, 50);
+    usage.close(first, 0);
+    assert_eq!(
+        held(usage.reserve(ask("kim", 100, 21)).await),
+        0,
+        "exactly 20 free; a second close freed nothing"
+    );
+    let (cancelled, _) = usage.reserve(ask("kim", 100, 20)).await.unwrap();
+    usage.close(cancelled, 0);
+    assert_eq!(
+        held(usage.reserve(ask("bo", 100, 100)).await),
+        100,
+        "Bo's balance is his own"
+    );
+    // The second receipt is lost: restarted, its 30 stay held until resolved.
+    let _ = second;
+    drop((usage, ended));
+    let (usage, _ended) = usage::Usage::spawn(Some(dir.path().to_path_buf()));
+    assert_eq!(
+        held(usage.reserve(ask("kim", 100, 21)).await),
+        0,
+        "50 spent and 30 held after the restart"
+    );
+    assert_eq!(
+        held(usage.reserve(ask("kim", 100, 20)).await),
+        20,
+        "the cancelled hold freed its 20"
+    );
+    // Overfitting check 3: 70 held, none spent; the limit lowered from 100 to 99.
+    let (_held, _) = usage.reserve(ask("jo", 100, 70)).await.unwrap();
+    assert_eq!(
+        held(usage.reserve(ask("jo", 99, 30)).await),
+        0,
+        "30 fails under 99"
+    );
+    assert_eq!(held(usage.reserve(ask("jo", 99, 29)).await), 29, "29 fits");
 }

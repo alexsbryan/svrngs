@@ -849,6 +849,7 @@ impl Here<'_> {
             refused: Vec::new(),
             upload: None,
             reads: Vec::new(),
+            declares: Default::default(),
             asks: None,
             sign_in: false,
             readers: false,

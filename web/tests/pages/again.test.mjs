@@ -332,7 +332,7 @@ test('a lend from what runs here is in the index and in What you lend at once', 
     'Your group’s terms, as ben wrote in house’s programs/notes.txt: readers: key x-notes-key.',
   ]);
   assert.equal(posted.length, 1);
-  assert.deepEqual(at.text('#lent > p'), ['Nothing yet.']);
+  assert.deepEqual(at.text('#lent > p'), ['You lend nothing yet.']);
   await at.press(`${row} button`, 'Yes, lend it');
   assert.deepEqual(posted, [
     {
@@ -346,6 +346,10 @@ test('a lend from what runs here is in the index and in What you lend at once', 
       start: null,
       keeps: null,
       save: false,
+      says: null,
+      allowances: [],
+      requires: [],
+      conditions: [],
     },
     {
       port,
@@ -359,6 +363,10 @@ test('a lend from what runs here is in the index and in What you lend at once', 
       token: 'reviewed',
       keeps: null,
       save: false,
+      says: null,
+      allowances: [],
+      requires: [],
+      conditions: [],
     },
   ]);
   assert.deepEqual(at.text(`${row} p.lit`), ['Lent to house.']);
@@ -469,7 +477,7 @@ test('a lend shared while it runs offers to keep it running, and Start carries i
   );
   const row = () => at.text('#lent')[0];
   const offer =
-    'house can open it only while it’s running. svrngs can keep it running, even after a restart.';
+    'house can open it only while it’s running. If it starts again on its own, like an app you open, skip this. Otherwise svrngs can keep it running, even after a restart.';
   const terminal = ` Stop your copy. In the terminal you started it in, press Up to bring its command back and Ctrl+A to go to its start, paste this, and press Enter:svrngs keep ${port} -- Copy`;
   assert.deepEqual(at.text('#lent [role=group]'), [
     `${offer}${terminal}Didn’t start it in a terminal? Keep it running`,

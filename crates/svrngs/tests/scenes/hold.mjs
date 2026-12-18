@@ -35,6 +35,7 @@
 //     {"shown": selector}                       until it is on the page and
 //                                               a person can see it
 //     {"fill": selector, "value"}               type into it, as a paste
+//     {"select": selector, "value"}             choose the option of that value
 //     {"press": key, "on": selector}            a key pressed in it
 //     {"tab": words, "until"?: re}              follow the link with those
 //                                               words to the tab it opens,
@@ -160,6 +161,7 @@ async function step(person, s) {
     return;
   }
   if (s.check) return page.locator(s.check).first().check({ timeout: HANG_GUARD_MS });
+  if (s.uncheck) return page.locator(s.uncheck).first().uncheck({ timeout: HANG_GUARD_MS });
   if (s.see)
     return page
       .locator(s.see)
@@ -167,7 +169,12 @@ async function step(person, s) {
       .waitFor({ timeout: Math.max(s.within ?? 0, HANG_GUARD_MS) });
   if (s.shown)
     return page.locator(s.shown).first().waitFor({ state: 'visible', timeout: HANG_GUARD_MS });
+  // What an input holds, as its person would copy it (airlock.rs: the request a lend page gives its lender).
+  if (s.read)
+    return { value: await page.locator(s.read).first().inputValue({ timeout: HANG_GUARD_MS }) };
   if (s.fill) return page.locator(s.fill).first().fill(s.value, { timeout: HANG_GUARD_MS });
+  if (s.select)
+    return page.locator(s.select).first().selectOption(s.value, { timeout: HANG_GUARD_MS });
   if (s.press) return page.locator(s.on).first().press(s.press, { timeout: HANG_GUARD_MS });
   if (s.tab) {
     const [tab] = await Promise.all([

@@ -1,5 +1,5 @@
-//! canon-core JSON in and out, built by apps/canon/build.sh to plain JavaScript: a carried page gets no
-//! `'wasm-unsafe-eval'` (scripts/trust_floor.txt).
+//! canon-core JSON in and out, built by apps/house-rules/build.sh to plain JavaScript: a carried page gets no
+//! `'wasm-unsafe-eval'` (trust_floor.txt).
 
 use std::cell::RefCell;
 
@@ -27,6 +27,18 @@ mod cmds {
     pub fn has(_: &[String], _: &str) -> bool {
         unreachable!("canon-cli's command line: the wrapper never runs it")
     }
+    macro_rules! or_fail {
+        ($e:expr) => {
+            match $e {
+                Ok(v) => v,
+                Err(e) => return $crate::cmds::fail(e),
+            }
+        };
+    }
+    pub(crate) use or_fail;
+    pub fn print_json<T: ?Sized>(_: &T) {
+        unreachable!("canon-cli's command line: the wrapper never runs it")
+    }
     pub fn positionals(_: &[String]) -> Vec<&str> {
         unreachable!("canon-cli's command line: the wrapper never runs it")
     }
@@ -36,7 +48,16 @@ mod cmds {
 }
 #[cfg(feature = "replay")]
 mod store {
-    pub const FILE: &str = "acts.jsonl";
+    pub fn raw(_: &std::path::Path) -> Result<String, String> {
+        unreachable!("canon-cli's command line: the wrapper never runs it")
+    }
+    pub fn materialize(_: &std::path::Path, _: &canon_core::Log) -> std::io::Result<()> {
+        unreachable!("canon-cli's command line: the wrapper never runs it")
+    }
+    #[cfg(test)]
+    pub fn file(_: &std::path::Path) -> std::path::PathBuf {
+        unreachable!("canon-cli's command line: the wrapper never runs it")
+    }
     pub fn now() -> i64 {
         unreachable!("canon-cli's command line: the wrapper never runs it")
     }
@@ -85,6 +106,13 @@ enum Request {
         kind: Value,
         ts_unix: i64,
         actor: String,
+    },
+    /// A house's commands room, read by the door's own reader (apps/house-rules/reader `room`), from svrngs's answer.
+    Room {
+        group: String,
+        entries: Vec<Value>,
+        spans: Vec<house_rules_reader::Span>,
+        at: i64,
     },
     /// `canon replay <dir> --json`: a scenario over a seed, step by step.
     #[cfg(feature = "replay")]
@@ -157,6 +185,18 @@ fn answer(r: Request) -> Result<Value, String> {
             let kind: ActKind = serde_json::from_value(kind).map_err(|e| e.to_string())?;
             let line = Log::from_acts(vec![Act::new(kind, ts_unix, actor)]).render();
             Ok(json!(line))
+        }
+        Request::Room {
+            group,
+            entries,
+            spans,
+            at,
+        } => {
+            let room = house_rules_reader::room(&group, &entries, &spans, at)?;
+            let each =
+                |(id, command, status)| json!({ "id": id, "command": command, "status": status });
+            let approvals: Vec<_> = room.iter().flatten().cloned().map(each).collect();
+            Ok(json!({ "adopted": room.is_some(), "approvals": approvals }))
         }
         #[cfg(feature = "replay")]
         Request::Replay { seed, scenario } => {

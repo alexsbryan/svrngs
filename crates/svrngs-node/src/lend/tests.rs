@@ -146,6 +146,10 @@ fn lend(name: &str, port: u16) -> Lend {
             limit: NonZeroU16::new(3),
             refused: vec![refused("/admin")],
             upload: None,
+            allowances: Vec::new(),
+            declares: Default::default(),
+            conditions: Vec::new(),
+            governed: None,
             reads: Vec::new(),
             sign_in_with_svrngs: None,
             asks: None,
@@ -544,6 +548,7 @@ fn offered(groups: Option<Vec<String>>, carried: Option<&str>) -> Offered {
     Offered {
         token: None,
         trusts: Vec::new(),
+        measured: None,
         mine: None,
         holds: None,
         links: None,
@@ -1495,5 +1500,73 @@ fn a_lenders_hold_is_eudoxia_s_and_as_before() {
                 }
             }
         }
+    }
+}
+
+/// A governed declaration never falls back: a bad one refuses the lend; an edit keeps it. Planted: dropped on write.
+#[test]
+fn a_governed_declaration_is_kept_through_an_edit_and_never_read_as_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let lends = lends_dir(dir.path());
+    std::fs::create_dir_all(&lends).unwrap();
+    let name = LendName::parse("printer").unwrap();
+    let command = serde_json::json!([{ "verb": "list_files" }]);
+    let write = |governed: serde_json::Value| {
+        let body =
+            serde_json::json!({ "port": 9, "kind": "airlock", "groups": [], "governed": governed });
+        std::fs::write(lends.join("printer.json"), body.to_string()).unwrap();
+    };
+    for (governed, why) in [
+        (
+            serde_json::json!({ "v": 2, "resource": "printer", "commands": command }),
+            "another version",
+        ),
+        (serde_json::Value::Null, "null"),
+        (serde_json::json!({}), "empty"),
+        (
+            serde_json::json!({ "v": 1, "resource": "printer", "commands": command, "extra": 1 }),
+            "an unknown key",
+        ),
+    ] {
+        write(governed);
+        assert!(read(dir.path(), &name).is_err(), "{why} refuses the lend");
+    }
+    write(serde_json::json!({ "v": 1, "resource": "printer", "commands": command }));
+    let lent = read(dir.path(), &name).unwrap().unwrap();
+    assert!(lent.terms.governed.is_some());
+    mutate(dir.path(), &name, |lend| {
+        lend.terms.limit = std::num::NonZeroU16::new(2)
+    })
+    .unwrap();
+    let text = std::fs::read_to_string(lends.join("printer.json")).unwrap();
+    let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        file["governed"]["commands"], command,
+        "kept in its Head through an edit: {text}"
+    );
+    assert!(read(dir.path(), &name)
+        .unwrap()
+        .unwrap()
+        .terms
+        .governed
+        .is_some());
+}
+
+/// Exact commands are HTTP's: a raw port declaring them refuses the lend, never serves its bytes unread.
+#[test]
+fn a_raw_port_declaring_exact_commands_refuses_the_lend() {
+    let dir = tempfile::tempdir().unwrap();
+    let lends = lends_dir(dir.path());
+    std::fs::create_dir_all(&lends).unwrap();
+    let name = LendName::parse("printer").unwrap();
+    let governed = serde_json::json!({ "v": 1, "resource": "printer", "commands": [{ "verb": "list_files" }] });
+    for raw in [None, Some("tcp")] {
+        let mut body =
+            serde_json::json!({ "port": 9, "kind": "airlock", "groups": [], "governed": governed });
+        if let Some(raw) = raw {
+            body["raw"] = raw.into();
+        }
+        std::fs::write(lends.join("printer.json"), body.to_string()).unwrap();
+        assert_eq!(read(dir.path(), &name).is_err(), raw.is_some(), "{raw:?}");
     }
 }

@@ -1095,14 +1095,6 @@ async fn game(engine: Engine) {
     drop((sam, ana));
 }
 
-/// A port nothing listens on now among those Lend apps offers (share.rs `OFFERED`, 1024 to 49151), past 20000.
-fn offered_port() -> u16 {
-    let from = 20_000 + (std::process::id() % 20_000) as u16;
-    (from..=49_151)
-        .find(|p| std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok())
-        .expect("a free port Lend apps offers")
-}
-
 /// What Sam keeps back of Ollama: deleting, downloading and making models.
 const KEPT: &str = "/api/delete /api/pull /api/create";
 
@@ -1133,7 +1125,7 @@ async fn keep_back(engine: Engine) {
     let (sam, house) = scene.founds("Sam", HOUSE).await;
     let bo = scene.joins("Bo", &sam.invites(&house).await, HOUSE).await;
     let dir = programs();
-    let port = offered_port();
+    let port = crate::people::offered_port();
     let _ollama = serve(&dir, "menu.mjs", port, "Ollama", "Ollama is running").await;
 
     let (lend, row) = lends_ollama(&sam, port);
@@ -1186,7 +1178,7 @@ async fn keep_back(engine: Engine) {
         arrived, saved,
         "House's terms reach Bo's folder within the hang guard"
     );
-    let port = offered_port();
+    let port = crate::people::offered_port();
     let _his = serve(&dir, "menu.mjs", port, "Ollama", "Ollama is running").await;
     let (lend, row) = lends_ollama(&bo, port);
     steps(&mut browsers, "bo", lend).await;

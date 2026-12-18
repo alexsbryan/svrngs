@@ -1,5 +1,5 @@
 // canon's build, vendored (row canon-spike (c)): the files are the ones
-// apps/canon/build.sh proved against canon-cli, byte for byte, and the build
+// apps/house-rules/build.sh proved against canon-cli, byte for byte, and the build
 // loads and folds under node with no WebAssembly.
 
 import assert from 'node:assert/strict';

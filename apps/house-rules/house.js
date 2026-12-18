@@ -53,10 +53,12 @@ const HOUSE_AT = 0;
 const FOUNDED_AT = 1;
 /** The only kinds of canon act the page writes (OFFERS): a rule proposed, a
  * position on one, how the house decides. No draw, rotation or subsidiarity,
- * whose pools canon 0.5.0 counts the house among (draw.rs:179-183,
+ * whose pools canon 0.5.0 counted the house among (draw.rs:179-183,
  * allot.rs:200-205, policy.rs:537-552), and no grant, which membership alone
  * gives. */
-export const OFFERS = Object.freeze(['assert', 'position', 'ratification']);
+export const OFFERS = Object.freeze(['assert', 'position', 'ratification', 'retract', 'scoped']);
+/** The house's room for approving exact commands on shared things, read as the door reads it (reader/src/lib.rs). */
+export const ROOM = 'house.commands';
 /** What an act's envelope holds, which canon builds and the record never gives. */
 const ENVELOPE = ['id', 'v', 'ts_unix', 'actor', 'refs', 'sig'];
 
@@ -158,6 +160,43 @@ export function decide(choice) {
   return { op: 'ratification', text: `${c.words}.`, rule: { ...c.rule } };
 }
 
+/** How the house approves commands in ROOM, chosen as `choice`: adopted by the house's own rule, then the room's. */
+export const approves = (choice) => ({ ...decide(choice), scope: ROOM, governs: 'all' });
+/** Proposing to withdraw `id`, an approval, decided as the room decides (reader/cases.json). */
+export const withdraw = (id) => ({ op: 'retract', target: id, rationale: '' });
+
+/** `v` as JSON with every object's keys in order: the one form the door's reader takes (reader `exact`). */
+const canonical = (v) =>
+  v && typeof v === 'object' && !Array.isArray(v)
+    ? `{${Object.keys(v)
+        .sort()
+        .map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`)
+        .join(',')}}`
+    : Array.isArray(v)
+      ? `[${v.map(canonical).join(',')}]`
+      : JSON.stringify(v);
+/** The approval a lend's `request` asks for one of its `commands`, as its exact words (reader `Command`). */
+export function approval(request, { verb, key }) {
+  const k = key && { name: key.name, unit: key.unit, min: key.min, max: key.max };
+  const { lender, resource, people, names } = request;
+  return {
+    op: 'assert',
+    text: canonical({
+      'svrngs.command': { v: 1, lender, resource, verb, key: k ?? null, people, names },
+    }),
+  };
+}
+/** `text` read as JSON, or null when it isn't. */
+export const parsed = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+/** An approval proposed, `id`, put before the house: placed in ROOM, where only the room's procedure decides it. */
+export const place = (id) => ({ op: 'scoped', commitment: id, scope: ROOM });
+
 /** A rule proposed, `text` its words. */
 export const propose = (text) => ({ op: 'assert', text });
 /** Agreeing to `about`, a proposal's id; objecting to it, `why` required. */
@@ -171,6 +210,43 @@ export function object(about, why) {
 export function payload(act) {
   if (!OFFERS.includes(act?.op)) throw new Error(`House rules never writes ${act?.op}`);
   return { kind: 'act', app: 'canon', act };
+}
+
+/** The house's commands room: whether it chose how it approves there and that rule, the choice proposed, each
+ * approval as the reader says it stands, and each withdrawal proposed of it. Read at the clock, as the door reads at
+ * its now, never at a newer entry's time: a yes dated ahead must not read as approved before the door would. */
+function room(call, read, at, { canon, lines, whose, said, trace, scoped }) {
+  let r;
+  try {
+    r = call({ call: 'room', group: read.group, entries: read.ops ?? [], spans: read.spans, at });
+  } catch (e) {
+    // The door reads the same: an entry it can't read means nothing is approved (reader `in_force`).
+    trace('commands room unread', { error: e.message });
+    return { unread: e.message, proposed: [], approvals: [], unplaced: [] };
+  }
+  const by = (v) => canon.ratifications.filter((x) => x.scope === ROOM && x.verdict.verdict === v);
+  const stand = (id) => ({ id, ...whose(id), said: said(id) });
+  const out = (id) =>
+    lines.map((l) => JSON.parse(l)).filter((a) => a.op === 'retract' && a.target === id);
+  trace('commands room', { adopted: r.adopted, approvals: r.approvals.map((a) => a.status) });
+  return {
+    adopted: r.adopted,
+    rule: by('ratified')[0]?.rule,
+    proposed: by('proposed')
+      .filter((x) => whose(x.act))
+      .map((x) => ({ ...x, ...stand(x.act) })),
+    // An approval you proposed and haven't put before the house: never one, until you do (no write without you).
+    unplaced: canon.commitments
+      .filter((c) => c.text.startsWith('{"svrngs.command"') && scoped.get(c.id) !== ROOM)
+      .filter((c) => whose(c.id)?.by === read.you)
+      .map((c) => ({ id: c.id, command: parsed(c.text)?.['svrngs.command'] }))
+      .filter((u) => u.command),
+    approvals: r.approvals.map((a) => ({
+      ...a,
+      ...stand(a.id),
+      out: out(a.id).map((t) => stand(t.id)),
+    })),
+  };
 }
 
 /** Everything the page shows, canon's answers read from what `svrngs/acts`
@@ -211,7 +287,7 @@ export function fold(call, read, asked, trace = () => {}) {
       });
       continue;
     }
-    who[JSON.parse(line).id] = { by: r.by, via: r.via };
+    who[JSON.parse(line).id] = { by: r.by, via: r.via, at: r.ts };
     lines.push(line);
   }
   const acts = [...members, ...lines].join('\n');
@@ -227,8 +303,12 @@ export function fold(call, read, asked, trace = () => {}) {
     unattended: [],
     bootstrap: [],
     ungoverned: [],
+    scopes: [],
     ...call({ call: 'derive', acts, now }),
   };
+  // An approval is said only as the door's reader reads it, never as a rule of the house (no false approval).
+  const scoped = new Map(canon.scopes);
+  const roomy = (c) => scoped.get(c.id) === ROOM || c.text.startsWith('{"svrngs.command"');
   const whose = (id) => who[id] ?? null;
   const people = (pairs) => pairs.filter((id) => whose(Array.isArray(id) ? id[0] : id));
   const decided = canon.ratifications.some(
@@ -266,7 +346,8 @@ export function fold(call, read, asked, trace = () => {}) {
   trace('how the house decides', { rule });
   return {
     rule,
-    rules: canon.commitments.filter((c) => whose(c.id)).map(entry),
+    rules: canon.commitments.filter((c) => whose(c.id) && !roomy(c)).map(entry),
+    room: room(call, read, asked, { canon, lines, whose, said, trace, scoped }),
     changes,
     deciding: standing.filter((p) => call({ call: 'seat', acts, actor: human(p), now }) === 'held'),
     spans: read.spans,

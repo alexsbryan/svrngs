@@ -1,6 +1,6 @@
-//! Made by `cargo xtask contract` from contract/svrngs.yaml 1.1: edit that, never this.
+//! Made by `cargo xtask contract` from contract/svrngs.yaml 1.2: edit that, never this.
 
-pub const CONTRACT: &str = "1.1";
+pub const CONTRACT: &str = "1.2";
 
 pub mod header {
     pub const PREFIX: &str = "x-svrngs-";
@@ -12,6 +12,7 @@ pub mod header {
     pub const LABEL: &str = "x-svrngs-label";
     pub const CONTRACT: &str = "x-svrngs-contract";
     pub const PAGES: &str = "x-svrngs-pages";
+    pub const TERMS: &str = "x-svrngs-terms";
     pub const DECLARED_SHARE_BPS: &str = "x-svrngs-declared-share-bps";
     pub const VOUCHED: &str = "x-svrngs-vouched";
     pub const ASK: &str = "x-svrngs-ask";

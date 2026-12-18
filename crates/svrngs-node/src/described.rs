@@ -364,6 +364,30 @@ where
     None
 }
 
+/// The `svrngs` of `port`'s service's `service-desc`, for its lender's review: none if absent, an error if unreadable.
+pub async fn says_itself(port: NonZeroU16) -> Result<Option<crate::lend::SaysItself>, String> {
+    let Some((at, answer)) = root(|| dialled(port), port, &[]).await else {
+        return Ok(None);
+    };
+    let links = answer.links.iter().map(String::as_str);
+    let found = found(links, answer.page().as_deref(), &at, port);
+    let Some(desc) = found.kept.get(&Rel::ServiceDesc) else {
+        return Ok(None);
+    };
+    let doc = match dialled(port).await {
+        Some(to) => get(to, port, desc, &[]).await.and_then(|a| a.body),
+        None => None,
+    };
+    let doc: Option<serde_json::Value> = doc.and_then(|d| serde_json::from_slice(&d).ok());
+    let Some(says) = doc.as_ref().and_then(|d| d.get("svrngs")) else {
+        return Ok(None);
+    };
+    let says = serde_json::from_value(says.clone());
+    tracing::debug!(target: "described", port, desc = desc.as_str(), read = says.is_ok(), "described: what a service says of itself for its lender's review");
+    says.map(Some)
+        .map_err(|e| format!("What it says of itself can't be read, so it isn't lent: {e}"))
+}
+
 /// A connection to this computer's `port` for `svrngs check`: its person asks their own service, as any program of
 /// theirs may.
 #[expect(

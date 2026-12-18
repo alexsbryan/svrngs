@@ -63,6 +63,8 @@ ring = "0.17"
 # compiled since — found building this branch at 9adfcccc).
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
 svrngs-core = { workspace = true, features = ["test-support"] }
+# The media scene reads Sam's meter (usage.sqlite) as svrngs-node writes it: the same crate, already in the lock.
+rusqlite = { version = "=0.41.0", features = ["bundled", "fallible_uint"] }
 svrngs-node = { workspace = true, features = ["test-support"] }
 tokio = { version = "1", features = ["process", "io-util", "net"] }
 # tests/verbs asks a node's record API of its routes, as svrngs-node's
