@@ -34,26 +34,12 @@ async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Value {
 fn meter(sam: &Person, period: u32) -> Vec<(u64, u64)> {
     let db = sam.home.join(".svrngs/usage.sqlite");
     let sql = format!("SELECT sum(coalesce(actual, maximum)), sum(actual IS NULL) FROM holds WHERE account LIKE 'film/%/http-body-out/{period}' GROUP BY account ORDER BY 1");
-    let out = std::process::Command::new("sqlite3")
-        .args(["-readonly", "-separator", " "])
-        .arg(&db)
-        .arg(sql)
-        .output();
-    let out = out.expect("sqlite3 runs");
-    assert!(
-        out.status.success(),
-        "Sam's meter unread: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let row = |l: &str| {
-        l.split_once(' ')
-            .map(|(c, o)| (c.parse().unwrap(), o.parse().unwrap()))
-            .unwrap()
-    };
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .map(row)
-        .collect()
+    // Read with the library svrngs itself links: the gate image has no `sqlite3` program (CI run 50260085162).
+    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+    let db = rusqlite::Connection::open_with_flags(&db, flags).expect("Sam's meter opens");
+    let mut rows = db.prepare(&sql).expect("Sam's meter is asked");
+    let read = rows.query_map([], |r| Ok((r.get(0)?, r.get(1)?)));
+    read.and_then(Iterator::collect).expect("Sam's meter read")
 }
 
 /// The film's address through `who`'s computer, once it lists Sam's lend.

@@ -2196,7 +2196,7 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     .await;
     let offered = chores_page["all"][0].as_str().unwrap_or_default();
     let keep =
-        "can open it only while it’s running. svrngs can keep it running, even after a restart.";
+        "can open it only while it’s running. If it starts again on its own, like an app you open, skip this. Otherwise svrngs can keep it running, even after a restart.";
     assert!(
         offered.starts_with("chores · Group ") && offered.contains(keep) == keeps,
         "chores' page offers to keep it running where a Keeper runs, and only there:\n{chores_page:#}"
