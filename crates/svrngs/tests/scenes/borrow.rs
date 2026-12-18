@@ -238,7 +238,7 @@ async fn pastes(c: &mut Cast) {
                 { "see": "input[name=link]" },
                 { "fill": "input[name=link]", "value": link },
                 { "wait": exact(&kept) },
-                { "shot": format!("member-{who}-kept"), "say": pasted, "at": "text=Lent to your group" },
+                { "shot": format!("member-{who}-kept"), "say": pasted, "at": "text=What you can use" },
             ]),
         )
         .await;
@@ -431,7 +431,7 @@ async fn stranger(c: &mut Cast) {
     .await;
     let first = text(&done);
     assert!(
-        !first.contains("Lent to your group"),
+        !first.contains(", lent to “"),
         "Kim's page lists a lend before any link: {first}"
     );
     let done = steps(
