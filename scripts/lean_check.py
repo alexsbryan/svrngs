@@ -94,10 +94,9 @@ BUDGET = {
     # request); 9 more of the 60 (57 used): 12,579.
     # Each ID in an approval also given whole, as two can share an ending (house-review at f62511f12): 1 more, 58 used.
     # The lend page's request to copy, and House rules' request box: shown in words, proposed, then put before the house
-    # by a second press (D, approved 2026-12-17 at ~25): 71, the last 2 of the 60 and 25 approved, and 44 more
-    # PROVISIONAL, to be agreed with the operator at the end (2026-12-17: "We talk budget at the end"): 12,651.
+    # by a second press (D, approved 2026-12-17 at ~25): 71, the last 2 of the 60 and 25 approved, and 44 more: 12,651.
     # Who and which commands ticked by the lender, none to begin, and one press per approval put before the house
-    # (house-review at aa7954544): 23 more, PROVISIONAL with the 44 above, to agree at the end: 12,674.
+    # (house-review at aa7954544): 23 more: 12,674. The 44 and 23 approved by the operator at the end, 2026-12-17.
     "js": 12675,
     "swift": 1,
 }
