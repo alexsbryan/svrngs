@@ -272,10 +272,10 @@ test('a house answers the question, proposes a rule, and two others agree to it'
   await press('Agree');
   assert.match(
     main(),
-    /What your house lets people do with shared things\n.*\n.*on the printer lent by ID …ana-id\. Propose withdrawing it/,
+    /What your house lets people do with shared things\n.*\n.*on the printer lent by ID …ana-id\. In full: [^\n]* Propose withdrawing it/,
   );
   await as('ana');
-  assert.match(main(), /on the printer lent by you\. Propose withdrawing it/);
+  assert.match(main(), /on the printer lent by you\. In full: [^\n]* Propose withdrawing it/);
   await press('Propose withdrawing it');
   assert.match(text(list('proposed')), /Withdraw: ID …bo-id may set temperature/);
   assert.doesNotMatch(text(list('rules')), /svrngs/, 'an approval is never listed as a house rule');
@@ -313,7 +313,12 @@ test('a house answers the question, proposes a rule, and two others agree to it'
     asked.some((a) => /lent by ID …cy-id/.test(a)),
     'the lender is said, never left to be taken for the proposer',
   );
-  assert.match(main(), /Your ID ends dee-id/);
+  assert.match(main(), /Your ID ends dee-id, in full dee-id/);
+  // house-review at f62511f12: two keys can share an ending, so each is also given whole before Agree.
+  assert.ok(
+    asked.some((a) => /In full: let in cy-id; lent by ana-id\./.test(a)),
+    asked.join(' | '),
+  );
   for (const words of said) assert.doesNotMatch(words, NOT_SAID);
   // Each decision traced at debug, house.js's included (#210).
   for (const what of [

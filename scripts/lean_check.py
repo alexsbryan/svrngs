@@ -88,7 +88,8 @@ BUDGET = {
     # the section reusing the proposed list): 12,570.
     # The same condition inputs at a share's review, posted with its yes (house-review: an owner active at the first
     # request); 9 more of the 60 (57 used): 12,579.
-    "js": 12580,
+    # Each ID in an approval also given whole, as two can share an ending (house-review at f62511f12): 1 more, 58 used.
+    "js": 12581,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}
