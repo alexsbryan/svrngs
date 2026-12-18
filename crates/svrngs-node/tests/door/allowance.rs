@@ -72,13 +72,22 @@ struct Got {
     bytes: u64,
 }
 
-/// A GET of the film from `from` through `bridge`, the reply read to its end.
+/// A GET of the film from `from` through `bridge`, the reply read to its end, slowly.
 async fn fetch(bridge: SocketAddr, lend: &str, from: u64) -> Got {
     let mut sock = tokio::net::TcpStream::connect(bridge).await.unwrap();
     let ask = format!("GET /lend/{lend}/film.bin HTTP/1.1\r\nHost: local\r\nRange: bytes={from}-\r\nConnection: close\r\n\r\n");
     sock.write_all(ask.as_bytes()).await.unwrap();
     let mut reply = Vec::new();
-    let _ = tokio::time::timeout(timing::HANG_GUARD, sock.read_to_end(&mut reply))
+    // Read slowly, as over a slow link, so the door's stream is held back: an answer ended at the allowance still
+    // brings its last byte.
+    let slow = async {
+        let mut buf = vec![0u8; 16 * 1024];
+        while let Ok(n @ 1..) = sock.read(&mut buf).await {
+            reply.extend_from_slice(&buf[..n]);
+            tokio::time::sleep(std::time::Duration::from_micros(300)).await;
+        }
+    };
+    tokio::time::timeout(timing::HANG_GUARD, slow)
         .await
         .expect("the door answers or closes");
     let split = reply

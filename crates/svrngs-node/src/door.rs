@@ -2584,16 +2584,6 @@ async fn forward(
     carriage.answered = Some((parts.status.as_u16(), length));
     tracing::debug!(target: "carriage", lend = %lend.name, range = ?carriage.range, status = parts.status.as_u16(),
         content_range = ?parts.headers.get(header::CONTENT_RANGE), ms = carriage.began.elapsed().as_millis(), "door: answered");
-    let body = match meter {
-        Some((meter, left)) => metered(body, meter, left, flushed),
-        None => Body::new(body),
-    };
-    let body = body.map_frame(move |frame| {
-        let _ = &held;
-        let carried = &mut carriage;
-        carried.sent += frame.data_ref().map_or(0, |d| d.len() as u64);
-        frame
-    });
     let (door, lent) = (door.clone(), lend.clone());
     let body = match cut {
         Some(cut) => cut_by(
@@ -2603,6 +2593,17 @@ async fn forward(
         ),
         None => Body::new(body),
     };
+    // The meter last, with nothing between it and Hyper: its wait for the flush is then for its own last frame.
+    let body = match meter {
+        Some((meter, left)) => metered(body, meter, left, flushed),
+        None => body,
+    };
+    let body = Body::new(body.map_frame(move |frame| {
+        let _ = &held;
+        let carried = &mut carriage;
+        carried.sent += frame.data_ref().map_or(0, |d| d.len() as u64);
+        frame
+    }));
     Ok((parts.status, parts.headers, body).into_response())
 }
 
