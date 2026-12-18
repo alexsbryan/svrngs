@@ -1415,6 +1415,44 @@ test('a kept lend whose setup changed says so, and names the programs', async ()
   assert.ok(page.text('#lent button').includes('Keep sharing it'));
 });
 
+// GIVE_BUT_BOUNDED B: the lender's row says who has used all of what each person is given, marked, and the lend's
+// page says each person's use under the amount, in the unit the lender typed. Read with every /lent, so with no reload.
+test('the lender’s row says who has used it all, and the lend’s page each person’s use', async () => {
+  const set = [{ measure: 'http-body-out', per_person: 10e9, reset: 'explicit' }];
+  const can = [{ measure: 'http-body-out', unit: 'GB', per: 1e9 }];
+  const of = (used) => ({ measured: { can, set, readings: [], conditions: [], used } });
+  const used = (kim, dee) => ({
+    unit: 'GB',
+    per: 1e9,
+    limit: 10e9,
+    people: [
+      { person: 'kim', used: kim },
+      { person: 'bo', used: 2.1e9 },
+      { person: 'dee', used: dee },
+    ],
+  });
+  const group = 'Group a group whose name this computer cannot read';
+  const row = async (more) => lentLine(await home(ada({ lent: [lend('shelf', more)] })));
+  assert.equal(
+    await row(of(used(10e9, 0))),
+    `shelf · ${group} · 0 of 3 using · kim has used all 10 GB`,
+  );
+  assert.equal(
+    await row(of(used(10e9, 10e9))),
+    `shelf · ${group} · 0 of 3 using · kim and dee have used all 10 GB`,
+  );
+  assert.equal(await row(of(used(1e9, 0))), `shelf · ${group} · 0 of 3 using`);
+  const own = await lendPage(ada({ lent: [lend('shelf', of(used(10e9, 0)))] }));
+  const said = own.text('#lent p').join('\n');
+  assert.ok(said.includes('kim 10 of 10 GB · bo 2.1 GB · dee none yet.'), said);
+  // No count read (door.rs `measured`): nothing is said of anyone's use, never "none yet".
+  const unread = await lendPage(ada({ lent: [lend('shelf', of(undefined))] }));
+  assert.ok(
+    !unread.text('#lent p').join('\n').includes('none yet'),
+    unread.text('#lent p').join('\n'),
+  );
+});
+
 // A lend friends can't open says that after its name, marked `.bad` and in
 // words, so the color is not the only sign: Closed where it is held, before
 // its program not running (door.rs `answering`), else Not running; then
