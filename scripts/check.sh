@@ -279,9 +279,9 @@ step "web rustfmt and clippy" scripts/build-web.sh --lint
 # nothing else builds, each in a target of its own under target/: a target
 # two checkouts share runs the first one's binaries. House rules' wrapper
 # of canon-core, held to rustfmt and clippy for its wasm against canon at
-# its pin (apps/canon/build.sh, its target/canon/); and Doc's bundle, built
+# its pin (apps/house-rules/build.sh, its target/canon/); and Doc's bundle, built
 # apart from its pins and held to the bytes vendored (apps/doc/bundle/build.sh).
-step "canon's page" bash apps/canon/build.sh --check
+step "canon's page" bash apps/house-rules/build.sh --check
 step "doc bundle" sh apps/doc/bundle/build.sh --check
 # The page in a browser, by name: it builds the page, runs a relay
 # and a node on 127.0.0.1 and drives Playwright, each test in the engine

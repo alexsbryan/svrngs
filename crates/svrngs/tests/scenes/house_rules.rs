@@ -12,18 +12,18 @@ const DAY: &str = r"\d{1,2} \w{3}";
 /// The rules page drawn, its way of deciding chosen or still asked.
 const DRAWN: &str = r"How your house decides\n|How does your house decide its rules\?";
 
-/// The run's plants (`SCENES_PLANT=house-rules:<name>`) are made by hand in apps/canon/house.js, built into svrngs; the
-/// scene only checks one is there.
+/// The run's plants (`SCENES_PLANT=house-rules:<name>`) are made by hand in apps/house-rules/house.js, built into
+/// svrngs; the scene checks one is there.
 fn planted() {
     let plant = match std::env::var("SCENES_PLANT").as_deref() {
         // A past entry counted only with the people in the house today.
         Ok("house-rules:now") => "(read.people ?? []).includes(o.on_behalf_of ?? o.person)",
         _ => return,
     };
-    let house = std::fs::read_to_string(repo().join("apps/canon/house.js")).unwrap();
+    let house = std::fs::read_to_string(repo().join("apps/house-rules/house.js")).unwrap();
     assert!(
         house.contains(plant),
-        "the plant is in apps/canon/house.js: {plant}"
+        "the plant is in apps/house-rules/house.js: {plant}"
     );
 }
 

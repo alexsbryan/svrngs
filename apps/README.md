@@ -6,7 +6,7 @@ open up, run and change one: [Examples](../docs/guide/examples.md).
 
 **Carried**: a page in each person's browser; the group keeps its data.
 - On the shelf, one tap from the home page: `expenses/` (Money),
-  `events/` (Events), `canon/` (House rules), `movie-night/` (Movie Night)
+  `events/` (Events), `house-rules/` (House rules), `movie-night/` (Movie Night)
   and `magnets/` (Magnets), a sentence of word magnets a group shares, kept
   in [the group's database](../docs/guide/database.md).
 - Copied into a group's folder: `taste/` (Taste).

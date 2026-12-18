@@ -16,7 +16,7 @@ postcard = { version = "1.1.3", default-features = false, features = ["alloc"] }
 eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "be02c5ff0cca4b6218557a8072a75bdf6cbdc2f3" }
 # House rules' reader of a house's command approvals, for a governed lend that requires a house
 # (door/governed/house.rs): pure, the app's own, linked as Give's fold is (DESIGN, "Give").
-house-rules-reader = { path = "../../apps/canon/reader" }
+house-rules-reader = { path = "../../apps/house-rules/reader" }
 # Composes the owner's and each house's approval of that command (door/governed/compose.rs), as svrngs-core pins it.
 eudoxia = { git = "https://github.com/alexsbryan/eudoxia", rev = "be02c5ff0cca4b6218557a8072a75bdf6cbdc2f3", default-features = false }
 svrngs-runtime = { workspace = true }

@@ -1,7 +1,7 @@
 # canon-core for House rules' page, JSON in and JSON out (src/lib.rs).
 #
 # Standalone on purpose: `[workspace]` below keeps it out of the svrngs
-# workspace, which never builds it. `apps/canon/build.sh` alone does, after
+# workspace, which never builds it. `apps/house-rules/build.sh` alone does, after
 # unpacking canon at the pinned commit into target/canon/src, where the path
 # below points; it builds for wasm32-unknown-unknown, then wasm2js.
 [package]

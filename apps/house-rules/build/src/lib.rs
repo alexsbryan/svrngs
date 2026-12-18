@@ -1,5 +1,5 @@
-//! canon-core JSON in and out, built by apps/canon/build.sh to plain JavaScript: a carried page gets no
-//! `'wasm-unsafe-eval'` (scripts/trust_floor.txt).
+//! canon-core JSON in and out, built by apps/house-rules/build.sh to plain JavaScript: a carried page gets no
+//! `'wasm-unsafe-eval'` (trust_floor.txt).
 
 use std::cell::RefCell;
 
@@ -107,7 +107,7 @@ enum Request {
         ts_unix: i64,
         actor: String,
     },
-    /// A house's commands room, read by the door's own reader (apps/canon/reader `room`), from svrngs's answer.
+    /// A house's commands room, read by the door's own reader (apps/house-rules/reader `room`), from svrngs's answer.
     Room {
         group: String,
         entries: Vec<Value>,

@@ -3,7 +3,7 @@
 // the door links, answered alike by the JavaScript the page runs, so the page
 // never shows an approval the door would not hold (AGENTS.md 8).
 //
-// `node --test` runs it against vendor/canon.js; apps/canon/build.sh runs it
+// `node --test` runs it against vendor/canon.js; apps/house-rules/build.sh runs it
 // as `node room.test.mjs --wasm <file> --js <file>`, against a fresh build,
 // before vendoring it.
 

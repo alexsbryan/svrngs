@@ -87,7 +87,7 @@ app, for the next developer to copy and bend: Money, a group's shared book
 (`apps/expenses/`); Events, a post and who came (`apps/events/`); the
 grapevine, an ask carried from group to group by the people in both, where
 a developer adds a kind of ask in one file (`apps/grapevine/`); House
-rules, where a house decides its rules (`apps/canon/`); and Give, an app
+rules, where a house decides its rules (`apps/house-rules/`); and Give, an app
 the group keeps on one member's computer at a time, a carried page and a
 program of its own beside svrngs (`apps/give/`). Never the finished
 apps: the community builds those. Each example is a folder to use, open
@@ -1177,7 +1177,7 @@ a permanent refusal for its own set and continues to the new one.
 Ordinary sync still asks for missing twins and advances its marks as before.
 
 **House rules** is the carried app where a house decides its rules
-(`apps/canon/`, brought as `House-rules`; `apps/canon/README.md`).
+(`apps/house-rules/`, brought as `House-rules`; `apps/house-rules/README.md`).
 canon-core, built to plain JavaScript, decides every answer on it: what is
 a rule, what waits, who has a say. svrngs carries its entries and vouches
 for who wrote them. It reads one kind of rule only, and only for a lend that
@@ -1185,7 +1185,7 @@ asks: a governed lend's `requires` names the groups whose approval each
 exact command needs as well as its lender's (svrn-docs
 `rings/current/HOUSE_ACCESS_RIGOR.md` §3). For each command the door reads
 that group's House rules entries and hands them, with who stood when, to
-House rules' own reader (`apps/canon/reader`, pure, linked as Give's fold
+House rules' own reader (`apps/house-rules/reader`, pure, linked as Give's fold
 is): canon's institution reader (canon 0.8.0 `adopted`) in the room
 `house.commands` the house adopted it for, so an approval is adopted or
 lifted there only as the procedure the house chose for that room says, never
