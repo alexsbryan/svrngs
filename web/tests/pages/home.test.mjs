@@ -135,10 +135,8 @@ const KEPT = ['replace', '/'];
 // what Play does. The same words for one thing and for many. Planted,
 // watched failing: index.js `says` saying of a lend what is true of a
 // carried app.
-const CARRIED =
-  'On every computer in the group. Each opens as you in your group, reading and writing only its own entries.';
-const LENT =
-  'On its lender’s computer, while it’s on. Each opens as you in your group, and may write its own part of the record.';
+const CARRIED = 'On every group computer · Reads and writes its own entries as you.';
+const LENT = 'While the lender’s computer is on · Can write its own entries as you.';
 const PLAYS = `${CONNECT} opens one on this computer, for a program here to connect to.`;
 
 // The index's cells, each by its words less its popover's (wifi.js
@@ -513,7 +511,7 @@ test('removing a person is two presses in their popover, and every answer is sai
     const before = reads();
     await page.press(`#${pop.id} details button`);
     const status = pop.childNodes.find((kid) => kid.attributes?.role === 'status');
-    return [said(fold(pop)), words(status), reads() - before, page.text('#home section > p')];
+    return [said(fold(pop)), words(status), reads() - before, page.text('#home .members > p')];
   };
   const [keeper, out, again, byDoor] = await pressed(true, 'bo', answer('out'));
   // Said by the door too, since the popover goes with the cell.
@@ -786,10 +784,7 @@ test('the page says what it is for, and in no group offers joining, then making,
     [INDEX.match(/<title>(.*?)<\/title>/)?.[1], INDEX.match(/<h1>(.*?)<\/h1>/)?.[1]],
     ['Your groups', 'Your groups'],
   );
-  assert.equal(
-    served('intro')[0],
-    'This page is yours, and only this computer opens it: nobody in your groups sees it.',
-  );
+  assert.equal(served('intro')[0], 'Private to this computer.');
   assert.deepEqual(served('again'), [
     'Reopen svrngs from Start on Windows, Applications on Mac, or the applications menu on Linux. You can also run svrngs open in a terminal. A bookmark opens it in this browser while svrngs is running.',
   ]);
@@ -1073,12 +1068,7 @@ test('the words outside the index’s cells are the same for 8 things and for 40
   assert.deepEqual(many, few);
 });
 
-// A group's page is what is, then what is done: under the banner what
-// needs the person, then what the group shares, its people and its files;
-// after those who you have over, who else is visiting, and inviting; then
-// the folds. Planted, watched failing: grouped.js `GroupPlaces` drawing
-// who is visiting and the invitations under People, above Shared apps, as
-// it did.
+// The index, files and app shelf belong together. The full door and invitations stay together at any width.
 test('a group’s page is its banner, what needs you, what they share, its people, then inviting', async () => {
   const visiting = [
     { id: 'v1', guest: 'jo', host: 'ada', host_key: ADA, until: 1_893_000_000, yours: true },
@@ -1093,19 +1083,25 @@ test('a group’s page is its banner, what needs you, what they share, its peopl
   assert.equal(banner.nextSibling.attributes.class, 'grouped-notice');
   const heads = page
     .all('#group-house *')
-    .filter((at) => at.parentNode.id === 'group-house')
+    .filter(
+      (at) =>
+        ['members', 'shared'].includes(at.parentNode.className) ||
+        (at.localName === 'h2' &&
+          at.parentNode.localName === 'header' &&
+          at.parentNode.parentNode.className === 'shared'),
+    )
     .filter(
       (at) => ['h2', 'h3', 'details'].includes(at.localName) || at.className === 'publication',
     )
     .map((at) => (at.localName === 'details' ? words(at.firstChild) : words(at)));
   assert.deepEqual(heads, [
     'Shared apps',
-    'People',
+    'Add an app',
     'Shared files',
+    'People',
     'Who you have over',
     'Visiting now',
     'Invite people',
-    'Add an app',
     'Manage this group',
   ]);
 });
@@ -1123,26 +1119,17 @@ test('people are a door drawn whole, a cell lit for each computer on', async () 
   answers['GET /v1/lends?namespace=house'] = () => held;
   const page = await home(answers, '/?group=house');
   const cells = () => page.all('#group-house .door > li');
-  const heads = page.all('#group-house > h2').map(words);
+  const heads = page.all('#group-house .members > h2').map(words);
   assert.ok(heads.includes('People'), heads.join());
-  assert.equal(page.all('#group-house > ul.door').length, 1, 'the door is in no fold');
+  assert.equal(page.all('#group-house .members > ul.door').length, 1, 'the door is in no fold');
   assert.deepEqual([cells().length, cells().filter((at) => at.className === 'on').length], [9, 0]);
   answer(lends({ unanswered: [{ person: 'bo', person_key: BO }] }));
   await page.settle();
   assert.equal(cells().filter((at) => at.className === 'on').length, 8);
 });
 
-// "Add an app" on a group's page opens on what an app here is, a folder
-// anyone can put in the group's shared files, and where that folder is
-// opened from; then what is in the group already, in one line; then
-// svrngs's own apps, said to be examples, with how to bring one, as the
-// legend of their boxes; then the button; and last the other way to add
-// something, a link to it. With nothing left to tick it is the same fold
-// less the boxes and the button, so never a dead end. Planted, each
-// watched failing: grouped.js `GroupPlaces` drawing the shelf before what
-// an app is; page/shelf.js linking to the overview where it says This
-// computer.
-test('Add an app leads with what an app is, then svrngs’s examples, then the other way', async () => {
+// The local offer stays reachable even when every shared example is already in the group.
+test('Add an app explains shared files and examples beside the local sharing link', async () => {
   const carried = (kind) => lend(`${kind}-house`, { kind, group: 'house' });
   const shelf = [
     { name: 'Money', words: 'who owes whom.' },
@@ -1152,21 +1139,24 @@ test('Add an app leads with what an app is, then svrngs’s examples, then the o
     const answers = ada({ groups: [group({ name: 'House' })] });
     answers['GET /v1/lends?namespace=house'] = lends({ lent, shelf });
     const page = await home(answers, '/?group=house');
+    assert.equal(
+      page.all('#group-house .shared header a.share')[0].attributes.href,
+      '/?view=share&for=house',
+    );
     const fold = page
-      .all('#group-house > details')
+      .all('#group-house .shared > details')
       .find((at) => words(at.firstChild) === 'Add an app');
     const within = (at) => at && (at === fold || within(at.parentNode));
     const parts = page
-      .all('#group-house > details *')
+      .all('#group-house .shared > details *')
       .filter((at) => within(at) && ['p', 'legend'].includes(at.localName));
-    const links = page.all('#group-house > details section a');
+    const links = page.all('#group-house .shared > details section a');
     return [parts.map(words).filter(Boolean), links.map((link) => link.attributes.href)];
   };
   const IS =
-    'An app here is a folder in this group’s shared files, under apps: a page, index.html, and whatever it needs. Put one there, and everyone in the group can open it under Shared apps. Shared files, on this page, opens the group’s folder.';
-  const OTHER = 'A program already running on this computer is lent from This computer instead.';
+    'Everyone in this group can open these apps. Add your own under Shared files → apps, one folder per app with its index.html.';
   const [some, links] = await opened([carried('Money')]);
-  assert.deepEqual([some[0], some[1], some.at(-1)], [IS, 'Money is already in House.', OTHER]);
+  assert.deepEqual(some.slice(0, 2), [IS, 'Money is already in House.']);
   assert.ok(some[2].startsWith('These are svrngs’s examples, to use or to change. Tick '), some[2]);
   assert.deepEqual(some.slice(3, 6), [
     'Events: nights out.',
@@ -1175,10 +1165,9 @@ test('Add an app leads with what an app is, then svrngs’s examples, then the o
   ]);
   assert.deepEqual(links, [
     'https://github.com/alexsbryan/svrngs/blob/main/docs/guide/examples.md',
-    '/?view=computer',
   ]);
   const [none] = await opened([carried('Money'), carried('Events')]);
-  assert.deepEqual(none, [IS, 'Money and Events are already in House.', OTHER]);
+  assert.deepEqual(none, [IS, 'Money and Events are already in House.']);
 });
 
 // Under "Apps using your access", each Remove access is named with the
@@ -1597,9 +1586,7 @@ test('a group’s card on the overview says who is on and what is shared, or tha
   });
   answers['GET /v1/lends?namespace=house'] = { ...read, changed };
   const page = await home(answers, '/');
-  assert.deepEqual(page.text('.group-list small'), [
-    'On now: 1 of 2. Shared apps: 2. New versions to review: 1.',
-  ]);
+  assert.deepEqual(page.text('.group-list small'), ['1/2 online · 2 apps · 1 to review']);
   // The next round's read of the lends fails: the group keeps the answer before.
   answers['GET /v1/lends?namespace=house'] = { status: 503, body: { error: 'off' } };
   await page.shown();
@@ -1620,7 +1607,10 @@ test('who you are is said once above the cards, and on a card only where it diff
       '/',
     );
     const once = page.text('.grouped-nav p').filter((words) => words.startsWith('You are'));
-    return [once, page.text('.group-list small').filter((words) => !words.startsWith('On now'))];
+    return [
+      once,
+      page.text('.group-list small').filter((words) => !/^\d+\/\d+ online/.test(words)),
+    ];
   };
   assert.deepEqual(await said({}), [['You are ada here.'], []]);
   assert.deepEqual(await said({ person: 'addie' }), [
@@ -2442,4 +2432,74 @@ test('a paced folder and a paced computer are each said, with when', async () =>
     ),
     network,
   );
+});
+
+test('a group leads into a private review for its id, never a namesake or a scan on page load', async () => {
+  const groups = ['one', 'two'].map((id) =>
+    group({ id, name: 'House', made: { name: 'House', maker: id, since: null } }),
+  );
+  const posts = [];
+  let scans = 0;
+  const answers = ada({
+    groups,
+    'GET /running': () => {
+      scans++;
+      return {
+        running: [{ port: 8096, kind: 'jellyfin', name: 'films', signs: null, keeps: [] }],
+        named: [],
+      };
+    },
+    'POST /running': (body) => {
+      posts.push(body);
+      return {
+        token: 'review',
+        terms: '',
+        details: { keeps: [], sends: [] },
+        review: { promise: 'House can use films.' },
+      };
+    },
+  });
+  const at = await home(answers, '/?group=two');
+  const [share] = at.all('#group-two a.share');
+  assert.equal(share?.attributes.href, '/?view=share&for=two');
+  const here = await home(answers, share.attributes.href);
+  assert.equal(scans, 0);
+  assert.deepEqual(here.text('#home [data-home-place=lent] h1 a'), ['House (two’s)']);
+  await here.press('#lent > header button', 'Find apps');
+  const boxes = '#running li input[type=checkbox]';
+  assert.deepEqual(
+    here.all(boxes).map((el) => !!el.checked),
+    [false, true],
+  );
+  assert.equal(posts.length, 0);
+  await here.press('#running li button', 'Review → House (two’s)');
+  assert.deepEqual(
+    posts.map((p) => p.groups),
+    [['two']],
+  );
+  assert.deepEqual(here.text('#running li button'), ['Yes, lend it']);
+  await here.tick(boxes);
+  assert.ok(!here.text('#running li button').includes('Yes, lend it'));
+  assert.equal(posts.length, 1);
+  for (const gone of [
+    { removed: true },
+    { removed: null },
+    { left: true },
+    { older: 'Upgrade required' },
+  ]) {
+    const unavailable = await home(
+      ada({ groups: [group({ name: 'Gone', ...gone })] }),
+      '/?view=share&for=house',
+    );
+    assert.equal(unavailable.all('[data-home-place=lent] h1 a').length, 0);
+    assert.match(unavailable.text('[data-home-place=lent] .bad').join(' '), /group is unavailable/);
+  }
+  for (const path of ['/?view=computer', '/?view=share&for=missing']) {
+    const local = await home(answers, path);
+    await local.press('#lent > header button', path.includes('share') ? 'Find apps' : 'Lend apps');
+    assert.deepEqual(
+      local.all(boxes).map((el) => !!el.checked),
+      [false, false],
+    );
+  }
 });

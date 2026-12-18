@@ -6,8 +6,7 @@
 
    Its one rule: nothing imitates anything else. A page brings what a browser
    does best: the system's own fonts and colours, its own elements, plain
-   rules. Warmth is colour, by the names the browser already knows. It styles
-   the elements the pages already make, so a page needs no class to wear it. */
+   rules. A group carries its colour between places. Names remain legible with colour turned off. */
 
 /* Elements, the parts pages draw with (ui/), then each place, its rules nested. A later layer
    wins whatever the selectors: a rule is in one only where its selector outweighed all it overrides.
@@ -28,9 +27,11 @@
     --lit: yellow;
     --warn: tomato;
     --on-colour: black;
-    --rule: 3px solid var(--ink);
+    --rule: 2px solid var(--ink);
     --hair: 1px solid var(--ink);
-    --face: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --face: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+    --gutter: clamp(1rem, 2.6vw, 2rem);
+    @media (prefers-color-scheme: light) { --paper: #f6f5ee; --ink: #191915; --link: #252cb9; --visited: #572495; }
     --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   }
 
@@ -38,15 +39,15 @@
      an !important in the first layer outweighs one in any later layer. */
   [hidden] { display: none !important; }
 
-  body { max-width: 64rem; margin: 0 auto; padding: 0 1rem 3rem; background: var(--paper); color: var(--ink); font: 1rem/1.45 var(--face); }
+  body { max-width: 64rem; margin: 0 auto; padding: 0 var(--gutter) 3rem; background: var(--paper); color: var(--ink); font: 1rem/1.45 var(--face); }
 
   /* The page's name, in a band of colour. */
-  h1 { margin: 1.5rem 0; padding: 1.25rem 1.25rem 1rem; border: var(--rule); background: var(--band); color: var(--on-colour); font-size: clamp(2rem, 7vw, 5.5rem); font-weight: 900; line-height: 0.9; letter-spacing: -0.045em; overflow-wrap: anywhere; }
+  h1 { margin: 1.5rem 0; padding: 1.25rem 1.25rem 1rem; border: var(--rule); background: var(--group, var(--band)); color: var(--on-colour); font-size: clamp(2rem, 7vw, 5.5rem); font-weight: 900; line-height: 0.9; letter-spacing: -0.045em; overflow-wrap: anywhere; }
   h2 { margin: 0 0 0.5rem; font-size: 1.75rem; font-weight: 900; line-height: 1.1; letter-spacing: -0.03em; }
   section { border-top: var(--rule); padding: 1rem 0 1.25rem; }
   p { max-width: 72ch; }
 
-  a { color: var(--link); &:visited { color: var(--visited); } }
+  a { color: var(--link); text-underline-offset: 0.15em; &:visited { color: var(--visited); } }
   /* Yellow means "do this", a form's own button, below, and one thing more:
      the door's doorbell, a person whose computer is on, lit as a window is
      when someone is home. So a hover is drawn in the page's ink, never lit. */
@@ -60,7 +61,7 @@
   form button:not([type="button"], #network *) { background: var(--lit); color: var(--on-colour); }
   /* A field is a box to type in, said as plainly as a button. A tick box is
      none: drawn 12ch wide, its tick sat centered a column from its words. */
-  input:not([type="checkbox"]) { min-width: 12ch; margin: 0 0.5rem 0.25rem 0.25rem; padding: 0.35rem 0.5rem; border: var(--rule); border-radius: 0; background: var(--paper); color: var(--ink); font: inherit; }
+  input:not([type="checkbox"]), select { min-width: 12ch; margin: 0 0.5rem 0.25rem 0.25rem; padding: 0.35rem 0.5rem; border: var(--rule); border-radius: 0; background: var(--paper); color: var(--ink); font: inherit; }
   /* A group of boxes under the sentence that says what ticking them does (ui/shelf.js): no frame, the sentence as wide as a paragraph. */
   fieldset { margin: 0; padding: 0; border: 0; }
   legend { max-width: 72ch; padding: 0; }
@@ -111,18 +112,12 @@
   /* A group's colour, derived from its id by the page (home.js `section`; the
      operator, "Derived from the group"): no setting, nothing to choose. Each a
      name the browser knows, read in black. */
-  section[data-colour="0"] { --group: salmon; }
-  section[data-colour="1"] { --group: gold; }
-  section[data-colour="2"] { --group: lightgreen; }
-  section[data-colour="3"] { --group: skyblue; }
-  section[data-colour="4"] { --group: plum; }
-  section[data-colour="5"] { --group: orange; }
-  section[data-colour="6"] { --group: aquamarine; }
-  section[data-colour="7"] { --group: pink; }
-  section[data-colour="8"] { --group: khaki; }
-  section[data-colour="9"] { --group: lightsalmon; }
-  section[data-colour="10"] { --group: palegreen; }
-  section[data-colour="11"] { --group: lightskyblue; }
+  [data-colour="0"] { --group: salmon; }
+  [data-colour="1"] { --group: gold; }
+  [data-colour="2"] { --group: lightgreen; }
+  [data-colour="3"] { --group: lightskyblue; }
+  [data-colour="4"] { --group: plum; }
+  [data-colour="5"] { --group: orange; }
   section[data-colour] > h2 { padding: 0.25rem 0.5rem; border: var(--rule); background: var(--group); color: var(--on-colour); }
   :is(h1, h2) small { font-size: 1rem; font-weight: 600; letter-spacing: 0; }
 
@@ -140,57 +135,53 @@
      `layout-b` is index.html's body's still, the one layout left (A went
      2026-12-04), so these rules keep their weight over those above. */
   body.layout-b {
-    h1 { margin-bottom: 0.75rem; padding: 0.75rem; font-size: 2.25rem; line-height: 1; }
-    .folder, .address { overflow-wrap: anywhere; }
-    /* A group's page is headed by its banner under the navigation's rule: a
-       second rule above the banner would rule off nothing. */
+    max-width: 74rem; overflow-wrap: anywhere;
+    h1 { margin: 1rem 0; padding: 1.25rem var(--gutter); font-size: clamp(2.3rem, 5vw, 4.5rem); letter-spacing: -0.06em; }
+    h1 :is(.badge, small), .group-list a span { display: block; width: fit-content; margin-top: 0.65rem; font: bold 0.8rem/1.5 var(--mono); letter-spacing: 0; }
+    h1 a { color: inherit; background: none; outline-color: currentColor; }
     section[data-colour] { border-top: 0; padding-top: 0; }
-    &:not(:has(.grouped-nav[data-view="computer"])) #again { display: none; }
-    &:has(.grouped-nav:not([data-view="groups"])) #intro { display: none; }
-    /* With `#intro` hidden, a group's page and This computer would have no
-       first heading for a screen reader to land on, so each one's own is an h1
-       (group.js `Group`, grouped.js `Context`, a lend's its line, lent-row.js
-       `LendPage`) and a group's headings under its banner are h2. Each is
-       drawn as it was while it was an h2 or an h3: the level is for whoever
-       cannot see the size. */
-    #home > h1, section[data-colour] > h1 { margin: 0 0 0.5rem; padding: 0; border: 0; background: none; color: inherit; font-size: 1.75rem; font-weight: 900; line-height: 1.1; letter-spacing: -0.03em; }
-    section[data-colour] > h1 { padding: 0.25rem 0.5rem; border: var(--rule); background: var(--group); color: var(--on-colour); }
-    section[data-colour] > h2 { margin: 1.17rem 0; padding: 0; border: 0; background: none; color: inherit; font-size: 1.17rem; font-weight: 700; line-height: inherit; letter-spacing: 0; }
+    &:not(:has(.grouped-nav[data-view="computer"])) #again, &:has(.grouped-nav:not([data-view="groups"])) #intro { display: none; }
   }
-
-  .grouped-nav { margin: 1.5rem 0; border-block: var(--rule); padding: 0.5rem 0;
-    p { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
-    a { display: inline-block; padding: 0.25rem 0; }
+  .grouped-nav {
+    p { display: flex; flex-wrap: wrap; gap: 0 var(--gutter); max-width: none; }
+    p:first-child { background: var(--ink); padding-inline: 0.75rem; color: var(--paper); font-size: clamp(0.82rem, 3vw, 1rem); gap: 0 1em; }
+    a { display: inline-block; padding: 0.75rem 0; color: inherit; font-weight: 700; }
+    p:first-child a:last-child { margin-left: auto; }
+    p:first-child a:not(:hover, [aria-current]) { text-decoration: none; }
+    p:first-child a { text-decoration-thickness: 0.18em; outline-color: currentColor; }
   }
-  /* The page a link or the trail is on, bold. The trail (grouped.js
-     `Trail`), small, close under the navigation's rule (its -1rem and the
-     rule's 1.5rem make 0.5rem): a line of words, never the page's list rows.
-     Its separator is drawn, never words: `/ ""` leaves a screen reader
-     nothing to read; a browser that does not know that form keeps the
-     declaration before it. */
-  .grouped-nav a[aria-current="page"], .trail [aria-current="page"] { font-weight: 800; text-decoration-thickness: 3px; }
-  .trail ol { margin: -1rem 0 1rem; padding: 0; font-size: 0.9rem; }
+  .trail ol { margin: 0; padding: 0; font: 0.8125rem var(--mono); }
   .trail li { display: inline; padding: 0; border: 0; }
-  .trail li + li::before { content: "›"; content: "›" / ""; padding: 0 0.5rem; }
-  .group-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0.75rem; border: 0 !important;
-    li { padding: 0.75rem; border: var(--hair); }
-    a { font-weight: 700; }
-    small { display: block; }
+  .trail li + li::before { content: "/" / ""; padding: 0 0.5rem; }
+  :is(.group-list, h1) .badge { float: right; }
+  .group-list { --track: 21rem;
+    li { position: relative; background: var(--group); color: var(--on-colour); &:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; } }
+    a { display: block; font-size: clamp(1.6rem, 3vw, 2.5rem); letter-spacing: -0.045em; line-height: 1.02; text-decoration: none; }
+    a::after { content: "↗" / ""; position: absolute; inset: 0; display: grid; place-content: end; padding: 0.7rem; }
+    a:hover { color: inherit; background: none; text-decoration: underline; }
+    small { display: block; margin-right: 2rem; font: 0.8125rem/1.5 var(--mono); }
   }
-  .group-place { margin: 1rem 0; padding: 0.75rem 0; border-top: var(--hair);
-    > summary { font-size: 1.1rem; }
-    /* "Add an app" opens straight to the shelf: its own heading, in other words, is the fold's. */
-    > section > h3:first-child { display: none; }
+  .commons { display: grid; gap: var(--gutter); grid-template-columns: minmax(0, 1fr);
+    @media (min-width: 60rem) { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); header a[href^="#"] { display: none; } }
+    h2 { margin: 0; padding-block: 0.85rem; font-size: clamp(1.6rem, 3vw, 2rem); letter-spacing: -0.045em; }
+    > div, .shared > h2 { border-top: var(--rule); }
+    .shared > h2 { margin-top: 1.5rem; }
+    .slots button { min-width: 2.5rem; margin-inline: 0.3rem; }
   }
+  .share, #lent > header button { display: inline-block; padding: 0.6rem 0.85rem; background: var(--ink); color: var(--paper); font-weight: 700; text-decoration: none; }
+  .share::before { content: "↑  " / ""; }
+  @media (prefers-reduced-motion: no-preference) { :is(button, .share, .group-list li):active { transform: translateY(2px); } }
+  #running button + [role="status"]:not(:empty) { display: block; margin-block: 0.5rem; }
+  .share:hover, #lent > header button:hover { background: var(--lit); color: var(--on-colour); }
+  .group-place { padding-block: 0.75rem; > section > h3:first-child { display: none; } }
   .grouped-notice { border-left: 0.3rem solid var(--link); padding-left: 0.75rem; }
 
   /* The invitation buttons (group-links.js) are one row that wraps: the
      paragraph each pair is in runs on with the next, where a paragraph of
      its own a pair, 72ch wide, stacked four buttons in three rows. What an
      open invitation says keeps its own lines above them. */
-  .publication + p { display: inline; }
-  .publication { display: inline;
-    > p:last-child { display: inline; }
+  .publication, .publication + p, .publication > p:last-child { display: inline; }
+  .publication {
     /* An invitation's QR code (group-links.js `ways`): dark on light in either
        setting, as a camera reads one, and wide enough for a phone across a
        table to read it, a phone's width on a phone. */
@@ -203,33 +194,20 @@
   /* The door: each person a cell, a doorbell on a building's panel, lit while
      their computer answers, drawn off when it did not, a phone's marked; the
      words say each, not the colour. */
-  ul.door { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.5rem; border: 0;
+  ul.door { --track: 11rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--track, 11rem)), 1fr)); gap: 0.5rem; border: 0;
     > li { padding: 0.5rem; border: var(--hair); font-weight: 700; }
     > li > small { display: block; font-weight: 400; }
     > li.on { border: var(--rule); background: var(--lit); color: var(--on-colour); }
-    > li.off { border-style: dashed; color: GrayText; }
+    > li.off { border-style: dashed; }
     > li.phone { border-style: dotted; }
-    /* On the home page's group a person is one line, the name with how they
-       stand beside it in the same small words, and a cell is narrower, so 28
-       people are four rows where they were six of two lines: who is here is
-       read at a glance, above what they share. The words still say each; a
-       long name or standing wraps inside its cell. The screen (`body.screen`)
-       keeps its big cells, and the phone's page, which has no `#home`, its own. */
-    body:not(.screen) #home & { grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: 0.35rem;
-      > li { padding: 0.15rem 0.4rem; overflow-wrap: anywhere; }
-      > li > small { display: inline; }
-      /* "did not answer" in the page's own ink: the system's gray on the page is
-         under 4.5 to 1 (#808080 on white, 3.9), and the dashed border and the
-         words already say it. */
-      > li.off { color: inherit; }
-    }
+    /* The full cell takes the press. Keep the status legible on both paper and yellow. */
+    #home & { --track: 7rem; > li { position: relative; } }
     /* A person in the home page's door is pressed (people.js `Person`): the
        name is a button drawn as the name it was, and the whole cell takes the
        press. Its focus is drawn round the cell in the page's ink, since the
        link's blue on a lit cell's yellow is 2.2 to 1 in a dark window. Its
        popover sits at the window's foot, so the cell one of its links goes to,
        scrolled to the top, is not under it. */
-    #home & > li { position: relative; }
     #home & > li:has(> button:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
     #home & > li > button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
     #home & > li > button::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
@@ -237,42 +215,26 @@
   }
   [popover].person { inset: auto 0 0.5rem; margin: 0 auto; color: var(--ink); font-weight: 400; }
 
-  /* The home page's index: what a group shares, in the door's cells, each
-     grid under the sentence true of everything in it. A grid fills the width
-     it has, so the same page holds eight things and eighty; a long name
-     breaks inside its cell, never widens the page. Two grids in a row keep
-     the gap between cells. Forty things are a screen of cells, so a cell is
-     as tight as the door's: a line of words and little around it, its Play
-     no taller than the line. */
+  /* Group cards, apps and borrowed groups use the same grid. Each place can set its minimum width. */
   /* A port's cell: its name a line of its own above what Connect opened, and a bundle's other ports a line of their
      own between its address and its Stop (lend-name.js `Played`, play.js `also`). */
   .also { display: block; }
+  .group-list, div.index > ul, ul.cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--track, 17rem)), 1fr)); gap: 0.65rem; border: 0;
+    > li { padding: 1rem; border: var(--hair); overflow-wrap: anywhere; }
+  }
   div.index {
-    > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: 0.35rem; border: 0; }
-    > ul + ul { margin-top: 0; }
-    > ul > li { padding: 0.2rem 0.4rem; border: var(--hair); overflow-wrap: anywhere;
-      /* The cell a person's popover sent the page to (`:target`), drawn as the focus. */
-      &:has(:target) { outline: 3px solid var(--link); outline-offset: 2px; }
-      /* A cell's name is its one way in (lend-name.js), drawn heaviest. */
-      > a[id^="at-"] { font-weight: 800; }
-      > :is(span, form) button { margin: 0; }
-      > span button { padding: 0 0.6rem; }
-      /* The cell that asks a yes says more than a name, and may list what it
-         opens, each with a tick: it takes a row of its own, its button beside its
-         words. It is drawn last in its grid (index.js `place`), so no row before
-         it is left part empty, and cells are read and tabbed in the order drawn. */
-      &:has(form) { grid-column: 1 / -1; }
-      > form { display: inline; }
-      /* "Address" in a cell of the index (wifi.js `Address`): a small button,
-         always there to be seen, pressed and spoken to, at the right of its
-         cell's first line. The cell keeps that room free of words, so no name
-         wraps under it and no cell grows a line for it; it is 24px tall at
-         least, a target a finger or a switch can take. */
-      &:has(> button[popovertarget]) { position: relative; padding-right: 4.6rem; }
-      > button[popovertarget] { position: absolute; top: 0.2rem; right: 0.4rem; min-height: 1.5rem; margin: 0; padding: 0 0.3rem; border: var(--hair); font-size: 0.8rem; font-weight: 400; }
-    }
-    > p { margin: 0.6rem 0 0.4rem; }
     .name { display: block; }
+    > ul > li { position: relative;
+      &:has(:target) { outline: 3px solid var(--link); outline-offset: 2px; }
+      > a[id^="at-"] { display: block; width: fit-content; font-size: 1.3rem; font-weight: 800; letter-spacing: -0.025em; color: inherit; background: none; &:hover { text-decoration-thickness: 0.18em; } }
+      > a[id^="at-"]::after { content: " ↗" / ""; }
+      > :is(span, form) button { margin: 0; }
+      &:has(form) { grid-column: 1 / -1; }
+      /* The address reserves its own column even for an unbroken app name. */
+      &:has(> button[popovertarget]) { padding-right: 5rem; }
+      > button[popovertarget] { position: absolute; top: 0.9rem; right: 0.65rem; margin: 0; padding: 0.3rem; border: var(--hair); font: 0.75rem var(--mono); }
+    }
+    > p { margin: 1rem 0 0.375rem; font: 0.8125rem/1.45 var(--mono); }
     /* A cell's local port, under its Connect: asked lightly, its words small above a box drawn with a hair,
        not a rule, as most leave it empty (play.js `Turn`). */
     #home & label.port { --rule: var(--hair); display: grid; justify-items: start; gap: 0.1rem; margin: 0.25rem 0 0; font-size: 0.8rem; font-style: italic; font-weight: 400; }
@@ -283,17 +245,14 @@
        in rows, never a line that grows (the operator, 2026-11-16); a cell wide
        enough for a group's name and its count on one line, so in the right
        column they stack one a row rather than break mid-count. */
-    ul.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0.35rem; border: 0;
-      > li { padding: 0.15rem 0.4rem; border: var(--hair); overflow-wrap: anywhere; }
-    }
     /* Fields, ticks and buttons on the home page, held to one rhythm (the
        operator, 2026-12-05: "let's at least be clean"): a field's words over
        its box, a number's beside it; every name's box one width, a number's a
        number's; a field and the button that takes it on one line, their
        bottoms level; a tick's words hung beside its box in the text's weight,
        ticks in a list close. More settings is framed as a lend's other parts. */
-    label:has(> input:not([type="checkbox"]), > select) { display: inline-grid; grid-template-columns: minmax(0, 22rem); gap: 0.2rem; margin: 0 0.5rem 0.5rem 0; vertical-align: bottom; }
-    label > input:not([type="checkbox"]) { width: 100%; min-width: 0; margin: 0; }
+    label:has(> input:not([type="checkbox"]), > select) { display: inline-grid; max-width: 100%; grid-template-columns: minmax(0, 22rem); gap: 0.2rem; margin: 0 0.5rem 0.5rem 0; vertical-align: bottom; }
+    label > :is(input:not([type="checkbox"]), select) { box-sizing: border-box; width: 100%; min-width: 0; margin: 0; }
     label:has(> input[type="number"]) { display: inline-flex; align-items: center; gap: 0.5rem; }
     label > input[type="number"] { width: 8ch; }
     label:has(> input[type="checkbox"]) { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem; align-items: baseline; font-weight: 400; }
@@ -304,14 +263,14 @@
   #running button.link { margin: 0; padding: 0; border: 0; background: none; color: var(--link); font-weight: 400; text-decoration: underline; }
   /* What you lend: Lend apps beside the heading; each lend one line, its
      Configure at its right, a column down the list, a link to the lend's own
-     page (lent-row.js `LendPage`), so twelve lends are twelve lines however
+     page (lent-row.js `LendPage`), so six lends are six lines however
      many settings each has (the operator, 2026-12-05). It reads Needs you,
      where the lend waits on its lender, lit, as what to do is. Its I'm using
      it, opened, takes a line of its own. A bundle's other lends (lent-row.js
      `going`) are lines as these are, indented under their main's, so each
      reads as part of it; the last ends on its main's rule. */
+  .commons header, #lent > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
   #lent {
-    > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1rem; }
     > ul li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; }
     > ul li > span { margin-right: auto; }
     > ul li > button { margin: 0; padding: 0 0.5rem; }
@@ -347,7 +306,7 @@
     /* The groups a lend is lent to by a link (lent-borrow.js): under both
        parts, the page's full width, under a heading that says whose list it
        is (so no line reads as a lend of its own), each group one line, its
-       words then its controls, so twelve groups are twelve lines, not twelve
+       words then its controls, so six groups are six lines, not six
        stacks in a narrow part. Its Stop lending is last on it, and opened
        takes a line of its own. */
     .parts > .links { grid-column: 1 / -1; }

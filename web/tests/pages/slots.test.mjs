@@ -60,7 +60,7 @@ const row = (page) => page.text('#home p.slots');
 
 test('a member who does not keep the group reads how many, and changes nothing', async () => {
   const page = await home(ada(() => [group(2, false)]));
-  assert.deepEqual(row(page), ['Guest limit: 2 at a time on each computer in the group.']);
+  assert.deepEqual(row(page), ['Guest limit per computer 2']);
   assert.deepEqual(page.all('#home p.slots button'), []);
 });
 
@@ -71,14 +71,14 @@ test('the keeper’s One more posts the next number, and the groups read again s
     'POST /slots': (body) => (posted.push(body), (each = body[1])),
   });
   const page = await home(answers);
-  assert.deepEqual(row(page), [
-    'Guest limit: 2 at a time on each computer in the group. One fewer One more',
-  ]);
-  await page.press('#home p.slots button', 'One more');
+  assert.deepEqual(row(page), ['Guest limit per computer − 2 +']);
+  assert.deepEqual(
+    page.all('#home p.slots button').map((el) => el.attributes['aria-label']),
+    ['One fewer guest per computer', 'One more guest per computer'],
+  );
+  await page.press('#home p.slots button', '+');
   assert.deepEqual(posted, [['house', 3]]);
-  assert.deepEqual(row(page), [
-    'Guest limit: 3 at a time on each computer in the group. One fewer One more',
-  ]);
+  assert.deepEqual(row(page), ['Guest limit per computer − 3 +']);
   assert.ok(page.lines().some((line) => line.startsWith('SLOTS: changed')));
 });
 
@@ -88,9 +88,9 @@ test('a change refused says why, and the number stays', async () => {
     'POST /slots': { status: 403, body: { error: most } },
   });
   const page = await home(answers);
-  await page.press('#home p.slots button', 'One more');
+  await page.press('#home p.slots button', '+');
   const [said] = row(page);
-  assert.ok(said.startsWith('Guest limit: 8 at a time on each computer in the group.'), said);
+  assert.ok(said.startsWith('Guest limit per computer − 8 +'), said);
   assert.ok(said.endsWith(most), said);
   assert.equal(words(page.all('#home p.slots')[0]).split(most).length - 1, 1, said);
 });

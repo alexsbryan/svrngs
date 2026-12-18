@@ -12,7 +12,7 @@ import { html, useEffect, useMachine, useRef, useState } from '../ui/view.js?v=_
 import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { LEND, boundOf } from './lend-found.js?v=__VERSION__';
-import { GroupChoice } from './group-choice.js?v=__VERSION__';
+import { called, GroupChoice } from './group-choice.js?v=__VERSION__';
 import { UNTIL } from '../question.js?v=__VERSION__';
 import { answered, needs } from './running-look.js?v=__VERSION__';
 import { again, get, post } from './routes.js?v=__VERSION__';
@@ -72,7 +72,7 @@ const AS = [
 /**
  * A program found: it, HOME's groups to lend it to, and HOME's
  * `dispatch`, told once it is lent.
- * @typedef {{ r: Shown, groups: Choice[], home: Home, open?: boolean }} FoundProps
+ * @typedef {{ r: Shown, groups: Choice[], home: Home, open?: boolean, to?: string, share?: boolean }} FoundProps
  */
 
 // The names of the groups ticked, "House and Trip", for the lend's button.
@@ -81,19 +81,19 @@ const AS = [
  * @param {string[]} ticked
  */
 const chosen = (groups, ticked) =>
-  groups.filter((group) => ticked.includes(group.id)).map((group) => group.name ?? 'this group');
+  groups.filter((group) => ticked.includes(group.id)).map((group) => called(group, groups));
 
 // A program found, unlent: its fields filled with the program the table knows by name, a UDP port a port, and the
 // process the look showed and its start, so one that changed since is refused (SHARE_BINDING §5.1).
-/** @param {Shown} shown @returns {import('./lend-found.js?v=__VERSION__').State} */
-const unlent = ({ port, raw, name, program, answer }) => ({
+/** @param {Shown} shown @param {string} [to] @returns {import('./lend-found.js?v=__VERSION__').State} */
+const unlent = ({ port, raw, name, program, answer }, to) => ({
   at: { lend: 'unlent' },
   port,
   raw: raw ?? '',
   name: name ?? program ?? '',
   kind: program ?? '',
   said: '',
-  groups: [],
+  groups: to ? [to] : [],
   pid: answer?.pid ?? null,
   start: answer?.start ?? null,
 });
@@ -148,9 +148,9 @@ const KeepBack = ({ state, kind, waiting, send }) => {
         send=${send}
       />
     </p>
-    <p id=${hint}>Paths with a space between. Leave it empty to keep nothing back.</p>
+    <p id=${hint}>Separate paths with spaces. Empty keeps nothing private.</p>
     <${Tick} on=${state.save ?? false} disabled=${waiting} change=${ticked}>
-      Save these as your group’s terms for ${state.kind.trim() || kind}, so whoever lends it next starts from them
+      Save as group defaults for the next person lending ${state.kind.trim() || kind}
     </${Tick}>
   `;
 };
@@ -199,7 +199,7 @@ const Terms = ({ state, groups, send }) => {
   const commands = /** @type {{ verb: string }[]} */ (state.says?.governed?.commands ?? []);
   const allowance = (/** @type {{ unit: string }} */ { unit: counted }) => {
     const name = /** @type {`allowance ${string}`} */ (`allowance ${counted}`);
-    return html`<p><${Field} name=${name} words=${`Each person may use, in ${counted} (empty for no limit): `} value=${state[name] ?? ''} attrs=${{ type: 'number', min: 0 }} send=${send} /></p>`;
+    return html`<p><${Field} name=${name} words=${`${counted} per person (empty for no limit) `} value=${state[name] ?? ''} attrs=${{ type: 'number', min: 0 }} send=${send} /></p>`;
   };
   return html`
     ${state.measured.can.map(allowance)}
@@ -218,8 +218,8 @@ const Bounds = ({ state, send }) =>
     <${Field} name="until" words="Until: " value=${state.until ?? 'week'} options=${UNTIL} send=${send} /></p>`;
 
 /** @param {FoundProps} props */
-export function Found({ r: shown, groups, home, open = false }) {
-  const [state, send] = useMachine('LEND', LEND(home), unlent(shown));
+export function Found({ r: shown, groups, home, open = false, to, share }) {
+  const [state, send] = useMachine('LEND', LEND(home), unlent(shown, to));
   const names = chosen(groups, state.groups).join(' and ');
   const done = useRef(/** @type {HTMLParagraphElement | null} */ (null));
   useEffect(() => done.current?.focus(), [state.at.lend]);
@@ -232,28 +232,21 @@ export function Found({ r: shown, groups, home, open = false }) {
     );
   const busy = state.at.lend === 'lending' ? 'busy' : 'idle';
   const kind = shown.kind ?? 'it';
-  const words = names ? `Lend ${kind} to ${names}` : `Lend ${kind}`;
+  const words = () => {
+    if (share) return names ? `Review → ${names}` : 'Review';
+    return names ? `Lend ${kind} to ${names}` : `Lend ${kind}`;
+  };
   return html`
     <li>
       <details open=${open}>
         <summary>${line(shown)}</summary>
         <${PageOrPort} shown=${shown} raw=${state.raw} send=${send} /> ${fields}
         <p>${needs(shown)} Who can open ${kind}?</p>
-        <${GroupChoice}
-          groups=${groups}
-          ticked=${state.groups}
-          waiting=${busy === 'busy'}
-          send=${send}
-        />
+        <${GroupChoice} groups=${groups} ticked=${state.groups} waiting=${busy === 'busy'} send=${send} />
         <${Bounds} state=${state} send=${send} />
         <${KeepBack} state=${state} kind=${kind} waiting=${busy === 'busy'} send=${send} />
         <${Terms} state=${state} groups=${groups} send=${send} />
-        <${Act}
-          words=${state.review ? 'Yes, lend it' : words}
-          doing=${{ state: busy }}
-          on=${{ type: 'lend' }}
-          send=${send}
-        />
+        <${Act} words=${state.review ? 'Yes, lend it' : words()} doing=${{ state: busy }} on=${{ type: 'lend' }} send=${send} />
         <span role="status">${state.said}</span>
         <${Details} ...${state.review ?? { keeps: shown.keeps ?? [], sends: [] }} />
       </details>

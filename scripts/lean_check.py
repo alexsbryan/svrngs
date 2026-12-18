@@ -125,7 +125,8 @@ BUDGET = {
     # approved by the operator 2026-12-18, after tightening the 35 that first passed the typed lint: 12,790.
     # How many at a time, each person's amount and the end chosen before the first press (GIVE_BUT_BOUNDED D): 15,
     # approved by the operator 2026-12-18, after a tightening pass: 12,805.
-    "js": 12806,
+    # Share reuses the lender and group places share their props. Three lines returned.
+    "js": 12803,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}
