@@ -314,6 +314,14 @@ async fn airlock(engine: Engine) {
         (409, had),
         "at 260 °C the printer drops it: {said}"
     );
+    celsius.store(275, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let (above, said) = command(&kim, &origin, 409, 240).await;
+    assert_eq!(
+        (above, ran(&log)),
+        (409, had),
+        "above 260 °C, dropped too: {said}"
+    );
     fresh.store(false, Ordering::SeqCst);
     celsius.store(200, Ordering::SeqCst);
     tokio::time::sleep(Duration::from_secs(7)).await;
@@ -342,7 +350,7 @@ async fn airlock(engine: Engine) {
         .iter()
         .filter(|e| e["dropped"].is_string())
         .count();
-    report["bars"]["cutoff"] = json!({ "verdict": "passed", "hot": hot, "stale": stale, "dropped": dropped, "after": yes });
+    report["bars"]["cutoff"] = json!({ "verdict": "passed", "hot": hot, "above": above, "stale": stale, "dropped": dropped, "after": yes });
     report["effects"] = json!(effects(&log));
     std::fs::write(
         scene.scratch("report.json"),
