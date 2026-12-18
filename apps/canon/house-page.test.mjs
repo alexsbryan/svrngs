@@ -99,7 +99,7 @@ function house(spans) {
     if ((init.method ?? 'GET') === 'GET') {
       const people = spans.filter((s) => s.left == null).map((s) => s.person);
       // A copy: a body is the record as it stood when answered.
-      const you_key = `${at.person}-key`;
+      const you_key = `${at.person}-id`;
       return answer(
         structuredClone({ you: at.person, you_key, group: 'house1', people, spans, ops }),
       );
@@ -240,8 +240,8 @@ test('a house answers the question, proposes a rule, and two others agree to it'
   const text1 = JSON.stringify({
     'svrngs.command': {
       key: { max: 260, min: 0, name: 'temperature', unit: 'celsius' },
-      lender: 'ana-key',
-      people: ['bo-key'],
+      lender: 'ana-id',
+      people: ['bo-id'],
       resource: 'printer',
       v: 1,
       verb: 'set_temperature',
@@ -259,30 +259,61 @@ test('a house answers the question, proposes a rule, and two others agree to it'
       payload: { kind: 'act', app: 'canon', act },
     });
   const words =
-    /One person \(you among them\) may set temperature with temperature from 0 to 260 celsius on a printer\./;
+    /You may set temperature with temperature from 0 to 260 celsius on the printer lent by ID …ana-id\./;
   for (const person of ['bo', 'cy']) {
     await as(person);
-    assert.match(text(list('proposed')), /Approve: One person/);
+    assert.match(text(list('proposed')), /Approve: (You|ID …bo-id) may/);
     await press('Agree');
     assert.doesNotMatch(main(), /Propose withdrawing it/, `${person}: not everyone agreed yet`);
   }
   await as('bo');
-  assert.match(
-    text(list('proposed')),
-    words,
-    'Bo is counted, never named, and told he is among them',
-  );
+  assert.match(text(list('proposed')), words, 'Bo is told the grant is his');
   await as('dee');
   await press('Agree');
   assert.match(
     main(),
-    /What your house lets people do with shared things\n.*\n.*on a printer\. Propose withdrawing it/,
+    /What your house lets people do with shared things\n.*\n.*on the printer lent by ID …ana-id\. Propose withdrawing it/,
   );
   await as('ana');
-  assert.match(main(), /on your printer\. Propose withdrawing it/);
+  assert.match(main(), /on the printer lent by you\. Propose withdrawing it/);
   await press('Propose withdrawing it');
-  assert.match(text(list('proposed')), /Withdraw: One person may set temperature/);
+  assert.match(text(list('proposed')), /Withdraw: ID …bo-id may set temperature/);
   assert.doesNotMatch(text(list('rules')), /svrngs/, 'an approval is never listed as a house rule');
+  // house-review's reproduction at 98edb48b1: grants differing only in who is let in, or whose thing it is, read alike.
+  const place = (lender, person, at) => {
+    const kind = {
+      op: 'assert',
+      text: text1.replace('"ana-id"', `"${lender}"`).replace('"bo-id"', `"${person}"`),
+    };
+    const id = JSON.parse(call({ call: 'act', kind, ts_unix: at, actor: 'human:ana' })).id;
+    for (const [n, act] of [
+      kind,
+      { op: 'scoped', commitment: id, scope: 'house.commands' },
+    ].entries())
+      record.ops.push({
+        id: `${id}${n}`,
+        ts_unix: at + n,
+        person: 'ana',
+        voided: false,
+        payload: { kind: 'act', app: 'canon', act },
+      });
+  };
+  place('ana-id', 'cy-id', record.ops.at(-1).ts_unix + 1);
+  place('cy-id', 'bo-id', record.ops.at(-1).ts_unix + 1);
+  await as('dee');
+  const asked = [...list('proposed').all()]
+    .filter((e) => e.tag === 'strong')
+    .map((e) => text(e).replace(/^\w+: /, ''));
+  assert.equal(
+    new Set(asked).size,
+    3,
+    `Dee can tell the three grants apart before she agrees: ${asked.join(' | ')}`,
+  );
+  assert.ok(
+    asked.some((a) => /lent by ID …cy-id/.test(a)),
+    'the lender is said, never left to be taken for the proposer',
+  );
+  assert.match(main(), /Your ID ends dee-id/);
   for (const words of said) assert.doesNotMatch(words, NOT_SAID);
   // Each decision traced at debug, house.js's included (#210).
   for (const what of [

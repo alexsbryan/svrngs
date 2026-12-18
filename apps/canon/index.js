@@ -101,7 +101,8 @@ function draw(read) {
       ? send((name === 'room' ? approves : decide)(ticked(name)))
       : said.replaceChildren('Choose one first.');
   const all = `Everyone in your house has a say: ${list(view.deciding.map((p) => (p === you ? 'you' : p)))}.`;
-  const people = el('section', '', el('h2', 'Who has a say'), el('p', all));
+  const yours = `Your ID ends ${read.you_key?.slice(-6)}: tell it to whoever checks a proposal that names you.`;
+  const people = el('section', '', el('h2', 'Who has a say'), el('p', all), el('p', yours));
   for (const s of view.spans.filter((s) => s.joined != null || s.left != null)) {
     const [name, from] = [
       s.person === you ? 'You' : s.person,
@@ -190,12 +191,12 @@ function draw(read) {
       why,
     ];
   };
-  // An approval in words: the page knows your key alone, so other people are counted, never named.
+  // An approval in words: the page can name only your key, so each other is said by its ID's end, which they can tell
+  // you (house-review: grants differing only in who or whose read alike at 98edb48b1).
+  const id = (k) => (k === read.you_key ? 'you' : `ID …${k.slice(-6)}`);
   const does = ({ command: c }) => {
-    const [n, k, mine] = [c.people.length, c.key, c.people.includes(read.you_key)];
-    const them = `${n === 1 ? 'One person' : `${n} people`}${mine ? ' (you among them)' : ''}`;
-    const key = k ? ` with ${k.name} from ${k.min} to ${k.max} ${k.unit}` : '';
-    return `${them} may ${c.verb.replaceAll('_', ' ')}${key} on ${c.lender === read.you_key ? 'your' : 'a'} ${c.resource}.`;
+    const key = c.key ? ` with ${c.key.name} from ${c.key.min} to ${c.key.max} ${c.key.unit}` : '';
+    return `${cap(list(c.people.map(id)))} may ${c.verb.replaceAll('_', ' ')}${key} on the ${c.resource} lent by ${id(c.lender)}.`;
   };
   const r = view.room;
   const held = r.approvals.filter((a) => a.status === 'approved');
