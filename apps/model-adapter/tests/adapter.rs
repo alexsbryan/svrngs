@@ -103,34 +103,37 @@ async fn lent() -> Lent {
     let (secret, memory) = (dir.path().join("secret"), dir.path().join("memory"));
     std::fs::write(&secret, SECRET).unwrap();
     std::fs::write(&memory, "9000000000").unwrap();
-    // Both held until both are known, so the two ports differ.
-    let pair = [0, 1].map(|_| std::net::TcpListener::bind("127.0.0.1:0").unwrap());
-    let [free, own] = pair.each_ref().map(|l| l.local_addr().unwrap().port());
-    drop(pair);
-    let adapter = tokio::process::Command::new(env!("CARGO_BIN_EXE_model-adapter"))
-        .args([
-            "--listen",
-            &free.to_string(),
-            "--owner",
-            &own.to_string(),
-            "--model",
-            &port.to_string(),
-        ])
-        .arg("--secret")
-        .arg(&secret)
-        .arg("--data")
-        .arg(dir.path().join("data"))
-        .arg("--memory")
-        .arg(format!("cat {}", memory.display()))
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
-    for _ in 0..100 {
-        if tokio::net::TcpStream::connect(("127.0.0.1", free)).await.is_ok() {
-            break;
+    // A port can be taken between its choice here and the adapter's bind, by a test beside this one: chosen again then.
+    let mut tries = 0;
+    let (adapter, free, own) = loop {
+        // Both held until both are known, so the two ports differ.
+        let pair = [0, 1].map(|_| std::net::TcpListener::bind("127.0.0.1:0").unwrap());
+        let [free, own] = pair.each_ref().map(|l| l.local_addr().unwrap().port());
+        drop(pair);
+        let mut adapter = tokio::process::Command::new(env!("CARGO_BIN_EXE_model-adapter"))
+            .args([
+                "--listen",
+                &free.to_string(),
+                "--owner",
+                &own.to_string(),
+                "--model",
+                &port.to_string(),
+            ])
+            .arg("--secret")
+            .arg(&secret)
+            .arg("--data")
+            .arg(dir.path().join("data"))
+            .arg("--memory")
+            .arg(format!("cat {}", memory.display()))
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        if listening(&mut adapter, free).await {
+            break (adapter, free, own);
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+        tries += 1;
+        assert!(tries < 5, "the adapter exited before listening, five times");
+    };
     Lent {
         model: stand_in,
         memory,
@@ -140,6 +143,21 @@ async fn lent() -> Lent {
         _dir: dir,
         _adapter: adapter,
     }
+}
+
+/// Whether `adapter` listens at `port`: false if it exits first; neither in 30 s fails (CI run 50276302428 asked
+/// too soon).
+async fn listening(adapter: &mut tokio::process::Child, port: u16) -> bool {
+    for _ in 0..600 {
+        if tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok() {
+            return true;
+        }
+        if adapter.try_wait().unwrap().is_some() {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the adapter neither listened at {port} nor exited in 30 s");
 }
 
 /// The lender's terms: `tokens` each, and these conditions.
@@ -467,12 +485,10 @@ async fn a_hold_open_when_the_adapter_dies_stays_held_after_it_starts_again() {
         .kill_on_drop(true)
         .spawn()
         .unwrap();
-    for _ in 0..100 {
-        if tokio::net::TcpStream::connect(("127.0.0.1", lent.at)).await.is_ok() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    assert!(
+        listening(&mut lent._adapter, lent.at).await,
+        "the adapter started again"
+    );
     assert_eq!(
         ask(&lent, Some(("kim", &kim)), 10, Some(21)).await.0,
         429,
