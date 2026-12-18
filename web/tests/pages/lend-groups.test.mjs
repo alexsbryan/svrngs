@@ -336,36 +336,59 @@ test('an allowance of 0, blank or not a number keeps the limit, and a real one i
 // A review of a service that says what it counts and commands: the allowance typed in its unit and the house ticked are
 // posted with the yes, and an allowance of 0 is refused before any post (home.rs `lend_one`). Planted, watched failing:
 // `requires` always [].
-test('a review posts back what the service said, the allowance typed and the house its commands need', () => {
-  const says = { v: 1, governed: { v: 1, resource: 'oven', commands: [{ verb: 'bake' }] } };
-  const readings = [
-    {
-      reading: 'model.idle_seconds',
-      says: 'time since you last used it',
-      unit: 'minutes',
-      per: 60,
-    },
-  ];
-  const measured = { can: [{ measure: { service: 'tokens' }, unit: 'tokens', per: 1 }], readings };
-  const review = { token: 'reviewed', keeps: [], sends: [] };
-  const drawn = { type: 'drawn', drawn: { terms: '', said: '', review, says, measured } };
-  const start = [
-    { type: 'choose', id: 'house', on: true },
-    { type: 'lend' },
-    drawn,
-    { type: 'require', id: 'maker', on: true },
-  ];
-  const typed = (value) => ({ type: 'typed', field: 'allowance tokens', value });
-  const idle = { type: 'typed', field: 'when model.idle_seconds', value: '15' };
-  const [, out] = run(LEND, NEW, ...start, typed('100000'), idle, { type: 'lend' });
-  const yes = out.at(-1)[0];
-  // house-review: an owner active at its first request is already held back, so the condition goes with the yes too.
-  assert.deepEqual(yes.conditions, [{ reading: 'model.idle_seconds', bound: { at_least: 900 } }]);
-  assert.deepEqual(
-    [yes.says, yes.allowances, yes.requires, yes.token],
-    [says, [[{ service: 'tokens' }, 100_000]], ['maker'], 'reviewed'],
-  );
-  const [refused, none] = run(LEND, NEW, ...start, typed('0'), { type: 'lend' });
-  assert.deepEqual(none.at(-1), [], 'nothing posted');
-  assert.match(refused.said, /more than 0, or empty for no limit/);
-});
+// Overfitting check 1 through the screen (APP_CONTRACT): the same review under names no demo uses, the same answers.
+const NAMES = [
+  {
+    resource: 'oven',
+    verb: 'bake',
+    reading: 'model.idle_seconds',
+    counted: 'tokens',
+    unit: 'minutes',
+    per: 60,
+  },
+  {
+    resource: 'kiln',
+    verb: 'fire',
+    reading: 'glaze.rest_secs',
+    counted: 'pours',
+    unit: 'hours',
+    per: 3600,
+  },
+];
+for (const n of NAMES)
+  test(`a review posts back what the service said, the allowance typed and the house its commands need (${n.resource})`, () => {
+    const says = { v: 1, governed: { v: 1, resource: n.resource, commands: [{ verb: n.verb }] } };
+    const readings = [
+      {
+        reading: n.reading,
+        says: 'time since you last used it',
+        unit: n.unit,
+        per: n.per,
+      },
+    ];
+    const measured = {
+      can: [{ measure: { service: n.counted }, unit: n.counted, per: 1 }],
+      readings,
+    };
+    const review = { token: 'reviewed', keeps: [], sends: [] };
+    const drawn = { type: 'drawn', drawn: { terms: '', said: '', review, says, measured } };
+    const start = [
+      { type: 'choose', id: 'house', on: true },
+      { type: 'lend' },
+      drawn,
+      { type: 'require', id: 'maker', on: true },
+    ];
+    const typed = (value) => ({ type: 'typed', field: `allowance ${n.counted}`, value });
+    const idle = { type: 'typed', field: `when ${n.reading}`, value: '15' };
+    const [, out] = run(LEND, NEW, ...start, typed('100000'), idle, { type: 'lend' });
+    const yes = out.at(-1)[0];
+    // house-review: an owner active at its first request is already held back, so the condition goes with the yes too.
+    assert.deepEqual(yes.conditions, [{ reading: n.reading, bound: { at_least: 15 * n.per } }]);
+    assert.deepEqual(
+      [yes.says, yes.allowances, yes.requires, yes.token],
+      [says, [[{ service: n.counted }, 100_000]], ['maker'], 'reviewed'],
+    );
+    const [refused, none] = run(LEND, NEW, ...start, typed('0'), { type: 'lend' });
+    assert.deepEqual(none.at(-1), [], 'nothing posted');
+    assert.match(refused.said, /more than 0, or empty for no limit/);
+  });
