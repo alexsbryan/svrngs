@@ -264,9 +264,17 @@ test('a house answers the question, proposes a rule, and two others agree to it'
       group,
       lender,
       resource: 'printer',
-      commands: [command],
-      people: ['bo-id'],
+      commands: [command, { verb: 'list_files' }],
+      people: [
+        { key: 'bo-id', name: 'Bo' },
+        { key: 'cy-id', name: 'Cy' },
+      ],
     });
+  // The boxes the lender ticks: who, by key, and which command, by its place in the request.
+  const tick = (name, value) =>
+    ([...app.all()].find((e) => e.tag === 'input' && e.name === name && e.value === value).checked =
+      true);
+  const asserts = () => record.ops.filter((o) => o.payload.act.op === 'assert').length;
   const paste = async (who, words, said) => {
     await as(who);
     const before = record.ops.length;
@@ -288,12 +296,20 @@ test('a house answers the question, proposes a rule, and two others agree to it'
     /Only the one who lends it can propose this\./,
   );
   assert.equal(record.ops.length, before, 'a request not yours writes nothing');
+  // house-review at aa7954544: only who and what the lender ticks; Bo is chosen for one command, Cy for none.
   await paste(
     'ana',
     request('house1', 'ana-id'),
-    /ID …bo-id may set temperature with temperature from 0 to 260 celsius on the printer lent by you\./,
+    /Bo \(ID …bo-id\)[\s\S]*set temperature 0 to 260 celsius/,
   );
+  const none = asserts();
   await press('Propose this to your house');
+  assert.match(main(), /Choose who and which commands first\./);
+  assert.equal(asserts(), none, 'nothing ticked, nothing written');
+  tick('who', 'bo-id');
+  tick('cmd', '0');
+  await press('Propose this to your house');
+  assert.equal(asserts(), none + 1, 'one approval: Bo, set temperature');
   const asked1 = record.ops.find(
     (o) => o.payload.act.op === 'assert' && o.payload.act.text === text1,
   );
@@ -306,8 +322,21 @@ test('a house answers the question, proposes a rule, and two others agree to it'
   assert.match(main(), /You proposed this, but it isn’t before your house yet\./);
   await as('dee');
   assert.doesNotMatch(main(), /Approve: /, 'nothing to vote on, so nothing the door would hold');
+  // A fresh draft B after the interrupted A: each is put before the house by its own press, never both by one.
+  await paste('ana', request('house1', 'ana-id'), /list files/);
+  tick('who', 'bo-id');
+  tick('cmd', '1');
+  await press('Propose this to your house');
   await as('ana');
+  assert.equal(
+    main().match(/isn’t before your house yet/g)?.length,
+    2,
+    'A and B both waiting on Ana',
+  );
   await press('Put it before your house');
+  await as('ana');
+  assert.equal(main().match(/isn’t before your house yet/g)?.length, 1, 'one press put one');
+  assert.match(main(), /may list files[^\n]*isn’t before your house yet/, 'B still Ana’s to put');
   const words =
     /You may set temperature with temperature from 0 to 260 celsius on the printer lent by ID …ana-id\./;
   for (const person of ['bo', 'cy']) {

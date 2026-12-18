@@ -543,16 +543,20 @@ fn request(door: &Door, lend: &Lend, mut measured: serde_json::Value) -> serde_j
         return measured;
     };
     let members = |g: &String| match door.rail.standing(g) {
-        Ok(crate::register::Standing::Members(p)) => {
-            p.into_values().map(|m| m.person_key).collect()
-        }
+        Ok(crate::register::Standing::Members(p)) => p
+            .into_values()
+            .map(|m| (m.person_key, m.person.to_string()))
+            .collect(),
         _ => Vec::new(),
     };
-    let people: std::collections::BTreeSet<String> = groups.iter().flat_map(members).collect();
+    // Each with their name, for the lender alone to choose by: an approval names only the keys chosen.
+    let people: std::collections::BTreeMap<String, String> =
+        groups.iter().flat_map(members).collect();
     let me = hex::encode(door.key);
     let asks = (governed.requires.iter()).filter_map(|house| {
         let (_, lender) = door.rail.standing_in(&me, |g| g == house.as_str())?;
-        let people: Vec<_> = people.iter().filter(|p| **p != lender.person_key).collect();
+        let others = people.iter().filter(|(k, _)| **k != lender.person_key);
+        let people: Vec<_> = others.map(|(key, name)| serde_json::json!({ "key": key, "name": name })).collect();
         let (resource, commands) = (&governed.resource, &governed.commands);
         Some(serde_json::json!({ "v": 1, "group": house, "lender": lender.person_key, "resource": resource, "commands": commands, "people": people }))
     });

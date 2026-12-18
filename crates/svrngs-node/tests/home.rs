@@ -2747,7 +2747,7 @@ async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_y
     assert_eq!(
         oven["measured"]["requests"],
         serde_json::json!([{ "v": 1, "group": NS, "lender": svrngs_node::actor_of(&signing(1)), "resource": "oven",
-            "commands": [{ "verb": "bake" }], "people": [svrngs_node::actor_of(&signing(2))] }]),
+            "commands": [{ "verb": "bake" }], "people": [{ "key": svrngs_node::actor_of(&signing(2)), "name": "bo" }] }]),
         "{oven}"
     );
     // house-review: the owner active on the first request must already hold it back, so the condition is chosen here too.

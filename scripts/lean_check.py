@@ -76,7 +76,9 @@ BUDGET = {
     # doesn't declare; 4 more of the 270 (244 used): 48,919.
     # A governed lend's request to each house it requires, on its lender's own page (door.rs `request`): 22 more of the
     # 270 (266 used): 48,941.
-    ".": 48942,
+    # The request's people with their names, for its lender alone to choose by (house-review at aa7954544): 3 more of
+    # the 270 (269 used): 48,944.
+    ".": 48945,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
@@ -94,7 +96,9 @@ BUDGET = {
     # The lend page's request to copy, and House rules' request box: shown in words, proposed, then put before the house
     # by a second press (D, approved 2026-12-17 at ~25): 71, the last 2 of the 60 and 25 approved, and 44 more
     # PROVISIONAL, to be agreed with the operator at the end (2026-12-17: "We talk budget at the end"): 12,651.
-    "js": 12652,
+    # Who and which commands ticked by the lender, none to begin, and one press per approval put before the house
+    # (house-review at aa7954544): 23 more, PROVISIONAL with the 44 above, to agree at the end: 12,674.
+    "js": 12675,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

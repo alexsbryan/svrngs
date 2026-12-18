@@ -129,6 +129,8 @@ async fn airlock(engine: Engine) {
     let mut browsers = Browsers::driven(DRIVER, engine, &people).await;
     let (sam, house) = scene.founds("Sam", HOUSE).await;
     let kim = scene.joins("Kim", &sam.invites(&house).await, HOUSE).await;
+    // Bo may check its status but no command: Sam ticks Kim alone when he asks the house.
+    let bo = scene.joins("Bo", &sam.invites(&house).await, HOUSE).await;
     let (cy, maker) = scene.founds("Cy", MAKER).await;
     let dee = scene.joins("Dee", &cy.invites(&maker).await, MAKER).await;
     let sam = scene
@@ -211,18 +213,19 @@ async fn airlock(engine: Engine) {
             { "poll": sam_rules, "re": "A request from something you lend", "within": 60_000, "every": 2_000 },
             { "fill": "#request", "value": words },
             { "click": "Show this request", "until": "Propose this to your house" },
+        { "check": "#app label:has-text('Kim') input" },
+        { "check": "#app label:has-text('set temperature') input" },
             { "shot": "airlock-ask", "say": "Sam pastes the request into Makerspace's House rules and reads it in words.", "at": "#app" },
             { "click": "Propose this to your house", "until": "isn’t before your house yet", "within": 60_000 },
             { "click": "Put it before your house", "until": "Saved\\.", "within": 60_000 },
         ])
     };
     steps(&mut browsers, "sam", ask(&request)).await;
-    // Two approvals, one for each command the printer takes.
     for (who, page) in [
         ("cy", rules_at(&cy, &maker).await),
         ("dee", dee_rules.clone()),
     ] {
-        agrees(&mut browsers, who, &page, 2).await;
+        agrees(&mut browsers, who, &page, 1).await;
     }
     let (yes, said) = command(&kim, &origin, 200, 240).await;
     assert_eq!(
@@ -230,6 +233,17 @@ async fn airlock(engine: Engine) {
         (200, 1),
         "both approvals, a fresh cool reading: one command, one effect: {said}"
     );
+    // Bo, in House but not chosen: his command refused, nothing sent; his status read goes on.
+    let on_bo = bo.lent_by(&house, "Sam", "printer").await;
+    let (no, said) = bo
+        .on_lend_response(
+            &on_bo,
+            "/ops/v1/set_temperature",
+            &json!({ "celsius": 240 }),
+        )
+        .await;
+    assert_eq!((no, ran(&log)), (403, 1), "Bo, not chosen: {said}");
+    assert_eq!(status(&bo, &on_bo).await, 200, "Bo reads its status");
     report["bars"]["approved"] = json!({ "verdict": "passed", "status": yes, "effects": 1 });
 
     // Makerspace's approval withdrawn alone: refused at the door, nothing sent; status reads go on.
@@ -252,12 +266,11 @@ async fn airlock(engine: Engine) {
     assert_eq!(status(&kim, &origin).await, 200, "status reads go on");
     // Approved again, through the same path.
     steps(&mut browsers, "sam", ask(&request)).await;
-    // Two approvals, one for each command the printer takes.
     for (who, page) in [
         ("cy", rules_at(&cy, &maker).await),
         ("dee", dee_rules.clone()),
     ] {
-        agrees(&mut browsers, who, &page, 2).await;
+        agrees(&mut browsers, who, &page, 1).await;
     }
     let (yes, said) = command(&kim, &origin, 200, 240).await;
     assert_eq!((yes, ran(&log)), (200, had + 1), "approved again: {said}");
