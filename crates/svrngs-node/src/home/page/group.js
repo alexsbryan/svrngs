@@ -7,7 +7,7 @@
 // draws `Group` with no DOM, so it holds no hook. The types here are the
 // group's as /v1/groups, /v1/rail/people and /v1/lends answer, which each
 // feature's place is drawn with.
-import { html } from '../ui/view.js?v=__VERSION__';
+import { html, useState } from '../ui/view.js?v=__VERSION__';
 import { whose } from '../question.js?v=__VERSION__';
 import { unasked } from './group-reading.js?v=__VERSION__';
 import { colour, GroupPlaces } from './grouped.js?v=__VERSION__';
@@ -59,6 +59,7 @@ const BACKUP = {
  * @typedef {object} PlaceProps
  * @property {Group} g
  * @property {State} s
+ * @property {import('../ui/door.js?v=__VERSION__').Find} find
  * @property {Home} home
  * @property {string} me
  * @property {string} [joined]
@@ -110,14 +111,13 @@ export const PLACES = /** @type {const} */ ([
 // 2026-11-03/home-group-gate-2.txt). Read again, it keeps what it drew.
 /** @param {GroupProps & { s: State }} props */
 function GroupRead({ g: group, s: state, places, ...props }) {
+  const drawnWith = { g: group, s: state, find: useState(''), ...props };
   const name = group.name ?? 'this group';
   const first = state.at.people === 'reading' && !state.people;
   const unread = state.at.people === 'unread' || state.at.lends === 'unread';
   /** @param {readonly PlaceName[]} names */
   const drawn = (names) =>
-    names.map(
-      (place) => places[place] && html`<${places[place]} g=${group} s=${state} ...${props} />`,
-    );
+    names.map((place) => places[place] && html`<${places[place]} ...${drawnWith} />`);
   return html`
     ${first && html`<p class="said">Reading ${name}…</p>`}
     <${GroupPlaces} draw=${drawn} s=${state} />

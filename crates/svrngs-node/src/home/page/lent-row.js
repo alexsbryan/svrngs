@@ -529,16 +529,31 @@ const icons = { '★': 'Star', '♥': 'Heart', '♫': 'Music', '◆': 'Gem', '�
 /** @param {Lend} lend @param {ReturnType<typeof useChange>} edit */
 function appearance(lend, { state, send, doing }) {
   const display = state.display ?? lend.display ?? '';
-  const plain = Object.hasOwn(icons, display.charAt(0)) ? display.slice(1).trimStart() : display;
-  const icon = (/** @type {[string, string]} */ [symbol, name]) => {
-    const value = symbol === display[0] ? plain : symbol + ' ' + plain;
-    return html`<button type="button" disabled=${doing.state === 'busy'} aria-label=${name} aria-pressed=${symbol === display[0]} onClick=${() => send({ type: 'typed', field: 'display', value })}>${symbol}</button>`;
+  const mark = display.match(/^[\p{S}\p{M}\u200d]+(?=\s|$)/u)?.[0] ?? '';
+  const choose = (/** @type {string} */ symbol) => {
+    if (!symbol) return;
+    const plain = display.slice(mark.length).trimStart();
+    const value = symbol === mark ? plain : `${symbol} ${plain}`;
+    send({ type: 'typed', field: 'display', value });
+  };
+  const icon = (/** @type {[string, string]} */ [symbol, name]) =>
+    html`<button type="button" disabled=${doing.state === 'busy'} aria-label=${name} aria-pressed=${symbol === mark} onClick=${() => choose(symbol)}>${symbol}</button>`;
+  const add = (/** @type {Targeted<HTMLFormElement>} */ event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    choose(/** @type {HTMLInputElement} */ (form.elements.namedItem('symbol')).value.trim());
+    form.reset();
+    if ('hidePopover' in form) form.hidePopover();
   };
   const save = { type: 'change', to: { display: display.trim() || null } };
   return html`<details class="appearance">
       <summary>Name and icon</summary>
       <${Field} name="display" words="Display name for everyone" value=${display} attrs=${{ placeholder: lend.name }} send=${send} />
-      <div>${Object.entries(icons).map(icon)}</div>
+      <div>${Object.entries(icons).map(icon)}<button type="button" disabled=${doing.state === 'busy'} aria-label="Custom icon" title="Custom icon" popovertarget="custom-icon">⋯</button></div>
+      <form id="custom-icon" popover="auto" aria-label="Custom icon" onSubmit=${add}>
+        <label>Type or paste a symbol<input name="symbol" autofocus autocomplete="off" required /></label>
+        <button>Add icon</button>
+      </form>
       <${Act} words="Save name" doing=${doing} send=${send} on=${save} />
       ${lend.display && html`<${Act} words="Reset" doing=${doing} send=${send} on=${{ type: 'change', to: { display: null } }} />`}
       <span class="bad" aria-live="polite">${state.displayError}</span>

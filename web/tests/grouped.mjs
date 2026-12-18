@@ -93,8 +93,8 @@ try {
         older: [],
         changed: [{ group: id, app: 'Money', by: 'Kim', by_key: 'person-2', at: 1793404900 }],
       });
-      const size = sessionStorage.getItem('grouped-size');
       const lends = (id) => {
+        const size = sessionStorage.getItem('grouped-size');
         const listed = usual(id);
         if (size === null || id !== ids[1]) return listed;
         const lent = Array.from({ length: Number(size) }, (_, i) => ({
@@ -295,9 +295,13 @@ try {
     } else assert.equal(await skip.count(), 0);
   }
   // Repeated names stress the layout without granting any one of them another's destination.
-  for (const count of [0, 1, 40, 120]) {
-    await page.evaluate((n) => sessionStorage.setItem('grouped-size', String(n)), count);
-    await page.reload();
+  for (const count of [0, 1, 3, 8, 9, 40, 120]) {
+    // A return reads the list again, without requesting every module afresh for each size.
+    await page.evaluate((n) => {
+      sessionStorage.setItem('grouped-size', String(n));
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+    }, count);
     const links = shared.locator('.index a[id^="at-"]');
     if (count) await links.nth(count - 1).waitFor({ timeout: HANG_GUARD_MS });
     else
@@ -307,6 +311,23 @@ try {
     assert.equal(await links.count(), count);
     assert.equal(await shared.locator('.index bdi').count(), count);
     assert.equal(await links.evaluateAll((all) => new Set(all.map((a) => a.href)).size), count);
+    const find = shared.getByRole('searchbox');
+    assert.equal(await find.count(), count > 8 ? 1 : 0);
+    if (count === 120) {
+      const app = links.filter({ hasText: 'library-119' });
+      const original = await app.getAttribute('href');
+      await find.fill('sAm library-119');
+      assert.equal(await shared.locator('.index a[id^="at-"]:visible').count(), 1);
+      assert.equal(await app.getAttribute('href'), original);
+      await find.fill('no matches here');
+      await shared.getByText('No matches', { exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Sam, on now' }).click();
+      await page.getByRole('link', { name: 'library-119', exact: true }).click();
+      assert.equal(await find.inputValue(), '');
+      assert.equal(await app.isVisible(), true);
+      assert.equal(await app.evaluate((a) => a.matches(':target')), true);
+      await page.keyboard.press('Escape');
+    }
     for (const width of [320, 390, 959, 960, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       const fits = await links.evaluateAll((all) =>
@@ -565,6 +586,22 @@ try {
   await page.reload();
   await page.locator('#home p.address').waitFor();
   assert.equal(await answer.textContent(), '', 'said once');
+
+  await visit('?view=computer&lend=library');
+  const editor = page.locator('#lent .appearance');
+  await editor.locator('summary').click();
+  const display = editor.getByLabel('Display name for everyone');
+  await display.fill('Archive');
+  await editor.getByRole('button', { name: 'Star' }).click();
+  const symbol = editor.locator('input[name=symbol]');
+  assert.equal(await symbol.isVisible(), false);
+  await editor.getByRole('button', { name: 'Custom icon' }).click();
+  await symbol.fill('👩🏽‍🚀');
+  await symbol.press('Enter');
+  assert.equal(await display.inputValue(), '👩🏽‍🚀 Archive');
+  assert.equal(await symbol.isVisible(), false);
+  await editor.getByRole('button', { name: 'Music' }).click();
+  assert.equal(await display.inputValue(), '♫ Archive');
 
   // An old bookmark of either layout opens the one page, and nothing links
   // to one.

@@ -1692,7 +1692,13 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
   sentence on a row of its own, with "Open" on its button, since that press
   is the yes (`home/page/index.js`, `lend-name.js`; the law that draws 8
   things and 40 and holds the words outside the cells equal is
-  `web/tests/pages/home.test.mjs`'s). That a thing is on and opens in a tab
+  `web/tests/pages/home.test.mjs`'s). From the ninth app, a single search
+  field filters the group's list on this device. Every word must match
+  somewhere in the name, display name, kind or lender (`ui/door.js`
+  `findApps`). The field stays while there is a query even if the list
+  shrinks. On the computer, hiding a row keeps its permission choices
+  intact. Following a link from People clears the filter so its destination
+  is visible. That a thing is on and opens in a tab
   is the usual and is not said; a cell says a port
   is this computer's own, and "Full now." What is for other devices and programs is about one
   thing and no part of deciding to open it, so it is behind **Address** in
@@ -1901,7 +1907,8 @@ name is no longer lent here (`home/page/lent-row.js` `LendPage`).
 
 Under **Name and icon** the lender alone can set one optional display
 name for a main lend. A symbol is part of the text (one `svrngs_core::Name`,
-64 UTF-8 bytes in all). **Reset** or saving a blank field clears it.
+64 UTF-8 bytes in all). The six shortcuts and **⋯** for a custom Unicode
+symbol edit the same draft. **Reset** or saving a blank field clears it.
 The same local change as a limit edit keeps it in `Terms`. The next read
 of `Offered` carries it to every audience. Lists show it as text beside
 the original identity. For namesakes the member list and the decorated
