@@ -145,11 +145,12 @@ async fn lent() -> Lent {
     }
 }
 
-/// Whether `adapter` listens at `port`: false if it exits first; neither in 30 s fails (CI run 50276302428 asked
-/// too soon).
+/// Whether `adapter` answers HTTP at `port`: false if it exits first; neither in 30 s fails.
+// A connection alone proved nothing: a port just released is still held by a child forked and not yet exec'd.
 async fn listening(adapter: &mut tokio::process::Child, port: u16) -> bool {
     for _ in 0..600 {
-        if tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok() {
+        let answered = tokio::time::timeout(Duration::from_secs(2), answers_once(port)).await;
+        if matches!(answered, Ok(true)) {
             return true;
         }
         if adapter.try_wait().unwrap().is_some() {
@@ -157,7 +158,22 @@ async fn listening(adapter: &mut tokio::process::Child, port: u16) -> bool {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    panic!("the adapter neither listened at {port} nor exited in 30 s");
+    panic!("the adapter neither answered at {port} nor exited in 30 s");
+}
+
+/// Whether one HTTP request at `port` is answered at all, whatever the answer.
+async fn answers_once(port: u16) -> bool {
+    let Ok(stream) = tokio::net::TcpStream::connect(("127.0.0.1", port)).await else {
+        return false;
+    };
+    let io = hyper_util::rt::TokioIo::new(stream);
+    let Ok((mut send, conn)) = hyper::client::conn::http1::handshake(io).await else {
+        return false;
+    };
+    tokio::spawn(conn);
+    let req = hyper::Request::get("/").header("host", "local");
+    let req = req.body(Full::new(Bytes::new())).unwrap();
+    send.send_request(req).await.is_ok()
 }
 
 /// The lender's terms: `tokens` each, and these conditions.
