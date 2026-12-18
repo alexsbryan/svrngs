@@ -18,7 +18,7 @@ import { bind } from './vendor/call.mjs';
 const HERE = new URL('.', import.meta.url).pathname;
 const FILE = JSON.parse(readFileSync(join(HERE, 'reader/cases.json'), 'utf8'));
 /** As reader/tests/cases.rs counts them: a case either side skipped would show. */
-const COUNT = 14;
+const COUNT = 23;
 
 const flag = (name) => {
   const at = process.argv.indexOf(name);
@@ -61,14 +61,17 @@ function cases(call) {
         const line = call({ call: 'act', kind, ts_unix: e.ts_unix, actor: `human:${e.person}` });
         ids[e.label] = JSON.parse(line).id;
       }
+      // Its signer's key, `<person>-key` unless the case gives one (null for none), and whose behalf if any.
       entries.push({
         person: e.person,
+        person_key: e.person_key === undefined ? `${e.person}-key` : e.person_key,
+        ...(e.on_behalf_of === undefined ? {} : { on_behalf_of: e.on_behalf_of }),
         ts_unix: e.ts_unix,
         payload: { kind: 'act', app: e.app ?? 'canon', act },
       });
     }
     done[c.name] = { entries, ids };
-    return { name: c.name, entries, at: c.at, expect: resolve(c.expect, ids, '') };
+    return { name: c.name, entries, at: c.at, spans: c.spans, expect: resolve(c.expect, ids, '') };
   });
 }
 
@@ -83,7 +86,7 @@ test('every case in reader/cases.json answered by the page’s build as by the d
           call: 'room',
           group: FILE.group,
           entries: c.entries,
-          spans: FILE.spans,
+          spans: c.spans ?? FILE.spans,
           at: c.at,
         });
         got = {

@@ -2,7 +2,7 @@
 //! Whether a house a governed lend requires approves one exact command (§3): its record read here, by House rules'
 //! own reader.
 
-use house_rules_reader::{in_force, Span};
+use house_rules_reader::{in_force, Command, Span};
 use svrngs_runtime::RingRail;
 
 use super::Asked;
@@ -10,6 +10,30 @@ use crate::lend::Governed;
 
 /// The app whose entries hold a house's decisions.
 const APP: &str = "House-rules";
+
+/// `group`'s approvals in force at `now` of `me`'s lends there, and `me`'s person key there; none if `me` isn't in it.
+pub(crate) fn held(
+    rail: &RingRail,
+    group: &str,
+    me: &str,
+    now: i64,
+) -> Result<Vec<Command>, String> {
+    let unread = |e: &dyn std::fmt::Display| format!("{group}'s record can't be read here: {e}");
+    let Some((_, lender)) = rail.standing_in(me, |g| g == group) else {
+        return Ok(Vec::new());
+    };
+    let admission = rail.admission(group).map_err(|e| unread(&e))?;
+    let spans =
+        serde_json::to_value(admission.membership().spans()).and_then(serde_json::from_value);
+    let spans: Vec<Span> = spans.map_err(|e| unread(&e))?;
+    let entries = admission.app_wire(APP).map_err(|e| unread(&e))?;
+    let held = in_force(group, &entries, &spans, now).map_err(|e| unread(&e))?;
+    Ok(held
+        .into_iter()
+        .map(|(_, c)| c)
+        .filter(|c| c.v == 1 && c.lender == lender.person_key)
+        .collect())
+}
 
 /// Whether `group`'s approvals at `now` cover `asked` for `person`, lent by `me`'s person there; unreadable is an
 /// error, never yes.
@@ -20,17 +44,8 @@ fn approves(
     person: &str,
     now: i64,
 ) -> Result<bool, String> {
-    let unread = |e: &dyn std::fmt::Display| format!("{group}'s record can't be read here: {e}");
-    let Some((_, lender)) = rail.standing_in(me, |g| g == group) else {
-        return Ok(false);
-    };
-    let admission = rail.admission(group).map_err(|e| unread(&e))?;
-    let spans =
-        serde_json::to_value(admission.membership().spans()).and_then(serde_json::from_value);
-    let spans: Vec<Span> = spans.map_err(|e| unread(&e))?;
-    let entries = admission.app_wire(APP).map_err(|e| unread(&e))?;
-    let held = in_force(group, &entries, &spans, now).map_err(|e| unread(&e))?;
-    let covers = |(_, c): &(_, house_rules_reader::Command)| {
+    let held = held(rail, group, me, now)?;
+    let covers = |c: &Command| {
         let key = match (&c.key, &asked.0.key, asked.1) {
             (None, None, None) => true,
             (Some(k), Some(d), Some(n)) => {
@@ -40,9 +55,7 @@ fn approves(
             }
             _ => false,
         };
-        c.v == 1
-            && c.lender == lender.person_key
-            && c.resource == governed.resource.as_str()
+        c.resource == governed.resource.as_str()
             && c.verb == asked.0.verb.as_str()
             && key
             && c.people.iter().any(|p| p == person)

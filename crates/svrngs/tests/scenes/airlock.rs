@@ -179,7 +179,7 @@ async fn airlock(engine: Engine) {
         { "fill": field("name"), "value": "printer" },
         { "fill": field("kind"), "value": "airlock" },
         { "check": format!("{row} label:has-text(\"{HOUSE}\") input") },
-        { "pick": "^Lend ", "at": row, "until": "also need the agreement of", "within": 60_000 },
+        { "pick": "^Lend ", "at": row, "until": "must also agree", "within": 60_000 },
         // The second Makerspace box: the first says who can open it, this one whose agreement its commands need.
         { "check": format!("{row} label:has-text(\"{MAKER}\") input >> nth=1") },
         { "shot": "airlock-share", "say": "Sam lends the printer to House; its commands also need Makerspace's agreement.", "at": row },
@@ -199,7 +199,7 @@ async fn airlock(engine: Engine) {
         "sam",
         json!([
             { "goto": format!("{}?view=computer&lend=printer", sam.home_page()) },
-            { "read": "#lent.lend label:has-text('about Kim') input[readonly]" },
+            { "read": "#lent.lend label:has-text('About Kim') input[readonly]" },
         ]),
     )
     .await;
@@ -260,6 +260,14 @@ async fn airlock(engine: Engine) {
     assert_eq!((no, ran(&log)), (403, 1), "Bo, not chosen: {said}");
     assert_eq!(status(&bo, &on_bo).await, 200, "Bo reads its status");
     report["bars"]["approved"] = json!({ "verdict": "passed", "status": yes, "effects": 1 });
+    // What each reads of it: Makerspace, who asks for whom by name; Sam, on his lend's page, that it agreed.
+    let lend_page = format!("{}?view=computer&lend=printer", sam.home_page());
+    let read =
+        |url: &str, re: &str| json!({ "poll": url, "re": re, "within": 60_000, "every": 2_000 });
+    steps(&mut browsers, "cy", json!([read(&rules_at(&cy, &maker).await, "Approved: Sam asks that Kim \\(…[0-9a-f]{6}\\) may set temperature"),
+        { "shot": "airlock-approved-rules", "say": "Makerspace reads what it approved: Sam asks that Kim may set the temperature.", "at": "#app" }])).await;
+    steps(&mut browsers, "sam", json!([read(&lend_page, &format!("{MAKER} agreed: Kim may set temperature")),
+        { "shot": "airlock-agreed", "say": "Sam's lend page says Makerspace agreed.", "at": "#lent.lend" }])).await;
 
     // Makerspace's approval withdrawn alone: refused at the door, nothing sent; status reads go on.
     steps(
@@ -279,6 +287,17 @@ async fn airlock(engine: Engine) {
     }
     let had = refused(&kim, &origin, &log, "the house's approval withdrawn").await;
     assert_eq!(status(&kim, &origin).await, 200, "status reads go on");
+    steps(
+        &mut browsers,
+        "sam",
+        json!([read(
+            &lend_page,
+            &format!(
+                "^(?![\\s\\S]*{MAKER} agreed: Kim)[\\s\\S]*{MAKER} must also agree before Kim"
+            )
+        )]),
+    )
+    .await;
     // Approved again, through the same path.
     steps(&mut browsers, "sam", ask(&request)).await;
     for (who, page) in [

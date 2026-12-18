@@ -173,7 +173,7 @@ async fn lends(c: &mut Cast) {
     )
     .await;
     let before = text(&done);
-    let offer = format!("Anyone with the link can use {LEND}, on your terms.");
+    let offer = format!("Anyone with the link can use {LEND}, with the same limits.");
     assert!(
         before.contains(&offer),
         "before anything is lent, its page says {offer:?}: {before}"

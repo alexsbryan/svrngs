@@ -2737,7 +2737,8 @@ async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_y
         "the allowance chosen with the yes, in force from its first use"
     );
     assert_eq!(terms.allowances[0].per_person.get(), 100_000);
-    // What it asks the house, for Alex to paste into its app (door.rs `request`): Alex lends, Bo may command.
+    // What it asks the house, for Alex to paste into its app (door.rs `request`): Alex lends, Bo may command, none
+    // agreed yet.
     let listed = ask(&Browser::of(&alex), "GET", &home, "/lent", &own, "")
         .await
         .json();
@@ -2747,7 +2748,8 @@ async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_y
     assert_eq!(
         oven["measured"]["requests"],
         serde_json::json!([{ "v": 1, "group": NS, "lender": svrngs_node::actor_of(&signing(1)), "resource": "oven",
-            "commands": [{ "verb": "bake" }], "people": [{ "key": svrngs_node::actor_of(&signing(2)), "name": "bo" }] }]),
+            "commands": [{ "verb": "bake" }], "people": [{ "key": svrngs_node::actor_of(&signing(2)), "name": "bo" }],
+            "agreed": { svrngs_node::actor_of(&signing(2)): [] } }]),
         "{oven}"
     );
     // house-review: the owner active on the first request must already hold it back, so the condition is chosen here too.

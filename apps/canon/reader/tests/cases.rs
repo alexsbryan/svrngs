@@ -30,8 +30,13 @@ pub fn cases() -> (Value, Vec<Case>) {
                 ids.push((label.to_owned(), id.to_string()));
             }
             let app = e.get("app").cloned().unwrap_or(json!("canon"));
-            entries
-                .push(json!({ "person": person, "ts_unix": ts, "payload": { "kind": "act", "app": app, "act": act } }));
+            // Its signer's key, `<person>-key` unless the case gives one (null for none), and whose behalf if any.
+            let key = e.get("person_key").cloned().unwrap_or(json!(format!("{person}-key")));
+            let mut entry = json!({ "person": person, "person_key": key, "ts_unix": ts, "payload": { "kind": "act", "app": app, "act": act } });
+            if let Some(whose) = e.get("on_behalf_of") {
+                entry["on_behalf_of"] = whose.clone();
+            }
+            entries.push(entry);
         }
         let expect = resolve(&case["expect"], &ids, "");
         out.push((name.clone(), entries.clone(), case["at"].as_i64().unwrap(), expect));
@@ -59,10 +64,17 @@ fn resolve(v: &Value, ids: &[(String, String)], approval: &str) -> Value {
 #[test]
 fn every_case_answered_as_the_file_expects() {
     let (file, cases) = cases();
-    let spans: Vec<house_rules_reader::Span> = serde_json::from_value(file["spans"].clone()).unwrap();
     let group = file["group"].as_str().unwrap();
-    assert!(cases.len() >= 14, "every case read");
+    assert!(cases.len() >= 23, "every case read");
     for (name, entries, at, expect) in cases {
+        // A case's own spans, or the file's.
+        let own = file["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == name.as_str());
+        let spans = own.and_then(|c| c.get("spans")).unwrap_or(&file["spans"]);
+        let spans: Vec<house_rules_reader::Span> = serde_json::from_value(spans.clone()).unwrap();
         let got = match house_rules_reader::room(group, &entries, &spans, at) {
             Err(_) => json!({ "error": true }),
             Ok(room) => {

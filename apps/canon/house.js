@@ -178,10 +178,12 @@ const canonical = (v) =>
 /** The approval a lend's `request` asks for one of its `commands`, as its exact words (reader `Command`). */
 export function approval(request, { verb, key }) {
   const k = key && { name: key.name, unit: key.unit, min: key.min, max: key.max };
-  const { lender, resource, people } = request;
+  const { lender, resource, people, names } = request;
   return {
     op: 'assert',
-    text: canonical({ 'svrngs.command': { v: 1, lender, resource, verb, key: k ?? null, people } }),
+    text: canonical({
+      'svrngs.command': { v: 1, lender, resource, verb, key: k ?? null, people, names },
+    }),
   };
 }
 /** `text` read as JSON, or null when it isn't. */

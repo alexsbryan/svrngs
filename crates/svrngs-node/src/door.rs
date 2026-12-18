@@ -537,11 +537,8 @@ async fn lends(
     Ok(Json(serde_json::json!({ "lends": offered, "version": version })).into_response())
 }
 
-/// What a governed lend asks each house it requires, for its lender to paste into that house's app: never a decision.
-fn request(door: &Door, lend: &Lend, mut measured: serde_json::Value) -> serde_json::Value {
-    let (Some(governed), Some(groups)) = (&lend.terms.governed, lend.terms.audience.ids()) else {
-        return measured;
-    };
+/// Each person in `groups` by key, with their name.
+fn people_of(door: &Door, groups: &[String]) -> std::collections::BTreeMap<String, String> {
     let members = |g: &String| match door.rail.standing(g) {
         Ok(crate::register::Standing::Members(p)) => p
             .into_values()
@@ -549,16 +546,36 @@ fn request(door: &Door, lend: &Lend, mut measured: serde_json::Value) -> serde_j
             .collect(),
         _ => Vec::new(),
     };
+    groups.iter().flat_map(members).collect()
+}
+
+/// What a governed lend asks each house it requires, for its lender to paste into that house's app: never a decision.
+fn request(door: &Door, lend: &Lend, mut measured: serde_json::Value) -> serde_json::Value {
+    let (Some(governed), Some(groups)) = (&lend.terms.governed, lend.terms.audience.ids()) else {
+        return measured;
+    };
     // Each with their name, for the lender alone to choose by: an approval names only the keys chosen.
-    let people: std::collections::BTreeMap<String, String> =
-        groups.iter().flat_map(members).collect();
+    let people = people_of(door, groups);
     let me = hex::encode(door.key);
     let asks = (governed.requires.iter()).filter_map(|house| {
         let (_, lender) = door.rail.standing_in(&me, |g| g == house.as_str())?;
         let others = people.iter().filter(|(k, _)| **k != lender.person_key);
         let people: Vec<_> = others.map(|(key, name)| serde_json::json!({ "key": key, "name": name })).collect();
         let (resource, commands) = (&governed.resource, &governed.commands);
-        Some(serde_json::json!({ "v": 1, "group": house, "lender": lender.person_key, "resource": resource, "commands": commands, "people": people }))
+        // What the house holds now for each person, exactly as declared (house-review): words for its lender, never
+        // a yes.
+        let held = unix_now().and_then(|t| governed::house::held(&door.rail, house.as_str(), &me, t).ok()).unwrap_or_default();
+        let exact = |c: &house_rules_reader::Command, d: &crate::lend::Command| {
+            let key = match (&c.key, &d.key) {
+                (None, None) => true,
+                (Some(k), Some(i)) => (k.name.as_str(), k.unit.as_str(), k.min, k.max) == (i.name.as_str(), i.unit.as_str(), i.min, i.max),
+                _ => false,
+            };
+            c.resource == resource.as_str() && c.verb == d.verb.as_str() && key
+        };
+        let verbs = |k: &String| commands.iter().filter(|d| held.iter().any(|c| c.people.contains(k) && exact(c, d))).map(|d| d.verb.to_string()).collect::<Vec<_>>();
+        let agreed: serde_json::Map<_, _> = people.iter().filter_map(|p| p["key"].as_str()).map(|k| (k.to_owned(), verbs(&k.to_owned()).into())).collect();
+        Some(serde_json::json!({ "v": 1, "group": house, "lender": lender.person_key, "resource": resource, "commands": commands, "people": people, "agreed": agreed }))
     });
     measured["requests"] = asks.collect::<Vec<_>>().into();
     tracing::debug!(target: "door", lend = %lend.name, requests = measured["requests"].as_array().map(Vec::len), "door: lends — what it asks each house it requires, for its lender to copy");

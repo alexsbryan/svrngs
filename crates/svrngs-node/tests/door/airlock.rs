@@ -619,19 +619,19 @@ async fn makerspace(late: bool, names: Names) {
     }
 
     // Placed in the house's own room and adopted there by most of it: not the commands' room.
-    let outside = rec.write(&world, CY, approval(&names, res, true, &[2]));
+    let outside = rec.write(&world, ADA, approval(&names, res, true, &[2]));
     let root = canon_core::Scope::new("house").unwrap();
     let scoped = canon_core::ActKind::Scoped {
         commitment: outside.clone(),
         scope: root,
     };
-    rec.write(&world, CY, scoped);
+    rec.write(&world, ADA, scoped);
     rec.write(&world, DEE, yes(&outside));
     sends(&mut sock, "adopted outside the room", 0).await;
 
     // Proposed in the room; then one yes short of everyone, most of the house (the fold alone would say yes).
-    let grant = rec.write(&world, CY, approval(&names, res, true, &[2]));
-    rec.write(&world, CY, placed(&grant));
+    let grant = rec.write(&world, ADA, approval(&names, res, true, &[2]));
+    rec.write(&world, ADA, placed(&grant));
     sends(&mut sock, "proposed only", 0).await;
     rec.write(&world, DEE, yes(&grant));
     if late {
@@ -648,7 +648,7 @@ async fn makerspace(late: bool, names: Names) {
     assert_eq!(effects(&log).len(), 0, "a lone addition: nothing sent");
 
     // Everyone agrees: one command, one effect. Dee alone replacing it changes nothing.
-    rec.write(&world, ADA, yes(&grant));
+    rec.write(&world, CY, yes(&grant));
     sends(&mut sock, "adopted", 1).await;
     // Overfitting check 2: the same command, only its target another resource lent the same way.
     // The approval names the first, so nothing is handed off.
@@ -685,10 +685,10 @@ async fn makerspace(late: bool, names: Names) {
     sends(&mut sock, "withdrawn", 3).await;
 
     // Approved again by everyone: heard again.
-    let again = rec.write(&world, CY, approval(&names, res, true, &[2]));
-    rec.write(&world, CY, placed(&again));
+    let again = rec.write(&world, ADA, approval(&names, res, true, &[2]));
+    rec.write(&world, ADA, placed(&again));
     rec.write(&world, DEE, yes(&again));
-    rec.write(&world, ADA, yes(&again));
+    rec.write(&world, CY, yes(&again));
     sends(&mut sock, "approved again", 4).await;
 
     // Its owner withdraws, the house's approval standing: the same command on the same connection is never sent.
@@ -790,10 +790,10 @@ async fn a_command_held_at_its_handoff_is_never_sent_once_an_approval_is_withdra
     rec.write(&world, DEE, yes(&room));
     rec.write(&world, ADA, yes(&room));
     let adopt = |rec: &mut Record| {
-        let grant = rec.write(&world, CY, approval(&names, res, true, &[2]));
-        rec.write(&world, CY, placed(&grant));
+        let grant = rec.write(&world, ADA, approval(&names, res, true, &[2]));
+        rec.write(&world, ADA, placed(&grant));
         rec.write(&world, DEE, yes(&grant));
-        rec.write(&world, ADA, yes(&grant));
+        rec.write(&world, CY, yes(&grant));
         grant
     };
     let grant = adopt(&mut rec);

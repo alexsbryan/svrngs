@@ -45,7 +45,7 @@ If svrngs isn't running yet, `share` starts it and says *"Leave this running; Ct
 
 ## Keep it running
 
-A program you started yourself is lent only while it runs. Its page (press **Configure** on its line under **What you lend**) says so: *"House can open it only while it’s running. svrngs can keep it running, even after a restart."*
+A program you started yourself is lent only while it runs. Its page (press **Configure** on its line under **What you lend**) says so: *"House can open it only while it’s running. If it starts again on its own, like an app you open, skip this. Otherwise svrngs can keep it running, even after a restart."*
 
 svrngs doesn't read how you started it: you give it the command. The easiest way is from the terminal you started it in.
 
@@ -118,7 +118,7 @@ If actual takes a password on each request, paste what it takes in its Authoriza
 
 Most programs with a sign-in page don't need this: press Enter. Paste something only if the program wants a header on every request, such as llama-server started with `--api-key abc123`: paste `Bearer abc123`. What you type isn't shown. svrngs says *"Its password stays on this computer; nobody you lend it to receives it."* The trade: to the program, all your friends arrive as that one password, so it can't tell them apart.
 
-**From your home page:** under **What you lend**, press **Configure** on its line, then **More settings**. **Header:** already says `Authorization`; type `Bearer abc123` in **What it says:** and press **Add this header**. The page then says *"svrngs adds authorization to each request your friends make to coder. They never receive what it says."* It takes effect on the next request. A program that wants another header, such as `X-API-Key`, gets it the same way, and you can add more than one. **Stop adding authorization** takes it off.
+**From your home page:** under **What you lend**, press **Configure** on its line, then **More settings**. **Sent as (most use Authorization):** already says `Authorization`; type `Bearer abc123` in **The key:** and press **Save the key**. The page then says *"svrngs gives coder its key (authorization) with each request your friends make. They never see it."* It takes effect on the next request. A program that wants its key sent another way, such as `X-API-Key`, gets it the same way, and you can add more than one. **Stop sending authorization** takes it off.
 
 svrngs replaces any header of that name a friend sends, so nobody can swap in theirs. It won't add `Host`, `Cookie`, `Content-Length`, its own `X-Svrngs-` headers or the ones that frame a request. It doesn't try the header first, so if your friends are told it was refused, check it and add it again. A program that signs each person in itself, such as Jellyfin or Immich, takes none.
 

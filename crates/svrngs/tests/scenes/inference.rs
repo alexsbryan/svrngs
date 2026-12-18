@@ -156,10 +156,14 @@ async fn inference(engine: Engine) {
         { "shot": "inference-terms-set", "say": format!("Sam lends the model to House from his home page: 100,000 tokens each, only after {said} idle and while more than 8 GB is free."), "at": row },
         { "click": "Yes, lend it", "at": row, "until": format!("Lent to {HOUSE}\\."), "within": 60_000 },
     ])).await;
-    // Service setup, not sharing: the adapter's credential the door sends with each ask. Still a file.
-    let kept = sam.home.join(".svrngs/secrets/lends/model");
-    svrngs_node::declared::write_declared_in(&kept, "authorization", &format!("Bearer {secret}"))
-        .unwrap();
+    // The adapter's key, which the door sends with each ask: pasted once on the lend's page, as Sam would.
+    let more = "#lent.lend details:has(> summary:text-is(\"More settings\"))";
+    steps(&mut browsers, "sam", json!([
+        { "goto": format!("{}?view=computer&lend=model", sam.home_page()) },
+        { "unfold": more },
+        { "fill": format!("{more} input[name=secret]"), "value": format!("Bearer {secret}") },
+        { "click": "Save the key", "at": more, "until": "svrngs gives model its key", "within": 60_000 },
+    ])).await;
     let lend_file = sam.home.join(".svrngs/lends/model.json");
     let set = || {
         let read: Value =

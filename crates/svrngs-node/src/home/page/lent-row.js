@@ -40,6 +40,7 @@ import { Borrowing } from './lent-borrow.js?v=__VERSION__';
 import { LendCode } from './lend-code.js?v=__VERSION__';
 import { Conditions, Run } from './running-here.js?v=__VERSION__';
 import { Badge } from '../ui/badge.js?v=__VERSION__';
+import { Copy } from '../ui/copy.js?v=__VERSION__';
 import { address } from './grouped.js?v=__VERSION__';
 /** @import { Lend } from '../question.js?v=__VERSION__' */
 /** @import { AppsAccount } from './lent-read.js?v=__VERSION__' */
@@ -117,6 +118,27 @@ export const lentTo = (lend, groups) => {
 };
 
 /**
+ * Each person a house must also agree for (door.rs `request`): what it agreed, in words, or the request to copy for
+ * them alone, so no one else's name or ID goes with it (house-review).
+ * @param {{ ask: NonNullable<NonNullable<Lend["measured"]>["requests"]>[number], groups: Choice[] }} props
+ */
+const HouseAsks = ({ ask, groups }) => {
+  const house = nameOf(ask.group, groups);
+  return ask.people.map((who) => {
+    const verbs = (ask.agreed?.[who.key] ?? []).map((verb) => verb.replaceAll('_', ' '));
+    const copy = JSON.stringify({ ...ask, people: [who], agreed: undefined });
+    const agreed =
+      verbs.length > 0 && html`<p>${house} agreed: ${who.name} may ${verbs.join(' and ')}.</p>`;
+    // A command still to agree, or none yet: the request again, so asking for the rest is never hidden.
+    const asking =
+      verbs.length < ask.commands.length &&
+      html`<div><p>${house} must also agree before ${who.name} can use its commands: copy this request, then paste it into the app ${house} decides with. <${Copy} text=${copy} words=${{ copy: 'Copy the request', copied: 'Copied.', unwritten: ' Open Show the request and copy it from there.' }} /></p>
+          <details><summary>Show the request</summary><label>About ${who.name} (…${who.key.slice(-6)} there): <input readonly value=${copy} /></label></details></div>`;
+    return html`${agreed}${asking}`;
+  });
+};
+
+/**
  * @typedef {{ name: string, account: AppsAccount, state: State, doing: { state: string }, send: (message: Message) => void }} AppsProps
  */
 
@@ -180,16 +202,16 @@ function Headers({ name, kept, state, doing, send }) {
   if (kept === undefined) return null;
   const header = state.header ?? 'Authorization';
   const said = kept.length
-    ? `svrngs adds ${kept.join(' and ')} to each request your friends make to ${name}. They never receive what it says.`
-    : `If ${name} wants a header on each request, add it here: for llama-server started with --api-key abc123, Authorization with Bearer abc123.`;
+    ? `svrngs gives ${name} its key (${kept.join(' and ')}) with each request your friends make. They never see it.`
+    : `Does ${name} ask for a key or password? Paste it here once: svrngs gives it to ${name} with each request your friends make, and they never see it. For llama-server started with --api-key abc123, that is Bearer abc123.`;
   /** @param {string} named @param {string} value */
   const to = (named, value) => ({ type: 'change', to: { header: { name: named, value } } });
   return html`
     <p>${said}</p>
-    ${kept.map((named) => html`<${Act} words=${`Stop adding ${named}`} doing=${doing} on=${to(named, '')} send=${send} />`)}
-    <${Field} words="Header: " name="header" value=${header} send=${send} />
-    <${Field} words="What it says: " name="secret" value=${state.secret ?? ''} attrs=${HIDDEN} send=${send} />
-    <${Act} words="Add this header" doing=${doing} on=${to(header, state.secret ?? '')} send=${send} />
+    ${kept.map((named) => html`<${Act} words=${`Stop sending ${named}`} doing=${doing} on=${to(named, '')} send=${send} />`)}
+    <${Field} words="Sent as (most use Authorization): " name="header" value=${header} send=${send} />
+    <${Field} words="The key: " name="secret" value=${state.secret ?? ''} attrs=${HIDDEN} send=${send} />
+    <${Act} words="Save the key" doing=${doing} on=${to(header, state.secret ?? '')} send=${send} />
   `;
 }
 
@@ -503,12 +525,7 @@ export function LendPage({
           <${Programs} lend=${lend} doing=${doing} send=${send} />
           <${Allowances} lend=${lend} state=${state} doing=${doing} send=${send} />
           <${Conditions} lend=${lend} state=${state} doing=${doing} send=${send} />
-          ${(lend.measured?.requests ?? []).flatMap((ask) =>
-            ask.people.map(
-              (who) =>
-                html`<p><label>Its commands also need ${nameOf(ask.group, groups)}'s agreement. To ask it about ${who.name} (${who.key.slice(0, 8)}), paste this into the app it decides with; it names ${who.name} alone: <input readonly value=${JSON.stringify({ ...ask, people: [who] })} /></label></p>`,
-            ),
-          )}
+          ${(lend.measured?.requests ?? []).map((ask) => html`<${HouseAsks} ask=${ask} groups=${groups} />`)}
         </div>`
       }
       <${Borrowing} lend=${lend} groups=${groups} state=${state} doing=${doing} send=${send} />

@@ -25,7 +25,7 @@ byte changed:
 
 | file | sha256 |
 |---|---|
-| `canon.js` | `569a229bfdf6e848f7ca85eb1424062ac986c6c8a2d38a8d94c51ed79395d6f6` |
+| `canon.js` | `15d6292a71254f76465e1b534bef74653f6f6be67065335a8b27160822b76fed` |
 | `call.mjs` | `b869be78c4b4682151e640680c32ac8c95b1cab3ad46e2e72fb92c2a96cc7952` |
 | `LICENSE` | `0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0` |
 

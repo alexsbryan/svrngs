@@ -18,8 +18,11 @@ a group's rules, at its release 0.8.0 and on, the commit the door reads a
 house's approvals with. canon decides every answer the page
 gives: what is a rule, what is still waiting, who has a say. The page only
 says those answers in plain words. svrngs carries the entries in your
-group's record and vouches for who wrote each one; it never reads a rule or
-enforces one (svrn-docs `rings/current/CANON_IN_SVRNGS.md`).
+group's record and vouches for who wrote each one. It reads no rule and
+enforces none (svrn-docs `rings/current/CANON_IN_SVRNGS.md`), with one
+exception: a lend whose lender asked for a house's agreement reads that
+house's approvals of its exact commands, and its door lets a command through
+only while one stands ([Commands on shared things](#commands-on-shared-things)).
 
 ## How it works
 
@@ -53,9 +56,22 @@ refuses one for another house or from anyone but its lender, and writes
 nothing until its lender presses Propose, then Put it before your house.
 What the page says of each is the door's own reading (`reader/`, built into
 `vendor/` with canon), never canon's fold, so the page cannot show an
-approval the door would not keep. People are counted, never named: the page
-knows only your own key. An entry the reader can't read means nothing is
-approved, on the page as at the door.
+approval the door would not keep.
+
+An approval counts only as its lender's own: put forward under the lender's
+key, never by anyone else or on the lender's behalf. The page names someone in
+your house as your group's record does. Anyone else it names as their lender
+did, beside the end of their ID, with each ID whole under "Full IDs": that
+name is the lender's word, and nothing checks it.
+
+An entry the reader can't read means nothing is approved, on the page as at
+the door. So does one it can't tie to a single person's key: written through
+someone else's computer, written by a svrngs too old to give a key, or under
+a name two keys hold in your house. This is a known limit, and a blunt one:
+any such entry among your house's rules, even about something else, leaves
+its commands unapproved, and the page has no way yet to set that entry
+aside. Ordinary rules are not held to it: they still count each person by
+name.
 
 ## What waits
 

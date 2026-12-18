@@ -29,6 +29,9 @@ pub struct Command {
     pub verb: String,
     pub key: Option<Key>,
     pub people: Vec<String>,
+    /// Each of `people`'s name, as its lender gives it: words to read, never what decides.
+    #[serde(default)]
+    pub names: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +49,8 @@ pub struct Span {
     pub person: String,
     pub joined: Option<i64>,
     pub left: Option<i64>,
+    /// Their first key, the same across rejoining: one name with two keys is two people, and binds neither.
+    pub person_key: Option<String>,
 }
 
 /// The commands `group`'s house approves at `at`, each with its rule's id, from its `entries` and `spans`; an
@@ -69,8 +74,30 @@ pub fn room(group: &str, entries: &[serde_json::Value], spans: &[Span], at: i64)
     let (root, room) = Scope::new(ROOT).zip(Scope::new(ROOM)).ok_or("no room")?;
     let stated = membership(group, spans, &root);
     let ours: Vec<_> = stated.iter().map(|a| a.id.clone()).collect();
-    let acts = (entries.iter().map(|e| written(e, &ours, &root))).collect::<Result<Vec<_>, _>>()?;
-    let acts: Vec<_> = acts.into_iter().flatten().collect();
+    let acts =
+        (entries.iter().map(|e| Ok(written(e, &ours, &root)?.map(|a| (a, e))))).collect::<Result<Vec<_>, String>>()?;
+    // Each act is its signer's alone, by the one key its name holds; else the room is withheld (house-review): a
+    // dropped vote could be the objection.
+    let key = |p: &str| {
+        let mut held = spans.iter().filter(|s| s.person == p).map(|s| s.person_key.as_deref());
+        let first = held.next().flatten();
+        held.all(|k| k == first).then_some(first).flatten()
+    };
+    let mut signed = std::collections::HashMap::new();
+    for (a, e) in acts.iter().flatten() {
+        let mine = e["on_behalf_of"].is_null() || e["on_behalf_of"] == e["person"];
+        let k = e["person_key"]
+            .as_str()
+            .filter(|k| mine && e["person"].as_str().and_then(key) == Some(*k));
+        let k = k.ok_or(UNBOUND)?;
+        if signed.insert(a.id.to_string(), k).is_some_and(|was| was != k) {
+            return Err(UNBOUND.into());
+        }
+    }
+    if spans.iter().any(|s| key(&s.person).is_none()) {
+        return Err(UNBOUND.into());
+    }
+    let acts: Vec<_> = acts.into_iter().flatten().map(|(a, _)| a).collect();
     let Adopted::Read(_, read) = adopted(&acts, &stated, &room, at)? else {
         return Ok(None);
     };
@@ -95,9 +122,17 @@ pub fn room(group: &str, entries: &[serde_json::Value], spans: &[Span], at: i64)
             ));
         }
     }
-    let parse = |(id, text, s): (String, String, _)| Some((serde_json::from_value(id.into()).ok()?, exact(&text)?, s));
+    // Only its lender may put one forward: by another, its words name a lend that isn't theirs, so it isn't one.
+    let parse = |(id, text, s): (String, String, _)| {
+        let c = exact(&text).filter(|c| signed.get(&id) == Some(&c.lender.as_str()))?;
+        Some((serde_json::from_value(id.into()).ok()?, c, s))
+    };
     Ok(Some(all.into_iter().filter_map(parse).collect()))
 }
+
+/// Why a room's decision is withheld: an entry it rests on is bound to no one key.
+const UNBOUND: &str =
+    "an entry the house's commands rest on can't be tied to the one person who wrote it, so they approve nothing";
 
 /// One exact approval in the room: its id, the command, and how it stands.
 pub type Held = (ActId, Command, &'static str);

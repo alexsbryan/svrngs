@@ -30,7 +30,7 @@ import { Found, LendHere, Run, SAID, useRuns } from './running-here.js?v=__VERSI
 const said = (state, listed) =>
   state.at.lent === 'unread'
     ? html`<p>This computer cannot read what you lend: ${state.why}</p>`
-    : state.lent && listed === 0 && html`<p>Nothing yet.</p>`;
+    : state.lent && listed === 0 && html`<p>You lend nothing yet.</p>`;
 
 // The lend the address names, on its own page (grouped.js `lendShown`):
 // drawn from this read with what `of` gives it; or, read, that this
@@ -101,10 +101,15 @@ export function Lending({ s, home }) {
       const how = row.presses[0]?.[0] === 'stop' ? 'running' : 'stopped';
       return html`<li key=${row.name}><${Run} row=${row} runs=${runs} home=${home}>${row.name} · ${how}, not lent ${way('Lend', { 'aria-label': `Lend ${row.name}` }, (row.port ?? 0) > 0 ? { kept: { name: row.name, port: row.port } } : {})}<//></li>`;
     });
-  const found = (look.at.running === 'looked' ? /** @type {Shown[]} */ (look.found) : []).map(
-    (row) =>
-      html`<${Found} key=${`${look.asked?.running}:${row.raw ?? ''}${row.port}`} r=${look.kept ? { ...row, name: look.kept.name } : row} groups=${groups} home=${home} open=${Boolean(look.kept)} />`,
-  );
+  // What svrngs knows first, then other pages and ports, UDP last: the one a person lends is rarely a helper's.
+  const rank = (/** @type {Shown} */ row) => (row.kind ? 0 : 1 + Number(Boolean(row.raw)));
+  const looked = look.at.running === 'looked' ? /** @type {Shown[]} */ (look.found) : [];
+  const found = looked
+    .toSorted((one, two) => rank(one) - rank(two))
+    .map(
+      (row) =>
+        html`<${Found} key=${`${look.asked?.running}:${row.raw ?? ''}${row.port}`} r=${look.kept ? { ...row, name: look.kept.name } : row} groups=${groups} home=${home} open=${Boolean(look.kept)} />`,
+    );
   // The programs svrngs runs are listed whether or not the lends are read;
   // a list is drawn only with something in it, as an empty one is announced.
   return html`

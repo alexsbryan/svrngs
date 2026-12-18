@@ -122,7 +122,9 @@ was proposed, so someone moving in later doesn't undo last month's
 agreement.
 
 House rules writes things down. It doesn't enforce them: nothing in svrngs
-stops a party at 11.
+stops a party at 11. The one exception is a shared thing whose lender asked
+for your house's agreement to its commands: those go through only while your
+house's approval stands (`apps/canon/README.md`, Commands on shared things).
 
 ## The grapevine: ask your friends' friends
 

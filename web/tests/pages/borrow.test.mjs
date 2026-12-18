@@ -18,7 +18,7 @@ const [ADA, BO] = ['a1', 'b2'].map((k) => k.repeat(32));
 const LINK = 'svrngs://borrow/tok3n?lend=model&from=Elm+Street+Library&to=Film+Club';
 const FRESH = 'svrngs://borrow/fr3sh?lend=model&from=Elm+Street+Library&to=Waller+Block';
 // The short of it, then, behind its "?", the example (ui/parts.js `More`).
-const BEFORE = 'Anyone with the link can use model, on your terms.';
+const BEFORE = 'Anyone with the link can use model, with the same limits.';
 const EXAMPLE =
   'Like a library: say a book club you’re not in wants model. Type Book club below, send them the link, and they use it as you lend it, never your files, your other programs, or who else borrows it. Stop it here any time.';
 
