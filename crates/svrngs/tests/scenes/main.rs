@@ -94,6 +94,8 @@ mod usage;
 mod media;
 // House access demo 2 (svrn-docs rings/current/HOUSE_ACCESS_RIGOR.md §2): a real model lent with tokens and conditions.
 mod inference;
+// House access demo 3 (svrn-docs rings/current/HOUSE_ACCESS_RIGOR.md §3): a printer's commands approved by a house too.
+mod airlock;
 // Movie night (svrn-docs rings/demo/b.md): a newcomer from the link to the film on a TV.
 mod night;
 // Movie Night (apps/movie-night): a newcomer searches a friend's films.

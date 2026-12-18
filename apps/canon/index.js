@@ -213,6 +213,7 @@ function draw(read) {
     (other || (shown.lender !== read.you_key && 'Only the one who lends it can propose this.'));
   const propose1 = () => {
     const acts = shown.commands.map((c) => ({ op: payload(approval(shown, c)) }));
+    document.getElementById('request').value = '';
     return ((shown = null), write(acts));
   };
   const asked = (c) => el('p', '', el('strong', does({ command: { ...shown, ...c } })));
@@ -227,14 +228,9 @@ function draw(read) {
     Object.assign(el('input'), { id: 'request' }),
   );
   const NOT_YET = ' You proposed this, but it isn’t before your house yet. ';
-  const unplaced = (u) =>
-    el(
-      'p',
-      '',
-      el('strong', does(u)),
-      NOT_YET,
-      button('Put it before your house', () => send(place(u.id))),
-    );
+  // Your approvals proposed and not yet before the house, all put there by one press, never by the page itself.
+  const putAll = () => write(r.unplaced.map((u) => ({ op: payload(place(u.id)) })));
+  const unplaced = (u) => el('p', '', el('strong', does(u)), NOT_YET);
   const held = r.approvals.filter((a) => a.status === 'approved');
   const asking = !r.unread && !r.adopted && !r.proposed.length;
   const rules = view.rules.filter((c) => c.status.status === 'active');
@@ -307,6 +303,7 @@ function draw(read) {
     el('p', '', box, ' ', button('Show this request', show)),
     ...draft,
     ...r.unplaced.map(unplaced),
+    ...(r.unplaced.length ? [button('Put it before your house', putAll)] : []),
     ...held.map((a) => {
       const out = button('Propose withdrawing it', () => send(withdraw(a.id)));
       return el('p', '', el('strong', does(a)), ' ', a.out.length ? '' : out);

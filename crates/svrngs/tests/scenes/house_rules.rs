@@ -59,7 +59,7 @@ fn says(re: &str) -> Value {
 
 /// The address `who`'s own **House rules** link holds: their computer's
 /// copy (doc.py `rules_at`), as their home page lists it.
-async fn rules_at(who: &Person, group: &str) -> String {
+pub(crate) async fn rules_at(who: &Person, group: &str) -> String {
     let people = who.get(&format!("/v1/rail/people?namespace={group}")).await;
     let people = people["people"].as_array().cloned().unwrap_or_default();
     let key = people
