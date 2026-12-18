@@ -164,23 +164,15 @@ export function Line({ l: lend, words }) {
   const open = on(state, lend);
   const where = whereSaid(open, !open && state.closed.some(same(lend)));
   const doing = { state: state.at.room === 'turning' ? 'busy' : 'idle' };
-  const turn = {
-    type: 'turn',
-    l: open ?? { key: lend.key, name: lend.name },
-    off: Boolean(open),
-  };
+  const who = open ?? { key: lend.key, name: lend.name };
+  const turn = { type: 'turn', l: who, off: Boolean(open) };
   const act = open ? 'Stop' : 'Expose';
+  const aria = { 'aria-label': `${act} ${words} on your WiFi` };
   return html`
     <li>
       ${`${words}${where && ` · ${where}`} `}
       <span>
-        <${Act}
-          words=${act}
-          aria=${{ 'aria-label': `${act} ${words} on your WiFi` }}
-          doing=${doing}
-          on=${turn}
-          send=${room.dispatch}
-        />
+        <${Act} words=${act} aria=${aria} doing=${doing} on=${turn} send=${room.dispatch} />
         ${state.said[keyOf(lend)]}
       </span>
     </li>
