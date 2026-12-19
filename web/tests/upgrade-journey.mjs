@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { svrngs } from '../../apps/client/svrngs.mjs';
-import { arrived, launch } from './page.mjs';
+import { arrived, findLocalApp, launch } from './page.mjs';
 import { HANG_GUARD_MS } from './timing.mjs';
 
 const [archive, world, mode, engine = 'chromium'] = process.argv.slice(2);
@@ -377,23 +377,14 @@ try {
   await fileOn(theirs, 'order.txt', 'mushroom and olives\n');
 
   console.error('First use: find a real localhost app, review the audience, open it as Bo.');
-  await host.getByRole('link', { name: 'This computer', exact: true }).click();
-  await host
-    .getByRole('button', {
-      name: /^(Look for programs running on this computer|Find apps to share|Lend an app|Lend apps)$/,
-    })
-    .click();
-  const row = host.locator('#running details').filter({
-    has: host.locator('summary', { hasText: new RegExp(`localhost:${app.address().port}$`) }),
-  });
-  await row.locator('summary').click();
+  const row = await findLocalApp(host, app.address().port);
   await row.getByLabel('Its name:').fill('menu');
   await row.getByLabel('Which program:').fill('menu');
   const audience = row.getByRole('checkbox', { name: 'Pizza night' });
   assert.equal(await audience.isChecked(), false, 'no audience preselected');
   await audience.check();
   const shared = friend.getByRole('link', { name: /Sam.s menu/i });
-  await row.getByRole('button', { name: 'Lend it to Pizza night' }).click();
+  await row.getByRole('button', { name: /^(?:Lend it to|Review →) Pizza night$/ }).click();
   await row.getByText(/Pizza night can use it/).waitFor();
   assert.equal(await shared.count(), 0, 'review is not publication');
   await row.getByRole('button', { name: 'Yes, lend it' }).click();

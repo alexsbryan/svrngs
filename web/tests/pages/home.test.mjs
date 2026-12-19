@@ -285,78 +285,79 @@ test('on your network says what this computer opens nearby, and its check is ans
   ]);
 });
 
-// This computer, in its order (#25): What you lend, What you can use, On
-// your network, then Security, folded; no subtitle, no "Apps on this
-// computer", no Connection. Planted, watched failing on the page at
-// b8ab81c87: its headings and places as they were.
-test('this computer is what you lend, what you can use, on your network, then security', async () => {
-  const page = await home(ada(), '/?view=computer');
-  const shown = page
+const visiblePlaces = (page) =>
+  page
     .all('#home > [data-home-place]')
     .filter((place) => !place.attributes.hidden)
-    .flatMap((place) => page.text(`[data-home-place=${place.attributes['data-home-place']}] h2`));
-  assert.deepEqual(shown, ['What you lend', 'What you can use', 'On your network', 'Security']);
-  assert.deepEqual(page.all('#acts details[open]'), [], 'Security is folded');
-  assert.deepEqual(page.text('#home > h1 + p'), [], 'no subtitle');
+    .map((place) => place.attributes['data-home-place']);
+
+// Settings owns machine-wide consent. The computer lists only local programs and saved links.
+test('This computer goes to Share without scanning, and Settings holds network and access', async () => {
+  const page = await home(ada(), '/?view=computer');
+  assert.deepEqual(visiblePlaces(page), ['lent', 'borrowed']);
+  assert.equal(page.all('#lent header a')[0].attributes.href, '/?view=share');
+  for (const selector of ['#lending', '#using', '#running button'])
+    assert.equal(page.all(selector).length, 0);
+  assert.deepEqual(page.text('#lent > p'), ['You lend nothing yet.']);
+  assert.deepEqual(page.all('#lent ul'), []);
+  assert.ok(!page.asked.some(([, path]) => path.startsWith('/running')));
+  const settings = await home(ada(), '/?view=settings');
+  assert.deepEqual(visiblePlaces(settings), ['lent', 'network', 'acts']);
+  assert.equal(settings.all('#lending input').length, 1);
+  assert.deepEqual(settings.all('#acts details[open]'), []);
 });
 
-// Security opens where a Remove access's answer comes back, as home.rs
-// `reaching` sends a Stop to This computer with `stopped`, so the row it
+// Security opens where a Remove access's answer comes back, including old bookmarks for This computer,
+// so the row it
 // changed is in view; and where a new version is to review. Neither says a
 // lend stopped, as a lend's own stop is `unlent`. Planted, watched failing:
 // acting.js's folds asking `review` alone; then 096fd6a6f, which said
 // "You stopped lending ." over a Remove access.
 test('security opens on a stop’s answer and on a version to review', async () => {
   for (const asked of ['stopped', 'review=house']) {
-    const page = await home(ada(), `/?view=computer&${asked}`);
-    assert.equal(page.all('#acts > details[open]').length, 1, asked);
-    assert.ok(!page.text('#home > p').some((p) => p.includes('lending')), asked);
+    for (const view of ['settings', 'computer']) {
+      const page = await home(ada(), `/?view=${view}&${asked}`);
+      assert.deepEqual(visiblePlaces(page), ['lent', 'network', 'acts']);
+      assert.equal(page.all('#acts > details[open]').length, 1, asked);
+      assert.ok(!page.text('#home > p').some((p) => p.includes('lending')), asked);
+    }
   }
 });
 
-// What you can use, on This computer: each group a cell, its badge beside
-// its link, never in its name, linking to the group's page, with how many
-// apps it shares once its section has read, as the overview's card counts
-// them (grouped.js `Live`); a group whose read failed says no count, never
-// 0. Planted, watched failing: the page at b8ab81c87 (no #using); then
-// join-form.js `Using` counting an unread group as 0.
-test('what you can use is each group a cell, linked, with its apps once read', async () => {
-  const groups = [group({ name: 'House' }), group({ id: 'flat', name: 'Flat' })];
-  const answers = ada({ groups, lent: [lend('shelf'), lend('films')] });
-  answers['GET /v1/lends?namespace=flat'] = refused(500, 'flat cannot be read');
-  const page = await home(answers, '/?view=computer');
-  assert.deepEqual(page.text('#using > ul.cells > li'), ['Group House · 2 apps', 'Group Flat']);
-  assert.deepEqual(
-    page.all('#using li a').map((a) => [words(a), a.attributes.href]),
-    [
-      ['House', '/?group=house'],
-      ['Flat', '/?group=flat'],
-    ],
-  );
-});
-
-// What you lend, empty, says what Lend apps beside its heading is for
-// (the operator, 2026-12-06), until it is pressed, and the button
-// looks for what runs here (#25: "a dead end"). No list is drawn empty,
-// as a screen reader still announces one, nor an empty paragraph under
-// What you can use. Planted, watched failing: what-you-lend.js without
-// its hint; its button out of the header; then the page at
-// 578cd95a1, its empty lists of what a look found, of lends, and of
-// borrowed links, and the empty paragraph of a refused Remove.
-test('what you lend, empty, says so beside the way to lend', async () => {
-  const page = await home(ada(), '/?view=computer');
-  assert.deepEqual(page.text('#lent > header'), ['What you lend Lend apps']);
-  const hint = 'Click here to search your machine for apps you can share';
-  assert.deepEqual(page.text('#running > p'), [hint]);
-  assert.deepEqual(page.text('#lent > p'), ['You lend nothing yet.']);
-  assert.deepEqual([...page.all('#lent ul'), ...page.all('#using ul#borrowed')], []);
-  assert.deepEqual(page.all('#using > p'), []);
-  // The link in words looks, as the button does.
-  await page.press('#running button.link', hint);
-  assert.ok(
-    page.asked.some(([, path]) => path.startsWith('/running')),
-    'looked',
-  );
+test('finder distinguishes folders, ports and processes, highlighting only later arrivals', async () => {
+  const rows = Array.from({ length: 9 }, (_, i) => ({
+    port: 5700 + i,
+    answer: {
+      program: 'node',
+      folder: i < 4 ? '/work/porch' : '/work/kiln',
+      pid: 10 + (i >> 1),
+      start: 42,
+    },
+  }));
+  const page = await home(ada({ 'GET /running': { running: rows, named: [] } }), '/?view=share');
+  await page.press('#lent header button', 'Find apps here');
+  assert.match(page.text('#running')[0], /porch/);
+  assert.match(page.text('#running')[0], /kiln/);
+  assert.equal(page.all('#running .new').length, 0);
+  assert.equal(page.all('#running .processes > li').length, 5);
+  assert.equal(page.text('#running .processes > li')[0].split('PID 10').length, 2);
+  assert.match(page.text('#running .processes > li')[0], /5700.*5701/);
+  await page.type('#share-source', ':570');
+  assert.match(page.text('#running')[0], /No matches/);
+  await page.type('#share-source', ':5708');
+  assert.equal(page.all('#running input[name=name]').length, 1);
+  await page.type('#share-source', 'kiln 5708');
+  assert.match(page.text('#running')[0], /1 \/ 9/);
+  assert.equal(page.all('#running input[name=name]').length, 1);
+  await page.type('#share-source', 'missing');
+  assert.match(page.text('#running')[0], /No matches/);
+  assert.equal(page.asked.filter(([, path]) => path.startsWith('/running')).length, 1);
+  rows.push({ port: 5701, raw: 'udp', answer: { program: 'node', pid: 10, start: 42 } });
+  rows.push({ port: 5811, answer: { program: 'node', folder: '/work/radio', pid: 27, start: 87 } });
+  await page.press('#lent header button', 'Look again');
+  assert.equal(page.all('#running .new').length, 2);
+  assert.match(page.text('#running .new').join(), /5811/);
+  assert.match(page.text('#running .new').join(), /UDP port 5701/);
 });
 
 // The share's line (share-refusal; RELAY_COMMONS design 3, "The words"):
@@ -2490,9 +2491,9 @@ test('a group leads into a private review for its id, never a namesake or a scan
     assert.equal(unavailable.all('[data-home-place=lent] h1 a').length, 0);
     assert.match(unavailable.text('[data-home-place=lent] .bad').join(' '), /group is unavailable/);
   }
-  for (const path of ['/?view=computer', '/?view=share&for=missing']) {
+  for (const path of ['/?view=share', '/?view=share&for=missing']) {
     const local = await home(answers, path);
-    await local.press('#lent > header button', path.includes('share') ? 'Find apps' : 'Lend apps');
+    await local.press('#lent > header button', 'Find apps here');
     assert.deepEqual(
       local.all(boxes).map((el) => !!el.checked),
       [false, false],

@@ -142,7 +142,7 @@
 
 @layer places {
   /* The home page's layout: the overview says what the page is, a group's
-     banner heads its own, and only This computer has the page's foot. Its
+     banner heads its own, and Settings and This computer have the page's foot. Its
      `layout-b` is index.html's body's still, the one layout left (A went
      2026-12-04), so these rules keep their weight over those above. */
   body.layout-b {
@@ -178,30 +178,36 @@
     .shared > h2 { margin-top: 1.5rem; }
     .slots button { min-width: 2.5rem; margin-inline: 0.3rem; }
   }
-  .share, #lent > header button { display: inline-block; padding: 0.6rem 0.85rem; background: var(--ink); color: var(--paper); font-weight: 700; text-decoration: none; }
+  .share, .share:visited { display: inline-block; padding: 0.6rem 0.85rem; background: var(--ink); color: var(--paper); font-weight: 700; text-decoration: none; }
   .share::before { content: "↑  " / ""; }
   @media (prefers-reduced-motion: no-preference) { :is(button, .share, .group-list li):active { transform: translateY(2px); } }
   #running button + [role="status"]:not(:empty) { display: block; margin-block: 0.5rem; }
-  .share:hover, #lent > header button:hover { background: var(--lit); color: var(--on-colour); }
+  .share:hover, #running .new, #running [open] > summary, #running summary:hover { background: var(--lit); color: var(--on-colour); }
   #home [data-home-place="lent"]:has(.sharing) {
-    max-width: 44rem; margin: clamp(1rem, 5vw, 4rem) auto; overflow-wrap: anywhere;
+    max-width: 44rem; margin: clamp(1rem, 5vw, 4rem) auto;
+    &:has(output) { max-width: 58rem; margin-top: 1rem; }
     h1 { margin-block: 1rem; font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1; }
     h1 a { color: inherit; text-decoration-thickness: 0.055em; text-underline-offset: 0.08em; }
     h1 a:hover { background: var(--ink); color: var(--paper); }
     .sharing { border: 0; padding: 0; }
-    .sharing:has(#share-source:not(:placeholder-shown)) #running { display: none; }
     #running button:has(+ [role="status"]), #running > button { background: var(--lit); color: var(--on-colour); }
     .source { display: flex; align-items: stretch; gap: 0.5rem; }
     #share-source { margin: 0; min-width: 0; flex: 1; padding: 1rem 0.75rem; font-size: clamp(1rem, 3vw, 1.4rem); }
     .source button { margin: 0; }
-    #share-source:placeholder-shown + button { display: none; }
     header { gap: 0 1.25rem; justify-content: start; }
     header button { margin: 0; border: 0; padding: 0.65rem 0; background: none; color: var(--link); text-decoration: underline; }
     header button:hover { color: var(--paper); background: var(--ink); }
-    #running { margin-block: 1rem; }
-    #running summary { padding-block: 0.5rem; }
-    #running summary small { display: block; font: 0.85rem/1.5 var(--mono); }
-    #running > ul { border-top: var(--rule); }
+    #running :is(small, output) { display: block; font: 0.85rem/1.5 var(--mono); }
+    #running header { display: flex; justify-content: space-between; }
+    #running summary { padding: 0.7rem 0.5rem; }
+    #running > ul:has(> li + li) { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,22rem),1fr)); column-gap: 1.25rem; border-top: var(--rule); }
+    #running li:has(> details[open], > details > .new) { grid-column: 1 / -1; }
+    #running li, #running li ul { margin: 0; padding: 0; }
+    #running .processes > li, #running .processes ul { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap: 0.4rem; align-items: center; padding: 0.25rem; border-top: 0; }
+    #running .processes ul { grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); }
+    #running .processes ul > li { border: var(--hair); }
+    #running .processes ul:has(details[open]) { grid-column: 1 / -1; }
+    #running li > details[open] > summary { margin-bottom: 0.5rem; }
     #running label { max-width: 100%; }
     #running input { max-width: 95%; }
   }
@@ -246,7 +252,7 @@
   /* A port's cell: its name a line of its own above what Connect opened, and a bundle's other ports a line of their
      own between its address and its Stop (lend-name.js `Played`, play.js `also`). */
   .also { display: block; }
-  .group-list, div.index > ul, ul.cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--track, 15.4rem)), 1fr)); gap: 0.5rem; border: 0;
+  .group-list, div.index > ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--track, 15.4rem)), 1fr)); gap: 0.5rem; border: 0;
     > li { padding: var(--inset, 0.5rem); border: var(--hair); overflow-wrap: anywhere; }
   }
   /* Each caption covers one or many. A shared caption leaves a smaller gap between entries. */
@@ -290,9 +296,7 @@
     p:has(> label > input[type="checkbox"]) { margin: 0.35rem 0; }
   }
 
-  /* The look as a link in words, under its button (what-you-lend.js). */
-  #running button.link { margin: 0; padding: 0; border: 0; background: none; color: var(--link); font-weight: 400; text-decoration: underline; }
-  /* What you lend: Lend apps beside the heading; each lend one line, its
+  /* What you lend: Share beside the heading; each lend one line, its
      Configure at its right, a column down the list, a link to the lend's own
      page (lent-row.js `LendPage`), so six lends are six lines however
      many settings each has (the operator, 2026-12-05). It reads Needs you,
@@ -395,21 +399,6 @@
     footer p { max-width: none; margin: 0; }
   }
 
-  /* This computer read as one document (the operator, 2026-12-05), so each
-     of its places is a frame of its own, its heading at the top, for the eye
-     to land on one at a time. With the room, What you lend runs down the
-     left and the rest down the right, read in the order drawn. A float, not
-     a grid: a grid's rows would stretch the right column's places to What
-     you lend's height. Only with a right column to draw (`network`, a
-     member's place, home-page.js `MEMBERS`). A lend's own page is one
-     column as wide (grouped.js `lendShown`), its parts two up. */
-  body.layout-b:has(.grouped-nav:is([data-view="computer"], [data-view="lend"])) { max-width: 84rem; }
-  #home:has(> .grouped-nav[data-view="computer"]) {
-    > [data-home-place] > section { margin: 0 0 1rem; padding: 0.75rem 1rem 1rem; border: var(--rule); }
-    @media (min-width: 60rem) {
-      &:has(> [data-home-place="network"] > *) > [data-home-place="lent"] { float: left; width: 58%; }
-      &:has(> [data-home-place="network"] > *) > [data-home-place]:not([data-home-place="lent"]) { margin-left: calc(58% + 1rem); }
-      > :not([data-home-place]) { clear: both; }
-    }
-  }
+  body.layout-b:has(.grouped-nav[data-view="lend"]) { max-width: 84rem; }
+  body.layout-b:has(.grouped-nav:is([data-view="computer"], [data-view="settings"])) { max-width: 58rem; }
 }

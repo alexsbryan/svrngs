@@ -182,8 +182,8 @@ test('while svrngs updates the line says the page restarts it, then that it is r
 // read says why in the node's words. Planted, watched failing:
 // running-here.js `SAID.looked` without "Start one, then look again."
 test('a look that finds nothing says to start a program and look again', async () => {
-  const at = await page(house({ 'GET /running': { running: [], named: [] } }));
-  await at.press('#lent > header button', 'Lend apps');
+  const at = await open(`${AT}/?view=share`, house({ 'GET /running': { running: [], named: [] } }));
+  await at.press('#lent > header button', 'Find apps here');
   assert.ok(
     at
       .text('#running p')
@@ -229,11 +229,11 @@ test('Lend on a kept program’s line lends that program, not a look at the mach
   await at.press('#lent > ul button', 'Lend');
   const asked = at.asked.map(([method, path]) => `${method} ${path}`);
   assert.ok(!asked.includes('GET /running'), `the machine is not looked at: ${asked}`);
-  assert.deepEqual(at.text('#running summary'), ['llama-server, at localhost:8114']);
+  assert.deepEqual(at.text('#running summary'), ['llama-server, at localhost:8114 · PID 7']);
   assert.notEqual(at.all('#running details')[0]?.attributes.open, undefined, 'its form open');
   assert.equal(at.all('#running input[name=name]')[0]?.value, 'models');
   await at.tick('#running input[type=checkbox]');
-  await at.press('#running details button', 'Lend it to house');
+  await at.press('#running details button', 'Review → house');
   assert.deepEqual(
     posted.map(({ port, name, groups, pid }) => ({ port, name, groups, pid })),
     [{ port: 8114, name: 'models', groups: ['house'], pid: 7 }],
@@ -368,14 +368,13 @@ test('a program’s rules are set under its row, and a refusal is said', async (
 
 test('a look that cannot be read says why, in the node’s words', async () => {
   const why = 'the ports could not be listed';
-  const at = await page(house({ 'GET /running': { status: 500, body: { error: why } } }));
-  await at.press('#lent > header button', 'Lend apps');
+  const at = await open(
+    `${AT}/?view=share`,
+    house({ 'GET /running': { status: 500, body: { error: why } } }),
+  );
+  await at.press('#lent > header button', 'Find apps here');
   assert.ok(
-    at
-      .text('#running p')
-      .some((p) =>
-        p.startsWith(`You looked, and what runs on this computer cannot be read: ${why}`),
-      ),
+    at.text('#running p').some((p) => p.startsWith(why)),
     at.text('#running p').join('\n'),
   );
 });
@@ -394,7 +393,8 @@ test('Allow your groups to run apps on this computer is drawn from GET /run, pos
   const lending = [false];
   const answers = [];
   const posted = [];
-  const at = await page(
+  const at = await open(
+    `${AT}/?view=settings`,
     house({
       'GET /run': () => ({ rows: [], lending: lending[0] }),
       'POST /run/lending': (body) => (posted.push(body), new Promise((give) => answers.push(give))),
@@ -427,6 +427,6 @@ test('Allow your groups to run apps on this computer is drawn from GET /run, pos
 // A computer that lends already draws its box ticked. Planted, watched
 // failing: running-here.js `LendHere` without its `read` of `on`.
 test('a computer that lends draws Allow your groups to run apps on this computer ticked', async () => {
-  const at = await page(house({ 'GET /run': { rows: [], lending: true } }));
+  const at = await open(`${AT}/?view=settings`, house({ 'GET /run': { rows: [], lending: true } }));
   assert.equal(at.all('#lending input[type=checkbox]')[0].checked, true);
 });

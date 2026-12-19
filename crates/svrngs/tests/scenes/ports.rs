@@ -168,10 +168,10 @@ async fn ports(engine: Engine) {
     };
     assert_eq!(heard, said, "Bo's board answers Ana's program");
 
-    // Bo's "On your network", on This computer, names Ana's walkie;
+    // Bo's "On your network", in Settings, names Ana's walkie;
     // its Stop closes it.
     let stop = json!(["#network li button:has-text('Stop')"]);
-    let computer = format!("{}?view=computer", bo.home_page());
+    let computer = format!("{}?view=settings", bo.home_page());
     let args = json!({ "ask": computer, "all": "#network li", "do": [stop] });
     let seen: Value = sees(engine, "home.mjs", args).await;
     eprintln!("Bo's home page, Stop: {seen:#}");

@@ -511,6 +511,28 @@ function planted(context) {
 // n0's lookup, n0's relays, any host — aborted, and its URL kept in the
 // list answered. Ours run on 127.0.0.1, names under localhost and the page's
 // (`PAGE_HOST`).
+// Both upgrade journeys start on either release. Prefer Share wherever it exists.
+export async function findLocalApp(page, port) {
+  const share = page.getByRole('link', { name: 'Share', exact: true });
+  if (await share.count()) {
+    await share.click();
+    await page.locator('#share-source').fill(`http://localhost:${port}`);
+    await page.locator('#share-source').press('Enter');
+    return page.locator('#running li > details[open]');
+  }
+  await page.getByRole('link', { name: 'This computer', exact: true }).click();
+  await page
+    .getByRole('button', {
+      name: /^(Look for programs running on this computer|Find apps to share|Lend an app|Lend apps)$/,
+    })
+    .click();
+  const row = page.locator('#running details').filter({
+    has: page.locator('summary', { hasText: new RegExp(`localhost:${port}$`) }),
+  });
+  await row.locator('summary').click();
+  return row;
+}
+
 // "Security" opened by its heading, as a person opens it: on both
 // pages it is folded under it (question.js `acts`). Once open, left so.
 export async function unfold(page) {

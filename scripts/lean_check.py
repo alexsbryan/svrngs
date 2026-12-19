@@ -88,7 +88,8 @@ BUDGET = {
     # 48, approved by the operator 2026-12-18, after tightening the first working version's 59: 49,047.
     # Shared names reuse the change path. Its trace now lives with each change.
     # The operator approved up to 130 above main on 2026-12-18. Home device support and shared styles use 129.
-    ".": 49177,
+    # Removing the old two-column layout and the duplicate scan leaves 127 above main.
+    ".": 49175,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
@@ -118,7 +119,8 @@ BUDGET = {
     # Share reuses the lender and group places share their props. Three lines returned.
     # Shared names use the same namesake order as People, the group filter and a single grouping pass.
     # Paste, device review and browsing on both pages use 122 of 130 above main, approved 2026-12-18.
-    "js": 12864,
+    # One finder and one home for machine-wide controls leave 119 above main.
+    "js": 12861,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

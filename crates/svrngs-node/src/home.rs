@@ -299,7 +299,7 @@ async fn only_itself(State(at): State<Asking>, mut req: Request, next: Next) -> 
 async fn connection(State(at): State<Asking>) -> Redirect {
     let said = at.host.check_now().await;
     at.door.folders.nudge.notify_one();
-    Redirect::to(&format!("/?view=computer&{said}"))
+    Redirect::to(&format!("/?view=settings&{said}"))
 }
 
 /// What the person says of an app on a lend.
@@ -352,7 +352,7 @@ async fn reaching(State(at): State<Asking>, Form(o): Form<Opening>) -> Response 
     }
     let to = match said {
         Said::Yes => at.sessions.open(o.app.as_str(), None),
-        Said::Stop => "/?view=computer&stopped".into(),
+        Said::Stop => "/?view=settings&stopped".into(),
     };
     Redirect::to(&to).into_response()
 }

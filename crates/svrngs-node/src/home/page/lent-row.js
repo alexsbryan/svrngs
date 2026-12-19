@@ -29,7 +29,7 @@
 // (keep-running.js), where svrngs runs it, its Start or Stop and rules
 // (running-here.js `Run`), and last its activity, read after what changes
 // it (the operator, 2026-12-05).
-import { html, useEffect, useMachine, useRef } from '../ui/view.js?v=__VERSION__';
+import { html, useMachine } from '../ui/view.js?v=__VERSION__';
 import { Act, displayed, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { CHANGE } from './lend-change.js?v=__VERSION__';
 import { GroupChoice, called } from './group-choice.js?v=__VERSION__';
@@ -55,7 +55,7 @@ import { address } from './grouped.js?v=__VERSION__';
  * changes.
  * @typedef {object} LentProps
  * @property {Lend & { sharing?: number, borrowing?: import('./lent-borrow.js?v=__VERSION__').Borrower[], activity?: { since: number, requests: number, errors: number, in_bytes: number, out_bytes: number, last_at: number } | null }} l
- * @property {boolean} signs
+ * @property {boolean} [signs]
  * @property {AppsAccount} [account]
  * @property {string[]} [headers]
  * @property {Choice[]} groups
@@ -460,10 +460,6 @@ const useChange = (lend, home) => {
 /** @param {Pick<LentProps, 'l' | 'account' | 'groups' | 'home' | 'run' | 'runs' | 'going'>} props */
 export function Lent({ l: lend, account, groups, home, run, runs, going = [] }) {
   const { state, send, doing } = useChange(lend, home);
-  const change = useRef(/** @type {HTMLAnchorElement | null} */ (null));
-  useEffect(() => {
-    if (document.activeElement?.getAttribute('data-lent') === lend.name) change.current?.focus();
-  }, []);
   // Not running: svrngs's Start of it here, where svrngs runs it.
   const start = run?.presses.find(([press]) => press === 'start');
   const words = undone(account, lend) ? 'Needs you' : 'Configure';
@@ -471,7 +467,7 @@ export function Lent({ l: lend, account, groups, home, run, runs, going = [] }) 
     <li>
       ${line(lend, groups)}
       ${start && html`<button disabled=${runs.busy} onClick=${() => runs.act(lend.name, 'start')}>${start[1]}</button>`}
-      <a ref=${change} class=${words === 'Needs you' ? 'lit' : ''} href=${address('computer', '', lend.name)} aria-label=${`${words}: ${lend.name}`}>${words}</a>
+      <a class=${words === 'Needs you' ? 'lit' : ''} href=${address('computer', '', lend.name)} aria-label=${`${words}: ${lend.name}`}>${words}</a>
       ${!lend.part_of && html`<${Mine} lend=${lend} shut=${why(lend)} state=${state} doing=${doing} send=${send} />`}
       ${going.length > 0 && html`<ul>${going.map((props) => html`<${Lent} key=${props.l.name} ...${props} />`)}</ul>`}
       ${linked([lend, ...going.map((props) => props.l)])}

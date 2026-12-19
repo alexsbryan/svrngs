@@ -1,29 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Share shows the same search and review on their own. A link only suggests who gets the app.
-// "What you lend": what this computer lends (lent-read.js LENDING), each a
-// line of its own (lent-row.js), and the programs svrngs runs that are
-// not lent (running-here.js `useRuns`), each a line too. Beside its
-// heading, once in a group, Lend apps, the look for programs running
-// here (running-look.js RUNNING), the same look as a link in words under it
-// until either is pressed, then each found listed there (running-here.js
-// `SAID`, `Found`); last, apart from the apps lent, the box for lending
-// from this computer (`LendHere`). It reads as it is drawn and again on each of
-// HOME's rounds (`again`, `visible`), and tells HOME once it is first
-// read, which holds the page's foot until then (lending.js `holds`).
-// Where the address names a lend (grouped.js `lendShown`), it draws that
-// lend's own page instead (lent-row.js `LendPage`), from the same read,
-// or says it is not lent here.
+// One review per port. Share looks only on request. A managed program can ask for its own port from This computer.
 import { html, useEffect, useMachine, useState, useRef } from '../ui/view.js?v=__VERSION__';
-import { Act } from '../ui/parts.js?v=__VERSION__';
 import { LENDING } from './lent-read.js?v=__VERSION__';
 import { LendPage, Lent } from './lent-row.js?v=__VERSION__';
 import { awaited } from './group-reading.js?v=__VERSION__';
 import { called, chosen, GroupChoice } from './group-choice.js?v=__VERSION__';
 import { address, colour, lendShown } from './grouped.js?v=__VERSION__';
-import { RUNNING } from './running-look.js?v=__VERSION__';
+import { RUNNING, answered } from './running-look.js?v=__VERSION__';
 import { Found, groupNames, LendHere, Run, SAID, useRuns } from './running-here.js?v=__VERSION__';
 /** @import { Choice } from './group-choice.js?v=__VERSION__' */
-/** @import { Shown, Device, Message } from './running-look.js?v=__VERSION__' */
+/** @import { Shown, Device, Message, State as Search } from './running-look.js?v=__VERSION__' */
 /** @import { State as Lends } from './lent-read.js?v=__VERSION__' */
 /** @import { Lend } from '../question.js?v=__VERSION__' */
 /** @import * as HOME from './home-reading.js?v=__VERSION__' */
@@ -35,54 +21,11 @@ const said = (state, listed) =>
     ? html`<p>This computer cannot read what you lend: ${state.why}</p>`
     : state.lent && listed === 0 && html`<p>You lend nothing yet.</p>`;
 
-// The lend the address names, on its own page (grouped.js `lendShown`):
-// drawn from this read with what `of` gives it; or, read, that this
-// computer does not lend it, and the way back: an old bookmark's, as its
-// own Stop lending opens This computer (lend-change.js).
-/** @param {Lends} state @param {string} name @param {(lend: Lend) => object} of */
-const own = (state, name, of) => {
-  const lend = state.lent?.find((one) => one.name === name);
-  if (lend) return html`<${LendPage} ...${of(lend)} />`;
-  if (!state.lent) return said(state, 0);
-  return html`<p class="bad">${name} is not lent from this computer. Open This computer to see what you lend.</p>`;
-};
-
-// A link suggests an audience, never a search or permission. Drop the draft if the group disappears.
-/** @param {HOME.State} state */
-const audience = ({ q, groups = [] }) =>
-  q.view === 'share' ? awaited(groups).find((group) => group.id === q.for) : undefined;
-
 /** @param {Choice[]} groups @param {Choice | undefined} to @param {string | null} [target] */
 function destination(groups, to, target) {
   if (to)
     return html`<h1 data-colour=${colour(to.id)}>Share with <a href=${address('groups', to.id)}>${called(to, groups)}</a></h1>`;
   return html`<h1>Share an app</h1>${target && html`<p class="bad">That group is unavailable. Choose who can open the app.</p>`}`;
-}
-
-// Handle paste before the browser stores the text. Only the local device route sees the private line.
-/** @param {{ask:(message:Message)=>void, busy:boolean, find:import('../ui/view.js?v=__VERSION__').Drawn}} props */
-function Source({ ask, busy, find }) {
-  const field = useRef(/** @type {HTMLInputElement|null} */ (null));
-  const [device, toggle] = useState(false);
-  /** @param {Event} event */
-  const check = (event) => {
-    event.preventDefault();
-    if (busy || !field.current) return;
-    const source =
-      /** @type {ClipboardEvent} */ (event).clipboardData?.getData('text/plain') ??
-      field.current.value;
-    field.current.value = '';
-    ask({ type: 'look', source });
-  };
-  const words = device ? 'Paste the device’s share line' : 'Paste a local URL';
-  return html`<form class="source" onSubmit=${check}>
-    <input type="text" ref=${field} id="share-source" placeholder=${words} aria-label=${words} onPaste=${check} autocomplete="off" autocapitalize="off" spellcheck="false" disabled=${busy}/>
-    <button disabled=${busy}>Check</button>
-  </form><header>${find}<button type="button" class="link" aria-expanded=${device} onClick=${() => {
-    toggle(!device);
-    field.current?.focus();
-  }}>${device ? 'Back to URL' : 'Connect a device'}</button></header>
-    ${device && html`<small>Copy the private share: line printed by your device. Keep it out of group chat.</small>`}`;
 }
 
 /** @param {{device:Device, groups:Choice[], to?:string, ask:(message:Message)=>void}} props */
@@ -100,7 +43,7 @@ function Board({ device, groups, to, ask }) {
 // HOME told it was read, once.
 /** @param {HOME.PlaceProps} props */
 export function Lending({ s, home }) {
-  const [round, groups] = [s.round, /** @type {Choice[]} */ (s.groups)];
+  const { round, groups = [] } = s;
   const [state, send] = useMachine('LENDING', LENDING, { at: { lent: 'reading' } });
   const [look, ask] = useMachine('RUNNING', RUNNING, { at: { running: 'unlooked' } });
   const runs = useRuns(round);
@@ -109,107 +52,166 @@ export function Lending({ s, home }) {
     if (s.lentRead || state.at.lent === 'reading') return;
     home({ type: 'told', flow: 'lending', why: `what you lend is ${state.at.lent}` });
   }, [state.at.lent]);
+  if (s.q.view === 'settings')
+    return html`<section><h2>Running apps</h2><${LendHere} on=${runs.lending} home=${home} /></section>`;
+  if (s.q.view === 'share' && groups.length) {
+    const to = awaited(groups).find((group) => group.id === s.q.for);
+    return html`${destination(groups, to, s.q.for)}<section id="lent" class="sharing"><${Picker} look=${look} ask=${ask} groups=${groups} to=${to?.id} home=${home} /></section>`;
+  }
+
   const lent = state.lent ?? [];
-  // What a lend's line and its page are drawn from, this one read.
-  // `signing` is set with `lent`, by `answered`, so it is there with it.
-  const of = (/** @type {Lend} */ lend) => ({
-    l: lend,
-    signs: /** @type {string[]} */ (state.signing).includes(lend.name),
-    account: state.readers?.[lend.name],
-    headers: state.headers?.[lend.name],
-    groups,
-    home,
-    run: runs.rows.find((row) => row.name === lend.name),
-    runs,
-    me: s.key,
-    // What it may bundle with: lends alone, not itself, its own program's first; none for a bundle's lead (GIVE §6.1 #7).
-    can: lent.some((one) => one.part_of === lend.name)
+  const byName = new Map(lent.map((lend) => [lend.name, lend]));
+  const companions = Map.groupBy(lent, (lend) => lend.part_of);
+  const common = { groups, home, runs };
+  const running = new Map(runs.rows.map((row) => [row.name, row]));
+  /** @param {Lend} lend */
+  function of(lend) {
+    const run = running.get(lend.name);
+    const account = state.readers?.[lend.name];
+    return { ...common, l: lend, run, account };
+  }
+  const shown = lendShown(s);
+  if (shown) return html`<section id="lent" class="lend">${detail(shown)}</section>`;
+  /** @param {string} name */
+  function detail(name) {
+    const lend = byName.get(name);
+    if (!state.lent) return said(state, 0);
+    if (!lend)
+      return html`<p class="bad">${name} is not lent from this computer. Open This computer to see what you lend.</p>`;
+    const can = companions.has(name)
       ? []
       : lent
-          .filter((one) => !one.part_of && one.name !== lend.name)
+          .filter((one) => !one.part_of && one !== lend)
           .sort((one, next) => Number(next.kind === lend.kind) - Number(one.kind === lend.kind))
-          .map((one) => one.name),
-  });
-  const shown = lendShown(s);
-  if (shown) return html`<section id="lent" class="lend">${own(state, shown, of)}</section>`;
-  // In no group, with nothing lent or run here and lending from this
-  // computer off, there is nothing to say.
-  if (groups.length + lent.length + runs.rows.length === 0 && !runs.lending) return null;
-  // A set's companions under its main, a line each (GIVE §6.1); one whose main is gone stands alone, to unshare.
-  const mains = lent.filter((lend) => !lent.some((main) => main.name === lend.part_of));
-  const going = (/** @type {Lend} */ main) => lent.filter((lend) => lend.part_of === main.name);
-  const rows = mains.map(
-    (lend) => html`<${Lent} key=${lend.name} ...${of(lend)} going=${going(lend).map(of)} />`,
-  );
-  // A program svrngs runs that no lend names: its Lend looks at its port alone (#45), its find's form open.
-  const looking = { state: look.at.running === 'looking' ? 'busy' : 'idle' };
-  // The look's button, once in a group, by its words: each press of one looks.
-  const way = (/** @type {string} */ words, attrs = {}, on = {}) =>
-    groups.length > 0 &&
-    html`<${Act} words=${words} aria=${attrs} doing=${looking} on=${{ type: 'look', ...on }} send=${ask} />`;
-  const idle = runs.rows
-    .filter((row) => !lent.some((lend) => lend.name === row.name))
-    .map((row) => {
-      const how = row.presses[0]?.[0] === 'stop' ? 'running' : 'stopped';
-      return html`<li key=${row.name}><${Run} row=${row} runs=${runs} home=${home}>${row.name} · ${how}, not lent ${way('Lend', { 'aria-label': `Lend ${row.name}` }, (row.port ?? 0) > 0 ? { kept: { name: row.name, port: row.port } } : {})}<//></li>`;
-    });
-  const share = s.q.view === 'share';
-  const target = audience(s);
-  const to = target?.id;
-  const hint = () =>
-    share ? '' : way('Click here to search your machine for apps you can share', { class: 'link' });
-  const results = () => html`<div id="running">
-    <p role="status">${SAID[look.at.running](look, hint())}${runs.said}</p>
-    ${look.at.running === 'looked' && html`<${Results} key=${`${to}:${look.asked?.running}:${groups.map(({ id }) => id).join()}`} look=${look} ask=${ask} share=${share} groups=${groups} to=${to} home=${home} />`}
-  </div>`;
-  if (share)
-    return html`${destination(groups, target, s.q.for)}<section id="lent" class="sharing"><${Source} ask=${ask} busy=${looking.state === 'busy'} find=${way('Find apps here')} />${results()}</section>`;
-  return html`
-    <section id="lent">
-      <header><h2>What you lend</h2> ${way('Lend apps')}</header>
-      ${results()}${said(state, rows.length + idle.length)}
-      ${rows.length + idle.length > 0 && html`<ul>${rows}${idle}</ul>`}
-      <${LendHere} on=${runs.lending} home=${home} />
-    </section>
-  `;
+          .map((one) => one.name);
+    return html`<${LendPage} ...${of(lend)} me=${s.key} signs=${state.signing?.includes(name)} headers=${state.headers?.[name]} can=${can} />`;
+  }
+  return list();
+  function list() {
+    // In no group, with nothing lent or run here and lending from this
+    // computer off, there is nothing to say.
+    if (groups.length + lent.length + runs.rows.length === 0 && !runs.lending) return null;
+    // A set's companions under its main, a line each (GIVE §6.1); one whose main is gone stands alone, to unshare.
+    const mains = lent.filter((lend) => !lend.part_of || !byName.has(lend.part_of));
+    const rows = mains.map(
+      (lend) =>
+        html`<${Lent} key=${lend.name} ...${of(lend)} going=${companions.get(lend.name)?.map(of)} />`,
+    );
+    // A program svrngs runs that no lend names: its Lend looks at its port alone (#45), its find's form open.
+    const idle = runs.rows
+      .filter((row) => !byName.has(row.name))
+      .map((row) => {
+        const how = row.presses[0]?.[0] === 'stop' ? 'running' : 'stopped';
+        const kept = { name: row.name, port: row.port ?? 0 };
+        return html`<li key=${row.name}><${Run} row=${row} runs=${runs} home=${home}>${row.name} · ${how}, not lent ${groups.length > 0 && kept.port > 0 && html`<button aria-label=${`Lend ${row.name}`} onClick=${() => ask({ type: 'look', kept })}>Lend</button>`}<//></li>`;
+      });
+    return html`<section id="lent">
+    <header><h2>What you lend</h2>${groups.length > 0 && html`<a class="share" href=${address('share')}>Share an app</a>`}</header>
+    <div id="running"><p role="status">${SAID[look.at.running](look)}${runs.said}</p>${look.at.running === 'looked' && html`<${Results} key=${look.asked?.running} look=${look} groups=${groups} home=${home} />`}</div>
+    ${said(state, rows.length + idle.length)}
+    ${rows.length + idle.length > 0 && html`<ul>${rows}${idle}</ul>`}
+  </section>`;
+  }
 }
 
-/** @param {Shown} row @param {import('./running-look.js?v=__VERSION__').Kept} [kept] */
-function suggested(row, kept) {
-  if (!kept) return row;
-  if (kept.name) return { ...row, name: kept.name };
-  const program = row.answer?.program;
-  if (row.kind || row.program || !program || !/^[a-zA-Z0-9_-]+$/.test(program)) return row;
-  return { ...row, program, name: `${program}-${row.port}` };
-}
-
-/** @param {Shown} one @param {Shown} two */
-const where = (one, two) =>
-  (one.answer?.folder ?? '').localeCompare(two.answer?.folder ?? '') ||
-  (one.answer?.pid ?? 0) - (two.answer?.pid ?? 0);
-
-/** @param {{look: import('./running-look.js?v=__VERSION__').State, ask:(message:Message)=>void, groups:Choice[], to?:string, home:HOME.PlaceProps['home'],share:boolean}} props */
-function Results({ look, ask, groups, to, home, share }) {
+/** @param {Shown} row */
+const socket = (row) => `${row.raw || 'tcp'}:${row.port}`;
+/** @param {Shown} row */
+const processKey = (row) => (row.answer?.pid == null ? socket(row) : JSON.stringify(row.answer));
+/** @param {Shown} row */
+const program = ({ kind, answer }) =>
+  kind ?? answer?.program ?? (answer && answered(answer)) ?? 'Unidentified';
+/** @param {Shown} row */
+const project = ({ answer }) =>
+  answer && html`<small>${answer.folder} ${answer.pid != null && `· PID ${answer.pid}`}</small>`;
+/** @param {{look: Search, ask:(m:Message)=>void, groups:Choice[], to?:string, home:HOME.PlaceProps['home']}} props */
+function Picker({ look, ask, groups, to, home }) {
+  const [text, set] = useState('');
+  const [device, toggle] = useState(false);
+  const field = useRef(/** @type {HTMLInputElement|null} */ (null));
+  const prior = useRef(/** @type {Set<string>|undefined} */ (undefined));
+  const busy = look.at.running === 'looking';
+  const ready = look.at.running === 'looked';
+  const list = ready && !(look.kept ?? look.device);
   useEffect(() => {
+    toggle(Boolean(look.device));
     if (look.device?.name) home({ type: 'again' });
-  }, []);
-  if (look.device)
+  }, [look.device]);
+  const filter = (/** @type {string} */ value) =>
+    list && !device && !/^(?:https?:|localhost:|127\.|(?:share:\s*)?svrngs\s)/i.test(value.trim());
+  /** @param {ClipboardEvent | SubmitEvent} event */
+  const check = (event) => {
+    event.preventDefault();
+    if (busy || !field.current) return;
+    const pasted = /** @type {ClipboardEvent} */ (event).clipboardData;
+    const source = pasted?.getData('text/plain') ?? field.current.value;
+    if (filter(source)) return set(source);
+    set('');
+    field.current.value = '';
+    ask({ type: 'look', source });
+  };
+  const url = list ? 'Paste a local URL or search' : 'Paste a local URL';
+  const words = device ? 'Paste the device’s share line' : url;
+  const again = () => {
+    prior.current = list ? new Set(look.found?.map(socket)) : undefined;
+    set('');
+    toggle(false);
+    ask({ type: 'look' });
+  };
+  const key = [to, look.asked?.running, ...groups.map((group) => group.id)].join(':');
+  const checking = () => Boolean(text) && !filter(text);
+  const visible = () => ready && !checking() && device === Boolean(look.device);
+  return html`<form class="source" onSubmit=${check}>
+    <input type="search" ref=${field} id="share-source" placeholder=${words} aria-label=${words} onPaste=${check} autocomplete="off" autocapitalize="off" spellcheck="false" disabled=${busy} value=${text} onInput=${() => set(field.current?.value ?? '')} />
+    <button hidden=${!checking()} disabled=${busy}>Check</button>
+  </form><header><button disabled=${busy} onClick=${again}>${list ? 'Look again' : 'Find apps here'}</button><button aria-expanded=${device} onClick=${() => {
+    toggle(!device);
+    set('');
+    field.current?.focus();
+  }}>${device ? 'Back to URL' : 'Connect a device'}</button></header>
+    ${device && html`<small>Copy the private share: line printed by your device. Keep it out of group chat.</small>`}
+    <div id="running"><p role="status">${SAID[look.at.running](look)}</p>${visible() && html`<${Results} key=${key} look=${look} ask=${ask} groups=${groups} to=${to} home=${home} text=${text} prior=${prior.current} />`}</div>`;
+}
+
+/** @param {{look: Search, ask?:(m:Message)=>void, groups:Choice[], to?:string, home:HOME.PlaceProps['home'], text?:string, prior?:Set<string>}} props */
+function Results({ look, ask, groups, to, home, text = '', prior }) {
+  if (look.device && ask)
     return html`<${Board} ask=${ask} groups=${groups} to=${to} device=${look.device} />`;
-  const rank = (/** @type {Shown} */ row) => (row.kind ? 0 : 1 + Number(Boolean(row.raw)));
-  const available = (look.found ?? []).toSorted((one, two) => rank(one) - rank(two));
-  if (!available.length) return null;
+  const all = look.found ?? [];
+  const terms = text.trim().toLowerCase().split(/\s+/);
+  const rows = all.filter((row) => {
+    const { program: app, folder, pid } = row.answer ?? {};
+    const words = [program(row), app, folder, pid, socket(row)].join(' ').toLowerCase();
+    const port = `:${row.port}`;
+    return terms.every((term) => (term.startsWith(':') ? term === port : words.includes(term)));
+  });
   /** @param {Shown} row */
-  const draw = (row) =>
-    html`<${Found} share=${share} page=${look.kept && !look.kept.name} to=${to} key=${`${row.raw ?? ''}${row.port}`} r=${suggested(row, look.kept)} groups=${groups} home=${home} open=${Boolean(look.kept)} />`;
-  const found =
-    share && available.length > 8
-      ? Array.from(
-          Map.groupBy(available, (row) => row.kind || row.answer?.program || 'Unidentified'),
-          ([name, rows]) =>
-            rows.length === 1
-              ? draw(/** @type {Shown} */ (rows[0]))
-              : html`<li><details><summary>${name} · ${rows.length} ports</summary><ul>${rows.sort(where).map(draw)}</ul></details></li>`,
-        )
-      : available.map(draw);
-  return html`<ul>${found}</ul>`;
+  const fresh = (row) => !look.kept && prior && !prior.has(socket(row));
+  /** @param {Shown} row @param {boolean} [single] */
+  function draw(row, single = false) {
+    const at = row.raw ? `UDP port ${row.port}` : `localhost:${row.port}`;
+    const summary = single ? html`${program(row)}, at ${at}${project(row)}` : at;
+    return html`<${Found} key=${socket(row)} r=${row} page=${look.kept && !look.kept.name} groups=${groups} to=${to} home=${home} open=${Boolean(look.kept)}>
+      <summary class=${fresh(row) ? 'new' : ''}>${fresh(row) && 'New · '}${summary}</summary>
+    <//>`;
+  }
+  const order = (/** @type {Shown} */ row) => `${fresh(row) ? 0 : 1}${program(row)}`;
+  const sorted = rows.sort((one, next) => order(one).localeCompare(order(next)));
+  const group = (/** @type {Shown} */ row) =>
+    all.length > 8 && !fresh(row) ? program(row) : socket(row);
+  const batches = Map.groupBy(sorted, group);
+  const found = Array.from(batches, ([name, batch]) => {
+    if (batch.length === 1) return draw(/** @type {Shown} */ (batch[0]), true);
+    const folders = batch.map((row) => row.answer?.folder?.split('/').at(-1));
+    const paths = new Set(folders.filter(Boolean));
+    const processes = Map.groupBy(batch, processKey);
+    const parts = Array.from(
+      processes,
+      ([id, ports]) =>
+        html`<li key=${id}>${project(/** @type {Shown} */ (ports[0]))}<ul>${ports.map((row) => draw(row))}</ul></li>`,
+    );
+    return html`<li key=${name}><details name="program"><summary>${name} · ${batch.length} ports<small>${[...paths].slice(0, 3).join(' · ')}</small></summary><ul class="processes">${parts}</ul></details></li>`;
+  });
+  return html`${!look.kept && html`<header><h2>${text ? 'Matches' : 'Running here'}</h2><output>${text ? `${rows.length} / ${all.length}` : `${all.length} ports`}</output></header>`}
+    ${found.length ? html`<ul>${found}</ul>` : text && 'No matches'}`;
 }

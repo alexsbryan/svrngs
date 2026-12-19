@@ -18,9 +18,9 @@ import { CodeView } from './code-view.js?v=__VERSION__';
 /** @type {Record<string, { name: string, shows: readonly string[] }>} */
 const VIEWS = {
   groups: { name: 'All your groups', shows: [] },
-  computer: { name: 'This computer', shows: ['lent', 'borrowed', 'network', 'acts', 'connection'] },
+  computer: { name: 'This computer', shows: ['lent', 'borrowed', 'connection'] },
   share: { name: 'Share', shows: ['lent'] },
-  settings: { name: 'Settings', shows: ['network', 'acts'] },
+  settings: { name: 'Settings', shows: ['lent', 'network', 'acts', 'connection'] },
   open: { name: 'Open a link', shows: ['open'] },
   join: { name: 'Join a group', shows: ['join', 'borrowed'] },
   make: { name: 'Make a group', shows: ['make'] },
@@ -173,7 +173,7 @@ export function Notice({ s: state, g: group }) {
   const changes = state.reads[group.id]?.told?.lends?.changed;
   if (!changes || changes.length === 0) return null;
   return html`
-    <p class="grouped-notice"><a href=${`${address('computer')}&review=${encodeURIComponent(group.id)}`}>${changes.length} ${changes.length === 1 ? 'app has a new version' : 'apps have new versions'} you can review.</a> Your current versions keep running.</p>
+    <p class="grouped-notice"><a href=${`${address('settings')}&review=${encodeURIComponent(group.id)}`}>${changes.length} ${changes.length === 1 ? 'app has a new version' : 'apps have new versions'} you can review.</a> Your current versions keep running.</p>
   `;
 }
 
@@ -209,7 +209,7 @@ export function Navigation({ s: state }) {
     html`<a href=${address(view)} aria-current=${at === view ? 'page' : undefined}>${titled(view)}</a> `;
   return html`
     <nav class="grouped-nav" aria-label="Your groups" data-view=${at}>
-      <p>${((state.groups?.length ?? 0) > 0 ? ROOTS : ['groups', 'computer']).map(link)}</p>
+      <p>${((state.groups?.length ?? 0) > 0 ? ROOTS : ['groups', 'computer', 'settings']).map(link)}</p>
       ${at === 'groups' && html`<${GroupLinks} s=${state} /><p>${['join', 'make', 'open', 'left'].map(link)}</p>`}
     </nav>
     <${Trail} s=${state} />
