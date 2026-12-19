@@ -33,7 +33,7 @@ import { html, useEffect, useMachine, useRef } from '../ui/view.js?v=__VERSION__
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { CHANGE } from './lend-change.js?v=__VERSION__';
 import { GroupChoice, called } from './group-choice.js?v=__VERSION__';
-import { clock, many, nextAt, notReady, notRunning } from '../question.js?v=__VERSION__';
+import { UNTIL, clock, many, nextAt, notReady, notRunning } from '../question.js?v=__VERSION__';
 import { answered } from './running-look.js?v=__VERSION__';
 import { KeepRunning, approving } from './keep-running.js?v=__VERSION__';
 import { Borrowing } from './lent-borrow.js?v=__VERSION__';
@@ -443,12 +443,6 @@ function Allowances({ lend: { measured }, state, doing, send }) {
 // A lend's end (door/mine.rs `ended`): none, when, or that it ended, which its page says above (`why`); one press adds
 // it, changes it, or lends again, which starts everyone's amount again and says so where one is set. Its instant is
 // this computer's clock's as it is pressed (question.js `endAt`).
-const UNTIL = /** @type {[string, string][]} */ ([
-  ['week', 'a week from now'],
-  ['month', 'a month from now'],
-  ['tonight', 'tonight'],
-  ['none', 'I stop it'],
-]);
 /** @param {{ lend: Lend, state: State, doing: { state: string }, send: (message: Message) => void }} props */
 function Ends({ lend: { ends = 0, ended, measured }, state, doing, send }) {
   const again = ended && measured?.set[0] ? ', and start everyone again' : '';

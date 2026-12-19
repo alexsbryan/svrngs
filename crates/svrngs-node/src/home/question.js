@@ -650,10 +650,16 @@ export const clock = (at) => {
 };
 
 /**
- * The end a lender picks (lent-row.js `Ends`), a Unix second by this computer's clock: midnight tonight, a month
- * (30 days) or a week from `now`; none for until they stop it.
+ * The ends a lender picks from (`UNTIL`: lent-row.js `Ends`, running-here.js `Found`), and the one picked as a Unix
+ * second by this computer's clock: midnight tonight, a month (30 days) or a week from `now`; none for until they stop it.
  * @param {string} [picked]
  */
+export const UNTIL = /** @type {[string, string][]} */ ([
+  ['week', 'a week from now'],
+  ['month', 'a month from now'],
+  ['tonight', 'tonight'],
+  ['none', 'I stop it'],
+]);
 export const endAt = (picked = 'week', now = Date.now()) => {
   if (picked === 'none') return null;
   const days = picked === 'month' ? 30 : 7;

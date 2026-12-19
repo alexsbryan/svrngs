@@ -23,6 +23,8 @@ fn facts() -> (Nature, Terms) {
         Terms {
             groups: [("house-id".into(), "House".into())].into(),
             limit: Some(2_u16.try_into().unwrap()),
+            each: ", 10 GB each".into(),
+            until: "you stop it".into(),
             availability: Availability::Keep,
         },
     )
@@ -246,7 +248,9 @@ fn p2_host_product_matches_the_written_plans_and_words() {
                                 "{context:?}"
                             );
                             let words = plan.words();
-                            assert_eq!(words.promise, cases["promise"][arrival], "{context:?}");
+                            let (who, bounds) = (&cases["promise"][arrival], &cases["bounds"]);
+                            let promise = [who, bounds].map(|w| w.as_str().unwrap()).join(" ");
+                            assert_eq!(words.promise, promise, "{context:?}");
                             let service = match runs {
                                 Runs::OwnService(_) => "coder.service",
                                 _ => "coder",

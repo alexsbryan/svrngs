@@ -1079,6 +1079,15 @@ async fn share_for_lends_until_then_and_shared_again_without_it_has_no_end() {
         let lent = lend::read(sam.dir.path(), &name).unwrap().unwrap();
         lent.terms.ends
     };
+    // Its review reads the bounds back in the page's words (plan/words.rs `promise`), each said, chosen or not.
+    let plan = ["4533", "--group", "Lab", "--plan"];
+    let open = shares(&lender, &plan).await.unwrap();
+    let unbounded = "Any number at a time, with no limit on how much, until you stop it.";
+    assert!(open.contains(unbounded), "{open}");
+    let bounded = [&plan[..], &["--limit", "2", "--for", "7d"]].concat();
+    let read = shares(&lender, &bounded).await.unwrap();
+    let said = read.contains("2 at a time, with no limit on how much, until ");
+    assert!(said && !read.contains("until you stop it"), "{read}");
     let before = svrngs_node::door::unix_now().unwrap();
     let seen = shares(&lender, &["4533", "--group", "Lab", "--for", "7d"]).await;
     seen.expect("navidrome is lent for a week");

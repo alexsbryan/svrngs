@@ -320,6 +320,12 @@ test('a lend from what runs here is in the index and in What you lend at once', 
     at.text(`${row} details > p`).join('\n'),
   );
   await at.tick(`${row} input[type=checkbox]`);
+  // GIVE_BUT_BOUNDED D: how many at a time and until when are chosen before the first press, the end a week out.
+  assert.deepEqual(
+    [at.all(`${row} input[name=many]`)[0].value, at.all(`${row} select[name=until]`)[0].value],
+    ['', 'week'],
+  );
+  await at.type(`${row} input[name=many]`, '2');
   await at.press(`${row} button`, 'Lend it to house');
   assert.deepEqual(at.text(`${row} button`), ['Yes, lend it']);
   assert.deepEqual(at.text(`${row} [role=status]`), [
@@ -334,6 +340,9 @@ test('a lend from what runs here is in the index and in What you lend at once', 
   assert.equal(posted.length, 1);
   assert.deepEqual(at.text('#lent > p'), ['You lend nothing yet.']);
   await at.press(`${row} button`, 'Yes, lend it');
+  const [{ ends }, yes] = posted;
+  assert.ok(ends > Date.now() / 1000 + 6 * 86_400, `a week out: ${ends}`);
+  assert.equal(yes.ends, ends, 'the yes posts the end the review read back');
   assert.deepEqual(posted, [
     {
       port,
@@ -347,6 +356,8 @@ test('a lend from what runs here is in the index and in What you lend at once', 
       keeps: null,
       save: false,
       says: null,
+      limit: 2,
+      ends,
       allowances: [],
       requires: [],
       conditions: [],
@@ -364,6 +375,8 @@ test('a lend from what runs here is in the index and in What you lend at once', 
       keeps: null,
       save: false,
       says: null,
+      limit: 2,
+      ends,
       allowances: [],
       requires: [],
       conditions: [],

@@ -266,7 +266,20 @@ it, so a friend's line says whose it was and offers a message for the
 group's chat; a later end lends it again, and from its page that also starts
 each person's amount again, said on its button. A set ends together, by its
 main's file. A svrngs from before ends refuses the file, never lends it on
-without its end. A declaration written where none was
+without its end. *The yes carries the bounds* (piece D): on the home page
+how many at a time and until when are chosen before the first press, the
+end a week out unless its lender picks another or "I stop it", and each
+person's amount once the review has said what its door can count. The
+review reads them back in the node's one sentence, the page's and the
+command line's alike (`plan::Review::promise`): "House can use it while
+it’s running. 2 at a time, 10 GB each, until Fri 25 Dec at 9:00 PM. You can
+change any of this, or stop, whenever you like.", each bound said whether
+or not one was chosen, and no amount where its door counts nothing. They
+are in the review's token (`plan::Terms::of`), so a yes holds only what was
+read back: a bound changed after a review lets it go on the page, and a yes
+to other bounds is answered with a fresh review, nothing lent. They are in
+the declaration as it is first published, so they hold from its first use.
+A declaration written where none was
 clears a hold left from a lend of its name before. Every change to a declaration — its groups, its limit, turning on
 sign-in, stopping it, sharing it again — holds that lend's lock (`locks/<lend>.lock`, `File::try_lock`)
 from its read to its write (`lend::mutate`), so no change writes back

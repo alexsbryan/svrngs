@@ -940,11 +940,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let intent = |lend, groups| run::Share {
                 dir: &root,
                 lend,
-                terms: plan::Terms {
-                    groups,
-                    limit: asked.limit,
-                    availability,
-                },
+                terms: plan::Terms::of(groups, lend, availability),
                 pid: asked.pid,
                 replace: asked.replace,
                 contract: theirs,

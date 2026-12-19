@@ -2670,6 +2670,84 @@ fn says_itself(running: std::net::TcpListener, says: &'static str) {
     });
 }
 
+/// **The bounds chosen with the yes are read back and hold from its first use** (GIVE D). Planted: the end
+/// left off the lend; no bound in the token.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_bounds_chosen_with_the_yes_are_read_back_and_hold_from_its_first_use() {
+    let dir = tempfile::tempdir().unwrap();
+    let alex = on_wire::start(1, dir.path()).await;
+    let alex_is = (
+        svrngs_node::Person::parse("alex").unwrap(),
+        vec![svrngs_node::actor_of(&signing(1))],
+    );
+    alex.rail()
+        .set_seed(NS, &Roster::new([alex_is].into_iter().collect()))
+        .unwrap();
+    let home = format!("svrngs.localhost:{}", alex.api_addr().port());
+    let own =
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{home}\r\n");
+    let running = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = running.local_addr().unwrap().port();
+    on_wire::answers(&alex, port, Ok(svrngs_node::node::answering()));
+    let asked = |bounds: &str| {
+        format!(
+            r#"{{"port":{port},"name":"films","kind":"films","groups":["{NS}"],"pid":1,"start":1,"keeps":""{bounds}"#
+        )
+    };
+    let post = async |path: &str, body: String| {
+        ask(&Browser::of(&alex), "POST", &home, path, &own, &body).await
+    };
+    let after = "You can change any of this, or stop, whenever you like.";
+    let open = post("/running", asked("}")).await.json();
+    let read = |review: &serde_json::Value| review["review"]["promise"].as_str().map(str::to_owned);
+    let unbounded = "Any number at a time, with no limit on how much, until you stop it.";
+    assert_eq!(
+        read(&open),
+        Some(format!(
+            "house can use it while it’s running. {unbounded} {after}"
+        )),
+        "{open}"
+    );
+    let ends = svrngs_node::door::unix_now().unwrap() + 7 * 86_400;
+    let day = chrono::DateTime::from_timestamp(ends, 0).unwrap();
+    let day = day
+        .with_timezone(&chrono::Local)
+        .format("%a %-d %b at %-I:%M %p");
+    let bounds = |ends: i64| {
+        format!(r#","limit":2,"ends":{ends},"allowances":[["http-body-out",10000000000]]"#)
+    };
+    let reviewed = post("/running", asked(&bounds(ends)) + "}").await.json();
+    let bounded = format!("2 at a time, 10 GB each, until {day}. {after}");
+    assert_eq!(
+        read(&reviewed),
+        Some(format!("house can use it while it’s running. {bounded}")),
+        "{reviewed}"
+    );
+    let token = reviewed["token"].as_str().expect("a review").to_owned();
+    let yes = |ends: i64| asked(&bounds(ends)) + &format!(r#","token":"{token}"}}"#);
+    let films = lend::LendName::parse("films").unwrap();
+    // A yes to another end than the one read back: a fresh review of what it asks now, nothing lent.
+    let other = post("/running/confirm", yes(ends + 3600)).await.json();
+    assert_ne!(other["token"], reviewed["token"], "{other}");
+    assert_ne!(read(&other), read(&reviewed));
+    let past = post("/running", asked(r#","ends":1}"#)).await;
+    assert_eq!(past.status, 400, "{}", past.body);
+    assert!(past.body.contains("Pick a later one"), "{}", past.body);
+    assert!(
+        lend::read(dir.path(), &films).unwrap().is_none(),
+        "nothing lent"
+    );
+    let lent = post("/running/confirm", yes(ends)).await;
+    assert_eq!(lent.status, 200, "{}", lent.body);
+    let terms = lend::read(dir.path(), &films).unwrap().unwrap().terms;
+    let amount = terms.allowances.first().map(|a| a.per_person.get());
+    assert_eq!(
+        (terms.limit.map(|n| n.get()), terms.ends, amount),
+        (Some(2), Some(ends), Some(10_000_000_000)),
+        "held from its first use"
+    );
+}
+
 /// **What a service says of itself is reviewed, and the terms chosen with the yes hold from its first use**; a changed
 /// one is refused.
 #[tokio::test(flavor = "multi_thread")]
@@ -2767,13 +2845,32 @@ async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_y
         lend::read(dir.path(), &oven).unwrap().is_none(),
         "nothing lent"
     );
+    // An amount typed after a review is read back by another, whose token the yes carries; the first's lends nothing.
+    let chosen = yes(&says["svrngs"], &format!("\"{NS}\""));
+    let unread = ask(
+        &Browser::of(&alex),
+        "POST",
+        &home,
+        "/running/confirm",
+        &own,
+        &chosen,
+    )
+    .await;
+    let fresh = unread.json()["token"]
+        .as_str()
+        .expect("a fresh review")
+        .to_owned();
+    assert!(
+        lend::read(dir.path(), &oven).unwrap().is_none(),
+        "nothing lent on a yes to an amount not read back"
+    );
     let lent = ask(
         &Browser::of(&alex),
         "POST",
         &home,
         "/running/confirm",
         &own,
-        &yes(&says["svrngs"], &format!("\"{NS}\"")),
+        &chosen.replace(&token, &fresh),
     )
     .await;
     assert_eq!(lent.status, 200, "{}", lent.json());

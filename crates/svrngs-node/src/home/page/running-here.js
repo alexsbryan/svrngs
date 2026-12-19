@@ -13,6 +13,7 @@ import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { LEND, boundOf } from './lend-found.js?v=__VERSION__';
 import { GroupChoice } from './group-choice.js?v=__VERSION__';
+import { UNTIL } from '../question.js?v=__VERSION__';
 import { answered, needs } from './running-look.js?v=__VERSION__';
 import { again, get, post } from './routes.js?v=__VERSION__';
 /** @import { Home } from './group.js?v=__VERSION__' */
@@ -194,14 +195,14 @@ export function Conditions({ lend: { measured }, state, doing, send }) {
 // own unit, and whose agreement its commands need as well as yours, chosen with the yes so they hold from its first use.
 /** @param {{ state: Lend, groups: FoundProps['groups'], send: (message: Lending) => void }} props */
 const Terms = ({ state, groups, send }) => {
-  if (!state.review) return null;
+  if (!state.measured) return null;
   const commands = /** @type {{ verb: string }[]} */ (state.says?.governed?.commands ?? []);
   const allowance = (/** @type {{ unit: string }} */ { unit: counted }) => {
     const name = /** @type {`allowance ${string}`} */ (`allowance ${counted}`);
     return html`<p><${Field} name=${name} words=${`Each person may use, in ${counted} (empty for no limit): `} value=${state[name] ?? ''} attrs=${{ type: 'number', min: 0 }} send=${send} /></p>`;
   };
   return html`
-    ${(state.measured?.can ?? []).map(allowance)}
+    ${state.measured.can.map(allowance)}
     <${Conditions} lend=${state} state=${state} send=${send} />
     ${
       commands.length > 0 &&
@@ -209,6 +210,12 @@ const Terms = ({ state, groups, send }) => {
       <${GroupChoice} groups=${groups} ticked=${state.requires ?? []} send=${(/** @type {{ id: string, on: boolean }} */ tick) => send({ ...tick, type: 'require' })} /></details>`
     }`;
 };
+
+// How many at a time and until when (GIVE_BUT_BOUNDED D): chosen before the first press, whose review reads them back.
+/** @param {{ state: Lend, send: (message: Lending) => void }} props */
+const Bounds = ({ state, send }) =>
+  html`<p><${Field} name="many" words="How many at a time (empty: any number): " value=${state.many ?? ''} attrs=${{ type: 'number', min: 1 }} send=${send} />
+    <${Field} name="until" words="Until: " value=${state.until ?? 'week'} options=${UNTIL} send=${send} /></p>`;
 
 /** @param {FoundProps} props */
 export function Found({ r: shown, groups, home, open = false }) {
@@ -238,6 +245,7 @@ export function Found({ r: shown, groups, home, open = false }) {
           waiting=${busy === 'busy'}
           send=${send}
         />
+        <${Bounds} state=${state} send=${send} />
         <${KeepBack} state=${state} kind=${kind} waiting=${busy === 'busy'} send=${send} />
         <${Terms} state=${state} groups=${groups} send=${send} />
         <${Act}

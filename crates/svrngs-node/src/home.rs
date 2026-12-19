@@ -1030,6 +1030,11 @@ struct ToLend {
     /// What its service said of itself at the review, posted back with the yes (`described::says_itself`).
     #[serde(default)]
     says: Option<Value>,
+    /// How many at a time and its end, read back by the review and held from its first use (GIVE_BUT_BOUNDED D).
+    #[serde(default)]
+    limit: Option<NonZeroU16>,
+    #[serde(default)]
+    ends: Option<i64>,
     /// Its lender's allowances and the groups whose agreement its commands need, chosen with the yes.
     #[serde(default)]
     allowances: Vec<(lend::Measure, std::num::NonZeroU64)>,
@@ -1058,7 +1063,7 @@ async fn lend_one(
     };
     // What the page sent: a port that is none, 0 or past 65535, else a
     // body the page never sends.
-    let Json(ToLend { port, raw, name, kind, groups, terms, pid, start, token, keeps, save, says, allowances, requires, conditions }) = asked.map_err(|e| match e {
+    let Json(ToLend { port, raw, name, kind, groups, terms, pid, start, token, keeps, save, says, allowances, requires, conditions, limit, ends }) = asked.map_err(|e| match e {
         JsonRejection::JsonDataError(_) => refused("That is not something running on this computer: look again, then lend it from the list.", &e),
         _ => refused("This computer could not read what the page sent: reload the page, then try again.", &e),
     })?;
@@ -1087,7 +1092,7 @@ async fn lend_one(
         port,
         name,
         kind,
-        limit: None,
+        limit,
         refused: Vec::new(),
         upload: None,
         reads: Vec::new(),
@@ -1162,6 +1167,11 @@ async fn lend_one(
         });
     lend.terms.allowances = each.collect();
     lend.terms.conditions = conditions;
+    // An end not after now would lend to nobody: refused in the hold's words, as a change to it is.
+    if ends.is_some_and(|at| crate::door::unix_now().is_none_or(|now| at <= now)) {
+        return Err(refused(&lend::LendError::Passed.to_string(), &"its end"));
+    }
+    lend.terms.ends = ends;
     if let Some(governed) = lend.terms.governed.as_mut() {
         governed.requires = requires;
     }
@@ -1185,11 +1195,7 @@ async fn lend_one(
         pid,
         replace: false,
         contract: &terms,
-        terms: plan::Terms {
-            groups: groups.collect(),
-            limit: None,
-            availability: Availability::Keep,
-        },
+        terms: plan::Terms::of(groups.collect(), &lend, Availability::Keep),
         door: run::door_return(Some(std::process::id())),
         app: None,
         pauses: false,

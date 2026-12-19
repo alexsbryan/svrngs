@@ -12,6 +12,8 @@ pub fn open_it(name: &LendName, port: NonZeroU16) -> String {
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Review {
+    /// Who can use it and when; then how many at once, how much each and until when, each said whether or not one
+    /// was chosen (GIVE_BUT_BOUNDED D).
     pub promise: String,
     pub reason: Option<String>,
     pub impact: String,
@@ -122,7 +124,6 @@ impl Plan<'_> {
 
     pub fn words(&self) -> Review {
         let name = &self.nature.name;
-        let promise = self.promise(&self.audience());
         let reason = self.reason.map(|reason| {
             let why = match reason {
                 Reason::OtherAccount(account) => format!("{name} runs as the account {account}"),
@@ -151,6 +152,8 @@ impl Plan<'_> {
                 "Share this run".into(),
             ),
         };
+        let many = (self.terms.limit).map_or("Any number".into(), |n| n.to_string());
+        let promise = format!("{} {many} at a time{}, until {}. You can change any of this, or stop, whenever you like.", self.promise(&self.audience()), self.terms.each, self.terms.until);
         Review {
             promise,
             reason,
