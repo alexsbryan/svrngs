@@ -245,12 +245,35 @@ const answering = ({ answers = [], unread }) => {
 // none (`lentTo`); and, open, how many use it now, of how many it lets in
 // at once when that is limited. Why friends can't open it is said on its
 // page (`why`).
+// What each person has used of what its lender gives each (door.rs `measured`): who has used it all, for its row,
+// and everyone's, for its page. Nothing where no amount is set or its count can't be read.
+/** @param {Lend} lend */
+const usedBy = ({ measured }) => {
+  const { unit, per, limit, people } = measured?.used ?? { unit: '', per: 1, limit: 0, people: [] };
+  const all = limit / per;
+  const out = people.filter((one) => one.used >= limit).map((one) => one.person);
+  const each = people.map(({ person, used }) => {
+    if (used >= limit) return `${person} ${all} of ${all} ${unit}`;
+    return `${person} ${used ? `${Number((used / per).toPrecision(2))} ${unit}` : 'none yet'}`;
+  });
+  return {
+    all: out.length
+      ? `${out.join(' and ')} ${out.length > 1 ? 'have' : 'has'} used all ${all} ${unit}`
+      : '',
+    each: each.length ? `${each.join(' · ')}.` : '',
+  };
+};
+
+/** @param {Lend} lend */
+const spent = (lend) =>
+  !lend.part_of && usedBy(lend).all !== '' && html` · <strong>${usedBy(lend).all}</strong>`;
+
 /** @param {Lend} lend @param {Choice[]} groups */
 const line = (lend, groups) => {
   const state = lend.held ? 'Closed' : why(lend) && (notReady(lend) ? 'Not ready' : 'Not running');
   const using = (lend.limit ?? 0) > 0 ? `${lend.using} of ${lend.limit}` : lend.using;
   const own = !lend.part_of;
-  return html`<span>${titled(lend)}${state && html` · <strong class="bad">${state}</strong>`}${own && whoOf(lend, groups)}${own && !state && ` · ${using} using`}${codeOf(lend)}</span>`;
+  return html`<span>${titled(lend)}${state && html` · <strong class="bad">${state}</strong>`}${own && whoOf(lend, groups)}${own && !state && ` · ${using} using`}${spent(lend)}${codeOf(lend)}</span>`;
 };
 
 // What a set of pages and ports says once: raw admission lets in members alone (door/udp.rs `admitted`).
@@ -526,6 +549,7 @@ export function LendPage({
           <${Act} words="Save who can open this" doing=${doing} on=${audience} send=${send} />
           <${Programs} lend=${lend} doing=${doing} send=${send} />
           <${Allowances} lend=${lend} state=${state} doing=${doing} send=${send} />
+          ${usedBy(lend).each !== '' && html`<p>${usedBy(lend).each}</p>`}
           <${Conditions} lend=${lend} state=${state} doing=${doing} send=${send} />
           ${(lend.measured?.requests ?? []).map((ask) => html`<${HouseAsks} ask=${ask} groups=${groups} />`)}
         </div>`
