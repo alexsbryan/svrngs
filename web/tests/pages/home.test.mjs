@@ -308,8 +308,7 @@ test('This computer goes to Share without scanning, and Settings holds network a
 });
 
 // Security opens where a Remove access's answer comes back, including old bookmarks for This computer,
-// so the row it
-// changed is in view; and where a new version is to review. Neither says a
+// so the row it changed is in view. Neither says a
 // lend stopped, as a lend's own stop is `unlent`. Planted, watched failing:
 // acting.js's folds asking `review` alone; then 096fd6a6f, which said
 // "You stopped lending ." over a Remove access.

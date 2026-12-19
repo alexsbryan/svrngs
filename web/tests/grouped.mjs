@@ -408,6 +408,8 @@ try {
   await source.fill(':5708');
   assert.equal(await page.locator('#running summary').count(), 1);
   await source.press('Enter');
+  assert.equal(await page.locator('#running summary:focus').count(), 1);
+  assert.equal(await page.locator('#running details[open]').count(), 0);
   assert.equal(await looked(), '');
   await page.locator('#running output').getByText('1 / 29').waitFor();
   await page.setViewportSize(original);

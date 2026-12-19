@@ -2163,7 +2163,9 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
         assert!(line.contains(words), "{words}: {seen:#}");
     };
     lent(1, "Yes, lend it");
-    lent(2, "Lent to this group.");
+    // The fixture has a namespace but no group seed. The receipt must say the name is unreadable (group-choice.js).
+    let receipt = "Lent to a group whose name this computer cannot read.";
+    lent(2, receipt);
     lent(3, "Give it a name and say which program it is first");
     lent(4, "Yes, lend it");
     // A program svrngs ships no terms for asks which paths to keep back; one it ships terms for asks nothing.
@@ -2174,7 +2176,7 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     let jellyfin = after[1].to_string();
     assert!(!jellyfin.contains("Keep any paths back?"), "{seen:#}");
     // Each lent row and its one line, as `all` reads both: jellyfin's and chores'.
-    let both = after[5].to_string().matches("Lent to this group.").count();
+    let both = after[5].to_string().matches(receipt).count();
     assert_eq!(
         both, 4,
         "jellyfin and chores each say they are lent: {seen:#}"

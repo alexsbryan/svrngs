@@ -62,13 +62,12 @@ export function Lending({ s, home }) {
   const lent = state.lent ?? [];
   const byName = new Map(lent.map((lend) => [lend.name, lend]));
   const companions = Map.groupBy(lent, (lend) => lend.part_of);
-  const common = { groups, home, runs };
   const running = new Map(runs.rows.map((row) => [row.name, row]));
   /** @param {Lend} lend */
   function of(lend) {
     const run = running.get(lend.name);
     const account = state.readers?.[lend.name];
-    return { ...common, l: lend, run, account };
+    return { l: lend, groups, home, runs, run, account };
   }
   const shown = lendShown(s);
   if (shown) return html`<section id="lent" class="lend">${detail(shown)}</section>`;
@@ -129,6 +128,7 @@ function Picker({ look, ask, groups, to, home }) {
   const [text, set] = useState('');
   const [device, toggle] = useState(false);
   const field = useRef(/** @type {HTMLInputElement|null} */ (null));
+  const sole = useRef(/** @type {HTMLElement|null} */ (null));
   const prior = useRef(/** @type {Set<string>|undefined} */ (undefined));
   const busy = look.at.running === 'looking';
   const ready = look.at.running === 'looked';
@@ -137,17 +137,17 @@ function Picker({ look, ask, groups, to, home }) {
     toggle(Boolean(look.device));
     if (look.device?.name) home({ type: 'again' });
   }, [look.device]);
+  const privateLine = /\/\/|[?#@]|^(?:https?:|localhost:|127\.|\[::1\]|share:|svrngs\s)/i;
   const filter = (/** @type {string} */ value) =>
-    list && !device && !/^(?:https?:|localhost:|127\.|(?:share:\s*)?svrngs\s)/i.test(value.trim());
+    list && !device && !privateLine.test(value.trim());
   /** @param {ClipboardEvent | SubmitEvent} event */
   const check = (event) => {
     event.preventDefault();
     if (busy || !field.current) return;
     const pasted = /** @type {ClipboardEvent} */ (event).clipboardData;
     const source = pasted?.getData('text/plain') ?? field.current.value;
-    if (filter(source)) return set(source);
+    if (filter(source)) return pasted ? set(source) : sole.current?.focus();
     set('');
-    field.current.value = '';
     ask({ type: 'look', source });
   };
   const url = list ? 'Paste a local URL or search' : 'Paste a local URL';
@@ -170,11 +170,11 @@ function Picker({ look, ask, groups, to, home }) {
     field.current?.focus();
   }}>${device ? 'Back to URL' : 'Connect a device'}</button></header>
     ${device && html`<small>Copy the private share: line printed by your device. Keep it out of group chat.</small>`}
-    <div id="running"><p role="status">${SAID[look.at.running](look)}</p>${visible() && html`<${Results} key=${key} look=${look} ask=${ask} groups=${groups} to=${to} home=${home} text=${text} prior=${prior.current} />`}</div>`;
+    <div id="running"><p role="status">${SAID[look.at.running](look)}</p>${visible() && html`<${Results} key=${key} look=${look} ask=${ask} groups=${groups} to=${to} home=${home} text=${text} sole=${sole} prior=${prior.current} />`}</div>`;
 }
 
-/** @param {{look: Search, ask?:(m:Message)=>void, groups:Choice[], to?:string, home:HOME.PlaceProps['home'], text?:string, prior?:Set<string>}} props */
-function Results({ look, ask, groups, to, home, text = '', prior }) {
+/** @param {{look: Search, ask?:(m:Message)=>void, groups:Choice[], to?:string, home:HOME.PlaceProps['home'], text?:string, sole?:{ current:HTMLElement|null }, prior?:Set<string>}} props */
+function Results({ look, ask, groups, to, home, text = '', sole, prior }) {
   if (look.device && ask)
     return html`<${Board} ask=${ask} groups=${groups} to=${to} device=${look.device} />`;
   const all = look.found ?? [];
@@ -188,11 +188,12 @@ function Results({ look, ask, groups, to, home, text = '', prior }) {
   /** @param {Shown} row */
   const fresh = (row) => !look.kept && prior && !prior.has(socket(row));
   /** @param {Shown} row @param {boolean} [single] */
-  function draw(row, single = false) {
+  function draw(row, single) {
     const at = row.raw ? `UDP port ${row.port}` : `localhost:${row.port}`;
+    const label = [program(row), row.answer?.folder, row.answer?.pid, at].join(' ');
     const summary = single ? html`${program(row)}, at ${at}${project(row)}` : at;
     return html`<${Found} key=${socket(row)} r=${row} page=${look.kept && !look.kept.name} groups=${groups} to=${to} home=${home} open=${Boolean(look.kept)}>
-      <summary class=${fresh(row) ? 'new' : ''}>${fresh(row) && 'New · '}${summary}</summary>
+      <summary aria-label=${single ? undefined : label} ref=${rows.length === 1 ? sole : undefined} class=${fresh(row) ? 'new' : ''}>${fresh(row) && 'New · '}${summary}</summary>
     <//>`;
   }
   const order = (/** @type {Shown} */ row) => `${fresh(row) ? 0 : 1}${program(row)}`;
@@ -204,9 +205,8 @@ function Results({ look, ask, groups, to, home, text = '', prior }) {
     if (batch.length === 1) return draw(/** @type {Shown} */ (batch[0]), true);
     const folders = batch.map((row) => row.answer?.folder?.split('/').at(-1));
     const paths = new Set(folders.filter(Boolean));
-    const processes = Map.groupBy(batch, processKey);
     const parts = Array.from(
-      processes,
+      Map.groupBy(batch, processKey),
       ([id, ports]) =>
         html`<li key=${id}>${project(/** @type {Shown} */ (ports[0]))}<ul>${ports.map((row) => draw(row))}</ul></li>`,
     );
