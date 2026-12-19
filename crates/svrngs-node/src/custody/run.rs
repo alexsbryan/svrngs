@@ -870,13 +870,13 @@ impl Here<'_> {
         let intent = run::Share {
             dir: &self.at.door.data_dir,
             lend: &lend,
-            terms: plan::Terms {
-                groups: [(group.to_string(), named)].into(),
-                limit: None,
-                // Kept to its unit through restarts, as a home-page lend is: a one-run lend is refused once its unit
-                // restarts it (G-CRASH-01); Keep it running offered.
-                availability: Availability::Keep,
-            },
+            // Kept to its unit through restarts, as a home-page lend is: a one-run lend is refused once its unit
+            // restarts it (G-CRASH-01); Keep it running offered.
+            terms: plan::Terms::of(
+                [(group.to_string(), named)].into(),
+                &lend,
+                Availability::Keep,
+            ),
             pid: None,
             replace: false,
             door,

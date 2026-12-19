@@ -788,6 +788,63 @@ async fn an_allowance_is_set_started_again_and_cleared_from_the_lend_s_row() {
     }
 }
 
+/// **A lend's end is added, changed and taken off; lending again starts amounts again only where the press says so**
+/// (GIVE C). Planted: a silent reset.
+#[tokio::test]
+async fn a_lend_s_end_is_changed_and_lending_again_starts_amounts_again_only_where_said() {
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (_alex, sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
+    tokio::time::timeout(timing::HANG_GUARD, sam.round())
+        .await
+        .expect("Sam's computer hears it lets Sam in");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    key_stand_in(listener);
+    on_wire::forward(&sam, port);
+    let at = lend::lends_dir(sam_dir.path());
+    std::fs::create_dir_all(&at).unwrap();
+    let amount = serde_json::json!({ "measure": "http-body-out", "per_person": 5, "reset": "explicit", "period": 2 });
+    let body = serde_json::json!({ "port": port, "kind": "k", "limit": 2, "groups": [NS], "allowances": [amount] });
+    std::fs::write(at.join("film.json"), svrngs_node::node::approving(&body)).unwrap();
+    let (browser, home) = (
+        &Browser::of(&sam),
+        format!("svrngs.localhost:{}", sam.api_addr().port()),
+    );
+    let own =
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{home}\r\n");
+    let film = lend::LendName::parse("film").unwrap();
+    let kept = || {
+        let terms = lend::read(sam_dir.path(), &film).unwrap().unwrap().terms;
+        let amount = terms
+            .allowances
+            .first()
+            .map(|a| (a.period, a.per_person.get()));
+        let groups = terms.audience.ids().map(<[String]>::to_vec);
+        (terms.ends, amount, terms.limit.map(|n| n.get()), groups)
+    };
+    let rest = |ends, period| (ends, Some((period, 5)), Some(2), Some(vec![NS.to_string()]));
+    let week = svrngs_node::door::unix_now().unwrap() + 7 * 86_400;
+    assert_eq!(kept(), rest(None, 2), "as lent before svrngs knew an end");
+    for (to, status, ends, period) in [
+        (format!("[{week},false]"), 204, Some(week), 2),
+        ("[1,false]".to_string(), 400, Some(week), 2),
+        (format!("[{},true]", week + 60), 204, Some(week + 60), 3),
+        ("[null,false]".to_string(), 204, None, 3),
+    ] {
+        let change = format!(r#"{{"lend":"film","to":{{"ends":{to}}}}}"#);
+        let said = ask(browser, "POST", &home, "/lent", &own, &change).await;
+        assert_eq!(said.status, status, "{to}: {}", said.body);
+        assert_eq!(kept(), rest(ends, period), "{to}");
+        if status == 400 {
+            assert!(said.body.contains("Pick a later one"), "{}", said.body);
+        }
+        let listed = ask(browser, "GET", &home, "/lent", &own, "").await.json();
+        let row = &listed["lent"][0];
+        let told = (row["ends"].as_i64(), row.get("ended"));
+        assert_eq!(told, (ends, None), "{to}: {row:#}");
+    }
+}
+
 /// **Declared units and readings are offered on a lend's row**, others refused. Planted: the declares check skipped.
 #[tokio::test]
 async fn what_a_service_declares_is_offered_and_nothing_else_is_kept() {
@@ -2613,6 +2670,84 @@ fn says_itself(running: std::net::TcpListener, says: &'static str) {
     });
 }
 
+/// **The bounds chosen with the yes are read back and hold from its first use** (GIVE D). Planted: the end
+/// left off the lend; no bound in the token.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_bounds_chosen_with_the_yes_are_read_back_and_hold_from_its_first_use() {
+    let dir = tempfile::tempdir().unwrap();
+    let alex = on_wire::start(1, dir.path()).await;
+    let alex_is = (
+        svrngs_node::Person::parse("alex").unwrap(),
+        vec![svrngs_node::actor_of(&signing(1))],
+    );
+    alex.rail()
+        .set_seed(NS, &Roster::new([alex_is].into_iter().collect()))
+        .unwrap();
+    let home = format!("svrngs.localhost:{}", alex.api_addr().port());
+    let own =
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{home}\r\n");
+    let running = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = running.local_addr().unwrap().port();
+    on_wire::answers(&alex, port, Ok(svrngs_node::node::answering()));
+    let asked = |bounds: &str| {
+        format!(
+            r#"{{"port":{port},"name":"films","kind":"films","groups":["{NS}"],"pid":1,"start":1,"keeps":""{bounds}"#
+        )
+    };
+    let post = async |path: &str, body: String| {
+        ask(&Browser::of(&alex), "POST", &home, path, &own, &body).await
+    };
+    let after = "You can change any of this, or stop, whenever you like.";
+    let open = post("/running", asked("}")).await.json();
+    let read = |review: &serde_json::Value| review["review"]["promise"].as_str().map(str::to_owned);
+    let unbounded = "Any number at a time, with no limit on how much, until you stop it.";
+    assert_eq!(
+        read(&open),
+        Some(format!(
+            "house can use it while it’s running. {unbounded} {after}"
+        )),
+        "{open}"
+    );
+    let ends = svrngs_node::door::unix_now().unwrap() + 7 * 86_400;
+    let day = chrono::DateTime::from_timestamp(ends, 0).unwrap();
+    let day = day
+        .with_timezone(&chrono::Local)
+        .format("%a %-d %b at %-I:%M %p");
+    let bounds = |ends: i64| {
+        format!(r#","limit":2,"ends":{ends},"allowances":[["http-body-out",10000000000]]"#)
+    };
+    let reviewed = post("/running", asked(&bounds(ends)) + "}").await.json();
+    let bounded = format!("2 at a time, 10 GB each, until {day}. {after}");
+    assert_eq!(
+        read(&reviewed),
+        Some(format!("house can use it while it’s running. {bounded}")),
+        "{reviewed}"
+    );
+    let token = reviewed["token"].as_str().expect("a review").to_owned();
+    let yes = |ends: i64| asked(&bounds(ends)) + &format!(r#","token":"{token}"}}"#);
+    let films = lend::LendName::parse("films").unwrap();
+    // A yes to another end than the one read back: a fresh review of what it asks now, nothing lent.
+    let other = post("/running/confirm", yes(ends + 3600)).await.json();
+    assert_ne!(other["token"], reviewed["token"], "{other}");
+    assert_ne!(read(&other), read(&reviewed));
+    let past = post("/running", asked(r#","ends":1}"#)).await;
+    assert_eq!(past.status, 400, "{}", past.body);
+    assert!(past.body.contains("Pick a later one"), "{}", past.body);
+    assert!(
+        lend::read(dir.path(), &films).unwrap().is_none(),
+        "nothing lent"
+    );
+    let lent = post("/running/confirm", yes(ends)).await;
+    assert_eq!(lent.status, 200, "{}", lent.body);
+    let terms = lend::read(dir.path(), &films).unwrap().unwrap().terms;
+    let amount = terms.allowances.first().map(|a| a.per_person.get());
+    assert_eq!(
+        (terms.limit.map(|n| n.get()), terms.ends, amount),
+        (Some(2), Some(ends), Some(10_000_000_000)),
+        "held from its first use"
+    );
+}
+
 /// **What a service says of itself is reviewed, and the terms chosen with the yes hold from its first use**; a changed
 /// one is refused.
 #[tokio::test(flavor = "multi_thread")]
@@ -2710,13 +2845,32 @@ async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_y
         lend::read(dir.path(), &oven).unwrap().is_none(),
         "nothing lent"
     );
+    // An amount typed after a review is read back by another, whose token the yes carries; the first's lends nothing.
+    let chosen = yes(&says["svrngs"], &format!("\"{NS}\""));
+    let unread = ask(
+        &Browser::of(&alex),
+        "POST",
+        &home,
+        "/running/confirm",
+        &own,
+        &chosen,
+    )
+    .await;
+    let fresh = unread.json()["token"]
+        .as_str()
+        .expect("a fresh review")
+        .to_owned();
+    assert!(
+        lend::read(dir.path(), &oven).unwrap().is_none(),
+        "nothing lent on a yes to an amount not read back"
+    );
     let lent = ask(
         &Browser::of(&alex),
         "POST",
         &home,
         "/running/confirm",
         &own,
-        &yes(&says["svrngs"], &format!("\"{NS}\"")),
+        &chosen.replace(&token, &fresh),
     )
     .await;
     assert_eq!(lent.status, 200, "{}", lent.json());

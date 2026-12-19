@@ -21,6 +21,7 @@
 import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { groupsAgain, post } from './routes.js?v=__VERSION__';
 import { chosen } from './group-choice.js?v=__VERSION__';
+import { endAt } from '../question.js?v=__VERSION__';
 /** @import { Home } from './group.js?v=__VERSION__' */
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Shown } from './running-look.js?v=__VERSION__' */
@@ -48,6 +49,9 @@ import { chosen } from './group-choice.js?v=__VERSION__';
  * @property {any} [says] what its service says of itself, posted back with the yes (home.rs `lend_one`)
  * @property {Measured} [measured] what can be counted of each person, and what its service reads (lend.rs `measured`)
  * @property {string[]} [requires] the groups whose agreement its commands need as well, by id
+ * @property {string} [many] how many at a time, as typed, empty for any number
+ * @property {string} [until] the end picked (question.js `UNTIL`)
+ * @property {number | null} [ends] that end as an instant, fixed at the press its review read back
  * @property {Shown} [l]
  */
 /** @typedef {{ can: { measure: any, unit: string, per: number }[], readings?: { reading: string, says: string, unit: string, per: number }[], conditions?: { reading: string, bound: import('../question.js?v=__VERSION__').Bound }[] }} Measured */
@@ -93,6 +97,8 @@ import { chosen } from './group-choice.js?v=__VERSION__';
 const UNSAID = { said: '', terms: undefined, review: undefined, ask: undefined, keeps: undefined };
 // Said where an allowance typed with a review is not one.
 const NO_AMOUNT = 'Say how much each person may use: more than 0, or empty for no limit.';
+// Said where how many at a time typed is no count.
+const HOW_MANY = 'Say how many at a time: 1 or more, or empty for any number.';
 // Said under a review whose terms let apps send to it.
 const SENDS = 'Apps your friends open can also send it requests, each after that friend says yes.';
 
@@ -142,6 +148,8 @@ const allowed = (state) =>
 /** @param {State} state */
 const chosenTerms = (state) => ({
   says: state.says ?? null,
+  limit: Number(state.many ?? '') || null,
+  ends: state.ends ?? null,
   allowances: allowed(state).filter(([, amount]) => amount !== null),
   requires: state.says?.governed != null ? (state.requires ?? []) : [],
   // Its conditions, as a live lend's are typed (lent-row.js `Conditions`): in force from its first request.
@@ -154,6 +162,20 @@ const chosenTerms = (state) => ({
     return bound ? [{ reading, bound }] : [];
   }),
 });
+
+// A press: refused while one is under way, with no group, or with a bound typed that is none; else posted. Its end is
+// this clock's at the press a review reads back, and the yes posts that one (home.rs `lend_one`).
+/** @param {State} state @returns {import('../ui/machine.js?v=__VERSION__').Step<State, Effect>} */
+const pressed = (state) => {
+  if (state.at.lend === 'lending') return no(state, 'a lend is under way, and is answered first');
+  if (state.groups.length === 0)
+    return go(state, {}, { said: 'Choose which groups can open this first.' });
+  if (allowed(state).some(([, amount]) => Number.isNaN(amount)))
+    return go(state, {}, { said: NO_AMOUNT });
+  if (!/^([1-9]\d*)?$/.test(state.many ?? '')) return go(state, {}, { said: HOW_MANY });
+  const ends = state.review ? state.ends : endAt(state.until);
+  return go(state, { lend: 'lending' }, { ends }, lending({ ...state, ends }));
+};
 
 /**
  * @param {Home} home
@@ -187,8 +209,11 @@ export const LEND = (home) => ({
     switch (message.type) {
       case 'typed':
         // The paths typed are posted with the next press; its review stands.
-        if (message.field === 'keeps' || /^(allowance|how|when) /.test(message.field))
+        if (message.field === 'keeps' || /^(how|when) /.test(message.field))
           return go(state, {}, { [message.field]: message.value });
+        // A bound typed lets the review alone go, to be read back: the paths typed and the terms drawn stay.
+        if (/^(many|until|allowance )/.test(message.field))
+          return go(state, {}, { [message.field]: message.value, said: '', review: undefined });
         return go(state, {}, { [message.field]: message.value, ...UNSAID });
       case 'save':
         return go(state, {}, { save: message.on });
@@ -197,13 +222,7 @@ export const LEND = (home) => ({
       case 'require':
         return go(state, {}, { requires: chosen(state.requires ?? [], message) });
       case 'lend':
-        if (state.at.lend === 'lending')
-          return no(state, 'a lend is under way, and is answered first');
-        if (state.groups.length === 0)
-          return go(state, {}, { said: 'Choose which groups can open this first.' });
-        if (allowed(state).some(([, amount]) => Number.isNaN(amount)))
-          return go(state, {}, { said: NO_AMOUNT });
-        return go(state, { lend: 'lending' }, {}, lending(state));
+        return pressed(state);
       case 'lent':
         return go(state, { lend: 'lent' }, { l: message.l }, { run: 'again', failed: 'told' });
       case 'drawn':

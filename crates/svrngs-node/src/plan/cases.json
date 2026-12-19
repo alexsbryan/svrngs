@@ -9,6 +9,7 @@
     "login": "House can open it again after you sign in.",
     "run": "House can use it while it’s running."
   },
+  "bounds": "2 at a time, 10 GB each, until you stop it. You can change any of this, or stop, whenever you like.",
   "impact": {
     "reuse": "Trust your service {service} to answer after a restart. The share can follow it even if the program at the same path is replaced.",
     "run": "svrngs won’t restart Coder.",

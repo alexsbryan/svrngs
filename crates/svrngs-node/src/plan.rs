@@ -51,6 +51,10 @@ pub struct Terms {
     /// lender adds a group or trusts a key.
     pub groups: BTreeMap<String, String>,
     pub limit: Option<NonZeroU16>,
+    /// Each person's amounts and its end as the review says them (`run.rs` `Terms::of`): in the token, so a yes holds
+    /// only the bounds read back.
+    pub each: String,
+    pub until: String,
     pub availability: Availability,
 }
 

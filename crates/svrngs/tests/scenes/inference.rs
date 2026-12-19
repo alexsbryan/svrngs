@@ -154,6 +154,8 @@ async fn inference(engine: Engine) {
         { "select": field("how memory.available_bytes"), "value": "more_than" },
         { "fill": field("when memory.available_bytes"), "value": "8" },
         { "shot": "inference-terms-set", "say": format!("Sam lends the model to House from his home page: 100,000 tokens each, only after {said} idle and while more than 8 GB is free."), "at": row },
+        // An amount typed lets the review go: the next press reads it back, then the yes (GIVE_BUT_BOUNDED D).
+        { "pick": "^Lend ", "at": row, "until": format!("{TOKENS} tokens each, until "), "within": 60_000 },
         { "click": "Yes, lend it", "at": row, "until": format!("Lent to {HOUSE}\\."), "within": 60_000 },
     ])).await;
     // The adapter's key, which the door sends with each ask: pasted once on the lend's page, as Sam would.

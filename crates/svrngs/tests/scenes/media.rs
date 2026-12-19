@@ -141,6 +141,8 @@ async fn media(engine: Engine) {
         { "pick": "^Lend ", "at": row, "until": "Each person may use, in GB", "within": 60_000 },
         { "fill": field("allowance GB"), "value": gb.to_string() },
         { "shot": "media-allowance-set", "say": "Sam lends the film server to House from his home page, each person an allowance of its bytes.", "at": row },
+        // An amount typed lets the review go: the next press reads it back, then the yes (GIVE_BUT_BOUNDED D).
+        { "pick": "^Lend ", "at": row, "until": format!("{gb} GB each, until "), "within": 60_000 },
         { "click": "Yes, lend it", "at": row, "until": format!("Lent to {HOUSE}\\."), "within": 60_000 },
     ])).await;
     let lend_file = sam.home.join(".svrngs/lends/film.json");

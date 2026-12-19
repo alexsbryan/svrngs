@@ -86,7 +86,13 @@ BUDGET = {
     # keyless check folded into the key's, the causes' words kept to a line): 48,999.
     # A friend told what they were given and have left, by person and never another's (svrn-docs GIVE_BUT_BOUNDED A):
     # 48, approved by the operator 2026-12-18, after tightening the first working version's 59: 49,047.
-    ".": 49048,
+    # Each person's use of an allowance in its lender's own list (GIVE_BUT_BOUNDED B): 20 of the 24 approved by the
+    # operator 2026-12-18, the rest given back: 49,067.
+    # A lend can end, by every way in, changed on its page and by `share --for` (GIVE_BUT_BOUNDED C): 46, approved by
+    # the operator 2026-12-18, after tightening the first working version's 48: 49,113.
+    # The yes carries the bounds: the review's one sentence, its token, the end checked with the yes (GIVE_BUT_BOUNDED
+    # D): 29, approved by the operator 2026-12-18, after a tightening pass: 49,142.
+    ".": 49143,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
@@ -113,7 +119,13 @@ BUDGET = {
     # 2026-12-18: 12,716.
     # What a friend has left on both pages' lines, and the message to copy once it is used (GIVE_BUT_BOUNDED A): 25,
     # approved by the operator 2026-12-18, after tightening the first working version's 29: 12,741.
-    "js": 12742,
+    # The lender's row saying who has used it all, and each person's use on the lend's page (GIVE_BUT_BOUNDED B): 18
+    # of the 20 approved by the operator 2026-12-18, the rest given back: 12,759.
+    # A lend's end on a friend's line and its lender's row and page: add, change, lend again (GIVE_BUT_BOUNDED C): 31,
+    # approved by the operator 2026-12-18, after tightening the 35 that first passed the typed lint: 12,790.
+    # How many at a time, each person's amount and the end chosen before the first press (GIVE_BUT_BOUNDED D): 15,
+    # approved by the operator 2026-12-18, after a tightening pass: 12,805.
+    "js": 12806,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

@@ -218,15 +218,7 @@ async fn the_byte_allowance_holds_the_same_under_names_no_code_has_seen() {
 
 /// What `lend`'s own list tells the member dialing at `at` of their allowance: `given`, absent as null.
 async fn given(at: SocketAddr, lend: &str) -> serde_json::Value {
-    let reply = ask(at, "GET", "/lends", "x-svrngs-version: 5\r\n").await;
-    let body = reply.text.split_once("\r\n\r\n").map_or("", |(_, b)| b);
-    let lends: serde_json::Value = serde_json::from_str(body).expect(&reply.text);
-    let listed = lends["lends"].as_array().expect(&reply.text);
-    let lend = listed
-        .iter()
-        .find(|l| l["name"] == lend)
-        .expect(&reply.text);
-    lend["given"].clone()
+    super::live::entry(at, lend).await["given"].clone()
 }
 
 /// A friend's list says what they have left, the same on each device; the refusal is in its lender's unit. Planted: a
@@ -285,6 +277,55 @@ async fn a_friend_s_list_says_what_they_have_left_and_nothing_of_anyone_else_s()
         refused.text.contains(words),
         "the lender's unit and the next step: {}",
         refused.text
+    );
+    pair.a.net().close().await;
+}
+
+/// The lender's list says what each person has used; a member's none of it. Planted: the lender listed; the read
+/// sent to a member.
+#[tokio::test]
+async fn the_lender_s_list_says_who_has_used_how_much_and_a_member_s_none_of_it() {
+    let (pair, names) = (Pair::new().await, FAMILIAR);
+    let file = pair.dir.path().join("film.bin");
+    std::fs::write(&file, (0..FILE).map(origins::byte_at).collect::<Vec<u8>>()).unwrap();
+    let origin = origins::range_origin(file, FILE).await;
+    lend_with_allowance(pair.dir.path(), &names, origin.port(), (ALLOWED, 0));
+    seed(&pair, &names);
+    let phone = at(&pair.a, 3).await;
+    const USED: u64 = 3_000_000;
+    assert_eq!(fetch(phone, names.lend, FILE - USED).await.bytes, USED);
+
+    let own = || async {
+        let asked = format!("/v1/lends?namespace={}", names.group);
+        let (status, said) = pair.a.ask_as_you(&asked, None).await;
+        assert_eq!(status, 200, "{said}");
+        let body: serde_json::Value = serde_json::from_str(&said).unwrap();
+        let lent = body["lent"].as_array().expect(&said);
+        let lend = lent.iter().find(|l| l["name"] == names.lend).expect(&said);
+        let mut used = lend["measured"]["used"].clone();
+        let people = used["people"].as_array_mut().expect(&said);
+        people.sort_by_key(|one| one["person"].as_str().map(str::to_string));
+        used
+    };
+    let each = |kim: u64| {
+        let people = serde_json::json!([{ "person": "bo", "used": 0 }, { "person": "jo", "used": 0 }, { "person": "kim", "used": kim }]);
+        serde_json::json!({ "unit": "GB", "per": 1_000_000_000, "limit": ALLOWED, "people": people })
+    };
+    // Kim's hold is closed as her stream ends, so her use may read a block high for a moment, never low.
+    let settled = async {
+        while own().await != each(USED) {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(timing::HANG_GUARD, settled)
+        .await
+        .unwrap_or_else(|_| panic!("ada's own list says what each person has used"));
+
+    let reply = ask(phone, "GET", "/lends", "x-svrngs-version: 5\r\n").await;
+    assert!(
+        !reply.text.contains("measured") && !reply.text.contains("\"used\""),
+        "a member's list holds nobody's use: {}",
+        reply.text
     );
     pair.a.net().close().await;
 }

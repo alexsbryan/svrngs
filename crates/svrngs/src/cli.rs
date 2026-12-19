@@ -41,7 +41,7 @@ use crate::group::{self, Name, Seed};
 use crate::identity;
 use crate::login::{self, Entry, Installed, Step};
 use crate::relay::{self, Relay};
-use crate::share::{self, Keeping, Share, Terms};
+use crate::share::{self, Keeping, Share, Terms, With};
 use svrngs_node::link::{client_link, https_link, Link, Origin};
 use svrngs_node::plan::{self, run, Availability, Done, KeepAsk, KeepRuns};
 
@@ -109,8 +109,15 @@ pub enum Verb {
         relays: Vec<RelayUrl>,
     },
     /// No secret: read from a prompt. Each `--group` as typed (who can open it), `--plan`, `--pause`
-    /// ([`lend::pauses`]), and `--with`.
-    Share(Share, Vec<String>, bool, bool, Option<share::With>),
+    /// ([`lend::pauses`]), `--with`, and `--for`.
+    Share(
+        Share,
+        Vec<String>,
+        bool,
+        bool,
+        Option<With>,
+        Option<ForSpan>,
+    ),
     /// `share <ticket> --alpn <alpn>`: a device that runs iroh, asked of the running node, its `--group`s as typed.
     ShareDevice(device::Asked, Vec<String>),
     /// `mine`: its lender using it for so long, until they say (`None`),
@@ -256,7 +263,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--token" => verb == "approve",
             "--key" => verb == "unshare",
             "--from" => verb == "trust",
-            "--for" => verb == "mine",
+            "--for" => matches!(verb.as_str(), "mine" | "share"),
             "--with" => verb == "share",
             "--alpn" | "--pair" => verb == "share",
             "--as" | "--origin" | "--name" | "--program" | "--kind" | "--pid" | "--limit"
@@ -324,7 +331,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--joined" if valued => joined = Some(joined_of(&raw)?),
             "--token" if valued => token = Some(raw),
             "--for" if valued => {
-                let span = ForSpan::parse(&raw).ok_or_else(|| not("a time: 1h, or 90m, up to a year"));
+                let span = ForSpan::parse(&raw).ok_or_else(|| not("a time: 7d, 1h, or 90m, up to a year"));
                 minutes = Some(span?);
             }
             "--with" if valued => {
@@ -459,7 +466,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
         "share" if alpn.is_some() => {
             let others = carries.is_some() || page || asks.is_some() || sign_in || tells_origin;
             let lends_more = limit.is_some() || pid.is_some() || with.is_some();
-            if others || lends_more || preview || readers || replace || pause {
+            if others || lends_more || preview || readers || replace || pause || minutes.is_some() {
                 return Err("a device is shared by its ticket with --alpn, --pair, --program, --name and --group alone".into());
             }
             let usage = "share wants the device's ticket: `svrngs share <ticket> --alpn <alpn> --group <group>`";
@@ -511,6 +518,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                 preview,
                 pause,
                 with,
+                minutes,
             ))
         }
         "mine" if done && minutes.is_some() => Err("--for and --done: give one".into()),
@@ -831,7 +839,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let shared: device::Shared = answered(&answer).map_err(refused)?;
             device_said(&shared, &asked, names.into_values().collect())
         }
-        Verb::Share(mut asked, groups, preview, pause, with) => {
+        Verb::Share(mut asked, groups, preview, pause, with, span) => {
             let known = share::well_known_kind(asked.port);
             // Grouping a lend unnamed names the one lent on this port, else `<main>-<port>`: the row a friend on an
             // older svrngs sees (GIVE §6.1).
@@ -866,7 +874,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let was = had.as_ref().and_then(|h| h.terms.part_of.clone());
             let now = main.as_ref().map(|m| m.name.clone());
             if let (Some(set), Some(name)) = (now.as_ref().or(was.as_ref()), &named) {
-                if !groups.is_empty() || asked.limit.is_some() {
+                if !groups.is_empty() || asked.limit.is_some() || span.is_some() {
                     return Err(share::ShareRefusal::Follows(name.clone(), set.clone()).into());
                 }
                 asked.limit = main.as_ref().or(had.as_ref()).and_then(|l| l.terms.limit);
@@ -908,6 +916,9 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let theirs = terms.as_ref().map_or("", |(t, _)| *t);
             let mut lend = share::lend_of(&asked, known, theirs)?;
             lend.terms.part_of = was.clone();
+            // `--for`: its end, from this computer's clock now; with no clock, one long past, so it is lent to nobody.
+            lend.terms.ends = span
+                .map(|m| svrngs_node::door::unix_now().unwrap_or(0) + 60 * i64::from(m.minutes()));
             let terminal = here.terminal();
             if !(preview || terminal) && claimed.is_ok() {
                 tracing::debug!(target: "cli", "cli: share — refused: no terminal, and no svrngs running here to take it, so none is started that would never return");
@@ -929,11 +940,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let intent = |lend, groups| run::Share {
                 dir: &root,
                 lend,
-                terms: plan::Terms {
-                    groups,
-                    limit: asked.limit,
-                    availability,
-                },
+                terms: plan::Terms::of(groups, lend, availability),
                 pid: asked.pid,
                 replace: asked.replace,
                 contract: theirs,
@@ -2940,17 +2947,17 @@ pub fn open_to(root: &Path, lend: &Lend) -> String {
     Some(said).filter(|s| !s.is_empty()).unwrap_or(paused)
 }
 
-/// How long `svrngs mine --for` holds a lend, from `1h` or `90m` (LENDER_HOLD §3.9): whole minutes, one to a year, so
-/// its end never wraps into the past.
+/// How long `mine --for` holds or `share --for` lends, from `7d`, `1h` or `90m` (LENDER_HOLD §3.9): minutes, one to a
+/// year, so its end never wraps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ForSpan(u32);
 
 impl ForSpan {
     pub fn parse(typed: &str) -> Option<Self> {
-        let (n, each) = match typed.strip_suffix('h') {
-            Some(n) => (n, 60),
-            None => (typed.strip_suffix('m')?, 1),
-        };
+        let units = [('d', 1440), ('h', 60), ('m', 1)];
+        let (n, each) = units
+            .iter()
+            .find_map(|(u, each)| Some((typed.strip_suffix(*u)?, *each)))?;
         let minutes = n.parse::<u32>().ok()?.checked_mul(each)?;
         (1..=366 * 24 * 60)
             .contains(&minutes)

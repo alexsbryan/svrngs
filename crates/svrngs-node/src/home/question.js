@@ -24,7 +24,8 @@
  * @typedef {string | { service: string }} Measure
  * @typedef {{ at_least: number } | { more_than: number }} Bound
  * @typedef {{ can: { measure: Measure, unit: string, per: number }[], set: { measure: Measure, per_person: number }[],
- *   readings: { reading: string, says: string, unit: string, per: number }[], conditions: { reading: string, bound: Bound }[], requests?: { group: string, commands: unknown[], people: { key: string, name: string }[], agreed?: Record<string, string[]>, unread?: string | null }[] }} Measured
+ *   readings: { reading: string, says: string, unit: string, per: number }[], conditions: { reading: string, bound: Bound }[], requests?: { group: string, commands: unknown[], people: { key: string, name: string }[], agreed?: Record<string, string[]>, unread?: string | null }[],
+ *   used?: { unit: string, per: number, limit: number, people: { person: string, used: number }[] } }} Measured
  */
 
 /**
@@ -41,6 +42,8 @@
  *   back so what changed since is refused (door.rs `offered`); listed only
  *   where approving it would be taken, so it alone offers Keep sharing it
  * @property {{ unit: string, per: number, limit: number, left?: number }[]} [given] what its lender gives the asker (door.rs `given`)
+ * @property {number} [ends] when it ends, a Unix second (lend.rs `Terms::ends`)
+ * @property {boolean} [ended] whether its lender's door reads that as past (door/mine.rs `ended`)
  * @property {string[] | null} [groups] the stable ids of the groups that may
  *   open it, in the owner's own `/lent` answer: `[]` paused, `null` legacy
  *   and needing selection (SCOPE_PARALLEL.md, owner `GET /lent`)
@@ -603,25 +606,28 @@ export const notReady = ({ unready: at }, said = ' Wasn’t ready', what = 'why'
 
 /**
  * What a friend is told of what a lend's lender gives each person (door.rs `given`): what they have left; used, whose
- * it is to start again; the limit alone where its service counts. Nothing where none is set.
- * @param {Pick<Lend, 'given' | 'person'>} lend
+ * it is to start again; the limit alone where its service counts. Then when it ends; ended, that alone, and whose
+ * it was. Nothing where none is set.
+ * @param {Pick<Lend, 'given' | 'person' | 'ends' | 'ended'>} lend
  */
-export const left = ({ given = [], person }) =>
-  given
-    .map((one) => {
-      if (one.left === undefined) return ` ${all(one)} each.`;
-      if (one.left === 0) return ` You’ve used the ${all(one)} ${person} gives each person.`;
-      return ` You have ${Number((one.left / one.per).toPrecision(2))} of ${all(one)} left.`;
-    })
-    .join('');
+export const left = ({ given = [], person, ends = 0, ended }) => {
+  if (ended) return ` ${person} lent it until ${clock(ends)}.`;
+  const each = given.map((one) => {
+    if (one.left === undefined) return ` ${all(one)} each.`;
+    if (one.left === 0) return ` You’ve used the ${all(one)} ${person} gives each person.`;
+    return ` You have ${Number((one.left / one.per).toPrecision(2))} of ${all(one)} left.`;
+  });
+  return `${each.join('')}${ends > 0 ? ` Lent until ${clock(ends)}.` : ''}`;
+};
 /** @param {{ unit: string, per: number, limit: number }} given */
 const all = ({ unit, per, limit }) => `${(limit / per).toLocaleString()} ${unit}`;
 
 /**
- * The message a friend copies for their group's chat once what `lend` gives them is used; none before.
- * @param {Pick<Lend, 'given' | 'person' | 'name'>} lend
+ * The message a friend copies for their group's chat once `lend` has ended, or what it gives them is used; none before.
+ * @param {Pick<Lend, 'given' | 'person' | 'name' | 'ends' | 'ended'>} lend
  */
-export const askAgain = ({ given = [], person, name }) => {
+export const askAgain = ({ given = [], person, name, ends = 0, ended }) => {
+  if (ended) return `${person}, ${name} ended ${clock(ends)}. Could you lend it again?`;
   const used = given.find((one) => one.left === 0);
   const start = 'you give each of us. Could you start it again?';
   return used && `${person}, I’ve used the ${all(used)} of ${name} ${start}`;
@@ -641,6 +647,24 @@ export const clock = (at) => {
   if (days === 1) return `tomorrow at ${time}`;
   const date = when.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
   return `${date} at ${time}`;
+};
+
+/**
+ * The ends a lender picks from (`UNTIL`: lent-row.js `Ends`, running-here.js `Found`), and the one picked as a Unix
+ * second by this computer's clock: midnight tonight, a month (30 days) or a week from `now`; none for until they stop it.
+ * @param {string} [picked]
+ */
+export const UNTIL = /** @type {[string, string][]} */ ([
+  ['week', 'a week from now'],
+  ['month', 'a month from now'],
+  ['tonight', 'tonight'],
+  ['none', 'I stop it'],
+]);
+export const endAt = (picked = 'week', now = Date.now()) => {
+  if (picked === 'none') return null;
+  const days = picked === 'month' ? 30 : 7;
+  const at = picked === 'tonight' ? new Date(now).setHours(24, 0, 0, 0) : now + days * 86_400_000;
+  return Math.floor(at / 1000);
 };
 
 /**

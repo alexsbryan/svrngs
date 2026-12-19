@@ -646,12 +646,15 @@ pub(crate) async fn offered(
             None => None,
         };
         let closed = held.map(|held| lend::Closed { held, first_judged });
-        let held_by_lender = mine::listed(door, &lend);
+        let (held_by_lender, ended) = (mine::listed(door, &lend), mine::ended(&lend).is_some());
         let holds = lend.port().filter(|_| lender).map(|_| lend::Held::of(lend.terms.limit));
         let in_set = lend.terms.part_of.is_some() || mains.contains(&lend.name);
         let usual = lend.usual().filter(|_| in_set);
         tracing::debug!(target: "door", lend = %lend.name, part_of = ?lend.terms.part_of, in_set, "door: lends — a lend in a set listed with its main and its program's port");
-        let measured = lender.then(|| request(door, &lend, lend.measured()));
+        let measured = match lender {
+            true => Some(request(door, &lend, measured(door, &lend).await)),
+            false => None,
+        };
         let given = given(door, &lend, asker).await;
         let (group, groups, raw) = match lend.source {
             Source::Carried(_, group) => (Some(group.clone()), Some(vec![group]), None),
@@ -683,6 +686,8 @@ pub(crate) async fn offered(
             trusts: lend.terms.keys.iter().filter(|_| lender).map(|k| k.name.clone()).collect(),
             measured,
             given,
+            ends: lend.terms.ends,
+            ended,
             mine: held_by_lender,
             holds,
             links: lend.terms.links,
@@ -713,8 +718,28 @@ async fn given(door: &Door, lend: &Lend, asker: Option<&PersonKey>) -> Vec<lend:
     told.collect()
 }
 
+/// [`Lend::measured`] with what each person it is lent to has `used` of its answer bytes, for its lender alone; none
+/// where the count can't be read.
+async fn measured(door: &Door, lend: &Lend) -> serde_json::Value {
+    let mut measured = lend.measured();
+    let (Some(a), Some(groups)) = (byte_allowance(lend), lend.terms.audience.ids()) else {
+        return measured;
+    };
+    let mut people = people_of(door, groups);
+    let _ = PersonKey::resolved(door, &hex::encode(door.key)).map(|me| people.remove(&me.2 .0));
+    if let Some(used) = door.using.1.usage.used(lend.name.to_string()).await {
+        let of = |key: &String| used.get(&account(lend, key, a.period)).map_or(0, |u| *u);
+        let each = |(key, person)| serde_json::json!({ "person": person, "used": of(&key) });
+        let people: Vec<_> = people.into_iter().map(each).collect();
+        let (unit, per) = a.measure.unit();
+        measured["used"] = serde_json::json!({ "unit": unit, "per": per, "limit": a.per_person, "people": people });
+    }
+    tracing::debug!(target: "door", lend = %lend.name, used = ?measured.get("used"), "door: lends — what each person has used of an allowance, for its lender alone, or why none is said");
+    measured
+}
+
 /// The account of `person`'s answer bytes on `lend` since its lender's `period`th reset.
-fn account(lend: &Lend, person: &PersonKey, period: u32) -> String {
+fn account(lend: &Lend, person: &impl std::fmt::Display, period: u32) -> String {
     format!("{}/{person}/http-body-out/{period}", lend.name)
 }
 
