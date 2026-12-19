@@ -10,7 +10,7 @@ use std::process::Command;
 use std::time::Duration;
 use svrngs_node::declared::present;
 
-use std::num::NonZeroU16;
+use std::num::{NonZeroU16, NonZeroU64};
 #[cfg(unix)]
 use std::os::unix::process::CommandExt as _;
 
@@ -108,15 +108,19 @@ pub enum Verb {
         /// when its keeper changes it; empty leaves it.
         relays: Vec<RelayUrl>,
     },
-    /// No secret: read from a prompt. Each `--group` as typed (who can open it), `--plan`, `--pause`
-    /// ([`lend::pauses`]), `--with`, and `--for`.
+    /// No secret: read from a prompt. Each `--group` as typed, `--plan`, `--pause` ([`lend::pauses`]), `--with`,
+    /// and its end, amounts and conditions.
     Share(
         Share,
         Vec<String>,
         bool,
         bool,
         Option<With>,
-        Option<ForSpan>,
+        (
+            Option<ForSpan>,
+            Vec<(lend::Measure, NonZeroU64)>,
+            Vec<lend::Condition>,
+        ),
     ),
     /// `share <ticket> --alpn <alpn>`: a device that runs iroh, asked of the running node, its `--group`s as typed.
     ShareDevice(device::Asked, Vec<String>),
@@ -252,6 +256,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let mut joined = None;
     let mut more = Vec::new();
     let (mut minutes, mut done, mut pause, mut stop) = (None, false, false, false);
+    let (mut each, mut conditions) = (Vec::new(), Vec::new());
     let mut with = None;
     while let Some(arg) = it.next() {
         // Every valued flag is read here and refused one way, `not`; `--relay` and `--joined` only where they are
@@ -268,7 +273,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--alpn" | "--pair" => verb == "share",
             "--as" | "--origin" | "--name" | "--program" | "--kind" | "--pid" | "--limit"
             | "--refuse" | "--upload" | "--reads" | "--sign-in" | "--folder" | "--group"
-            | "--ask" | "--counts" | "--readings" => true,
+            | "--ask" | "--counts" | "--readings" | "--each" | "--at-least" | "--more-than" => true,
             _ => false,
         };
         let raw = match valued {
@@ -315,6 +320,14 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--readings" => {
                 let each = raw.split(',').map(|r| svrngs_node::lend::Reading::try_from(r.trim().to_string()));
                 declares.readings.extend(each.collect::<Result<Vec<_>, _>>().map_err(|e| format!("--readings: {e}"))?);
+            }
+            "--each" => each.push(lend::Measure::typed(&raw).ok_or_else(|| not("an amount of what it counts: 10GB, or a number and its unit"))?),
+            "--at-least" | "--more-than" => {
+                let read = |(r, n): (&str, &str)| Some((lend::Reading::try_from(r.to_string()).ok()?, n.parse().ok()?));
+                let read = raw.split_once('=').and_then(read);
+                let (reading, n) = read.ok_or_else(|| not("a reading and a whole number: battery=20"))?;
+                let bound = if arg == "--at-least" { lend::Bound::AtLeast(n) } else { lend::Bound::MoreThan(n) };
+                conditions.push(lend::Condition { reading, bound });
             }
             "--sign-in" => {
                 return Err("--sign-in is gone: svrngs no longer runs a program of yours to sign people in; sign-in with svrngs is the door's own".into())
@@ -465,8 +478,9 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
         }),
         "share" if alpn.is_some() => {
             let others = carries.is_some() || page || asks.is_some() || sign_in || tells_origin;
-            let lends_more = limit.is_some() || pid.is_some() || with.is_some();
-            if others || lends_more || preview || readers || replace || pause || minutes.is_some() {
+            let lends_more = limit.is_some() || pid.is_some() || with.is_some() || !each.is_empty();
+            let ends = minutes.is_some() || !conditions.is_empty();
+            if others || lends_more || preview || readers || replace || pause || ends {
                 return Err("a device is shared by its ticket with --alpn, --pair, --program, --name and --group alone".into());
             }
             let usage = "share wants the device's ticket: `svrngs share <ticket> --alpn <alpn> --group <group>`";
@@ -518,7 +532,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                 preview,
                 pause,
                 with,
-                minutes,
+                (minutes, each, conditions),
             ))
         }
         "mine" if done && minutes.is_some() => Err("--for and --done: give one".into()),
@@ -839,7 +853,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let shared: device::Shared = answered(&answer).map_err(refused)?;
             device_said(&shared, &asked, names.into_values().collect())
         }
-        Verb::Share(mut asked, groups, preview, pause, with, span) => {
+        Verb::Share(mut asked, groups, preview, pause, with, (span, each, mut conditions)) => {
             let known = share::well_known_kind(asked.port);
             // Grouping a lend unnamed names the one lent on this port, else `<main>-<port>`: the row a friend on an
             // older svrngs sees (GIVE §6.1).
@@ -919,6 +933,35 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             // `--for`: its end, from this computer's clock now; with no clock, one long past, so it is lent to nobody.
             lend.terms.ends = span
                 .map(|m| svrngs_node::door::unix_now().unwrap_or(0) + 60 * i64::from(m.minutes()));
+            // What its service says of itself, as the home page reads it; then its lender's amounts and conditions,
+            // a condition's number in the unit it shows.
+            let itself = match asked.raw {
+                None => here.says_itself(asked.port).await,
+                Some(_) => Ok(None),
+            };
+            if let Some(itself) = itself.map_err(Refused::Said)? {
+                itself.onto(&mut lend.terms);
+            }
+            for c in &mut conditions {
+                let shown = lend
+                    .terms
+                    .declares
+                    .shown
+                    .iter()
+                    .find(|s| s.reading == c.reading);
+                let (lend::Bound::AtLeast(n) | lend::Bound::MoreThan(n)) = &mut c.bound;
+                *n = n.saturating_mul(shown.map_or(1, |s| s.per.get()));
+            }
+            if !lend.bound(each, conditions) {
+                let units: Vec<_> = lend.counts().iter().map(|m| m.unit().0).collect();
+                let units = Some(units.join(", ")).filter(|u| !u.is_empty());
+                return Err(Refused::Said(format!(
+                    "{} doesn't count or read that, so nothing was changed. It counts {}.",
+                    lend.name,
+                    units.unwrap_or("nothing".into())
+                ))
+                .into());
+            }
             let terminal = here.terminal();
             if !(preview || terminal) && claimed.is_ok() {
                 tracing::debug!(target: "cli", "cli: share — refused: no terminal, and no svrngs running here to take it, so none is started that would never return");
@@ -1666,6 +1709,8 @@ pub trait Here {
     /// `lend`'s port, connected and checked, for what its lender sends it
     /// ([`svrngs_node::door::bound`]).
     fn bound(&self, lend: &Lend) -> impl Future<Output = Result<Bound, Unsent>>;
+    /// What the service on `port` says of itself, for its lender's review (`described::says_itself`).
+    fn says_itself(&self, port: NonZeroU16) -> impl Future<Output = Itself>;
     fn prompt(&self, name: &LendName, asked: &str, shown: bool) -> Prompted;
     /// Whether a person is at this terminal to answer a question: standard
     /// input is one.
@@ -1685,6 +1730,7 @@ pub trait Here {
 pub type Asked = Result<(bool, String), Refusal>;
 pub type Answered = Result<(u16, String), Refusal>;
 pub type Prompted = Result<Option<String>, Refusal>;
+pub type Itself = Result<Option<lend::SaysItself>, String>;
 
 /// The product's: POST `body` to `route` of svrngs running here, at the
 /// API it wrote, showing the token it keeps beside it.
@@ -1697,6 +1743,9 @@ impl Here for PathBuf {
     }
     async fn bound(&self, lend: &Lend) -> Result<Bound, Unsent> {
         svrngs_node::door::bound::here(self, lend).await
+    }
+    async fn says_itself(&self, port: NonZeroU16) -> Itself {
+        svrngs_node::described::says_itself(port).await
     }
     /// macOS's `open`, `xdg-open` anywhere else (svrngs-node home.rs `opened`).
     fn browse(&self, what: &std::ffi::OsStr) -> bool {

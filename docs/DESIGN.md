@@ -279,6 +279,11 @@ are in the review's token (`plan::Terms::of`), so a yes holds only what was
 read back: a bound changed after a review lets it go on the page, and a yes
 to other bounds is answered with a fresh review, nothing lent. They are in
 the declaration as it is first published, so they hold from its first use.
+The command line lends in the same words: `svrngs share <port> --limit 2
+--each 10GB --for 7d`, with `--at-least` and `--more-than` for a reading's
+condition, reads what the service says of itself as the page does and
+keeps the bounds by the page's own check (`Lend::bound`), refusing an
+amount or reading the service doesn't have with nothing changed.
 A declaration written where none was
 clears a hold left from a lend of its name before. Every change to a declaration — its groups, its limit, turning on
 sign-in, stopping it, sharing it again — holds that lend's lock (`locks/<lend>.lock`, `File::try_lock`)
