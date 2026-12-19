@@ -18,14 +18,16 @@ import { CodeView } from './code-view.js?v=__VERSION__';
 /** @type {Record<string, { name: string, shows: readonly string[] }>} */
 const VIEWS = {
   groups: { name: 'All your groups', shows: [] },
-  computer: { name: 'This computer', shows: ['lent', 'borrowed', 'network', 'acts', 'connection'] },
+  computer: { name: 'This computer', shows: ['lent', 'borrowed', 'connection'] },
+  share: { name: 'Share', shows: ['lent'] },
+  settings: { name: 'Settings', shows: ['lent', 'network', 'acts', 'connection'] },
   open: { name: 'Open a link', shows: ['open'] },
   join: { name: 'Join a group', shows: ['join', 'borrowed'] },
   make: { name: 'Make a group', shows: ['make'] },
   left: { name: 'Groups you left', shows: ['left'] },
 };
-// The two destinations every page links to; each other view is under the first.
-const ROOTS = ['groups', 'computer'];
+// The destinations every page links to; each other view is under the first.
+const ROOTS = ['groups', 'share', 'computer', 'settings'];
 // A view's name, '' for an address's `view` that names none.
 /** @param {string} view */
 const titled = (view) => (Object.hasOwn(VIEWS, view) && VIEWS[view]?.name) || '';
@@ -86,6 +88,14 @@ export function exposes(state, place) {
   return VIEWS[view]?.shows.includes(place) === true;
 }
 
+// The colour a group is drawn in on every page, one of look.css's six
+// `data-colour`s, derived from its id.
+/** @param {string} id */
+export const colour = (id) => {
+  let hash = 0;
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) % 6;
+  return hash;
+};
 /** @param {Group} group */
 const named = (group) => group.name ?? 'A group whose name cannot be read';
 
@@ -129,7 +139,8 @@ function Live({ told }) {
     return html`<small>This computer cannot read who is on now.</small>`;
   const [all, on] = counted(people, [], lends);
   const changed = lends.changed?.length ?? 0;
-  return html`<small>On now: ${on} of ${all}. Shared apps: ${once(lends.lent).length}.${changed > 0 && ` New versions to review: ${changed}.`}</small>`;
+  const count = once(lends.lent).length;
+  return html`<small>${on}/${all} online · ${count} ${count === 1 ? 'app' : 'apps'}${changed > 0 && ` · ${changed} to review`}</small>`;
 }
 
 // The overview's cards, each marked a group's by a badge beside its link,
@@ -145,11 +156,11 @@ function GroupLinks({ s: state }) {
   // card says that, and it never splits who the person is elsewhere.
   const same = who !== null && groups.every((group) => 'older' in group || group.person === who);
   const cards = groups.map((group) => {
-    const made = group.made ? ` (${whose(group.made)})` : '';
+    const made = group.made && html`<span> (${whose(group.made)})</span>`;
     const here = group.person
       ? `You are ${group.person} here.`
       : (group.older ?? 'This computer cannot say who you are here.');
-    return html`<li><${Badge}>Group<//> <a href=${address('groups', group.id)} aria-current=${group.id === state.q.group ? 'page' : undefined}>${named(group)}${made}</a>${(!same || 'older' in group) && html`<small>${here}</small>`}<${Live} told=${state.reads[group.id]?.told} /></li>`;
+    return html`<li data-colour=${colour(group.id)}><${Badge}>Group<//> <a href=${address('groups', group.id)}>${named(group)}${made}</a>${(!same || 'older' in group) && html`<small>${here}</small>`}<${Live} told=${state.reads[group.id]?.told} /></li>`;
   });
   return html`${same && html`<p>You are ${who} here.</p>`}<ul class="group-list">${cards}</ul>`;
 }
@@ -162,7 +173,7 @@ export function Notice({ s: state, g: group }) {
   const changes = state.reads[group.id]?.told?.lends?.changed;
   if (!changes || changes.length === 0) return null;
   return html`
-    <p class="grouped-notice"><a href=${`${address('computer')}&review=${encodeURIComponent(group.id)}`}>${changes.length} ${changes.length === 1 ? 'app has a new version' : 'apps have new versions'} you can review.</a> Your current versions keep running.</p>
+    <p class="grouped-notice"><a href=${`${address('settings')}&review=${encodeURIComponent(group.id)}`}>${changes.length} ${changes.length === 1 ? 'app has a new version' : 'apps have new versions'} you can review.</a> Your current versions keep running.</p>
   `;
 }
 
@@ -173,7 +184,7 @@ function Context({ s: state }) {
     const found = groups.some((group) => group.id === state.q.group && !group.left);
     return (
       !found &&
-      html`<p class="bad">This group is not available here. Open All your groups to choose another, or to see Groups you left.</p>`
+      html`<p class="bad">Group unavailable. <a href=${address('left')}>Groups you left</a>.</p>`
     );
   }
   const view = state.q.view ?? 'groups';
@@ -181,7 +192,8 @@ function Context({ s: state }) {
   if (!Object.hasOwn(VIEWS, view))
     return html`<p class="bad">This page is not available. Choose a destination above.</p>`;
   // A lend's page is headed by its line, which `Lending` draws.
-  if (view === 'computer') return !lendShown(state) && html`<h1>This computer</h1>`;
+  if (['computer', 'settings'].includes(view))
+    return !lendShown(state) && html`<h1>${titled(view)}</h1>`;
   if (view === 'left' && !groups.some((group) => group.left))
     return html`<p>You have no groups you left on this computer.</p>`;
   return null;
@@ -197,14 +209,8 @@ export function Navigation({ s: state }) {
     html`<a href=${address(view)} aria-current=${at === view ? 'page' : undefined}>${titled(view)}</a> `;
   return html`
     <nav class="grouped-nav" aria-label="Your groups" data-view=${at}>
-      <p>${ROOTS.map(link)}</p>
-      ${
-        at === 'groups' &&
-        html`
-        <${GroupLinks} s=${state} />
-        <p>${['join', 'make', 'open', 'left'].map(link)}</p>
-      `
-      }
+      <p>${((state.groups?.length ?? 0) > 0 ? ROOTS : ['groups', 'computer', 'settings']).map(link)}</p>
+      ${at === 'groups' && html`<${GroupLinks} s=${state} /><p>${['join', 'make', 'open', 'left'].map(link)}</p>`}
     </nav>
     <${Trail} s=${state} />
     <${Context} s=${state} />
@@ -217,10 +223,11 @@ export function Navigation({ s: state }) {
 /** @param {{ s: State }} props */
 export function Choices({ s: state }) {
   const code = codeShown(state);
+  const first = state.q.view === 'share' && state.groups?.length === 0;
   return html`
     ${!newcomer(state) && html`<${Navigation} s=${state} />`}
     ${code && html`<${CodeView} s=${state} title=${code} />`}
-    ${state.groups?.length === 0 && html`<p class="none">You’re in no group yet.</p>`}
+    ${state.groups?.length === 0 && html`<p class="none">You’re in no group yet.${first && html` <a href="/">Join or make a group</a>`}</p>`}
   `;
 }
 
@@ -233,29 +240,21 @@ export function ArrivalLinks({ g: group }) {
   return html`<p>${group && html`<a href=${address('groups', group.id)}>Continue to ${group.name ?? 'your group'}</a> `}<a href="/">All your groups</a></p>`;
 }
 
-// A group's page, what is before what is done: what they share, which is
-// what a person opens the page for, then who is here, the door, always
-// drawn whole, a doorbell lit for each person who is on, however many,
-// then its files. After those, what a person does to the
-// group now and then: who they have over, with who else is visiting, and
-// the invitation buttons, never folded with leaving. Last the folds.
-// "Add an app" opens on what an app here is, a folder anyone can put in
-// the group's files, so the shelf's apps under it read as the examples
-// they are, never as the list of what a group may have.
-// An app's address and its WiFi line are in its own cell's popover
-// (wifi.js `Address`), being about that app, not about managing the group.
-// People's heading takes the focus when someone is removed (people.js).
-/** @param {{ draw: (names: readonly PlaceName[]) => Drawn }} props */
-export function GroupPlaces({ draw }) {
+// Keep the two sources of apps distinct. People is the focus target after removal and the shortcut past a long index.
+/** @param {{ draw: (names: readonly PlaceName[]) => Drawn, s: Pick<import('./group-reading.js?v=__VERSION__').State, 'id'> }} props */
+export function GroupPlaces({ draw, s: { id } }) {
   return html`
-    <h2>Shared apps</h2>
-    ${draw(['index'])}
-    <h2 tabindex="-1">People</h2>
-    ${draw(['people', 'removals'])}
-    <h2>Shared files</h2>
-    ${draw(['folder'])}
-    ${draw(['visits', 'links'])}
-    <details class="group-place"><summary>Add an app</summary><p>An app here is a folder in this group’s shared files, under apps: a page, index.html, and whatever it needs. Put one there, and everyone in the group can open it under Shared apps. Shared files, on this page, opens the group’s folder.</p>${draw(['shelf'])}</details>
-    <details class="group-place"><summary>Manage this group</summary>${draw(['show', 'leave'])}</details>
+    <div class="commons">
+      <div class="shared">
+        <header><h2>Shared apps</h2><a href=${`#people-${id}`}>People</a><a class="share" href=${`${address('share')}&${new URLSearchParams({ for: id })}`}>Share from this computer</a></header>
+        <details class="group-place"><summary>Add an app</summary><p>Everyone in this group can open these apps. Add your own under Shared files → apps, one folder per app with its index.html.</p>${draw(['shelf'])}</details>
+        ${draw(['index'])}<h2>Shared files</h2>${draw(['folder'])}
+      </div>
+      <div class="members">
+        <h2 id=${`people-${id}`} tabindex="-1">People</h2>
+        ${draw(['people', 'removals', 'visits', 'links'])}
+        <details class="group-place"><summary>Manage this group</summary>${draw(['show', 'leave'])}</details>
+      </div>
+    </div>
   `;
 }

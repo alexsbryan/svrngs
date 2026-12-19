@@ -77,11 +77,19 @@ const read = (page) =>
   page.evaluate((id) => {
     const section = document.getElementById(`group-${id}`);
     if (!section) return { cells: [], index: [], unheard: false, outside: '' };
-    const cells = [...section.querySelectorAll('ul.door > li')].map((li) => ({
-      name: li.querySelector('strong')?.textContent ?? '',
-      drawn: li.className,
-      words: li.querySelector(':scope > small')?.textContent ?? '',
-    }));
+    const cells = [...section.querySelectorAll('ul.door > li')].map((li) => {
+      const name = li.querySelector('strong')?.textContent ?? '';
+      const dot = li.querySelector(':scope > span[title]');
+      const words = dot?.title ?? li.querySelector(':scope > small')?.textContent ?? '';
+      // A mark only counts if it is visible and the button names the same status.
+      const label = li.querySelector(':scope > button')?.getAttribute('aria-label');
+      const shown = dot ? dot.innerText === '●' && dot.getClientRects().length > 0 : true;
+      return {
+        name,
+        drawn: li.className,
+        words: shown && label === `${name}, ${words}` ? words : null,
+      };
+    });
     const index = [...section.querySelectorAll('.index > p')].map((p) => p.textContent);
     const unheard = index.some((p) => p.includes('not heard of yours'));
     const bare = section.cloneNode(true);

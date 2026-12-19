@@ -140,6 +140,7 @@ fn lend(name: &str, port: u16) -> Lend {
         terms: crate::lend::Terms {
             since: None,
             for_programs: false,
+            display: None,
             tells_origin: false,
             audience: Audience::Selected(vec!["house".to_string()]),
             keys: Vec::new(),
@@ -556,6 +557,7 @@ fn offered(groups: Option<Vec<String>>, carried: Option<&str>) -> Offered {
         source: None,
         since: None,
         for_programs: false,
+        display: None,
         name: LendName::parse("jellyfin").unwrap(),
         kind: Program::parse("k").unwrap(),
         limit: None,

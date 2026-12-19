@@ -22,7 +22,7 @@ import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { groupsAgain, post } from './routes.js?v=__VERSION__';
 import { chosen } from './group-choice.js?v=__VERSION__';
 /** @import { Home } from './group.js?v=__VERSION__' */
-/** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
+/** @import { Machine, Step } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Shown } from './running-look.js?v=__VERSION__' */
 
 /**
@@ -73,7 +73,7 @@ import { chosen } from './group-choice.js?v=__VERSION__';
  * @typedef {{ type: 'typed', field: 'name' | 'kind' | 'raw' | 'keeps' | `allowance ${string}` | `how ${string}` | `when ${string}`, value: string }
  *   | { type: 'choose', id: string, on: boolean }
  *   | { type: 'save', on: boolean }
- *   | { type: 'lend' }
+ *   | { type: 'lend', preview?: boolean }
  *   | { type: 'lent', l: Shown, why: string }
  *   | { type: 'drawn', drawn: { terms: string, said: string, review: State['review'], ask?: Ask, says?: any, measured?: State['measured'] } }
  *   | { type: 'require', id: string, on: boolean }
@@ -155,6 +155,17 @@ const chosenTerms = (state) => ({
   }),
 });
 
+/** @param {State} state @param {boolean} [preview] @returns {Step<State,Effect>} */
+function submit(state, preview) {
+  if (preview && state.review) return no(state, 'a preview never confirms a review');
+  if (state.at.lend === 'lending') return no(state, 'a lend is under way, and is answered first');
+  if (state.groups.length === 0)
+    return go(state, {}, { said: 'Choose which groups can open this first.' });
+  if (allowed(state).some(([, amount]) => Number.isNaN(amount)))
+    return go(state, {}, { said: NO_AMOUNT });
+  return go(state, { lend: 'lending' }, {}, lending(state));
+}
+
 /**
  * @param {Home} home
  * @returns {Machine<State, Message, Effect>}
@@ -197,13 +208,7 @@ export const LEND = (home) => ({
       case 'require':
         return go(state, {}, { requires: chosen(state.requires ?? [], message) });
       case 'lend':
-        if (state.at.lend === 'lending')
-          return no(state, 'a lend is under way, and is answered first');
-        if (state.groups.length === 0)
-          return go(state, {}, { said: 'Choose which groups can open this first.' });
-        if (allowed(state).some(([, amount]) => Number.isNaN(amount)))
-          return go(state, {}, { said: NO_AMOUNT });
-        return go(state, { lend: 'lending' }, {}, lending(state));
+        return submit(state, message.preview);
       case 'lent':
         return go(state, { lend: 'lent' }, { l: message.l }, { run: 'again', failed: 'told' });
       case 'drawn':

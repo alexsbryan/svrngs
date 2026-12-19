@@ -797,7 +797,18 @@ running svrngs:
 | MQTT or CoAP | a raw lend (`--tcp` or `--udp`) for a group you trust, or an HTTP bridge |
 | Matter or Zigbee | its controller, such as Home Assistant |
 
-To plug in a board that runs iroh, such as an ESP32 with PSRAM:
+From your group, press **Share from this computer**. Copy the device’s
+private `share: svrngs share <ticket> --alpn <alpn> --pair <code>` line
+from its serial output into the address box. A device that already lets
+this computer in can omit `--pair <code>`. Check the device ID, protocol
+and groups. **Pair & share** sends the code to the device. **Share device**
+uses the existing key. Check the receipt for whether this computer
+and a second key could connect. A saved share can still be unreachable.
+Keep the ticket and code out of chat. Stopping the share leaves the
+device paired. Use the device's own controls to unpair it.
+
+To set up a board such as an ESP32 with PSRAM from the command line,
+follow these steps.
 
 1. Flash the starter, [`apps/iroh-device-esp32/`](../../apps/iroh-device-esp32/),
    as its README says. It serves HTTP on an ALPN of its own and lets in

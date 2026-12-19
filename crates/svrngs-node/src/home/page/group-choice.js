@@ -56,12 +56,9 @@ export function GroupChoice({ groups, ticked, waiting = false, send }) {
   /** @param {string} id */
   const tick = (id) => (/** @type {{ currentTarget: HTMLInputElement }} */ pressed) =>
     send({ type: 'choose', id, on: pressed.currentTarget.checked });
-  return groups.map(
-    (group) =>
-      html`<${Tick}
-        disabled=${waiting}
-        on=${ticked.includes(group.id)}
-        change=${tick(group.id)}
-      >${called(group, groups)}<//>`,
-  );
+  return groups.map((group) => {
+    const { id } = group;
+    const check = { disabled: waiting, on: ticked.includes(id), change: tick(id) };
+    return html`<${Tick} ...${check}>${called(group, groups)}<//>`;
+  });
 }

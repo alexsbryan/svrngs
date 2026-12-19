@@ -256,7 +256,7 @@ const changing = (held, routes) =>
 // kept is a row shown before the yes; the second posts its terms and token
 // back. Lent, the row says to
 // whom, and the lend's row under What you lend opens and takes the focus.
-test('a lend from what runs here is in the index and in What you lend at once', async () => {
+test('a lend from what runs here is in the index with a direct link to manage it', async () => {
   const port = 21000;
   const shown = (kind, name) => ({ port, kind, name, signs: null, keeps: [], unknown: null });
   const notes = lend('notes', {
@@ -266,50 +266,47 @@ test('a lend from what runs here is in the index and in What you lend at once', 
   });
   const posted = [];
   const terms = '- notes readers: key x-notes-key\n';
-  const at = await home({
-    ...ada(),
-    ...changing(
-      { lent: [] },
-      {
-        'GET /v1/lends?namespace=house': (held) => lends({ lent: held.lent }),
-        'GET /lent': (held) => ({ lent: held.lent, signing: [], readers: {} }),
-        'GET /running': (held) => ({
-          running: held.lent.length ? [] : [shown(null, null)],
-          named: [],
-        }),
-        'POST /running': (_, body) => {
-          posted.push(body);
-          return {
-            token: 'reviewed',
-            terms,
-            review: { promise: 'house can use it while it’s running.', button: 'Share this run' },
-            details: {
-              sends: ['/v1/embeddings'],
-              keeps: ['/slots'],
-              rows: ['readers: key x-notes-key'],
-              by: ', as ben wrote in house’s programs/notes.txt',
-            },
-          };
+  const at = await home(
+    {
+      ...ada(),
+      ...changing(
+        { lent: [] },
+        {
+          'GET /v1/lends?namespace=house': (held) => lends({ lent: held.lent }),
+          'GET /lent': (held) => ({ lent: held.lent, signing: [], readers: {} }),
+          'GET /running': (held) => ({
+            running: held.lent.length ? [] : [shown(null, null)],
+            named: [],
+          }),
+          'POST /running': (_, body) => {
+            posted.push(body);
+            return {
+              token: 'reviewed',
+              terms,
+              review: { promise: 'house can use it while it’s running.', button: 'Share this run' },
+              details: {
+                sends: ['/v1/embeddings'],
+                keeps: ['/slots'],
+                rows: ['readers: key x-notes-key'],
+                by: ', as ben wrote in house’s programs/notes.txt',
+              },
+            };
+          },
+          'POST /running/confirm': (held, body) => {
+            posted.push(body);
+            held.lent = [notes];
+            return shown('notes', 'notes');
+          },
         },
-        'POST /running/confirm': (held, body) => {
-          posted.push(body);
-          held.lent = [notes];
-          return shown('notes', 'notes');
-        },
-      },
-    ),
-  });
-  // Before a look, what the button beside What you lend is for (the
-  // operator, 2026-12-06); after one that found something, the lines say
-  // it all: no words under it (#25).
-  assert.deepEqual(at.text('#lent > header button'), ['Lend apps']);
-  const hint = 'Click here to search your machine for apps you can share';
-  assert.deepEqual(at.text('#running > p'), [hint]);
-  await at.press('#lent > header button', 'Lend apps');
+      ),
+    },
+    '/?view=share',
+  );
+  await at.press('#lent > header button', 'Find apps here');
   assert.deepEqual(at.text('#running > p'), ['']);
   // What it found, one line, its form folded under it until she opens it.
   const row = `#running li`;
-  assert.deepEqual(at.text(`${row} summary`), [`Something at localhost:${port}`]);
+  assert.deepEqual(at.text(`${row} summary`), [`Unidentified, at localhost:${port}`]);
   assert.deepEqual(at.all(`${row} details[open]`), []);
   await at.type(`${row} input[name=name]`, 'notes');
   await at.type(`${row} input[name=kind]`, 'notes');
@@ -320,7 +317,7 @@ test('a lend from what runs here is in the index and in What you lend at once', 
     at.text(`${row} details > p`).join('\n'),
   );
   await at.tick(`${row} input[type=checkbox]`);
-  await at.press(`${row} button`, 'Lend it to house');
+  await at.press(`${row} button`, 'Review → house');
   assert.deepEqual(at.text(`${row} button`), ['Yes, lend it']);
   assert.deepEqual(at.text(`${row} [role=status]`), [
     'house can use it while it’s running. Apps your friends open can also send it requests, each after that friend says yes.',
@@ -332,7 +329,7 @@ test('a lend from what runs here is in the index and in What you lend at once', 
     'Your group’s terms, as ben wrote in house’s programs/notes.txt: readers: key x-notes-key.',
   ]);
   assert.equal(posted.length, 1);
-  assert.deepEqual(at.text('#lent > p'), ['You lend nothing yet.']);
+  assert.deepEqual(at.text('#running .lit'), []);
   await at.press(`${row} button`, 'Yes, lend it');
   assert.deepEqual(posted, [
     {
@@ -370,18 +367,9 @@ test('a lend from what runs here is in the index and in What you lend at once', 
     },
   ]);
   assert.deepEqual(at.text(`${row} p.lit`), ['Lent to house.']);
-  assert.deepEqual(at.text(row), ['Lent to house.']);
-  // Its line's Change takes the focus, the way to its settings (lent-row.js
-  // `Lent`). Compared by identity, said by words: the twin's elements are
-  // circular.
-  const [change] = at.all('#lent > ul > li > a');
-  const focused = at.document.activeElement;
-  assert.ok(focused === change, `the focus at its line’s Change, not ${words(focused)}`);
+  assert.equal(at.all(`${row} p.lit`)[0], at.document.activeElement);
+  assert.equal(at.all(`${row} a`)[0].getAttribute('href'), '/?view=computer&lend=notes');
   assert.ok(at.text('#home .index').join().includes('your notes'), at.text('#home .index').join());
-  assert.ok(
-    at.text('#lent > ul > li')[0].startsWith('notes · Group house · 0 usingConfigure'),
-    at.text('#lent > ul > li').join('\n'),
-  );
   const lent = first(at, 'LEND: lent');
   assert.ok(lent >= 0 && lent < first(at, 'HOME: again: '), at.lines().join('\n'));
   assert.deepEqual([at.went, at.unanswered], [[], []]);
@@ -390,7 +378,7 @@ test('a lend from what runs here is in the index and in What you lend at once', 
 // A program found that svrngs's table knows by the name of what answers
 // (home.rs `running`'s `named`) has its fields filled with that name, both
 // left to change; one it doesn't know by name has them empty. Each line
-// names what answers and its address, not its folder. A found row's one act
+// names what answers and its address, folder and PID. A found row's one act
 // is lending it: no link, nor a way to run it from there.
 test('a program found that svrngs knows by name has its fields filled, and lending is its one act', async () => {
   const answer = (pid, program) => ({ pid, start: 7, program, folder: '/Users/ada/models' });
@@ -403,17 +391,20 @@ test('a program found that svrngs knows by name has its fields filled, and lendi
     unknown: null,
     answer: answer(port, program),
   });
-  const at = await home({
-    ...ada(),
-    'GET /running': {
-      running: [found(21001, 'llama-server'), found(21002, 'python3')],
-      named: ['kokoro', 'llama-server'],
+  const at = await home(
+    {
+      ...ada(),
+      'GET /running': {
+        running: [found(21001, 'llama-server'), found(21002, 'python3')],
+        named: ['kokoro', 'llama-server'],
+      },
     },
-  });
-  await at.press('#lent > header button', 'Lend apps');
+    '/?view=share',
+  );
+  await at.press('#lent > header button', 'Find apps here');
   assert.deepEqual(at.text('#running li summary'), [
-    'llama-server, at localhost:21001',
-    'python3, at localhost:21002',
+    'llama-server, at localhost:21001/Users/ada/models · PID 21001',
+    'python3, at localhost:21002/Users/ada/models · PID 21002',
   ]);
   // Each row's fields, in its order: its name, then which program.
   const typed = (field) => at.all(`#running li input[name=${field}]`).map((input) => input.value);
@@ -422,7 +413,7 @@ test('a program found that svrngs knows by name has its fields filled, and lendi
   assert.deepEqual(at.text('#running li a'), [], 'a found row links nowhere');
   assert.deepEqual(
     at.all('#running li button').map(words),
-    ['Lend it', 'Lend it'],
+    ['Review', 'Review'],
     'lending is a found row’s one act',
   );
   assert.deepEqual([at.went, at.unanswered], [[], []]);
@@ -966,7 +957,7 @@ test('the door keeps what it last judged while the page, in front again, reads a
   const at = await home(answers);
   const door = () => at.all('#home .door > li').map((li) => [li.className, shown(li)]);
   const judged = [
-    ['on', 'you on now'],
+    ['on', 'you ●'],
     ['off', 'bo did not answer'],
   ];
   assert.deepEqual(door(), judged);
@@ -978,8 +969,8 @@ test('the door keeps what it last judged while the page, in front again, reads a
   answer(lends());
   await at.settle();
   assert.deepEqual(door(), [
-    ['on', 'you on now'],
-    ['on', 'bo on now'],
+    ['on', 'you ●'],
+    ['on', 'bo ●'],
   ]);
 });
 

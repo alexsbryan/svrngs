@@ -173,13 +173,14 @@ async fn airlock(engine: Engine) {
     let row = format!("#running li:has-text('localhost:{port}')");
     let field = |name: &str| format!("{row} [name=\"{name}\"]");
     steps(&mut browsers, "sam", json!([
-        { "goto": format!("{}?view=computer", sam.home_page()) },
-        { "click": "Lend apps", "at": "#lent > header", "until": format!("localhost:{port}"), "within": 60_000 },
+        { "goto": format!("{}?view=share", sam.home_page()) },
+        { "click": "Find apps here", "until": "Running here", "within": 60_000 },
+        { "fill": "#share-source", "value": format!(":{port}") },
         { "unfold": format!("{row} details") },
         { "fill": field("name"), "value": "printer" },
         { "fill": field("kind"), "value": "airlock" },
         { "check": format!("{row} label:has-text(\"{HOUSE}\") input") },
-        { "pick": "^Lend ", "at": row, "until": "More settings", "within": 60_000 },
+        { "pick": "^Review", "at": row, "until": "More settings", "within": 60_000 },
         // Whose agreement its commands also need is folded away: lending it yourself is the common way, and asks none.
         { "unfold": format!("{row} details:has(> summary:text-is(\"More settings\"))") },
         // The second Makerspace box: the first says who can open it, this one whose agreement its commands need.

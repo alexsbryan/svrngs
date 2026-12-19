@@ -352,20 +352,21 @@ fn waits_words(lend: &str) -> String {
 async fn lends(c: &mut Cast) {
     let port = c.port;
     let at = format!("llama-server, at localhost:{port}");
-    let found = format!("details:has(> summary:text-is(\"{at}\"))");
+    let found = format!("details:has(> summary:has-text(\"{at}\"))");
     let home = computer(&c.lin);
     let page = settings(&c.lin);
     let done = steps(
         &mut c.browsers,
         "lin",
         json!([
-            { "goto": home },
-            { "click": "Lend apps", "until": format!("llama-server, at localhost:{port}"), "within": 60_000 },
+            { "goto": format!("{}?view=share", c.lin.home_page()) },
+            { "click": "Find apps here", "until": "Running here", "within": 60_000 },
+            { "fill": "#share-source", "value": format!(":{port}") },
             { "unfold": found },
             { "fill": format!("{found} input[name=name]"), "value": LEND },
             { "fill": format!("{found} input[name=kind]"), "value": "llama-server" },
             { "check": format!("{found} label:has-text(\"{HOUSE}\") input") },
-            { "click": format!("Lend it to {HOUSE}"), "in": at, "until": "Yes, lend it" },
+            { "click": format!("Review → {HOUSE}"), "in": at, "until": "Yes, lend it" },
             { "click": "Yes, lend it", "in": at, "until": exact(&format!("Lent to {HOUSE}.")) },
             { "goto": home },
             { "shown": format!("{HOLD} > summary") },

@@ -95,7 +95,7 @@ async fn inference(engine: Engine) {
     let data = scene.scratch("adapter");
     std::fs::create_dir_all(&data).unwrap();
     std::fs::write(data.join("secret"), &secret).unwrap();
-    // The lent port, one Lend apps offers, and Sam's own, held until both are known.
+    // The lent port, one Find apps here offers, and Sam's own, held until both are known.
     let port = crate::people::offered_port().to_string();
     let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let own = held.local_addr().unwrap().port().to_string();
@@ -142,13 +142,14 @@ async fn inference(engine: Engine) {
         _ => format!("{idle} seconds"),
     };
     steps(&mut browsers, "sam", json!([
-        { "goto": format!("{}?view=computer", sam.home_page()) },
-        { "click": "Lend apps", "at": "#lent > header", "until": format!("localhost:{port}"), "within": 60_000 },
+        { "goto": format!("{}?view=share", sam.home_page()) },
+        { "click": "Find apps here", "until": "Running here", "within": 60_000 },
+        { "fill": "#share-source", "value": format!(":{port}") },
         { "unfold": format!("{row} details") },
         { "fill": field("name"), "value": "model" },
         { "fill": field("kind"), "value": "model" },
         { "check": format!("{row} label:has-text(\"{HOUSE}\") input") },
-        { "pick": "^Lend ", "at": row, "until": "Each person may use, in tokens", "within": 60_000 },
+        { "pick": "^Review", "at": row, "until": "tokens per person", "within": 60_000 },
         { "fill": field("allowance tokens"), "value": TOKENS.to_string() },
         { "fill": field("when model.idle_seconds"), "value": minutes },
         { "select": field("how memory.available_bytes"), "value": "more_than" },

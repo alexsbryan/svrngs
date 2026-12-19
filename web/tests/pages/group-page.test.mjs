@@ -729,6 +729,20 @@ test('at 28 people and 40 lends, the door has each person once and the index eac
     const kept = rows.flatMap((tr) => tagged([tr], 'a').map((a) => a.props.href));
     assert.equal(kept.length, fine ? 40 : 0, 'an address to keep only on a computer');
     if (fine) assert.equal(new Set(kept).size, 40, 'each its own address');
+    const filter = async (value) => {
+      const [field] = tagged(page.drawn(LentIndex), 'input');
+      await field.props.onInput({ currentTarget: { value } });
+      return tagged(page.drawn(LentIndex), 'tr');
+    };
+    const found = await filter('P03 APPE');
+    assert.equal(found.length, 1);
+    assert.ok(text(found).includes('p03’s appe'));
+    assert.equal((await filter('nothing-here')).length, 0);
+    assert.equal((await filter('')).length, 40);
+    assert.equal(
+      page.ran.some((effect) => effect.run === 'hand'),
+      false,
+    );
   }
 });
 

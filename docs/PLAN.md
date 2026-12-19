@@ -114,6 +114,70 @@ decided by its interpreter alone; a group an older svrngs made changes nothing
 (release 2). The decision and what follows it are svrn-docs
 `rings/current/EUDOXIA_JUDGE.md` §2a.
 
+**The group redesign on `codex/group-ux`** (operator, 2026-12-18).
+Start in the group. Keep the navigation, group layout, shared names,
+Unicode icons and search built through `42e832b77`. The design studies
+are examples to test. Work in this order on the real pages.
+
+1. **Get in and use something.** Bring the branch up to date with main
+   and keep the approval changes from #72 and #73. From a chat
+   link Kim joins on a phone and opens an app. From a computer Sam can
+   join or make a group, pick the right one of two called House, open
+   shared files and get back after a refresh. An empty group offers
+   Share and Invite. Keep adding an app to the group's files distinct
+   from lending a running program. Show whose computer must be on,
+   what opening permits and what to do if it is off or full.
+2. **Run the group.** Keep People beside Shared apps, one jump away on
+   a narrow screen. Sam can see what Kim shares, invite a member, host a
+   guest, link a phone and remove access. Show who each action affects
+   before it happens. Keep handover and leaving in Manage this group.
+   This computer holds Sam's lends across groups. Settings opens network
+   controls, app hosting permission and security in one press.
+3. **Share and take back.** From House, Sam pastes a local HTTP address.
+   Look up that TCP port through `GET /running?port=`. Keep Find apps one
+   press away for the 29-port case. Group repeated programs by folder and
+   process. Filter that list locally. Look again marks new ports. Both paths
+   use the existing review and confirmation. Show
+   the group by name and check its id. Discard URL secrets and show
+   when access extends beyond the pasted page.
+   A changed process or audience needs fresh review. Ask only for missing
+   facts. Keep limits and required approvals effective from first use.
+   Kim opens it. Sam can name it for everyone, pick a Unicode symbol,
+   change terms or stop sharing from the receipt or This computer.
+   A rename preserves Kim's link and permissions. Stop sharing with
+   House while a second group keeps using the same app.
+4. **Find something unfamiliar.** With three apps, show all three.
+   Keep search from nine. At 120, let Kim browse by lender
+   without a query, with examples and counts. Try activity headings like
+   Listen and Watch where existing descriptions support them. Keep All
+   apps, including unknowns. Filtering preserves consent choices. Show
+   the original app and lender even when two display names match.
+5. **Share a device.** Accept the board's private share line in the same
+   field. Connect a device explains where to find it. Parse only the
+   printed fields, never execute a command or echo the code. Reuse
+   `device.rs` behind the home page's checks. Confirm group and device
+   before pairing. A second Lamp cannot silently replace the first.
+   Say separately whether pairing worked, the share was saved and
+   another key got in. Say when a check could not run. Kim switches the
+   lamp from its own page. Sam stops sharing and the board stays paired.
+   Repeat with a different HTTP-over-iroh device that needs no code.
+
+Use one `look.css` across computer and phone. Keep bold type, hard rules,
+stable group colours and visible focus. Show what changed in place.
+Spend words on consequences and recovery. Reuse the lists and editors.
+No illustration assets, background scans, ranking service or hardware
+control panel. Try local title and icon hints on the chosen port only
+if people still pick the wrong app. A page title grants nothing.
+
+Keep the boundaries in `web/tests/grouped.mjs` and the page tests at
+0, 1, 3, 8, 9, 40 and 120 apps, 320px through desktop. Check keyboard,
+dark mode and long names. Keep a failing case for each change and
+report the net code cost. Record a share without coaching. Separately,
+give Kim a populated group and a goal such as finding music without
+naming an app. Verify use, refusal and withdrawal from a second device.
+Keep Xenia rehearsals separate from newcomer runs and simulated boards
+separate from hardware. Stop when the scenes and the full check pass.
+
 **The next UX slice** (operator, 2026-11-11): a lightly technical creator builds
 for their community, and a friend opens it without learning an authority system.
 svrn-docs `rings/demo/creator-to-friend.md` is its run-of-show and C1-C5 acceptance contract:

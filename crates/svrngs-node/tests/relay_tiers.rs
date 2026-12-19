@@ -233,7 +233,7 @@ async fn the_own_https_relay_s_silence_is_said_as_its_own_and_the_press_says_whi
     );
     assert_eq!(
         pressed_on(&node).await,
-        "/?view=computer&stayed-own",
+        "/?view=settings&stayed-own",
         "the button says the own answered"
     );
 
@@ -251,7 +251,7 @@ async fn the_own_https_relay_s_silence_is_said_as_its_own_and_the_press_says_whi
     );
     assert_eq!(
         pressed_on(&node).await,
-        "/?view=computer&moved-public",
+        "/?view=settings&moved-public",
         "the button says she moved to the build's relay"
     );
 }
@@ -310,7 +310,7 @@ async fn pressed_with_the_fallback_cut_this_computer_moves_now() {
     homed_on(&node, B).await;
     on_wire::relay(B, Relaying::Cut);
     let t = tokio::time::Instant::now();
-    assert_eq!(pressed_on(&node).await, "/?view=computer&moved");
+    assert_eq!(pressed_on(&node).await, "/?view=settings&moved");
     homed_on(&node, A).await;
     let took = t.elapsed();
     eprintln!("TIERS pressed, at its own: {took:?}");
@@ -360,7 +360,7 @@ async fn an_ask_under_way_does_not_undo_a_press() {
     let due = started + every * asks as u32 - lead;
     tokio::time::sleep_until(due).await;
     on_wire::relay(B, Relaying::Cut);
-    assert_eq!(pressed_on(&node).await, "/?view=computer&moved");
+    assert_eq!(pressed_on(&node).await, "/?view=settings&moved");
     let until = due + lead + svrngs_node::tiers::REGISTERED_WITHIN + Duration::from_secs(4);
     while tokio::time::Instant::now() < until {
         let held = node.tier_held();
@@ -377,7 +377,7 @@ async fn pressed_with_the_fallback_answering_nothing_moves() {
     let every = svrngs_node::ring_sync::DEFAULT_RING_SYNC_INTERVAL;
     let (_dir, node, _seed) = ada_on_wire(B, A, every).await;
     homed_on(&node, B).await;
-    assert_eq!(pressed_on(&node).await, "/?view=computer&stayed");
+    assert_eq!(pressed_on(&node).await, "/?view=settings&stayed");
     tokio::time::sleep(Duration::from_secs(5)).await;
     homed_on(&node, B).await;
 }
@@ -617,7 +617,7 @@ async fn a_group_with_none_of_its_own_meets_at_n0_s_while_ours_does_not_answer()
     );
     // A person who presses while ours is down is told "backup", not
     // "nowhere": this computer moved to n0's (KEEP_GOING_AT_HOME 7).
-    assert_eq!(pressed_on(&node).await, "/?view=computer&backup");
+    assert_eq!(pressed_on(&node).await, "/?view=settings&backup");
     on_wire::relay(B, Relaying::Up);
     homed_on(&node, B).await;
     let held = node.relays_held();

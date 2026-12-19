@@ -64,35 +64,19 @@ export function Opening({ app, words, reading, kinds, by, id }) {
       ticked.currentTarget.checked ? [...sends, label] : sends.filter((other) => other !== label),
     );
   const line = readLine(on, reading.length, kinds);
-  const ticks = reading.map(
-    (one) =>
-      html`<${Tick}
-          key=${one.label}
-          on=${!off.includes(one.label)}
-          change=${toggle(one.label)}
-        >${` ${named(one)}`}<//>
-        ${
-          (one.sends ?? []).length > 0
-            ? html`<${Tick}
-              key=${`${one.label} sends`}
-              on=${sends.includes(one.label)}
-              disabled=${off.includes(one.label)}
-              change=${send(one.label)}
-            >${` ${sendLine(one)}`}<//>`
-            : null
-        }`,
-  );
-  const sent = sends.filter((label) => !off.includes(label));
+  const ticks = reading.map((one) => {
+    const { label } = one;
+    const enabled = !off.includes(label);
+    const delivery = { on: sends.includes(label), disabled: !enabled, change: send(label) };
+    return html`
+      <${Tick} key=${label} on=${enabled} change=${toggle(label)}>${` ${named(one)}`}<//>
+      ${(one.sends ?? []).length > 0 && html`<${Tick} key=${`${label} sends`} ...${delivery}>${` ${sendLine(one)}`}<//>`}
+    `;
+  });
+  const reads = on.map((one) => one.label);
+  const selected = { reads, left: off, sends: sends.filter((label) => !off.includes(label)) };
   return html`
-    <${Reach}
-      app=${app}
-      words=${words}
-      reads=${on.map((one) => one.label)}
-      left=${off}
-      sends=${sent}
-      aria-describedby=${by}
-      id=${id}
-    />
+    <${Reach} app=${app} words=${words} ...${selected} aria-describedby=${by} id=${id} />
     ${
       reading.length === 0
         ? html`<p>${line}</p>`

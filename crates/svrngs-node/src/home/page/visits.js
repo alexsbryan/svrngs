@@ -83,9 +83,12 @@ function Slots({ g: group, n, home }) {
     /** @type {SlotsState} */ ({ at: { slots: 'set' }, said: '' }),
   );
   const change = (/** @type {number} */ to) => () => send({ type: 'change', g: group.id, n: to });
-  const fewer = group.keeps && n > 0 && html`<button onClick=${change(n - 1)}>One fewer</button>`;
-  const more = group.keeps && html`<button onClick=${change(n + 1)}>One more</button>`;
-  return html`<p class="slots">Guest limit: ${n} at a time on each computer in the group. ${fewer} ${more}${state.said}</p>`;
+  /** @param {number} to @param {string} label @param {string} sign */
+  const step = (to, label, sign) =>
+    group.keeps &&
+    to >= 0 &&
+    html`<button aria-label=${label} onClick=${change(to)}>${sign}</button>`;
+  return html`<p class="slots">Guest limit per computer ${step(n - 1, 'One fewer guest per computer', '−')} <strong>${n}</strong> ${step(n + 1, 'One more guest per computer', '+')} ${state.said}</p>`;
 }
 
 // A visit you host, with its Stop (visit.js VISITS). The line says what

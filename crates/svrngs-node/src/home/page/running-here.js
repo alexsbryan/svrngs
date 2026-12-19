@@ -12,8 +12,9 @@ import { html, useEffect, useMachine, useRef, useState } from '../ui/view.js?v=_
 import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { LEND, boundOf } from './lend-found.js?v=__VERSION__';
-import { GroupChoice } from './group-choice.js?v=__VERSION__';
-import { answered, needs } from './running-look.js?v=__VERSION__';
+import { called, GroupChoice } from './group-choice.js?v=__VERSION__';
+import { address } from './grouped.js?v=__VERSION__';
+import { needs } from './running-look.js?v=__VERSION__';
 import { again, get, post } from './routes.js?v=__VERSION__';
 /** @import { Home } from './group.js?v=__VERSION__' */
 /** @import { Choice } from './group-choice.js?v=__VERSION__' */
@@ -23,19 +24,22 @@ import { again, get, post } from './routes.js?v=__VERSION__';
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 /** @import * as HOME from './home-reading.js?v=__VERSION__' */
 
-// Said under the look's button: before a look, `way`, the same look as a
-// link whose words say what it does, where there is a button (the operator,
-// 2026-12-06: nothing said it is how to find what to share); nothing after
-// a look that found something.
-/** @type {Record<State['at']['running'], (s: State, way?: Drawn) => Drawn>} */
+// Only an explicit request searches local ports.
+/** @type {Record<State['at']['running'], (s: State) => Drawn>} */
 export const SAID = {
-  unlooked: (_, way) => way,
+  unlooked: () => '',
   looking: () => 'Looking for apps on this computer…',
-  unread: (state) => `You looked, and what runs on this computer cannot be read: ${state.why}`,
+  unread: (state) => state.why,
   // `state.found` is the look's, which set 'looked' with it.
   looked: (state) => {
     const missed = state.unlisted ? ` UDP ports can’t be listed here: ${state.unlisted}.` : '';
     const found = /** @type {Shown[]} */ (state.found).length > 0;
+    if (state.device) return '';
+    if (state.kept && !state.kept.name) {
+      if (!found)
+        return `Nothing available to share on port ${state.kept.port}. Check the app and This computer.`;
+      return state.kept.path ? 'The group can use the whole app. The page path was discarded.' : '';
+    }
     const none = state.kept
       ? `Nothing on port ${state.kept.port} can be lent now. Start ${state.kept.name}, then press Lend again.`
       : 'No other apps found. Start one, then look again.';
@@ -54,8 +58,7 @@ export const SAID = {
 // (SCOPE_PARALLEL.md, "Shared API shape"); one button lends it
 // (lend-found.js LEND): pressed, it reviews it, the button then Yes, lend
 // it beside who can use it and when, and the paths under Details. Lent, the
-// row is one line that says to whom, which takes the focus until the lend's
-// own line's Configure takes it (lent-row.js `Lent`); refused, it says why.
+// row is one line that says to whom, which takes focus beside a link to configure it. Refused, it says why.
 /** @type {[field: 'name' | 'kind', words: string][]} */
 const FIELDS = [
   ['name', 'Its name: '],
@@ -71,7 +74,7 @@ const AS = [
 /**
  * A program found: it, HOME's groups to lend it to, and HOME's
  * `dispatch`, told once it is lent.
- * @typedef {{ r: Shown, groups: Choice[], home: Home, open?: boolean }} FoundProps
+ * @typedef {{ r: Shown, groups: Choice[], home: Home, open?: boolean, to?: string, page?: boolean, children: Drawn }} FoundProps
  */
 
 // The names of the groups ticked, "House and Trip", for the lend's button.
@@ -79,39 +82,31 @@ const AS = [
  * @param {Choice[]} groups
  * @param {string[]} ticked
  */
-const chosen = (groups, ticked) =>
-  groups.filter((group) => ticked.includes(group.id)).map((group) => group.name ?? 'this group');
+export const groupNames = (groups, ticked) =>
+  groups.filter((group) => ticked.includes(group.id)).map((group) => called(group, groups));
 
 // A program found, unlent: its fields filled with the program the table knows by name, a UDP port a port, and the
 // process the look showed and its start, so one that changed since is refused (SHARE_BINDING §5.1).
-/** @param {Shown} shown @returns {import('./lend-found.js?v=__VERSION__').State} */
-const unlent = ({ port, raw, name, program, answer }) => ({
+/** @param {Shown} shown @param {string} [to] @returns {import('./lend-found.js?v=__VERSION__').State} */
+const unlent = ({ port, raw, name, program, answer }, to) => ({
   at: { lend: 'unlent' },
   port,
   raw: raw ?? '',
   name: name ?? program ?? '',
   kind: program ?? '',
   said: '',
-  groups: [],
+  groups: to ? [to] : [],
   pid: answer?.pid ?? null,
   start: answer?.start ?? null,
 });
 
 // A TCP port svrngs doesn't know asks which it is, page or port; a UDP one is a port (GIVE §6.1).
-/** @param {{ shown: Shown, raw: string, send: (message: import('./lend-found.js?v=__VERSION__').Message) => void }} props */
-const PageOrPort = ({ shown, raw, send }) =>
+/** @param {{ shown: Shown, raw: string, page?: boolean, send: (message: import('./lend-found.js?v=__VERSION__').Message) => void }} props */
+const PageOrPort = ({ shown, raw, send, page }) =>
+  !page &&
   !shown.kind &&
   !shown.raw &&
   html`<${Field} name="raw" words="What is it? " value=${raw} options=${AS} send=${send} />`;
-// A program found's line: the kind svrngs knows, else the program the look
-// read answering on its port, by name, and its address.
-/** @param {Shown} shown */
-const line = ({ kind, answer, port, raw }) => {
-  const what = kind ?? answer?.program ?? (answer && answered(answer));
-  const at = raw ? `UDP port ${port}` : `localhost:${port}`;
-  return what ? `${what}, at ${at}` : `Something at ${at}`;
-};
-
 // What svrngs keeps private of it and, once reviewed, the paths apps may
 // send to it by its terms and its groups' own rows besides, by whom, folded
 // under Details; none, no fold.
@@ -147,9 +142,9 @@ const KeepBack = ({ state, kind, waiting, send }) => {
         send=${send}
       />
     </p>
-    <p id=${hint}>Paths with a space between. Leave it empty to keep nothing back.</p>
+    <p id=${hint}>Separate paths with spaces. Empty keeps nothing private.</p>
     <${Tick} on=${state.save ?? false} disabled=${waiting} change=${ticked}>
-      Save these as your group’s terms for ${state.kind.trim() || kind}, so whoever lends it next starts from them
+      Save as group defaults for the next person lending ${state.kind.trim() || kind}
     </${Tick}>
   `;
 };
@@ -160,7 +155,7 @@ const Lit = ({ state, names, done }) => {
   // `state.l` is the lend 'lent' made, which set 'lent' with it.
   const lent = /** @type {Shown} */ (state.l);
   const saved = lent.saved ? ` ${lent.saved}` : '';
-  return html`<li><p class="lit" tabindex="-1" data-lent=${lent.name} ref=${done}>Lent to ${names}.${saved}</p></li>`;
+  return html`<li><p class="lit" tabindex="-1" ref=${done}>Lent to ${names}.${saved}</p><a href=${address('computer', '', lent.name)}>Name it or manage access</a></li>`;
 };
 
 /** @param {import('../question.js?v=__VERSION__').Bound | undefined} set the number a condition holds @param {number} per */
@@ -198,7 +193,7 @@ const Terms = ({ state, groups, send }) => {
   const commands = /** @type {{ verb: string }[]} */ (state.says?.governed?.commands ?? []);
   const allowance = (/** @type {{ unit: string }} */ { unit: counted }) => {
     const name = /** @type {`allowance ${string}`} */ (`allowance ${counted}`);
-    return html`<p><${Field} name=${name} words=${`Each person may use, in ${counted} (empty for no limit): `} value=${state[name] ?? ''} attrs=${{ type: 'number', min: 0 }} send=${send} /></p>`;
+    return html`<p><${Field} name=${name} words=${`${counted} per person (empty for no limit) `} value=${state[name] ?? ''} attrs=${{ type: 'number', min: 0 }} send=${send} /></p>`;
   };
   return html`
     ${(state.measured?.can ?? []).map(allowance)}
@@ -211,13 +206,17 @@ const Terms = ({ state, groups, send }) => {
 };
 
 /** @param {FoundProps} props */
-export function Found({ r: shown, groups, home, open = false }) {
-  const [state, send] = useMachine('LEND', LEND(home), unlent(shown));
-  const names = chosen(groups, state.groups).join(' and ');
+export function Found({ r: shown, groups, home, open, to, page, children }) {
+  const [state, send] = useMachine('LEND', LEND(home), unlent(shown, to));
+  // An explicit address for a known app and a single group has all the facts to draw the review.
+  useEffect(() => {
+    if (page && shown.kind && to) send({ type: 'lend', preview: true });
+  }, []);
+  const names = groupNames(groups, state.groups).join(' and ');
   const done = useRef(/** @type {HTMLParagraphElement | null} */ (null));
   useEffect(() => done.current?.focus(), [state.at.lend]);
   if (state.at.lend === 'lent') return html`<${Lit} state=${state} names=${names} done=${done} />`;
-  const fields =
+  const fields = () =>
     !shown.kind &&
     FIELDS.map(
       ([name, words]) =>
@@ -225,27 +224,17 @@ export function Found({ r: shown, groups, home, open = false }) {
     );
   const busy = state.at.lend === 'lending' ? 'busy' : 'idle';
   const kind = shown.kind ?? 'it';
-  const words = names ? `Lend ${kind} to ${names}` : `Lend ${kind}`;
+  const review = `Review${names && ` → ${names}`}`;
   return html`
     <li>
       <details open=${open}>
-        <summary>${line(shown)}</summary>
-        <${PageOrPort} shown=${shown} raw=${state.raw} send=${send} /> ${fields}
+        ${children}
+        <${PageOrPort} page=${page} shown=${shown} raw=${state.raw} send=${send} /> ${fields()}
         <p>${needs(shown)} Who can open ${kind}?</p>
-        <${GroupChoice}
-          groups=${groups}
-          ticked=${state.groups}
-          waiting=${busy === 'busy'}
-          send=${send}
-        />
+        <${GroupChoice} groups=${groups} ticked=${state.groups} waiting=${busy === 'busy'} send=${send} />
         <${KeepBack} state=${state} kind=${kind} waiting=${busy === 'busy'} send=${send} />
         <${Terms} state=${state} groups=${groups} send=${send} />
-        <${Act}
-          words=${state.review ? 'Yes, lend it' : words}
-          doing=${{ state: busy }}
-          on=${{ type: 'lend' }}
-          send=${send}
-        />
+        <${Act} words=${state.review ? 'Yes, lend it' : review} doing=${{ state: busy }} on=${{ type: 'lend' }} send=${send} />
         <span role="status">${state.said}</span>
         <${Details} ...${state.review ?? { keeps: shown.keeps ?? [], sends: [] }} />
       </details>
@@ -375,10 +364,9 @@ const LENDS = (home) => ({
   step: (state, message) => {
     switch (message.type) {
       case 'read':
-        if (state.at.lending === 'turning') return no(state, 'a turn is being answered');
-        return go(state, {}, { on: message.on });
       case 'turn': {
         if (state.at.lending === 'turning') return no(state, 'a turn is being answered');
+        if (message.type === 'read') return go(state, {}, { on: message.on });
         /** @type {Turn} */
         const turn = { run: 'turn', on: message.on, failed: 'refused' };
         return go(state, { lending: 'turning' }, { on: message.on, said: '' }, turn);
@@ -393,18 +381,16 @@ const LENDS = (home) => ({
   },
 });
 
-// The box for lending from this computer, under "What you lend"
+// The box for lending from this computer, in Settings
 // (what-you-lend.js), drawn from GET /run's `lending` on each read, with one line that says what turning it on does, and the
 // node's words beside it when it refuses. While a turn is answered the box
 // is said busy and a press does nothing, so it keeps the focus a disabled
 // box would drop.
 /** @param {{ on: boolean, home: Home }} props */
 export function LendHere({ on, home }) {
-  const [state, send] = useMachine('LENDS', LENDS(home), {
-    at: { lending: 'shown' },
-    on,
-    said: '',
-  });
+  /** @type {Lends} */
+  const initial = { at: { lending: 'shown' }, on, said: '' };
+  const [state, send] = useMachine('LENDS', LENDS(home), initial);
   useEffect(() => send({ type: 'read', on }), [on]);
   const turning = state.at.lending === 'turning';
   /** @param {Targeted<HTMLInputElement>} box */
