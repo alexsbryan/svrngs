@@ -29,6 +29,16 @@ pub(super) async fn opened(at: SocketAddr, head: &str) -> tokio::net::TcpStream 
     sock
 }
 
+/// What A's own list tells the member dialing at `at` of `lend`: its entry, each absent name null.
+pub(super) async fn entry(at: SocketAddr, lend: &str) -> serde_json::Value {
+    let reply = ask(at, "GET", "/lends", "x-svrngs-version: 5\r\n").await;
+    let body = reply.text.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+    let lends: serde_json::Value = serde_json::from_str(body).expect(&reply.text);
+    let listed = lends["lends"].as_array().expect(&reply.text);
+    let found = listed.iter().find(|l| l["name"] == lend);
+    found.expect(&reply.text).clone()
+}
+
 /// How long `sock` carries on before it ends, read as it comes, up to `within`.
 pub(super) async fn ends_within(
     sock: &mut tokio::net::TcpStream,
@@ -254,5 +264,115 @@ async fn a_live_answer_is_carried_and_cut_once_its_asker_is_not_let_in() {
     let began = std::time::Instant::now();
     world.a.rail().commit(NS, &stop).unwrap().unwrap();
     cut(&mut sam, began, "guest-cut-visit-stopped", two).await;
+    world.a.endpoint().close().await;
+}
+
+/// Past its end a lend is opened by no one, its service unasked, and open uses are cut; each list says the end, then
+/// ended. Planted: members only.
+#[tokio::test]
+async fn an_ended_lend_is_opened_by_nobody_and_its_open_uses_are_cut() {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let world = World::new(|_| {}).await;
+    let (stream, heads) = origins::streaming_origin().await;
+    let ends = unix_now() + 5;
+    let lent =
+        serde_json::json!({ "port": stream.port(), "kind": "k", "groups": [NS], "ends": ends });
+    world.lend("radio", lent);
+    let slept = serde_json::json!({ "port": stream.port(), "kind": "k", "groups": [NS], "ends": ends - 63 });
+    world.lend("late", slept);
+    let label = world.label("radio");
+    world.visit(&["radio"]);
+    let (bo, holder, sams) = (
+        world.as_key(2, Alpn::Member).await,
+        world.as_key(19, Alpn::Lend).await,
+        world.as_key(11, Alpn::Lend).await,
+    );
+    let bos = svrngs_core::pass::Pass::sign(
+        &signing(2),
+        &actor_of(&signing(19)),
+        (label.clone(), vec![]),
+        ends + 3600,
+    );
+    let ways = [
+        ("a member", bo, "radio".to_string(), String::new()),
+        (
+            "a pass's holder",
+            holder,
+            label.to_string(),
+            format!("x-svrngs-pass: {}\r\n", bos.encode()),
+        ),
+        (
+            "a guest",
+            sams,
+            label.to_string(),
+            pass(SAM, 11, &label, &[], ends + 3600),
+        ),
+    ];
+    // No request met `late` before its end: nothing but the clock, read at this first ask, ends it.
+    let reply = ask(bo, "GET", "/lend/late/after", "").await;
+    assert_eq!(
+        (reply.status, kind(&reply).as_deref()),
+        (403, Some("closed")),
+        "{}",
+        reply.text
+    );
+    assert!(
+        reply
+            .text
+            .contains("ada lent late until about a minute ago. ada can lend it again"),
+        "{}",
+        reply.text
+    );
+    let told = |l: &serde_json::Value| (l["ends"].clone(), l["ended"].clone());
+    let (radio, late) = (entry(bo, "radio").await, entry(bo, "late").await);
+    assert_eq!(
+        told(&radio),
+        (ends.into(), serde_json::Value::Null),
+        "{radio}"
+    );
+    assert_eq!(told(&late), ((ends - 63).into(), true.into()), "{late}");
+    let mut open = Vec::new();
+    for (who, at, name, with) in &ways {
+        let head = format!("GET /lend/{name}/stream HTTP/1.1\r\n{with}");
+        open.push((who, opened(*at, &head).await));
+    }
+    let ends_at = UNIX_EPOCH + Duration::from_secs(ends as u64);
+    for (who, sock) in &mut open {
+        let ended = ends_within(sock, super::timing::HANG_GUARD).await;
+        assert!(
+            ended.is_some(),
+            "{who}'s open answer carries on past the lend's end"
+        );
+        let past = SystemTime::now().duration_since(ends_at);
+        assert!(
+            past.is_ok(),
+            "{who}'s answer ended before the lend's end: {past:?}"
+        );
+    }
+    for (who, at, name, with) in &ways {
+        let reply = ask(*at, "GET", &format!("/lend/{name}/after"), with).await;
+        assert_eq!(
+            (reply.status, kind(&reply).as_deref()),
+            (403, Some("closed")),
+            "{who}, after its end: {}",
+            reply.text
+        );
+        assert!(
+            reply.text.contains("ada lent radio until"),
+            "{who}: {}",
+            reply.text
+        );
+    }
+    let radio = entry(bo, "radio").await;
+    assert_eq!(
+        told(&radio),
+        (ends.into(), true.into()),
+        "listed still: {radio}"
+    );
+    let asked = heads.lock().unwrap().join("");
+    assert!(
+        !asked.contains("/after"),
+        "its service was asked after its end: {asked}"
+    );
     world.a.endpoint().close().await;
 }

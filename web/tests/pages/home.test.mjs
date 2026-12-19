@@ -958,6 +958,17 @@ test('a friend’s line says what they have left, and offers a message once it i
   assert.deepEqual(cells(none), [
     'bo’s films (k) You’ve used the 10 GB bo gives each person. Copy a message to bo Address',
   ]);
+  // GIVE_BUT_BOUNDED C: when it ends, said before it does; ended, by its door's word, whose it was and the message.
+  const at = 1_900_000_000;
+  const until = (more) => lend('films', { key: 'kb', person: 'bo', ends: at, ...more });
+  const lasting = await home(ada({ lent: [until({ given: gb(6.2e9) })] }));
+  assert.deepEqual(cells(lasting), [
+    `bo’s films (k) You have 6.2 of 10 GB left. Lent until ${q.clock(at)}. Address`,
+  ]);
+  const over = await home(ada({ lent: [until({ ended: true, given: gb(0) })] }));
+  assert.deepEqual(cells(over), [
+    `bo’s films (k) bo lent it until ${q.clock(at)}. Copy a message to bo Address`,
+  ]);
 });
 
 // The index for someone who cannot see where a thing sits. Each grid is a

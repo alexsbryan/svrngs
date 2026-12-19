@@ -22,6 +22,7 @@ fn mine_reads_how_long_or_done() {
         (&["mine", "films"][..], Some(None)),
         (&["mine", "films", "--for", "1h"][..], Some(Some(60))),
         (&["mine", "films", "--for", "90m"][..], Some(Some(90))),
+        (&["mine", "films", "--for", "2d"][..], Some(Some(2880))),
         (&["mine", "films", "--done"][..], None),
     ] {
         let Ok(Verb::Mine(got, span)) = cli::parse(argv(args)) else {
@@ -37,7 +38,7 @@ fn mine_reads_how_long_or_done() {
         &["mine", "films", "--for", "5é"],
         &["mine", "films", "--for", "99999999999h"],
         &["mine", "films", "--for", "1h", "--done"],
-        &["share", "80", "--for", "1h"],
+        &["unshare", "films", "--for", "1h"],
         &["mine"],
     ] {
         assert!(cli::parse(argv(bad)).is_err(), "{bad:?}");

@@ -253,7 +253,20 @@ one place and others share the rest. Who waits is decided by how the
 door resolved the request: the lender's own person never; a key's and a
 guest's always (`door::mine`). With no hold the lender's own person is
 counted on the lend as anyone is, and never refused by its limit ("Too many
-at once"). A declaration written where none was
+at once"). *A lend can end* (svrn-docs GIVE_BUT_BOUNDED.md, piece C): `ends`
+in its declaration is a Unix second, set on its page ("Add an end", "Change
+the end") or by `svrngs share --for 7d`; none is until its lender stops it.
+From that second the door opens it to nobody, its lender's own computer
+included, by any way in, and cuts what is open at its next sweep
+(`door::mine::ended`, asked by `facing` and `past_grace`). The door reads its
+own clock at each use and holds no timer, so a computer asleep at the end
+refuses from its first request on waking; no clock reads as past. An ended
+lend keeps its file and settings and stays listed, `ends` and `ended` beside
+it, so a friend's line says whose it was and offers a message for the
+group's chat; a later end lends it again, and from its page that also starts
+each person's amount again, said on its button. A set ends together, by its
+main's file. A svrngs from before ends refuses the file, never lends it on
+without its end. A declaration written where none was
 clears a hold left from a lend of its name before. Every change to a declaration — its groups, its limit, turning on
 sign-in, stopping it, sharing it again — holds that lend's lock (`locks/<lend>.lock`, `File::try_lock`)
 from its read to its write (`lend::mutate`), so no change writes back

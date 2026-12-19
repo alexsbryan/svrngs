@@ -24,6 +24,9 @@ pub(crate) enum Facing {
 /// How a request for `lend`, the lender's own (`own`) or not, meets its
 /// hold, if it has one.
 pub(crate) fn facing(door: &Door, lend: &Lend, own: impl FnOnce() -> bool) -> Facing {
+    if let Some(ended) = ended(lend) {
+        return Facing::Waits(Err(ended));
+    }
     let held = held_on(door, lend);
     // Whose it is is asked only of a held lend (the register walked, door.rs).
     let own = !matches!(held, Ok(None)) && own();
@@ -38,6 +41,15 @@ pub(crate) fn facing(door: &Door, lend: &Lend, own: impl FnOnce() -> bool) -> Fa
             Facing::Kept(counted)
         }
     }
+}
+
+/// `lend`'s end, once past: every way in is refused and every open use cut, its lender's own too, at once; no clock
+/// reads as past (ARCH 6).
+pub(crate) fn ended(lend: &Lend) -> Option<lend::LendError> {
+    let at = lend.terms.ends?;
+    let past = unix_now().is_none_or(|now| now >= at);
+    tracing::debug!(target: "door", lend = %lend.name, at, past, "door: whether the lend's end is past, by this computer's clock read now");
+    past.then(|| lend::LendError::Ended(lend.name.clone(), at))
 }
 
 /// The count for `actor` of the lend as `facing` counts it; a lender refused past the limit with no hold is asked again
@@ -106,6 +118,9 @@ pub(crate) fn lenders_own(door: &Door, group: &str, person: &str) -> bool {
 /// hold cuts at once (ARCH 6).
 pub(crate) fn past_grace(door: &Door, lend: &Lend, device: Option<&str>) -> Option<Waited> {
     let live = super::udp::live(door, lend).unwrap_or_else(|_| lend.clone());
+    if let Some(ended) = ended(&live) {
+        return Some(Err(ended));
+    }
     let (mine, held) = match held_on(door, &live) {
         Ok(Some((mine, held))) => (Ok(mine), held),
         Ok(None) => return None,
@@ -133,6 +148,10 @@ pub(crate) fn words(
     let (by, name) = (lender(door), &lend.name);
     tracing::debug!(target: "door", lend = %name, mine = ?mine.as_ref().ok(), "door: refused — its lender is using it whole, or whether they are cannot be read");
     let (when, wait) = match mine.as_ref().map(|m| m.back) {
+        Err(lend::LendError::Ended(_, at)) => {
+            let ago = about(unix_now().map_or(0, |now| now - at));
+            return (format!("{by} lent {name} until {ago} ago. {by} can lend it again: ask in your group’s chat."), None);
+        }
         Err(e) => {
             tracing::warn!(target: "door", lend = %name, error = %e, "door: whether its lender is using it cannot be read");
             let said = format!("{by}’s computer can’t read whether they are using {name}.");
@@ -152,12 +171,13 @@ pub(crate) fn words(
     (format!("{by} is using {name} {when}{link}"), wait)
 }
 
-/// [`words`] as the door's answer: `using`, 503, with the hold's end and lender's name for a page ([`crate::origin`]);
-/// an unreadable hold, a fault.
+/// [`words`] as the door's answer: `using`, 503, with the hold's end and lender's name for a page; an unreadable hold,
+/// a fault; past its end, `closed`.
 pub(crate) fn refused(door: &Door, lend: &Lend, mine: Waited, linked: bool) -> Response {
     let (error, wait) = words(door, lend, &mine, linked);
     let Ok(mine) = mine else {
-        return refuse(Kind::Fault, error);
+        let ended = matches!(mine, Err(lend::LendError::Ended(..)));
+        return refuse(if ended { Kind::Closed } else { Kind::Fault }, error);
     };
     let mut said = refusal(Kind::Using, error);
     (said.back, said.lender) = (Some(mine.back), Some(lender(door)));

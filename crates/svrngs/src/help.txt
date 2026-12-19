@@ -96,7 +96,7 @@ so it couldn't judge.
       To stop the app, choose Stop under What you lend on your home page
       (`svrngs open`). Stop leaves its setup and files in place.
 
-  svrngs share <port> [--group <group>]... [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--tells-origin] [--readers] [--udp | --tcp] [--with <name> | --with none] [--pause]
+  svrngs share <port> [--group <group>]... [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--for <7d or 12h>] [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--tells-origin] [--readers] [--udp | --tcp] [--with <name> | --with none] [--pause]
       Lend what runs on <port> on this computer to everyone in each
       --group, by its name or the start of its id; say it again for more.
       With no --group, a lend keeps the groups it has, and a new one opens
@@ -113,7 +113,11 @@ so it couldn't judge.
       says the programs it knows. Of a program it knows, it keeps back, and
       says, what shows one person's use of it to the others or changes it
       for everyone. --limit is how
-      many people may use it at once; else everyone in those groups. --refuse keeps a path of it from them; say it again
+      many people may use it at once; else everyone in those groups. --for
+      is how long it is lent, from now: 7d, 12h or 90m, up to a year. From
+      its end nobody can open it, you included, and what is open is cut;
+      it keeps its settings, and sharing it again lends it again. Else it
+      is lent until you stop it. --refuse keeps a path of it from them; say it again
       for more. --upload is this computer's upload, in Mbit/s, as a speed
       test states it: each person using it is told their share of it.
       --reads lets it open, as whoever opens it, what your groups lend of

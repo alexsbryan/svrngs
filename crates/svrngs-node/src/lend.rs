@@ -567,6 +567,10 @@ pub struct Terms {
     /// Its lender's conditions on those readings, told its service with each request. Older svrngs refuses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,
+    /// When it ends, a Unix second: from then nobody opens it, by any way in (door/mine.rs `ended`); none, until its
+    /// lender stops it. Older svrngs refuses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends: Option<i64>,
     /// The lend kinds its pages read (u5-2, `share --reads`): a phone's page passes its opener to the group's lends of
     /// each, as that person (DESIGN §3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -660,7 +664,8 @@ struct Head {
 }
 
 /// A set's terms, as its main's file names them: a companion's file holds none, so a set cannot drift (GIVE §6.1 #2).
-const SHARED: [&str; 6] = [
+const SHARED: [&str; 7] = [
+    "ends",
     "groups",
     "limit",
     "upload_bps",
@@ -941,6 +946,11 @@ pub struct Offered {
     /// What its asker has left of each allowance, in the answer to them alone; absent for none. Older svrngs passes over it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub given: Vec<Given>,
+    /// When it ends ([`Terms::ends`]), and whether its door reads that as past now. Older svrngs passes over both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends: Option<i64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ended: bool,
     /// Its lender using it themselves ([`Using`]), absent when they aren't:
     /// what a page says of it, decided by the node, never by the page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1090,6 +1100,8 @@ impl Offered {
 /// Why a lend could not be read.
 #[derive(Debug, thiserror::Error)]
 pub enum LendError {
+    #[error("{0} was lent until {1}, which is past")]
+    Ended(LendName, i64),
     #[error(
         "{0} declares exact commands on a raw port or a device, whose bytes the door never reads"
     )]
@@ -1138,7 +1150,7 @@ pub enum LendError {
     Unclosed(LendName, String),
     #[error("{0} changed since you reviewed it")]
     RevisionChanged(LendName),
-    #[error("It isn’t held: that time has already passed. Pick a later one.")]
+    #[error("That time has already passed. Pick a later one.")]
     Passed,
     #[error("This pauses sharing while you use it, and you didn’t say to pause it.")]
     Pauses,

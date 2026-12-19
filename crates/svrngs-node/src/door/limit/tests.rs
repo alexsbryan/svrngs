@@ -31,6 +31,7 @@ fn shelf(upload: Option<u64>) -> Lend {
             allowances: Vec::new(),
             declares: Default::default(),
             conditions: Vec::new(),
+            ends: None,
             governed: None,
             reads: Vec::new(),
             sign_in_with_svrngs: None,

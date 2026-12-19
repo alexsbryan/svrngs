@@ -149,6 +149,7 @@ fn lend(name: &str, port: u16) -> Lend {
             allowances: Vec::new(),
             declares: Default::default(),
             conditions: Vec::new(),
+            ends: None,
             governed: None,
             reads: Vec::new(),
             sign_in_with_svrngs: None,
@@ -550,6 +551,8 @@ fn offered(groups: Option<Vec<String>>, carried: Option<&str>) -> Offered {
         trusts: Vec::new(),
         measured: None,
         given: Vec::new(),
+        ends: None,
+        ended: false,
         mine: None,
         holds: None,
         links: None,
@@ -709,6 +712,27 @@ struct OldLendFile {
     sign_in_with_svrngs: Option<SignInWithSvrngs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     asks: Option<String>,
+}
+
+/// A svrngs from before ends refuses a lend with one, and reads a newer list whole (GIVE_BUT_BOUNDED §6). Planted:
+/// `Offered` refusing unknown names.
+#[test]
+fn an_older_svrngs_refuses_a_lend_with_an_end_and_reads_a_newer_list_whole() {
+    let lent = r#"{"port":8096,"kind":"media","limit":2}"#;
+    assert!(serde_json::from_str::<OldLendFile>(lent).is_ok());
+    let ending = r#"{"port":8096,"kind":"media","limit":2,"ends":1900000000}"#;
+    assert!(serde_json::from_str::<OldLendFile>(ending).is_err());
+    // A list's reader before `ends` and `ended` meets them as this one meets a name from later.
+    let mut listed = offered(Some(vec!["house".into()]), None);
+    (listed.ends, listed.ended) = (Some(1_900_000_000), true);
+    let mut newer = serde_json::to_value(&listed).unwrap();
+    assert_eq!(
+        (&newer["ends"], &newer["ended"]),
+        (&1_900_000_000.into(), &true.into())
+    );
+    newer["a_name_from_later"] = 1.into();
+    let read: Offered = serde_json::from_value(newer).unwrap();
+    assert_eq!(read, listed);
 }
 
 /// A legacy declaration is stamped `"groups": null` once, so an old parser refuses it rather than lend to every group;

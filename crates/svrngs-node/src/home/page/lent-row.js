@@ -268,12 +268,20 @@ const usedBy = ({ measured }) => {
 const spent = (lend) =>
   !lend.part_of && usedBy(lend).all !== '' && html` · <strong>${usedBy(lend).all}</strong>`;
 
+// What a lend friends can't open is marked: ended (door/mine.rs `ended`) before closed, before its program not
+// running or not ready; '' when they can.
+/** @param {Lend} lend */
+const marked = (lend) => {
+  if (lend.ended) return 'Ended';
+  return lend.held ? 'Closed' : why(lend) && (notReady(lend) ? 'Not ready' : 'Not running');
+};
+
 /** @param {Lend} lend @param {Choice[]} groups */
 const line = (lend, groups) => {
-  const state = lend.held ? 'Closed' : why(lend) && (notReady(lend) ? 'Not ready' : 'Not running');
+  const state = marked(lend);
   const using = (lend.limit ?? 0) > 0 ? `${lend.using} of ${lend.limit}` : lend.using;
   const own = !lend.part_of;
-  return html`<span>${titled(lend)}${state && html` · <strong class="bad">${state}</strong>`}${own && whoOf(lend, groups)}${own && !state && ` · ${using} using`}${spent(lend)}${codeOf(lend)}</span>`;
+  return html`<span>${titled(lend)}${state && html` · <strong class="bad">${state}</strong>`}${own && whoOf(lend, groups)}${own && !state && ` · ${using} using`}${own && !state && lend.ends !== undefined && ` · ends ${clock(lend.ends)}`}${spent(lend)}${codeOf(lend)}</span>`;
 };
 
 // What a set of pages and ports says once: raw admission lets in members alone (door/udp.rs `admitted`).
@@ -309,11 +317,13 @@ const whoOf = (lend, groups) => {
 // Why friends can't open a lend: held, what it is held for and what answers
 // now; not answering, how to start it; '' when they can.
 /** @param {Lend} lend */
-const why = (lend) =>
-  lend.held
+const why = (lend) => {
+  if (lend.ended) return `Ended ${clock(lend.ends ?? 0)}. Nobody can open it.`;
+  return lend.held
     ? `${HELD[lend.held]} ${answering(lend)}`
     : notRunning(lend, 'Start it yourself, or have svrngs keep it running, below.') ||
-      notReady(lend, 'Its own page said it can’t work yet', 'what it needs');
+        notReady(lend, 'Its own page said it can’t work yet', 'what it needs');
+};
 
 // Keep sharing it, offered by the token alone: svrngs lists one only where
 // approving it would be taken (share.rs `approve`), so the page doesn't
@@ -428,6 +438,24 @@ function Allowances({ lend: { measured }, state, doing, send }) {
       ${set && html`<${Act} words="Remove limit" doing=${doing} on=${off} send=${send} />`}
     </p>`;
   });
+}
+
+// A lend's end (door/mine.rs `ended`): none, when, or that it ended, which its page says above (`why`); one press adds
+// it, changes it, or lends again, which starts everyone's amount again and says so where one is set. Its instant is
+// this computer's clock's as it is pressed (question.js `endAt`).
+const UNTIL = /** @type {[string, string][]} */ ([
+  ['week', 'a week from now'],
+  ['month', 'a month from now'],
+  ['tonight', 'tonight'],
+  ['none', 'I stop it'],
+]);
+/** @param {{ lend: Lend, state: State, doing: { state: string }, send: (message: Message) => void }} props */
+function Ends({ lend: { ends = 0, ended, measured }, state, doing, send }) {
+  const again = ended && measured?.set[0] ? ', and start everyone again' : '';
+  const press = ended ? `Lend again${again}` : `${ends > 0 ? 'Change the' : 'Add an'} end`;
+  const said = ends > 0 ? !ended && `Ends ${clock(ends)}. ` : 'Lent until you stop it. ';
+  return html`<p>${said}<${Field} name="ends" words="Until: " value=${state.ends ?? 'week'} options=${UNTIL} send=${send} />
+    <${Act} words=${press} doing=${doing} on=${{ type: 'ends', again: Boolean(ended) }} send=${send} /></p>`;
 }
 
 // Bundles (GIVE §6.1 #7): a companion unbundles; a lend alone bundles with another alone, which then decides
@@ -548,6 +576,7 @@ export function LendPage({
           />
           <${Act} words="Save who can open this" doing=${doing} on=${audience} send=${send} />
           <${Programs} lend=${lend} doing=${doing} send=${send} />
+          <${Ends} lend=${lend} state=${state} doing=${doing} send=${send} />
           <${Allowances} lend=${lend} state=${state} doing=${doing} send=${send} />
           ${usedBy(lend).each !== '' && html`<p>${usedBy(lend).each}</p>`}
           <${Conditions} lend=${lend} state=${state} doing=${doing} send=${send} />
