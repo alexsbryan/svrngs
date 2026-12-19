@@ -1145,28 +1145,15 @@ async fn lend_one(
         itself.onto(&mut lend.terms);
     }
     // Its lender's terms in force from its first use, never after: what nothing here counts or commands is refused.
-    let (counted, ids) = (lend.counts(), requires.iter().map(|g| g.to_string()));
+    let ids = requires.iter().map(|g| g.to_string());
     chosen(&at, &ids.collect::<Vec<_>>())?;
-    let unread = |c: &lend::Condition| !lend.terms.declares.readings.contains(&c.reading);
-    let uncounted =
-        allowances.iter().any(|(m, _)| !counted.contains(m)) || conditions.iter().any(unread);
-    if uncounted || (!requires.is_empty() && lend.terms.governed.is_none()) {
+    let commands = requires.is_empty() || lend.terms.governed.is_some();
+    if !(commands && lend.bound(allowances, conditions)) {
         return Err(refused(
             "It doesn't count or take commands like that: look again.",
             &"its terms",
         ));
     }
-    let (reset, period) = (lend::Reset::Explicit, 0);
-    let each = allowances
-        .into_iter()
-        .map(|(measure, per_person)| lend::Allowance {
-            measure,
-            per_person,
-            reset,
-            period,
-        });
-    lend.terms.allowances = each.collect();
-    lend.terms.conditions = conditions;
     // An end not after now would lend to nobody: refused in the hold's words, as a change to it is.
     if ends.is_some_and(|at| crate::door::unix_now().is_none_or(|now| at <= now)) {
         return Err(refused(&lend::LendError::Passed.to_string(), &"its end"));

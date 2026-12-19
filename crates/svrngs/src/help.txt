@@ -96,7 +96,7 @@ so it couldn't judge.
       To stop the app, choose Stop under What you lend on your home page
       (`svrngs open`). Stop leaves its setup and files in place.
 
-  svrngs share <port> [--group <group>]... [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--for <7d or 12h>] [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--tells-origin] [--readers] [--udp | --tcp] [--with <name> | --with none] [--pause]
+  svrngs share <port> [--group <group>]... [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--for <7d or 12h>] [--each <10GB>]... [--at-least <reading>=<n>]... [--more-than <reading>=<n>]... [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--tells-origin] [--readers] [--udp | --tcp] [--with <name> | --with none] [--pause]
       Lend what runs on <port> on this computer to everyone in each
       --group, by its name or the start of its id; say it again for more.
       With no --group, a lend keeps the groups it has, and a new one opens
@@ -117,7 +117,15 @@ so it couldn't judge.
       is how long it is lent, from now: 7d, 12h or 90m, up to a year. From
       its end nobody can open it, you included, and what is open is cut;
       it keeps its settings, and sharing it again lends it again. Else it
-      is lent until you stop it. --refuse keeps a path of it from them; say it again
+      is lent until you stop it. --each is how much each person may use
+      of what it counts: 10GB of what it sends them, or a number and a
+      unit its service says it counts (5000tokens); say it again for
+      another. --at-least and --more-than let a person start it only
+      while a reading its service takes holds: the reading's name, =, and
+      a whole number in the unit it shows. What a service says of itself
+      is read each time, and an amount or reading it doesn't have is
+      refused with nothing changed. Shared again without them, it has
+      none. --refuse keeps a path of it from them; say it again
       for more. --upload is this computer's upload, in Mbit/s, as a speed
       test states it: each person using it is told their share of it.
       --reads lets it open, as whoever opens it, what your groups lend of

@@ -122,6 +122,10 @@ impl cli::Here for Running<'_> {
     async fn bound(&self, lend: &svrngs_node::lend::Lend) -> Checked {
         svrngs_node::door::bound::here(self.root(), lend).await
     }
+    /// No service here says anything of itself.
+    async fn says_itself(&self, _: NonZeroU16) -> cli::Itself {
+        Ok(None)
+    }
     /// Nobody types.
     fn prompt(&self, _: &svrngs_node::lend::LendName, _: &str, _: bool) -> cli::Prompted {
         Ok(None)

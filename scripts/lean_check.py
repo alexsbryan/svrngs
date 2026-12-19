@@ -92,7 +92,9 @@ BUDGET = {
     # the operator 2026-12-18, after tightening the first working version's 48: 49,113.
     # The yes carries the bounds: the review's one sentence, its token, the end checked with the yes (GIVE_BUT_BOUNDED
     # D): 29, approved by the operator 2026-12-18, after a tightening pass: 49,142.
-    ".": 49143,
+    # The lender path on the command line: `share --each`, `--at-least`, `--more-than`, and what a service says of
+    # itself read as the page reads it: 58, approved by the operator 2026-12-18, after tightening the first 93: 49,200.
+    ".": 49201,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.

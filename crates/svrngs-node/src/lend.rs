@@ -384,6 +384,17 @@ impl Measure {
             Measure::Service(unit) => (unit.to_string(), 1),
         }
     }
+
+    /// An amount as its lender types it on the command line, "10GB" or "500tokens": a number, then that unit.
+    pub fn typed(amount: &str) -> Option<(Measure, NonZeroU64)> {
+        let (number, unit) = amount.split_at(amount.find(|c: char| c.is_alphabetic())?);
+        let measure = match unit {
+            "GB" => Measure::HttpBodyOut,
+            unit => Measure::Service(Program::parse(unit).ok()?),
+        };
+        let counted = number.parse::<f64>().ok()? * measure.unit().1 as f64;
+        NonZeroU64::new(counted as u64).map(|n| (measure, n))
+    }
 }
 
 /// When a balance starts again: only when its lender says so, never at an edit or a restart.
@@ -718,6 +729,26 @@ impl Lend {
             .cloned()
             .map(Measure::Service);
         door.into_iter().chain(service).collect()
+    }
+
+    /// Its lender's amounts and conditions, kept only where it counts each amount and takes each reading: else
+    /// nothing is changed.
+    pub fn bound(&mut self, each: Vec<(Measure, NonZeroU64)>, conditions: Vec<Condition>) -> bool {
+        let counted = self.counts();
+        let unread = |c: &Condition| !self.terms.declares.readings.contains(&c.reading);
+        if each.iter().any(|(m, _)| !counted.contains(m)) || conditions.iter().any(unread) {
+            return false;
+        }
+        let (reset, period) = (Reset::Explicit, 0);
+        let each = each.into_iter().map(|(measure, per_person)| Allowance {
+            measure,
+            per_person,
+            reset,
+            period,
+        });
+        self.terms.allowances = each.collect();
+        self.terms.conditions = conditions;
+        true
     }
 
     /// This lend's label on `lender`'s computer: a carried app's is its group's one, whoever carries it; a declared
