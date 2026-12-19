@@ -40,6 +40,7 @@
  * @property {string} [token] what `answers` shows, which approving it sends
  *   back so what changed since is refused (door.rs `offered`); listed only
  *   where approving it would be taken, so it alone offers Keep sharing it
+ * @property {{ unit: string, per: number, limit: number, left?: number }[]} [given] what its lender gives the asker (door.rs `given`)
  * @property {string[] | null} [groups] the stable ids of the groups that may
  *   open it, in the owner's own `/lent` answer: `[]` paused, `null` legacy
  *   and needing selection (SCOPE_PARALLEL.md, owner `GET /lent`)
@@ -599,6 +600,32 @@ export const notRunning = (lend, words = ' Not running now.') =>
  */
 export const notReady = ({ unready: at }, said = ' Wasn’t ready', what = 'why') =>
   at === undefined ? '' : `${said} when opened at ${clock(at)}: open it to see ${what}.`;
+
+/**
+ * What a friend is told of what a lend's lender gives each person (door.rs `given`): what they have left; used, whose
+ * it is to start again; the limit alone where its service counts. Nothing where none is set.
+ * @param {Pick<Lend, 'given' | 'person'>} lend
+ */
+export const left = ({ given = [], person }) =>
+  given
+    .map((one) => {
+      if (one.left === undefined) return ` ${all(one)} each.`;
+      if (one.left === 0) return ` You’ve used the ${all(one)} ${person} gives each person.`;
+      return ` You have ${Number((one.left / one.per).toPrecision(2))} of ${all(one)} left.`;
+    })
+    .join('');
+/** @param {{ unit: string, per: number, limit: number }} given */
+const all = ({ unit, per, limit }) => `${(limit / per).toLocaleString()} ${unit}`;
+
+/**
+ * The message a friend copies for their group's chat once what `lend` gives them is used; none before.
+ * @param {Pick<Lend, 'given' | 'person' | 'name'>} lend
+ */
+export const askAgain = ({ given = [], person, name }) => {
+  const used = given.find((one) => one.left === 0);
+  const start = 'you give each of us. Could you start it again?';
+  return used && `${person}, I’ve used the ${all(used)} of ${name} ${start}`;
+};
 
 /**
  * A Unix second as this reader's clock says it: "9:00 PM" today, "tomorrow

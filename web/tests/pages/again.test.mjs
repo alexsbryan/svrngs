@@ -1347,7 +1347,7 @@ function phone(state, answers = {}) {
     [Ends, real(Ends)],
     [AskWhenRead, real(AskWhenRead)],
     [WhatActsAsYou, () => []],
-    [Copy, () => []],
+    [Copy, ({ words }) => [words.copy]],
     [
       Shelf,
       (props) => {
@@ -1690,6 +1690,24 @@ test('a lend filled while shown reads Full now on coming back', async () => {
   await at.send({ type: 'shown' });
   assert.equal(traced(at, 'PAGE: read'), reads + 1, at.lines().join('\n'));
   assert.ok(rows(at.draw())[0].includes('Full now.'), rows(at.draw()).join('\n'));
+  assert.deepEqual(again(at), []);
+});
+
+// GIVE_BUT_BOUNDED A, on the phone: bo's line of ada's shelf says what bo has left of what ada gives each person,
+// read again as the page is shown; used, it says whose it is to start again and offers a message for the chat.
+test('a friend’s line says what they have left, and offers a message once it is used', async () => {
+  const given = (left) => [{ unit: 'GB', per: 1e9, limit: 10e9, left }];
+  const one = lentHere('shelf', { kind: 'books', given: given(6.2e9) });
+  const at = await phone(readOnce(body(), [one]), {
+    read: ({ n }) => answered(n, body(), [{ ...one, given: given(0) }]),
+  });
+  const [some] = rows(at.draw());
+  assert.ok(some.includes('You have 6.2 of 10 GB left.'), some);
+  assert.ok(!some.includes('Copy a message'), some);
+  await at.send({ type: 'shown' });
+  const [none] = rows(at.draw());
+  const used = 'You’ve used the 10 GB ada gives each person. Copy a message to ada';
+  assert.ok(none.includes(used), none);
   assert.deepEqual(again(at), []);
 });
 

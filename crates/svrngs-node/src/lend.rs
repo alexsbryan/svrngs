@@ -843,6 +843,17 @@ impl SignInWithSvrngs {
     }
 }
 
+/// An allowance as the person given it is told: `left` of `limit`, `per` of them to a `unit` ([`Measure::unit`]); no
+/// `left` where the service counts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Given {
+    pub unit: String,
+    pub per: u64,
+    pub limit: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<u64>,
+}
+
 /// A lend as its lender's computer answers a member asking what it lends: its public part and users now (DESIGN §3).
 /// Parsed by the asker, never trusted.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -927,6 +938,9 @@ pub struct Offered {
     /// What its door can count of each person, in the unit its lender types, and the allowances set: its lender's list only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub measured: Option<serde_json::Value>,
+    /// What its asker has left of each allowance, in the answer to them alone; absent for none. Older svrngs passes over it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub given: Vec<Given>,
     /// Its lender using it themselves ([`Using`]), absent when they aren't:
     /// what a page says of it, decided by the node, never by the page.
     #[serde(default, skip_serializing_if = "Option::is_none")]

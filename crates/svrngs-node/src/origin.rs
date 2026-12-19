@@ -654,7 +654,7 @@ async fn declared(at: &Asking, label: &Label, serving: &Serving) -> Option<Offer
     let (contact, lender) = serving.dialled(&at.host.actor);
     let net = &*at.host.transport;
     let (lends, version) = match contact {
-        None => (door::offered(&at.door, false).await.ok()?, VERSION),
+        None => (door::offered(&at.door, false, None).await.ok()?, VERSION),
         Some(c) => match crate::node::ask_lends(net, label.as_str(), c.clone()).await {
             crate::node::Answered::Lends(lends, version) => (lends, version),
             _ => return None,

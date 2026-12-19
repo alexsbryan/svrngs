@@ -947,6 +947,19 @@ test('each grid of the index is under the sentence its cells share, and a cell s
   assert.deepEqual(cells(full), ['your shelf (k) Full now. Address']);
 });
 
+// GIVE_BUT_BOUNDED A: bo's line of what ada lends says what bo has left of what ada gives each person; used, it
+// says whose it is to start again and offers a message for the group's chat.
+test('a friend’s line says what they have left, and offers a message once it is used', async () => {
+  const gb = (left) => [{ unit: 'GB', per: 1e9, limit: 10e9, left }];
+  const theirs = (left) => lend('films', { key: 'kb', person: 'bo', given: gb(left) });
+  const some = await home(ada({ lent: [theirs(6.2e9)] }));
+  assert.deepEqual(cells(some), ['bo’s films (k) You have 6.2 of 10 GB left. Address']);
+  const none = await home(ada({ lent: [theirs(0)] }));
+  assert.deepEqual(cells(none), [
+    'bo’s films (k) You’ve used the 10 GB bo gives each person. Copy a message to bo Address',
+  ]);
+});
+
 // The index for someone who cannot see where a thing sits. Each grid is a
 // list named by its caption. Each way in, a link, a yes's button or a Play,
 // is described by its grid's caption, and a way in that opens in a tab by

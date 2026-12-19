@@ -1135,8 +1135,14 @@ impl Asking {
         lender: bool,
     ) -> Result<(Vec<Lending>, Unlisted), Response> {
         let others = async { Ok(self.host.lends_in(groups, asker).await) };
-        let (offered, others) =
-            tokio::try_join!(biased; crate::door::offered(&self.door, lender), others)?;
+        let person = |key: &str| crate::door::PersonKey::resolved(&self.door, key).map(|k| k.2);
+        let whose = asker.and_then(person);
+        let own_lends = crate::door::offered(&self.door, lender, whose.as_ref());
+        let (offered, mut others) = tokio::try_join!(biased; own_lends, others)?;
+        // The others answered this computer's person: an asker who is someone else is told no balance of theirs.
+        let theirs = asker.is_some() && whose != person(&self.host.actor);
+        tracing::debug!(target: "node", asker, theirs, "node: lends — other computers' balances are left out when the asker is not this computer's person");
+        (others.lent.iter_mut().filter(|_| theirs)).for_each(|l| l.offered.given.clear());
         Ok(self.lent_from(groups, own, offered, others))
     }
 
