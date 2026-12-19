@@ -132,11 +132,12 @@ are examples to test. Work in this order on the real pages.
    guest, link a phone and remove access. Show who each action affects
    before it happens. Keep handover and leaving in Manage this group.
    This computer holds Sam's lends across groups. Settings opens network
-   and security in one press. Reuse the controls already there.
+   controls, app hosting permission and security in one press.
 3. **Share and take back.** From House, Sam pastes a local HTTP address.
    Look up that TCP port through `GET /running?port=`. Keep Find apps one
    press away for the 29-port case. Group repeated programs by folder and
-   process. Both paths use the existing review and confirmation. Show
+   process. Filter that list locally. Look again marks new ports. Both paths
+   use the existing review and confirmation. Show
    the group by name and check its id. Discard URL secrets and show
    when access extends beyond the pasted page.
    A changed process or audience needs fresh review. Ask only for missing

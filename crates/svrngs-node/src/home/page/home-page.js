@@ -15,7 +15,7 @@ import { CHECKED } from './home-reading.js?v=__VERSION__';
 /** @import { Checked, Flows, Message, Places, Said, State } from './home-reading.js?v=__VERSION__' */
 
 // The page's places after the groups, in the order they are drawn: This
-// computer's What you lend, What you can use, On your network, Security.
+// computer's lends and links, then Settings' network and security.
 const PLACES = ['left', 'open', 'join', 'make', 'lent', 'borrowed', 'network', 'acts'];
 // The places drawn only once the person is in a group: in none, the page
 // offers joining, then making, alone. `lent` is not a member place: the
@@ -107,17 +107,6 @@ function Arrival({ state }) {
   `;
 }
 
-// The page's foot: its address, drawn last, once no feature's file `holds`
-// it while it reads: a driver reads the whole page once it is there
-// (web/tests/home.mjs `all`).
-/** @param {{ s: State, held: boolean }} props */
-function Foot({ s: state, held }) {
-  return (
-    !held &&
-    html`<p class="address">Your home page, the same address each time svrngs starts: ${state.origin}/</p>`
-  );
-}
-
 /** @param {HomeProps} props */
 export function Home({ store, flows, places }) {
   const state = useStore(store);
@@ -154,7 +143,8 @@ export function Home({ store, flows, places }) {
     const drawn = (groups.length > 0 || !MEMBERS.includes(place)) && Place(place);
     return html`<div data-home-place=${place} hidden=${!exposes(state, place)}>${drawn}</div>`;
   });
-  const held = Object.values(flows).some((flow) => flow.holds?.(state));
+  const foot = () =>
+    exposes(state, 'connection') && !Object.values(flows).some((flow) => flow.holds?.(state));
   return html`
     ${update}
     ${said !== '' && html`<p>${said}</p>`}
@@ -164,6 +154,6 @@ export function Home({ store, flows, places }) {
     ${sections}
     ${after}
     <${Later} s=${state} />
-    ${exposes(state, 'connection') && html`<${Foot} s=${state} held=${held} />`}
+    ${foot() && html`<p class="address">Your home page, the same address each time svrngs starts: ${state.origin}/</p>`}
   `;
 }

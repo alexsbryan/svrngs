@@ -32,7 +32,7 @@ person is what they or their group chose, said by what it can do: know who
 they are, reach an endpoint as them, read or append entries, or decide for
 them (svrn-docs `rings/current/WHAT_CAN_ACT_AS_YOU.md` §2), never by what
 kind of app it is. Both pages list what uses the person's access, and their
-devices, under "Security"; This computer lists what is open to the network
+devices, under "Security". Settings lists what is open to the network
 under "On your network" (§3).
 Sealing group entries to selected keys is not built yet (PLAN §2).
 [`MODEL.md`](MODEL.md) explains the authority, state and serving contracts
@@ -1834,7 +1834,7 @@ friend's by its name or label too.
 
 At `/` people choose a group, then open what others share or offer something
 of their own. **This computer** is the place to manage what runs here across
-groups. **Settings** links straight to the network and security controls. Each
+groups. **Settings** holds the machine’s network, security and app hosting controls. Each
 group is linked by its stable id, with maker and joining date still saying
 which namesake it is. Ordinary links, Back and refresh keep the selected
 destination; a join, a make or a leave lands on the overview, and Stop
@@ -1880,8 +1880,13 @@ location** discloses the path (`home/page/group-folder.js`).
 An HTTP address on localhost or 127.0.0.1 with an explicit port selects
 that TCP port alone (`GET /running?port=`). Only the port leaves the page.
 The review warns when the app extends beyond the pasted URL. **Find apps
-here** lists running programs on demand and groups repeated names in long
-lists. Both paths use the existing process check, review and confirmation.
+here** lists ports on request. With more than eight results, repeated program
+names open into processes. The folder, PID and start distinguish them when
+available. A missing PID leaves each port separate. Type a folder, program,
+PID, transport or exact `:port` to filter that read locally. **Look again**
+compares transport and port with the previous list. New means a newly
+listed socket. A different process on the same socket still needs the
+existing process check. Both entry points lead to review and confirmation.
 Only a current group in `?view=share&for=` can be suggested. A changed
 audience needs a fresh review. The URL carries no permission.
 
@@ -1901,24 +1906,20 @@ shared files. Examples, what is already there, how to change one and the
 result of bringing one stay together (`home/page/grouped.js` `GroupPlaces`,
 `home/ui/shelf.js`, `docs/guide/examples.md`).
 
-**This computer** is what a person opens it for, in four places, the
-rest a press away or gone (the operator, 2026-12-04, #25). **What you
-lend**, with **Lend apps** beside its heading and the same look as a
-link in words under it, which looks for programs running here, TCP and
-UDP, and lists what it finds: a UDP port is lent as a port, and a TCP one
-svrngs doesn't know asks whether it is a page or a port (`running-here.js`
-`Found`); each lend one line: its name, Closed or Not running where
+**This computer** lists local programs and borrowed links. **Share an app**
+opens the same Share page as the navigation. A managed program’s **Lend**
+looks up only its known port. Discovery offers UDP as a port and asks
+whether an unfamiliar TCP service is a page or a port (`running-here.js`
+`Found`). **What you lend** shows each lend’s name, Closed or Not running where
 friends can't open it, a group badge for each group it is lent to and
 how many use it now, svrngs's Start of it where it is stopped and svrngs
 runs it, then **Configure**, a link to the lend's own page, which reads
 **Needs you** where it waits on its lender (`home/page/lent-row.js`
 `undone`), and beside it **I'm using it**, shown and not offered where
-nobody can open the lend; under the lends, the permission for groups'
-apps to run here (`running-here.js` `LendHere`); a program svrngs runs that is not lent is a line too, with its
+nobody can open the lend. A managed program without a lend has its own
 Lend and Stop (`home/page/what-you-lend.js`). Each lend has a page, as
 each group has (`/?view=computer&lend=<name>`, `home/page/grouped.js`
-`lendShown`), so This computer stays four short lists however many
-settings a lend has. It shows the lend's line, or says plainly when that
+`lendShown`), so the list stays short as settings grow. It shows the lend's line, or says plainly when that
 name is no longer lent here (`home/page/lent-row.js` `LendPage`).
 
 Under **Name and icon** the lender alone can set one optional display
@@ -1938,10 +1939,12 @@ downgrading the lender to a version whose `Terms` rejects the field.
 A lend bundled with another (GIVE §6.1) says so there, in place of
 who can open it and how many at once, with Unbundle under More
 settings; a lend alone has Bundle with there, and each says what changes
-before its yes (`GoesWith`). **What you can use**: each
-group a cell linking to its page, with how many apps it shares once its
-section has read, and what was borrowed by a link (`home/page/join-form.js`
-`Using`). **On your network**: one list of each app exposed to this WiFi
+before its yes (`GoesWith`). **What you can use** keeps the links you borrowed
+(`home/page/join-form.js` `Using`). Group apps open through All your groups.
+
+**Settings** holds the permission for groups’ apps to run here
+(`running-here.js` `LendHere`), even after the last group leaves.
+**On your network** lists each app exposed to this WiFi
 and each with Play on, each with its Stop; where to put one on a TV;
 direct connections for phones on this WiFi, on or off; and **Check the
 connection**, whose answer, a state (Connected, Reconnected, Backup, Not
@@ -1960,7 +1963,7 @@ so the computer-wide access view still receives every group's reads.
 
 A group's available app versions get a factual review link beside that
 workspace; current versions keep running until the existing yes. Review
-opens **This computer** with **Security** and its changes expanded,
+opens **Settings** with **Security** and its changes expanded,
 labelled by group. A focused native welcome offers **Continue to
 <group>** as well as **All your groups**; management and
 terminal instructions are absent from the welcome. The phone page is unchanged.
@@ -2863,7 +2866,7 @@ assume no screen, a TV one device among others.
 3. *The room is the running node's, turned on per lend.* Its person exposes
    a lend to this WiFi or closes it with the button in that lend's line
    below its group's things on the home page ("Expose", "Stop"; "On your
-   network", on This computer, lists what is exposed, each where it is
+   network", in Settings, lists what is exposed, each where it is
    served, with its Stop), or opens it with `svrngs room <name>...`, which asks the svrngs running
    here, else the one it starts, at the same loopback route (`/v1/room`):
    the room has one decider (`crates/svrngs-node/src/room.rs`). Each lend on
@@ -3098,7 +3101,7 @@ registers; one reached, once `LEFT_AFTER`, 3, asks in a row do, so a tier
 that blinked is not left while iroh waits to dial it again.
 "Check the connection" on the home page is for someone who cannot wait:
 `POST /connection` asks the first tier once, leaves it at once when it does
-not answer, fires a round and says on This computer what happened — which
+not answer, fires a round and says in Settings what happened — which
 tier answered, or which this computer moved to, once this endpoint is
 registered at the one it left for; an answer moves nobody. The
 door's line for each request let in names the relay that carried it, none when

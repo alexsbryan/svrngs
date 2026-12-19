@@ -82,7 +82,7 @@ async fn media(engine: Engine) {
         .unwrap()
         .set_len(total)
         .unwrap();
-    // One Lend apps offers, so Sam finds it on his home page.
+    // One Find apps here offers, so Sam finds it on his home page.
     let port = crate::people::offered_port().to_string();
     let name = format!("svrngs-media-{port}");
     let ran = crate::podman::podman()
@@ -132,17 +132,18 @@ async fn media(engine: Engine) {
     let row = format!("#running li:has-text('localhost:{port}')");
     let field = |name: &str| format!("{row} [name=\"{name}\"]");
     steps(&mut browsers, "sam", json!([
-        { "goto": format!("{}?view=computer", sam.home_page()) },
-        { "click": "Lend apps", "at": "#lent > header", "until": format!("localhost:{port}"), "within": 60_000 },
+        { "goto": format!("{}?view=share", sam.home_page()) },
+        { "click": "Find apps here", "until": "Running here", "within": 60_000 },
+        { "fill": "#share-source", "value": format!(":{port}") },
         { "unfold": format!("{row} details") },
         { "fill": field("name"), "value": "film" },
         { "fill": field("kind"), "value": "nginx" },
         { "check": format!("{row} label:has-text(\"{HOUSE}\") input") },
-        { "pick": "^Lend ", "at": row, "until": "GB per person", "within": 60_000 },
+        { "pick": "^Review", "at": row, "until": "GB per person", "within": 60_000 },
         { "fill": field("allowance GB"), "value": gb.to_string() },
         { "shot": "media-allowance-set", "say": "Sam lends the film server to House from his home page, each person an allowance of its bytes.", "at": row },
         // An amount typed lets the review go: the next press reads it back, then the yes (GIVE_BUT_BOUNDED D).
-        { "pick": "^Lend ", "at": row, "until": format!("{gb} GB each, until "), "within": 60_000 },
+        { "pick": "^Review", "at": row, "until": format!("{gb} GB each, until "), "within": 60_000 },
         { "click": "Yes, lend it", "at": row, "until": format!("Lent to {HOUSE}\\."), "within": 60_000 },
     ])).await;
     let lend_file = sam.home.join(".svrngs/lends/film.json");

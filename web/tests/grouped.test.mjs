@@ -26,7 +26,10 @@ test('B destinations retain stable ids and refuse unknown views without exposing
   assert.equal(address('groups', 'a&b'), '/?group=a%26b');
   assert.equal(address(), '/');
   assert.equal(address('computer'), '/?view=computer');
-  assert.equal(exposes({ q: { view: 'computer' } }, 'acts'), true);
+  for (const place of ['acts', 'network']) {
+    assert.equal(exposes({ q: { view: 'computer' } }, place), false);
+    assert.equal(exposes({ q: { view: 'settings' } }, place), true);
+  }
   assert.equal(exposes({ q: {} }, 'connection'), false);
   assert.equal(exposes({ q: { view: 'computer' } }, 'connection'), true);
   for (const view of ['constructor', '__proto__', 'missing']) {

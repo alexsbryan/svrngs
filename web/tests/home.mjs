@@ -98,9 +98,9 @@ try {
   // group's index read (v1-keeper-office (b): the removals;
   // REVIEW-audit-v1ui-auto-1: a group's section is drawn before its index,
   // which a loaded host read empty). Layout A drew one page whose address
-  // came last; the one layout draws the address on This computer alone.
+  // came last; the address now appears on This computer and Settings.
   const drawn = async () => {
-    if (new URL(page.url()).searchParams.get('view') === 'computer')
+    if (['computer', 'settings'].includes(new URL(page.url()).searchParams.get('view')))
       await page.locator('#home p.address').waitFor({ timeout: HANG_GUARD_MS });
     await atRest('#home > :not([hidden])');
   };
@@ -141,7 +141,10 @@ try {
     // `stays` 'opens': a fold's summary clicked open, as a person opens a
     // program found to lend it. It changes no words, so none is waited for.
     if (stays === 'opens') {
-      await page.locator(selector).first().click({ timeout: HANG_GUARD_MS });
+      const summary = page.locator(selector).first();
+      const batch = summary.locator('xpath=ancestor::details[@name="program" and not(@open)]');
+      if (await batch.count()) await batch.locator(':scope > summary').click();
+      await summary.click({ timeout: HANG_GUARD_MS });
       continue;
     }
     // `stays` 'reads': what the boxes `selector` names hold now, into `values`.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// RUNNING, the machine of Lend apps, in "What you lend" (what-you-lend.js
+// RUNNING, the machine of Share and a managed program’s Lend (what-you-lend.js
 // `Lending`): what runs on this computer and is not lent yet, as /running
 // answers it, UDP ports among them, and why those can't be listed. It looks only when the person presses Look, as often as they
 // like, never as the page loads: the look knocks at every address here,
@@ -134,8 +134,12 @@ export const RUNNING = {
           type: 'looked',
           n: serial,
           found: running.map((row) => {
-            const program = row.answer?.program;
-            return { ...row, program: program && named.includes(program) ? program : null };
+            const program = row.answer?.program ?? '';
+            const known = named.includes(program);
+            if (kept?.name) row = { ...row, name: kept.name };
+            else if (kept && !row.kind && !known && /^[a-zA-Z0-9_-]+$/.test(program))
+              return { ...row, program, name: `${program}-${row.port}` };
+            return { ...row, program: known ? program : null };
           }),
           unlisted,
           kept,

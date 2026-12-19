@@ -148,7 +148,7 @@ front of what it refuses.
 - **The terminal waits after `svrngs share`**, its last line asking about a
   password. Press Enter if the program takes none.
 - ***"No other apps found. Start one, then look again."***
-  Start the program you want to lend, then press **Lend an app** again.
+  Start the program you want to lend, then press **Look again**.
 - ***"You already lend something called jellyfin: give it another name."***
   Use `--name` with `svrngs share`, or stop lending the other one first.
 - ***"Give it a name and say which program it is first: svrngs does not know what runs there."***

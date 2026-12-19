@@ -221,11 +221,15 @@ try {
     assert.equal(await page.locator('#intro').isVisible(), intro, `${name}: intro`);
     assert.equal(
       await button.count(),
-      foot || name === 'settings' ? 1 : 0,
+      name === 'settings' ? 1 : 0,
       `${name}: the connection button`,
     );
     assert.equal(await page.locator('#home p.address').count(), foot ? 1 : 0, `${name}: address`);
-    assert.equal(await page.locator('#again').isVisible(), foot, `${name}: how it opens again`);
+    assert.equal(
+      await page.locator('#again').isVisible(),
+      name === 'computer',
+      `${name}: how it opens again`,
+    );
   };
   const ROOTS = ['All your groups', 'Share', 'This computer', 'Settings'];
   const inventory = async (selector) => {
@@ -401,6 +405,11 @@ try {
   assert.equal(await looked(), '');
   assert.equal(await page.locator('#running summary:visible').count(), 11);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await source.fill(':5708');
+  assert.equal(await page.locator('#running summary').count(), 1);
+  await source.press('Enter');
+  assert.equal(await looked(), '');
+  await page.locator('#running output').getByText('1 / 29').waitFor();
   await page.setViewportSize(original);
   await back.click();
   await shared.waitFor();
@@ -574,14 +583,14 @@ try {
       .isVisible(),
     true,
   );
-  await shows('This computer', { foot: true });
+  await shows('settings', { foot: true });
   assert.equal(
     await page.locator('#home p.address').textContent(),
     `Your home page, the same address each time svrngs starts: ${origin}/`,
   );
   for (const [view, names] of Object.entries({
-    computer: ['acts', 'lent'],
-    settings: ['acts', 'network'],
+    computer: ['lent'],
+    settings: ['acts', 'network', 'lending'],
     share: ['lent'],
     open: ['open'],
     join: ['join'],
@@ -593,7 +602,16 @@ try {
       await page.locator(`#${name}`).waitFor();
       await drawn(`#${name}`, `${name} draws its controls`);
     }
-    await shows(view, { foot: view === 'computer' });
+    if (view === 'computer') {
+      assert.equal(
+        await page
+          .locator('#network:visible, #acts:visible, #lending:visible, #share-source')
+          .count(),
+        0,
+      );
+      assert.equal(await page.locator('#lent a.share').getAttribute('href'), '/?view=share');
+    }
+    await shows(view, { foot: ['settings', 'computer'].includes(view) });
     assert.equal(await page.locator('#home > section[id^="group-"]:visible').count(), 0);
   }
 
@@ -609,10 +627,10 @@ try {
   await page.getByText('You’re in House', { exact: false }).waitFor();
   assert.equal(await nav.isVisible(), true);
 
-  // The button's answer lands on This computer, beside the button, said once.
-  await visit('?view=computer');
+  // The button's answer lands in Settings, beside the button, said once.
+  await visit('?view=settings');
   await page.getByRole('button', { name: 'Check the connection', exact: true }).click();
-  await page.waitForURL(`${origin}/?view=computer`);
+  await page.waitForURL(`${origin}/?view=settings`);
   const answer = page.locator('#network [role="status"]');
   // Its answer is a state, in a badge (#25); case aside, as a badge is drawn
   // in capitals.
@@ -626,7 +644,7 @@ try {
     'not at the top',
   );
   await page.locator('#home p.address').waitFor();
-  await shows('the answered button', { foot: true });
+  await shows('settings', { foot: true });
   await page.reload();
   await page.locator('#home p.address').waitFor();
   assert.equal(await answer.textContent(), '', 'said once');

@@ -182,6 +182,9 @@ const reading = (state, message) => {
  */
 export const first = ({ pathname, search, origin, hash }) => {
   const query = Object.fromEntries(new URLSearchParams(search));
+  // Older links and form redirects point at the former home of network and security.
+  const settings = ['review', 'stopped', ...Object.keys(CHECKED)].some((key) => key in query);
+  if (query.view === 'computer' && !query.lend && settings) query.view = 'settings';
   if (pathname === '/' && !query.screen && hash.startsWith('#group-'))
     query.welcome = hash.slice(7);
   return {

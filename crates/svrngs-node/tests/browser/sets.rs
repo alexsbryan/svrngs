@@ -124,7 +124,7 @@ async fn a_friend_connects_to_a_set_once_and_stops_it_once(engine: Engine) {
     drop((ada, cy));
 }
 
-/// A UDP program on ada's computer at a port Lend apps offers (share.rs `OFFERED`), and a TCP one, held while the
+/// A UDP program on ada's computer at a port Find apps here offers (share.rs `OFFERED`), and a TCP one, held while the
 /// test runs.
 async fn a_game_here() -> (UdpSocket, tokio::net::TcpListener) {
     for port in 20_000..30_000 {
@@ -136,7 +136,7 @@ async fn a_game_here() -> (UdpSocket, tokio::net::TcpListener) {
 }
 
 in_both_engines!(
-    /// **Lend apps lends a game's ports** (GIVE §6.1): a UDP row is a port, a TCP row asks a page or a port. To
+    /// **Find apps here lends a game's ports** (GIVE §6.1): a UDP row is a port, a TCP row asks a page or a port. To
     /// plant: `raw` never sent.
     the_home_page_lends_a_game_s_udp_and_tcp_ports
 );
@@ -157,19 +157,19 @@ async fn the_home_page_lends_a_game_s_udp_and_tcp_ports(engine: Engine) {
     let press = |row: &str, words: &str| json!([format!("{row} button"), null, true, words]);
     let fill = |row: &str, key: &str, value: &str| json!([format!("{row} [name={key}]"), value]);
     let mut steps = vec![json!([
-        "#lent > header button:has-text('Lend apps')",
+        "#lent > header button:has-text('Find apps here')",
         null,
         true,
         format!("UDP port {udp}")
     ])];
     for (row, name, port) in [
         (
-            format!("#running li:has-text('UDP port {udp}')"),
+            format!("#running li:has(> details > summary:has-text('UDP port {udp}'))"),
             format!("{game}-udp"),
             udp,
         ),
         (
-            format!("#running li:has-text('localhost:{tcp}')"),
+            format!("#running li:has(> details > summary:has-text('localhost:{tcp}'))"),
             format!("{game}-tcp"),
             tcp,
         ),
@@ -189,7 +189,7 @@ async fn the_home_page_lends_a_game_s_udp_and_tcp_ports(engine: Engine) {
     let seen = home_page(
         engine,
         &ada,
-        json!({ "at": COMPUTER, "all": "#lent", "do": steps }),
+        json!({ "at": SHARE, "all": "#lent", "do": steps }),
     )
     .await;
     for (name, raw, port) in [("udp", Raw::Udp, udp), ("tcp", Raw::Tcp, tcp)] {
