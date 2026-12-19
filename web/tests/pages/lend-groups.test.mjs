@@ -442,6 +442,24 @@ for (const n of NAMES)
     assert.match(refused.said, /more than 0, or empty for no limit/);
   });
 
+test('editing a bound while a preview loads requires a new review before Yes', () => {
+  const draw = (token) => ({ type: 'drawn', drawn: { review: { token }, said: token, terms: '' } });
+  const [edited] = run(
+    LEND,
+    { ...NEW, groups: ['house'] },
+    { type: 'lend', preview: true },
+    { type: 'typed', field: 'until', value: 'tonight' },
+    draw('week'),
+  );
+  assert.equal(edited.review, undefined);
+  assert.equal(edited.said, '');
+  const press = { type: 'lend' };
+  const [, [[next], , [yes]]] = run(LEND, edited, press, draw('tonight'), press);
+  assert.equal(next.token, undefined);
+  assert.equal(next.ends, new Date().setHours(24, 0, 0, 0) / 1000);
+  assert.deepEqual([yes.token, yes.ends], ['tonight', next.ends]);
+});
+
 test('a delayed automatic review cannot confirm an offer already on screen', () => {
   const offer = { ...NEW, groups: ['house'], review: { token: 'reviewed' } };
   const step = LEND.step(offer, { type: 'lend', preview: true });

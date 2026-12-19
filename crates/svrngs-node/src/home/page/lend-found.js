@@ -51,6 +51,7 @@ import { endAt } from '../question.js?v=__VERSION__';
  * @property {string[]} [requires] the groups whose agreement its commands need as well, by id
  * @property {string} [many] how many at a time, as typed, empty for any number
  * @property {string} [until] the end picked (question.js `UNTIL`)
+ * @property {boolean} [edited] whether a change invalidated the latest review, even if its reply is still on the way
  * @property {number | null} [ends] that end as an instant, fixed at the press its review read back
  * @property {Shown} [l]
  */
@@ -74,7 +75,7 @@ import { endAt } from '../question.js?v=__VERSION__';
  * The messages a program found takes: its name or what it is typed; a
  * group ticked or unticked, by its stable id; Lend pressed; it lent; HOME
  * told; or the lend refused, with why.
- * @typedef {{ type: 'typed', field: 'name' | 'kind' | 'raw' | 'keeps' | `allowance ${string}` | `how ${string}` | `when ${string}`, value: string }
+ * @typedef {{ type: 'typed', field: 'name' | 'kind' | 'raw' | 'keeps' | 'many' | 'until' | `allowance ${string}` | `how ${string}` | `when ${string}`, value: string }
  *   | { type: 'choose', id: string, on: boolean }
  *   | { type: 'save', on: boolean }
  *   | { type: 'lend', preview?: boolean }
@@ -89,12 +90,13 @@ import { endAt } from '../question.js?v=__VERSION__';
  * The effects its step answers: the port lent, by the name and kind
  * typed, `null` where none is, to the groups chosen, by their stable ids;
  * and HOME told to read the groups again.
- * @typedef {{ run: 'lend', port: number, raw: string | null, name: string | null, kind: string | null, groups: string[], terms: string | null, pid: number | null, start: number | null, token?: string, keeps: string | null, save: boolean, says: any, allowances: [any, number | null][], requires: string[], failed: 'refused' }
+ * @typedef {{ run: 'lend', port: number, raw: string | null, name: string | null, kind: string | null, groups: string[], terms: string | null, pid: number | null, start: number | null, token?: string, keeps: string | null, save: boolean, says: any, limit: number | null, ends: number | null, allowances: [any, number | null][], requires: string[], failed: 'refused' }
  *   | { run: 'again', failed: 'told' }} Effect
  */
 
 // A lend's review, let go when a word is typed or a tick changes.
-const UNSAID = { said: '', terms: undefined, review: undefined, ask: undefined, keeps: undefined };
+const REREAD = { said: '', review: undefined, edited: true };
+const UNSAID = { ...REREAD, terms: undefined, ask: undefined, keeps: undefined };
 // Said where an allowance typed with a review is not one.
 const NO_AMOUNT = 'Say how much each person may use: more than 0, or empty for no limit.';
 // Said where how many at a time typed is no count.
@@ -175,7 +177,7 @@ function submit(state, preview) {
     return go(state, {}, { said: NO_AMOUNT });
   if (!/^([1-9]\d*)?$/.test(state.many ?? '')) return go(state, {}, { said: HOW_MANY });
   const ends = state.review ? state.ends : endAt(state.until);
-  return go(state, { lend: 'lending' }, { ends }, lending({ ...state, ends }));
+  return go(state, { lend: 'lending' }, { ends, edited: false }, lending({ ...state, ends }));
 }
 
 /**
@@ -214,7 +216,7 @@ export const LEND = (home) => ({
           return go(state, {}, { [message.field]: message.value });
         // A bound typed lets the review alone go, to be read back: the paths typed and the terms drawn stay.
         if (/^(many|until|allowance )/.test(message.field))
-          return go(state, {}, { [message.field]: message.value, said: '', review: undefined });
+          return go(state, {}, { [message.field]: message.value, ...REREAD });
         return go(state, {}, { [message.field]: message.value, ...UNSAID });
       case 'save':
         return go(state, {}, { save: message.on });
@@ -227,6 +229,7 @@ export const LEND = (home) => ({
       case 'lent':
         return go(state, { lend: 'lent' }, { l: message.l }, { run: 'again', failed: 'told' });
       case 'drawn':
+        if (state.edited) return go(state, { lend: 'unlent' }, {});
         // What its lender typed outlasts a fresh review; else the paths offered.
         return go(
           state,

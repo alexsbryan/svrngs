@@ -276,9 +276,10 @@ it’s running. 2 at a time, 10 GB each, until Fri 25 Dec at 9:00 PM. You can
 change any of this, or stop, whenever you like.", each bound said whether
 or not one was chosen, and no amount where its door counts nothing. They
 are in the review's token (`plan::Terms::of`), so a yes holds only what was
-read back: a bound changed after a review lets it go on the page, and a yes
-to other bounds is answered with a fresh review, nothing lent. They are in
-the declaration as it is first published, so they hold from its first use.
+read back. Changing a bound invalidates the review even while it loads.
+If the confirmed bounds differ from the review, the node returns a fresh
+review and lends nothing. The first published declaration includes the
+bounds, so they hold from the first use.
 A declaration written where none was
 clears a hold left from a lend of its name before. Every change to a declaration — its groups, its limit, turning on
 sign-in, stopping it, sharing it again — holds that lend's lock (`locks/<lend>.lock`, `File::try_lock`)
