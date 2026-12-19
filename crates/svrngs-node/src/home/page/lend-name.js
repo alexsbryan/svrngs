@@ -95,21 +95,21 @@ export function LendName({ l: lend, by, g: group, s: state, me }) {
   const said = `${by} said-${id}`;
   const to = `/to?${new URLSearchParams({ lend: label(lend) })}`;
   const words = html`Open ${title}`;
+  const reads = lend.reads ?? [];
   const plain =
-    lend.reads && lend.reads.length > 0
+    reads.length > 0
       ? html`<${Reach} app=${label(lend)} words=${words} aria-describedby=${said} id=${`at-${id}`} />`
       : html`<a id=${`at-${id}`} href=${to} target="_blank" aria-describedby=${said}>${title}</a>`;
   const opener = lend.reading
-    ? html`<${Opening} app=${label(lend)} words=${words} reading=${lend.reading} kinds=${lend.reads ?? []} by=${said} id=${`at-${id}`} />`
+    ? html`<${Opening} app=${label(lend)} words=${words} reading=${lend.reading} kinds=${reads} by=${said} id=${`at-${id}`} />`
     : plain;
   // What opening it lets it do is the grid's caption, never said again
   // here; that it is on is the usual, so only that it is full, that its
   // program is not running on its lender's computer, or that its lender is
   // using it, is said.
   const full = `${opens(lend) === 'full' ? ' Full now.' : ''}${notRunning(lend)}${notReady(lend)}${inUse(lend)}${left(lend)}`;
-  const bringer = brought(lend, state.people, me);
   const ask = askAgain(lend);
   const says = { copy: `Copy a message to ${lend.person}`, copied: 'Copied.' };
   const copy = ask && html`<${Copy} text=${ask} words=${says} />${' '}`;
-  return html`${opener}${' '}<span id=${`said-${id}`}>${agreed(lend, group, [may(lend, group)])}${bringer}${full}</span>${' '}${copy}${address}`;
+  return html`${opener}${' '}<span id=${`said-${id}`}>${agreed(lend, group, [may(lend, group)])}${brought(lend, state.people, me)}${full}</span>${' '}${copy}${address}`;
 }
