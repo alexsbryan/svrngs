@@ -646,7 +646,7 @@ pub(crate) async fn offered(
             None => None,
         };
         let closed = held.map(|held| lend::Closed { held, first_judged });
-        let held_by_lender = mine::listed(door, &lend);
+        let (held_by_lender, ended) = (mine::listed(door, &lend), mine::ended(&lend).is_some());
         let holds = lend.port().filter(|_| lender).map(|_| lend::Held::of(lend.terms.limit));
         let in_set = lend.terms.part_of.is_some() || mains.contains(&lend.name);
         let usual = lend.usual().filter(|_| in_set);
@@ -686,6 +686,8 @@ pub(crate) async fn offered(
             trusts: lend.terms.keys.iter().filter(|_| lender).map(|k| k.name.clone()).collect(),
             measured,
             given,
+            ends: lend.terms.ends,
+            ended,
             mine: held_by_lender,
             holds,
             links: lend.terms.links,

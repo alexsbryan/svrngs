@@ -218,15 +218,7 @@ async fn the_byte_allowance_holds_the_same_under_names_no_code_has_seen() {
 
 /// What `lend`'s own list tells the member dialing at `at` of their allowance: `given`, absent as null.
 async fn given(at: SocketAddr, lend: &str) -> serde_json::Value {
-    let reply = ask(at, "GET", "/lends", "x-svrngs-version: 5\r\n").await;
-    let body = reply.text.split_once("\r\n\r\n").map_or("", |(_, b)| b);
-    let lends: serde_json::Value = serde_json::from_str(body).expect(&reply.text);
-    let listed = lends["lends"].as_array().expect(&reply.text);
-    let lend = listed
-        .iter()
-        .find(|l| l["name"] == lend)
-        .expect(&reply.text);
-    lend["given"].clone()
+    super::live::entry(at, lend).await["given"].clone()
 }
 
 /// A friend's list says what they have left, the same on each device; the refusal is in its lender's unit. Planted: a

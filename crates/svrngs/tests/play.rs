@@ -238,6 +238,66 @@ async fn play_opens_a_lent_port_at_its_kept_address_udp_or_tcp() {
     );
 }
 
+/// Past its end a lent port carries nothing, TCP or UDP, and an open connection is cut. Planted: the end left out of
+/// door/mine.rs `facing`, `past_grace`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lent_port_past_its_end_carries_nothing_and_what_is_open_is_cut() {
+    let (sam_dir, alex_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (_sam, alex, _) = house(sam_dir.path(), alex_dir.path()).await;
+    let lends = svrngs_node::lend::lends_dir(sam_dir.path());
+    std::fs::create_dir_all(&lends).unwrap();
+    let groups: Vec<_> = (svrngs::group::groups(sam_dir.path()).iter())
+        .map(|s| s.id())
+        .collect();
+    let ends = svrngs_node::door::unix_now().unwrap() + 6;
+    for (name, port, raw) in [
+        ("eudp", udp_echo().await, "udp"),
+        ("etcp", tcp_echo().await, "tcp"),
+    ] {
+        let body =
+            json!({ "port": port, "raw": raw, "kind": "echo", "groups": groups, "ends": ends });
+        let file = lends.join(format!("{name}.json"));
+        std::fs::write(file, svrngs_node::node::approving(&body)).unwrap();
+        let (status, on) = play(&alex, turn("on", name)).await;
+        assert_eq!(status, 200, "{on}");
+    }
+    let (udp, tcp) = (kept("eudp"), kept("etcp"));
+    let game = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let mut heard = vec![0; 64];
+    let mut echoed = async |said: &[u8], within: Duration| {
+        game.send_to(said, udp).await.unwrap();
+        matches!(timeout(within, game.recv_from(&mut heard)).await, Ok(Ok(_)))
+    };
+    assert!(
+        echoed(b"before", WAIT).await,
+        "UDP is carried before its end"
+    );
+    let mut program = TcpStream::connect(tcp).await.unwrap();
+    program.write_all(b"before").await.unwrap();
+    let read = timeout(WAIT, program.read_exact(&mut [0; 6])).await;
+    assert!(matches!(read, Ok(Ok(_))), "TCP is carried before its end");
+
+    // The open connection ends, by its lender's door: nothing else closes it.
+    let cut = timeout(WAIT, program.read(&mut [0; 1])).await;
+    assert!(matches!(cut, Ok(Ok(0) | Err(_))), "left open: {cut:?}");
+    let now = svrngs_node::door::unix_now().unwrap();
+    assert!(now >= ends, "cut {} s before its end", ends - now);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(
+        !echoed(b"after", Duration::from_secs(2)).await,
+        "UDP carried after its end"
+    );
+    let mut late = TcpStream::connect(tcp).await.unwrap();
+    late.write_all(b"after").await.unwrap();
+    let read = timeout(Duration::from_secs(2), late.read_exact(&mut [0; 5])).await;
+    assert!(!matches!(read, Ok(Ok(_))), "TCP carried after its end");
+    let said = within(|| async {
+        let (_, read) = play(&alex, None).await;
+        read.to_string().contains("Sam lent etcp until")
+    });
+    assert!(said.await, "Play says whose it was and that it ended");
+}
+
 /// Play restores both its usual port and a fixed port. Plant: the old
 /// Play ignores `local_port` and keeps listening on the usual port.
 #[tokio::test(flavor = "multi_thread")]

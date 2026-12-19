@@ -88,7 +88,9 @@ BUDGET = {
     # 48, approved by the operator 2026-12-18, after tightening the first working version's 59: 49,047.
     # Each person's use of an allowance in its lender's own list (GIVE_BUT_BOUNDED B): 20 of the 24 approved by the
     # operator 2026-12-18, the rest given back: 49,067.
-    ".": 49068,
+    # A lend can end, by every way in, changed on its page and by `share --for` (GIVE_BUT_BOUNDED C): 46, approved by
+    # the operator 2026-12-18, after tightening the first working version's 48: 49,113.
+    ".": 49114,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
@@ -117,7 +119,9 @@ BUDGET = {
     # approved by the operator 2026-12-18, after tightening the first working version's 29: 12,741.
     # The lender's row saying who has used it all, and each person's use on the lend's page (GIVE_BUT_BOUNDED B): 18
     # of the 20 approved by the operator 2026-12-18, the rest given back: 12,759.
-    "js": 12760,
+    # A lend's end on a friend's line and its lender's row and page: add, change, lend again (GIVE_BUT_BOUNDED C): 31,
+    # approved by the operator 2026-12-18, after tightening the 35 that first passed the typed lint: 12,790.
+    "js": 12791,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

@@ -788,6 +788,63 @@ async fn an_allowance_is_set_started_again_and_cleared_from_the_lend_s_row() {
     }
 }
 
+/// **A lend's end is added, changed and taken off; lending again starts amounts again only where the press says so**
+/// (GIVE C). Planted: a silent reset.
+#[tokio::test]
+async fn a_lend_s_end_is_changed_and_lending_again_starts_amounts_again_only_where_said() {
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (_alex, sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
+    tokio::time::timeout(timing::HANG_GUARD, sam.round())
+        .await
+        .expect("Sam's computer hears it lets Sam in");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    key_stand_in(listener);
+    on_wire::forward(&sam, port);
+    let at = lend::lends_dir(sam_dir.path());
+    std::fs::create_dir_all(&at).unwrap();
+    let amount = serde_json::json!({ "measure": "http-body-out", "per_person": 5, "reset": "explicit", "period": 2 });
+    let body = serde_json::json!({ "port": port, "kind": "k", "limit": 2, "groups": [NS], "allowances": [amount] });
+    std::fs::write(at.join("film.json"), svrngs_node::node::approving(&body)).unwrap();
+    let (browser, home) = (
+        &Browser::of(&sam),
+        format!("svrngs.localhost:{}", sam.api_addr().port()),
+    );
+    let own =
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{home}\r\n");
+    let film = lend::LendName::parse("film").unwrap();
+    let kept = || {
+        let terms = lend::read(sam_dir.path(), &film).unwrap().unwrap().terms;
+        let amount = terms
+            .allowances
+            .first()
+            .map(|a| (a.period, a.per_person.get()));
+        let groups = terms.audience.ids().map(<[String]>::to_vec);
+        (terms.ends, amount, terms.limit.map(|n| n.get()), groups)
+    };
+    let rest = |ends, period| (ends, Some((period, 5)), Some(2), Some(vec![NS.to_string()]));
+    let week = svrngs_node::door::unix_now().unwrap() + 7 * 86_400;
+    assert_eq!(kept(), rest(None, 2), "as lent before svrngs knew an end");
+    for (to, status, ends, period) in [
+        (format!("[{week},false]"), 204, Some(week), 2),
+        ("[1,false]".to_string(), 400, Some(week), 2),
+        (format!("[{},true]", week + 60), 204, Some(week + 60), 3),
+        ("[null,false]".to_string(), 204, None, 3),
+    ] {
+        let change = format!(r#"{{"lend":"film","to":{{"ends":{to}}}}}"#);
+        let said = ask(browser, "POST", &home, "/lent", &own, &change).await;
+        assert_eq!(said.status, status, "{to}: {}", said.body);
+        assert_eq!(kept(), rest(ends, period), "{to}");
+        if status == 400 {
+            assert!(said.body.contains("Pick a later one"), "{}", said.body);
+        }
+        let listed = ask(browser, "GET", &home, "/lent", &own, "").await.json();
+        let row = &listed["lent"][0];
+        let told = (row["ends"].as_i64(), row.get("ended"));
+        assert_eq!(told, (ends, None), "{to}: {row:#}");
+    }
+}
+
 /// **Declared units and readings are offered on a lend's row**, others refused. Planted: the declares check skipped.
 #[tokio::test]
 async fn what_a_service_declares_is_offered_and_nothing_else_is_kept() {
