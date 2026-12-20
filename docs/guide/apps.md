@@ -72,14 +72,16 @@ owed $36.00."* or *"You’re square with everyone."* Below it:
   of yours is a button, such as **Say you paid Kim $18.00**.
 - **Payments recorded**: payments people said they made. Whoever recorded
   one can take it back with **Undo payment record**.
-- **What people paid for**: each expense, who paid and who it's split
-  between. If you were there but weren't named, press **Say you were in on
-  pizza**.
+- **What people paid for**: each expense, its date, who paid and who
+  it's split between. If you were there but weren't named, press **Say you
+  were in on pizza**. Under your own, **Change or delete pizza** opens its
+  form. A change asks everyone in on it again, since they said yes to
+  another amount.
 
 Amounts are dollars and cents, such as `12.50`. An expense splits evenly
 between the payer and everyone who said yes; a leftover cent goes to one of
-them, the same on everyone's page. Only you can change what you added. The
-page checks for new entries every 5 seconds.
+them, the same on everyone's page. Only you can change or delete what you
+added. The page checks for new entries every 5 seconds.
 
 ## Events: plan a night
 

@@ -510,3 +510,52 @@ test('the payer names people by name, never themselves, never twice: else the ex
     assert.deepEqual(fold([pizza]).balances, {});
   }
 });
+
+// The record's log, as `GET /v1/rail/log` answers it: each op by `person`, at `ts_unix` 7 unless said.
+const logged = (id, person, extra) => ({ id, actor: 'k1', person, seq: 0, ts_unix: 7, ...extra });
+
+test('an expense its payer takes back goes with every yes and "not me" to it, and leaves no gap', () => {
+  const pizza = { kind: EXPENSE, amount_cents: 6000, description: 'pizza', named: ['ama', 'bo'] };
+  const log = {
+    ops: [
+      logged('o1', 'sam', { payload: pizza, voided: true }),
+      logged('o2', 'ama', { payload: { kind: SHARE, expense: 'o1' } }),
+      logged('o3', 'bo', { payload: { kind: NOT_IN, expense: 'o1' } }),
+      logged('o4', 'sam', { corrects: 'o1' }),
+      // An expense named by a list is no expense, and still a gap.
+      logged('o5', 'cy', { payload: { kind: SHARE, expense: ['o1'] } }),
+    ],
+  };
+  const state = fold(actsOf(log));
+  assert.deepEqual([state.balances, state.expenses], [{}, {}]);
+  assert.deepEqual(
+    state.gaps.map((g) => [g.code, g.id]),
+    [['no_expense', 'o5']],
+  );
+});
+
+test('a changed expense asks again: a yes to the old amount counts for nothing, and the new one waits on whom it names', () => {
+  const pizza = (cents, extra) => ({
+    kind: EXPENSE,
+    amount_cents: cents,
+    description: 'pizza',
+    ...extra,
+  });
+  const ops = [
+    logged('o1', 'sam', { payload: pizza(6000), voided: true }),
+    logged('o2', 'ama', { payload: { kind: SHARE, expense: 'o1' } }),
+    logged('o3', 'sam', { corrects: 'o1', payload: pizza(9000, { named: ['ama'] }) }),
+  ];
+  const changed = fold(actsOf({ ops }));
+  assert.deepEqual(changed.balances, { sam: 0 }, 'Ama said yes to $60.00, not to $90.00');
+  assert.deepEqual(changed.gaps, []);
+  assert.deepEqual(Object.keys(changed.expenses), ['o3']);
+  assert.deepEqual(changed.expenses.o3.waiting, { ama: true });
+  const yes = logged('o4', 'ama', { payload: { kind: SHARE, expense: 'o3' } });
+  assert.deepEqual(fold(actsOf({ ops: [...ops, yes] })).balances, { sam: 4500, ama: -4500 });
+});
+
+test('each expense keeps when it was written, from its own act', () => {
+  const pizza = paid(SAM, 6000, 'pizza', 1_792_000_000);
+  assert.equal(fold([pizza]).expenses[pizza.id].at, 1_792_000_000);
+});

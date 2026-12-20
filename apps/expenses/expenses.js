@@ -33,7 +33,10 @@
 // `actsOf` reads every act, voided ones too, and decides the voids itself, as
 // Events' fold does (apps/events/events.js, `voids`): Sam can fix the amount
 // he paid, and no one else can erase it. Anyone else's correction is a gap,
-// and changes nothing.
+// and changes nothing. A payer's correction takes the expense back, with every
+// yes and "not me" to it: those answered an amount that is gone, so they are
+// void, never a gap. A change is a new expense under the correction's id, and
+// asks again whom it names: the page names whoever said yes or had yet to say.
 //
 // **The remainder goes to whoever sorts first.** $10.00 three ways is
 // 334/333/333, never 333/333/333 with a penny evaporating. The rule is
@@ -236,8 +239,13 @@ export function actsOf(log) {
       corrects: o.corrects ?? null,
     }));
   const { voided, uncounted } = voids(acts);
+  // A yes or a "not me" to an expense its payer took back or changed answered what is gone: gone with it, never a gap.
+  const moot = (a) =>
+    (a.op?.kind === SHARE || a.op?.kind === NOT_IN) &&
+    has(voided, a.op.expense) &&
+    voided[a.op.expense] === EXPENSE;
   return acts
-    .filter((a) => !has(voided, a.id) && (a.op != null || has(uncounted, a.id)))
+    .filter((a) => !has(voided, a.id) && !moot(a) && (a.op != null || has(uncounted, a.id)))
     .map(({ corrects, ...a }) => (has(uncounted, a.id) ? { ...a, uncounted: uncounted[a.id] } : a));
 }
 
@@ -248,9 +256,9 @@ export function actsOf(log) {
 const same = (a, b) => (a.key && b.key ? a.key === b.key : a.by === b.by);
 
 /**
- * The acts voided, each by its own author's correction, and the corrections
- * that count for nothing, each with its gap: one by someone else, or of an
- * act this copy does not hold.
+ * The acts voided, each by its own author's correction, with the kind each
+ * was, and the corrections that count for nothing, each with its gap: one by
+ * someone else, or of an act this copy does not hold.
  */
 function voids(acts) {
   const byId = {};
@@ -261,7 +269,7 @@ function voids(acts) {
     if (c.corrects == null) continue;
     const was = has(byId, c.corrects) ? byId[c.corrects] : null;
     if (was && same(was, c)) {
-      voided[c.corrects] = true;
+      voided[c.corrects] = was.op?.kind ?? null;
     } else {
       uncounted[c.id] = was
         ? gap(
@@ -309,11 +317,12 @@ export function reduce(state, act) {
   };
 
   if (op.kind === EXPENSE) {
-    // `vias`: whose computer wrote each person's part, where it was someone else's.
+    // `vias`: whose computer wrote each person's part, where it was someone else's; `at`, the act's own time.
     const e = {
       payer: me,
       amount_cents: op.amount_cents,
       description: op.description.trim(),
+      at: ts,
       participants: [me],
       vias: via ? { [me]: via } : {},
       waiting: {},
