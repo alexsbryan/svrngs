@@ -255,6 +255,11 @@ your app is left off the list until it's fixed.
   for nobody else until they press **Open the new version**. Your own change
   runs for you at once, so you can edit and reload; once someone else's
   change is in it too, you're asked like everyone.
+- **Grow your entries by a new kind, never a new field.** Until everyone
+  says yes, older and newer copies read the same entries. An older copy
+  drops an entry with a field it doesn't know, or reads it wrong; an entry
+  of a kind it doesn't know, it skips and says so. Events keeps `event` as
+  it was and puts a start, details and cancelling in a second kind, `plan`.
 - **Check an entry before you send it**, as Money and Events do: it stays
   in the record for good.
 - **Keep your files out of svrngs's paths.** Every path at your app's

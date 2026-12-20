@@ -290,3 +290,30 @@ test("an answer another person's computer wrote says whose", async () => {
   assert.match(said(page.html), /^sam is hosting\.$/m, "Sam's own post says nothing more");
   assert.doesNotMatch(said(page.html), NOT_SAID);
 });
+
+test("the host's plan, a newer act, is read: calling it off is said, and every answer kept", async () => {
+  const event = {
+    kind: 'event',
+    event: 'fedcba9876543210',
+    what: 'picnic',
+    when: 'Sat',
+    where: '',
+  };
+  const plan = { kind: 'plan', event: event.event, start: 1_800_000_000, cancelled: true };
+  const page = browser(
+    serve({
+      house: [
+        { id: 'a', ts_unix: 1000, person: 'sam', payload: event },
+        { id: 'b', ts_unix: 1100, person: 'bo', payload: { kind: 'coming', event: event.event } },
+        { id: 'c', ts_unix: 1200, person: 'sam', payload: plan },
+      ],
+    }),
+  );
+  await page.open('bo', `/g/house/e/${event.event}`);
+  assert.match(said(page.html), /^picnic\nCancelled\.\nSat$/m);
+  assert.deepEqual(
+    lists(page.html).map(({ coming }) => coming),
+    [['bo']],
+  );
+  assert.doesNotMatch(said(page.html), /can't be counted|newer version/);
+});

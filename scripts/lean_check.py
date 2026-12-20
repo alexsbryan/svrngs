@@ -56,7 +56,8 @@ BUDGET = {
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # Events' economizing pass (the lent server's cross-group view moved beside it; one validate call) cut 18: 12,416.
-    "js": 12417,
+    # Events at Luma's lean core, 134, of the operator's +300 for Money and Events (canon work.lean-apps): 12,550.
+    "js": 12551,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

@@ -1,7 +1,7 @@
 // The Events canary (DESIGN §5 "The canaries"; events-app (c)): each
 // person's computer holds one group's record; everyone answers through their
 // own computer's loopback API, a correction voids, and every copy folds, with
-// events.js, to the same event, who is coming and who came — the ones the acts say; and a second
+// events.js, to the same event, its host's plan, who is coming and who came — the ones the acts say; and a second
 // group, on Sam's computer alone, holds the same event and none of the
 // first's answers. It uses only what DESIGN §3 says an app gets: the people,
 // and the record over loopback.
@@ -18,7 +18,7 @@ import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual as same } from 'node:util';
 
 import { HANG_GUARD_MS } from '../../web/tests/timing.mjs';
-import { CAME, COMING, EVENT, actsOf, fold } from './events.js';
+import { CAME, COMING, EVENT, PLAN, actsOf, fold } from './events.js';
 import { svrngs } from './svrngs.mjs';
 
 const [group, second, samAt, alexAt, boAt, cyAt] = process.argv.slice(2);
@@ -112,6 +112,10 @@ async function main() {
   // Bo came, and says Maya came.
   await record(BO, { kind: CAME, event });
   await record(BO, { kind: CAME, event, guest: 'Maya' });
+  // Sam gives it a start and details, then moves it an hour on: a correction of the plan, Sam's own.
+  const details = 'Bring a dish.';
+  const planned = await record(SAM, { kind: PLAN, event, start: 1_800_000_000, details });
+  const moved = await correct(SAM, planned, { kind: PLAN, event, start: 1_800_003_600, details });
   // In the second group, Sam is coming.
   await record(SAM, { kind: COMING, event }, second);
 
@@ -144,6 +148,7 @@ async function main() {
     what: 'dinner',
     when: 'Friday 7',
     where: 'the house',
+    plan: { id: moved, start: 1_800_003_600, end: null, details, cancelled: false },
     coming: { alex: [], bo: ['Maya'] },
     came: ['bo'],
     guests_came: { bo: ['Maya'] },

@@ -84,13 +84,17 @@ page checks for new entries every 5 seconds.
 ## Events: plan a night
 
 Sam opens **Events** and, under **Post an event**, fills in **What**
-(`Games night`), **When** (`Saturday 8pm`) and **Where** (`Sam's`), then
-presses **Post it to your group**. Everyone in the group sees it, and
-**Share event** gives a link that opens just that event.
+(`Games night`), **Starts** (Saturday, 8 pm), **Where** (`Sam's`) and, if
+she likes, **Ends** and **Details**, then presses **Post it to your
+group**. Everyone in the group sees it in their own time zone, soonest
+first, with past events folded away. **Share event** gives a link that
+opens just that event, **Add to calendar** saves it to your calendar, and
+the place opens in a map.
 
 Bo presses **I’m coming**, and can add a friend's name under **Bringing
-someone?** first. Sam can **Edit time or place** without losing anyone's
-answer. **Take back my RSVP** takes Bo's name off, and **Say you came** is
+someone?** first. Sam can **Edit event** without losing anyone's answer,
+or **Cancel event**: everyone's answers stay, and **Undo cancel** brings
+it back. **Take back my RSVP** takes Bo's name off, and **Say you came** is
 under **After the event**.
 
 Each event lists *"Coming: …"* and *"Came: …"* by name. Nobody is shown

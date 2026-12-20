@@ -398,7 +398,8 @@ button{font:inherit;padding:.35em .9em;margin:.2em .3em .2em 0}.quiet{color:#666
     const e = here.answers.events[event];
     if (!e) throw new Said(404, `This event isn't in ${named(groups, group)}.`);
     const say = sayer(here.answers.names, groups.find((x) => x.id === group).people);
-    let body = `<h1>${esc(e.what)}</h1><p>${[e.when, e.where].filter(Boolean).map(esc).join(' · ')}</p><p class="quiet">${esc(say(e.host))}${e.via.host ? `${through([e.via.host])},` : ''} is hosting.</p>`;
+    // The host's plan, a newer act this page reads only for calling it off (events.js, `plan`).
+    let body = `<h1>${esc(e.what)}</h1>${e.plan?.cancelled ? '<p><strong>Cancelled.</strong></p>' : ''}<p>${[e.when, e.where].filter(Boolean).map(esc).join(' · ')}</p><p class="quiet">${esc(say(e.host))}${e.via.host ? `${through([e.via.host])},` : ''} is hosting.</p>`;
     if (e.host === id) {
       // The host's view: each group this computer holds where they host it.
       const all = [];
