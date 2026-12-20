@@ -20,6 +20,7 @@ import {
   COMING,
   EVENT,
   MAX_DETAILS,
+  MAX_WORDS,
   PLAN,
   actsOf,
   answers,
@@ -84,6 +85,11 @@ const planned = ({ start, end, details, cancelled }) => ({
   ...(cancelled && { cancelled }),
 });
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** A post's `when` said called off, or back on: what an older version shows of a cancel. */
+function offWhen(when, off) {
+  const on = when.replace(/^Cancelled: /, '');
+  return off ? `Cancelled: ${on}`.slice(0, MAX_WORDS) : on;
+}
 
 /** An event's fields, filled from `e` when its host edits it; a new post's alone have ids. */
 function fields(e) {
@@ -120,7 +126,7 @@ function filled(data, e) {
   const words = e?.plan?.start == null ? (e?.when ?? '') : '';
   const post = {
     what: data.get('what').trim(),
-    when: start === undefined ? words : span(start, end, true),
+    when: offWhen(start === undefined ? words : span(start, end, true), e?.plan?.cancelled),
     where: data.get('where').trim(),
   };
   return { post, plan: planned({ ...e?.plan, start, end, details: data.get('details').trim() }) };
@@ -292,8 +298,15 @@ function draw(read) {
       panel.dataset.edit = '';
       s.append(
         panel,
+        // The post says it too, as the plan's `cancelled` is a kind an older version can't read.
         button(off ? 'Undo cancel' : 'Cancel event', () =>
-          write([plan(e, event, { ...e.plan, cancelled: !off })]),
+          write([
+            {
+              corrects: e.post,
+              op: { kind: EVENT, event, what: e.what, where: e.where, when: offWhen(e.when, !off) },
+            },
+            plan(e, event, { ...e.plan, cancelled: !off }),
+          ]),
         ),
       );
     }

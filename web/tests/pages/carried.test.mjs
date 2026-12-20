@@ -482,13 +482,21 @@ test('Events, carried, posts ada’s party as hers and says she’s coming', asy
   ]);
 
   // Called off, its answers stay and no one answers it; then the host takes that back.
+  // The post says so too, for a copy of an older version, which cannot read the plan.
+  const edited = { ...post, what: 'a bigger party', where: 'Oak Street' };
   await page.press('section button', 'Cancel event');
-  assert.deepEqual(sent().slice(4), [{ corrects: 'op-1', op: { ...plan, cancelled: true } }]);
+  assert.deepEqual(sent().slice(4), [
+    { corrects: 'op-3', op: { ...edited, when: `Cancelled: ${post.when}` } },
+    { corrects: 'op-1', op: { ...plan, cancelled: true } },
+  ]);
   assert.ok(page.said().includes('Cancelled.') && page.said().includes('Coming: you.'));
   for (const gone of ['Take back my RSVP', 'Say you came', 'Add to calendar'])
     assert.ok(!page.said().includes(gone), page.said());
   await page.press('section button', 'Undo cancel');
-  assert.deepEqual(sent().slice(5), [{ corrects: 'op-4', op: plan }]);
+  assert.deepEqual(sent().slice(6), [
+    { corrects: 'op-4', op: edited },
+    { corrects: 'op-5', op: plan },
+  ]);
   assert.ok(!page.said().includes('Cancelled.') && page.said().includes('Take back my RSVP'));
 });
 
