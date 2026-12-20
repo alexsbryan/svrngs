@@ -182,23 +182,16 @@ export function validate(state, act) {
       ),
     );
   }
-  if (op.kind === EXPENSE && (typeof op.description !== 'string' || !op.description.trim())) {
+  const words = op.description;
+  if (op.kind === EXPENSE && (typeof words !== 'string' || !words.trim()))
     gaps.push(gap('no_description', 'an expense for nothing in particular'));
-  }
-  if (
-    op.kind === EXPENSE &&
-    typeof op.description === 'string' &&
-    op.description.length > MAX_WORDS
-  ) {
+  if (op.kind === EXPENSE && typeof words === 'string' && words.length > MAX_WORDS)
     gaps.push(gap('long_description', `a description over ${MAX_WORDS} characters`));
-  }
-  const named =
-    op.kind === EXPENSE && op.named !== undefined
-      ? Array.isArray(op.named)
-        ? op.named
-        : [null]
-      : [];
-  if (named.some((p, i) => !isKey(p) || p === by || named.indexOf(p) !== i))
+  const named = op.kind === EXPENSE && op.named !== undefined ? op.named : [];
+  if (
+    !Array.isArray(named) ||
+    named.some((p, i) => !isKey(p) || p === by || named.indexOf(p) !== i)
+  )
     gaps.push(gap('bad_named', 'naming someone who was in on it by no name, twice, or the payer'));
   if (
     op.kind === SETTLE &&

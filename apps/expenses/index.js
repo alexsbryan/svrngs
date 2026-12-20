@@ -62,6 +62,12 @@ function draw(read) {
   };
   const send = (op) => write([{ op }]);
   const mine = state.balances[me] ?? 0;
+  const standing =
+    mine > 0
+      ? `You’re owed ${money(mine)}.`
+      : mine < 0
+        ? `You owe ${money(-mine)}.`
+        : 'You’re square with everyone.';
   const owing = transfers(state.balances, state.names);
   // A payment says whom it pays by name, for an older Money, and by key.
   const paying = (t) => ({
@@ -205,18 +211,7 @@ function draw(read) {
     said,
     ...(asked.length ? [el('h2', 'Needs your answer'), ...asked] : []),
     el('h2', 'Confirmed balance'),
-    el(
-      'p',
-      '',
-      el(
-        'strong',
-        mine > 0
-          ? `You’re owed ${money(mine)}.`
-          : mine < 0
-            ? `You owe ${money(-mine)}.`
-            : 'You’re square with everyone.',
-      ),
-    ),
+    el('p', '', el('strong', standing)),
     ...(waiting.length
       ? [el('p', `Waiting for ${waiting.join(', ')}. Only confirmed shares count above.`)]
       : []),

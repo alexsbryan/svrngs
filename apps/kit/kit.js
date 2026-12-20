@@ -62,14 +62,10 @@ export function reader({ name, words, filling = () => false, onRead }) {
     if (n !== asked) return;
     if (r === null) return down(`${UNANSWERED}. This page will try again by itself.`);
     // A body that is not JSON is said as that, never read as nothing written.
-    const got = await r
-      .json()
-      .catch(
-        (e) => (
-          trace(name, 'the answer is not JSON', { status: r.status, error: String(e) }),
-          null
-        ),
-      );
+    const got = await r.json().catch((e) => {
+      trace(name, 'the answer is not JSON', { status: r.status, error: String(e) });
+      return null;
+    });
     trace(name, 'svrngs/acts answered', { status: r.status, ops: got?.ops?.length ?? null });
     if (n !== asked) return;
     if (!r.ok)

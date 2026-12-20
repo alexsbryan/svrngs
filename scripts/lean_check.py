@@ -55,7 +55,8 @@ BUDGET = {
     ".": 47599,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
-    "js": 12435,
+    # Money's economizing pass (canon work.lean-apps) cut 16: 12,418.
+    "js": 12419,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}
