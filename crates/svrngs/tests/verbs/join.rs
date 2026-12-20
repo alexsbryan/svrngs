@@ -1112,6 +1112,9 @@ impl cli::Here for Older {
     async fn bound(&self, _: &svrngs_node::lend::Lend) -> crate::Checked {
         unreachable!("a join dials no port")
     }
+    async fn says_itself(&self, _: std::num::NonZeroU16) -> cli::Itself {
+        unreachable!("a join dials no port")
+    }
     fn prompt(&self, _: &svrngs_node::lend::LendName, _: &str, _: bool) -> cli::Prompted {
         unreachable!("a join asks nothing at the terminal")
     }

@@ -95,7 +95,10 @@ BUDGET = {
     # Shared names reuse the change path. Its trace now lives with each change.
     # The operator approved up to 130 above main on 2026-12-18. Home device support and shared styles use 129.
     # Reusing the edit path for expiry and removing the duplicate scan and two-column layout leave 126 above main.
-    ".": 49269,
+    # The lender path on the command line: `share --each`, `--at-least`, `--more-than`, and what a service says of
+    # itself read as the page reads it: 58, approved by the operator 2026-12-18, after tightening the first 93: with
+    # the 126 above, 49,326.
+    ".": 49327,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.

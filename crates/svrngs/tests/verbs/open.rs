@@ -35,6 +35,9 @@ impl cli::Here for Opener<'_> {
     async fn bound(&self, lend: &svrngs_node::lend::Lend) -> crate::Checked {
         self.0.bound(lend).await
     }
+    async fn says_itself(&self, port: std::num::NonZeroU16) -> cli::Itself {
+        self.0.says_itself(port).await
+    }
     fn prompt(&self, n: &svrngs_node::lend::LendName, a: &str, s: bool) -> cli::Prompted {
         self.0.prompt(n, a, s)
     }

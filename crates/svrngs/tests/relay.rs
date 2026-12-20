@@ -725,7 +725,10 @@ async fn a_relay_at_an_address_is_plain_http_and_unlisted() {
         "an open relay --at lets a key through"
     );
 
-    assert!(!cli::USAGE.contains("--at"), "help lists --at");
+    // The flag as a whole word: `share --at-least` is another, and listed.
+    let flag = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    let listed = cli::USAGE.split(|c| !flag(c)).any(|word| word == "--at");
+    assert!(!listed, "help lists --at");
     let refused = |args: &[&str], says: &str| {
         let said = parse(args).unwrap_err();
         assert!(said.contains(says), "{args:?}: {said}");
