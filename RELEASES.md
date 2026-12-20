@@ -58,6 +58,151 @@ without duplicating membership, sign out and in, and open svrngs from
 Start. Check that a tampered download and an expired invitation are
 refused. Record the run under svrn-docs `rings/demo/runs/`.
 
+## V1.23.0, 20 December 2026
+
+V1.23.0 lets you give each friend an amount of what you lend and an end
+to it, in gigabytes or in a model's own tokens, lends a gadget you built,
+lets a group agree to the commands a shared machine takes, and opens and
+shares from the group's own page. A film your friends watch together now
+costs your connection about one copy.
+
+**Give each friend an amount, and an end.** Sam lends his film server to
+House. Before his first press, his home page asks how many at a time, how
+much per person and until when, the end starting a week from now. He types
+10 GB, and the review reads it back in one sentence: "House can use it
+while it’s running. Any number at a time, 10 GB each, until Sun 27 Dec at
+12:47 PM. You can change any of this, or stop, whenever you like." His yes
+holds exactly what it read. Sam's computer counts what each person is
+sent, Kim's desktop and her laptop drawing on one amount, and stops when
+it's used; the film server needs no change. Sam's page for the lend says
+who has used how much: "Kim 10 of 10 GB · Bo 10 of 10 GB." On Bo's page
+the line says "You’ve used the 10 GB Sam gives each person.", with **Copy
+a message to Sam** for House's chat; svrngs sends nothing itself. Sam
+presses **Start everyone again**, and after the next film Bo's line says
+"You have 6.2 of 10 GB left." **Set what each may use** changes the amount
+and keeps what each has used. A week on, the lend ends: nobody can open
+it, and **Lend again, and start everyone again** lends it once more. What
+you lent before this release has no amount and no end, and says "Lent
+until you stop it." with **Add an end**. At a terminal it's `svrngs share
+8096 --group House --each 10GB --for 7d`, read back in the same sentence.
+A friend on an older svrngs sees no balance; your computer still holds the
+amount. See [Give each person an amount, and an
+end](docs/guide/lend.md#give-each-person-an-amount-and-an-end).
+
+![Sam's home page lending film to House, GB per person set to 10. The review under Yes, lend it: House can use it while it’s running. Any number at a time, 10 GB each, until Sun 27 Dec. Sam's page for film: Kim and Bo have used all 10 GB, with Set what each may use, Start everyone again and Remove limit. Bo's House page: You’ve used the 10 GB Sam gives each person, and Copy a message to Sam. Sam presses Start everyone again, and Bo's page says You have 6.2 of 10 GB left.](docs/pictures/lend/amount.gif)
+
+**Give an amount in a model's own units.** Sam also lends House the model
+that runs on his computer. Its service says what it counts and what it
+reads, so his home page asks in those words: tokens per person, how long
+the model has sat idle, how much memory is free. He gives 100,000 tokens
+each, only once the model has been idle for 15 minutes and while more than
+8 GB is free, so his own work comes first. The review reads the amount
+back in tokens, and Bo's page says "100,000 tokens each." Kim's two
+computers spend one amount, and nothing goes past it. At a terminal it's
+`--each 100000tokens --at-least model.idle_seconds=15 --more-than
+memory.available_bytes=8`, each number in the unit the page shows. Spot,
+an example in svrngs's source, does the same for a model you pay a
+provider for: you lend it for the night without giving anyone your key,
+and see who used how many tokens, never what they wrote. Any service of
+yours gets this by saying what it counts and takes. See
+[Spot](apps/spot/README.md) and [Say what it counts and
+takes](docs/guide/build.md#say-what-it-counts-and-takes).
+
+![Sam's home page lending model to House: tokens per person, and under it Start each person’s request only while the model has sat idle 15 minutes and more than 8 GB is free. The review reading back 100000 tokens each, until a week from now. Bo's House page: Sam’s model, 100,000 tokens each, lent until Sun, Dec 27.](docs/pictures/lend/units.gif)
+
+**Lend a gadget you built.** Sam built a lamp on a Raspberry Pi that runs
+iroh, the networking library svrngs itself uses. When it starts it prints
+its ticket and a private line to copy,
+`share: svrngs share endpoint… --alpn demo/lamp/0 --pair 45biytkvzb…`.
+On House's page Sam presses **Share from this computer** and pastes the
+line. The page reads back the device and its protocol, "demo/lamp/0 ·
+Pairs to this computer. Stopping sharing keeps it paired.", with House
+ticked, and he presses **Pair & share**. The lamp takes its one-time code
+and from then on lets in Sam's computer alone, which stays on as its
+doorman: "Paired. The device accepted this computer. A second key was
+refused." Bo opens it from House's page like anything else lent there and
+presses **Turn it on**, and the lamp's own page says "The lamp is on." and
+"Asked by: Bo". At a terminal Sam pastes the same `svrngs share` line and
+adds `--program lamp --group House`. Nobody sets up a port, a VPN or a
+cloud account. Starters for a Raspberry Pi and an ESP32 board are in
+svrngs's source. See [Devices](docs/guide/build.md#devices).
+
+![A lamp's terminal printing its ticket and a share line: svrngs share endpoint…, --alpn demo/lamp/0, --pair and a code. Sam's Share with House page with the line pasted; then Device and its id, demo/lamp/0 · Pairs to this computer. Stopping sharing keeps it paired, House ticked, and Pair & share. Shared with House. Paired. The device accepted this computer. A second key was refused. Bo's House page listing Sam’s device under Shared apps. The lamp's own page: The lamp is on. Asked by: Bo, with Turn it off. The lamp's terminal since: paired, a second key refused, The lamp is on.](docs/pictures/lend/gadget.gif)
+
+**Commands a group must also agree to.** Sam lends his 3D printer to his
+friends, and wants the makerspace to agree before anyone sets its
+temperature. In the review, under **More settings**, he says Makerspace
+must also agree to its commands. When Kim asks, Sam copies a request from
+the lend's page into Makerspace's House rules, where it reads "Sam asks
+that Kim (…5f97f7) may set temperature (0 to 260 celsius) on Sam's
+printer". Makerspace decides it the way it decides everything, and the
+lend's page then says "Makerspace agreed: Kim may set temperature". Until
+it does, Sam's computer sends the printer none of Kim's commands. A house
+counts such a yes only when every entry in its rules is tied to one
+person's key. Where one isn't, it approves no commands, and its page and
+the lend's say which entry and why, for example "Makerspace can’t approve
+commands right now: two of its people are both called sam, and it counts
+by name."
+
+![Sam's home page lending printer to House, and under More settings: Before anyone can use its commands (set temperature, list files), these groups must also agree. Makerspace's House rules with Sam's request pasted in: Who, Kim; May, set temperature 0 to 260 celsius; and Propose this to your house. Makerspace's rules reading Approved: Sam asks that Kim may set temperature. Sam's page for printer saying Makerspace agreed: Kim may set temperature.](docs/pictures/lend/commands.gif)
+
+**Open and share from your group's page.** Kim opens House's page to share
+the recipes app she's building. Beside **Shared apps** she presses **Share
+from this computer** and pastes `http://localhost:5173`. The page finds
+her app there, with House ticked. **Review** reads back who can use it,
+how many at a time and until when, and she presses **Yes, lend it**.
+**Name it or manage access** opens the app's own page, where under **Name
+and icon** she types Recipes, picks ♥ and presses **Save name**. On Bo's
+House page it's "♥ Recipes", with who lends it and its first name beneath,
+"Kim’s node-5173 (node)"; its link and who can open it stay as they were.
+With nine or more apps on the page, **Find an app or lender** searches
+them, and **Browse by lender** sorts them by who lends them. See [Bring
+an app to your group](docs/guide/apps.md#bring-an-app-to-your-group).
+
+![House's page as Kim sees it, with Share from this computer beside Shared apps. She pastes http://localhost:5173 and the page finds node, at localhost:5173, House ticked, and Review → House. The review, above Yes, lend it: House can use it while it’s running. Any number at a time, with no limit on how much, until Sun 27 Dec. Lent to House, with Name it or manage access. The app's own page, Name and icon open: Display name for everyone holding ♥ Recipes, a row of symbols, and Save name. Bo's House page: ♥ Recipes, Kim’s node-5173 (node). A House page of nine apps with Find an app or lender, and Browse by lender open: Group apps (5), Kim (1), Bo (3).](docs/pictures/home/group-share.gif)
+
+Also in this release:
+
+- When several friends play the same film you lend, their computers pass
+  its parts to each other, so yours sends about one copy however many
+  watch: 1.1 copies of a 150 MB file to ten computers, in a test on
+  connections shaped like home ones. svrngs sends only as fast as your
+  upload can take without making your own calls wait. A part goes only to
+  a computer in a group you lent it to, only over a direct connection and
+  never through a relay, and the passing stops within about a minute of
+  your stopping the lend or removing someone. There is nothing to turn
+  on, and a large file in a shared folder reaches your group the same way.
+- A file copied or downloaded into a shared folder reaches the others
+  about a second after its last write, whole, never half-written. A
+  change of many thousands of files at once reaches the others, where it
+  could get stuck, and a directory reached through a link is never read.
+- A sensor or logger can't flood a group. A file that changes every second
+  goes out once a minute, and when a computer writes more than 600 changes
+  in an hour its shared folders and apps wait, with the home page saying
+  until when. A group with a long history stays as quick as a new one.
+- When two people edit the same file at the same moment, both versions
+  always reach both computers, one as a conflict copy.
+- An app your group shares opens while its folder is still syncing, where
+  the page could wait forever at "Reading your house’s rules…".
+- `svrngs share` says when a restart is carried: "If the same program
+  starts again, the share follows it." A share made from a script follows
+  its program too.
+- An entry you signed in a group's app while your pass refreshed is kept,
+  and an app is told a write is saved only once the computer it went to
+  counted it.
+- If you build apps: one document, `contract/svrngs.yaml`, says everything
+  an app can rely on, every answer says which version of it answered
+  (`x-svrngs-contract: 1.2`, and `GET /v1/contract`), every refusal has
+  one shape, and a route on its way out says so, with **Going** on your
+  home page listing which app still uses it. `svrngs.mjs` and
+  `standin.mjs` can be copied into a program under MIT or Apache-2.0. See
+  [The reference](docs/guide/build.md#the-reference).
+
+Update as you always do, with **Update and restart** on your home page or
+`svrngs update`; a package manager updates the package. Your phone's page
+updates itself. Everything you lend keeps working as it did, with no
+amount and no end until you add one.
+
 ## V1.22.0, 10 December 2026
 
 V1.22.0 lends a game's ports as one and keeps a lend working through

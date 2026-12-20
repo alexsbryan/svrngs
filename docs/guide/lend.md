@@ -138,6 +138,20 @@ svrngs share 8096 --limit 3 --group <group>
 
 Or press **Configure** on its line under **What you lend**, then **More settings**, type a number in **How many people at once:** and press **Let in this many**; **Let everyone in** takes the limit off. Someone counts as using it while a request of theirs runs and for 30 seconds after. The fourth person sees *"jellyfin is lent to 3 people at once, and 3 are using it now: try again when one stops. That number is the choice of the person who lends it, and they can change it."*
 
+## Give each person an amount, and an end
+
+```
+svrngs share 8096 --limit 2 --each 10GB --for 7d --group <group>
+```
+
+`--each` is how much each person may use, counted across all their computers; `--for` is how long it is lent, from now. Before anything is lent, `share` reads it back in one sentence: who can use it, how many at a time, how much each and until when, ending *"You can change any of this, or stop, whenever you like."* Your yes holds only what it read. The home page asks the same before your first press, **How many at a time**, an amount **per person** and **Until:**, which starts a week from now; **I stop it** lends it with no end.
+
+Your computer counts what each person is sent and stops when the amount is used, so the program you lend needs no change. A friend's line says *"You have 6.2 of 10 GB left."* When it's gone it says *"You’ve used the 10 GB Sam gives each person."*, with **Copy a message to Sam** for your group's chat; svrngs sends nothing itself.
+
+On its page under **What you lend** you see who used how much. **Set what each may use** changes the amount and keeps what each has used, **Start everyone again** gives everyone a new balance, and **Remove limit** takes the amount off. **Add an end** or **Change the end** sets when it closes. From its end nobody can open it, you included; it keeps its settings, and **Lend again, and start everyone again** lends it again.
+
+A service that counts something itself, such as a model's tokens, says so, and you give an amount in its unit: `--each 5000tokens`. One that takes readings can keep people out while a reading doesn't hold, `--at-least <reading>=<n>` or `--more-than <reading>=<n>`. See [Say what it counts and takes](build.md#say-what-it-counts-and-takes).
+
 ## Keep part of it back
 
 ```

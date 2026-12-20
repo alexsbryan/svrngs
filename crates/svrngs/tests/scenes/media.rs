@@ -12,6 +12,8 @@ const DRIVER: &str = "crates/svrngs/tests/scenes/hold.mjs";
 const HOUSE: &str = "House";
 const PAGE: &str = "#lent.lend";
 const GB: u64 = 1_000_000_000;
+/// The most an answer ended at its limit may lose on the way: the borrower's svrngs drops what it still held (DESIGN §3).
+const TAIL: u64 = 1 << 20;
 
 /// The allowance typed on the page, in GB: the demo's 10 GB, or `SCENES_MEDIA_GB`'s, for a quick run.
 fn allowed_gb() -> u64 {
@@ -36,10 +38,22 @@ fn meter(sam: &Person, period: u32) -> Vec<(u64, u64)> {
     let sql = format!("SELECT sum(coalesce(actual, maximum)), sum(actual IS NULL) FROM holds WHERE account LIKE 'film/%/http-body-out/{period}' GROUP BY account ORDER BY 1");
     // Read with the library svrngs itself links: the gate image has no `sqlite3` program (CI run 50260085162).
     let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
-    let db = rusqlite::Connection::open_with_flags(&db, flags).expect("Sam's meter opens");
-    let mut rows = db.prepare(&sql).expect("Sam's meter is asked");
-    let read = rows.query_map([], |r| Ok((r.get(0)?, r.get(1)?)));
-    read.and_then(Iterator::collect).expect("Sam's meter read")
+    let read = || {
+        let db = rusqlite::Connection::open_with_flags(&db, flags)?;
+        let mut rows = db.prepare(&sql)?;
+        let read = rows.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        read.collect::<rusqlite::Result<Vec<_>>>()
+    };
+    // An open while Sam's svrngs writes is refused at once, with no wait (CI run 50430398958): read again.
+    let mut got = read();
+    for _ in 0..crate::people::tries(Duration::from_millis(250)) {
+        if got.is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+        got = read();
+    }
+    got.expect("Sam's meter read")
 }
 
 /// The film's address through `who`'s computer, once it lists Sam's lend.
@@ -114,7 +128,7 @@ async fn media(engine: Engine) {
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
 
-    let mut browsers = Browsers::driven(DRIVER, engine, &[("sam", engine)]).await;
+    let mut browsers = Browsers::driven(DRIVER, engine, &[("sam", engine), ("bo", engine)]).await;
     let (sam, house) = scene.founds("Sam", HOUSE).await;
     let invite = sam.invites(&house).await;
     let kim = scene.joins("Kim", &invite, HOUSE).await;
@@ -144,6 +158,7 @@ async fn media(engine: Engine) {
         { "shot": "media-allowance-set", "say": "Sam lends the film server to House from his home page, each person an allowance of its bytes.", "at": row },
         // An amount typed lets the review go: the next press reads it back, then the yes (GIVE_BUT_BOUNDED D).
         { "pick": "^Review", "at": row, "until": format!("{gb} GB each, until "), "within": 60_000 },
+        { "shot": "media-review", "say": "The review reads it back in one sentence: how many at a time, how much each, and until when.", "at": format!("{row} >> text=/{gb} GB each, until/") },
         { "click": "Yes, lend it", "at": row, "until": format!("Lent to {HOUSE}\\."), "within": 60_000 },
     ])).await;
     let lend_file = sam.home.join(".svrngs/lends/film.json");
@@ -174,9 +189,10 @@ async fn media(engine: Engine) {
     );
     let secs = began.elapsed().as_secs_f64();
     eprintln!("media: Kim {one:?} and {two:?} in {secs:.1} s");
-    assert_eq!(
-        one.2 + two.2,
-        gb * GB,
+    // Never more than the amount; less only by what an answer ended at its limit loses on the way (`TAIL`).
+    let whole = |got: u64| got <= gb * GB && gb * GB - got <= TAIL;
+    assert!(
+        whole(one.2 + two.2),
         "Kim's computers together: {one:?} {two:?}"
     );
     assert!(one.2 > 0 && two.2 > 0, "both streams ran: {one:?} {two:?}");
@@ -191,17 +207,29 @@ async fn media(engine: Engine) {
     }
     let (on_bo, began) = (film(&bo, &house).await, std::time::Instant::now());
     let got = bo.on_lend_stream(&on_bo, u64::MAX).await;
-    assert_eq!((got.0, got.2), (200, gb * GB), "Bo's own allowance");
+    assert!(got.0 == 200 && whole(got.2), "Bo's own allowance: {got:?}");
     let bo_secs = began.elapsed().as_secs_f64();
-    // The meter against the independent count: one balance each, Kim's two streams together and Bo's, none held open.
+    // The meter: one balance each, Kim's two streams together and Bo's, each the whole amount, none held open.
     let kept = meter(&sam, 0);
-    let mut counted = vec![(one.2 + two.2, 0), (got.2, 0)];
-    counted.sort();
-    eprintln!("media: Sam's meter {kept:?}, counted {counted:?}");
+    let received = [one.2 + two.2, got.2];
+    eprintln!("media: Sam's meter {kept:?}, received {received:?}");
     assert_eq!(
-        kept, counted,
-        "Sam's meter against the bytes each person received"
+        kept,
+        vec![(gb * GB, 0); 2],
+        "Sam's meter, each person's whole amount: received {received:?}"
     );
+    // What each side is shown of it: Sam who used how much, Bo that his is used and whose it is to start again.
+    let used_up = format!("text=/You.ve used the {gb} GB Sam gives each person/");
+    steps(&mut browsers, "sam", json!([
+        { "goto": format!("{}?view=computer&lend=film", sam.home_page()) },
+        { "see": format!("{PAGE} >> text=/{gb} of {gb} GB/"), "within": 60_000 },
+        { "shot": "media-used", "say": "Sam's page for the lend says who has used how much.", "at": format!("{PAGE} >> text=/{gb} of {gb} GB/"), "block": "end" },
+    ])).await;
+    steps(&mut browsers, "bo", json!([
+        { "goto": bo.group_page(&house) },
+        { "see": used_up, "within": 60_000 },
+        { "shot": "media-used-up", "say": "Bo has used all of his, and can copy a message asking Sam to start it again." },
+    ])).await;
     report["bars"]["two_devices"] = json!({ "verdict": "passed", "kim": [one.2, two.2], "bo": got.2, "seconds": [secs, bo_secs], "meter": kept });
 
     // Sam's computer restarts: Kim is still refused, her balance kept.
@@ -238,6 +266,16 @@ async fn media(engine: Engine) {
         serde_json::to_vec_pretty(&report).unwrap(),
     )
     .unwrap();
+    // For the release's picture alone (pictures.sh `amount`): Bo plays part of his new amount and sees what is left.
+    if std::env::var_os("SVRNGS_PICTURES").is_some() {
+        let part = bo.on_lend_stream(&on_bo, gb * GB * 38 / 100).await;
+        assert_eq!(part.0, 200, "Bo's part of his new amount: {part:?}");
+        steps(&mut browsers, "bo", json!([
+            { "goto": bo.group_page(&house) },
+            { "see": format!("text=/You have [0-9.]+ of {gb} GB left/"), "within": 60_000 },
+            { "shot": "media-left", "say": "After Sam starts everyone again, Bo's page says how much he has left." },
+        ])).await;
+    }
     let _ = crate::podman::podman().args(["stop", &name]).output();
     eprintln!("media: passed: {report}");
 }

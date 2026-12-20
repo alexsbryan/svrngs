@@ -120,7 +120,7 @@ async fn inference(engine: Engine) {
             .spawn()
             .unwrap();
 
-    let mut browsers = Browsers::driven(DRIVER, engine, &[("sam", engine)]).await;
+    let mut browsers = Browsers::driven(DRIVER, engine, &[("sam", engine), ("bo", engine)]).await;
     let (sam, house) = scene.founds("Sam", HOUSE).await;
     let invite = sam.invites(&house).await;
     let kim = scene.joins("Kim", &invite, HOUSE).await;
@@ -154,9 +154,10 @@ async fn inference(engine: Engine) {
         { "fill": field("when model.idle_seconds"), "value": minutes },
         { "select": field("how memory.available_bytes"), "value": "more_than" },
         { "fill": field("when memory.available_bytes"), "value": "8" },
-        { "shot": "inference-terms-set", "say": format!("Sam lends the model to House from his home page: 100,000 tokens each, only after {said} idle and while more than 8 GB is free."), "at": row },
+        { "shot": "inference-terms-set", "say": format!("Sam lends the model to House from his home page: 100,000 tokens each, only after {said} idle and while more than 8 GB is free."), "at": field("when model.idle_seconds") },
         // An amount typed lets the review go: the next press reads it back, then the yes (GIVE_BUT_BOUNDED D).
         { "pick": "^Review", "at": row, "until": format!("{TOKENS} tokens each, until "), "within": 60_000 },
+        { "shot": "inference-review", "say": "The review reads the amount back in the model's own unit.", "at": format!("{row} >> text=/{TOKENS} tokens each, until/") },
         { "click": "Yes, lend it", "at": row, "until": format!("Lent to {HOUSE}\\."), "within": 60_000 },
     ])).await;
     // The adapter's key, which the door sends with each ask: pasted once on the lend's page, as Sam would.
@@ -187,6 +188,12 @@ async fn inference(engine: Engine) {
         std::fs::read_to_string(&lend_file).unwrap_or_default()
     );
     let mut report = json!({ "scene": "house-access-inference", "idle_seconds": idle, "bars": {} });
+    // What a friend is shown of it: the amount alone, since the model's service keeps the count.
+    steps(&mut browsers, "bo", json!([
+        { "goto": bo.group_page(&house) },
+        { "see": "text=/tokens each\\./", "within": 60_000 },
+        { "shot": "inference-given", "say": "Bo's page says what Sam gives each person of the model." },
+    ])).await;
 
     // Sam's own use holds Kim's start, spending none of her tokens; once idle long enough, she starts.
     let (on_kim, on_laptop) = (

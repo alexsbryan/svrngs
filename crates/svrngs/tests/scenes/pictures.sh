@@ -19,6 +19,11 @@
 #   keep-back       docs/pictures/keep/keep-back.gif (V1.22.0)
 #   conflict        docs/pictures/folders/conflict.gif (V1.22.0)
 #   dev-servers     docs/pictures/lend/dev-servers.gif (V1.22.0)
+#   amount          docs/pictures/lend/amount.gif (V1.23.0), media.rs's scene, with Podman
+#   units           docs/pictures/lend/units.gif (V1.23.0), inference.rs's scene
+#   commands        docs/pictures/lend/commands.gif (V1.23.0), airlock.rs's scene
+#   gadget          docs/pictures/lend/gadget.gif (V1.23.0), a lamp built from apps/iroh-device-linux
+#   group-share     docs/pictures/home/group-share.gif (V1.23.0)
 #
 # The scene runs under the gate lock, so this waits for any other heavy
 # suite on this computer. It needs ffmpeg. A few minutes each.
@@ -41,7 +46,12 @@ comes-back) test=pictures::game::chromium story=back out=lend scene=game ;;
 keep-back) test=pictures::keep_back::chromium story=keep out=keep ;;
 conflict) test=pictures::conflict::chromium story=conflict out=folders ;;
 dev-servers) test=pictures::dev_servers::chromium story=dev out=lend ;;
-*) echo "which picture: this-computer, lend-from-here, follows, ask-to-join, what-you-lend, scout, its-code, connect, phone-library, not-answering, game-ports, comes-back, keep-back, conflict or dev-servers" >&2; exit 2 ;;
+amount) test=media::media::chromium story=media out=lend dir=media ;;
+units) test=inference::inference::chromium story=inference out=lend dir=inference ;;
+commands) test=airlock::airlock::chromium story=airlock out=lend dir=airlock ;;
+gadget) test=pictures::gadget::chromium story=gadget out=lend ;;
+group-share) test=pictures::group_share::chromium story=group-share out=home ;;
+*) echo "which picture: this-computer, lend-from-here, follows, ask-to-join, what-you-lend, scout, its-code, connect, phone-library, not-answering, game-ports, comes-back, keep-back, conflict, dev-servers, amount, units, commands, gadget or group-share" >&2; exit 2 ;;
 esac
 root=$(git rev-parse --show-toplevel)
 shots=$root/target/pictures/$1
@@ -50,8 +60,8 @@ rm -rf "$shots"
 mkdir -p "$shots" "$out"
 cd "$root"
 SVRNGS_PICTURES=$shots CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4} \
-    lockf -k /tmp/svrngs-gate.lock cargo test -p svrngs --test scenes -- --ignored --exact "$test" --nocapture
-never=$(ls target/scenes/pictures-"${scene:-$1}"-chromium/never-ran.txt 2>/dev/null || true)
+    lockf -k /tmp/svrngs-gate.lock cargo test -p svrngs --test scenes -- --include-ignored --exact "$test" --nocapture
+never=$(ls target/scenes/"${dir:-pictures-${scene:-$1}}"-chromium/never-ran.txt 2>/dev/null || true)
 [ -z "$never" ] || { echo "never ran: $(cat "$never")" >&2; exit 1; }
 
 list=$shots/$story.txt
