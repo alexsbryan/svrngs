@@ -317,12 +317,13 @@ async function open(dir, origin, answer, kept = new Map()) {
   return page.settle();
 }
 
-// Ada's computer, in house alone, which she started: the app's route,
-// `svrngs/acts`, as carried.rs `acts` answers it, each write recorded as
-// her own computer's act and read back with its kind's prefix taken off.
+// Ada's computer, in house, which she started, alone unless `others` joined,
+// holding `ops` already:
+// the app's route, `svrngs/acts`, as carried.rs `acts` answers it, each
+// write, a correction too, recorded as her own computer's act and read back
+// with its kind's prefix taken off.
 const ADA = 'a1'.repeat(32);
-function acts() {
-  const ops = [];
+function acts(others = [], ops = []) {
   return async (method, url, sent) => {
     assert.equal(url.pathname, '/svrngs/acts', `a carried page asks its own route: ${url}`);
     if (method === 'POST') {
@@ -338,16 +339,17 @@ function acts() {
         ts_unix: 1_792_000_000 + seq,
         voided: false,
         payload,
+        corrects: sent.corrects,
       });
       return Response.json({ id, counted: true });
     }
-    const spans = [{ person: 'ada', joined: null, left: null, person_key: ADA }];
+    const spans = [{ person: 'ada', joined: null, left: null, person_key: ADA }, ...others];
     return Response.json({
       you: 'ada',
       you_key: ADA,
       group: 'house',
       page: null,
-      people: ['ada'],
+      people: spans.map((s) => s.person),
       spans,
       ops,
     });
@@ -379,6 +381,90 @@ test('Money, carried, adds what ada paid and lists it as hers', async () => {
       ],
     ],
   );
+});
+
+// Money's edit and delete (svrn-docs rings/current/lean-core-2026-12-20): ada
+// changes the gas bill she added, as a correction of it, then deletes it.
+test('Money, carried: ada changes the gas bill she added, then deletes it', async () => {
+  const page = await open('expenses', 'http://money0lbl.localhost:4000/', acts());
+  page.fill('#what', 'the gas bill');
+  page.fill('#amount', '42');
+  await page.press('#add');
+  assert.deepEqual(page.text('details[data-edit] summary'), ['Change or delete the gas bill']);
+  const [what, amount] = page.all('details[data-edit] input');
+  assert.deepEqual([what.value, amount.value], ['the gas bill', '$42.00']);
+  amount.value = '40';
+  await page.press('details[data-edit] button', 'Save the change');
+  assert.ok(page.said().includes('You paid $40.00 for the gas bill'), page.said());
+  assert.ok(!page.said().includes('$42.00'), page.said());
+  await page.press('details[data-edit] button', 'Delete the gas bill');
+  assert.ok(page.said().includes('Nobody has added anything yet.'), page.said());
+  assert.ok(!page.said().includes('can’t be counted'), page.said());
+  assert.deepEqual(
+    page.asked.filter(([method]) => method === 'POST').map(([, , body]) => body),
+    [
+      { op: { kind: 'expense', amount_cents: 4200, description: 'the gas bill' } },
+      {
+        corrects: 'op-0',
+        op: { kind: 'expense', amount_cents: 4000, description: 'the gas bill' },
+      },
+      { corrects: 'op-1', op: null },
+    ],
+  );
+});
+
+// Money's exact split: ada pays for dinner and gives bo his part; only the
+// split shown is filled in, and bo is asked for his part, never signed for.
+test('Money, carried: ada splits dinner by exact amounts, and bo is asked for his part', async () => {
+  const bo = { person: 'bo', joined: 1_792_000_000, left: null, person_key: 'b2'.repeat(32) };
+  const page = await open('expenses', 'http://money0lbl.localhost:4000/', acts([bo]));
+  const input = (name) => page.all('#expense-form input').find((i) => i.name === name);
+  const [equally, exactly] = page.all('#expense-form fieldset');
+  assert.deepEqual([equally.hidden, exactly.hidden], [false, true]);
+  input('exact').checked = true;
+  input('exact').onchange();
+  assert.deepEqual([equally.hidden, exactly.hidden], [true, false]);
+  input('named').checked = true;
+  page.fill('#what', 'dinner');
+  page.fill('#amount', '60');
+  input('part:bo').value = '25';
+  await page.press('#add');
+  assert.ok(
+    page.said().includes('You paid $60.00 for dinner: bo $25.00, you $35.00.'),
+    page.said(),
+  );
+  assert.ok(page.said().includes('Waiting for bo.'), page.said());
+  assert.ok(page.said().includes('You’re square with everyone.'), page.said());
+  assert.deepEqual(
+    page.asked.filter(([method]) => method === 'POST').map(([, , body]) => body),
+    [{ op: { kind: 'exact', amount_cents: 6000, description: 'dinner', parts: { bo: 2500 } } }],
+  );
+});
+
+test('Money, carried: bo gives ada a part of the tickets, and her yes puts just that on her balance', async () => {
+  const B = 'b2'.repeat(32);
+  const bo = { person: 'bo', joined: 1_792_000_000, left: null, person_key: B };
+  const tickets = {
+    kind: 'exact',
+    amount_cents: 3000,
+    description: 'tickets',
+    parts: { ada: 1200 },
+  };
+  const op = { id: 'op-0', actor: B, person: 'bo', person_key: B, seq: 0, ts_unix: 1_792_000_000 };
+  const page = await open(
+    'expenses',
+    'http://money0lbl.localhost:4000/',
+    acts([bo], [{ ...op, voided: false, payload: tickets }]),
+  );
+  assert.ok(
+    page
+      .said()
+      .includes('bo says you were in on tickets. Confirming puts $12.00 on your balance now. Yes'),
+    page.said(),
+  );
+  assert.equal(page.all('button').filter((b) => words(b).startsWith('Say you were in')).length, 0);
+  await page.press('button', 'Yes, I was in on tickets');
+  assert.ok(page.said().includes('You owe $12.00.'), page.said());
 });
 
 // Give's standard, the kit's (apps/kit/kit.js; give-page-down): with svrngs

@@ -1,6 +1,7 @@
 // The Expenses canary (DESIGN §5 "The canaries"): each person's computer
 // holds one group's record; everyone writes through their own computer's
-// loopback API, a correction voids, and every copy folds, with `init` and
+// loopback API, a correction voids, an expense changed takes its yeses with
+// it, an exact split counts the part said yes to, and every copy folds, with `init` and
 // `reduce`, to the same balances — the ones the acts say. It uses only what DESIGN §3 says an
 // app gets: the people, and the record over loopback.
 //
@@ -17,7 +18,7 @@ import { isDeepStrictEqual as same } from 'node:util';
 
 import { HANG_GUARD_MS } from '../../web/tests/timing.mjs';
 import { svrngs } from '../client/svrngs.mjs';
-import { EXPENSE, SETTLE, SHARE, actsOf, init, money, reduce } from './expenses.js';
+import { EXACT, EXPENSE, SETTLE, SHARE, actsOf, init, money, reduce } from './expenses.js';
 
 const [group, samAt, alexAt, boAt, cyAt] = process.argv.slice(2);
 if (!cyAt) {
@@ -33,7 +34,7 @@ const CY = on("Cy's computer", cyAt);
 const COMPUTERS = [SAM, ALEX, BO, CY];
 const PEOPLE = ['alex', 'bo', 'cy', 'sam'];
 /** What the acts below say each person is owed (+) or owes (-), in cents. */
-const OWED = { alex: 0, bo: -1500, cy: 0, sam: 1500 };
+const OWED = { alex: 0, bo: -300, cy: -300, sam: 600 };
 /** How long one copy is given to hold an act the other wrote: the hang
  * guard (web/tests/timing.mjs). Each computer's own round comes once a day
  * (crates/svrngs-node/tests/canaries.rs `start`), so only a round the
@@ -107,6 +108,27 @@ async function main() {
   // Alex pays Sam back $20.00, meaning $15.00, and corrects it.
   const typo = await record(ALEX, { kind: SETTLE, to: 'sam', amount_cents: 2000 });
   await correct(ALEX, typo, { kind: SETTLE, to: 'sam', amount_cents: 1500 });
+  // Bo pays $20.00 for tickets, Sam's part $12.00, and Sam says yes.
+  const tickets = await record(BO, {
+    kind: EXACT,
+    amount_cents: 2000,
+    description: 'tickets',
+    parts: { sam: 1200 },
+  });
+  await arrived(SAM, tickets);
+  await record(SAM, { kind: SHARE, expense: tickets });
+  // Sam pays $10.00 for cups, Cy says yes, and Sam changes it to $6.00: Cy is asked again, and says yes again.
+  const cups = await record(SAM, { kind: EXPENSE, amount_cents: 1000, description: 'cups' });
+  await arrived(CY, cups);
+  await record(CY, { kind: SHARE, expense: cups });
+  const fewer = await correct(SAM, cups, {
+    kind: EXPENSE,
+    amount_cents: 600,
+    description: 'cups',
+    named: ['cy'],
+  });
+  await arrived(CY, fewer);
+  await record(CY, { kind: SHARE, expense: fewer });
 
   const copies = [];
   for (const computer of COMPUTERS) {

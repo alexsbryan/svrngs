@@ -135,7 +135,9 @@ BUDGET = {
     # Shared names use the same namesake order as People, the group filter and a single grouping pass.
     # Paste, device review and browsing on both pages use 122 of 130 above main, approved 2026-12-18.
     # One finder, one home for machine-wide controls and discarding late reviews leave 119 above main.
-    "js": 12925,
+    # Money at Splitwise's lean core (canon work.lean-apps): its pass cut 16, edit, delete, dates and exact splits add
+    # 81, 65 of the operator's +300 for Money and Events: 12,989.
+    "js": 12990,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

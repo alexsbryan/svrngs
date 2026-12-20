@@ -1,6 +1,7 @@
 // five-laws (RING_APP_LIBRARY §4, and DESIGN at tag e0-bot, C12): Expenses holds
 // determinism, environment independence, non-interference, idempotence,
-// totality (RING_APP_LIBRARY §4) and the sixth, no module globals. Each law is
+// totality (RING_APP_LIBRARY §4) and the sixth, no module globals; and, as
+// money, zero-sum and order independence. Each law is
 // a check that returns why it broke, or null; the second test plants one
 // broken reducer per law and watches its check catch it.
 //
@@ -16,7 +17,7 @@ const [SAM, AMA, BO, CY, DI] = ['discord:1', 'discord:2', 'discord:3', 'discord:
 const DAY = 86400;
 
 const act = (id, ts, by, op) => ({ id, ts, by, op });
-/** Five people split a pizza, confirm (one twice), pay back, and buy drinks. */
+/** Five people split a pizza, confirm (one twice), pay back, buy drinks, chips and, split exactly, tickets. */
 const JOURNAL = [
   act('a1', 1000, SAM, { kind: 'expense', amount_cents: 6000, description: 'pizza' }),
   act('a2', 1010, AMA, { kind: 'share', expense: 'a1' }),
@@ -38,6 +39,17 @@ const JOURNAL = [
   }),
   act('a14', 9 * DAY + 20, AMA, { kind: 'share', expense: 'a13' }),
   act('a15', 9 * DAY + 30, CY, { kind: 'not-in', expense: 'a13' }),
+  act('a16', 10 * DAY, SAM, {
+    kind: 'exact',
+    amount_cents: 5000,
+    description: 'tickets',
+    parts: { [AMA]: 1500, [BO]: 2001, [CY]: 999 },
+  }),
+  act('a17', 10 * DAY + 10, BO, { kind: 'share', expense: 'a16' }),
+  act('a18', 10 * DAY + 20, CY, { kind: 'not-in', expense: 'a16' }),
+  act('a19', 10 * DAY + 30, DI, { kind: 'share', expense: 'a16' }),
+  act('a20', 10 * DAY + 40, AMA, { kind: 'share', expense: 'a16' }),
+  act('a21', 10 * DAY + 50, CY, { kind: 'share', expense: 'a16' }),
 ];
 /** Acts a duplicate of which must change nothing: the kinds Expenses keys. */
 const KEYED = new Set(['share', 'settle', 'reminded', 'not-in']);
@@ -156,6 +168,14 @@ export const LAWS = {
       { kind: 'expense', amount_cents: 5, description: 'x', named: {} },
       { kind: 'not-in', expense: '__proto__' },
       { kind: 'not-in', expense: 'a13' },
+      { kind: 'exact', amount_cents: 5, description: 'x' },
+      { kind: 'exact', amount_cents: 5, description: 'x', parts: [] },
+      { kind: 'exact', amount_cents: 5, description: 'x', parts: { __proto__: null, a: 1 } },
+      { kind: 'exact', amount_cents: 5, description: 'x', parts: JSON.parse('{"__proto__": 1}') },
+      { kind: 'exact', amount_cents: 5, description: 'x', parts: { constructor: 1 } },
+      { kind: 'exact', amount_cents: 5, description: 'x', parts: { [SAM]: 6, [AMA]: 1e300 } },
+      { kind: 'share', expense: 'a16' },
+      { kind: 'not-in', expense: 'a16' },
     ];
     const bys = [null, '', 42, '__proto__', 'constructor', SAM];
     const acts = [
@@ -174,6 +194,25 @@ export const LAWS = {
       return `it threw: ${e?.message ?? e}`;
     }
     return differ(state, JSON.parse(JSON.stringify(state)), 'the state and its JSON');
+  },
+  /** Every prefix of the journal sums to zero: what one person is owed, others owe. */
+  'zero-sum'(app) {
+    for (let k = 1; k <= JOURNAL.length; k++) {
+      const { balances } = fold(app, JOURNAL.slice(0, k));
+      const total = Object.values(balances).reduce((a, b) => a + b, 0);
+      if (total !== 0) return `the first ${k} acts sum to ${total}`;
+    }
+    return null;
+  },
+  /** Each expense first, then every answer and payment in reverse: the same balances. */
+  'order independence'(app) {
+    const first = (a) => ['expense', 'exact', 'reminded'].includes(a.op.kind);
+    const turned = [...JOURNAL.filter(first), ...JOURNAL.filter((a) => !first(a)).reverse()];
+    return differ(
+      fold(app, JOURNAL).balances,
+      fold(app, turned).balances,
+      'the balances in two orders',
+    );
   },
   /** `reduce` depends only on the state and the act: the same pair gives the same answer, whatever ran before. */
   'no module globals'(app) {
@@ -196,7 +235,7 @@ export function broken(app) {
     .filter(([, why]) => why);
 }
 
-test('Expenses holds the five laws and the sixth', () => {
+test('Expenses holds the five laws, the sixth, and the two of money', () => {
   assert.deepEqual(broken(expenses), []);
 });
 
@@ -216,6 +255,25 @@ test('each law catches the reducer planted to break it', () => {
     },
     totality: { reduce: (s, a) => (a.op.kind === 'expense' ? reduce(s, a) : reduce(s, a)) },
     'no module globals': { reduce: (s, a) => Object.assign(reduce(s, a), { calls: ++calls }) },
+    // One side of a yes moves a cent more than the other.
+    'zero-sum': {
+      reduce: (s, a) => {
+        const t = reduce(s, a);
+        if (a?.op?.kind === 'share' && a.by in t.balances) t.balances[a.by] -= 1;
+        return t;
+      },
+    },
+    // A cent goes from each yes to the payer of the tickets while the count is odd: who said yes first matters.
+    'order independence': {
+      reduce: (s, a) => {
+        const t = reduce(s, a);
+        if (a?.op?.kind === 'share' && a.op.expense === 'a16' && t.counted % 2) {
+          t.balances[a.by] -= 1;
+          t.balances[SAM] += 1;
+        }
+        return t;
+      },
+    },
   };
   for (const [law, override] of Object.entries(planted)) {
     const laws = broken({ ...expenses, ...override }).map(([l]) => l);

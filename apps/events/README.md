@@ -3,8 +3,9 @@
 The reference app for the primitive event (svrn-docs
 `rings/current/EVENTS.md` §1-§5): an event is a post in a group, and people
 answer it, as three acts in the group's record. svrngs's code knows none of
-it (`nouns.txt`, `scripts/vocab_check.py`); `apps/` is outside the size
-budget (`scripts/lean_check.py`).
+it (`nouns.txt`, `scripts/vocab_check.py`). Its page ships inside svrngs,
+so `index.js` and `events.js` count against the size budget
+(`scripts/lean_check.py`); `server.mjs` and `store.mjs` don't.
 
 - **Shape:** carried, and lent too. The page is carried; `server.mjs` is
   the same app as a lent server.
