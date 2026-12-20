@@ -13,6 +13,11 @@ import { html } from './view.js?v=__VERSION__';
  * @typedef {{ state?: string, said?: string }} Doing
  */
 
+// A lender can decorate the way in, never replace its identity or name a group-carried app.
+/** @param {{display?:string, group?:string | null}} lend @param {Drawn} real */
+export const displayed = ({ display, group }, real) =>
+  display && !group ? html`<bdi>${display}</bdi> <small>${real}</small>` : real;
+
 const IDLE = { state: 'idle', said: '' };
 
 // A button and its answer, a text node beside it (" Copied."), or in its place (`answer: 'instead'`, as the
@@ -150,22 +155,11 @@ export function Field({ shape = 'wrap', id, name = id, words, value, attrs = {},
   const choices = options?.map(
     ([optionValue, optionWords]) => html`<option value=${optionValue}>${optionWords}</option>`,
   );
+  const field = { name, value };
+  const ref = shape === 'for' ? focus : undefined;
   const box = options
-    ? html`
-        <select name=${name} value=${value} onChange=${typed}>
-          ${choices}
-        </select>
-      `
-    : html`
-        <input
-          ref=${shape === 'for' ? focus : undefined}
-          id=${id}
-          name=${name}
-          value=${value}
-          onInput=${typed}
-          ...${attrs}
-        />
-      `;
+    ? html`<select ...${field} onChange=${typed}>${choices}</select>`
+    : html`<input ref=${ref} id=${id} ...${field} onInput=${typed} ...${attrs} />`;
   return shape === 'for'
     ? html`<label for=${id}>${words}</label>${box}`
     : html`<label>${words}${box}</label>`;

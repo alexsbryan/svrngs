@@ -8,13 +8,9 @@
 import { html, useEffect, useMachine } from '../ui/view.js?v=__VERSION__';
 import { Act, Field } from '../ui/parts.js?v=__VERSION__';
 import { BORROWED, FIRST, JOIN, lent, pressed, who } from './join.js?v=__VERSION__';
-import { once } from '../question.js?v=__VERSION__';
-import { Badge } from '../ui/badge.js?v=__VERSION__';
 import { address } from './grouped.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { PlaceProps } from './home-reading.js?v=__VERSION__' */
-/** @import { Group } from './group.js?v=__VERSION__' */
-/** @import { Told } from './group-reading.js?v=__VERSION__' */
 /** @import { Kept } from './join.js?v=__VERSION__' */
 
 /** @param {PlaceProps} props */
@@ -57,31 +53,13 @@ function JoinForm({ home }) {
   `;
 }
 
-// "Lent to your group": each lend a library's link kept here opens, its
-// "What you can use" on This computer: each group a cell, its badge beside
-// the link to its page, never in it, and how many apps it shares as its
-// card says (grouped.js `Live`), the count and its word never broken
-// apart, nothing before its read; then each lend a
-// library's link lent you, Open described by what the link says it is,
-// read again on each of HOME's rounds; one its library stopped says so in
-// Open's place, and is not asked again. Each has Remove, named with what
-// it removes, with no dialog: the link is still where it was sent. Nothing
-// is drawn with no group and no link kept. Joining, its links alone.
-/** @param {Group} group @param {Told | undefined} told */
-const cell = (group, told) => {
-  const apps = told?.fresh && told.lends ? once(told.lends.lent).length : null;
-  return html`<li><${Badge}>Group<//> <a href=${address('groups', group.id)}>${group.name ?? 'A group whose name cannot be read'}</a>${apps !== null && ` · ${apps}\u00a0${apps === 1 ? 'app' : 'apps'}`}</li>`;
-};
-
+// A link kept from a library stays available even with no groups. Group apps live on All your groups.
 /** @param {PlaceProps} props */
-function Using({ s: { round, groups, reads, q } }) {
+function Using({ s: { round } }) {
   const [state, send] = useMachine('BORROWED', BORROWED, { at: { borrowed: 'reading' } });
   useEffect(() => send({ type: 'read' }), [round]);
   const rows = state.rows ?? [];
-  // The groups on This computer alone: joining shows a library's links.
-  const held = q.view === 'computer' ? (groups ?? []).filter((group) => !group.left) : [];
-  if (state.at.borrowed !== 'unread' && !rows.length && !held.length) return null;
-  const cells = held.map((group) => cell(group, reads[group.id]?.told));
+  if (state.at.borrowed !== 'unread' && !rows.length) return null;
   const each = rows.map((row) => {
     const [label, lend, , to, stopped] = row;
     const open = html` <a href=${`/to?${new URLSearchParams({ lend: label })}`} target="_blank" aria-describedby=${`lent-${label}`}>Open ${lend}</a>`;
@@ -90,7 +68,7 @@ function Using({ s: { round, groups, reads, q } }) {
     return html`<li key=${label}><span id=${`lent-${label}`}>${stopped ?? lent(row)}</span>${!stopped && open} <button type="button" aria-label=${named} onClick=${remove}>Remove</button></li>`;
   });
   // A list is drawn only with something in it: an empty one is still announced.
-  return html`<section id="using"><h2>What you can use</h2>${cells.length > 0 && html`<ul class="cells">${cells}</ul>`}${links(state, each)}</section>`;
+  return html`<section id="using"><h2>What you can use</h2>${links(state, each)}</section>`;
 }
 
 // The links a library lent you, or why they cannot be read; and why one

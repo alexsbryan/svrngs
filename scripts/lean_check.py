@@ -92,7 +92,10 @@ BUDGET = {
     # the operator 2026-12-18, after tightening the first working version's 48: 49,113.
     # The yes carries the bounds: the review's one sentence, its token, the end checked with the yes (GIVE_BUT_BOUNDED
     # D): 29, approved by the operator 2026-12-18, after a tightening pass: 49,142.
-    ".": 49143,
+    # Shared names reuse the change path. Its trace now lives with each change.
+    # The operator approved up to 130 above main on 2026-12-18. Home device support and shared styles use 129.
+    # Reusing the edit path for expiry and removing the duplicate scan and two-column layout leave 126 above main.
+    ".": 49269,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
@@ -125,7 +128,11 @@ BUDGET = {
     # approved by the operator 2026-12-18, after tightening the 35 that first passed the typed lint: 12,790.
     # How many at a time, each person's amount and the end chosen before the first press (GIVE_BUT_BOUNDED D): 15,
     # approved by the operator 2026-12-18, after a tightening pass: 12,805.
-    "js": 12806,
+    # Share reuses the lender and group places share their props. Three lines returned.
+    # Shared names use the same namesake order as People, the group filter and a single grouping pass.
+    # Paste, device review and browsing on both pages use 122 of 130 above main, approved 2026-12-18.
+    # One finder, one home for machine-wide controls and discarding late reviews leave 119 above main.
+    "js": 12925,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

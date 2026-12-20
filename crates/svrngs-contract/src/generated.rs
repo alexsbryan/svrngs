@@ -801,6 +801,7 @@ pub struct Lend<
     UnreadyT,
     SourceT,
     SinceT,
+    DisplayT,
     ForProgramsT,
     RawT,
     MineT,
@@ -833,6 +834,8 @@ pub struct Lend<
     pub source: Option<SourceT>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub since: Option<SinceT>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display: Option<DisplayT>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub for_programs: Option<ForProgramsT>,
     #[serde(skip_serializing_if = "Option::is_none")]

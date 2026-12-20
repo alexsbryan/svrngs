@@ -32,7 +32,7 @@ person is what they or their group chose, said by what it can do: know who
 they are, reach an endpoint as them, read or append entries, or decide for
 them (svrn-docs `rings/current/WHAT_CAN_ACT_AS_YOU.md` §2), never by what
 kind of app it is. Both pages list what uses the person's access, and their
-devices, under "Security"; This computer lists what is open to the network
+devices, under "Security". Settings lists what is open to the network
 under "On your network" (§3).
 Sealing group entries to selected keys is not built yet (PLAN §2).
 [`MODEL.md`](MODEL.md) explains the authority, state and serving contracts
@@ -276,9 +276,10 @@ it’s running. 2 at a time, 10 GB each, until Fri 25 Dec at 9:00 PM. You can
 change any of this, or stop, whenever you like.", each bound said whether
 or not one was chosen, and no amount where its door counts nothing. They
 are in the review's token (`plan::Terms::of`), so a yes holds only what was
-read back: a bound changed after a review lets it go on the page, and a yes
-to other bounds is answered with a fresh review, nothing lent. They are in
-the declaration as it is first published, so they hold from its first use.
+read back. Changing a bound invalidates the review even while it loads.
+If the confirmed bounds differ from the review, the node returns a fresh
+review and lends nothing. The first published declaration includes the
+bounds, so they hold from the first use.
 A declaration written where none was
 clears a hold left from a lend of its name before. Every change to a declaration — its groups, its limit, turning on
 sign-in, stopping it, sharing it again — holds that lend's lock (`locks/<lend>.lock`, `File::try_lock`)
@@ -1652,24 +1653,20 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
   Presence is only "on now", never when last seen. Two of one name are told
   apart by which joined first, "Ana (1st)" and "Ana (2nd)", true however
   close they joined, and a person's popover says the day (`ui/door.js`
-  `people`). On the home page a cell is one line, the name with those
-  words beside it, so 28 people are four rows (`look.css`
-  `body:not(.screen) #home ul.door`), and the person looking is "you"
-  there (`question.js` `called`); the screen and the phone's page keep the
-  taller cell.
+  `people`). On the home page a dot on a lit cell stands for “on
+  now”. The button names the person and their status. The same words are
+  available on the dot and in the person's popover. A phone or an unknown
+  status still gets words. Each cell takes the whole press, including the
+  name and status. The person looking is “you” (`question.js` `called`).
+  The screen and phone retain the full status text.
 - **the index**: what is in the group, on any port, as grids of cells, the
   door's own look. What a group shares has no bound, so no word outside a
   cell grows with it: each grid is under the one sentence true of everything
-  in it, which names only the group, in one short line read at a glance (a
-  newcomer reads 20 to 40 words a step): where its things are, so when they
-  open, since both kinds sit under one heading, then what opening one lets
-  it do, as you in that group — the group's own apps ("On every computer
-  in the group. Each opens as you in Garden, reading and writing only its
-  own entries."), what people's computers lend that opens in a tab ("On
-  its lender’s computer, while it’s on. Each opens as you in Garden, and
-  may write its own part of the record."), and ports ("Play opens one on
-  this computer, for a program here to connect to."), each said of one
-  thing and of many alike. A grid with nothing in it is not drawn. Beside one open the consent is said
+  in it. Each app caption names the location and gives the same consent
+  as the phone (`question.js` `may`), including the selected group and
+  whether the app can write its own entries as you. Lends depend
+  on the lender's computer being on. Ports name what Connect opens on this
+  machine. Empty grids disappear. Beside one open the consent is said
   whole (`question.js` `may`). A cell is a
   thing's name as its way in, a link that opens it in a tab, so it reads as
   the app's way in and never its files; a port by its name with its Play;
@@ -1697,7 +1694,13 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
   sentence on a row of its own, with "Open" on its button, since that press
   is the yes (`home/page/index.js`, `lend-name.js`; the law that draws 8
   things and 40 and holds the words outside the cells equal is
-  `web/tests/pages/home.test.mjs`'s). That a thing is on and opens in a tab
+  `web/tests/pages/home.test.mjs`'s). From the ninth app, a single search
+  field filters the group's list on this device. Every word must match
+  somewhere in the name, display name, kind or lender (`ui/door.js`
+  `findApps`). The field stays while there is a query even if the list
+  shrinks. On the computer, hiding a row keeps its permission choices
+  intact. Following a link from People clears the filter so its destination
+  is visible. That a thing is on and opens in a tab
   is the usual and is not said; a cell says a port
   is this computer's own, and "Full now." What is for other devices and programs is about one
   thing and no part of deciding to open it, so it is behind **Address** in
@@ -1830,8 +1833,9 @@ each line is whole in itself, naming its event and its lend or label,
 so `grep jellyfin ~/.svrngs/events.jsonl` finds a lend's story, a
 friend's by its name or label too.
 
-The home page's one layout, at `/`, gives the capabilities three places:
-an overview of groups, one group's workspace, and **This computer**. Each
+At `/` people choose a group, then open what others share or offer something
+of their own. **This computer** is the place to manage what runs here across
+groups. **Settings** holds the machine’s network, security and app hosting controls. Each
 group is linked by its stable id, with maker and joining date still saying
 which namesake it is. Ordinary links, Back and refresh keep the selected
 destination; a join, a make or a leave lands on the overview, and Stop
@@ -1850,7 +1854,7 @@ every one, and on a card only where it differs or cannot be read
 hidden section last read, one line: how many are on now, how many apps are shared, and
 versions to review; nothing before that read, and "cannot read" when a read
 failed, never an older count (`home/page/grouped.js` `Live`). Every other page's
-navigation is only **All your groups** and **This computer**, the two roots,
+navigation links **All your groups**, **Share**, **This computer** and **Settings**,
 and under them a breadcrumb says which root the page is under and the
 page's own name, the root a link back (`home/page/grouped.js` `trail`); a
 group's own banner is its page's heading. The first layout, **A**, the groups on one
@@ -1858,59 +1862,90 @@ page, went on 2026-12-04 (the operator); an old `/?ui=a` or `/?ui=b`
 bookmark opens this one (`home/page/home-reading.js` `first`,
 `home/page/grouped.js`).
 
-A group's workspace is what is, then what is done. Under the banner, first what
-needs the person: a new version to review (`home/page/grouped.js`
-`Notice`). Then what a person opens the page for: **Shared apps**, the app
-index. Then **People**, the door and any removals, drawn whole at any
-size under its own heading, never folded or said as a count: a lit cell
-says who is on at a glance. Then **Shared files**: **Open shared files
-in Finder**, or "in your file manager" off a Mac, opens the group's folder
-in a window of its own, each of several folders named by its own name, and
-**Folder location**, closed at first, says where it is
-(`home/page/group-folder.js`). After those, what is done now and then: who
-you have over, with who else is visiting, and every invitation and
-device-link control, unfolded, one row of buttons that wraps. Last the folds: **Add an
-app** opens on what an app here is, a folder under `apps` in the group's
-shared files that anyone in it can put there, and where that folder is
-opened from: the thing a group extends leads. Under it the shelf, whose
-apps are said to be examples, to use or to change, never the list of what
-a group may have: what is in the group already is one line by name; the
-legend of the boxes says how to bring one and what comes of it; after the
-boxes, never in their legend, a link to how they're made and changed
-(`docs/guide/examples.md`); the answer
-to a bring is told to a screen reader; and last, on the home page alone,
-the other way to add something, a program running here lent from **This
-computer** (`home/page/grouped.js` `GroupPlaces`, `home/ui/shelf.js`,
-`home/page/shelf.js`); **Manage this group** holds the
-presentation screen, handover and leave (`home/page/grouped.js`
-`GroupPlaces`).
-**This computer** is what a person opens it for, in four places, the
-rest a press away or gone (the operator, 2026-12-04, #25). **What you
-lend**, with **Lend apps** beside its heading and the same look as a
-link in words under it, which looks for programs running here, TCP and
-UDP, and lists what it finds: a UDP port is lent as a port, and a TCP one
-svrngs doesn't know asks whether it is a page or a port (`running-here.js`
-`Found`); each lend one line: its name, Closed or Not running where
+A group keeps its name, maker and any version notices above two lists.
+Its card, heading and return link share one of six colours from the stable
+id. Colour helps recognition. The id in the link determines the group,
+including for namesakes. The same grid holds group cards and app links.
+Each place chooses a minimum width. Text wraps inside that width, and the
+app's Address button reserves its own space. Lists that share a caption
+use tighter spacing. A port and its Connect button wrap independently.
+**Shared apps** names what people can open and who provides it. **People**
+shows the whole group and who answered. The lists sit side by side when
+there is room. On narrow screens a link skips the apps to People. Visiting,
+inviting, linking a device and **Manage this group** (presentation screen,
+handover and leave) stay with People. **Shared files** opens this group's
+folder in the file manager. Each folder has its own name and **Folder
+location** discloses the path (`home/page/group-folder.js`).
+
+**Share from this computer** opens with a paste field. A visit starts no scan.
+An HTTP address on localhost or 127.0.0.1 with an explicit port selects
+that TCP port alone (`GET /running?port=`). Only the port leaves the page.
+The review warns when the app extends beyond the pasted URL. **Find apps
+here** lists ports on request. With more than eight results, repeated program
+names open into processes. The folder, PID and start distinguish them when
+available. A missing PID leaves each port separate. Type a folder, program,
+PID, transport or exact `:port` to filter that read locally. **Look again**
+compares transport and port with the previous list. New means a newly
+listed socket. A different process on the same socket still needs the
+existing process check. Both entry points lead to review and confirmation.
+Only a current group in `?view=share&for=` can be suggested. A changed
+audience needs a fresh review. The URL carries no permission.
+
+The same field takes an iroh device's private share line. The home route
+`POST /device` accepts only the printed ticket, protocol and optional code
+as data. A preview parses locally. A confirmation supplies groups separately,
+checks membership and uses the command's installer. The page refuses an
+existing name. Pairing can succeed even if saving fails, and a saved share
+may be unreachable. The receipt distinguishes these outcomes from the
+independent second-key check (`device.rs`). Stopping a share does not unpair.
+
+With nine apps the computer and phone offer search. With more than one
+source, **Browse by lender** groups by key and includes group files as a
+separate choice. It shows examples and counts from the same list. A filter
+changes visibility alone. **Add an app** puts a folder under `apps` in the group's
+shared files. Examples, what is already there, how to change one and the
+result of bringing one stay together (`home/page/grouped.js` `GroupPlaces`,
+`home/ui/shelf.js`, `docs/guide/examples.md`).
+
+**This computer** lists local programs and borrowed links. **Share an app**
+opens the same Share page as the navigation. A managed program’s **Lend**
+looks up only its known port. Discovery offers UDP as a port and asks
+whether an unfamiliar TCP service is a page or a port (`running-here.js`
+`Found`). **What you lend** shows each lend’s name, Closed or Not running where
 friends can't open it, a group badge for each group it is lent to and
 how many use it now, svrngs's Start of it where it is stopped and svrngs
 runs it, then **Configure**, a link to the lend's own page, which reads
 **Needs you** where it waits on its lender (`home/page/lent-row.js`
 `undone`), and beside it **I'm using it**, shown and not offered where
-nobody can open the lend; under the lends, the permission for groups'
-apps to run here (`running-here.js` `LendHere`); a program svrngs runs that is not lent is a line too, with its
+nobody can open the lend. A managed program without a lend has its own
 Lend and Stop (`home/page/what-you-lend.js`). Each lend has a page, as
 each group has (`/?view=computer&lend=<name>`, `home/page/grouped.js`
-`lendShown`), so This computer stays four short lists however many
-settings a lend has: headed by its line, it holds every setting
-unfolded, one wide column, and says so plainly when the name is not lent
-here, as an old bookmark's may not be (`home/page/lent-row.js` `LendPage`).
+`lendShown`), so the list stays short as settings grow. It shows the lend's line, or says plainly when that
+name is no longer lent here (`home/page/lent-row.js` `LendPage`).
+
+Under **Name and icon** the lender alone can set one optional display
+name for a main lend. A symbol is part of the text (one `svrngs_core::Name`,
+64 UTF-8 bytes in all). The six shortcuts and **⋯** for a custom Unicode
+symbol edit the same draft. **Reset** or saving a blank field clears it.
+The same local change as a limit edit keeps it in `Terms`. The next read
+of `Offered` carries it to every audience. Lists show it as text beside
+the original identity. For namesakes the member list and the decorated
+app use the same order of joining, even on one day (`ui/door.js`).
+A group-carried app keeps its own title. A display
+name may be duplicated or misleading, so it never selects an app, answers
+a consent question or determines a permission, link or address.
+An older page can show the original alone. Clear the display name before
+downgrading the lender to a version whose `Terms` rejects the field.
+
 A lend bundled with another (GIVE §6.1) says so there, in place of
 who can open it and how many at once, with Unbundle under More
 settings; a lend alone has Bundle with there, and each says what changes
-before its yes (`GoesWith`). **What you can use**: each
-group a cell linking to its page, with how many apps it shares once its
-section has read, and what was borrowed by a link (`home/page/join-form.js`
-`Using`). **On your network**: one list of each app exposed to this WiFi
+before its yes (`GoesWith`). **What you can use** keeps the links you borrowed
+(`home/page/join-form.js` `Using`). Group apps open through All your groups.
+
+**Settings** holds the permission for groups’ apps to run here
+(`running-here.js` `LendHere`), even after the last group leaves.
+**On your network** lists each app exposed to this WiFi
 and each with Play on, each with its Stop; where to put one on a TV;
 direct connections for phones on this WiFi, on or off; and **Check the
 connection**, whose answer, a state (Connected, Reconnected, Backup, Not
@@ -1929,7 +1964,7 @@ so the computer-wide access view still receives every group's reads.
 
 A group's available app versions get a factual review link beside that
 workspace; current versions keep running until the existing yes. Review
-opens **This computer** with **Security** and its changes expanded,
+opens **Settings** with **Security** and its changes expanded,
 labelled by group. A focused native welcome offers **Continue to
 <group>** as well as **All your groups**; management and
 terminal instructions are absent from the welcome. The phone page is unchanged.
@@ -2832,7 +2867,7 @@ assume no screen, a TV one device among others.
 3. *The room is the running node's, turned on per lend.* Its person exposes
    a lend to this WiFi or closes it with the button in that lend's line
    below its group's things on the home page ("Expose", "Stop"; "On your
-   network", on This computer, lists what is exposed, each where it is
+   network", in Settings, lists what is exposed, each where it is
    served, with its Stop), or opens it with `svrngs room <name>...`, which asks the svrngs running
    here, else the one it starts, at the same loopback route (`/v1/room`):
    the room has one decider (`crates/svrngs-node/src/room.rs`). Each lend on
@@ -3067,7 +3102,7 @@ registers; one reached, once `LEFT_AFTER`, 3, asks in a row do, so a tier
 that blinked is not left while iroh waits to dial it again.
 "Check the connection" on the home page is for someone who cannot wait:
 `POST /connection` asks the first tier once, leaves it at once when it does
-not answer, fires a round and says on This computer what happened — which
+not answer, fires a round and says in Settings what happened — which
 tier answered, or which this computer moved to, once this endpoint is
 registered at the one it left for; an answer moves nobody. The
 door's line for each request let in names the relay that carried it, none when
@@ -3775,7 +3810,7 @@ from the journal waits in PLAN §2.
   a fork of the chain freezes the visits on its branches. There is no cap
   on a group's guests: each computer has its own slots. How many is the
   keeper's: a `GuestSlots{per_computer}`, an office act counted only as the
-  keeper's (`SlotsAt`; the home page's One fewer and One more, home.rs
+  keeper's (`SlotsAt`, the − and + beside **Guest limit per computer**, home.rs
   `POST /slots`), at most `GUESTS_MOST` (8), two while none is said
   (`GUESTS_DEFAULT`; line version 16). A visit names the setting its host's
   computer held when it wrote it (`Visit::under`) and is judged under that

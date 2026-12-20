@@ -15,15 +15,16 @@
 // in nobody's window. `counted` is what the screen counts of it
 // (group-screen.js): its people, those on now, and the things in their
 // windows.
+import { displayed } from './parts.js?v=__VERSION__';
 import { html } from './view.js?v=__VERSION__';
-import { called, personOf } from '../question.js?v=__VERSION__';
-/** @import { Named, PeopleRow } from '../question.js?v=__VERSION__' */
-/** @import { Drawn } from './view.js?v=__VERSION__' */
+import { called, named, personOf } from '../question.js?v=__VERSION__';
+/** @import { Lend, Named, PeopleRow } from '../question.js?v=__VERSION__' */
+/** @import { Drawn, Targeted } from './view.js?v=__VERSION__' */
 
 /**
  * A lend as the door draws it: its group, when an app the group carries;
  * its lender's key; where it opens; and its name.
- * @typedef {{ group?: string | null, key: string, origin: string, name: string }} DoorLent
+ * @typedef {{ group?: string | null, key: string, origin: string, name: string, display?: string }} DoorLent
  */
 
 /**
@@ -61,13 +62,70 @@ const people = (rows, me) => {
       (other) => other.person === person.person && other.person_key !== you,
     );
     const when = () => nth(namesakes.indexOf(person) + 1);
-    return [
-      person,
-      called(rows, person.person_key, when, you),
-      rows.filter((row) => row.person_key === person.person_key).map((row) => row.device),
-    ];
+    const theirs = rows.filter((row) => row.person_key === person.person_key);
+    const name = called(rows, person.person_key, when, you);
+    return [person, name, theirs.map((row) => row.device)];
   });
 };
+
+// On matching names use the same ordinal as People, even when both joined today. Aliases still use the recorded day.
+/** @param {Lend} lend @param {PeopleRow[]} [rows] @param {string} [me] */
+export function appTitle(lend, rows = [], me) {
+  if (!lend.display || lend.group) return named(lend);
+  const by = personOf(rows, lend.key);
+  const same = rows.filter((row) => row.person === lend.person || row.key === me);
+  const who = people(same, me).find(([row]) => row.person_key === by);
+  return displayed(lend, named({ ...lend, called: who?.[1] ?? lend.called }));
+}
+
+// The query is local to the list. A page read can change the matches, never the request made by an opener.
+// Use a key for an exact choice. Two people with the same name still have different lists.
+/** @typedef {string | { by: string, who: string }} Query */
+/** @typedef {[Query, (text: Query) => void]} Find */
+/** @param {string} text */
+const folded = (text) => text.normalize('NFC').toLowerCase();
+/** @param {Lend[]} apps @param {Find} find */
+export function findApps(apps, [query, set]) {
+  const text = typeof query === 'string' ? query : '';
+  const owner = (/** @type {Lend} */ app) => (app.group ? '' : app.key);
+  const terms = folded(text).trim().split(/\s+/);
+  const matches = (/** @type {Lend} */ app) => {
+    if (typeof query !== 'string') return owner(app) === query.by;
+    if (!text) return true;
+    const extra = app.group ? '' : [app.person, app.display].join(' ');
+    const words = folded([named(app), app.name, app.kind, extra].join(' '));
+    return terms.every((part) => words.includes(part));
+  };
+  const input = (/** @type {Targeted<HTMLInputElement>} */ event) => set(event.currentTarget.value);
+  const label = 'Find an app or lender';
+  const count = apps.filter(matches).length;
+  if (typeof query !== 'string')
+    return {
+      matches,
+      field: html`<div class="find"><button onClick=${() => set('')}>All apps</button> ${query.who}<output>${count} / ${apps.length}</output></div>`,
+    };
+  if (!text && apps.length <= 8) return { matches, field: null };
+  const byOwner = Map.groupBy(apps, owner);
+  const browse =
+    !text &&
+    byOwner.size > 1 &&
+    html`<details class="browse"><summary>Browse by lender</summary>
+      <div>${Array.from(byOwner, ([by, list]) => {
+        const first = /** @type {Lend} */ (list[0]);
+        const who = by ? (first.called ?? first.person) : 'Group apps';
+        const sample = list
+          .slice(0, 2)
+          .map((app) => app.display || app.title || app.name)
+          .join(' · ');
+        return html`<button onClick=${() => set({ by, who })}><strong>${who}</strong> (${list.length})<small>${sample}</small></button>`;
+      })}</div>
+    </details>`;
+  const field = html`<div class="find">
+    <input type="search" aria-label=${label} placeholder=${label} autocomplete="off" value=${text} onInput=${input} />
+    <output>${text && (count ? `${count} / ${apps.length}` : 'No matches')}</output>
+  </div>${browse}`;
+  return { matches, field };
+}
 
 // What a person's devices add to their words: a phone beside a computer,
 // or a phone alone.
@@ -120,7 +178,7 @@ const theirs = (rows, lent, person, newest) =>
     .filter((lend) => !lend.group && personOf(rows, lend.key) === person.person_key)
     .map((lend) => {
       const fresh = lend.origin === newest && html`${' '}<mark>new</mark>`;
-      return html`${' '}<a href=${lend.origin} target="_blank">${lend.name}</a>${fresh}`;
+      return html`${' '}<a href=${lend.origin} target="_blank">${displayed(lend, lend.name)}</a>${fresh}`;
     });
 
 // A person's cell: their name, their own lends, then how they are judged.
@@ -136,7 +194,7 @@ const cell = ({ rows, lent, lends, newest, about }, [person, name, devices]) => 
   return html`
     <li key=${person.person_key} class=${drawn || undefined}>
       ${about ? about(person, name, drawn, words) : html`<strong>${name}</strong>`}
-      ${lending}${' '}<small>${words}</small>
+      ${lending}${' '}${about && drawn === 'on' && !devices.includes('browser') ? html`<span aria-hidden="true" title=${words}>●</span>` : html`<small>${words}</small>`}
     </li>
   `;
 };

@@ -51,6 +51,7 @@ const ALLOWANCE = 'Say how much each person may use: more than 0. The limit stay
  * @typedef {{ limit: number | null } | { groups: string[] } | 'stop' | 'sends' | { with: string | null }
  *   | { mine: { at: number } | 'done' | null }
  *   | { readers: { name: string, password: string } } | { key: string }
+ *   | { display: string | null }
  *   | { header: { name: string, value: string } } | { 'for-programs': boolean }
  *   | { borrow: [string, string | null, boolean] } | { 'at-once': [string, number | null] }
  *   | { allowance: [import('../question.js?v=__VERSION__').Measure, number | null] }
@@ -81,6 +82,8 @@ const ALLOWANCE = 'Say how much each person may use: more than 0. The limit stay
  * @property {Record<string, number>} [asked]
  * @property {string} said
  * @property {string} [many]
+ * @property {string} [display]
+ * @property {string} [displayError]
  * @property {string} [with] the lend chosen to bundle with, before Bundle is pressed
  * @property {string} [account]
  * @property {string} [password]
@@ -118,12 +121,12 @@ const ALLOWANCE = 'Say how much each person may use: more than 0. The limit stay
  *   | { type: 'approve', shown: Shown }
  *   | { type: 'changed', why: string, answer?: Partial<Borrowed> }
  *   | { type: 'signed', c: Signed, why: string }
- *   | { type: 'refused', why: string }} Message
+ *   | { type: 'display-refused' | 'refused', why: string }} Message
  */
 
 /**
  * The effects a row's step answers: the change posted, and signing on.
- * @typedef {{ run: 'change', to: To, yes?: boolean, failed: 'refused' }
+ * @typedef {{ run: 'change', to: To, yes?: boolean, failed: 'refused' | 'display-refused' }
  *   | { run: 'sign', failed: 'refused' }
  *   | { run: 'approve', shown: Shown, failed: 'refused' }} Effect
  */
@@ -131,6 +134,8 @@ const ALLOWANCE = 'Say how much each person may use: more than 0. The limit stay
 // What a change made clears: the typed fields, the password among them, and
 // what was said.
 const CLEARED = {
+  display: undefined,
+  displayError: undefined,
   group: undefined,
   many: undefined,
   account: undefined,
@@ -160,7 +165,10 @@ const changing = (state, effect) => {
  * @param {State} state
  * @param {To} to
  */
-const change = (state, to) => changing(state, { run: 'change', to, failed: 'refused' });
+const change = (state, to) => {
+  const failed = typeof to === 'object' && 'display' in to ? 'display-refused' : 'refused';
+  return changing(state, { run: 'change', to, failed });
+};
 
 // A change made, said with `why` it changed and its answer, once HOME is
 // told to read again (routes.js `again`).
@@ -247,6 +255,8 @@ export const CHANGE = (lend, home) => ({
       }
       case 'signed':
         return go(state, { change: 'idle' }, { shown: message.c });
+      case 'display-refused':
+        return go(state, { change: 'refused' }, { displayError: message.why });
       case 'refused':
         return go(state, { change: 'refused' }, { said: ` ${message.why}` });
       default:

@@ -8,7 +8,7 @@
 import { html, useMachine } from '../ui/view.js?v=__VERSION__';
 import { counted, Door } from '../ui/door.js?v=__VERSION__';
 import { many, whose } from '../question.js?v=__VERSION__';
-import { colour } from './group.js?v=__VERSION__';
+import { colour } from './grouped.js?v=__VERSION__';
 import { SCREEN } from './on-screen.js?v=__VERSION__';
 /** @import { Group, Lends } from './group.js?v=__VERSION__' */
 /** @import { Effect, Since, State } from './on-screen.js?v=__VERSION__' */

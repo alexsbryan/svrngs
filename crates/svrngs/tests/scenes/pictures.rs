@@ -159,7 +159,7 @@ async fn this_computer(engine: Engine) {
             { "goto": computer(&lin) },
             { "wait": open_line("menu", &[HOUSE, TRIP]), "within": 60_000 },
             { "wait": exact("notes · Not running"), "within": 60_000 },
-            { "shot": "computer-lends", "say": "Lin’s home page, This computer. What you lend: menu, lent to House and Trip, and notes, whose program isn’t running. Beside it, her groups, her network and Security.", "at": "#acts" },
+            { "shot": "computer-lends", "say": "Lin’s home page, This computer. What you lend: menu, lent to House and Trip, and notes, whose program isn’t running. She can share another app here.", "at": "#lent" },
             { "goto": lend_page(&lin, "menu") },
             { "wait": "Who can open it", "within": 60_000 },
             { "shot": "computer-lend", "say": "Configure opens menu’s own page: who can open it, lending it by a link, More settings and Stop lending." },
@@ -196,7 +196,7 @@ async fn lend_from_here(engine: Engine) {
         &mut browsers,
         "cy",
         json!([
-            { "goto": computer(&cy) },
+            { "goto": format!("{}?view=settings", cy.home_page()) },
             { "see": "#lending input[type=checkbox]" },
             { "check": "#lending input[type=checkbox]" },
             { "shot": "give-lending", "say": "Cy ticks “Allow your groups to run apps on this computer”. Each app asks her before it starts.", "at": "#lending" },
@@ -208,7 +208,7 @@ async fn lend_from_here(engine: Engine) {
         &mut browsers,
         "cy",
         json!([
-            { "goto": format!("{}&review={elm}", computer(&cy)) },
+            { "goto": format!("{}?view=settings&review={elm}", cy.home_page()) },
             { "wait": "Open the new version", "within": 60_000 },
             { "shot": "give-review", "say": "Bo put an app on Give’s shelf in Elm. Under Security, New versions to review lists Give, and Cy presses Open the new version to say yes to it.", "at": "#acts" },
             { "click": "Open the new version", "until": "opens at its new version for you now" },
@@ -559,7 +559,7 @@ async fn scout_search(engine: Engine) {
         json!([
             { "goto": computer(&lin) },
             { "wait": exact("scout-2 · Not ready"), "within": 60_000 },
-            { "shot": "scout-not-ready", "say": "On Lin’s home page, its line says Not ready.", "at": "#acts" },
+            { "shot": "scout-not-ready", "say": "On Lin’s home page, its line says Not ready.", "at": "#lent" },
         ]),
     )
     .await;
@@ -1098,17 +1098,18 @@ async fn game(engine: Engine) {
 /// What Sam keeps back of Ollama: deleting, downloading and making models.
 const KEPT: &str = "/api/delete /api/pull /api/create";
 
-/// `who`'s Lend apps at the program on `port`, named ollama, their group ticked, until it asks what to keep back; and its row.
+/// `who`'s Find apps here at the program on `port`, named ollama, their group ticked, until it asks what to keep back; and its row.
 fn lends_ollama(who: &Person, port: u16) -> (Value, String) {
     let row = format!("#running li:has-text('localhost:{port}')");
     let steps = json!([
-        { "goto": computer(who) },
-        { "click": "Lend apps", "at": "#lent > header", "until": format!("localhost:{port}"), "within": 60_000 },
+        { "goto": format!("{}?view=share", who.home_page()) },
+        { "click": "Find apps here", "until": "Running here", "within": 60_000 },
+        { "fill": "#share-source", "value": format!(":{port}") },
         { "unfold": format!("{row} details") },
         { "fill": format!("{row} input[name=name]"), "value": "ollama" },
         { "fill": format!("{row} input[name=kind]"), "value": "ollama" },
         { "check": format!("{row} input[type=checkbox]") },
-        { "pick": "^Lend ", "at": row, "until": "Keep any paths back\\?", "within": 60_000 },
+        { "pick": "^Review", "at": row, "until": "Keep any paths back\\?", "within": 60_000 },
     ]);
     (steps, row)
 }

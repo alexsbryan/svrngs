@@ -715,6 +715,76 @@ async fn a_readers_key_is_pasted_on_the_home_page_and_never_told() {
     }
 }
 
+/// A lender's display name reaches the same link for a second person. An edit by that person changes nothing here.
+#[tokio::test]
+async fn display_follows_the_lend_and_only_its_lender_can_change_it() {
+    let (a, s) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (alex, sam) = alex_lets_sam_in(a.path(), s.path()).await;
+    tokio::time::timeout(timing::HANG_GUARD, sam.round())
+        .await
+        .unwrap();
+    let _kept = head_on(&sam, 9001);
+    declare(s.path(), "shelf", 9001, "books", &[], None);
+    let browser = Browser::of(&alex);
+    let owner = Browser::of(&sam);
+    let host = |node: &Node| format!("svrngs.localhost:{}", node.api_addr().port());
+    let own = |host: &str| {
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{host}\r\n")
+    };
+    let (here, there) = (host(&alex), host(&sam));
+    let row = || async {
+        let path = format!("/v1/lends?namespace={NS}");
+        let listed = ask(&browser, "GET", &here, &path, &own(&here), "")
+            .await
+            .json();
+        listed["lent"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["name"] == "shelf")
+            .expect("Alex sees shelf")
+            .clone()
+    };
+    let body = |value: Option<&str>| {
+        serde_json::json!({"lend":"shelf","to":{"display":value}}).to_string()
+    };
+    let before = row().await;
+    assert!(before.get("display").is_none());
+    let edit = body(Some("★ Books & zines"));
+    let changed = ask(&owner, "POST", &there, "/lent", &own(&there), &edit).await;
+    assert_eq!(changed.status, 204, "{}", changed.body);
+    let after = row().await;
+    assert_eq!(after["display"], "★ Books & zines");
+    for field in [
+        "origin", "key", "person", "kind", "name", "limit", "groups", "reads",
+    ] {
+        assert_eq!(before[field], after[field], "{field}");
+    }
+    let wrong = ask(&browser, "POST", &here, "/lent", &own(&here), &body(None)).await;
+    assert!(wrong.status >= 400);
+    for bad in ["a\nb", &"x".repeat(65), &"★".repeat(22)] {
+        let got = ask(
+            &owner,
+            "POST",
+            &there,
+            "/lent",
+            &own(&there),
+            &body(Some(bad)),
+        )
+        .await;
+        assert!(got.status >= 400 && got.status < 500, "{}", got.body);
+    }
+    assert_eq!(row().await["display"], "★ Books & zines");
+    let full = "x".repeat(64);
+    for next in [Some(full.as_str()), Some("★"), None] {
+        let got = ask(&owner, "POST", &there, "/lent", &own(&there), &body(next)).await;
+        assert_eq!(got.status, 204, "{}", got.body);
+        let read = row().await;
+        assert_eq!(read.get("display").and_then(|d| d.as_str()), next);
+        assert_eq!(read["origin"], before["origin"]);
+    }
+}
+
 /// **Each person's allowance is set, started again and cleared from the lend's row**, told what the door counts, in its unit.
 #[tokio::test]
 async fn an_allowance_is_set_started_again_and_cleared_from_the_lend_s_row() {
@@ -2935,5 +3005,35 @@ async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_y
         terms.declares.shown[0].unit,
         serde_json::from_value(serde_json::json!("minutes")).unwrap()
     );
+    alex.net().close().await;
+}
+
+#[tokio::test]
+async fn device_preview_cannot_grant_access_and_confirmation_checks_the_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let alex = on_wire::start(1, dir.path()).await;
+    let browser = &Browser::of(&alex);
+    let home = format!("svrngs.localhost:{}", alex.api_addr().port());
+    let own =
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{home}\r\n");
+    let id = iroh::SecretKey::from_bytes(&[7; 32]).public();
+    let ticket = String::from(svrngs_node::device::Ticket(iroh::EndpointAddr::from_parts(
+        id,
+        [],
+    )));
+    let line = format!("svrngs share {ticket} --alpn test/0 --pair private-code");
+    let mut body = serde_json::json!({"line":line});
+    let preview = ask(browser, "POST", &home, "/device", &own, &body.to_string()).await;
+    assert_eq!(preview.status, 200, "{}", preview.body);
+    assert_eq!(
+        preview.json(),
+        serde_json::json!({"pair":true,"alpn":"test/0","id":id.fmt_short().to_string()})
+    );
+    body["groups"] = serde_json::json!(["somewhere-else"]);
+    let refused = ask(browser, "POST", &home, "/device", &own, &body.to_string()).await;
+    assert_eq!(refused.status, 400, "{}", refused.body);
+    assert!(refused.body.contains("not a group you are in"));
+    assert!(!refused.body.contains("private-code"));
+    assert!(!refused.body.contains(&ticket));
     alex.net().close().await;
 }

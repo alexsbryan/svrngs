@@ -199,20 +199,12 @@ function Links({ g: group }) {
   // page, and LINK refuses a second press while one is made (`busy`).
   const doing = { state: busy(state) ? 'busy' : 'idle' };
   // A guest's hours: `state.visit` is the Field's string, as `Number` reads it.
+  const hours = `${Number(state.visit) / 3600} hours`;
+  const visit = { type: 'make', device: false, guest: true, hours };
   const guest = state.guest
     ? html`
-        <${Field}
-          name="visit"
-          words="For how long, from when they open the link: "
-          value=${state.visit}
-          options=${VISITS}
-          send=${send}
-        />
-        <${Act}
-          words="Make a link for your guest"
-          on=${{ type: 'make', device: false, guest: true, hours: `${Number(state.visit) / 3600} hours` }}
-          send=${send}
-        />
+        <${Field} name="visit" words="For how long, from when they open the link: " value=${state.visit} options=${VISITS} send=${send} />
+        <${Act} words="Make a link for your guest" on=${visit} send=${send} />
       `
     : html`<${Act} words="Have a guest" on=${{ type: 'guest' }} send=${send} />`;
   const said =
@@ -224,11 +216,7 @@ function Links({ g: group }) {
     <${Asks} group=${group} />
     ${state.publication?.state && html`<${Asking} />`}
     <p>
-      <${Act}
-        words="Add your phone or another computer"
-        on=${{ type: 'make', device: true }}
-        send=${send}
-      />
+      <${Act} words="Add your phone or another computer" on=${{ type: 'make', device: true }} send=${send} />
       ${guest}
     </p>
     <p class="link" role="status">${state.ending ? 'This ends the invitation people are using to join: its link, address and QR code stop letting anyone new in. Everyone already in stays. To go ahead, press Add your phone or another computer again.' : said}</p>

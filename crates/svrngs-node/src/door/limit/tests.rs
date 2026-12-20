@@ -21,6 +21,7 @@ fn shelf(upload: Option<u64>) -> Lend {
         terms: crate::lend::Terms {
             since: None,
             for_programs: false,
+            display: None,
             tells_origin: false,
             audience: Audience::Selected(vec!["house".to_string()]),
             keys: Vec::new(),
