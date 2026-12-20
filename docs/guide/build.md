@@ -257,6 +257,11 @@ your app is left off the list until it's fixed.
   change is in it too, you're asked like everyone.
 - **Check an entry before you send it**, as Money and Events do: it stays
   in the record for good.
+- **Change what an entry means with a new kind.** People run the version
+  they last said yes to, so an older copy reads your new entries. Money's
+  exact split is its own kind, `exact`, because an older Money would read
+  an `expense` with parts as an even split; a kind it doesn't know it says
+  it can't read.
 - **Keep your files out of svrngs's paths.** Every path at your app's
   address that starts `svrngs/`, `svrngs-` or `.svrngs/` is svrngs's, for
   the calls in [the reference](#the-reference) and ones to come.

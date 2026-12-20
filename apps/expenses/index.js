@@ -16,6 +16,7 @@
 // a share someone names you in is asked of you on the page you have open
 // (svrn-docs rings/demo/xenia/findings/index.md, the fifth set: Ana never asked, 0 of 6).
 import {
+  EXACT,
   EXPENSE,
   NOT_IN,
   SETTLE,
@@ -51,8 +52,8 @@ const date = (ts) =>
   new Date(ts * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 /**
- * An expense's fields: what, how much, and who of `others` was in on it, filled from `was`: what is typed, or the
- * expense being changed, whose fields take no id, so the page's own stay one each.
+ * An expense's fields: what, how much, and who of `others` was in on it, ticked or each with a part, filled from
+ * `was`: what is typed, or the expense being changed, whose fields take no id, so the page's own stay one each.
  */
 function fields(others, was, edit) {
   const own = edit ? { id: '' } : {};
@@ -74,24 +75,48 @@ function fields(others, was, edit) {
       ),
     ),
   );
-  return [
+  const words = [
     field('What it was for: ', { name: 'what', ...own, value: was.what, inputMode: 'text' }),
     field('How much: ', { name: 'amount', ...own, value: was.amount, inputMode: 'decimal' }),
-    ...(ticks.length ? [el('fieldset', '', el('legend', 'Who was in on it?'), ...ticks)] : []),
   ];
+  if (!others.length) return words;
+  const exact = Object.assign(el('input'), { type: 'checkbox', name: 'exact', checked: was.exact });
+  const parts = others.map((p) =>
+    el(
+      'p',
+      '',
+      field(`${p}: `, { name: `part:${p}`, id: '', value: was.part(p), inputMode: 'decimal' }),
+    ),
+  );
+  const equally = el('fieldset', '', el('legend', 'Who was in on it?'), ...ticks);
+  const exactly = el(
+    'fieldset',
+    '',
+    el('legend', 'Who owes what?'),
+    ...parts,
+    el('p', 'What’s left is your part.'),
+  );
+  // One way to split it shows at a time; what is typed in the other stays.
+  exact.onchange = () => {
+    equally.hidden = exact.checked;
+    exactly.hidden = !exact.checked;
+  };
+  exact.onchange();
+  return [...words, el('label', '', exact, ' Split by exact amounts'), equally, exactly];
 }
 
-/** The expense a form's `data` says, or null when its amount is not one. */
-function expense(data) {
+/** The expense a form's `data` says, split between `others` ticked or by their parts; null where an amount is not one. */
+function expense(data, others) {
   const amount_cents = parseCents(data.get('amount'));
+  const exact = data.has('exact');
   const named = data.getAll('named');
-  if (amount_cents === null) return null;
-  return {
-    kind: EXPENSE,
-    amount_cents,
-    description: data.get('what'),
-    ...(named.length && { named }),
-  };
+  const given = others.filter((p) => data.get(`part:${p}`)?.trim());
+  const parts = Object.fromEntries(given.map((p) => [p, parseCents(data.get(`part:${p}`))]));
+  if (amount_cents === null || (exact && Object.values(parts).includes(null))) return null;
+  const op = { amount_cents, description: data.get('what') };
+  return exact
+    ? { kind: EXACT, ...op, parts }
+    : { kind: EXPENSE, ...op, ...(named.length && { named }) };
 }
 
 function draw(read) {
@@ -116,7 +141,7 @@ function draw(read) {
   const send = (op) => write([{ op }]);
   // A form's expense saved, as the change of `corrects` where it names one; an amount that is not one is said.
   const submit = (corrects, reset) => (data) => {
-    const op = expense(data);
+    const op = expense(data, others);
     if (op === null) return said.replaceChildren(HOW_MUCH);
     return write([corrects ? { corrects, op } : { op }], reset);
   };
@@ -156,25 +181,40 @@ function draw(read) {
     const split = e.participants.map((p) =>
       p === e.payer ? name(p) : through(name(p), e.vias[p]),
     );
+    // An exact split says each part asked, then the payer's, what the parts leave.
+    const parts = Object.entries(e.parts ?? {});
+    const rest = e.amount_cents - parts.reduce((sum, [, c]) => sum + c, 0);
+    if (e.parts && rest) parts.push([e.payer === me ? 'you' : name(e.payer), rest]);
+    const among = e.parts
+      ? `: ${parts.map(([p, c]) => `${p} ${money(c)}`).join(', ')}`
+      : `, split between ${split.join(split.some((p) => p.includes(',')) ? '; ' : ', ')}`;
     const waits = Object.keys(e.waiting);
     const declines = Object.keys(e.not);
     const li = el(
       'li',
-      `${date(e.at)} · ${payer}${e.vias[e.payer] ? ',' : ''} paid ${money(e.amount_cents)} for ${e.description}, split between ${split.join(split.some((p) => p.includes(',')) ? '; ' : ', ')}. `,
+      `${date(e.at)} · ${payer}${e.vias[e.payer] ? ',' : ''} paid ${money(e.amount_cents)} for ${e.description}${among}. `,
     );
     if (waits.length) li.append(el('p', `Waiting for ${waits.join(', ')}.`));
     if (declines.length) li.append(el('p', `${declines.join(', ')}: not in the split.`));
     // Its button names what it is for, so it is read for what it does
     // before the line beside it (the fifth set, `ana`: 60-80 words read
     // before Ana tapped "Say you were in on it", her budget 20).
-    if (!e.participants.includes(me))
+    if (!e.participants.includes(me) && !e.parts)
       li.append(
         button(`Say you were in on ${e.description}`, () => send({ kind: SHARE, expense: id })),
       );
     if (e.payer === me) {
       // Whoever said yes or had yet to answer is asked again: they said yes to another amount.
       const again = [...e.participants.map(nameOf), ...Object.keys(e.waiting)];
-      const was = { what: e.description, amount: money(e.amount_cents), named: again };
+      const part = (p) =>
+        again.includes(p) && Object.hasOwn(e.parts ?? {}, p) ? money(e.parts[p]) : '';
+      const was = {
+        what: e.description,
+        amount: money(e.amount_cents),
+        named: again,
+        exact: !!e.parts,
+        part,
+      };
       const panel = el(
         'details',
         '',
@@ -192,6 +232,8 @@ function draw(read) {
       what: draft.get('what') ?? '',
       amount: draft.get('amount') ?? '',
       named: draft.getAll('named'),
+      exact: draft.has('exact'),
+      part: (p) => draft.get(`part:${p}`) ?? '',
     }),
     'Add it, paid by you',
     submit(null, () => add.reset()),
@@ -207,11 +249,11 @@ function draw(read) {
       const share = (among) =>
         splitShares(e.amount_cents, among, state.names).find(([p]) => p === me)[1];
       const otherWaits = Object.keys(e.waiting).filter((person) => person !== you);
-      const yours = share([...e.participants, me]);
+      const yours = e.parts ? e.parts[you] : share([...e.participants, me]);
       const estimate = share([...new Set([...e.participants, me, ...otherWaits])]);
       return el(
         'p',
-        `${name(e.payer)} says you were in on ${e.description}. Confirming puts ${money(yours)} on your balance now. ${otherWaits.length ? `Estimated share if everyone confirms: ${money(estimate)}. ` : ''}`,
+        `${name(e.payer)} says you were in on ${e.description}. Confirming puts ${money(yours)} on your balance now. ${otherWaits.length && !e.parts ? `Estimated share if everyone confirms: ${money(estimate)}. ` : ''}`,
         button(`Yes, I was in on ${e.description}`, () => send({ kind: SHARE, expense: id })),
         ' ',
         button('Not me', () => send({ kind: NOT_IN, expense: id })),

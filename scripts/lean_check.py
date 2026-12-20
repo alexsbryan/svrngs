@@ -57,7 +57,8 @@ BUDGET = {
     # A device lent by its ticket's 3: 12,434.
     # Money's economizing pass (canon work.lean-apps) cut 16: 12,418.
     # Money's edit, delete and dates, 20 of the operator's +300 for Money and Events (canon work.lean-apps): 12,438.
-    "js": 12439,
+    # Money's exact split, its own kind, 61 more of that +300: 12,499.
+    "js": 12500,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

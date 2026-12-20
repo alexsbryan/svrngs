@@ -80,8 +80,11 @@ owed $36.00."* or *"You’re square with everyone."* Below it:
 
 Amounts are dollars and cents, such as `12.50`. An expense splits evenly
 between the payer and everyone who said yes; a leftover cent goes to one of
-them, the same on everyone's page. Only you can change or delete what you
-added. The page checks for new entries every 5 seconds.
+them, the same on everyone's page. To split it unevenly, tick **Split by
+exact amounts** and give each person their part, such as Ana `20` and Bo
+`25`; what's left is yours. Each part still counts only once its person
+says yes. Only you can change or delete what you added. The page checks
+for new entries every 5 seconds.
 
 ## Events: plan a night
 
