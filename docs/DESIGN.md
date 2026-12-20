@@ -285,6 +285,14 @@ The command line lends in the same words: `svrngs share <port> --limit 2
 condition, reads what the service says of itself as the page does and
 keeps the bounds by the page's own check (`Lend::bound`), refusing an
 amount or reading the service doesn't have with nothing changed.
+An amount is the door's count of the bytes it handed on, not of the bytes
+that arrived. Where an answer ends at the last allowed byte, the lender's
+side waits until its bytes are flushed (iroh.rs `Flushing`, door.rs). A
+person can still receive a little less than was counted, never more: seen
+once, 9,650 bytes of 10 GB (CI run 50430398958). By reading, not yet by a
+reproduction, the borrower's own svrngs has no such wait and drops what it
+still held when the answer ended short (origin.rs `carried`). scenes/
+media.rs holds the count exact and the delivery within `TAIL`.
 A declaration written where none was
 clears a hold left from a lend of its name before. Every change to a declaration — its groups, its limit, turning on
 sign-in, stopping it, sharing it again — holds that lend's lock (`locks/<lend>.lock`, `File::try_lock`)
