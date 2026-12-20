@@ -4,17 +4,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import {
-  actsOf,
-  answers,
-  called,
-  fold,
-  hosted,
-  init,
-  ownActs,
-  reduce,
-  validate,
-} from './events.js';
+import { actsOf, answers, called, fold, init, ownActs, reduce, validate } from './events.js';
+import { hosted } from './server.mjs';
 
 const act = (id, ts, by, op, corrects = null) => ({ id, ts, by, op, corrects });
 const dinner = (id, by, more = {}) =>

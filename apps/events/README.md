@@ -32,8 +32,9 @@ once you like it.
 ## How it works
 
 - `events.js`: the fold: `event`, `coming` and `came`, a correction counted
-  only from its own person, nothing that records "no", and the host's view
-  of several groups (`hosted`).
+  only from its own person, and nothing that records "no". The host's view
+  of several groups is in `server.mjs` (`hosted`): only a lent server holds
+  more than one.
 - `events.test.mjs`, `laws.test.mjs`: what the acts come to, and the laws,
   each caught on a planted fold. Run by `scripts/check.sh`.
 - `store.mjs`: the group's record through this computer's svrngs, or

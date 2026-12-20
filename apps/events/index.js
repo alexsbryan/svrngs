@@ -91,14 +91,7 @@ function draw(read) {
   // Each entry checked as events.js would read it, then saved.
   const write = (bodies, reset) => {
     for (const body of bodies) {
-      const wrong = validate({
-        id: 'new',
-        ts: 0,
-        by: you,
-        key: you_key ?? null,
-        op: body.op,
-        corrects: body.corrects ?? null,
-      });
+      const wrong = validate({ id: 'new', ts: 0, by: you, ...body });
       if (wrong.length)
         return said.replaceChildren(`That isn’t saved: ${wrong.map((g) => g.message).join('; ')}.`);
     }
