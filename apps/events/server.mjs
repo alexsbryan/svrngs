@@ -54,13 +54,35 @@ import {
   answers,
   called,
   guestName,
-  hosted,
   init,
   ownActs,
   reduce,
   validate,
 } from './events.js';
 import { file, record, svrngsOf } from './store.mjs';
+
+/**
+ * The host's view of `event`: each group's answers to it, from the groups
+ * the host's computer holds, where the one who asks hosts it there.
+ * `groups` is `[{group, answers, me}]`, `me` the asker in that group by
+ * their first key, as `answers` keys them; a group whose answers could not be read is `{group, unread}`, and
+ * is said as that, never as nobody answering. A group where someone else
+ * hosts an event of that id, or holds none, adds nothing. It is here, not in events.js, since only a
+ * lent server holds more than one group: a carried page has one group's origin.
+ */
+export function hosted(event, groups) {
+  return groups
+    .filter(
+      (g) =>
+        g.unread ||
+        (Object.hasOwn(g.answers.events, event) && g.answers.events[event].host === g.me),
+    )
+    .map((g) =>
+      g.unread
+        ? { group: g.group, unread: g.unread }
+        : { group: g.group, event: g.answers.events[event] },
+    );
+}
 
 /**
  * Events on `config`: its request handler and its store. `svrngs` asks
@@ -376,7 +398,8 @@ button{font:inherit;padding:.35em .9em;margin:.2em .3em .2em 0}.quiet{color:#666
     const e = here.answers.events[event];
     if (!e) throw new Said(404, `This event isn't in ${named(groups, group)}.`);
     const say = sayer(here.answers.names, groups.find((x) => x.id === group).people);
-    let body = `<h1>${esc(e.what)}</h1><p>${[e.when, e.where].filter(Boolean).map(esc).join(' · ')}</p><p class="quiet">${esc(say(e.host))}${e.via.host ? `${through([e.via.host])},` : ''} is hosting.</p>`;
+    // The host's plan, a newer act this page reads only for calling it off (events.js, `plan`).
+    let body = `<h1>${esc(e.what)}</h1>${e.plan?.cancelled ? '<p><strong>Cancelled.</strong></p>' : ''}<p>${[e.when, e.where].filter(Boolean).map(esc).join(' · ')}</p><p class="quiet">${esc(say(e.host))}${e.via.host ? `${through([e.via.host])},` : ''} is hosting.</p>`;
     if (e.host === id) {
       // The host's view: each group this computer holds where they host it.
       const all = [];

@@ -137,7 +137,9 @@ BUDGET = {
     # One finder, one home for machine-wide controls and discarding late reviews leave 119 above main.
     # Money at Splitwise's lean core (canon work.lean-apps): its pass cut 16, edit, delete, dates and exact splits add
     # 81, 65 of the operator's +300 for Money and Events: 12,989.
-    "js": 12990,
+    # Events at Luma's lean core: its pass cut 18, a start, calendar file, details, edits, cancel (shown to an older
+    # copy too) and a map link add 145, 127 more: 13,116, +192 of the +300 for both apps.
+    "js": 13117,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

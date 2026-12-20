@@ -1,8 +1,8 @@
 // five-laws (RING_APP_LIBRARY §4, as apps/expenses/laws.test.mjs holds them):
 // Events holds determinism, environment independence, non-interference,
-// idempotence, totality and the sixth, no module globals; and two of its own
+// idempotence, totality and the sixth, no module globals; and three of its own
 // (EVENTS.md §1): a correction counts only from the person whose act it
-// corrects, and nothing records "no". Each law is a check that returns why
+// corrects, only the host plans their event, and nothing records "no". Each law is a check that returns why
 // it broke, or null; the second test plants one broken fold per law and
 // watches its check catch it.
 
@@ -18,7 +18,8 @@ const E1 = 'e-dinner';
 const act = (id, ts, by, op, corrects = null) => ({ id, ts, by, op, corrects });
 /** Sam posts a dinner; Bo brings Maya; Cy changes her mind; Di tries to
  * change Ama's; Di says "no" three ways; Bo and his Maya came; Sam moves it;
- * Cy tries to post it as her own. */
+ * Cy tries to post it as her own; Sam plans it, then calls it off; Cy and Di
+ * try to plan it. */
 const JOURNAL = [
   act('a1', 1000, SAM, {
     kind: 'event',
@@ -47,6 +48,10 @@ const JOURNAL = [
     'a1',
   ),
   act('a15', 1100, CY, { kind: 'event', event: E1, what: 'my dinner', when: '', where: '' }),
+  act('a16', 1110, SAM, { kind: 'plan', event: E1, start: 1_800_000_000, details: 'a dish' }),
+  act('a17', 1120, SAM, { kind: 'plan', event: E1, start: 1_800_000_000, cancelled: true }, 'a16'),
+  act('a18', 1130, CY, { kind: 'plan', event: E1, start: 1 }),
+  act('a19', 1140, DI, { kind: 'plan', event: E1, details: 'mine' }, 'a16'),
 ];
 /** The acts that try to say "no", each in its own way. */
 const NOES = new Set(['a8', 'a9', 'a10']);
@@ -59,6 +64,7 @@ const SAYS = [
   'coming',
   'guests_came',
   'host',
+  'plan',
   'post',
   'via',
   'what',
@@ -174,6 +180,13 @@ export const LAWS = {
       { kind: 'came', event: E1, guest: {} },
       { kind: 'came', event: ['a'] },
       { kind: 'came' },
+      { kind: 'plan', event: E1, start: 'soon' },
+      { kind: 'plan', event: E1, start: 1e300 },
+      { kind: 'plan', event: E1, end: 5 },
+      { kind: 'plan', event: E1, details: ['x'] },
+      { kind: 'plan', event: E1, cancelled: 'yes' },
+      { kind: 'plan', event: '__proto__', start: 1 },
+      { kind: 'plan', event: 'constructor' },
     ];
     const bys = [null, '', 42, '__proto__', 'constructor', SAM];
     const acts = [
@@ -221,6 +234,15 @@ export const LAWS = {
       "the events with others' corrections and without",
     );
   },
+  /** A plan from anyone but its event's host changes nothing. */
+  'only the host plans'(app) {
+    const host = (a) => a.op?.kind !== 'plan' || a.by === SAM;
+    return differ(
+      said(app).answers.events,
+      said(app, JOURNAL.filter(host)).answers.events,
+      "the events with others' plans and without",
+    );
+  },
   /** Nothing records "no": an act saying it changes no one's answers, and an event says only who answered. */
   'nothing records no'(app) {
     const { events: with_ } = said(app).answers;
@@ -246,7 +268,7 @@ export function broken(app) {
     .filter(([, why]) => why);
 }
 
-test('Events holds the five laws, the sixth and its own two', () => {
+test('Events holds the five laws, the sixth and its own three', () => {
   assert.deepEqual(broken(events), []);
 });
 
@@ -282,6 +304,10 @@ test('each law catches the fold planted to break it', () => {
         if (a?.corrects && s.acts?.[a.corrects]) s.acts[a.corrects].by = a.by;
         return reduce(s, a);
       },
+    },
+    // Anyone's plan taken as the host's.
+    'only the host plans': {
+      reduce: (s, a) => reduce(s, a?.op?.kind === 'plan' ? { ...a, by: SAM } : a),
     },
     // A "no" recorded: `not_coming` kept and said beside who is coming.
     'nothing records no': {
