@@ -30,10 +30,10 @@ svrngs share 34197 --udp --program factorio --name factorio --group <group>
 
 For any other game, use its port and whichever of the two it speaks.
 
-Or from the home page: under **This computer**, press **Lend apps**. A
+Or from the home page: under **Share**, press **Find apps here**. A
 game's UDP port shows as *UDP port 34197*; a TCP one svrngs doesn't know
 asks **What is it?**, a page or a port. Give it a name and the program,
-tick who can open it, then press **Yes, lend it**.
+tick who can open it, then press **Review** and **Yes, lend it**.
 
 Keep a UDP game's packets small. svrngs sends a UDP packet larger than about
 1,200 bytes in pieces, and if one piece is lost, the whole packet is lost:
@@ -88,7 +88,7 @@ The address stays the same for that lend, so the game's saved server keeps
 working. Press **Connect** again after a restart if it's off.
 
 **While Connect is on, any program on your computer can reach the game as
-you.** So it's listed on your home page under **This computer**, in **On
+you.** So it's listed on your home page under **Settings**, in **On
 your network**, as *Sam’s minecraft · on this computer: localhost:25565*,
 with its own **Stop**. Nothing listens once it's off.
 

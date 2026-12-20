@@ -56,10 +56,11 @@ be changed later)* (`Sam`), then press
 **Make a group**. When the page says *"You made Lab"*, open **All your groups**
 and choose **Lab**.
 
-Under Lab you see who is in it (press a person's box for what they share),
-**Shared apps** (empty for now), **Add an app** for the example apps that
-come with svrngs ([Apps](apps.md)), and **Shared files**, where
-**Folder location** says where Lab's folder is on your disk.
+Open **Lab**. Under **Shared apps**, press an app's name to open it.
+Press someone's name under **People** to see what they share.
+**Share from this computer** lends a running program. **Add an app**
+puts an [app](apps.md) in the group's files. To find those files on
+disk, open **Shared files** and **Folder location**.
 
 ## Invite people
 

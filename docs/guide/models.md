@@ -14,7 +14,7 @@ llama-server -m my-model.gguf --host 127.0.0.1 --port 8101
 
 When `http://127.0.0.1:8101/` opens llama-server's chat page on your computer, it's ready. (Without `--port`, llama-server uses 8080.)
 
-**From your home page:** on **This computer**, press **Lend an app**. Its line reads *"llama-server, at localhost:8101"*. Open it, type a name in **Its name:** (`coder`) and `llama-server` in **Which program:**, tick who can open it, then press **Lend it to House**. The review says *"House can use it while it’s running."* and *"Apps your friends open can also send it requests, each after that friend says yes."* Press **Yes, lend it**. The rest is as in [Lend something you run](lend.md#lend-it-from-your-home-page).
+**From your home page:** choose **Share** and paste `http://127.0.0.1:8101`. Type a name in **Its name:** (`coder`) and `llama-server` in **Which program:**, tick who can open it, then press **Review → House**. The review says *"House can use it while it’s running."* and *"Apps your friends open can also send it requests, each after that friend says yes."* Press **Yes, lend it**. The rest is as in [Lend something you run](lend.md#lend-it-from-your-home-page).
 
 **From a terminal:**
 
@@ -183,7 +183,7 @@ Open [kit.md](../../apps/model-kit/kit.md) and pick a job your computer can hold
 1. Open a terminal, paste the job's setup commands for your computer and press Enter. They download the program and the model into `~/model-kit/<job>`, and print `OK` beside each file that is the one the kit means, or `FAILED` beside one that isn't; then nothing else runs. Already have the model? Skip its download and put your file's path in the run command.
 2. Paste the job's `svrngs run` command. svrngs shows what it will run; press Enter, and it keeps it running, even after a restart.
 3. From svrngs's source folder, run `node apps/model-kit/check-local.mjs <job> http://127.0.0.1:<port>` with the job and port you will lend. It checks `/v1/models`, makes a real request of the job's kind, and checks the browser root for a job marked **Open: page**. If several models are listed after a swap, add the chosen model id as a third argument.
-4. On your home page, on **This computer**, press **Lend an app** and open the line for the job's port. Type the job's name, such as `embed`, in **Its name:**, tick your group, press **Lend it to** your group, then **Yes, lend it**. Where svrngs doesn't know the program yet, the job's section says what to type in **Which program:**.
+4. On your home page, under **Share**, press **Find apps here** and open the line for the job's port. Type the job's name, such as `embed`, in **Its name:**, tick your group, press **Review**, then **Yes, lend it**. Where svrngs doesn't know the program yet, the job's section says what to type in **Which program:**.
 
 For a job marked **Open: address** in the kit, open its row under **What
 you lend** and tick **For programs**, so friends see its address first. For

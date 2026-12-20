@@ -441,15 +441,15 @@ await ctx.addInitScript(
               name: 'coder',
               port: 8101,
               text: 'Run by svrngs',
-              action: 'stop',
-              button: 'Stop coder',
+              presses: [['stop', 'Stop coder']],
             },
           ],
         });
       if (path === '/v1/direct') return json({ on: false, turns: true, said: DIRECT });
       if (path === '/update') return json({ state: 'current' });
       if (path === '/publication') return json(null);
-      if (path === '/group') return json([]);
+      if (path === '/port') return json(null);
+      if (['/group', '/asks', '/going'].includes(path)) return json([]);
       // GET /join is the links kept to borrow by (home.rs `asked`): none here.
       if (path === '/join') return json([]);
       if (path === '/running') return json({ running: [], named: [] });

@@ -1213,8 +1213,7 @@ async fn room(here: &impl Here, names: Vec<LendName>) -> Result<Said, Refusal> {
 /// What `share <ticket>` says: where the device is lent and reached here, the key it must let in, and once if it lets in
 /// anyone.
 fn device_said(shared: &device::Shared, asked: &device::Asked, groups: Vec<String>) -> String {
-    use device::Admits::{Lets, Off, Refuses};
-    let (name, port, key) = (&shared.name, shared.port, &shared.key);
+    let (name, port) = (&shared.name, shared.port);
     let to = Some(groups.join(", ")).filter(|g| !g.is_empty());
     let to = to.unwrap_or_else(|| "no one yet".into());
     let (id, alpn) = (asked.device.short(), asked.device.alpn.as_str());
@@ -1223,18 +1222,7 @@ fn device_said(shared: &device::Shared, asked: &device::Asked, groups: Vec<Strin
     said += &format!(
         "On this computer it answers at 127.0.0.1:{port}. Check it with `svrngs check {port}`.\n"
     );
-    said += match shared.this_computer {
-        Lets => "The device lets this computer in.\n".to_string(),
-        Refuses => format!("The device doesn't let this computer in yet. Set it to let in this key:\n  {key}\n"),
-        Off => format!("The device didn't answer now; it opens once it's on. Set it to let in this key:\n  {key}\n"),
-    }
-    .as_str();
-    match &shared.anyone {
-        Ok(Lets) => said += &format!("This device lets in anyone who has its ticket. Keep the ticket private, or set it to let in only this computer: {key}\n"),
-        Ok(Refuses | Off) => {}
-        // The lend stands; only this check didn't run, so the person is told it is unknown and how to try again.
-        Err(why) => said += &format!("svrngs couldn't check whether this device lets in anyone who has its ticket ({why}). It is lent all the same; share it again to check.\n"),
-    }
+    said += &shared.checks(asked.pair.is_some());
     said
 }
 
@@ -2727,7 +2715,7 @@ async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, R
     Ok(format!("{said}\n{approved}"))
 }
 const UNLENT: &str =
-    "Lend it first on your home page (`svrngs open`), with Lend apps, then run this again.";
+    "Lend it first on your home page (`svrngs open`), with Share, then run this again.";
 
 /// `svrngs run <name> --port <port> [--folder] [--at-boot]` with a command after `--`, `--command`, or `--card
 /// <compose.yaml>`: kept running ([`kept`]).

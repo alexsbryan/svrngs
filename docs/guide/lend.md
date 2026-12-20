@@ -9,13 +9,13 @@ In the commands below, `svrngs` means `~/.local/bin/svrngs` if your terminal doe
 ## Lend it from your home page
 
 1. Start the program as you always do. Say Sam starts Jellyfin.
-2. Open your home page (svrngs in your Applications) and choose **This computer**. Beside **What you lend**, press **Lend an app**.
-3. The page lists what it found, one line each: *"jellyfin, at localhost:8096"*. Press the line to open it. It says what the program needs first, such as *"It keeps its own accounts, so make each person one in it: …"*
-4. Tick the groups who can open it, then press **Lend jellyfin to House** (the button names the groups you ticked).
+2. Choose **Share** on your home page, or **Share an app** on **This computer**. Paste `http://localhost:8096` to select Jellyfin. Sharing opens the whole app, even if you paste a link to a particular movie.
+3. Without an address, press **Find apps here**. Search by program, folder, process ID or a port like `:8096`. If you see several copies of Node, open **node** and pick the port beside your project folder. You can also start the app and press **Look again**. **New** marks ports absent from the previous list.
+4. Check what the app needs, such as accounts for each person. Choose the groups who can open it and press **Review → House**. Starting in a group can put you straight into review.
 
-The first press lends nothing yet: the row says who can use it and when, such as *"House can use it while it’s running."*, and **Details** lists the parts svrngs keeps private. Press **Yes, lend it**. The row says *"Lent to House."*, and the lend appears under **What you lend**.
+Review shows who can use it and when. **Details** lists the parts svrngs keeps private. Press **Yes, lend it**. The row says *"Lent to House."*, and the lend appears under **What you lend**.
 
-If svrngs doesn't know the program, fill in **Its name:** and **Which program:** (for example `actual` and `actual`) before you press **Lend it to House**. For a program svrngs knows by name, such as llama-server, both are filled in for you.
+If svrngs doesn't know the program, fill in **Its name:** and **Which program:** (for example `actual` and `actual`) before you press **Review → House**. For a program svrngs knows by name, such as llama-server, both are filled in for you.
 
 When svrngs ships no terms for the program, the review also asks *"Friends can reach every part of ollama. Keep any paths back? e.g. /api/delete"*. The box starts with the paths your group's file or your last lend of it kept back. Change them, or empty the box to keep nothing back, then press **Yes, lend it**. Tick **Save these as your group's terms for ollama** to save them as your group's file ([Keep part of it back](#keep-part-of-it-back)).
 
@@ -306,4 +306,4 @@ It says *"You no longer lend films."* Or press **Configure** on its line under *
 
 - **Your computer has to be on**, with svrngs and the program running. When it isn't, friends see *"Sam’s window is dark"*. When the program isn't running, they're told *"Sam’s jellyfin is not answering now: try again later"*. When it runs but its own page answered someone `503`, as a program still missing a key does, its line says *"Wasn’t ready when opened at 9:00 PM: open it to see why"*.
 - **A lent program learns the name of whoever opens it**, as every app does ([Apps](apps.md#bring-an-app-to-your-group)).
-- **This computer**, on your home page, lists everything that can act in your name: apps exposed to your WiFi or, with **Connect**, to programs on your computer, under **On your network**; apps using your access to friends' things, and your devices, under **Security**; each app with a button to stop it.
+- **Settings**, on your home page, lists everything that can act in your name: apps exposed to your WiFi or, with **Connect**, to programs on your computer, under **On your network**; apps using your access to friends' things, and your devices, under **Security**; each app with a button to stop it.

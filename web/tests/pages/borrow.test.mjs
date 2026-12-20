@@ -251,7 +251,9 @@ test('every control of a group’s line is named, and names its group', async ()
     'Computers Film Club may use it from at once',
     'Computers Waller Block may use it from at once',
   ]);
-  const form = boxes.slice(0, 2).map((box) => words(box.parentNode));
+  const form = boxes
+    .filter((box) => ['group', 'library'].includes(box.attributes.name))
+    .map((box) => words(box.parentNode));
   assert.deepEqual(form, [
     'The group’s name:',
     'Your name or your library’s, as they will see it:',

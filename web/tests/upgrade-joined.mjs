@@ -24,7 +24,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { svrngs } from '../../apps/client/svrngs.mjs';
-import { arrived, launch } from './page.mjs';
+import { arrived, findLocalApp, launch } from './page.mjs';
 import { HANG_GUARD_MS } from './timing.mjs';
 
 const [world, ours, order = 'line', engine = 'chromium'] = process.argv.slice(2);
@@ -189,20 +189,11 @@ try {
   await make.getByLabel(/^Your name in it(?: \(can’t be changed later\))?:/).fill('Sam');
   await make.getByRole('button', { name: 'Make a group' }).click();
   await host.getByText(/You made Pizza night/).waitFor();
-  await host.getByRole('link', { name: 'This computer', exact: true }).click();
-  await host
-    .getByRole('button', {
-      name: /^(Look for programs running on this computer|Find apps to share|Lend an app|Lend apps)$/,
-    })
-    .click();
-  const row = host.locator('#running details').filter({
-    has: host.locator('summary', { hasText: new RegExp(`localhost:${app.address().port}$`) }),
-  });
-  await row.locator('summary').click();
+  const row = await findLocalApp(host, app.address().port);
   await row.getByLabel('Its name:').fill('menu');
   await row.getByLabel('Which program:').fill('menu');
   await row.getByRole('checkbox', { name: 'Pizza night' }).check();
-  await row.getByRole('button', { name: 'Lend it to Pizza night' }).click();
+  await row.getByRole('button', { name: /^(?:Lend it to|Review →) Pizza night$/ }).click();
   await row.getByRole('button', { name: 'Yes, lend it' }).click();
   await host.getByText('Lent to Pizza night.', { exact: true }).waitFor();
   await host.getByRole('link', { name: 'All your groups', exact: true }).click();

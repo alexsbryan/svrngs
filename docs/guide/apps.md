@@ -9,10 +9,33 @@ grapevine and the doc, run from a terminal.
 
 ![An app Ana lends opens only while Ana's computer is on; Money, brought to Elm, is in Elm's folder on every computer, so it opens while any of them is on.](../diagrams/guide/apps-carried.svg)
 
-On your home page, open your group and press **Add an app**. It opens on
-what an app is: *"An app here is a folder in this group’s shared files,
-under apps: a page, index.html, and whatever it needs."* Under that, each
-example has a tick box and its own one-line description:
+Open your group and press **Share from this computer**. Paste a local
+address like `http://localhost:5173`. The group gets the app on that
+port, including pages beyond the one you pasted. The page drops the
+path, query and fragment. For a program without a local web address,
+press **Find apps here** and check its folder and port. For an iroh
+[device](build.md#devices), paste its private share line.
+
+Check the app, groups and limits. Press **Review** if asked, then **Yes,
+lend it**. Leave this computer on while people use it. **Name it or
+manage access** opens the settings for this share.
+
+To give it a name everyone will see, open **This computer**, then
+**Configure** beside the app. Under **Name and icon**, type a name, tap
+a symbol or use **⋯** to paste your own, then press **Save name**.
+The same name appears in
+every group you lend it to when they next read the list. People still see
+who lends it and its original name. **Reset** restores the original.
+Existing links and permissions stay the same.
+
+With nine or more apps, type part of a name or a lender in **Find an app
+or lender**. Try both together, like `Kim movies`. When several people
+share apps, **Browse by lender** shows examples from each. Choose one
+person, then **All apps** to return to the full list.
+
+To put an app in the group's files, press **Add an app**. Everyone in the
+group can open it. Pick an example or add your own folder with an
+`index.html` under `apps`.
 
 - **Money**: Who owes whom in your group, and for what.
 - **Events**: Plan get-togethers and see who’s coming.
@@ -48,7 +71,7 @@ with a `<` in it, isn't shown, and the app goes by its folder's name.
 **When someone changes an app.** Anyone in the group can change an app's
 files, but you keep the version you have until you choose. Your group's
 page says *"1 app has a new version you can review."* It opens **Security**
-on **This computer**, where you can see what's new and press **Open the new
+in **Settings**, where you can see what's new and press **Open the new
 version**.
 
 ## Money: split a bill
