@@ -43,8 +43,10 @@
 //                                               on; answered as `goto` is
 //     {"grows": ms}                             until the page's words grow
 //                                               twice, read every 250 ms
-//     {"shot": name, "say", "at"?: selector}    the page as a person sees it,
-//                                               as borrow.mjs takes one
+//     {"shot": name, "say", "at"?: selector, "block"?: "end"}
+//                                               the page as a person sees it,
+//                                               as borrow.mjs takes one, `at`
+//                                               mid-screen, or at its foot
 //   {"do": "film", "who", "account", "password", "film", "server"}
 //                                               on Jellyfin's page, signed in
 //                                               as `account` if it asks, the
@@ -209,7 +211,7 @@ async function step(person, s) {
     if (s.at) {
       const at = page.locator(s.at).first();
       await at.waitFor({ timeout: HANG_GUARD_MS });
-      await at.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await at.evaluate((e, block) => e.scrollIntoView({ block }), s.block ?? 'center');
     }
     shots += 1;
     const name = `${String(shots).padStart(2, '0')}-${s.shot}.png`;

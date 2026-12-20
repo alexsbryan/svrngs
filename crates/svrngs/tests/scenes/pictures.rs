@@ -1361,3 +1361,201 @@ async fn dev_servers(engine: Engine) {
     eprintln!("dev servers: Jo opened Mai's web at {at}, then at {moved} while a test server held {chosen}");
     drop((mai, jo));
 }
+
+/// `iroh-lamp` (apps/iroh-device-linux) built and started, homed on the scene's relay: it, the file it prints to, and
+/// its share line.
+async fn lamp(scene: &Scene) -> (Child, PathBuf, String) {
+    let repo = crate::harness::repo();
+    let built = std::process::Command::new(env!("CARGO"))
+        .args(["build", "-q", "-p", "iroh-device-linux"])
+        .current_dir(&repo)
+        .status();
+    assert!(built.is_ok_and(|s| s.success()), "iroh-lamp builds");
+    let out = scene.scratch("lamp.out");
+    let printed = std::fs::File::create(&out).unwrap();
+    let child = tokio::process::Command::new(repo.join("target/debug/iroh-lamp"))
+        .args(["--relay", &relay_url(&scene.relay)])
+        // Its key and code are kept under here, so the command a picture shows names no folder.
+        .env("XDG_STATE_HOME", scene.scratch("lamp"))
+        .stderr(printed.try_clone().unwrap())
+        .stdout(printed)
+        .kill_on_drop(true)
+        .spawn()
+        .expect("iroh-lamp runs");
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
+        let said = std::fs::read_to_string(&out).unwrap_or_default();
+        if let Some(line) = said.lines().find(|l| l.starts_with("share: ")) {
+            return (child, out, line.to_string());
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    panic!(
+        "the lamp printed no share line within the hang guard: {}",
+        out.display()
+    )
+}
+
+/// What the lamp printed as a picture shows it: each run of letters and digits past 10, a ticket, a key or a code, cut.
+fn cut(printed: &str) -> String {
+    let (mut shown, mut run) = (String::new(), 0);
+    for c in printed.chars() {
+        run = if c.is_ascii_alphanumeric() {
+            run + 1
+        } else {
+            0
+        };
+        match run {
+            0..=10 => shown.push(c),
+            11 => shown.push('…'),
+            _ => {}
+        }
+    }
+    shown
+}
+
+picture!(
+    /// docs/pictures/lend/gadget.gif: Sam pastes his lamp's share line on House's page; Bo opens the lamp and turns it on.
+    gadget
+);
+async fn gadget(engine: Engine) {
+    let scene = Scene::new("pictures-gadget", engine).await;
+    let people = [("sam", Engine::Chromium), ("bo", Engine::Chromium)];
+    let mut browsers = Browsers::driven(DRIVER, engine, &people).await;
+    let (sam, house) = scene.founds("Sam", HOUSE).await;
+    let bo = scene.joins("Bo", &sam.invites(&house).await, HOUSE).await;
+    let (_lamp, out, line) = lamp(&scene).await;
+    // The lamp's terminal as it stands: the command as run, then all it has printed, cut.
+    let ran = format!("$ ./iroh-lamp --relay {}\n", relay_url(&scene.relay));
+    let printed = || std::fs::read_to_string(&out).unwrap();
+    let shown = || terminal(&format!("{ran}{}", cut(&printed())));
+
+    steps(
+        &mut browsers,
+        "sam",
+        json!([
+            { "goto": shown() },
+            { "shot": "gadget-lamp", "say": "Sam built a lamp that runs iroh. When it starts it prints its ticket, and a share line to copy." },
+            { "goto": format!("{}?view=share&for={house}", sam.home_page()) },
+            { "wait": exact("Share with House"), "within": 60_000 },
+            { "fill": "#share-source", "value": line },
+            { "press": "Home", "on": "#share-source" },
+            { "shot": "gadget-paste", "say": "On House’s page Sam presses Share from this computer, and pastes the lamp’s share line.", "at": "#share-source" },
+            { "click": "Check", "until": "Pairs to this computer", "within": 60_000 },
+            { "shot": "gadget-review", "say": "The page reads back the device and its protocol, with House ticked.", "at": "#running" },
+            { "click": "Pair & share", "until": "Shared with House\\.", "within": 60_000 },
+            { "shot": "gadget-lent", "say": "He presses Pair & share: the lamp takes its code, and lets in Sam’s computer alone.", "at": "#running" },
+        ]),
+    )
+    .await;
+
+    let at = bo.opens(&house, "device").await;
+    let cell = "a[id^=\"at-\"]:has-text(\"device-\")";
+    steps(
+        &mut browsers,
+        "bo",
+        json!([
+            { "goto": bo.group_page(&house) },
+            { "see": cell, "within": 60_000 },
+            { "shot": "gadget-house", "say": "On Bo’s House page the lamp is under Shared apps, like anything else lent to House.", "at": cell },
+            { "goto": at },
+            { "wait": exact("The lamp is off."), "within": 60_000 },
+            { "click": "Turn it on", "until": exact("The lamp is on."), "within": 60_000 },
+            { "shot": "gadget-on", "say": "Bo opens it and presses Turn it on. The lamp’s own page says who asked." },
+        ]),
+    )
+    .await;
+    let asked = "POST /state from";
+    assert!(
+        (printed().lines()).any(|l| l.starts_with(asked) && l.ends_with("as Some(\"Bo\")")),
+        "the lamp was told Bo asked: {}",
+        printed()
+    );
+    assert!(printed().contains("The lamp is on."), "{}", printed());
+    steps(
+        &mut browsers,
+        "sam",
+        json!([
+            { "goto": shown() },
+            { "shot": "gadget-told", "say": "The lamp’s terminal since: it paired with Sam’s computer, refused a second key, and turned on when Bo asked." },
+        ]),
+    )
+    .await;
+    eprintln!(
+        "gadget: Sam lent the lamp from House's page; Bo turned it on, and it printed:\n{}",
+        printed()
+    );
+    drop((sam, bo));
+}
+
+picture!(
+    /// docs/pictures/home/group-share.gif: Kim lends an app from House's page and names it; Bo finds it among nine.
+    group_share
+);
+async fn group_share(engine: Engine) {
+    let scene = Scene::new("pictures-group-share", engine).await;
+    let people = [("kim", Engine::Chromium), ("bo", Engine::Chromium)];
+    let mut browsers = Browsers::driven(DRIVER, engine, &people).await;
+    let (kim, house) = scene.founds("Kim", HOUSE).await;
+    let bo = scene.joins("Bo", &kim.invites(&house).await, HOUSE).await;
+    let dir = programs();
+    // The address the notes give, where nothing here holds it.
+    let free = std::net::TcpListener::bind(("127.0.0.1", 5173)).is_ok();
+    let port = if free { 5173 } else { free_port() };
+    let _app = serve(&dir, "menu.mjs", port, "Recipes", "Tonight: lentil soup").await;
+    let (name, row, fold) = (format!("node-{port}"), "#running li", "details.appearance");
+    steps(
+        &mut browsers,
+        "kim",
+        json!([
+            { "goto": kim.group_page(&house) },
+            { "see": "a.share", "within": 60_000 },
+            { "shot": "group-share-page", "say": "Kim opens House’s page. Beside Shared apps is Share from this computer.", "at": "a.share" },
+            { "goto": format!("{}?view=share&for={house}", kim.home_page()) },
+            { "wait": exact("Share with House"), "within": 60_000 },
+            { "fill": "#share-source", "value": format!("http://localhost:{port}") },
+            { "click": "Check", "until": "Who can open it\\?", "within": 60_000 },
+            { "shot": "group-share-found", "say": format!("She presses it and pastes http://localhost:{port}. The page finds her app there, with House ticked."), "at": row },
+            { "pick": "^Review", "at": row, "until": "You can change any of this", "within": 60_000 },
+            { "shot": "group-share-review", "say": "She presses Review, and the page reads back who can use it, how many at a time and until when.", "at": format!("{row} button:has-text('Yes, lend it')") },
+            { "click": "Yes, lend it", "at": row, "until": "Lent to House\\.", "within": 60_000 },
+            { "shot": "group-share-lent", "say": "She presses Yes, lend it. Name it or manage access opens the app’s own page.", "at": "p.lit" },
+            { "goto": lend_page(&kim, &name) },
+            { "unfold": fold },
+            { "fill": format!("{fold} input[name=display]"), "value": "Recipes" },
+            { "click": "Heart", "at": fold },
+            { "click": "Save name", "at": fold, "until": "♥ Recipes\\s+node-", "within": 60_000 },
+            { "shot": "group-share-name", "say": "There, under Name and icon, she types a name, picks a symbol and presses Save name.", "at": fold },
+        ]),
+    )
+    .await;
+
+    // Nine apps on House's page: five brought from the shelf, Kim's, and three Bo lends.
+    let shelf = ["Money", "Events", "House-rules", "Movie-Night", "Magnets"];
+    kim.on_home_page("/shelf", &json!([house, shelf])).await;
+    let mut his = Vec::new();
+    for (name, line) in [
+        ("films", "Friday: a film"),
+        ("music", "The house playlist"),
+        ("notes", "Bins go out Tuesday"),
+    ] {
+        let port = free_port();
+        his.push(serve(&dir, "other.mjs", port, name, line).await);
+        share(&scene, &bo, port, name, &[HOUSE]).await;
+    }
+    listed(&bo, &house, ("Kim", &name), |l| l["display"] == "♥ Recipes").await;
+    let cell = "a[id^=\"at-\"]:has-text(\"Recipes\")";
+    steps(
+        &mut browsers,
+        "bo",
+        json!([
+            { "poll": bo.group_page(&house), "re": "Browse by lender", "within": 60_000, "every": 2_000 },
+            { "wait": format!("♥ Recipes\\s+{}", exact(&format!("Kim’s {name} (node)"))), "within": 60_000 },
+            { "shot": "group-share-named", "say": "On Bo’s House page it has its new name, with who lends it and its original name beneath.", "at": cell },
+            { "unfold": "details.browse" },
+            { "shot": "group-share-find", "say": "With nine or more apps, Find an app or lender searches them, and Browse by lender shows each person’s.", "at": "details.browse" },
+        ]),
+    )
+    .await;
+    eprintln!("group share: Kim lent {name} from House's page and named it; Bo's page lists it among nine");
+    drop((kim, bo, his));
+}

@@ -226,19 +226,20 @@ async fn airlock(engine: Engine) {
         "{request}"
     );
     let sam_rules = rules_at(&sam, &maker).await;
-    let ask = |words: &str| {
+    // Its picture is of the first ask alone: the second, after the withdrawal, is the same page again.
+    let ask = |words: &str, shot: &str| {
         json!([
             { "poll": sam_rules, "re": "A request from something you lend", "within": 60_000, "every": 2_000 },
             { "fill": "#request", "value": words },
             { "click": "Show this request", "until": "Propose this to your house" },
         { "check": "#app label:has-text('Kim') input" },
         { "check": "#app label:has-text('set temperature') input" },
-            { "shot": "airlock-ask", "say": "Sam pastes the request into Makerspace's House rules and reads it in words.", "at": "#app" },
+            { "shot": shot, "say": "Sam pastes the request into Makerspace's House rules and reads it in words.", "at": "#app" },
             { "click": "Propose this to your house", "until": "isn’t before your house yet", "within": 60_000 },
             { "click": "Put it before your house", "until": "Saved\\.", "within": 60_000 },
         ])
     };
-    steps(&mut browsers, "sam", ask(&request)).await;
+    steps(&mut browsers, "sam", ask(&request, "airlock-ask")).await;
     for (who, page) in [
         ("cy", rules_at(&cy, &maker).await),
         ("dee", dee_rules.clone()),
@@ -270,7 +271,7 @@ async fn airlock(engine: Engine) {
     steps(&mut browsers, "cy", json!([read(&rules_at(&cy, &maker).await, "Approved: Sam asks that Kim \\(…[0-9a-f]{6}\\) may set temperature"),
         { "shot": "airlock-approved-rules", "say": "Makerspace reads what it approved: Sam asks that Kim may set the temperature.", "at": "#app" }])).await;
     steps(&mut browsers, "sam", json!([read(&lend_page, &format!("{MAKER} agreed: Kim may set temperature")),
-        { "shot": "airlock-agreed", "say": "Sam's lend page says Makerspace agreed.", "at": "#lent.lend" }])).await;
+        { "shot": "airlock-agreed", "say": "Sam's lend page says Makerspace agreed.", "at": format!("#lent.lend >> text=/{MAKER} agreed: Kim may set temperature/"), "block": "end" }])).await;
 
     // Makerspace's approval withdrawn alone: refused at the door, nothing sent; status reads go on.
     steps(
@@ -302,7 +303,7 @@ async fn airlock(engine: Engine) {
     )
     .await;
     // Approved again, through the same path.
-    steps(&mut browsers, "sam", ask(&request)).await;
+    steps(&mut browsers, "sam", ask(&request, "asked-again")).await;
     for (who, page) in [
         ("cy", rules_at(&cy, &maker).await),
         ("dee", dee_rules.clone()),
