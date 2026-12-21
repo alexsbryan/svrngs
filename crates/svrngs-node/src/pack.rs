@@ -84,13 +84,7 @@ pub async fn signed(dir: &Path, get: impl Get, keys: &[[u8; 32]]) -> Held {
     };
     let latest = update::latest(dir, page, &get, keys, FILE).await;
     let latest = latest.map_err(unread)?;
-    let bytes = get(&format!("{}{FILE}", latest.base), MOST).await;
-    let bytes = bytes.map_err(unread)?;
-    let same = update::hash(&bytes) == latest.want;
-    tracing::debug!(target: "pack", page = latest.base, same, "pack: the page's pack read, kept only where its signed sums name its bytes");
-    let bytes = same
-        .then_some(bytes)
-        .ok_or_else(|| unread(UpdateError::Mismatch))?;
+    let bytes = latest.read(&get, MOST).await.map_err(unread)?;
     let pack =
         serde_json::from_slice(&bytes).map_err(|e| unread(UpdateError::Refused(e.to_string())));
     let from = json!({ "pack": latest.base, "key": hex::encode(latest.signed.key) });

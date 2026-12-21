@@ -63,6 +63,16 @@ pub(crate) struct Latest {
     pub(crate) signed: signed::Signed,
 }
 
+impl Latest {
+    /// The file itself, taken only where its bytes match the line its signed sums hold for it.
+    pub(crate) async fn read(&self, get: &impl Get, most: usize) -> Result<Vec<u8>, UpdateError> {
+        let bytes = get(&format!("{}{}", self.base, self.file), most).await?;
+        let same = hash(&bytes) == self.want;
+        tracing::debug!(target: "update", page = self.base, file = self.file, same, "update: the page's file read, kept only where its signed sums name its bytes");
+        same.then_some(bytes).ok_or(UpdateError::Mismatch)
+    }
+}
+
 /// Whether the page has a svrngs this computer is not running, or a
 /// package updates this one, in the package's words.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -169,12 +179,7 @@ pub async fn apply_at(
     // was put there by someone else, who updates it.
     let temp = tempfile::tempdir_in(bin)
         .map_err(refused("whoever installed svrngs where it is updates it"))?;
-    let url = format!("{}{}", latest.base, latest.file);
-    let bytes = get(&url, MAX_TARBALL).await?;
-    if hash(&bytes) != latest.want {
-        tracing::debug!(target: "update", url, "update: refused — the tarball does not match the page’s checksum");
-        return Err(UpdateError::Mismatch);
-    }
+    let bytes = latest.read(&get, MAX_TARBALL).await?;
     let tarball = temp.path().join("svrngs.tar.gz");
     fs::write(&tarball, &bytes).map_err(refused("the update’s tarball cannot be kept"))?;
     let tar = Command::new("tar")
@@ -186,7 +191,7 @@ pub async fn apply_at(
         .status()
         .map_err(refused("the update cannot be unpacked"))?;
     if !tar.success() {
-        tracing::debug!(target: "update", url, "update: refused — the tarball did not unpack");
+        tracing::debug!(target: "update", tarball = latest.file, "update: refused — the tarball did not unpack");
         let why = format!("the release could not unpack {PROGRAM}");
         return Err(UpdateError::Refused(why));
     }
