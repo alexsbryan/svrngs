@@ -746,12 +746,15 @@ an accessibility fault is one whatever the design.
 
 A pull request's code runs only on GitHub's runners, with a read-only
 token and no secrets, never on a maintainer's computer: the repository
-is public. `pr-report.yml` is the one workflow that writes, and runs
-nothing of a pull request's: it reads the report as text and the
+is public. Two workflows write to a pull request, and neither runs
+anything of its: `cla.yml` asks for signatures (`scripts/cla.py`), and
+`pr-report.yml` posts the report. That one reads the report as text and the
 pictures as PNG bytes at checked paths, takes the pull request's number
 from GitHub's record of the run, and keeps the pictures on the
 `ui-renders` branch, one commit with no parent holding open pull
-requests' latest, a folder removed when its pull request closes.
+requests' latest; a closed one's go as the next pictures are posted. Both
+start on `check`'s own runs, since GitHub refuses `pull_request_target` on
+public repositories by default.
 
 CI's whole check is Linux's. A release still needs a whole check from a
 Mac too (`verdicts.py judge`): `podman forwarder` and launchd are a
