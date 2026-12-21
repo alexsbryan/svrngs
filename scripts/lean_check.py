@@ -100,7 +100,10 @@ BUDGET = {
     # the 126 above, 49,326.
     # A player's part turned away by a busy holder asked again once rested, +9 approved by the operator 2026-12-20
     # after the economizing pass cut 1 (852d596a3): 49,335.
-    ".": 49336,
+    # The starter pack: Money, Events, Movie Night and Magnets leave the binary (146 lines of their pages and styles)
+    # for the release's signed get/pack.json, read from svrngs's page where none is kept; +42 approved by the operator
+    # 2026-12-20 after the economizing pass cut 59 from its first working version: 49,377.
+    ".": 49378,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
     # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
@@ -141,7 +144,9 @@ BUDGET = {
     # 81, 65 of the operator's +300 for Money and Events: 12,989.
     # Events at Luma's lean core: its pass cut 18, a start, calendar file, details, edits, cancel (shown to an older
     # copy too) and a map link add 145, 127 more: 13,116, +192 of the +300 for both apps.
-    "js": 13117,
+    # The starter pack: Money's 531, Events' 639, Movie Night's 209 and Magnets' 414 leave the binary, 1,793 off;
+    # Add an app's words without the pack, 2, paid by the shelf's unlisted words named once: 11,323.
+    "js": 11324,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}

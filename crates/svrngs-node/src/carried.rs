@@ -88,6 +88,9 @@ const NOT_ITS_GROUP: Withheld = (Closed, "this is its own group's alone");
 const NOT_IN: Withheld = (Closed, "you can bring things only to a group you’re in");
 /// svrngs's own route's, the shelf's, so said in its own status, 409 (svrn-docs INTERFACE §15.7).
 const NO_FOLDER: &str = "this computer keeps no folder of that group";
+/// Said where a page asks for an app neither svrngs nor its pack holds, as one listed by an older read.
+const NO_APP: &str =
+    "svrngs offers no app by that name: read the group again, and bring one it lists";
 const NO_SCHEMA: Withheld = (Unlent, "this app keeps no database: it has no schema.sql");
 const UNWRITTEN: Withheld = (Fault, "your group’s folder can’t be written here");
 
@@ -134,26 +137,34 @@ const SHELF: &[(&str, &[File])] = include!(concat!(env!("OUT_DIR"), "/shelf.rs")
 /// A file an app brings: its name in the app's folder, and its text.
 type File = (&'static str, &'static str);
 
-/// Whether the shelf brings `file` beside the app at `page` (its files, kit.js, the look.css): `svrngs check`
-/// counts it; never for an unshelved page.
-pub(crate) fn brings(page: &str, file: &str) -> bool {
-    let shelved = SHELF
-        .iter()
-        .find(|(_, files)| files.contains(&("index.html", page)));
-    shelved.is_some_and(|(_, files)| file == "look.css" || files.iter().any(|(f, _)| *f == file))
+/// Whether `file` is the kit or look.css placed beside the app at `page` in `dir`: svrngs's own, or one the pack lists.
+pub(crate) fn brings(dir: &Path, page: &str, file: &str) -> bool {
+    let own = |(_, files): &(&str, &[File])| files.contains(&("index.html", page));
+    ["kit.js", "look.css"].contains(&file) && (SHELF.iter().any(own) || crate::pack::lists(dir))
 }
 
-/// The shelf as pages list it: each app's name and its page's own one line ([`shelved`]), so shelf and app cell say the
-/// same.
-pub(crate) fn shelf() -> Value {
-    let said = |(name, _): &(&str, &[File])| json!({ "name": name, "words": shelved(name) });
-    SHELF.iter().map(said).collect()
-}
+impl Folders {
+    /// The shelf as pages list it: the starter pack's apps, then svrngs's own, each with its page's own line ([`own`]).
+    pub(crate) fn shelf(&self) -> Value {
+        let held = self.pack.borrow();
+        let packed = held.as_ref().into_iter().flat_map(|(pack, _)| &pack.apps);
+        let packed = packed.map(|app| (app.name.as_str(), app.file("index.html")));
+        let ours = |(name, _): &(&'static str, &[File])| (*name, shipped(name, "index.html"));
+        let said = |(name, page): (&str, Option<&str>)| json!({ "name": name, "words": page.and_then(|p| own(p).1) });
+        packed.chain(SHELF.iter().map(ours)).map(said).collect()
+    }
 
-/// The line the shelf's app `name` says of itself in its page ([`own`]);
-/// none where the shelf holds no app by that name.
-fn shelved(name: &str) -> Option<String> {
-    own(shipped(name, "index.html")?).1
+    /// The line the shelf's app `name`, the pack's or svrngs's own, says of itself in its page ([`Self::shelf`]).
+    fn shelved(&self, name: &str) -> Option<String> {
+        let shelf = self.shelf();
+        let app = shelf.as_array()?.iter().find(|app| app["name"] == name)?;
+        app["words"].as_str().map(str::to_string)
+    }
+
+    /// Why Add an app offers none of the pack's apps, in words to act on; none where it holds the pack.
+    pub(crate) fn unpacked(&self) -> Option<String> {
+        self.pack.borrow().as_ref().err().cloned()
+    }
 }
 
 /// The file `file` the shelf's app `name` brings, as this build ships it.
@@ -224,8 +235,8 @@ pub(crate) async fn bring(at: State<Asking>, by: Option<Extension<Dialer>>, a: T
     brought.unwrap_or_else(said)
 }
 
-/// Brings each of `apps` into `group`'s folder for `asker`, who stands in it, never over an existing folder; each said,
-/// and whether it was there already.
+/// Brings each of `apps`, svrngs's own or the pack's, into `group`'s folder for `asker`, never over one there; each
+/// said.
 fn brought(at: &Asking, group: &str, asker: &str, apps: &[String]) -> Given {
     let stands = at.host.rail.standing(group).is_ok_and(|s| s.names(asker));
     stands.then_some(()).ok_or(NOT_IN)?;
@@ -237,12 +248,23 @@ fn brought(at: &Asking, group: &str, asker: &str, apps: &[String]) -> Given {
         return Ok(crate::ring_routes::err(StatusCode::CONFLICT, NO_FOLDER));
     };
     let root = super::confined::Root::open(&dir).map_err(|e| traced(group, UNWRITTEN, &e))?;
-    let (mut said, look) = (Vec::new(), crate::home::look());
-    for (name, files) in SHELF.iter().filter(|(n, _)| apps.iter().any(|a| a == n)) {
+    let held = at.door.folders.pack.borrow().clone();
+    let look = ("look.css".to_string(), crate::home::look().to_string());
+    let mut said = Vec::new();
+    let owned = |&(f, text): &File| (f.to_string(), text.to_string());
+    for name in apps {
+        let ours = SHELF.iter().find(|(n, _)| n == name);
+        let ours = ours.map(|(_, files)| files.iter().map(owned).collect());
+        let files = ours.or_else(|| crate::pack::installed(held.as_ref().ok()?, name));
+        tracing::debug!(target: "folder", group, name, found = files.is_some(), unpacked = held.as_ref().err(), "shelf: an app asked brought, svrngs's own or the pack's; refused where neither holds it");
+        let Some(files): Option<Vec<(String, String)>> = files else {
+            let why = held.as_ref().err().map_or(NO_APP, String::as_str);
+            return Ok(crate::ring_routes::err(StatusCode::CONFLICT, why));
+        };
         let at = Path::new("apps").join(name);
         let there = root.metadata(&at.join("index.html")).is_ok();
-        let put = |(f, text): (&str, &str)| root.write(&at.join(f), text.as_bytes());
-        let all = files.iter().copied().chain([("look.css", look.as_ref())]);
+        let put = |(f, text): (String, String)| root.write(&at.join(f), text.as_bytes());
+        let all = files.into_iter().chain([look.clone()]);
         let wrote: Result<(), _> = all.filter(|_| !there).try_for_each(put);
         wrote.map_err(|e| traced(group, UNWRITTEN, &e))?;
         said.push(json!({ "app": name, "already": there }));
@@ -533,7 +555,7 @@ impl Folders {
                 .unwrap_or_default();
             // An app the shelf brought before its page said a line of
             // its own is said in the shelf's, as it was by its name.
-            let about = about.or_else(|| shelved(kind));
+            let about = about.or_else(|| self.shelved(kind));
             let by = (self.layout(group).ok()).and_then(|r| r.runs.brought_by.get(kind).cloned());
             let brought = by.map(|(by_key, _, at)| svrngs_contract::Brought { by_key, at });
             tracing::debug!(target: "folder", group, kind, asker, ?title, ?about, read = text.is_some(), ?brought, "carried: what an app says of itself in its page as it runs as the asker, and who brought it");

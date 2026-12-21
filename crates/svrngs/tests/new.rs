@@ -201,6 +201,10 @@ fn the_help_opens_with_how_to_build_an_app_and_the_guide_prints_whole() {
         );
     }
     assert_eq!(cli::parse(argv("guide")).unwrap(), Verb::Guide);
+    assert_eq!(
+        cli::parse(argv("pack apps")).unwrap(),
+        Verb::Pack("apps".into())
+    );
     let printed = std::process::Command::new(env!("CARGO_BIN_EXE_svrngs"))
         .arg("guide")
         .output()
@@ -486,4 +490,20 @@ fn room_names_lends_and_says_who_can_open_them() {
             assert!(!lower.contains(word), "{line:?} says {word}");
         }
     }
+}
+
+/// **`svrngs pack apps` prints the pack a debug build reads from its checkout**, as the release's get/pack.json.
+/// Plant: a pack of no apps.
+#[test]
+fn svrngs_pack_prints_the_pack_its_checkout_lists() {
+    let apps = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps");
+    let printed = std::process::Command::new(env!("CARGO_BIN_EXE_svrngs"))
+        .args(["pack", apps])
+        .output()
+        .unwrap();
+    assert!(printed.status.success(), "{printed:?}");
+    let pack: svrngs_node::pack::Pack = serde_json::from_slice(&printed.stdout).unwrap();
+    let made = svrngs_node::pack::made(std::path::Path::new(apps), env!("CARGO_PKG_VERSION"));
+    assert_eq!(pack, made.unwrap());
+    assert!(!pack.apps.is_empty(), "the checkout lists its examples");
 }

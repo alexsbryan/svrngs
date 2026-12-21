@@ -185,14 +185,16 @@ fn a_file_the_page_loads_that_isn_t_there_is_said() {
     assert_eq!(said(&saved), []);
 }
 
-/// What the shelf brings beside its app (look.css) counts as there, never for a page it doesn't hold. Plant: `brings`
-/// read for no page.
+/// What comes beside a listed app (look.css) counts as there, never for another page. Plant: `brings` without the pack.
 #[test]
 fn what_the_shelf_brings_beside_its_app_counts_as_there() {
-    let dir = tempfile::tempdir().unwrap();
     let money = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/expenses");
-    for f in ["index.html", "index.js", "expenses.js"] {
-        std::fs::copy(money.join(f), dir.path().join(f)).unwrap();
+    assert!(!money.join("kit.js").exists());
+    assert_eq!(check(&money).unwrap(), []);
+    let dir = tempfile::tempdir().unwrap();
+    let house = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/house-rules");
+    for f in ["index.html", "index.js", "house.js"] {
+        std::fs::copy(house.join(f), dir.path().join(f)).unwrap();
     }
     assert!(!dir.path().join("look.css").exists());
     assert_eq!(check(dir.path()).unwrap(), []);

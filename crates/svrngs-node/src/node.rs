@@ -1118,7 +1118,8 @@ async fn people_lends(
     body["visiting"] = serde_json::json!(on.map(|each| each.concat()));
     let people: BTreeMap<_, _> = groups.iter().flat_map(|(_, s)| s.clone()).collect();
     body["people"] = crate::rail::standing_json(&people);
-    body["shelf"] = crate::folder::shelf();
+    body["shelf"] = at.door.folders.shelf();
+    body["unpacked"] = at.door.folders.unpacked().into();
     body["changed"] = at.door.folders.changed(&groups, &asker);
     body["version"] = VERSION.into();
     Ok(Json(body).into_response())

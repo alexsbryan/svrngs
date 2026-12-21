@@ -2011,9 +2011,11 @@ On the home page a person can:
   (`svrngs share <port>` with no `--group` lends to no one yet, and says
   how to open it; on a lend already made it keeps the groups it has, so a
   forgotten flag closes nothing);
-- bring things to the table: the shelf, svrngs's own apps (Money, Events,
-  House rules, Movie Night), listed as data in `crates/svrngs-node/src/shelf.txt` and
-  embedded at build so svrngs's code names none, each saying what it is in
+- bring things to the table: the shelf, the starter pack's apps (Money, Events,
+  Movie Night, Magnets: `apps/pack.txt`, read from the release's signed
+  `get/pack.json`, [EXAMPLE_DISTRIBUTION.md](EXAMPLE_DISTRIBUTION.md#the-starter-pack))
+  and the two svrngs's own code reads (House rules, Give), listed as data in
+  `crates/svrngs-node/src/shelf.txt` and embedded at build so svrngs's code names none, each saying what it is in
   its own page's line, as every app does (`carried.rs` `shelf`), each brought into the
   group's own folder by one button, never over one there already: the
   folder of the group's name (or that name and `-<id8>` where it was

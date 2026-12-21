@@ -734,3 +734,83 @@ fn the_key_install_sh_pins_for_ssh_keygen_is_the_release_key() {
     assert_eq!(blob[..19], kind, "an ed25519 key, its point 32 bytes");
     assert_eq!(RELEASE_KEYS[0], blob[19..]);
 }
+
+/// A pack of one app, as `svrngs pack` writes one: its bytes.
+fn a_pack() -> Vec<u8> {
+    let pack = serde_json::json!({ "version": "9.9.9", "apps": [{ "name": "Money", "license": "AGPL-3.0-or-later",
+        "files": [["index.html", "<title>Money</title>"], ["kit.js", "// kit"]] }] });
+    serde_json::to_vec(&pack).unwrap()
+}
+
+/// **The starter pack is read only where sums a release key signed name its bytes** (pack.rs `signed`). Plant: the
+/// pack one byte off.
+#[tokio::test]
+async fn the_starter_pack_is_read_only_where_its_signed_sums_name_its_bytes() {
+    use svrngs_node::pack::{signed, FILE};
+    let dir = tempfile::tempdir().unwrap();
+    installed(dir.path());
+    let files = release(FILE, a_pack(), SIGNED_AT);
+    let (pack, from) = signed(dir.path(), page(&files), &keys()).await.unwrap();
+    assert_eq!(pack.version, "9.9.9");
+    assert_eq!(
+        pack.apps[0].file("index.html"),
+        Some("<title>Money</title>")
+    );
+    let key = hex::encode(point(&page_key()));
+    assert_eq!(
+        from,
+        serde_json::json!({ "pack": format!("{PAGE}get/"), "key": key })
+    );
+
+    let mut changed = files.clone();
+    changed.insert(format!("get/{FILE}"), [a_pack(), b" ".to_vec()].concat());
+    let refused = signed(dir.path(), page(&changed), &keys())
+        .await
+        .unwrap_err();
+    assert!(
+        refused.contains("they aren't what its release's signed list names"),
+        "{refused}"
+    );
+}
+
+/// **A computer keeping no page reads the pack from svrngs's** (pack.rs `PAGE`), held to the same keys. Plant: no
+/// page kept refused.
+#[tokio::test]
+async fn a_computer_keeping_no_page_reads_the_pack_from_svrngs_s() {
+    use svrngs_node::pack::{signed, FILE, PAGE};
+    let dir = tempfile::tempdir().unwrap();
+    let files = release(FILE, a_pack(), SIGNED_AT);
+    let ours = async |url: &str, _: usize| {
+        let path = url.strip_prefix(&format!("{PAGE}/")).unwrap_or(url);
+        files.get(path).cloned().ok_or(UpdateError::Missing)
+    };
+    let (pack, from) = signed(dir.path(), ours, &keys()).await.unwrap();
+    assert_eq!(pack.version, "9.9.9");
+    assert_eq!(from["pack"], format!("{PAGE}/get/"));
+}
+
+/// **Each way the pack isn't read says what stopped, why and what to do**: unsigned, older, unreached. Plant: the
+/// unsigned page's pack taken.
+#[tokio::test]
+async fn each_way_the_starter_pack_is_not_read_says_what_to_do() {
+    use svrngs_node::pack::{signed, FILE};
+    let dir = tempfile::tempdir().unwrap();
+    let files = release(FILE, a_pack(), SIGNED_AT);
+    installed(dir.path());
+    let other = [point(&test_key(3))];
+    let unsigned = signed(dir.path(), page(&files), &other).await.unwrap_err();
+    assert!(
+        unsigned.contains("they aren't signed by the svrngs release key"),
+        "{unsigned}"
+    );
+    let older = release(FILE, a_pack(), BUILT - 1);
+    let older = signed(dir.path(), page(&older), &keys()).await.unwrap_err();
+    assert!(older.contains("they are older than this svrngs"), "{older}");
+    let away =
+        async |_: &str, _: usize| Err(UpdateError::CouldNotJudge("no route to the page".into()));
+    let away = signed(dir.path(), away, &keys()).await.unwrap_err();
+    assert!(
+        away.contains("can't reach the page it came from") && away.contains("no route"),
+        "{away}"
+    );
+}

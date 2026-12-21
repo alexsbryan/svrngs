@@ -580,12 +580,12 @@ test('a native arrival says why it cannot welcome, and never shows a group of it
 // tests/surface.rs a_stop_on_the_home_page_holds_from_the_app_s_next_request.
 test('security is said part by part, and its Remove access is posted and said', async () => {
   const q = await import('../../../crates/svrngs-node/src/home/question.js?v=__VERSION__');
-  const SHELF = new URL('../../../crates/svrngs-node/src/shelf.txt', import.meta.url);
-  // The shelf's words for Money, as /v1/lends's `shelf` carries them.
-  const [, , , said] = readFileSync(SHELF, 'utf8')
-    .split('\n')
-    .find((line) => line.startsWith('Money\t'))
-    .split('\t');
+  // The shelf's words for Money, as /v1/lends's `shelf` carries them from the pack: its page's description.
+  const expenses = readFileSync(
+    new URL('../../../apps/expenses/index.html', import.meta.url),
+    'utf8',
+  );
+  const said = /<meta name="description" content="([^"]*)">/.exec(expenses)?.[1];
   const notes = lend('notes', { key: CY, person: 'cy', kind: 'notes', reads: ['films'] });
   const films = lend('films', { key: CY, person: 'cy', kind: 'films' });
   const money = lend('Money0house', { kind: 'Money', group: 'house', limit: null });

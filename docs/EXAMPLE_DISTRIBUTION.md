@@ -116,6 +116,64 @@ What holds for every app, whatever its source:
 Where the pack can't be reached, **Add an app** says so and offers the copy
 from another group.
 
+### How the pack is published and read
+
+- **In the release:** `get/pack.json`, beside the tarballs, made by
+  `svrngs pack apps` from the release commit's `apps/`
+  (`scripts/build-release.sh`) and listed in the same `SHA256SUMS` the
+  release key signs (`scripts/release.sh`). No new
+  key, host or catalog: it rides the signed release self-update already
+  trusts.
+- **The list:** [`apps/pack.txt`](../apps/pack.txt), one app a line: its
+  name in a group, its folder under `apps/`, its license, and its files
+  beside `index.html` and `index.js`. Each goes with `apps/kit/kit.js` as
+  `kit.js`; svrngs adds its own `look.css` as it installs, as it does for
+  Give and House rules.
+- **`pack.json`:** `{"version", "apps": [{"name", "license", "files":
+  [[path, text], ...]}]}`, `version` the svrngs release that made it. Each
+  name is an app's name (one part, as a lend's) and each path one under the
+  app's folder, refused as the pack is read otherwise.
+- **The address and key:** the page this computer was installed from (the
+  `origin` file `install.sh` writes); a computer that keeps none, put there
+  by a package or built from source, reads svrngs's, `https://group.svrnme.sh`
+  (`crates/svrngs-node/src/pack.rs` `PAGE`; the operator, 2026-12-20: "Fall
+  back to our page"), as a group that keeps no relay meets at svrngs's. The
+  kept page changes it, as a group's own relay does. Either way the pack is
+  read only once its sums are signed by a release key no earlier than the
+  svrngs running, as an update is (`crates/svrngs-node/src/update.rs`
+  `latest`), and only where the bytes match their line.
+- **When:** at start and every hour, every minute while it can't be read
+  (a debug build reads its checkout once, at start).
+  A pack once read is kept over a later failure, since it was checked, so
+  **Add an app** works offline after one read.
+- **`source.json`**, written last into the app's folder:
+
+  ```json
+  {
+    "name": "Money",
+    "version": "1.24.0",
+    "license": "AGPL-3.0-or-later",
+    "hash": "<SHA-256 of the app's files' SHA256SUMS>",
+    "from": { "pack": "https://group.svrnme.sh/get/", "key": "<the signing key, hex>" }
+  }
+  ```
+
+  `hash` is the SHA-256 of the lines `<SHA-256 of the file>  <path>`, one
+  per file of the pack's, in its order; `look.css` and `source.json`
+  aren't among them.
+- **Dev builds and tests:** a debug build reads its pack from its own
+  checkout's `apps/` by the same code (`crates/svrngs-node/src/pack.rs`
+  `made`), at start, with no network; `from` is `{"checkout": <its
+  apps/>}`. `svrngs pack apps` prints the same pack
+  (`crates/svrngs/tests/new.rs`).
+- **What Add an app says without it:** the shelf lists Give and House
+  rules, and above them why the examples aren't there, what stopped and
+  what to do: still asking; the page can't be reached (it asks again every
+  minute: check this computer's connection); or what it offers is refused
+  (not signed by the release key, older than this svrngs, or not what its
+  signed list names). The group's lends carry it as `unpacked` (app
+  contract 1.3); bringing one of the pack's apps then says the same.
+
 ## First proof
 
 1. **Money from the pack:** A fresh install, no example in its binary,

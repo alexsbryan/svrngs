@@ -20,6 +20,8 @@ pub const RELEASE_KEYS: &[[u8; 32]] = &[unhex(match option_env!("SVRNGS_RELEASE_
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Signed {
     created: u32,
+    /// The key that made it, of those [`verify`] was given.
+    pub key: [u8; 32],
 }
 
 impl Signed {
@@ -86,10 +88,11 @@ pub fn verify(sums: &[u8], sig: &[u8], keys: &[[u8; 32]]) -> Result<Signed, Refu
     rs[32 - r.len()..32].copy_from_slice(r);
     rs[64 - s.len()..].copy_from_slice(s);
     let made = |key: &[u8; 32]| UnparsedPublicKey::new(&ED25519, key).verify(digest.as_ref(), &rs);
-    match keys.iter().any(|key| made(key).is_ok()) {
-        true => Ok(Signed { created }),
-        false => Err(Refusal::Key),
-    }
+    let key = keys
+        .iter()
+        .find(|key| made(key).is_ok())
+        .ok_or(Refusal::Key)?;
+    Ok(Signed { created, key: *key })
 }
 
 /// The body of the signature packet (tag 2) `sig` begins with, and what follows: its length given whole, old format or

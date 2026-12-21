@@ -181,6 +181,8 @@ pub enum Verb {
     Help,
     /// `guide`: the guide to building an app, as this build holds it.
     Guide,
+    /// `pack`: the starter pack a source tree's apps folder lists, as the release publishes it (svrngs-node pack.rs).
+    Pack(PathBuf),
     /// `check`: what in the app at that folder the policy refuses, and its
     /// `schema.sql`, beside the folder of the version it follows, if named.
     Check(PathBuf, Option<PathBuf>),
@@ -603,6 +605,10 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             Ok(Verb::Port(raw.parse().map_err(|_| not)?))
         }
         "guide" => Ok(Verb::Guide),
+        "pack" => {
+            let usage = "pack wants a source tree's apps folder: `svrngs pack apps`";
+            Ok(Verb::Pack(positional.ok_or(usage)?.into()))
+        }
         "check" => {
             let usage = "check wants an app's folder, then the folder of the version it follows, if any: `svrngs check <folder> [<earlier>]`; or the port a service of yours answers on: `svrngs check <port>`";
             let dir = positional.filter(|_| more.len() < 2).ok_or(usage)?;
@@ -725,6 +731,11 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         Verb::Help => format!("{USAGE}\n"),
         Verb::Version => format!("svrngs {}\n", build()),
         Verb::Guide => svrngs_node::surface::GUIDE.to_string(),
+        Verb::Pack(apps) => {
+            let made =
+                svrngs_node::pack::made(&apps, env!("CARGO_PKG_VERSION")).map_err(Refused::Said)?;
+            serde_json::to_string(&made).expect("a pack serializes") + "\n"
+        }
         Verb::Check(dir, was) => {
             let port = dir.to_str().and_then(|p| share::target(p, |_| false).ok());
             let port = port.filter(|_| was.is_none() && !dir.exists());

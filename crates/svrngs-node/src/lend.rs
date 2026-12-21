@@ -49,7 +49,8 @@ pub struct Program(String);
 /// let lent = Program::parse("Money").unwrap();
 /// AppName::act(&lent, br#"{"op":{"kind":"note"}}"#);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct AppName(String);
 
 /// Text held whole once `$fits` says it fits, parsed once, each refused by its own name; names become file names and

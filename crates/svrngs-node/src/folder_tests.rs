@@ -36,7 +36,7 @@ fn run_is_told_every_synced_directory_or_refuses() {
 /// `<meta>` read; no length bound.
 #[test]
 fn an_app_says_its_own_name_and_line_as_plain_text_in_bounds() {
-    use super::carried::{own, shelf};
+    use super::carried::own;
     let page = "<!doctype html><TITLE>Fridge  &amp; words</TITLE>\n<meta charset=utf-8>\n\
         <META content='A fridge of &quot;word&quot; magnets.' NAME=Description>";
     let said = (
@@ -59,11 +59,13 @@ fn an_app_says_its_own_name_and_line_as_plain_text_in_bounds() {
         own("<title> </title><meta name=viewport content=width>"),
         (None, None)
     );
-    let money = shelf().as_array().unwrap()[0].clone();
+    let (pack, _) = crate::pack::first().unwrap();
+    let money = &pack.apps[0];
     let words = "Who owes whom in your group, and for what.";
+    assert_eq!(money.name.as_str(), "Money");
     assert_eq!(
-        money,
-        serde_json::json!({ "name": "Money", "words": words })
+        own(money.file("index.html").unwrap()).1.as_deref(),
+        Some(words)
     );
 }
 

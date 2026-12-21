@@ -276,9 +276,9 @@ three, schedule the starter pack"): [Example distribution](EXAMPLE_DISTRIBUTION.
 One app folder and its declaration produce both a signed download under
 `svrnme.sh/apps/` and an entry on the svrngs shelf, and svrngs's binary
 carries no example: Money, Events, Movie Night and Magnets come from the
-release's list, Give and House rules stay built in. Start with Money from
-the pack, the thinnest slice of the release's list, its verification and
-Add an app, since a carried app needs no runtime; its demo is a fresh install
+release's list, Give and House rules stay built in. Built: all four leave
+the binary for the release's signed `get/pack.json`, read and verified by
+Add an app (`crates/svrngs-node/src/pack.rs`); its demo is a fresh install
 adding Money to a group and a friend adding an expense from a phone, while a
 group from the last release keeps its Money with no step. Then Drop, then
 Model Kit and a real starter model, then a third example without changing
