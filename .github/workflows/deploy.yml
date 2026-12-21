@@ -1,0 +1,83 @@
+# Puts a signed release out: svrngs's relay, the page, both Arch packages and
+# canon's ended areas, by `scripts/release.sh deploy` (docs/DESIGN.md §7).
+# `scripts/release.sh publish` starts it once the operator has signed; run
+# again by hand with the tag, it does only what is not done yet.
+#
+# It builds and signs nothing. The site is the signed release's own files,
+# and deploy refuses them unless the release key at the tag's commit signed
+# their sums. That key never comes here. The `release` environment holds the
+# three credentials, and gives them to main's workflows alone.
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The signed release's tag, such as v1.23.0"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 60
+    permissions:
+      contents: write # the Arch package's commit and canon's, on main
+      pull-requests: read # canon_close.py asks whether an area's work merged
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          fetch-depth: 0
+          path: svrngs
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: alexsbryan/svrngs-omarchy
+          ref: main
+          ssh-key: ${{ secrets.OMARCHY_DEPLOY_KEY }}
+          path: svrngs-omarchy
+      - name: Tools
+        working-directory: svrngs
+        run: |
+          npm install --global vercel@68.6.0
+          rev=$(sed -n 's|^canon-core = .*rev = "\([0-9a-f]*\)".*|\1|p' crates/svrngs-node/Cargo.toml | head -1)
+          cargo install --locked --git https://github.com/alexsbryan/canon --rev "$rev" canon-cli
+      - name: The signed release's site
+        working-directory: svrngs
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          work=$GITHUB_WORKSPACE/svrngs-release site=$GITHUB_WORKSPACE/svrngs-release/target/release-site
+          git worktree add --quiet --detach "$work" origin/main
+          mkdir -p "$site"
+          gh release download "$TAG" --pattern svrngs-page.tar.gz --output - | tar -xz -C "$site"
+          gh release download "$TAG" --dir "$site/get" --clobber
+          printf 'TAG=%q\nCOMMIT=%q\nSITE=%q\n' "$TAG" "$(git rev-parse "$TAG^{commit}")" "$site" >"$work/target/release.state"
+      - name: Deploy
+        working-directory: svrngs
+        env:
+          RELAY_SSH_KEY: ${{ secrets.RELAY_SSH_KEY }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          # The relay's own key, so no other computer is taken for it.
+          RELAY_HOST: 184.174.96.129 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIpfB4qYVUYDBgePNM6snxvZx6XbXrBFceL8teWFAS6s
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$RELAY_SSH_KEY" >~/.ssh/id_ed25519)
+          printf '%s\n' "$RELAY_HOST" >>~/.ssh/known_hosts
+          git config --global user.name "svrngs release"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/release.sh deploy

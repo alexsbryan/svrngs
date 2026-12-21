@@ -44,8 +44,8 @@ run's page; build again to start another.
 build gives the page the versioned download and its SHA-256 checksum, and
 packs the same executable in `svrngs-windows-x86_64.tar.gz` for
 self-update. `scripts/release.sh publish` signs the executable and archive
-before they go to GitHub, and publishes setup on the page only once they
-are there. A page built without a Windows run, as a development build is,
+before they go to GitHub, and the `deploy` workflow publishes setup on the
+page only once they are there. A page built without a Windows run, as a development build is,
 offers browser joining on Windows; the unsigned `windows-probe` builds are
 for testers.
 

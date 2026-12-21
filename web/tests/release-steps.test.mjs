@@ -2,9 +2,10 @@
 // §7): `build` builds the commit that set Cargo.toml's version, by that
 // commit's own build scripts, in the worktree kept beside the checkout and
 // under the gate lock, and saves what `publish` reads; `publish` signs only
-// a commit on origin/main, once, then makes the GitHub release, puts it on
+// a commit on origin/main, once, then makes the GitHub release and starts the deploy workflow; `deploy`, that
+// workflow's, puts the release on
 // svrngs's relay, publishes the page and reads it back, makes both Arch packages, and closes canon's ended areas, skipping each
-// step already done, so a publish that stopped is run again as it is.
+// step already done, so one that stopped is run again as it is.
 //
 // Each test makes a repository of its own, svrngs's files release.sh reads
 // and two build scripts that say whose they are, with an origin of its own,
@@ -38,7 +39,10 @@
 // failed Windows run taken, or one started for a commit not main's head;
 // the page published before the relay deploy, the deploy done again when
 // the relay runs the tag, or a page published after the deploy failed;
-// a commit whose app contract is not frozen as its number built.
+// a commit whose app contract is not frozen as its number built;
+// an unshipped crate's manifest removed, or its code left whole;
+// publish deploying by itself, or not starting the workflow; the page left out of what is signed; deploy taking a
+// release whose files are not what was signed.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -81,21 +85,19 @@ const STANDS_IN = {
     'for a in "$@"; do url=$a; done\n' +
     'case $url in https://group.svrnme.sh/*) cat "${0%/*}/live/${url#https://group.svrnme.sh/}" ;; esac',
   // Each argument apart, since the notes are lines of their own; the sums
-  // and Windows executable of the release made, which view and download
-  // read. Windows runs are gh.runs's lines (id, commit, status, conclusion);
+  // of the release made, which view reads. Windows runs are gh.runs's lines (id, commit, status, conclusion);
   // with none, each commit has one that passed, its id the commit. A run
   // started is gh.start's line, and watching it ends it as gh.ends says.
   gh: String.raw`case "$1 $2" in
 "release view") [ -e "$0.sums" ] ;;
-"release download") cp "$0.exe" "$7/$5" ;;
 "run list") if [ -e "$0.runs" ]; then cat "$0.runs"; else git rev-list --all | sed 's/.*/& & completed success/'; fi ;;
-"workflow run") cat "$0.start" >>"$0.runs" ;;
+"workflow run") [ "$3" != windows-release.yml ] || cat "$0.start" >>"$0.runs" ;;
 "run watch") [ ! -e "$0.ends" ] || { sed "s/^$3 \([^ ]*\) .*/$3 \1 completed $(cat "$0.ends")/" "$0.runs" >"$0.next" && mv "$0.next" "$0.runs"; } ;;
 "run download") printf 'Windows %s' "$3" >"$7/svrngs.exe" ;;
 "api "*) run=$(basename "$2"); set -- $(if [ -e "$0.runs" ]; then grep "^$run " "$0.runs"; else echo "$run $run completed success"; fi)
   echo ".github/workflows/windows-release.yml main workflow_dispatch $4 $2" ;;
 *) printf "%s\0" "$@" >"$0.args"
-  for a in "$@"; do case $a in */SHA256SUMS) cp "$a" "$0.sums" ;; */svrngs-windows-x86_64.exe) cp "$a" "$0.exe" ;; esac; done ;;
+  for a in "$@"; do case $a in */SHA256SUMS) cp "$a" "$0.sums" ;; esac; done ;;
 esac`,
   vercel:
     'for a in "$@"; do [ "$prev" = --cwd ] && cwd=$a; prev=$a; done\n' +
@@ -136,6 +138,7 @@ function fixture(t) {
     put(
       'scripts/build-web.sh',
       '#!/bin/sh\n[ ! -e apps/example/app.js ] || { echo "an example app reached the build" >&2; exit 1; }\n' +
+        '[ -s apps/example/Cargo.toml ] && [ -e apps/example/lib.rs ] && [ ! -s apps/example/lib.rs ] || { echo "cargo could not load the tree" >&2; exit 1; }\n' +
         `mkdir -p "$2"\necho ${whose} >"$2/index.html"\ncp web/install.sh "$2/install.sh"\n` +
         'if [ -n "$SVRNGS_WINDOWS_RELEASE" ]; then cp "$SVRNGS_WINDOWS_RELEASE" "$2/windows.json"; fi\n',
       0o755,
@@ -157,6 +160,9 @@ function fixture(t) {
   // An example app, which never ships, and a stand-in of the size budget's
   // line naming it among what the release leaves out of the tree it builds.
   put('apps/example/app.js', 'an example\n');
+  // A crate of it, whose manifest cargo loads with the workspace: that stays, its code emptied.
+  put('apps/example/Cargo.toml', '[package]\nname = "example"\n');
+  put('apps/example/lib.rs', 'pub fn example() {}\n');
   put('packaging/arch/PKGBUILD', 'pkgver=0.9.0\n');
   put(
     'scripts/arch-package.py',
@@ -184,7 +190,7 @@ function fixture(t) {
   );
   put(
     'scripts/lean_check.py',
-    'import sys\nassert sys.argv[1:] == ["--unshipped"]\nprint("apps/example/app.js")\n',
+    'import sys\nassert sys.argv[1:] == ["--unshipped"]\nprint("apps/example/Cargo.toml\\napps/example/app.js\\napps/example/lib.rs")\n',
   );
   // The app contract, frozen as its number, as scripts/contract.py --freeze leaves it.
   put('crates/svrngs-contract/src/generated.rs', 'pub const CONTRACT: &str = "1.0";\n');
@@ -578,7 +584,7 @@ function keyed(f, { ssh = true, committed = true } = {}) {
   assert.equal(built.status, 0, built.stderr);
 }
 
-test('publish signs, releases on GitHub, publishes the page and reads it back, then makes both Arch packages, each once', (t) => {
+test('publish signs, releases on GitHub and starts the deploy; deploy publishes the page and reads it back, then makes both Arch packages, each once', (t) => {
   const f = fixture(t);
   keyed(f, { ssh: false });
   const get = join(f.site, 'get');
@@ -643,6 +649,8 @@ test('publish signs, releases on GitHub, publishes the page and reads it back, t
     'svrngs-windows-x86_64.tar.gz.sig',
     'svrngs-windows-x86_64.exe',
     'svrngs-windows-x86_64.exe.sig',
+    'svrngs-page.tar.gz',
+    'svrngs-page.tar.gz.sig',
     'SHA256SUMS',
     'SHA256SUMS.sig',
     'SHA256SUMS.sshsig',
@@ -655,18 +663,33 @@ test('publish signs, releases on GitHub, publishes the page and reads it back, t
     'svrngs-release-key.asc',
   );
   assert.deepEqual(gh.slice(6).sort(), files.map((n) => join(get, n)).sort());
+  // The page is among what was signed, without the downloads beside it.
+  assert.match(
+    readFileSync(join(get, 'SHA256SUMS'), 'utf8'),
+    /^[a-f0-9]{64}  svrngs-page\.tar\.gz$/m,
+  );
+  const paged = execFileSync('tar', ['-tzf', join(get, 'svrngs-page.tar.gz')], {
+    encoding: 'utf8',
+  });
+  assert.match(paged, /^\.\/index\.html$/m);
+  assert.doesNotMatch(paged, /\.tar\.gz$|\.exe$/m);
+  // The rest is GitHub's: publish starts it with the tag, and reaches nothing else itself.
+  const start = 'gh workflow run deploy.yml --ref main -f tag=v1.0.0';
+  assert.equal(said.asked('gh').at(-1), start);
+  for (const tool of ['deploy-relay', 'vercel', 'bump', 'canon_close'])
+    assert.deepEqual(said.asked(tool), []);
+
+  const out = f.release('deploy');
+  assert.equal(out.status, 0, out.stderr);
   // The release on the relay, asked whether it runs it first, and before the page.
-  assert.deepEqual(said.asked('deploy-relay'), [
+  assert.deepEqual(out.asked('deploy-relay'), [
     'deploy-relay --tag v1.0.0 --check',
     'deploy-relay --tag v1.0.0',
   ]);
-  const deployed = said.all.indexOf('deploy-relay --tag v1.0.0');
-  assert.ok(
-    deployed < said.all.findIndex((l) => l.startsWith('vercel deploy')),
-    said.all.join('\n'),
-  );
+  const deployed = out.all.indexOf('deploy-relay --tag v1.0.0');
+  assert.ok(deployed < out.all.findIndex((l) => l.startsWith('vercel deploy')), out.all.join('\n'));
   // The page, published, and none of the Vercel CLI's files left in the site.
-  assert.deepEqual(said.asked('vercel'), [
+  assert.deepEqual(out.asked('vercel'), [
     `vercel link --yes --project svrngs-page --scope svrnmesh --cwd ${f.site}`,
     `vercel deploy --prod --yes --scope svrnmesh --cwd ${f.site}`,
   ]);
@@ -676,12 +699,12 @@ test('publish signs, releases on GitHub, publishes the page and reads it back, t
   const closed = f.git('rev-parse', 'origin/main');
   assert.equal(f.git('log', '-1', '--format=%s', closed), 'canon: close work.done');
   assert.equal(f.git('show', '--name-only', '--format=', closed), '.canon/acts.jsonl');
-  assert.deepEqual(said.asked('canon_close'), ['canon_close --commit']);
+  assert.deepEqual(out.asked('canon_close'), ['canon_close --commit']);
   // The Arch package on origin's main, before it, and svrngs-omarchy's copy from it.
   const main = f.git('rev-parse', 'origin/main~1');
   assert.equal(f.git('show', `${main}:packaging/arch/PKGBUILD`), 'pkgver=1.0.0');
   assert.match(f.git('log', '-1', '--format=%B', main), /^v1\.0\.0: record the signed release/);
-  assert.deepEqual(said.asked('bump'), [`bump 1.0.0 ${f.repo} origin/main`]);
+  assert.deepEqual(out.asked('bump'), [`bump 1.0.0 ${f.repo} origin/main`]);
   f.og('fetch', '-q', 'origin');
   assert.equal(f.og('show', 'origin/main:packaging/arch/svrngs-bin/PKGBUILD'), 'pkgver=1.0.0');
   assert.equal(
@@ -690,27 +713,32 @@ test('publish signs, releases on GitHub, publishes the page and reads it back, t
   );
 
   // Again: every step is done, so none is done twice.
-  const again = f.release('publish');
+  const resigned = f.release('publish');
+  assert.equal(resigned.status, 0, resigned.stderr);
+  assert.ok(!resigned.asked('gh').some((l) => l.startsWith('gh release create')));
+  assert.equal(resigned.asked('gh').at(-1), start);
+  const again = f.release('deploy');
   assert.equal(again.status, 0, again.stderr);
   assert.deepEqual(again.asked('vercel'), []);
   assert.deepEqual(again.asked('deploy-relay'), ['deploy-relay --tag v1.0.0 --check']);
   assert.deepEqual(again.asked('bump'), []);
-  assert.ok(!again.asked('gh').some((l) => l.startsWith('gh release create')));
+  assert.ok(!again.asked('gh').some((l) => /release create|workflow run/.test(l)));
   assert.deepEqual(again.asked('canon_close'), ['canon_close --commit']);
   assert.equal(f.git('rev-parse', 'origin/main'), closed);
   assert.match(again.stderr, /v1\.0\.0 is out/);
 });
 
-test('publish says the release is out and stops when canon_close could not judge an area', (t) => {
+test('deploy says the release is out and stops when canon_close could not judge an area', (t) => {
   const f = fixture(t);
   keyed(f);
+  assert.equal(f.release('publish').status, 0);
   writeFileSync(join(f.at, 'canon.unjudged'), '');
-  const said = f.release('publish');
+  const said = f.release('deploy');
   assert.equal(said.status, 1, said.stderr);
   assert.match(said.stderr, /could-not-judge {2}work\.x/);
   assert.match(
     said.stderr,
-    /v1\.0\.0 is out, but canon's areas were not all judged or closed.*scripts\/release\.sh publish again/,
+    /v1\.0\.0 is out, but canon's areas were not all judged or closed.*run the deploy workflow again/,
   );
 });
 
@@ -724,11 +752,24 @@ test('publish refuses a site signed by a key that is not the release key at its 
   assert.deepEqual([...said.asked('gh'), ...said.asked('vercel')], []);
 });
 
-test('publish publishes no page while the release is not on the relay', (t) => {
+test('deploy refuses a release whose files are not what was signed, and puts nothing out', (t) => {
   const f = fixture(t);
   keyed(f);
+  assert.equal(f.release('publish').status, 0);
+  writeFileSync(join(f.site, 'get/svrngs-page.tar.gz'), 'another page');
+  const said = f.release('deploy');
+  assert.equal(said.status, 1, said.stderr);
+  assert.match(said.stderr, /tagged already, but not as this build signed/);
+  for (const tool of ['deploy-relay', 'vercel', 'bump', 'canon_close'])
+    assert.deepEqual(said.asked(tool), []);
+});
+
+test('deploy publishes no page while the release is not on the relay', (t) => {
+  const f = fixture(t);
+  keyed(f);
+  assert.equal(f.release('publish').status, 0);
   writeFileSync(join(f.at, 'relay.fails'), '');
-  const said = f.release('publish');
+  const said = f.release('deploy');
   assert.equal(said.status, 1, said.stderr);
   assert.match(
     said.stderr,
@@ -737,21 +778,23 @@ test('publish publishes no page while the release is not on the relay', (t) => {
   assert.deepEqual(said.asked('vercel'), []);
 });
 
-test('publish refuses a page that serves other than what was signed', (t) => {
+test('deploy refuses a page that serves other than what was signed', (t) => {
   const f = fixture(t);
   keyed(f);
   assert.equal(f.release('publish').status, 0);
+  assert.equal(f.release('deploy').status, 0);
   writeFileSync(join(f.at, 'bin/live/install.sh'), 'echo another\n');
-  const said = f.release('publish');
+  const said = f.release('deploy');
   assert.equal(said.status, 1, said.stderr);
   assert.match(said.stderr, /install\.sh is not what was signed/);
 });
 
-test('publish leaves svrngs-omarchy alone while it has work of its own', (t) => {
+test('deploy leaves svrngs-omarchy alone while it has work of its own', (t) => {
   const f = fixture(t);
   keyed(f);
+  assert.equal(f.release('publish').status, 0);
   f.og('commit', '-q', '--allow-empty', '-m', 'unpushed');
-  const said = f.release('publish');
+  const said = f.release('deploy');
   assert.equal(said.status, 1, said.stderr);
   assert.match(said.stderr, /svrngs-omarchy is not its origin\/main as it is/);
   assert.deepEqual(said.asked('bump'), []);
