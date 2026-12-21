@@ -131,7 +131,7 @@ export function Home({ store, flows, places }) {
   const [said] = placed(state);
   const share = shareSaid(state);
   const groups = /** @type {Held[]} */ (state.groups);
-  const common = { joined: query.joined, me: state.key, places, home };
+  const common = { joined: query.joined, me: state.key, places, home, groups, reads: state.reads };
   const sections = groups
     .filter((group) => !group.left)
     .map((group) => {

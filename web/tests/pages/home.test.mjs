@@ -1215,6 +1215,45 @@ test('Add an app explains shared files and examples beside the local sharing lin
   assert.deepEqual(none, [IS, 'Money and Events are already in House.']);
 });
 
+// Under the examples, what the person's other groups carry that this one
+// hasn't and the shelf doesn't offer, once each, by the group's name and
+// what the app calls itself; never a program someone lends there. Planted,
+// each watched failing: the shelf's own app offered from a group; a lent
+// program offered; one this group has offered (ui/shelf.js `left`); a copy a
+// computer.
+test('Add an app offers what the person’s other groups carry, each by its group', async () => {
+  const from = (id, kind, more) => lend(`${kind}-${id}`, { kind, group: id, ...more });
+  const [house, club] = [group({ name: 'House' }), group({ id: 'club', name: 'Book club' })];
+  const answers = ada({ groups: [house, club] });
+  const shelf = [{ name: 'Money', words: 'who owes whom.' }];
+  answers['GET /v1/lends?namespace=house'] = lends({ shelf, lent: [from('house', 'Chores')] });
+  answers['GET /v1/lends?namespace=club'] = lends({
+    shelf,
+    lent: [
+      from('club', 'Soup-club', { title: 'Recipes', about: 'what we cook.' }),
+      from('club', 'Soup-club', {
+        title: 'Recipes',
+        about: 'what we cook.',
+        key: BO,
+        person: 'bo',
+      }),
+      from('club', 'Chores'),
+      from('club', 'Money'),
+      lend('films', { kind: 'jellyfin', groups: ['club'] }),
+    ],
+  });
+  const offered = async (id) => {
+    const page = await home(answers, `/?group=${id}`);
+    const labels = page.all(`#group-${id} .shared > details section label`);
+    return labels.map(words);
+  };
+  assert.deepEqual(await offered('house'), [
+    'Money: who owes whom.',
+    'Recipes (Soup club), from Book club: what we cook.',
+  ]);
+  assert.deepEqual(await offered('club'), []);
+});
+
 // Under "Apps using your access", each Remove access is named with the
 // app and what it opens: several read alike in a screen reader's list of
 // buttons. Planted, watched failing: acting.js's Stop given no name; then

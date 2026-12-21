@@ -54,14 +54,16 @@ const BACKUP = {
 
 /**
  * What each place of a group's section is drawn with: the group, its
- * reads, HOME's `dispatch`, this computer's key, and the group just joined
- * here, by name (`?joined=`).
+ * reads, HOME's `dispatch`, this computer's key, every group with its own
+ * reads by its id, and the group just joined here, by name (`?joined=`).
  * @typedef {object} PlaceProps
  * @property {Group} g
  * @property {State} s
  * @property {import('../ui/door.js?v=__VERSION__').Find} find
  * @property {Home} home
  * @property {string} me
+ * @property {Group[]} groups
+ * @property {Record<string, State>} reads
  * @property {string} [joined]
  */
 
@@ -81,6 +83,8 @@ const BACKUP = {
  * @property {Partial<Record<PlaceName, (props: PlaceProps) => Drawn>>} places
  * @property {Home} home
  * @property {string} me
+ * @property {Group[]} groups
+ * @property {Record<string, State>} reads
  * @property {string} [joined]
  * @property {boolean} [hidden]
  * @property {Drawn} [notice] what needs the person, said under the heading (grouped.js `Notice`)

@@ -280,10 +280,11 @@ release's list, Give and House rules stay built in. Built: all four leave
 the binary for the release's signed `get/pack.json`, read and verified by
 Add an app (`crates/svrngs-node/src/pack.rs`); its demo is a fresh install
 adding Money to a group and a friend adding an expense from a phone, while a
-group from the last release keeps its Money with no step. Then Drop, then
-Model Kit and a real starter model, then a third example without changing
-the release job, launcher or UI; copying an app from another group after
-Money. The JavaScript cap falls by what leaves the binary. The people bar:
+group from the last release keeps its Money with no step. Built after it: an
+app copied from another of the person's groups, on the home page
+(`carried.rs` `copied`). Then Drop, then Model Kit and a real starter model,
+then a third example without changing the release job, launcher or UI. The
+JavaScript cap falls by what leaves the binary. The people bar:
 a first local result within 15 minutes on a clean computer.
 
 **V1 — the cut line** (after events; operator, 2026-10-15, of the
