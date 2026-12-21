@@ -430,9 +430,8 @@ impl Folders {
                 });
             }
         }
-        let last = (size.saturating_sub(1)..size).filter(|_| size > 0);
-        for at in last.map(|l| l..size) {
-            self.part(contact, hash, at).await?;
+        if size > 0 {
+            self.part(contact, hash, size - 1..size).await?;
         }
         if self.size_of(hash).await != Some(size) {
             tracing::info!(target: "folder", %hash, %lend, "lent: refused — its last chunk proves another size than its door told");
