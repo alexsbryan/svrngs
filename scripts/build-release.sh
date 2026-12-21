@@ -79,6 +79,10 @@ for t in "${TARGETS[@]}"; do
   # v1.18.0 unpack beside it and refuse a release without.
   COPYFILE_DISABLE=1 tar --no-xattrs -czf "$GET/svrngs-$platform.tar.gz" -C "target/$triple/release" svrngs -C "$PWD/packaging" svrngs-keeper
 done
+# The starter pack (docs/EXAMPLE_DISTRIBUTION.md), made by this computer's svrngs just built from the commit's apps/,
+# read from git as release.sh leaves them out of the tree; release.sh signs it with the rest. --only makes none.
+[ -n "$ONLY" ] || { git archive HEAD apps | tar -x -C "$OUT" && "target/$(rustc -vV | sed -n 's/^host: //p')/release/svrngs" pack "$OUT/apps" >"$GET/pack.json"; } || failed+=("the starter pack")
+rm -rf "$OUT/apps"
 if command -v sha256sum >/dev/null; then SHA_CMD="sha256sum"; else SHA_CMD="shasum -a 256"; fi
 # What did build is summed, so a failed platform still leaves the rest checkable.
 if ls "$GET"/svrngs-*.tar.gz >/dev/null 2>&1; then

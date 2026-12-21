@@ -42,7 +42,7 @@ pub(crate) mod carried;
 #[path = "check.rs"]
 pub mod check;
 pub use carried::shelve;
-pub(crate) use carried::{bring, shelf, yes};
+pub(crate) use carried::{bring, yes};
 #[path = "confined.rs"]
 mod confined;
 #[path = "lent.rs"]
@@ -176,6 +176,8 @@ pub struct Folders {
     resting: watch::Sender<BTreeMap<String, (Instant, Duration)>>,
     /// A group fetch waits, a duplicate background playback fetch skips ([`Folders::hold`]).
     fetching: watch::Sender<BTreeSet<FetchKey>>,
+    /// The starter pack as last read, or why not (pack.rs `kept`): what Add an app offers beside svrngs's own apps.
+    pub(crate) pack: watch::Sender<crate::pack::Held>,
 }
 
 /// A group, an app of it, and a person's first key.
@@ -256,10 +258,16 @@ impl Folders {
             answers: Default::default(),
             resting: Default::default(),
             fetching: Default::default(),
+            pack: watch::Sender::new(crate::pack::first()),
         };
         folders.placed_again().await;
         tracing::info!(target: "folder", untagged, "folder: the store is open");
         let stopping = folders.host.stopping.clone();
+        // A debug build's pack is its checkout's, read once (pack.rs `first`); a release's is asked for again.
+        if !cfg!(debug_assertions) {
+            let pack = crate::pack::kept(data_dir.to_path_buf(), folders.pack.clone());
+            tokio::spawn(stopping.clone().run_until_cancelled_owned(pack));
+        }
         tokio::spawn(stopping.run_until_cancelled_owned(folders.clone().keeper(keep_asked)));
         let (door_in, door) = watch::channel(None);
         let blobs = provider(&store, folders.clone(), door);

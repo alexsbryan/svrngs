@@ -142,7 +142,8 @@ function fixture(t) {
     );
     put(
       'scripts/build-release.sh',
-      `#!/bin/sh\nmkdir -p "$2/get" && cd "$2/get"\necho ${whose} >svrngs-linux-x86_64.tar.gz\nshasum -a 256 svrngs-linux-x86_64.tar.gz >SHA256SUMS\n`,
+      `#!/bin/sh\nmkdir -p "$2/get" && cd "$2/get"\necho ${whose} >svrngs-linux-x86_64.tar.gz\necho '{}' >pack.json\n` +
+        'shasum -a 256 svrngs-linux-x86_64.tar.gz >SHA256SUMS\n',
       0o755,
     );
   };
@@ -646,7 +647,13 @@ test('publish signs, releases on GitHub, publishes the page and reads it back, t
     'SHA256SUMS.sig',
     'SHA256SUMS.sshsig',
   ];
-  files.push('install.sh', 'install.sh.sig', 'svrngs-release-key.asc');
+  files.push(
+    'install.sh',
+    'install.sh.sig',
+    'pack.json',
+    'pack.json.sig',
+    'svrngs-release-key.asc',
+  );
   assert.deepEqual(gh.slice(6).sort(), files.map((n) => join(get, n)).sort());
   // The release on the relay, asked whether it runs it first, and before the page.
   assert.deepEqual(said.asked('deploy-relay'), [

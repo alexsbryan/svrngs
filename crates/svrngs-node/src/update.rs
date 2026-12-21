@@ -53,12 +53,14 @@ const MAX_SUMS: usize = 64 * 1024;
 const MAX_SIG: usize = 4 * 1024;
 const MAX_TARBALL: usize = 64 * 1024 * 1024;
 
-struct Latest {
-    want: String,
-    tarball: String,
-    base: String,
+/// A file of the page's release ([`latest`]): its hash, name and `get/`, what this computer installed, and the sums'
+/// signature.
+pub(crate) struct Latest {
+    pub(crate) want: String,
+    file: String,
+    pub(crate) base: String,
     installed: Option<String>,
-    signed: signed::Signed,
+    pub(crate) signed: signed::Signed,
 }
 
 /// Whether the page has a svrngs this computer is not running, or a
@@ -126,7 +128,7 @@ pub const PROGRAM: &str = if cfg!(windows) {
 /// [`check`], the page's files read by `get`, its sums signed by one of
 /// `keys`.
 pub async fn check_by(dir: &Path, get: impl Get, keys: &[[u8; 32]]) -> Result<Check, UpdateError> {
-    let latest = latest(dir, &get, keys).await?;
+    let latest = latest(dir, page(dir)?, &get, keys, &tarball()?).await?;
     let current = latest.installed.as_deref() == Some(latest.want.as_str());
     tracing::debug!(target: "update", page = %latest.base, want = %latest.want, installed = ?latest.installed, created = latest.signed.created(), current, "update: the page’s release read");
     Ok(if current {
@@ -157,9 +159,9 @@ pub async fn apply_at(
     }
     let bin = exe.parent().ok_or(UpdateError::Platform)?;
     let _held = claim(dir)?;
-    let latest = latest(dir, &get, keys).await?;
+    let latest = latest(dir, page(dir)?, &get, keys, &tarball()?).await?;
     let current = latest.installed.as_deref() == Some(latest.want.as_str());
-    tracing::debug!(target: "update", tarball = %latest.tarball, current, "update: whether the release is the one this computer installed");
+    tracing::debug!(target: "update", tarball = %latest.file, current, "update: whether the release is the one this computer installed");
     if current {
         return Ok(Outcome::Current);
     }
@@ -167,7 +169,7 @@ pub async fn apply_at(
     // was put there by someone else, who updates it.
     let temp = tempfile::tempdir_in(bin)
         .map_err(refused("whoever installed svrngs where it is updates it"))?;
-    let url = format!("{}{}", latest.base, latest.tarball);
+    let url = format!("{}{}", latest.base, latest.file);
     let bytes = get(&url, MAX_TARBALL).await?;
     if hash(&bytes) != latest.want {
         tracing::debug!(target: "update", url, "update: refused — the tarball does not match the page’s checksum");
@@ -235,13 +237,21 @@ pub async fn apply_at(
     Ok(Outcome::Updated)
 }
 
-/// The page's release, its sums read only once signed by one of `keys` no earlier than [`installed`]'s floor, and this
-/// computer's install record.
-async fn latest(dir: &Path, get: &impl Get, keys: &[[u8; 32]]) -> Result<Latest, UpdateError> {
-    let page = page(dir)?;
+/// This computer's tarball, as the release names it.
+fn tarball() -> Result<String, UpdateError> {
     let platform =
         platform_of(std::env::consts::OS, std::env::consts::ARCH).ok_or(UpdateError::Platform)?;
-    let tarball = format!("svrngs-{platform}.tar.gz");
+    Ok(format!("svrngs-{platform}.tar.gz"))
+}
+
+/// `page`'s `file`, read only from sums one of `keys` signed no earlier than [`installed`]'s floor; pack.rs's too.
+pub(crate) async fn latest(
+    dir: &Path,
+    page: Origin,
+    get: &impl Get,
+    keys: &[[u8; 32]],
+    file: &str,
+) -> Result<Latest, UpdateError> {
     let base = format!("{}/get/", page.as_str().trim_end_matches('/'));
     let sums = get(&format!("{base}SHA256SUMS"), MAX_SUMS).await?;
     let named = named(&page);
@@ -267,10 +277,10 @@ async fn latest(dir: &Path, get: &impl Get, keys: &[[u8; 32]]) -> Result<Latest,
     tracing::debug!(target: "update", created = signed.created(), floor, built = BUILT, "update: the page’s sums are signed by a release key, no earlier than the svrngs this computer runs");
     let sums = String::from_utf8(sums)
         .map_err(|e| UpdateError::CouldNotJudge(format!("the page’s answer is not text: {e}")))?;
-    let want = wanted(&sums, &tarball)?;
+    let want = wanted(&sums, file)?;
     Ok(Latest {
         want,
-        tarball,
+        file: file.into(),
         base,
         installed,
         signed,
@@ -306,7 +316,7 @@ fn named(page: &Origin) -> String {
 }
 
 /// The page this computer was installed from, kept by `install.sh`.
-fn page(dir: &Path) -> Result<Origin, UpdateError> {
+pub(crate) fn page(dir: &Path) -> Result<Origin, UpdateError> {
     match crate::invite::kept_page(dir) {
         Ok(Some(page)) => Ok(page),
         Ok(None) => {
@@ -392,7 +402,7 @@ pub async fn fetch(url: &str, max: usize) -> Result<Vec<u8>, UpdateError> {
 }
 
 /// The SHA-256 of `bytes`, as the page spells it.
-fn hash(bytes: &[u8]) -> String {
+pub(crate) fn hash(bytes: &[u8]) -> String {
     hex::encode(digest(&SHA256, bytes).as_ref())
 }
 

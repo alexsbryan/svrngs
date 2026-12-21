@@ -119,6 +119,8 @@ pub mod removal;
 // This build's version, which every answer a page reads carries, and the
 // one check made of it (arch-version); the page compiles it too.
 pub mod version;
+// The release's examples, which the home page's Add an app installs (docs/EXAMPLE_DISTRIBUTION.md).
+pub mod pack;
 // The newest svrngs from the page this computer came from, and the home
 // page's update button (PLAN §1, the update row).
 pub mod update;

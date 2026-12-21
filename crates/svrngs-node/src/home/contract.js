@@ -1,6 +1,6 @@
-// Made by `cargo xtask contract` from contract/svrngs.yaml 1.2: edit that, never this.
+// Made by `cargo xtask contract` from contract/svrngs.yaml 1.3: edit that, never this.
 
-export const CONTRACT = '1.2';
+export const CONTRACT = '1.3';
 
 export const HEADER = Object.freeze({
   PREFIX: 'x-svrngs-',
@@ -259,6 +259,7 @@ export const STATUS = Object.freeze({
  * @property {Array<Named>} refused
  * @property {Array<Named>} older
  * @property {Array<Shelved>} shelf
+ * @property {string | null} [unpacked] Why the shelf holds none of the starter pack's apps, in words to act on: what stopped, why, and what to do; null where it holds them.
  * @property {Array<Change> | null} changed
  */
 

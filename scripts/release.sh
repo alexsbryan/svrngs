@@ -209,8 +209,8 @@ sign() {
   [ -n "$notes" ] || stop "RELEASES.md at ${COMMIT:0:8} has no section headed \"## $title,\", which is the release's notes. Add it, push it, then scripts/release.sh build again"
   # The release key at the commit, the one its signatures are checked against.
   key=$(git show "$COMMIT:svrngs-release-key.asc" | gpg --show-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')
-  # Bind the installer and both archives to the same signed manifest.
-  local downloads=("$get"/*.tar.gz "$get"/install.sh "$get"/svrngs-windows-x86_64.exe)
+  # Bind the installer, both archives and the starter pack to the same signed manifest.
+  local downloads=("$get"/*.tar.gz "$get"/install.sh "$get"/svrngs-windows-x86_64.exe "$get"/pack.json)
   local signatures=("${downloads[@]/%/.sig}" "$get"/SHA256SUMS.sig)
   if git rev-parse --quiet --verify "refs/tags/$TAG" >/dev/null; then
     # A version is signed once: a tag that exists stands only for this build, signed.

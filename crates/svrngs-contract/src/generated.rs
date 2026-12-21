@@ -1,6 +1,6 @@
-//! Made by `cargo xtask contract` from contract/svrngs.yaml 1.2: edit that, never this.
+//! Made by `cargo xtask contract` from contract/svrngs.yaml 1.3: edit that, never this.
 
-pub const CONTRACT: &str = "1.2";
+pub const CONTRACT: &str = "1.3";
 
 pub mod header {
     pub const PREFIX: &str = "x-svrngs-";
@@ -747,7 +747,7 @@ pub struct Removal<SaidT, ByT, ByKeyT, ByJoinedT, OfT, OfKeyT, OfJoinedT, AtT> {
 
 /// `Lends`, as contract/svrngs.yaml says it.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
-pub struct Lends<NamespaceT, LentT, UnansweredT, UnheardT, RefusedT, OlderT, ShelfT, ChangedT> {
+pub struct Lends<NamespaceT, LentT, UnansweredT, UnheardT, RefusedT, OlderT, ShelfT, UnpackedT, ChangedT> {
     pub namespace: NamespaceT,
     pub lent: LentT,
     pub unanswered: UnansweredT,
@@ -755,6 +755,8 @@ pub struct Lends<NamespaceT, LentT, UnansweredT, UnheardT, RefusedT, OlderT, She
     pub refused: RefusedT,
     pub older: OlderT,
     pub shelf: ShelfT,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unpacked: Option<UnpackedT>,
     pub changed: ChangedT,
 }
 

@@ -121,7 +121,7 @@ async fn movie_night(engine: Engine) {
     let readers = std::fs::read_to_string(&kept).unwrap_or_default();
 
     // 4. Sam brings Movie Night to House from his home page, typing nothing
-    // (crates/svrngs-node/src/shelf.txt; carried.rs `bring`).
+    // (apps/pack.txt; carried.rs `bring`).
     if planted("lender-token") {
         let groups = sam.get("/v1/groups").await;
         let house = (groups["groups"].as_array().into_iter().flatten())

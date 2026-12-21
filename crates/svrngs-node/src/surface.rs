@@ -520,7 +520,8 @@ async fn told(
         unheard: unlisted.unheard,
         refused: unlisted.refused,
         older: unlisted.older,
-        shelf: crate::folder::shelf(),
+        shelf: at.door.folders.shelf(),
+        unpacked: at.door.folders.unpacked(),
         changed: at.door.folders.changed(groups, &at.host.actor),
     };
     serde_json::to_value(body).expect("names and JSON serialize as JSON")

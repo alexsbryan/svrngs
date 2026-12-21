@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "svrngs app contract",
-    "version": "1.2",
+    "version": "1.3",
     "description": "What an app asks of svrngs and what svrngs tells it: the calls a folder app makes at its own origin, the loopback routes a program asks, the headers svrngs sets and reads, the words it refuses with, and the limits on what an app asks.",
     "license": {
       "name": "AGPL-3.0-or-later",
@@ -2223,6 +2223,13 @@
             "items": {
               "$ref": "#/components/schemas/Shelved"
             }
+          },
+          "unpacked": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the shelf holds none of the starter pack's apps, in words to act on: what stopped, why, and what to do; null where it holds them."
           },
           "changed": {
             "type": [

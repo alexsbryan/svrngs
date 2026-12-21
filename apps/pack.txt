@@ -1,0 +1,11 @@
+# The starter pack (docs/EXAMPLE_DISTRIBUTION.md, "The starter pack"): the
+# examples svrngs's release publishes as get/pack.json, which `svrngs pack apps`
+# makes and a debug build reads from here (crates/svrngs-node/src/pack.rs). One
+# app a line, its fields apart by a tab: its name in a group, a `-` in it said
+# as a space, its folder under apps/, its license, and its files beside
+# index.html and index.js, apart by a space. Each goes with apps/kit/kit.js
+# beside it as kit.js; svrngs adds its look.css as it installs it.
+Money	expenses	AGPL-3.0-or-later	expenses.js
+Events	events	AGPL-3.0-or-later	events.js
+Movie-Night	movie-night	AGPL-3.0-or-later	match.js plant.js style.css reads.txt
+Magnets	magnets	AGPL-3.0-or-later	board.js style.css pack.json schema.sql

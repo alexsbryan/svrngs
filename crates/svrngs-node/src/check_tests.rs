@@ -190,9 +190,9 @@ fn a_file_the_page_loads_that_isn_t_there_is_said() {
 #[test]
 fn what_the_shelf_brings_beside_its_app_counts_as_there() {
     let dir = tempfile::tempdir().unwrap();
-    let money = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/expenses");
-    for f in ["index.html", "index.js", "expenses.js"] {
-        std::fs::copy(money.join(f), dir.path().join(f)).unwrap();
+    let house = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/house-rules");
+    for f in ["index.html", "index.js", "house.js"] {
+        std::fs::copy(house.join(f), dir.path().join(f)).unwrap();
     }
     assert!(!dir.path().join("look.css").exists());
     assert_eq!(check(dir.path()).unwrap(), []);

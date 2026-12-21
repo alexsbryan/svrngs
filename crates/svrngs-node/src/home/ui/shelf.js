@@ -84,6 +84,7 @@ const done = (name) => (/** @type {Brought} */ answer) =>
     : `You brought ${spoken(answer.app)} to ${name}: everyone in it can open it in a few seconds.`;
 const BUSY = 'a bring is under way, and is answered first';
 const TRIES = 4;
+const UNLISTED = `not listed after ${TRIES} reads again; the next read says it`;
 // Whether `app` is on `group`'s table, as its read `lent` says.
 /**
  * @param {ShelfGroup} group
@@ -142,11 +143,7 @@ export const SHELF = (bring, after) => ({
         // `brought` sets `tries` to 0, and it is the one way to `brought`.
         const tries = /** @type {number} */ (state.tries);
         if (!message.missing.length || state.at.bring !== 'brought') return go(state, {});
-        if (tries >= TRIES)
-          return no(
-            state,
-            `${message.why} not listed after ${TRIES} reads again; the next read says it`,
-          );
+        if (tries >= TRIES) return no(state, `${message.why} ${UNLISTED}`);
         return go(
           state,
           {},
@@ -192,6 +189,7 @@ const FIRST = { at: { bring: 'idle' }, ticked: [], brought: [], open: false, sai
  * @property {(g: G, apps: string[]) => Promise<Brought[]>} bring
  * @property {() => void} after
  * @property {Drawn} [more] what a page adds under the button: the other way to add something, where it has one
+ * @property {string | null} [unpacked] why the starter pack's apps aren't offered, in words to act on (contract.js `Lends`)
  */
 
 /**
@@ -218,16 +216,17 @@ const already = (names, name) =>
   names.length > 0 &&
   html`<p>${list(names)} ${names.length > 1 ? 'are' : 'is'} already in ${name}.</p>`;
 
-// `lent` and `shelf` as the group's last read gives them; `group` its id and name.
+// `lent` and `shelf` as the group's last read gives them; `group` its id and name; `unpacked` why the pack's apps
+// aren't among them, said above the boxes, so the list is never silently short.
 /**
  * The shelf drawn from its state.
  * @template {ShelfGroup} G
  * @param {ShelfState} state
  * @param {Store<ShelfState, ShelfMessage<G>>['dispatch']} send
- * @param {Pick<ShelfProps<G>, 'g' | 'lent' | 'shelf' | 'joined' | 'more'>} props
+ * @param {Pick<ShelfProps<G>, 'g' | 'lent' | 'shelf' | 'joined' | 'more' | 'unpacked'>} props
  * @returns {Drawn}
  */
-export function drawn(state, send, { g: group, lent, shelf, joined, more }) {
+export function drawn(state, send, { g: group, lent, shelf, joined, more, unpacked }) {
   const name = group.name ?? 'your group';
   const listed = (/** @type {Shelved} */ app) => on(group, lent)(app.name);
   const offered = shelf.filter((app) => !listed(app) && !state.brought.includes(app.name));
@@ -270,6 +269,7 @@ export function drawn(state, send, { g: group, lent, shelf, joined, more }) {
     <section>
       <h3>Bring things to the table</h3>
       ${already(here, name)}
+      ${unpacked && html`<p>${unpacked}</p>`}
       ${offered.length > 0 && html`<fieldset><legend>${offering}</legend>${boxes}</fieldset>${how}`}
       ${bringLine}
       ${more}

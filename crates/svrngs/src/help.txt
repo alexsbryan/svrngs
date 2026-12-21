@@ -260,6 +260,11 @@ so it couldn't judge.
       Each person in the group keeps it on their computer only once they
       say yes on their home page.
 
+  svrngs pack <apps folder>
+      Print the starter pack the folder's pack.txt lists, as JSON: each
+      app's name, license and files. svrngs's release publishes its own
+      apps/ this way, as get/pack.json beside the sums its key signs.
+
   svrngs update
       Get the newest svrngs from the page this computer was installed
       from, if this computer's is not it, and restart svrngs onto it.

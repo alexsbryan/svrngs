@@ -25,6 +25,7 @@ function GroupShelf({ g: group, s: state, home, joined }) {
       g=${group}
       lent=${state.lends.lent}
       shelf=${state.lends.shelf}
+      unpacked=${state.lends.unpacked}
       joined=${joined === group.name}
       bring=${bring}
       after=${() => home({ type: 'again' })}
