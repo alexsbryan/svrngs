@@ -601,12 +601,39 @@ impl Fetch for OnWire {
     }
 }
 
-/// One end of a pipe, as iroh-blobs reads or writes a QUIC stream's half.
-struct Half<T>(T);
+/// One end of a pipe, as iroh-blobs reads or writes a QUIC stream's half, and the code its writer reset it with.
+struct Half<T>(T, Arc<std::sync::OnceLock<iroh::endpoint::VarInt>>);
+
+/// A pipe one way, its writer's end and its reader's: a reset's code reaches the reader at the end, as QUIC's does.
+fn pipe() -> (Half<tokio::io::DuplexStream>, Half<tokio::io::DuplexStream>) {
+    let (write, read) = tokio::io::duplex(64 * 1024);
+    let code = Arc::new(std::sync::OnceLock::new());
+    (Half(write, code.clone()), Half(read, code))
+}
+
+/// A reset pipe ends in `ReadError::Reset`, so an asker reads a holder's code (`ERR_LIMIT`: turned away) as over QUIC.
+impl tokio::io::AsyncRead for Half<tokio::io::DuplexStream> {
+    fn poll_read(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        let before = buf.filled().len();
+        let read = std::pin::Pin::new(&mut self.0).poll_read(cx, buf);
+        let ended = buf.filled().len() == before && buf.remaining() > 0;
+        match (read, self.1.get()) {
+            (std::task::Poll::Ready(Ok(())), Some(code)) if ended => {
+                let reset = iroh::endpoint::ReadError::Reset(*code);
+                std::task::Poll::Ready(Err(std::io::Error::other(reset)))
+            }
+            (read, _) => read,
+        }
+    }
+}
 
 impl iroh_blobs::util::AsyncReadRecvStreamExtra for Half<tokio::io::DuplexStream> {
     fn inner(&mut self) -> &mut (impl tokio::io::AsyncRead + Unpin + Send) {
-        &mut self.0
+        self
     }
     fn stop(&mut self, _: iroh::endpoint::VarInt) -> std::io::Result<()> {
         Ok(())
@@ -620,7 +647,8 @@ impl iroh_blobs::util::AsyncWriteSendStreamExtra for Half<tokio::io::DuplexStrea
     fn inner(&mut self) -> &mut (impl tokio::io::AsyncWrite + Unpin + Send) {
         &mut self.0
     }
-    fn reset(&mut self, _: iroh::endpoint::VarInt) -> std::io::Result<()> {
+    fn reset(&mut self, code: iroh::endpoint::VarInt) -> std::io::Result<()> {
+        self.1.set(code).ok();
         Ok(())
     }
     async fn stopped(&mut self) -> std::io::Result<Option<iroh::endpoint::VarInt>> {
@@ -860,14 +888,13 @@ impl Net for OnWire {
             if let Some(holding) = scripted {
                 // A test's holder ([`Wire::holder`]): the same two pipes,
                 // their far ends handed to its script.
-                let (asks, their_read) = tokio::io::duplex(64 * 1024);
-                let (their_write, answers) = tokio::io::duplex(64 * 1024);
+                let ((asks, their_read), (their_write, answers)) = (pipe(), pipe());
                 let gone = |_| Unsent::Failed("the test's holder is gone".into());
-                holding.send((their_read, their_write)).map_err(gone)?;
+                holding.send((their_read.0, their_write.0)).map_err(gone)?;
                 let asked = iroh_blobs::get::StreamPair::new(
                     0,
-                    AsyncReadRecvStream::new(Half(answers)),
-                    AsyncWriteSendStream::new(Half(asks)),
+                    AsyncReadRecvStream::new(answers),
+                    AsyncWriteSendStream::new(asks),
                 );
                 return Ok(store.remote().execute_get(asked, request));
             }
@@ -888,19 +915,18 @@ impl Net for OnWire {
             }
             // One pipe each way, as a QUIC stream's halves: the provider reads the ask to its end (the asker's dropped
             // writer), and the asker reads the answer.
-            let (asks, their_read) = tokio::io::duplex(64 * 1024);
-            let (their_write, answers) = tokio::io::duplex(64 * 1024);
+            let ((asks, their_read), (their_write, answers)) = (pipe(), pipe());
             let served = iroh_blobs::provider::StreamPair::new(
                 id,
-                AsyncReadRecvStream::new(Half(their_read)),
-                AsyncWriteSendStream::new(Half(their_write)),
+                AsyncReadRecvStream::new(their_read),
+                AsyncWriteSendStream::new(their_write),
                 events,
             );
             tokio::spawn(iroh_blobs::provider::handle_stream(served, theirs));
             let asked = iroh_blobs::get::StreamPair::new(
                 id,
-                AsyncReadRecvStream::new(Half(answers)),
-                AsyncWriteSendStream::new(Half(asks)),
+                AsyncReadRecvStream::new(answers),
+                AsyncWriteSendStream::new(asks),
             );
             Ok(store.remote().execute_get(asked, request))
         })
