@@ -29,7 +29,8 @@ pub(super) enum Got {
     Part,
     /// Its holder's queue was past its bound: asked again once it rests.
     TurnedAway,
-    /// Reset at a gap in what its holder holds: one that told rests, its bitfield behind; one unread, asked blind, leaves.
+    /// Reset at a gap in what its holder holds: one that told rests, and leaves after [`SEEDER_QUIET`] of only gaps; one
+    /// unread leaves.
     Gap,
     /// No byte within [`ANSWER_WITHIN`]: one that tells what it holds is awake, its get queued past it, so it rests; else out.
     Silent,
@@ -55,6 +56,8 @@ struct Holder {
     grew: Instant,
     out: usize,
     rests_until: Option<Instant>,
+    /// When it first gave a gap, since it last gave a part.
+    gaps: Option<Instant>,
     gone: bool,
 }
 
@@ -81,6 +84,7 @@ impl Swarm {
             grew: now,
             out: 0,
             rests_until: None,
+            gaps: None,
             gone: false,
         };
         let holders = std::iter::repeat_with(holder).take(holders.len()).collect();
@@ -224,12 +228,14 @@ impl Swarm {
         let holder = &mut self.holders[h];
         holder.out -= 1;
         match got {
-            Got::Part => {}
+            Got::Part => holder.gaps = None,
             // A writer queued past the bound once left 8 of 9 fetches for good (spike-cubic, svrn-docs slice1 README).
             Got::Silent if matches!(holder.have, Have::Told(_)) => {
                 holder.rests_until = Some(now + ANSWER_WITHIN);
             }
             Got::Gap if holder.have == Have::Unread => holder.gone = true,
+            // One telling of bytes its store can't give would be asked for as long as the fetch runs.
+            Got::Gap if now >= *holder.gaps.get_or_insert(now) + SEEDER_QUIET => holder.gone = true,
             Got::TurnedAway | Got::Gap => holder.rests_until = Some(now + REST),
             Got::Silent | Got::Nothing => holder.gone = true,
         }
