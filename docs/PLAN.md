@@ -290,13 +290,21 @@ use one, open one up, run one, make your own (DESIGN §1). In order:
    (svrn-docs `rings/demo/runs/examples/2026-11-18-v1.11.1/`). A newcomer's session is
    separate, the operator's.
 
-**Downloadable examples, after the current push** (operator, 2026-12-02):
-[Example distribution](EXAMPLE_DISTRIBUTION.md). One app folder and its
-declaration produce both a signed download under `svrnme.sh/apps/` and an
-entry on the svrngs shelf. Start with Drop, prove the same packaging takes
-Model Kit and a real starter model, then add a third example without
-changing the release job, launcher or UI. The people bar: a first local
-result within 15 minutes on a clean computer.
+**The starter pack and downloadable examples, after the current push**
+(operator, 2026-12-02; the starter pack scheduled 2026-12-20: "yes to all
+three, schedule the starter pack"): [Example distribution](EXAMPLE_DISTRIBUTION.md).
+One app folder and its declaration produce both a signed download under
+`svrnme.sh/apps/` and an entry on the svrngs shelf, and svrngs's binary
+carries no example: Money, Events, Movie Night and Magnets come from the
+release's list, Give and House rules stay built in. Start with Money from
+the pack, the thinnest slice of the release's list, its verification and
+Add an app, since a carried app needs no runtime; its demo is a fresh install
+adding Money to a group and a friend adding an expense from a phone, while a
+group from the last release keeps its Money with no step. Then Drop, then
+Model Kit and a real starter model, then a third example without changing
+the release job, launcher or UI; copying an app from another group after
+Money. The JavaScript cap falls by what leaves the binary. The people bar:
+a first local result within 15 minutes on a clean computer.
 
 **V1 — the cut line** (after events; operator, 2026-10-15, of the
 grapevine demo app: "And then I think that's our V1 cut line"; asked, "arch,
