@@ -14,7 +14,7 @@ import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field } from '../ui/parts.js?v=__VERSION__';
 import { day, list, many } from '../question.js?v=__VERSION__';
 import { again, get, refusal, sent } from './routes.js?v=__VERSION__';
-import { codeAddress, size } from './code-view.js?v=__VERSION__';
+import { codeAddress, FileTable, size } from './code-view.js?v=__VERSION__';
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Lend } from '../question.js?v=__VERSION__' */
 /** @import * as HOME from './home-reading.js?v=__VERSION__' */
@@ -128,15 +128,10 @@ export const SHOWING = (lend, home) => ({
 /** @param {Files & { open?: boolean }} props */
 function FileList({ files, held, open = false }) {
   const bytes = files.reduce((sum, file) => sum + file.bytes, 0);
-  const row = (/** @type {Files['files'][number]} */ file) =>
-    html`<tr><td>${file.path}</td><td>${size(file.bytes)}</td><td>${day(file.changed)}</td></tr>`;
   return html`
     <details open=${open}>
       <summary>What they can read (${many(files.length, 'file')}, ${size(bytes)})</summary>
-      <table>
-        <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Changed</th></tr></thead>
-        <tbody>${files.map(row)}</tbody>
-      </table>
+      <${FileTable} files=${files} name=${(/** @type {Files['files'][number]} */ file) => file.path} />
     </details>
     <details open=${open && held.length > 0}>
       <summary>What’s held back (${held.length})</summary>
