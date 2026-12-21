@@ -58,7 +58,7 @@ without duplicating membership, sign out and in, and open svrngs from
 Start. Check that a tampered download and an expired invitation are
 refused. Record the run under svrn-docs `rings/demo/runs/`.
 
-## V1.23.0, 20 December 2026
+## V1.23.0, 21 December 2026
 
 V1.23.0 lets you give each friend an amount of what you lend and an end
 to it, in gigabytes or in a model's own tokens, lends a gadget you built,
@@ -172,6 +172,23 @@ Also in this release:
   never through a relay, and the passing stops within about a minute of
   your stopping the lend or removing someone. There is nothing to turn
   on, and a large file in a shared folder reaches your group the same way.
+- Money splits a bill by exact amounts, such as Ana 20 and Bo 25, each
+  part counting once its person says yes; you can change or delete what
+  you added, and each expense says its date. Events has a real start and
+  end, details, **Add to calendar** and a map link, and whoever posted an
+  event can edit or cancel it and keep everyone's answers. A group that
+  already has either keeps the copy it has. See
+  [Money](docs/guide/apps.md#money-split-a-bill) and
+  [Events](docs/guide/apps.md#events-plan-a-night).
+- Money, Events, Movie Night and Magnets now come to **Add an app** from
+  svrngs's signed release, not from inside the program: your computer
+  checks the release's signature and each file before anything reaches
+  your group. svrngs reads the list each time it starts, so the first time
+  needs a connection; until it has it, **Add an app** says what stopped.
+  Apps your groups already have stay as they are, on the version they have.
+- A game or sync program pointed at a friend's lend is told at once when
+  you're no longer in a group together, "Closed: you and its lender are in
+  no group together now.", where it used to hang. The port stays yours.
 - A file copied or downloaded into a shared folder reaches the others
   about a second after its last write, whole, never half-written. A
   change of many thousands of files at once reaches the others, where it
@@ -192,7 +209,7 @@ Also in this release:
   counted it.
 - If you build apps: one document, `contract/svrngs.yaml`, says everything
   an app can rely on, every answer says which version of it answered
-  (`x-svrngs-contract: 1.2`, and `GET /v1/contract`), every refusal has
+  (`x-svrngs-contract: 1.3`, and `GET /v1/contract`), every refusal has
   one shape, and a route on its way out says so, with **Going** on your
   home page listing which app still uses it. `svrngs.mjs` and
   `standin.mjs` can be copied into a program under MIT or Apache-2.0. See
