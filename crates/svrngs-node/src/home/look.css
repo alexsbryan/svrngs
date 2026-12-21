@@ -286,13 +286,13 @@
        operator, 2026-12-05: "let's at least be clean"): a field's words over
        its box, a number's beside it; every name's box one width, a number's a
        number's; a field and the button that takes it on one line, their
-       bottoms level; a tick's words hung beside its box in the text's weight,
-       ticks in a list close. More settings is framed as a lend's other parts. */
+       bottoms level; a tick's box 24px square, its words beside it in the text's
+       weight, ticks in a list close. More settings is framed as a lend's other parts. */
     label:has(> input:not([type="checkbox"]), > select) { display: inline-grid; max-width: 100%; grid-template-columns: minmax(0, 22rem); gap: 0.2rem; margin: 0 0.5rem 0.5rem 0; vertical-align: bottom; }
     label > :is(input:not([type="checkbox"]), select) { box-sizing: border-box; width: 100%; min-width: 0; margin: 0; }
     label:has(> input[type="number"]) { display: inline-flex; align-items: center; gap: 0.5rem; }
     label > input[type="number"] { width: 12ch; }
-    label:has(> input[type="checkbox"]) { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem; align-items: baseline; font-weight: 400; }
+    label:has(> input[type="checkbox"]) { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem; align-items: start; font-weight: 400; > input { width: 1.5rem; height: 1.5rem; margin: 0; } }
     p:has(> label > input[type="checkbox"]) { margin: 0.35rem 0; }
   }
 
