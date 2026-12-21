@@ -24,6 +24,20 @@ acceptance
 linux host
 gate image
 internet'
+# One image, each try with an end and a line of its own: run 50739966724 sat
+# 90 min on a pull that said nothing. All three usually take under 2 min.
+pull_image() {
+  local limit=${PULL_LIMIT:-600} try from s
+  for try in 1 2; do
+    from=$SECONDS
+    echo "pulling    $1, try $try of 2, at most $limit s"
+    timeout -k 10 "$limit" podman pull -q "$1"; s=$?
+    [ "$s" != 0 ] || { echo "pulled     $1 ($((SECONDS - from)) s)"; return 0; }
+    [ "$s" != 124 ] && [ "$s" != 137 ] || s="$s, stopped at its limit"
+    echo "not pulled $1, try $try of 2: exit $s ($((SECONDS - from)) s)"
+  done
+  return 1
+}
 if [ "$1" = shards ]; then printf '%s\n' browsers computers rest; exit 0; fi
 tier=$1 out=target/ci/$1
 mkdir -p "$out"
@@ -60,21 +74,23 @@ $computers") ;;
     if [ "$shard" = computers ]; then
       images=$(sed -n "/^const images = {/,/^};/s/^  [a-z]*: '\(.*\)',$/\1/p" apps/holyarrs/check/services.mjs)
       if [ -z "$images" ]; then
-        echo "never-ran  HolyArrs's images: services.mjs named none for the CI pull" >"$out/pulls.log"
+        echo "never-ran  HolyArrs's images: services.mjs named none for the CI pull" | tee "$out/pulls.log"
         pull_status=1
       else
-        printf '%s\n' "$images" | {
-          xargs -n1 podman pull -q >"$out/pulls.log" 2>&1
-          status=$?
-          echo "pulled     HolyArrs's images, exit $status ($SECONDS s in)" >>"$out/pulls.log"
-          exit "$status"
+        {
+          set -o pipefail
+          {
+            status=0
+            for image in $images; do pull_image "$image" || status=1; done
+            echo "pulled     HolyArrs's images, exit $status ($SECONDS s in)"
+            exit "$status"
+          } 2>&1 | tee "$out/pulls.log"
         } &
         pull=$!
         cargo test --locked --quiet --no-run -p svrngs --test scenes >"$out/scenes-build.log" 2>&1 ||
           echo "note       scenes prebuild did not finish; check.sh judges it (see $out/scenes-build.log)"
         wait "$pull"; pull_status=$?
       fi
-      cat "$out/pulls.log"
     fi
     scripts/check.sh --steps "$steps"; e=$?
     [ "$pull_status" = 0 ] || e=1 ;;

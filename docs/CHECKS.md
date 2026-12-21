@@ -711,7 +711,8 @@ alone.
 The whole check runs as three jobs, each on a runner of its own
 (`scripts/ci/tier.sh`'s shards): `browsers`, `computers` (scenes, upgrade
 and acceptance; its scenes compile while HolyArrs's images pull, and no
-scene starts until every pull ends; a failed pull fails the shard) and
+scene starts until every pull ends; a pull is stopped after ten minutes
+and tried once more, and one that fails twice fails the shard by name) and
 `rest`, which runs every step the other two do not name, so a new step is
 never left out. Each runs `check.sh --steps` with its step names, and
 all three share one start (`SVRNGS_RUN_BEGAN`, from the plan job), so the
