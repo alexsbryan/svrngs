@@ -73,7 +73,7 @@ pub fn check(dir: &Path) -> Option<Vec<Finding>> {
         // there, and that the shelf doesn't bring beside it as it places it.
         let own = named(tag, &page[start + 1..end]).filter(|_| script || sheet || img);
         let missing = own
-            .filter(|f| !dir.join(f).is_file() && !super::carried::brings(&page, f))
+            .filter(|f| !dir.join(f).is_file() && !super::carried::brings(dir, &page, f))
             .map(|f| Refused::Missing(f.into()));
         let styled = asks(body, line, false).filter(|_| tag.starts_with("style"));
         let said = (asked.into_iter().chain(inline).chain(missing))

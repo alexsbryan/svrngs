@@ -137,13 +137,10 @@ const SHELF: &[(&str, &[File])] = include!(concat!(env!("OUT_DIR"), "/shelf.rs")
 /// A file an app brings: its name in the app's folder, and its text.
 type File = (&'static str, &'static str);
 
-/// Whether the shelf brings `file` beside the app at `page` (its files, kit.js, the look.css): `svrngs check`
-/// counts it; never for an unshelved page.
-pub(crate) fn brings(page: &str, file: &str) -> bool {
-    let shelved = SHELF
-        .iter()
-        .find(|(_, files)| files.contains(&("index.html", page)));
-    shelved.is_some_and(|(_, files)| file == "look.css" || files.iter().any(|(f, _)| *f == file))
+/// Whether `file` is the kit or look.css placed beside the app at `page` in `dir`: svrngs's own, or one the pack lists.
+pub(crate) fn brings(dir: &Path, page: &str, file: &str) -> bool {
+    let own = |(_, files): &(&str, &[File])| files.contains(&("index.html", page));
+    ["kit.js", "look.css"].contains(&file) && (SHELF.iter().any(own) || crate::pack::lists(dir))
 }
 
 impl Folders {

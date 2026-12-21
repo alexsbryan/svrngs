@@ -30,10 +30,10 @@ const ACT = ACTS.post.requestBody.content['application/json'].schema;
 const ENTRY = DOCUMENT.components['x-svrngs-limits'].entry.most;
 const RESERVED = DOCUMENT.tags.find((tag) => tag.name === 'folder')['x-svrngs-reserved'];
 const css = new URL('../crates/svrngs-node/src/home/look.css', import.meta.url);
-// The shelf brings both beside each of its apps, as src/shelf.txt lists them (carried.rs `brings`).
+// Both come beside each app that src/shelf.txt or pack.txt lists (carried.rs `brings`).
 const BESIDE = { 'look.css': css, 'kit.js': new URL('./kit/kit.js', import.meta.url) };
-const SHELF = readFileSync(new URL('../crates/svrngs-node/src/shelf.txt', import.meta.url), 'utf8')
-  .split('\n')
+const SHELF = ['../crates/svrngs-node/src/shelf.txt', 'pack.txt']
+  .flatMap((list) => readFileSync(new URL(list, import.meta.url), 'utf8').split('\n'))
   .filter((line) => line && !line.startsWith('#'))
   .map((line) => join(HERE, line.split('\t')[1]));
 const TYPES = {

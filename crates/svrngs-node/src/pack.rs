@@ -133,10 +133,8 @@ fn file(at: &Path, f: &str) -> Result<(SyncPath, String), String> {
 /// The pack `apps`, a source tree's folder, lists in [`LIST`]: each app's page, script, the files it names, and the kit.
 pub fn made(apps: &Path, version: &str) -> Result<Pack, String> {
     let (mut listed, list) = (Vec::new(), read(apps, LIST)?);
-    for line in list
-        .lines()
-        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
-    {
+    let app = |l: &&str| !l.starts_with('#') && !l.trim().is_empty();
+    for line in list.lines().filter(app) {
         let fields: Result<[&str; 4], _> = line.split('\t').collect::<Vec<_>>().try_into();
         let unlisted =
             || format!("{LIST}: not a name, folder, license and files apart by tabs: {line}");
@@ -147,16 +145,22 @@ pub fn made(apps: &Path, version: &str) -> Result<Pack, String> {
         }
         files.push(file(&apps.join("kit"), "kit.js")?);
         let name = AppName::parse(name).map_err(|e| e.to_string())?;
-        let app = App {
+        listed.push(App {
             name,
             license: license.into(),
             files,
-        };
-        listed.push(app);
+        });
     }
     tracing::debug!(target: "pack", apps = %apps.display(), listed = listed.len(), "pack: made from a source tree's list");
     let (version, apps) = (version.to_string(), listed);
     Ok(Pack { version, apps })
+}
+
+/// Whether the pack list beside the folder `dir`, as in a source tree's `apps/`, names it.
+pub(crate) fn lists(dir: &Path) -> bool {
+    let list = read(&dir.join(".."), LIST).unwrap_or_default();
+    let at = dir.canonicalize().unwrap_or_default();
+    (list.lines()).any(|l| l.split('\t').nth(1).is_some_and(|f| at.ends_with(f)))
 }
 
 /// What installing `name` from `held` writes: its files, then [`SOURCE`], whose hash is of its files' `SHA256SUMS`.
