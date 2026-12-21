@@ -219,30 +219,53 @@ async fn printer(
     assert!(built.is_ok_and(|s| s.success()), "airlock-sim builds");
     let (sensor, log) = (dir.join("sensor"), dir.join("effects.jsonl"));
     std::fs::write(&sensor, format!("200 {}", now())).unwrap();
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let child = tokio::process::Command::new(root.join("target/debug/airlock-sim"))
-        .args(["--listen", &port.to_string()])
+    // Port 0: the simulator binds one of its own and names it in its ready line, so no other test can take it first.
+    let mut child = tokio::process::Command::new(root.join("target/debug/airlock-sim"))
+        .args(["--listen", "0"])
         .arg("--sensor")
         .arg(&sensor)
         .arg("--log")
         .arg(&log)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
         .spawn()
         .unwrap();
-    for _ in 0..100 {
-        if tokio::net::TcpStream::connect(("127.0.0.1", port))
-            .await
-            .is_ok()
-        {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    let port = ready(&mut child).await;
     (child, port, sensor, log)
+}
+
+/// The port the simulator `child` says it listens on, once it says so; it exiting or staying silent fails the test.
+async fn ready(child: &mut tokio::process::Child) -> u16 {
+    use tokio::io::AsyncBufReadExt;
+    let mut lines = tokio::io::BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut seen = Vec::new();
+    let wait = async {
+        while let Ok(Some(line)) = lines.next_line().await {
+            let port = line.strip_prefix("airlock-sim: on ");
+            if let Some(port) = port.and_then(|a| a.rsplit(':').next()?.parse().ok()) {
+                return Some(port);
+            }
+            seen.push(line);
+        }
+        None
+    };
+    // Generous for a loaded machine: the simulator binds and says so before anything else.
+    let said = tokio::time::timeout(Duration::from_secs(60), wait).await;
+    if let Ok(Some(port)) = said {
+        return port;
+    }
+    let _ = child.start_kill();
+    let status = child.wait().await;
+    let mut err = String::new();
+    if let Some(mut e) = child.stderr.take() {
+        let _ = e.read_to_string(&mut err).await;
+    }
+    let why = match said {
+        Err(_) => "said nothing of being ready in 60 s",
+        Ok(_) => "exited before saying it was ready",
+    };
+    panic!("airlock-sim {why}: {status:?}; its output {seen:?}; its errors {err:?}");
 }
 
 /// Each line the simulator logged: a command that ran, or one it dropped.
