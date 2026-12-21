@@ -11,26 +11,6 @@
 
 ## 1. Order of work
 
-**Shared HTTP usage, first** (operator, 2026-12-02: "Ok let's build it and
-test it thoroughly"): the lender's own page records requests, errors and
-body bytes in and out for each HTTP lend, kept across restarts, with one
-door instrument for Jellyfin, transcription models and a service nobody
-has named yet. Its demo: ask a model from another computer and play a
-Jellyfin item, then read both lend rows before and after the lender restarts;
-the programmatic answers and their bodies are unchanged. A read failure is
-said as unreadable, never as zero. This unit leaves rates and group totals
-for a measured need.
-
-**The activity feed, a trial build**: `GET /v1/activity` streams each ask
-through this computer's door, both directions, as a line of JSON when it
-begins and when it ends (DESIGN §3, under **What you lend**), from the
-one event the usage row now counts. Its demo: a program reads the stream
-(`apps/client/svrngs.mjs` `fetch`) while a friend plays a film from this
-computer, and shows their ask begin and end with its bytes, and a held
-lend's refusal say `using`.
-Nothing on the home page reads it yet; history, rates and a whole group's
-view wait for a measured need.
-
 **One interface, and the behaviors under it, tested** (operator,
 2026-11-30: "let's make this our documented working plan"). Everything a
 person or an app relies on is declared in one directory,
@@ -1109,6 +1089,26 @@ By the operator, 2026-10-03:
   2026-10-10, above.)
 
 ## 4. What was built
+
+**Shared HTTP usage** (built 2026-12-02 to 12-03, `door/usage.rs`; operator, 2026-12-02: "Ok let's build it and
+test it thoroughly"): the lender's own page records requests, errors and
+body bytes in and out for each HTTP lend, kept across restarts, with one
+door instrument for Jellyfin, transcription models and a service nobody
+has named yet. Its demo: ask a model from another computer and play a
+Jellyfin item, then read both lend rows before and after the lender restarts;
+the programmatic answers and their bodies are unchanged. A read failure is
+said as unreadable, never as zero. This unit leaves rates and group totals
+for a measured need.
+
+**The activity feed, a trial build** (built by 2026-12-13, `door/feed.rs`): `GET /v1/activity` streams each ask
+through this computer's door, both directions, as a line of JSON when it
+begins and when it ends (DESIGN §3, under **What you lend**), from the
+one event the usage row now counts. Its demo: a program reads the stream
+(`apps/client/svrngs.mjs` `fetch`) while a friend plays a film from this
+computer, and shows their ask begin and end with its bytes, and a held
+lend's refusal say `using`.
+Nothing on the home page reads it yet; history, rates and a whole group's
+view wait for a measured need.
 
 The units, each upstream inventory, the demos and what each run measured, as
 written when each landed. This is a record, not in force: where it and
