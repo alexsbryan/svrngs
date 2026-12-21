@@ -469,17 +469,29 @@ impl Folders {
         })
     }
 
-    /// One part's bytes, fetched over a direct path if not held (B4); refused, it ends the answer (B23).
+    /// One part's bytes, fetched over a direct path if not held (B4); turned away by a busy holder, asked again once
+    /// rested (B5); refused, it ends (B23).
     async fn part(&self, contact: &Contact, hash: Hash, at: Range<u64>) -> Option<Bytes> {
-        let held = self.store.observe(hash).await.ok()?;
-        let want = &ChunkRanges::bytes(at.clone()) - &held.ranges;
-        if !want.is_empty() {
+        loop {
+            let held = self.store.observe(hash).await.ok()?;
+            let want = &ChunkRanges::bytes(at.clone()) - &held.ranges;
+            if want.is_empty() {
+                break;
+            }
             let direct = self.host.transport.direct(contact, Duration::ZERO).await;
             let key = hex::encode(contact.key.as_bytes());
-            let asked = GetRequest::blob_ranges(hash, want);
-            let got = direct && self.fetch(&key, asked).await.is_ok();
-            tracing::debug!(target: "folder", %hash, lender = key, direct, got, "lent: a part not held, asked of its source over a direct path only");
-            got.then_some(())?;
+            let got = match direct {
+                true => Some(self.fetch(&key, GetRequest::blob_ranges(hash, want)).await),
+                false => None,
+            };
+            let away = matches!(got, Some(Err(super::Nothing::TurnedAway)));
+            tracing::debug!(target: "folder", %hash, lender = key, direct, got = matches!(got, Some(Ok(_))), away, "lent: a part not held, asked of its source over a direct path only; turned away, asked again once rested");
+            match got {
+                Some(Ok(_)) => break,
+                // Its own fetch to the end can hold both gets a holder serves at once; a turn-away is no refusal (B23).
+                _ if away => tokio::time::sleep(super::swarm::REST).await,
+                _ => return None,
+            }
         }
         let read = self.store.export_ranges(hash, at).concatenate().await;
         read.ok().map(Bytes::from)

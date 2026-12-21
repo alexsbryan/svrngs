@@ -18,7 +18,7 @@ const AT_ONCE: usize = 6;
 const PER_HOLDER: usize = 2;
 
 /// How long a holder that turned a get away rests before it is asked again, as the spike's readers did.
-const REST: Duration = Duration::from_millis(300);
+pub(super) const REST: Duration = Duration::from_millis(300);
 
 /// How long a seeder may hold nothing new and still be waited on: the spike's 30 s window. Not measured in svrngs.
 const SEEDER_QUIET: Duration = Duration::from_secs(30);
