@@ -514,7 +514,9 @@ function planted(context) {
 // Both upgrade journeys start on either release. Prefer Share wherever it exists.
 export async function findLocalApp(page, port) {
   const share = page.getByRole('link', { name: 'Share', exact: true });
-  if (await share.count()) {
+  // Settings is drawn beside This computer in any group count; Share only once a group is read (grouped.js `Navigation`).
+  await page.getByRole('link', { name: 'This computer', exact: true }).first().waitFor();
+  if (await page.getByRole('link', { name: 'Settings', exact: true }).count()) {
     await share.click();
     await page.locator('#share-source').fill(`http://localhost:${port}`);
     await page.locator('#share-source').press('Enter');
