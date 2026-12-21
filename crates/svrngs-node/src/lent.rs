@@ -20,6 +20,8 @@ use svrngs_core::pass::Label;
 
 use super::Folders;
 use crate::door::named::{Key, BLOB_HEADER};
+// The door's clock, the runtime's, so a test's paused clock holds these times too.
+use crate::door::now;
 use crate::iroh::{Contact, BLOBS_RECEIVE_WINDOW};
 use crate::lend::LendName;
 use crate::register::Member;
@@ -122,11 +124,6 @@ pub(crate) type ListedLend = (Label, Option<i64>, Vec<String>);
 
 /// This computer's placements, by hash.
 pub(crate) type Placements = BTreeMap<Hash, LendPlacement>;
-
-/// The door's clock, the runtime's, so a test's paused clock holds these times too.
-fn now() -> Instant {
-    tokio::time::Instant::now().into_std()
-}
 
 /// Whether `ranges` ask at most one part, the last chunk besides (B16).
 fn one_part(ranges: &ChunkRanges) -> bool {

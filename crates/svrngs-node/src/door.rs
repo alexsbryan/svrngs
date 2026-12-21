@@ -324,7 +324,7 @@ pub(crate) type Open = std::collections::BTreeSet<std::net::SocketAddr>;
 
 /// The door's clock: the runtime's, the system monotonic clock in the product, so a test's paused clock holds the
 /// counts too.
-fn now() -> Instant {
+pub(crate) fn now() -> Instant {
     tokio::time::Instant::now().into_std()
 }
 

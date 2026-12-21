@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai sovereign/crates/sovereign-cli-mesh/src/publish_cmd.rs@e1a43bcd2
-//! `resolve_target`'s tests (publish_cmd.rs:559-591), a port alone so `host:port` is refused; then `lend_of` and the
-//! well-known table.
+//! [`target`]'s tests, upstream's `resolve_target`'s (publish_cmd.rs:559-591): `host:port` is refused; then `lend_of`
+//! and the well-known table.
 use super::*;
 // The lend's names, as these tests read them before the move.
 use svrngs_node::lend::{LendName, Program, RefusedPath};
@@ -14,7 +14,7 @@ fn port(p: u16) -> NonZeroU16 {
 /// wifi.
 #[test]
 fn a_bare_port_resolves_to_loopback() {
-    assert_eq!(resolve_target("5000").unwrap(), port(5000));
+    assert_eq!(target("5000", answers).unwrap(), port(5000));
 }
 
 /// The failing inputs: a routable target is refused, not quietly published on the LAN with no identity; so is a
@@ -30,7 +30,7 @@ fn a_routable_or_nonsense_target_is_refused_by_name() {
         "127.0.0.1:8096",
         "[::1]:8096",
     ] {
-        let e = resolve_target(bad).unwrap_err();
+        let e = target(bad, answers).unwrap_err();
         let host = bad.rsplit_once(':').map_or(bad, |(h, _)| h);
         assert!(e.contains(host), "{bad} must be refused, named: {e}");
     }

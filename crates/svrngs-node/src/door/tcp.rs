@@ -2,6 +2,8 @@
 //! The door's TCP half (GIVE.md §6): each TCP connection to a lent port is one QUIC bi-stream on the member's one
 //! connection for that lend.
 
+use std::sync::Arc;
+
 use iroh::endpoint::{Connection, RecvStream, SendStream};
 use n0_future::task::AbortOnDropHandle;
 use tokio::io::{copy_bidirectional, join, AsyncBufReadExt, BufReader};
@@ -63,7 +65,7 @@ pub async fn carried(
     net: &dyn crate::iroh::Net,
     to: EndpointAddr,
     lend: &LendName,
-    local: TcpListener,
+    local: Arc<TcpListener>,
 ) -> Result<Carried, Unopened> {
     let (conn, opened) = opening(net, to, Raw::Tcp, lend).await?;
     let (tell, told) = mpsc::unbounded_channel();
@@ -73,7 +75,7 @@ pub async fn carried(
 
 /// The member's loop: each program's connection to `local`, carried until
 /// the lender closes the lend, every one ending with it.
-async fn member(conn: Connection, local: TcpListener, _opened: Opened, tell: Tell) {
+async fn member(conn: Connection, local: Arc<TcpListener>, _opened: Opened, tell: Tell) {
     let mut each = JoinSet::new();
     loop {
         tokio::select! {

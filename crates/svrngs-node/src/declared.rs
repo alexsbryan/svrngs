@@ -53,19 +53,9 @@ pub fn read_declared_in(dir: &Path) -> Vec<(String, String)> {
     out
 }
 
-/// What a file's read, open or removal gave, `None` where no file was there: the one reading of an absence as none;
-/// any other failure stays the error.
-pub fn present<T>(done: std::io::Result<T>) -> std::io::Result<Option<T>> {
-    match done {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        done => done.map(Some),
-    }
-}
-
-/// `path` removed: true if it was there, false if it wasn't; any other failure is the error.
-pub(crate) fn gone(path: impl AsRef<Path>) -> std::io::Result<bool> {
-    present(std::fs::remove_file(path)).map(|removed| removed.is_some())
-}
+pub(crate) use svrngs_keeper::kept::gone;
+/// What a file's read, open or removal gave, `None` where no file was there: Keeper's, so both read an absence alike.
+pub use svrngs_keeper::kept::present;
 
 /// Stores a declared header's value in `dir`, hardening file and directory. An empty value deletes it, so unpublish or
 /// a wrong key leaves no stale secret
