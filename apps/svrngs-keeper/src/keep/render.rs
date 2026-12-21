@@ -2,7 +2,7 @@
 //! A program's file as text, pure; a native unit is Keeper's render byte for byte (unit.rs `native`), so a lend kept to
 //! one renews with nothing asked.
 
-use crate::card::{HealthTest, Native as Given};
+use crate::card::{HealthTest, Native as Given, Service};
 use crate::rules::Rules;
 use crate::systemd::escape_specifiers;
 use crate::unit;
@@ -117,7 +117,7 @@ const STOP_MARGIN: u64 = 30;
 fn images_agent(name: &Name, images: &Images, rules: &Rules, agents: &Agents) -> String {
     let card = images.card();
     let service = &card.services[0];
-    let (n, door) = (name.as_str(), card.door);
+    let n = name.as_str();
     let podman = agents.podman.as_deref().unwrap_or("podman");
     let mut args: Vec<String> = ["podman", "run", "--rm", "--replace", "--name"]
         .map(String::from)
@@ -125,21 +125,11 @@ fn images_agent(name: &Name, images: &Images, rules: &Rules, agents: &Agents) ->
     args.extend([
         format!("{n}-{}", service.name),
         format!("--label={LABEL}={n}"),
-        format!(
-            "--publish=127.0.0.1:{}:{}/{}",
-            images.at(),
-            door.port,
-            door.protocol.transport().as_str()
-        ),
+        format!("--publish={}", published(images)),
         format!("--add-host={}:127.0.0.1", service.name),
         format!("--stop-timeout={}", service.stop_grace.as_secs()),
     ]);
-    for m in &service.mounts {
-        let ro = if m.read_only { ":ro" } else { "" };
-        let source = m.volume.as_ref().map(|v| format!("{n}-{v}:"));
-        let target = m.target.as_str();
-        args.push(format!("--volume={}{target}{ro}", source.unwrap_or_default()));
-    }
+    args.extend(volumes(n, service).map(|v| format!("--volume={v}")));
     let asked = card.asks.iter().flat_map(|a| a.sets.iter());
     for (key, value) in service.environment.iter().chain(asked) {
         args.push(format!("--env={key}={value}"));
@@ -180,6 +170,22 @@ fn images_agent(name: &Name, images: &Images, rules: &Rules, agents: &Agents) ->
     plist(name, podman, &args, &agents.home, agents, &exit)
 }
 
+/// Where a program of images answers, as Podman publishes it on both systems: its port here, then the card's.
+fn published(images: &Images) -> String {
+    let door = images.card().door;
+    let transport = door.protocol.transport().as_str();
+    format!("127.0.0.1:{}:{}/{transport}", images.at(), door.port)
+}
+
+/// The volumes of the program `n`'s `service`, as Podman mounts them on both systems, each named under the program.
+fn volumes<'a>(n: &'a str, service: &'a Service) -> impl Iterator<Item = String> + 'a {
+    service.mounts.iter().map(move |m| {
+        let ro = if m.read_only { ":ro" } else { "" };
+        let source = m.volume.as_ref().map(|v| format!("{n}-{v}:"));
+        format!("{}{}{ro}", source.unwrap_or_default(), m.target.as_str())
+    })
+}
+
 /// A list of words as JSON, as Podman reads an entrypoint or a health command.
 fn json(words: &[String]) -> String {
     serde_json::to_string(words).expect("a list of strings is JSON")
@@ -209,28 +215,17 @@ fn xml_escape(s: &str) -> String {
 fn container(name: &Name, images: &Images, rules: &Rules, want: Want, boot: Boot) -> String {
     let card = images.card();
     let service = &card.services[0];
-    let (n, door) = (name.as_str(), card.door);
+    let n = name.as_str();
     let mut lines = vec![
         format!("ContainerName={n}-{}", service.name),
         format!("Image={}", service.image.as_str()),
-        format!(
-            "PublishPort=127.0.0.1:{}:{}/{}",
-            images.at(),
-            door.port,
-            door.protocol.transport().as_str()
-        ),
+        format!("PublishPort={}", published(images)),
         // The card's service reaches itself by its name, as it did in
         // the pod Keeper and Give made.
         format!("PodmanArgs=--add-host={}:127.0.0.1", service.name),
         format!("PodmanArgs=--stop-timeout={}", service.stop_grace.as_secs()),
     ];
-    for m in &service.mounts {
-        let ro = if m.read_only { ":ro" } else { "" };
-        match &m.volume {
-            Some(v) => lines.push(format!("Volume={n}-{v}:{}{ro}", m.target.as_str())),
-            None => lines.push(format!("Volume={}{ro}", m.target.as_str())),
-        }
-    }
+    lines.extend(volumes(n, service).map(|v| format!("Volume={v}")));
     let asked = card.asks.iter().flat_map(|a| a.sets.iter());
     for (key, value) in service.environment.iter().chain(asked) {
         lines.push(format!("Environment={}", quoted(&format!("{key}={value}"))));
