@@ -2,7 +2,7 @@
 //! A program's file as text, pure; a native unit is Keeper's render byte for byte (unit.rs `native`), so a lend kept to
 //! one renews with nothing asked.
 
-use crate::card::{HealthTest, Native as Given, Service};
+use crate::card::{Card, HealthTest, Native as Given, Service};
 use crate::rules::Rules;
 use crate::systemd::escape_specifiers;
 use crate::unit;
@@ -130,10 +130,7 @@ fn images_agent(name: &Name, images: &Images, rules: &Rules, agents: &Agents) ->
         format!("--stop-timeout={}", service.stop_grace.as_secs()),
     ]);
     args.extend(volumes(n, service).map(|v| format!("--volume={v}")));
-    let asked = card.asks.iter().flat_map(|a| a.sets.iter());
-    for (key, value) in service.environment.iter().chain(asked) {
-        args.push(format!("--env={key}={value}"));
-    }
+    args.extend(environment(card, service).map(|(key, value)| format!("--env={key}={value}")));
     if let Some(h) = &service.health {
         let test = health_cmd(&h.test);
         args.extend([
@@ -186,6 +183,12 @@ fn volumes<'a>(n: &'a str, service: &'a Service) -> impl Iterator<Item = String>
     })
 }
 
+/// What `service` runs with on both systems: the card's own, then what its asks set.
+fn environment<'a>(card: &'a Card, service: &'a Service) -> impl Iterator<Item = &'a (String, String)> {
+    let asked = card.asks.iter().flat_map(|a| a.sets.iter());
+    service.environment.iter().chain(asked)
+}
+
 /// A list of words as JSON, as Podman reads an entrypoint or a health command.
 fn json(words: &[String]) -> String {
     serde_json::to_string(words).expect("a list of strings is JSON")
@@ -226,31 +229,21 @@ fn container(name: &Name, images: &Images, rules: &Rules, want: Want, boot: Boot
         format!("PodmanArgs=--stop-timeout={}", service.stop_grace.as_secs()),
     ];
     lines.extend(volumes(n, service).map(|v| format!("Volume={v}")));
-    let asked = card.asks.iter().flat_map(|a| a.sets.iter());
-    for (key, value) in service.environment.iter().chain(asked) {
-        lines.push(format!("Environment={}", quoted(&format!("{key}={value}"))));
-    }
-    if let Some(user) = &service.user {
-        lines.push(format!("User={}", escape_specifiers(user)));
-    }
-    if let Some(dir) = &service.working_dir {
-        lines.push(format!("WorkingDir={}", escape_specifiers(dir)));
-    }
-    if let Some(platform) = &service.platform {
-        lines.push(format!("PodmanArgs=--platform={}", escape_specifiers(platform)));
-    }
-    if let Some(bytes) = service.memory {
-        lines.push(format!("PodmanArgs=--memory={bytes}"));
-    }
-    if let Some(entry) = &service.entrypoint {
-        let entry = json(entry);
-        lines.push(format!("PodmanArgs=--entrypoint={}", quoted(&entry)));
-    }
-    if let Some(command) = &service.command {
-        lines.push(format!(
-            "Exec={}",
-            command.iter().map(|w| quoted(w)).collect::<Vec<_>>().join(" ")
-        ));
+    let set = |(key, value): &(String, String)| format!("Environment={}", quoted(&format!("{key}={value}")));
+    lines.extend(environment(card, service).map(set));
+    let words = |c: &Vec<String>| c.iter().map(|w| quoted(w)).collect::<Vec<_>>().join(" ");
+    let plain = |word: &Option<String>| word.as_deref().map(escape_specifiers);
+    let entry = service.entrypoint.as_deref().map(|e| quoted(&json(e)));
+    let given = [
+        ("User", plain(&service.user)),
+        ("WorkingDir", plain(&service.working_dir)),
+        ("PodmanArgs=--platform", plain(&service.platform)),
+        ("PodmanArgs=--memory", service.memory.map(|bytes| bytes.to_string())),
+        ("PodmanArgs=--entrypoint", entry),
+        ("Exec", service.command.as_ref().map(words)),
+    ];
+    for (key, value) in given {
+        lines.extend(value.map(|v| format!("{key}={v}")));
     }
     if let Some(h) = &service.health {
         let test = health_cmd(&h.test);
