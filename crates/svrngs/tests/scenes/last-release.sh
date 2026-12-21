@@ -76,6 +76,14 @@ key=$(git -C "$root" rev-parse --short=8 "$tag^{commit}")-$(cksum <"$root/crates
 kept=${XDG_CACHE_HOME:-$HOME/.cache}/svrngs/last-release/$kept_name-$key
 mkdir -p "$at"
 if [ -x "$kept" ]; then
+    # From v1.23.0 a debug build reads its home page from the checkout it was built in (home.rs `read`), so a kept
+    # build gets that checkout again where it was, not its build: without it, main's upgrade gate found no page (run
+    # 50885843309). One kept before this says none, and was built at $at/$tag.
+    from=$(cat "$kept.checkout" 2>/dev/null || echo "$at/$tag")
+    [ -d "$from/crates" ] || {
+        git clone --quiet --shared --no-checkout "$root" "$from"
+        git -C "$from" checkout --quiet --detach "$tag"
+    }
     cp "$kept" "$made"
     echo "$made"
     exit 0
@@ -109,4 +117,5 @@ fi
 cp "$exe" "$made"
 mkdir -p "$(dirname "$kept")"
 cp "$exe" "$kept.$$" && mv "$kept.$$" "$kept"
+printf '%s\n' "$src" >"$kept.checkout"
 echo "$made"
