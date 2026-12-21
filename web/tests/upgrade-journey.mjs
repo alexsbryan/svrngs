@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { svrngs } from '../../apps/client/svrngs.mjs';
-import { arrived, findLocalApp, launch } from './page.mjs';
+import { arrived, findLocalApp, launch, leftAt } from './page.mjs';
 import { HANG_GUARD_MS } from './timing.mjs';
 
 const [archive, world, mode, engine = 'chromium'] = process.argv.slice(2);
@@ -403,6 +403,7 @@ try {
   if (mode !== 'fresh') await update({ sam, bo, host, menu, pizza, s, b, first });
   if (magnetsAfter) await magnetsAfter();
 } catch (err) {
+  await leftAt(context, `upgrade-journey-${engine}-${mode}`);
   for (const log of logs) {
     const recent = (await readFile(log, 'utf8')).split('\n').slice(-30).join('\n');
     console.error(`${log}:\n${recent}`);
