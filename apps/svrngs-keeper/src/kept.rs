@@ -115,12 +115,25 @@ pub fn rules_of(places: &Places, name: &Name) -> Result<Rules, KeptError> {
     })
 }
 
-fn regular_text(path: &Path) -> Result<Option<String>, KeptError> {
-    match std::fs::symlink_metadata(path) {
-        Ok(m) if m.is_file() => std::fs::read_to_string(path).map(Some).map_err(file(path)),
+/// What a file's read, open or removal gave, `None` where no file was there: the one reading of an absence as none;
+/// any other failure stays the error.
+pub fn present<T>(done: std::io::Result<T>) -> std::io::Result<Option<T>> {
+    match done {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(file(path)(e)),
-        Ok(_) => Err(KeptError::File {
+        done => done.map(Some),
+    }
+}
+
+/// `path` removed: true if it was there, false if it wasn't; any other failure is the error.
+pub fn gone(path: impl AsRef<Path>) -> std::io::Result<bool> {
+    present(std::fs::remove_file(path)).map(|removed| removed.is_some())
+}
+
+fn regular_text(path: &Path) -> Result<Option<String>, KeptError> {
+    match present(std::fs::symlink_metadata(path)).map_err(file(path))? {
+        Some(m) if m.is_file() => std::fs::read_to_string(path).map(Some).map_err(file(path)),
+        None => Ok(None),
+        Some(_) => Err(KeptError::File {
             path: path.into(),
             why: "expected a regular file".into(),
         }),
@@ -129,15 +142,11 @@ fn regular_text(path: &Path) -> Result<Option<String>, KeptError> {
 
 /// The folder of each card kept here, by name, in name order.
 pub fn names(places: &Places) -> Result<Vec<String>, KeptError> {
-    let mut names = match std::fs::read_dir(&places.data) {
-        Ok(entries) => entries
-            .flatten()
-            .filter(|e| e.path().join("compose.yaml").is_file())
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect::<Vec<_>>(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(e) => return Err(file(&places.data)(e)),
-    };
+    let entries = present(std::fs::read_dir(&places.data)).map_err(file(&places.data))?;
+    let mut names: Vec<_> = (entries.into_iter().flatten().flatten())
+        .filter(|e| e.path().join("compose.yaml").is_file())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
     names.sort();
     Ok(names)
 }

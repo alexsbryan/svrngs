@@ -704,8 +704,9 @@ seconds, whatever their own computer does (`door::udp::serve`).
   gone or its computer off, svrngs keeps the port bound and carries
   nothing, so no other program on the computer takes the address a
   program was given and answers in the lend's place: a raw port idle,
-  from that read on (`play.rs` `Idle`), a lend at an address still
-  served, the door refusing there. Nothing listens while it is off
+  from that read on (`play.rs` `Kept`), a TCP one telling each program
+  the row's words at once and closing it, so none waits on silence; a
+  lend at an address still served, the door refusing there. Nothing listens while it is off
   (`crates/svrngs-node/src/play.rs`, its owner on the room's model). A raw
   port carries no token, so any program on that computer reaches the lend
   as its person while Play is on: each Play on is a row under "On your

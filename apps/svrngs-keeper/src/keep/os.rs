@@ -7,6 +7,7 @@ use std::io::Write;
 use std::path::Path;
 
 use super::{Effect, Intent, Name, Observed, Source};
+pub use crate::kept::{gone, present};
 
 /// What runs a kept program, as its manager names it, for whoever reads this computer's sockets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -229,17 +230,4 @@ pub fn each_json(folder: &Path) -> Result<Vec<(Name, std::path::PathBuf, String)
 pub fn read(path: &Path) -> Result<Option<String>, String> {
     let read = present(std::fs::read_to_string(path));
     read.map_err(|e| format!("read {}: {e}", path.display()))
-}
-
-/// What a file's read or removal gave, none where no file was there; any other failure stays the error.
-pub fn present<T>(done: std::io::Result<T>) -> std::io::Result<Option<T>> {
-    match done {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        done => done.map(Some),
-    }
-}
-
-/// `path` removed: true if it was there, false if it wasn't; any other failure is the error.
-pub fn gone(path: impl AsRef<Path>) -> std::io::Result<bool> {
-    present(std::fs::remove_file(path)).map(|removed| removed.is_some())
 }

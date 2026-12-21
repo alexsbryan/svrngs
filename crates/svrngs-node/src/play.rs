@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::num::NonZeroU16;
+use std::sync::Arc;
 
 use axum::extract::{Request, State};
 use axum::http::StatusCode;
@@ -13,6 +14,7 @@ use axum::{routing::get, Json, Router};
 use n0_future::task::AbortOnDropHandle;
 use serde::{Deserialize, Serialize};
 use svrngs_core::pass::Label;
+use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, UdpSocket};
 
 use crate::door::{refuse, tcp, udp, Kind};
@@ -136,7 +138,16 @@ type Opened = BTreeMap<Label, ((u16, Raw), udp::Carried, Option<String>)>;
 /// A raw lend's port bound and carrying nothing, so no other program takes it while Play is on and its lend is away.
 enum Idle {
     Udp(UdpSocket),
-    Tcp(TcpListener),
+    Tcp(Arc<TcpListener>),
+}
+
+/// Each program at a raw lend's held TCP port, told `said`, its row's words, at once and closed: none waits on silence.
+async fn telling(listener: Arc<TcpListener>, said: String) {
+    while let Ok((mut program, _)) = listener.accept().await {
+        let told = program.write_all(format!("{said}\n").as_bytes()).await;
+        let _ = program.shutdown().await;
+        tracing::debug!(target: "play", said, ?told, "play: a program at a raw lend's held port told at once why it is closed, and closed");
+    }
 }
 
 /// The loopbacks a lend at an address is served on, 127.0.0.1 last: its bind is the one said.
@@ -155,6 +166,8 @@ struct Held {
     open: Opened,
     pages: Pages,
     idle: BTreeMap<Label, ((u16, Raw), Idle)>,
+    /// Each held TCP port's [`telling`], started each look with its row's words then.
+    tells: Vec<AbortOnDropHandle<()>>,
 }
 
 /// Play's owner's handle ([`spawn`]), held by the node's routers.
@@ -190,6 +203,7 @@ pub fn ports(data_dir: &std::path::Path) -> Result<Vec<(LendName, u16)>, String>
 /// go of the rest, and tells [`Played`].
 async fn play(at: &Asking, on: &[On], held: &mut Held) -> Vec<Playing> {
     let (mut was, mut plays) = (std::mem::take(held), Vec::new());
+    drop(std::mem::take(&mut was.tells));
     let (open, pages, idling) = (&mut held.open, &mut held.pages, &mut held.idle);
     for o in on {
         let Some((label, port)) = opens_at(o) else {
@@ -222,13 +236,17 @@ async fn play(at: &Asking, on: &[On], held: &mut Held) -> Vec<Playing> {
             (Ok(_), None) if o.raw.is_none() => taken.map_or(Open::At(None), |e| unbound(port, e)),
             (Ok(_), None) => opened(at, o, (label.clone(), port), idle.take(), open).await,
         };
-        if let (Some(raw), false) = (o.raw, matches!(now, Open::At(_))) {
-            let kept = bound(port, raw, idle).await;
-            let kept = kept.map(|i| idling.insert(label.clone(), ((port, raw), i)).is_some());
-            tracing::debug!(target: "play", %label, port, refused = ?kept.err(), "play: a raw lend not carried keeps its port bound and idle, so no other program takes it while Play is on");
-        }
         let bare = format!("127.0.0.1:{port}");
         let to = o.raw.map_or(format!("http://{bare}/"), |_| bare.clone());
+        if let (Some(raw), false) = (o.raw, matches!(now, Open::At(_))) {
+            let kept = bound(port, raw, idle).await;
+            if let Ok(Idle::Tcp(listener)) = &kept {
+                let told = tokio::spawn(telling(listener.clone(), now.said(&to)));
+                held.tells.push(AbortOnDropHandle::new(told));
+            }
+            let kept = kept.map(|i| idling.insert(label.clone(), ((port, raw), i)).is_some());
+            tracing::debug!(target: "play", %label, port, refused = ?kept.err(), "play: a raw lend not carried keeps its port bound, so no other program takes it while Play is on; TCP tells each why");
+        }
         tracing::debug!(target: "play", key = o.key, lend = %o.name, to, ?now, "play: open only while its person and its lender stand in a group together");
         plays.push(Playing {
             person: (at.host.rail.standing_anywhere(&o.key)).map(|(_, m)| m.person),
@@ -260,7 +278,7 @@ async fn bound(port: u16, raw: Raw, had: Option<Idle>) -> std::io::Result<Idle> 
     Ok(match (had, raw) {
         (Some(idle), _) => idle,
         (None, Raw::Udp) => Idle::Udp(UdpSocket::bind(local).await?),
-        (None, Raw::Tcp) => Idle::Tcp(TcpListener::bind(local).await?),
+        (None, Raw::Tcp) => Idle::Tcp(Arc::new(TcpListener::bind(local).await?)),
     })
 }
 

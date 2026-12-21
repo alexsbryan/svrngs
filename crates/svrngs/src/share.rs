@@ -9,14 +9,8 @@ pub use svrngs_node::share::*;
 
 pub mod code;
 
-/// `5000` is port 5000 on this computer; the door dials 127.0.0.1. Loopback-only is the point: a `0.0.0.0` target would
-/// be on the LAN with no identity.
-pub fn resolve_target(port: &str) -> Result<NonZeroU16, String> {
-    target(port, answers)
-}
-
-/// As [`resolve_target`], `answers` saying whether something on this computer answers at a port; a host's port is
-/// refused naming the one step that works.
+/// `5000` is port 5000 on 127.0.0.1, on no LAN; a host's port is refused with the step that works, `answers` saying
+/// what answers here.
 pub fn target(port: &str, answers: impl Fn(&NonZeroU16) -> bool) -> Result<NonZeroU16, String> {
     let number = |p: &str| p.parse::<u16>().ok().and_then(NonZeroU16::new);
     if let Some(p) = number(port) {

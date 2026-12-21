@@ -339,8 +339,8 @@ async fn stop_closes_it_and_nothing_listens_while_it_is_off() {
     assert_eq!(read, json!([]), "no Play on");
 }
 
-/// With Alex standing nowhere with Sam, each port stays held and idle until Stop. Plants: no idle bind;
-/// no wait for the carrier; the page let go.
+/// Apart from Sam, Alex's ports stay held until Stop, a raw one saying why. Plants: no idle bind, no wait
+/// for the carrier, the page let go, no accept.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_member_who_stops_standing_is_carried_nothing_at_ports_still_held() {
     let (sam_dir, alex_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -372,13 +372,15 @@ async fn a_member_who_stops_standing_is_carried_nothing_at_ports_still_held() {
         assert!(!free, "the raw lend's port is held while Play is on");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+    // A program there is told at once why, and closed: never left waiting (vaultwarden run 2026-12-20, 6c).
     let mut program = TcpStream::connect(to).await.unwrap();
-    program.write_all(b"out").await.unwrap();
-    let heard = timeout(Duration::from_secs(1), program.read_exact(&mut [0; 3])).await;
+    let mut heard = String::new();
+    let told = timeout(Duration::from_secs(1), program.read_to_string(&mut heard)).await;
     assert!(
-        !matches!(heard, Ok(Ok(_))),
-        "the held port carried a program's bytes"
+        matches!(told, Ok(Ok(_))),
+        "the held port left a program waiting: {told:?}"
     );
+    assert!(heard.contains("no group together"), "{heard}");
     // Still svrngs's own answer at the page lend's port: the door's refusal, in its words.
     let refused = http.get(&url).send().await.unwrap();
     let (status, said) = (refused.status().as_u16(), refused.text().await.unwrap());
@@ -876,11 +878,11 @@ async fn another_account_on_windows_takes_no_port_svrngs_holds() {
         .unwrap();
     assert_ne!(own.text().await.unwrap(), "B", "svrngs's own port");
     let mut program = TcpStream::connect(tcp).await.unwrap();
-    program.write_all(b"out").await.unwrap();
-    let heard = timeout(Duration::from_secs(1), program.read_exact(&mut [0; 1])).await;
+    let mut heard = String::new();
+    let told = timeout(Duration::from_secs(1), program.read_to_string(&mut heard)).await;
     assert!(
-        !matches!(heard, Ok(Ok(_))),
-        "the held TCP port answered a program"
+        matches!(told, Ok(Ok(_))) && heard.contains("no group together"),
+        "the held TCP port is svrngs's, telling why: {told:?} {heard}"
     );
     let program = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     program.send_to(b"out", udp).await.unwrap();

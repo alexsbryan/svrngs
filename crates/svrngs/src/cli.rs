@@ -483,7 +483,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             let port = positional.ok_or("share wants a port: `svrngs share <port>`")?;
             Ok(Verb::Share(
                 Share {
-                    port: share::resolve_target(&port)?,
+                    port: share::target(&port, share::answers)?,
                     name,
                     kind,
                     limit,
