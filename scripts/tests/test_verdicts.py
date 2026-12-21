@@ -149,10 +149,36 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(self.verdicts("judge", self.head)[0], 1)
         self.plant(f"Linux box {BEGAN} canonical passed fresh jump walk")
         self.assertEqual(self.verdicts("judge", self.head), (0, ""))
-        self.git("-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "--allow-empty", "-qm", "next")
-        other = self.git("rev-parse", "HEAD")
+        other = self.commits({"src.rs": "changed\n"})
         self.plant(f"macOS mac {BEGAN} exit 0", f"Linux box {BEGAN} exit 0", commit=other)
         self.assertIn("no canonical group gate", self.verdicts("judge", other)[1])
+
+    def commits(self, files):
+        for name, text in files.items():
+            (self.at / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.at / name).write_text(text)
+        self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "--allow-empty", "-qm", "next")
+        return self.git("rev-parse", "HEAD")
+
+    def test_a_pass_is_for_the_code_so_a_release_s_words_and_version_need_no_other(self):
+        lock = '[[package]]\nname = "svrngs"\nversion = "{}"\n\n[[package]]\nname = "serde"\nversion = "{}"\n'
+        checked = self.commits({"Cargo.lock": lock.format("0.0.0", "1.0.1"), "src.rs": "code\n"})
+        # The Mac's and Linux's on two commits with the same code: together they are the release's.
+        self.plant(f"macOS mac {BEGAN} exit 0", f"macOS mac {BEGAN} canonical passed fresh jump walk", commit=checked)
+        merged = self.commits({})
+        self.plant(f"Linux github-1 {BEGAN} exit 0", f"Linux github-1 {BEGAN} canonical passed fresh jump walk", ref="refs/notes/checks-github", commit=merged)
+        release = self.commits({"RELEASES.md": "## V0.1.0\n", "contract/released/1.0.yaml": "frozen\n",
+                                "Cargo.toml": 'version = "0.1.0"\n', "Cargo.lock": lock.format("0.1.0", "1.0.1")})
+        self.assertEqual(self.verdicts("judge", release), (0, ""))
+        for changed in ({"src.rs": "other code\n"}, {"contract/svrngs.yaml": "grown\n"}, {"notes/RELEASES.md": "not the release's\n"},
+                        {"Cargo.toml": 'version = "0.1.0"\nlto = "fat"\n'}, {"Cargo.lock": lock.format("0.1.0", "1.0.2")}):
+            with self.subTest(changed=changed):
+                self.git("checkout", "-q", "--detach", release)
+                status, said = self.verdicts("judge", self.commits(changed))
+                self.assertEqual(status, 1)
+                self.assertIn("no whole check from macOS", said)
+                self.assertIn("no canonical group gate passed fresh jump walk on Linux", said)
 
     def test_canonical_note_is_bound_to_a_clean_tree_and_the_commit_at_its_start(self):
         ref = "refs/notes/checks"
@@ -168,6 +194,7 @@ class Verdicts(unittest.TestCase):
     def test_release_build_refuses_missing_canonical_evidence_before_it_builds(self):
         self.plant(f"macOS mac {BEGAN} exit 0")
         self.plant(f"Linux box {BEGAN} exit 0")
+        self.git("remote", "add", "origin", ".")
         run = subprocess.run(["bash", "scripts/release.sh", "build", self.head], cwd=self.at, env=ENV, capture_output=True, text=True)
         self.assertEqual(run.returncode, 1)
         self.assertIn("canonical group gate", run.stderr)

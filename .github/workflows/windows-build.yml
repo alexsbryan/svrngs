@@ -1,5 +1,7 @@
 # Whether svrngs still compiles for Windows, tests among it: nothing else here builds it before a release does, and
 # from 5 to 8 December 2026 main did not (docs/CHECKS.md, "Pull requests"). It compiles and runs nothing.
+# A change to what builds it is linked too, as a release is: from 12 December fat LTO failed there, and only V1.23.0's
+# own release build said so (run 50759647117).
 name: windows-build
 
 on:
@@ -30,3 +32,31 @@ jobs:
       - run: cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml
       - name: cargo check, the packages Windows ships and their tests
         run: cargo check --locked -p svrngs -p svrngs-node -p svrngs-db --all-targets --target x86_64-pc-windows-msvc --keep-going
+
+  release:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          submodules: recursive
+          fetch-depth: 0
+      - id: reach
+        name: Whether the change reaches how it is built
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Asked by hand, or with no commit to compare: built.
+          changed=$(git diff --name-only "$(git merge-base "$BASE" HEAD)" HEAD 2>/dev/null) || changed=Cargo.toml
+          grep -E '(^|/)(Cargo\.(toml|lock)|build\.rs|rust-toolchain\.toml)$|^(\.cargo|vendor)(/|$)|^\.github/workflows/windows-' <<<"$changed" && echo "build=true" >>"$GITHUB_OUTPUT" || echo "none of it: not linked"
+      - name: cargo build --release, as windows-release does
+        if: steps.reach.outputs.build == 'true'
+        run: |
+          cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked --release -p svrngs --target x86_64-pc-windows-msvc

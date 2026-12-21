@@ -284,7 +284,8 @@ async fn a_lender_s_own_computer_is_refused_its_own_lend_past_its_end() {
     let (gone, heads) = origins::head_origin().await;
     let at = lend::lends_dir(alex_dir.path());
     std::fs::create_dir_all(&at).unwrap();
-    let ends = svrngs_node::door::unix_now().unwrap() - 60;
+    // Half an hour inside the "3 hours" it is said as: at 60 s ago, a second's delay made it "2 minutes" (run 50825639851).
+    let ends = svrngs_node::door::unix_now().unwrap() - 9_000;
     let lent =
         serde_json::json!({ "port": gone.port(), "kind": "app", "groups": [NS], "ends": ends });
     std::fs::write(at.join("gone.json"), svrngs_node::node::approving(&lent)).unwrap();
@@ -294,10 +295,7 @@ async fn a_lender_s_own_computer_is_refused_its_own_lend_past_its_end() {
     let (head, sock) = asked(&Browser::of(&alex), &host, rest).await;
     let said = body(sock).await;
     assert!(head.starts_with("HTTP/1.1 403"), "{head}{said}");
-    assert!(
-        said.contains("lent gone until about a minute ago"),
-        "{said}"
-    );
+    assert!(said.contains("lent gone until about 3 hours ago"), "{said}");
     assert_eq!(heads.lock().unwrap().len(), 0, "its service was asked");
 }
 

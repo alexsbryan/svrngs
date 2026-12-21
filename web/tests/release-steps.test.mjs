@@ -41,6 +41,7 @@
 // the relay runs the tag, or a page published after the deploy failed;
 // a commit whose app contract is not frozen as its number built;
 // an unshipped crate's manifest removed, or its code left whole;
+// the page read back once, not waited for;
 // publish deploying by itself, or not starting the workflow; the page left out of what is signed; deploy taking a
 // release whose files are not what was signed.
 
@@ -79,9 +80,12 @@ const RELEASES =
 const STANDS_IN = {
   lockf: 'shift 2\nexec "$@"',
   npm: '',
+  sleep: '',
   cargo: '',
-  // The page, as the vercel stand-in last deployed it; any other address, a relay, answers.
+  // The page, as the vercel stand-in last deployed it, once curl.late's lines, one an ask, are used up: until then
+  // the page before it. Any other address, a relay, answers.
   curl:
+    'if [ -s "$0.late" ]; then case $* in *group.svrnme.sh*) sed -i.old 1d "$0.late"; echo before; exit ;; esac; fi\n' +
     'for a in "$@"; do url=$a; done\n' +
     'case $url in https://group.svrnme.sh/*) cat "${0%/*}/live/${url#https://group.svrnme.sh/}" ;; esac',
   // Each argument apart, since the notes are lines of their own; the sums
@@ -787,6 +791,18 @@ test('deploy refuses a page that serves other than what was signed', (t) => {
   const said = f.release('deploy');
   assert.equal(said.status, 1, said.stderr);
   assert.match(said.stderr, /install\.sh is not what was signed/);
+});
+
+test('deploy waits while the page still serves the release before it', (t) => {
+  const f = fixture(t);
+  keyed(f);
+  assert.equal(f.release('publish').status, 0);
+  writeFileSync(join(f.at, 'bin/curl.late'), 'x\n'.repeat(6));
+  const said = f.release('deploy');
+  assert.equal(said.status, 0, said.stderr);
+  // One ask before the page is published, then five more it waits past.
+  assert.deepEqual(said.asked('sleep'), Array(5).fill('sleep 5'));
+  assert.match(said.stderr, /v1\.0\.0's page serves what was signed/);
 });
 
 test('deploy leaves svrngs-omarchy alone while it has work of its own', (t) => {
