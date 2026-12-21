@@ -34,8 +34,10 @@ share apps, **Browse by lender** shows examples from each. Choose one
 person, then **All apps** to return to the full list.
 
 To put an app in the group's files, press **Add an app**. Everyone in the
-group can open it. Pick an example or add your own folder with an
-`index.html` under `apps`.
+group can open it. Pick an example, or add your own folder with an
+`index.html` under `apps`. On your home page you can also tick an app one of
+your other groups has: this group gets a copy of the version you use there,
+and what people put in it stays in the group it came from.
 
 - **Money**: Who owes whom in your group, and for what.
 - **Events**: Plan get-togethers and see who’s coming.

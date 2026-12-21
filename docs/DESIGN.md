@@ -2017,7 +2017,10 @@ On the home page a person can:
   and the two svrngs's own code reads (House rules, Give), listed as data in
   `crates/svrngs-node/src/shelf.txt` and embedded at build so svrngs's code names none, each saying what it is in
   its own page's line, as every app does (`carried.rs` `shelf`), each brought into the
-  group's own folder by one button, never over one there already: the
+  group's own folder by one button, never over one there already; and under
+  them, on the home page, what the person's other groups carry, copied as it
+  runs as them there (`carried.rs` `copied`,
+  [EXAMPLE_DISTRIBUTION.md](EXAMPLE_DISTRIBUTION.md#how-an-app-is-copied-from-another-group)): the
   folder of the group's name (or that name and `-<id8>` where it was
   placed apart), never another folder shared in the group, and refused
   when this computer keeps none of its own (`carried.rs` `brought`). Its boxes

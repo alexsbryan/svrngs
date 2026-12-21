@@ -110,6 +110,51 @@ test('it says how to add an app before the boxes, and what is here already in on
     );
 });
 
+// What the person's other groups carry (`copies`), under the examples: each
+// box says the group it is from, and is ticked, posted and drawn no more by
+// that group's id and the app's name, as /shelf reads them (carried.rs
+// `Ticks`). With no example to offer, they still are. Planted, each watched
+// failing: the boxes drawn only beside the shelf's; the tick posted as the
+// bare name; and the tick kept once its app is brought.
+test('an app another group carries is offered by its group’s name, and posted as that group’s', () => {
+  const recipes = {
+    name: 'Recipes',
+    words: 'what we cook.',
+    called: 'Recipes, from book club',
+    tick: 'g2/Recipes',
+  };
+  const copies = [recipes, { name: 'Chores', called: 'Chores, from book club', tick: 'g2/Chores' }];
+  const copied = `<fieldset><legend>These are from your other groups. Tick what you want and press the button: a copy of the app goes in house’s folder. What people put in it stays in the group it came from.</legend>${box('Recipes, from book club: what we cook.')}${box('Chores, from book club')}</fieldset>`;
+  const all = Object.values(BOXES).join('');
+  const props = { g: house, lent: [], shelf: SHELVED, copies };
+  assert.equal(
+    out(drawn(FIRST, send, props)),
+    `${HEAD}<fieldset>${lead('house')}${all}</fieldset>${HOW}${copied}${button('house')}</section>`,
+  );
+  const unpacked = 'svrngs can’t reach the page it came from for its examples.';
+  assert.equal(
+    out(drawn(FIRST, send, { ...props, shelf: [], unpacked })),
+    `${HEAD}<p>${unpacked}</p>${copied}${button('house')}</section>`,
+    'offered with no example here',
+  );
+  const ticked = step(FIRST, { type: 'tick', app: 'g2/Recipes', on: true }).state;
+  sent.length = 0;
+  const line = drawn(ticked, send, props).props.children.find((kid) => kid?.props?.['aria-live']);
+  const act = line.props.children[0];
+  act.type(act.props)[0].props.onClick();
+  assert.deepEqual(sent, [{ type: 'bring', g: house, name: 'house', apps: ['g2/Recipes'] }]);
+  const brought = step(step(ticked, sent[0]).state, {
+    type: 'brought',
+    answers: [{ app: 'Recipes' }],
+  }).state;
+  assert.deepEqual([brought.brought, brought.ticked], [['Recipes'], []]);
+  const after = out(drawn(brought, send, props));
+  assert.ok(!after.includes('Recipes, from') && after.includes('Chores, from'), after);
+  const here = [{ group: 'g1', kind: 'Recipes' }];
+  const listed = out(drawn(FIRST, send, { ...props, lent: here }));
+  assert.ok(!listed.includes('Recipes, from'), 'one the group has is not offered: ' + listed);
+});
+
 // What a page adds under the button, the home page's other ways to add
 // something, is drawn last, and nothing when a page gives none (the
 // phone's).

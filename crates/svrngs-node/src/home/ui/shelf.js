@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // "Bring things to the table", both pages': the shelf, svrngs's own apps
 // as `shelf` lists them, each not on group `g`'s table yet unticked, and
-// one button bringing the ticked ones by the page's `bring(g, names)`,
-// which answers each `{app, already}`; what happened said beside the
-// button, where it is looked for, not over the words above the boxes.
-// Folded as "Bring more to <group>" for someone who has just `joined`. Its
+// under them the apps its person's other groups carry, as the page gives
+// them (`copies`), and one button bringing the ticked ones by the page's
+// `bring(g, ticks)`, which answers each `{app, already}`; what happened
+// said beside the button, where it is looked for, not over the words above
+// the boxes. Folded as "Bring more to <group>" for someone who has just `joined`. Its
 // machine, SHELF, is the part's own (ui/view.js `useMachine`), its trace
 // `SHELF:`. While it brings, the button and the boxes are held, "Bringing…"
 // said beside it, and a second bring is refused; then what it brought is
@@ -35,15 +36,22 @@ import { list, spoken } from '../question.js?v=__VERSION__';
  */
 
 /**
+ * An app to tick: the shelf's by its name, or one another group of the
+ * person's carries, which says what it is `called`, and is posted as `tick`,
+ * `<that group's id>/<its name>` (carried.rs `Ticks`).
+ * @typedef {Shelved & { called?: string, tick?: string }} Offered
+ */
+
+/**
  * /shelf's answer for each app brought: whether it was in the group already.
  * @typedef {{ app: string, already: boolean }} Brought
  */
 
 /**
- * SHELF's state: where its bring is; the apps ticked, and those brought,
- * by kind; whether its fold is open; what its bring said; the group's
- * name, as the bring under way names it; and how often the group was read
- * again without naming all it brought.
+ * SHELF's state: where its bring is; the apps ticked, as each is posted,
+ * and those brought, by kind; whether its fold is open; what its bring
+ * said; the group's name, as the bring under way names it; and how often
+ * the group was read again without naming all it brought.
  * @typedef {object} ShelfState
  * @property {{ bring: 'idle' | 'bringing' | 'brought' | 'refused' }} at
  * @property {Record<string, number>} [asked]
@@ -131,7 +139,8 @@ export const SHELF = (bring, after) => ({
           {
             said: answered.join(' ') || 'Tick something to bring first.',
             brought: [...state.brought, ...apps],
-            ticked: state.ticked.filter((app) => !apps.includes(app)),
+            // Another group's is ticked under that group's id.
+            ticked: state.ticked.filter((app) => !apps.includes(app.replace(/.*\//, ''))),
             tries: 0,
           },
           { run: 'after', ms: 0, failed: 'told' },
@@ -185,6 +194,7 @@ const FIRST = { at: { bring: 'idle' }, ticked: [], brought: [], open: false, sai
  * @property {G} g
  * @property {ShelfLent[]} lent
  * @property {Shelved[]} shelf
+ * @property {Offered[]} [copies] what the person's other groups carry and the shelf doesn't offer
  * @property {boolean} [joined]
  * @property {(g: G, apps: string[]) => Promise<Brought[]>} bring
  * @property {() => void} after
@@ -216,6 +226,26 @@ const already = (names, name) =>
   names.length > 0 &&
   html`<p>${list(names)} ${names.length > 1 ? 'are' : 'is'} already in ${name}.</p>`;
 
+// An app as /shelf is asked for it.
+const posted = (/** @type {Offered} */ app) => app.tick ?? app.name;
+
+// `apps` to tick, under what is said of them, and what follows them; nothing where there are none.
+/** @param {{ legend: string, apps: Offered[], s: ShelfState, send: (m: { type: 'tick', app: string, on: boolean }) => void, children?: Drawn }} props */
+function Boxes({ legend, apps, s: state, send, children }) {
+  const boxes = apps.map((app) => {
+    const change = (/** @type {Targeted<HTMLInputElement>} */ ticked) =>
+      send({ type: 'tick', app: posted(app), on: ticked.currentTarget.checked });
+    return html`<${Tick}
+      disabled=${state.at.bring === 'bringing'}
+      on=${state.ticked.includes(posted(app))}
+      change=${change}
+    > ${app.called ?? spoken(app.name)}${app.words && `: ${app.words}`}<//>`;
+  });
+  return (
+    apps.length > 0 && html`<fieldset><legend>${legend}</legend>${boxes}</fieldset>${children}`
+  );
+}
+
 // `lent` and `shelf` as the group's last read gives them; `group` its id and name; `unpacked` why the pack's apps
 // aren't among them, said above the boxes, so the list is never silently short.
 /**
@@ -223,15 +253,16 @@ const already = (names, name) =>
  * @template {ShelfGroup} G
  * @param {ShelfState} state
  * @param {Store<ShelfState, ShelfMessage<G>>['dispatch']} send
- * @param {Pick<ShelfProps<G>, 'g' | 'lent' | 'shelf' | 'joined' | 'more' | 'unpacked'>} props
+ * @param {Pick<ShelfProps<G>, 'g' | 'lent' | 'shelf' | 'copies' | 'joined' | 'more' | 'unpacked'>} props
  * @returns {Drawn}
  */
-export function drawn(state, send, { g: group, lent, shelf, joined, more, unpacked }) {
+export function drawn(state, send, props) {
+  const { g: group, lent, shelf, copies = [], joined, more, unpacked } = props;
   const name = group.name ?? 'your group';
   const listed = (/** @type {Shelved} */ app) => on(group, lent)(app.name);
-  const offered = shelf.filter((app) => !listed(app) && !state.brought.includes(app.name));
-  const tick = (/** @type {string} */ app) => (/** @type {Targeted<HTMLInputElement>} */ ticked) =>
-    send({ type: 'tick', app: app, on: ticked.currentTarget.checked });
+  const left = (/** @type {Offered} */ app) => !listed(app) && !state.brought.includes(app.name);
+  const offered = shelf.filter(left);
+  const copied = copies.filter(left);
   const bringing = state.at.bring === 'bringing';
   const here = shelf.filter(listed).map((app) => spoken(app.name));
   // The shelf's apps are examples, to use or to change (docs/guide/apps.md,
@@ -242,18 +273,13 @@ export function drawn(state, send, { g: group, lent, shelf, joined, more, unpack
   // How one is made, opened up and changed: the guide's ladder, after the
   // boxes and never in their legend, which is read with each box.
   const how = html`<p><a href="https://github.com/alexsbryan/svrngs/blob/main/docs/guide/examples.md">See how they’re made</a>, and how to change one.</p>`;
-  const boxes = offered.map((app) => {
-    const words = ` ${spoken(app.name)}${app.words ? `: ${app.words}` : ''}`;
-    return html`<${Tick}
-      disabled=${bringing}
-      on=${state.ticked.includes(app.name)}
-      change=${tick(app.name)}
-    >${words}<//>`;
-  });
-  const apps = offered.map((app) => app.name).filter((app) => state.ticked.includes(app));
+  const copying = `These are from your other groups. Tick what you want and press the button: a copy of the app goes in ${name}’s folder. What people put in it stays in the group it came from.`;
+  /** @type {Offered[]} */
+  const all = [...offered, ...copied];
+  const apps = all.map(posted).filter((app) => state.ticked.includes(app));
   const doing = { state: bringing ? 'busy' : state.at.bring, said: state.said && ` ${state.said}` };
   const bringLine =
-    (offered.length > 0 || state.said) &&
+    (all.length > 0 || state.said) &&
     html`
       <p aria-live="polite">
         <${Act}
@@ -270,7 +296,8 @@ export function drawn(state, send, { g: group, lent, shelf, joined, more, unpack
       <h3>Bring things to the table</h3>
       ${already(here, name)}
       ${unpacked && html`<p>${unpacked}</p>`}
-      ${offered.length > 0 && html`<fieldset><legend>${offering}</legend>${boxes}</fieldset>${how}`}
+      <${Boxes} legend=${offering} apps=${offered} s=${state} send=${send}>${how}<//>
+      <${Boxes} legend=${copying} apps=${copied} s=${state} send=${send} />
       ${bringLine}
       ${more}
     </section>

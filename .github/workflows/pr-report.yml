@@ -1,10 +1,12 @@
 # Posts check.yml's brief report on its pull request, as one comment it
 # keeps up to date, with the home page's before-and-after pictures on the
-# ui-renders branch, one folder per pull request, removed when it closes;
-# and takes the `whole-check` label off a pull request pushed to.
+# ui-renders branch, one folder per open pull request; and takes the
+# `whole-check` label off a pull request pushed to.
 #
-# This is the only workflow here that can write, so it runs none of a pull
-# request's code: it checks out nothing of it, reads the report as text and
+# It starts as `check` starts and ends, never on pull_request_target: GitHub
+# refuses that event on public repositories by default (run 50856251498).
+#
+# It writes, so it runs none of a pull request's code: it checks out nothing of it, reads the report as text and
 # the pictures as PNG bytes, and takes the pull request's number from
 # GitHub's record of the run, held to the head the report names.
 name: pr-report
@@ -12,9 +14,7 @@ name: pr-report
 on:
   workflow_run:
     workflows: [check]
-    types: [completed]
-  pull_request_target:
-    types: [closed, synchronize]
+    types: [requested, completed]
 
 permissions: {}
 
@@ -24,7 +24,7 @@ defaults:
 
 jobs:
   post:
-    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
+    if: github.event.action == 'completed' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -36,6 +36,7 @@ jobs:
       REPO: ${{ github.repository }}
       RUN_ID: ${{ github.event.workflow_run.id }}
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
       RUN_URL: ${{ github.event.workflow_run.html_url }}
     steps:
       - name: The report, and which pull request it is
@@ -43,8 +44,9 @@ jobs:
         run: |
           gh run download "$RUN_ID" -R "$REPO" -n pr-report -D in || { echo "no report in run $RUN_ID"; echo "skip=true" >>"$GITHUB_OUTPUT"; exit 0; }
           [ "$(cat in/head)" = "$HEAD_SHA" ] || { echo "the report names $(head -c 40 in/head), the run $HEAD_SHA"; exit 1; }
-          # The open pull request whose head is this run's: GitHub's record, not the artifact's word.
-          pr=$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq "[.[] | select(.state == \"open\" and .head.sha == \"$HEAD_SHA\") | .number][0] // empty")
+          # The open pull request whose head is this run's: GitHub's record, not the artifact's word. By owner and
+          # branch, as a commit's own list of pull requests leaves out a fork's (#26).
+          pr=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f "head=$HEAD" --jq "[.[] | select(.head.sha == \"$HEAD_SHA\") | .number][0] // empty")
           [ -n "$pr" ] || { echo "no open pull request has $HEAD_SHA as its head now"; echo "skip=true" >>"$GITHUB_OUTPUT"; exit 0; }
           echo "number=$pr" >>"$GITHUB_OUTPUT"
       - name: The pictures, on ui-renders
@@ -58,7 +60,11 @@ jobs:
           git init -q renders && cd renders
           git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$REPO.git"
           old=$(git fetch -q --depth 1 origin ui-renders 2>/dev/null && git rev-parse FETCH_HEAD) && git checkout -q FETCH_HEAD
-          git rm -rq --ignore-unmatch "pr-$PR"
+          # This one's go, drawn again below; so do those of each pull request that is not open now.
+          open=$(gh api "repos/$REPO/pulls?state=open&per_page=100" --paginate --jq '"pr-\(.[].number)"')
+          for had in pr-*; do
+            if [ "$had" = "pr-$PR" ] || ! grep -qxF "$had" <<<"$open"; then git rm -rq --ignore-unmatch "$had"; fi
+          done
           # PNG bytes only, at the paths the report links: <scale>/<before|after>/<view>.png.
           (cd ../in/ui && find . -type f -name '*.png' -path './*/*/*.png') | while read -r f; do
             [[ "$f" =~ ^\./(house|large)/(before|after)/[0-9a-z-]+\.png$ ]] || continue
@@ -83,38 +89,24 @@ jobs:
 
   # A push to a pull request takes the `whole-check` label off: a
   # maintainer's provisional yes is for the commits they read, and their
-  # label on the new head runs the whole check on it (check.yml).
+  # label on the new head runs the whole check on it (check.yml). A push's
+  # run is its head's first; the label's own comes after one.
   lapse:
-    if: github.event_name == 'pull_request_target' && github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'whole-check')
+    if: github.event.action == 'requested' && github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      actions: read
       pull-requests: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}
-      PR: ${{ github.event.pull_request.number }}
-    steps:
-      - run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/whole-check" >/dev/null
-
-  # A closed pull request's pictures go.
-  tidy:
-    if: github.event_name == 'pull_request_target' && github.event.action == 'closed'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      REPO: ${{ github.repository }}
-      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
     steps:
       - run: |
-          git init -q renders && cd renders
-          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$REPO.git"
-          git fetch -q --depth 1 origin ui-renders 2>/dev/null || exit 0
-          old=$(git rev-parse FETCH_HEAD) && git checkout -q FETCH_HEAD
-          [ -d "pr-$PR" ] || exit 0
-          git rm -rq "pr-$PR"
-          c=$(git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit-tree "$(git write-tree)" -m "pr-$PR closed")
-          git push -q --force-with-lease="refs/heads/ui-renders:$old" origin "$c:refs/heads/ui-renders"
+          pr=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f "head=$HEAD" --jq "[.[] | select(.head.sha == \"$HEAD_SHA\" and any(.labels[]; .name == \"whole-check\")) | .number][0] // empty")
+          [ -n "$pr" ] || { echo "no open pull request at $HEAD_SHA has the label"; exit 0; }
+          runs=$(gh api -X GET "repos/$REPO/actions/workflows/check.yml/runs" -f event=pull_request -f "head_sha=$HEAD_SHA" --jq .total_count)
+          [ "$runs" -le 1 ] || { echo "$runs runs at $HEAD_SHA: the label is for it"; exit 0; }
+          gh api -X DELETE "repos/$REPO/issues/$pr/labels/whole-check" >/dev/null

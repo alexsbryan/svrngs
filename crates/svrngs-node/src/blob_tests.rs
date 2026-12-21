@@ -417,16 +417,17 @@ async fn a_part_from_the_group_makes_the_hash_its_own_before_it_is_whole() {
         .await
         .unwrap();
     let a = ana.folders();
-    a.store
-        .import_bao_bytes(hash, first_part(), bao)
-        .await
-        .unwrap();
+    // Held before it is written: the store's sweep, each second, drops what nothing holds.
     a.carry(
         hash,
         &films,
         Some(Instant::now() + Duration::from_secs(600)),
     );
     a.ours_in(&films, [hash]).await;
+    a.store
+        .import_bao_bytes(hash, first_part(), bao)
+        .await
+        .unwrap();
     let key = hex::encode(ana.net().id().as_bytes());
     // Ben's fetch ends once Ana, a seeder holding no more, is quiet SEEDER_QUIET.
     let held = ben.folders().hold(&films, hash, &[key]).await;

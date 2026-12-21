@@ -50,20 +50,15 @@ function how(rule) {
   return 'Your house decides in a way this page can’t say yet.';
 }
 
+// A radio button or a checkbox, by its words.
+const ticking = (type, name, value, words) =>
+  el('label', '', Object.assign(el('input'), { type, name, value }), ` ${words}`);
+
 // The ways to decide, each with what it means, to tick.
 function ways(name) {
   return Object.keys(CHOICES).map((choice) => {
     const more = choice === 'consent' ? '' : ` ${how(decide(choice).rule)}`;
-    return el(
-      'p',
-      '',
-      el(
-        'label',
-        '',
-        Object.assign(el('input'), { type: 'radio', name, value: choice }),
-        ` ${CHOICES[choice].words}.${more}`,
-      ),
-    );
+    return el('p', '', ticking('radio', name, choice, `${CHOICES[choice].words}.${more}`));
   });
 }
 
@@ -223,8 +218,7 @@ function draw(read) {
     shown &&
     (other || (shown.lender !== read.you_key && 'Only the one who lends it can propose this.'));
   // Who and which commands, each ticked by the lender: none to begin, so only what they choose is proposed.
-  const tickbox = (name, value, words) =>
-    el('label', '', Object.assign(el('input'), { type: 'checkbox', name, value }), ` ${words} `);
+  const tickbox = (name, value, words) => ticking('checkbox', name, value, `${words} `);
   const whom = (shown?.people ?? []).map((p) =>
     tickbox('who', p.key, `${p.name} (…${p.key.slice(-6)})`),
   );

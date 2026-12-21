@@ -159,6 +159,28 @@ fn a_gap_rests_a_holder_that_told_and_drops_one_unread() {
     );
 }
 
+/// **A holder that gives only gaps is let go**; a part given starts it over. Planted: it rests each time; a part not
+/// counted.
+#[test]
+fn a_holder_that_gives_only_gaps_is_let_go() {
+    let t0 = Instant::now();
+    let mut s = swarm(1, t0);
+    s.told(0, Some(&whole()), t0);
+    let local = holding(0..1);
+    let mut give = |got: Got, at: Instant| {
+        for (part, h, _) in s.asks(&local, at) {
+            s.done(part, h, got, at);
+        }
+        s.ended()
+    };
+    assert!(!give(Got::Gap, t0));
+    assert!(!give(Got::Part, t0 + REST), "it gave a part");
+    let again = t0 + SEEDER_QUIET;
+    assert!(!give(Got::Gap, again), "so its gaps count from here");
+    assert!(!give(Got::Gap, again + SEEDER_QUIET - REST));
+    assert!(give(Got::Gap, again + SEEDER_QUIET), "let go");
+}
+
 /// **A holder dropped unread is back once it tells what it holds**, as a member refused until its first part is.
 /// Planted: `told` leaves `gone` as it was.
 #[test]

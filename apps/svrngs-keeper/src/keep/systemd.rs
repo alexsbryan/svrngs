@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
 
 use crate::podman::Podman;
 use crate::runtime::rootless;
@@ -76,15 +77,15 @@ impl Systemd {
         }
     }
 
+    /// `asked` run to its end, reaching the person's own manager by this `env` alone.
+    fn ran(&self, asked: &mut Command) -> std::io::Result<Output> {
+        let asked = asked.env_clear().envs(self.env.iter().cloned());
+        asked.stdin(Stdio::null()).output()
+    }
+
     fn systemctl(&self, args: &[&str]) -> Result<String, String> {
-        let out = std::process::Command::new("/usr/bin/systemctl")
-            .arg("--user")
-            .args(args)
-            .env_clear()
-            .envs(self.env.iter().cloned())
-            .stdin(std::process::Stdio::null())
-            .output()
-            .map_err(|e| format!("systemctl --user {}: {e}", args.join(" ")))?;
+        let out = self.ran(Command::new("/usr/bin/systemctl").arg("--user").args(args));
+        let out = out.map_err(|e| format!("systemctl --user {}: {e}", args.join(" ")))?;
         tracing::debug!(target: "keep", ?args, code = out.status.code(), "keep: asked the user manager");
         answer("systemctl --user", args, out)
     }
@@ -249,21 +250,8 @@ impl Os for Systemd {
             (Some("2" | "3"), Some(signal)) => Some(format!("it was stopped by signal {signal}")),
             _ => None,
         };
-        let journal = std::process::Command::new("/usr/bin/journalctl")
-            .args([
-                "--user",
-                "--unit",
-                &unit,
-                "--lines",
-                "5",
-                "--output",
-                "cat",
-                "--no-pager",
-            ])
-            .env_clear()
-            .envs(self.env.iter().cloned())
-            .stdin(std::process::Stdio::null())
-            .output();
+        let asked = ["--user", "--unit", &unit, "--lines=5", "--output=cat", "--no-pager"];
+        let journal = self.ran(Command::new("/usr/bin/journalctl").args(asked));
         let said = (journal.ok().filter(|out| out.status.success()))
             .and_then(|out| tail(&String::from_utf8_lossy(&out.stdout)));
         tracing::debug!(target: "keep", name = name.as_str(), ?ended, said = said.is_some(), "keep: how its last run ended");

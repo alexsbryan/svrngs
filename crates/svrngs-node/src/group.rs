@@ -442,6 +442,12 @@ pub fn groups(root: &Path) -> Vec<Seed> {
     out
 }
 
+/// The group `id` as a person reads it: its name where it is among `held`, else its id.
+pub fn titled(held: &[Seed], id: &str) -> String {
+    let seed = held.iter().find(|s| s.id() == id);
+    seed.map_or(id.to_string(), |s| s.name().to_string())
+}
+
 /// The names of groups `ids` held under `root`, as a person reads them: "House and Lab"; empty where none is held.
 pub fn names<'a>(root: &Path, ids: impl IntoIterator<Item = &'a String>) -> String {
     let held = groups(root);

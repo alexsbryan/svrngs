@@ -11,6 +11,7 @@ import { day, many, named } from '../question.js?v=__VERSION__';
 import { get } from './routes.js?v=__VERSION__';
 import { ROUTE } from '../contract.js?v=__VERSION__';
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
+/** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { State as Home } from './home-reading.js?v=__VERSION__' */
 /** @import { Lent } from './group.js?v=__VERSION__' */
 
@@ -117,26 +118,27 @@ export const size = (bytes) => {
 /** @param {string} why */
 const sentence = (why) => `${why.charAt(0).toUpperCase()}${why.slice(1)}`;
 
+// Files in a table, each as `name` draws it, with its size and when it changed.
+/**
+ * @template {{ bytes: number, changed: number }} F
+ * @param {{ files: F[], name: (file: F) => Drawn }} props
+ */
+export const FileTable = ({ files, name }) => html`
+  <table>
+    <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Changed</th></tr></thead>
+    <tbody>${files.map((file) => html`<tr><td>${name(file)}</td><td>${size(file.bytes)}</td><td>${day(file.changed)}</td></tr>`)}</tbody>
+  </table>
+`;
+
 // The files, each shown one a link to its own address, the open one
 // marked; one not shown named with why.
 /** @param {{ listed: Listed, open?: string, at: (file: string) => string }} props */
 function Files({ listed, open, at }) {
-  const row = (/** @type {Entry} */ entry) => html`
-    <tr>
-      <td>${
-        entry.read
-          ? html`<a href=${at(entry.path)} aria-current=${entry.path === open ? 'page' : undefined}>${entry.path}</a>`
-          : html`${entry.path} <small>not shown: ${WHY[entry.why ?? 'binary']}</small>`
-      }</td>
-      <td>${size(entry.bytes)}</td>
-      <td>${day(entry.changed)}</td>
-    </tr>`;
-  return html`
-    <table>
-      <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Changed</th></tr></thead>
-      <tbody>${listed.files.map(row)}</tbody>
-    </table>
-  `;
+  const name = (/** @type {Entry} */ entry) =>
+    entry.read
+      ? html`<a href=${at(entry.path)} aria-current=${entry.path === open ? 'page' : undefined}>${entry.path}</a>`
+      : html`${entry.path} <small>not shown: ${WHY[entry.why ?? 'binary']}</small>`;
+  return html`<${FileTable} files=${listed.files} name=${name} />`;
 }
 
 // The file open, as text; a file the address names takes the focus once

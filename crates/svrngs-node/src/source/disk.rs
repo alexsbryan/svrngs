@@ -166,16 +166,12 @@ pub fn looked(
     let folder = std::fs::canonicalize(folder).map_err(|_| Refused::NotAFolder)?;
     let home = home.and_then(|h| std::fs::canonicalize(h).ok());
     let data = std::fs::canonicalize(data_dir).unwrap_or(data_dir.to_path_buf());
-    let held = crate::group::groups(data_dir)
-        .into_iter()
-        .map(|s| (s.name().to_string(), s.id().to_string()));
-    let groups: Vec<(String, PathBuf)> = held
-        .flat_map(|(n, id)| {
-            folders(data_dir, &id)
-                .into_iter()
-                .map(move |d| (n.clone(), d))
-        })
-        .collect();
+    let held = crate::group::groups(data_dir);
+    let kept = |s: &crate::group::Seed| {
+        let dirs = folders(data_dir, &s.id()).into_iter();
+        dirs.map(|d| (s.name().to_string(), d)).collect::<Vec<_>>()
+    };
+    let groups: Vec<(String, PathBuf)> = held.iter().flat_map(kept).collect();
     if let Some(refused) = super::refused(&folder, home.as_deref(), &data, &groups) {
         return Err(refused);
     }

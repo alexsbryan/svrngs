@@ -162,6 +162,20 @@ const asks = (card) =>
     Object.assign(el('p', `${ask.say} `, link('Read them', ask.link)), { className: 'ask' }),
   );
 
+/** What `card` asks, and the button that keeps it on this computer by `act`, agreeing to it. */
+const keepHere = (card, act) => [
+  ...asks(card),
+  button(card.asks.length ? 'Agree and keep it here' : 'Keep it here', act),
+];
+
+/** This person's last act on `card`'s app the fold refused, of those `of` holds of. */
+const lastRefused = (card, kept, read, of = () => true) =>
+  kept.refused.findLast(
+    (r) =>
+      r.app === card.kind &&
+      read.ops.some((o) => o.id === r.act && o.person_key === read.you_key && of(o.payload)),
+  );
+
 /** A kept app's row past who keeps it: the move, as the fold says it stands for the person reading. */
 function move(card, keeping, kept, read, out) {
   const o = keeping.offer;
@@ -179,10 +193,7 @@ function move(card, keeping, kept, read, out) {
         'p',
         `${mine ? 'You want' : `${keeping.person} wants`} to move ${card.title} to your computer.`,
       ),
-      ...asks(card),
-      button(card.asks.length ? 'Agree and keep it here' : 'Keep it here', () =>
-        answer(card, o, true),
-      ),
+      ...keepHere(card, () => answer(card, o, true)),
       button('Not now', () => answer(card, o, false), true),
     );
   if (!mine) return;
@@ -247,17 +258,8 @@ function halt(card, keeping, kept, read, out) {
   const mine = keeping.person_key === read.you_key;
   const moving = keeping.offer?.answer === 'yes';
   const stops = kept.can_keep[keeping.keeper]?.stops === true;
-  const late = kept.refused.findLast(
-    (r) =>
-      r.app === card.kind &&
-      read.ops.some(
-        (o) =>
-          o.id === r.act &&
-          o.payload.kind === 'stop_asked' &&
-          o.payload.over === keeping.act &&
-          o.person_key === read.you_key,
-      ),
-  );
+  const ours = (asked) => asked.kind === 'stop_asked' && asked.over === keeping.act;
+  const late = lastRefused(card, kept, read, ours);
   trace('the stop, as it can be asked', {
     app: card.kind,
     mine,
@@ -368,12 +370,7 @@ function takeover(card, keeping, canKeep, out) {
   const next = keeping.next;
   const keep = () => {
     if (!next || !canKeep) return;
-    out.append(
-      ...asks(card),
-      button(card.asks.length ? 'Agree and keep it here' : 'Keep it here', () =>
-        take(card, keeping, next),
-      ),
-    );
+    out.append(...keepHere(card, () => take(card, keeping, next)));
   };
   if (keeping.failed) {
     out.append(
@@ -432,10 +429,7 @@ function row(card, kept, read, opens) {
   }
   // This person's own start of it, refused because the computer it was
   // written on can't keep apps: said, with what it needs.
-  const mine = kept.refused.findLast(
-    (r) =>
-      r.app === card.kind && read.ops.some((o) => o.id === r.act && o.person_key === read.you_key),
-  );
+  const mine = lastRefused(card, kept, read);
   if (mine?.refusal === 'cannot_keep')
     out.append(install('This computer can’t keep apps yet. To keep them,'));
   if (!canKeep && !mine && localStorage.getItem(ASKED) === null) {

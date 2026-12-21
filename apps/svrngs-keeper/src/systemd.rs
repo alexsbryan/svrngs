@@ -58,13 +58,8 @@ impl SystemdUser {
             );
             return;
         };
-        if let Ok(out) = std::process::Command::new(&self.loginctl)
-            .args(linger_probe_argv(&user))
-            .output()
-        {
-            if out.status.success() && linger_is_enabled(&String::from_utf8_lossy(&out.stdout)) {
-                return;
-            }
+        if self.lingers() == Ok(true) {
+            return;
         }
         match std::process::Command::new(&self.loginctl)
             .args(linger_enable_argv(&user))
