@@ -5,12 +5,14 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use axum::body::Bytes;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use svrngs_core::link::Origin;
 use svrngs_core::SyncPath;
 use tokio::sync::watch;
 
+use crate::folder::carried::{look, AppFiles};
 use crate::lend::AppName;
 use crate::update::{self, Get, UpdateError};
 
@@ -157,21 +159,38 @@ pub(crate) fn lists(dir: &Path) -> bool {
     (list.lines()).any(|l| l.split('\t').nth(1).is_some_and(|f| at.ends_with(f)))
 }
 
-/// What installing `name` from `held` writes: its files, then [`SOURCE`], whose hash is of its files' `SHA256SUMS`.
-pub fn installed((pack, from): &(Pack, Value), name: &str) -> Option<Vec<(String, String)>> {
+/// What installing `name` from `held` writes: its files and svrngs's look.css, then [`SOURCE`].
+pub fn installed((pack, from): &(Pack, Value), name: &str) -> Option<AppFiles> {
     let app = pack.apps.iter().find(|app| app.name.as_str() == name)?;
-    let sum =
-        |(path, text): &(SyncPath, String)| format!("{}  {path}\n", update::hash(text.as_bytes()));
-    let hash = update::hash(app.files.iter().map(sum).collect::<String>().as_bytes());
-    let (version, license) = (&pack.version, &app.license);
+    let own = |(path, text): &(SyncPath, String)| (path.to_string(), text.clone().into());
     let source =
-        json!({ "name": name, "version": version, "license": license, "hash": hash, "from": from });
-    let files = app.files.iter().map(|(p, t)| (p.to_string(), t.clone()));
-    Some(
-        files
-            .chain([(SOURCE.into(), format!("{source:#}\n"))])
-            .collect(),
-    )
+        json!({ "name": name, "version": pack.version, "license": app.license, "from": from });
+    let mut files: AppFiles = app.files.iter().map(own).collect();
+    files.push(look());
+    Some(sourced(files, source))
+}
+
+/// What copying the app `name` writes: its `files`, then [`SOURCE`] as the original's said it, and in `copied` the
+/// group it came from and who brought it.
+pub fn copied(files: AppFiles, name: &str, by: Value) -> AppFiles {
+    let had = files.iter().find(|(path, _)| path == SOURCE);
+    let had = had.and_then(|(_, text)| serde_json::from_slice(text).ok());
+    tracing::debug!(target: "pack", name, sourced = had.is_some(), "pack: a copy's source.json, the original's kept, or one made where it has none that reads");
+    let mut source: Map<String, Value> = had.unwrap_or_default();
+    source.entry("name").or_insert(name.into());
+    source.insert("copied".into(), by);
+    sourced(files, source.into())
+}
+
+/// `files`, then [`SOURCE`] last: `source`, and the hash of every other file's `SHA256SUMS` line, by path.
+fn sourced(mut files: AppFiles, mut source: Value) -> AppFiles {
+    files.retain(|(path, _)| path != SOURCE);
+    files.sort();
+    let sum = |(path, bytes): &(String, Bytes)| format!("{}  {path}\n", update::hash(bytes));
+    let sums: String = files.iter().map(sum).collect();
+    source["hash"] = update::hash(sums.as_bytes()).into();
+    files.push((SOURCE.into(), format!("{source:#}\n").into()));
+    files
 }
 
 #[cfg(test)]

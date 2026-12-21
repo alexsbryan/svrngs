@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use axum::body::{to_bytes, Body};
+use axum::body::{to_bytes, Body, Bytes};
 use axum::extract::{Request, State};
 use axum::http::header::{self, HeaderName, HeaderValue};
 use axum::http::{Method, StatusCode};
@@ -86,6 +86,16 @@ const READER: Withheld = (
 const NOT_ITS_OWN: Withheld = (Closed, "an app corrects only its own acts");
 const NOT_ITS_GROUP: Withheld = (Closed, "this is its own group's alone");
 const NOT_IN: Withheld = (Closed, "you can bring things only to a group you’re in");
+/// Said alike of a group this computer doesn't hold, so nobody learns of one they aren't in.
+const NOT_FROM: Withheld = (Closed, "you can copy an app only from a group you’re in");
+const NOT_CARRIED: Withheld = (
+    Unlent,
+    "the group you’re copying from has no app by that name now. Reload this page, and copy one it lists",
+);
+const NOT_COPIED: Withheld = (
+    Away,
+    "some of that app’s files aren’t on this computer yet, and no computer that has them answered. Try again once someone in the group you’re copying from has theirs on",
+);
 /// svrngs's own route's, the shelf's, so said in its own status, 409 (svrn-docs INTERFACE §15.7).
 const NO_FOLDER: &str = "this computer keeps no folder of that group";
 /// Said where a page asks for an app neither svrngs nor its pack holds, as one listed by an older read.
@@ -117,7 +127,7 @@ type Given = Result<Response, Withheld>;
 type Who<'a> = (&'a People, &'a str);
 
 /// A file of a carried app, none where its files have none, or why not.
-type Held = Result<Option<axum::body::Bytes>, Withheld>;
+type Held = Result<Option<Bytes>, Withheld>;
 
 /// Where a carried app declares the lend kinds it reads, beside its `index.html`: kinds apart by spaces or lines
 /// (DESIGN §3).
@@ -136,6 +146,9 @@ const SHELF: &[(&str, &[File])] = include!(concat!(env!("OUT_DIR"), "/shelf.rs")
 
 /// A file an app brings: its name in the app's folder, and its text.
 type File = (&'static str, &'static str);
+
+/// What bringing an app writes in its folder: each file's path there, and its bytes.
+pub(crate) type AppFiles = Vec<(String, Bytes)>;
 
 /// Whether `file` is the kit or look.css placed beside the app at `page` in `dir`: svrngs's own, or one the pack lists.
 pub(crate) fn brings(dir: &Path, page: &str, file: &str) -> bool {
@@ -221,51 +234,69 @@ pub(crate) fn own(page: &str) -> (Option<String>, Option<String>) {
     (plain(title, 32), plain(line, 90))
 }
 
-/// What a page asks brought to a group's table: the group's id, and the
-/// shelf's apps by name.
+/// What a page asks brought to a group's table: the group's id, and each app, the shelf's by its name, another group's
+/// as `<that group's id>/<its name>`.
 type Ticks = Json<(String, Vec<String>)>;
 
-/// `POST /shelf`: the shelf's named apps brought into the group's folder here ([`brought`]), from the home page or a
-/// group phone dialling it (`by`).
+/// `POST /shelf`: the apps ticked, brought into the group's folder here ([`brought`]), from the home page or a phone
+/// dialling it (`by`).
 pub(crate) async fn bring(at: State<Asking>, by: Option<Extension<Dialer>>, a: Ticks) -> Response {
     let (State(at), Json((group, apps))) = (at, a);
     let asker = by.map_or(at.host.actor.to_string(), |Extension(d)| d.actor());
-    let brought = brought(&at, &group, &asker, &apps);
+    let brought = brought(&at, &group, &asker, &apps).await;
     tracing::debug!(target: "folder", group, asker, ?apps, status = ?brought.as_ref().map(|b| b.status()), "shelf: the apps asked brought to the group, or why none");
     brought.unwrap_or_else(said)
 }
 
-/// Brings each of `apps`, svrngs's own or the pack's, into `group`'s folder for `asker`, never over one there; each
-/// said.
-fn brought(at: &Asking, group: &str, asker: &str, apps: &[String]) -> Given {
-    let stands = at.host.rail.standing(group).is_ok_and(|s| s.names(asker));
-    stands.then_some(()).ok_or(NOT_IN)?;
+/// The home page's look.css, as svrngs puts it beside each app it brings.
+pub(crate) fn look() -> (String, Bytes) {
+    let look = crate::home::look().to_string();
+    ("look.css".into(), look.into())
+}
+
+/// Brings each of `apps` into `group`'s folder for `asker`, never over one there; each said. All are read before any
+/// is written.
+async fn brought(at: &Asking, group: &str, asker: &str, apps: &[String]) -> Given {
+    let folders = &at.door.folders;
+    let me = &folders.among(group, asker)?[asker];
     let seed = crate::surface::seed_of(at, group);
-    let dir = own_folder(&at.door.folders.data_dir, group, seed.as_ref());
+    let dir = own_folder(&folders.data_dir, group, seed.as_ref());
     let Ok(Some(dir)) = dir.inspect_err(
         |e| tracing::warn!(target: "folder", group, %e, "shelf: no folder of its own"),
     ) else {
         return Ok(crate::ring_routes::err(StatusCode::CONFLICT, NO_FOLDER));
     };
-    let root = super::confined::Root::open(&dir).map_err(|e| traced(group, UNWRITTEN, &e))?;
-    let held = at.door.folders.pack.borrow().clone();
-    let look = ("look.css".to_string(), crate::home::look().to_string());
-    let mut said = Vec::new();
-    let owned = |&(f, text): &File| (f.to_string(), text.to_string());
-    for name in apps {
-        let ours = SHELF.iter().find(|(n, _)| n == name);
-        let ours = ours.map(|(_, files)| files.iter().map(owned).collect());
-        let files = ours.or_else(|| crate::pack::installed(held.as_ref().ok()?, name));
-        tracing::debug!(target: "folder", group, name, found = files.is_some(), unpacked = held.as_ref().err(), "shelf: an app asked brought, svrngs's own or the pack's; refused where neither holds it");
-        let Some(files): Option<Vec<(String, String)>> = files else {
+    let held = folders.pack.borrow().clone();
+    let owned = |&(f, text): &File| (f.to_string(), text.into());
+    let mut found = Vec::new();
+    for app in apps {
+        let from = app.split_once('/');
+        let name = from.map_or(app.as_str(), |(_, name)| name);
+        let ours = SHELF.iter().find(|(n, _)| *n == name);
+        let ours = ours.map(|(_, files)| files.iter().map(owned).chain([look()]).collect());
+        let files = match from {
+            // Give and House rules are svrngs's own whoever carries them, so no group's cards.json is ever copied.
+            Some((from, _)) if ours.is_none() => {
+                let by = json!({ "group": from, "by": me.person, "by_key": me.person_key });
+                let files = folders.copied(from, name, asker).await?;
+                Some(crate::pack::copied(files, name, by))
+            }
+            _ => ours.or_else(|| crate::pack::installed(held.as_ref().ok()?, name)),
+        };
+        tracing::debug!(target: "folder", group, app, found = files.is_some(), unpacked = held.as_ref().err(), "shelf: an app asked brought, svrngs's own, another group's or the pack's; refused where none holds it");
+        let Some(files): Option<AppFiles> = files else {
             let why = held.as_ref().err().map_or(NO_APP, String::as_str);
             return Ok(crate::ring_routes::err(StatusCode::CONFLICT, why));
         };
+        found.push((name, files));
+    }
+    let root = super::confined::Root::open(&dir).map_err(|e| traced(group, UNWRITTEN, &e))?;
+    let mut said = Vec::new();
+    for (name, files) in found {
         let at = Path::new("apps").join(name);
         let there = root.metadata(&at.join("index.html")).is_ok();
-        let put = |(f, text): (String, String)| root.write(&at.join(f), text.as_bytes());
-        let all = files.into_iter().chain([look.clone()]);
-        let wrote: Result<(), _> = all.filter(|_| !there).try_for_each(put);
+        let put = |(f, bytes): (String, Bytes)| root.write(&at.join(f), &bytes);
+        let wrote: Result<(), _> = files.into_iter().filter(|_| !there).try_for_each(put);
         wrote.map_err(|e| traced(group, UNWRITTEN, &e))?;
         said.push(json!({ "app": name, "already": there }));
     }
@@ -607,6 +638,25 @@ impl Folders {
         self.bytes(group, path, at).await.map(Some)
     }
 
+    /// The files of `app` as it runs as `asker` in the group `from` ([`runs_as`]), by hash. Its acts and database are
+    /// never among them.
+    async fn copied(&self, from: &str, app: &str, asker: &str) -> Result<AppFiles, Withheld> {
+        let people = self.among(from, asker);
+        tracing::debug!(target: "folder", from, app, asker, stands = people.is_ok(), "carried: an app copied only by someone standing in the group it is from");
+        let people = people.map_err(|_| NOT_FROM)?;
+        let read = self.layout(from).map_err(|e| traced(from, UNREAD, &e))?;
+        let carried = read.placed.iter().any(|p| app_of(p) == Some(app));
+        let runs = runs_as(&read, (&people, asker), app).filter(|_| carried);
+        tracing::debug!(target: "folder", from, app, asker, carried, files = runs.as_ref().map(Files::len), "carried: the files a copy is of, as the app runs as the asker, or no app there by that name");
+        let mut files = Vec::new();
+        for (path, hash) in runs.ok_or(NOT_CARRIED)? {
+            let bytes = self.bytes(from, path.as_str(), hash).await;
+            let bytes = bytes.map_err(|why| if why == NOT_YET { NOT_COPIED } else { why })?;
+            files.extend((path.as_str().splitn(3, '/').last()).map(|f| (f.to_string(), bytes)));
+        }
+        Ok(files)
+    }
+
     /// The bytes at `path` as `key`'s person said yes to or their device placed; none else. Others' files run nothing
     /// before a yes (can-e71d529ac3eb).
     pub(crate) async fn yes_at(&self, group: &str, app: &str, path: &str, key: &str) -> Held {
@@ -634,7 +684,7 @@ impl Folders {
         group: &str,
         path: &str,
         at: svrngs_core::ContentHash,
-    ) -> Result<axum::body::Bytes, Withheld> {
+    ) -> Result<Bytes, Withheld> {
         let hash = Hash::from(*at.as_bytes());
         let holders: Vec<_> = self.holders(group).into_iter().flatten().collect();
         let fetched = self.hold(group, hash, &holders).await;

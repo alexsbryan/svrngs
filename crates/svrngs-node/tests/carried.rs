@@ -2815,6 +2815,164 @@ async fn a_phone_brings_from_the_shelf_through_the_computer_it_reaches() {
     ana.net().close().await;
 }
 
+/// Ana in house and book club, Ben in house: the groups' ids, Ana's folder of each, then Ben's of house.
+async fn two_groups(
+    (ana, ben): (&Node, &Node),
+    roots: &[tempfile::TempDir; 2],
+) -> ([String; 2], [PathBuf; 3]) {
+    let house = found("house", 71, ana, &[(ben, 2)]);
+    let club = found("book club", 72, ana, &[]);
+    for node in [ben, ana] {
+        round(node).await;
+    }
+    let ana_at = |name: &str| roots[0].path().join(name);
+    let folders = [
+        synced_at(ana, ana_at("house"), &house).await,
+        synced_at(ana, ana_at("book club"), &club).await,
+        synced_at(ben, roots[1].path().join("house"), &house).await,
+    ];
+    ([house, club], folders)
+}
+
+/// **A copy is the version its copier runs, never a change they haven't opened.** Planted: the folder's files now.
+#[tokio::test]
+async fn an_app_copied_between_groups_is_the_version_its_copier_runs() {
+    let (nodes, _dirs) = computers().await;
+    let (ana, ben) = (&nodes[0], &nodes[1]);
+    let roots = [(); 2].map(|()| tempfile::tempdir().unwrap());
+    let ([house, club], [at_house, at_club, bens]) = two_groups((ana, ben), &roots).await;
+    carry(&at_house, "Recipes");
+    let script = |dir: &Path| std::fs::read_to_string(dir.join("apps/Recipes/app.js"));
+    let brought = "// Recipes's script\n";
+    until_on("Recipes reaches Ben's folder", &[ana, ben], || {
+        script(&bens).is_ok_and(|s| s == brought)
+    })
+    .await;
+    std::fs::write(bens.join("apps/Recipes/app.js"), "// Ben's change\n").unwrap();
+    until_on("Ben's change reaches Ana's folder", &[ana, ben], || {
+        script(&at_house).is_ok_and(|s| s == "// Ben's change\n")
+    })
+    .await;
+    // What the group put in it: an entry in house's record.
+    let seen = listed(ana, &house, &["Recipes"]).await;
+    let origin = origin_of(&seen, "Recipes");
+    let entry = json!({ "op": { "kind": "note", "text": "house's soup" } });
+    let kept = at(ana, &origin, "POST", "/svrngs/acts", Some(entry)).await;
+    assert!(kept.status().is_success(), "{:?}", kept.text().await);
+
+    let tick = json!([club, [format!("{house}/Recipes")]]);
+    let copied = on_home(ana, "/shelf", &tick).await;
+    assert_eq!(copied.status(), 200, "{:?}", copied.text().await);
+    let answered: Value = copied.json().await.unwrap();
+    assert_eq!(answered, json!([{ "app": "Recipes", "already": false }]));
+    assert_eq!(
+        script(&at_club).unwrap(),
+        brought,
+        "as Ana runs it in house"
+    );
+    let source = std::fs::read(at_club.join("apps/Recipes/source.json")).unwrap();
+    let source: Value = serde_json::from_slice(&source).unwrap();
+    let by = json!({ "group": house, "by": "ana", "by_key": actor_of(&signing(1)) });
+    assert_eq!(
+        (&source["name"], &source["copied"]),
+        (&json!("Recipes"), &by)
+    );
+    assert!(
+        !at_house.join("apps/Recipes/source.json").exists(),
+        "the original is left as it was"
+    );
+    let seen = listed(ana, &club, &["Recipes"]).await;
+    let read = at(
+        ana,
+        &origin_of(&seen, "Recipes"),
+        "GET",
+        "/svrngs/acts",
+        None,
+    )
+    .await;
+    let read = read.text().await.unwrap();
+    assert!(
+        !read.contains("house's soup"),
+        "nothing of house's record: {read}"
+    );
+
+    std::fs::write(at_club.join("apps/Recipes/app.js"), "// kept\n").unwrap();
+    let again = on_home(ana, "/shelf", &tick).await;
+    let answered: Value = again.json().await.unwrap();
+    assert_eq!(answered, json!([{ "app": "Recipes", "already": true }]));
+    assert_eq!(script(&at_club).unwrap(), "// kept\n");
+    for node in [ana, ben] {
+        node.net().close().await;
+    }
+}
+
+/// **Only someone in both groups copies between them.** Planted: `copied` read as this computer's person.
+#[tokio::test]
+async fn an_app_is_copied_only_by_someone_in_both_groups() {
+    let (nodes, _dirs) = computers().await;
+    let (ana, ben) = (&nodes[0], &nodes[1]);
+    let roots = [(); 2].map(|()| tempfile::tempdir().unwrap());
+    let ([house, club], [at_house, at_club, _]) = two_groups((ana, ben), &roots).await;
+    // Bo stands in book club alone, on a phone dialling Ana's computer, which holds both.
+    from_a_phone(ana, &club, "bo", 7);
+    carry(&at_house, "Recipes");
+    listed(ana, &house, &["Recipes"]).await;
+    let phone = bridge_as(&signing(7), ana, svrngs_core::alpn::Alpn::Member).await;
+    let asked = |to: String, from: String| {
+        let asked = http().post(format!("http://{}/shelf", phone.local_addr()));
+        let tick = format!("{from}/Recipes");
+        async move {
+            let answer = asked.json(&json!([to, [tick]])).send().await.unwrap();
+            (answer.status().as_u16(), answer.text().await.unwrap())
+        }
+    };
+    let (status, words) = asked(club.clone(), house.clone()).await;
+    assert_eq!(status, 403, "{words}");
+    assert!(
+        words.contains("you can copy an app only from a group you’re in"),
+        "{words}"
+    );
+    let unknown = asked(club.clone(), "0".repeat(64)).await;
+    assert_eq!((status, words), unknown, "as a group nobody here holds");
+    let into = asked(house.clone(), club.clone()).await;
+    assert_eq!(into.0, 403, "{}", into.1);
+    assert!(!at_club.join("apps/Recipes").exists(), "nothing written");
+    for node in [ana, ben] {
+        node.net().close().await;
+    }
+}
+
+/// **A copy brings all or nothing, and never a group's cards.** Planted: written as found; Give copied from a group.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_copy_brings_all_or_nothing_and_never_a_group_s_cards() {
+    let (nodes, _dirs) = computers().await;
+    let (ana, ben) = (&nodes[0], &nodes[1]);
+    let roots = [(); 2].map(|()| tempfile::tempdir().unwrap());
+    let ([house, club], [at_house, at_club, _]) = two_groups((ana, ben), &roots).await;
+    let given = on_home(ana, "/shelf", &json!([house, ["give"]])).await;
+    assert_eq!(given.status(), 200, "{:?}", given.text().await);
+    let cards = |dir: &Path| std::fs::read_to_string(dir.join("apps/give/cards.json")).unwrap();
+    let svrngs_own = cards(&at_house);
+    std::fs::write(at_house.join("apps/give/cards.json"), "[\"house's\"]").unwrap();
+    listed(ana, &house, &["give"]).await;
+
+    let gone = json!([club, ["Money", format!("{house}/Recipes")]]);
+    let gone = on_home(ana, "/shelf", &gone).await;
+    let status = gone.status();
+    let words = gone.text().await.unwrap();
+    assert!(!status.is_success(), "{words}");
+    assert!(words.contains("has no app by that name now"), "{words}");
+    assert!(!at_club.join("apps").exists(), "nothing brought beside it");
+
+    let give = on_home(ana, "/shelf", &json!([club, [format!("{house}/give")]])).await;
+    assert_eq!(give.status(), 200, "{:?}", give.text().await);
+    assert_eq!(cards(&at_club), svrngs_own);
+    for node in [ana, ben] {
+        node.net().close().await;
+    }
+}
+
 /// `form` posted to `node`'s home page at `/reaching`, as the open's button posts it in a tab of its own
 /// (home/page/reach.js `Reach`).
 async fn reaching(node: &Node, form: String) {

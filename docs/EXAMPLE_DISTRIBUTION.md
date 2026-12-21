@@ -93,7 +93,8 @@ install offers them on day one under **Add an app**.
   a group that names its address and key sees its apps beside ours.
 - **From a group you're in:** a member of two groups copies an app from
   one group's folder to the other's. The member who brings it is whom the
-  group trusts for it. No address and no list are needed.
+  group trusts for it. No address and no list are needed ("How an app is
+  copied from another group", below).
 - **Where it came from:** an installed app's folder holds `source.json`,
   beside its own files: its name, version, license, the hash of its files,
   and where it came from (a pack's address and key, or the group and member
@@ -145,7 +146,9 @@ from another group.
 - **When:** at start and every hour, every minute while it can't be read
   (a debug build reads its checkout once, at start).
   A pack once read is kept over a later failure, since it was checked, so
-  **Add an app** works offline after one read.
+  **Add an app** works offline after one read, until svrngs restarts: it is
+  held in memory, never written down, so a svrngs started offline lists none
+  of the pack's apps until it reads the pack again.
 - **`source.json`**, written last into the app's folder:
 
   ```json
@@ -159,8 +162,10 @@ from another group.
   ```
 
   `hash` is the SHA-256 of the lines `<SHA-256 of the file>  <path>`, one
-  per file of the pack's, in its order; `look.css` and `source.json`
-  aren't among them.
+  per file written beside it, `look.css` among them and `source.json` not,
+  in the order of their paths. V1.23.0 wrote it over the pack's files
+  alone, in the pack's order; nothing reads it yet, so those stay as they
+  are.
 - **Dev builds and tests:** a debug build reads its pack from its own
   checkout's `apps/` by the same code (`crates/svrngs-node/src/pack.rs`
   `made`), at start, with no network; `from` is `{"checkout": <its
@@ -172,7 +177,50 @@ from another group.
   minute: check this computer's connection); or what it offers is refused
   (not signed by the release key, older than this svrngs, or not what its
   signed list names). The group's lends carry it as `unpacked` (app
-  contract 1.3); bringing one of the pack's apps then says the same.
+  contract 1.3); bringing one of the pack's apps then says the same. What
+  the person's other groups carry is offered all the same.
+
+### How an app is copied from another group
+
+- **Where:** the home page's **Add an app**, under the examples. It lists
+  what the person's other groups carry that this group hasn't and the shelf
+  doesn't offer, each with the group it is from, and is there when the
+  examples can't be read (`crates/svrngs-node/src/home/page/shelf.js`
+  `elsewhere`). It is made from what this computer's own page already reads
+  of each group. A phone's page holds one group and a key of its own in it,
+  so it offers none.
+- **Asked as:** `POST /shelf` takes `<the source group's id>/<the app's
+  name>` beside the shelf's plain names (`crates/svrngs-node/src/carried.rs`
+  `Ticks`).
+- **Who may:** whoever asks must stand in both groups, checked on this
+  computer at each ask, from a page or a phone. A group they aren't in is
+  refused in the same words as one that doesn't exist.
+- **What is copied:** the files the app runs as for the person asking, in the
+  group it is from: their last yes, read by hash, never what its folder holds
+  since (`carried.rs` `copied`). Every app ticked is read before any is
+  written, so one that can't be read brings none. One already in the group is
+  never written over.
+- **What isn't:** what people put in it. An app's entries are in its group's
+  record and its database is kept outside the folder, so neither is among its
+  files. Give and House rules are svrngs's own, brought from svrngs whichever
+  group is named, so the cards a group added to Give (`cards.json`) stay in
+  it. An app's `schema.sql`, `reads.txt` and `sends.txt` say how it works and
+  go with it. A file someone wrote a group's own words into by hand is one of
+  the app's files, and is copied as one.
+- **`source.json`** keeps everything the original's says (`name`, `version`,
+  `license`, `from`), with `hash` worked out again over the files copied, and
+  gains who brought it:
+
+  ```json
+  "copied": { "group": "<the source group's id>", "by": "ana", "by_key": "<their first key, hex>" }
+  ```
+
+  The group is its id, never its name: the file is read by everyone in the
+  group it lands in, and the source group's name isn't theirs to know. A copy
+  of a copy says the last one; `from` still says where the app began. An app
+  whose folder has no `source.json`, or one that doesn't read, gets `name`,
+  `hash` and `copied`, and no version, license or origin it never stated. A
+  reader takes `copied` as absent where an earlier svrngs wrote the file.
 
 ## First proof
 

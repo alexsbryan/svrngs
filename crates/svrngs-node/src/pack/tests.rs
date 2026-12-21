@@ -42,25 +42,77 @@ fn a_pack_s_file_that_climbs_is_refused_as_read() {
     );
 }
 
-/// **An install writes the app's files, then source.json: name, version, license, its files' sums' SHA-256, and
-/// where from.**
+/// The SHA-256 of `files`' `SHA256SUMS`, by path, `source.json` apart, worked out here from docs/EXAMPLE_DISTRIBUTION.md.
+fn summed(files: &AppFiles) -> String {
+    let files: std::collections::BTreeMap<_, _> = files.iter().cloned().collect();
+    let own = files.iter().filter(|(path, _)| *path != SOURCE);
+    let sums: String = own
+        .map(|(path, bytes)| format!("{}  {path}\n", update::hash(bytes)))
+        .collect();
+    update::hash(sums.as_bytes())
+}
+
+/// What `files` end with: their source.json, read.
+fn source(files: &AppFiles) -> Value {
+    let (last, text) = files.last().unwrap();
+    assert_eq!(last, SOURCE);
+    let named = files.iter().filter(|(path, _)| path == SOURCE);
+    assert_eq!(named.count(), 1, "one source.json");
+    serde_json::from_slice(text).unwrap()
+}
+
+/// **An install writes the app's files, look.css, then source.json.** Plant: `sourced` hashing before look.css joins.
 #[test]
 fn an_install_writes_the_files_then_where_they_came_from() {
     let pack = made(&apps(), "1.2.3").unwrap();
-    let from = serde_json::json!({ "pack": "https://page.invalid/get/", "key": "ab".repeat(32) });
+    let from = json!({ "pack": "https://page.invalid/get/", "key": "ab".repeat(32) });
     let held = (pack, from.clone());
     let written = installed(&held, "Money").unwrap();
-    let (last, source) = written.last().unwrap();
-    assert_eq!(last, SOURCE);
-    let source: serde_json::Value = serde_json::from_str(source).unwrap();
+    let said = json!({ "name": "Money", "version": "1.2.3", "license": "AGPL-3.0-or-later",
+        "hash": summed(&written), "from": from });
+    assert_eq!(source(&written), said);
     let money = &held.0.apps[0];
-    let sums: String = (money.files.iter())
-        .map(|(p, t)| format!("{}  {p}\n", update::hash(t.as_bytes())))
-        .collect();
-    let hash = update::hash(sums.as_bytes());
-    let said = serde_json::json!({ "name": "Money", "version": "1.2.3", "license": "AGPL-3.0-or-later",
-        "hash": hash, "from": from });
-    assert_eq!(source, said);
-    assert_eq!(written.len(), money.files.len() + 1);
+    assert_eq!(written.len(), money.files.len() + 2);
+    assert!(written.contains(&look()), "svrngs's look.css among them");
     assert_eq!(installed(&held, "Nothing"), None);
+}
+
+/// **A copy keeps its origin, and its hash is its own.** Plants: the original's hash kept; source.json replaced whole.
+#[test]
+fn a_copy_keeps_where_an_app_came_from_and_says_who_copied_it() {
+    let pack = made(&apps(), "1.2.3").unwrap();
+    let from = json!({ "pack": "https://page.invalid/get/", "key": "ab".repeat(32) });
+    let mut files = installed(&(pack, from.clone()), "Money").unwrap();
+    // A member changed its script since, and said yes to it: the hash is of what is copied, not of what was installed.
+    let script = files.iter_mut().find(|(p, _)| p == "index.js").unwrap();
+    script.1 = "// changed\n".into();
+    let by = json!({ "group": "g1", "by": "ana", "by_key": "k1" });
+    let copy = copied(files, "Money", by.clone());
+    let said = json!({ "name": "Money", "version": "1.2.3", "license": "AGPL-3.0-or-later",
+        "hash": summed(&copy), "from": from, "copied": by });
+    assert_eq!(source(&copy), said);
+
+    // Copied on: the last copy's group and member, the first pack kept.
+    let on = json!({ "group": "g2", "by": "bo", "by_key": "k2" });
+    let again = copied(copy.clone(), "Money", on.clone());
+    let mut said = source(&copy);
+    said["copied"] = on;
+    assert_eq!(source(&again), said);
+}
+
+/// **An app with no source.json that reads gets one, making nothing up.** Plant: `copied` writing none.
+#[test]
+fn a_copy_of_an_app_with_no_source_gets_one() {
+    let by = json!({ "group": "g1", "by": "ana", "by_key": "k1" });
+    for had in [None, Some("not json"), Some("[1]")] {
+        let page = ("index.html".to_string(), Bytes::from("<title>x</title>"));
+        let had = had.map(|text| (SOURCE.to_string(), Bytes::from(text)));
+        let copy = copied(
+            [page].into_iter().chain(had).collect(),
+            "Recipes",
+            by.clone(),
+        );
+        let said = json!({ "name": "Recipes", "hash": summed(&copy), "copied": by });
+        assert_eq!(source(&copy), said);
+    }
 }
