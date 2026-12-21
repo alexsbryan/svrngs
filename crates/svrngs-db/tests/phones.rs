@@ -411,6 +411,7 @@ fn a_phone_s_site_is_vouched_for_by_its_home() {
     )
     .unwrap();
     let mut nonce = [0; 16];
+    let mut versions = Vec::new();
     for title in ["eggs", "jam"] {
         let set = prepared(
             &ana,
@@ -421,6 +422,7 @@ fn a_phone_s_site_is_vouched_for_by_its_home() {
             .head
             .nonce;
         assert_eq!(carry(&ana, &set), Took::Taken);
+        versions.push(set);
     }
     let jam = json!([{ "id": "c1", "title": "jam" }]);
     assert_eq!(cards(&ana), jam);
@@ -433,6 +435,15 @@ fn a_phone_s_site_is_vouched_for_by_its_home() {
         "the gap closed on the home's call"
     );
     assert!(ask.haves.is_empty(), "nothing kept above a gap: {:?}", ask.haves);
+    for db in [&ana, &ben] {
+        assert_eq!(
+            carry(db, &versions[0]),
+            Took::Unconfirmed,
+            "an old mark is not a receipt"
+        );
+        assert_eq!(carry(db, &versions[1]), Took::Held, "the surviving signature is known");
+        assert_eq!(cards(db), jam, "a retry cannot undo the newer value");
+    }
 
     let set = prepared(
         &ana,
@@ -658,4 +669,86 @@ fn every_effect_a_phone_signs_follows_from_its_own_ops() {
     assert_eq!(all, json!([{ "id": "c1", "title": "eggs", "col": null }]));
     let notes = json!(ana.read("SELECT note FROM claims", &[]).unwrap())["rows"].clone();
     assert_eq!(notes, json!([{ "note": "two" }]));
+}
+
+// Fixture evidence only. No claim that a converged group can bind one key to two people.
+#[test]
+fn an_exact_phone_retry_reports_the_retained_disposition() {
+    let ((_a, ana), (_b, ben), (dir, cy)) = (board(1), board(2), board(3));
+    let who = bo().1;
+    let ops = json!([{ "insert":"claims", "row":{"person_key":who,"item":"ice"} }]);
+    let encoded = prepared(&ana, &ops);
+    let Ok(Asked::Carry(line)) = svrngs_db::asked(&json!({"carry":encoded})) else {
+        panic!()
+    };
+    let missing = Binds::new([], 4 << 20);
+    let other = svrngs_core::actor_of(&SigningKey::from_bytes(&[1; 32]));
+    let different = Binds::new(
+        [(who.clone(), other.clone(), false), (other.clone(), other, false)],
+        4 << 20,
+    );
+    let same = bound();
+    let apply = |db: &Db, binds: &Binds| db.carry(line.clone(), binds).unwrap();
+    assert_eq!(apply(&ana, &same), Took::Taken);
+    assert_eq!(apply(&ana, &same), Took::Held);
+    assert_eq!(apply(&ben, &missing), Took::NotYet);
+    assert_eq!(apply(&ben, &same), Took::Taken);
+    assert_eq!(apply(&cy, &different), Took::Refused);
+    assert_eq!(
+        apply(&cy, &different),
+        Took::Refused,
+        "exact retry preserves the refusal"
+    );
+    assert_eq!(apply(&cy, &missing), Took::Refused, "proof survives missing evidence");
+
+    let ops = json!([{ "insert":"cards", "row":{"id":"c1","title":"milk"} }]);
+    let mut asked = asked(&ops, &ana.prepare(&ops, (&who, &same)).unwrap());
+    asked.seq = line.head.seq.get();
+    let twin = signed(&asked).unwrap();
+    let Ok(Asked::Carry(twin)) = svrngs_db::asked(&json!({"carry":twin})) else {
+        panic!()
+    };
+    assert_eq!(cy.carry(twin.clone(), &different).unwrap(), Took::Unconfirmed);
+    let synced = svrngs_db::Call {
+        sets: vec![twin.clone()],
+        ..Default::default()
+    };
+    assert_eq!(cy.ingest(&synced, &different, None).unwrap()[0].1, Took::Twin);
+    drop(cy);
+    let cy = States::new(dir.path(), SigningKey::from_bytes(&[3; 32]))
+        .open("g", "board", None)
+        .unwrap();
+    assert_eq!(cy.carry(twin, &different).unwrap(), Took::Held, "this twin was applied");
+    assert_eq!(
+        apply(&cy, &different),
+        Took::Refused,
+        "the twin did not change the refusal"
+    );
+    assert_eq!(cards(&cy), json!([{ "id": "c1", "title": "milk" }]));
+    let claims = |db: &Db| json!(db.read("SELECT item FROM claims", &[]).unwrap())["rows"].clone();
+    assert_eq!(claims(&ana), json!([{ "item": "ice" }]));
+    assert_eq!(claims(&ben), claims(&ana));
+    assert_eq!(claims(&cy), json!([]));
+}
+
+#[test]
+fn a_phone_set_waits_for_schema_before_confirming() {
+    let (home, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let wide = SCHEMA.replace("col TEXT DEFAULT 'todo'", "col TEXT");
+    let ana = States::new(home.path(), SigningKey::from_bytes(&[1; 32]))
+        .open("g", "board", Some(&wide))
+        .unwrap();
+    let states = States::new(other.path(), SigningKey::from_bytes(&[2; 32]));
+    let narrow = wide.replace(", col TEXT", "");
+    let ben = states.open("g", "board", Some(&narrow)).unwrap();
+    let set = prepared(&ana, &json!([{ "insert":"cards", "row":{"id":"ice","col":"done"} }]));
+    assert_eq!(carry(&ben, &set), Took::NotYet);
+    assert!(ben.ask().unwrap().marks.is_empty());
+    states.widen(&ben, &wide).unwrap();
+    assert_eq!(carry(&ben, &set), Took::Taken);
+    assert_eq!(carry(&ben, &set), Took::Held);
+    assert_eq!(
+        json!(ben.read("SELECT col FROM cards", &[]).unwrap())["rows"],
+        json!([{ "col": "done" }])
+    );
 }

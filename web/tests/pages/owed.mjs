@@ -3,7 +3,7 @@
 // the phone's page (again.test.mjs `phone`), a carried app's page
 // (carried.test.mjs `open`), a link's dial (join.test.mjs), the group's
 // page on a phone (group-page.test.mjs), a one-use open's page
-// (session-open.test.mjs) and House rules (apps/canon/house-page.test.mjs).
+// (session-open.test.mjs) and House rules (apps/house-rules/house-page.test.mjs).
 // Settled is one hop with nothing owed; what the page waits on the clock
 // for is not owed, and a law waits for that itself.
 

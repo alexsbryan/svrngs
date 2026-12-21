@@ -151,7 +151,10 @@ async fn an_app_appends_on_loopback_and_the_woken_round_carries_it_to_b() {
         .send()
         .await
         .expect("A's record answers on loopback");
-    assert_eq!(answer.status(), axum::http::StatusCode::OK);
+    crate::common::contract_case!(
+        "append",
+        assert_eq!(answer.status(), axum::http::StatusCode::OK)
+    );
     let out: serde_json::Value = answer.json().await.unwrap();
     let id = out["id"].as_str().unwrap().to_string();
     assert_eq!(out["actor"], actor_of(&signing(1)), "A's computer signs");
@@ -167,6 +170,24 @@ async fn an_app_appends_on_loopback_and_the_woken_round_carries_it_to_b() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     timing::timing("woken-round-carried", since.elapsed(), None);
+    let log = app()
+        .get(format!(
+            "http://{}/v1/rail/log?namespace={NS}",
+            b.api_addr()
+        ))
+        .asked_as_you()
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(log.status(), 200);
+    let log: serde_json::Value = log.json().await.unwrap();
+    let recorded = b.rail().admission(NS).unwrap();
+    crate::common::contract_case!(
+        "log",
+        assert_eq!(log["ops"], serde_json::to_value(recorded.wire()).unwrap())
+    );
+    assert_eq!(log["namespace"], NS);
+    assert!(log["ops"].to_string().contains(&id), "{log}");
     for n in [&a, &b] {
         n.net().close().await;
     }
@@ -276,7 +297,10 @@ async fn the_people_read_lists_a_and_b_with_their_keys() {
         serde_json::json!({ "person": "bo", "key": actor_of(&signing(2)), "person_key": actor_of(&signing(2)), "joined": bo_joined, "device": "computer" }),
     ];
     want.sort_by_key(|p| p["key"].as_str().unwrap().to_string());
-    assert_eq!(out["people"], serde_json::Value::from(want), "{out}");
+    crate::common::contract_case!(
+        "people",
+        assert_eq!(out["people"], serde_json::Value::from(want), "{out}")
+    );
     a.net().close().await;
 }
 
@@ -447,11 +471,11 @@ async fn a_pushes_on_loopback_and_b_drains_the_payload() {
 
     let (status, out) = push(&a, NS, b"AQID".to_vec()).await;
     assert_eq!(status, 200, "{out}");
-    assert_eq!(out["delivered"], 1, "{out}");
+    crate::common::contract_case!("livePush", assert_eq!(out["delivered"], 1, "{out}"));
     assert_eq!(out["peers"][0]["node"], actor_of(&signing(2)), "{out}");
     assert_eq!(out["peers"][0]["name"], "bo", "{out}");
 
-    assert_eq!(drained(&b, NS).await, ["AQID"]);
+    crate::common::contract_case!("liveDrain", assert_eq!(drained(&b, NS).await, ["AQID"]));
     assert!(drained(&b, NS).await.is_empty(), "a drain empties");
     assert!(drained(&a, NS).await.is_empty(), "A does not hear itself");
     for n in [&a, &b] {
@@ -612,7 +636,7 @@ async fn an_app_has_this_computers_key_sign_its_bytes() {
     let (key, sig) = (out["key"].as_str().unwrap(), out["sig"].as_str().unwrap());
     assert_eq!(key, actor_of(&signing(1)), "the key that signs its acts");
     let notes = svrngs_core::app::App::parse("notes").unwrap();
-    assert!(notes.check(key, b"line 812", sig), "{out}");
+    crate::common::contract_case!("sign", assert!(notes.check(key, b"line 812", sig), "{out}"));
     assert!(!notes.check(key, b"line 813", sig));
     for not in ["Notes", "no:tes", ""] {
         let answer = sign(not).send().await.unwrap();
@@ -630,6 +654,62 @@ async fn an_app_has_this_computers_key_sign_its_bytes() {
         403,
         "a page is refused"
     );
+}
+
+#[tokio::test]
+async fn a_program_reads_the_source_the_lender_showed() {
+    use svrngs_node::lend::{self, LendName};
+    use svrngs_node::source::{disk, Yes};
+
+    let state = tempfile::tempdir().unwrap();
+    let source = tempfile::tempdir().unwrap();
+    let node = start(1, &state).await;
+    hold(&node, NS, 1);
+    let file = source.path().join("plotter.mjs");
+    std::fs::write(&file, "// plots\n").unwrap();
+    let (root, id) = disk::root(source.path(), None).unwrap();
+    let walked = disk::walk(source.path(), &root, None).unwrap();
+    let name = LendName::parse("plotter").unwrap();
+    let yes = Yes::of(source.path().to_path_buf(), id, &walked, [NS.into()].into());
+    let lends = lend::lends_dir(state.path());
+    std::fs::create_dir_all(&lends).unwrap();
+    let terms = json!({ "port": 9, "kind": "plotter", "groups": [NS] });
+    std::fs::write(lends.join("plotter.json"), terms.to_string()).unwrap();
+
+    let api = node.api_addr();
+    let key = actor_of(&signing(1));
+    let route = format!("/v1/source?namespace={NS}&key={key}&name={name}");
+    let ask = |path: &str| {
+        app()
+            .get(format!("http://{api}{path}"))
+            .asked_as_you()
+            .send()
+    };
+    let unshown = ask(&route).await.unwrap();
+    assert_eq!(unshown.status(), 403);
+    assert_eq!(unshown.headers()["x-svrngs-refused"], "kept");
+    assert!(unshown
+        .text()
+        .await
+        .unwrap()
+        .contains("doesn't show plotter's code"));
+
+    assert!(disk::keep(state.path(), &name, &yes, 1).unwrap());
+    let listed = ask(&route).await.unwrap();
+    assert_eq!(listed.status(), 200);
+    let listed: serde_json::Value = listed.json().await.unwrap();
+    assert_eq!(listed["files"][0]["path"], "plotter.mjs", "{listed}");
+    assert_eq!(listed["person"], "ada", "{listed}");
+    let read = ask(listed["files"][0]["read"].as_str().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(read.status(), 200);
+    let read: serde_json::Value = read.json().await.unwrap();
+    crate::common::contract_case!(
+        "source",
+        assert_eq!(read["text"], std::fs::read_to_string(&file).unwrap())
+    );
+    node.net().close().await;
 }
 
 /// An answer's `x-svrngs-contract`, by its `headers`, none where it has none.
@@ -688,7 +768,10 @@ async fn each_route_the_contract_names_says_its_version_and_svrngs_own_say_none(
         .asked_as_you();
     let document = document.send().await.unwrap();
     assert_eq!(document.headers()["content-type"], "application/yaml");
-    assert_eq!(document.text().await.unwrap(), svrngs_contract::DOCUMENT);
+    crate::common::contract_case!(
+        "contract",
+        assert_eq!(document.text().await.unwrap(), svrngs_contract::DOCUMENT)
+    );
     let home = format!("svrngs.localhost:{}", api.port());
     for (host, path) in [
         (None, "/v1/removals"),
@@ -743,6 +826,12 @@ async fn a_deprecated_route_says_so_on_each_use_and_is_counted() {
             told(answer.headers()),
             Some(svrngs_contract::CONTRACT.to_string())
         );
+        let words: serde_json::Value = answer.json().await.unwrap();
+        assert_eq!(words["kind"], "gone", "{words}");
+        assert!(
+            words["error"].as_str().unwrap().contains("GET /v1/groups"),
+            "{words}"
+        );
     }
     let own = app()
         .post(format!("http://{api}/v1/folders"))
@@ -755,7 +844,10 @@ async fn a_deprecated_route_says_so_on_each_use_and_is_counted() {
         "POST /v1/folders is svrngs's own"
     );
     let uses = svrngs_node::going::read(dir.path()).unwrap();
-    assert_eq!(uses["GET /v1/folders"]["a program"].0, 2, "{uses:?}");
+    crate::common::contract_case!(
+        "folders",
+        assert_eq!(uses["GET /v1/folders"]["a program"].0, 2, "{uses:?}")
+    );
 }
 
 /// **A program writes as its person outside every folder app's part** (INTERFACE §15.7 row 7). Planted: a record in
@@ -811,6 +903,10 @@ async fn a_program_writes_nothing_in_a_folder_app_s_part_and_says_no_yes_to_its_
         (
             "a void of Money's entry",
             json!({ "op": "correct", "corrects": paid, "replacement": null }),
+        ),
+        (
+            "a replacement in Money's part, even when correcting my own",
+            json!({ "op": "correct", "corrects": mine, "replacement": { "kind": "Money/paid" } }),
         ),
         (
             "a yes to Money's files",

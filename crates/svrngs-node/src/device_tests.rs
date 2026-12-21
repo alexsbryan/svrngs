@@ -374,7 +374,7 @@ async fn a_device_paired_by_its_code_lets_in_this_computer_alone_and_is_lent() {
     let root = tempfile::tempdir().unwrap();
     let (node, _lamp, device) = met(async |_| pairing("ab-12").await).await;
     let pipes = pipes_in(node, root.path()).await;
-    let shared = super::shared(&pipes, asked(device, "ab-12")).await.unwrap();
+    let shared = shared(&pipes, asked(device, "ab-12")).await.unwrap();
     assert_eq!(
         (shared.this_computer, shared.anyone),
         (Admits::Lets, Ok(Admits::Refuses))
@@ -389,7 +389,7 @@ async fn a_wrong_or_spent_pairing_code_is_refused_in_words_and_nothing_is_lent()
     let root = tempfile::tempdir().unwrap();
     let (node, _lamp, device) = met(async |_| pairing("ab-12").await).await;
     let pipes = pipes_in(node, root.path()).await;
-    let wrong = super::shared(&pipes, asked(device.clone(), "zz-99"))
+    let wrong = shared(&pipes, asked(device.clone(), "zz-99"))
         .await
         .unwrap_err();
     assert!(
@@ -398,12 +398,10 @@ async fn a_wrong_or_spent_pairing_code_is_refused_in_words_and_nothing_is_lent()
     );
     let other = Arc::new(IrohTransport::new(loopback(Vec::new()).await));
     let elsewhere = pipes_in(other, tempfile::tempdir().unwrap().path()).await;
-    super::shared(&elsewhere, asked(device.clone(), "ab-12"))
+    shared(&elsewhere, asked(device.clone(), "ab-12"))
         .await
         .unwrap();
-    let spent = super::shared(&pipes, asked(device, "ab-12"))
-        .await
-        .unwrap_err();
+    let spent = shared(&pipes, asked(device, "ab-12")).await.unwrap_err();
     assert!(spent.contains("paired with another key already"), "{spent}");
     assert!(spent.contains("Unpair it at the device"), "{spent}");
     assert!(lend::read(root.path(), &LendName::parse("lamp").unwrap())
@@ -476,7 +474,7 @@ async fn a_pipe_unbound_at_start_is_bound_when_the_device_is_shared_again() {
     mode(0o755);
     let mut again = asked(device, "unused");
     again.pair = None;
-    let shared = super::shared(&pipes, again).await.unwrap();
+    let shared = shared(&pipes, again).await.unwrap();
     #[expect(
         clippy::disallowed_methods,
         reason = "a test: the local program a pipe serves, no share's port"
@@ -495,4 +493,76 @@ async fn no_throwaway_key_leaves_whether_it_lets_in_anyone_unjudged() {
     let (_node, _lamp, device) = met(async |key| lamp(key).await).await;
     let unjudged = super::anyone(Err("no socket".into()), &device).await;
     assert_eq!(unjudged, Err("no socket".into()));
+}
+
+#[tokio::test]
+async fn page_reviews_without_pairing_then_creates_once_and_keeps_the_code_out_of_replies() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, _lamp, device) = met(async |_| pairing("ab-12").await).await;
+    let pipes = pipes_in(node, dir.path()).await;
+    let line = format!("svrngs share {} --alpn {ALPN}", String::from(device.ticket));
+    for bad in [
+        format!("{line} --group other"),
+        format!("{line} --pair a ; exit"),
+        format!("{line}\n{line}"),
+        format!("{line}\n--pair code"),
+        "svrngs share bad --alpn a".to_owned(),
+    ] {
+        assert!(super::from_line(&bad).is_err());
+    }
+    assert!(super::from_line(&line).unwrap().pair.is_none());
+    let parsed = |code| super::from_line(&format!("share: {line} --pair {code}")).unwrap();
+    let preview = parsed("ab-12");
+    assert!(lend::read(dir.path(), &preview.name).unwrap().is_none());
+    let wrong = super::from_page(&pipes, parsed("zz-99"), vec!["g".into()])
+        .await
+        .unwrap_err();
+    assert!(!wrong.contains("zz-99"));
+    let first = super::from_page(&pipes, parsed("ab-12"), vec!["g".into()])
+        .await
+        .unwrap();
+    assert!(!first.to_string().contains("ab-12"));
+    assert!(!first.to_string().contains("endpoint"));
+    let rev = lend::revision(dir.path(), &preview.name).unwrap();
+    assert!(
+        super::from_page(&pipes, parsed("ab-12"), vec!["another".into()])
+            .await
+            .is_err()
+    );
+    assert_eq!(lend::revision(dir.path(), &preview.name).unwrap(), rev);
+}
+
+async fn shared(pipes: &super::Pipes, asked: super::Asked) -> Result<super::Shared, String> {
+    super::install(pipes, asked, super::Entry::Command).await
+}
+
+#[tokio::test]
+async fn the_page_shares_an_already_authorized_endpoint_without_a_code() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, _device, device) = met(async |key| lamp(key).await).await;
+    let pipes = pipes_in(node, dir.path()).await;
+    let line = format!("svrngs share {} --alpn {ALPN}", String::from(device.ticket));
+    let ask = super::from_line(&line).unwrap();
+    let name = ask.name.clone();
+    let outcome = super::from_page(&pipes, ask, vec!["g".into()])
+        .await
+        .unwrap();
+    assert!(outcome["said"]
+        .as_str()
+        .unwrap()
+        .contains("accepted this computer"));
+    assert!(!outcome.to_string().contains("Paired"));
+    let saved = lend::read(dir.path(), &name).unwrap().unwrap();
+    let port = saved.port().unwrap();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test connects to the saved pipe on loopback"
+    )]
+    let mut tcp = tokio::net::TcpStream::connect(("127.0.0.1", port.get()))
+        .await
+        .unwrap();
+    tcp.write_all(ASK).await.unwrap();
+    let mut answer = String::new();
+    tcp.read_to_string(&mut answer).await.unwrap();
+    assert!(answer.ends_with("the lamp is on, bo"), "{answer}");
 }

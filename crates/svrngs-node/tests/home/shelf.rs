@@ -62,7 +62,7 @@ async fn the_shelf_brings_each_app_with_its_look_and_house_rules_with_canon() {
     let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     assert_eq!(
         std::fs::read(folder.join("apps/House-rules/vendor/canon.js")).unwrap(),
-        std::fs::read(repo.join("apps/canon/vendor/canon.js")).unwrap(),
+        std::fs::read(repo.join("apps/house-rules/vendor/canon.js")).unwrap(),
         "House rules brings canon's build as vendored"
     );
     let (mut listed, t0) = (Vec::new(), std::time::Instant::now());

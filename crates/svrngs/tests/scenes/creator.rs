@@ -182,7 +182,7 @@ async fn creator(engine: Engine) {
         computer["later"][0]
             .as_str()
             .unwrap()
-            .contains("as you in Garden,"),
+            .contains("read and write only its own entries, as you in Garden."),
         "{computer:#}"
     );
     let phone = page.to_string();
@@ -194,7 +194,7 @@ async fn creator(engine: Engine) {
         ]),
     )
     .await;
-    assert!(words(&shown).contains("read and write only its own entries"));
+    assert!(words(&shown).contains("read and write only its own entries, as you in Garden."));
     record(
         &scene,
         &mut report,

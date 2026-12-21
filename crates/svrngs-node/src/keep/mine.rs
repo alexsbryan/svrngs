@@ -177,6 +177,26 @@ impl Keep {
         })
     }
 
+    fn change_mine(
+        &self,
+        name: &Name,
+        expected: Program,
+        want: Option<Want>,
+    ) -> Result<(), String> {
+        let named = name.clone();
+        self.control.change(
+            name,
+            Box::new(move |was| {
+                let same = was == Some(&expected);
+                tracing::debug!(target: "keep", name = named.as_str(), same, "keep: whether the personal edit still names the program it read");
+                if !same {
+                    return Err(format!("{} changed here, so nothing was changed.", named.as_str()));
+                }
+                Ok(want.map(|want| Program { want, ..expected }))
+            }),
+        )
+    }
+
     /// Run: `asked` kept as `name` on `port`, started now and at login (before login where `at_boot`); verified, or
     /// removed and said why.
     pub fn run(
@@ -217,6 +237,7 @@ impl Keep {
             want: Want::Running { starts: 1 },
             origin: mine(),
         };
+        let expected = program.clone();
         let already = format!("{n} already runs here, and svrngs never replaces it. To run another command as {n}, press Remove {n} under What you lend, then run this again.");
         self.control.change(
             name,
@@ -242,7 +263,7 @@ impl Keep {
             return Ok(format!("svrngs runs {n} now. It comes back {}.", back()));
         }
         let (ended, said) = self.os.ended(name);
-        self.control.change(name, Box::new(|_| Ok(None)))?;
+        self.change_mine(name, expected, None)?;
         self.settled(name)?;
         Err(waits.unwrap_or_else(|| unverified(port, ready, ended, said)))
     }
@@ -270,13 +291,7 @@ impl Keep {
             (Action::Remove, _) => None,
         };
         tracing::debug!(target: "keep", name = name.as_str(), ?action, ?want, running, "keep: a person's press on a program's row");
-        let edit = move |was: Option<&Program>| {
-            Ok(want.and(was.cloned()).map(|p| Program {
-                want: want.unwrap_or(p.want),
-                ..p
-            }))
-        };
-        self.control.change(name, Box::new(edit))?;
+        self.change_mine(name, program, want)?;
         let report = self.settled(name)?;
         match report.failed.get(name) {
             Some(why) => Err(format!(

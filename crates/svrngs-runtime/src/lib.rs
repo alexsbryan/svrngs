@@ -165,6 +165,16 @@ impl RingRail {
         journal.admission(&journal.roster_file()?)
     }
 
+    fn author<'a>(&'a self, namespace: &'a str, roster: &'a Roster) -> Result<Author<'a>, RailError> {
+        Ok(Author {
+            signer: self.signer(),
+            roster,
+            namespace,
+            now: now_unix(namespace)?,
+            data_an_hour: self.bounds().data_an_hour.get(),
+        })
+    }
+
     /// Decides `command` under the group's write lock and writes what it asks
     /// for, signed by this computer at the clock's time.
     pub fn commit<C: Command>(
@@ -174,13 +184,7 @@ impl RingRail {
     ) -> Result<Result<Recorded, Refused<C::Refusal>>, RailError> {
         let journal = self.journal(namespace)?;
         let roster = journal.roster_file()?;
-        let author = Author {
-            signer: self.signer(),
-            roster: &roster,
-            namespace,
-            now: now_unix(namespace)?,
-            data_an_hour: self.bounds().data_an_hour.get(),
-        };
+        let author = self.author(namespace, &roster)?;
         let done = svrngs_core::commit(&*journal, command, &author);
         if matches!(&done, Ok(Ok(recorded)) if !recorded.is_empty()) {
             self.wrote(namespace);
@@ -195,14 +199,30 @@ impl RingRail {
         namespace: &str,
         command: &C,
     ) -> Result<Result<Recorded, C::Refusal>, RailError> {
-        match self.commit(namespace, command)? {
+        self.said(namespace, self.commit(namespace, command)?)
+    }
+
+    fn not_in(&self, namespace: &str) -> RailError {
+        RailError::NotInRoster {
+            actor: actor_of(self.signer()),
+            namespace: namespace.to_string(),
+        }
+    }
+
+    fn said<T, E>(&self, namespace: &str, result: Result<T, Refused<E>>) -> Result<Result<T, E>, RailError> {
+        match result {
             Ok(recorded) => Ok(Ok(recorded)),
             Err(Refused::Command(why)) => Ok(Err(why)),
-            Err(Refused::NoStanding) => Err(RailError::NotInRoster {
-                actor: actor_of(self.signer()),
-                namespace: namespace.to_string(),
-            }),
+            Err(Refused::NoStanding) => Err(self.not_in(namespace)),
             Err(Refused::Older) => Err(RailError::Older),
+            Err(Refused::TooMany) => Err(RailError::Rejected(format!(
+                "This computer can write at most {} entries in a group at once. Split the batch.",
+                self.bounds().data_an_hour
+            ))),
+            Err(Refused::TooLarge) => Err(RailError::Rejected(format!(
+                "One entry in a group's record holds at most {} MiB, and this is more. Split it.",
+                svrngs_core::LINE_MOST >> 20
+            ))),
             Err(Refused::Uncounted(why)) => Err(RailError::Rejected(why.to_string())),
             Err(Refused::Paced { retry_after }) => Err(RailError::Paced { retry_after }),
         }

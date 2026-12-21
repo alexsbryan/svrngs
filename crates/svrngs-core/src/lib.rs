@@ -40,8 +40,7 @@ mod view;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
-use alloc::string::String;
-use alloc::string::ToString;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 /// The key an act is signed with ([`sign_act`]): the one signer. A `RingSigner` trait until arch-core, dropped since
@@ -53,7 +52,8 @@ pub use act_set::ActSet;
 pub use admit::{admit, body_json, Admission, AdmittedOp, GapClass, RailGap};
 pub use authority::{approve_in_open, ApprovalFault};
 pub use command::{
-    commit, Author, Authored, Command, Held, Kept, Recorded, Refused, Store, Tip, Uncounted,
+    authored, commit, Author, Authored, Command, Held, Kept, Recorded, Refused, Store, Tip,
+    Uncounted, LINE_MOST,
 };
 pub use membership::*;
 pub use pace::{Bounds, Recent, DATA_AN_HOUR};

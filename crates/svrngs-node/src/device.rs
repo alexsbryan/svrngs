@@ -365,16 +365,24 @@ async fn paired(net: &dyn Net, device: &Device, code: &PairCode) -> Result<(), S
     };
     let asked = tokio::time::timeout(crate::door::bound::CONNECT_WITHIN, asked).await;
     let answer = String::from_utf8_lossy(&answer);
-    let status = answer.split_whitespace().nth(1).unwrap_or_default();
+    let first = answer.lines().next().unwrap_or_default();
+    let mut head = first.split_ascii_whitespace();
+    let http = matches!(head.next(), Some("HTTP/1.0" | "HTTP/1.1"));
+    let status = head.next().unwrap_or_default();
+    let accepted = http && matches!(status.as_bytes(), [b'2', b'0'..=b'9', b'0'..=b'9']);
     let said = answer
         .split_once("\r\n\r\n")
         .map_or("", |(_, body)| body.trim());
-    tracing::debug!(target: "device", device = id, ?asked, status, said, "device: its pairing code sent, and what it answered");
-    match (asked, status.starts_with('2')) {
+    tracing::debug!(target: "device", device = id, ?asked, accepted, "device: its pairing code sent, and whether accepted");
+    match (asked, accepted) {
         (Ok(Ok(_)), true) => Ok(()),
-        (Ok(Ok(_)), false) if !status.is_empty() => Err(format!("The device {id} didn't take that pairing code ({status}: {said}). Nothing was lent.")),
+        (Ok(Ok(_)), false) if !status.is_empty() => Err(format!(
+            "The device {id} didn't take that pairing code ({status}: {said}). Nothing was lent."
+        )),
         _ => match net.device_admits(device).await {
-            (Admits::Refuses, why) => Err(format!("The device {id} closed the connection without taking the code (\"{why}\"): it may be paired with another key already. Unpair it at the device, as its own instructions say, then share it again with the new code it prints. Nothing was lent.")),
+            (Admits::Refuses, why) => Err(format!(
+                "The device {id} closed the connection without taking the code (\"{why}\"): it may be paired with another key already. Unpair it at the device, as its own instructions say, then share it again with the new code it prints. Nothing was lent."
+            )),
             _ => Err(off),
         },
     }
@@ -402,29 +410,135 @@ pub struct Shared {
     pub anyone: Result<Admits, String>,
 }
 
+// Only the device's printed fields cross this boundary. An audience always comes from the local chooser.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Offer {
+    line: String,
+    groups: Option<Vec<String>>,
+}
+
+fn from_line(line: &str) -> Result<Asked, &'static str> {
+    let bad = "Copy the device’s complete share line, without extra options.";
+    let line = line.strip_prefix("share:").unwrap_or(line);
+    if line.contains(['\r', '\n']) {
+        return Err(bad);
+    }
+    let parts: Vec<_> = line.split_ascii_whitespace().take(8).collect();
+    let ["svrngs", "share", ticket, "--alpn", protocol, rest @ ..] = parts.as_slice() else {
+        return Err(bad);
+    };
+    let pair = match rest {
+        [] => None,
+        ["--pair", code] => Some(PairCode::try_from(code.to_string()).map_err(|_| bad)?),
+        _ => return Err(bad),
+    };
+    let device = Device {
+        ticket: Ticket::try_from(ticket.to_string()).map_err(|_| bad)?,
+        alpn: DeviceAlpn::try_from(protocol.to_string()).map_err(|_| bad)?,
+    };
+    let name = LendName::parse(&format!("device-{}", device.short())).map_err(|_| bad)?;
+    Ok(Asked {
+        device,
+        pair,
+        name,
+        kind: Program::parse("device").map_err(|_| bad)?,
+        groups: Vec::new(),
+    })
+}
+
+/// A preview parses the line locally. Only a separate confirmation with a current audience may contact the device.
+pub(crate) async fn offer(
+    State(at): State<crate::node::Asking>,
+    Json(input): Json<Offer>,
+) -> Result<Json<serde_json::Value>, Response> {
+    let no = |why: &str| refuse(Kind::Closed, why);
+    let ask = from_line(&input.line).map_err(no)?;
+    let Some(groups) = input.groups else {
+        tracing::debug!(target:"device", device=ask.device.short(),"device: preview only");
+        return Ok(Json(
+            serde_json::json!({"id":ask.device.short(),"alpn":ask.device.alpn,"pair":ask.pair.is_some()}),
+        ));
+    };
+    if groups.is_empty() {
+        return Err(no("Choose a group before sharing."));
+    }
+    crate::home::chosen(&at, &groups)?;
+    from_page(&at.pipes, ask, groups)
+        .await
+        .map(Json)
+        .map_err(|why| no(&why))
+}
+
+async fn from_page(
+    pipes: &Pipes,
+    mut ask: Asked,
+    groups: Vec<String>,
+) -> Result<serde_json::Value, String> {
+    let paired = ask.pair.is_some();
+    ask.groups = groups;
+    let shared = install(pipes, ask, Entry::Page).await?;
+    let said = shared.checks(paired);
+    Ok(serde_json::json!({"name":shared.name,"said":said}))
+}
+
+impl Shared {
+    /// Report the three independent observations the same way on the page and at the command line.
+    pub fn checks(&self, paired: bool) -> String {
+        use Admits::{Lets, Off, Refuses};
+        let key = &self.key;
+        let paired = if paired { "Paired. " } else { "" };
+        let local = match self.this_computer {
+            Lets => "The device accepted this computer.".to_owned(),
+            Refuses => {
+                format!("The device refused this computer. Allow this key on the device: {key}")
+            }
+            Off => {
+                format!("The device didn't answer. Check its power, network and allowed key: {key}")
+            }
+        };
+        let other = match &self.anyone {
+            Ok(Lets) => format!("Another key connected too. Keep the ticket private or allow only this key: {key}"),
+            Ok(Refuses) => "A second key was refused.".to_owned(),
+            Ok(Off) => "No answer for a second key. Its access is unknown.".to_owned(),
+            Err(why) => format!("svrngs couldn't check whether this device lets in anyone who has its ticket ({why}). It is lent all the same."),
+        };
+        format!("{paired}{local}\n{other}\n")
+    }
+}
+
+enum Entry {
+    Command,
+    Page,
+}
+
 /// [`ROUTE`]: `asked` lent as a page at a pipe of this node's, its name's pipe kept if it is a device already.
 pub(crate) async fn share(
     State(at): State<crate::node::Asking>,
     Json(asked): Json<Asked>,
 ) -> Response {
-    match shared(&at.pipes, asked).await {
+    match install(&at.pipes, asked, Entry::Command).await {
         Ok(shared) => Json(shared).into_response(),
         Err(words) => refuse(Kind::Closed, words),
     }
 }
 
-async fn shared(pipes: &Pipes, asked: Asked) -> Result<Shared, String> {
+async fn install(pipes: &Pipes, asked: Asked, entry: Entry) -> Result<Shared, String> {
     let (dir, name) = (&pipes.0.dir, asked.name.clone());
+    // Observe the revision before checking absence. A concurrent offer cannot replace the winner.
+    let rev = lend::revision(dir, &name).map_err(|e| e.to_string())?;
     let had = lend::read(dir, &name).map_err(|e| e.to_string())?;
     let kept = had.as_ref().and_then(Lend::device).map(|(port, _)| port);
     tracing::debug!(target: "device", lend = %name, had = had.is_some(), ?kept, "device: a share by ticket, its pipe kept where it is a device already");
+    if had.is_some() && matches!(entry, Entry::Page) {
+        return Err(format!(
+            "{name} is already in use. Check This computer before sharing again."
+        ));
+    }
     if had.is_some() && kept.is_none() {
         return Err(format!(
             "{name} is already lent from a port here: give this device another name with --name"
         ));
-    }
-    if let Some(code) = &asked.pair {
-        paired(pipes.0.net.as_ref(), &asked.device, code).await?;
     }
     let (listener, port) = match kept {
         Some(port) => (None, port),
@@ -435,6 +549,15 @@ async fn shared(pipes: &Pipes, asked: Asked) -> Result<Shared, String> {
             (Some(listener), port)
         }
     };
+    if let Some(code) = &asked.pair {
+        let failed = "Pairing wasn’t confirmed. Nothing shared. Check power, the code and which computer is paired.";
+        paired(pipes.0.net.as_ref(), &asked.device, code)
+            .await
+            .map_err(|why| match entry {
+                Entry::Command => why,
+                Entry::Page => failed.into(),
+            })?;
+    }
     let lend = Lend {
         name: name.clone(),
         source: Source::Device(port, asked.device.clone()),
@@ -444,9 +567,13 @@ async fn shared(pipes: &Pipes, asked: Asked) -> Result<Shared, String> {
             ..Terms::default()
         },
     };
-    let rev = lend::revision(dir, &name).map_err(|e| e.to_string())?;
-    lend::publish(dir, lend, rev, (lend::Credentials::Replace(None), false))
-        .map_err(|e| e.to_string())?;
+    lend::publish(dir, lend, rev, (lend::Credentials::Replace(None), false)).map_err(|e| {
+        if asked.pair.is_some() {
+            format!("Paired, but could not save the share. {e}")
+        } else {
+            e.to_string()
+        }
+    })?;
     let port = match listener {
         Some(listener) => {
             pipes.hold(name.clone(), listener);

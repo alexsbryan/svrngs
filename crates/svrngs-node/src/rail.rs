@@ -14,17 +14,18 @@ use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
+use serde_json::Value;
 
 // Every refusal of the record's is the app contract's one shape (door.rs `refuse`), its finer word in `refused`.
 use crate::door::{refusal, refuse, refuse_with, Kind};
-use crate::folder::carried::{budget_refused, line_spent, Budgeted, Handled};
+use crate::folder::carried::{line_spent, Handled};
 use crate::live::{push_ephemeral, LivePeer};
 use crate::node::dialled;
 use crate::register::{Member, Standing};
 use crate::{actor_of, Person, RailAct, RailError, RingRail};
 use eudoxia_community::lend::live;
 use svrngs_contract::RecordWord::{self, *};
-use svrngs_core::{Append, VISIT_AHEAD};
+use svrngs_core::{Admission, Append, Command, VISIT_AHEAD};
 
 /// What the doors read: the journals and the live lane's buffer, filled by [`crate::ring_routes::ring_live`].
 /// Journal-change notices are startup's.
@@ -104,7 +105,7 @@ pub(crate) fn standing_of(
 
 /// The people in a group as an app reads them: one row per key with person, hex key, first key, join time and
 /// `computer` or `browser`; one shape for all.
-pub(crate) fn standing_json(s: &BTreeMap<String, Member>) -> serde_json::Value {
+pub(crate) fn standing_json(s: &BTreeMap<String, Member>) -> Value {
     s.iter()
         .map(|(key, m)| svrngs_contract::PeopleRow {
             person: &m.person,
@@ -119,7 +120,7 @@ pub(crate) fn standing_json(s: &BTreeMap<String, Member>) -> serde_json::Value {
 
 /// Who is visiting `r`'s group now from the fold's visits (GUESTS §5), and whether `me` hosts each; `None` when the
 /// clock can't be read, never nobody.
-pub(crate) fn visiting(r: &crate::register::Register, me: &str) -> Option<Vec<serde_json::Value>> {
+pub(crate) fn visiting(r: &crate::register::Register, me: &str) -> Option<Vec<Value>> {
     let now = crate::door::unix_now()?;
     let live = (r.visits.iter()).filter(|(_, g)| live(g.span(&r.cut), now, VISIT_AHEAD));
     let on = live.map(|(id, g)| {
@@ -139,54 +140,107 @@ pub(crate) fn visiting(r: &crate::register::Register, me: &str) -> Option<Vec<se
     Some(on)
 }
 
-/// POST /v1/rail/append signs one act; seq, signature, time and id are the door's. Writes only as this computer's
-/// person (WHAT_CAN_ACT_AS_YOU.md §4).
-pub(crate) async fn append_act(
+/// Which door asked for an entry. Only a local program supplies a general record body.
+pub(crate) enum Purpose<'a> {
+    Program(&'a Value),
+    Yes(&'a str),
+    Stop(&'a str),
+}
+
+struct Local<'a> {
+    namespace: &'a str,
+    actor: String,
+    purpose: Purpose<'a>,
+}
+
+pub(crate) fn parse(body: &Value) -> Result<RailAct, Response> {
+    RailAct::from_json(body.clone()).map_err(|e| refuse(Kind::Path, e.to_string()))
+}
+
+impl Command for Local<'_> {
+    type Refusal = Response;
+    fn decide(&self, read: &Admission) -> Result<Vec<RailAct>, Response> {
+        let namespace = self.namespace;
+        let act = match self.purpose {
+            Purpose::Program(body) => {
+                let part = read.write_app(body);
+                let theirs = |p: &str| read.runs().brought.contains_key(p);
+                tracing::debug!(target: "rails", namespace, ?part, "rail: a program asked to write in this part");
+                if body["op"] == "runs" || part.is_some_and(theirs) {
+                    return Err(refused(namespace, NotItsPart, NOT_ITS_PART));
+                }
+                stamp(read, &self.actor, namespace, body)?;
+                let act = parse(body)?;
+                if read.charged_app(&act).is_some_and(theirs) {
+                    return Err(refused(namespace, NotItsPart, NOT_ITS_PART));
+                }
+                act
+            }
+            Purpose::Yes(app) => crate::folder::carried::version(read, app)?,
+            Purpose::Stop(visit) => {
+                let held = &read.membership().visits;
+                let hosted = held
+                    .iter()
+                    .find(|(id, g)| id.to_string() == visit && g.host == self.actor);
+                tracing::debug!(target: "home", namespace, visit, hosts = hosted.is_some(), "home: only the host stops a visit");
+                let (id, _) =
+                    hosted.ok_or_else(|| refuse(Kind::Closed, "you host no such visit here"))?;
+                RailAct::Correct {
+                    corrects: id.clone(),
+                    replacement: None,
+                }
+            }
+        };
+        Append { act }.decide(read).map_err(|_| {
+            tracing::debug!(target: "rails", namespace, "rail: refused — the register's acts and a seal are not an app's to write");
+            refused(namespace, NotAnAppAct, "an app writes records and corrections; admitting, removing, inviting and sealing are not an app's")
+        })
+    }
+}
+
+pub(crate) fn local(rail: &RingRail, namespace: &str, purpose: Purpose<'_>) -> Response {
+    let actor = actor_of(rail.signer());
+    let command = Local {
+        namespace,
+        actor,
+        purpose,
+    };
+    one(rail, namespace, "This computer", command)
+}
+
+pub(crate) fn one(
     rail: &RingRail,
     namespace: &str,
-    body: serde_json::Value,
-    budget: Option<(&crate::lend::AppName, &str, usize)>,
+    who: &str,
+    command: impl Command<Refusal = Response>,
 ) -> Response {
-    if let Err(refusal) = stamp(rail, namespace, &body) {
-        return refusal;
+    match rail.commit_said(namespace, &command) {
+        Ok(Err(no)) => no,
+        Ok(Ok(recorded)) => match recorded.lines() {
+            [op] => written(namespace, op),
+            _ => refuse(Kind::Fault, "The record returned no unique entry."),
+        },
+        Err(e) => failed(who, e),
     }
-    // Taken as a `Value`, not `Json<RailAct>`, so a refusal is the rail's sentence, not axum's (ARCH §10.6). An app's
-    // seal is refused (WHO_KNOWS_WHOM §3).
-    let append = match RailAct::from_json(body) {
-        Ok(act) => Append { act },
-        Err(e) => return refuse(Kind::Path, e.to_string()),
+}
+
+fn written(namespace: &str, op: &svrngs_core::Op<svrngs_core::SignedOp>) -> Response {
+    // The whole op rides beside the flat fields, so a client speaking the rail's types reads back an
+    // `Op<SignedOp>` without re-deriving it (ARCH §10.6).
+    let out = svrngs_contract::Written {
+        id: &op.id,
+        seq: op.kind.seq,
+        actor: &op.actor,
+        ts_unix: op.ts_unix,
+        namespace,
+        op,
     };
-    let done = match budget {
-        Some((app, key, n)) => rail.commit_said(namespace, &Budgeted(append, app, key, n)),
-        None => rail.commit_said(namespace, &append).map(|d| d.map_err(Ok)),
-    };
-    if let (Ok(Err(Err(wait))), Some((app, ..))) = (&done, budget) {
-        return budget_refused(app.as_str(), *wait);
-    }
-    match done {
-        Ok(Err(_)) => {
-            tracing::debug!(target: "rails", namespace, "rail: refused — the register's acts and a seal are not an app's to write");
-            refused(
-                namespace,
-                NotAnAppAct,
-                "an app writes records and corrections; admitting, removing, inviting and sealing are not an app's",
-            )
-        }
-        Ok(Ok(recorded)) => {
-            let op = &recorded.lines()[0];
-            // The whole op rides beside the flat fields, so a client speaking the rail's types reads back an
-            // `Op<SignedOp>` without re-deriving it (ARCH §10.6).
-            let out = svrngs_contract::Written {
-                id: &op.id,
-                seq: op.kind.seq,
-                actor: &op.actor,
-                ts_unix: op.ts_unix,
-                namespace,
-                op,
-            };
-            Json(out).into_response()
-        }
-        Err(RailError::NotInRoster { actor, namespace }) => {
+    Json(out).into_response()
+}
+
+pub(crate) fn failed(who: &str, error: RailError) -> Response {
+    match error {
+        RailError::NotInRoster { actor, namespace } => {
             // `kind` carries the refusal typed, not only as prose: the KV pump's defer-on-not-in-roster must survive
             // the dial without sentence matching (ARCH 9).
             tracing::debug!(target: "rails", namespace = %namespace, actor = %actor, "rail: refused — this computer's key does not stand in the group");
@@ -196,45 +250,37 @@ pub(crate) async fn append_act(
             said.namespace = Some(namespace);
             refuse_with(said)
         }
-        Err(RailError::Rejected(why)) => refuse(Kind::Path, why),
-        Err(RailError::Paced { retry_after }) => {
-            tracing::debug!(target: "rails", namespace, retry_after, "rail: refused — this computer has written its data lines for the hour");
-            let who = budget.map_or("This computer", |(app, ..)| app.as_str());
+        RailError::Rejected(why) => refuse(Kind::Path, why),
+        RailError::Paced { retry_after } => {
+            tracing::debug!(target: "rails", who, retry_after, "rail: refused — this computer has written its data lines for the hour");
             let words = format!("{who} is writing faster than the group allows, so this computer waits before it writes more. It can write again in {retry_after} seconds.");
             crate::folder::carried::wait_refused(words, retry_after)
         }
-        Err(e) => refuse(Kind::Fault, e.to_string()),
+        e => refuse(Kind::Fault, e.to_string()),
     }
 }
 
 /// Whether the body names only this computer's own person, if anyone: a
 /// name that is not one is `not_a_name`, and anyone else's `not_yours`.
-fn stamp(rail: &RingRail, namespace: &str, body: &serde_json::Value) -> Result<(), Response> {
-    let raw = match body.get("on_behalf_of") {
-        None | Some(serde_json::Value::Null) => return Ok(()),
-        Some(serde_json::Value::String(raw)) => raw,
-        Some(other) => {
-            tracing::debug!(target: "rails", namespace, named = %other, "rail: refused — on_behalf_of is not text");
-            return Err(refused(
-                namespace,
-                NotAName,
-                "on_behalf_of names a person, as text",
-            ));
-        }
+fn stamp(read: &Admission, me: &str, namespace: &str, body: &Value) -> Result<(), Response> {
+    let Some(name) = body.get("on_behalf_of").filter(|n| !n.is_null()) else {
+        return Ok(());
     };
+    let raw = name.as_str().ok_or_else(|| {
+        tracing::debug!(target: "rails", namespace, named = %name, "rail: refused — on_behalf_of is not text");
+        refused(namespace, NotAName, "on_behalf_of names a person, as text")
+    })?;
     let named = Person::parse(raw).map_err(|why| {
         tracing::debug!(target: "rails", namespace, raw, why = %why, "rail: refused — on_behalf_of is not a name");
         refused(namespace, NotAName, format!("on_behalf_of is not a name: {why}"))
     })?;
-    let read = rail.admission(namespace).ok();
-    let me = actor_of(rail.signer());
-    let own = (read.as_ref()).and_then(|a| Some(a.membership().person_of(&me)?.1.clone()));
+    let own = read.membership().person_of(me).map(|(_, p)| p);
     tracing::debug!(target: "rails", namespace, %named, own = ?own, "rail: a program here writes as this computer's own person, or nobody's");
     match own {
-        Some(own) if own == named => Ok(()),
+        Some(own) if own == &named => Ok(()),
         own => Err(refused(namespace, NotYours, format!(
             "This computer writes only as {}. Another person's entry is signed on their own phone or computer.",
-            own.as_ref().map_or("its own person", Person::as_str)
+            own.map_or("its own person", Person::as_str)
         ))),
     }
 }
@@ -255,37 +301,42 @@ pub(crate) async fn carry(
     let id = svrngs_core::derive_id(&line, &group);
     let signed =
         id == line.id && svrngs_core::Ed25519Verifier.verify(&line.actor, &id, &line.kind.sig);
-    let read = rail.admission(&group).ok();
     let held =
         (line.kind.grant.as_ref()).is_none_or(|p| svrngs_core::authority::held(p, &line.actor));
-    let stands =
-        (read.as_ref()).is_some_and(|a| a.membership().standing.contains(line.stands_as()));
-    tracing::debug!(target: "rails", group, %id, signer = %line.actor, as_ = line.stands_as(), by = ?by.map(|d| d.actor()), signed, held, stands, "rail: a line a device signed, carried here unchanged, or why not");
-    if !(signed && held && stands) {
-        let why = format!("This entry was not signed by anyone in {group}.");
-        return refused(&group, NotSigned, why);
+    let allowed = |read: &svrngs_core::Admission, known: bool| {
+        let stands = read.membership().standing.contains(line.stands_as());
+        tracing::debug!(target: "rails", group, %id, signer = %line.actor, as_ = line.stands_as(), by = ?by.map(|d| d.actor()), signed, held, stands, "rail: a line a device signed, carried here unchanged, or why not");
+        if !(signed && held && stands) {
+            let why = format!("This entry was not signed by anyone in {group}.");
+            return Err(refused(&group, NotSigned, why));
+        }
+        // A folder change is sent by the computer holding its bytes (synced.rs `step`); no device carries one here.
+        if matches!(line.kind.act, svrngs_core::RailAct::Synced { .. }) {
+            tracing::debug!(target: "rails", group, %id, signer = %line.actor, "rail: refused — a folder change, which only its own computer sends");
+            let why = "A change to a shared folder is sent by the computer that holds its files.";
+            return Err(refused(&group, NotCarried, why));
+        }
+        if line.kind.grant.as_ref().is_some_and(|p| p.op.is_none())
+            && !read.membership().counts(&id)
+        {
+            tracing::debug!(target: "rails", group, %id, signer = %line.actor, "rail: refused — a holder's line naming no approved content, which the group's copy here does not already count");
+            let why = "An app's new entry needs its person's approval of that exact content.";
+            return Err(refused(&group, NotApproved, why));
+        }
+        if !known {
+            if let Some(no) = line_spent(read, &line) {
+                return Err(no);
+            }
+        }
+        Ok(())
+    };
+    match rail.carry(&group, &line, allowed) {
+        Ok(Ok(counted)) => {
+            Json(serde_json::json!({ "id": id, "counted": counted })).into_response()
+        }
+        Ok(Err(no)) => no,
+        Err(e) => refuse(Kind::Fault, e.to_string()),
     }
-    // A folder change is sent by the computer holding its bytes (synced.rs `step`); no device carries one here.
-    if matches!(line.kind.act, svrngs_core::RailAct::Synced { .. }) {
-        tracing::debug!(target: "rails", group, %id, signer = %line.actor, "rail: refused — a folder change, which only its own computer sends");
-        let why = "A change to a shared folder is sent by the computer that holds its files.";
-        return refused(&group, NotCarried, why);
-    }
-    if line.kind.grant.as_ref().is_some_and(|p| p.op.is_none())
-        && read.as_ref().is_none_or(|a| !a.membership().counts(&id))
-    {
-        tracing::debug!(target: "rails", group, %id, signer = %line.actor, "rail: refused — a holder's line naming no approved content, which the group's copy here does not already count");
-        let why = "An app's new entry needs its person's approval of that exact content.";
-        return refused(&group, NotApproved, why);
-    }
-    if let Some(no) = read.as_ref().and_then(|a| line_spent(a, &line)) {
-        return no;
-    }
-    if let Err(e) = rail.ingest_all(&group, std::slice::from_ref(&line)) {
-        return refuse(Kind::Fault, e.to_string());
-    }
-    let counted = (rail.admission(&group)).is_ok_and(|a| a.membership().counts(&id));
-    Json(serde_json::json!({ "id": id, "counted": counted })).into_response()
 }
 
 /// The record's refusal of something in `namespace`: `word`, its finer word, under its `Kind`, at that word's status.
@@ -314,13 +365,13 @@ pub async fn log(
             "the group's acts could not be written out",
         ));
     };
-    let gaps: Vec<serde_json::Value> = admission
+    let gaps: Vec<Value> = admission
         .gaps()
         .iter()
         .map(|g| {
             let mut v = serde_json::to_value(g).unwrap_or_default();
             if let Some(obj) = v.as_object_mut() {
-                obj.insert("message".into(), serde_json::Value::String(g.to_string()));
+                obj.insert("message".into(), Value::String(g.to_string()));
             }
             v
         })
@@ -354,18 +405,11 @@ pub async fn people(
 pub async fn append(
     State(api): State<RailApi>,
     Query(q): Query<RailQuery>,
-    Json(body): Json<serde_json::Value>,
+    Json(body): Json<Value>,
 ) -> Handled {
     let namespace = namespace_of(&q)?;
     standing_of(&api.rail, &namespace)?;
-    let read = (api.rail.admission(&namespace)).map_err(|e| refuse(Kind::Fault, e.to_string()))?;
-    let part = read.write_app(&body);
-    let theirs = part.is_some_and(|p| read.runs().brought.contains_key(p)) || body["op"] == "runs";
-    tracing::debug!(target: "rails", namespace, ?part, theirs, "rail: a program's act as its person, refused in a folder app's part or as a yes to an app's files");
-    if theirs {
-        return Err(refused(&namespace, NotItsPart, NOT_ITS_PART));
-    }
-    Ok(append_act(&api.rail, &namespace, body, None).await)
+    Ok(local(&api.rail, &namespace, Purpose::Program(&body)))
 }
 
 /// Why a program's act is refused as [`NotItsPart`]: what a folder app keeps is its page's and its person's to write.

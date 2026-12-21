@@ -137,6 +137,12 @@ step() {  # step <name> <command...>
   # SVRNGS_ONE could-not-judge where it passed (2026-12-03), and
   # the cheap steps run before the whole run empties the notes, below.
   rm -f "$unjudged" "$unran"
+  # Only an unfiltered tests step covers every operation. Each run starts without receipts.
+  local SVRNGS_CASES
+  if [ "$name" = tests ] && [ -z "${SVRNGS_RUN:-}" ]; then
+    SVRNGS_CASES=$(mktemp -d "$PWD/target/contract-cases.XXXXXXXX") || exit 1
+    export SVRNGS_CASES
+  fi
   git ls-files --others --exclude-standard >/tmp/svrngs-check.$$.untracked
   times >/tmp/svrngs-check.$$.cpu
   # Without fd 9, the lock, so it goes when this shell does, whatever a step leaves running (docs/CHECKS.md).
@@ -155,6 +161,9 @@ step() {  # step <name> <command...>
   if [ $status != 0 ] && [ -z "$left" ] && ((SECONDS - began < limit)); then
     SVRNGS_STEP=$name timeout "$limit" python3 scripts/again.py "$name" /tmp/svrngs-check.$$ "$@" 9>&- >/tmp/svrngs-check.$$.again 2>&1 && status=0
     cat /tmp/svrngs-check.$$.again >>/tmp/svrngs-check.$$
+  fi
+  if [ -n "${SVRNGS_CASES:-}" ]; then
+    python3 scripts/contract.py --cases "$SVRNGS_CASES" >>/tmp/svrngs-check.$$ 2>&1 || status=1
   fi
   if [ $status = 0 ] && [ -s "$unran" ]; then verdict=never-ran; echo "never-ran  $name ($((SECONDS - began)) s): $(cat "$unran")"; failed=1
   elif [ $status = 0 ] && [ -s "$unjudged" ]; then verdict=could-not-judge; echo "could-not-judge $name ($((SECONDS - began)) s): $(cat "$unjudged")"
@@ -270,9 +279,9 @@ step "web rustfmt and clippy" scripts/build-web.sh --lint
 # nothing else builds, each in a target of its own under target/: a target
 # two checkouts share runs the first one's binaries. House rules' wrapper
 # of canon-core, held to rustfmt and clippy for its wasm against canon at
-# its pin (apps/canon/build.sh, its target/canon/); and Doc's bundle, built
+# its pin (apps/house-rules/build.sh, its target/canon/); and Doc's bundle, built
 # apart from its pins and held to the bytes vendored (apps/doc/bundle/build.sh).
-step "canon's page" bash apps/canon/build.sh --check
+step "canon's page" bash apps/house-rules/build.sh --check
 step "doc bundle" sh apps/doc/bundle/build.sh --check
 # The page in a browser, by name: it builds the page, runs a relay
 # and a node on 127.0.0.1 and drives Playwright, each test in the engine

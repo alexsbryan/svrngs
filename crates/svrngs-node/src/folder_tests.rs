@@ -75,3 +75,56 @@ fn a_walked_path_is_named_by_slashes_everywhere() {
     assert_eq!(as_synced(&rel), "apps/Board/app.js");
     assert!(svrngs_core::SyncPath::parse(&as_synced(&rel)).is_ok());
 }
+
+/// A directory notify left unwatched is watched once its parent is said made. Planted: `watch_made` watching nothing.
+#[test]
+#[cfg(target_os = "linux")]
+fn a_directory_notify_left_unwatched_is_watched_once_made() {
+    use notify::Watcher as _;
+    let root = tempfile::tempdir().unwrap();
+    let (made, under) = (root.path().join("a"), root.path().join("a/b"));
+    std::fs::create_dir_all(&under).unwrap();
+    let (tx, told) = std::sync::mpsc::channel();
+    let mut w = notify::recommended_watcher(move |e| drop(tx.send(e))).unwrap();
+    w.watch(root.path(), notify::RecursiveMode::Recursive)
+        .unwrap();
+    // The race's end, planted: `a` watched, `b` under it not, so a change in `b` is never told.
+    w.unwatch(&under).unwrap();
+    let _w = synced::watch_made(w, vec![made]);
+    let file = under.join("f");
+    std::fs::write(&file, b"changed").unwrap();
+    let wait = std::time::Duration::from_secs(10);
+    let told = loop {
+        match told.recv_timeout(wait) {
+            Ok(Ok(e)) if e.paths.contains(&file) => break true,
+            Ok(_) => continue,
+            Err(_) => break false,
+        }
+    };
+    assert!(told, "a change in {} was never told", under.display());
+}
+
+/// A path the OS names through a linked directory is not the folder's, as in the walk; its scope still is. Planted:
+/// `look_at` reading through a link.
+#[test]
+#[cfg(unix)]
+fn a_path_named_through_a_link_is_never_the_folder_s() {
+    let root = tempfile::tempdir().unwrap();
+    let (dir, outside) = (root.path().join("Shared"), root.path().join("outside"));
+    std::fs::create_dir_all(dir.join("own")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.txt"), b"secret").unwrap();
+    std::fs::write(dir.join("own/kept.txt"), b"kept").unwrap();
+    std::os::unix::fs::symlink(&outside, dir.join("notes")).unwrap();
+    let paths = ["notes/secret.txt", "notes", "own/kept.txt"]
+        .map(|p| dir.join(p))
+        .into();
+    let (found, scopes) = Folders::look_at(&dir, &paths).unwrap();
+    let found: Vec<&str> = found.iter().map(|(rel, ..)| rel.as_str()).collect();
+    assert_eq!(
+        found,
+        ["own/kept.txt"],
+        "only the file reached through the folder's own directories"
+    );
+    assert_eq!(scopes, ["notes", "notes/secret.txt", "own/kept.txt"]);
+}

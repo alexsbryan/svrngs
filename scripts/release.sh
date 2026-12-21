@@ -187,6 +187,9 @@ build() {
   windows "$bins"
   SVRNGS_WINDOWS_RELEASE="$bins/setup.json" heavy scripts/build-web.sh --out "$SITE" 2>&1 | tee -a "$LOG" >&2 || unbuilt
   mv "$bins/get" "$SITE/get"
+  # The phone's app as svrngs-mobile's android/sign.sh leaves it on this Mac, with android.json, the version it checks for.
+  local android=${SVRNGS_ANDROID:-$(dirname "$PWD")/svrngs-mobile/android/out}
+  if [ -s "$android/android.json" ]; then cp "$android/svrngs-android.apk" "$android/android.json" "$SITE/get/"; else say "no $android/android.json, so $TAG's page offers no Android app"; fi
   rm -r "$bins"
   cp web/vercel.json "$SITE/vercel.json"
   printf 'TAG=%q\nCOMMIT=%q\nSITE=%q\nLOG=%q\n' "$TAG" "$COMMIT" "$SITE" "$LOG" >"$STATE"

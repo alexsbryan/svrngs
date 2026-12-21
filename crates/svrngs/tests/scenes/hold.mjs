@@ -35,6 +35,7 @@
 //     {"shown": selector}                       until it is on the page and
 //                                               a person can see it
 //     {"fill": selector, "value"}               type into it, as a paste
+//     {"select": selector, "value"}             choose the option of that value
 //     {"press": key, "on": selector}            a key pressed in it
 //     {"tab": words, "until"?: re}              follow the link with those
 //                                               words to the tab it opens,
@@ -42,8 +43,10 @@
 //                                               on; answered as `goto` is
 //     {"grows": ms}                             until the page's words grow
 //                                               twice, read every 250 ms
-//     {"shot": name, "say", "at"?: selector}    the page as a person sees it,
-//                                               as borrow.mjs takes one
+//     {"shot": name, "say", "at"?: selector, "block"?: "end"}
+//                                               the page as a person sees it,
+//                                               as borrow.mjs takes one, `at`
+//                                               mid-screen, or at its foot
 //   {"do": "film", "who", "account", "password", "film", "server"}
 //                                               on Jellyfin's page, signed in
 //                                               as `account` if it asks, the
@@ -160,6 +163,7 @@ async function step(person, s) {
     return;
   }
   if (s.check) return page.locator(s.check).first().check({ timeout: HANG_GUARD_MS });
+  if (s.uncheck) return page.locator(s.uncheck).first().uncheck({ timeout: HANG_GUARD_MS });
   if (s.see)
     return page
       .locator(s.see)
@@ -167,7 +171,12 @@ async function step(person, s) {
       .waitFor({ timeout: Math.max(s.within ?? 0, HANG_GUARD_MS) });
   if (s.shown)
     return page.locator(s.shown).first().waitFor({ state: 'visible', timeout: HANG_GUARD_MS });
+  // What an input holds, as its person would copy it (airlock.rs: the request a lend page gives its lender).
+  if (s.read)
+    return { value: await page.locator(s.read).first().inputValue({ timeout: HANG_GUARD_MS }) };
   if (s.fill) return page.locator(s.fill).first().fill(s.value, { timeout: HANG_GUARD_MS });
+  if (s.select)
+    return page.locator(s.select).first().selectOption(s.value, { timeout: HANG_GUARD_MS });
   if (s.press) return page.locator(s.on).first().press(s.press, { timeout: HANG_GUARD_MS });
   if (s.tab) {
     const [tab] = await Promise.all([
@@ -202,7 +211,7 @@ async function step(person, s) {
     if (s.at) {
       const at = page.locator(s.at).first();
       await at.waitFor({ timeout: HANG_GUARD_MS });
-      await at.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await at.evaluate((e, block) => e.scrollIntoView({ block }), s.block ?? 'center');
     }
     shots += 1;
     const name = `${String(shots).padStart(2, '0')}-${s.shot}.png`;

@@ -176,8 +176,9 @@ async fn read(door: Door, lend: Lend, key: Key, (size, validator): (u64, Valid))
     let asked = Request::get(&key.target).body(Body::empty());
     let mut asked = asked.expect("a target the door sent");
     *asked.headers_mut() = key.head.clone();
-    let answer = send_to((&door, &lend), asked).await;
-    let whole = answer.ok().filter(|a| {
+    // The door's own read for the store, no person's use: nothing to judge again at its handoff.
+    let answer = send_to((&door, &lend), asked, || Ok(())).await;
+    let whole = answer.ok().and_then(Result::ok).filter(|a| {
         let shaped = unix_now().and_then(|t| shape(a.status(), a.headers(), t).ok());
         a.status() == StatusCode::OK && shaped.as_ref() == Some(&(size, validator.clone()))
     });

@@ -337,10 +337,13 @@ async fn a_carried_app_opens_one_lend_of_its_group_and_no_more() {
     let followed = to(2, "notes", false).await;
     let label = svrngs_core::pass::Label::of(signing(2).verifying_key().as_bytes(), "notes");
     let plain = format!("http://{label}.localhost:{}/", ana.api_addr().port());
-    assert_eq!(
-        (followed.status().as_u16(), &followed.headers()["location"]),
-        (303, &plain.parse::<axum::http::HeaderValue>().unwrap()),
-        "sent on to the lend's plain origin, no code, capability or proof in it"
+    crate::common::contract_case!(
+        "openLend",
+        assert_eq!(
+            (followed.status().as_u16(), &followed.headers()["location"]),
+            (303, &plain.parse::<axum::http::HeaderValue>().unwrap()),
+            "sent on to the lend's plain origin, no code, capability or proof in it"
+        )
     );
     for node in [cy, ben, ana] {
         node.net().close().await;
@@ -386,15 +389,21 @@ async fn an_app_reads_only_its_own_acts_and_writes_only_as_the_person() {
         .json()
         .await
         .unwrap();
-    assert_eq!(
-        read["ops"],
-        json!([]),
-        "Events reads none of Money's acts:\n{read:#}"
+    crate::common::contract_case!(
+        "readActs",
+        assert_eq!(
+            read["ops"],
+            json!([]),
+            "Events reads none of Money's acts:\n{read:#}"
+        )
     );
 
     let as_ben = json!({ "op": { "kind": "Money/expense", "amount_cents": 1 }, "on_behalf_of": "ben", "by": "ben" });
     let posted = at(cy, &events, "POST", "/svrngs/acts", Some(as_ben)).await;
-    assert!(posted.status().is_success(), "{:?}", posted.text().await);
+    crate::common::contract_case!(
+        "writeAct",
+        assert!(posted.status().is_success(), "{:?}", posted.text().await)
+    );
     let read: Value = at(cy, &events, "GET", "/svrngs/acts", None)
         .await
         .json()
@@ -1673,38 +1682,7 @@ async fn a_phone_s_line_past_the_app_s_budget_is_refused() {
         let at = format!("http://{}/carry", bridge.local_addr());
         http().post(at).json(&json!([group, line])).send()
     };
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64
-        + 1;
-    let act = |n: usize| {
-        RailAct::from_json(
-            json!({ "op": "record", "payload": { "kind": "Money/expense", "n": n } }),
-        )
-        .unwrap()
-    };
-    let mut lines = Vec::new();
-    let mut prev = None;
-    for n in 0..=WRITES_AN_HOUR {
-        let line = svrngs_core::sign_act(
-            &signing(2),
-            &group,
-            now,
-            n as u64,
-            prev.clone(),
-            act(n),
-            None,
-            None,
-            None,
-        );
-        prev = Some(line.id.clone());
-        lines.push(line);
-    }
-    // Replicate the prefix in one batch: hundreds of HTTP round trips under
-    // load can outlast a refill, so they would no longer describe a burst.
-    let prefix = &lines[..WRITES_AN_HOUR - 1];
-    assert_eq!(ana.rail().ingest_all(&group, prefix).unwrap(), prefix.len());
+    let (now, lines) = at_last_slot(ana, &group);
     assert_eq!(
         carry(&lines[WRITES_AN_HOUR - 1]).await.unwrap().status(),
         200
@@ -2233,7 +2211,10 @@ async fn a_carried_app_sends_one_method_to_one_exact_path() {
     let embed = |path| ("POST", label.as_str(), path);
     let (status, word, said) = sent(ana, &origin, embed("/v1/embeddings"), texts("a film")).await;
     assert_eq!((status, word.as_str()), (200, ""), "{said}");
-    assert_eq!(said, r#"{"data":[{"embedding":[0.5,0.25]}]}"#);
+    crate::common::contract_case!(
+        "sendLend",
+        assert_eq!(said, r#"{"data":[{"embedding":[0.5,0.25]}]}"#)
+    );
     let first = asked.lock().unwrap().clone();
     assert_eq!(first.len(), 1, "{first:#?}");
     let head = first[0].to_ascii_lowercase();
@@ -2294,8 +2275,15 @@ async fn a_yes_to_reading_never_covers_a_send() {
         (&json!(["POST /v1/embeddings"]), &json!(false)),
         "never preticked but by a yes that named it: {open}"
     );
-    let (status, _, said) = sent(ana, &origin, ("GET", &label, "/v1/models"), None).await;
-    assert_eq!(status, 200, "a read goes: {said}");
+    let (status, word, said) = sent(ana, &origin, ("GET", &label, "/v1/models"), None).await;
+    crate::common::contract_case!(
+        "readLend",
+        assert_eq!(
+            (status, word.as_str(), said.as_str()),
+            (200, "", r#"{"data":[{"embedding":[0.5,0.25]}]}"#)
+        )
+    );
+    assert!(asked.lock().unwrap()[0].starts_with("GET /v1/models HTTP/1.1\r\n"));
     for told in [
         json!({ "said": "yes", "at": 1, "lends": [label] }),
         json!({ "said": "yes", "at": 1, "lends": [label], "sends": [] }),
@@ -2390,6 +2378,7 @@ async fn a_carried_taste_sends() {
         refused: Vec::new(),
         upload: None,
         reads: Vec::new(),
+        declares: Default::default(),
         asks: None,
         sign_in: false,
         readers: false,
@@ -2906,7 +2895,7 @@ async fn a_carried_page_is_told_each_lend_it_reads_at_its_own_origin() {
     let (nodes, _dirs, origin, label, asked, _group) = sending(64, yes).await;
     let ana = &nodes[0];
     let told = at(ana, &origin, "GET", "/svrngs-reads", None).await;
-    assert_eq!(told.status(), 200);
+    crate::common::contract_case!("readLends", assert_eq!(told.status(), 200));
     let told: Value = told.json().await.unwrap();
     let address = format!("{origin}svrngs-lend/{label}/");
     let ben = actor_of(&signing(2));
@@ -3005,7 +2994,7 @@ async fn an_app_keeps_its_own_database_at_its_origin() {
         .header("host", host)
         .header("accept", "text/event-stream");
     let stream = ask.asked_as_you().sent().await.unwrap();
-    assert_eq!(stream.status(), 200);
+    crate::common::contract_case!("watchSql", assert_eq!(stream.status(), 200));
     let mut events = stream.into_body();
     let fresh = next_event(&mut events).await;
     assert_eq!(
@@ -3015,7 +3004,10 @@ async fn an_app_keeps_its_own_database_at_its_origin() {
     );
 
     let milk = json!({ "write": [{ "insert": "cards", "row": { "id": "c1", "title": "milk" } }] });
-    assert_eq!(sql(ana, &origin, milk).await, (200, json!({ "count": 1 })));
+    crate::common::contract_case!(
+        "askSql",
+        assert_eq!(sql(ana, &origin, milk).await, (200, json!({ "count": 1 })))
+    );
     let pushed = next_event(&mut events).await;
     assert_eq!(
         pushed["rows"],
@@ -4510,4 +4502,106 @@ async fn a_folder_change_is_never_carried() {
     for node in &nodes {
         node.net().close().await;
     }
+}
+
+/// Two independent holders approving expenses as the same person at the last slot.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_last_slot_is_shared_by_a_persons_holders() {
+    use svrngs_core::pass::{Label, Pass};
+    let (nodes, _dirs) = computers().await;
+    let (ana, ben) = (&nodes[0], &nodes[1]);
+    let group = found("house", 42, ana, &[(ben, 2)]);
+    let bridge = bridge_as(&signing(2), ana, svrngs_core::alpn::Alpn::Member).await;
+    let carry = |line: &svrngs_core::Op<svrngs_core::SignedOp>| {
+        let at = format!("http://{}/carry", bridge.local_addr());
+        http().post(at).json(&json!([group, line])).send()
+    };
+    let (now, _) = at_last_slot(ana, &group);
+    let app = Label::carried("Money", &group);
+    let approver = signing(8);
+    let trial = |seed: u8| {
+        let holder = signing(seed);
+        let p = Pass::approvable(
+            &signing(2),
+            &actor_of(&holder),
+            (app.clone(), vec![]),
+            now + 600,
+            Some(actor_of(&approver)),
+        );
+        let sign = |pass| {
+            svrngs_core::sign_act(
+                &holder,
+                &group,
+                now,
+                0,
+                None,
+                expense(300 + seed as usize),
+                None,
+                None,
+                Some(pass),
+            )
+        };
+        let grant = p.approve(&approver, &sign(p.clone()), &group, now).unwrap();
+        sign(grant)
+    };
+
+    let (left, right) = (trial(9), trial(10));
+    let (a, b) = tokio::join!(carry(&left), carry(&right));
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert_ne!(a.status(), b.status(), "exactly one approval fits");
+    let (won, lost) = if a.status() == 200 {
+        (&left, b)
+    } else {
+        (&right, a)
+    };
+    assert_eq!(lost.status(), 429);
+    let replay = carry(won).await.unwrap();
+    let reply: Value = replay.json().await.unwrap();
+    assert_eq!(reply["id"], json!(won.id));
+    assert_eq!(reply["counted"], true);
+    let read = ana.rail().admission(&group).unwrap();
+    let person = actor_of(&signing(2));
+    assert_eq!(read.writes_wait("Money", &person, 1, now), 18);
+    assert_eq!(read.writes_wait("Money", &person, 1, now + 18), 0);
+    assert_eq!(read.writes_wait("Money", &actor_of(&signing(1)), 1, now), 0);
+    assert_eq!(read.writes_wait("Other", &person, 1, now), 0);
+    assert_eq!(holds(ana, &group, "Money/").await, WRITES_AN_HOUR);
+    for node in &nodes {
+        node.net().close().await;
+    }
+}
+
+fn expense(n: usize) -> RailAct {
+    RailAct::from_json(json!({ "op": "record", "payload": { "kind": "Money/expense", "n": n } }))
+        .unwrap()
+}
+
+fn at_last_slot(ana: &Node, group: &str) -> (i64, Vec<svrngs_core::Op<svrngs_core::SignedOp>>) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64
+        + 1;
+    let mut lines = Vec::new();
+    let mut prev = None;
+    for n in 0..=WRITES_AN_HOUR {
+        let line = svrngs_core::sign_act(
+            &signing(2),
+            group,
+            now,
+            n as u64,
+            prev.clone(),
+            expense(n),
+            None,
+            None,
+            None,
+        );
+        prev = Some(line.id.clone());
+        lines.push(line);
+    }
+    // Replicate the prefix in one batch: hundreds of HTTP round trips under
+    // load can outlast a refill, so they would no longer describe a burst.
+    let prefix = &lines[..WRITES_AN_HOUR - 1];
+    assert_eq!(ana.rail().ingest_all(group, prefix).unwrap(), prefix.len());
+    (now, lines)
 }

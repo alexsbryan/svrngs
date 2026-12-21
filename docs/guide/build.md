@@ -255,8 +255,18 @@ your app is left off the list until it's fixed.
   for nobody else until they press **Open the new version**. Your own change
   runs for you at once, so you can edit and reload; once someone else's
   change is in it too, you're asked like everyone.
+- **Grow your entries by a new kind, never a new field.** Until everyone
+  says yes, older and newer copies read the same entries. An older copy
+  drops an entry with a field it doesn't know, or reads it wrong; an entry
+  of a kind it doesn't know, it skips and says so. Events keeps `event` as
+  it was and puts a start, details and cancelling in a second kind, `plan`.
 - **Check an entry before you send it**, as Money and Events do: it stays
   in the record for good.
+- **Change what an entry means with a new kind.** People run the version
+  they last said yes to, so an older copy reads your new entries. Money's
+  exact split is its own kind, `exact`, because an older Money would read
+  an `expense` with parts as an even split; a kind it doesn't know it says
+  it can't read.
 - **Keep your files out of svrngs's paths.** Every path at your app's
   address that starts `svrngs/`, `svrngs-` or `.svrngs/` is svrngs's, for
   the calls in [the reference](#the-reference) and ones to come.
@@ -426,9 +436,34 @@ they can't be forged through svrngs.
 | `x-svrngs-label`, `x-svrngs-pages` | where your app is lent, and the page of each group the asking device is in that your lend reaches | write a link into your app |
 | `x-svrngs-app` | the app page asking for them, by its label, when their pass names one | tell which app asks |
 | `x-svrngs-declared-share-bps` | their share of the upload you declared with `--upload`, in bits a second, unless they seem to be at your home | size what you send them |
+| `x-svrngs-terms` | where it counts or reads something (it says so itself, below, or was lent with `--counts` or `--readings`), the allowances and conditions its lender set, as JSON, read at this request | hold each person to them yourself: svrngs counts none of your units |
 | `x-svrngs-vouched`, `x-svrngs-ask` | on an ask a library's key vouched for, in place of who's asking: that key, and a mark of the ask when its client sent an `Idempotency-Key` | serve a library's borrowers; answer an ask sent again once |
 | `x-svrngs-contract` | the version of svrngs's app contract the lending computer follows, such as `0.1` | check it's a version you know |
 | `x-forwarded-host`, `x-forwarded-proto` | the browser's address and scheme, only if your lend signs people in with svrngs or was lent `--tells-origin` | write a full link to your app |
+
+### Say what it counts and takes
+
+If your server counts something per person, reads something it waits on, or
+takes exact commands, say so yourself and its lender sees it when they lend
+it from their home page, with nothing typed. Link a JSON description from
+`/` (`Link: </svrngs.json>; rel="service-desc"`, RFC 8631) and put this in
+it, unauthenticated:
+
+```json
+{"svrngs": {"v": 1,
+  "counts": ["tokens"],
+  "readings": [{"reading": "model.idle_seconds", "says": "time since you last used the model", "unit": "minutes", "per": 60}],
+  "governed": {"v": 1, "resource": "printer", "reads": ["/status"],
+    "commands": [{"verb": "set_temperature", "key": {"name": "celsius", "unit": "celsius", "min": 0, "max": 260, "step": 5, "may_lower": false}}]}}}
+```
+
+Each part is optional. `says` and `unit` are how its lender reads a reading
+(up to 64 characters each), and `per` is how many of your own count make one
+of that unit. Its lender then chooses, before anyone can use it, each
+person's allowance of what it counts and which group must also agree to its
+commands; svrngs never chooses for them. A description it can't read is
+refused, never taken as none. `apps/model-adapter` and `apps/airlock-sim` say
+theirs this way.
 
 Key on `x-svrngs-key`, show `x-svrngs-person`. Never key on the name. A
 guest arrives as `Sam (Kim's guest)`, with a key of their own and an
@@ -772,7 +807,18 @@ running svrngs:
 | MQTT or CoAP | a raw lend (`--tcp` or `--udp`) for a group you trust, or an HTTP bridge |
 | Matter or Zigbee | its controller, such as Home Assistant |
 
-To plug in a board that runs iroh, such as an ESP32 with PSRAM:
+From your group, press **Share from this computer**. Copy the device’s
+private `share: svrngs share <ticket> --alpn <alpn> --pair <code>` line
+from its serial output into the address box. A device that already lets
+this computer in can omit `--pair <code>`. Check the device ID, protocol
+and groups. **Pair & share** sends the code to the device. **Share device**
+uses the existing key. Check the receipt for whether this computer
+and a second key could connect. A saved share can still be unreachable.
+Keep the ticket and code out of chat. Stopping the share leaves the
+device paired. Use the device's own controls to unpair it.
+
+To set up a board such as an ESP32 with PSRAM from the command line,
+follow these steps.
 
 1. Flash the starter, [`apps/iroh-device-esp32/`](../../apps/iroh-device-esp32/),
    as its README says. It serves HTTP on an ALPN of its own and lets in

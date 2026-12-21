@@ -16,8 +16,10 @@ yes themselves.
 Run `node apps/preview.mjs` and open **Money as Sam**. Add a pizza and
 name Ana and Bo. In separate tabs, open Money as each and confirm.
 Pending shares are estimates; the confirmed balance only includes people
-who said they were in. A payment is a record of money that already moved.
-The person who recorded it can undo that entry.
+who said they were in. Tick **Split by exact amounts** to give each their
+part instead; each still says yes to their own. A payment is a record of money that already moved.
+The person who recorded it can undo that entry. Whoever added an expense
+can change or delete it; a change asks everyone in on it again.
 
 First change: show **Paid so far** under the confirmed balance in
 `index.js`. Sum the `cents` in `state.settled` for payments whose `from`

@@ -7,14 +7,15 @@ import { test } from 'node:test';
 import {
   actsOf,
   answers,
+  calendar,
   called,
   fold,
-  hosted,
   init,
   ownActs,
   reduce,
   validate,
 } from './events.js';
+import { hosted } from './server.mjs';
 
 const act = (id, ts, by, op, corrects = null) => ({ id, ts, by, op, corrects });
 const dinner = (id, by, more = {}) =>
@@ -30,6 +31,8 @@ const coming = (id, by, guests) =>
   act(id, 1100, by, { kind: 'coming', event: 'e1', ...(guests && { guests }) });
 const came = (id, by, guest) =>
   act(id, 1200, by, { kind: 'came', event: 'e1', ...(guest && { guest }) });
+const plan = (id, by, more = {}, corrects = null) =>
+  act(id, 1300, by, { kind: 'plan', event: 'e1', ...more }, corrects);
 const one = (acts) => fold(acts).events.e1;
 const codes = (acts) => fold(acts).gaps.map((g) => g.code);
 
@@ -46,6 +49,7 @@ test("an event is its host's post, and who is coming is who said so, guests by n
     when: 'Friday 7',
     where: 'the house',
     at: 1000,
+    plan: null,
     coming: { bo: ['Jo', 'Maya'], cy: [] },
     came: [],
     guests_came: {},
@@ -395,4 +399,112 @@ test('which computer wrote it is kept: `via` is its person when it wrote for ano
     came: {},
     guests_came: { bo: { Maya: ['cy'] } },
   });
+});
+
+// An event grows by the host's second act, never a field (events.js): an older copy drops an
+// `event` with a field it does not read, and every answer to it with it.
+test("the host's plan gives the event a start, an end and details; a change corrects it whole", () => {
+  const at = { start: 1_800_000_000, end: 1_800_010_800, details: 'Bring a dish.\nNo dogs.' };
+  // A plan ordered before its event, as one second's acts from two computers may be, still counts.
+  const e = one([plan('p', 'sam', at), dinner('a', 'sam'), coming('b', 'bo')]);
+  assert.deepEqual(e.plan, { id: 'p', ...at, cancelled: false });
+  assert.deepEqual([e.when, e.coming], ['Friday 7', { bo: [] }], 'the post and its answers stay');
+  const moved = one([
+    dinner('a', 'sam'),
+    plan('p', 'sam', at),
+    plan('q', 'sam', { start: 5 }, 'p'),
+  ]);
+  assert.deepEqual(moved.plan, { id: 'q', start: 5, end: null, details: '', cancelled: false });
+  // Two plans, from the host's two computers, say: the newer stands whole, never a mix of both.
+  const twice = one([dinner('a', 'sam'), plan('p', 'sam', at), plan('q', 'sam', { start: 5 })]);
+  assert.deepEqual(twice.plan, moved.plan);
+  // An edit is a correction of the plan itself: it never moves to another event or kind.
+  const elsewhere = plan('q', 'sam', { start: 5 }, 'p');
+  elsewhere.op.event = 'e2';
+  assert.deepEqual(codes([dinner('a', 'sam'), plan('p', 'sam', at), elsewhere]), ['changes_event']);
+  assert.deepEqual(
+    codes([dinner('a', 'sam'), plan('p', 'sam', at), { ...coming('q', 'sam'), corrects: 'p' }]),
+    ['changes_event'],
+  );
+});
+
+test("only the host plans: anyone else's plan, or another's of the host's name, is a gap", () => {
+  assert.deepEqual(one([dinner('a', 'sam'), plan('p', 'cy', { cancelled: true })]).plan, null);
+  assert.deepEqual(codes([dinner('a', 'sam'), plan('p', 'cy', { cancelled: true })]), [
+    'not_the_host',
+  ]);
+  const log = {
+    ops: [
+      keyed('a', 1000, 'sam', 'p1', dinner('a', 'sam').op),
+      keyed('p', 1300, 'sam', 'p2', plan('p', 'sam', { start: 5 }).op),
+      keyed('q', 1300, 'sam', 'p1', plan('q', 'sam', { start: 9 }).op),
+    ],
+  };
+  const { events, gaps } = fold(actsOf(log));
+  assert.deepEqual([events.e1.plan.start, gaps.map((g) => g.code)], [9, ['not_the_host']]);
+  assert.deepEqual(codes([plan('p', 'sam', { start: 5 })]), ['no_event']);
+});
+
+test('calling it off keeps every answer; taking that back is a correction of it', () => {
+  const off = [
+    dinner('a', 'sam'),
+    coming('b', 'bo', ['Maya']),
+    plan('p', 'sam', { cancelled: true }),
+  ];
+  assert.deepEqual([one(off).plan.cancelled, one(off).coming], [true, { bo: ['Maya'] }]);
+  const back = one([...off, plan('q', 'sam', {}, 'p')]);
+  assert.deepEqual([back.plan.cancelled, back.coming], [false, { bo: ['Maya'] }]);
+});
+
+test('a plan that says what this version cannot read is not counted at all', () => {
+  const gaps = (more) => validate(plan('p', 'sam', more)).map((g) => g.code);
+  assert.deepEqual(gaps({ start: 5, end: 9, details: 'x', cancelled: true }), []);
+  for (const more of [
+    { start: 'Friday' },
+    { start: -1 },
+    { start: 1.5 },
+    { start: 253_402_300_800 },
+    { end: 9 },
+    { start: 9, end: 5 },
+  ])
+    assert.deepEqual(gaps(more), ['bad_time'], JSON.stringify(more));
+  assert.deepEqual(gaps({ details: 'x'.repeat(2001) }), ['bad_details']);
+  assert.deepEqual(gaps({ cancelled: false }), ['bad_cancelled']);
+  assert.deepEqual(gaps({ start: 5, where: 'the yard' }), ['unread_field']);
+  // The post itself never grows: a start on it is a field no copy reads.
+  assert.deepEqual(
+    validate(dinner('a', 'sam', { start: 5 })).map((g) => g.code),
+    ['unread_field'],
+  );
+});
+
+test('an event with a start is a calendar file: its words escaped, its long lines folded', () => {
+  const details = `Bring a dish.\n${'x'.repeat(60)}`;
+  const e = {
+    what: 'dinner; then games',
+    where: 'the house, upstairs',
+    plan: { start: 1_800_000_000, end: 1_800_010_800, details },
+  };
+  assert.equal(
+    calendar('e1', e, 1_799_000_000.5),
+    [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//svrngs//Events//EN',
+      'BEGIN:VEVENT',
+      'UID:e1',
+      'DTSTAMP:20270103T181320Z',
+      'DTSTART:20270115T080000Z',
+      'DTEND:20270115T110000Z',
+      'SUMMARY:dinner\\; then games',
+      'LOCATION:the house\\, upstairs',
+      `DESCRIPTION:Bring a dish.\\n${'x'.repeat(33)}`,
+      ` ${'x'.repeat(27)}`,
+      'END:VEVENT',
+      'END:VCALENDAR',
+      '',
+    ].join('\r\n'),
+  );
+  const bare = { what: 'x', where: '', plan: { ...e.plan, end: null, details: '' } };
+  assert.doesNotMatch(calendar('e1', bare, 0), /DTEND|LOCATION|DESCRIPTION/);
 });

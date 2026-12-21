@@ -10,8 +10,40 @@ use crate::{
     uid::{Answering, Unread},
 };
 use eudoxia_community::binding;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+
+/// An end as a review says it, in this computer's own time: "Fri 25 Dec at 9:00 PM".
+const DAY: &str = "%a %-d %b at %-I:%M %p";
+
+impl Terms {
+    /// What a review says of `lend` as lent to `groups`: its limit, amounts and end as its declaration holds them.
+    pub fn of(groups: BTreeMap<String, String>, lend: &Lend, availability: Availability) -> Self {
+        let said = |a: &lend::Allowance| {
+            let (unit, per) = a.measure.unit();
+            format!("{} {unit}", a.per_person.get() as f64 / per as f64)
+        };
+        let set: Vec<_> = lend.terms.allowances.iter().map(said).collect();
+        let each = match (lend.counts().is_empty(), set.is_empty()) {
+            (true, _) => String::new(),
+            (_, true) => ", with no limit on how much".into(),
+            _ => format!(", {} each", set.join(" and ")),
+        };
+        let (limit, ends) = (lend.terms.limit, lend.terms.ends);
+        let day =
+            |at| chrono::DateTime::from_timestamp(at, 0).map(|d| d.with_timezone(&chrono::Local));
+        let on = |at| day(at).map_or(format!("the second {at}"), |d| d.format(DAY).to_string());
+        let until = ends.map_or("you stop it".into(), on);
+        tracing::debug!(target: "plan", lend = %lend.name, ?limit, each, until, "plan: the bounds a review reads back, as the lend holds them: no amount said where its door counts nothing");
+        Self {
+            groups,
+            limit,
+            each,
+            until,
+            availability,
+        }
+    }
+}
 
 /// Replay first; only a current review may publish access.
 pub fn confirm(

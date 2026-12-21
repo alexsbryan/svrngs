@@ -13,10 +13,11 @@
 import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { again, post } from './routes.js?v=__VERSION__';
 import { chosen } from './group-choice.js?v=__VERSION__';
-import { nextAt } from '../question.js?v=__VERSION__';
+import { endAt, nextAt } from '../question.js?v=__VERSION__';
 
 // Why a group's computers at once typed is refused.
 const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
+const ALLOWANCE = 'Say how much each person may use: more than 0. The limit stays as it was.';
 /** @import { Machine, Step } from '../ui/machine.js?v=__VERSION__' */
 /** @import * as HOME from './home-reading.js?v=__VERSION__' */
 
@@ -46,11 +47,17 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  * every other setting (SCOPE_PARALLEL.md, `POST /lent`).
  * Or its lender using it until a Unix second, until done, or done (`null`).
  * Or the lend whose set it goes with, or alone (`null`).
+ * Or its end, a Unix second or none (`null`), and whether each person's amounts start again with it.
  * @typedef {{ limit: number | null } | { groups: string[] } | 'stop' | 'sends' | { with: string | null }
  *   | { mine: { at: number } | 'done' | null }
  *   | { readers: { name: string, password: string } } | { key: string }
+ *   | { display: string | null }
  *   | { header: { name: string, value: string } } | { 'for-programs': boolean }
- *   | { borrow: [string, string | null, boolean] } | { 'at-once': [string, number | null] }} To
+ *   | { borrow: [string, string | null, boolean] } | { 'at-once': [string, number | null] }
+ *   | { allowance: [import('../question.js?v=__VERSION__').Measure, number | null] }
+ *   | { reset: import('../question.js?v=__VERSION__').Measure }
+ *   | { ends: [number | null, boolean] }
+ *   | { condition: [string, import('../question.js?v=__VERSION__').Bound | null] }} To
  */
 
 /**
@@ -63,7 +70,8 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
 /**
  * A lend's row's state: its fields, and the computers at once typed on
  * each borrowing group's line, by the group's name.
- * @typedef {Fields & { [field: `limit ${string}`]: string | undefined }} State
+ * @typedef {Fields & { [field: `limit ${string}`]: string | undefined;
+ *   [field: `how ${string}` | `when ${string}` | `allowance ${string}`]: string | undefined }} State
  */
 
 /**
@@ -74,6 +82,8 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  * @property {Record<string, number>} [asked]
  * @property {string} said
  * @property {string} [many]
+ * @property {string} [display]
+ * @property {string} [displayError]
  * @property {string} [with] the lend chosen to bundle with, before Bundle is pressed
  * @property {string} [account]
  * @property {string} [password]
@@ -85,6 +95,7 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  * @property {string} [library] the library's, kept for each link after
  * @property {Partial<Borrowed>} [borrowed] what its last borrow change answered
  * @property {string} [until] the time typed for I'm using it, as `<input type=time>` gives it
+ * @property {string} [ends] the end picked, before its button is pressed (question.js `endAt`)
  * @property {{ words: string, to: To }} [asking] a change the node asked about first
  */
 
@@ -100,20 +111,22 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  *   | { type: 'change', to: To }
  *   | { type: 'hour' }
  *   | { type: 'until' }
+ *   | { type: 'ends', again: boolean }
  *   | { type: 'ask', words: string, to: To }
  *   | { type: 'pause', to: To }
  *   | { type: 'audience' }
  *   | { type: 'sign' }
  *   | { type: 'many', value: string }
+ *   | { type: 'allowance', measure: import('../question.js?v=__VERSION__').Measure, value: string, per: number }
  *   | { type: 'approve', shown: Shown }
  *   | { type: 'changed', why: string, answer?: Partial<Borrowed> }
  *   | { type: 'signed', c: Signed, why: string }
- *   | { type: 'refused', why: string }} Message
+ *   | { type: 'display-refused' | 'refused', why: string }} Message
  */
 
 /**
  * The effects a row's step answers: the change posted, and signing on.
- * @typedef {{ run: 'change', to: To, yes?: boolean, failed: 'refused' }
+ * @typedef {{ run: 'change', to: To, yes?: boolean, failed: 'refused' | 'display-refused' }
  *   | { run: 'sign', failed: 'refused' }
  *   | { run: 'approve', shown: Shown, failed: 'refused' }} Effect
  */
@@ -121,6 +134,8 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
 // What a change made clears: the typed fields, the password among them, and
 // what was said.
 const CLEARED = {
+  display: undefined,
+  displayError: undefined,
   group: undefined,
   many: undefined,
   account: undefined,
@@ -128,6 +143,7 @@ const CLEARED = {
   header: undefined,
   secret: undefined,
   until: undefined,
+  ends: undefined,
   asking: undefined,
   said: '',
 };
@@ -149,7 +165,10 @@ const changing = (state, effect) => {
  * @param {State} state
  * @param {To} to
  */
-const change = (state, to) => changing(state, { run: 'change', to, failed: 'refused' });
+const change = (state, to) => {
+  const failed = typeof to === 'object' && 'display' in to ? 'display-refused' : 'refused';
+  return changing(state, { run: 'change', to, failed });
+};
 
 // A change made, said with `why` it changed and its answer, once HOME is
 // told to read again (routes.js `again`).
@@ -210,6 +229,8 @@ export const CHANGE = (lend, home) => ({
         return change(state, { mine: { at: Math.floor(Date.now() / 1000) + 3600 } });
       case 'until':
         return change(state, { mine: { at: nextAt(state.until ?? '') } });
+      case 'ends':
+        return change(state, { ends: [endAt(state.ends), message.again] });
       case 'ask':
         return go(state, { change: 'idle' }, { asking: { words: message.words, to: message.to } });
       case 'pause':
@@ -218,6 +239,12 @@ export const CHANGE = (lend, home) => ({
         return changing(state, { run: 'sign', failed: 'refused' });
       case 'approve':
         return changing(state, { run: 'approve', shown: message.shown, failed: 'refused' });
+      // An allowance is more than nothing: 0, blank or not a number keeps the limit, and Remove limit is its own press.
+      case 'allowance': {
+        const amount = Math.round(Number(message.value) * message.per);
+        if (!(amount > 0)) return go(state, { change: 'refused' }, { said: ` ${ALLOWANCE}` });
+        return change(state, { allowance: [message.measure, amount] });
+      }
       case 'many':
         if (!/^[1-9][0-9]*$/.test(message.value))
           return go(state, { change: 'refused' }, { said: ' Say how many: 1 or more.' });
@@ -228,6 +255,8 @@ export const CHANGE = (lend, home) => ({
       }
       case 'signed':
         return go(state, { change: 'idle' }, { shown: message.c });
+      case 'display-refused':
+        return go(state, { change: 'refused' }, { displayError: message.why });
       case 'refused':
         return go(state, { change: 'refused' }, { said: ` ${message.why}` });
       default:

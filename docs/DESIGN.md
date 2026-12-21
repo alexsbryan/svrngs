@@ -32,7 +32,7 @@ person is what they or their group chose, said by what it can do: know who
 they are, reach an endpoint as them, read or append entries, or decide for
 them (svrn-docs `rings/current/WHAT_CAN_ACT_AS_YOU.md` §2), never by what
 kind of app it is. Both pages list what uses the person's access, and their
-devices, under "Security"; This computer lists what is open to the network
+devices, under "Security". Settings lists what is open to the network
 under "On your network" (§3).
 Sealing group entries to selected keys is not built yet (PLAN §2).
 [`MODEL.md`](MODEL.md) explains the authority, state and serving contracts
@@ -87,7 +87,7 @@ app, for the next developer to copy and bend: Money, a group's shared book
 (`apps/expenses/`); Events, a post and who came (`apps/events/`); the
 grapevine, an ask carried from group to group by the people in both, where
 a developer adds a kind of ask in one file (`apps/grapevine/`); House
-rules, where a house decides its rules (`apps/canon/`); and Give, an app
+rules, where a house decides its rules (`apps/house-rules/`); and Give, an app
 the group keeps on one member's computer at a time, a carried page and a
 program of its own beside svrngs (`apps/give/`). Never the finished
 apps: the community builds those. Each example is a folder to use, open
@@ -253,7 +253,47 @@ one place and others share the rest. Who waits is decided by how the
 door resolved the request: the lender's own person never; a key's and a
 guest's always (`door::mine`). With no hold the lender's own person is
 counted on the lend as anyone is, and never refused by its limit ("Too many
-at once"). A declaration written where none was
+at once"). *A lend can end* (svrn-docs GIVE_BUT_BOUNDED.md, piece C): `ends`
+in its declaration is a Unix second, set on its page ("Add an end", "Change
+the end") or by `svrngs share --for 7d`; none is until its lender stops it.
+From that second the door opens it to nobody, its lender's own computer
+included, by any way in, and cuts what is open at its next sweep
+(`door::mine::ended`, asked by `facing` and `past_grace`). The door reads its
+own clock at each use and holds no timer, so a computer asleep at the end
+refuses from its first request on waking; no clock reads as past. An ended
+lend keeps its file and settings and stays listed, `ends` and `ended` beside
+it, so a friend's line says whose it was and offers a message for the
+group's chat; a later end lends it again, and from its page that also starts
+each person's amount again, said on its button. A set ends together, by its
+main's file. A svrngs from before ends refuses the file, never lends it on
+without its end. *The yes carries the bounds* (piece D): on the home page
+how many at a time and until when are chosen before the first press, the
+end a week out unless its lender picks another or "I stop it", and each
+person's amount once the review has said what its door can count. The
+review reads them back in the node's one sentence, the page's and the
+command line's alike (`plan::Review::promise`): "House can use it while
+it’s running. 2 at a time, 10 GB each, until Fri 25 Dec at 9:00 PM. You can
+change any of this, or stop, whenever you like.", each bound said whether
+or not one was chosen, and no amount where its door counts nothing. They
+are in the review's token (`plan::Terms::of`), so a yes holds only what was
+read back. Changing a bound invalidates the review even while it loads.
+If the confirmed bounds differ from the review, the node returns a fresh
+review and lends nothing. The first published declaration includes the
+bounds, so they hold from the first use.
+The command line lends in the same words: `svrngs share <port> --limit 2
+--each 10GB --for 7d`, with `--at-least` and `--more-than` for a reading's
+condition, reads what the service says of itself as the page does and
+keeps the bounds by the page's own check (`Lend::bound`), refusing an
+amount or reading the service doesn't have with nothing changed.
+An amount is the door's count of the bytes it handed on, not of the bytes
+that arrived. Where an answer ends at the last allowed byte, the lender's
+side waits until its bytes are flushed (iroh.rs `Flushing`, door.rs). A
+person can still receive a little less than was counted, never more: seen
+once, 9,650 bytes of 10 GB (CI run 50430398958). By reading, not yet by a
+reproduction, the borrower's own svrngs has no such wait and drops what it
+still held when the answer ended short (origin.rs `carried`). scenes/
+media.rs holds the count exact and the delivery within `TAIL`.
+A declaration written where none was
 clears a hold left from a lend of its name before. Every change to a declaration — its groups, its limit, turning on
 sign-in, stopping it, sharing it again — holds that lend's lock (`locks/<lend>.lock`, `File::try_lock`)
 from its read to its write (`lend::mutate`), so no change writes back
@@ -704,9 +744,10 @@ seconds, whatever their own computer does (`door::udp::serve`).
   gone or its computer off, svrngs keeps the port bound and carries
   nothing, so no other program on the computer takes the address a
   program was given and answers in the lend's place: a raw port idle,
-  from that read on (`play.rs` `Kept`), a TCP one telling each program
-  the row's words at once and closing it, so none waits on silence; a
-  lend at an address still served, the door refusing there. Nothing listens while it is off
+  from that read on (`play.rs` `Idle`), a TCP one telling each program
+  the row's words at once and closing it, so none waits on silence
+  (`telling`); a lend at an address still served, the door refusing
+  there. Nothing listens while it is off
   (`crates/svrngs-node/src/play.rs`, its owner on the room's model). A raw
   port carries no token, so any program on that computer reaches the lend
   as its person while Play is on: each Play on is a row under "On your
@@ -914,6 +955,26 @@ entry. A program must explicitly accept the lend's kind in the request's
 A read capability grants reach, never signing a target's reply. The response
 header never reaches the page.
 
+On a computer, `Writes` supplies the current standing, declared audience,
+folder ownership and original correction target to the pinned Eudoxia
+community profile. Its `app::write` judges both `Through::Answer` and
+`Through::Route`. A carried app's recorded reader history is checked
+again under the journal lock after the body arrives. Stop leaves that
+history in place. A program's explicit append, a version Yes and the host's
+visit Stop each have their own `rail::Purpose`. The command checks the
+requested part or target against that same locked record. Give makes a
+record under its own prefix and consumes the typed `Append` result.
+
+`RingRail::commit_many` takes group journals in namespace order. Each
+group's entries stay in request order. Every group must pass before
+the first append. A refusal leaves every journal unchanged. A disk fault
+can leave a prefix, so the error names saved IDs and the uncertain IDs to
+check. The journals are the durable account. After releasing the locks,
+the origin carries the saved lines in request order. Only a successful
+reply counting that exact ID confirms delivery. A lost reply leaves
+local writes in place for replication. Never resend a service request
+to infer its result. A crash between appends can leave a partial answer.
+
 **Or a device that runs iroh.** `svrngs share <ticket> --alpn <alpn>`
 lends a device, such as a lamp on an ESP32, as a page. The running node
 dials it outward by the ticket's key on the device's ALPN, with this
@@ -998,14 +1059,21 @@ another of the group's computers when this one never held it — and from
   the fold (`budget.rs`, `Admission::writes_wait`, the number's one home);
   a stamp ahead of this computer's clock counts as now, since nothing
   refuses one, so the record is walked again at the clock: counted
-  under the group's write lock at this route (`Budgeted`), before a phone's
-  line is taken at `/carry`, and act by act on a lent app's
-  `x-svrngs-append` when the person's page asked for it. A program with the
-  token is the person, and outside it. Past it the app is refused `limit`,
-  429, with `Retry-After` and words naming the limit and the seconds; on a phone the line is let go and its
-  chain rewound (`web/lend.js`, `carried`). An app writing past this
+  under the group's write lock for this route, a new phone line at
+  `/carry`, or the entire group of entries in a lent answer to a page.
+  A verified ID held here spends no second slot. The reply still says
+  whether the record counts it now. Replication takes no local slot.
+  A program with the token speaks for the person on its computer and
+  is exempt from the app limit there. A lender seeing only the signed
+  line still paces a new `/carry`. If delivery stops, ordinary replication
+  can carry the saved entries. Past the limit the app is refused `limit`,
+  429, with `Retry-After` and words naming the limit and the seconds. A
+  phone rewinds only a first attempt refused as `limit`, alone in the queue
+  and still the chain tip (`web/lend.js`, `carried`). A lost answer leaves
+  the same signed bytes pending even if a second computer refuses them.
+  An app writing past this
   computer's data lines for the hour is refused `limit` the same way
-  (`carried.rs` `paced_refused`). A correction that only voids is
+  (`rail.rs` `failed`). A correction that only voids is
   an entry every member keeps and is counted too, read by what it voids
   (`of_kind`, `Admission::app_of`).
 
@@ -1048,7 +1116,7 @@ Another type is refused `closed`; no header of the lend's arrives. And once a
 person has said yes to an app reading lends, it writes nothing to the record
 for them, through a Stop or a later version, as what it read may be in its storage: its class, a reader's, is part of
 the app's identity, refused by Eudoxia's kernel before any rule
-(`door.rs`, `eudoxia-community` `app::writes`). What it can still send is what a read's address holds,
+(`carried.rs` `Door::open_app`, `eudoxia-community` `app::writes`). What it can still send is what a read's address holds,
 to lenders of the kinds it declared in its group, and the open says so, and
 what a send carries, below. On a
 phone the lend's worker makes the answer anew by the same rule (`inert`,
@@ -1141,11 +1209,37 @@ code arrives from outside a person's rings (PLAN §2). A carried app comes to a 
 (below, "The home page") or as any folder dropped into the group's folder
 under `apps/`.
 
+**A phone database write** uses the same transaction as synchronization.
+A sync mark says a position was counted. A positive receipt needs the
+exact signature and an applied disposition at that position. A retained
+refusal stays a refusal (422), even after restart. A counted position
+without that evidence, including after pruning, is unconfirmed (503).
+The phone retains the bytes. When sending a backlog, the worker settles
+a permanent refusal for its own set and continues to the new one.
+Ordinary sync still asks for missing twins and advances its marks as before.
+
 **House rules** is the carried app where a house decides its rules
-(`apps/canon/`, brought as `House-rules`; `apps/canon/README.md`).
+(`apps/house-rules/`, brought as `House-rules`; `apps/house-rules/README.md`).
 canon-core, built to plain JavaScript, decides every answer on it: what is
 a rule, what waits, who has a say. svrngs carries its entries and vouches
-for who wrote them; it neither reads nor enforces a rule. The house's people
+for who wrote them. It reads one kind of rule only, and only for a lend that
+asks: a governed lend's `requires` names the groups whose approval each
+exact command needs as well as its lender's (svrn-docs
+`rings/current/HOUSE_ACCESS_RIGOR.md` §3). For each command the door reads
+that group's House rules entries and hands them, with who stood when, to
+House rules' own reader (`apps/house-rules/reader`, pure, linked as Give's fold
+is): canon's institution reader (canon 0.8.0 `adopted`) in the room
+`house.commands` the house adopted it for, so an approval is adopted or
+lifted there only as the procedure the house chose for that room says, never
+by undoing that procedure under the older reading; an approval is a rule whose text is
+canonical JSON naming the lender, resource, verb, key and people, and
+nothing else counts. The door matches those to the lend, and eudoxia
+composes the lender's yes and each house's answer when the command is
+admitted, and again once its connection to the service is open, last before
+it is handed over (door.rs `handoff`): a withdrawal the door knows of by
+then sends nothing, and one after the handoff is said as sent, since the
+command may have run (`crates/svrngs-node/src/door/governed/`). House rules' page reads the room with the same reader, built into its JavaScript with canon, so the page never shows an approval the door would not keep. A listed key names no person, so
+it sends a governed lend no command. The house's people
 are the house: from `spans`, every computer builds canon's own grants of a
 say in memory — a `house:<group>` grant at each `joined`, a withdrawal at
 each `left` — and records none of them. The first person to open it answers
@@ -1196,6 +1290,13 @@ has said in its `ready` that its Give reads by that rule, so every keeper
 reads the record alike, and from then on, whatever a later `ready` says.
 Any member whose computer has rootless Podman
 and lends from it may keep (the operator, 2026-10-26).
+
+Keeper checks the program's current owner on every Give edit. A fresh
+start reserves the name as stopped before resetting old volumes. A
+personal edit or cleanup applies only to the program it read. A failed
+reset can leave a stopped reservation. A failure to save the keeping
+marker after Keeper accepts a start is reported separately. These are
+local ownership checks. Isolated computers can still disagree.
 
 **What runs as you is what your group brought, and each new version is your
 own yes.** Bringing an app pins it: the folder acts that place its files
@@ -1567,24 +1668,20 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
   Presence is only "on now", never when last seen. Two of one name are told
   apart by which joined first, "Ana (1st)" and "Ana (2nd)", true however
   close they joined, and a person's popover says the day (`ui/door.js`
-  `people`). On the home page a cell is one line, the name with those
-  words beside it, so 28 people are four rows (`look.css`
-  `body:not(.screen) #home ul.door`), and the person looking is "you"
-  there (`question.js` `called`); the screen and the phone's page keep the
-  taller cell.
+  `people`). On the home page a dot on a lit cell stands for “on
+  now”. The button names the person and their status. The same words are
+  available on the dot and in the person's popover. A phone or an unknown
+  status still gets words. Each cell takes the whole press, including the
+  name and status. The person looking is “you” (`question.js` `called`).
+  The screen and phone retain the full status text.
 - **the index**: what is in the group, on any port, as grids of cells, the
   door's own look. What a group shares has no bound, so no word outside a
   cell grows with it: each grid is under the one sentence true of everything
-  in it, which names only the group, in one short line read at a glance (a
-  newcomer reads 20 to 40 words a step): where its things are, so when they
-  open, since both kinds sit under one heading, then what opening one lets
-  it do, as you in that group — the group's own apps ("On every computer
-  in the group. Each opens as you in Garden, reading and writing only its
-  own entries."), what people's computers lend that opens in a tab ("On
-  its lender’s computer, while it’s on. Each opens as you in Garden, and
-  may write its own part of the record."), and ports ("Play opens one on
-  this computer, for a program here to connect to."), each said of one
-  thing and of many alike. A grid with nothing in it is not drawn. Beside one open the consent is said
+  in it. Each app caption names the location and gives the same consent
+  as the phone (`question.js` `may`), including the selected group and
+  whether the app can write its own entries as you. Lends depend
+  on the lender's computer being on. Ports name what Connect opens on this
+  machine. Empty grids disappear. Beside one open the consent is said
   whole (`question.js` `may`). A cell is a
   thing's name as its way in, a link that opens it in a tab, so it reads as
   the app's way in and never its files; a port by its name with its Play;
@@ -1612,7 +1709,13 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
   sentence on a row of its own, with "Open" on its button, since that press
   is the yes (`home/page/index.js`, `lend-name.js`; the law that draws 8
   things and 40 and holds the words outside the cells equal is
-  `web/tests/pages/home.test.mjs`'s). That a thing is on and opens in a tab
+  `web/tests/pages/home.test.mjs`'s). From the ninth app, a single search
+  field filters the group's list on this device. Every word must match
+  somewhere in the name, display name, kind or lender (`ui/door.js`
+  `findApps`). The field stays while there is a query even if the list
+  shrinks. On the computer, hiding a row keeps its permission choices
+  intact. Following a link from People clears the filter so its destination
+  is visible. That a thing is on and opens in a tab
   is the usual and is not said; a cell says a port
   is this computer's own, and "Full now." What is for other devices and programs is about one
   thing and no part of deciding to open it, so it is behind **Address** in
@@ -1745,8 +1848,9 @@ each line is whole in itself, naming its event and its lend or label,
 so `grep jellyfin ~/.svrngs/events.jsonl` finds a lend's story, a
 friend's by its name or label too.
 
-The home page's one layout, at `/`, gives the capabilities three places:
-an overview of groups, one group's workspace, and **This computer**. Each
+At `/` people choose a group, then open what others share or offer something
+of their own. **This computer** is the place to manage what runs here across
+groups. **Settings** holds the machine’s network, security and app hosting controls. Each
 group is linked by its stable id, with maker and joining date still saying
 which namesake it is. Ordinary links, Back and refresh keep the selected
 destination; a join, a make or a leave lands on the overview, and Stop
@@ -1765,7 +1869,7 @@ every one, and on a card only where it differs or cannot be read
 hidden section last read, one line: how many are on now, how many apps are shared, and
 versions to review; nothing before that read, and "cannot read" when a read
 failed, never an older count (`home/page/grouped.js` `Live`). Every other page's
-navigation is only **All your groups** and **This computer**, the two roots,
+navigation links **All your groups**, **Share**, **This computer** and **Settings**,
 and under them a breadcrumb says which root the page is under and the
 page's own name, the root a link back (`home/page/grouped.js` `trail`); a
 group's own banner is its page's heading. The first layout, **A**, the groups on one
@@ -1773,59 +1877,90 @@ page, went on 2026-12-04 (the operator); an old `/?ui=a` or `/?ui=b`
 bookmark opens this one (`home/page/home-reading.js` `first`,
 `home/page/grouped.js`).
 
-A group's workspace is what is, then what is done. Under the banner, first what
-needs the person: a new version to review (`home/page/grouped.js`
-`Notice`). Then what a person opens the page for: **Shared apps**, the app
-index. Then **People**, the door and any removals, drawn whole at any
-size under its own heading, never folded or said as a count: a lit cell
-says who is on at a glance. Then **Shared files**: **Open shared files
-in Finder**, or "in your file manager" off a Mac, opens the group's folder
-in a window of its own, each of several folders named by its own name, and
-**Folder location**, closed at first, says where it is
-(`home/page/group-folder.js`). After those, what is done now and then: who
-you have over, with who else is visiting, and every invitation and
-device-link control, unfolded, one row of buttons that wraps. Last the folds: **Add an
-app** opens on what an app here is, a folder under `apps` in the group's
-shared files that anyone in it can put there, and where that folder is
-opened from: the thing a group extends leads. Under it the shelf, whose
-apps are said to be examples, to use or to change, never the list of what
-a group may have: what is in the group already is one line by name; the
-legend of the boxes says how to bring one and what comes of it; after the
-boxes, never in their legend, a link to how they're made and changed
-(`docs/guide/examples.md`); the answer
-to a bring is told to a screen reader; and last, on the home page alone,
-the other way to add something, a program running here lent from **This
-computer** (`home/page/grouped.js` `GroupPlaces`, `home/ui/shelf.js`,
-`home/page/shelf.js`); **Manage this group** holds the
-presentation screen, handover and leave (`home/page/grouped.js`
-`GroupPlaces`).
-**This computer** is what a person opens it for, in four places, the
-rest a press away or gone (the operator, 2026-12-04, #25). **What you
-lend**, with **Lend apps** beside its heading and the same look as a
-link in words under it, which looks for programs running here, TCP and
-UDP, and lists what it finds: a UDP port is lent as a port, and a TCP one
-svrngs doesn't know asks whether it is a page or a port (`running-here.js`
-`Found`); each lend one line: its name, Closed or Not running where
+A group keeps its name, maker and any version notices above two lists.
+Its card, heading and return link share one of six colours from the stable
+id. Colour helps recognition. The id in the link determines the group,
+including for namesakes. The same grid holds group cards and app links.
+Each place chooses a minimum width. Text wraps inside that width, and the
+app's Address button reserves its own space. Lists that share a caption
+use tighter spacing. A port and its Connect button wrap independently.
+**Shared apps** names what people can open and who provides it. **People**
+shows the whole group and who answered. The lists sit side by side when
+there is room. On narrow screens a link skips the apps to People. Visiting,
+inviting, linking a device and **Manage this group** (presentation screen,
+handover and leave) stay with People. **Shared files** opens this group's
+folder in the file manager. Each folder has its own name and **Folder
+location** discloses the path (`home/page/group-folder.js`).
+
+**Share from this computer** opens with a paste field. A visit starts no scan.
+An HTTP address on localhost or 127.0.0.1 with an explicit port selects
+that TCP port alone (`GET /running?port=`). Only the port leaves the page.
+The review warns when the app extends beyond the pasted URL. **Find apps
+here** lists ports on request. With more than eight results, repeated program
+names open into processes. The folder, PID and start distinguish them when
+available. A missing PID leaves each port separate. Type a folder, program,
+PID, transport or exact `:port` to filter that read locally. **Look again**
+compares transport and port with the previous list. New means a newly
+listed socket. A different process on the same socket still needs the
+existing process check. Both entry points lead to review and confirmation.
+Only a current group in `?view=share&for=` can be suggested. A changed
+audience needs a fresh review. The URL carries no permission.
+
+The same field takes an iroh device's private share line. The home route
+`POST /device` accepts only the printed ticket, protocol and optional code
+as data. A preview parses locally. A confirmation supplies groups separately,
+checks membership and uses the command's installer. The page refuses an
+existing name. Pairing can succeed even if saving fails, and a saved share
+may be unreachable. The receipt distinguishes these outcomes from the
+independent second-key check (`device.rs`). Stopping a share does not unpair.
+
+With nine apps the computer and phone offer search. With more than one
+source, **Browse by lender** groups by key and includes group files as a
+separate choice. It shows examples and counts from the same list. A filter
+changes visibility alone. **Add an app** puts a folder under `apps` in the group's
+shared files. Examples, what is already there, how to change one and the
+result of bringing one stay together (`home/page/grouped.js` `GroupPlaces`,
+`home/ui/shelf.js`, `docs/guide/examples.md`).
+
+**This computer** lists local programs and borrowed links. **Share an app**
+opens the same Share page as the navigation. A managed program’s **Lend**
+looks up only its known port. Discovery offers UDP as a port and asks
+whether an unfamiliar TCP service is a page or a port (`running-here.js`
+`Found`). **What you lend** shows each lend’s name, Closed or Not running where
 friends can't open it, a group badge for each group it is lent to and
 how many use it now, svrngs's Start of it where it is stopped and svrngs
 runs it, then **Configure**, a link to the lend's own page, which reads
 **Needs you** where it waits on its lender (`home/page/lent-row.js`
 `undone`), and beside it **I'm using it**, shown and not offered where
-nobody can open the lend; under the lends, the permission for groups'
-apps to run here (`running-here.js` `LendHere`); a program svrngs runs that is not lent is a line too, with its
+nobody can open the lend. A managed program without a lend has its own
 Lend and Stop (`home/page/what-you-lend.js`). Each lend has a page, as
 each group has (`/?view=computer&lend=<name>`, `home/page/grouped.js`
-`lendShown`), so This computer stays four short lists however many
-settings a lend has: headed by its line, it holds every setting
-unfolded, one wide column, and says so plainly when the name is not lent
-here, as an old bookmark's may not be (`home/page/lent-row.js` `LendPage`).
+`lendShown`), so the list stays short as settings grow. It shows the lend's line, or says plainly when that
+name is no longer lent here (`home/page/lent-row.js` `LendPage`).
+
+Under **Name and icon** the lender alone can set one optional display
+name for a main lend. A symbol is part of the text (one `svrngs_core::Name`,
+64 UTF-8 bytes in all). The six shortcuts and **⋯** for a custom Unicode
+symbol edit the same draft. **Reset** or saving a blank field clears it.
+The same local change as a limit edit keeps it in `Terms`. The next read
+of `Offered` carries it to every audience. Lists show it as text beside
+the original identity. For namesakes the member list and the decorated
+app use the same order of joining, even on one day (`ui/door.js`).
+A group-carried app keeps its own title. A display
+name may be duplicated or misleading, so it never selects an app, answers
+a consent question or determines a permission, link or address.
+An older page can show the original alone. Clear the display name before
+downgrading the lender to a version whose `Terms` rejects the field.
+
 A lend bundled with another (GIVE §6.1) says so there, in place of
 who can open it and how many at once, with Unbundle under More
 settings; a lend alone has Bundle with there, and each says what changes
-before its yes (`GoesWith`). **What you can use**: each
-group a cell linking to its page, with how many apps it shares once its
-section has read, and what was borrowed by a link (`home/page/join-form.js`
-`Using`). **On your network**: one list of each app exposed to this WiFi
+before its yes (`GoesWith`). **What you can use** keeps the links you borrowed
+(`home/page/join-form.js` `Using`). Group apps open through All your groups.
+
+**Settings** holds the permission for groups’ apps to run here
+(`running-here.js` `LendHere`), even after the last group leaves.
+**On your network** lists each app exposed to this WiFi
 and each with Play on, each with its Stop; where to put one on a TV;
 direct connections for phones on this WiFi, on or off; and **Check the
 connection**, whose answer, a state (Connected, Reconnected, Backup, Not
@@ -1844,7 +1979,7 @@ so the computer-wide access view still receives every group's reads.
 
 A group's available app versions get a factual review link beside that
 workspace; current versions keep running until the existing yes. Review
-opens **This computer** with **Security** and its changes expanded,
+opens **Settings** with **Security** and its changes expanded,
 labelled by group. A focused native welcome offers **Continue to
 <group>** as well as **All your groups**; management and
 terminal instructions are absent from the welcome. The phone page is unchanged.
@@ -2188,7 +2323,11 @@ proof and its limits are in svrn-docs `rings/demo/runs/relay-meet/2026-11-04/REA
 *The phone's app joins by the same link* (designed, not built; §7). On our
 page host the chat link is a universal link, so with the app installed it
 opens in the app in place of the page, by the
-`apple-app-site-association` file the host serves beside it. A group on a page host of its own
+`apple-app-site-association` file the host serves beside it, and on Android
+by `/.well-known/assetlinks.json` (`web/.well-known/`), naming the app and its release key.
+Until Play, the page's `get/` offers that app too: `scripts/release.sh` copies the signed
+`svrngs-android.apk` and `android.json`, its version, from svrngs-mobile beside it on the Mac,
+and the app reads that version on each opening to offer the newer one. A group on a page host of its own
 gets none: its link opens the page, and the app's "Paste a link" takes it.
 The app asks the name as the page asks it, in the page's words
 (`web/page/join.js`, `NameForm`), and makes the same two calls to the issuer,
@@ -2593,8 +2732,9 @@ Seven calls:
    Dropbox. `new` and `join` keep one at `~/svrngs/<the group's name>`, said
    where beside the command and on the home page; `share --folder <dir>
    --group <group>` keeps another directory the same on every member's disk.
-   Each scan's changes are one act in that group's record alone, each naming
-   a path, its bytes by hash, and the entry it replaces. An entry no other
+   Each scan's changes are one commit in that group's record alone, in as
+   many acts as keep each line within `LINE_MOST` (below), in order, each
+   change naming a path, its bytes by hash, and the entry it replaces. An entry no other
    replaces is a head; a path's second head is written beside it, named as a
    conflict with its writer's person. A path is parsed (`SyncPath`, of named
    parts), and incoming metadata, deletes, shelf writes and blob installs
@@ -2621,11 +2761,17 @@ Seven calls:
    that counts: while a writer's lines wait on lines this copy lacks (a cut
    that arrived ahead of them, `Admission::awaiting`), none of that writer's
    files is deleted there; during that lag, a copy beside that writer's
-   version may hold the path until their lines arrive. A path's first
-   change goes at once; a change to
-   a path taken in the last minute (`path_window_secs`) waits on the disk
-   until that minute ends and goes as one, so a file appended each second
-   is 60 acts an hour (`folder::pacing`). A computer paced in the group
+   version may hold the path until their lines arrive. A path's change
+   goes once the path has stayed as found for a second (`STILL_FOR`), so a
+   file still being written, in place or under a temp name renamed into
+   place, is never recorded part-written and goes about a second after its
+   last write. A version of a path taken in the last minute
+   (`path_window_secs`) waits on the disk until that minute ends and goes
+   as one, and a path never still for a minute goes anyway, so a file
+   appended each second is at most 60 acts an hour (`folder::pacing`). A
+   delete waits only to stay gone a second, never for the window, so a
+   temp name recorded and renamed away leaves the others as soon; it follows
+   a version that waited, so a path writes at most two lines a minute. A computer paced in the group
    (`Paced`, below) leaves every change on the disk and sends the folder's
    changes as one act when the hour allows; nothing is queued in the
    record. The folder's row on the home page says which (`waits` in
@@ -2736,7 +2882,7 @@ assume no screen, a TV one device among others.
 3. *The room is the running node's, turned on per lend.* Its person exposes
    a lend to this WiFi or closes it with the button in that lend's line
    below its group's things on the home page ("Expose", "Stop"; "On your
-   network", on This computer, lists what is exposed, each where it is
+   network", in Settings, lists what is exposed, each where it is
    served, with its Stop), or opens it with `svrngs room <name>...`, which asks the svrngs running
    here, else the one it starts, at the same loopback route (`/v1/room`):
    the room has one decider (`crates/svrngs-node/src/room.rs`). Each lend on
@@ -2971,7 +3117,7 @@ registers; one reached, once `LEFT_AFTER`, 3, asks in a row do, so a tier
 that blinked is not left while iroh waits to dial it again.
 "Check the connection" on the home page is for someone who cannot wait:
 `POST /connection` asks the first tier once, leaves it at once when it does
-not answer, fires a round and says on This computer what happened — which
+not answer, fires a round and says in Settings what happened — which
 tier answered, or which this computer moved to, once this endpoint is
 registered at the one it left for; an answer moves nobody. The
 door's line for each request let in names the relay that carried it, none when
@@ -3386,8 +3532,15 @@ from the journal waits in PLAN §2.
   past it writes nothing and is refused `Paced` with the seconds until it
   may, counted from the stamps of its own lines of the last hour, which the
   journal keeps (`crates/svrngs-core/src/pace.rs`). Authority acts are never
-  paced. A commit of several data lines is judged as one, so it can pass
-  the hour's bound by at most its lines less one. That number and a folder
+  paced. Every data line in one command has to fit at once. The wait is
+  measured until that many fit. An answer larger than the entire allowance
+  has to be split. A line is at most `LINE_MOST` (4 MiB,
+  `crates/svrngs-core/src/command.rs`), one exchange's budget, half the
+  8 MiB body every build takes, so every line reaches every build: a commit
+  that would write a longer one writes nothing (`Refused::TooLarge`). A
+  line an older build wrote longer still reaches this build, which reads a
+  sync body or an answer up to `READ_MOST` (64 MiB, `peer_wire.rs`).
+  That number and a folder
   path's window are each computer's own, in its `bounds.json` (`node.rs`
   `BOUNDS_FILE`), the design's when absent; a field that does not read, or
   names no lines an hour, is said at start at warn with the file, the field
@@ -3672,7 +3825,7 @@ from the journal waits in PLAN §2.
   a fork of the chain freezes the visits on its branches. There is no cap
   on a group's guests: each computer has its own slots. How many is the
   keeper's: a `GuestSlots{per_computer}`, an office act counted only as the
-  keeper's (`SlotsAt`; the home page's One fewer and One more, home.rs
+  keeper's (`SlotsAt`, the − and + beside **Guest limit per computer**, home.rs
   `POST /slots`), at most `GUESTS_MOST` (8), two while none is said
   (`GUESTS_DEFAULT`; line version 16). A visit names the setting its host's
   computer held when it wrote it (`Visit::under`) and is judged under that

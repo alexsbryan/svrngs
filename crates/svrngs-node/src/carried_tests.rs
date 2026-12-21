@@ -61,3 +61,58 @@ async fn a_subscription_past_the_most_says_it_ended_only_to_a_reader_that_asks()
         assert!(words.contains("at most 8 subscriptions"), "{words}");
     }
 }
+
+/// The adapter supplies facts. Eudoxia orders simultaneous refusals, including a reader who has since stopped.
+#[tokio::test]
+async fn a_carried_write_maps_the_locked_facts_to_the_profile() {
+    use svrngs_core::{actor_of, tests_support::*};
+    let dir = tempfile::tempdir().unwrap();
+    let node = key(1);
+    let actor = actor_of(&node);
+    let public = node.verifying_key().to_bytes();
+    let rail = svrngs_runtime::RingRail::new(dir.path(), Arc::new(node));
+    rail.set_seed(NS, &ring()).unwrap();
+    let reader_now = std::sync::atomic::AtomicBool::new(false);
+    let body = json!({"op":{"kind":"entry"}});
+    let entry = |body: &Value| svrngs_core::grant::entry("Money", body);
+    let original = rail
+        .commit_said(NS, &Batch(vec![record("other")]))
+        .unwrap()
+        .unwrap();
+    let wrong = entry(&json!({"op": null,"corrects":original.lines()[0].id}));
+    let read = || {
+        Ok(if reader_now.load(std::sync::atomic::Ordering::SeqCst) {
+            app::Class::Connector
+        } else {
+            app::Class::Record
+        })
+    };
+    for (reader, here, sized, act, words) in [
+        (true, false, false, None, READER.1),
+        (false, false, false, None, "Open Money"),
+        (false, true, false, None, TOO_LARGE.1),
+        (false, true, true, None, NOT_AN_ACT.1),
+        (false, true, true, wrong.clone(), NOT_ITS_OWN.1),
+        (true, true, true, wrong, READER.1),
+        (true, true, true, entry(&body), READER.1),
+    ] {
+        let command = Writes {
+            node: &public,
+            group: NS,
+            person: &actor,
+            app: "Money",
+            source: WriteFrom::Route {
+                class: &read,
+                here,
+                sized,
+            },
+            entries: vec![act],
+        };
+        reader_now.store(reader, std::sync::atomic::Ordering::SeqCst);
+        let refusal = rail.commit_said(NS, &command).unwrap().unwrap_err();
+        let text = to_bytes(refusal.into_body(), 8192).await.unwrap();
+        let reason = String::from_utf8(text.to_vec()).unwrap();
+        assert!(reason.contains(words), "{reason} does not say {words}");
+        assert_eq!(rail.admission(NS).unwrap().held(), 1);
+    }
+}

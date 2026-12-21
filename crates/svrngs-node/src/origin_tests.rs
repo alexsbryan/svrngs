@@ -73,3 +73,24 @@ fn an_app_s_routes_parse_once_as_the_paths_they_replaced() {
 // above: a module here, so it costs surface.rs no line of code.
 #[path = "surface_list_tests.rs"]
 mod surface_list;
+
+#[test]
+fn only_a_success_counting_the_saved_id_confirms_delivery() {
+    use serde_json::json;
+    let id = "a".repeat(64);
+    let expected = serde_json::from_value(json!(id)).unwrap();
+    let counted = |status, body: Value| {
+        let response = axum::http::Response::builder()
+            .status(status)
+            .body(axum::body::Bytes::from(body.to_string()))
+            .unwrap();
+        confirmed(&response, &expected)
+    };
+    let yes = json!({"id": id, "counted": true});
+    assert!(counted(200u16, yes.clone()));
+    assert!(!counted(503, yes));
+    assert!(!counted(200, json!({"id":"b".repeat(64),"counted":true})));
+    assert!(!counted(200, json!({"id":id,"counted":false})));
+    assert!(!counted(200, json!({"counted":true})));
+    assert!(!counted(200, json!({"id":id,"counted":"true"})));
+}

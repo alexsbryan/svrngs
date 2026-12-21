@@ -239,3 +239,150 @@ fn a_line_held_twice_paces_its_writer_once() {
         "one line of two an hour"
     );
 }
+
+/// At the point a phone spends the last slot even a second handle must wait. No sleep or scheduler race.
+#[test]
+fn a_carried_line_is_decided_inside_the_only_writer() {
+    use svrngs_core::tests_support::*;
+    let dir = tempfile::tempdir().unwrap();
+    let rail = RingRail::new(dir.path(), Arc::new(key(1)));
+    rail.set_seed(NS, &ring()).unwrap();
+    let journal = rail.journal(NS).unwrap();
+    let first = signed(&key(2), 1000, 0, record("last"));
+    let next = signed(&key(3), 1000, 0, record("late"));
+    let take = |op: &Op<SignedOp>| {
+        rail.carry(NS, op, |read, held| {
+            assert!(matches!(
+                journal.log.try_lock(),
+                Err(std::sync::TryLockError::WouldBlock)
+            ));
+            if !held && read.membership().counts(&first.id) {
+                return Err("spent");
+            }
+            Ok(())
+        })
+        .unwrap()
+    };
+    assert_eq!(take(&first), Ok(true));
+    assert_eq!(take(&next), Err("spent"));
+    assert_eq!(take(&first), Ok(true));
+    assert_eq!(journal.read().unwrap().0, [first]);
+    assert_eq!(
+        rail.ingest_all(NS, &[next]).unwrap(),
+        1,
+        "sync never spends a local slot"
+    );
+    // A previously held, verified ID can still be outside the counted projection.
+    let outsider = signed(&key(9), 1000, 0, record("elsewhere"));
+    rail.ingest_all(NS, std::slice::from_ref(&outsider)).unwrap();
+    let reply = rail
+        .carry(NS, &outsider, |_, known| {
+            assert!(known);
+            Ok::<_, ()>(())
+        })
+        .unwrap();
+    assert_eq!(reply, Ok(false));
+    std::fs::write(journal.roster_path(), b"{").unwrap();
+    assert!(rail
+        .carry(
+            NS,
+            &signed(&key(1), 1000, 0, record("fault")),
+            |_, _| -> Result<(), ()> { panic!("unread") }
+        )
+        .is_err());
+    assert_eq!(journal.read().unwrap().0.len(), 3);
+}
+
+#[test]
+fn two_groups_check_the_whole_computer_budget_before_either_writes() {
+    use svrngs_core::tests_support::*;
+    let dir = tempfile::tempdir().unwrap();
+    let bounds = Bounds {
+        data_an_hour: 2.try_into().unwrap(),
+        ..Bounds::default()
+    };
+    let rail = RingRail::new(dir.path(), Arc::new(key(1))).bounded(bounds);
+    for ns in ["alpha", "beta"] {
+        rail.set_seed(ns, &ring()).unwrap();
+    }
+    let one = || Batch(vec![record("one")]);
+    let two = || Batch(vec![record("two"), record("three")]);
+    rail.commit_said("beta", &one()).unwrap().unwrap();
+    let answer = BTreeMap::from([("beta", two()), ("alpha", one())]);
+    assert!(matches!(rail.commit_many(answer), Err(RailError::Paced { .. })));
+    assert!(rail.journal("alpha").unwrap().read().unwrap().0.is_empty());
+    assert_eq!(rail.journal("beta").unwrap().read().unwrap().0.len(), 1);
+    let (send, got) = std::sync::mpsc::channel();
+    let journals = ["alpha", "beta"].map(|ns| rail.journal(ns).unwrap());
+    rail.on_write(move |ns| {
+        assert!(
+            journals.iter().all(|j| j.log.try_lock().is_ok()),
+            "locks held during notification"
+        );
+        send.send(ns.to_string()).unwrap();
+    });
+    let answer = BTreeMap::from([("beta", one()), ("alpha", two())]);
+    let done = rail.commit_many(answer).unwrap().unwrap();
+    assert_eq!(got.try_iter().collect::<Vec<_>>(), ["alpha", "beta"]);
+    assert_eq!(done["alpha"][1].kind.seq, 1);
+    for ns in ["alpha", "beta"] {
+        assert_eq!(done[ns].last(), rail.journal(ns).unwrap().read().unwrap().0.last());
+    }
+}
+
+#[test]
+fn a_disk_fault_names_the_saved_ids_and_the_uncertain_group() {
+    use svrngs_core::tests_support::*;
+    struct FailOnAppend(Option<PathBuf>);
+    impl Command for FailOnAppend {
+        type Refusal = ();
+        fn decide(&self, _: &Admission) -> Result<Vec<RailAct>, ()> {
+            if let Some(path) = &self.0 {
+                std::fs::create_dir(path).unwrap();
+            }
+            Ok(vec![record("a")])
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let rail = RingRail::new(dir.path(), Arc::new(key(1)));
+    for ns in ["one", "two"] {
+        rail.set_seed(ns, &ring()).unwrap();
+    }
+    let (send, got) = std::sync::mpsc::channel();
+    rail.on_write(move |ns| send.send(ns.to_string()).unwrap());
+    let blocked = rail.group_dir("two").unwrap().join(SignedOp::FILE);
+    let commands = BTreeMap::from([("one", FailOnAppend(None)), ("two", FailOnAppend(Some(blocked)))]);
+    let fault = rail.commit_many(commands).unwrap_err().to_string();
+    assert_eq!(got.try_iter().collect::<Vec<_>>(), ["one"]);
+    drop(rail);
+    let reopened = RingRail::new(dir.path(), Arc::new(key(1)));
+    let saved = reopened.journal("one").unwrap().read().unwrap().0;
+    assert_eq!(saved.len(), 1);
+    assert!(
+        fault.contains(&saved[0].id.to_string()) && fault.contains("two"),
+        "{fault}"
+    );
+}
+
+#[test]
+fn opposite_answer_orders_serialize_in_both_journals() {
+    use svrngs_core::tests_support::*;
+    let dir = tempfile::tempdir().unwrap();
+    let rail = RingRail::new(dir.path(), Arc::new(key(1)));
+    for ns in ["alpha", "beta"] {
+        rail.set_seed(ns, &ring()).unwrap();
+    }
+    let start = std::sync::Barrier::new(2);
+    let write = |order: [&str; 2]| {
+        let cmds = order.map(|ns| (ns, Batch(vec![record(order[0])])));
+        start.wait();
+        let saved = rail.commit_many(cmds.into()).unwrap().unwrap();
+        assert_eq!(saved["alpha"][0].kind.seq, saved["beta"][0].kind.seq);
+        saved["alpha"][0].kind.seq
+    };
+    std::thread::scope(|scope| {
+        let a = scope.spawn(|| write(["alpha", "beta"]));
+        let b = write(["beta", "alpha"]);
+        assert_ne!(a.join().unwrap(), b);
+    });
+}

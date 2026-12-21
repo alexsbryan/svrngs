@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  EXACT,
   EXPENSE,
   NOT_IN,
   actsOf,
@@ -35,6 +36,8 @@ const share = (by, expense, ts) => act(by, { kind: SHARE, expense }, ts);
 const named = (by, cents, people, what = 'pizza') =>
   act(by, { kind: EXPENSE, amount_cents: cents, description: what, named: people });
 const notIn = (by, expense) => act(by, { kind: NOT_IN, expense });
+const exact = (by, cents, parts, what = 'dinner') =>
+  act(by, { kind: EXACT, amount_cents: cents, description: what, parts });
 const settle = (by, to, cents, ts) => act(by, { kind: SETTLE, to, amount_cents: cents }, ts);
 const fold = (acts) => acts.reduce(reduce, init());
 const sum = (state) => Object.values(state.balances).reduce((a, b) => a + b, 0);
@@ -509,4 +512,120 @@ test('the payer names people by name, never themselves, never twice: else the ex
     );
     assert.deepEqual(fold([pizza]).balances, {});
   }
+});
+
+// The record's log, as `GET /v1/rail/log` answers it: each op by `person`, at `ts_unix` 7 unless said.
+const logged = (id, person, extra) => ({ id, actor: 'k1', person, seq: 0, ts_unix: 7, ...extra });
+
+test('an expense its payer takes back goes with every yes and "not me" to it, and leaves no gap', () => {
+  const pizza = { kind: EXPENSE, amount_cents: 6000, description: 'pizza', named: ['ama', 'bo'] };
+  const log = {
+    ops: [
+      logged('o1', 'sam', { payload: pizza, voided: true }),
+      logged('o2', 'ama', { payload: { kind: SHARE, expense: 'o1' } }),
+      logged('o3', 'bo', { payload: { kind: NOT_IN, expense: 'o1' } }),
+      logged('o4', 'sam', { corrects: 'o1' }),
+      // An expense named by a list is no expense, and still a gap.
+      logged('o5', 'cy', { payload: { kind: SHARE, expense: ['o1'] } }),
+    ],
+  };
+  const state = fold(actsOf(log));
+  assert.deepEqual([state.balances, state.expenses], [{}, {}]);
+  assert.deepEqual(
+    state.gaps.map((g) => [g.code, g.id]),
+    [['no_expense', 'o5']],
+  );
+});
+
+test('a changed expense asks again: a yes to the old amount counts for nothing, and the new one waits on whom it names', () => {
+  const pizza = (cents, extra) => ({
+    kind: EXPENSE,
+    amount_cents: cents,
+    description: 'pizza',
+    ...extra,
+  });
+  const ops = [
+    logged('o1', 'sam', { payload: pizza(6000), voided: true }),
+    logged('o2', 'ama', { payload: { kind: SHARE, expense: 'o1' } }),
+    logged('o3', 'sam', { corrects: 'o1', payload: pizza(9000, { named: ['ama'] }) }),
+  ];
+  const changed = fold(actsOf({ ops }));
+  assert.deepEqual(changed.balances, { sam: 0 }, 'Ama said yes to $60.00, not to $90.00');
+  assert.deepEqual(changed.gaps, []);
+  assert.deepEqual(Object.keys(changed.expenses), ['o3']);
+  assert.deepEqual(changed.expenses.o3.waiting, { ama: true });
+  const yes = logged('o4', 'ama', { payload: { kind: SHARE, expense: 'o3' } });
+  assert.deepEqual(fold(actsOf({ ops: [...ops, yes] })).balances, { sam: 4500, ama: -4500 });
+});
+
+test('each expense keeps when it was written, from its own act', () => {
+  const pizza = paid(SAM, 6000, 'pizza', 1_792_000_000);
+  assert.equal(fold([pizza]).expenses[pizza.id].at, 1_792_000_000);
+});
+
+test('an exact split: each part counts once its person says yes; until then, and after "not me", the payer carries it', () => {
+  const dinner = exact(SAM, 6000, { [AMA]: 2000, [BO]: 2500 });
+  const asked = fold([dinner]);
+  assert.deepEqual(asked.balances, { [SAM]: 0 }, 'naming a part moves no one’s money');
+  assert.deepEqual(asked.expenses[dinner.id].waiting, { [AMA]: true, [BO]: true });
+  const acts = [dinner, share(AMA, dinner.id), notIn(BO, dinner.id)];
+  assert.deepEqual(fold(acts).balances, { [SAM]: 2000, [AMA]: -2000 });
+  assert.deepEqual(
+    fold([...acts, share(CY, dinner.id), share(AMA, dinner.id)]).balances,
+    { [SAM]: 2000, [AMA]: -2000 },
+    'someone unnamed has no part to say yes to, and a yes twice is one',
+  );
+  const all = fold([...acts, share(BO, dinner.id)]);
+  assert.deepEqual(all.balances, { [SAM]: 4500, [AMA]: -2000, [BO]: -2500 });
+  assert.equal(all.counted, 4);
+  assert.equal(sum(all), 0);
+});
+
+test('an exact part is said yes to once: a second person of its name has none of their own', () => {
+  const dinner = { ...exact('sam', 6000, { ama: 2000 }), key: 'p1' };
+  const first = { ...share('ama', dinner.id), key: 'p2' };
+  const second = { ...share('ama', dinner.id), key: 'p3' };
+  assert.deepEqual(fold([dinner, first, second]).balances, { p1: 2000, p2: -2000 });
+});
+
+test('an exact split names its parts in whole cents, never the payer, and no more than was paid: else it is refused whole', () => {
+  for (const parts of [
+    {},
+    [],
+    null,
+    { [AMA]: 0 },
+    { [AMA]: 12.5 },
+    { [AMA]: '600' },
+    { [SAM]: 100 },
+    { ['__proto__']: 100 },
+    { [AMA]: 4000, [BO]: 2001 },
+  ]) {
+    const dinner = exact(SAM, 6000, parts);
+    assert.deepEqual(
+      validate(init(), dinner).map((g) => g.code),
+      ['bad_parts'],
+      JSON.stringify(parts),
+    );
+    assert.deepEqual(fold([dinner]).balances, {});
+  }
+  assert.deepEqual(validate(init(), exact(SAM, 6000, { [AMA]: 4000, [BO]: 2000 })), []);
+  assert.deepEqual(
+    validate(init(), act(SAM, { kind: EXACT, amount_cents: 600, parts: { [AMA]: 100 } })).map(
+      (g) => g.code,
+    ),
+    ['no_description'],
+  );
+});
+
+test('an exact split its payer takes back goes with its yeses, and leaves no gap', () => {
+  const dinner = { kind: EXACT, amount_cents: 6000, description: 'dinner', parts: { ama: 2000 } };
+  const log = {
+    ops: [
+      logged('o1', 'sam', { payload: dinner, voided: true }),
+      logged('o2', 'ama', { payload: { kind: SHARE, expense: 'o1' } }),
+      logged('o3', 'sam', { corrects: 'o1' }),
+    ],
+  };
+  const state = fold(actsOf(log));
+  assert.deepEqual([state.balances, state.gaps], [{}, []]);
 });

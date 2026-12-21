@@ -21,7 +21,7 @@ use crate::door::{self, choices::Said, refuse, Kind, Who, LEND_ROUTE, PASS_HEADE
 use crate::events::{Event, Got};
 use crate::folder::carried::Handled;
 use crate::iroh::{Alpn, Contact};
-use crate::lend::{AppName, LendName, Offered, Program};
+use crate::lend::{LendName, Offered, Program};
 use crate::node::Asking;
 use crate::oidc::provider::same;
 use crate::register::{Register, RemovalSaid};
@@ -551,19 +551,8 @@ async fn by_hash(
 /// `{group, corrects, op}`.
 pub(crate) use svrngs_contract::header::APPEND as APPEND_HEADER;
 
-/// Why a lent app's act is not written as the person asking, as they are
-/// told it after the app's name.
-#[derive(Debug, thiserror::Error)]
-enum Unwritten {
-    #[error("answered with an entry svrngs cannot read")]
-    Unread,
-    #[error("wrote in a group you and its lender are not both in")]
-    NotBoth,
-    #[error("wrote in a group it is not lent to")]
-    NotLent,
-    #[error("writes only its own part of the group’s record")]
-    OtherPart,
-}
+use crate::folder::carried::{not_written, WriteFrom, Writes};
+use eudoxia_community::app::Unwritten;
 
 /// Writes the acts `answer` names in [`APPEND_HEADER`] as this computer's person before the page sees it; one refused,
 /// none written (EXTENSION_POINT §7).
@@ -596,63 +585,50 @@ async fn appended(
         tracing::debug!(target: "origin", %label, %why, "origin: refused a malformed append declaration; no success-shaped substitution");
         refuse(Kind::Closed, format!("{what} answered with entries svrngs cannot read, so they were not saved."))
     })?;
-    let judged = |act: &Value| {
-        let lend = lend.as_ref().ok_or(Unwritten::Unread)?;
-        let kind = &lend.kind;
-        let group = act["group"].as_str();
-        let read = rail.admission(group.ok_or(Unwritten::Unread)?).ok();
-        let both =
-            |s: &std::collections::BTreeSet<_>| s.contains(lender) && s.contains(&at.host.actor);
-        let read = read
-            .filter(|a| both(&a.membership().standing))
-            .ok_or(Unwritten::NotBoth)?;
-        // Only a group the lend reaches, never another both stand in.
-        let reached = lend.clone().listed(|g| Some(g) == group);
-        reached.then_some(()).ok_or(Unwritten::NotLent)?;
-        // A part the group's folders claim is theirs, whoever lends a server by that name; still checked at run time,
-        // since the word came off the wire.
-        let app = AppName::of_lent(kind, read.runs());
-        tracing::debug!(target: "origin", %label, %kind, group, folder = app.is_none(), "origin: whether a lent app's part is a folder in that group");
-        let app = app.ok_or(Unwritten::OtherPart)?;
-        let body = serde_json::to_vec(act).unwrap_or_default();
-        let shaped = app.act(&body).ok_or(Unwritten::Unread)?;
-        if read.write_app(&shaped) != Some(app.as_str()) {
-            return Err(Unwritten::OtherPart);
+    let unread = || not_written(&what, Unwritten::Unread);
+    let lend = lend.as_ref().ok_or_else(unread)?;
+    let app = lend.kind.as_str();
+    let paced = matches!(appending, Appending::Granted);
+    let mut batches = BTreeMap::new();
+    let mut order = Vec::new();
+    for act in &acts {
+        let group = act["group"].as_str().ok_or_else(unread)?;
+        let batch = batches.entry(group).or_insert_with(|| Writes {
+            group,
+            app,
+            node: &at.door.key,
+            person: &at.host.actor,
+            source: WriteFrom::Answer {
+                lender,
+                lent: lend.clone().listed(|g| g == group),
+                what: &what,
+                paced,
+            },
+            entries: Vec::new(),
+        });
+        order.push((group, batch.entries.len()));
+        batch.entries.push(svrngs_core::grant::entry(app, act));
+    }
+    let who = if paced { app } else { "This computer" };
+    let saved = rail.commit_many(batches).map_err(|e| match e {
+        crate::RailError::NotInRoster { .. } | crate::RailError::BadNamespace(_) => {
+            not_written(&what, Unwritten::NotBoth)
         }
-        Ok((group.unwrap_or_default().to_string(), shaped, app))
+        e => crate::rail::failed(who, e),
+    })??;
+    let Some(contact) = contact else {
+        return Ok(answer);
     };
-    let acts = acts.iter().map(judged).collect::<Result<Vec<_>, _>>().map_err(|why| {
-        tracing::debug!(target: "origin", %label, ?why, ?named, "origin: refused — a lent app's act, not written as the person asking, and its answer withheld");
-        refuse(Kind::Closed, format!("{what} {why}, so it was not saved."))
-    })?;
-    // An app's bug reaches here as the person; a program with the token is
-    // the person, outside the budget (`carried::spent`).
-    let granted = matches!(appending, Appending::Granted);
-    // How many of the answer's acts of each one's group and app are still
-    // to be written, so the first is refused unless all of them fit.
-    let of = |i: usize| (&acts[i].0, &acts[i].2);
-    let left = |i: usize| (acts[i..].iter()).filter(|o| (&o.0, &o.2) == of(i)).count();
-    let left: Vec<usize> = (0..acts.len()).map(left).collect();
-    for ((group, act, app), left) in acts.into_iter().zip(left) {
-        let budget = granted.then_some((&app, at.host.actor.as_str(), left));
-        let written = crate::rail::append_act(rail, &group, act, budget).await;
-        tracing::debug!(target: "origin", %label, group, status = written.status().as_u16(), carried = contact.is_some(), "origin: a lent app's act, written by this computer as its own person, then carried to the lender");
-        if !written.status().is_success() {
-            return Err(written);
-        }
-        let Some(contact) = contact else { continue };
-        let line = axum::body::to_bytes(written.into_body(), usize::MAX)
-            .await
-            .unwrap_or_default();
-        let line = serde_json::from_slice::<Value>(&line).map_or(Value::Null, |l| l["op"].clone());
-        let asked = serde_json::json!([group, line]).to_string();
-        let asked = crate::iroh::posted(crate::rail::CARRY_ROUTE, asked);
+    for (group, index) in order {
+        let line = &saved[group][index];
+        let asked = crate::iroh::posted(
+            crate::rail::CARRY_ROUTE,
+            serde_json::json!([group, line]).to_string(),
+        );
         let taken = at.host.transport.fetch(contact, asked).await;
-        let taken: Option<Value> = taken
-            .ok()
-            .and_then(|t| serde_json::from_slice(t.body()).ok());
-        tracing::debug!(target: "origin", %label, group, ?taken, "origin: the lender's computer took the line, or why not");
-        if taken.is_none_or(|t| t["counted"] != true) {
+        let confirmed = taken.as_ref().is_ok_and(|r| confirmed(r, &line.id));
+        tracing::debug!(target: "origin", %label, group, id = %line.id, confirmed, "origin: whether the lender counted this exact saved line");
+        if !confirmed {
             let said =
                 format!("Saved on this computer. {what} shows it once {whose} computer has it.");
             return Err(refuse(Kind::Away, said));
@@ -661,13 +637,24 @@ async fn appended(
     Ok(answer)
 }
 
+fn confirmed(reply: &crate::iroh::Whole, expected: &svrngs_core::OpId) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Receipt {
+        id: svrngs_core::OpId,
+        counted: bool,
+    }
+    reply.status().is_success()
+        && serde_json::from_slice::<Receipt>(reply.body())
+            .is_ok_and(|r| r.counted && &r.id == expected)
+}
+
 /// The lend `label` as its lender declares it: this computer's own from
 /// its declarations, another computer's asked of it now.
 async fn declared(at: &Asking, label: &Label, serving: &Serving) -> Option<Offered> {
     let (contact, lender) = serving.dialled(&at.host.actor);
     let net = &*at.host.transport;
     let (lends, version) = match contact {
-        None => (door::offered(&at.door, false).await.ok()?, VERSION),
+        None => (door::offered(&at.door, false, None).await.ok()?, VERSION),
         Some(c) => match crate::node::ask_lends(net, label.as_str(), c.clone()).await {
             crate::node::Answered::Lends(lends, version) => (lends, version),
             _ => return None,

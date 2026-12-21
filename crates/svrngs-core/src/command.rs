@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The write side: a command decided over admitted acts under the store's write lock; [`commit`] alone makes the
-//! [`Authored`] lines a [`Store`] appends.
+//! The write side. [`commit`] and batched stores both call [`authored`] under the writer lock.
 
-use alloc::string::String;
-use alloc::vec::Vec;
+use alloc::{string::String, sync::Arc, vec::Vec};
 
 use crate::{actor_of, RingVerifier, Roster, SigningKey};
 use crate::{admit, sign_act, ActSet, Admission, Op, OpId, RailAct, SignedOp};
-use alloc::sync::Arc;
 
 /// A request to change a group's record. A type implements this once, so a
 /// command has exactly one decider.
@@ -77,10 +74,14 @@ pub enum Refused<R> {
     Paced {
         retry_after: u64,
     },
+    /// More data than the entire hourly allowance. Waiting cannot make this batch fit.
+    TooMany,
+    /// A line longer than [`LINE_MOST`]: no exchange would carry it, and every later line of its signer would wait on it.
+    TooLarge,
     Command(R),
 }
 
-/// Signed lines only [`commit`] makes: the one thing a [`Store`] may append.
+/// Signed lines only [`authored`] makes: the one thing a [`Store`] may append.
 ///
 /// ```
 /// fn append(lines: &svrngs_core::Authored) -> usize { lines.lines().len() }
@@ -163,7 +164,7 @@ pub fn commit<C: Command, S: Store>(
 
 /// What to append and keep, and whether the command was refused; a refusal appends nothing and keeps the fold it
 /// decided over when that still holds.
-fn authored<C: Command>(
+pub fn authored<C: Command>(
     held: Held<'_>,
     command: &C,
     a: &Author<'_>,
@@ -199,15 +200,24 @@ fn authored<C: Command>(
             "commit: the decision asks for nothing, so nothing is written");
         return (Authored(Vec::new(), keep(before)), Ok(()));
     }
-    let paced = (acts.iter().any(RailAct::inert))
-        .then(|| held.recent?.paced(a.now, a.data_an_hour))
-        .flatten();
-    if let Some(retry_after) = paced {
+    // Reserve the entire command, even when the writer has no earlier data.
+    let data = acts.iter().filter(|act| act.inert()).count();
+    if data > a.data_an_hour as usize {
+        tracing::debug!(target: "rail:door", ns = a.namespace, data, "commit refused — the batch alone exceeds the hourly bound");
+        return refused(Refused::TooMany, keep(before));
+    }
+    let wait = |n: usize| held.recent?.paced(a.now, a.data_an_hour - n as u32);
+    if let Some(retry_after) = data.checked_sub(1).and_then(wait) {
         tracing::debug!(target: "rail:door", ns = a.namespace, %actor, retry_after,
             "commit refused — a data act, and the signer has written its data lines for the hour");
         return refused(Refused::Paced { retry_after }, keep(before));
     }
     let lines = sign_lines(&before, held.tip, acts, a, held.verifier);
+    let size = |l: &Op<SignedOp>| serde_json::to_vec(l).map_or(usize::MAX, |b| b.len());
+    if let Some(bytes) = lines.iter().map(size).max().filter(|b| *b > LINE_MOST) {
+        tracing::debug!(target: "rail:door", ns = a.namespace, %actor, bytes, "commit refused — a line longer than an exchange carries");
+        return refused(Refused::TooLarge, keep(before));
+    }
     // A reader still holding the fold leaves this commit a copy to extend; the store holds it alone otherwise.
     let shared = Arc::strong_count(&before) > 1;
     tracing::debug!(target: "rail:door", ns = a.namespace, %actor, shared, "commit: extending the fold decided over");
@@ -233,6 +243,9 @@ fn authored<C: Command>(
     }
     (Authored(lines, keep(Arc::new(after))), Ok(()))
 }
+
+/// The most bytes a line takes: one exchange's budget, half the 8 MiB body every release since v1.1.1 takes (peer_wire.rs).
+pub const LINE_MOST: usize = 4 * 1024 * 1024;
 
 /// Seconds past the writer's clock a held line may be timed and still followed: further out is wrong, not skewed (krb5
 /// `clockskew`, 300 s; #188).

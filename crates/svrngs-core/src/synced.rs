@@ -131,14 +131,34 @@ pub struct SyncFolder {
     pub changes: Vec<Change>,
 }
 
+/// What a line adds to its act, its id, time, actor, seq, parent and signature, under 600 bytes, with room to spare.
+const LINE_ROOM: usize = 4 * 1024;
+
 impl Command for SyncFolder {
     type Refusal = Infallible;
 
+    /// The changes as acts in their order, each line within [`crate::LINE_MOST`]: one of 50,000 files was 10.44 MiB.
     fn decide(&self, _before: &Admission) -> Result<Vec<crate::RailAct>, Infallible> {
-        Ok(vec![crate::RailAct::Synced {
+        let act = |changes| crate::RailAct::Synced {
             folder: self.folder.clone(),
-            changes: self.changes.clone(),
-        }])
+            changes,
+        };
+        let empty = serde_json::to_vec(&act(Vec::new())).map_or(0, |b| b.len());
+        let (most, mut acts, mut part, mut bytes) =
+            (crate::LINE_MOST - LINE_ROOM, vec![], vec![], empty);
+        for c in &self.changes {
+            // A change that cannot be priced is charged a whole line, so it goes alone and the commit judges it.
+            let n = serde_json::to_vec(c).map_or(most, |b| b.len() + 1);
+            if !part.is_empty() && bytes + n > most {
+                acts.push(act(core::mem::take(&mut part)));
+                bytes = empty;
+            }
+            bytes += n;
+            part.push(c.clone());
+        }
+        acts.push(act(part));
+        tracing::debug!(target: "rail:folder", changes = self.changes.len(), acts = acts.len(), "synced: a folder's changes as acts in order, each line within an exchange's budget");
+        Ok(acts)
     }
 }
 

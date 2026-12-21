@@ -1,0 +1,256 @@
+{
+  "about": "A house's commands room, as the door's reader answers it (src/lib.rs `room`), and as the page's build must answer it alike (tests/cases.rs, ../room.test.mjs). An entry is the record's, {person, person_key, ts_unix, payload}: its `person_key` is `<person>-key` unless the entry gives one (null for none), and `on_behalf_of` is carried when given. A case's own `spans` stand in for the file's; a string \"@name\" in an act is the canon id of the entry labelled `name` before it. `from` names a case whose entries come first. `expect` is the answer, its ids as labels, or {\"error\": true}. `says` is words the error must hold: what the page and the lend's page tell people.",
+  "group": "makerspace",
+  "spans": [{ "person": "cy", "joined": null, "left": null, "person_key": "cy-key" }, { "person": "dee", "joined": null, "left": null, "person_key": "dee-key" }, { "person": "ada", "joined": null, "left": null, "person_key": "ada-key" }],
+  "approval": "{\"svrngs.command\":{\"key\":{\"max\":260,\"min\":0,\"name\":\"temperature\",\"unit\":\"celsius\"},\"lender\":\"cy-key\",\"people\":[\"bo-key\"],\"resource\":\"printer\",\"v\":1,\"verb\":\"set_temperature\"}}",
+  "cases": [
+    {
+      "name": "the house decides by most of it, and adopts everyone's agreement for its commands room",
+      "at": 2000,
+      "entries": [
+        { "person": "cy", "ts_unix": 1000, "act": { "op": "ratification", "text": "Most of you agree.", "rule": { "rule": "majority" } } },
+        { "label": "room", "person": "cy", "ts_unix": 1001, "act": { "op": "ratification", "text": "Everyone agrees.", "rule": { "rule": "unanimous" }, "scope": "house.commands", "governs": "all" } },
+        { "person": "dee", "ts_unix": 1002, "act": { "op": "position", "about": "@room", "pull": "toward", "because": "" } },
+        { "person": "ada", "ts_unix": 1003, "act": { "op": "position", "about": "@room", "pull": "toward", "because": "" } }
+      ],
+      "expect": { "adopted": true, "approvals": [] }
+    },
+    {
+      "name": "an approval proposed in the room waits",
+      "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
+      "at": 2000,
+      "entries": [
+        { "label": "grant", "person": "cy", "ts_unix": 1004, "act": { "op": "assert", "text": "$approval" } },
+        { "person": "cy", "ts_unix": 1005, "act": { "op": "scoped", "commitment": "@grant", "scope": "house.commands" } }
+      ],
+      "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "waiting" }] }
+    },
+    {
+      "name": "one yes short of everyone, though most of the house agrees: waiting, never approved",
+      "from": "an approval proposed in the room waits",
+      "at": 2000,
+      "entries": [{ "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }],
+      "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "waiting" }] }
+    },
+    {
+      "name": "everyone agrees: approved",
+      "from": "one yes short of everyone, though most of the house agrees: waiting, never approved",
+      "at": 2000,
+      "entries": [{ "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }],
+      "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "approved" }] }
+    },
+    {
+      "name": "the last yes dated after the moment asked: waiting",
+      "from": "one yes short of everyone, though most of the house agrees: waiting, never approved",
+      "at": 2000,
+      "entries": [{ "person": "ada", "ts_unix": 3000, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }],
+      "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "waiting" }] }
+    },
+    {
+      "name": "the last yes written for another app: waiting",
+      "from": "one yes short of everyone, though most of the house agrees: waiting, never approved",
+      "at": 2000,
+      "entries": [{ "person": "ada", "ts_unix": 1007, "app": "give", "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }],
+      "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "waiting" }] }
+    },
+    {
+      "name": "the last yes speaking as someone other than its writer: waiting",
+      "from": "one yes short of everyone, though most of the house agrees: waiting, never approved",
+      "at": 2000,
+      "entries": [{ "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "", "actor": "human:dee" } }],
+      "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "waiting" }] }
+    },
+    {
+      "name": "one person alone undoes the room's procedure, then most of the house agrees: waiting",
+      "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
+      "at": 2000,
+      "entries": [
+        { "person": "dee", "ts_unix": 1004, "act": { "op": "revert", "targets": ["@room"], "rationale": "out" } },
+        { "label": "grant", "person": "cy", "ts_unix": 1005, "act": { "op": "assert", "text": "$approval" } },
+        { "person": "cy", "ts_unix": 1006, "act": { "op": "scoped", "commitment": "@grant", "scope": "house.commands" } },
+        { "person": "dee", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
+      ],
+      "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "waiting" }] }
+    },
+    {
+      "name": "everyone agrees, but no procedure was ever adopted for the room: nothing holds",
+      "at": 2000,
+      "entries": [
+        { "person": "cy", "ts_unix": 1000, "act": { "op": "ratification", "text": "Most of you agree.", "rule": { "rule": "majority" } } },
+        { "label": "grant", "person": "cy", "ts_unix": 1004, "act": { "op": "assert", "text": "$approval" } },
+        { "person": "cy", "ts_unix": 1005, "act": { "op": "scoped", "commitment": "@grant", "scope": "house.commands" } },
+        { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
+        { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
+      ],
+      "expect": { "adopted": false, "approvals": [] }
+    },
+    {
+      "name": "placed in the house's own room and agreed by everyone: not an approval in the commands room",
+      "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
+      "at": 2000,
+      "entries": [
+        { "label": "grant", "person": "cy", "ts_unix": 1004, "act": { "op": "assert", "text": "$approval" } },
+        { "person": "cy", "ts_unix": 1005, "act": { "op": "scoped", "commitment": "@grant", "scope": "house" } },
+        { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
+        { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
+      ],
+      "expect": { "adopted": true, "approvals": [] }
+    },
+    {
+      "name": "agreed by everyone in the room, its words not the one exact form: not an approval",
+      "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
+      "at": 2000,
+      "entries": [
+        { "label": "grant", "person": "cy", "ts_unix": 1004, "act": { "op": "assert", "text": "{\"svrngs.command\":{\"v\":1,\"lender\":\"cy-key\",\"resource\":\"printer\",\"verb\":\"set_temperature\",\"key\":{\"name\":\"temperature\",\"unit\":\"celsius\",\"min\":0,\"max\":260},\"people\":[\"bo-key\"]}}" } },
+        { "person": "cy", "ts_unix": 1005, "act": { "op": "scoped", "commitment": "@grant", "scope": "house.commands" } },
+        { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
+        { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
+      ],
+      "expect": { "adopted": true, "approvals": [] }
+    },
+    {
+      "name": "withdrawing it proposed: still approved",
+      "from": "everyone agrees: approved",
+      "at": 2000,
+      "entries": [{ "label": "out", "person": "cy", "ts_unix": 1008, "act": { "op": "retract", "target": "@grant", "rationale": "withdrawn" } }],
+      "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "approved" }] }
+    },
+    {
+      "name": "withdrawing it agreed by everyone: ended",
+      "from": "withdrawing it proposed: still approved",
+      "at": 2000,
+      "entries": [
+        { "person": "dee", "ts_unix": 1009, "act": { "op": "position", "about": "@out", "pull": "toward", "because": "" } },
+        { "person": "ada", "ts_unix": 1010, "act": { "op": "position", "about": "@out", "pull": "toward", "because": "" } }
+      ],
+      "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "ended" }] }
+    },
+    {
+      "name": "agreed by everyone, but put forward by someone other than its lender: not an approval",
+      "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
+      "at": 2000,
+      "entries": [
+        { "label": "grant", "person": "dee", "ts_unix": 1004, "act": { "op": "assert", "text": "$approval" } },
+        { "person": "dee", "ts_unix": 1005, "act": { "op": "scoped", "commitment": "@grant", "scope": "house.commands" } },
+        { "person": "cy", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
+        { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
+      ],
+      "expect": { "adopted": true, "approvals": [] }
+    },
+    {
+      "name": "put forward by a namesake of its lender with another key: withheld, nobody's word",
+      "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
+      "at": 2000,
+      "entries": [
+        { "label": "grant", "person": "cy", "ts_unix": 1004, "person_key": "cy2-key", "act": { "op": "assert", "text": "$approval" } },
+        { "person": "cy", "ts_unix": 1005, "person_key": "cy2-key", "act": { "op": "scoped", "commitment": "@grant", "scope": "house.commands" } },
+        { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
+        { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
+      ],
+      "expect": { "error": true },
+      "says": "an entry signed as cy isn’t by cy’s key"
+    },
+    {
+      "name": "put forward with no key, as old svrngs wrote: withheld, nobody's word",
+      "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
+      "at": 2000,
+      "entries": [
+        { "label": "grant", "person": "cy", "ts_unix": 1004, "person_key": null, "act": { "op": "assert", "text": "$approval" } },
+        { "person": "cy", "ts_unix": 1005, "person_key": null, "act": { "op": "scoped", "commitment": "@grant", "scope": "house.commands" } },
+        { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
+        { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
+      ],
+      "expect": { "error": true },
+      "says": "an entry signed as cy isn’t by cy’s key"
+    },
+    {
+      "name": "put forward by another on its lender's behalf: withheld, nobody's word",
+      "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
+      "at": 2000,
+      "entries": [
+        { "label": "grant", "person": "dee", "on_behalf_of": "cy", "ts_unix": 1004, "act": { "op": "assert", "text": "$approval" } },
+        { "person": "dee", "on_behalf_of": "cy", "ts_unix": 1005, "act": { "op": "scoped", "commitment": "@grant", "scope": "house.commands" } },
+        { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
+        { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
+      ],
+      "expect": { "error": true },
+      "says": "cy’s entry was written on dee’s computer, not their own"
+    },
+    {
+      "name": "the decisive yes written by Dee on Ada's behalf: withheld, never everyone's agreement",
+      "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
+      "at": 2000,
+      "entries": [
+        { "label": "grant", "person": "cy", "ts_unix": 1004, "act": { "op": "assert", "text": "$approval" } },
+        { "person": "cy", "ts_unix": 1005, "act": { "op": "scoped", "commitment": "@grant", "scope": "house.commands" } },
+        { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
+        { "person": "dee", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" }, "on_behalf_of": "ada" }
+      ],
+      "expect": { "error": true },
+      "says": "ada’s entry was written on dee’s computer, not their own"
+    },
+    {
+      "name": "one name with two keys in the house: withheld, nobody's word",
+      "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
+      "at": 2000,
+      "spans": [{ "person": "cy", "joined": null, "left": null, "person_key": "cy-key" }, { "person": "cy", "joined": null, "left": null, "person_key": "cy2-key" }, { "person": "dee", "joined": null, "left": null, "person_key": "dee-key" }, { "person": "ada", "joined": null, "left": null, "person_key": "ada-key" }],
+      "entries": [
+        { "label": "grant", "person": "cy", "ts_unix": 1004, "act": { "op": "assert", "text": "$approval" } },
+        { "person": "cy", "ts_unix": 1005, "act": { "op": "scoped", "commitment": "@grant", "scope": "house.commands" } },
+        { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
+        { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
+      ],
+      "expect": { "error": true },
+      "says": "two of its people are both called cy, and it counts by name"
+    },
+    {
+      "name": "its lender left and joined again with the same key: approved",
+      "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
+      "at": 2000,
+      "spans": [{ "person": "cy", "joined": null, "left": 1003, "person_key": "cy-key" }, { "person": "cy", "joined": 1003, "left": null, "person_key": "cy-key" }, { "person": "dee", "joined": null, "left": null, "person_key": "dee-key" }, { "person": "ada", "joined": null, "left": null, "person_key": "ada-key" }],
+      "entries": [
+        { "label": "grant", "person": "cy", "ts_unix": 1004, "act": { "op": "assert", "text": "$approval" } },
+        { "person": "cy", "ts_unix": 1005, "act": { "op": "scoped", "commitment": "@grant", "scope": "house.commands" } },
+        { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
+        { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
+      ],
+      "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "approved" }] }
+    },
+    {
+      "name": "a yes on another's behalf to a rule the room doesn't rest on: withheld all the same",
+      "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
+      "at": 2000,
+      "entries": [
+        { "label": "quiet", "person": "dee", "ts_unix": 1003, "act": { "op": "assert", "text": "Quiet hours" } },
+        { "person": "dee", "on_behalf_of": "ada", "ts_unix": 1003, "act": { "op": "position", "about": "@quiet", "pull": "toward", "because": "" } },
+        { "label": "grant", "person": "cy", "ts_unix": 1004, "act": { "op": "assert", "text": "$approval" } },
+        { "person": "cy", "ts_unix": 1005, "act": { "op": "scoped", "commitment": "@grant", "scope": "house.commands" } },
+        { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
+        { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
+      ],
+      "expect": { "error": true },
+      "says": "ada’s entry was written on dee’s computer, not their own"
+    },
+    {
+      "name": "the same yes written for another app: not the house's, so the room still approves",
+      "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
+      "at": 2000,
+      "entries": [
+        { "label": "quiet", "person": "dee", "ts_unix": 1003, "act": { "op": "assert", "text": "Quiet hours" } },
+        { "person": "dee", "on_behalf_of": "ada", "ts_unix": 1003, "app": "give", "act": { "op": "position", "about": "@quiet", "pull": "toward", "because": "" } },
+        { "label": "grant", "person": "cy", "ts_unix": 1004, "act": { "op": "assert", "text": "$approval" } },
+        { "person": "cy", "ts_unix": 1005, "act": { "op": "scoped", "commitment": "@grant", "scope": "house.commands" } },
+        { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
+        { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
+      ],
+      "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "approved" }] }
+    },
+    {
+      "name": "a rule with no words, which canon refuses to read: an error, never an answer",
+      "from": "everyone agrees: approved",
+      "at": 2000,
+      "entries": [{ "person": "dee", "ts_unix": 1008, "act": { "op": "assert" } }],
+      "expect": { "error": true }
+    }
+  ]
+}

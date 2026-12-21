@@ -208,6 +208,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
         crate::source::page::ROUTE,
         get(crate::source::page::stands).post(crate::source::page::press),
     )
+    .route("/device", axum::routing::post(crate::device::offer))
     .route("/running", get(running).post(lend_one))
     .route("/running/confirm", axum::routing::post(lend_one))
     .route("/link", axum::routing::post(link))
@@ -298,7 +299,7 @@ async fn only_itself(State(at): State<Asking>, mut req: Request, next: Next) -> 
 async fn connection(State(at): State<Asking>) -> Redirect {
     let said = at.host.check_now().await;
     at.door.folders.nudge.notify_one();
-    Redirect::to(&format!("/?view=computer&{said}"))
+    Redirect::to(&format!("/?view=settings&{said}"))
 }
 
 /// What the person says of an app on a lend.
@@ -351,7 +352,7 @@ async fn reaching(State(at): State<Asking>, Form(o): Form<Opening>) -> Response 
     }
     let to = match said {
         Said::Yes => at.sessions.open(o.app.as_str(), None),
-        Said::Stop => "/?view=computer&stopped".into(),
+        Said::Stop => "/?view=settings&stopped".into(),
     };
     Redirect::to(&to).into_response()
 }
@@ -473,6 +474,7 @@ enum LendChange {
     /// Whether it is for programs ([`lend::Terms::for_programs`]).
     #[serde(rename = "for-programs")]
     ForPrograms(bool),
+    Display(Option<String>),
     /// Its lender's yes to the sends its shipped terms say and it lacks
     /// ([`share::unsent`]), said on its row: added in place, its keys and
     /// so its links kept.
@@ -489,12 +491,20 @@ enum LendChange {
     Mine(Option<lend::Back>),
     /// The lend whose set it goes with, or none to stand alone (GIVE §6.1 #7): asked first, then its yes.
     With(Option<LendName>),
+    /// When it ends, none for until its lender stops it, and whether each person's amounts start again with it.
+    Ends(Option<i64>, bool),
+    /// Each person's allowance of a measure, none to stop counting it ([`lend::Allowance`]).
+    Allowance(lend::Measure, Option<std::num::NonZeroU64>),
+    /// A new balance for each person's allowance of a measure: what they used before counts no longer.
+    Reset(lend::Measure),
+    /// A condition on a reading its service declared, none to drop it ([`lend::Condition`]).
+    Condition(lend::Reading, Option<lend::Bound>),
 }
 
 /// `GET /lent`: what this computer lends, each limit and use as a member is told it, and which sign in with svrngs;
 /// never their secret (SIGN_IN §5).
 async fn lent(State(at): State<Asking>) -> Response {
-    let lent = crate::door::offered(&at.door, true).await;
+    let lent = crate::door::offered(&at.door, true, None).await;
     let (lent, all) = match (lent, lend::all(&at.door.data_dir)) {
         (Ok(lent), Ok(all)) => (lent, all),
         (Err(refused), _) => return refused,
@@ -568,34 +578,39 @@ async fn lent(State(at): State<Asking>) -> Response {
 /// `POST /lent`: the person's change, written to the lend's declaration.
 async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Response, Response> {
     let dir = &at.door.data_dir;
-    let to = kind_of(&c.to);
-    let done = match c.to {
+    // Trace the kind beside its change. The contents can include credentials.
+    let (to, done) = match c.to {
         // Its limit, under its lock like every change, so it never restores an audience another narrowed
         // (LENDING_SCOPE); asked first if it would pause sharing.
         LendChange::Limit(limit) => match lend::limit(dir, &c.lend, limit, c.yes) {
             Ok(lend::Limited::Asks(words)) => {
                 return Ok(Json(serde_json::json!({ "confirm": words })).into_response())
             }
-            done => done.map(|l| l == lend::Limited::Set),
+            done => ("limit", done.map(|l| l == lend::Limited::Set)),
         },
         LendChange::Mine(back) => {
             let now = crate::door::unix_now().ok_or_else(|| refuse(Kind::Fault, UNCHANGED))?;
-            lend::keep_mine(dir, &c.lend, back, now)
+            ("mine", lend::keep_mine(dir, &c.lend, back, now))
         }
         // A set's is its main's, as its groups and limit are (lend.rs `deciding`).
-        LendChange::ForPrograms(on) => lend::deciding(dir, &c.lend).and_then(|name| {
+        LendChange::ForPrograms(on) => ("for-programs", lend::deciding(dir, &c.lend).and_then(|name| {
             lend::mutate(dir, &name, |lend| {
                 tracing::debug!(target: "lend", lend = %name, was = lend.terms.for_programs, now = on, "lend: whether it is for programs changed");
                 lend.terms.for_programs = on;
             })
-        }),
-        LendChange::Sends => lend::mutate(dir, &c.lend, |lend| {
+        })),
+        LendChange::Display(text) => {
+            let display = text.map(svrngs_core::Name::kept).transpose()
+                .map_err(|why| refuse(Kind::Closed, why.to_string()))?;
+            ("display", lend::mutate(dir, &c.lend, |lend| lend.terms.display = display))
+        }
+        LendChange::Sends => ("sends", lend::mutate(dir, &c.lend, |lend| {
             tracing::debug!(target: "lend", lend = %c.lend, had = lend.terms.sends.len(), "lend: its lender's yes to the sends its shipped terms say, added in place");
             lend.terms.sends.extend(share::unsent(lend));
-        }),
+        })),
         LendChange::Groups(groups) => {
             chosen(&at, &groups)?;
-            lend::set_audience(dir, &c.lend, groups)
+            ("groups", lend::set_audience(dir, &c.lend, groups))
         }
         // Goes with: joined to `main`'s set or alone, by `share --with`'s rules ([`share::set_of`]); said first.
         LendChange::With(main) => {
@@ -612,19 +627,63 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
                 let words = share::set_changed(dir, (&c.lend, now), Some(&had), set.as_ref());
                 return Ok(Json(serde_json::json!({ "confirm": words })).into_response());
             }
-            lend::regroup(dir, &c.lend, set.map(|m| m.name))
+            ("with", lend::regroup(dir, &c.lend, set.map(|m| m.name)))
         }
+        // Only what something here counts: an allowance nobody holds would be a promise nobody keeps.
+        LendChange::Allowance(measure, per_person) => match lend::read(dir, &c.lend) {
+            Ok(Some(lent)) if !lent.counts().contains(&measure) => {
+                tracing::debug!(target: "home", lend = %c.lend, ?measure, "home: refused — an allowance of what nothing here counts");
+                return Err(refuse(Kind::Closed, "Nothing here counts that, so no allowance of it can be kept."));
+            }
+            _ => ("allowance", lend::mutate(dir, &c.lend, |lend| {
+                let set = &mut lend.terms.allowances;
+                let period = set.iter().find(|a| a.measure == measure).map_or(0, |a| a.period);
+                set.retain(|a| a.measure != measure);
+                let (reset, kept) = (lend::Reset::Explicit, measure.clone());
+                set.extend(per_person.map(|per_person| lend::Allowance { measure: kept, per_person, reset, period }));
+                tracing::debug!(target: "lend", lend = %c.lend, ?measure, ?per_person, period, "lend: each person's allowance changed, its balance kept");
+            })),
+        },
+        // A condition on a reading its service declared, or none to drop it.
+        LendChange::Condition(reading, bound) => match lend::read(dir, &c.lend) {
+            Ok(Some(lent)) if !lent.terms.declares.readings.contains(&reading) => {
+                tracing::debug!(target: "home", lend = %c.lend, ?reading, "home: refused — a condition on a reading its service does not take");
+                return Err(refuse(Kind::Closed, "Its service doesn't read that, so no condition on it can be kept."));
+            }
+            _ => ("condition", lend::mutate(dir, &c.lend, |lend| {
+                lend.terms.conditions.retain(|c| c.reading != reading);
+                let kept = bound.map(|bound| lend::Condition { reading: reading.clone(), bound });
+                lend.terms.conditions.extend(kept);
+                tracing::debug!(target: "lend", lend = %c.lend, ?reading, ?bound, "lend: a condition on its service's reading changed");
+            })),
+        },
+        LendChange::Reset(measure) => ("reset", lend::mutate(dir, &c.lend, |lend| {
+            let set = lend.terms.allowances.iter_mut().filter(|a| a.measure == measure);
+            set.for_each(|a| a.period += 1);
+            tracing::debug!(target: "lend", lend = %c.lend, ?measure, "lend: each person's allowance reset by its lender");
+        })),
+        // A set's is its main's, as its limit is; one not after now is refused, never kept as ended at once.
+        LendChange::Ends(ends, again) => ("ends", match crate::door::unix_now() {
+            Some(now) if ends.is_none_or(|at| at > now) => lend::deciding(dir, &c.lend).and_then(|main| {
+                lend::mutate(dir, &main, |lend| {
+                    tracing::debug!(target: "lend", lend = %main, was = ?lend.terms.ends, now = ?ends, again, "lend: its end changed, each person's amounts started again where its lender said so");
+                    lend.terms.ends = ends;
+                    lend.terms.allowances.iter_mut().filter(|_| again).for_each(|a| a.period += 1);
+                })
+            }),
+            _ => Err(lend::LendError::Passed),
+        }),
         LendChange::Stop => {
             let off = |key, name| crate::room::owner::off(&at.room, key, name);
-            crate::room::withdraw(dir, &at.host.actor, &c.lend, off).await
+            ("stop", crate::room::withdraw(dir, &at.host.actor, &c.lend, off).await)
         }
         LendChange::SignIn => return sign_in(&at, &c.lend).await,
         LendChange::Borrow(asked) => return borrowing(&at, &c.lend, asked).await,
-        LendChange::AtOnce(to, at_once) => lend::mutate(dir, &c.lend, |lend| {
+        LendChange::AtOnce(to, at_once) => ("at-once", lend::mutate(dir, &c.lend, |lend| {
             tracing::debug!(target: "lend", lend = %c.lend, key = to, ?at_once, "lend: how many computers a key lets in at once changed");
             let named = lend.terms.keys.iter_mut().filter(|k| k.name == to);
             named.for_each(|k| k.at_once = at_once);
-        }),
+        })),
         LendChange::Readers { name, password } => {
             return readers(&at, &c.lend, &name, &password).await
         }
@@ -641,7 +700,7 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
                 tracing::debug!(target: "home", lend = %c.lend, path, ?tried, "home: a pasted key tried on the lend's service");
                 share::key_said(&lent.kind, tried).map_err(|why| refuse(Kind::Closed, why))?;
             }
-            share::keep_key(dir, &c.lend, how, key.trim())
+            ("key", share::keep_key(dir, &c.lend, how, key.trim()))
         }
         LendChange::Header { name, value } => {
             // Never the door's own, a hop-by-hop one or the browser's, and
@@ -660,7 +719,7 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
                 ));
             }
             let headers = lend::secret_dir(dir, &c.lend);
-            lend::keep(dir, &c.lend, headers, (&name, value.trim())).map(|()| true)
+            ("header", lend::keep(dir, &c.lend, headers, (&name, value.trim())).map(|()| true))
         }
     };
     tracing::debug!(target: "home", lend = %c.lend, to, done = ?done.as_ref().ok(), "home: the person changed a lend");
@@ -729,26 +788,6 @@ fn set_said(name: &LendName, refused: share::SetRefusal) -> Response {
     err(StatusCode::CONFLICT, words)
 }
 
-/// A short name for a change, for the trace: only the kind is kept, never a
-/// group list a person chose.
-fn kind_of(change: &LendChange) -> &'static str {
-    match change {
-        LendChange::Limit(_) => "limit",
-        LendChange::Groups(_) => "groups",
-        LendChange::SignIn => "sign-in",
-        LendChange::Readers { .. } => "readers",
-        LendChange::Key(_) => "key",
-        LendChange::Header { .. } => "header",
-        LendChange::ForPrograms(_) => "for-programs",
-        LendChange::Sends => "sends",
-        LendChange::Stop => "stop",
-        LendChange::Borrow(..) => "borrow",
-        LendChange::AtOnce(..) => "at-once",
-        LendChange::Mine(_) => "mine",
-        LendChange::With(_) => "with",
-    }
-}
-
 /// `POST /lent`'s Lend to a group, Stop lending and New link for `name`: `stop` takes `to`'s key away; `from` draws a
 /// link and lists its key.
 type Borrowing = (String, Option<String>, bool);
@@ -798,7 +837,7 @@ async fn borrowing(at: &Asking, name: &LendName, (to, from, stop): Borrowing) ->
 
 /// A selected audience names only groups held here, by stable ID (LENDING_SCOPE): an unknown ID is refused, never
 /// stored or granted. Empty is paused.
-fn chosen(at: &Asking, groups: &[String]) -> Result<(), Response> {
+pub(crate) fn chosen(at: &Asking, groups: &[String]) -> Result<(), Response> {
     let held = at.door.rail.namespaces().map_err(|e| {
         tracing::warn!(target: "home", error = %e, "home: refused — the groups held cannot be listed");
         refuse(Kind::Fault, "this computer cannot read which groups it holds")
@@ -971,6 +1010,22 @@ struct ToLend {
     /// Its lender's answer to which paths friends can't reach, as typed (`share::kept_answer`); none before it's asked.
     #[serde(default)]
     keeps: Option<String>,
+    /// What its service said of itself at the review, posted back with the yes (`described::says_itself`).
+    #[serde(default)]
+    says: Option<Value>,
+    /// How many at a time and its end, read back by the review and held from its first use (GIVE_BUT_BOUNDED D).
+    #[serde(default)]
+    limit: Option<NonZeroU16>,
+    #[serde(default)]
+    ends: Option<i64>,
+    /// Its lender's allowances and the groups whose agreement its commands need, chosen with the yes.
+    #[serde(default)]
+    allowances: Vec<(lend::Measure, std::num::NonZeroU64)>,
+    #[serde(default)]
+    requires: Vec<Program>,
+    /// And its conditions on what its service reads, so an owner active at its first request already holds it back.
+    #[serde(default)]
+    conditions: Vec<lend::Condition>,
     /// Its lender's yes to saving that answer as its groups' `programs/<word>.txt` (can-73253e18435e).
     #[serde(default)]
     save: bool,
@@ -991,7 +1046,7 @@ async fn lend_one(
     };
     // What the page sent: a port that is none, 0 or past 65535, else a
     // body the page never sends.
-    let Json(ToLend { port, raw, name, kind, groups, terms, pid, start, token, keeps, save }) = asked.map_err(|e| match e {
+    let Json(ToLend { port, raw, name, kind, groups, terms, pid, start, token, keeps, save, says, allowances, requires, conditions, limit, ends }) = asked.map_err(|e| match e {
         JsonRejection::JsonDataError(_) => refused("That is not something running on this computer: look again, then lend it from the list.", &e),
         _ => refused("This computer could not read what the page sent: reload the page, then try again.", &e),
     })?;
@@ -1020,10 +1075,11 @@ async fn lend_one(
         port,
         name,
         kind,
-        limit: None,
+        limit,
         refused: Vec::new(),
         upload: None,
         reads: Vec::new(),
+        declares: Default::default(),
         asks: None,
         sign_in: false,
         readers: false,
@@ -1056,6 +1112,39 @@ async fn lend_one(
         _ => refused(&e.to_string(), &e),
     };
     let mut lend = share::lend_of(&asked, known, &terms).map_err(said)?;
+    // What its service says of itself, its lender's to review: read again at the yes, and refused if it changed.
+    let itself = match raw {
+        None => crate::described::says_itself(port).await,
+        Some(_) => Ok(None),
+    };
+    let itself = itself.map_err(|why| refused(&why, &"what it says of itself"))?;
+    if path.as_str() == "/running/confirm"
+        && says.unwrap_or_default() != serde_json::to_value(&itself).unwrap_or_default()
+    {
+        let changed = "What it says of itself changed since you looked: look again, then lend it.";
+        return Err(refused(changed, &"what it says of itself"));
+    }
+    if let Some(itself) = itself.clone() {
+        itself.onto(&mut lend.terms);
+    }
+    // Its lender's terms in force from its first use, never after: what nothing here counts or commands is refused.
+    let ids = requires.iter().map(|g| g.to_string());
+    chosen(&at, &ids.collect::<Vec<_>>())?;
+    let commands = requires.is_empty() || lend.terms.governed.is_some();
+    if !(commands && lend.bound(allowances, conditions)) {
+        return Err(refused(
+            "It doesn't count or take commands like that: look again.",
+            &"its terms",
+        ));
+    }
+    // An end not after now would lend to nobody: refused in the hold's words, as a change to it is.
+    if ends.is_some_and(|at| crate::door::unix_now().is_none_or(|now| at <= now)) {
+        return Err(refused(&lend::LendError::Passed.to_string(), &"its end"));
+    }
+    lend.terms.ends = ends;
+    if let Some(governed) = lend.terms.governed.as_mut() {
+        governed.requires = requires;
+    }
     // A program with no shipped terms asks which paths to keep back; the answer is the lend's own (can-73253e18435e).
     let ask = share::asks_paths(&lend.kind, raw)
         .then(|| asked_paths(dir, &mut lend, keeps.as_deref(), &by));
@@ -1076,11 +1165,7 @@ async fn lend_one(
         pid,
         replace: false,
         contract: &terms,
-        terms: plan::Terms {
-            groups: groups.collect(),
-            limit: None,
-            availability: Availability::Keep,
-        },
+        terms: plan::Terms::of(groups.collect(), &lend, Availability::Keep),
         door: run::door_return(Some(std::process::id())),
         app: None,
         pauses: false,
@@ -1127,7 +1212,7 @@ async fn lend_one(
     let rows: Vec<&str> = rows.filter(listed).collect();
     tracing::debug!(target: "home", %name, sends = sends.len(), keeps = lend.terms.refused.len(), rows = rows.len(), "home: reviewed; nothing lent until its lender confirms");
     let said = confirming.then_some(plan::REVIEW_AGAIN);
-    Ok(Json(serde_json::json!({"token": reviewed.token, "said": said, "terms": terms, "review": reviewed.words(), "ask": ask, "details": {"sends": sends, "keeps": lend.terms.refused, "rows": rows, "by": by}})).into_response())
+    Ok(Json(serde_json::json!({"token": reviewed.token, "said": said, "terms": terms, "review": reviewed.words(), "ask": ask, "says": itself, "measured": lend.measured(), "details": {"sends": sends, "keeps": lend.terms.refused, "rows": rows, "by": by}})).into_response())
 }
 
 /// The one question of a lend of a program with no shipped terms: `lend` keeps `keeps`, its lender's answer, else the
@@ -1265,19 +1350,7 @@ pub(crate) async fn link(State(at): State<Asking>, Json(l): Json<Linking>) -> Re
 /// `POST /visits`: the host's Stop (GUESTS §5), a `Correct` of a visit hosted here, written as an act so the fold ends
 /// it everywhere; other ids refused.
 async fn stop(State(at): State<Asking>, Json([group, visit]): Json<[String; 2]>) -> Response {
-    let hosts = (at.host.rail.register(&group)).map(|r| {
-        (r.visits.iter()).any(|(id, g)| id.to_string() == visit && g.host == at.host.actor)
-    });
-    tracing::debug!(target: "home", group, visit, hosts = ?hosts.as_ref().ok(), "home: a visit stopped only by the computer that hosts it");
-    match hosts {
-        Ok(true) => {
-            let act =
-                serde_json::json!({ "op": "correct", "corrects": visit, "replacement": null });
-            crate::rail::append_act(&at.host.rail, &group, act, None).await
-        }
-        Ok(false) => refuse(Kind::Closed, "you host no such visit here"),
-        Err(e) => refuse(Kind::Fault, e.to_string()),
-    }
+    crate::rail::local(&at.host.rail, &group, crate::rail::Purpose::Stop(&visit))
 }
 
 /// `POST /slots`, `[group, number]`: the keeper's number each computer can

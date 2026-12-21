@@ -9,13 +9,13 @@ In the commands below, `svrngs` means `~/.local/bin/svrngs` if your terminal doe
 ## Lend it from your home page
 
 1. Start the program as you always do. Say Sam starts Jellyfin.
-2. Open your home page (svrngs in your Applications) and choose **This computer**. Beside **What you lend**, press **Lend an app**.
-3. The page lists what it found, one line each: *"jellyfin, at localhost:8096"*. Press the line to open it. It says what the program needs first, such as *"It keeps its own accounts, so make each person one in it: …"*
-4. Tick the groups who can open it, then press **Lend jellyfin to House** (the button names the groups you ticked).
+2. Choose **Share** on your home page, or **Share an app** on **This computer**. Paste `http://localhost:8096` to select Jellyfin. Sharing opens the whole app, even if you paste a link to a particular movie.
+3. Without an address, press **Find apps here**. Search by program, folder, process ID or a port like `:8096`. If you see several copies of Node, open **node** and pick the port beside your project folder. You can also start the app and press **Look again**. **New** marks ports absent from the previous list.
+4. Check what the app needs, such as accounts for each person. Choose the groups who can open it and press **Review → House**. Starting in a group can put you straight into review.
 
-The first press lends nothing yet: the row says who can use it and when, such as *"House can use it while it’s running."*, and **Details** lists the parts svrngs keeps private. Press **Yes, lend it**. The row says *"Lent to House."*, and the lend appears under **What you lend**.
+Review shows who can use it and when. **Details** lists the parts svrngs keeps private. Press **Yes, lend it**. The row says *"Lent to House."*, and the lend appears under **What you lend**.
 
-If svrngs doesn't know the program, fill in **Its name:** and **Which program:** (for example `actual` and `actual`) before you press **Lend it to House**. For a program svrngs knows by name, such as llama-server, both are filled in for you.
+If svrngs doesn't know the program, fill in **Its name:** and **Which program:** (for example `actual` and `actual`) before you press **Review → House**. For a program svrngs knows by name, such as llama-server, both are filled in for you.
 
 When svrngs ships no terms for the program, the review also asks *"Friends can reach every part of ollama. Keep any paths back? e.g. /api/delete"*. The box starts with the paths your group's file or your last lend of it kept back. Change them, or empty the box to keep nothing back, then press **Yes, lend it**. Tick **Save these as your group's terms for ollama** to save them as your group's file ([Keep part of it back](#keep-part-of-it-back)).
 
@@ -45,7 +45,7 @@ If svrngs isn't running yet, `share` starts it and says *"Leave this running; Ct
 
 ## Keep it running
 
-A program you started yourself is lent only while it runs. Its page (press **Configure** on its line under **What you lend**) says so: *"House can open it only while it’s running. svrngs can keep it running, even after a restart."*
+A program you started yourself is lent only while it runs. Its page (press **Configure** on its line under **What you lend**) says so: *"House can open it only while it’s running. If it starts again on its own, like an app you open, skip this. Otherwise svrngs can keep it running, even after a restart."*
 
 svrngs doesn't read how you started it: you give it the command. The easiest way is from the terminal you started it in.
 
@@ -118,7 +118,7 @@ If actual takes a password on each request, paste what it takes in its Authoriza
 
 Most programs with a sign-in page don't need this: press Enter. Paste something only if the program wants a header on every request, such as llama-server started with `--api-key abc123`: paste `Bearer abc123`. What you type isn't shown. svrngs says *"Its password stays on this computer; nobody you lend it to receives it."* The trade: to the program, all your friends arrive as that one password, so it can't tell them apart.
 
-**From your home page:** under **What you lend**, press **Configure** on its line, then **More settings**. **Header:** already says `Authorization`; type `Bearer abc123` in **What it says:** and press **Add this header**. The page then says *"svrngs adds authorization to each request your friends make to coder. They never receive what it says."* It takes effect on the next request. A program that wants another header, such as `X-API-Key`, gets it the same way, and you can add more than one. **Stop adding authorization** takes it off.
+**From your home page:** under **What you lend**, press **Configure** on its line, then **More settings**. **Sent as (most use Authorization):** already says `Authorization`; type `Bearer abc123` in **The key:** and press **Save the key**. The page then says *"svrngs gives coder its key (authorization) with each request your friends make. They never see it."* It takes effect on the next request. A program that wants its key sent another way, such as `X-API-Key`, gets it the same way, and you can add more than one. **Stop sending authorization** takes it off.
 
 svrngs replaces any header of that name a friend sends, so nobody can swap in theirs. It won't add `Host`, `Cookie`, `Content-Length`, its own `X-Svrngs-` headers or the ones that frame a request. It doesn't try the header first, so if your friends are told it was refused, check it and add it again. A program that signs each person in itself, such as Jellyfin or Immich, takes none.
 
@@ -137,6 +137,20 @@ svrngs share 8096 --limit 3 --group <group>
 ```
 
 Or press **Configure** on its line under **What you lend**, then **More settings**, type a number in **How many people at once:** and press **Let in this many**; **Let everyone in** takes the limit off. Someone counts as using it while a request of theirs runs and for 30 seconds after. The fourth person sees *"jellyfin is lent to 3 people at once, and 3 are using it now: try again when one stops. That number is the choice of the person who lends it, and they can change it."*
+
+## Give each person an amount, and an end
+
+```
+svrngs share 8096 --limit 2 --each 10GB --for 7d --group <group>
+```
+
+`--each` is how much each person may use, counted across all their computers; `--for` is how long it is lent, from now. Before anything is lent, `share` reads it back in one sentence: who can use it, how many at a time, how much each and until when, ending *"You can change any of this, or stop, whenever you like."* Your yes holds only what it read. The home page asks the same before your first press, **How many at a time**, an amount **per person** and **Until:**, which starts a week from now; **I stop it** lends it with no end.
+
+Your computer counts what each person is sent and stops when the amount is used, so the program you lend needs no change. A friend's line says *"You have 6.2 of 10 GB left."* When it's gone it says *"You’ve used the 10 GB Sam gives each person."*, with **Copy a message to Sam** for your group's chat; svrngs sends nothing itself.
+
+On its page under **What you lend** you see who used how much. **Set what each may use** changes the amount and keeps what each has used, **Start everyone again** gives everyone a new balance, and **Remove limit** takes the amount off. **Add an end** or **Change the end** sets when it closes. From its end nobody can open it, you included; it keeps its settings, and **Lend again, and start everyone again** lends it again.
+
+A service that counts something itself, such as a model's tokens, says so, and you give an amount in its unit: `--each 5000tokens`. One that takes readings can keep people out while a reading doesn't hold, `--at-least <reading>=<n>` or `--more-than <reading>=<n>`. See [Say what it counts and takes](build.md#say-what-it-counts-and-takes).
 
 ## Keep part of it back
 
@@ -306,4 +320,4 @@ It says *"You no longer lend films."* Or press **Configure** on its line under *
 
 - **Your computer has to be on**, with svrngs and the program running. When it isn't, friends see *"Sam’s window is dark"*. When the program isn't running, they're told *"Sam’s jellyfin is not answering now: try again later"*. When it runs but its own page answered someone `503`, as a program still missing a key does, its line says *"Wasn’t ready when opened at 9:00 PM: open it to see why"*.
 - **A lent program learns the name of whoever opens it**, as every app does ([Apps](apps.md#bring-an-app-to-your-group)).
-- **This computer**, on your home page, lists everything that can act in your name: apps exposed to your WiFi or, with **Connect**, to programs on your computer, under **On your network**; apps using your access to friends' things, and your devices, under **Security**; each app with a button to stop it.
+- **Settings**, on your home page, lists everything that can act in your name: apps exposed to your WiFi or, with **Connect**, to programs on your computer, under **On your network**; apps using your access to friends' things, and your devices, under **Security**; each app with a button to stop it.

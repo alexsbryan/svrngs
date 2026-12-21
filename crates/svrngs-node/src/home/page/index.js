@@ -10,8 +10,9 @@
 // a thing's name as its way in (lend-name.js), and a remark only where it
 // differs. Then, in one line, the computers whose lends are not listed,
 // said by why, so what a computer lends is never stale and never nobody's.
+import { findApps } from '../ui/door.js?v=__VERSION__';
 import { html } from '../ui/view.js?v=__VERSION__';
-import { called, computers, lentBy, main, named, once } from '../question.js?v=__VERSION__';
+import { called, computers, lentBy, main, may, named, once } from '../question.js?v=__VERSION__';
 import { LendName } from './lend-name.js?v=__VERSION__';
 import { PLAYS } from './play.js?v=__VERSION__';
 /** @import { Lends, Lent, PlaceProps } from './group.js?v=__VERSION__' */
@@ -56,48 +57,35 @@ const place = (lend, me) => {
   return (lend.reads ?? []).length > 0 ? 1.5 : 1;
 };
 
-// The sentences true of everything in a lend's grid, its caption: where it
-// runs, so when it opens, an app the group carries in its folder on every
-// computer (DESIGN §3, "Or a folder the group carries") and a lend on its
-// lender's, so a person never learns the difference by one not opening;
-// then what opening one lets it do, as you in that group, the consent `may` says beside
-// one open, said for many in a line read at a glance: a newcomer reads 20
-// to 40 words a step, and the two captions were 71. "Each" says it of one
-// and of many alike.
-// Or what Play does; none for this computer's port.
-/** @param {Lent} lend @param {PlaceProps['g']} group @param {string} me */
-const says = (lend, group, me) => {
-  if (place(lend, me) === 3) return '';
-  if (lend.raw || lend.for_programs) return PLAYS;
-  const as = `Each opens as you in ${group.name ?? 'your group'}`;
-  if (!lend.group)
-    return `On its lender’s computer, while it’s on. ${as}, and may write its own part of the record.`;
-  const what =
-    (lend.reads ?? []).length > 0
-      ? 'reading but never writing'
-      : 'reading and writing only its own entries';
-  return `On every computer in the group. ${as}, ${what}.`;
+// Location and consent belong to a whole list. Each opener references that list's caption by id.
+/** @param {Lent} lend @param {string} me @param {PlaceProps['g']} group */
+const says = (lend, me, group) => {
+  if (lend.raw || lend.for_programs) return lend.key === me ? '' : PLAYS;
+  const where = lend.group ? 'On every group computer' : 'While the lender’s computer is on';
+  return `${where} · ${may(lend, group)}`;
 };
 
 /**
  * A grid's caption, its lends, the caption's id, and what a cell is drawn with.
- * @typedef {Pick<PlaceProps, 'g' | 's' | 'me'> & { caption: string, lent: Lent[], by: string }} GridProps
+ * @typedef {Pick<PlaceProps, 'g' | 's' | 'me'> & { caption: string, lent: Lent[], by: string, matches: (app: Lent) => boolean }} GridProps
  */
 
 // A grid under its caption, a list named by it. `role="list"`: a list
 // drawn with no markers is no list to VoiceOver without it. A lend's
 // origin is its own, so it keys its cell.
 /** @param {GridProps} props */
-function Grid({ caption, lent, by, ...props }) {
+function Grid({ caption, lent, by, matches, ...props }) {
+  const hidden = !lent.some(matches);
   const id = caption ? by : undefined;
   const cells = lent.map(
-    (lend) => html`<li key=${lend.origin}><${LendName} l=${lend} by=${id} ...${props} /></li>`,
+    (lend) =>
+      html`<li key=${lend.origin} hidden=${!matches(lend)}><${LendName} l=${lend} by=${id} ...${props} /></li>`,
   );
-  return html`${caption && html`<p id=${by}>${caption}</p>`}<ul role="list" aria-labelledby=${id}>${cells}</ul>`;
+  return html`${caption && html`<p hidden=${hidden} id=${by}>${caption}</p>`}<ul hidden=${hidden} role="list" aria-labelledby=${id}>${cells}</ul>`;
 }
 
 /** @param {PlaceProps} props */
-function Index({ g: group, s: state, me }) {
+function Index({ g: group, s: state, me, find }) {
   const { lends } = state;
   if (!lends)
     return html`<div class="index"><p>Asking each computer in the group what it lends…</p></div>`;
@@ -107,18 +95,16 @@ function Index({ g: group, s: state, me }) {
   const lent = once(listed.map((lend) => lentBy(lend, people, me))).sort(
     (one, other) => place(one, me) - place(other, me) || named(one).localeCompare(named(other)),
   );
-  /** @type {Map<string, Lent[]>} */
-  const grids = new Map();
-  for (const lend of lent) {
-    const caption = says(lend, group, me);
-    grids.set(caption, [...(grids.get(caption) ?? []), lend]);
-  }
+  const { matches, field } = findApps(lent, find);
+  const caption = (/** @type {Lent} */ app) => says(app, me, group);
+  const captions = new Set(lent.map(caption));
   const under = unsaid(lends, people) || (lent.length ? '' : 'Nobody lends anything here yet.');
   return html`
     <div class="index">
-      ${[...grids].map(
-        ([caption, each], at) =>
-          html`<${Grid} caption=${caption} lent=${each} by=${`says-${group.id}-${at}`} g=${group} s=${state} me=${me} />`,
+      ${field}
+      ${[...captions].map(
+        (words, at) =>
+          html`<${Grid} matches=${matches} caption=${words} lent=${lent.filter((app) => caption(app) === words)} by=${`says-${group.id}-${at}`} g=${group} s=${state} me=${me} />`,
       )}
       ${under && html`<p>${under}</p>`}
     </div>

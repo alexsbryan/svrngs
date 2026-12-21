@@ -10,7 +10,7 @@ info:
   title: svrngs app contract
   # <major>.<revision>. Until 1.0 is released it is 0.<revision>, and nothing here is promised. Told on every
   # exchange in x-svrngs-contract, and served at /v1/contract.
-  version: "1.1"
+  version: "1.2"
   description: >-
     What an app asks of svrngs and what svrngs tells it: the calls a folder app makes at its own
     origin, the loopback routes a program asks, the headers svrngs sets and reads, the words it
@@ -547,6 +547,7 @@ webhooks:
         - $ref: "#/components/parameters/HeaderLabel"
         - $ref: "#/components/parameters/HeaderContract"
         - $ref: "#/components/parameters/HeaderPages"
+        - $ref: "#/components/parameters/HeaderTerms"
         - $ref: "#/components/parameters/HeaderShare"
         - $ref: "#/components/parameters/HeaderVouched"
         - $ref: "#/components/parameters/HeaderAsk"
@@ -693,6 +694,15 @@ components:
         spaces; the page is `none` where the group has none, or `unread`. Absent when it can't be one.
       schema:
         type: string
+    HeaderTerms:
+      name: x-svrngs-terms
+      in: header
+      description: >-
+        Where the lend's lender declared what its service counts or reads, the allowances and conditions they
+        set, read at this request: `{"allowances": [...], "conditions": [...]}` as JSON, ASCII. The service holds
+        them itself: svrngs counts none of a service's units. Absent where nothing is declared.
+      schema:
+        type: string
     HeaderShare:
       name: x-svrngs-declared-share-bps
       in: header
@@ -799,6 +809,7 @@ components:
         - x-svrngs-label # the lend's own label
         - x-svrngs-contract # this document's version, on every request svrngs carries and every answer it gives under it
         - x-svrngs-pages # `<group>=<page>` for each group the asking device stands in that the lend reaches
+        - x-svrngs-terms # where its lender declared what its service counts or reads: the allowances and conditions set
         - x-svrngs-declared-share-bps # the asker's share of the lend's declared upload, bits a second
         - x-svrngs-vouched # the key a lender listed that vouched for the request
         - x-svrngs-ask # the holder, the lend and the client's Idempotency-Key, hashed
@@ -1548,6 +1559,9 @@ components:
         since:
           type: integer
           description: when a lend was first lent, in seconds, where its lender's declaration says
+        display:
+          type: string
+          description: "Optional lender-supplied display text, up to 64 UTF-8 bytes. Show beside the real name. Never an identifier."
         for_programs:
           type: boolean
           description: "its lender's choice that it is for programs: its cell leads with Play and the address it copies"

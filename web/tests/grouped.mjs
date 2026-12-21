@@ -56,7 +56,7 @@ try {
         limit: 2,
         using: 0,
       };
-      const lends = (id) => ({
+      const usual = (id) => ({
         lent: [
           {
             key: 'person-0',
@@ -93,6 +93,20 @@ try {
         older: [],
         changed: [{ group: id, app: 'Money', by: 'Kim', by_key: 'person-2', at: 1793404900 }],
       });
+      const lends = (id) => {
+        const size = sessionStorage.getItem('grouped-size');
+        const listed = usual(id);
+        if (size === null || id !== ids[1]) return listed;
+        const lent = Array.from({ length: Number(size) }, (_, i) => ({
+          ...hosted,
+          key: i === 0 ? 'person-2' : 'person-1',
+          person: i === 0 ? 'Kim' : 'Sam',
+          display: 'W'.repeat(64),
+          name: 'library-' + i,
+          origin: 'http://library-' + i + '.localhost:1234',
+        }));
+        return { ...listed, lent, unanswered: [] };
+      };
       const original = window.fetch;
       const writes = JSON.parse(sessionStorage.getItem('grouped-writes') ?? '[]');
       window.fetch = async (input, init) => {
@@ -156,6 +170,20 @@ try {
           return json(Object.fromEntries(ids.map((id) => [id, lends(id)])));
         }
         if (path === '/v1/room' || path === '/v1/play') return json([]);
+        if (path === '/running') {
+          sessionStorage.setItem('grouped-lookup', url.search);
+          const port = Number(url.searchParams.get('port'));
+          const running = Array.from({ length: port ? 1 : 29 }, (_, i) => ({
+            port: port || 5700 + i,
+            answer: {
+              program: i < 9 ? 'node' : 'server',
+              folder: '/project/' + i,
+              pid: 420 + i,
+              start: 22,
+            },
+          }));
+          return json({ running, named: [], unlisted: null });
+        }
         if (path === '/reaching') return json({ library: { said: 'yes', at: 1793404800 } });
         if (path === '/choices') return json({ choices: [] });
         if (path === '/lent') return json({ lent: [hosted], signing: [] });
@@ -191,11 +219,19 @@ try {
     if (foot) await page.locator('#home p.address').waitFor();
     const button = page.getByRole('button', { name: 'Check the connection', exact: true });
     assert.equal(await page.locator('#intro').isVisible(), intro, `${name}: intro`);
-    assert.equal(await button.count(), foot ? 1 : 0, `${name}: the connection button`);
+    assert.equal(
+      await button.count(),
+      name === 'settings' ? 1 : 0,
+      `${name}: the connection button`,
+    );
     assert.equal(await page.locator('#home p.address').count(), foot ? 1 : 0, `${name}: address`);
-    assert.equal(await page.locator('#again').isVisible(), foot, `${name}: how it opens again`);
+    assert.equal(
+      await page.locator('#again').isVisible(),
+      name === 'computer',
+      `${name}: how it opens again`,
+    );
   };
-  const TWO = ['All your groups', 'This computer'];
+  const ROOTS = ['All your groups', 'Share', 'This computer', 'Settings'];
   const inventory = async (selector) => {
     await page.locator(selector).evaluateAll((roots) => {
       for (const root of roots) {
@@ -236,7 +272,7 @@ try {
   assert.equal(await page.locator('.group-list a').count(), 3);
   assert.deepEqual(
     (await links()).filter((name) => !/^(House|Welcome room) /.test(name)),
-    [...TWO, 'Join a group', 'Make a group', 'Open a link', 'Groups you left'],
+    [...ROOTS, 'Join a group', 'Make a group', 'Open a link', 'Groups you left'],
     'the overview offers these and no way back to A',
   );
   assert.equal(await page.locator('#home details:visible').count(), 0, 'nothing to unfold');
@@ -247,6 +283,138 @@ try {
     fullPage: true,
   });
   assert.ok(overview.length > 0);
+
+  // A long name must never sit behind Address. A narrow screen can skip the list without opening an app.
+  const original = page.viewportSize();
+  await page.locator('.group-list a').nth(1).click();
+  const shared = page.locator(`#group-${ids[1]} .shared`);
+  const opener = shared.locator('.index a[id^="at-"]').first();
+  const address = opener.locator('..').getByRole('button', { name: /^Address of/ });
+  await address.waitFor();
+  for (const width of [320, 390, 960, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    const box = await opener.boundingBox();
+    assert.ok(
+      box.x + box.width <= (await address.boundingBox()).x,
+      `Address overlaps a name at ${width}`,
+    );
+    // Names remain available to assistive technology even when a dot carries the visual status.
+    const person = page
+      .locator(`#group-${ids[1]} .door`)
+      .getByRole('button', { name: 'Sam, on now' });
+    const target = await person.boundingBox();
+    assert.ok(target.width >= 24 && target.height >= 24, `small person button at ${width}`);
+    assert.equal(await person.locator('..').locator('span[title="on now"]').isVisible(), true);
+    const skip = shared.getByRole('link', { name: 'People' });
+    if (width < 960) {
+      await skip.click();
+      assert.equal(await page.evaluate(() => document.activeElement.id), `people-${ids[1]}`);
+    } else assert.equal(await skip.count(), 0);
+  }
+  // Repeated names stress the layout without granting any one of them another's destination.
+  for (const count of [0, 1, 3, 8, 9, 40, 120]) {
+    // A return reads the list again, without requesting every module afresh for each size.
+    await page.evaluate((n) => {
+      sessionStorage.setItem('grouped-size', String(n));
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+    }, count);
+    const links = shared.locator('.index a[id^="at-"]');
+    if (count) await links.nth(count - 1).waitFor({ timeout: HANG_GUARD_MS });
+    else
+      await shared
+        .getByText('Nobody lends anything here yet.', { exact: false })
+        .waitFor({ timeout: HANG_GUARD_MS });
+    assert.equal(await links.count(), count);
+    assert.equal(await shared.locator('.index bdi').count(), count);
+    assert.equal(await links.evaluateAll((all) => new Set(all.map((a) => a.href)).size), count);
+    const find = shared.getByRole('searchbox');
+    assert.equal(await find.count(), count > 8 ? 1 : 0);
+    if (count === 120) {
+      const app = links.filter({ hasText: 'library-119' });
+      const original = await app.getAttribute('href');
+      await shared.locator('.browse summary').click();
+      await shared.locator('.browse button').filter({ hasText: 'Kim' }).click();
+      assert.equal(await shared.locator('.index a[id^="at-"]:visible').count(), 1);
+      assert.equal(await app.isVisible(), false);
+      await shared.getByRole('button', { name: 'All apps' }).click();
+      assert.equal(await app.getAttribute('href'), original);
+      await find.fill('sAm library-119');
+      assert.equal(await shared.locator('.index a[id^="at-"]:visible').count(), 1);
+      assert.equal(await app.getAttribute('href'), original);
+      await find.fill('no matches here');
+      await shared.getByText('No matches', { exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Sam, on now' }).click();
+      await page.getByRole('link', { name: 'library-119', exact: true }).click();
+      assert.equal(await find.inputValue(), '');
+      assert.equal(await app.isVisible(), true);
+      assert.equal(await app.evaluate((a) => a.matches(':target')), true);
+      await page.keyboard.press('Escape');
+    }
+    for (const width of [320, 390, 959, 960, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const fits = await links.evaluateAll((all) =>
+        all.every((a) => {
+          const link = a.getBoundingClientRect();
+          const button = a.closest('li').querySelector('button').getBoundingClientRect();
+          return (
+            link.width >= 24 &&
+            link.height >= 24 &&
+            link.right <= button.left &&
+            button.width >= 24 &&
+            button.height >= 24 &&
+            button.right <= innerWidth
+          );
+        }),
+      );
+      assert.ok(fits, `${count} app links and addresses at ${width}px`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    }
+  }
+  await page.evaluate(() => sessionStorage.removeItem('grouped-size'));
+  await page.reload();
+  await address.waitFor();
+  await page.setViewportSize(original);
+  await shared.locator('.share').click();
+  await page.getByRole('button', { name: 'Find apps' }).waitFor();
+  assert.equal(await page.locator('#network:visible, #acts:visible, #lending:visible').count(), 0);
+  const back = page.locator('[data-home-place="lent"] h1 a');
+  assert.match(await back.textContent(), /House .Kim’s/);
+  assert.equal(await back.getAttribute('href'), `/?group=${ids[1]}`);
+  const looked = () => page.evaluate(() => sessionStorage.getItem('grouped-lookup'));
+  assert.equal(await looked(), null);
+  await page.setViewportSize({ width: 320, height: 800 });
+  const source = page.locator('#share-source');
+  await source.evaluate((el) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', 'http://localhost:5190/album?secret=private');
+    el.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+    );
+  });
+  await page.locator('#running summary').filter({ hasText: '5190' }).waitFor();
+  assert.equal(await looked(), '?port=5190');
+  assert.equal(await source.inputValue(), '');
+  assert.equal(await page.locator('#running input:checked').count(), 1);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await page.getByRole('button', { name: 'Find apps' }).click();
+  const node = page.locator('#running summary').filter({ hasText: 'node · 9 ports' });
+  await node.click();
+  await page.locator('#running summary').filter({ hasText: '5708' }).click();
+  assert.equal(await looked(), '');
+  assert.equal(await page.locator('#running summary:visible').count(), 11);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await source.fill(':5708');
+  assert.equal(await page.locator('#running summary').count(), 1);
+  await source.press('Enter');
+  assert.equal(await page.locator('#running summary:focus').count(), 1);
+  assert.equal(await page.locator('#running details[open]').count(), 0);
+  assert.equal(await looked(), '');
+  await page.locator('#running output').getByText('1 / 29').waitFor();
+  await page.setViewportSize(original);
+  await back.click();
+  await shared.waitFor();
 
   // Each place's controls, counted as drawn (`drawn`), said at the end.
   const controls = {};
@@ -296,7 +464,7 @@ try {
     await group
       .getByRole('button', { name: /^Open shared files in (Finder|your file manager)$/ })
       .waitFor();
-    assert.deepEqual(await links(), TWO, 'a group page has no Switch group, no tools row');
+    assert.deepEqual(await links(), ROOTS, 'a group page has no Switch group, no tools row');
     assert.equal(await group.locator('h1').isVisible(), true, 'its banner heads the page');
     await shows('a group', {});
     assert.equal(await group.getByRole('button', { name: /^Leave / }).isVisible(), false);
@@ -417,24 +585,35 @@ try {
       .isVisible(),
     true,
   );
-  await shows('This computer', { foot: true });
+  await shows('settings', { foot: true });
   assert.equal(
     await page.locator('#home p.address').textContent(),
     `Your home page, the same address each time svrngs starts: ${origin}/`,
   );
   for (const [view, names] of Object.entries({
-    computer: ['acts', 'lent'],
+    computer: ['lent'],
+    settings: ['acts', 'network', 'lending'],
+    share: ['lent'],
     open: ['open'],
     join: ['join'],
     make: ['make'],
   })) {
     await visit(`?view=${view}`);
-    assert.deepEqual(await links(), TWO, `${view} has no Switch group, no tools row`);
+    assert.deepEqual(await links(), ROOTS, `${view} has no Switch group, no tools row`);
     for (const name of names) {
       await page.locator(`#${name}`).waitFor();
       await drawn(`#${name}`, `${name} draws its controls`);
     }
-    await shows(view, { foot: view === 'computer' });
+    if (view === 'computer') {
+      assert.equal(
+        await page
+          .locator('#network:visible, #acts:visible, #lending:visible, #share-source')
+          .count(),
+        0,
+      );
+      assert.equal(await page.locator('#lent a.share').getAttribute('href'), '/?view=share');
+    }
+    await shows(view, { foot: ['settings', 'computer'].includes(view) });
     assert.equal(await page.locator('#home > section[id^="group-"]:visible').count(), 0);
   }
 
@@ -450,10 +629,10 @@ try {
   await page.getByText('You’re in House', { exact: false }).waitFor();
   assert.equal(await nav.isVisible(), true);
 
-  // The button's answer lands on This computer, beside the button, said once.
-  await visit('?view=computer');
+  // The button's answer lands in Settings, beside the button, said once.
+  await visit('?view=settings');
   await page.getByRole('button', { name: 'Check the connection', exact: true }).click();
-  await page.waitForURL(`${origin}/?view=computer`);
+  await page.waitForURL(`${origin}/?view=settings`);
   const answer = page.locator('#network [role="status"]');
   // Its answer is a state, in a badge (#25); case aside, as a badge is drawn
   // in capitals.
@@ -467,10 +646,26 @@ try {
     'not at the top',
   );
   await page.locator('#home p.address').waitFor();
-  await shows('the answered button', { foot: true });
+  await shows('settings', { foot: true });
   await page.reload();
   await page.locator('#home p.address').waitFor();
   assert.equal(await answer.textContent(), '', 'said once');
+
+  await visit('?view=computer&lend=library');
+  const editor = page.locator('#lent .appearance');
+  await editor.locator('summary').click();
+  const display = editor.getByLabel('Display name for everyone');
+  await display.fill('Archive');
+  await editor.getByRole('button', { name: 'Star' }).click();
+  const symbol = editor.locator('input[name=symbol]');
+  assert.equal(await symbol.isVisible(), false);
+  await editor.getByRole('button', { name: 'Custom icon' }).click();
+  await symbol.fill('👩🏽‍🚀');
+  await symbol.press('Enter');
+  assert.equal(await display.inputValue(), '👩🏽‍🚀 Archive');
+  assert.equal(await symbol.isVisible(), false);
+  await editor.getByRole('button', { name: 'Music' }).click();
+  assert.equal(await display.inputValue(), '♫ Archive');
 
   // An old bookmark of either layout opens the one page, and nothing links
   // to one.
@@ -495,7 +690,7 @@ try {
     assert.equal(await page.locator('#lent').isVisible(), false);
   }
   await visit('?group=missing');
-  await page.getByText('This group is not available here.', { exact: false }).waitFor();
+  await page.getByText('Group unavailable.', { exact: false }).waitFor();
   assert.equal(await page.locator('#home > section[id^="group-"]:visible').count(), 0);
 
   for (const mode of ['left', 'removed', 'lends-unread', 'empty']) {
@@ -503,7 +698,7 @@ try {
     await page.goto(`${origin}/?group=${ids[2]}`);
     await page.reload();
     const expected = {
-      left: 'This group is not available here.',
+      left: 'Group unavailable.',
       removed: 'You are no longer in Welcome room.',
       'lends-unread': 'cannot read what Welcome room lends',
       empty: 'You’re in no group yet.',

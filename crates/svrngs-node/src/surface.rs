@@ -434,7 +434,7 @@ pub(crate) async fn lends_each(State(at): State<Asking>, Query(q): Query<Each>) 
     let all: Groups = held.iter().flat_map(|(groups, _)| groups.clone()).collect();
     let answers = async { Ok(at.host.asked_lends(&all, None).await) };
     let (offered, answers) =
-        tokio::try_join!(biased; crate::door::offered(&at.door, true), answers)?;
+        tokio::try_join!(biased; crate::door::offered(&at.door, true, None), answers)?;
     tracing::debug!(target: "surface", groups = held.len(), refused = each.len(), asked = answers.len(),
         "surface: lends of each group — each computer asked once, each group answered from its own");
     for (groups, own) in held {

@@ -18,7 +18,7 @@ const [ADA, BO] = ['a1', 'b2'].map((k) => k.repeat(32));
 const LINK = 'svrngs://borrow/tok3n?lend=model&from=Elm+Street+Library&to=Film+Club';
 const FRESH = 'svrngs://borrow/fr3sh?lend=model&from=Elm+Street+Library&to=Waller+Block';
 // The short of it, then, behind its "?", the example (ui/parts.js `More`).
-const BEFORE = 'Anyone with the link can use model, on your terms.';
+const BEFORE = 'Anyone with the link can use model, with the same limits.';
 const EXAMPLE =
   'Like a library: say a book club you’re not in wants model. Type Book club below, send them the link, and they use it as you lend it, never your files, your other programs, or who else borrows it. Stop it here any time.';
 
@@ -251,7 +251,9 @@ test('every control of a group’s line is named, and names its group', async ()
     'Computers Film Club may use it from at once',
     'Computers Waller Block may use it from at once',
   ]);
-  const form = boxes.slice(0, 2).map((box) => words(box.parentNode));
+  const form = boxes
+    .filter((box) => ['group', 'library'].includes(box.attributes.name))
+    .map((box) => words(box.parentNode));
   assert.deepEqual(form, [
     'The group’s name:',
     'Your name or your library’s, as they will see it:',
@@ -305,6 +307,19 @@ test('a lend apps can’t send to yet says so, and one button allows it', async 
 });
 
 const within = (el, root) => (!el ? false : el === root ? true : within(el.parentNode, root));
+
+// The door opens a lend that gives each person an amount only to a person in a group (door.rs `forward`), so the
+// page never says a link has "the same limits" there. Planted, watched failing: the one sentence for every lend.
+test('a lend that gives each person an amount says a link can’t open it yet', async () => {
+  const allowance = { measure: 'http-body-out', per_person: 10e9, reset: 'explicit' };
+  const measured = { can: [], readings: [], conditions: [], set: [allowance] };
+  const page = await home(ada({ borrowing: [] }, { lent: [{ ...lend('model'), measured }] }));
+  const said = words(row(page));
+  assert.ok(!said.includes(BEFORE), said);
+  const wants =
+    'A link opens model only once you take away what you give each person: a link doesn’t say who is using it.';
+  assert.ok(said.includes(wants), said);
+});
 
 test('at the large fixture, the row’s words outside its list of groups do not grow with it', async () => {
   const people = Array.from({ length: 28 }, (_, i) => person(`p${i}`, String(i).padStart(64, '0')));

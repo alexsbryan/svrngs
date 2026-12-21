@@ -905,6 +905,44 @@ impl Person {
         (status, got.bytes().await.unwrap().to_vec())
     }
 
+    /// A GET of `url` through its lend, counted as it streams, never kept: status, refusal mark, the service's body bytes.
+    pub async fn on_lend_stream(&self, url: &str, most: u64) -> (u16, Option<String>, u64) {
+        let url = reqwest::Url::parse(url).unwrap();
+        let name = url.host_str().expect("a lend host").to_string();
+        let host = format!("{name}:{}", url.port_or_known_default().unwrap());
+        let lend = name.strip_suffix(".localhost").expect("a lend's host");
+        let key = crate::common::opened_at(self.api, self.token().trim(), Some(lend)).await;
+        let proof = crate::common::prove(self.api, &key, "GET", &host, url.path(), "", false);
+        let proof = crate::common::headers(&proof.await);
+        let http = reqwest::Client::builder()
+            .no_proxy()
+            .resolve(&name, self.api)
+            .build()
+            .unwrap();
+        let got = http
+            .get(url)
+            .header("origin", format!("http://{host}"))
+            .header("sec-fetch-site", "same-origin");
+        let mut got = got.headers(proof).send().await.unwrap();
+        let status = got.status().as_u16();
+        let refused = got
+            .headers()
+            .get("x-svrngs-refused")
+            .and_then(|v| v.to_str().ok())
+            .map(String::from);
+        let mut read = 0u64;
+        if !(200..300).contains(&status) {
+            return (status, refused, read);
+        }
+        while let Ok(Some(chunk)) = got.chunk().await {
+            read += chunk.len() as u64;
+            if read >= most {
+                break;
+            }
+        }
+        (status, refused, read)
+    }
+
     /// `POST <path>` of `body` at the lend at `origin`, as its own page sends it: Host, Origin and session (origin.rs
     /// `fetch`). Only the xenia worlds use it.
     #[allow(dead_code)]
@@ -1238,4 +1276,12 @@ impl Browsers {
         assert!(got.get("error").is_none(), "{command}: {got:#}");
         got
     }
+}
+
+/// A port nothing listens on now among those Lend apps offers (share.rs `OFFERED`, 1024 to 49151), past 20000.
+pub fn offered_port() -> u16 {
+    let from = 20_000 + (std::process::id() % 20_000) as u16;
+    (from..=49_151)
+        .find(|p| std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok())
+        .expect("a free port Lend apps offers")
 }

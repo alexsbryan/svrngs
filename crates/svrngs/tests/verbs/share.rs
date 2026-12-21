@@ -30,6 +30,7 @@ fn share_of(port: u16, kind: &str) -> Share {
         refused: Vec::new(),
         upload: None,
         reads: Vec::new(),
+        declares: Default::default(),
         asks: None,
         sign_in: false,
         readers: false,
@@ -405,6 +406,8 @@ struct Lender<'a> {
     /// a test says.
     paths: &'a str,
     saves: &'a str,
+    /// What the service on its port says of itself (`described::says_itself`), where a test says: its `svrngs`.
+    says: Option<&'a str>,
 }
 
 impl<'a> Lender<'a> {
@@ -421,6 +424,7 @@ impl<'a> Lender<'a> {
             code: Default::default(),
             paths: "",
             saves: "",
+            says: None,
         }
     }
 }
@@ -457,6 +461,11 @@ impl cli::Here for Lender<'_> {
     }
     async fn bound(&self, lend: &svrngs_node::lend::Lend) -> crate::Checked {
         self.running.bound(lend).await
+    }
+    async fn says_itself(&self, _: NonZeroU16) -> cli::Itself {
+        Ok(self
+            .says
+            .map(|says| serde_json::from_str(says).expect("what a service says of itself")))
     }
     fn prompt(&self, _: &svrngs_node::lend::LendName, asked: &str, _: bool) -> cli::Prompted {
         self.asked.borrow_mut().push(asked.to_string());
@@ -1063,6 +1072,146 @@ async fn share_4533_alone_lends_navidrome_asking_nothing_and_says_what_to_set() 
     assert!(!dir.join("secrets/lends/navidrome").exists());
     assert_eq!(lender.asked.borrow().len(), 0, "a password was asked");
     plain(&seen);
+}
+
+/// `share --for 7d` lends until a week from now; shared again without it, it has no end. Planted: the flag parsed and
+/// not kept.
+#[tokio::test]
+async fn share_for_lends_until_then_and_shared_again_without_it_has_no_end() {
+    use svrngs_node::lend::{self, LendName};
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let lender = Lender::of(&sam, SECRET);
+    let ends = || {
+        let name = LendName::parse("navidrome").unwrap();
+        let lent = lend::read(sam.dir.path(), &name).unwrap().unwrap();
+        lent.terms.ends
+    };
+    // Its review reads the bounds back in the page's words (plan/words.rs `promise`), each said, chosen or not.
+    let plan = ["4533", "--group", "Lab", "--plan"];
+    let open = shares(&lender, &plan).await.unwrap();
+    let unbounded = "Any number at a time, with no limit on how much, until you stop it.";
+    assert!(open.contains(unbounded), "{open}");
+    let bounded = [&plan[..], &["--limit", "2", "--for", "7d"]].concat();
+    let read = shares(&lender, &bounded).await.unwrap();
+    let said = read.contains("2 at a time, with no limit on how much, until ");
+    assert!(said && !read.contains("until you stop it"), "{read}");
+    let before = svrngs_node::door::unix_now().unwrap();
+    let seen = shares(&lender, &["4533", "--group", "Lab", "--for", "7d"]).await;
+    seen.expect("navidrome is lent for a week");
+    let after = svrngs_node::door::unix_now().unwrap();
+    let week = 7 * 86_400;
+    let kept = ends().expect("an end is kept");
+    assert!((before + week..=after + week).contains(&kept), "{kept}");
+    shares(&lender, &["4533", "--group", "Lab", "--for", "36h"])
+        .await
+        .expect("lent again");
+    let kept = ends().expect("an end is kept");
+    assert!(kept < before + week && kept >= after + 36 * 3600, "{kept}");
+    shares(&lender, &["4533", "--group", "Lab"])
+        .await
+        .expect("lent again, until stopped");
+    assert_eq!(ends(), None);
+    for wrong in ["0d", "367d", "week", "7"] {
+        let argv = ["svrngs", "share", "4533", "--for", wrong].map(String::from);
+        assert!(cli::parse(argv.into_iter()).is_err(), "--for {wrong}");
+    }
+    let device = ["svrngs", "share", "ticket", "--alpn", "x/1", "--for", "7d"].map(String::from);
+    assert!(cli::parse(device.into_iter()).is_err(), "a device's --for");
+}
+
+/// `share --each`, `--at-least` and `--more-than` bound a lend by what its service says. Planted:
+/// amounts not kept; a number unscaled; itself unread.
+#[tokio::test]
+async fn share_each_bounds_what_each_person_may_use_of_what_its_service_says_it_counts() {
+    use svrngs_node::lend::{self, Bound, LendName, Measure};
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let mut lender = Lender::of(&sam, SECRET);
+    let terms = || {
+        let name = LendName::parse("navidrome").unwrap();
+        lend::read(sam.dir.path(), &name).unwrap().unwrap().terms
+    };
+    let lab = ["4533", "--group", "Lab"];
+    let with = |more: &[&'static str]| [&lab[..], more].concat();
+    // Its review reads each person's amount back, in the page's words.
+    let read = shares(&lender, &with(&["--plan", "--each", "0.5GB"]))
+        .await
+        .unwrap();
+    assert!(
+        read.contains("Any number at a time, 0.5 GB each, until you stop it."),
+        "{read}"
+    );
+    // What it doesn't count or read is refused, and says what it counts; nothing is lent.
+    for uncounted in [
+        &["--each", "5tokens"][..],
+        &["--at-least", "model.idle_seconds=10"],
+    ] {
+        let Err(Refusal::Refused(Refused::Said(why))) = shares(&lender, &with(uncounted)).await
+        else {
+            panic!("{uncounted:?} is refused");
+        };
+        assert!(
+            why.contains("navidrome doesn't count or read that") && why.contains("It counts GB."),
+            "{why}"
+        );
+    }
+    let name = LendName::parse("navidrome").unwrap();
+    assert!(
+        lend::read(sam.dir.path(), &name).unwrap().is_none(),
+        "nothing lent"
+    );
+    // What its service says of itself is read, so its own unit and reading can be bounded: the reading in the unit
+    // it shows, a minute of 60 of its seconds.
+    lender.says = Some(
+        r#"{"v":1,"counts":["tokens"],"readings":[{"reading":"model.idle_seconds","says":"time since you last used it","unit":"minutes","per":60}]}"#,
+    );
+    let bounds = [
+        "--each",
+        "0.5GB",
+        "--each",
+        "5tokens",
+        "--more-than",
+        "model.idle_seconds=10",
+    ];
+    let read = shares(&lender, &with(&[&["--plan"][..], &bounds].concat()))
+        .await
+        .unwrap();
+    assert!(read.contains("0.5 GB and 5 tokens each,"), "{read}");
+    shares(&lender, &with(&bounds))
+        .await
+        .expect("navidrome is lent, bounded");
+    let kept = terms();
+    let amounts: Vec<_> = kept
+        .allowances
+        .iter()
+        .map(|a| (a.measure.clone(), a.per_person.get()))
+        .collect();
+    let tokens = Measure::Service(svrngs_node::lend::Program::parse("tokens").unwrap());
+    assert_eq!(amounts, [(Measure::HttpBodyOut, 500_000_000), (tokens, 5)]);
+    let held: Vec<_> = kept.conditions.iter().map(|c| c.bound).collect();
+    assert_eq!(held, [Bound::MoreThan(600)], "ten minutes, as its seconds");
+    // Shared again without them, it has none, as with --limit and --for.
+    shares(&lender, &lab).await.expect("lent again, unbounded");
+    assert!(terms().allowances.is_empty() && terms().conditions.is_empty());
+    for wrong in [
+        ["--each", "GB"],
+        ["--each", "10"],
+        ["--each", "0GB"],
+        ["--at-least", "battery"],
+        ["--more-than", "battery=x"],
+    ] {
+        let argv = ["svrngs", "share", "4533"]
+            .iter()
+            .chain(&wrong)
+            .map(|s| s.to_string());
+        assert!(cli::parse(argv).is_err(), "{wrong:?}");
+    }
+    let device = [
+        "svrngs", "share", "ticket", "--alpn", "x/1", "--each", "1GB",
+    ]
+    .map(String::from);
+    assert!(cli::parse(device.into_iter()).is_err(), "a device's --each");
 }
 
 /// Waits until the running svrngs answers `group`'s `programs/<word>.txt` with `text` in it (`/v1/programs`, as `share`

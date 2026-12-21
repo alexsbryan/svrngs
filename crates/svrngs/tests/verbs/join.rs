@@ -1112,6 +1112,9 @@ impl cli::Here for Older {
     async fn bound(&self, _: &svrngs_node::lend::Lend) -> crate::Checked {
         unreachable!("a join dials no port")
     }
+    async fn says_itself(&self, _: std::num::NonZeroU16) -> cli::Itself {
+        unreachable!("a join dials no port")
+    }
     fn prompt(&self, _: &svrngs_node::lend::LendName, _: &str, _: bool) -> cli::Prompted {
         unreachable!("a join asks nothing at the terminal")
     }
@@ -1234,4 +1237,30 @@ async fn a_join_asked_of_svrngs_running_here_waits_until_this_computer_is_online
         (409, &"offline".into()),
         "{said}"
     );
+}
+
+/// The issuer has written the admission but the new computer has no reply to act on yet.
+#[tokio::test]
+async fn a_lost_join_answer_leaves_one_admission_after_the_client_retries() {
+    let wire = Wire::default();
+    let sam = computer(&wire, 1).await;
+    let (seed, printed) = sams_house(&sam).await;
+    let group = seed.id();
+    let link = parsed(&printed, &sam.node);
+    let alex = computer(&wire, 2).await;
+    let invite = invite_of(&sam.node, &group, &link);
+    // Discard the signed exchange's result before the joining computer installs the group.
+    drop(present(&alex, &link, &group, &invite, "Alex").await);
+    assert_eq!(admitted(&sam.node, &group), [actor_of(&alex.key)]);
+    let before = held(&sam.node, &group);
+    assert!(!alex.node.rail().namespaces().unwrap().contains(&group));
+    made::join_group(&alex.node, &link, &name("Alex"))
+        .await
+        .unwrap();
+    assert_eq!(held(&sam.node, &group), before);
+    assert_eq!(admitted(&sam.node, &group), [actor_of(&alex.key)]);
+    assert_eq!(admitted(&alex.node, &group), [actor_of(&alex.key)]);
+    assert!(stands(&alex.node, &group, &alex.key));
+    alex.node.net().close().await;
+    sam.node.net().close().await;
 }

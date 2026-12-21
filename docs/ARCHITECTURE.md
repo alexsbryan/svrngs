@@ -1026,8 +1026,22 @@ pass (`pass`, svrngs-core's `Pass`) to a fresh key for that lend and the
 lends it reads, and opens the lend's `open.html` with the pass, the key,
 the lends, the relay (`relay_of`, never the token) and itself in the
 fragment; `open.js` keeps them in that origin's store (`store.js`
-`lendKeep`), registers `lend.js` over the lend's address and hands it the
-pass in memory. Before state is installed, `open.js` asks the group
+`changePass`), registers `lend.js` over the lend's address and hands it the
+pass in memory. A fresh pass preserves the latest pending entries, and the
+tip only for the same holder. The worker checks that the pass and tip it
+signed against are still current in the transaction that queues the line.
+The group page signs version approvals against the tip in its own
+transaction. Every writer edits the current record. A delivery removes
+only a matching ID the peer reports counted, leaving newer choices and
+pending entries alone. The phone returns `Written` from the submitted
+line, with `counted` for older callers. IndexedDB versions 3 (group)
+and 2 (lend) keep the previous stores intact and bar earlier writers
+that overwrite a whole snapshot. Older tabs must reload the new code.
+The lend worker's registration URL includes the lend store version.
+When an update fails, the page hands the pass to a previous worker
+only if it can still write this version of the store.
+
+Before state is installed, `open.js` asks the group
 origin's `sign.html` whether this browser's group page issued the open: the
 signer adopts the open's approver from its seal and the page's
 `__Host-svrngs-<label>` cookie, or finds the one it adopted

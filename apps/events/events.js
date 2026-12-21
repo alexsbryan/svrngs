@@ -2,9 +2,11 @@
 // rings/current/EVENTS.md §1). This file is the app's fold; the runtime
 // orders its acts and has never heard of an event.
 //
-// Three acts, each a payload in the group's record:
+// Four acts, each a payload in the group's record:
 //
 //   event   {kind, event, what, when, where}   written by whoever hosts
+//   plan    {kind, event, start?, end?,        the host's, beside their event:
+//            details?, cancelled?}             times in unix seconds
 //   coming  {kind, event, guests?}             each person's own, guests by name
 //   came    {kind, event, guest?}              each person's own, or, with
 //                                              `guest`, a guest they brought
@@ -39,6 +41,14 @@
 // also says `coming: false` is neither a yes nor a no. So no one can be shown
 // declining or not showing up: the record never holds it.
 //
+// **An event grows by a second act, never by a field.** Each member runs
+// the version they last said yes to, and an older copy drops an act with a
+// field it does not read, and every answer to it with it. So `event` stays
+// what, when and where, `when` the words an older copy shows, and the start,
+// end, details and calling it off are the host's `plan` beside it, which an
+// older copy says a newer version may read. The host's newest live plan is
+// the one that stands, a whole: a change corrects it. Anyone else's is a gap.
+//
 // **The host is whoever wrote the event first in the record's order.** Its
 // id is minted by the host's computer (`server.mjs`), the same in every group
 // it is posted to, so the host's view joins them.
@@ -49,7 +59,11 @@
 export const EVENT = 'event';
 export const COMING = 'coming';
 export const CAME = 'came';
+export const PLAN = 'plan';
 export const MAX_WORDS = 200;
+export const MAX_DETAILS = 2000;
+// The last second a calendar file can write: 9999-12-31 23:59:59 UTC.
+const LAST = 253_402_300_799;
 const MAX_NAME = 60;
 const MAX_GUESTS = 20;
 /** What each kind may say: a field beyond these is a word this fold cannot read. */
@@ -57,6 +71,7 @@ const FIELDS = {
   [EVENT]: ['kind', 'event', 'what', 'when', 'where'],
   [COMING]: ['kind', 'event', 'guests'],
   [CAME]: ['kind', 'event', 'guest'],
+  [PLAN]: ['kind', 'event', 'start', 'end', 'details', 'cancelled'],
 };
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -65,6 +80,8 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isKey = (k) => typeof k === 'string' && k.length > 0 && k.length <= 200 && k !== '__proto__';
 const has = (map, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(map, k);
 const isWords = (s, max) => typeof s === 'string' && s.length <= max;
+/** No time, or one in unix seconds a calendar can write. */
+const isTime = (t) => t === undefined || (Number.isSafeInteger(t) && t >= 0 && t <= LAST);
 /** Whom an act is by: their first key, else, from an older svrngs, their name. */
 const who = (a) => a.key ?? a.by;
 
@@ -139,6 +156,21 @@ export function validate(act) {
         ),
       );
     }
+    return gaps;
+  }
+  if (op.kind === PLAN) {
+    const gaps = [];
+    if (!isTime(op.start) || !isTime(op.end) || (op.end !== undefined && !(op.start <= op.end)))
+      gaps.push(
+        gap('bad_time', 'a start or an end that is not a time, or an end before its start'),
+      );
+    if (op.details !== undefined && !isWords(op.details, MAX_DETAILS))
+      gaps.push(
+        gap('bad_details', `details that are not words, or over ${MAX_DETAILS} characters`),
+      );
+    // Calling it off is said once, as true: an event goes on unless its plan says otherwise.
+    if (op.cancelled !== undefined && op.cancelled !== true)
+      gaps.push(gap('bad_cancelled', 'cancelled said as anything but true'));
     return gaps;
   }
   if (op.kind === COMING) {
@@ -220,7 +252,8 @@ const through = (map, k, via) => {
 };
 
 /**
- * What the acts come to: each event with its host, who is coming (with the
+ * What the acts come to: each event with its host, the host's `plan` (its
+ * start, end, details and whether it is called off; null until there is one), who is coming (with the
  * guests each brings) and who came (with the guests each says came), each
  * person by their first key and said by `names`, and every act not counted,
  * as a gap saying why. Only what someone said is here: no one appears who
@@ -268,6 +301,7 @@ export function answers(state) {
         when: op.when,
         where: op.where,
         at: state.acts[base].ts,
+        plan: null,
         coming: {},
         came: [],
         guests_came: {},
@@ -293,7 +327,14 @@ export function answers(state) {
       continue;
     }
     const e = events[op.event];
-    if (op.kind === COMING) {
+    if (op.kind === PLAN) {
+      if (!same(state.acts[first.get(op.event)], state.acts[id])) {
+        gap('not_the_host', id, `${state.acts[id].by} changed ${e.what}, which only its host can`);
+        continue;
+      }
+      const { start = null, end = null, details = '', cancelled = false } = op;
+      e.plan = { id, start, end, details, cancelled };
+    } else if (op.kind === COMING) {
       // Saying it twice is saying it once; a guest named twice is one guest.
       let guests = has(e.coming, by) ? e.coming[by] : [];
       for (const g of op.guests ?? []) guests = add(guests, guestName(g));
@@ -345,6 +386,9 @@ export function ownActs(state, person, event, kind, guest = null) {
 // for someone through another's computer, or an older svrngs's, always was.
 const same = (a, b) => (a.key && b.key ? a.key === b.key : a.by === b.by);
 
+/** An act only an event's host writes, which no edit moves to another event or kind. */
+const hosts = (op) => op?.kind === EVENT || op?.kind === PLAN;
+
 /** A correction that counts for nothing, `id`, with its gap. */
 const uncountable = (id, code, message) => ({ code, fatal: true, id, message });
 
@@ -363,7 +407,7 @@ function voids(state) {
     if (was && same(was, c)) {
       if (
         c.op &&
-        (was.op?.kind === EVENT || c.op.kind === EVENT) &&
+        (hosts(was.op) || hosts(c.op)) &&
         (was.op?.kind !== c.op.kind || was.op.event !== c.op.event)
       ) {
         uncounted[id] = uncountable(
@@ -392,21 +436,28 @@ function voids(state) {
 }
 
 /**
- * The host's view of `event`: each group's answers to it, from the groups
- * the host's computer holds, where the one who asks hosts it there.
- * `groups` is `[{group, answers, me}]`, `me` the asker in that group by
- * their first key, as `answers` keys them; a group whose answers could not be read is `{group, unread}`, and
- * is said as that, never as nobody answering. A group where someone else
- * hosts an event of that id, or holds none, adds nothing.
+ * Event `id`, `e` as `answers` says it, as a calendar file (RFC 5545) to add it to one, when its
+ * host gave it a start; `now`, in unix seconds, is when the file was made.
  */
-export function hosted(event, groups) {
-  return groups
-    .filter(
-      (g) => g.unread || (has(g.answers.events, event) && g.answers.events[event].host === g.me),
-    )
-    .map((g) =>
-      g.unread
-        ? { group: g.group, unread: g.unread }
-        : { group: g.group, event: g.answers.events[event] },
-    );
+export function calendar(id, e, now) {
+  const utc = (t) => new Date(t * 1000).toISOString().replace(/[-:]|\.\d+/g, '');
+  const text = (s) => s.replace(/[\\;,]/g, '\\$&').replace(/\r?\n|\r/g, '\\n');
+  const { start, end, details } = e.plan;
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//svrngs//Events//EN',
+    'BEGIN:VEVENT',
+    `UID:${id}`,
+    `DTSTAMP:${utc(now)}`,
+    `DTSTART:${utc(start)}`,
+    ...(end === null ? [] : [`DTEND:${utc(end)}`]),
+    `SUMMARY:${text(e.what)}`,
+    ...(e.where ? [`LOCATION:${text(e.where)}`] : []),
+    ...(details ? [`DESCRIPTION:${text(details)}`] : []),
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+  // A long line folds, the next starting with a space (RFC 5545 §3.1); 60 characters keep ASCII under 75 octets.
+  return `${lines.map((l) => l.match(/.{1,60}/gu).join('\r\n ')).join('\r\n')}\r\n`;
 }

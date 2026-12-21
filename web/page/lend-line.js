@@ -4,12 +4,15 @@
 // when it is, " Not running now." when its lender's program is not; and, on a fine pointer, which is a computer's, the address
 // to keep.
 import { html } from '../ui/view.js?v=__VERSION__';
+import { appTitle } from '../ui/door.js?v=__VERSION__';
 import { Keep } from '../ui/parts.js?v=__VERSION__';
+import { Copy } from '../ui/copy.js?v=__VERSION__';
 import {
   agreed,
   alias,
   aliased,
-  named,
+  askAgain,
+  left,
   notReady,
   notRunning,
   opens,
@@ -46,7 +49,8 @@ const kept = (state, lend) => {
 
 /** @param {LendLineProps} props */
 export function LendLine({ state, lend, send }) {
-  const full = `${opens(lend) === 'full' ? ' Full now.' : ''}${notRunning(lend)}${notReady(lend)}`;
+  const full = `${opens(lend) === 'full' ? ' Full now.' : ''}${notRunning(lend)}${notReady(lend)}${left(lend)}`;
+  const ask = askAgain(lend);
   const reads = lend.reads ?? [];
   const lent = /** @type {Lent[]} */ (state.lent);
   const reading = reads.length ? readingOf(lend, lent, state.group.reads?.[lend.label]) : undefined;
@@ -55,8 +59,9 @@ export function LendLine({ state, lend, send }) {
   const keep = state.fine && html`${' '}<${Keep} at=${kept(state, lend)} />`;
   return html`
     <span>
-      <button onClick=${() => send({ type: 'open', label: lend.label })}>${named(lend)}</button>
+      <button onClick=${() => send({ type: 'open', label: lend.label })}>${appTitle(lend, state.people)}</button>
       ${agrees}
+      ${ask && html`${' '}<${Copy} text=${ask} words=${{ copy: `Copy a message to ${lend.person}`, copied: 'Copied.' }} />`}
       ${keep}
     </span>
   `;

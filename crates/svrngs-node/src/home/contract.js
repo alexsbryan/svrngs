@@ -1,6 +1,6 @@
-// Made by `cargo xtask contract` from contract/svrngs.yaml 1.1: edit that, never this.
+// Made by `cargo xtask contract` from contract/svrngs.yaml 1.2: edit that, never this.
 
-export const CONTRACT = '1.1';
+export const CONTRACT = '1.2';
 
 export const HEADER = Object.freeze({
   PREFIX: 'x-svrngs-',
@@ -12,6 +12,7 @@ export const HEADER = Object.freeze({
   LABEL: 'x-svrngs-label',
   CONTRACT: 'x-svrngs-contract',
   PAGES: 'x-svrngs-pages',
+  TERMS: 'x-svrngs-terms',
   DECLARED_SHARE_BPS: 'x-svrngs-declared-share-bps',
   VOUCHED: 'x-svrngs-vouched',
   ASK: 'x-svrngs-ask',
@@ -296,6 +297,7 @@ export const STATUS = Object.freeze({
  * @property {number} [unready] since when its own page has answered a person's `GET /` with 503
  * @property {{ since: number, files: string } | null} [source] its code, where its lender shows it, since when, and the route its list is read at
  * @property {number} [since] when a lend was first lent, in seconds, where its lender's declaration says
+ * @property {string} [display] Optional lender-supplied display text, up to 64 UTF-8 bytes. Show beside the real name. Never an identifier.
  * @property {boolean} [for_programs] its lender's choice that it is for programs: its cell leads with Play and the address it copies
  * @property {"udp" | "tcp" | null} [raw] a port's own bytes, not a page's
  * @property {{ back: { at: number } | "done" | null, held: Held }} [mine] its lender using it themselves, `back` null when that can't be read

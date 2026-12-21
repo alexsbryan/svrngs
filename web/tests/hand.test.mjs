@@ -38,7 +38,8 @@ const parts = [
 const SOURCE = `${parts}\n({ readingOf, writesOf, writesBlocked, withYes, passLends })`;
 const kept = [];
 const store = {
-  opened: async (group) => {
+  opened: async (group, edit) => {
+    edit(group);
     kept.push(group);
     return group;
   },

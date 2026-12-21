@@ -1,7 +1,7 @@
 // The glue: `bind(exports)` to `fold(ops, now)`, `now` the page's clock in
 // seconds, or undefined to ask who keeps with no time, over either build's exports
 // (the wasm instance's, or the module wasm2js wrote), as
-// apps/canon/build/call.mjs does it for canon. It moves bytes and nothing
+// apps/house-rules/build/call.mjs does it for canon. It moves bytes and nothing
 // else; every answer is the fold's (apps/give/fold/src/lib.rs).
 
 export function bind(exports) {

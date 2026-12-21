@@ -118,8 +118,8 @@ impl Host {
                 )))
             }
             Ok(Err(Refused::Command(never))) => match never {},
-            // An invite is an authority act, which commit never paces.
-            Ok(Err(Refused::Paced { .. })) => {
+            // An invite is an authority act, which commit never paces, and far within a line's bound.
+            Ok(Err(Refused::Paced { .. } | Refused::TooMany | Refused::TooLarge)) => {
                 return Err(Unminted::Unkept(format!("{group} paced an invite")))
             }
             Err(e) => return Err(Unminted::Unkept(e.to_string())),

@@ -281,6 +281,7 @@ async fn home_page(engine: Engine, at: &Node, mut args: Value) -> Value {
 
 /// This computer, the home page's view of what this computer lends and runs.
 const COMPUTER: &str = "?view=computer";
+const SHARE: &str = "?view=share";
 
 /// The page of the group `id`, its things and its people.
 fn group_page(id: &str) -> String {
@@ -1831,7 +1832,7 @@ async fn run_prefill_waits_for_confirmation_in_webkit() {
         Engine::Webkit,
         "run-prefill.mjs",
         json!({
-            "ask": format!("http://svrngs.localhost:{}/{COMPUTER}", ada.api_addr().port()),
+            "ask": format!("http://svrngs.localhost:{}/{SHARE}", ada.api_addr().port()),
             "port": port, "folder": dir.path(), "command": command,
             "plant": std::env::var("SVRNGS_PREFILL_PLANT").ok(),
         }),
@@ -1906,23 +1907,23 @@ async fn share_then_keep_it_running_in_webkit() {
         .unwrap();
     assert!(serving.starts_with("Serving HTTP"), "{serving}");
     let act = |selector: &str, words: &str| json!([selector, null, true, words]);
-    let row = format!("#running li:has-text('localhost:{port}')");
+    let row = format!("#running li:has(> details > summary:has-text('localhost:{port}'))");
     let offer = format!("#lent [role=group][aria-label='{name}']");
     let fill = |key: &str, value: &str| json!([format!("{offer} input[name={key}]"), value]);
     let busy = home_page(
         engine,
         &ada,
         json!({
-            "at": COMPUTER,
+            "at": SHARE,
             "all": "#lent",
             "do": [
-                act("#lent > header button:has-text('Lend apps')", &format!("localhost:{port}")),
+                act("#lent > header button:has-text('Find apps here')", &format!("localhost:{port}")),
                 [format!("{row} summary"), null, "opens"],
                 field_on(&row, "name", name), field_on(&row, "kind", "test-http"),
                 [format!("{row} input[type=checkbox]"), true],
                 act(&format!("{row} button"), "Yes, lend it"),
                 act(&format!("{row} button"), "Lent to"),
-                // A lend's line is one line; its Configure goes to its page,
+                // After sharing, the receipt links directly to the lend’s page,
                 // where the offer is (lent-row.js `LendPage`).
                 [format!("#lent a[href$='lend={name}']"), null, null, "Keep it running"],
                 act(&format!("{offer} button:has-text('Keep it running')"), "Quit the copy you started"),
@@ -2049,18 +2050,21 @@ in_chromium!(
 );
 async fn the_home_page_lends_what_runs_here(engine: Engine) {
     let _held = JELLYFIN.lock().await;
-    // The other engine's run lets 8096 go as its runtime ends, after the
-    // lock: waited for under the hang guard, as load only makes it later.
-    let mut bound = tokio::net::TcpListener::bind("127.0.0.1:8096").await;
+    // Free once nothing answers there (a Mac binds 127.0.0.1 beside a wildcard Jellyfin); the other engine lets it go late.
+    let held = || std::net::TcpStream::connect(("127.0.0.1", 8096)).is_ok();
     let by = std::time::Instant::now() + timing::HANG_GUARD;
-    while std::time::Instant::now() < by {
-        if bound.is_ok() {
-            break;
+    let bound = loop {
+        let bound = if held() {
+            None
+        } else {
+            tokio::net::TcpListener::bind("127.0.0.1:8096").await.ok()
+        };
+        if bound.is_some() || std::time::Instant::now() >= by {
+            break bound;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
-        bound = tokio::net::TcpListener::bind("127.0.0.1:8096").await;
-    }
-    let Ok(jellyfin) = bound else {
+    };
+    let Some(jellyfin) = bound else {
         return could_not_judge(&format!(
             "the_home_page_lends_what_runs_here::{}: something on this host holds 8096, Jellyfin's",
             engine.as_str()
@@ -2078,7 +2082,8 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     let (ada_dir, bo_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let ada = node(ada_dir.path(), &relay, &signing(7)).await;
     let bo = standing(bo_dir.path(), &relay, &ada, 7, "bo").await;
-    let row = |port: u16| format!("#running li:has-text('localhost:{port}')");
+    let row =
+        |port: u16| format!("#running li:has(> details > summary:has-text('localhost:{port}'))");
     // Kept running only where a Keeper runs (plan/words.rs `shared_while`: Linux and the Mac); Windows has none yet,
     // and its run waited (run 46596187921).
     let keeps = cfg!(any(target_os = "linux", target_os = "macos"));
@@ -2089,22 +2094,24 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     let tick = |port: u16| json!([format!("{} input[type=checkbox]", row(port)), true]);
     // Each program found is one line, its form folded under it until opened.
     let open = |port: u16| json!([format!("{} summary", row(port)), null, "opens"]);
-    let look = json!(["#lent > header button:has-text('Lend apps')", null, true]);
+    let look = json!([
+        "#lent > header button:has-text('Find apps here')",
+        null,
+        true
+    ]);
     let seen = home_page(
         engine,
         &ada,
         json!({
-            "at": COMPUTER,
-            "read": "#lent h2",
-            "timed": ["#lent h2", "#running li"],
-            "all": "#running li, #running p",
+            "at": SHARE,
+            "read": "#lent > header",
+            "timed": ["#share-source", "#running li"],
+            "all": "#running li:has(> details:not([name]), > p.lit), #running p",
             "do": [look, open(8096), tick(8096), press(8096), press(8096), open(chores.port()),
                  tick(chores.port()), press(chores.port()),
                  fill(chores.port(), "name", "chores"), fill(chores.port(), "kind", "chore-wheel"),
                  press(chores.port()), press(chores.port())],
-            // The running row answers before HOME's lending reread; an old list matches `#lent h2 ~ *`. With no group
-            // seed, the lend's file says who opens it.
-            "after": ["#lent li:has(> a[href$='lend=chores'])", "chores · Group "],
+            "after": ["#running a[href$='lend=chores']", "Name it or manage access"],
             "text": true,
         }),
     )
@@ -2156,7 +2163,9 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
         assert!(line.contains(words), "{words}: {seen:#}");
     };
     lent(1, "Yes, lend it");
-    lent(2, "Lent to this group.");
+    // The fixture has a namespace but no group seed. The receipt must say the name is unreadable (group-choice.js).
+    let receipt = "Lent to a group whose name this computer cannot read.";
+    lent(2, receipt);
     lent(3, "Give it a name and say which program it is first");
     lent(4, "Yes, lend it");
     // A program svrngs ships no terms for asks which paths to keep back; one it ships terms for asks nothing.
@@ -2167,7 +2176,7 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     let jellyfin = after[1].to_string();
     assert!(!jellyfin.contains("Keep any paths back?"), "{seen:#}");
     // Each lent row and its one line, as `all` reads both: jellyfin's and chores'.
-    let both = after[5].to_string().matches("Lent to this group.").count();
+    let both = after[5].to_string().matches(receipt).count();
     assert_eq!(
         both, 4,
         "jellyfin and chores each say they are lent: {seen:#}"
@@ -2193,16 +2202,23 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     .await;
     let offered = chores_page["all"][0].as_str().unwrap_or_default();
     let keep =
-        "can open it only while it’s running. svrngs can keep it running, even after a restart.";
+        "can open it only while it’s running. If it starts again on its own, like an app you open, skip this. Otherwise svrngs can keep it running, even after a restart.";
     assert!(
         offered.starts_with("chores · Group ") && offered.contains(keep) == keeps,
         "chores' page offers to keep it running where a Keeper runs, and only there:\n{chores_page:#}"
     );
+    let computer = home_page(
+        engine,
+        &ada,
+        json!({ "at": COMPUTER, "all": "#lent", "text": true }),
+    )
+    .await;
+    let page = computer["text"].as_str().unwrap_or_default();
     for lent in ["jellyfin", "chores"] {
         assert!(
             // innerText, so the badge in capitals (home/look.css `.badge`).
             page.contains(&format!("{lent} · GROUP ")),
-            "what this computer lends, drawn again in place: {lent}\n{page}"
+            "what This computer lists after sharing: {lent}\n{page}"
         );
     }
     let read = |name: &str| {

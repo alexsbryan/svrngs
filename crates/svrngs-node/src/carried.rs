@@ -14,20 +14,22 @@ use axum::http::header::{self, HeaderName, HeaderValue};
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
+use eudoxia_community::app::{self, Through, Unwritten};
 use iroh_blobs::Hash;
 use serde_json::{json, Value};
-use svrngs_core::{Admission, Append, AppendRefusal, Command, Files, Op, Placed};
+use svrngs_core::{pass::Label, Admission, Command, Files, Op, Placed};
 use svrngs_core::{Device, RailAct, SignedOp, SyncPath};
 use svrngs_db::{Db, Refused, Set, SqlWord, Took};
 use tokio::sync::watch;
 
 use super::{blob::People, dirs_of, Asker, Folders};
 use crate::door::Kind::{self, Away, Closed, Fault, Path as Malformed, Unlent};
-use crate::door::{refusal, refuse, refuse_with};
+use crate::door::{choices, refusal, refuse, refuse_with, Door};
 use crate::group::Seed;
 use crate::iroh::Dialer;
 use crate::lend::{AppName, Lend, Program, Source};
 use crate::node::{Asking, Lending};
+use crate::rail::{self, Purpose};
 use crate::register::Standing;
 use crate::surface::AppRoute;
 
@@ -69,7 +71,7 @@ type Asked = (Vec<String>, Program);
 pub(crate) type Said = Result<(String, String), String>;
 
 /// Why the door answers a carried app's request itself: its kind, status
-/// and words, said and traced once ([`Folders::open`]).
+/// and words, said and traced once ([`Door::open_app`]).
 type Withheld = (Kind, &'static str);
 const UNREAD: Withheld = (Fault, "its group cannot be read on this computer");
 const NOT_HERE: Withheld = (Unlent, "nothing is here by that name");
@@ -77,6 +79,10 @@ const NOT_YET: Withheld = (Away, "this computer does not hold it yet");
 const UNSTORED: Withheld = (Fault, "this computer cannot read it from its store");
 const NOT_AN_ACT: Withheld = (Malformed, "an act is JSON, {op} or {corrects, op}");
 const TOO_LARGE: Withheld = (Malformed, "the act is too large, or came cut short");
+const READER: Withheld = (
+    Closed,
+    "An app that reads your friends’ apps can’t write in the group’s record.",
+);
 const NOT_ITS_OWN: Withheld = (Closed, "an app corrects only its own acts");
 const NOT_ITS_GROUP: Withheld = (Closed, "this is its own group's alone");
 const NOT_IN: Withheld = (Closed, "you can bring things only to a group you’re in");
@@ -97,12 +103,8 @@ fn traced(group: &str, refused: Withheld, why: &dyn std::fmt::Display) -> Withhe
     refused
 }
 
-/// What the door asks of a carried app: the asking key, the path, its route parsed once, and the kernel's verdict on a
-/// write as the app's class.
-pub(crate) type Opened<'a> = (&'a str, &'a str, AppRoute, Wrote);
-
 /// Whether the app may write what the group keeps (`app::writes`).
-pub(crate) type Wrote = Result<(), eudoxia_community::app::Unwritten>;
+type Wrote = Result<(), Unwritten>;
 
 /// A carried app's answer, or why the door gives its own.
 type Given = Result<Response, Withheld>;
@@ -300,24 +302,24 @@ pub(crate) type Handled = Result<Response, Response>;
 /// gets the act to sign and carry back.
 pub(crate) async fn yes(at: State<Asking>, by: Option<Extension<Dialer>>, a: Yes) -> Handled {
     let (State(at), Json((group, app))) = (at, a);
-    let asker = (by.as_ref()).map_or(at.host.actor.to_string(), |Extension(d)| d.actor());
-    let act = says(&at, (&group, &app), &asker);
-    tracing::debug!(target: "folder", group, asker, app, phone = by.is_some(), refused = act.as_ref().err().map(|r| r.1), "carried: a yes to an app's files now, to write here or for a phone to sign, or why not");
-    let act = act.map_err(said)?;
-    if by.is_some() {
-        return Ok(Json(json!({ "sign": act })).into_response());
+    let rail = &at.host.rail;
+    let Some(Extension(phone)) = by else {
+        return Ok(rail::local(rail, &group, Purpose::Yes(&app)));
+    };
+    let read = rail
+        .admission(&group)
+        .map_err(|e| said(traced(&group, UNREAD, &e)))?;
+    let asker = phone.actor();
+    let member = read.membership().standing.contains(&asker);
+    tracing::debug!(target: "folder", group, asker, app, member, "carried: a phone requests the version to sign");
+    if !member {
+        return Err(said(NOT_IN));
     }
-    Ok(crate::rail::append_act(&at.host.rail, &group, act, None).await)
+    Ok(Json(json!({ "sign": version(&read, &app)? })).into_response())
 }
 
-/// The act that says `asker`'s yes to the files of `app` in `group` now.
-fn says(at: &Asking, (group, app): (&str, &str), asker: &str) -> Result<Value, Withheld> {
-    let unread = |e: &dyn std::fmt::Display| traced(group, UNREAD, e);
-    let standing = at.host.rail.standing(group).map_err(|e| unread(&e))?;
-    standing.member(asker).ok_or(NOT_IN)?;
-    let read = at.door.folders.layout(group).map_err(|e| unread(&e))?;
-    let act = svrngs_core::Runs::yes(app, now(&read.placed, app)).ok_or(NOT_HERE)?;
-    Ok(json!(act))
+pub(crate) fn version(read: &Admission, app: &str) -> Result<RailAct, Response> {
+    svrngs_core::Runs::yes(app, now(&read.layout(), app)).ok_or_else(|| said(NOT_HERE))
 }
 
 /// The files of the app `kind` that `placed` places now, under its path.
@@ -562,30 +564,6 @@ impl Folders {
         (!words.is_empty()).then(|| words.into_iter().collect::<Vec<_>>().join(" "))
     }
 
-    /// Answers `req` at a carried app's path for the door's key: refused unless the key stands in the group, else the
-    /// route's or a file's, under [`FLOOR`].
-    pub(crate) async fn open(&self, lend: &Lend, at: Opened<'_>, req: Request) -> Response {
-        let (Source::Carried(app, group), (key, path, route, wrote)) = (&lend.source, at) else {
-            return said(NOT_ITS_GROUP);
-        };
-        let answered = match self.host.rail.standing(group) {
-            Ok(Standing::Members(people)) if people.contains_key(key) => match route {
-                AppRoute::Acts => self.acts((app, group), (&people, key), req).await,
-                AppRoute::Sql => self.sql((app, group), (&people, key, wrote), req).await,
-                _ => self.file(group, app, path, (&people, key)).await,
-            },
-            Ok(_) => Err(NOT_ITS_GROUP),
-            Err(e) => Err(traced(group, UNREAD, &e)),
-        };
-        let refused = answered.as_ref().err().map(|r| r.1);
-        tracing::debug!(target: "folder", lend = %lend.name, group, key, path, ?refused, "carried: answered, or refused and why");
-        let mut answer = answered.unwrap_or_else(said);
-        let floor = FLOOR.map(|(n, v)| (HeaderName::from_static(n), HeaderValue::from_static(v)));
-        answer.headers_mut().extend(floor);
-        // So a phone, which hands a page its files as a computer gave them, tells it the contract too.
-        crate::door::told(answer, true)
-    }
-
     /// The file at `path` of a carried app (`index.html` for a directory) as it runs as `asker` ([`runs_as`]), from the
     /// store, else fetched from a member.
     async fn file(&self, group: &str, app: &AppName, path: &str, asker: Who<'_>) -> Given {
@@ -645,32 +623,72 @@ impl Folders {
         tracing::debug!(target: "folder", path, %hash, ?fetched, why = ?held.as_ref().err(), "carried: the file as the app runs as the person, held for the group, or why not");
         held
     }
+}
 
-    /// The app `kind`'s route in `group`, for the key `key` of `people`:
-    /// its own acts read, or one written as that key's person (the module
-    /// docs).
-    async fn acts(&self, app: (&AppName, &str), asker: (&People, &str), req: Request) -> Given {
-        let ((app, group), (people, key)) = (app, asker);
-        let (rail, person) = (&self.host.rail, &people[key].person);
-        let admission = rail.admission(group).ok().ok_or(UNREAD)?;
+impl Door {
+    /// The carried source selected by the door. Check a reader before consuming the body, and again when signing.
+    pub(crate) async fn open_app(
+        &self,
+        (app, group): (&AppName, &str),
+        (actor, key): (&str, &str),
+        path: &str,
+        req: Request,
+    ) -> Handled {
+        let route = AppRoute::of(path);
+        let mut wrote = Ok(());
+        if matches!(route, AppRoute::Acts | AppRoute::Sql) && req.method() != Method::GET {
+            let reader = choices::reader(self, Label::carried(app.as_str(), group))?;
+            let class = reader()?;
+            wrote = app::writes(&self.key, (group, actor), app.as_str(), class);
+            tracing::debug!(target: "door", actor, lend = %app, group, path, ?class, ?wrote, "door: a carried app's write, judged by its class");
+            // Only SQL's body tells a read from a write.
+            if route == AppRoute::Acts {
+                wrote.map_err(|why| not_written(app.as_str(), why))?;
+            }
+        }
+        let folders = &self.folders;
+        let answered = match self.rail.standing(group) {
+            Ok(Standing::Members(people)) if people.contains_key(key) => match route {
+                AppRoute::Acts => self.acts((app, group), (&people, key), req).await,
+                AppRoute::Sql => folders.sql((app, group), (&people, key, wrote), req).await,
+                _ => folders.file(group, app, path, (&people, key)).await,
+            },
+            Ok(_) => Err(NOT_ITS_GROUP),
+            Err(e) => Err(traced(group, UNREAD, &e)),
+        };
+        let refused = answered.as_ref().err().map(|r| r.1);
+        tracing::debug!(target: "folder", lend = %app, group, key, path, ?refused, "carried: answered, or refused and why");
+        let mut answer = answered.unwrap_or_else(said);
+        let floor = FLOOR.map(|(n, v)| (HeaderName::from_static(n), HeaderValue::from_static(v)));
+        answer.headers_mut().extend(floor);
+        // So a phone, which hands a page its files as a computer gave them, tells it the contract too.
+        Ok(crate::door::told(answer, true))
+    }
+
+    async fn acts(&self, source: (&AppName, &str), who: Who<'_>, req: Request) -> Given {
+        let ((app, group), (people, key)) = (source, who);
+        let (rail, host) = (&self.rail, &self.folders.host);
+        let label = Label::carried(app.as_str(), group);
         if req.method() == Method::GET {
+            let admission = rail.admission(group).map_err(|_| UNREAD)?;
             let ops = admission.app_wire(app.as_str()).map_err(|_| UNREAD)?;
             let all: BTreeSet<_> = people.values().map(|m| &m.person).collect();
             let spans = Some(admission.membership().spans());
             tracing::debug!(target: "folder", group, %app, spans = ?spans.as_ref().map(Vec::len), "carried: each person's time in the group, or none when its record is unread");
             // The page the group's https links print on, as `link` prints
             // them, so Give names it in its install line (give-page-host).
-            let page = (self.host.printed_page(group)).map(|p| p.map(|p| p.as_str().to_owned()));
+            let page = host
+                .printed_page(group)
+                .map(|p| p.map(|p| p.as_str().to_owned()));
             tracing::debug!(target: "folder", group, %app, ?page, "carried: the page the group's links print on, none, or why it cannot be read");
             // The link a member opens this app by, the group's page opening its label (MAGNETS_BUILD S7): a loopback
             // page can't name one a friend can open.
-            let label = svrngs_core::pass::Label::carried(app.as_str(), group);
             let link = (page.clone()).map(|p| p.map(|p| format!("{p}#open={}", label.as_str())));
             let said = |p: Result<Option<String>, String>| {
                 p.map_or_else(|why| json!({ "unread": why }), |p| json!(p))
             };
             let read = svrngs_contract::Acts {
-                you: person,
+                you: &people[key].person,
                 you_key: &people[key].person_key,
                 group,
                 page: said(page),
@@ -683,20 +701,25 @@ impl Folders {
         }
         // A write is its person's own device's (capability-signed): this computer signs only its own person's; a phone
         // signs its own and carries it (`/carry`).
-        let elsewhere = key != self.host.actor;
-        tracing::debug!(target: "folder", group, %app, %person, elsewhere, "carried: a write as the person, refused from any device but this computer");
-        if elsewhere {
-            let why = format!("Open {app} from your home page to write in it.");
-            return Ok(refuse(Kind::Closed, why));
-        }
-        let body = (to_bytes(req.into_body(), WRITE_MOST).await).map_err(|_| TOO_LARGE)?;
-        let act = app.act(&body).ok_or(NOT_AN_ACT)?;
-        if admission.write_app(&act) != Some(app.as_str()) {
-            return Err(NOT_ITS_OWN);
-        }
-        let answer = crate::rail::append_act(rail, group, act, Some((app, key, 1))).await;
-        tracing::debug!(target: "folder", group, %app, %person, status = answer.status().as_u16(), "carried: an act written as the person");
-        Ok(answer)
+        let body = to_bytes(req.into_body(), WRITE_MOST).await;
+        // Reader history can change while a body arrives. Resolve it before taking the journal lock.
+        let class = match choices::reader(self, label) {
+            Ok(class) => class,
+            Err(no) => return Ok(no),
+        };
+        let command = Writes {
+            group,
+            person: key,
+            node: &self.key,
+            app: app.as_str(),
+            source: WriteFrom::Route {
+                class: &class,
+                here: key == host.actor,
+                sized: body.is_ok(),
+            },
+            entries: vec![body.ok().and_then(|b| app.act(&b))],
+        };
+        Ok(rail::one(rail, group, app.as_str(), command))
     }
 }
 
@@ -871,9 +894,11 @@ impl Folders {
         let (status, words) = match took {
             Took::Taken | Took::Twin => return (self.nudge.notify_one(), Json(json!({ "took": took }))).1.into_response(),
             Took::Held => return Json(json!({ "took": took })).into_response(),
-            Took::Refused => (422, "No computer of your group takes this write, so it isn’t kept."),
+            Took::Refused => (422, "This computer refused this write."),
+            Took::Invalid => (422, "The signed changes don’t fit this database."),
             Took::NotItsDevice => (422, "This write wasn’t signed as this phone, so no computer takes it."),
             Took::NotYet | Took::Fault | Took::Over => (503, "This computer couldn’t keep this write yet. It stays on this phone, and is sent again before your next write."),
+            Took::Unconfirmed => (503, "This computer can’t confirm whether it kept this exact write. It stays on this phone."),
         };
         // The phone's worker's alone, not an app's: its own shape and status, whose 422 a deployed page reads (web/lend.js).
         let said = json!({ "refused": took, "words": words });
@@ -1032,17 +1057,19 @@ pub(crate) use svrngs_core::budget::{due_after, wait_at, WRITES_AN_HOUR};
 
 /// Seconds before `more` entries pass [`WRITES_AN_HOUR`], so an answer's acts fit whole or none: GCRA over the record,
 /// from the due times its fold keeps.
-pub(crate) fn spent(read: &Admission, app: &str, key: &str, more: usize) -> i64 {
-    // An unreadable clock is said at warn (`unix_secs`) and lets the write
-    // through, as the window did: read as far past every stamp, not as 0.
-    let now = crate::door::unix_now().unwrap_or(i64::MAX / 2);
-    read.writes_wait(app, key, more, now)
-}
-
-/// The person told [`WRITES_AN_HOUR`] is spent, in words a developer can
-/// act on, and `Retry-After`, since agents and fetch wrappers read that.
-pub(crate) fn budget_refused(app: &str, wait: i64) -> Response {
-    wait_refused(format!("{app} is writing faster than an app may here, about {WRITES_AN_HOUR} entries an hour, because every member keeps each one for good. It can write again in {wait} seconds."), wait)
+fn budget(read: &Admission, app: &str, key: &str, more: usize) -> Result<(), Response> {
+    if more > WRITES_AN_HOUR as usize {
+        return Err(refuse(
+            Closed,
+            format!("{app} may write at most {WRITES_AN_HOUR} entries at once."),
+        ));
+    }
+    let now = crate::door::unix_now().ok_or_else(|| refuse(Fault, "The clock cannot be read."))?;
+    let wait = read.writes_wait(app, key, more, now);
+    if wait == 0 {
+        return Ok(());
+    }
+    Err(wait_refused(format!("{app} is writing faster than an app may here, about {WRITES_AN_HOUR} entries an hour, because every member keeps each one for good. It can write again in {wait} seconds."), wait))
 }
 
 /// A write refused for `wait` seconds, in `words`, with `Retry-After`.
@@ -1055,26 +1082,98 @@ pub(crate) fn wait_refused(words: String, wait: impl std::fmt::Display) -> Respo
 /// line already counted is never over.
 pub(crate) fn line_spent(read: &Admission, line: &Op<SignedOp>) -> Option<Response> {
     let app = read.charged_app(&line.kind.act)?;
-    let wait = (!read.membership().counts(&line.id)).then(|| spent(read, app, line.stands_as(), 1));
-    wait.filter(|w| *w > 0).map(|w| budget_refused(app, w))
+    budget(read, app, line.stands_as(), 1).err()
 }
 
-/// [`Append`] with an app's budget counted under the group's write lock, so concurrent writes can't pass it: the app,
-/// the key, the acts still to write.
-pub(crate) struct Budgeted<'a>(
-    pub(crate) Append,
-    pub(crate) &'a AppName,
-    pub(crate) &'a str,
-    pub(crate) usize,
-);
+/// Facts specific to the request. Both paths ask the profile against the locked projection.
+pub(crate) enum WriteFrom<'a> {
+    Route {
+        class: &'a (dyn Fn() -> Result<app::Class, Response> + Sync),
+        here: bool,
+        sized: bool,
+    },
+    Answer {
+        lender: &'a str,
+        lent: bool,
+        what: &'a str,
+        paced: bool,
+    },
+}
 
-impl Command for Budgeted<'_> {
-    type Refusal = Result<AppendRefusal, i64>;
+pub(crate) struct Writes<'a> {
+    pub group: &'a str,
+    pub person: &'a str,
+    pub node: &'a [u8; 32],
+    pub app: &'a str,
+    pub source: WriteFrom<'a>,
+    pub entries: Vec<Option<Value>>,
+}
 
-    fn decide(&self, before: &Admission) -> Result<Vec<RailAct>, Self::Refusal> {
-        let wait = spent(before, self.1.as_str(), self.2, self.3);
-        (wait == 0).then_some(()).ok_or(Err(wait))?;
-        self.0.decide(before).map_err(Ok)
+pub(crate) fn not_written(what: &str, why: Unwritten) -> Response {
+    use Unwritten::*;
+    tracing::debug!(target: "origin", what, ?why, "origin: refused — a lent app's act or a carried write");
+    let closed = |words: String| refuse(Closed, words);
+    let words = match why {
+        NotBoth => "wrote in a group you and its lender are not both in",
+        NotLent => "wrote in a group it is not lent to",
+        OtherPart => "writes only its own part of the group’s record",
+        Unread | NotAnAct => "answered with an entry svrngs cannot read",
+        TooLarge => return said(TOO_LARGE),
+        Elsewhere => return closed(format!("Open {what} from your home page to write in it.")),
+        Reads => return said(READER),
+    };
+    closed(format!("{what} {words}, so it was not saved."))
+}
+
+impl Command for Writes<'_> {
+    type Refusal = Response;
+
+    fn decide(&self, before: &Admission) -> Result<Vec<RailAct>, Response> {
+        let (group, person, node, app) = (self.group, self.person, self.node, self.app);
+        let (class, through) = match self.source {
+            WriteFrom::Route { class, here, sized } => (class()?, Through::Route { here, sized }),
+            WriteFrom::Answer { lender, lent, .. } => {
+                let stands = &before.membership().standing;
+                let through = Through::Answer {
+                    read: true,
+                    both: stands.contains(person) && stands.contains(lender),
+                    lent,
+                    theirs: !before.runs().brought.contains_key(app),
+                };
+                (app::Class::Record, through)
+            }
+        };
+        let mut acts = Vec::new();
+        for entry in &self.entries {
+            let act = entry.as_ref().map(|a| match a.get("corrects") {
+                Some(_) => app::Act::Correct {
+                    target: before.write_app(a),
+                },
+                None => app::Act::Record,
+            });
+            let request = app::Write {
+                node,
+                group,
+                person,
+                app,
+                class,
+                act,
+                through,
+            };
+            let allowed = app::write(&request, || entry.as_ref());
+            tracing::debug!(target: "rails", group, person, app, ?class, ?through, ?act, refused = ?allowed.as_ref().err(), "rail: Eudoxia judged an app write");
+            let typed = allowed.map_err(|why| match (&self.source, why) {
+                (WriteFrom::Answer { what, .. }, _) => not_written(what, why),
+                (_, Unwritten::NotAnAct) => said(NOT_AN_ACT),
+                (_, Unwritten::OtherPart) => said(NOT_ITS_OWN),
+                _ => not_written(app, why),
+            })?;
+            acts.push(rail::parse(typed.ok_or_else(|| said(NOT_AN_ACT))?)?);
+        }
+        if !matches!(self.source, WriteFrom::Answer { paced: false, .. }) {
+            budget(before, app, person, acts.len())?;
+        }
+        Ok(acts)
     }
 }
 

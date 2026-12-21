@@ -37,7 +37,8 @@
 // test dial's from before a phone could join, never a person's: the upgrade
 // drops it.
 const DB = 'svrngs';
-const VERSION = 2;
+// A writer from before field-level updates must reload. Keep version 2's stores intact.
+const VERSION = 3;
 
 /**
  * A computer lending in a group, as the last read of it named it: its key,
@@ -106,7 +107,8 @@ const VERSION = 2;
 
 /** @returns {Promise<IDBDatabase>} */
 function open() {
-  return openDb(DB, VERSION, (db) => {
+  return openDb(DB, VERSION, (db, old) => {
+    if (old >= 2) return;
     // A copy: objectStoreNames is live, and deleting while walking it skips names.
     for (const name of Array.from(db.objectStoreNames)) db.deleteObjectStore(name);
     db.createObjectStore('seal');
@@ -118,13 +120,13 @@ function open() {
 /**
  * @param {string} name
  * @param {number} version
- * @param {(db: IDBDatabase) => void} upgrade
+ * @param {(db: IDBDatabase, old: number) => void} upgrade
  * @returns {Promise<IDBDatabase>}
  */
 function openDb(name, version, upgrade) {
   return new Promise((done, fail) => {
     const request = indexedDB.open(name, version);
-    request.onupgradeneeded = () => upgrade(request.result);
+    request.onupgradeneeded = (event) => upgrade(request.result, event.oldVersion);
     request.onsuccess = () => done(request.result);
     request.onerror = () => fail(request.error);
   });
@@ -144,17 +146,12 @@ async function run(store, mode, act, opening = open) {
   const db = await opening();
   return new Promise((done, fail) => {
     const transaction = db.transaction(store, mode);
+    // Closing now waits for this transaction and rejects new ones, including during an upgrade.
+    db.close();
     const request = act(transaction.objectStore(store));
-    transaction.oncomplete = () => {
-      db.close();
-      done(request.result);
-    };
-    const refused = () => {
-      db.close();
+    transaction.oncomplete = () => done(request.result);
+    transaction.onabort = () =>
       fail(transaction.error ?? new Error('this browser’s storage refused'));
-    };
-    transaction.onabort = refused;
-    transaction.onerror = refused;
   });
 }
 
@@ -212,7 +209,7 @@ async function sealingKey(make) {
     'encrypt',
     'decrypt',
   ]);
-  await run('seal', 'readwrite', (objects) => objects.put(made, 'key'));
+  await run('seal', 'readwrite', (objects) => objects.add(made, 'key'));
   return made;
 }
 
@@ -232,7 +229,7 @@ const bound = (id, iv) => ({ name: 'AES-GCM', iv, additionalData: new TextEncode
 export async function keep({ id, name, person, token, key, maker, since }) {
   const kept = await sealed(id, key);
   return run('groups', 'readwrite', (objects) =>
-    objects.put({ id, name, person, token, ...kept, opened: Date.now(), maker, since }),
+    objects.add({ id, name, person, token, ...kept, opened: Date.now(), maker, since }),
   );
 }
 
@@ -329,9 +326,7 @@ export const unborrow = (group, label) =>
  * @returns {Promise<string | null | undefined>}
  */
 export async function holder(label, key) {
-  if (key === undefined) {
-    return inSeal(`holder ${label}`);
-  }
+  if (key === undefined) return inSeal(`holder ${label}`);
   await run('seal', 'readwrite', (objects) => objects.put(key, `holder ${label}`));
   return undefined;
 }
@@ -400,17 +395,49 @@ export async function groups() {
   return kept.sort((left, right) => right.opened - left.opened);
 }
 
-// The group was opened now, as `group` says it: it is the one the page
-// opens without a link. Answers the group as kept.
+// Edit in one transaction. Return the new value to write, false to retry with the latest state or nothing to abort.
+// The request answers the record read, including edits made in place.
+/**
+ * @param {string} key
+ * @param {(current: any) => object | false | undefined} update
+ * @returns {(objects: IDBObjectStore) => IDBRequest<any>}
+ */
+export const changing = (key, update) => (objects) => {
+  const read = objects.get(key);
+  read.onsuccess = () => {
+    const next = update(read.result);
+    if (next === undefined) objects.transaction.abort();
+    else if (next !== false) objects.put(next, objects.keyPath === null ? key : undefined);
+  };
+  return read;
+};
+
+// Only the computer's positive observation of this exact signed line retires it from pending delivery.
+/** @param {Line} line @param {{ id?: string, counted?: boolean } | null} answer */
+export function unconfirmed(line, answer) {
+  if (answer?.id !== line.id) return 'The computer did not confirm this entry.';
+  return answer.counted === true ? null : 'The computer did not count this entry.';
+}
+
+// The group last opened is the one the page opens without a link. Never restore a stale copy of its choices or chain.
 /**
  * @param {Group} group
+ * @param {(latest: Group) => void} [edit]
  * @returns {Promise<Group>}
  */
-export async function opened(group) {
-  const now = { ...group, opened: Date.now() };
-  await run('groups', 'readwrite', (objects) => objects.put(now));
-  return now;
+export function opened(group, edit) {
+  const latest = changing(group.id, (kept) => {
+    if (kept?.token !== group.token) return;
+    edit?.(kept);
+    kept.opened = Date.now();
+    return kept;
+  });
+  return run('groups', 'readwrite', latest);
 }
+
+/** @param {string} label @param {(pass: any) => any} update */
+export const changePass = (label, update) =>
+  run('kept', 'readwrite', changing(`pass ${label}`, update), lendDb);
 
 // The person's key in `group`, unsealed: 32 bytes, held only in memory.
 /** @param {{ id: string, iv: Uint8Array<ArrayBuffer>, sealed: Uint8Array<ArrayBuffer> }} group */
@@ -475,7 +502,12 @@ export function handOver(worker, message) {
 // lends it opens, the relay and the page to ask for another), the
 // cookies its worker keeps for each lend (`cookies <label>`), and the
 // worker's trace (`trace <label>`, lend.js). Never the person's key.
-const lendDb = () => openDb('svrngs-lend', 1, (db) => db.createObjectStore('kept'));
+// Version 1 workers write a cached pass over the latest signed lines.
+export const LEND_VERSION = 2;
+const lendDb = () =>
+  openDb('svrngs-lend', LEND_VERSION, (db, old) => {
+    if (!old) db.createObjectStore('kept');
+  });
 
 /** @param {string} name */
 export const lendKept = (name) => run('kept', 'readonly', (objects) => objects.get(name), lendDb);

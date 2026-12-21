@@ -166,8 +166,8 @@ async fn cut<C: Command<Refusal = RemovalRefusal>>(
                 Refused::Older => Outcome::Older,
                 Refused::NoStanding => Outcome::NotIn,
                 Refused::Uncounted(_) => Outcome::Uncounted,
-                // A removal is an authority act, which commit never paces.
-                Refused::Paced { .. } => Outcome::Fault,
+                // A removal is an authority act, which commit never paces, and far within a line's bound.
+                Refused::Paced { .. } | Refused::TooMany | Refused::TooLarge => Outcome::Fault,
                 Refused::Command(RemovalRefusal::NotInGroup) => Outcome::NotInGroup,
                 Refused::Command(RemovalRefusal::Which(joined)) => Outcome::Which { joined },
                 Refused::Command(RemovalRefusal::Keeps) => Outcome::Decides,
@@ -312,8 +312,8 @@ fn handing<C: Command<Refusal = HandOnRefusal>>(
         Ok(Err(Refused::Older)) => Outcome::Older,
         Ok(Err(Refused::NoStanding)) => Outcome::NotIn,
         Ok(Err(Refused::Uncounted(_))) => Outcome::Uncounted,
-        // A hand-on, accept or leave is an authority act, which commit never paces.
-        Ok(Err(Refused::Paced { .. })) => Outcome::Fault,
+        // A hand-on, accept or leave is an authority act, which commit never paces, and far within a line's bound.
+        Ok(Err(Refused::Paced { .. } | Refused::TooMany | Refused::TooLarge)) => Outcome::Fault,
         Ok(Err(Refused::Command(HandOnRefusal::NotInGroup))) => Outcome::NotInGroup,
         Ok(Err(Refused::Command(HandOnRefusal::Which(joined)))) => Outcome::Which { joined },
         Ok(Err(Refused::Command(HandOnRefusal::NotOffered))) => Outcome::NotOffered,

@@ -278,7 +278,7 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
     let folder = dirs[0].path().join("house");
     std::fs::create_dir(&folder).unwrap();
     keep_folder(&ada, &folder).await;
-    let canon = repo().join("apps/canon");
+    let canon = repo().join("apps/house-rules");
     let rules = folder.join("apps/House-rules");
     std::fs::create_dir_all(rules.join("vendor")).unwrap();
     for f in [

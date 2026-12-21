@@ -96,3 +96,31 @@ fn a_press_is_intent_and_a_name_not_kept_is_refused_by_name() {
     assert!(keep.rows().unwrap().is_empty());
     assert!(keep.settled(&pad).unwrap().applied.is_empty());
 }
+
+#[test]
+fn an_earlier_personal_edit_cannot_change_a_give_program_that_claimed_its_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let os = Arc::new(Modeled(Mutex::new(Model::systemd())));
+    let keep = Keep::over(os, dir.path()).unwrap();
+    let pad = name("give-pad");
+    keep.control
+        .change(&pad, Box::new(|_| Ok(Some(mine(RUN)))))
+        .unwrap();
+    let expected = Keep::mine(&keep.report().unwrap(), &pad).unwrap();
+
+    keep.act(&pad, Action::Remove).unwrap();
+    let give = Program {
+        origin: Origin(crate::custody::run::ORIGIN.into()),
+        ..native(Want::Stopped)
+    };
+    let claimed = give.clone();
+    keep.control
+        .change(&pad, Box::new(move |_| Ok(Some(claimed))))
+        .unwrap();
+
+    for want in [None, Some(Want::Stopped), Some(RUN)] {
+        let refused = keep.change_mine(&pad, expected.clone(), want).unwrap_err();
+        assert!(refused.contains("changed here"), "{refused}");
+        assert_eq!(keep.report().unwrap().intent.get(&pad), Some(&give));
+    }
+}

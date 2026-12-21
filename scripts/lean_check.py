@@ -38,7 +38,8 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
            "rusqlite", "sqlx", "notify", "mio"}
 BUDGET = {
     # Main's 3,643 and record-bounds' 484 (canon can-835d411b7d42, amended as can-26844eb26924): 4,127.
-    "crates/svrngs-core": 4128,
+    # A line held to one exchange's budget, a folder's change split into lines that fit, 22 approved on 2026-12-14: 4,149.
+    "crates/svrngs-core": 4150,
     # Main's 44,257 (its cap 44,260: #47, #49, a restarted peer's redial) and broadcast's 1,298 over their merge base,
     # within its approved +1,302 on 470243d29 and +16 of 2026-12-10 (the silent rest, the pace's ceiling): 45,555.
     # #52's approved 20 and the 3 its base held under the cap, lost in that merge: 45,578.
@@ -52,10 +53,93 @@ BUDGET = {
     # A debug build reads the page's files as asked, and a release's module table is made from their folders, 79: 47,488.
     # Release closing canon's ended areas (2e4887da1), 114 under the old cap's slack, kept in the merge with origin: 47,602.
     # Shared app records, fetch guards, upstream targets and loopback bindings (#64) cut 4 from 47,602.
-    ".": 47599,
+    # The Android release changes in #65 cut 2 more, to 47,596.
+    # Locked writes, exact receipts and Keeper ownership, 279 approved after cutting 36 on 2026-12-13, take 47,596 to 47,875.
+    # Four folder faults (a file still being written, a line too long to send, an unwatched new directory, a linked
+    # directory), 54 approved on 2026-12-14 after cutting 26: 47,929.
+    # House access demo 1, a per-person allowance of answer bytes at the door, 184 approved on 2026-12-17 after cutting
+    # 52 (its own first draft 43, the usage thread to one match 9): 48,113.
+    # The refusal's kind returned beside its words, 5 fewer: 48,108.
+    # House access demos 1 and 2 (screen sharing, declared model terms), 128 of the 270 approved on 2026-12-17: 48,236.
+    # Demo 3's governed exact commands at the door and apps/airlock-sim, the other 142: 48,378.
+    # Demo 3's makerspace approval: canon 0.8.0's institution reader for a house's room, eudoxia composing it with the
+    # lender's, a listed key and a raw port refused on a governed lend; 297 approved on 2026-12-17 after cutting 4: 48,675.
+    # The stall at a command's handoff: the use and a governed command judged again once the connection is open, a cut
+    # after it said as sent, and the test's pause; 103 of the 270 approved on 2026-12-17: 48,778.
+    # The handoff bound to its target (port and approved program), and a lost reply after it said as of unknown outcome,
+    # 8 more of the 270: 48,786.
+    # A service's own description read at share (RFC 8631 service-desc), its readings in its words and units, and its
+    # lender's allowances and required houses chosen with the yes; 103 more of the 270: 48,889.
+    # House rules' page reads the commands room as the door does: the reader's room, each approval approved, waiting or
+    # ended, which in_force is now made from; 26 more of the 270: 48,915.
+    # A share's conditions on what its service reads chosen with its yes, as its allowances are, refused on a reading it
+    # doesn't declare; 4 more of the 270 (244 used): 48,919.
+    # A governed lend's request to each house it requires, on its lender's own page (door.rs `request`): 22 more of the
+    # 270 (266 used): 48,941.
+    # The request's people with their names, for its lender alone to choose by (house-review at aa7954544): 3 more of
+    # the 270 (269 used): 48,944.
+    # A newcomer's lending made plain (UX walk, 2026-12-17): only its lender puts an approval forward, under their own
+    # key, and its people are named; the lend page says what each house agreed. 65 more, approved by the operator
+    # 2026-12-17 ("fix the UI issues now"); 51 used, the rest given back: 48,995.
+    # A house that can't approve commands says why, by cause, on its page and on the lend's page that asked it, which
+    # then offers no request to copy. 4 more, approved by the operator 2026-12-18 after a pass that cut 7 (the
+    # keyless check folded into the key's, the causes' words kept to a line): 48,999.
+    # A friend told what they were given and have left, by person and never another's (svrn-docs GIVE_BUT_BOUNDED A):
+    # 48, approved by the operator 2026-12-18, after tightening the first working version's 59: 49,047.
+    # Each person's use of an allowance in its lender's own list (GIVE_BUT_BOUNDED B): 20 of the 24 approved by the
+    # operator 2026-12-18, the rest given back: 49,067.
+    # A lend can end, by every way in, changed on its page and by `share --for` (GIVE_BUT_BOUNDED C): 46, approved by
+    # the operator 2026-12-18, after tightening the first working version's 48: 49,113.
+    # The yes carries the bounds: the review's one sentence, its token, the end checked with the yes (GIVE_BUT_BOUNDED
+    # D): 29, approved by the operator 2026-12-18, after a tightening pass: 49,142.
+    # Shared names reuse the change path. Its trace now lives with each change.
+    # The operator approved up to 130 above main on 2026-12-18. Home device support and shared styles use 129.
+    # Reusing the edit path for expiry and removing the duplicate scan and two-column layout leave 126 above main.
+    # The lender path on the command line: `share --each`, `--at-least`, `--more-than`, and what a service says of
+    # itself read as the page reads it: 58, approved by the operator 2026-12-18, after tightening the first 93: with
+    # the 126 above, 49,326.
+    ".": 49327,
     # Main's 12,387 and record-bounds' 23, the paced rows: 12,410; the app contract's 21: 12,431.
     # A device lent by its ticket's 3: 12,434.
-    "js": 12435,
+    # House access demos 1 and 2, the declared terms on the sharing page, 44 approved on 2026-12-17: 12,478.
+    # An allowance of 0, blank or not a number refused on the page, Remove limit its own press: 8 of the 44 approved
+    # by the operator on 2026-12-17 for the House rules page and screen: 12,486.
+    # The share's review offering those terms and the lend's conditions in the service's units, 35 more of the 44
+    # after cutting 13 (a reformatted constant, a refusal's call, the review's helpers): 12,521.
+    # House rules' page says the house's commands room as the door's reader reads it: how it approves, each approval
+    # waiting or approved in the house's words, Agree, Object and withdrawing; the last of the 44 and 48 of the 60 approved on 2026-12-17
+    # for the House rules piece, after cutting 12 (the who-has-a-say and uncounted lines built before their element,
+    # the section reusing the proposed list): 12,570.
+    # The same condition inputs at a share's review, posted with its yes (house-review: an owner active at the first
+    # request); 9 more of the 60 (57 used): 12,579.
+    # Each ID in an approval also given whole, as two can share an ending (house-review at f62511f12): 1 more, 58 used.
+    # The lend page's request to copy, and House rules' request box: shown in words, proposed, then put before the house
+    # by a second press (D, approved 2026-12-17 at ~25): 71, the last 2 of the 60 and 25 approved, and 44 more: 12,651.
+    # Who and which commands ticked by the lender, none to begin, and one press per approval put before the house
+    # (house-review at aa7954544): 23 more: 12,674. The 44 and 23 approved by the operator at the end, 2026-12-17.
+    # A governed lend's request copied one person at a time, so only whom it asks about crosses into the house's app
+    # (house-review): 2 more, approved by the operator 2026-12-17: 12,676.
+    # The same UX walk's fixes, names and Full IDs in House rules, what was agreed on the lend page, the found list
+    # ordered: 39 more, approved by the operator 2026-12-17; 38 used, the rest given back: 12,714.
+    # The lend's page says a house can't approve now, in the reader's words: 2 more, approved by the operator
+    # 2026-12-18: 12,716.
+    # What a friend has left on both pages' lines, and the message to copy once it is used (GIVE_BUT_BOUNDED A): 25,
+    # approved by the operator 2026-12-18, after tightening the first working version's 29: 12,741.
+    # The lender's row saying who has used it all, and each person's use on the lend's page (GIVE_BUT_BOUNDED B): 18
+    # of the 20 approved by the operator 2026-12-18, the rest given back: 12,759.
+    # A lend's end on a friend's line and its lender's row and page: add, change, lend again (GIVE_BUT_BOUNDED C): 31,
+    # approved by the operator 2026-12-18, after tightening the 35 that first passed the typed lint: 12,790.
+    # How many at a time, each person's amount and the end chosen before the first press (GIVE_BUT_BOUNDED D): 15,
+    # approved by the operator 2026-12-18, after a tightening pass: 12,805.
+    # Share reuses the lender and group places share their props. Three lines returned.
+    # Shared names use the same namesake order as People, the group filter and a single grouping pass.
+    # Paste, device review and browsing on both pages use 122 of 130 above main, approved 2026-12-18.
+    # One finder, one home for machine-wide controls and discarding late reviews leave 119 above main.
+    # Money at Splitwise's lean core (canon work.lean-apps): its pass cut 16, edit, delete, dates and exact splits add
+    # 81, 65 of the operator's +300 for Money and Events: 12,989.
+    # Events at Luma's lean core: its pass cut 18, a start, calendar file, details, edits, cancel (shown to an older
+    # copy too) and a map link add 145, 127 more: 13,116, +192 of the +300 for both apps.
+    "js": 13117,
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}
@@ -72,7 +156,7 @@ BLOCK_COMMENTS = {".html": ("<!--", "-->"), ".css": ("/*", "*/"), ".ps1": ("<#",
 # Each generated file, not counted, by what makes it: a file or folder here, counted wherever it lives, or another
 # project's release, `<crate> at <project> <version>`; then how (ruling B, can-1b38c6ff0615; svrn-docs INTERFACE.md §15.4).
 GENERATED = {"apps/give/page/vendor/fold.js": ("apps/give/fold", "by wasm2js (apps/give/fold.test.mjs)"),
-             "apps/canon/vendor/canon.js": ("canon-core at canon 0.5.0", "by wasm2js (apps/canon/canon.test.mjs)"),
+             "apps/house-rules/vendor/canon.js": ("canon-core at canon 0.8.0", "with apps/house-rules/reader, counted, by wasm2js (apps/house-rules/canon.test.mjs)"),
              "crates/svrngs-contract/src/generated.rs": ("xtask/src/contract.rs", "from contract/svrngs.yaml"),
              "crates/svrngs-node/src/home/contract.js": ("xtask/src/contract.rs", "from contract/svrngs.yaml")}
 RELEASED = re.compile(r"[\w-]+ at [\w-]+ \d+\.\d+\.\d+")

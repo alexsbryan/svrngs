@@ -16,7 +16,7 @@ test('demo night: a shared RSVP survives a room change, then the pizza is split 
     for (const page of [sam, ana, bo]) page.setDefaultTimeout(12_000);
     await sam.goto(`${at}/events/sam/`);
     await sam.getByLabel('What').fill('Demo night');
-    await sam.getByLabel('When').fill('Friday, 7 pm');
+    await sam.getByLabel('Starts').fill('2031-05-02T19:00');
     await sam.getByLabel('Where').fill('Room A');
 
     // One real refusal at the page boundary must leave the form in place.
@@ -39,13 +39,13 @@ test('demo night: a shared RSVP survives a room change, then the pizza is split 
     assert.equal(link.pathname, '/events/ana/');
     assert.ok(link.searchParams.get('event'));
     await ana.goto(link.href);
-    await ana.getByText('Friday, 7 pm · Room A').waitFor();
+    await ana.getByRole('link', { name: 'Room A' }).waitFor();
     await ana.getByRole('button', { name: 'I’m coming', exact: true }).click();
     await sam.getByText('Coming: Ana.').waitFor();
-    await sam.getByText('Edit time or place', { exact: true }).click();
+    await sam.getByText('Edit event', { exact: true }).click();
     await sam.locator('details[data-edit]').getByLabel('Where').fill('Room B');
     await sam.getByRole('button', { name: 'Save changes' }).click();
-    await ana.getByText('Friday, 7 pm · Room B').waitFor();
+    await ana.getByRole('link', { name: 'Room B' }).waitFor();
     await ana.getByText('You’re coming.', { exact: true }).waitFor();
 
     await Promise.all([

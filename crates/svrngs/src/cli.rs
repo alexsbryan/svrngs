@@ -10,7 +10,7 @@ use std::process::Command;
 use std::time::Duration;
 use svrngs_node::declared::present;
 
-use std::num::NonZeroU16;
+use std::num::{NonZeroU16, NonZeroU64};
 #[cfg(unix)]
 use std::os::unix::process::CommandExt as _;
 
@@ -41,7 +41,7 @@ use crate::group::{self, Name, Seed};
 use crate::identity;
 use crate::login::{self, Entry, Installed, Step};
 use crate::relay::{self, Relay};
-use crate::share::{self, Keeping, Share, Terms};
+use crate::share::{self, Keeping, Share, Terms, With};
 use svrngs_node::link::{client_link, https_link, Link, Origin};
 use svrngs_node::plan::{self, run, Availability, Done, KeepAsk, KeepRuns};
 
@@ -108,9 +108,20 @@ pub enum Verb {
         /// when its keeper changes it; empty leaves it.
         relays: Vec<RelayUrl>,
     },
-    /// No secret: read from a prompt. Each `--group` as typed (who can open it), `--plan`, `--pause`
-    /// ([`lend::pauses`]), and `--with`.
-    Share(Share, Vec<String>, bool, bool, Option<share::With>),
+    /// No secret: read from a prompt. Each `--group` as typed, `--plan`, `--pause` ([`lend::pauses`]), `--with`,
+    /// and its end, amounts and conditions.
+    Share(
+        Share,
+        Vec<String>,
+        bool,
+        bool,
+        Option<With>,
+        (
+            Option<ForSpan>,
+            Vec<(lend::Measure, NonZeroU64)>,
+            Vec<lend::Condition>,
+        ),
+    ),
     /// `share <ticket> --alpn <alpn>`: a device that runs iroh, asked of the running node, its `--group`s as typed.
     ShareDevice(device::Asked, Vec<String>),
     /// `mine`: its lender using it for so long, until they say (`None`),
@@ -225,6 +236,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let (mut name, mut kind, mut limit, mut refused) = (None, None, None, Vec::new());
     let mut upload = None;
     let mut reads = Vec::new();
+    let mut declares = svrngs_node::lend::Declares::default();
     let (mut folder, mut groups, mut keys) = (None, Vec::new(), Vec::new());
     let (mut words, mut from) = (None, None);
     let mut asks = None;
@@ -244,6 +256,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let mut joined = None;
     let mut more = Vec::new();
     let (mut minutes, mut done, mut pause, mut stop) = (None, false, false, false);
+    let (mut each, mut conditions) = (Vec::new(), Vec::new());
     let mut with = None;
     while let Some(arg) = it.next() {
         // Every valued flag is read here and refused one way, `not`; `--relay` and `--joined` only where they are
@@ -255,12 +268,12 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--token" => verb == "approve",
             "--key" => verb == "unshare",
             "--from" => verb == "trust",
-            "--for" => verb == "mine",
+            "--for" => matches!(verb.as_str(), "mine" | "share"),
             "--with" => verb == "share",
             "--alpn" | "--pair" => verb == "share",
             "--as" | "--origin" | "--name" | "--program" | "--kind" | "--pid" | "--limit"
             | "--refuse" | "--upload" | "--reads" | "--sign-in" | "--folder" | "--group"
-            | "--ask" => true,
+            | "--ask" | "--counts" | "--readings" | "--each" | "--at-least" | "--more-than" => true,
             _ => false,
         };
         let raw = match valued {
@@ -303,6 +316,19 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                 upload = Some(Upload::from_mbit(raw.parse().map_err(|_| not(what))?));
             }
             "--reads" => reads.push(Program::parse(&raw).map_err(|_| not(A_PROGRAM))?),
+            "--counts" => declares.measures.push(Program::parse(&raw).map_err(|_| not(A_PROGRAM))?),
+            "--readings" => {
+                let each = raw.split(',').map(|r| svrngs_node::lend::Reading::try_from(r.trim().to_string()));
+                declares.readings.extend(each.collect::<Result<Vec<_>, _>>().map_err(|e| format!("--readings: {e}"))?);
+            }
+            "--each" => each.push(lend::Measure::typed(&raw).ok_or_else(|| not("an amount of what it counts: 10GB, or a number and its unit"))?),
+            "--at-least" | "--more-than" => {
+                let read = |(r, n): (&str, &str)| Some((lend::Reading::try_from(r.to_string()).ok()?, n.parse().ok()?));
+                let read = raw.split_once('=').and_then(read);
+                let (reading, n) = read.ok_or_else(|| not("a reading and a whole number: battery=20"))?;
+                let bound = if arg == "--at-least" { lend::Bound::AtLeast(n) } else { lend::Bound::MoreThan(n) };
+                conditions.push(lend::Condition { reading, bound });
+            }
             "--sign-in" => {
                 return Err("--sign-in is gone: svrngs no longer runs a program of yours to sign people in; sign-in with svrngs is the door's own".into())
             }
@@ -318,7 +344,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--joined" if valued => joined = Some(joined_of(&raw)?),
             "--token" if valued => token = Some(raw),
             "--for" if valued => {
-                let span = ForSpan::parse(&raw).ok_or_else(|| not("a time: 1h, or 90m, up to a year"));
+                let span = ForSpan::parse(&raw).ok_or_else(|| not("a time: 7d, 1h, or 90m, up to a year"));
                 minutes = Some(span?);
             }
             "--with" if valued => {
@@ -452,8 +478,9 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
         }),
         "share" if alpn.is_some() => {
             let others = carries.is_some() || page || asks.is_some() || sign_in || tells_origin;
-            let lends_more = limit.is_some() || pid.is_some() || with.is_some();
-            if others || lends_more || preview || readers || replace || pause {
+            let lends_more = limit.is_some() || pid.is_some() || with.is_some() || !each.is_empty();
+            let ends = minutes.is_some() || !conditions.is_empty();
+            if others || lends_more || preview || readers || replace || pause || ends {
                 return Err("a device is shared by its ticket with --alpn, --pair, --program, --name and --group alone".into());
             }
             let usage = "share wants the device's ticket: `svrngs share <ticket> --alpn <alpn> --group <group>`";
@@ -490,6 +517,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                     refused,
                     upload,
                     reads,
+                    declares,
                     asks,
                     sign_in,
                     readers,
@@ -504,6 +532,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                 preview,
                 pause,
                 with,
+                (minutes, each, conditions),
             ))
         }
         "mine" if done && minutes.is_some() => Err("--for and --done: give one".into()),
@@ -824,7 +853,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let shared: device::Shared = answered(&answer).map_err(refused)?;
             device_said(&shared, &asked, names.into_values().collect())
         }
-        Verb::Share(mut asked, groups, preview, pause, with) => {
+        Verb::Share(mut asked, groups, preview, pause, with, (span, each, mut conditions)) => {
             let known = share::well_known_kind(asked.port);
             // Grouping a lend unnamed names the one lent on this port, else `<main>-<port>`: the row a friend on an
             // older svrngs sees (GIVE §6.1).
@@ -859,7 +888,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let was = had.as_ref().and_then(|h| h.terms.part_of.clone());
             let now = main.as_ref().map(|m| m.name.clone());
             if let (Some(set), Some(name)) = (now.as_ref().or(was.as_ref()), &named) {
-                if !groups.is_empty() || asked.limit.is_some() {
+                if !groups.is_empty() || asked.limit.is_some() || span.is_some() {
                     return Err(share::ShareRefusal::Follows(name.clone(), set.clone()).into());
                 }
                 asked.limit = main.as_ref().or(had.as_ref()).and_then(|l| l.terms.limit);
@@ -901,6 +930,38 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let theirs = terms.as_ref().map_or("", |(t, _)| *t);
             let mut lend = share::lend_of(&asked, known, theirs)?;
             lend.terms.part_of = was.clone();
+            // `--for`: its end, from this computer's clock now; with no clock, one long past, so it is lent to nobody.
+            lend.terms.ends = span
+                .map(|m| svrngs_node::door::unix_now().unwrap_or(0) + 60 * i64::from(m.minutes()));
+            // What its service says of itself, as the home page reads it; then its lender's amounts and conditions,
+            // a condition's number in the unit it shows.
+            let itself = match asked.raw {
+                None => here.says_itself(asked.port).await,
+                Some(_) => Ok(None),
+            };
+            if let Some(itself) = itself.map_err(Refused::Said)? {
+                itself.onto(&mut lend.terms);
+            }
+            for c in &mut conditions {
+                let shown = lend
+                    .terms
+                    .declares
+                    .shown
+                    .iter()
+                    .find(|s| s.reading == c.reading);
+                let (lend::Bound::AtLeast(n) | lend::Bound::MoreThan(n)) = &mut c.bound;
+                *n = n.saturating_mul(shown.map_or(1, |s| s.per.get()));
+            }
+            if !lend.bound(each, conditions) {
+                let units: Vec<_> = lend.counts().iter().map(|m| m.unit().0).collect();
+                let units = Some(units.join(", ")).filter(|u| !u.is_empty());
+                return Err(Refused::Said(format!(
+                    "{} doesn't count or read that, so nothing was changed. It counts {}.",
+                    lend.name,
+                    units.unwrap_or("nothing".into())
+                ))
+                .into());
+            }
             let terminal = here.terminal();
             if !(preview || terminal) && claimed.is_ok() {
                 tracing::debug!(target: "cli", "cli: share — refused: no terminal, and no svrngs running here to take it, so none is started that would never return");
@@ -922,11 +983,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let intent = |lend, groups| run::Share {
                 dir: &root,
                 lend,
-                terms: plan::Terms {
-                    groups,
-                    limit: asked.limit,
-                    availability,
-                },
+                terms: plan::Terms::of(groups, lend, availability),
                 pid: asked.pid,
                 replace: asked.replace,
                 contract: theirs,
@@ -1156,8 +1213,7 @@ async fn room(here: &impl Here, names: Vec<LendName>) -> Result<Said, Refusal> {
 /// What `share <ticket>` says: where the device is lent and reached here, the key it must let in, and once if it lets in
 /// anyone.
 fn device_said(shared: &device::Shared, asked: &device::Asked, groups: Vec<String>) -> String {
-    use device::Admits::{Lets, Off, Refuses};
-    let (name, port, key) = (&shared.name, shared.port, &shared.key);
+    let (name, port) = (&shared.name, shared.port);
     let to = Some(groups.join(", ")).filter(|g| !g.is_empty());
     let to = to.unwrap_or_else(|| "no one yet".into());
     let (id, alpn) = (asked.device.short(), asked.device.alpn.as_str());
@@ -1166,18 +1222,7 @@ fn device_said(shared: &device::Shared, asked: &device::Asked, groups: Vec<Strin
     said += &format!(
         "On this computer it answers at 127.0.0.1:{port}. Check it with `svrngs check {port}`.\n"
     );
-    said += match shared.this_computer {
-        Lets => "The device lets this computer in.\n".to_string(),
-        Refuses => format!("The device doesn't let this computer in yet. Set it to let in this key:\n  {key}\n"),
-        Off => format!("The device didn't answer now; it opens once it's on. Set it to let in this key:\n  {key}\n"),
-    }
-    .as_str();
-    match &shared.anyone {
-        Ok(Lets) => said += &format!("This device lets in anyone who has its ticket. Keep the ticket private, or set it to let in only this computer: {key}\n"),
-        Ok(Refuses | Off) => {}
-        // The lend stands; only this check didn't run, so the person is told it is unknown and how to try again.
-        Err(why) => said += &format!("svrngs couldn't check whether this device lets in anyone who has its ticket ({why}). It is lent all the same; share it again to check.\n"),
-    }
+    said += &shared.checks(asked.pair.is_some());
     said
 }
 
@@ -1652,6 +1697,8 @@ pub trait Here {
     /// `lend`'s port, connected and checked, for what its lender sends it
     /// ([`svrngs_node::door::bound`]).
     fn bound(&self, lend: &Lend) -> impl Future<Output = Result<Bound, Unsent>>;
+    /// What the service on `port` says of itself, for its lender's review (`described::says_itself`).
+    fn says_itself(&self, port: NonZeroU16) -> impl Future<Output = Itself>;
     fn prompt(&self, name: &LendName, asked: &str, shown: bool) -> Prompted;
     /// Whether a person is at this terminal to answer a question: standard
     /// input is one.
@@ -1671,6 +1718,7 @@ pub trait Here {
 pub type Asked = Result<(bool, String), Refusal>;
 pub type Answered = Result<(u16, String), Refusal>;
 pub type Prompted = Result<Option<String>, Refusal>;
+pub type Itself = Result<Option<lend::SaysItself>, String>;
 
 /// The product's: POST `body` to `route` of svrngs running here, at the
 /// API it wrote, showing the token it keeps beside it.
@@ -1683,6 +1731,9 @@ impl Here for PathBuf {
     }
     async fn bound(&self, lend: &Lend) -> Result<Bound, Unsent> {
         svrngs_node::door::bound::here(self, lend).await
+    }
+    async fn says_itself(&self, port: NonZeroU16) -> Itself {
+        svrngs_node::described::says_itself(port).await
     }
     /// macOS's `open`, `xdg-open` anywhere else (svrngs-node home.rs `opened`).
     fn browse(&self, what: &std::ffi::OsStr) -> bool {
@@ -2664,7 +2715,7 @@ async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, R
     Ok(format!("{said}\n{approved}"))
 }
 const UNLENT: &str =
-    "Lend it first on your home page (`svrngs open`), with Lend apps, then run this again.";
+    "Lend it first on your home page (`svrngs open`), with Share, then run this again.";
 
 /// `svrngs run <name> --port <port> [--folder] [--at-boot]` with a command after `--`, `--command`, or `--card
 /// <compose.yaml>`: kept running ([`kept`]).
@@ -2933,17 +2984,17 @@ pub fn open_to(root: &Path, lend: &Lend) -> String {
     Some(said).filter(|s| !s.is_empty()).unwrap_or(paused)
 }
 
-/// How long `svrngs mine --for` holds a lend, from `1h` or `90m` (LENDER_HOLD §3.9): whole minutes, one to a year, so
-/// its end never wraps into the past.
+/// How long `mine --for` holds or `share --for` lends, from `7d`, `1h` or `90m` (LENDER_HOLD §3.9): minutes, one to a
+/// year, so its end never wraps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ForSpan(u32);
 
 impl ForSpan {
     pub fn parse(typed: &str) -> Option<Self> {
-        let (n, each) = match typed.strip_suffix('h') {
-            Some(n) => (n, 60),
-            None => (typed.strip_suffix('m')?, 1),
-        };
+        let units = [('d', 1440), ('h', 60), ('m', 1)];
+        let (n, each) = units
+            .iter()
+            .find_map(|(u, each)| Some((typed.strip_suffix(*u)?, *each)))?;
         let minutes = n.parse::<u32>().ok()?.checked_mul(each)?;
         (1..=366 * 24 * 60)
             .contains(&minutes)

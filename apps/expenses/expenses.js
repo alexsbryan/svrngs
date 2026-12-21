@@ -33,7 +33,10 @@
 // `actsOf` reads every act, voided ones too, and decides the voids itself, as
 // Events' fold does (apps/events/events.js, `voids`): Sam can fix the amount
 // he paid, and no one else can erase it. Anyone else's correction is a gap,
-// and changes nothing.
+// and changes nothing. A payer's correction takes the expense back, with every
+// yes and "not me" to it: those answered an amount that is gone, so they are
+// void, never a gap. A change is a new expense under the correction's id, and
+// asks again whom it names: the page names whoever said yes or had yet to say.
 //
 // **The remainder goes to whoever sorts first.** $10.00 three ways is
 // 334/333/333, never 333/333/333 with a penny evaporating. The rule is
@@ -48,6 +51,13 @@
 // expense waits on, until each says so themselves (a share) or says not
 // them (`NOT_IN`). The payer names; they never sign for anyone.
 //
+// **An exact split is its own kind, `EXACT`, never fields on an expense.** An
+// older Money ignores a field it doesn't know and would split it equally, a
+// wrong balance with no warning; a kind it doesn't know it says it can't read.
+// The payer gives each person named their part (`parts`, by name); each part
+// counts once its person says yes, and until then, or after "not me", the
+// payer carries it, as they carry whatever the parts leave.
+//
 // **The state is JSON and nothing else** (tag e0-bot, DESIGN C4): no Set, no Map, no
 // Date, and nothing kept between calls in a module variable.
 
@@ -56,6 +66,7 @@ export const SHARE = 'share';
 export const SETTLE = 'settle';
 export const REMINDED = 'reminded';
 export const NOT_IN = 'not-in';
+export const EXACT = 'exact';
 const MAX_CENTS = 100_000_000;
 const MAX_WORDS = 100;
 
@@ -170,7 +181,7 @@ export function validate(state, act) {
       ? []
       : [gap('no_expense', 'a share of an expense that is not in the book')];
   }
-  if (op.kind !== EXPENSE && op.kind !== SETTLE) {
+  if (op.kind !== EXPENSE && op.kind !== EXACT && op.kind !== SETTLE) {
     return [gap('unknown_kind', 'an entry a newer version of Expenses may know how to read')];
   }
   const gaps = [];
@@ -182,24 +193,30 @@ export function validate(state, act) {
       ),
     );
   }
-  if (op.kind === EXPENSE && (typeof op.description !== 'string' || !op.description.trim())) {
+  const words = op.description;
+  if (op.kind !== SETTLE && (typeof words !== 'string' || !words.trim()))
     gaps.push(gap('no_description', 'an expense for nothing in particular'));
-  }
-  if (
-    op.kind === EXPENSE &&
-    typeof op.description === 'string' &&
-    op.description.length > MAX_WORDS
-  ) {
+  if (op.kind !== SETTLE && typeof words === 'string' && words.length > MAX_WORDS)
     gaps.push(gap('long_description', `a description over ${MAX_WORDS} characters`));
-  }
-  const named =
-    op.kind === EXPENSE && op.named !== undefined
-      ? Array.isArray(op.named)
-        ? op.named
-        : [null]
-      : [];
-  if (named.some((p, i) => !isKey(p) || p === by || named.indexOf(p) !== i))
+  const named = op.kind === EXPENSE && op.named !== undefined ? op.named : [];
+  if (
+    !Array.isArray(named) ||
+    named.some((p, i) => !isKey(p) || p === by || named.indexOf(p) !== i)
+  )
     gaps.push(gap('bad_named', 'naming someone who was in on it by no name, twice, or the payer'));
+  const parts = op.kind === EXACT && isObject(op.parts) ? Object.entries(op.parts) : [];
+  if (
+    op.kind === EXACT &&
+    (!parts.length ||
+      parts.some(([p, c]) => !isKey(p) || p === by || !isCents(c)) ||
+      parts.reduce((sum, [, c]) => sum + c, 0) > op.amount_cents)
+  )
+    gaps.push(
+      gap(
+        'bad_parts',
+        'parts that are not amounts, name no one or the payer, or come to more than was paid',
+      ),
+    );
   if (
     op.kind === SETTLE &&
     (!isKey(op.to) ||
@@ -243,8 +260,13 @@ export function actsOf(log) {
       corrects: o.corrects ?? null,
     }));
   const { voided, uncounted } = voids(acts);
+  // A yes or a "not me" to an expense its payer took back or changed answered what is gone: gone with it, never a gap.
+  const moot = (a) =>
+    (a.op?.kind === SHARE || a.op?.kind === NOT_IN) &&
+    has(voided, a.op.expense) &&
+    [EXPENSE, EXACT].includes(voided[a.op.expense]);
   return acts
-    .filter((a) => !has(voided, a.id) && (a.op != null || has(uncounted, a.id)))
+    .filter((a) => !has(voided, a.id) && !moot(a) && (a.op != null || has(uncounted, a.id)))
     .map(({ corrects, ...a }) => (has(uncounted, a.id) ? { ...a, uncounted: uncounted[a.id] } : a));
 }
 
@@ -255,9 +277,9 @@ export function actsOf(log) {
 const same = (a, b) => (a.key && b.key ? a.key === b.key : a.by === b.by);
 
 /**
- * The acts voided, each by its own author's correction, and the corrections
- * that count for nothing, each with its gap: one by someone else, or of an
- * act this copy does not hold.
+ * The acts voided, each by its own author's correction, with the kind each
+ * was, and the corrections that count for nothing, each with its gap: one by
+ * someone else, or of an act this copy does not hold.
  */
 function voids(acts) {
   const byId = {};
@@ -268,7 +290,7 @@ function voids(acts) {
     if (c.corrects == null) continue;
     const was = has(byId, c.corrects) ? byId[c.corrects] : null;
     if (was && same(was, c)) {
-      voided[c.corrects] = true;
+      voided[c.corrects] = was.op?.kind ?? null;
     } else {
       uncounted[c.id] = was
         ? gap(
@@ -315,29 +337,37 @@ export function reduce(state, act) {
       move(person, -sign * share);
   };
 
-  if (op.kind === EXPENSE) {
-    // `vias`: whose computer wrote each person's part, where it was someone else's.
+  if (op.kind === EXPENSE || op.kind === EXACT) {
+    // `vias`: whose computer wrote each person's part, where it was someone else's; `at`, the act's own time.
     const e = {
       payer: me,
       amount_cents: op.amount_cents,
       description: op.description.trim(),
+      at: ts,
       participants: [me],
       vias: via ? { [me]: via } : {},
       waiting: {},
       not: {},
     };
-    for (const p of op.named ?? []) e.waiting[p] = true;
+    if (op.kind === EXACT) e.parts = { ...op.parts };
+    for (const p of op.kind === EXACT ? Object.keys(op.parts) : (op.named ?? []))
+      e.waiting[p] = true;
     state.expenses[id] = e;
     split(e, 1);
   } else if (op.kind === SHARE) {
     const e = state.expenses[op.expense];
+    const asked = has(e.waiting, by) || has(e.not, by);
     for (const said of [e.waiting, e.not]) delete said[by];
-    // Confirming twice is confirming once.
-    if (e.participants.includes(me)) return state;
-    split(e, -1);
+    // Confirming twice is confirming once; a part is said yes to once, by one of its name, never by someone unnamed.
+    if (e.participants.includes(me) || (e.parts && !asked)) return state;
+    if (!e.parts) split(e, -1);
     e.participants = byName([...e.participants, me], state.names);
     if (via) e.vias[me] = via;
-    split(e, 1);
+    if (!e.parts) split(e, 1);
+    else {
+      move(e.payer, e.parts[by]);
+      move(me, -e.parts[by]);
+    }
   } else if (op.kind === NOT_IN) {
     const e = state.expenses[op.expense];
     if (!has(e.waiting, by)) return state;

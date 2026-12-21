@@ -2,9 +2,10 @@
 
 The reference app for the primitive event (svrn-docs
 `rings/current/EVENTS.md` §1-§5): an event is a post in a group, and people
-answer it, as three acts in the group's record. svrngs's code knows none of
-it (`nouns.txt`, `scripts/vocab_check.py`); `apps/` is outside the size
-budget (`scripts/lean_check.py`).
+answer it, as acts in the group's record. svrngs's code knows none of it
+(`nouns.txt`, `scripts/vocab_check.py`), but ships its page: `index.js`,
+`events.js` and `../kit/kit.js` count against svrngs's size budget
+(`scripts/lean_check.py`); its server and tests don't.
 
 - **Shape:** carried, and lent too. The page is carried; `server.mjs` is
   the same app as a lent server.
@@ -17,23 +18,29 @@ budget (`scripts/lean_check.py`).
 
 Run `node apps/preview.mjs` from the checkout and open the address it prints.
 Open **Events as Sam** to post, then **Events as Ana** in a second tab to
-answer. **Share event** links to the one event; editing its time or place
+answer. **Share event** links to the one event; editing or cancelling it
 keeps its answers. The local preview uses a throwaway record in memory.
 
-First change: put a line about what to bring on the event card in
-`index.js`, beside its time and place, then refresh. To make it different
-for each event, add it to the form and `event` payload in `index.js`, and
-teach the `FIELDS`, `validate` and `answers` in `events.js` to read it as
-an optional field. Keep posting and editing the same event ID; also carry
-the field forward in the edit so an RSVP still refers to the same event.
+First change: put a line on the event card in `index.js`, beside its time
+and place, then refresh. To keep something new for each event, such as
+what to bring, give it an entry of its own kind, as `plan` holds the start,
+end and details beside `event`: add the kind and its fields to `FIELDS`, a
+check to `validate` and a branch to `answers` in `events.js`, and write it
+from the form in `index.js`. Don't add a field to a kind people already
+write. Everyone runs the version they last said yes to, and an older copy
+drops an entry with a field it can't read, so an `event` with a new field
+would lose its answers there too. An older copy says only that it can't
+read an entry of a new kind, and keeps the rest.
 [Bring the fork to a group](../../docs/guide/build.md#share-the-finished-app)
 once you like it.
 
 ## How it works
 
-- `events.js`: the fold: `event`, `coming` and `came`, a correction counted
-  only from its own person, nothing that records "no", and the host's view
-  of several groups (`hosted`).
+- `events.js`: the fold: `event`, the host's `plan` (start, end, details,
+  cancelled), `coming` and `came`, a correction counted only from its own
+  person, and nothing that records "no"; and an event as a calendar file. The host's view
+  of several groups is in `server.mjs` (`hosted`): only a lent server holds
+  more than one.
 - `events.test.mjs`, `laws.test.mjs`: what the acts come to, and the laws,
   each caught on a planted fold. Run by `scripts/check.sh`.
 - `store.mjs`: the group's record through this computer's svrngs, or

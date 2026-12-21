@@ -85,12 +85,6 @@ header_named!(
 );
 
 impl AppName {
-    /// A lent app by its word, owner of `<word>/…` in the group whose folders are `runs`; none if a folder has that
-    /// name. Asked each time: words come wired.
-    pub(crate) fn of_lent(word: &Program, runs: &svrngs_core::Runs) -> Option<Self> {
-        (!runs.brought.contains_key(word.as_str())).then(|| Self(word.0.clone()))
-    }
-
     /// The act this app's page asks for, `body` under `<name>/`
     /// ([`svrngs_core::grant::app_act`]): the one way a word reaches a part.
     pub fn act(&self, body: &[u8]) -> Option<serde_json::Value> {
@@ -195,6 +189,219 @@ impl DropHeader {
         tracing::debug!(target: "lend", raw, fits, "lend: a drops: header, read or refused");
         fits
     }
+}
+
+/// An amount of one measure each person may use of a lend, until its lender resets it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Allowance {
+    pub measure: Measure,
+    pub per_person: NonZeroU64,
+    pub reset: Reset,
+    /// How many times its lender has reset it: each a new balance for everyone, the old one kept as it was.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub period: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// What is counted: the body bytes of the answers the door sends a person, or a unit the lend's service counts itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Measure {
+    HttpBodyOut,
+    /// Declared by its lender at share ([`Declares`]); the door tells the service each allowance and it holds them.
+    Service(Program),
+}
+
+/// What a lend's service counts and reads, declared at share: the page offers terms on these; the door tells them it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Declares {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub measures: Vec<Program>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub readings: Vec<Reading>,
+    /// How each reading reads to its lender, as its service declared it ([`SaysItself`]); none from `--readings`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shown: Vec<Shown>,
+}
+
+/// A declared reading in its service's words: the unit typed, and how many of its own make one ([`Measure::unit`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shown {
+    pub reading: Reading,
+    pub says: Says,
+    pub unit: Says,
+    pub per: NonZeroU64,
+}
+
+/// A service's words for its lender: 1 to 64 characters, none a control.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Says(String);
+
+impl TryFrom<String> for Says {
+    type Error = &'static str;
+    fn try_from(words: String) -> Result<Self, Self::Error> {
+        let fits =
+            (1..=64).contains(&words.chars().count()) && !words.chars().any(char::is_control);
+        fits.then_some(Says(words))
+            .ok_or("a service's words: 1 to 64 characters, none a control")
+    }
+}
+
+/// What a service says of itself for its lender's review (described.rs `says_itself`): counts, readings, commands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SaysItself {
+    pub v: Version,
+    #[serde(default)]
+    pub counts: Vec<Program>,
+    #[serde(default)]
+    pub readings: Vec<Shown>,
+    #[serde(default, deserialize_with = "governed_there")]
+    pub governed: Option<Governed>,
+}
+
+impl SaysItself {
+    /// Onto `terms`: what it counts and reads, and its commands; its lender's own terms kept.
+    pub fn onto(self, terms: &mut Terms) {
+        let readings = self.readings.iter().map(|s| s.reading.clone()).collect();
+        terms.declares = Declares {
+            measures: self.counts,
+            readings,
+            shown: self.readings,
+        };
+        terms.governed = self.governed;
+    }
+}
+
+impl Declares {
+    fn is_empty(&self) -> bool {
+        self.measures.is_empty() && self.readings.is_empty()
+    }
+}
+
+/// A reading a service takes for itself, by its own name: letters, digits, `.`, `-` and `_`, at most 64.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Reading(String);
+
+impl TryFrom<String> for Reading {
+    type Error = &'static str;
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        let ok = |c: char| c.is_ascii_alphanumeric() || ".-_".contains(c);
+        let fits = (1..=64).contains(&name.len()) && name.chars().all(ok);
+        fits.then_some(Reading(name))
+            .ok_or("a reading's name: letters, digits, ., - and _, at most 64")
+    }
+}
+
+/// The exact commands and reads a lend's door lets through, nothing else; in its Head, so an old svrngs refuses the lend.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Governed {
+    pub v: Version,
+    pub resource: Program,
+    pub commands: Vec<Command>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reads: Vec<RefusedPath>,
+    /// The groups whose adopted approval each command needs as well as its lender's (door/governed/house.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<Program>,
+}
+
+/// A `governed` that is there, read whole: absent is none, but `null` is refused, never read as ungoverned.
+fn governed_there<'de, D: serde::Deserializer<'de>>(read: D) -> Result<Option<Governed>, D::Error> {
+    Governed::deserialize(read).map(Some)
+}
+
+/// The one version of [`Governed`] this svrngs reads: any other, null or absent is refused, never read as none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+pub struct Version;
+
+impl TryFrom<u8> for Version {
+    type Error = &'static str;
+    fn try_from(v: u8) -> Result<Self, Self::Error> {
+        (v == 1)
+            .then_some(Version)
+            .ok_or("governed version 1 is the one this svrngs reads")
+    }
+}
+
+impl From<Version> for u8 {
+    fn from(_: Version) -> u8 {
+        1
+    }
+}
+
+/// One command: `POST /ops/v1/<verb>` with `{}` or its one integer key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Command {
+    pub verb: Program,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<Input>,
+}
+
+/// A command's one integer input: its name, unit, range, step, and whether a lower value may be suggested.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Input {
+    pub name: Program,
+    pub unit: Program,
+    pub min: i64,
+    pub max: i64,
+    pub step: NonZeroU64,
+    pub may_lower: bool,
+}
+
+/// A lender's condition on a reading its service takes: a start goes ahead only while it holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Condition {
+    pub reading: Reading,
+    pub bound: Bound,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Bound {
+    AtLeast(u64),
+    MoreThan(u64),
+}
+
+impl Measure {
+    /// How a person reads an amount of it: the unit a lender types, and how many it counts (decimal, as the demos state).
+    pub fn unit(&self) -> (String, u64) {
+        match self {
+            Measure::HttpBodyOut => ("GB".into(), 1_000_000_000),
+            Measure::Service(unit) => (unit.to_string(), 1),
+        }
+    }
+
+    /// An amount as its lender types it on the command line, "10GB" or "500tokens": a number, then that unit.
+    pub fn typed(amount: &str) -> Option<(Measure, NonZeroU64)> {
+        let (number, unit) = amount.split_at(amount.find(|c: char| c.is_alphabetic())?);
+        let measure = match unit {
+            "GB" => Measure::HttpBodyOut,
+            unit => Measure::Service(Program::parse(unit).ok()?),
+        };
+        let counted = number.parse::<f64>().ok()? * measure.unit().1 as f64;
+        NonZeroU64::new(counted as u64).map(|n| (measure, n))
+    }
+}
+
+/// When a balance starts again: only when its lender says so, never at an edit or a restart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Reset {
+    Explicit,
 }
 
 /// The upload a lend's lender says it may use, bits a second: declared, never measured (DESIGN §3), so the share told
@@ -362,6 +569,19 @@ pub struct Terms {
         skip_serializing_if = "Option::is_none"
     )]
     pub upload: Option<Upload>,
+    /// What each person may use of it, across devices, edits and restarts, until its lender resets it. Older svrngs refuses.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowances: Vec<Allowance>,
+    /// What its service counts and reads, as its lender declared at share. Older svrngs refuses.
+    #[serde(default, skip_serializing_if = "Declares::is_empty")]
+    pub declares: Declares,
+    /// Its lender's conditions on those readings, told its service with each request. Older svrngs refuses.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conditions: Vec<Condition>,
+    /// When it ends, a Unix second: from then nobody opens it, by any way in (door/mine.rs `ended`); none, until its
+    /// lender stops it. Older svrngs refuses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends: Option<i64>,
     /// The lend kinds its pages read (u5-2, `share --reads`): a phone's page passes its opener to the group's lends of
     /// each, as that person (DESIGN §3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -402,6 +622,9 @@ pub struct Terms {
     /// Play. Older svrngs refuses it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub for_programs: bool,
+    /// The lender's display text. The original name still decides the origin, account, permissions and bundle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<svrngs_core::Name>,
     /// `share --tells-origin`: its service is told the browser's origin, as one signing in with svrngs is, for an app's
     /// own callback.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -429,6 +652,9 @@ pub struct Terms {
     /// A disk snapshot for renewal, absent in a draft or during a concurrent edit.
     #[serde(skip)]
     pub revision: Option<u64>,
+    /// Its exact commands, read from and written to its Head ([`Governed`]), never its terms.
+    #[serde(skip)]
+    pub governed: Option<Governed>,
 }
 
 /// Beside [`Terms`], first in file: its port, `raw` absent for a page's, `device` for a device's; its program, never defaulted.
@@ -439,13 +665,21 @@ struct Head {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     raw: Option<Raw>,
     kind: Program,
+    /// Its exact commands ([`Governed`]); an svrngs from before refuses the lend.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "governed_there"
+    )]
+    governed: Option<Governed>,
     /// Older svrngs reads it as an unknown term and refuses the lend, lending the rest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     device: Option<crate::device::Device>,
 }
 
 /// A set's terms, as its main's file names them: a companion's file holds none, so a set cannot drift (GIVE §6.1 #2).
-const SHARED: [&str; 6] = [
+const SHARED: [&str; 7] = [
+    "ends",
     "groups",
     "limit",
     "upload_bps",
@@ -471,6 +705,55 @@ struct Declared<'a> {
 }
 
 impl Lend {
+    /// What is counted here ([`Lend::counts`]) in its unit, the readings declared, and the terms set: the page's controls.
+    pub fn measured(&self) -> serde_json::Value {
+        let unit = |m: &Measure| serde_json::json!({ "measure": m, "unit": m.unit().0, "per": m.unit().1 });
+        let can: Vec<_> = self.counts().iter().map(unit).collect();
+        let shown = |r: &Reading| {
+            let s = self.terms.declares.shown.iter().find(|s| s.reading == *r);
+            let (says, unit, per) = s.map_or((r.0.as_str(), "", 1), |s| {
+                (s.says.0.as_str(), s.unit.0.as_str(), s.per.get())
+            });
+            serde_json::json!({ "reading": r, "says": says, "unit": unit, "per": per })
+        };
+        let readings: Vec<_> = self.terms.declares.readings.iter().map(shown).collect();
+        let set = &self.terms.allowances;
+        serde_json::json!({ "can": can, "set": set, "readings": readings, "conditions": self.terms.conditions })
+    }
+
+    /// What can be counted of each person here: answer bytes on an HTTP port, and what its service declares it counts.
+    pub fn counts(&self) -> Vec<Measure> {
+        let door = matches!(self.source, Source::Port(_)).then_some(Measure::HttpBodyOut);
+        let service = self
+            .terms
+            .declares
+            .measures
+            .iter()
+            .cloned()
+            .map(Measure::Service);
+        door.into_iter().chain(service).collect()
+    }
+
+    /// Its lender's amounts and conditions, kept only where it counts each amount and takes each reading: else
+    /// nothing is changed.
+    pub fn bound(&mut self, each: Vec<(Measure, NonZeroU64)>, conditions: Vec<Condition>) -> bool {
+        let counted = self.counts();
+        let unread = |c: &Condition| !self.terms.declares.readings.contains(&c.reading);
+        if each.iter().any(|(m, _)| !counted.contains(m)) || conditions.iter().any(unread) {
+            return false;
+        }
+        let (reset, period) = (Reset::Explicit, 0);
+        let each = each.into_iter().map(|(measure, per_person)| Allowance {
+            measure,
+            per_person,
+            reset,
+            period,
+        });
+        self.terms.allowances = each.collect();
+        self.terms.conditions = conditions;
+        true
+    }
+
     /// This lend's label on `lender`'s computer: a carried app's is its group's one, whoever carries it; a declared
     /// lend's, its lender's. The one decider.
     pub fn label(&self, lender: &[u8; 32]) -> Label {
@@ -599,6 +882,17 @@ impl SignInWithSvrngs {
     }
 }
 
+/// An allowance as the person given it is told: `left` of `limit`, `per` of them to a `unit` ([`Measure::unit`]); no
+/// `left` where the service counts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Given {
+    pub unit: String,
+    pub per: u64,
+    pub limit: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<u64>,
+}
+
 /// A lend as its lender's computer answers a member asking what it lends: its public part and users now (DESIGN §3).
 /// Parsed by the asker, never trusted.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -645,6 +939,9 @@ pub struct Offered {
     /// Its lender's choice that it is for programs ([`Terms::for_programs`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub for_programs: bool,
+    /// The lender's display text. The original name still decides the origin, account, permissions and bundle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<svrngs_core::Name>,
     /// Whether its service took a connection as it was listed: `false` means its program isn't running, told before
     /// opening, not by a 502. Absent if unread.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -680,6 +977,17 @@ pub struct Offered {
     /// a member's; absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trusts: Vec<String>,
+    /// What its door can count of each person, in the unit its lender types, and the allowances set: its lender's list only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measured: Option<serde_json::Value>,
+    /// What its asker has left of each allowance, in the answer to them alone; absent for none. Older svrngs passes over it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub given: Vec<Given>,
+    /// When it ends ([`Terms::ends`]), and whether its door reads that as past now. Older svrngs passes over both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends: Option<i64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ended: bool,
     /// Its lender using it themselves ([`Using`]), absent when they aren't:
     /// what a page says of it, decided by the node, never by the page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -829,6 +1137,12 @@ impl Offered {
 /// Why a lend could not be read.
 #[derive(Debug, thiserror::Error)]
 pub enum LendError {
+    #[error("{0} was lent until {1}, which is past")]
+    Ended(LendName, i64),
+    #[error(
+        "{0} declares exact commands on a raw port or a device, whose bytes the door never reads"
+    )]
+    Governed(LendName),
     #[error("{0:?} is not a lend's name (letters, digits, - and _ only)")]
     NotAName(String),
     #[error("{0:?} is not a program's name (letters, digits, - and _ only)")]
@@ -873,7 +1187,7 @@ pub enum LendError {
     Unclosed(LendName, String),
     #[error("{0} changed since you reviewed it")]
     RevisionChanged(LendName),
-    #[error("It isn’t held: that time has already passed. Pick a later one.")]
+    #[error("That time has already passed. Pick a later one.")]
     Passed,
     #[error("This pauses sharing while you use it, and you didn’t say to pause it.")]
     Pauses,
@@ -1032,6 +1346,11 @@ fn stored(
     let client = terms.sign_in_with_svrngs.map(SignInWithSvrngs::checked);
     terms.sign_in_with_svrngs = client.transpose()?;
     terms.revision = revision;
+    terms.governed = head.governed;
+    // Exact commands are HTTP's: a raw port or a device carries bytes the door never reads, so it can't hold them.
+    if terms.governed.is_some() && (head.raw.is_some() || head.device.is_some()) {
+        return Err(LendError::Governed(name.clone()));
+    }
     Ok(Some(Lend {
         name: name.clone(),
         source: match (head.raw, head.device) {
@@ -1056,7 +1375,7 @@ fn parse(
             .filter_map(|k| Some((k.to_string(), file.remove(*k)?)));
         serde_json::Map::from_iter(taken)
     };
-    let head = take(&["port", "raw", "kind", "device"]);
+    let head = take(&["port", "raw", "kind", "governed", "device"]);
     let before = take(&BEFORE);
     let head: Head = serde_json::from_value(head.into())?;
     if head.raw.is_some() && head.device.is_some() {
@@ -1176,6 +1495,7 @@ pub(crate) fn publish(
         // A key, and a yes to show its code, are given and taken away by their own asks, never by a declaration
         // published again.
         let had = had.map(|had| had.terms);
+        lend.terms.display = had.as_ref().and_then(|had| had.display.clone());
         lend.terms.source = had.as_ref().and_then(|had| had.source.clone());
         lend.terms.keys = had.map(|had| had.keys).unwrap_or_default();
         Some(lend)
@@ -1397,6 +1717,7 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
         port,
         raw,
         kind: lend.kind.clone(),
+        governed: lend.terms.governed.clone(),
         device,
     };
     let mut terms = lend.terms.clone();
