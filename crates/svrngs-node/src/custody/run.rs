@@ -861,11 +861,7 @@ impl Here<'_> {
         };
         let lend = crate::share::lend_of(&asked, None, &theirs).map_err(|e| said(&e))?;
         let held = crate::group::groups(&self.at.door.data_dir);
-        let named = held
-            .iter()
-            .find(|s| s.id() == group)
-            .map(|s| s.name().to_string());
-        let named = named.unwrap_or_else(|| group.into());
+        let named = crate::group::titled(&held, group);
         let door = run::door_return(Some(std::process::id()));
         let intent = run::Share {
             dir: &self.at.door.data_dir,

@@ -316,11 +316,7 @@ pub fn set_changed(
     let held = crate::group::groups(root);
     let named = |audience: &Audience| {
         let ids = audience.ids().unwrap_or_default();
-        let name = |id: &String| {
-            held.iter()
-                .find(|s| s.id() == *id)
-                .map_or(id.clone(), |s| s.name().to_string())
-        };
+        let name = |id: &String| crate::group::titled(&held, id);
         let names: Vec<_> = ids.iter().map(name).collect();
         if names.is_empty() {
             "nobody yet".to_string()

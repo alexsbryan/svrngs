@@ -414,11 +414,7 @@ impl Folders {
     /// group if unreadable or rows differ.
     pub(crate) async fn agreed(&self, groups: &[String], word: &Program) -> Said {
         let held = crate::group::groups(&self.data_dir);
-        let names: BTreeMap<_, _> = held
-            .iter()
-            .map(|s| (s.id(), s.name().to_string()))
-            .collect();
-        let named = |id: &String| names.get(id).unwrap_or(id).clone();
+        let named = |id: &String| crate::group::titled(&held, id);
         let mut found = Vec::new();
         for group in groups {
             let read = self.terms(group, word).await;
@@ -474,20 +470,25 @@ impl Folders {
         Ok(kinds)
     }
 
+    /// The people standing in `group`, `key` among them; refused where it isn't.
+    fn among(&self, group: &str, key: &str) -> Result<People, Withheld> {
+        let standing = self.host.rail.standing(group);
+        match standing.map_err(|e| traced(group, UNREAD, &e))? {
+            Standing::Members(people) if people.contains_key(key) => Ok(people),
+            _ => Err(NOT_IN),
+        }
+    }
+
     /// The kinds a carried lend names in `file`, as its files run as this person (CONTRACTS §7); none without one;
     /// refused if a word is not a kind (ARCH 6).
     pub(crate) async fn words(&self, lend: &Lend, file: &str) -> Result<Vec<Program>, Withheld> {
         let Source::Carried(app, group) = &lend.source else {
             return Ok(Vec::new());
         };
-        let standing = (self.host.rail.standing(group)).map_err(|e| traced(group, UNREAD, &e))?;
-        standing.member(&self.host.actor).ok_or(NOT_IN)?;
-        let Standing::Members(people) = &standing else {
-            return Err(NOT_IN);
-        };
+        let people = self.among(group, &self.host.actor)?;
         let path = format!("apps/{app}/{file}");
         let text = self
-            .runs_at(group, app, &path, (people, &self.host.actor))
+            .runs_at(group, app, &path, (&people, &self.host.actor))
             .await?;
         let words = String::from_utf8_lossy(text.as_deref().unwrap_or_default());
         let kinds = (words.split_whitespace())
@@ -932,18 +933,14 @@ impl Folders {
     /// how long it waits.
     fn write_refill(&self, asker: &Asker, app: &AppName, kind: &'static str) -> Option<Response> {
         let wait = self.refill(asker, (kind, SETS_AN_HOUR));
-        let words = format!("{app} is writing faster than an app may here, about {} writes a minute, as every computer of your group takes each one. It can write again in {wait} seconds.", SETS_AN_HOUR / 60);
-        let refused = [(header::RETRY_AFTER, wait.to_string())];
-        (wait > 0).then(|| (refused, told(SqlWord::Limit, words)).into_response())
+        waits(wait, format!("{app} is writing faster than an app may here, about {} writes a minute, as every computer of your group takes each one. It can write again in {wait} seconds.", SETS_AN_HOUR / 60))
     }
 
     /// A read of `app` by `asker`, in its person's budget of reads; or the
     /// refusal that says how long it waits.
     fn read_refill(&self, asker: &Asker, app: &AppName) -> Option<Response> {
         let wait = self.refill(asker, ("reads", READS_AN_HOUR));
-        let words = format!("{app} is reading faster than an app may here, about {} reads a minute. It can read again in {wait} seconds.", READS_AN_HOUR / 60);
-        let refused = [(header::RETRY_AFTER, wait.to_string())];
-        (wait > 0).then(|| (refused, told(SqlWord::Limit, words)).into_response())
+        waits(wait, format!("{app} is reading faster than an app may here, about {} reads a minute. It can read again in {wait} seconds.", READS_AN_HOUR / 60))
     }
 
     /// Seconds until a write is in [`SETS_AN_HOUR`]'s budget, else 0 and counted at once. A write is one set, never its
@@ -991,6 +988,12 @@ fn told(word: SqlWord, words: String) -> Response {
     let mut said = refusal(word.kind(), words.clone());
     (said.refused, said.words) = (Some(word.as_str()), Some(words));
     refuse_with(said)
+}
+
+/// The refusal `words` of a use of an app's database past its budget, to ask again in `wait` seconds; none for 0.
+fn waits(wait: i64, words: String) -> Option<Response> {
+    let refused = [(header::RETRY_AFTER, wait.to_string())];
+    (wait > 0).then(|| (refused, told(SqlWord::Limit, words)).into_response())
 }
 
 /// Runs `sql` on `db` off the runtime's threads, with `syncing: true` while others stand and this copy isn't the

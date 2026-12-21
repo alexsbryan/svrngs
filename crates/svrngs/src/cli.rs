@@ -857,11 +857,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         Verb::ShareDevice(mut asked, groups) => {
             let (audience, names) = audience_of(&root, &groups)?;
             asked.groups = audience.ids().unwrap_or_default().to_vec();
-            let answer = here.ask(device::ROUTE, &asked).await?;
-            tracing::debug!(target: "cli", ok = answer.0, text = answer.1, "cli: share — a device by its ticket, asked of svrngs running here");
-            let refused =
-                |told: Option<Told>| Refused::Said(told.map_or(answer.1.clone(), |t| t.error));
-            let shared: device::Shared = answered(&answer).map_err(refused)?;
+            let shared: device::Shared = asked_of(here, device::ROUTE, &asked).await?;
             device_said(&shared, &asked, names.into_values().collect())
         }
         Verb::Share(mut asked, groups, preview, pause, with, (span, each, mut conditions)) => {
@@ -1205,7 +1201,7 @@ async fn stop_folder(here: &impl Here, dir: PathBuf) -> Result<String, Refusal> 
     let read = serde_json::from_str(&text).ok().filter(|_| ok);
     let stopped: serde_json::Value = read.ok_or(Refused::Folder(text))?;
     let id = stopped["group"].as_str().unwrap_or_default();
-    let group = called(&group::groups(here.root()), id);
+    let group = group::titled(&group::groups(here.root()), id);
     let dir = dir.display();
     Ok(format!("This computer no longer shares {dir}. Its files stay here, and nothing changed on anyone else's computer. To share it again: svrngs share --folder {dir} --group {group}\n"))
 }
@@ -1213,12 +1209,8 @@ async fn stop_folder(here: &impl Here, dir: PathBuf) -> Result<String, Refusal> 
 /// `svrngs room`: the lends `names` names turned on for the room by svrngs running here ([`room::ROUTE`]), and the room
 /// then; else its refusal.
 async fn room(here: &impl Here, names: Vec<LendName>) -> Result<Said, Refusal> {
-    let answer = here.ask(room::ROUTE, &room::RoomAsk::Names(names)).await?;
-    tracing::debug!(target: "cli", ok = answer.0, text = answer.1, "cli: room — svrngs running here answered");
-    let refused = |told: Option<Told>| Refused::Said(told.map_or(answer.1.clone(), |t| t.error));
-    answered(&answer)
-        .map(Said::Room)
-        .map_err(|told| refused(told).into())
+    let asked = room::RoomAsk::Names(names);
+    asked_of(here, room::ROUTE, &asked).await.map(Said::Room)
 }
 
 /// What `share <ticket>` says: where the device is lent and reached here, the key it must let in, and once if it lets in
@@ -1253,6 +1245,19 @@ fn answered<T: serde::de::DeserializeOwned>(
 ) -> Result<T, Option<Told>> {
     let read = serde_json::from_str(text).ok().filter(|_| *ok);
     read.ok_or_else(|| serde_json::from_str(text).ok())
+}
+
+/// `asked` posted to `route` and its answer read ([`answered`]); a refusal said in the running svrngs's own words, or as
+/// an older build answered it.
+async fn asked_of<T: serde::de::DeserializeOwned>(
+    here: &impl Here,
+    route: &str,
+    asked: &impl serde::Serialize,
+) -> Result<T, Refusal> {
+    let answer = here.ask(route, asked).await?;
+    tracing::debug!(target: "cli", route, ok = answer.0, text = answer.1, "cli: svrngs running here answered");
+    let said = |told: Option<Told>| Refused::Said(told.map_or(answer.1.clone(), |t| t.error));
+    answered(&answer).map_err(|told| said(told).into())
 }
 
 /// svrngs's answer to a removal, hand-on or leave in `seed`'s group, worded by `said`; only a success outcome
@@ -2807,10 +2812,7 @@ async fn kept(
         runs,
         at_boot,
     };
-    let answer = here.ask(plan::KEEP_ROUTE, &asked).await?;
-    tracing::debug!(target: "cli", ok = answer.0, text = answer.1, "cli: run — svrngs running here answered");
-    answered(&answer)
-        .map_err(|told| Refused::Said(told.map_or(answer.1.clone(), |t| t.error)).into())
+    asked_of(here, plan::KEEP_ROUTE, &asked).await
 }
 
 /// `asked`, said at this terminal, and the line typed after it, trimmed;
@@ -2845,10 +2847,7 @@ async fn rules(here: &impl Here, name: String, flags: &[String]) -> Result<Strin
     if let [flag, ..] = flags {
         return Err(Refused::Said(format!("unexpected rules option: {flag}. Give --first on|off, --cores <n>|none or --memory <size>|none, each once.")).into());
     }
-    let answer = here.ask(plan::RULES_ROUTE, &(name, rules)).await?;
-    tracing::debug!(target: "cli", ok = answer.0, text = answer.1, "cli: rules — svrngs running here answered");
-    let (said, after): (String, String) = answered(&answer)
-        .map_err(|told| Refused::Said(told.map_or(answer.1.clone(), |t| t.error)))?;
+    let (said, after): (String, String) = asked_of(here, plan::RULES_ROUTE, &(name, rules)).await?;
     Ok(format!("{said}\n{after}"))
 }
 
@@ -2973,18 +2972,12 @@ pub fn untrust(root: &Path, name: &LendName, named: &[String]) -> Result<Said, R
     Ok(Said::Untrusted(name.clone(), words))
 }
 
-/// A group this computer holds, of `held`, by its name; any other by its id.
-fn called(held: &[Seed], id: &str) -> String {
-    let seed = held.iter().find(|s| s.id() == id);
-    seed.map_or(id.to_string(), |s| s.name().to_string())
-}
-
 /// Who `lend` is open to, as its lender is told it: its groups by name,
 /// then whoever holds a pass from a key it trusts, by its lender's words.
 pub fn open_to(root: &Path, lend: &Lend) -> String {
     let held = group::groups(root);
     let ids = lend.terms.audience.ids().unwrap_or_default();
-    let groups: Vec<String> = ids.iter().map(|id| called(&held, id)).collect();
+    let groups: Vec<String> = ids.iter().map(|id| group::titled(&held, id)).collect();
     let keys: Vec<&str> = lend.terms.keys.iter().map(|k| k.name.as_str()).collect();
     let mut said = groups.join(", ");
     if !keys.is_empty() {
