@@ -111,7 +111,9 @@ fn main() {
             let rs = out.join(format!("rs/{target}/release/crsql_bundle_static.lib"));
             std::fs::copy(rs, &bundle).expect("the bundle is copied");
             private(&objects, &bundle, &shim, &tools.join("rust-objcopy"));
-            println!("cargo::rustc-link-lib=static=crsql_private");
+            // Beside the rlib, not in it: a release's fat LTO wants bitcode of each Rust object an rlib holds, and
+            // the bundle's have none.
+            println!("cargo::rustc-link-lib=static:-bundle=crsql_private");
             (objects, vec![bundle])
         }
     };
