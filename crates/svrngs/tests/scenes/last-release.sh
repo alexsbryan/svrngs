@@ -68,7 +68,18 @@ esac
 root=$(git rev-parse --show-toplevel)
 at=$root/target/last-release
 made=$at/$name
+src=$at/$tag
+tree() {
+    rm -rf "$src"
+    git clone --quiet --shared --no-checkout "$root" "$src"
+    git -C "$src" checkout --quiet --detach "$tag"
+    git -C "$src" submodule update --quiet --init
+}
+# The tag's svrngs reads its page from that tree, as a debug build does since v1.23.0 (home.rs `read`): a kept build
+# needs it beside it, or its page is blank (run 50893601189).
+beside() { [ "$what" != svrngs ] || [ -d "$src/crates" ] || tree; }
 if [ -x "$made" ]; then
+    beside
     echo "$made"
     exit 0
 fi
@@ -76,15 +87,12 @@ key=$(git -C "$root" rev-parse --short=8 "$tag^{commit}")-$(cksum <"$root/crates
 kept=${XDG_CACHE_HOME:-$HOME/.cache}/svrngs/last-release/$kept_name-$key
 mkdir -p "$at"
 if [ -x "$kept" ]; then
+    beside
     cp "$kept" "$made"
     echo "$made"
     exit 0
 fi
-src=$at/$tag
-rm -rf "$src"
-git clone --quiet --shared --no-checkout "$root" "$src"
-git -C "$src" checkout --quiet --detach "$tag"
-git -C "$src" submodule update --quiet --init
+tree
 npm ci --prefix "$src/web" --no-audit --no-fund >&2
 # The tag's commit and its time, as a release says them (build-release.sh),
 # so the outer checkout's HEAD is never read as its time (build.rs `BUILT`).
