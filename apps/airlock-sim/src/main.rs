@@ -41,14 +41,14 @@ fn now() -> u64 {
 }
 
 impl Printer {
-    /// The measured temperature, if the sensor's reading is fresh: never a requested value.
+    /// The measured temperature, if the sensor's reading is a finite number dated in the last FRESH seconds: never a
+    /// requested value.
     fn measured(&self) -> Option<f64> {
         let text = std::fs::read_to_string(&self.sensor).ok()?;
         let (celsius, at) = text.trim().split_once(' ')?;
-        let at: u64 = at.parse().ok()?;
-        (now().saturating_sub(at) <= FRESH)
-            .then(|| celsius.parse().ok())
-            .flatten()
+        let (at, now): (u64, u64) = (at.parse().ok()?, now());
+        let celsius: f64 = celsius.parse().ok()?;
+        (at <= now && now - at <= FRESH && celsius.is_finite()).then_some(celsius)
     }
 
     fn logged(&mut self, line: Value) {
@@ -179,5 +179,42 @@ async fn main() {
                 .serve_connection(io, serve)
                 .await;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A printer whose sensor file says `said`, its log beside it, in a directory of its own.
+    fn printer(name: &str, said: &str) -> Printer {
+        let dir = std::env::temp_dir().join(format!("airlock-sim-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("sensor"), said).unwrap();
+        let log = std::fs::File::create(dir.join("effects.jsonl")).unwrap();
+        Printer {
+            sensor: dir.join("sensor"),
+            log,
+            target: None,
+            next: 0,
+        }
+    }
+
+    /// A reading is a finite number taken now or just before: else there is none, and a set is dropped.
+    #[test]
+    fn a_reading_not_a_finite_number_or_dated_ahead_is_no_reading() {
+        let t = now();
+        assert_eq!(printer("fresh", &format!("200 {t}")).measured(), Some(200.0));
+        for (name, said) in [
+            ("nan", format!("NaN {t}")),
+            ("inf", format!("inf {t}")),
+            ("below", format!("-inf {t}")),
+            ("ahead", format!("200 {}", t + 60)),
+        ] {
+            let mut printer = printer(name, &said);
+            assert_eq!(printer.measured(), None, "{said}");
+            let (status, _) = printer.run("set_temperature", json!({ "celsius": 100 }));
+            assert_eq!(status, StatusCode::CONFLICT, "{said}: dropped");
+        }
     }
 }
