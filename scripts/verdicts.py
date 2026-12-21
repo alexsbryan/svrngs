@@ -20,7 +20,8 @@
 # own notes too.
 #
 # `judge <commit>`, scripts/release.sh build's: exit 0 where the notes on
-# <commit>, every refs/notes/checks* ref's, hold a whole check from macOS that
+# <commit>, or on one with the same code (`alike`), every refs/notes/checks*
+# ref's, GitHub's own among them (scripts/ci/passes.py), hold a whole check from macOS that
 # exited 0 and one from Linux that exited 0, with no step that could not be
 # judged on both. Else it says what is missing, and the command that makes
 # it, and exits 1. Its laws: scripts/tests/test_verdicts.py.
@@ -33,6 +34,7 @@
 # other script in its code, which would count that one as making the
 # release: its words name the check as check.sh in scripts/.
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -41,6 +43,12 @@ ROOT = Path(__file__).resolve().parent.parent
 REF = "refs/notes/checks"
 SYSTEMS = {"Darwin": "macOS", "Linux": "Linux"}
 CANONICAL_PARTS = "fresh jump walk"
+# How each pass a release needs is made, on its commit or one with the same code.
+HOW = {"macOS": "run check.sh in scripts/, with no arguments, on a Mac in a checkout of it with no changes to tracked or untracked files",
+       "Linux": f"run the gate image in a clone of it (the README in scripts/gate/), then bring its note here: git fetch <that clone> {REF}:{REF}-<its name>; or push it, and GitHub's whole check notes its own",
+       "canonical": f"run sh crates/svrngs/tests/canonical/gate.sh with no arguments in a clean checkout of it, then fetch its {REF} note here; on Linux, GitHub's canonical workflow does both"}
+# What a release's prepare commit writes beside its version, which no check of the code reads (release.sh build does).
+SAID = re.compile(r"RELEASES\.md|contract/released/[^/]+\.yaml|Cargo\.(toml|lock)")
 
 
 def git(*args):
@@ -59,18 +67,29 @@ def append(ref, head, line):
     return added.returncode
 
 
+def alike(one, other):
+    """Whether a check of `one` is one of `other`: they differ by SAID's files alone, the two Cargo files by svrngs's version alone."""
+    changed, lines = git("diff", "--name-only", "--no-renames", one, other), git("diff", "-U0", one, other, "--", "Cargo.toml", "Cargo.lock").stdout
+    versions = {f"{sign}{line}" for sign, at in (("-", one), ("+", other)) for line in re.findall(r'^version = ".*"$', git("show", f"{at}:Cargo.toml").stdout, re.M)}
+    return (changed.returncode == 0 and all(SAID.fullmatch(f) for f in changed.stdout.splitlines())
+            and set(re.findall(r"^[-+](?![-+]).*", lines, re.M)) <= versions)
+
+
+def line(system, host, began, exit):
+    """The note's line for the run that began then, from the board here."""
+    board = ROOT / "target/scoreboard/runs.tsv"
+    rows = [r.split("\t") for r in board.read_text().splitlines()] if board.is_file() else []
+    said = f"{system} {host} {began} exit {exit}" + "".join(f"; {r[5]} {r[4]}" for r in rows if r[0] == began and r[5:6] != ["passed"])
+    flaked = ROOT / "target/scoreboard/flaked.tsv"
+    reruns = [r.split("\t") for r in flaked.read_text().splitlines()] if flaked.is_file() else []
+    return said + "".join(f"; flaked {r[1]} {r[2]}" for r in reruns if r[0] == began and len(r) == 3)
+
+
 def note(commit, began, exit):
     head = git("rev-parse", "HEAD").stdout.strip()
     if head != commit or not clean():
         return print(f"note       no verdict noted on {head[:8]}: a whole run notes one only on the commit it began on, with no tracked or untracked file changed from its start to its end")
-    board = ROOT / "target/scoreboard/runs.tsv"
-    rows = [r.split("\t") for r in board.read_text().splitlines()] if board.is_file() else []
-    line = f"{SYSTEMS.get(os.uname().sysname, os.uname().sysname)} {os.uname().nodename.split('.')[0]} {began} exit {exit}"
-    line += "".join(f"; {r[5]} {r[4]}" for r in rows if r[0] == began and r[5:6] != ["passed"])
-    flaked = ROOT / "target/scoreboard/flaked.tsv"
-    reruns = [r.split("\t") for r in flaked.read_text().splitlines()] if flaked.is_file() else []
-    line += "".join(f"; flaked {r[1]} {r[2]}" for r in reruns if r[0] == began and len(r) == 3)
-    append(REF, head, line)
+    append(REF, head, line(SYSTEMS.get(os.uname().sysname, os.uname().sysname), os.uname().nodename.split(".")[0], began, exit))
 
 
 def canonical_note(commit, began, verdict, parts):
@@ -78,43 +97,32 @@ def canonical_note(commit, began, verdict, parts):
     if head != commit or not clean() or verdict not in {"passed", "failed", "could-not-judge", "never-ran"}:
         print(f"note       no canonical verdict noted on {head[:8]}: the commit changed, its tree differs, or {verdict} is not a verdict")
         return 1
-    line = f"{SYSTEMS.get(os.uname().sysname, os.uname().sysname)} {os.uname().nodename.split('.')[0]} {began} canonical {verdict} {parts}"
-    return append(REF, head, line)
+    return append(REF, head, f"{SYSTEMS.get(os.uname().sysname, os.uname().sysname)} {os.uname().nodename.split('.')[0]} {began} canonical {verdict} {parts}")
 
 
 def judge(commit):
     refs = git("for-each-ref", "--format=%(refname)", f"{REF}*").stdout.split()
-    records = [l for ref in refs for l in git("notes", "--ref", ref, "show", commit).stdout.splitlines()]
-    lines = [l for l in records if " exit " in l]
+    noted = {l.split()[1] for ref in refs for l in git("notes", "--ref", ref, "list").stdout.splitlines()}
+    same = [c for c in sorted(noted) if c == commit or alike(c, commit)]
+    records = [l for ref in refs for c in same for l in git("notes", "--ref", ref, "show", c).stdout.splitlines()]
     # Each system's whole checks that exited 0, as the steps each could not judge.
-    passed = {s: [{p.split(" ", 1)[1] for p in l.split("; ")[1:] if p.startswith("could-not-judge ")}
-                  for l in lines if l.startswith(f"{s} ") and l.split("; ")[0].endswith(" exit 0")] for s in SYSTEMS.values()}
-    if any(not mac & linux for mac in passed["macOS"] for linux in passed["Linux"]):
-        canonical = {words[0] for line in records if len(words := line.split()) == 8 and words[3:] == ["canonical", "passed", *CANONICAL_PARTS.split()]}
-        if set(SYSTEMS.values()) <= canonical:
-            return 0
-        print(f"verdicts: {commit[:8]}'s notes, {', '.join(refs)}:", *(f"  {l}" for l in records), sep="\n")
-        for system in sorted(set(SYSTEMS.values()) - canonical):
-            print(f"verdicts: no canonical group gate passed {CANONICAL_PARTS} on {system} for {commit[:8]}: run sh crates/svrngs/tests/canonical/gate.sh with no arguments in a clean checkout at that commit, then fetch its {REF} note here")
-        return 1
-    print(f"verdicts: {commit[:8]}'s notes, {', '.join(refs) or f'no {REF}* ref here'}:", *(f"  {l}" for l in lines), sep="\n")
-    if not passed["macOS"]:
-        print(f"verdicts: no whole check from macOS that exited 0: run check.sh in scripts/, with no arguments, on a Mac in a checkout at {commit[:8]} "
-              "with no changes to tracked or untracked files")
-    if not passed["Linux"]:
-        print(f"verdicts: no whole check from Linux that exited 0: run the gate image in a clone at {commit[:8]} (the README in scripts/gate/), "
-              f"then bring its note here: git fetch <that clone> {REF}:{REF}-<its name>")
-    if passed["macOS"] and passed["Linux"]:
-        both = set.union(*(mac & linux for mac in passed["macOS"] for linux in passed["Linux"]))
-        print(f"verdicts: each Mac and Linux pair could judge neither of {', '.join(sorted(both))}: run the whole check again where they can be judged")
-    return 1
+    whole = {s: [{p.split(" ", 1)[1] for p in l.split("; ")[1:] if p.startswith("could-not-judge ")}
+                 for l in records if l.startswith(f"{s} ") and l.split("; ")[0].endswith(" exit 0")] for s in SYSTEMS.values()}
+    canonical = {l.split()[0] for l in records if l.split()[3:] == ["canonical", "passed", *CANONICAL_PARTS.split()]}
+    missing = [f"no whole check from {s} that exited 0: {HOW[s]}" for s in whole if not whole[s]]
+    missing += [f"no canonical group gate passed {CANONICAL_PARTS} on {s}: {HOW['canonical']}" for s in whole if s not in canonical]
+    pairs = [mac & linux for mac in whole["macOS"] for linux in whole["Linux"]]
+    if pairs and all(pairs):
+        missing.append(f"each Mac and Linux pair could judge neither of {', '.join(sorted(set.union(*pairs)))}: run the whole check again where they can be judged")
+    if missing:
+        print(f"verdicts: {commit[:8]}'s notes, {', '.join(refs) or f'no {REF}* ref here'}:", *(f"  {l}" for l in records), *(f"verdicts: {m}" for m in missing), sep="\n")
+    return int(bool(missing))
+
+
+def clean_or_why():
+    return 0 if clean() else print("note       no commit verdict: tracked or untracked files differ from HEAD") or 1
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["clean"]:
-        if not clean():
-            print("note       no commit verdict: tracked or untracked files differ from HEAD")
-            sys.exit(1)
-    else:
-        commands = {"note": note, "judge": judge, "canonical-note": canonical_note}
-        sys.exit(commands[sys.argv[1]](*sys.argv[2:]))
+    commands = {"note": note, "judge": judge, "canonical-note": canonical_note, "clean": clean_or_why}
+    sys.exit(commands[sys.argv[1]](*sys.argv[2:]))

@@ -104,6 +104,6 @@ esac
 # What the compile cache gave: its hits are crates no job here compiled.
 # Its errors, each kind once with its count: run 47731187195 wrote none.
 [ -z "${RUSTC_WRAPPER:-}" ] || { "$RUSTC_WRAPPER" --show-stats; sed 's/^\[[^]]*\] *//' target/sccache.log 2>/dev/null | sort | uniq -c | sort -rn | head -15; }
-[ ! -f target/scoreboard/runs.tsv ] || cp target/scoreboard/runs.tsv "$out/runs.tsv"
+for board in runs flaked; do [ ! -f "target/scoreboard/$board.tsv" ] || cp "target/scoreboard/$board.tsv" "$out/$board.tsv"; done
 echo "$e" >"$out/exit"
 exit "$e"

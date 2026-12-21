@@ -37,17 +37,17 @@
 # relay answers (scripts/relay-answers.sh) — the switch, `SHIPPED` in the
 # release commit's crates/svrngs/src/cli.rs, read by publish. Needs
 # the vercel CLI, logged in to the scope, gpg, gh, curl, podman (for
-# arch-package.py), canon (for canon_close.py), ssh as root to the relay's
-# box (deploy-relay.sh), and build-release.sh's toolchain.
+# arch-package.py), canon (for canon_close.py) and ssh as root to the relay's
+# box (deploy-relay.sh) where deploy runs, and build-release.sh's toolchain where build does.
 #
 # build builds the commit that set Cargo.toml's version, the release's
 # prepare commit, though main has moved on (9be0fcc7 for V1.13.2, with main
 # past it, on 2026-11-21); `build <commit>` builds another. The tag is that
-# commit's own version. It builds only a commit whose notes, every
-# refs/notes/checks* ref's, hold a whole check from macOS and one from Linux
-# that exited 0, no step left unjudged by both (`verdicts.py judge`): a
-# release is its commit, so its commit is the one checked whole, not an
-# earlier one. It checks the commit out in one worktree kept from
+# commit's own version. It builds only a commit whose code passed a whole
+# check on macOS and on Linux, no step left unjudged by both, by every
+# refs/notes/checks* ref's notes, GitHub's fetched first (`verdicts.py
+# judge`): the notes on it, or on a commit that differs by its release notes,
+# version and frozen contract alone. It checks the commit out in one worktree kept from
 # release to release, ../svrngs-release beside this checkout, so cargo's
 # release targets stay warm. A tree with changes of its own is refused, so
 # a build is only its commit's. Then web/node_modules from the lock (npm
@@ -156,6 +156,8 @@ build() {
     || stop "${1:-the commit that set version $(version HEAD)} is not a commit here, so nothing was built. Name one this checkout has: scripts/release.sh build <commit>"
   TAG="v$(version "$COMMIT")" SITE="$WORK/target/release-site" LOG="$WORK/target/release.log"
   local bins="$WORK/target/release-bins"
+  # GitHub's own passes (passes.yml), beside this computer's.
+  git fetch --quiet origin "+refs/notes/checks-github*:refs/notes/checks-github*" || stop "origin did not answer, so GitHub's passes are unknown and nothing was built. Check the network, then build again"
   python3 -I scripts/verdicts.py judge "$COMMIT" >&2 || stop "$TAG at ${COMMIT:0:8} has not passed the whole check and canonical group gate on both systems, as above, so nothing was built"
   # The app contract it ships is frozen as its number, so no number names two documents (svrn-docs INTERFACE.md
   # §15.2). The number is info.version, as `cargo xtask contract` writes it into CONTRACT.
@@ -299,7 +301,9 @@ page() {
     vercel deploy ${VERCEL_TOKEN:+--token "$VERCEL_TOKEN"} --prod --yes --scope svrnmesh --cwd "$SITE"
   fi
   # Read back: what a computer fetches from the page is what was signed. arch-package.py reads GitHub's back.
+  # Vercel serves the last release some seconds past its own "Ready" (deploy run 50865481223): up to 2 minutes.
   for file in get/SHA256SUMS get/SHA256SUMS.sig install.sh; do
+    for _ in {1..24}; do ! served "$file" || break; sleep 5; done
     served "$file" || stop "$PAGE/$file is not what was signed, so the page is not this release. Run the deploy workflow again"
   done
   say "$TAG's page serves what was signed"
