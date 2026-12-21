@@ -3,17 +3,20 @@
 # main checkout:
 #
 #   scripts/release.sh build      builds the release, publishing nothing
-#   scripts/release.sh publish    signs it with the release key's passphrase, then publishes it everywhere
+#   scripts/release.sh publish    signs it with the release key's passphrase, then has GitHub put it out
 #
-# publish does each step a release takes after its build, in order, and
-# skips each one already done, so a publish that stopped is run again as
-# it is: sign and tag, push the tag, make the GitHub release, put it on
+# publish signs and tags, pushes the tag, makes the GitHub release, and
+# starts .github/workflows/deploy.yml, which runs `release.sh deploy` on
+# what was signed, so the credentials to the relay, Vercel and
+# svrngs-omarchy are GitHub's alone. deploy does the rest in order: it
+# checks the signature, puts the release on
 # svrngs's relay (scripts/deploy-relay.sh, skipped when the relay runs it
-# already), publish the page, read the page back, write the Arch package and push it to main
+# already), publishes the page, reads the page back, writes the Arch package and pushes it to main
 # (scripts/arch-package.py), then svrngs-omarchy's copy of it, beside this
 # checkout (its packaging/arch/bump), pushed, then close canon's areas whose
 # work has ended, work.<branch> and release.<tag>, pushed to main
-# (scripts/canon_close.py).
+# (scripts/canon_close.py). Each of the two skips a step already done, so
+# one that stopped is run again as it is.
 #
 # Before them, in this order (DESIGN §7): the release's RELEASES.md section
 # and the commit that sets its version, which also holds the app contract
@@ -179,7 +182,8 @@ build() {
   unshipped="$(python3 -I scripts/lean_check.py --unshipped)" \
     || stop "${COMMIT:0:8}'s scripts/lean_check.py did not say which files of scripts/ and apps/ the release leaves out, so nothing was built"
   trap 'git -C "$WORK" checkout --quiet -- scripts apps' EXIT
-  printf '%s\n' "$unshipped" | while IFS= read -r file; do [ -z "$file" ] || rm -f -- "$file"; done
+  # Cargo loads every workspace member to build one, so a manifest stays and a Rust file is emptied, not removed.
+  printf '%s\n' "$unshipped" | while IFS= read -r file; do case "$file" in ''|*/Cargo.toml) ;; *.rs) : >"$file" ;; *) rm -f -- "$file" ;; esac; done
   say "building $TAG from ${COMMIT:0:8} in $WORK, under the gate lock: if another heavy run holds it, this waits (lsof /tmp/svrngs-gate.lock names it)"
   # The downloads, the heavy part, first and apart (build-web.sh empties the
   # site), while GitHub builds Windows; then the page, which offers it.
@@ -209,6 +213,8 @@ sign() {
   [ -n "$notes" ] || stop "RELEASES.md at ${COMMIT:0:8} has no section headed \"## $title,\", which is the release's notes. Add it, push it, then scripts/release.sh build again"
   # The release key at the commit, the one its signatures are checked against.
   key=$(git show "$COMMIT:svrngs-release-key.asc" | gpg --show-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')
+  # The page beside its downloads, so what CI publishes is what was signed here.
+  [ -e "$get/SHA256SUMS.sig" ] || COPYFILE_DISABLE=1 tar --no-xattrs --exclude '*.tar.gz' --exclude '*.exe' -czf "$get/svrngs-page.tar.gz" -C "$SITE" .
   # Bind the installer, both archives and the starter pack to the same signed manifest.
   local downloads=("$get"/*.tar.gz "$get"/install.sh "$get"/svrngs-windows-x86_64.exe "$get"/pack.json)
   local signatures=("${downloads[@]/%/.sig}" "$get"/SHA256SUMS.sig)
@@ -280,25 +286,21 @@ signed() {
 # The release on svrngs's relay before its page, so no computer the page updates meets an older relay.
 relay() {
   scripts/deploy-relay.sh --tag "$TAG" --check >&2 && return
-  scripts/deploy-relay.sh --tag "$TAG" >&2 || stop "$TAG is not on svrngs's relay, as above, so its page was not published. Fix that, then scripts/release.sh publish again"
+  scripts/deploy-relay.sh --tag "$TAG" >&2 || stop "$TAG is not on svrngs's relay, as above, so its page was not published. Fix that, then run the deploy workflow again"
 }
 
 page() {
-  KEYRING="$(mktemp -d)"
-  # And what the Vercel CLI leaves in the site, its link and a token
+  # What the Vercel CLI leaves in the site, its link and a token
   # (.env.local) among them, deleted however this ends.
-  trap 'rm -rf "$KEYRING" "$SITE/.vercel" "$SITE/.env.local" "$SITE/.gitignore"' EXIT
-  gh release download "$TAG" --pattern svrngs-windows-x86_64.exe --dir "$KEYRING"
-  cmp -s "$SITE/get/svrngs-windows-x86_64.exe" "$KEYRING/svrngs-windows-x86_64.exe" ||
-    stop "the public Windows executable does not match what the page offers"
+  trap 'rm -rf "$SITE/.vercel" "$SITE/.env.local" "$SITE/.gitignore"' EXIT
   if served get/SHA256SUMS; then say "$TAG's page is published already"; else
     say "$TAG, its sums signed by the release key, to svrngs-page (svrnmesh)"
-    vercel link --yes --project svrngs-page --scope svrnmesh --cwd "$SITE" >/dev/null
-    vercel deploy --prod --yes --scope svrnmesh --cwd "$SITE"
+    vercel link ${VERCEL_TOKEN:+--token "$VERCEL_TOKEN"} --yes --project svrngs-page --scope svrnmesh --cwd "$SITE" >/dev/null
+    vercel deploy ${VERCEL_TOKEN:+--token "$VERCEL_TOKEN"} --prod --yes --scope svrnmesh --cwd "$SITE"
   fi
   # Read back: what a computer fetches from the page is what was signed. arch-package.py reads GitHub's back.
   for file in get/SHA256SUMS get/SHA256SUMS.sig install.sh; do
-    served "$file" || stop "$PAGE/$file is not what was signed, so the page is not this release. Publish it again: scripts/release.sh publish"
+    served "$file" || stop "$PAGE/$file is not what was signed, so the page is not this release. Run the deploy workflow again"
   done
   say "$TAG's page serves what was signed"
 }
@@ -314,21 +316,21 @@ arch() {
   if git show origin/main:packaging/arch/PKGBUILD | grep -qx "pkgver=$version"; then
     say "packaging/arch is $version on origin/main already"
   else
-    [ -z "$(git -C "$WORK" status --porcelain)" ] || stop "$WORK has changes of its own, so the Arch package was not written there. See them with git -C $WORK status, then scripts/release.sh publish again"
+    [ -z "$(git -C "$WORK" status --porcelain)" ] || stop "$WORK has changes of its own, so the Arch package was not written there. See them with git -C $WORK status, then run the deploy workflow again"
     git -C "$WORK" checkout --quiet --detach origin/main
     verdict="$(cd "$WORK" && python3 -I scripts/arch-package.py "$version" | tee >(cat >&2) | tail -1)" ||
       stop "the Arch package of $TAG did not verify, as above, so nothing was committed"
     git -C "$WORK" commit --quiet -m "$TAG: record the signed release and update the Arch package" \
-      -m "scripts/release.sh publish read the page back as signed; python3 -I scripts/arch-package.py $version: $verdict" -- packaging/arch/PKGBUILD
-    git -C "$WORK" push --quiet origin HEAD:main || stop "main moved on origin while the Arch package was written. Run scripts/release.sh publish again"
+      -m "scripts/release.sh deploy read the page back as signed; python3 -I scripts/arch-package.py $version: $verdict" -- packaging/arch/PKGBUILD
+    git -C "$WORK" push --quiet origin HEAD:main || stop "main moved on origin while the Arch package was written. Run the deploy workflow again"
   fi
-  [ -d "$omarchy/.git" ] || stop "there is no svrngs-omarchy at $omarchy, so Omarchy's package is not $version. Clone it there, then scripts/release.sh publish again"
+  [ -d "$omarchy/.git" ] || stop "there is no svrngs-omarchy at $omarchy, so Omarchy's package is not $version. Clone it there, then run the deploy workflow again"
   git -C "$omarchy" fetch --quiet origin
   if git -C "$omarchy" show origin/main:packaging/arch/svrngs-bin/PKGBUILD | grep -qx "pkgver=$version"; then
     say "svrngs-omarchy's svrngs-bin is $version on its origin already"
   else
     [ "$(git -C "$omarchy" rev-parse HEAD)" = "$(git -C "$omarchy" rev-parse origin/main)" ] && [ -z "$(git -C "$omarchy" status --porcelain -- packaging)" ] ||
-      stop "$omarchy is not its origin/main as it is, so its copy was not made there. Push or set aside its work, then scripts/release.sh publish again"
+      stop "$omarchy is not its origin/main as it is, so its copy was not made there. Push or set aside its work, then run the deploy workflow again"
     "$omarchy/packaging/arch/bump" "$version" "$PWD" origin/main >&2
     git -C "$omarchy" add packaging/arch/svrngs-bin
     git -C "$omarchy" commit --quiet -m "svrngs-bin $version, copied from svrngs $(git rev-parse --short=8 origin/main)"
@@ -341,25 +343,26 @@ arch() {
 close() {
   local judged=0
   git fetch --quiet origin
-  [ -z "$(git -C "$WORK" status --porcelain)" ] || stop "$TAG is out, but $WORK has changes of its own, so canon's ended areas were not closed there. See them with git -C $WORK status, then scripts/release.sh publish again"
+  [ -z "$(git -C "$WORK" status --porcelain)" ] || stop "$TAG is out, but $WORK has changes of its own, so canon's ended areas were not closed there. See them with git -C $WORK status, then run the deploy workflow again"
   git -C "$WORK" checkout --quiet --detach origin/main
   # Its lines to stderr, as every step's; a could-not-judge still pushes what did close.
   (cd "$WORK" && python3 -I scripts/canon_close.py --commit) >&2 || judged=$?
   if [ "$(git -C "$WORK" rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
-    git -C "$WORK" push --quiet origin HEAD:main || stop "$TAG is out, but main moved on origin while canon's areas were closed. Run scripts/release.sh publish again"
+    git -C "$WORK" push --quiet origin HEAD:main || stop "$TAG is out, but main moved on origin while canon's areas were closed. Run the deploy workflow again"
   fi
-  [ "$judged" = 0 ] || stop "$TAG is out, but canon's areas were not all judged or closed, as above. Check gh auth status and canon, then scripts/release.sh publish again"
+  [ "$judged" = 0 ] || stop "$TAG is out, but canon's areas were not all judged or closed, as above. Check gh auth status and canon, then run the deploy workflow again"
   say "canon's areas whose work ended are closed on origin/main"
 }
 
 case "${1:-}" in
   build) [ $# -le 2 ] || stop "build takes one commit at most: scripts/release.sh build [<commit>]"; shift; build "$@" ;;
   # What build saved, TAG, COMMIT, SITE and LOG, as shell assignments.
-  publish) [ $# -eq 1 ] || stop "publish takes nothing after it: it reads what scripts/release.sh build saved"
+  publish | deploy) [ $# -eq 1 ] || stop "$1 takes nothing after it: it reads what scripts/release.sh build saved"
     # Bash 3.2 can exit on a missing sourced file before running its fallback.
     [ -r "$STATE" ] || stop "there is no release built to publish: $STATE is missing or unreadable. Build it first: scripts/release.sh build"
     . "$STATE"
-    meets; sign; relay; page; arch; close ;;
+    meets; sign
+    if [ "$1" = deploy ]; then relay; page; arch; close; else gh workflow run deploy.yml --ref main -f tag="$TAG" >&2; fi ;;
   *) say "svrngs is released in two steps, typed as they are:"
     sed -n 's/^#   \(scripts\/release\.sh .*\)$/  \1/p' "$0" >&2
     exit 2 ;;

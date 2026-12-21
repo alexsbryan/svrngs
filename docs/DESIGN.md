@@ -4213,8 +4213,8 @@ system, the host, the run's start, its exit, each step it did not pass
 and each test that flaked (`scripts/verdicts.py`). The gate image's note reaches the Mac by `git fetch
 <its clone> refs/notes/checks:refs/notes/checks-<name>`.
 
-Publishing the binaries with the page is the operator's, in two commands
-typed as they are, so the page carries its release's signature
+Releasing is the operator's, in two commands typed as they are, so the page
+carries its release's signature
 (`scripts/release.sh`):
 1. `scripts/release.sh build` builds the commit that set Cargo.toml's
    version, though main has moved on (`build <commit>` names another), by
@@ -4229,22 +4229,31 @@ typed as they are, so the page carries its release's signature
    site publish reads. Windows comes from GitHub's `windows-release` run of the
    commit, which build starts when none passed or is running, and waits
    for; a failed run stops the release (RELEASES.md, "Signing Windows");
-2. `scripts/release.sh publish`, the operator's, does every step after,
-   each skipped when it is done already, so a publish that stopped is run
-   again as it is. It refuses a commit not on `origin/main`, signs into the
+2. `scripts/release.sh publish`, the operator's, signs. It refuses a commit not on `origin/main`, signs into the
    site's `get/` and signs the tag, a version once: a tag that exists stands
    only for this build's commit with its sums signed. Signed means
    `get/SHA256SUMS.sig` checks against the commit's
    `svrngs-release-key.asc` in a keyring of its own; a site signed by any
-   other key is refused before its tag. It then pushes the tag, makes the
-   GitHub release, and puts that release on svrngs's relay
+   other key is refused before its tag. The page itself is signed with the
+   downloads, as `svrngs-page.tar.gz`. It then pushes the tag, makes the
+   GitHub release, and starts the `deploy` workflow.
+
+GitHub does the rest (`.github/workflows/deploy.yml`), so the credentials to
+the relay, Vercel and svrngs-omarchy are its `release` environment's, and no
+person's computer needs them; the release key never goes there. It lays the
+signed release's own files out as the site and runs `scripts/release.sh
+deploy`, which refuses them unless they are what the release key signed. Each
+step is skipped when it is done already, so a deploy that stopped is run
+again as it is (`gh workflow run deploy.yml --ref main -f tag=<tag>`):
+1. It puts the release on svrngs's relay
    (`scripts/deploy-relay.sh --tag`, skipped when `--check` finds the relay
    running it and answering), so no computer the page updates meets an
    older relay. Then it publishes the page, leaving none of the Vercel CLI's
    files in the site, and reads it back: the page's sums, their signature
    and `install.sh` must be what was signed. Then come pacman's packages,
    below, whose script reads the GitHub release back, and last canon's
-   areas whose work has ended are closed. The GitHub release,
+   areas whose work has ended are closed.
+2. The GitHub release,
    once published, starts `release-issues.yml`: each issue closed as done
    by a pull request or commit the tag holds, and the tag before does not,
    goes in the closed milestone named as the release ("V1.22.0"), its
