@@ -179,7 +179,8 @@ build() {
   unshipped="$(python3 -I scripts/lean_check.py --unshipped)" \
     || stop "${COMMIT:0:8}'s scripts/lean_check.py did not say which files of scripts/ and apps/ the release leaves out, so nothing was built"
   trap 'git -C "$WORK" checkout --quiet -- scripts apps' EXIT
-  printf '%s\n' "$unshipped" | while IFS= read -r file; do [ -z "$file" ] || rm -f -- "$file"; done
+  # Cargo loads every workspace member to build one, so a manifest stays and a Rust file is emptied, not removed.
+  printf '%s\n' "$unshipped" | while IFS= read -r file; do case "$file" in ''|*/Cargo.toml) ;; *.rs) : >"$file" ;; *) rm -f -- "$file" ;; esac; done
   say "building $TAG from ${COMMIT:0:8} in $WORK, under the gate lock: if another heavy run holds it, this waits (lsof /tmp/svrngs-gate.lock names it)"
   # The downloads, the heavy part, first and apart (build-web.sh empties the
   # site), while GitHub builds Windows; then the page, which offers it.
