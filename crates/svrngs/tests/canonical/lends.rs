@@ -128,12 +128,8 @@ async fn fresh(
     let (ana, house) = scene.founds("Ana", "House").await;
     let cy = scene.joins("Cy", &ana.invites(&house).await, "House").await;
     let _notes = notes(&scene, &ana, &[]).await;
-    // A set (GIVE §6.1), where Ana's build makes one: an older svrngs lists and opens its companion as a lend alone.
-    let set = on_last != "Ana";
-    let _also = match set {
-        true => Some(notes(&scene, &ana, &["--name", "notes-also", "--with", "notes"]).await),
-        false => None,
-    };
+    // A set (GIVE §6.1): the last release has made and read them since v1.22.0, so each build lends one and reads the other's.
+    let _also = notes(&scene, &ana, &["--name", "notes-also", "--with", "notes"]).await;
     for who in [&ana, &cy] {
         let (list, kept) = listed(&scene, who, &house, &build(&who.name)).await;
         for (release, site) in &pages {
@@ -145,19 +141,15 @@ async fn fresh(
             );
         }
         opens(who, &list, "notes").await;
-        if set {
-            let also = lent(&list, "notes-also").expect("the companion is listed to every release");
-            // An older svrngs passes over fields it doesn't know (lend.rs `Offered`), so its list carries none of them.
-            let knows = who.name != on_last;
-            let set_of = (also["part_of"].as_str(), also["usual"].is_u64());
-            let expected = if knows {
-                (Some("notes"), true)
-            } else {
-                (None, false)
-            };
-            assert_eq!(set_of, expected, "{}'s list: {also:#}", who.name);
-            opens(who, &list, "notes-also").await;
-        }
+        let also = lent(&list, "notes-also").expect("the companion is listed to every release");
+        let set_of = (also["part_of"].as_str(), also["usual"].is_u64());
+        assert_eq!(
+            set_of,
+            (Some("notes"), true),
+            "{}'s list: {also:#}",
+            who.name
+        );
+        opens(who, &list, "notes-also").await;
     }
     eprintln!("round {round}: each list read three ways, notes opened on both computers");
 }
