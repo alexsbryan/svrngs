@@ -4205,12 +4205,16 @@ it starts or keeps that waits on it, as that program did
 A release begins as a commit: its RELEASES.md section and Cargo.toml's
 version, and the app contract frozen as its number where it changed
 (`python3 scripts/contract.py --freeze`; docs/CHECKS.md, "The app
-contract's releases"), pushed. The whole `scripts/check.sh` then runs on that commit on a
-Mac and in Linux's gate image (`scripts/gate/README.md`), and each notes
-its verdict on it: a whole run, on a tree with no tracked file changed,
+contract's releases"), pushed. Its code must have passed the whole `scripts/check.sh` on a
+Mac and on Linux. A pass is the code's, not the commit's, so one made
+before the release's words, version and frozen contract were added still
+holds, and the Mac's can be run on any day before (`verdicts.py` `alike`).
+Linux's is GitHub's own, which `passes.yml` notes on origin (docs/CHECKS.md,
+"GitHub's passes"), or the gate image's on any computer
+(`scripts/gate/README.md`). Each is a note: a whole run, on a tree with no tracked file changed,
 appends a line to the commit's note under `refs/notes/checks`, with the
 system, the host, the run's start, its exit, each step it did not pass
-and each test that flaked (`scripts/verdicts.py`). The gate image's note reaches the Mac by `git fetch
+and each test that flaked (`scripts/verdicts.py`). A gate image's note reaches the Mac by `git fetch
 <its clone> refs/notes/checks:refs/notes/checks-<name>`.
 
 Releasing is the operator's, in two commands typed as they are, so the page
@@ -4219,8 +4223,9 @@ carries its release's signature
 1. `scripts/release.sh build` builds the commit that set Cargo.toml's
    version, though main has moved on (`build <commit>` names another), by
    that commit's own build scripts under the gate lock, in one worktree kept
-   from release to release, `../svrngs-release`. Its commit's notes (every
-   `refs/notes/checks*`) must hold a whole check from macOS and one from
+   from release to release, `../svrngs-release`. The notes on it and on each commit with its code (every
+   `refs/notes/checks*`, GitHub's fetched first) must hold a whole check from
+   macOS and one from
    Linux that exited 0, with no step that neither system could judge. They
    must also hold a passed `fresh jump walk` canonical group gate from each
    system. A missing verdict names the command that makes it. It refuses a
@@ -4249,7 +4254,8 @@ again as it is (`gh workflow run deploy.yml --ref main -f tag=<tag>`):
    (`scripts/deploy-relay.sh --tag`, skipped when `--check` finds the relay
    running it and answering), so no computer the page updates meets an
    older relay. Then it publishes the page, leaving none of the Vercel CLI's
-   files in the site, and reads it back: the page's sums, their signature
+   files in the site, and reads it back, waiting up to 2 minutes for Vercel
+   to serve it: the page's sums, their signature
    and `install.sh` must be what was signed. Then come pacman's packages,
    below, whose script reads the GitHub release back, and last canon's
    areas whose work has ended are closed.

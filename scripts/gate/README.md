@@ -151,7 +151,8 @@ that commit, in the clone at `/work`: a line under `refs/notes/checks`
 with the system, the host, its start, its exit and each step it did not
 pass (`scripts/verdicts.py`). `scripts/release.sh build` builds a commit
 only with a whole check from macOS and from Linux that exited 0 in its
-notes, so a release's commit is checked here as on a Mac, and the note
+notes. Linux's is GitHub's, which build fetches itself (docs/CHECKS.md,
+"GitHub's passes"); one made here serves as well, once its note
 goes to the Mac's checkout, a ref of this clone's own:
 
     git fetch <this clone> refs/notes/checks:refs/notes/checks-<its name>

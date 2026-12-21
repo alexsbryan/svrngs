@@ -688,9 +688,10 @@ commands.
 | When | What runs | On the trial runner |
 |---|---|---|
 | Every push | `windows-build.yml`: `cargo check` of svrngs, svrngs-node and svrngs-db for Windows, tests among it, on a Windows runner; it runs nothing | 11 min |
+| A push that changes a Cargo manifest, the lock, a build script, the toolchain or `vendor/` | `windows-build.yml`'s `release` job: the Windows release linked, as `windows-release.yml` does | 24 min |
 | Every push | `--fast`, and `lean_check.py` on the base tree too, for the change in each count | 4 min |
 | Every push | `--touched <the fork point>`; a fragile test is could-not-judge, never passed | 20 min, 10 of them the build |
-| Ready for review; a maintainer's `whole-check` label; each push to main | The whole check, as three jobs at once | 105 min, every step alone; 98 in one job |
+| Ready for review; a maintainer's `whole-check` label; a push to main whose code did not pass on its pull request | The whole check, as three jobs at once | 105 min, every step alone; 98 in one job |
 | A change to the home page or what its fixture reads | `web/tests/ui-diff/compare.mjs`, house and large, base against head | under 1 min |
 
 The trial (run 47566441068, 2026-12-05) ran on a standard runner: 4
@@ -753,9 +754,28 @@ from GitHub's record of the run, and keeps the pictures on the
 `ui-renders` branch, one commit with no parent holding open pull
 requests' latest, a folder removed when its pull request closes.
 
-CI's whole check is Linux's. A release still needs a whole check from a
-Mac too (`verdicts.py judge`): `podman forwarder` and launchd are a
-Mac's, and CI's verdict notes stay on its runner.
+### GitHub's passes
+
+CI's whole check is Linux's, and a release takes it as Linux's. As a run
+ends with every shard passed, `passes.yml` notes it on its commit, in
+`refs/notes/checks-github` on origin, in the form a computer's own run is
+noted (`scripts/verdicts.py`), its host `github-<run>`: each step it could
+not judge and each test that flaked is there by name. `scripts/release.sh
+build` fetches the ref. Only a run of this repository's own branches is
+noted, by main's script (`scripts/ci/passes.py`): a fork's could say
+anything.
+
+Code that passed is not checked again. A push to main that leaves it with
+the code its pull request passed on runs no whole check, and takes that
+pass as its own; one merged beside other work has code nobody checked, so
+it runs. A release's commit takes the pass of a commit it differs from by
+`RELEASES.md`, `contract/released/` and svrngs's version in `Cargo.toml` and
+`Cargo.lock` alone (`verdicts.py` `alike`). Any other file, a dependency's
+version among them, needs a pass of its own. Main's boards and compile cache
+are then as old as its last whole run, which costs time and no verdict.
+
+A release still needs a whole check from a Mac too (`verdicts.py judge`),
+on any commit with its code: `podman forwarder` and launchd are a Mac's.
 
 ## The release tier
 
@@ -844,8 +864,10 @@ people sessions separately.
 `sh crates/svrngs/tests/canonical/gate.sh` checks that this build and the
 releases before it can share a group without breaking each other's lends.
 It is a release's gate: it must pass on Mac and Linux before that release.
-`scripts/check.sh` never runs it. Run the command with no arguments in a
-clean checkout at the release commit on both systems. It has three parts,
+`scripts/check.sh` never runs it. On Linux GitHub runs it as a release's
+notes reach main, or when asked (`gh workflow run canonical.yml --ref main`),
+and notes its pass beside the whole check's. On a Mac, run the command with
+no arguments in a clean checkout of the release's code. It has three parts,
 each a test of the scenes binary, run in this order when none is named:
 
     sh crates/svrngs/tests/canonical/gate.sh [fresh|jump|walk]...
@@ -858,7 +880,7 @@ An explicit part selection is useful while iterating but cannot attest a
 release. Bring the other computer's note into this checkout under a
 `refs/notes/checks*` ref, as for the whole check. `scripts/release.sh build`
 requires both whole-check and canonical `passed` lines from Mac and Linux on
-the exact commit it builds. Missing, partial and failed lines cannot qualify.
+the commit it builds or one with the same code ("GitHub's passes"). Missing, partial and failed lines cannot qualify.
 
 - `fresh` (`canonical::lends::both_ways`): a new group of two, this
   build and the last release, each way round. Two rounds.

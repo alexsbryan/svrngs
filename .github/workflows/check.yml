@@ -43,6 +43,9 @@ jobs:
     if: github.event.action != 'labeled' || github.event.label.name == 'whole-check'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # which pull request a push to main merged
     outputs:
       base: ${{ steps.plan.outputs.base }}
       head: ${{ steps.plan.outputs.head }}
@@ -65,6 +68,8 @@ jobs:
           BEFORE: ${{ github.event.before }}
           WHOLE: ${{ inputs.whole }}
           IMAGE: ghcr.io/${{ github.repository_owner }}/svrngs-gate:${{ hashFiles('scripts/gate/**') }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           head=$(git rev-parse HEAD)
           # Where the change begins: the pull request's fork point; a push
@@ -86,6 +91,8 @@ jobs:
             pull_request/opened) [ "$DRAFT" = true ] || whole=true ;;
           esac
           if [ "$GITHUB_REF" = refs/heads/main ] || [ "$WHOLE" = true ]; then whole=true; fi
+          # Main as a pull request left it, whose code passed there: that pass is main's too (passes.yml), so none is run again.
+          if [ "$EVENT/$GITHUB_REF" = push/refs/heads/main ] && python3 scripts/ci/passes.py held "$head"; then whole=false; fi
           # The whole check as scripts/ci/tier.sh's shards, a job each.
           tiers='["fast","touched"'
           [ "$whole" = false ] || tiers+=$(scripts/ci/tier.sh shards | sed 's/.*/,"whole-&"/' | tr -d '\n')
