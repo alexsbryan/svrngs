@@ -18,7 +18,7 @@ import { bind } from './vendor/call.mjs';
 const HERE = new URL('.', import.meta.url).pathname;
 const FILE = JSON.parse(readFileSync(join(HERE, 'reader/cases.json'), 'utf8'));
 /** As reader/tests/cases.rs counts them: a case either side skipped would show. */
-const COUNT = 23;
+const COUNT = 24;
 
 const flag = (name) => {
   const at = process.argv.indexOf(name);

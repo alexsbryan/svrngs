@@ -14,5 +14,5 @@ publish = false
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-canon-core = { git = "https://github.com/alexsbryan/canon", rev = "a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d" }
-canon-institution = { git = "https://github.com/alexsbryan/canon", rev = "a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d" }
+canon-core = { git = "https://github.com/alexsbryan/canon", rev = "d980fa59339dd4898e3f972bdf5401da46ba5fc3" }
+canon-institution = { git = "https://github.com/alexsbryan/canon", rev = "d980fa59339dd4898e3f972bdf5401da46ba5fc3" }

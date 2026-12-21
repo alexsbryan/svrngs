@@ -466,6 +466,17 @@ impl Record {
         self.last.insert(seed, op);
         id
     }
+
+    /// [`Record::write`], in the same second as the act written before it.
+    fn beside(
+        &mut self,
+        world: &World,
+        who: (u8, &str),
+        kind: canon_core::ActKind,
+    ) -> canon_core::ActId {
+        self.at -= 1;
+        self.write(world, who, kind)
+    }
 }
 
 const CY: (u8, &str) = (3, "cy");
@@ -713,6 +724,77 @@ async fn makerspace(late: bool, names: Names) {
     world.lend(res, lend);
     let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
     sends(&mut sock, "another unit", 4).await;
+}
+
+/// An approval placed in the commands room and another in one second is in no one room: nothing sent. In one, it runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_placed_in_two_rooms_at_once_is_never_sent() {
+    let names = FAMILIAR;
+    let world = World::new(|dir| {
+        let rail = svrngs_runtime::RingRail::new(dir, std::sync::Arc::new(super::signing(1)));
+        let people = [("ada", 1), ("cy", 3), ("dee", 4)].map(|(p, k)| {
+            (
+                svrngs_node::Person::parse(p).unwrap(),
+                vec![svrngs_node::actor_of(&super::signing(k))],
+            )
+        });
+        rail.set_seed(
+            MAKER,
+            &svrngs_node::Roster::new(people.into_iter().collect()),
+        )
+        .unwrap();
+    })
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let (_sim, port, _sensor, log) = printer(dir.path()).await;
+    let res = names.resource;
+    let mut lend = declared(&names, res, port, &[NS]);
+    lend["governed"]["requires"] = serde_json::json!([MAKER]);
+    world.lend(res, lend);
+    let bo: SocketAddr = world.as_key(2, Alpn::Member).await;
+    let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
+    let (set, ok) = (names.set_on(res), names.at(240));
+    let mut rec = Record::new();
+    let room = canon_core::ActKind::Ratification {
+        text: "Everyone agrees.".into(),
+        rule: canon_core::Ratify::Unanimous,
+        scope: Some(house()),
+        governs: Some(canon_core::Governs::All),
+        personal: None,
+    };
+    let room = rec.write(&world, CY, room);
+    rec.write(&world, DEE, yes(&room));
+    rec.write(&world, ADA, yes(&room));
+    // Which of two same-second placings a reader would pick turns on the ids, so each of several other rooms is tried.
+    for other in [
+        "house", "house.a", "house.b", "house.c", "house.d", "house.e", "house.f", "house.g",
+        "house.h",
+    ] {
+        let grant = rec.write(&world, ADA, approval(&names, res, true, &[2]));
+        rec.write(&world, ADA, placed(&grant));
+        let elsewhere = canon_core::ActKind::Scoped {
+            commitment: grant.clone(),
+            scope: canon_core::Scope::new(other).unwrap(),
+        };
+        rec.beside(&world, ADA, elsewhere);
+        rec.write(&world, DEE, yes(&grant));
+        rec.write(&world, CY, yes(&grant));
+        let (status, said) = on(&mut sock, "POST", &set, JSON, &ok).await;
+        assert_eq!(
+            (status, effects(&log).len()),
+            (403, 0),
+            "placed in house.commands and {other} at once: {said}"
+        );
+        assert!(said.contains("closed"), "{other}: {said}");
+    }
+
+    // The same approval placed in the commands room alone, agreed by everyone: one command, one effect.
+    let grant = rec.write(&world, ADA, approval(&names, res, true, &[2]));
+    rec.write(&world, ADA, placed(&grant));
+    rec.write(&world, DEE, yes(&grant));
+    rec.write(&world, CY, yes(&grant));
+    let (status, said) = on(&mut sock, "POST", &set, JSON, &ok).await;
+    assert_eq!((status, effects(&log).len()), (200, 1), "one room: {said}");
 }
 
 /// A listed key's holder names no person, so a governed lend takes no command of theirs: closed, nothing at the printer.
