@@ -11,6 +11,16 @@ never a caller's forwarded header. Missing IP/configuration refuses service.
 The default URL is the operator's Free database; credentials stay server-side.
 This directory starts no listener.
 
+## Kept awake
+
+Upstash archives a free database after at least 14 days with no use
+(<https://upstash.com/docs/redis/help/faq>, read 2026-12-20), and warns by
+email first. `.github/workflows/resolver-awake.yml` makes one lookup a week of
+a phrase nobody was given, which the store answers `missing`: one of the
+month's misses each time, and no key held. It fails, and GitHub says so, when
+the store does not answer. GitHub stops scheduled runs in a public repository
+after 60 days with no activity in it; start it again from the Actions tab.
+
 ## Vercel Node hosting adapter
 
 `api/join.mjs` is the one hosting adapter, a `fetch` Web Handler (Vercel's

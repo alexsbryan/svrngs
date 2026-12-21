@@ -1,0 +1,32 @@
+# Once a week, one lookup at join.svrnme.sh, the short-invitation resolver
+# (resolver/README.md, "Kept awake"): Upstash may archive a free database
+# after 14 days with no use, and short addresses would stop working.
+#
+# It holds no key. The phrase is a test's, which nobody was given, and the
+# log says the answer's state alone, never its body. "missing" comes only
+# from the store, so any other answer fails the run and GitHub tells of it.
+name: resolver-awake
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lookup:
+    if: github.repository == 'alexsbryan/svrngs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          state=$(curl -sS --max-time 20 --retry 3 --retry-all-errors \
+            -H 'accept: application/json' \
+            https://join.svrnme.sh/acorn-basil-robin-0042 | jq -r .state)
+          echo "the resolver's store answered: $state"
+          [ "$state" = missing ]
