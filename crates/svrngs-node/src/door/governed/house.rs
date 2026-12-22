@@ -1,15 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Whether a house a governed lend requires approves one exact command (§3): its record read here, by House rules'
-//! own reader.
+//! A governed lend's command judged by Eudoxia's group door through octavia (`group::replay`): svrngs states; Eudoxia
+//! decides.
 
-use house_rules_reader::{in_force, Command, Span};
+use std::collections::BTreeMap;
+
+use octavia::eudoxia;
+use octavia::group::door::{Answer, Comes, Lend, Part, Refused, Sent, Stated, Using};
+use octavia::group::replay::{self, By, Decided};
+use octavia::group::{self, Caution, Command, Declared, Learned, Record, Status};
 use svrngs_runtime::RingRail;
 
 use super::Asked;
 use crate::lend::Governed;
 
-/// The app whose entries hold a house's decisions.
+/// The app whose entries hold a group's decisions.
 const APP: &str = "House-rules";
+
+/// `me`'s first key in `group` and the group's record as Eudoxia reads it, as this computer holds it; none if `me`
+/// doesn't stand in it.
+fn record(rail: &RingRail, group: &str, me: &str) -> Result<Option<(String, Record)>, String> {
+    let unread = |e: &dyn std::fmt::Display| format!("its record can’t be read here ({e})");
+    let Some((_, lender)) = rail.standing_in(me, |g| g == group) else {
+        return Ok(None);
+    };
+    let admission = rail.admission(group).map_err(|e| unread(&e))?;
+    let spans = serde_json::to_value(admission.membership().spans()).map_err(|e| unread(&e))?;
+    let entries = admission.app_wire(APP).map_err(|e| unread(&e))?;
+    let record = house_rules_reader::record(group, entries, spans)?;
+    Ok(Some((lender.person_key, record)))
+}
 
 /// `group`'s approvals in force at `now` of `me`'s lends there; none if `me` isn't in it; else why it approves none.
 pub(crate) fn held(
@@ -18,81 +37,151 @@ pub(crate) fn held(
     me: &str,
     now: i64,
 ) -> Result<Vec<Command>, String> {
-    let unread = |e: &dyn std::fmt::Display| format!("its record can’t be read here ({e})");
-    let Some((_, lender)) = rail.standing_in(me, |g| g == group) else {
+    let Some((lender, record)) = record(rail, group, me)? else {
         return Ok(Vec::new());
     };
-    let admission = rail.admission(group).map_err(|e| unread(&e))?;
-    let spans =
-        serde_json::to_value(admission.membership().spans()).and_then(serde_json::from_value);
-    let spans: Vec<Span> = spans.map_err(|e| unread(&e))?;
-    let entries = admission.app_wire(APP).map_err(|e| unread(&e))?;
-    // The reader's own words, for its lender's page and the asker alike.
-    let held = in_force(group, &entries, &spans, now)?;
-    Ok(held
+    let (state, _) = group::fold(&record, now, &Learned::default(), Caution::Light);
+    let room = group::room(&state).map_err(house_rules_reader::why)?;
+    let mine = |p: &group::Placed| p.status == Status::Approved && p.command.lender == lender;
+    Ok(room
         .into_iter()
-        .map(|(_, c)| c)
-        .filter(|c| c.v == 1 && c.lender == lender.person_key)
+        .flatten()
+        .filter(mine)
+        .map(|p| p.command)
         .collect())
 }
 
-/// Whether `group`'s approvals at `now` cover `asked` for `person`, lent by `me`'s person there; unreadable is an
-/// error, never yes.
-fn approves(
-    rail: &RingRail,
-    (group, me): (&str, &str),
-    (governed, asked): (&Governed, Asked<'_>),
-    person: &str,
-    now: i64,
-) -> Result<bool, String> {
-    let held = held(rail, group, me, now)
-        .map_err(|e| format!("{group} can’t approve commands right now: {e}"))?;
-    let covers = |c: &Command| {
-        let key = match (&c.key, &asked.0.key, asked.1) {
-            (None, None, None) => true,
-            (Some(k), Some(d), Some(n)) => {
-                k.name == d.name.as_str()
-                    && k.unit == d.unit.as_str()
-                    && (k.min..=k.max).contains(&n)
-            }
-            _ => false,
-        };
-        c.resource == governed.resource.as_str()
-            && c.verb == asked.0.verb.as_str()
-            && key
-            && c.people.iter().any(|p| p == person)
-    };
-    let yes = held.iter().any(covers);
-    tracing::debug!(target: "door", group, person, verb = asked.0.verb.as_str(), held = held.len(), yes, "door: house — its approvals in force, and whether one covers this exact command");
-    Ok(yes)
+/// Who sends a command: first key, how the door let them in, and the group they came through (none: the lender's own).
+#[derive(Debug, Clone)]
+pub(crate) struct Sender {
+    pub person: String,
+    pub comes: Comes,
+    pub through: Option<String>,
 }
 
-/// The lender's yes (its lend let the person in) and each house's answer, composed by eudoxia: none when permitted, or
-/// who did not approve.
+/// Eudoxia's decision on `asked` of `lender`'s `governed`, from each group's record held here; a group on its path with
+/// no record is missing.
+pub(crate) fn decide(
+    lender: &str,
+    (governed, asked): (&Governed, Asked<'_>),
+    sender: &Sender,
+    records: &BTreeMap<String, Record>,
+    now: i64,
+) -> Result<Decided, String> {
+    let ops = (governed.commands.iter()).map(|c| {
+        // Its range and step are held before this, by its declaration ([`super::command`]).
+        let unit = |k: &crate::lend::Input| Declared::Amount {
+            unit: k.unit.to_string(),
+            most: None,
+        };
+        (
+            c.verb.to_string(),
+            c.key.as_ref().map_or(Declared::NoAmount, unit),
+        )
+    });
+    let resource = governed.resource.to_string();
+    let lend = Lend {
+        lender: lender.into(),
+        offer: house_rules_reader::offer(&resource, ops.collect()),
+        resource,
+        requires: governed.requires.iter().map(ToString::to_string).collect(),
+        narrows: sender.through.iter().cloned().collect(),
+        // svrngs hands no group more than its door and turns: what it decides beyond them is said, never enforced.
+        gives: BTreeMap::new(),
+    };
+    let key: [u8; 32] = (hex::decode(&sender.person).ok())
+        .and_then(|k| k.try_into().ok())
+        .ok_or("a person's key")?;
+    let principal =
+        eudoxia::Principal::new(key).map_err(|e| format!("eudoxia can’t judge it: {e:?}"))?;
+    let amount = (asked.0.key.as_ref().zip(asked.1)).map(|(k, value)| Stated {
+        name: k.name.to_string(),
+        unit: k.unit.to_string(),
+        value,
+    });
+    let sent = Sent {
+        person: sender.person.clone(),
+        principal,
+        comes: sender.comes,
+        verb: asked.0.verb.to_string(),
+        amount,
+        // Nobody's use is counted for a group: a limit on how many at once is unknown, never none.
+        using: Using::default(),
+        // No job is named: a seat in a job keeping the verb is found by Eudoxia from the record alone.
+        jobs: Vec::new(),
+    };
+    let records = (records.iter())
+        .map(|(g, r)| {
+            let bytes = serde_json::to_vec(r).map_err(|e| e.to_string())?;
+            Ok((g.clone(), (bytes, Learned::default(), Caution::Light)))
+        })
+        .collect::<Result<_, String>>()?;
+    replay::decide(By::Fold, &lend, &records, &sent, now)
+        .map_err(|e| format!("eudoxia can’t judge it: {e:?}"))
+}
+
+/// Eudoxia's decision on `asked` of `me`'s `governed` for `sender`: none when permitted, or each group that kept it out
+/// and why.
 pub(crate) fn judged(
     rail: &RingRail,
     me: &str,
     (governed, asked): (&Governed, Asked<'_>),
-    person: &str,
+    sender: &Sender,
     now: i64,
 ) -> Result<Option<String>, String> {
-    let mut answers = vec![("lender".to_string(), true)];
-    for group in &governed.requires {
-        let yes = approves(rail, (group.as_str(), me), (governed, asked), person, now)?;
-        answers.push((format!("house.{group}"), yes));
+    let lender = (rail.standing_anywhere(me))
+        .ok_or("this computer stands in no group")?
+        .1;
+    let mut records = BTreeMap::new();
+    for group in governed
+        .requires
+        .iter()
+        .map(|g| g.as_str())
+        .chain(sender.through.as_deref())
+    {
+        let read = record(rail, group, me)
+            .map_err(|e| format!("{group} can’t approve commands right now: {e}"));
+        records.extend(read?.map(|(_, r)| (group.to_string(), r)));
     }
-    let said: Vec<_> = answers.iter().map(|(o, yes)| (o.as_str(), *yes)).collect();
-    let args: Vec<_> = asked.1.into_iter().collect();
-    let what = (
-        governed.resource.as_str(),
-        asked.0.verb.as_str(),
-        args.as_slice(),
-    );
-    if super::compose::permits(&said, person, what, now)? {
+    let decided = decide(&lender.person_key, (governed, asked), sender, &records, now)?;
+    let (verdict, answers) = (decided.kept.decision.decision, &decided.kept.answers);
+    tracing::debug!(target: "door", person = sender.person, verb = asked.0.verb.as_str(), ?verdict, ?answers, unbound = ?decided.walk.said, "door: eudoxia's group door decided this exact command, each group's answer as it read it");
+    if verdict == eudoxia::Decision::Permitted {
         return Ok(None);
     }
-    let no = said.iter().filter(|(_, yes)| !yes);
-    let no: Vec<_> = no.map(|(o, _)| o.trim_start_matches("house.")).collect();
-    let no = if no.is_empty() { vec!["eudoxia"] } else { no };
-    Ok(Some(format!("{} has", no.join(", "))))
+    let no: Vec<_> = answers.iter().filter_map(|(g, a)| said(g, a)).collect();
+    // Every group let it in and the kernel still refused: said as the lender's own terms, never as nothing.
+    Ok(Some(match no.is_empty() {
+        true => "its lender’s terms don’t let it through".into(),
+        false => no.join("; "),
+    }))
+}
+
+/// What kept a command out at `group`, in the words its people read: each reason Eudoxia gave; none if let in.
+pub(crate) fn said(group: &str, answer: &Answer) -> Option<String> {
+    let why = match answer {
+        Answer::Yes { .. } => return None,
+        Answer::Unknown { reason } => vec![format!(
+            "can’t be asked right now: {}",
+            house_rules_reader::why(*reason)
+        )],
+        Answer::No { why } => why.iter().map(|r| refused(r).to_string()).collect(),
+    };
+    Some(format!("{group} {}", why.join(", and ")))
+}
+
+/// One reason a group kept a command out, said after its name.
+fn refused(why: &Refused) -> &'static str {
+    match why {
+        Refused::Unapproved => "hasn’t approved this for you yet",
+        Refused::Unseated { .. } => "hasn’t seated you in a job that may ask this",
+        Refused::Offer { .. } => "is lent on terms that don’t let it through",
+        Refused::Setting { part, .. } => match part {
+            Part::NoGuests => "doesn’t let anyone on a visit use it",
+            Part::Members => "lets only some of its people use it, and you aren’t one",
+            Part::Most => "lets each person ask only so much of it, and this asks more",
+            Part::Sanction => "has paused or lowered what you may ask of it",
+            _ => "has a rule on it this computer can’t read",
+        },
+    }
 }

@@ -17,6 +17,7 @@ import { register } from 'node:module';
 import { test } from 'node:test';
 
 import { ledger, read } from '../../web/tests/pages/owed.mjs';
+import { acts, founders, written } from './served.mjs';
 
 // index.js's ./kit.js, beside it as the shelf brings it.
 register('../kit/beside.mjs', import.meta.url);
@@ -82,12 +83,8 @@ function text(e) {
  * answers it, each answer and its body owed the page until given and read;
  * `settle` waits until nothing is.
  */
-/** Each span with its person's key, as svrngs gives it (carried.rs): `<person>-id`. */
-const keyed = (spans) => spans.map((s) => ({ ...s, person_key: `${s.person}-id` }));
-
 function house(spans) {
   const ops = [];
-  let n = 0;
   const at = { person: null, computer: null };
   const { owe, settle } = ledger();
   // An answer as index.js reads one: ok, its status, its body as JSON.
@@ -99,32 +96,11 @@ function house(spans) {
   const fetch = (url, init = {}) => read(owe, 'svrngs/acts', () => answered(url, init));
   const answered = (url, init) => {
     assert.equal(url, 'svrngs/acts');
-    if ((init.method ?? 'GET') === 'GET') {
-      const people = spans.filter((s) => s.left == null).map((s) => s.person);
-      // A copy: a body is the record as it stood when answered.
-      const you_key = `${at.person}-id`;
-      return answer(
-        structuredClone({
-          you: at.person,
-          you_key,
-          group: 'house1',
-          people,
-          spans: keyed(spans),
-          ops,
-        }),
-      );
-    }
+    // A copy: a body is the record as it stood when answered.
+    if ((init.method ?? 'GET') === 'GET')
+      return answer(structuredClone(acts(at.person, spans, ops)));
     const { op } = JSON.parse(init.body);
-    ops.push({
-      id: `op${++n}`,
-      // As svrngs times a new entry, after every one it holds (crates/svrngs-core/src/command.rs:243-250).
-      ts_unix: Math.max(Math.floor(Date.now() / 1000), (ops.at(-1)?.ts_unix ?? 0) + 1),
-      person: at.computer ?? at.person,
-      person_key: `${at.computer ?? at.person}-id`,
-      on_behalf_of: at.person,
-      voided: false,
-      payload: op,
-    });
+    ops.push(written(ops, at.computer ?? at.person, at.person, op));
     return answer({});
   };
   return { at, fetch, settle, ops };
@@ -134,12 +110,7 @@ function house(spans) {
 const loaded = { n: 0 };
 
 test('a house answers the question, proposes a rule, and two others agree to it', async (t) => {
-  const founders = ['ana', 'bo', 'cy', 'dee'].map((person) => ({
-    person,
-    joined: null,
-    left: null,
-  }));
-  const record = house(founders);
+  const record = house(founders('ana', 'bo', 'cy', 'dee'));
   const traced = [];
   const was = {
     fetch: globalThis.fetch,
@@ -286,6 +257,11 @@ test('a house answers the question, proposes a rule, and two others agree to it'
   const tick = (name, value) =>
     ([...app.all()].find((e) => e.tag === 'input' && e.name === name && e.value === value).checked =
       true);
+  // An entry written by hand from `person`'s computer: its key, and the next place in its order.
+  const next = (person) => {
+    const actor = `${person}-device`;
+    return { actor, seq: record.ops.filter((o) => o.actor === actor).length + 1 };
+  };
   const asserts = () => record.ops.filter((o) => o.payload.act.op === 'assert').length;
   const paste = async (who, words, said) => {
     await as(who);
@@ -365,6 +341,7 @@ test('a house answers the question, proposes a rule, and two others agree to it'
   // house-review: a yes dated ahead of the clock is not yet a yes, on the page as at the door (which asks at its now).
   record.ops.push({
     id: 'ahead',
+    ...next('dee'),
     ts_unix: clock.now + 3600,
     person: 'dee',
     person_key: 'dee-id',
@@ -405,6 +382,7 @@ test('a house answers the question, proposes a rule, and two others agree to it'
     ].entries())
       record.ops.push({
         id: `${id}${n}`,
+        ...next('ana'),
         ts_unix: at + n,
         person: 'ana',
         person_key: 'ana-id',
@@ -414,6 +392,12 @@ test('a house answers the question, proposes a rule, and two others agree to it'
   };
   place('ana-id', 'cy-id', record.ops.at(-1).ts_unix + 1);
   place('cy-id', 'bo-id', record.ops.at(-1).ts_unix + 1);
+  await as('ana');
+  assert.doesNotMatch(
+    main(),
+    /on cy’s printer\.\nFull IDs\nIt isn’t before your house yet/,
+    'an approval of another’s lend is never Ana’s to put before the house',
+  );
   await as('dee');
   const asked = [...list('proposed').all()]
     .filter((e) => e.tag === 'strong')
@@ -431,25 +415,28 @@ test('a house answers the question, proposes a rule, and two others agree to it'
     whole.some((d) => d.children.includes('Let in cy-id; lent by ana-id.')),
     'each ID also given whole, under Full IDs',
   );
-  // One entry written through someone else's computer is tied to no one person's key: an ordinary rule still reads,
-  // and says so, but the house's commands are withheld whole, as at the door (reader/cases.json).
+  // One entry written through someone else's computer is tied to no one person's key: the rule it puts is said as not
+  // decided, and it holds back nothing else, as at the door (reader/cases.json).
   await as('bo', 'dee');
   document.getElementById('rule').value = 'Bins go out on Thursdays';
   await press('Propose this rule to everyone in your house');
   await as('ana');
-  assert.match(text(list('proposed')), /Bo, through dee’s computer proposed it on/);
+  assert.match(
+    text(list('proposed')),
+    /Bins go out on Thursdays\nWhat was written about this reads two ways, so it isn’t decided yet\.\nBo, through dee’s computer proposed it on/,
+  );
   assert.match(
     main(),
-    /Your house can’t approve commands right now: bo’s entry was written on dee’s computer, not their own\./,
+    /Approved: You ask that bo may set temperature/,
+    'the approval stands, as at the door',
   );
-  assert.doesNotMatch(main(), /Approved: |Approve: /, 'nothing the door would not keep');
   for (const words of said) assert.doesNotMatch(words, NOT_SAID);
   // Each decision traced at debug, house.js's included (#210).
   for (const what of [
     'svrngs/acts answered',
     'asking how the house decides',
     'sent',
-    'canon asked',
+    'fold asked',
     'how the house decides',
     'commands room',
   ]) {

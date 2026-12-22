@@ -9,7 +9,6 @@ use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
 
 use crate::lend::{Command, Governed};
 
-pub(crate) mod compose;
 pub(crate) mod house;
 
 /// The most a command's body may be: a verb's one key and its number, with room for spacing.

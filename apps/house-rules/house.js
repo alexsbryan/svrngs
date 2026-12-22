@@ -1,56 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // House rules' glue (row canon-house; svrn-docs rings/current/CANON_IN_SVRNGS.md
-// §3): what the group's record holds, handed to canon as canon's own acts,
-// and canon's answers handed back to the page. It decides nothing about a
-// house's rules. Every verdict — what is a rule, what is proposed, who has a
-// say — is canon-core's, through `call`, the vendored build's one function
-// (vendor/call.mjs over vendor/canon.js). This file only builds canon's input
-// and reads its output.
+// §3): what the group's record holds, handed to the build the door asks, and
+// its answers handed back to the page. It decides nothing about a house's
+// rules. What is in force, what is proposed and how each stands, who has a
+// say, and each command approval are Eudoxia's group fold of the record
+// (`call({call: 'group'})`, vendor/canon.js), canon judging each proposal
+// inside it: the same build svrngs's door asks (crates/svrngs-node/src/door/
+// governed/house.rs), so the page never shows what the door would not hold.
 //
-// ── the rules worth reading before you change anything ──
+// **Membership is standing.** svrngs-core decides who is in the house and
+// when; it tells the page as `spans`, `{person, joined, left, person_key}`
+// (crates/svrngs-node/src/carried.rs `acts`), and the fold gives each person
+// a say from joining to leaving. Nobody writes a say: an entry that gives or
+// takes one is not counted, and said.
 //
-// **Membership is standing** (CANON_IN_SVRNGS §8; the operator, 2026-10-17,
-// "Yes, reuse"). svrngs-core decides who is in the house and when; it tells
-// the page as `spans`, `{person, joined, left}` (crates/svrngs-node/src/
-// carried.rs `acts`). `membership` turns that into ordinary canon acts by a
-// `house:<group>` actor, in memory on every computer and never written to the
-// record: the house grants itself ROOT, then grants each person ROOT at their
-// `joined` and withdraws them at their `left`. A grant takes on its writer's
-// seat and never waits on a rule (canon fold.rs:739-776, :1597-1641), and only
-// `human:` actors count in a tally (ratify.rs:1031-1033), so the house gives its
-// people a say and has none itself.
-//
-// **The house's acts come first.** The house's own grant is at HOUSE_AT and a
-// founder's at FOUNDED_AT, strictly before every recorded act and every
-// joiner's grant, so the house's grant is the only one canon takes on an open
-// seat (ratify.rs:896-908: only grants strictly before an act count for it).
-// A record dated at or before FOUNDED_AT is not counted. The times are
-// constants, never a computer's clock or a span's `joined`, so a person
-// joining later never moves when the house began, and a past rule keeps the
-// agreement it had.
-//
-// **Who said it is the record's person, never the act's text.** A recorded
-// act is `{kind: 'act', app: 'canon', act}`, `act` canon's own op and its
-// fields. canon's actor is `human:<the person the record speaks for>`, its
-// time the record's; an `act` naming anyone else is not counted, and its own
-// id, time, signature and refs are never read. Whose computer wrote it, when
-// it was someone else's, is kept beside it as `via`.
-//
-// **What only membership gives, nobody writes.** A recorded `key` (a key
-// bound under a name makes that name's unsigned acts uncounted, canon
-// sign.rs:385-402), a grant or withdrawal over ROOT, and an undoing of the
-// house's own acts are each dropped before the fold, and said.
-//
-// **The house is never said as a person.** Who decides is asked of canon for
-// each person in the house, never read off canon's grants; what canon lists
-// as `unattended`, `bootstrap` or `ungoverned` reaches the page only for
-// acts a person recorded.
+// **Who said it is the record's person, by their first key.** The fold names
+// people by first key; the page says the name the record gives that key.
+// Whose computer wrote an entry, when it was someone else's, is said as `via`.
+// Each act the page writes names others as every House rules page always has:
+// by the id canon makes from the act, its time and its writer's name.
 
-/** The one scope a house has: membership grants it, and nothing else does. */
-export const ROOT = 'house';
-/** When the house grants itself ROOT, and when it grants a founder theirs. */
-const HOUSE_AT = 0;
-const FOUNDED_AT = 1;
 /** The only kinds of canon act the page writes (OFFERS): a rule proposed, a
  * position on one, how the house decides. No draw, rotation or subsidiarity,
  * whose pools canon 0.5.0 counted the house among (draw.rs:179-183,
@@ -61,73 +30,6 @@ export const OFFERS = Object.freeze(['assert', 'position', 'ratification', 'retr
 export const ROOM = 'house.commands';
 /** What an act's envelope holds, which canon builds and the record never gives. */
 const ENVELOPE = ['id', 'v', 'ts_unix', 'actor', 'refs', 'sig'];
-
-export const house = (group) => `house:${group}`;
-export const human = (person) => `human:${person}`;
-
-/** The house's membership as canon acts, one wire line each, in one order
- * whatever order `spans` came in: ROOT granted to the house, then to each
- * person at their `joined` (a founder at FOUNDED_AT), and withdrawn at their
- * `left`. */
-export function membership(call, group, spans) {
-  const actor = house(group);
-  const mint = (kind, ts) => call({ call: 'act', kind, ts_unix: ts, actor }).trim();
-  const lines = [mint({ op: 'grant', holder: actor, scope: ROOT }, HOUSE_AT)];
-  for (const s of spans) {
-    lines.push(mint({ op: 'grant', holder: human(s.person), scope: ROOT }, s.joined ?? FOUNDED_AT));
-    if (s.left != null)
-      lines.push(mint({ op: 'withdraw', holder: human(s.person), scope: ROOT }, s.left));
-  }
-  return lines.sort((a, b) => {
-    const [x, y] = [JSON.parse(a), JSON.parse(b)];
-    return x.ts_unix - y.ts_unix || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
-  });
-}
-
-/** Why a recorded act is not counted, or null when it is: the record's
- * person `by`, its time `ts`, its `act`, and the ids of the house's acts. */
-function refused(by, ts, act, ours) {
-  if (typeof by !== 'string' || !by) return 'nobody is named as having written it';
-  if (act === null || typeof act !== 'object' || Array.isArray(act) || typeof act.op !== 'string')
-    return 'this version of House rules can’t read it';
-  if ('actor' in act && act.actor !== human(by))
-    return `it speaks as ${act.actor}, not as ${by}, who wrote it`;
-  if (!(ts > FOUNDED_AT)) return 'it is dated before your house began';
-  if (act.op === 'key') return 'it binds a key to a name, which House rules never does';
-  if ((act.op === 'grant' || act.op === 'withdraw') && act.scope === ROOT)
-    return 'it gives or takes a say in the house, which only joining or leaving it does';
-  if (act.op === 'revert' && (act.targets ?? []).some((t) => ours.has(t)))
-    return 'it undoes who is in your house, which only joining or leaving it does';
-  return null;
-}
-
-/** The record's House rules acts, each `{id, ts, by, via, act}`, `by` the
- * person it speaks for and `via` whose computer wrote it when that was
- * someone else's; and those not counted, each with why. */
-export function recorded(read, ours = new Set()) {
-  const kept = [];
-  const dropped = [];
-  for (const o of read.ops ?? []) {
-    if (o.voided || o.payload == null) continue;
-    const by = o.on_behalf_of ?? o.person;
-    const via = o.on_behalf_of != null && o.on_behalf_of !== o.person ? o.person : null;
-    const p = o.payload;
-    const why =
-      p.kind !== 'act' || p.app !== 'canon'
-        ? 'this version of House rules can’t read it'
-        : refused(by, o.ts_unix, p.act, ours);
-    if (why) dropped.push({ id: o.id, by, via, why });
-    else
-      kept.push({
-        id: o.id,
-        ts: o.ts_unix,
-        by,
-        via,
-        act: Object.fromEntries(Object.entries(p.act).filter(([k]) => !ENVELOPE.includes(k))),
-      });
-  }
-  return { kept, dropped };
-}
 
 /** The first question, "How does your house decide its rules?" (CANON_IN_SVRNGS
  * §3), each answer a canon rule. "Most of you" and "everyone" are canon's
@@ -212,148 +114,163 @@ export function payload(act) {
   return { kind: 'act', app: 'canon', act };
 }
 
-/** The house's commands room: whether it chose how it approves there and that rule, the choice proposed, each
- * approval as the reader says it stands, and each withdrawal proposed of it. Read at the clock, as the door reads at
- * its now, never at a newer entry's time: a yes dated ahead must not read as approved before the door would. */
-function room(call, read, at, { canon, lines, whose, said, trace, scoped }) {
-  let r;
-  try {
-    r = call({ call: 'room', group: read.group, entries: read.ops ?? [], spans: read.spans, at });
-  } catch (e) {
-    // The door reads the same: an entry it can't read means nothing is approved (reader `in_force`).
-    trace('commands room unread', { error: e.message });
-    return { unread: e.message.replace(/^canon: /, ''), proposed: [], approvals: [], unplaced: [] };
-  }
-  const by = (v) => canon.ratifications.filter((x) => x.scope === ROOM && x.verdict.verdict === v);
-  const stand = (id) => ({ id, ...whose(id), said: said(id) });
-  const out = (id) =>
-    lines.map((l) => JSON.parse(l)).filter((a) => a.op === 'retract' && a.target === id);
-  trace('commands room', { adopted: r.adopted, approvals: r.approvals.map((a) => a.status) });
-  return {
-    adopted: r.adopted,
-    rule: by('ratified')[0]?.rule,
-    proposed: by('proposed')
-      .filter((x) => whose(x.act))
-      .map((x) => ({ ...x, ...stand(x.act) })),
-    // An approval you proposed and haven't put before the house: never one, until you do (no write without you).
-    unplaced: canon.commitments
-      .filter((c) => c.text.startsWith('{"svrngs.command"') && scoped.get(c.id) !== ROOM)
-      .filter((c) => whose(c.id)?.by === read.you)
-      .map((c) => ({ id: c.id, command: parsed(c.text)?.['svrngs.command'] }))
-      .filter((u) => u.command),
-    approvals: r.approvals.map((a) => ({
-      ...a,
-      ...stand(a.id),
-      out: out(a.id).map((t) => stand(t.id)),
-    })),
-  };
-}
+/** Why an entry counts for nothing, as Eudoxia's fold reads it (`state.entries`) and why, in the house's words. */
+const NOT_COUNTED = {
+  uncounted: {
+    before_house: 'it is dated before your house began',
+    no_key: 'it doesn’t say whose key wrote it',
+    nobody_named: 'it is written for someone nobody here was called then',
+    several_named: 'it is written for a name more than one person here had then',
+    not_its_writer: 'it speaks as someone other than who wrote it',
+    membership: 'it gives or takes a say in the house, which only joining or leaving it does',
+    undoes_membership: 'it undoes who is in your house, which only joining or leaving it does',
+    nothing_undone: 'it corrects something that isn’t a rule or an answer',
+  },
+  set_aside: {
+    unverified: 'it ties a sign-in to a name, which House rules never checks',
+    early: 'it answers something written after it',
+    undoes_procedure: 'it undoes how your house decides, which only choosing another way does',
+    ahead: 'it is dated later than now, and counts from then',
+    unsure: 'it reads two ways, so it isn’t counted yet',
+  },
+  no_effect: {
+    outside_house: 'it is about something nobody in your house decides',
+    not_holder: 'whoever wrote it had no say there then',
+  },
+};
+/** What a proposal's state is said as: the page's lists, by the fold's state. */
+const STATUS = { proposed: 'proposed', agreed: 'active', unfollowable: 'active', unsure: 'unsure' };
 
-/** Everything the page shows, canon's answers read from what `svrngs/acts`
- * answered (`read`) at `asked`, or at the newest act handed to canon when
- * that is later: svrngs times a new act after every act it holds
- * (crates/svrngs-core/src/command.rs:243-250), so one written in the second
- * of another is ahead of the browser's clock, and canon asked before it
- * says it passed a change yet keeps the old rule (#206). One answer, one
- * clock. An act dated past where svrngs times one (AHEAD_SECS on, :238)
- * moves it too: only a changed svrngs writes one, canon still judges each
- * act at its own time, and the move is traced as `canon asked`; bounding it
- * here would be AHEAD_SECS's second home (#207, closed). `{unsettled}` when svrngs cannot say who stood when (#124), its
- * `spans` null, never an empty house; an answer with no `spans` at all is
- * not one svrngs gives, and is said as unread, never as unsettled (#209).
- * Each decision is handed to `trace`, `(what, fields)`, at debug (AGENTS.md
- * 1; #210): what isn't counted and why, canon's own error beside the page's
- * words when canon would not build an act, the time canon is asked at. */
+/** Everything the page shows, read from what `svrngs/acts` answered
+ * (`read`) at `asked`, or at the newest entry when that is later: svrngs
+ * times a new act after every act it holds (crates/svrngs-core/src/
+ * command.rs:243-250), so one written in the second of another is ahead of
+ * the browser's clock (#206). The commands room is read at `asked` itself,
+ * as the door reads at its now, never at a newer entry's time: a yes dated
+ * ahead must not read as approved before the door would. `{unsettled}` when
+ * svrngs cannot say who stood when (#124), its `spans` null, never an empty
+ * house; an answer with no `spans` at all is said as unread (#209). Each
+ * decision is handed to `trace`, `(what, fields)`, at debug (AGENTS.md 1;
+ * #210). */
 export function fold(call, read, asked, trace = () => {}) {
   if (read.spans === null) return (trace('unsettled', { group: read.group }), { unsettled: true });
   if (!Array.isArray(read.spans))
     throw new Error('this computer’s answer doesn’t say who is in your house');
-  const members = membership(call, read.group, read.spans);
-  const ours = new Set(members.map((l) => JSON.parse(l).id));
-  const { kept, dropped } = recorded(read, ours);
-  const lines = [];
-  const who = {};
-  for (const r of kept) {
-    let line;
-    try {
-      line = call({ call: 'act', kind: r.act, ts_unix: r.ts, actor: human(r.by) }).trim();
-    } catch (e) {
-      dropped.push({
-        id: r.id,
-        by: r.by,
-        via: r.via,
-        why: 'this version of House rules can’t read it',
-        canon: e.message,
-      });
-      continue;
-    }
-    who[JSON.parse(line).id] = { by: r.by, via: r.via, at: r.ts };
-    lines.push(line);
-  }
-  const acts = [...members, ...lines].join('\n');
-  const newest = Math.max(...[...members, ...lines].map((l) => JSON.parse(l).ts_unix));
-  const now = Math.max(asked, newest);
-  for (const d of dropped) trace('not counted', d);
-  trace('canon asked', { asked, at: now, newest });
-  // canon leaves an empty list out of its answer.
-  const canon = {
-    commitments: [],
-    ratifications: [],
-    positions: [],
-    unattended: [],
-    bootstrap: [],
-    ungoverned: [],
-    scopes: [],
-    ...call({ call: 'derive', acts, now }),
+  const ops = read.ops ?? [];
+  const now = Math.max(asked, ...ops.map((o) => o.ts_unix));
+  const at = (t) =>
+    call({ call: 'group', group: read.group, entries: ops, spans: read.spans, at: t });
+  const g = at(now);
+  trace('fold asked', { asked, at: now });
+  const name = (key) => read.spans.find((s) => s.person_key === key)?.person ?? null;
+  const stand = (x) => ({ by: name(x.by), via: x.via ? name(x.via) : null });
+  const said = (p) =>
+    (p.answers ?? []).map((a) => ({ ...stand(a), agrees: a.agrees, why: a.because, at: a.at }));
+  const person = (id) => ops.find((o) => o.id === id);
+  // Each act by the id a page before Eudoxia made for it, from its writer's name (house.js at e87c00941:279):
+  // the id the page shows and writes, so an older page on another computer reads every answer this one writes.
+  const named = (e) => {
+    const o = person(e.id);
+    const kind = Object.fromEntries(
+      Object.entries(o.payload.act).filter(([k]) => !ENVELOPE.includes(k)),
+    );
+    const actor = `human:${o.on_behalf_of ?? o.person}`;
+    return [e.act.id, JSON.parse(call({ call: 'act', kind, ts_unix: o.ts_unix, actor })).id];
   };
-  // An approval is said only as the door's reader reads it, never as a rule of the house (no false approval).
-  const scoped = new Map(canon.scopes);
-  const roomy = (c) => scoped.get(c.id) === ROOM || c.text.startsWith('{"svrngs.command"');
-  const whose = (id) => who[id] ?? null;
-  const people = (pairs) => pairs.filter((id) => whose(Array.isArray(id) ? id[0] : id));
-  const decided = canon.ratifications.some(
-    (r) => r.scope == null && r.verdict.verdict === 'ratified',
-  );
-  const standing = read.spans.filter((s) => s.left == null).map((s) => s.person);
-  const said = (id) =>
-    canon.positions
-      .filter((p) => p.about === id && whose(p.act))
-      .map((p) => ({
-        ...whose(p.act),
-        agrees: p.position.pull === 'toward',
-        why: p.position.because,
-        at: p.at,
-      }));
-  const entry = (c) => ({
-    id: c.id,
-    text: c.text,
-    status: c.status,
-    at: c.asserted_at,
-    ...whose(c.id),
-    said: said(c.id),
-  });
-  const changes = canon.ratifications
-    .filter((r) => r.scope == null && whose(r.act))
-    .map((r) => ({
-      id: r.act,
-      rule: r.rule,
-      verdict: r.verdict,
-      at: r.at,
-      ...whose(r.act),
-      said: said(r.act),
-    }));
-  const rule = decided ? call({ call: 'rule', acts, now }).rule : null;
+  // Eudoxia leaves an empty list out of its state.
+  const readings = g.state.entries ?? [];
+  const older = new Map(readings.filter((e) => e.act).map(named));
+  const id = (act) => older.get(act) ?? act;
+  const entry = (p) => ({ id: id(p.act), at: p.filed, ...stand(p), said: said(p) });
+  // Refused: by whose objection, or too many said no or left (`by` none).
+  const status = (p) => {
+    if (p.state.state !== 'not_in_effect') return { status: STATUS[p.state.state] };
+    if (p.state.why !== 'refused') return { status: p.state.why };
+    const objector = p.refused?.why === 'objection' ? p.refused.by[0] : null;
+    const why = p.answers?.find((a) => a.by === objector && !a.agrees)?.because;
+    return { status: 'refused', by: objector && name(objector), why };
+  };
+  // An approval placed in the room is a setting; one not yet placed is words the fold decides nothing from.
+  const words = (p) =>
+    p.text?.startsWith('{"svrngs.command"') ? parsed(p.text)?.['svrngs.command'] : null;
+  const command = (p) => p.setting?.value?.command ?? words(p);
+  const main = (p) => p.adopts && p.adopts.scope == null;
+  const rule = g.state.procedures.find(([scope]) => scope == null)?.[1] ?? null;
   trace('how the house decides', { rule });
+  const proposals = g.state.proposals;
+  // A proposal that binds nothing here is said once, with the entries that count for nothing.
+  const rules = proposals
+    .filter((p) => p.text != null && !p.adopts && !command(p))
+    .filter((p) => !NOT_COUNTED.no_effect[p.state.why])
+    .map((p) => ({ ...entry(p), text: p.text, status: status(p) }));
+  const changes = proposals.filter(main).map((p) => ({
+    ...entry(p),
+    rule: p.adopts.procedure,
+    verdict: { ...status(p), verdict: status(p).status },
+  }));
+  // Each entry that counts for nothing, and why, as Eudoxia's fold says it.
+  const dropped = readings
+    .filter((e) => NOT_COUNTED[e.read])
+    .map((e) => {
+      const o = person(e.id);
+      const via = o?.on_behalf_of != null && o.on_behalf_of !== o.person ? o.person : null;
+      const why = NOT_COUNTED[e.read][e.why] ?? 'this version of House rules can’t read it';
+      return { id: e.id, by: o?.on_behalf_of ?? o?.person ?? null, via, why };
+    });
+  for (const d of dropped) trace('not counted', d);
   return {
     rule,
-    rules: canon.commitments.filter((c) => whose(c.id) && !roomy(c)).map(entry),
-    room: room(call, read, asked, { canon, lines, whose, said, trace, scoped }),
+    rules,
+    room: room(asked === now ? g : at(asked), read, {
+      id,
+      entry,
+      status,
+      command,
+      proposals,
+      trace,
+    }),
     changes,
-    deciding: standing.filter((p) => call({ call: 'seat', acts, actor: human(p), now }) === 'held'),
+    deciding: read.spans.filter((s) => s.left == null).map((s) => s.person),
     spans: read.spans,
-    unattended: people(canon.unattended),
-    bootstrap: people(canon.bootstrap),
-    ungoverned: people(canon.ungoverned),
     dropped,
+  };
+}
+
+/** The house's commands room, as the door reads it: whether it chose how it approves there and that rule, the
+ * choice proposed, each approval and how it stands, each withdrawal proposed of it, and each approval you proposed
+ * and haven't put before the house. */
+function room(g, read, { id, entry, status, command, proposals, trace }) {
+  if (g.room.unread) {
+    // Unread, nothing is shown approved: the door refuses what it can't read.
+    trace('commands room unread', { error: g.room.unread });
+    return { unread: g.room.unread, proposed: [], approvals: [], unplaced: [] };
+  }
+  const here = (p) => p.adopts?.scope === ROOM;
+  const placed = new Set(g.room.approvals.map((a) => a.act));
+  trace('commands room', {
+    adopted: g.room.adopted,
+    approvals: g.room.approvals.map((a) => a.status),
+  });
+  return {
+    adopted: g.room.adopted,
+    rule: g.state.procedures.find(([scope]) => scope === ROOM)?.[1],
+    proposed: proposals
+      .filter((p) => here(p) && status(p).status === 'proposed')
+      .map((p) => ({ ...entry(p), rule: p.adopts.procedure })),
+    // An approval of your lend not yet before the house: never one, until you put it there (no write without you).
+    unplaced: proposals
+      .filter((p) => command(p)?.lender === read.you_key && !placed.has(p.act))
+      .map((p) => ({ id: id(p.act), command: command(p) })),
+    approvals: g.room.approvals.map((a) => {
+      const p = proposals.find((x) => x.act === a.act);
+      const out = proposals.filter((x) => x.removes === a.act && status(x).status === 'proposed');
+      return {
+        id: id(a.act),
+        command: a.command,
+        status: a.status,
+        ...(p ? entry(p) : {}),
+        out: out.map(entry),
+      };
+    }),
   };
 }

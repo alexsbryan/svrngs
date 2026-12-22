@@ -34,6 +34,7 @@ use crate::{register::Visiting, Person, RingRail};
 use bound::Unsent;
 use eudoxia_community::lend::{self as rules, Admit, Asked};
 use limit::{Counts, Reads, Verdict, READS_A_MINUTE};
+use octavia::group::door::Comes;
 use serde_json::Value;
 use svrngs_contract::header::{ASK as ASK_HEADER, VOUCHED as VOUCHED_HEADER};
 use svrngs_contract::{header::CONTRACT as CONTRACT_HEADER, Refusal as Shape, CONTRACT};
@@ -569,7 +570,7 @@ fn request(door: &Door, lend: &Lend, mut measured: serde_json::Value) -> serde_j
         let held = held.and_then(|t| governed::house::held(&door.rail, house.as_str(), &me, t));
         // Withheld is said, never shown as not yet agreed: asking again would change nothing.
         let (unread, held) = (held.as_ref().err().cloned(), held.unwrap_or_default());
-        let exact = |c: &house_rules_reader::Command, d: &crate::lend::Command| {
+        let exact = |c: &octavia::group::Command, d: &crate::lend::Command| {
             let key = match (&c.key, &d.key) {
                 (None, None) => true,
                 (Some(k), Some(i)) => (k.name.as_str(), k.unit.as_str(), k.min, k.max) == (i.name.as_str(), i.unit.as_str(), i.min, i.max),
@@ -1922,10 +1923,18 @@ pub(crate) async fn lend_for(
             refuse(Kind::Path, why)
         })?;
         req = exact;
-        frozen = asked.map(|(c, n)| (governed.resource.clone(), c.clone(), n));
-        commanded = asked
-            .filter(|_| !governed.requires.is_empty())
-            .map(|a| (governed, a));
+        // The lender's own use comes through no group's door: only the groups the lend requires judge it, if any.
+        let own = matches!(who, Who::Own(_));
+        let comes = asker.host.as_ref().map_or(Comes::Member, |_| Comes::Guest);
+        let through = (!own).then(|| asker.group.clone());
+        let sender = governed::house::Sender {
+            person: actor.into(),
+            comes,
+            through,
+        };
+        let sender = (!own || !governed.requires.is_empty()).then_some(sender);
+        frozen = asked.map(|(c, n)| (governed.resource.clone(), c.clone(), n, sender));
+        commanded = asked.map(|a| (governed, a));
     }
     if service_path == crate::oidc::AUTHORIZE_PATH {
         let Some(client) = lend.terms.sign_in_with_svrngs.as_ref() else {
@@ -2042,10 +2051,9 @@ pub(crate) async fn lend_for(
         matches!(who, Who::Member(_)) && asker.host.is_none() && req.method() == Method::GET;
     let takes = takes && req.headers().contains_key(named::BLOB_HEADER);
     let named = takes.then(|| (reading.cloned(), asker.group.clone()));
-    // The lender's and each required house's approval, composed by eudoxia, after every wait (APP_CONTRACT); again at
-    // the handoff ([`handoff`]).
-    if let Some(commanded) = commanded {
-        approved(door, &lend, commanded, actor)?;
+    // Eudoxia's group door on the command, after every wait (APP_CONTRACT); again at the handoff ([`handoff`]).
+    if let (Some(commanded), Some((.., Some(sender)))) = (commanded, &frozen) {
+        approved(door, &lend, commanded, sender)?;
     }
     let Asker { group, person, .. } = &asker;
     let known = (group.clone(), person.clone(), asker.actor.clone());
@@ -2361,32 +2369,37 @@ fn tell_share(headers: &mut HeaderMap, share: Option<u64>) {
     }
 }
 
-/// A governed command as admitted: its resource, its declaration and its key's value, judged again at the handoff.
-type Frozen = (crate::lend::Program, crate::lend::Command, Option<i64>);
+/// A governed command as admitted: its resource, declaration, key's value and sender, judged again at the handoff.
+type Frozen = (
+    crate::lend::Program,
+    crate::lend::Command,
+    Option<i64>,
+    Option<governed::house::Sender>,
+);
 
 /// Whether it is shared, a hash it takes for the store, and a governed command as admitted.
 type Carried = (bool, Option<(Option<Label>, String)>, Option<Frozen>);
 
-/// The lender's and each house's answer on `commanded`, composed by eudoxia: none, or the refusal.
+/// Eudoxia's group door on `commanded` by `sender`: none, or the refusal.
 fn approved(
     door: &Door,
     lend: &Lend,
     (governed, asked): (&crate::lend::Governed, governed::Asked<'_>),
-    actor: &str,
+    sender: &governed::house::Sender,
 ) -> Result<(), Response> {
-    let me = hex::encode(door.key);
+    let (me, actor) = (hex::encode(door.key), sender.person.as_str());
     let now = unix_now().ok_or_else(|| "this computer's clock can't be read".to_string());
-    let judged =
-        now.and_then(|now| governed::house::judged(&door.rail, &me, (governed, asked), actor, now));
+    let judged = now
+        .and_then(|now| governed::house::judged(&door.rail, &me, (governed, asked), sender, now));
     match judged {
         Ok(None) => Ok(()),
         Ok(Some(no)) => {
-            tracing::info!(target: "door", actor, lend = %lend.name, no, "door: refused — not every party it requires approves this command");
-            let words = format!(
-                "{no} not approved {} of {} for you",
-                asked.0.verb, lend.name
-            );
-            Err(refuse(Kind::Closed, words))
+            tracing::info!(target: "door", actor, lend = %lend.name, no, "door: refused — a group on its path kept this command out, each reason said");
+            let verb = asked.0.verb.as_str().replace('_', " ");
+            Err(refuse(
+                Kind::Closed,
+                format!("{} won’t take “{verb}” from you: {no}.", lend.name),
+            ))
         }
         Err(why) => {
             tracing::warn!(target: "door", actor, lend = %lend.name, why, "door: refused — a party it requires can't be judged");
@@ -2406,7 +2419,7 @@ fn handoff(
     if let Some(cut) = watched.and_then(|(w, until)| standing(door, lend, w, *until)) {
         return Err(cut.said(door, lend));
     }
-    let Some((resource, command, n)) = frozen else {
+    let Some((resource, command, n, sender)) = frozen else {
         return Ok(());
     };
     let live = udp::live(door, lend).map_err(|why| refuse(Kind::Closed, why))?;
@@ -2425,9 +2438,9 @@ fn handoff(
         tracing::info!(target: "door", actor, lend = %lend.name, "door: refused at the handoff — the command, or where it goes, is no longer declared as admitted");
         return Err(refuse(Kind::Closed, NO_LONGER));
     };
-    match governed.requires.is_empty() {
-        true => Ok(()),
-        false => approved(door, &live, (governed, (command, *n)), actor),
+    match sender {
+        None => Ok(()),
+        Some(sender) => approved(door, &live, (governed, (command, *n)), sender),
     }
 }
 

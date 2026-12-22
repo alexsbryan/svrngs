@@ -1,16 +1,17 @@
 # Vendored: canon, as plain JavaScript
 
-House rules decides nothing itself: every answer is canon-core's. This is
-canon-core, with the door's reader of a house's approvals
-(`apps/house-rules/reader`, canon-institution's reading of the room a house
-adopted), at canon release 0.8.0 and 35 commits on, the commit that reader
-pins, built to wasm and through binaryen's `wasm2js` to one JavaScript module, so it runs under a carried page's
+House rules decides nothing itself: every answer is the build the door asks.
+This is Eudoxia's group fold, through octavia, with canon-core judging each
+proposal inside it, and House rules' reader of a house's record
+(`apps/house-rules/reader`), at the octavia that reader pins and the canon
+that octavia names, built to wasm and through binaryen's `wasm2js` to one JavaScript module, so it runs under a carried page's
 policy, which grants no `'wasm-unsafe-eval'` (svrn-docs
 `rings/current/WHAT_RUNS_AS_YOU.md` §6). Nothing is fetched at run time.
 
 | | |
 |---|---|
-| canon | `d980fa59339dd4898e3f972bdf5401da46ba5fc3`, release 0.8.0 and 35 commits after tag `v0.8.0` (github.com/alexsbryan/canon), as `apps/house-rules/reader/Cargo.toml` pins it |
+| octavia | `41b0d1242fe4f0cdd3fc2d692a968814d50137a0` (github.com/alexsbryan/octavia), as `apps/house-rules/reader/Cargo.toml` and `apps/house-rules/build/Cargo.toml` pin it; Eudoxia `c0e917e3b27cedf67c7adf112f8f0a7c93955824` through it (`apps/house-rules/build/Cargo.lock`) |
+| canon | `78ded060714dea982860fcfb13d7efcc3db2c6d0`, release 0.8.0 and 47 commits after tag `v0.8.0` (github.com/alexsbryan/canon), the commit octavia names (`apps/house-rules/build.sh` `PIN`) |
 | built by | `apps/house-rules/build.sh --vendor`, from `apps/house-rules/build/` |
 | with | rustc 1.95.0, `wasm32-unknown-unknown`; binaryen 133 (`wasm-opt`'s lowerings, then `wasm2js -O`) |
 | proven | canon's 18 fixture replays, every step equal across canon-cli, the wasm and this file; the reader's cases (`apps/house-rules/reader/cases.json`) answered alike by the reader, the wasm and this file; canon's governance bar and canon-core's tests, its share rule's among them, all at that commit (`apps/house-rules/build.sh`; first proven at 0.3.0 in svrn-docs `rings/demo/runs/canon/2026-10-16/`) |
@@ -25,7 +26,7 @@ byte changed:
 
 | file | sha256 |
 |---|---|
-| `canon.js` | `3a1115d2f5252f7323f194559832ed35939b3a46aaeef0f506420a4a347ade22` |
+| `canon.js` | `e181d2fd3cf00c3dfd9c0bda20bb5fb1d33c231a07a2c8c7d8a53e087c6cc12e` |
 | `call.mjs` | `b869be78c4b4682151e640680c32ac8c95b1cab3ad46e2e72fb92c2a96cc7952` |
 | `LICENSE` | `0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0` |
 

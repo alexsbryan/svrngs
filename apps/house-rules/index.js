@@ -4,7 +4,7 @@
 // what's proposed with Agree and Object, and a way to propose one. It reads
 // the group at its own origin, `svrngs/acts`, and writes there; svrngs writes
 // each entry as you. Nothing here decides: house.js hands what it read to
-// canon, the vendored build, and this page says canon's answers in the
+// the vendored build the door asks too, and this page says its answers in the
 // house's words, never canon's own (scope, ratification, commitment, act).
 // An entry another person's computer wrote says so: "dee, through cy’s
 // computer" (gv-via; Money's words, apps/expenses/index.js).
@@ -119,15 +119,6 @@ function draw(read) {
       el('p', uncounted),
       el('ul', '', ...view.dropped.map((d) => el('li', dropped(d)))),
     );
-  if (view.ungoverned.length)
-    notes.append(
-      el(
-        'p',
-        `${view.ungoverned.length === 1 ? 'One entry' : `${view.ungoverned.length} entries`} took no effect: whoever wrote it had no say over it then.`,
-      ),
-    );
-  if (view.bootstrap.length || view.unattended.length)
-    notes.append(el('p', 'Some entries took effect before anyone in your house had a say.'));
 
   if (!view.rule) {
     trace('asking how the house decides');
@@ -256,6 +247,7 @@ function draw(read) {
     'A request from something you lend: ',
     Object.assign(el('input'), { id: 'request' }),
   );
+  const UNSURE = 'What was written about this reads two ways, so it isn’t decided yet.';
   const NOT_YET = ' It isn’t before your house yet: press Put it before your house. ';
   // Each approval proposed and not yet before the house, put there by its own press, never by the page itself.
   const unplaced = (u) =>
@@ -273,6 +265,9 @@ function draw(read) {
   const change = (c) => `Change how your house decides: ${how(c.rule)}`;
   const proposed = [
     ...view.rules.filter((c) => c.status.status === 'proposed').map((c) => [c.text, c]),
+    ...view.rules
+      .filter((c) => c.status.status === 'unsure')
+      .map((c) => [c.text, c, el('p', UNSURE)]),
     ...view.changes.filter((c) => c.verdict.verdict === 'proposed').map((c) => [change(c), c]),
     ...r.proposed.map((c) => [`Approve commands on shared things this way: ${how(c.rule)}`, c]),
     ...r.approvals
@@ -283,7 +278,7 @@ function draw(read) {
   // One person's objection stops it, or, under a share of the house, too
   // many objected or left for it to be agreed; canon says which by `by`.
   const stopped = (p, s) => {
-    if (s.by) return `${cap(who(s.by.replace(/^human:/, ''), null))} objected: “${s.why}”`;
+    if (s.by) return `${cap(who(s.by, null))} objected: “${s.why}”`;
     const against = p.said
       .filter((x) => !x.agrees)
       .map((x) => `${cap(who(x.by, x.via))}: “${x.why}”`);

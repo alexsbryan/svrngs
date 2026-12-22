@@ -1,52 +1,46 @@
 // House rules' laws (row canon-house; svrn-docs rings/current/CANON_IN_SVRNGS.md
-// §3, §8): what the glue (house.js) hands canon, and what it hands back, held
-// against canon itself — the vendored build, run under node as the page runs
-// it. Each law is red on a plant its commit names.
+// §3, §8): what the glue (house.js) hands the build the door asks, and what it
+// hands back, held against that build itself (vendor/canon.js, Eudoxia's group
+// fold with canon judging inside it), run under node as the page runs it.
+// Each law is red on a plant its commit names.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { bind } from './vendor/call.mjs';
 import * as canonJs from './vendor/canon.js';
-import {
-  CHOICES,
-  OFFERS,
-  ROOT,
-  agree,
-  decide,
-  fold,
-  human,
-  membership,
-  object,
-  payload,
-  propose,
-  recorded,
-} from './house.js';
+import { CHOICES, OFFERS, agree, decide, fold, object, payload, propose } from './house.js';
 
 const call = bind(canonJs);
 const G = 'g1';
 const DAY = 86_400;
-const span = (person, joined = null, left = null) => ({ person, joined, left });
+const key = (person) => `${person}-key`;
+const human = (person) => `human:${person}`;
+const span = (person, joined = null, left = null) => ({
+  person,
+  joined,
+  left,
+  person_key: key(person),
+});
 const founders = (...people) => people.map((p) => span(p));
 let n = 0;
+/** An entry as svrngs admits one, `payload` written by `person`'s computer for `as`: signed by that computer's key. */
+const entry = (ts, person, payload, as) => ({
+  id: `r${++n}`,
+  actor: `${person}-device`,
+  seq: n,
+  ts_unix: ts,
+  person,
+  person_key: key(person),
+  on_behalf_of: as,
+  voided: false,
+  payload,
+});
 /** A record of House rules, `act` written by `person`'s computer for `as`. */
-const rec = (ts, person, act, as = person) => ({
-  id: `r${++n}`,
-  ts_unix: ts,
-  person,
-  on_behalf_of: as,
-  voided: false,
-  payload: payload(act),
-});
+const rec = (ts, person, act, as = person) => entry(ts, person, payload(act), as);
 /** The same, without the page's check of what it writes: what a changed page could record. */
-const raw = (ts, person, act, as = person) => ({
-  id: `r${++n}`,
-  ts_unix: ts,
-  person,
-  on_behalf_of: as,
-  voided: false,
-  payload: { kind: 'act', app: 'canon', act },
-});
+const raw = (ts, person, act, as = person) =>
+  entry(ts, person, { kind: 'act', app: 'canon', act }, as);
 const read = (spans, ops) => ({
   you: spans[0].person,
   group: G,
@@ -54,13 +48,28 @@ const read = (spans, ops) => ({
   spans,
   ops,
 });
-/** canon's id for `act` recorded at `ts` for `by`. */
+/** The id the page names `act` recorded at `ts` for `by` by: canon's, made by their name, as every page makes it. */
 const idOf = (ts, by, act) =>
   JSON.parse(call({ call: 'act', kind: act, ts_unix: ts, actor: human(by) })).id;
+/** What a page before Eudoxia derives (house.js at e87c00941:66-84, :268-307): the house's membership, then each act
+ * as its writer's name, handed to canon. */
+const before = (spans, ops, now) => {
+  const house = `house:${G}`;
+  const mint = (kind, ts, actor) => call({ call: 'act', kind, ts_unix: ts, actor }).trim();
+  const members = [mint({ op: 'grant', holder: house, scope: 'house' }, 0, house)];
+  for (const s of spans)
+    members.push(
+      mint({ op: 'grant', holder: human(s.person), scope: 'house' }, s.joined ?? 1, house),
+    );
+  const order = (a, b) => JSON.parse(a).ts_unix - JSON.parse(b).ts_unix || (a < b ? -1 : 1);
+  const acts = ops.map((o) => mint(o.payload.act, o.ts_unix, human(o.on_behalf_of ?? o.person)));
+  return call({ call: 'derive', acts: [...members.sort(order), ...acts].join('\n'), now });
+};
+
 const QUIET = propose('Quiet hours are 10pm to 7am');
 const status = (view, id) => view.rules.find((r) => r.id === id)?.status.status;
 
-test('canon’s actor is the record’s person, never the act’s text; another computer’s writing is said as via', () => {
+test('an act is its writer’s, never its text’s; another computer’s writing for someone is never theirs alone', () => {
   const spans = founders('ana', 'bo', 'kim');
   const q = idOf(2000, 'ana', QUIET);
   const ops = [
@@ -73,20 +82,14 @@ test('canon’s actor is the record’s person, never the act’s text; another 
   assert.equal(status(view, q), 'proposed', 'kim’s act naming bo is not bo’s agreement');
   assert.deepEqual(
     view.dropped.map((d) => [d.by, d.why]),
-    [['kim', 'it speaks as human:bo, not as kim, who wrote it']],
+    [['kim', 'it speaks as someone other than who wrote it']],
   );
   const through = fold(call, read(spans, [...ops, rec(2300, 'kim', agree(q), 'bo')]), 3000);
+  // Tied to kim's key, not bo's: it could be bo's agreement or nobody's, so the rule waits, as at the door.
   assert.equal(
     status(through, q),
-    'active',
-    'bo’s agreement, written through kim’s computer, is bo’s',
-  );
-  assert.deepEqual(
-    through.rules[0].said.map((s) => [s.by, s.via]),
-    [
-      ['kim', null],
-      ['bo', 'kim'],
-    ],
+    'unsure',
+    'bo’s agreement, written through kim’s computer, leaves the rule undecided',
   );
 });
 
@@ -104,7 +107,7 @@ test('a rule’s standing is the build’s, never counted in the page', () => {
   // Three of three agree by the end, and canon refuses it: kim objected first.
   assert.deepEqual(
     view.rules.map((r) => r.status),
-    [{ status: 'refused', at: 2010, by: 'human:kim', why: 'It is too early for the night shift.' }],
+    [{ status: 'refused', by: 'kim', why: 'It is too early for the night shift.' }],
   );
 });
 
@@ -145,7 +148,7 @@ test('an act that speaks as the house, or as anyone but its writer, is refused',
   assert.equal(status(view, q), 'active');
   assert.deepEqual(
     view.dropped.map((d) => d.why),
-    [`it speaks as house:${G}, not as dee, who wrote it`],
+    ['it speaks as someone other than who wrote it'],
   );
 });
 
@@ -158,12 +161,7 @@ test('under “unless someone objects”, a person’s objection counts', () => 
     rec(2100, 'bo', object(q, 'Not on Fridays.')),
   ];
   const view = fold(call, read(spans, ops), 2000 + 3 * DAY);
-  assert.deepEqual(view.rules[0].status, {
-    status: 'refused',
-    at: 2100,
-    by: 'human:bo',
-    why: 'Not on Fridays.',
-  });
+  assert.deepEqual(view.rules[0].status, { status: 'refused', by: 'bo', why: 'Not on Fridays.' });
 });
 
 test('a past rule keeps its agreement when someone joins later', () => {
@@ -191,54 +189,29 @@ test('a name with a dot is a person, never a corner of someone else’s', () => 
   const view = fold(call, read(spans, ops), 3000);
   assert.equal(status(view, q), 'active', 'jo.b’s agreement counts');
   assert.deepEqual(view.deciding, ['ana', 'jo.b']);
-  const scopes = membership(call, G, spans).map((l) => JSON.parse(l).scope);
-  assert.ok(
-    scopes.every((s) => s === ROOT),
-    `the house writes one scope, never a person’s own: ${scopes}`,
-  );
 });
 
-test('the house’s acts are the same, ids included, however its people are listed', () => {
-  const spans = [span('ana'), span('bo', 1500), span('cy', 1600, 1700), span('cy', 1800)];
-  const once = membership(call, G, spans);
-  assert.deepEqual(membership(call, G, [...spans].reverse()), once);
-  assert.deepEqual(
-    once.map((l) => JSON.parse(l)).map((a) => [a.ts_unix, a.op, a.holder]),
-    [
-      [0, 'grant', `house:${G}`],
-      [1, 'grant', 'human:ana'],
-      [1500, 'grant', 'human:bo'],
-      [1600, 'grant', 'human:cy'],
-      [1700, 'withdraw', 'human:cy'],
-      [1800, 'grant', 'human:cy'],
-    ].sort((a, b) => a[0] - b[0]),
-  );
+test('what the house holds is the same, ids included, however its people are listed', () => {
+  const spans = [span('ana'), span('bo', 1500), span('cy', 1600, 1700), span('dee', 1800)];
+  const q = idOf(2000, 'ana', QUIET);
+  const ops = [
+    rec(1000, 'ana', decide('most')),
+    rec(2000, 'ana', QUIET),
+    rec(2100, 'bo', agree(q)),
+  ];
+  const once = fold(call, read(spans, ops), 3000);
+  const reversed = fold(call, { ...read(spans, ops), spans: [...spans].reverse() }, 3000);
+  assert.deepEqual(reversed.rules, once.rules);
+  assert.deepEqual(reversed.rule, once.rule);
 });
 
-test('the house’s seat is the only one taken open', () => {
-  const lines = membership(call, G, founders('ana', 'bo'));
-  const acts = lines.map((l) => JSON.parse(l));
-  const canon = call({
-    call: 'derive',
-    acts: [
-      ...lines,
-      call({ call: 'act', kind: decide('consent'), ts_unix: 1000, actor: 'human:ana' }).trim(),
-    ].join('\n'),
-    now: 3000,
-  });
+test('an entry dated at or before the house began is not counted', () => {
+  const view = fold(call, read(founders('ana'), [rec(1, 'ana', QUIET)]), 3000);
   assert.deepEqual(
-    canon.bootstrap.map(([id]) => id),
-    [acts[0].id],
-    'the house’s own grant, and nothing else',
+    view.dropped.map((d) => d.why),
+    ['it is dated before your house began'],
   );
-  assert.ok(
-    acts.slice(1).every((a) => a.ts_unix > acts[0].ts_unix),
-    'every person’s grant after the house’s',
-  );
-  assert.equal(
-    recorded(read(founders('ana'), [rec(1, 'ana', QUIET)])).dropped[0].why,
-    'it is dated before your house began',
-  );
+  assert.deepEqual(view.rules, []);
 });
 
 // A key canon's own CLI bound to human:bo (`canon identify`, canon 0.3.0),
@@ -253,7 +226,7 @@ const BO_KEY = {
   sig: 'U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgCEEQLVJ4AMAERkzr6HzTQFLh/eQn1LbQNz5XueQQHvEAAAAFY2Fub24AAAAAAAAABnNoYTUxMgAAAFMAAAALc3NoLWVkMjU1MTkAAABAgk1OJMq5U0ADTsuBrFWOpV8SArnpkM0/7hhLGaa5CBjhPT7K8NlB7zADnd1E3vCx44wFO72xxRGruKvZAMrNCQ==',
 };
 
-test('no key is bound: the page writes none, and one in the record is not counted', () => {
+test('no key is bound: the page writes none, and one in the record is set aside, and said', () => {
   assert.throws(() => payload({ op: 'key', keys: BO_KEY.keys }), /never writes key/);
   const spans = founders('ana', 'bo');
   const q = idOf(2000, 'ana', QUIET);
@@ -266,9 +239,42 @@ test('no key is bound: the page writes none, and one in the record is not counte
   const view = fold(call, read(spans, ops), BO_KEY.ts_unix + 1);
   assert.equal(status(view, q), 'active', 'bo’s agreement still counts');
   assert.deepEqual(
-    view.dropped.map((d) => d.why),
-    ['it binds a key to a name, which House rules never does'],
+    view.dropped.map((d) => [d.id, d.by, d.why]),
+    [[ops[2].id, 'bo', 'it ties a sign-in to a name, which House rules never checks']],
+    'set aside as canon finds it unverified, and said',
   );
+});
+
+test('an answer the page writes is read by a page from before Eudoxia', () => {
+  // Others' computers may run an older page: every answer this one writes must name what that page names.
+  const spans = founders('ana', 'bo');
+  const ops = [rec(1000, 'ana', decide('most')), rec(2000, 'ana', QUIET)];
+  const q = fold(call, read(spans, ops), 2001).rules[0].id;
+  ops.push(rec(2100, 'bo', agree(q)));
+  const old = before(spans, ops, 3000);
+  const quiet = old.commitments.find((c) => c.text === QUIET.text);
+  const yes = old.positions.find((p) => p.about === quiet.id);
+  assert.equal(yes?.position.pull, 'toward', 'bo’s yes reaches the rule there');
+  assert.equal(status(fold(call, read(spans, ops), 3000), q), 'active', 'and here');
+});
+
+test('a setting put where nobody in the house has a say binds nothing, and is said', () => {
+  // Typed by hand into Propose a rule (index.js), its scope outside the house: the fold never reads it in force.
+  const spans = founders('ana', 'bo');
+  const lends = propose(
+    'eudoxia.group-setting/1 {"scope":"lends","value":{"limit":{"at_once":1}}}',
+  );
+  const inside = propose(
+    'eudoxia.group-setting/1 {"scope":"house.lends","value":{"limit":{"at_once":1}}}',
+  );
+  const ops = [rec(1000, 'ana', decide('most')), rec(2000, 'ana', lends), rec(2100, 'ana', inside)];
+  const view = fold(call, read(spans, ops), 3000);
+  assert.deepEqual(
+    view.dropped.map((d) => [d.id, d.why]),
+    [[ops[1].id, 'it is about something nobody in your house decides']],
+    'outside the house: no effect, and said',
+  );
+  assert.equal(view.rules.length, 1, 'inside the house: a proposal like any other');
 });
 
 test('the house is never said as a person', () => {
@@ -279,7 +285,7 @@ test('the house is never said as a person', () => {
     3000,
   );
   assert.deepEqual(view.deciding, ['ana', 'bo']);
-  for (const list of [view.unattended, view.bootstrap, view.ungoverned]) assert.deepEqual(list, []);
+  assert.deepEqual(view.dropped, []);
 });
 
 test('no draw, rotation or subsidiarity is offered: canon 0.5.0 counts the house in their pools', () => {
@@ -293,21 +299,20 @@ test('no say over the house is granted or taken but by joining and leaving', () 
   for (const op of ['grant', 'withdraw']) assert.ok(!OFFERS.includes(op), `${op} is offered`);
   const spans = founders('ana', 'bo');
   const q = idOf(3000, 'ana', QUIET);
-  const bos = membership(call, G, spans)
-    .map((l) => JSON.parse(l))
-    .find((a) => a.holder === human('bo')).id;
   const ops = [
     rec(1000, 'ana', decide('consent')),
-    raw(1500, 'ana', { op: 'grant', holder: human('dee'), scope: ROOT }),
-    raw(1600, 'ana', { op: 'revert', targets: [bos] }),
-    raw(1700, 'ana', { op: 'withdraw', holder: human('bo'), scope: ROOT }),
+    raw(1500, 'ana', { op: 'grant', holder: human(key('dee')), scope: 'house' }),
+    raw(1700, 'ana', { op: 'withdraw', holder: human(key('bo')), scope: 'house' }),
     rec(3000, 'ana', QUIET),
     rec(3100, 'dee', object(q, 'Too strict.')),
   ];
   const view = fold(call, read(spans, ops), 3000 + 3 * DAY);
   assert.equal(status(view, q), 'active', 'dee was given no say');
   assert.deepEqual(view.deciding, ['ana', 'bo'], 'bo was stood down by nobody');
-  assert.equal(view.dropped.length, 3);
+  assert.deepEqual(
+    view.dropped.map((d) => d.why),
+    Array(2).fill('it gives or takes a say in the house, which only joining or leaving it does'),
+  );
 });
 
 for (const [chose, to] of [
@@ -330,7 +335,7 @@ for (const [chose, to] of [
     const view = fold(call, read(spans, ops), 7000);
     assert.equal(
       view.changes.find((x) => x.id === c)?.verdict.verdict,
-      'ratified',
+      'active',
       'the three change their rule',
     );
     assert.deepEqual(view.rule, change.rule);
@@ -374,7 +379,7 @@ test('one answer has one clock: an agreement timed ahead of the browser’s cloc
     rec(2100, 'bo', agree(c)),
   ];
   const view = fold(call, read(spans, ops), 2099);
-  assert.equal(view.changes.find((x) => x.id === c)?.verdict.verdict, 'ratified');
+  assert.equal(view.changes.find((x) => x.id === c)?.verdict.verdict, 'active');
   assert.deepEqual(
     view.rule,
     change.rule,
@@ -396,9 +401,9 @@ test('an answer the page could not read is said as unread, never as a house whos
   );
 });
 
-test('every decision the glue makes is traced, and what canon refused is traced in canon’s own words', () => {
+test('every decision the glue makes is traced, what isn’t counted with why', () => {
   // AGENTS.md 1: what the page says to a person is also said, at debug, to
-  // whoever reads why; an act canon would not build keeps canon's error (#210).
+  // whoever reads why (#210).
   const traced = [];
   const trace = (what, fields) => traced.push([what, fields]);
   const spans = founders('ana', 'bo', 'kim');
@@ -416,24 +421,22 @@ test('every decision the glue makes is traced, and what canon refused is traced 
     traced.filter(([what]) => what === 'not counted').map(([, f]) => f),
     [
       {
-        id: speaks.id,
-        by: 'kim',
-        via: null,
-        why: 'it speaks as human:bo, not as kim, who wrote it',
-      },
-      {
         id: refused.id,
         by: 'bo',
         via: null,
         why: 'this version of House rules can’t read it',
-        canon: 'canon: missing field `text`',
+      },
+      {
+        id: speaks.id,
+        by: 'kim',
+        via: null,
+        why: 'it speaks as someone other than who wrote it',
       },
     ],
   );
-  assert.deepEqual(traced.find(([what]) => what === 'canon asked')?.[1], {
+  assert.deepEqual(traced.find(([what]) => what === 'fold asked')?.[1], {
     asked: 2099,
     at: agreed.ts_unix,
-    newest: agreed.ts_unix,
   });
   assert.deepEqual(traced.find(([what]) => what === 'how the house decides')?.[1], {
     rule: { rule: 'majority' },

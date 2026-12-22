@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 
 use canon_core::{Act, ActKind, Log, Scope, Seat};
+use octavia::group::{self, Caution, Learned};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -107,11 +108,12 @@ enum Request {
         ts_unix: i64,
         actor: String,
     },
-    /// A house's commands room, read by the door's own reader (apps/house-rules/reader `room`), from svrngs's answer.
-    Room {
+    /// A house read at `at` by the door's build: the group fold of House rules' reader `record`, its commands room, and
+    /// each entry as read.
+    Group {
         group: String,
         entries: Vec<Value>,
-        spans: Vec<house_rules_reader::Span>,
+        spans: Value,
         at: i64,
     },
     /// `canon replay <dir> --json`: a scenario over a seed, step by step.
@@ -186,17 +188,21 @@ fn answer(r: Request) -> Result<Value, String> {
             let line = Log::from_acts(vec![Act::new(kind, ts_unix, actor)]).render();
             Ok(json!(line))
         }
-        Request::Room {
-            group,
+        Request::Group {
+            group: name,
             entries,
             spans,
             at,
         } => {
-            let room = house_rules_reader::room(&group, &entries, &spans, at)?;
-            let each =
-                |(id, command, status)| json!({ "id": id, "command": command, "status": status });
-            let approvals: Vec<_> = room.iter().flatten().cloned().map(each).collect();
-            Ok(json!({ "adopted": room.is_some(), "approvals": approvals }))
+            let record = house_rules_reader::record(&name, entries, spans)?;
+            let (state, _) = group::fold(&record, at, &Learned::default(), Caution::Light);
+            let room = match group::room(&state) {
+                Ok(room) => {
+                    json!({ "adopted": room.is_some(), "approvals": room.unwrap_or_default() })
+                }
+                Err(reason) => json!({ "unread": house_rules_reader::why(reason) }),
+            };
+            Ok(json!({ "state": state, "room": room }))
         }
         #[cfg(feature = "replay")]
         Request::Replay { seed, scenario } => {

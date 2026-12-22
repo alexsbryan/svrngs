@@ -12,13 +12,13 @@ svrngs-core = { workspace = true }
 svrngs-contract = { workspace = true }
 # An app database's calls between members, as svrngs-db writes them.
 postcard = { version = "1.1.3", default-features = false, features = ["alloc"] }
-# The community profile decides who may use a lend and what an app may write.
-eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "be02c5ff0cca4b6218557a8072a75bdf6cbdc2f3" }
-# House rules' reader of a house's command approvals, for a governed lend that requires a house
+# The community profile decides who may use a lend and what an app may write; as svrngs-core names it.
+eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", branch = "main" }
+# House rules' reader: a house's record as octavia reads it for Eudoxia's group door, for a governed lend
 # (door/governed/house.rs): pure, the app's own, linked as Give's fold is (DESIGN, "Give").
 house-rules-reader = { path = "../../apps/house-rules/reader" }
-# Composes the owner's and each house's approval of that command (door/governed/compose.rs), as svrngs-core pins it.
-eudoxia = { git = "https://github.com/alexsbryan/eudoxia", rev = "be02c5ff0cca4b6218557a8072a75bdf6cbdc2f3", default-features = false }
+# canon, Eudoxia's group door and its kernel, through octavia alone (door/governed/house.rs): one canon, one Eudoxia.
+octavia = { git = "https://github.com/alexsbryan/octavia", rev = "41b0d1242fe4f0cdd3fc2d692a968814d50137a0" }
 svrngs-runtime = { workspace = true }
 # Each carried app's database in each group, which the node owns as it owns
 # the runtime (svrn-docs rings/current/APP_STATE.md §10).
@@ -220,8 +220,6 @@ iroh-relay = { version = "=1.6.0", features = ["server"] }
 # The conformance canary keeps the door's `carriage` lines beside what the
 # browser saw (u5-11): the subscriber the command itself uses.
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-# The makerspace's House rules entries in the airlock test (tests/door/airlock.rs), minted and named as canon does.
-canon-core = { git = "https://github.com/alexsbryan/canon", rev = "d980fa59339dd4898e3f972bdf5401da46ba5fc3" }
 # The scale instrument (tests/scale.rs) reads its own processor time with
 # `getrusage`, which std does not offer; libc is already in the lock.
 libc = "0.2"

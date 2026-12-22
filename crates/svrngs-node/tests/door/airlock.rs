@@ -5,6 +5,7 @@
 use std::net::SocketAddr;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use octavia::canon_core;
 use svrngs_core::alpn::Alpn;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 

@@ -18,6 +18,7 @@ import { test } from 'node:test';
 
 import { launch } from '../../web/tests/page.mjs';
 import { HANG_GUARD_MS } from '../../web/tests/timing.mjs';
+import { acts, founders, written } from './served.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
 const ROOT = join(HERE, '../..');
@@ -44,29 +45,19 @@ const TYPES = {
 async function serve(spans) {
   const policy = await carriedPolicy();
   const ops = [];
-  let n = 0;
   const server = http.createServer(async (req, res) => {
     res.setHeader('content-security-policy', policy);
     const you = req.headers['x-person'];
     const path = new URL(req.url, 'http://app').pathname;
     if (path === '/svrngs/acts') {
-      if (req.method === 'GET') {
-        const people = spans.filter((s) => s.left == null).map((s) => s.person);
+      if (req.method === 'GET')
         return res
           .writeHead(200, { 'content-type': 'application/json' })
-          .end(JSON.stringify({ you, group: 'house1', people, spans, ops }));
-      }
+          .end(JSON.stringify(acts(you, spans, ops)));
       let body = '';
       for await (const chunk of req) body += chunk;
       const { op } = JSON.parse(body);
-      ops.push({
-        id: `op${++n}`,
-        ts_unix: Math.floor(Date.now() / 1000),
-        person: req.headers['x-computer'] ?? you,
-        on_behalf_of: you,
-        voided: false,
-        payload: op,
-      });
+      ops.push(written(ops, req.headers['x-computer'] ?? you, you, op));
       return res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
     }
     const file =
@@ -89,12 +80,7 @@ async function serve(spans) {
 
 for (const engine of ['chromium', 'webkit']) {
   test(`the page loads under a carried policy, reads the house and writes a choice (${engine})`, async () => {
-    const founders = ['ana', 'bo', 'cy', 'dee'].map((person) => ({
-      person,
-      joined: null,
-      left: null,
-    }));
-    const server = await serve(founders);
+    const server = await serve(founders('ana', 'bo', 'cy', 'dee'));
     const { context, close } = await launch(engine);
     const errors = [];
     try {

@@ -1220,31 +1220,41 @@ Ordinary sync still asks for missing twins and advances its marks as before.
 
 **House rules** is the carried app where a house decides its rules
 (`apps/house-rules/`, brought as `House-rules`; `apps/house-rules/README.md`).
-canon-core, built to plain JavaScript, decides every answer on it: what is
-a rule, what waits, who has a say. svrngs carries its entries and vouches
-for who wrote them. It reads one kind of rule only, and only for a lend that
-asks: a governed lend's `requires` names the groups whose approval each
-exact command needs as well as its lender's (svrn-docs
-`rings/current/HOUSE_ACCESS_RIGOR.md` §3). For each command the door reads
-that group's House rules entries and hands them, with who stood when, to
-House rules' own reader (`apps/house-rules/reader`, pure, linked as Give's fold
-is): canon's institution reader (canon 0.8.0 `adopted`) in the room
-`house.commands` the house adopted it for, so an approval is adopted or
-lifted there only as the procedure the house chose for that room says, never
-by undoing that procedure under the older reading; an approval is a rule whose text is
-canonical JSON naming the lender, resource, verb, key and people, and
-nothing else counts. The door matches those to the lend, and eudoxia
-composes the lender's yes and each house's answer when the command is
-admitted, and again once its connection to the service is open, last before
-it is handed over (door.rs `handoff`): a withdrawal the door knows of by
-then sends nothing, and one after the handoff is said as sent, since the
-command may have run (`crates/svrngs-node/src/door/governed/`). House rules' page reads the room with the same reader, built into its JavaScript with canon, so the page never shows an approval the door would not keep. A listed key names no person, so
-it sends a governed lend no command. The house's people
-are the house: from `spans`, every computer builds canon's own grants of a
-say in memory — a `house:<group>` grant at each `joined`, a withdrawal at
-each `left` — and records none of them. The first person to open it answers
-"How does your house decide its rules?", and that answer is itself a rule
-the house can change.
+Eudoxia's group fold, with canon-core judging each proposal inside it, built
+to plain JavaScript, decides every answer on it: what is a rule, what waits,
+who has a say. svrngs carries its entries and vouches for who wrote them. It
+reads one kind of rule only, and only for a governed lend: its `requires`
+names the groups whose approval each exact command needs as well as its
+lender's (svrn-docs `rings/current/HOUSE_ACCESS_RIGOR.md` §3). Eudoxia
+decides, svrngs states and performs: for each command the door hands
+Eudoxia's group door, through octavia (`group::replay`, the one crate that
+knows both canon and Eudoxia), the lend, the command, and the House rules
+entries of each group on its path with who stood when, as House rules' reader
+(`apps/house-rules/reader`, pure, linked as Give's fold is) shapes them. The
+path is the groups the lend requires, and the group a member or guest came
+through, which narrows it by what it decided: its door (no guests, how many
+at once) and its turns (the most one asking may ask) always, a setting that
+shrinks the lender's offer for its own people only on the lender's yes in
+the record. svrngs hands no group more: the rest is said, never enforced.
+The door counts nobody's use for a group, so a limit on how many at once
+that binds is unknown, never none. The lender's own use comes through no
+group's door. A group whose record is not held here is missing, never a yes;
+where the record's readings differ, the answer is unknown. An approval is a
+rule whose text is Eudoxia's canonical JSON naming the lender, resource,
+verb, key and people, placed in the room `house.commands` the house adopted
+a procedure for; a seat in a job keeping the verb lets a command in at a
+group the lend requires as an approval does. The door asks when the command
+is admitted, and again once its connection to the service is open, last
+before it is handed over (door.rs `handoff`): a withdrawal the door knows of
+by then sends nothing, and one after the handoff is said as sent, since the
+command may have run (`crates/svrngs-node/src/door/governed/`). House rules'
+page reads what is in force, each proposal and the commands room from the
+same octavia build (`apps/house-rules/build`), so the page never shows an
+approval the door would not keep. A listed key names no person, so it sends
+a governed lend no command. The house's people are the house: from `spans`,
+the fold gives each person a say from joining to leaving, and nobody writes
+one. The first person to open it answers "How does your house decide its
+rules?", and that answer is itself a rule the house can change.
 
 **Give** is the app a group keeps: an app whose state is one directory runs
 on one member's computer at a time, in rootless Podman from the app's own

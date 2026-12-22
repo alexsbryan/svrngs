@@ -32,8 +32,8 @@ getrandom = "0.3"
 # Its refusals' words, each with the word whose status it answers at (contract/svrngs.yaml `SqlWord`).
 svrngs-contract = { workspace = true }
 # Who may change an owned row, Eudoxia's rule (svrn-docs APP_STATE §4, "Who
-# may write which row"), at the pin svrngs-node and svrngs-core hold.
-eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "be02c5ff0cca4b6218557a8072a75bdf6cbdc2f3" }
+# may write which row"), as svrngs-core names it.
+eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", branch = "main" }
 
 # A Windows file's volume and index, its inode, for `identity` (lib.rs):
 # std keeps them unstable. The version the lock already holds.
