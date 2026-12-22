@@ -755,3 +755,21 @@ export async function play({ at, within, on }) {
     check();
   });
 }
+
+// Each open page as a failure left it: its picture in target/traces/<name>/, which CI keeps (check.yml's evidence),
+// and what a screen reader reads of it. Run 50905681224's WebKit journey waited 120 s on a button, nothing kept.
+export async function leftAt(context, name) {
+  const at = join('target/traces', name);
+  mkdirSync(at, { recursive: true });
+  for (const [n, page] of context.pages().entries()) {
+    const path = join(at, `${n}.png`);
+    await page
+      .screenshot({ path, fullPage: true, timeout: 5000 })
+      .catch((e) => console.error(`${name}: page ${n} has no picture: ${e.message}`));
+    const read = await page
+      .locator('body')
+      .ariaSnapshot({ timeout: 5000 })
+      .catch((e) => `not read: ${e.message}`);
+    console.error(`${name}: page ${n} at ${page.url()} (${path}):\n${read}`);
+  }
+}

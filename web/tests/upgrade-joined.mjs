@@ -24,7 +24,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { svrngs } from '../../apps/client/svrngs.mjs';
-import { arrived, findLocalApp, launch } from './page.mjs';
+import { arrived, findLocalApp, launch, leftAt } from './page.mjs';
 import { HANG_GUARD_MS } from './timing.mjs';
 
 const [world, ours, order = 'line', engine = 'chromium'] = process.argv.slice(2);
@@ -300,6 +300,7 @@ try {
   seen.since = Date.now() - t0;
 } catch (err) {
   seen.error = String(err?.stack ?? err);
+  await leftAt(context, `upgrade-joined-${engine}-${order}`);
 } finally {
   for (const log of logs.filter((l) => l.endsWith('.log'))) {
     const recent = (await readFile(log, 'utf8').catch(() => '')).split('\n').slice(-25).join('\n');
