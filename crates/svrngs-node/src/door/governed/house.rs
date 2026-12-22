@@ -45,12 +45,8 @@ pub(crate) fn held(
     let (state, _) = group::fold(&record, now, &Learned::default(), Caution::Light);
     let room = group::room(&state).map_err(house_rules_reader::why)?;
     let mine = |p: &group::Placed| p.status == Status::Approved && p.command.lender == lender;
-    Ok(room
-        .into_iter()
-        .flatten()
-        .filter(mine)
-        .map(|p| p.command)
-        .collect())
+    let placed = room.into_iter().flatten().filter(mine);
+    Ok(placed.map(|p| p.command).collect())
 }
 
 /// Who sends a command: first key, how the door let them in, and the group they came through (none: the lender's own).
@@ -76,10 +72,8 @@ pub(crate) fn decide(
             unit: k.unit.to_string(),
             most: None,
         };
-        (
-            c.verb.to_string(),
-            c.key.as_ref().map_or(Declared::NoAmount, unit),
-        )
+        let declared = c.key.as_ref().map_or(Declared::NoAmount, unit);
+        (c.verb.to_string(), declared)
     });
     let resource = governed.resource.to_string();
     let lend = Lend {
@@ -131,16 +125,12 @@ pub(crate) fn judged(
     sender: &Sender,
     now: i64,
 ) -> Result<(Decided, Option<String>), String> {
-    let lender = (rail.standing_anywhere(me))
-        .ok_or("this computer stands in no group")?
-        .1;
+    let (_, lender) = rail
+        .standing_anywhere(me)
+        .ok_or("this computer stands in no group")?;
     let mut records = BTreeMap::new();
-    for group in governed
-        .requires
-        .iter()
-        .map(|g| g.as_str())
-        .chain(sender.through.as_deref())
-    {
+    let path = (governed.requires.iter().map(|g| g.as_str())).chain(sender.through.as_deref());
+    for group in path {
         let read = record(rail, group, me)
             .map_err(|e| format!("{group} can’t approve commands right now: {e}"));
         records.extend(read?.map(|(_, r)| (group.to_string(), r)));
@@ -163,16 +153,9 @@ pub(crate) fn refusal(
         return None;
     }
     let no = (decided.kept.answers.iter()).filter_map(|(g, a)| {
-        let unsure = matches!(
-            a,
-            Answer::Unknown {
-                reason: Reason::Unsure
-            }
-        );
-        let step = records
-            .get(g)
-            .filter(|_| unsure)
-            .and_then(|r| two_ways(r, now));
+        let unsure = matches!(a, Answer::Unknown { reason } if *reason == Reason::Unsure);
+        let step = records.get(g).filter(|_| unsure);
+        let step = step.and_then(|r| two_ways(r, now));
         Some(said(g, a)? + &step.map(|s| format!(": {s}")).unwrap_or_default())
     });
     let no: Vec<_> = no.collect();
@@ -223,22 +206,16 @@ pub(crate) fn unheld<'a>(pins: &'a Pinned, decided: &Decided) -> Vec<&'a str> {
 /// The first entry of `record` that reads two ways at `now`, whose it is, and who clears it up, in its people's words;
 /// none if no entry does.
 fn two_ways(record: &Record, now: i64) -> Option<String> {
+    use Reading::{Forked, Unbound, Unsure};
     let (state, _) = group::fold(record, now, &Learned::default(), Caution::Light);
-    let (entry, reading) = state.entries.iter().find_map(|r| {
-        let two = matches!(
-            r.reading,
-            Reading::Unsure { .. } | Reading::Forked | Reading::Unbound { .. }
-        );
-        Some((
-            record.entries.iter().find(|e| e.id == r.id && two)?,
-            &r.reading,
-        ))
-    })?;
+    let two = |r: &&group::EntryRead| matches!(r.reading, Forked | Unbound { .. } | Unsure { .. });
+    let read = state.entries.iter().find(two)?;
+    let entry = record.entries.iter().find(|e| e.id == read.id)?;
     let (id, who) = (&entry.id, &entry.person);
     let whose = entry.on_behalf_of.as_ref().unwrap_or(who);
-    let what = match reading {
-        Reading::Forked => format!("{who}’s record forked at entry {id}"),
-        Reading::Unsure { .. } => format!("entry {id} by {who} names something two ways"),
+    let what = match read.reading {
+        Forked => format!("{who}’s record forked at entry {id}"),
+        Unsure { .. } => format!("entry {id} by {who} names something two ways"),
         _ if whose != who => format!(
             "entry {id} was written by {who} for {whose}, so it may or may not be {whose}’s"
         ),

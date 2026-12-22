@@ -2428,10 +2428,8 @@ fn approved(
         }
         Ok((_, Some(no))) => {
             tracing::info!(target: "door", actor, lend = %lend.name, no, "door: refused — a group on its path kept this command out, each reason said");
-            Err(refuse(
-                Kind::Closed,
-                format!("{} won’t take “{verb}” from you: {no}.", lend.name),
-            ))
+            let words = format!("{} won’t take “{verb}” from you: {no}.", lend.name);
+            Err(refuse(Kind::Closed, words))
         }
         Err(why) => {
             tracing::warn!(target: "door", actor, lend = %lend.name, why, "door: refused — a party it requires can't be judged");
@@ -2455,11 +2453,7 @@ fn handoff(
         return Ok(());
     };
     let live = udp::live(door, lend).map_err(|why| refuse(Kind::Closed, why))?;
-    let governed = live
-        .terms
-        .governed
-        .as_ref()
-        .filter(|g| g.resource == *resource);
+    let governed = (live.terms.governed.as_ref()).filter(|g| g.resource == *resource);
     // The target bound as admitted: the same port, and the same program approved on it.
     let bound =
         live.program_port() == lend.program_port() && live.terms.approved == lend.terms.approved;
@@ -2470,12 +2464,10 @@ fn handoff(
         tracing::info!(target: "door", actor, lend = %lend.name, "door: refused at the handoff — the command, or where it goes, is no longer declared as admitted");
         return Err(refuse(Kind::Closed, NO_LONGER));
     };
-    match sender {
-        None => Ok(()),
-        Some((sender, pins)) => {
-            approved(door, &live, (governed, (command, *n)), sender, Some(pins)).map(drop)
-        }
-    }
+    let Some((sender, pins)) = sender else {
+        return Ok(());
+    };
+    approved(door, &live, (governed, (command, *n)), sender, Some(pins)).map(drop)
 }
 
 /// Carries `req` to the service at `path`, head rewritten, streaming the answer back. A large answer over the relay is
