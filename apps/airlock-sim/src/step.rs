@@ -32,6 +32,27 @@ impl Work {
     }
 }
 
+/// Whether `path` is this controller's alone: owned by the user it runs as, open to no one else (on Unix; README.md).
+#[cfg(unix)]
+fn own(meta: &std::fs::Metadata, path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    let (me, mode) = (rustix::process::geteuid().as_raw(), meta.mode() & 0o777);
+    if meta.file_type().is_symlink() || meta.uid() != me || mode & 0o077 != 0 {
+        return Err(format!(
+            "{} is not this controller's alone (owner {}, mode {mode:o}): it must be owned by user {me} and open to no \
+             one else, so nothing else can write its journal; chmod go= it, or start with a new folder",
+            path.display(),
+            meta.uid()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn own(_: &std::fs::Metadata, _: &Path) -> Result<(), String> {
+    Ok(())
+}
+
 fn hex(digest: impl AsRef<[u8]>) -> String {
     digest.as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -155,12 +176,22 @@ struct Book {
 }
 
 impl Steps {
-    /// The journal at `path`, locked, then read back whole; a line it can't read or admit stops it here, never skipped.
-    pub fn open(path: &Path) -> Result<Steps, String> {
-        let journal = (OpenOptions::new().create(true).append(true).open(path)).map_err(|e| e.to_string())?;
+    /// The journal in `state`, the controller's own folder, made 0700 if new: locked, then read whole; a bad line stops it.
+    pub fn open(state: &Path) -> Result<Steps, String> {
+        let mut folder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut folder, 0o700);
+        (folder.recursive(true).create(state)).map_err(|e| format!("{}: {e}", state.display()))?;
+        own(&std::fs::symlink_metadata(state).map_err(|e| e.to_string())?, state)?;
+        let path = state.join("journal.jsonl");
+        let mut opening = OpenOptions::new();
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut opening, 0o600);
+        let journal = (opening.create(true).append(true).open(&path)).map_err(|e| e.to_string())?;
+        own(&journal.metadata().map_err(|e| e.to_string())?, &path)?;
         // Exclusive before replay: a second owner, in this process or another, never reads it to write after.
         (journal.try_lock()).map_err(|e| format!("the journal has another owner, one at a time: {e}"))?;
-        let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
         let mut steps = Steps {
             journal,
             head: String::new(),

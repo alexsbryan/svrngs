@@ -10,7 +10,7 @@ It runs two ways.
 - **A printer** (the default): `set_temperature` up to 260 °C and
   `list_files`, each dropped on the spot when its sensor file reads
   260 °C or more, or has no fresh reading.
-- **A step controller** (`--journal`): P takes registered work steps by
+- **A step controller** (`--state`): P takes registered work steps by
   number alone, `POST /ops/v1/run_step {"step": 17}`, and never a raw
   temperature.
 
@@ -22,9 +22,11 @@ cargo run -p airlock-sim -- --listen 4410 --sensor ~/p/sensor --log ~/p/effects.
 
 The sensor file holds `<celsius> <unix seconds>`, and a reading older
 than 5 seconds is none. As a step controller, add
-`--journal ~/p/journal.jsonl --device ~/p/device`: the journal is the
-controller's record, and the device folder is P itself, its one queue
-slot and its own log of what it ran (`ran.jsonl`).
+`--state ~/p/state --device ~/p/device`. The state folder is the
+controller's own: it makes it open to you alone (`0700`) and its journal,
+`journal.jsonl`, the same (`0600`), and it won't start on a folder or
+journal that is anyone else's or open to others. The device folder is P
+itself, its one queue slot and its own log of what it ran (`ran.jsonl`).
 
 Lend it as a governed lend (`docs/guide/build.md`, "Say what it counts
 and takes"): it says its one command, `run_step`, in its `/svrngs.json`.

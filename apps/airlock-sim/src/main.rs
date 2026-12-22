@@ -2,7 +2,7 @@
 //! seconds>") is fresh and cool.
 
 mod device;
-/// P's step controller, given `--journal`: registered work steps by number alone, and never a raw temperature.
+/// P's step controller, given `--state`: registered work steps by number alone, and never a raw temperature.
 mod step;
 
 use std::collections::HashMap;
@@ -279,8 +279,11 @@ async fn handle(
 
 fn arg(args: &[String], name: &str) -> String {
     let at = args.iter().position(|a| a == name).and_then(|i| args.get(i + 1));
-    at.cloned()
-        .unwrap_or_else(|| panic!("{name} is needed: airlock-sim --listen <port> --sensor <file> --log <file> [--journal <file> --device <dir>]"))
+    at.cloned().unwrap_or_else(|| {
+        panic!(
+            "{name} is needed: airlock-sim --listen <port> --sensor <file> --log <file> [--state <dir> --device <dir>]"
+        )
+    })
 }
 
 #[tokio::main]
@@ -291,10 +294,10 @@ async fn main() {
         .append(true)
         .open(arg(&args, "--log"))
         .expect("its log");
-    // P's step controller, when given its journal and P's own directory: a journal it can't read stops it here.
+    // P's step controller, when given its own folder and P's: a journal it can't read or call its own stops it here.
     let given = |name: &str| args.iter().position(|a| a == name).map(|_| arg(&args, name));
-    let steps = given("--journal").map(|journal| {
-        let steps = step::Steps::open(journal.as_ref()).unwrap_or_else(|e| panic!("its journal: {e}"));
+    let steps = given("--state").map(|state| {
+        let steps = step::Steps::open(state.as_ref()).unwrap_or_else(|e| panic!("its journal: {e}"));
         let device = device::Device::open(arg(&args, "--device").as_ref()).expect("P's directory");
         (steps, device)
     });
@@ -392,8 +395,8 @@ mod tests {
         let mut printer = printer("steps", &format!("200 {}", now()));
         let dir = printer.sensor.with_file_name("");
         let _ = std::fs::remove_dir_all(dir.join("p"));
-        let _ = std::fs::remove_file(dir.join("journal.jsonl"));
-        let steps = step::Steps::open(&dir.join("journal.jsonl")).unwrap();
+        let _ = std::fs::remove_dir_all(dir.join("state"));
+        let steps = step::Steps::open(&dir.join("state")).unwrap();
         let p = device::Device::open(&dir.join("p")).unwrap();
         printer.steps = Some((steps, p));
         let issue = |p: &mut Printer, op: &str, body: Value| assert_eq!(p.issue(op, body).0, StatusCode::OK, "{op}");
@@ -455,8 +458,8 @@ mod tests {
             let mut printer = printer(&format!("race-{trial}"), &format!("200 {}", now()));
             let dir = printer.sensor.with_file_name("");
             let _ = std::fs::remove_dir_all(dir.join("p"));
-            let _ = std::fs::remove_file(dir.join("journal.jsonl"));
-            let steps = step::Steps::open(&dir.join("journal.jsonl")).unwrap();
+            let _ = std::fs::remove_dir_all(dir.join("state"));
+            let steps = step::Steps::open(&dir.join("state")).unwrap();
             printer.steps = Some((steps, device::Device::open(&dir.join("p")).unwrap()));
             let j = json!({ "step": 17, "order": "J", "revision": 1, "celsius": 240 });
             for (op, body) in [
@@ -487,7 +490,7 @@ mod tests {
                 claimed != released,
                 "trial {trial}: exactly one wins: {claim:?} {cancel:?}"
             );
-            let journal = std::fs::read_to_string(dir.join("journal.jsonl")).unwrap();
+            let journal = std::fs::read_to_string(dir.join("state/journal.jsonl")).unwrap();
             let lines = |s: &str| journal.matches(s).count();
             assert_eq!(
                 lines(r#""line":"claim""#) + lines(r#""released":80"#),

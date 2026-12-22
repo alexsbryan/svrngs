@@ -18,9 +18,18 @@ impl Trial {
         Trial { dir }
     }
 
+    /// The controller's own folder, its journal in it.
+    fn state(&self) -> std::path::PathBuf {
+        self.dir.join("state")
+    }
+
+    fn path(&self) -> std::path::PathBuf {
+        self.state().join("journal.jsonl")
+    }
+
     /// The controller as its journal says, read again as after a restart.
     fn steps(&self) -> Steps {
-        Steps::open(&self.dir.join("journal.jsonl")).unwrap()
+        Steps::open(&self.state()).unwrap()
     }
 
     fn device(&self) -> Device {
@@ -28,7 +37,7 @@ impl Trial {
     }
 
     fn journal(&self) -> String {
-        std::fs::read_to_string(self.dir.join("journal.jsonl")).unwrap_or_default()
+        std::fs::read_to_string(self.path()).unwrap_or_default()
     }
 
     /// 100 funded; J/17 and K/18 registered at `celsius` and 240; 80 held for J.
@@ -175,7 +184,7 @@ fn a_registered_step_is_never_changed_or_given_again() {
         "after a restart, 18 still taken"
     );
     drop(steps);
-    let path = trial.dir.join("journal.jsonl");
+    let path = trial.path();
     let changed = trial.journal().replacen(r#""celsius":240"#, r#""celsius":250"#, 1);
     std::fs::write(&path, changed).unwrap();
     let (mut steps, mut p) = (trial.steps(), trial.device());
@@ -363,9 +372,9 @@ fn a_claim_whose_use_was_altered_is_refused_at_reopen() {
     let mut steps = trial.control(240);
     steps.write(steps.claim(17, 80, &asked("first"))).unwrap();
     drop(steps);
-    let path = trial.dir.join("journal.jsonl");
+    let path = trial.path();
     std::fs::write(&path, trial.journal().replace("makerspace=can-j", "makerspace=pat")).unwrap();
-    let opened = Steps::open(&path);
+    let opened = Steps::open(&trial.state());
     assert!(
         matches!(&opened, Err(e) if e.contains("use changed")),
         "{:?}",
@@ -397,7 +406,7 @@ fn a_claim_judged_before_a_cancel_appended_first_is_refused() {
 fn a_second_open_is_refused_and_80_is_released_once() {
     let trial = Trial::new("two-opens");
     let mut steps = trial.control(240);
-    let second = Steps::open(&trial.dir.join("journal.jsonl"));
+    let second = Steps::open(&trial.state());
     assert!(
         matches!(&second, Err(e) if e.contains("another owner")),
         "{:?}",
@@ -415,7 +424,7 @@ fn a_second_open_is_refused_and_80_is_released_once() {
 fn a_journal_changed_under_its_owner_grants_nothing_more() {
     let trial = Trial::new("under");
     let (mut steps, mut p) = (trial.control(240), trial.device());
-    let path = trial.dir.join("journal.jsonl");
+    let path = trial.path();
     let cancel = Line::Cancel {
         step: 17,
         released: 80,
@@ -453,4 +462,32 @@ fn a_line_the_journal_cannot_take_is_never_written() {
     );
     drop(steps);
     assert_eq!(ledger(&trial.steps()), (80, serde_json::json!({}), 20), "it reopens");
+}
+
+/// The controller's folder or journal open to others: refused before anything is read, so only it writes there.
+/// Planted: the check removed.
+#[cfg(unix)]
+#[test]
+fn a_folder_or_journal_open_to_others_is_refused() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &std::path::Path, mode| std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
+    let trial = Trial::new("private");
+    drop(trial.control(240));
+    let made = |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(
+        (made(&trial.state()), made(&trial.path())),
+        (0o700, 0o600),
+        "made private"
+    );
+    for (what, path, loose) in [("folder", trial.state(), 0o755), ("journal", trial.path(), 0o644)] {
+        mode(&path, loose).unwrap();
+        let opened = Steps::open(&trial.state());
+        assert!(
+            matches!(&opened, Err(e) if e.contains("not this controller's alone")),
+            "{what}: {:?}",
+            opened.err()
+        );
+        mode(&path, if what == "folder" { 0o700 } else { 0o600 }).unwrap();
+    }
+    assert!(Steps::open(&trial.state()).is_ok(), "its own again");
 }

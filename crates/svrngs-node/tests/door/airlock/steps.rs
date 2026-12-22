@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! One approved step of J at the door: apps/airlock-sim as P's step controller (`--journal`), J/17 and K/18 both 240 °C.
+//! One approved step of J at the door: apps/airlock-sim as P's step controller (`--state`), J/17 and K/18 both 240 °C.
 use super::*;
 
-/// P's controller started over `dir`'s journal and P's own directory: the port it listens on, its sensor, its log.
+/// P's controller started over its own folder in `dir` and P's: the port it listens on, its sensor, its log.
 async fn controller(
     dir: &std::path::Path,
 ) -> (
@@ -11,10 +11,10 @@ async fn controller(
     std::path::PathBuf,
     std::path::PathBuf,
 ) {
-    let (journal, p) = (dir.join("journal.jsonl"), dir.join("p"));
+    let (state, p) = (dir.join("state"), dir.join("p"));
     let more = [
-        "--journal".as_ref(),
-        journal.as_os_str(),
+        "--state".as_ref(),
+        state.as_os_str(),
         "--device".as_ref(),
         p.as_os_str(),
     ];
