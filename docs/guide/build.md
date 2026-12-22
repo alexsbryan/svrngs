@@ -531,6 +531,10 @@ nothing.
 Bind to `127.0.0.1`, as above. Anything else on your computer can still
 reach the port directly and type its own headers, the same as any localhost
 service.
+If your server acts on what those headers say, have it take a password on
+each request and refuse a request without it. Paste the password when you
+lend it: svrngs sends it with every request it lets in, and nobody you lend
+to receives it. `apps/airlock-sim`'s step controller does this.
 
 **Not ready yet?** If your server can't work until its lender gives it
 something, a key or a model, answer `GET /` with status `503 Service

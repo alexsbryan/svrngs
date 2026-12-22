@@ -220,6 +220,19 @@ async fn own(mut printer: Printer, mut asks: mpsc::Receiver<Ask>) {
     }
 }
 
+/// The controller's two tokens, kept in its state folder: the door's, sent by svrngs as the lend's password; the issuer's.
+struct Tokens {
+    door: String,
+    issuer: String,
+}
+
+/// Whether `given`, a request's Authorization, is `Bearer <token>`; compared as digests, so its timing says nothing of
+/// the token.
+fn bearer(given: Option<&str>, token: &str) -> bool {
+    use sha2::{Digest, Sha256};
+    given.is_some_and(|g| Sha256::digest(g) == Sha256::digest(format!("Bearer {token}")))
+}
+
 fn answer(status: StatusCode, body: Value) -> Response<Full<Bytes>> {
     let mut said = Response::new(Full::new(Bytes::from(body.to_string())));
     *said.status_mut() = status;
@@ -229,7 +242,7 @@ fn answer(status: StatusCode, body: Value) -> Response<Full<Bytes>> {
 }
 
 async fn handle(
-    (printer, says): (mpsc::Sender<Ask>, &'static str),
+    (printer, says, tokens): (mpsc::Sender<Ask>, &'static str, Option<&'static Tokens>),
     req: Request<hyper::body::Incoming>,
 ) -> Result<Response<Full<Bytes>>, Infallible> {
     let (method, path) = (req.method().clone(), req.uri().path().to_string());
@@ -238,8 +251,10 @@ async fn handle(
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned)
     };
-    // The approval the door let a command in on, as it names it: kept beside the claim, never judged here.
+    // The approval the door names, kept beside the claim. Only a request with the door's token came through the door.
     let (id, approval) = (header("idempotency-key"), header("x-svrngs-approval"));
+    let given = header("authorization");
+    let from = |token: fn(&Tokens) -> &String| tokens.is_none_or(|t| bearer(given.as_deref(), token(t)));
     let body = req
         .into_body()
         .collect()
@@ -261,6 +276,15 @@ async fn handle(
             return Ok(answer(StatusCode::OK, said.await.unwrap_or_default()));
         }
         _ if method == hyper::Method::GET && path == "/ledger" => Ask::Ledger(reply),
+        Some("run_step") if method == hyper::Method::POST && !from(|t| &t.door) => {
+            let said = "run_step is taken only through svrngs's door: lend P with `Bearer ` and its door.token as its \
+                        Authorization";
+            return Ok(answer(StatusCode::UNAUTHORIZED, json!({ "error": said })));
+        }
+        None if path.starts_with("/issuer/v1/") && !from(|t| &t.issuer) => {
+            let said = "the issuer's asks take `Bearer ` and the controller's issuer.token as their Authorization";
+            return Ok(answer(StatusCode::UNAUTHORIZED, json!({ "error": said })));
+        }
         Some("run_step") if method == hyper::Method::POST => {
             let body = serde_json::from_slice(&body).unwrap_or_default();
             Ask::Step(body, step::Asked { request: id, approval }, reply)
@@ -307,8 +331,14 @@ async fn main() {
     let steps = given("--state").map(|state| {
         let steps = step::Steps::open(state.as_ref(), random).unwrap_or_else(|e| panic!("its journal: {e}"));
         let device = device::Device::open(arg(&args, "--device").as_ref()).expect("P's directory");
-        (steps, device)
+        let token = |name| step::kept(state.as_ref(), name, random).unwrap_or_else(|e| panic!("its {name}: {e}"));
+        let tokens = Tokens {
+            door: token("door.token"),
+            issuer: token("issuer.token"),
+        };
+        (steps, device, &*Box::leak(Box::new(tokens)))
     });
+    let (steps, tokens) = steps.map(|(s, d, t)| ((s, d), t)).unzip();
     let says = if steps.is_some() { STEPS } else { SAYS };
     let printer = Printer {
         sensor: arg(&args, "--sensor").into(),
@@ -330,7 +360,7 @@ async fn main() {
         };
         let printer = asks.clone();
         tokio::spawn(async move {
-            let serve = hyper::service::service_fn(move |req| handle((printer.clone(), says), req));
+            let serve = hyper::service::service_fn(move |req| handle((printer.clone(), says, tokens), req));
             let io = hyper_util::rt::TokioIo::new(stream);
             let _ = hyper::server::conn::http1::Builder::new()
                 .serve_connection(io, serve)
@@ -397,6 +427,21 @@ mod tests {
         let log = std::fs::read_to_string(printer.sensor.with_file_name("effects.jsonl")).unwrap();
         assert_eq!(log.lines().count(), 2, "two requests, two lines: {log}");
     }
+    /// Only `Bearer <token>` itself is the token's: none, another, or the token bare is not.
+    #[test]
+    fn a_request_bears_a_token_only_as_bearer_and_that_token() {
+        assert!(bearer(Some("Bearer 0a1b"), "0a1b"));
+        for given in [
+            None,
+            Some("Bearer 0a1c"),
+            Some("0a1b"),
+            Some("bearer 0a1b"),
+            Some("Bearer 0a1b "),
+        ] {
+            assert!(!bearer(given, "0a1b"), "{given:?}");
+        }
+    }
+
     /// P as a step controller: a step asked by number alone, run once; no raw temperature, no other body, ever.
     #[test]
     fn p_takes_its_registered_steps_by_number_alone_and_no_raw_temperature() {

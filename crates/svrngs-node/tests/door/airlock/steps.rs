@@ -21,8 +21,26 @@ async fn controller(
     printer_with(dir, &more).await
 }
 
-/// The issuer's `op` at P's controller on `port`, never through the door: its status and answer.
-async fn issue(port: u16, op: &str, body: serde_json::Value) -> (u16, serde_json::Value) {
+/// What P's controller over `dir` keeps as `name`, as an Authorization header's value.
+fn bearer(dir: &std::path::Path, name: &str) -> String {
+    let token = std::fs::read_to_string(dir.join("state").join(name)).unwrap();
+    format!("Bearer {}", token.trim())
+}
+
+/// P lent as `lend` says, the door sending its controller's door token in `dir` as the lend's Authorization.
+fn lend(world: &World, dir: &std::path::Path, lend: serde_json::Value) {
+    world.secret("printer", "authorization", &bearer(dir, "door.token"));
+    world.lend("printer", lend);
+}
+
+/// The issuer's `op` at P's controller over `dir` on `port`, with its issuer token, never through the door: its status
+/// and answer.
+async fn issue(
+    dir: &std::path::Path,
+    port: u16,
+    op: &str,
+    body: serde_json::Value,
+) -> (u16, serde_json::Value) {
     let mut sock = tokio::net::TcpStream::connect(("127.0.0.1", port))
         .await
         .unwrap();
@@ -30,7 +48,7 @@ async fn issue(port: u16, op: &str, body: serde_json::Value) -> (u16, serde_json
         &mut sock,
         "POST",
         &format!("/issuer/v1/{op}"),
-        JSON,
+        &format!("{JSON}Authorization: {}\r\n", bearer(dir, "issuer.token")),
         &body.to_string(),
     )
     .await;
@@ -51,7 +69,7 @@ async fn ledger(port: u16) -> (u64, u64) {
 }
 
 /// 100 funded, J/17 at `celsius` and K/18 at 240 registered, 80 held for J: both orders open in the controller's journal.
-async fn control(port: u16, celsius: i64) {
+async fn control(dir: &std::path::Path, port: u16, celsius: i64) {
     let work = |step: u32, order: &str, celsius: i64| serde_json::json!({ "step": step, "order": order, "revision": 1, "celsius": celsius });
     for (op, body) in [
         ("fund", serde_json::json!({ "units": 100 })),
@@ -59,7 +77,11 @@ async fn control(port: u16, celsius: i64) {
         ("register", work(18, "K", 240)),
         ("reserve", serde_json::json!({ "step": 17, "units": 80 })),
     ] {
-        assert_eq!(issue(port, op, body.clone()).await.0, 200, "{op} {body}");
+        assert_eq!(
+            issue(dir, port, op, body.clone()).await.0,
+            200,
+            "{op} {body}"
+        );
     }
 }
 
@@ -173,8 +195,8 @@ async fn one_approved_step_of_j_runs_once_and_k_never() {
     let (world, mut rec) = makerspace().await;
     let dir = tempfile::tempdir().unwrap();
     let (sim, port, sensor, log) = controller(dir.path()).await;
-    control(port, 240).await;
-    world.lend("printer", stepped(port));
+    control(dir.path(), port, 240).await;
+    lend(&world, dir.path(), stepped(port));
     adopt(&world, &mut rec, 17);
     let bo: SocketAddr = world.as_key(2, Alpn::Member).await;
     let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
@@ -222,7 +244,7 @@ async fn one_approved_step_of_j_runs_once_and_k_never() {
     let mut sim = sim;
     sim.kill().await.unwrap();
     let (_sim, port, sensor, log) = controller(dir.path()).await;
-    world.lend("printer", stepped(port));
+    lend(&world, dir.path(), stepped(port));
     let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
     let (status, said) = run(&mut sock, &sensor, r#"{"step":17}"#).await;
     assert_eq!(status, 200, "J again: {said}");
@@ -238,14 +260,94 @@ async fn one_approved_step_of_j_runs_once_and_k_never() {
     let _ = log;
 }
 
+/// J asked straight at P's port with a forged approval and no door token: nothing runs; through the door it does.
+/// Planted: the token unchecked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_step_asked_past_the_door_runs_nothing_whatever_approval_it_names() {
+    let (world, mut rec) = makerspace().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (_sim, port, sensor, log) = controller(dir.path()).await;
+    control(dir.path(), port, 240).await;
+    lend(&world, dir.path(), stepped(port));
+    adopt(&world, &mut rec, 17);
+    let forged = format!("{JSON}x-svrngs-approval: {MAKER}=forged\r\n");
+    let issuer = bearer(dir.path(), "issuer.token");
+    for (why, auth) in [
+        ("no token", String::new()),
+        ("the issuer's token", format!("Authorization: {issuer}\r\n")),
+        ("another", "Authorization: Bearer 00\r\n".to_string()),
+    ] {
+        std::fs::write(&sensor, format!("200 {}", now())).unwrap();
+        let mut sock = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let headers = format!("{forged}{auth}");
+        let (status, said) = on(
+            &mut sock,
+            "POST",
+            "/ops/v1/run_step",
+            &headers,
+            r#"{"step":17}"#,
+        )
+        .await;
+        assert_eq!(status, 401, "{why}: {said}");
+        assert!(
+            p_ran(dir.path()).is_empty() && effects(&log).is_empty(),
+            "{why}: nothing ran"
+        );
+    }
+    for auth in [
+        String::new(),
+        format!("Authorization: {}\r\n", bearer(dir.path(), "door.token")),
+    ] {
+        let mut sock = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let cancel = on(
+            &mut sock,
+            "POST",
+            "/issuer/v1/cancel",
+            &format!("{JSON}{auth}"),
+            r#"{"step":17}"#,
+        )
+        .await;
+        assert_eq!(
+            cancel.0, 401,
+            "a cancel without the issuer's token: {cancel:?}"
+        );
+    }
+    assert_eq!(ledger(port).await, (0, 20), "J's 80 still held");
+
+    let bo: SocketAddr = world.as_key(2, Alpn::Member).await;
+    let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
+    std::fs::write(&sensor, format!("200 {}", now())).unwrap();
+    let (status, said) = on(
+        &mut sock,
+        "POST",
+        "/lend/printer/ops/v1/run_step",
+        &forged,
+        r#"{"step":17}"#,
+    )
+    .await;
+    assert_eq!(status, 200, "through the door: {said}");
+    let approval = effects(&log)[0]["approval"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        approval.starts_with(&format!("{MAKER}=")) && !approval.contains("forged"),
+        "the door's approval, never the asker's: {approval:?}"
+    );
+}
+
 /// J held at its handoff: another approval never stands in; cancelled while it waits, never runs; K runs on its own 80.
 #[tokio::test(flavor = "multi_thread")]
 async fn j_held_at_its_handoff_runs_only_on_its_own_approval_and_never_once_cancelled() {
     let (world, mut rec) = makerspace().await;
     let dir = tempfile::tempdir().unwrap();
     let (_sim, port, sensor, log) = controller(dir.path()).await;
-    control(port, 240).await;
-    world.lend("printer", stepped(port));
+    control(dir.path(), port, 240).await;
+    lend(&world, dir.path(), stepped(port));
     let j = adopt(&world, &mut rec, 17);
     let bo: SocketAddr = world.as_key(2, Alpn::Member).await;
     let held = async |sock: &mut tokio::net::TcpStream, change: &mut dyn FnMut()| {
@@ -281,7 +383,12 @@ async fn j_held_at_its_handoff_runs_only_on_its_own_approval_and_never_once_canc
     let mut released = None;
     let cancelled = held(&mut sock, &mut || {
         withdraw(&world, &mut rec, &again);
-        let cancel = issue(port, "cancel", serde_json::json!({ "step": 17 }));
+        let cancel = issue(
+            dir.path(),
+            port,
+            "cancel",
+            serde_json::json!({ "step": 17 }),
+        );
         released = Some(tokio::task::block_in_place(|| {
             tokio::runtime::Handle::current().block_on(cancel)
         }));
@@ -290,9 +397,14 @@ async fn j_held_at_its_handoff_runs_only_on_its_own_approval_and_never_once_canc
     closed(&cancelled, &log, 0, "J cancelled while it waits");
     assert_eq!(released.unwrap().1["released"], 80, "its hold released");
     assert_eq!(
-        issue(port, "cancel", serde_json::json!({ "step": 17 }))
-            .await
-            .1["released"],
+        issue(
+            dir.path(),
+            port,
+            "cancel",
+            serde_json::json!({ "step": 17 })
+        )
+        .await
+        .1["released"],
         0,
         "once"
     );
@@ -302,6 +414,7 @@ async fn j_held_at_its_handoff_runs_only_on_its_own_approval_and_never_once_canc
     adopt(&world, &mut rec, 18);
     assert_eq!(
         issue(
+            dir.path(),
             port,
             "reserve",
             serde_json::json!({ "step": 18, "units": 80 })
@@ -330,12 +443,12 @@ async fn j_let_in_never_runs_other_work_or_past_the_ceiling() {
     ] {
         let dir = tempfile::tempdir().unwrap();
         let (_sim, port, sensor, _log) = controller(dir.path()).await;
-        control(port, celsius).await;
+        control(dir.path(), port, celsius).await;
         if queued {
             let k = serde_json::json!({ "step": 18, "order": "K", "revision": 1, "celsius": 240 });
             std::fs::write(dir.path().join("p/queue"), k.to_string()).unwrap();
         }
-        world.lend("printer", stepped(port));
+        lend(&world, dir.path(), stepped(port));
         let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
         let (status, said) = run(&mut sock, &sensor, r#"{"step":17}"#).await;
         assert_eq!(status, 403, "{why}: P's controller refuses: {said}");
@@ -346,6 +459,7 @@ async fn j_let_in_never_runs_other_work_or_past_the_ceiling() {
             "{why}: nothing ran or spent"
         );
         let k = issue(
+            dir.path(),
             port,
             "reserve",
             serde_json::json!({ "step": 18, "units": 80 }),
@@ -462,8 +576,8 @@ async fn j_held_at_its_handoff_never_runs_once_its_seat_is_replaced_or_removed()
 
     let dir = tempfile::tempdir().unwrap();
     let (_sim, port, sensor, log) = controller(dir.path()).await;
-    control(port, 240).await;
-    world.lend("printer", crewed(port));
+    control(dir.path(), port, 240).await;
+    lend(&world, dir.path(), crewed(port));
     let bo: SocketAddr = world.as_key(2, Alpn::Member).await;
     let held = async |sock: &mut tokio::net::TcpStream, change: &mut dyn FnMut()| {
         let stall = svrngs_node::door::stall::Stall::at_handoff(world.dir.path(), "printer");

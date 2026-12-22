@@ -28,13 +28,32 @@ controller's own: it makes it open to you alone (`0700`) and its journal,
 journal that is anyone else's or open to others. The device folder is P
 itself, its one queue slot and its own log of what it ran (`ran.jsonl`).
 
-Lend it as a governed lend (`docs/guide/build.md`, "Say what it counts
-and takes"): it says its one command, `run_step`, in its `/svrngs.json`.
+On first start the controller also makes two tokens in its state
+folder: `door.token` and `issuer.token`. It runs a step only for a
+request whose `Authorization` is `Bearer ` and the door token, and takes
+the owner's asks below only with the issuer token. Lend it with the door
+token as its password, so svrngs sends it on every request it lets in
+and nobody it lends to sees it:
+
+```
+svrngs share 4410 --program printer --group <group>
+```
+
+Where it asks for what the program takes in its Authorization header,
+paste `Bearer ` and the contents of `~/p/state/door.token`. The lend is
+governed (`docs/guide/build.md`, "Say what it counts and takes"): the
+controller says its one command, `run_step`, in its `/svrngs.json`.
+
+Why the token: svrngs strips any `x-svrngs-` header a person sends and
+sets its own, but anything else on this computer can reach the port
+directly and type `x-svrngs-approval` itself. Without the door token
+such a request runs nothing.
 
 ## The step controller
 
 The printer's owner sets up the work on the same computer, never
-through the door:
+through the door, each ask with `Authorization: Bearer ` and the issuer
+token:
 
 | Ask | Body | What it does |
 |---|---|---|
