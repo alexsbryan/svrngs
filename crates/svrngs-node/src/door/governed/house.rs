@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 use octavia::eudoxia;
 use octavia::group::door::{Answer, Comes, Lend, Part, Refused, Sent, Stated, Using};
 use octavia::group::replay::{self, By, Decided};
-use octavia::group::{self, Caution, Command, Declared, Learned, Record, Seated, Status};
+use octavia::group::{
+    self, Caution, Command, Declared, Learned, Reading, Reason, Record, Seated, Status,
+};
 use svrngs_runtime::RingRail;
 
 use super::Asked;
@@ -146,16 +148,39 @@ pub(crate) fn judged(
     let decided = decide(&lender.person_key, (governed, asked), sender, &records, now)?;
     let (verdict, answers) = (decided.kept.decision.decision, &decided.kept.answers);
     tracing::debug!(target: "door", person = sender.person, verb = asked.0.verb.as_str(), ?verdict, ?answers, unbound = ?decided.walk.said, "door: eudoxia's group door decided this exact command, each group's answer as it read it");
-    if verdict == eudoxia::Decision::Permitted {
-        return Ok((decided, None));
+    let no = refusal(&decided, &records, now);
+    Ok((decided, no))
+}
+
+/// Why `decided` keeps a command out, from the `records` it read at `now`: each group that kept it out, why, and who
+/// clears it up; none if let in.
+pub(crate) fn refusal(
+    decided: &Decided,
+    records: &BTreeMap<String, Record>,
+    now: i64,
+) -> Option<String> {
+    if decided.kept.decision.decision == eudoxia::Decision::Permitted {
+        return None;
     }
-    let no: Vec<_> = answers.iter().filter_map(|(g, a)| said(g, a)).collect();
+    let no = (decided.kept.answers.iter()).filter_map(|(g, a)| {
+        let unsure = matches!(
+            a,
+            Answer::Unknown {
+                reason: Reason::Unsure
+            }
+        );
+        let step = records
+            .get(g)
+            .filter(|_| unsure)
+            .and_then(|r| two_ways(r, now));
+        Some(said(g, a)? + &step.map(|s| format!(": {s}")).unwrap_or_default())
+    });
+    let no: Vec<_> = no.collect();
     // Every group let it in and the kernel still refused: said as the lender's own terms, never as nothing.
-    let no = match no.is_empty() {
+    Some(match no.is_empty() {
         true => "its lender’s terms don’t let it through".into(),
         false => no.join("; "),
-    };
-    Ok((decided, Some(no)))
+    })
 }
 
 /// What one group's yes let a command in on, as it cites them: its approvals, by act, and the seats it stood on.
@@ -193,6 +218,36 @@ pub(crate) fn unheld<'a>(pins: &'a Pinned, decided: &Decided) -> Vec<&'a str> {
         .filter(|(g, w)| !holds(g, w))
         .map(|(g, _)| g.as_str())
         .collect()
+}
+
+/// The first entry of `record` that reads two ways at `now`, whose it is, and who clears it up, in its people's words;
+/// none if no entry does.
+fn two_ways(record: &Record, now: i64) -> Option<String> {
+    let (state, _) = group::fold(record, now, &Learned::default(), Caution::Light);
+    let (entry, reading) = state.entries.iter().find_map(|r| {
+        let two = matches!(
+            r.reading,
+            Reading::Unsure { .. } | Reading::Forked | Reading::Unbound { .. }
+        );
+        Some((
+            record.entries.iter().find(|e| e.id == r.id && two)?,
+            &r.reading,
+        ))
+    })?;
+    let (id, who) = (&entry.id, &entry.person);
+    let whose = entry.on_behalf_of.as_ref().unwrap_or(who);
+    let what = match reading {
+        Reading::Forked => format!("{who}’s record forked at entry {id}"),
+        Reading::Unsure { .. } => format!("entry {id} by {who} names something two ways"),
+        _ if whose != who => format!(
+            "entry {id} was written by {who} for {whose}, so it may or may not be {whose}’s"
+        ),
+        _ => format!("entry {id} by {who} names no key, so it may or may not be theirs"),
+    };
+    // Only its own writer's word reads one way: a fresh approval of the same words waits while the first is open.
+    Some(format!(
+        "{what}; {whose} clears it up by answering again from their own computer"
+    ))
 }
 
 /// What kept a command out at `group`, in the words its people read: each reason Eudoxia gave; none if let in.

@@ -342,6 +342,12 @@ impl Rules {
         id.to_string()
     }
 
+    /// `act`, written for `whose` on `writer`'s computer: its entry tied to no key of `whose`.
+    fn act_for(&mut self, (writer, whose): (&str, &str), act: serde_json::Value) {
+        self.act(writer, act);
+        self.entries.last_mut().unwrap()["on_behalf_of"] = whose.into();
+    }
+
     fn yes(&mut self, person: &str, id: &str) -> String {
         self.act(
             person,
@@ -616,6 +622,11 @@ fn steps() -> Governed {
 
 /// The group's approval of Cy's `run_step` of exactly `step`, adopted; its id as the door names it, from Ana's key.
 fn approve_step(rules: &mut Rules, step: i64) -> String {
+    approve_step_via(rules, step, "bo")
+}
+
+/// [`approve_step`], Bo's yes written on `via`'s computer.
+fn approve_step_via(rules: &mut Rules, step: i64, via: &str) -> String {
     use group::{Command, Key};
     let approval = Command {
         key: Some(Key {
@@ -640,7 +651,13 @@ fn approve_step(rules: &mut Rules, step: i64) -> String {
         "ana",
         serde_json::json!({ "op": "scoped", "commitment": id, "scope": "house.commands" }),
     );
-    rules.yes("bo", &id);
+    match via {
+        "bo" => drop(rules.yes("bo", &id)),
+        _ => rules.act_for(
+            (via, "bo"),
+            serde_json::json!({ "op": "position", "about": id, "pull": "toward", "because": "" }),
+        ),
+    }
     let kind: canon_core::ActKind = serde_json::from_value(assert).unwrap();
     let actor = format!("human:{}", keyed("ana-key"));
     canon_core::Act::new(kind, at, actor).id.to_string()
@@ -909,4 +926,49 @@ fn a_step_is_held_to_the_seat_it_was_let_in_on() {
     let gone = ask(&removed);
     assert!(!permitted(&gone), "no seat: {:?}", gone.kept.answers);
     assert_eq!(super::house::unheld(&pins, &gone), vec!["crew"]);
+}
+
+/// Bo’s yes to J written on Cy’s computer: refused, naming it and that Bo clears it up; then J lets 17 in.
+/// Planted: the refusal without its entry.
+#[test]
+fn a_record_that_reads_two_ways_says_what_and_whose_word_clears_it_up() {
+    let (ana, governed) = (keyed("ana-key"), steps());
+    let mut rules = Rules::new();
+    let room = serde_json::json!({ "op": "ratification", "text": "Most of us, for commands.",
+        "rule": { "rule": "majority" }, "scope": "house.commands" });
+    let room = rules.act("ana", room);
+    rules.yes("bo", &room);
+    let ask = |rules: &Rules| {
+        let records = [("g".to_string(), rules.record("g"))].into();
+        let sender = through("cy", group::door::Comes::Member, "g");
+        let asked = (&governed.commands[0], Some(17));
+        let decided =
+            super::house::decide(&ana, (&governed, asked), &sender, &records, 9_000).unwrap();
+        let no = super::house::refusal(&decided, &records, 9_000);
+        (decided, no)
+    };
+    let j = approve_step_via(&mut rules, 17, "cy");
+    let yes = rules.entries.len() - 1;
+    let (unsure, no) = ask(&rules);
+    let said = format!(
+        "g can’t be asked right now: its record reads two ways, and they differ here: entry e{yes} was written by \
+         cy for bo, so it may or may not be bo’s; bo clears it up by answering again from their own computer"
+    );
+    assert_eq!(no, Some(said), "{:?}", unsure.kept.answers);
+    // The same approval put forward again waits while the first is open in a reading, so it clears up nothing.
+    let mut again = Rules {
+        entries: rules.entries.clone(),
+        at: rules.at,
+    };
+    approve_step(&mut again, 17);
+    assert_eq!(ask(&again).1, no, "a fresh approval of the same words");
+    let about = rules.entries[yes]["payload"]["act"]["about"].clone();
+    rules.yes("bo", about.as_str().unwrap());
+    let (admitted, no) = ask(&rules);
+    assert_eq!(no, None, "{:?}", admitted.kept.answers);
+    assert_eq!(
+        super::house::pinned(&admitted),
+        [("g".to_string(), on(&[&j]))].into(),
+        "let in on J"
+    );
 }

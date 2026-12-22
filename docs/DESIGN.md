@@ -1239,7 +1239,10 @@ the record. svrngs hands no group more: the rest is said, never enforced.
 The door counts nobody's use for a group, so a limit on how many at once
 that binds is unknown, never none. The lender's own use comes through no
 group's door. A group whose record is not held here is missing, never a yes;
-where the record's readings differ, the answer is unknown. An approval is a
+where the record's readings differ, the answer is unknown, and the refusal
+names the first entry that reads two ways, whose it is, and that they clear
+it up by answering again from their own computer (`house.rs` `two_ways`): the
+same approval put forward again waits while the first is open. An approval is a
 rule whose text is Eudoxia's canonical JSON naming the lender, resource,
 verb, key and people, placed in the room `house.commands` the house adopted
 a procedure for; a seat in a job keeping the verb lets a command in at a
