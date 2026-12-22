@@ -1,6 +1,7 @@
 //! A printer for demo 3 (HOUSE_ACCESS_RIGOR.md §3): a command runs only while its sensor file ("<celsius> <unix
 //! seconds>") is fresh and cool.
 
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::io::Write;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -28,11 +29,14 @@ struct Printer {
     /// The temperature last set, by a command that ran: what was asked, never what is measured.
     target: Option<i64>,
     next: u64,
+    /// Each request ID given, with what it asked and its answer: one entry per request, as the log has one line.
+    answered: HashMap<String, (String, Value, (StatusCode, Value))>,
 }
 
 enum Ask {
     Status(oneshot::Sender<Value>),
-    Command(String, Value, oneshot::Sender<(StatusCode, Value)>),
+    /// Its verb, its body, and the request's own ID if it gave one (`Idempotency-Key`).
+    Command(String, Value, Option<String>, oneshot::Sender<(StatusCode, Value)>),
 }
 
 #[expect(clippy::disallowed_methods, reason = "main is the adapter that reads the clock")]
@@ -41,18 +45,35 @@ fn now() -> u64 {
 }
 
 impl Printer {
-    /// The measured temperature, if the sensor's reading is fresh: never a requested value.
+    /// The measured temperature, if the sensor's reading is a finite number dated in the last FRESH seconds: never a
+    /// requested value.
     fn measured(&self) -> Option<f64> {
         let text = std::fs::read_to_string(&self.sensor).ok()?;
         let (celsius, at) = text.trim().split_once(' ')?;
-        let at: u64 = at.parse().ok()?;
-        (now().saturating_sub(at) <= FRESH)
-            .then(|| celsius.parse().ok())
-            .flatten()
+        let (at, now): (u64, u64) = (at.parse().ok()?, now());
+        let celsius: f64 = celsius.parse().ok()?;
+        (at <= now && now - at <= FRESH && celsius.is_finite()).then_some(celsius)
     }
 
     fn logged(&mut self, line: Value) {
         let _ = writeln!(self.log, "{line}").and_then(|()| self.log.sync_data());
+    }
+
+    /// The command a request asks, `id` the request's own if it gave one: sent again, its first answer, never run twice.
+    fn ask(&mut self, id: Option<String>, verb: &str, asked: Value) -> (StatusCode, Value) {
+        let Some(id) = id else {
+            return self.run(verb, asked);
+        };
+        if let Some((was, had, answer)) = self.answered.get(&id) {
+            if (was.as_str(), had) == (verb, &asked) {
+                return answer.clone();
+            }
+            let said = json!({ "error": "this request ID was given with another request; send it with a new ID" });
+            return (StatusCode::UNPROCESSABLE_ENTITY, said);
+        }
+        let answer = self.run(verb, asked.clone());
+        self.answered.insert(id, (verb.into(), asked, answer.clone()));
+        answer
     }
 
     /// A command, checked live as it runs: a measured temperature at the cutoff, or none fresh, drops it here, never
@@ -90,7 +111,7 @@ async fn own(mut printer: Printer, mut asks: mpsc::Receiver<Ask>) {
                 let measured = printer.measured();
                 let _ = reply.send(json!({ "measured_celsius": measured, "target_celsius": printer.target }));
             }
-            Ask::Command(verb, asked, reply) => drop(reply.send(printer.run(&verb, asked))),
+            Ask::Command(verb, asked, id, reply) => drop(reply.send(printer.ask(id, &verb, asked))),
         }
     }
 }
@@ -108,6 +129,11 @@ async fn handle(
     req: Request<hyper::body::Incoming>,
 ) -> Result<Response<Full<Bytes>>, Infallible> {
     let (method, path) = (req.method().clone(), req.uri().path().to_string());
+    let id = req
+        .headers()
+        .get("idempotency-key")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
     let body = req
         .into_body()
         .collect()
@@ -128,9 +154,12 @@ async fn handle(
             let _ = printer.send(Ask::Status(status)).await;
             return Ok(answer(StatusCode::OK, said.await.unwrap_or_default()));
         }
-        Some(verb) if method == hyper::Method::POST => {
-            Ask::Command(verb.into(), serde_json::from_slice(&body).unwrap_or_default(), reply)
-        }
+        Some(verb) if method == hyper::Method::POST => Ask::Command(
+            verb.into(),
+            serde_json::from_slice(&body).unwrap_or_default(),
+            id,
+            reply,
+        ),
         _ => return Ok(answer(StatusCode::NOT_FOUND, json!({ "error": "no such command" }))),
     };
     let _ = printer.send(ask).await;
@@ -160,6 +189,7 @@ async fn main() {
         log,
         target: None,
         next: 0,
+        answered: HashMap::new(),
     };
     let (asks, held) = mpsc::channel(64);
     tokio::spawn(own(printer, held));
@@ -179,5 +209,64 @@ async fn main() {
                 .serve_connection(io, serve)
                 .await;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A printer whose sensor file says `said`, its log beside it, in a directory of its own.
+    fn printer(name: &str, said: &str) -> Printer {
+        let dir = std::env::temp_dir().join(format!("airlock-sim-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("sensor"), said).unwrap();
+        let log = std::fs::File::create(dir.join("effects.jsonl")).unwrap();
+        Printer {
+            sensor: dir.join("sensor"),
+            log,
+            target: None,
+            next: 0,
+            answered: HashMap::new(),
+        }
+    }
+
+    /// A reading is a finite number taken now or just before: else there is none, and a set is dropped.
+    #[test]
+    fn a_reading_not_a_finite_number_or_dated_ahead_is_no_reading() {
+        let t = now();
+        assert_eq!(printer("fresh", &format!("200 {t}")).measured(), Some(200.0));
+        for (name, said) in [
+            ("nan", format!("NaN {t}")),
+            ("inf", format!("inf {t}")),
+            ("below", format!("-inf {t}")),
+            ("ahead", format!("200 {}", t + 60)),
+        ] {
+            let mut printer = printer(name, &said);
+            assert_eq!(printer.measured(), None, "{said}");
+            let (status, _) = printer.run("set_temperature", json!({ "celsius": 100 }));
+            assert_eq!(status, StatusCode::CONFLICT, "{said}: dropped");
+        }
+    }
+
+    /// A request sent again with its ID is the same request: answered as before, run once; its ID on another is refused.
+    #[test]
+    fn a_retried_request_keeps_its_id_and_runs_once() {
+        let mut printer = printer("retry", &format!("200 {}", now()));
+        let set = |c: i64| json!({ "celsius": c });
+        let first = printer.ask(Some("print-1".into()), "set_temperature", set(240));
+        assert_eq!(first.0, StatusCode::OK, "{}", first.1);
+        let again = printer.ask(Some("print-1".into()), "set_temperature", set(240));
+        assert_eq!(again, first, "a retry: its first answer, its ID kept");
+        let other = printer.ask(Some("print-1".into()), "set_temperature", set(100));
+        assert_eq!(other.0, StatusCode::UNPROCESSABLE_ENTITY, "{}", other.1);
+        let (fresh, said) = printer.ask(None, "set_temperature", set(100));
+        assert_eq!(
+            (fresh, said["ran"].as_u64()),
+            (StatusCode::OK, Some(2)),
+            "a request with no ID is a new one"
+        );
+        let log = std::fs::read_to_string(printer.sensor.with_file_name("effects.jsonl")).unwrap();
+        assert_eq!(log.lines().count(), 2, "two requests, two lines: {log}");
     }
 }

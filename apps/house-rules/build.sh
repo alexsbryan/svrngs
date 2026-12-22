@@ -26,12 +26,13 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
 
-# canon release 0.8.0 and 11 commits after its tag v0.8.0: the commit the door's
+# canon release 0.8.0 and 35 commits after its tag v0.8.0: the commit the door's
 # reader of a house's approvals pins (apps/house-rules/reader/Cargo.toml), so the page
 # and the door read one canon (the operator, 2026-12-17: "no reason to stay
 # fixed on an old canon version"). It counts a rule as a share of whoever
-# holds a scope when each proposal is written.
-PIN=a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d
+# holds a scope when each proposal is written, and files no proposal first
+# placed in two rooms at once.
+PIN=d980fa59339dd4898e3f972bdf5401da46ba5fc3
 BINARYEN=133
 CANON="${CANON:-$HOME/dev/canon}"
 REPO=https://github.com/alexsbryan/canon.git

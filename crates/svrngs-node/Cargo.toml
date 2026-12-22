@@ -221,7 +221,7 @@ iroh-relay = { version = "=1.6.0", features = ["server"] }
 # browser saw (u5-11): the subscriber the command itself uses.
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # The makerspace's House rules entries in the airlock test (tests/door/airlock.rs), minted and named as canon does.
-canon-core = { git = "https://github.com/alexsbryan/canon", rev = "a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d" }
+canon-core = { git = "https://github.com/alexsbryan/canon", rev = "d980fa59339dd4898e3f972bdf5401da46ba5fc3" }
 # The scale instrument (tests/scale.rs) reads its own processor time with
 # `getrusage`, which std does not offer; libc is already in the lock.
 libc = "0.2"

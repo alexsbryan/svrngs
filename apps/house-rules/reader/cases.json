@@ -138,6 +138,19 @@
       "expect": { "adopted": true, "approvals": [] }
     },
     {
+      "name": "placed in the commands room and in another in the same second, agreed by everyone: in no one room, not an approval",
+      "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
+      "at": 2000,
+      "entries": [
+        { "label": "grant", "person": "cy", "ts_unix": 1004, "act": { "op": "assert", "text": "$approval" } },
+        { "person": "cy", "ts_unix": 1005, "act": { "op": "scoped", "commitment": "@grant", "scope": "house.commands" } },
+        { "person": "cy", "ts_unix": 1005, "act": { "op": "scoped", "commitment": "@grant", "scope": "house.c" } },
+        { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
+        { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
+      ],
+      "expect": { "adopted": true, "approvals": [] }
+    },
+    {
       "name": "put forward by a namesake of its lender with another key: withheld, nobody's word",
       "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
       "at": 2000,

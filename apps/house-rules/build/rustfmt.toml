@@ -1,3 +1,3 @@
-# canon's own (canon a015c5f rustfmt.toml, unchanged since 1b178c6), so the replay.rs this crate
+# canon's own (canon d980fa5 rustfmt.toml, unchanged since 1b178c6), so the replay.rs this crate
 # compiles from canon's tree is held to the formatting canon holds it to.
 edition = "2021"

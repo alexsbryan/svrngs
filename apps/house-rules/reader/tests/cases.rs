@@ -65,7 +65,7 @@ fn resolve(v: &Value, ids: &[(String, String)], approval: &str) -> Value {
 fn every_case_answered_as_the_file_expects() {
     let (file, cases) = cases();
     let group = file["group"].as_str().unwrap();
-    assert!(cases.len() >= 23, "every case read");
+    assert!(cases.len() >= 24, "every case read");
     for (name, entries, at, expect) in cases {
         // A case's own spans, or the file's.
         let own = file["cases"]

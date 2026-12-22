@@ -480,7 +480,7 @@ dependencies = [
 [[package]]
 name = "canon-core"
 version = "0.8.0"
-source = "git+https://github.com/alexsbryan/canon?rev=a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d#a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d"
+source = "git+https://github.com/alexsbryan/canon?rev=d980fa59339dd4898e3f972bdf5401da46ba5fc3#d980fa59339dd4898e3f972bdf5401da46ba5fc3"
 dependencies = [
  "ed25519-compact",
  "serde",
@@ -491,7 +491,7 @@ dependencies = [
 [[package]]
 name = "canon-institution"
 version = "0.8.0"
-source = "git+https://github.com/alexsbryan/canon?rev=a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d#a015c5fa8c60dfd0ad6f4810605fd7e14f223c0d"
+source = "git+https://github.com/alexsbryan/canon?rev=d980fa59339dd4898e3f972bdf5401da46ba5fc3#d980fa59339dd4898e3f972bdf5401da46ba5fc3"
 dependencies = [
  "canon-core",
  "serde",
