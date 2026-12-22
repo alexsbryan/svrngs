@@ -212,6 +212,19 @@ async fn printer(
     std::path::PathBuf,
     std::path::PathBuf,
 ) {
+    printer_with(dir, &[]).await
+}
+
+/// [`printer`], started with `more` arguments too.
+async fn printer_with(
+    dir: &std::path::Path,
+    more: &[&std::ffi::OsStr],
+) -> (
+    tokio::process::Child,
+    u16,
+    std::path::PathBuf,
+    std::path::PathBuf,
+) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let built = std::process::Command::new(env!("CARGO"))
         .args(["build", "-q", "-p", "airlock-sim"])
@@ -227,6 +240,7 @@ async fn printer(
         .arg(&sensor)
         .arg("--log")
         .arg(&log)
+        .args(more)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
@@ -448,17 +462,23 @@ async fn owner_alone(names: Names) {
 /// The makerspace: a group of its own on Ada's computer, House rules' acts written as each member's own device does.
 const MAKER: &str = "maker";
 
-/// The makerspace's record as House rules writes it: each act its writer's device's, minted as canon mints it, so a
-/// test names the page's ids.
+/// A group's record as House rules writes it: each act its writer's device's, minted as canon mints it, so a test names
+/// the page's ids.
 struct Record {
+    group: &'static str,
     last: std::collections::BTreeMap<u8, svrngs_core::Op<svrngs_core::SignedOp>>,
     at: i64,
 }
 
 impl Record {
     fn new() -> Self {
+        Record::of(MAKER)
+    }
+
+    fn of(group: &'static str) -> Self {
         let at = now() as i64 - 1_000;
         Record {
+            group,
             last: Default::default(),
             at,
         }
@@ -479,11 +499,15 @@ impl Record {
             "payload": { "kind": "House-rules/act", "app": "canon", "act": entry["act"] } }))
         .unwrap();
         let op = match self.last.get(&seed) {
-            None => svrngs_core::tests_support::signed_in(MAKER, &key, ts, 0, act),
-            Some(prev) => svrngs_core::tests_support::after_in(MAKER, &key, prev, ts, act),
+            None => svrngs_core::tests_support::signed_in(self.group, &key, ts, 0, act),
+            Some(prev) => svrngs_core::tests_support::after_in(self.group, &key, prev, ts, act),
         };
         assert_eq!(
-            world.a.rail().ingest_all(MAKER, &[op.clone()]).unwrap(),
+            world
+                .a
+                .rail()
+                .ingest_all(self.group, &[op.clone()])
+                .unwrap(),
             1,
             "{person}'s act held"
         );
