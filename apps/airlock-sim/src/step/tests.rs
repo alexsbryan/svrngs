@@ -437,3 +437,20 @@ fn a_journal_changed_under_its_owner_grants_nothing_more() {
     );
     assert_eq!(trial.journal().matches(r#""released":80"#).count(), 1);
 }
+
+/// A claim for 50 of J's 80: refused before it is written, the journal unchanged, and it reopens. Planted: judged after.
+#[test]
+fn a_line_the_journal_cannot_take_is_never_written() {
+    let trial = Trial::new("judged-first");
+    let (mut steps, mut p) = (trial.control(240), trial.device());
+    let before = trial.journal();
+    let wrong = steps.write(steps.claim(17, 50, &asked("first")));
+    assert!(matches!(&wrong, Err(e) if e.contains("claimed for 50")), "{wrong:?}");
+    assert_eq!(trial.journal(), before, "nothing written");
+    assert!(
+        matches!(steps.run(17, &asked("first"), SAFE, &mut p), Ran::Effect { .. }),
+        "still its owner"
+    );
+    drop(steps);
+    assert_eq!(ledger(&trial.steps()), (80, serde_json::json!({}), 20), "it reopens");
+}

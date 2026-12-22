@@ -62,3 +62,5 @@ claim and cancel names the journal's head it was judged at, and is
 taken only while that is still the head, when written and when read
 back. A claim also records the funds it holds and a digest of its use,
 so a use changed afterwards is refused when the journal is read.
+Every line is judged against the journal before it is written, so a
+line the journal could not take back is never written.

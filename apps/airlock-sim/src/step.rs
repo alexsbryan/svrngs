@@ -197,12 +197,14 @@ impl Steps {
         }
     }
 
-    /// `line` admitted, written only while the journal on disk is the one this owner read, synced, then applied.
+    /// `line` judged on a copy first, so one the journal can't take is never written; appended only to the journal it read.
     fn write(&mut self, line: Line) -> Result<(), String> {
         if let Some(why) = &self.broken {
             return Err(format!("nothing is written after {why}: reopen the journal to recover"));
         }
         self.admit(&line)?;
+        let mut next = self.book.clone();
+        next.apply(line.clone())?;
         let text = serde_json::to_string(&line).map_err(|e| e.to_string())?;
         let wrote = match self.journal.metadata() {
             Ok(m) if m.len() == self.len => (writeln!(self.journal, "{text}"))
@@ -218,7 +220,8 @@ impl Steps {
         }
         self.len += text.len() as u64 + 1;
         self.head = chained(&self.head, &text);
-        self.book.apply(line)
+        self.book = next;
+        Ok(())
     }
 
     /// The claim of `step`'s hold of `units` for `asked`, judged at the journal's head.
