@@ -22,6 +22,15 @@ const SAYS: &str = r#"{"svrngs":{"v":1,"governed":{"v":1,"resource":"printer","r
 /// How old a reading may be and still be one.
 const FRESH: u64 = 5;
 
+/// Why the printer stops itself with `measured` (fresh, or none): no reading, or one at its cutoff; none if it may heat.
+fn stopped(measured: Option<f64>) -> Option<String> {
+    match measured {
+        None => Some("no fresh reading".into()),
+        Some(c) if c >= CUTOFF => Some(format!("measured {c} °C, at or past {CUTOFF} °C")),
+        Some(_) => None,
+    }
+}
+
 /// The printer's own state, held by one task ([`own`]): every command and status read is a message to it.
 struct Printer {
     sensor: std::path::PathBuf,
@@ -81,10 +90,7 @@ impl Printer {
     fn run(&mut self, verb: &str, asked: Value) -> (StatusCode, Value) {
         self.next += 1;
         let (id, measured) = (self.next, self.measured());
-        if verb == "set_temperature" && measured.is_none_or(|c| c >= CUTOFF) {
-            let why = measured.map_or("no fresh reading".to_string(), |c| {
-                format!("measured {c} °C, at or past {CUTOFF} °C")
-            });
+        if let Some(why) = stopped(measured).filter(|_| verb == "set_temperature") {
             self.logged(
                 json!({ "id": id, "dropped": verb, "asked": asked, "measured": measured, "why": why, "at": now() }),
             );
