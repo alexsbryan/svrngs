@@ -479,11 +479,6 @@ function Asking({ state: { asking }, doing, send }) {
     <${Act} words="Cancel" doing=${doing} on=${{ type: 'changed', why: 'not paused' }} send=${send} />`;
 }
 
-// Whether the lend waits on its lender: an account or key for apps to make,
-// or what answers on its port to approve.
-const undone = (/** @type {AppsAccount | undefined} */ account, /** @type {Lend} */ lend) =>
-  (account !== undefined && !account.kept) || Boolean(lend.held);
-
 const activityDetail = (/** @type {LentProps['l']['activity']} */ activity) => {
   if (activity === null) return html`<p class="activity">Shared HTTP activity cannot be read.</p>`;
   if (!activity) return null;
@@ -507,7 +502,9 @@ export function Lent({ l: lend, account, groups, home, run, runs, going = [] }) 
   const { state, send, doing } = useChange(lend, home);
   // Not running: svrngs's Start of it here, where svrngs runs it.
   const start = run?.presses.find(([press]) => press === 'start');
-  const words = undone(account, lend) ? 'Needs you' : 'Configure';
+  // Needs you where the lend waits on its lender: an account or key for apps to make, or what answers on its port to approve.
+  const undone = (account !== undefined && !account.kept) || Boolean(lend.held);
+  const words = undone ? 'Needs you' : 'Configure';
   return html`
     <li>
       ${line(lend, groups)}

@@ -61,9 +61,7 @@ function Done({ name, done = {}, others }) {
   if (!to) return null;
   const gone = link ? `${to}’s old link no longer works.` : `${to} can no longer use ${name}.`;
   const answers =
-    ended != null && ended > 0
-      ? ` ${many(ended, 'answer')} ${ended === 1 ? 'was' : 'were'} stopped.`
-      : '';
+    ended != null && ended > 0 ? ` ${many(ended, 'answer was', 'answers were')} stopped.` : '';
   const said =
     stop && `${gone}${ended === 0 ? ' No answer was open.' : answers}${unaffected(others)} `;
   const copy =
