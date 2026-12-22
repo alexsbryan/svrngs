@@ -167,9 +167,8 @@ async fn rules_asked(
 async fn rows(State(at): State<Asking>) -> Result<Json<serde_json::Value>, Response> {
     let rows = with_keep(&at, |keep| keep.rows()).await?;
     let lending = crate::custody::run::lending(&at.door.data_dir);
-    Ok(Json(
-        serde_json::json!({ "rows": rows.0, "lending": lending }),
-    ))
+    let said = serde_json::json!({ "rows": rows.0, "lending": lending });
+    Ok(Json(said))
 }
 
 /// The home page's box for groups' apps turned on or off, the intent custody reads; refused, the page says why

@@ -8,9 +8,9 @@ pub(crate) mod keeping;
 use axum::extract::{rejection::JsonRejection, Query, Request, State};
 use axum::http::header::{self, HeaderValue};
 use axum::http::{Method, StatusCode};
-use axum::middleware::Next;
+use axum::middleware::{from_fn_with_state, Next};
 use axum::response::{IntoResponse, Redirect, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Form, Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -39,7 +39,7 @@ use crate::publication::Request as InGroup;
 use crate::redeem::AskTerms;
 use crate::ring_routes::err;
 use crate::share::{self, Share, ShareRefusal};
-use crate::source::disk;
+use crate::source::{disk, page};
 
 /// The home page's host, before its port.
 const HOST: &str = "svrngs.localhost";
@@ -152,11 +152,10 @@ pub fn address(port: u16) -> String {
 /// What the home page and the command say when svrngs is at `bound`, not its `chosen` port: the line, and its command.
 // An older install's own port is said nowhere: no nag for a person lending to no team.
 pub fn elsewhere(chosen: u16, bound: u16, holder: Option<&str>) -> Option<(String, String)> {
-    if chosen != bound {
+    (chosen != bound).then(|| {
         let holder = holder.unwrap_or("another program");
-        return Some((format!("Port {chosen}, where you keep svrngs, is held by {holder}, so svrngs is at {} for now, and so is what you lend: sign-in callbacks set for port {chosen} won't match. Choose another port with `svrngs port <n>`, or once {holder} lets go of it, go back with:", address(bound)), "svrngs restart".into()));
-    }
-    None
+        (format!("Port {chosen}, where you keep svrngs, is held by {holder}, so svrngs is at {} for now, and so is what you lend: sign-in callbacks set for port {chosen} won't match. Choose another port with `svrngs port <n>`, or once {holder} lets go of it, go back with:", address(bound)), "svrngs restart".into())
+    })
 }
 
 /// `GET /port`: [`elsewhere`]'s line, naming what holds the chosen port, or none; a choice that can't be read is said.
@@ -189,7 +188,7 @@ async fn going(State(at): State<Asking>) -> Result<Json<Vec<serde_json::Value>>,
 /// The home page's routes and the lends' origins beside them; the API's one dispatch by host picks between them
 /// ([`crate::api::router`]).
 pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) -> (Router, Router) {
-    let page = || async { axum::response::Html(text!("home/index.html")) };
+    let index = || async { axum::response::Html(text!("home/index.html")) };
     let home = served! {
         "/home.js" "text/javascript" "home/home.js"
         "/question.js" "text/javascript" "home/question.js"
@@ -198,41 +197,35 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
         "/favicon.svg" "image/svg+xml" "../../../docs/brand/favicon.svg"
     }
     .route("/{at}/{name}", get(module))
-    .route("/", get(page))
-    .route("/ask", get(page))
+    .route("/", get(index))
+    .route("/ask", get(index))
     .route("/to", get(to))
     .route("/choices", get(choices).post(choose))
     .route("/reaching", get(reached).post(reaching))
     .route("/lent", get(lent).post(change))
-    .route(
-        crate::source::page::ROUTE,
-        get(crate::source::page::stands).post(crate::source::page::press),
-    )
-    .route("/device", axum::routing::post(crate::device::offer))
+    .route(page::ROUTE, get(page::stands).post(page::press))
+    .route("/device", post(crate::device::offer))
     .route("/running", get(running).post(lend_one))
-    .route("/running/confirm", axum::routing::post(lend_one))
-    .route("/link", axum::routing::post(link))
-    .route("/connection", axum::routing::post(connection))
+    .route("/running/confirm", post(lend_one))
+    .route("/link", post(link))
+    .route("/connection", post(connection))
     .route(
         "/publication",
         get(crate::publication::status).post(crate::publication::publish),
     )
-    .route(
-        "/publication/close",
-        axum::routing::post(crate::publication::close),
-    )
-    .route("/visits", axum::routing::post(stop))
-    .route("/slots", axum::routing::post(slots))
+    .route("/publication/close", post(crate::publication::close))
+    .route("/visits", post(stop))
+    .route("/slots", post(slots))
     .route("/asks", get(waiting).post(let_in))
     .route("/asks/terms", get(terms).post(set_terms))
-    .route("/folder", axum::routing::post(open))
-    .route("/folder/stop", axum::routing::post(unshare_folder))
-    .route("/folder/keep", axum::routing::post(keep_version))
+    .route("/folder", post(open))
+    .route("/folder/stop", post(unshare_folder))
+    .route("/folder/keep", post(keep_version))
     .route("/update", get(update_check).post(update_apply))
     .route("/port", get(port))
     .route("/going", get(going))
-    .route("/shelf", axum::routing::post(crate::folder::bring))
-    .route("/runs", axum::routing::post(crate::folder::yes))
+    .route("/shelf", post(crate::folder::bring))
+    .route("/runs", post(crate::folder::yes))
     .route("/group", get(namesakes).post(found))
     .route("/join", get(asked).post(join))
     .with_state(at.clone())
@@ -243,10 +236,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
     .merge(crate::room::route::router(at.clone()))
     .merge(crate::webrtc::direct::router(direct))
     .merge(crate::play::router(at.clone()))
-    .layer(axum::middleware::from_fn_with_state(
-        at.clone(),
-        only_itself,
-    ));
+    .layer(from_fn_with_state(at.clone(), only_itself));
     (home, crate::origin::router(at))
 }
 
@@ -544,12 +534,9 @@ async fn lent(State(at): State<Asking>) -> Response {
             }
         };
         if share::adds_headers(l, &terms) {
-            let kept =
-                crate::declared::read_declared_in(&lend::secret_dir(&at.door.data_dir, &l.name));
-            headers.insert(
-                l.name.to_string(),
-                kept.into_iter().map(|(header, _)| header).collect(),
-            );
+            let kept = crate::declared::read_declared_in(&lend::secret_dir(dir, &l.name));
+            let names = kept.into_iter().map(|(header, _)| header).collect();
+            headers.insert(l.name.to_string(), names);
         }
         let kept = lend::readers_dir(&at.door.data_dir, &l.name).exists();
         let key = share::key_of(&l.kind, &terms).is_some();
@@ -562,16 +549,10 @@ async fn lent(State(at): State<Asking>) -> Response {
         tracing::debug!(target: "home", lend = %l.name, read, by, "home: how apps read a lend, by its groups' terms and svrngs's, or why those can't be read");
         readers.extend(read.then(|| (l.name.to_string(), said)));
     }
-    let usage = at
-        .door
-        .using
-        .activity()
-        .await
-        .inspect_err(|why| {
-            tracing::warn!(target: "home", why, "home: shared HTTP activity cannot be read");
-        })
-        .ok();
-    Json(serde_json::json!({ "lent": lent, "signing": signing, "readers": readers, "headers": headers, "sharing": sharing, "borrowing": borrowing, "usage": usage, "proposed": proposed, "devices": devices }))
+    let usage = at.door.using.activity().await.inspect_err(|why| {
+        tracing::warn!(target: "home", why, "home: shared HTTP activity cannot be read");
+    });
+    Json(serde_json::json!({ "lent": lent, "signing": signing, "readers": readers, "headers": headers, "sharing": sharing, "borrowing": borrowing, "usage": usage.ok(), "proposed": proposed, "devices": devices }))
         .into_response()
 }
 
@@ -829,10 +810,8 @@ async fn borrowing(at: &Asking, name: &LendName, (to, from, stop): Borrowing) ->
         });
     }
     tracing::debug!(target: "home", lend = %name, stop, ?stopped, linked = link.is_some(), "home: a group's borrow link stopped, made, or both");
-    Ok(
-        Json(serde_json::json!({ "to": to, "stop": stop, "stopped": stopped, "link": link }))
-            .into_response(),
-    )
+    let said = serde_json::json!({ "to": to, "stop": stop, "stopped": stopped, "link": link });
+    Ok(Json(said).into_response())
 }
 
 /// A selected audience names only groups held here, by stable ID (LENDING_SCOPE): an unknown ID is refused, never
@@ -1147,8 +1126,7 @@ async fn lend_one(
     }
     // A program with no shipped terms asks which paths to keep back; the answer is the lend's own (can-73253e18435e).
     let ask = share::asks_paths(&lend.kind, raw)
-        .then(|| asked_paths(dir, &mut lend, keeps.as_deref(), &by));
-    let ask = ask
+        .then(|| asked_paths(dir, &mut lend, keeps.as_deref(), &by))
         .transpose()
         .map_err(|why| refused(&why, &"its paths kept back"))?;
     let pid = crate::surface::process(pid, start)?;
@@ -1332,10 +1310,9 @@ impl Asking {
         let mark = if l.visit.is_some() { "#visit=" } else { "#" };
         let https = made.page.map(|p| https_link(&p, &made.token));
         let https = https.map(|h| h.replacen('#', mark, 1));
-        let (client, device) = (client_link(&made.token), made.device);
         Ok(LinkMade {
-            client,
-            device,
+            client: client_link(&made.token),
+            device: made.device,
             https,
             online: Some(online),
         })
@@ -1471,11 +1448,8 @@ fn link_of(link: &str) -> Result<Link, Response> {
 /// Why a link let nobody in, in the page's words ([`NotJoined`]).
 /// Words with the groups they name, each for the page to link (home/page/join.js `check`).
 fn opening(status: StatusCode, words: &str, groups: &[(String, crate::group::Name)]) -> Response {
-    (
-        status,
-        Json(serde_json::json!({ "error": words, "groups": groups })),
-    )
-        .into_response()
+    let said = serde_json::json!({ "error": words, "groups": groups });
+    (status, Json(said)).into_response()
 }
 
 /// An ended short address: the groups held here, for one of its own to open, and a newcomer told to ask again.
@@ -1523,15 +1497,11 @@ async fn asked(
     })?;
     let checked = link_of(resolved.as_deref().unwrap_or(&link))?;
     let (asked, seed) = at.host.asked(&checked).await.map_err(not_joined)?;
-    if crate::group::groups(at.host.rail.root())
-        .iter()
-        .any(|s| s.id() == seed.id())
-    {
+    let held = crate::group::groups(at.host.rail.root());
+    if held.iter().any(|s| s.id() == seed.id()) {
         tracing::debug!(target: "home", group = %seed.id(), "home: a link to a group held here, answered with it to open");
-        let (words, this) = (
-            format!("You’re already in {}.", seed.name()),
-            [(seed.id(), seed.name().clone())],
-        );
+        let words = format!("You’re already in {}.", seed.name());
+        let this = [(seed.id(), seed.name().clone())];
         return Err(opening(StatusCode::CONFLICT, &words, &this));
     }
     tracing::debug!(target: "home", group = %seed.id(), person = ?asked.person, "home: what a link is for, asked");
@@ -1755,12 +1725,10 @@ async fn at_door(
     let (head, bytes) = answer.into_parts();
     tracing::debug!(target: "home", %lend, status = head.status.as_u16(), refused = ?head.headers.get(REFUSED_HEADER), "home: the lender's door answered");
     let mut said = (head.status, bytes).into_response();
-    for (name, value) in head
-        .headers
-        .iter()
-        .filter(|(n, _)| [header::CONTENT_TYPE.as_str(), REFUSED_HEADER].contains(&n.as_str()))
-    {
-        said.headers_mut().insert(name, value.clone());
+    for (name, value) in &head.headers {
+        if [header::CONTENT_TYPE.as_str(), REFUSED_HEADER].contains(&name.as_str()) {
+            said.headers_mut().insert(name, value.clone());
+        }
     }
     said
 }
