@@ -12,11 +12,21 @@ publish = false
 
 [dependencies]
 bytes = "1"
+# Every journal line signed by the controller's own key, so a line another writer adds is refused (src/step.rs).
+ed25519-dalek = { workspace = true }
+getrandom = "0.3"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# A registered step's digest, so a journal line whose bytes changed is told apart (src/step.rs).
+sha2 = "0.10"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+
+# The user the controller runs as, so its folder and journal are held to that user's alone (src/step.rs `own`).
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
 
 [lints.rust]
 unsafe_code = "forbid"

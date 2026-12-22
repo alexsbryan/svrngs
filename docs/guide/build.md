@@ -466,6 +466,14 @@ commands; svrngs never chooses for them. A description it can't read is
 refused, never taken as none. `apps/model-adapter` and `apps/airlock-sim` say
 theirs this way.
 
+Run with `--state`, `apps/airlock-sim` is a step controller: a group
+approves a registered work step by its number, and it runs that step
+once. Only it adds to its journal: every line is signed by a key it
+keeps in a folder open to you alone, two copies can't run on one
+journal, and when anything else writes there it takes no more work
+until you look. Anyone who can read that key, you or an administrator
+of the computer, can still sign as it ([its README](../../apps/airlock-sim/README.md)).
+
 Key on `x-svrngs-key`, show `x-svrngs-person`. Never key on the name. A
 guest arrives as `Sam (Kim's guest)`, with a key of their own and an
 `x-svrngs-user` ending in `.guest`. svrngs writes the name as UTF-8 bytes;
@@ -523,6 +531,10 @@ nothing.
 Bind to `127.0.0.1`, as above. Anything else on your computer can still
 reach the port directly and type its own headers, the same as any localhost
 service.
+If your server acts on what those headers say, have it take a password on
+each request and refuse a request without it. Paste the password when you
+lend it: svrngs sends it with every request it lets in, and nobody you lend
+to receives it. `apps/airlock-sim`'s step controller does this.
 
 **Not ready yet?** If your server can't work until its lender gives it
 something, a key or a model, answer `GET /` with status `503 Service
