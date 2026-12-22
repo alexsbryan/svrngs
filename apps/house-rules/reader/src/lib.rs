@@ -13,7 +13,7 @@ pub fn why(reason: Reason) -> &'static str {
         Reason::Unsure => "its record reads two ways, and they differ here",
         Reason::Limit => "its record reads too many ways to judge",
         Reason::Unreadable => "one of its rules can’t be read",
-        Reason::Uncounted => "it limits how many may use this at once, which this computer doesn’t count",
+        Reason::Uncounted => "it limits how many may use this at once, which this computer can’t count right now",
         _ => "its record can’t be read as its rules",
     }
 }

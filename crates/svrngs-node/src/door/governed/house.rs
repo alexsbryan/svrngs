@@ -55,6 +55,8 @@ pub(crate) struct Sender {
     pub person: String,
     pub comes: Comes,
     pub through: Option<String>,
+    /// How many of each group's own people use the thing with this command; a group not counted is left out.
+    pub using: BTreeMap<String, u32>,
 }
 
 /// Eudoxia's decision on `asked` of `lender`'s `governed`, from each group's record held here; a group on its path with
@@ -101,8 +103,11 @@ pub(crate) fn decide(
         comes: sender.comes,
         verb: asked.0.verb.to_string(),
         amount,
-        // Nobody's use is counted for a group: a limit on how many at once is unknown, never none.
-        using: Using::default(),
+        // The lender's own limit is the door's (`limit`): only each group's is counted here.
+        using: Using {
+            everyone: None,
+            ours: sender.using.clone(),
+        },
         // No job is named: a seat in a job keeping the verb is found by Eudoxia from the record alone.
         jobs: Vec::new(),
     };
@@ -247,6 +252,7 @@ fn refused(why: &Refused) -> &'static str {
         Refused::Unseated { .. } => "hasn’t seated you in a job that may ask this",
         Refused::Offer { .. } => "is lent on terms that don’t let it through",
         Refused::Setting { part, .. } => match part {
+            Part::AtOnce => "lets only so many of its people use it at once, and that many are",
             Part::NoGuests => "doesn’t let anyone on a visit use it",
             Part::Members => "lets only some of its people use it, and you aren’t one",
             Part::Most => "lets each person ask only so much of it, and this asks more",

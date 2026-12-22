@@ -155,6 +155,7 @@ fn own(person: &str) -> super::house::Sender {
         person: person.into(),
         comes: group::door::Comes::Member,
         through: None,
+        using: Default::default(),
     }
 }
 
@@ -399,19 +400,21 @@ fn lent(resource: &str, (verb, unit): (&str, Option<&str>), requires: &[&str]) -
     .unwrap()
 }
 
-/// `person`'s command, let in as `comes` through `group`.
+/// `person`'s command, let in as `comes` through `group`, the only one of its people using the thing.
 fn through(person: &str, comes: group::door::Comes, group: &str) -> super::house::Sender {
     super::house::Sender {
         person: keyed(&format!("{person}-key")),
         comes,
         through: Some(group.into()),
+        using: [(group.into(), 1)].into(),
     }
 }
 
-/// On Ana's lend through the group its door and turns bind, a shrink only on her yes; an unsaid count is unknown.
+/// On Ana's lend through the group its door and turns bind, a shrink only on her yes; how many at once by the door's
+/// count of the group's own people.
 #[test]
 fn a_groups_door_and_turns_bind_and_a_shrink_binds_only_on_the_lenders_yes() {
-    // Planted: the lender's yes ignored; a shrink bound without it; an unsaid count read as none.
+    // Planted: the lender's yes ignored; a shrink bound without it; the group's count said as 0.
     use group::door::Comes;
     use group::Limit;
     let ana = keyed("ana-key");
@@ -452,68 +455,102 @@ fn a_groups_door_and_turns_bind_and_a_shrink_binds_only_on_the_lenders_yes() {
         ..no_guests
     };
     let (member, guest) = (Comes::Member, Comes::Guest);
-    // Each: its name, the record, how Cy comes, and whether it permits and says a part unbound.
+    // Each: its name, the record, how Cy comes, how many of g use it with Cy, and whether it permits and says a part
+    // unbound.
     let cases = [
         (
             "at once by Bo, Cy's yes: not Ana's",
             history("bo", at_once(1), &[]),
             member,
+            1,
             (true, true),
         ),
         (
             "at once, Ana says no",
             history("bo", at_once(1), &[("ana", false)]),
             member,
+            1,
             (true, true),
         ),
         (
-            "at once, Ana says yes",
+            "at once, Ana says yes, Cy alone",
             history("bo", at_once(1), &[("ana", true)]),
             member,
+            1,
+            (true, false),
+        ),
+        (
+            "at once, Ana says yes, Bo using it too",
+            history("bo", at_once(1), &[("ana", true)]),
+            member,
+            2,
             (false, false),
         ),
         (
-            "at once put by Ana",
+            "at once put by Ana, Cy alone",
             history("ana", at_once(1), &[]),
             member,
+            1,
+            (true, false),
+        ),
+        (
+            "at once put by Ana, Bo using it too",
+            history("ana", at_once(1), &[]),
+            member,
+            2,
             (false, false),
         ),
         (
-            "at once for a guest: the door",
+            "at once for a guest: the door, Cy alone",
             history("bo", at_once(1), &[]),
             guest,
+            1,
+            (true, false),
+        ),
+        (
+            "at once for a guest: the door, Bo using it too",
+            history("bo", at_once(1), &[]),
+            guest,
+            2,
             (false, false),
         ),
         (
             "no guests, a guest",
             history("bo", no_guests.clone(), &[]),
             guest,
+            1,
             (false, false),
         ),
         (
             "no guests, a member: bound, not theirs",
             history("bo", no_guests, &[]),
             member,
+            1,
             (true, false),
         ),
         (
             "only Bo, Cy asks",
             history("bo", only_bo.clone(), &[]),
             member,
+            1,
             (true, true),
         ),
         (
             "only Bo, Ana's yes",
             history("bo", only_bo, &[("ana", true)]),
             member,
+            1,
             (false, false),
         ),
     ];
     let mut unlike = Vec::new();
-    for (name, record, comes, (permit, unbound)) in cases {
+    for (name, record, comes, using, (permit, unbound)) in cases {
         let governed = lent("films", ("use", None), &[]);
         let records = [("g".to_string(), record)].into();
-        let sender = through("cy", comes, "g");
+        let sender = super::house::Sender {
+            using: [("g".into(), using)].into(),
+            ..through("cy", comes, "g")
+        };
         let asked = (&governed.commands[0], None);
         let decided =
             super::house::decide(&ana, (&governed, asked), &sender, &records, 9_000).unwrap();
@@ -524,6 +561,11 @@ fn a_groups_door_and_turns_bind_and_a_shrink_binds_only_on_the_lenders_yes() {
                 "{name}: permitted {permitted}, said {said}, {:?}",
                 decided.kept.answers
             ));
+        }
+        // Full is said as full, never as a rule this computer can't read.
+        let words = super::house::said("g", &decided.kept.answers["g"]).unwrap_or_default();
+        if using == 2 && !words.contains("use it at once, and that many are") {
+            unlike.push(format!("{name}: said {words:?}"));
         }
     }
     assert!(

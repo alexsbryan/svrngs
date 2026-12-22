@@ -3296,6 +3296,7 @@ fn a_service_is_told_every_approval_a_command_was_let_in_on() {
         person: actor(2),
         comes: octavia::group::door::Comes::Member,
         through: None,
+        using: Default::default(),
     };
     let frozen = |pins: governed::house::Pinned| -> Frozen {
         let resource = serde_json::from_value("printer".into()).unwrap();

@@ -303,6 +303,8 @@ enum Use {
     Ended(limit::Of, String),
     /// Who one count counts ([`Counts::used`]).
     Used(limit::Of, oneshot::Sender<limit::Used>),
+    /// Each person one count counts, by key ([`Counts::who`]).
+    Who(limit::Of, oneshot::Sender<Vec<String>>),
     /// A flow's own socket, by its address, opened on a UDP lend, or closed.
     Flow(LendName, std::net::SocketAddr, bool),
     /// The flows a check of a lend names, given the peers its read found connected: those named, and those opened
@@ -368,6 +370,7 @@ impl Using {
                     Use::Ended(lend, actor) => counts.end(&lend, &actor, now),
                     Use::Read(at, answer) => drop(answer.send(reads.read(at, now).is_none())),
                     Use::Used(of, answer) => drop(answer.send(counts.used(&of, now))),
+                    Use::Who(of, answer) => drop(answer.send(counts.who(&of, now))),
                     // Said again under the same approval, it is since the first; any other answer drops it.
                     Use::Page(lend, under) => {
                         let same = |had: &Said| under.as_ref() == Some(&had.0);
@@ -448,6 +451,13 @@ impl Using {
     pub async fn used(&self, of: limit::Of) -> Option<limit::Used> {
         let (answer, counted) = oneshot::channel();
         self.0.send(Use::Used(of, answer)).ok()?;
+        counted.await.ok()
+    }
+
+    /// Each person the count `of` counts now, by key; `None` when the count's task is gone, not nobody.
+    async fn who(&self, of: limit::Of) -> Option<Vec<String>> {
+        let (answer, counted) = oneshot::channel();
+        self.0.send(Use::Who(of, answer)).ok()?;
         counted.await.ok()
     }
 
@@ -1928,10 +1938,22 @@ pub(crate) async fn lend_for(
         let own = matches!(who, Who::Own(_));
         let comes = asker.host.as_ref().map_or(Comes::Member, |_| Comes::Guest);
         let through = (!own).then(|| asker.group.clone());
+        // Each group's own people using it with this command, by group: those standing in it and its visits' guests.
+        let keys = door.using.who((lend.counted_as().clone(), None)).await;
+        let keys: Option<BTreeSet<_>> = keys.map(|k| k.into_iter().chain([actor.into()]).collect());
+        let ours = |g: &str, k: &&String| {
+            let visit = door.rail.visit_anywhere(k).is_some_and(|v| v.0 == g);
+            visit || door.rail.standing(g).is_ok_and(|s| s.names(k))
+        };
+        let count =
+            |g: &str| u32::try_from(keys.as_ref()?.iter().filter(|k| ours(g, k)).count()).ok();
+        let path = (governed.requires.iter().map(|g| g.as_str())).chain(through.as_deref());
+        let using = BTreeMap::from_iter(path.filter_map(|g| Some((g.to_string(), count(g)?))));
         let sender = governed::house::Sender {
             person: actor.into(),
             comes,
             through,
+            using,
         };
         let sender =
             (!own || !governed.requires.is_empty()).then_some((sender, Default::default()));
