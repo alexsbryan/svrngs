@@ -605,3 +605,308 @@ fn an_operation_no_code_has_seen_is_approved_and_narrowed_by_its_group() {
     let none = Some("g hasn’t approved this for you yet".to_string());
     assert_eq!(ask("bo", 40), (false, none), "nobody approved Bo");
 }
+
+/// P's step controller's one command: a registered work step, by number, its only key.
+fn steps() -> Governed {
+    serde_json::from_value(serde_json::json!({ "v": 1, "resource": "printer", "requires": ["g"],
+        "commands": [{ "verb": "run_step", "key": { "name": "step", "unit": "step", "min": 1, "max": 1000000,
+        "step": 1, "may_lower": false } }] }))
+    .unwrap()
+}
+
+/// The group's approval of Cy's `run_step` of exactly `step`, adopted; its id as the door names it, from Ana's key.
+fn approve_step(rules: &mut Rules, step: i64) -> String {
+    use group::{Command, Key};
+    let approval = Command {
+        key: Some(Key {
+            min: step,
+            max: step,
+            name: "step".into(),
+            unit: "step".into(),
+        }),
+        lender: keyed("ana-key"),
+        names: Vec::new(),
+        people: [keyed("cy-key")].into(),
+        resource: "printer".into(),
+        v: 1,
+        verb: "run_step".into(),
+    };
+    let (assert, at) = (
+        serde_json::json!({ "op": "assert", "text": approval.text() }),
+        rules.at,
+    );
+    let id = rules.act("ana", assert.clone());
+    rules.act(
+        "ana",
+        serde_json::json!({ "op": "scoped", "commitment": id, "scope": "house.commands" }),
+    );
+    rules.yes("bo", &id);
+    let kind: canon_core::ActKind = serde_json::from_value(assert).unwrap();
+    let actor = format!("human:{}", keyed("ana-key"));
+    canon_core::Act::new(kind, at, actor).id.to_string()
+}
+
+/// A group's warrant of these approvals alone, no seat.
+fn on(by: &[&String]) -> super::house::Warrant {
+    let by = by.iter().map(|id| (*id).clone()).collect();
+    super::house::Warrant {
+        by,
+        seats: Vec::new(),
+    }
+}
+
+/// `id` withdrawn by the group: Ana's retraction, Bo's yes.
+fn withdraw(rules: &mut Rules, id: &str) {
+    let out = rules.act(
+        "ana",
+        serde_json::json!({ "op": "retract", "target": id, "rationale": "cancelled" }),
+    );
+    rules.yes("bo", &out);
+}
+
+/// Only J's 17 approved: 17 let in on it, 18 never; a second approval of 17 never stands in for it. Planted: any yes kept.
+#[test]
+fn a_step_is_let_in_only_on_its_own_approval_and_held_to_it() {
+    use group::door::Comes;
+    let (ana, governed) = (keyed("ana-key"), steps());
+    let mut rules = Rules::new();
+    let room = serde_json::json!({ "op": "ratification", "text": "Most of us, for commands.",
+        "rule": { "rule": "majority" }, "scope": "house.commands" });
+    let room = rules.act("ana", room);
+    rules.yes("bo", &room);
+    let ask = |rules: &Rules, step| {
+        let records = [("g".to_string(), rules.record("g"))].into();
+        let sender = through("cy", Comes::Member, "g");
+        let asked = (&governed.commands[0], Some(step));
+        super::house::decide(&ana, (&governed, asked), &sender, &records, 9_000).unwrap()
+    };
+    let permitted =
+        |d: &group::replay::Decided| d.kept.decision.decision == eudoxia::Decision::Permitted;
+    for body in [
+        r#"{}"#,
+        r#"{"step":17,"celsius":240}"#,
+        r#"{"celsius":240}"#,
+    ] {
+        let refused = command(&governed, "/ops/v1/run_step", body.as_bytes()).is_err();
+        assert!(refused, "no step, or not alone: {body}");
+    }
+    let j = approve_step(&mut rules, 17);
+    let admitted = ask(&rules, 17);
+    assert!(
+        permitted(&admitted),
+        "J's step: {:?}",
+        admitted.kept.answers
+    );
+    let pins = super::house::pinned(&admitted);
+    assert_eq!(
+        pins,
+        [("g".to_string(), on(&[&j]))].into(),
+        "let in on J's approval"
+    );
+    assert!(super::house::unheld(&pins, &admitted).is_empty());
+    let k = ask(&rules, 18);
+    assert!(!permitted(&k), "K's step, never approved");
+    let none = Some("g hasn’t approved this for you yet".to_string());
+    assert_eq!(super::house::said("g", &k.kept.answers["g"]), none);
+
+    // Another approval of 17, then J's withdrawn: 17 is let in now, but not on the approval it was admitted on.
+    let again = approve_step(&mut rules, 17);
+    withdraw(&mut rules, &j);
+    let later = ask(&rules, 17);
+    assert!(
+        permitted(&later),
+        "on the second approval: {:?}",
+        later.kept.answers
+    );
+    assert_eq!(
+        super::house::pinned(&later),
+        [("g".to_string(), on(&[&again]))].into()
+    );
+    assert_eq!(
+        super::house::unheld(&pins, &later),
+        vec!["g"],
+        "J's own approval no longer stands"
+    );
+
+    // K approved, 17's approvals withdrawn: K's never lets 17 in; 18 is in on K's own.
+    let k = approve_step(&mut rules, 18);
+    withdraw(&mut rules, &again);
+    assert!(!permitted(&ask(&rules, 17)), "K's approval is not J's");
+    let on_k = ask(&rules, 18);
+    assert!(permitted(&on_k));
+    assert_eq!(
+        super::house::pinned(&on_k),
+        [("g".to_string(), on(&[&k]))].into()
+    );
+}
+
+/// 17 approved twice: held to both, as its yes cites them, never one the door picks; either withdrawn, it isn't
+/// held. Planted: the least alone.
+#[test]
+fn a_step_let_in_on_two_approvals_is_held_to_each_its_yes_cites() {
+    let (ana, governed) = (keyed("ana-key"), steps());
+    let mut rules = Rules::new();
+    let room = serde_json::json!({ "op": "ratification", "text": "Most of us, for commands.",
+        "rule": { "rule": "majority" }, "scope": "house.commands" });
+    let room = rules.act("ana", room);
+    rules.yes("bo", &room);
+    let ask = |rules: &Rules| {
+        let records = [("g".to_string(), rules.record("g"))].into();
+        let sender = through("cy", group::door::Comes::Member, "g");
+        let asked = (&governed.commands[0], Some(17));
+        super::house::decide(&ana, (&governed, asked), &sender, &records, 9_000).unwrap()
+    };
+    let (j, again) = (approve_step(&mut rules, 17), approve_step(&mut rules, 17));
+    let admitted = ask(&rules);
+    let Some(group::door::Answer::Yes { by, .. }) = admitted.kept.answers.get("g") else {
+        panic!("let in: {:?}", admitted.kept.answers);
+    };
+    let mut both = vec![j.clone(), again.clone()];
+    both.sort();
+    assert_eq!(*by, both, "its yes cites both approvals");
+    let pins = super::house::pinned(&admitted);
+    assert_eq!(
+        pins,
+        [("g".to_string(), on(&both.iter().collect::<Vec<_>>()))].into(),
+        "held to each it cites"
+    );
+    assert!(super::house::unheld(&pins, &admitted).is_empty());
+    // Whichever of the two is withdrawn, the other still lets 17 in, but not on all it was admitted on.
+    for (out, stays) in [(&j, &again), (&again, &j)] {
+        let mut rules = Rules {
+            entries: rules.entries.clone(),
+            at: rules.at,
+        };
+        withdraw(&mut rules, out);
+        let later = ask(&rules);
+        assert_eq!(
+            super::house::pinned(&later),
+            [("g".to_string(), on(&[stays]))].into()
+        );
+        assert_eq!(
+            super::house::unheld(&pins, &later),
+            vec!["g"],
+            "{out} withdrawn"
+        );
+    }
+}
+
+/// Cy's seat in `job`, put by Ana and agreed by Bo: its id as the door names it, and as the record's answers do.
+fn seat(rules: &mut Rules, job: &str) -> (String, String) {
+    let seat = group::Seat {
+        job: job.into(),
+        member: keyed("cy-key"),
+    };
+    let text = group::Setting {
+        scope: None,
+        value: group::Value::Seat(seat),
+    }
+    .text();
+    let assert = serde_json::json!({ "op": "assert", "text": text });
+    let at = rules.at;
+    let id = rules.act("ana", assert.clone());
+    rules.yes("bo", &id);
+    let kind: canon_core::ActKind = serde_json::from_value(assert).unwrap();
+    let named = canon_core::Act::new(kind, at, format!("human:{}", keyed("ana-key"))).id;
+    (named.to_string(), id)
+}
+
+/// 17 in on g's approval and Cy's crew seat: that seat replaced in the same job or removed, the old request isn't held.
+/// Planted: seats not held to.
+#[test]
+fn a_step_is_held_to_the_seat_it_was_let_in_on() {
+    let ana = keyed("ana-key");
+    let governed: Governed = serde_json::from_value(serde_json::json!({ "v": 1, "resource": "printer",
+        "requires": ["g", "crew"], "commands": [{ "verb": "run_step", "key": { "name": "step", "unit": "step",
+        "min": 1, "max": 1000000, "step": 1, "may_lower": false } }] }))
+    .unwrap();
+    let mut g = Rules::new();
+    let room = serde_json::json!({ "op": "ratification", "text": "Most of us, for commands.",
+        "rule": { "rule": "majority" }, "scope": "house.commands" });
+    let room = g.act("ana", room);
+    g.yes("bo", &room);
+    approve_step(&mut g, 17);
+    // Crew's one job: who may run a step on the printer, held by one seat, from when crew agrees it.
+    let mut crew = Rules::new();
+    let job = group::Job {
+        thing: Some(group::ThingId("printer".into())),
+        name: "operators".into(),
+        may: ["run_step".to_string()].into(),
+        starts: group::Starts::OnDecision,
+        takes: group::Takes::Held,
+    };
+    let text = group::Setting {
+        scope: None,
+        value: group::Value::Job(job),
+    }
+    .text();
+    let assert = serde_json::json!({ "op": "assert", "text": text });
+    let at = crew.at;
+    let id = crew.act("ana", assert.clone());
+    crew.yes("bo", &id);
+    let kind: canon_core::ActKind = serde_json::from_value(assert).unwrap();
+    let job = canon_core::Act::new(kind, at, format!("human:{ana}"))
+        .id
+        .to_string();
+    let (first, first_id) = seat(&mut crew, &job);
+    let ask = |crew: &Rules| {
+        let records = [
+            ("g".to_string(), g.record("g")),
+            ("crew".to_string(), crew.record("crew")),
+        ]
+        .into();
+        let sender = through("cy", group::door::Comes::Member, "g");
+        let asked = (&governed.commands[0], Some(17));
+        super::house::decide(&ana, (&governed, asked), &sender, &records, 9_000).unwrap()
+    };
+    let permitted =
+        |d: &group::replay::Decided| d.kept.decision.decision == eudoxia::Decision::Permitted;
+    let admitted = ask(&crew);
+    assert!(permitted(&admitted), "{:?}", admitted.kept.answers);
+    let Some(group::door::Answer::Yes { seats, .. }) = admitted.kept.answers.get("crew") else {
+        panic!("crew lets it in: {:?}", admitted.kept.answers);
+    };
+    assert_eq!(
+        seats.iter().map(|s| &s.seat).collect::<Vec<_>>(),
+        vec![&first],
+        "on Cy's seat"
+    );
+    let pins = super::house::pinned(&admitted);
+    assert!(super::house::unheld(&pins, &admitted).is_empty());
+
+    // Crew takes Cy's seat back and seats Cy again in the same job: 17 is let in, on the new seat, never the old.
+    let mut replaced = Rules {
+        entries: crew.entries.clone(),
+        at: crew.at,
+    };
+    withdraw(&mut replaced, &first_id);
+    let (second, _) = seat(&mut replaced, &job);
+    let later = ask(&replaced);
+    assert!(
+        permitted(&later),
+        "on the new seat: {:?}",
+        later.kept.answers
+    );
+    let Some(group::door::Answer::Yes { seats, .. }) = later.kept.answers.get("crew") else {
+        panic!("crew lets it in: {:?}", later.kept.answers);
+    };
+    assert_eq!(
+        seats.iter().map(|s| &s.seat).collect::<Vec<_>>(),
+        vec![&second]
+    );
+    assert_eq!(
+        super::house::unheld(&pins, &later),
+        vec!["crew"],
+        "the old seat no longer stands"
+    );
+
+    // Only Cy's seat taken back: nothing lets it in at crew.
+    let mut removed = Rules {
+        entries: crew.entries.clone(),
+        at: crew.at,
+    };
+    withdraw(&mut removed, &first_id);
+    let gone = ask(&removed);
+    assert!(!permitted(&gone), "no seat: {:?}", gone.kept.answers);
+    assert_eq!(super::house::unheld(&pins, &gone), vec!["crew"]);
+}

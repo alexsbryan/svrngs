@@ -3175,13 +3175,15 @@ fn the_headers_the_door_tells_a_service_are_the_document_s_and_its_the_door_s() 
     let bo = (HOUSE.to_string(), Person::parse("bo").unwrap());
     let page = Some(Label::of(&[2; 32], "board"));
     let asker = Asker::new(PersonKey(actor(2)), actor(2), bo, page);
-    // As `forward` heads an ask: the person's, or the vouched one's, then the label, the version, the origin, the share.
+    // As `forward` heads an ask: the person's, or the vouched one's, then the label, the version, a governed command's
+    // approvals, the origin, the share.
     let mut told = map(&[("host", "app.example")]);
     rewrite_headers(&mut told, person_headers(&rail, &app, &asker).unwrap(), &[]);
     let retry: [&[u8]; 3] = [b"holder", b"label", b"again"];
     told.extend(vouched_told(&actor(3), Some(retry)));
     told.insert(LABEL_HEADER, HeaderValue::from_static("label"));
     told.insert(CONTRACT_HEADER, HeaderValue::from_static(CONTRACT));
+    told.insert(APPROVAL_HEADER, HeaderValue::from_static("house=1"));
     tell_origin(&mut told, true);
     tell_share(&mut told, Some(1_000));
     told.remove(header::HOST);
@@ -3280,4 +3282,35 @@ async fn the_shared_allowance_test_holds_on_one_durable_meter() {
         "30 fails under 99"
     );
     assert_eq!(held(usage.reserve(ask("jo", 99, 29)).await), 29, "29 fits");
+}
+
+/// A governed command's service is told every approval each group's yes cited, and nothing where none was.
+/// Planted: the first approval alone.
+#[test]
+fn a_service_is_told_every_approval_a_command_was_let_in_on() {
+    let warrant = |by: &[&str]| governed::house::Warrant {
+        by: by.iter().map(|s| s.to_string()).collect(),
+        seats: Vec::new(),
+    };
+    let sender = governed::house::Sender {
+        person: actor(2),
+        comes: octavia::group::door::Comes::Member,
+        through: None,
+    };
+    let frozen = |pins: governed::house::Pinned| -> Frozen {
+        let resource = serde_json::from_value("printer".into()).unwrap();
+        let command = serde_json::from_value(serde_json::json!({ "verb": "bake" })).unwrap();
+        (resource, command, None, Some((sender.clone(), pins)))
+    };
+    let mut told = HeaderMap::new();
+    let pins = [
+        ("crew", warrant(&[])),
+        ("house", warrant(&["can-b", "can-a"])),
+    ];
+    let pins = pins.map(|(g, w)| (g.to_string(), w)).into();
+    tell_approval(&mut told, Some(&frozen(pins)));
+    assert_eq!(told[APPROVAL_HEADER], "house=can-b house=can-a");
+    let mut none = HeaderMap::new();
+    tell_approval(&mut none, Some(&frozen(Default::default())));
+    assert!(none.is_empty(), "{none:?}");
 }

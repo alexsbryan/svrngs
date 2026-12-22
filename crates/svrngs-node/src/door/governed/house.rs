@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use octavia::eudoxia;
 use octavia::group::door::{Answer, Comes, Lend, Part, Refused, Sent, Stated, Using};
 use octavia::group::replay::{self, By, Decided};
-use octavia::group::{self, Caution, Command, Declared, Learned, Record, Status};
+use octavia::group::{self, Caution, Command, Declared, Learned, Record, Seated, Status};
 use svrngs_runtime::RingRail;
 
 use super::Asked;
@@ -120,15 +120,15 @@ pub(crate) fn decide(
         .map_err(|e| format!("eudoxia can’t judge it: {e:?}"))
 }
 
-/// Eudoxia's decision on `asked` of `me`'s `governed` for `sender`: none when permitted, or each group that kept it out
-/// and why.
+/// Eudoxia's decision on `asked` of `me`'s `governed` for `sender`, and none when permitted, or each group that kept it
+/// out and why.
 pub(crate) fn judged(
     rail: &RingRail,
     me: &str,
     (governed, asked): (&Governed, Asked<'_>),
     sender: &Sender,
     now: i64,
-) -> Result<Option<String>, String> {
+) -> Result<(Decided, Option<String>), String> {
     let lender = (rail.standing_anywhere(me))
         .ok_or("this computer stands in no group")?
         .1;
@@ -147,14 +147,52 @@ pub(crate) fn judged(
     let (verdict, answers) = (decided.kept.decision.decision, &decided.kept.answers);
     tracing::debug!(target: "door", person = sender.person, verb = asked.0.verb.as_str(), ?verdict, ?answers, unbound = ?decided.walk.said, "door: eudoxia's group door decided this exact command, each group's answer as it read it");
     if verdict == eudoxia::Decision::Permitted {
-        return Ok(None);
+        return Ok((decided, None));
     }
     let no: Vec<_> = answers.iter().filter_map(|(g, a)| said(g, a)).collect();
     // Every group let it in and the kernel still refused: said as the lender's own terms, never as nothing.
-    Ok(Some(match no.is_empty() {
+    let no = match no.is_empty() {
         true => "its lender’s terms don’t let it through".into(),
         false => no.join("; "),
-    }))
+    };
+    Ok((decided, Some(no)))
+}
+
+/// What one group's yes let a command in on, as it cites them: its approvals, by act, and the seats it stood on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Warrant {
+    pub by: Vec<String>,
+    pub seats: Vec<Seated>,
+}
+
+/// The warrant each group let a command in on, by group: what its handoff is held to.
+pub(crate) type Pinned = BTreeMap<String, Warrant>;
+
+/// What each group of `decided` let it in on, every approval and seat its yes cites, none picked by the door; none
+/// where a group only narrows.
+pub(crate) fn pinned(decided: &Decided) -> Pinned {
+    let cited = |(group, answer): (&String, &Answer)| match answer {
+        Answer::Yes { by, seats, .. } if !by.is_empty() || !seats.is_empty() => {
+            let (by, seats) = (by.clone(), seats.clone());
+            Some((group.clone(), Warrant { by, seats }))
+        }
+        _ => None,
+    };
+    decided.kept.answers.iter().filter_map(cited).collect()
+}
+
+/// Each group of `pins` whose yes in `decided` no longer cites every approval and seat pinned: none other stands in.
+pub(crate) fn unheld<'a>(pins: &'a Pinned, decided: &Decided) -> Vec<&'a str> {
+    let holds = |group: &String, w: &Warrant| match decided.kept.answers.get(group) {
+        Some(Answer::Yes { by, seats, .. }) => {
+            w.by.iter().all(|id| by.contains(id)) && w.seats.iter().all(|s| seats.contains(s))
+        }
+        _ => false,
+    };
+    (pins.iter())
+        .filter(|(g, w)| !holds(g, w))
+        .map(|(g, _)| g.as_str())
+        .collect()
 }
 
 /// What kept a command out at `group`, in the words its people read: each reason Eudoxia gave; none if let in.

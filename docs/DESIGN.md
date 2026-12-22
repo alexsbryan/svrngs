@@ -1247,7 +1247,12 @@ group the lend requires as an approval does. The door asks when the command
 is admitted, and again once its connection to the service is open, last
 before it is handed over (door.rs `handoff`): a withdrawal the door knows of
 by then sends nothing, and one after the handoff is said as sent, since the
-command may have run (`crates/svrngs-node/src/door/governed/`). House rules'
+command may have run (`crates/svrngs-node/src/door/governed/`). At the
+handoff it is held to what each group's yes cited when it was admitted,
+every approval and every seat, none picked by the door (`house.rs`
+`pinned`): a new approval or a new seat in the same job never stands in for
+one gone, and the service is told each approval (`x-svrngs-approval`).
+House rules'
 page reads what is in force, each proposal and the commands room from the
 same octavia build (`apps/house-rules/build`), so the page never shows an
 approval the door would not keep. A listed key names no person, so it sends

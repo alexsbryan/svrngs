@@ -57,9 +57,10 @@ pub(crate) mod usage;
 /// The headers the door sets on what it carries to a lend, and on its own answers: each named once, in
 /// contract/svrngs.yaml, which says what each tells.
 pub use svrngs_contract::header::{
-    APP as APP_HEADER, DECLARED_SHARE_BPS as SHARE_HEADER, DEVICE as DEVICE_HEADER,
-    KEY as KEY_HEADER, LABEL as LABEL_HEADER, PAGES as PAGES_HEADER, PERSON as PERSON_HEADER,
-    PREFIX as IDENTITY_PREFIX, REFUSED as REFUSED_HEADER, USER as USER_HEADER,
+    APP as APP_HEADER, APPROVAL as APPROVAL_HEADER, DECLARED_SHARE_BPS as SHARE_HEADER,
+    DEVICE as DEVICE_HEADER, KEY as KEY_HEADER, LABEL as LABEL_HEADER, PAGES as PAGES_HEADER,
+    PERSON as PERSON_HEADER, PREFIX as IDENTITY_PREFIX, REFUSED as REFUSED_HEADER,
+    USER as USER_HEADER,
 };
 
 /// `answer`, told the app contract's version where it is svrngs's under it (contract/svrngs.yaml).
@@ -1932,7 +1933,8 @@ pub(crate) async fn lend_for(
             comes,
             through,
         };
-        let sender = (!own || !governed.requires.is_empty()).then_some(sender);
+        let sender =
+            (!own || !governed.requires.is_empty()).then_some((sender, Default::default()));
         frozen = asked.map(|(c, n)| (governed.resource.clone(), c.clone(), n, sender));
         commanded = asked.map(|a| (governed, a));
     }
@@ -2051,9 +2053,9 @@ pub(crate) async fn lend_for(
         matches!(who, Who::Member(_)) && asker.host.is_none() && req.method() == Method::GET;
     let takes = takes && req.headers().contains_key(named::BLOB_HEADER);
     let named = takes.then(|| (reading.cloned(), asker.group.clone()));
-    // Eudoxia's group door on the command, after every wait (APP_CONTRACT); again at the handoff ([`handoff`]).
-    if let (Some(commanded), Some((.., Some(sender)))) = (commanded, &frozen) {
-        approved(door, &lend, commanded, sender)?;
+    // Eudoxia's group door on the command, after every wait (APP_CONTRACT); held to what it cites at the handoff.
+    if let (Some(commanded), Some((.., Some((sender, pins))))) = (commanded, &mut frozen) {
+        *pins = approved(door, &lend, commanded, sender, None)?;
     }
     let Asker { group, person, .. } = &asker;
     let known = (group.clone(), person.clone(), asker.actor.clone());
@@ -2369,33 +2371,63 @@ fn tell_share(headers: &mut HeaderMap, share: Option<u64>) {
     }
 }
 
-/// A governed command as admitted: its resource, declaration, key's value and sender, judged again at the handoff.
+/// A governed command as admitted: resource, declaration, key value, its sender and what each group let it in on.
 type Frozen = (
     crate::lend::Program,
     crate::lend::Command,
     Option<i64>,
-    Option<governed::house::Sender>,
+    Option<(governed::house::Sender, governed::house::Pinned)>,
 );
+
+/// Each approval each group let a governed command in on, `<group>=<approval>` apart by spaces ([`APPROVAL_HEADER`]):
+/// the ones its handoff holds it to.
+fn tell_approval(headers: &mut HeaderMap, frozen: Option<&Frozen>) {
+    let Some((.., Some((_, pins)))) = frozen else {
+        return;
+    };
+    let each = (pins.iter()).flat_map(|(g, w)| w.by.iter().map(move |id| format!("{g}={id}")));
+    let said: Vec<String> = each.collect();
+    match HeaderValue::from_str(&said.join(" ")) {
+        _ if said.is_empty() => {}
+        Ok(said) => drop(headers.insert(APPROVAL_HEADER, said)),
+        // Group ids and approval ids are names a header holds; one that isn't is said, never sent as something else.
+        Err(_) => {
+            tracing::warn!(target: "door", ?pins, "door: the approvals a command was let in on can't be a header")
+        }
+    }
+}
 
 /// Whether it is shared, a hash it takes for the store, and a governed command as admitted.
 type Carried = (bool, Option<(Option<Label>, String)>, Option<Frozen>);
 
-/// Eudoxia's group door on `commanded` by `sender`: none, or the refusal.
+/// Eudoxia's group door on `commanded` by `sender`: what each group let it in on, held to every one of `pins` if given,
+/// or the refusal.
 fn approved(
     door: &Door,
     lend: &Lend,
     (governed, asked): (&crate::lend::Governed, governed::Asked<'_>),
     sender: &governed::house::Sender,
-) -> Result<(), Response> {
+    pins: Option<&governed::house::Pinned>,
+) -> Result<governed::house::Pinned, Response> {
     let (me, actor) = (hex::encode(door.key), sender.person.as_str());
     let now = unix_now().ok_or_else(|| "this computer's clock can't be read".to_string());
     let judged = now
         .and_then(|now| governed::house::judged(&door.rail, &me, (governed, asked), sender, now));
+    let verb = asked.0.verb.as_str().replace('_', " ");
     match judged {
-        Ok(None) => Ok(()),
-        Ok(Some(no)) => {
+        Ok((decided, None)) => {
+            let unheld = pins.map(|p| governed::house::unheld(p, &decided).join(", "));
+            if let Some(unheld) = unheld.filter(|u| !u.is_empty()) {
+                tracing::info!(target: "door", actor, lend = %lend.name, unheld, "door: refused at the handoff — let in now, but not on all it was admitted on");
+                let words = format!("{} won’t take “{verb}” from you: an approval it was let in on no longer stands at {unheld}.", lend.name);
+                return Err(refuse(Kind::Closed, words));
+            }
+            let pinned = governed::house::pinned(&decided);
+            tracing::debug!(target: "door", actor, lend = %lend.name, ?pinned, "door: let in, on what each group's yes cites");
+            Ok(pinned)
+        }
+        Ok((_, Some(no))) => {
             tracing::info!(target: "door", actor, lend = %lend.name, no, "door: refused — a group on its path kept this command out, each reason said");
-            let verb = asked.0.verb.as_str().replace('_', " ");
             Err(refuse(
                 Kind::Closed,
                 format!("{} won’t take “{verb}” from you: {no}.", lend.name),
@@ -2440,7 +2472,9 @@ fn handoff(
     };
     match sender {
         None => Ok(()),
-        Some(sender) => approved(door, &live, (governed, (command, *n)), sender),
+        Some((sender, pins)) => {
+            approved(door, &live, (governed, (command, *n)), sender, Some(pins)).map(drop)
+        }
     }
 }
 
@@ -2545,6 +2579,7 @@ async fn forward(
             carriage.refused(refuse(Kind::Path, "the computer that lends this cannot read that address"))
         })?;
     tell_share(&mut parts.headers, share);
+    tell_approval(&mut parts.headers, frozen.as_ref());
     *request.headers_mut() = parts.headers;
     let takes = takes.map(|reading| named::Asked::of(door, lend, &mut request, reading));
     // The answer's body holds the use until the member has it whole or leaves. A use withdrawn before the service's

@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "svrngs app contract",
-    "version": "1.3",
+    "version": "1.4",
     "description": "What an app asks of svrngs and what svrngs tells it: the calls a folder app makes at its own origin, the loopback routes a program asks, the headers svrngs sets and reads, the words it refuses with, and the limits on what an app asks.",
     "license": {
       "name": "AGPL-3.0-or-later",
@@ -938,6 +938,9 @@
             "$ref": "#/components/parameters/HeaderShare"
           },
           {
+            "$ref": "#/components/parameters/HeaderApproval"
+          },
+          {
             "$ref": "#/components/parameters/HeaderVouched"
           },
           {
@@ -1111,6 +1114,14 @@
           "type": "string"
         }
       },
+      "HeaderApproval": {
+        "name": "x-svrngs-approval",
+        "in": "header",
+        "description": "`<group>=<approval>` for each approval a group's yes let a governed command in on, apart by spaces: every one each group's yes cited, each held to again just before carrying it. On a governed command a group let in.",
+        "schema": {
+          "type": "string"
+        }
+      },
       "HeaderShare": {
         "name": "x-svrngs-declared-share-bps",
         "in": "header",
@@ -1238,6 +1249,7 @@
           "x-svrngs-pages",
           "x-svrngs-terms",
           "x-svrngs-declared-share-bps",
+          "x-svrngs-approval",
           "x-svrngs-vouched",
           "x-svrngs-ask",
           "x-svrngs-refused",
