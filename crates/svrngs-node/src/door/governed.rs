@@ -98,16 +98,14 @@ pub(crate) async fn rebuilt<'a>(
         && governed.reads.iter().any(|r| r.as_str() == path);
     let json = parts.headers.get(header::CONTENT_TYPE)
         == Some(&HeaderValue::from_static("application/json"));
-    let (sent, asked) = match (read, parts.method == Method::POST && json) {
-        (true, _) => (Bytes::new(), None),
-        (false, true) => {
+    if !(read || (parts.method == Method::POST && json)) {
+        return Err("a governed lend takes its commands as JSON POSTs, its reads as GETs".into());
+    }
+    let (sent, asked) = match read {
+        true => (Bytes::new(), None),
+        false => {
             let (sent, asked) = command(governed, path, &body)?;
             (Bytes::from(sent.to_string()), Some(asked))
-        }
-        (false, false) => {
-            return Err(
-                "a governed lend takes its commands as JSON POSTs, its reads as GETs".into(),
-            )
         }
     };
     let mut exact = Request::builder().method(parts.method.clone()).uri(path);

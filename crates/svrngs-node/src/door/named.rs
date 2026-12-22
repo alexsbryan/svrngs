@@ -93,10 +93,9 @@ impl Asked {
     ) -> Self {
         let target = request.uri().to_string();
         let head = unasked(request.headers().clone());
-        let (lend, since) = (lend.name.clone(), lend.terms.since);
         let key = Key {
-            lend,
-            since,
+            lend: lend.name.clone(),
+            since: lend.terms.since,
             target,
             head,
         };

@@ -235,10 +235,9 @@ async fn opened(lent: &Lending<'_>, flow: u32) -> Result<(Opening, Option<String
     // Answers that can't be judged now, as while a server makes another flow's socket: the flow opens anyway, carrying
     // nothing until judged ([`stays`]).
     let unjudged = match socket.check(judged).await {
+        Ok(()) => None,
         Err(unsent) if stays(unsent) => Some(said(door, lend, unsent)),
-        checked => checked
-            .map(|()| None)
-            .map_err(|unsent| said(door, lend, unsent))?,
+        Err(unsent) => return Err(said(door, lend, unsent)),
     };
     tracing::debug!(target: "door", actor, lend = %lend.name, flow, port, counted = held.is_some(), "udp: a flow opened, its socket connected to the lent port");
     let (packets, sent) = mpsc::channel(256);

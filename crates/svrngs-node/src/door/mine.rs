@@ -93,7 +93,7 @@ pub(crate) fn listed(door: &Door, lend: &Lend) -> Option<lend::Using> {
 }
 
 /// Whose lend it is, by name, as the words say it.
-fn lender(door: &Door) -> String {
+pub(super) fn lender(door: &Door) -> String {
     lender_of(door).map_or("Its lender".into(), |p| p.to_string())
 }
 

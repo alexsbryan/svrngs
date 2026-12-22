@@ -347,10 +347,9 @@ pub(crate) fn reader(
     let owner = own(door)?;
     Ok(move || {
         let reads = reachings_of(door, &owner)?.contains_key(&label);
-        Ok(if reads {
-            Class::Connector
-        } else {
-            Class::Record
+        Ok(match reads {
+            true => Class::Connector,
+            false => Class::Record,
         })
     })
 }
