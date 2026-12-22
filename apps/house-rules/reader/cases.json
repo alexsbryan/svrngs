@@ -1,5 +1,5 @@
 {
-  "about": "A house's commands room, as the door's reader answers it (src/lib.rs `room`), and as the page's build must answer it alike (tests/cases.rs, ../room.test.mjs). An entry is the record's, {person, person_key, ts_unix, payload}: its `person_key` is `<person>-key` unless the entry gives one (null for none), and `on_behalf_of` is carried when given. A case's own `spans` stand in for the file's; a string \"@name\" in an act is the canon id of the entry labelled `name` before it. `from` names a case whose entries come first. `expect` is the answer, its ids as labels, or {\"error\": true}. `says` is words the error must hold: what the page and the lend's page tell people.",
+  "about": "A house's commands room, as octavia's group fold reads the record the reader builds (src/lib.rs `record`), for the door and the page's build alike (tests/cases.rs, ../room.test.mjs; crates/svrngs-node door/governed/tests.rs). An entry is the record's, {person, person_key, ts_unix, payload}: its `person_key` is `<person>-key` unless the entry gives one (null for none), and `on_behalf_of` is carried when given. A case's own `spans` stand in for the file's; a string \"@name\" in an act is the canon id of the entry labelled `name` before it. `from` names a case whose entries come first. `expect` is the answer, each approval by its entry's label, or {\"error\": true}. `says` is words the error must hold: what the page and the lend's page tell people.",
   "group": "makerspace",
   "spans": [{ "person": "cy", "joined": null, "left": null, "person_key": "cy-key" }, { "person": "dee", "joined": null, "left": null, "person_key": "dee-key" }, { "person": "ada", "joined": null, "left": null, "person_key": "ada-key" }],
   "approval": "{\"svrngs.command\":{\"key\":{\"max\":260,\"min\":0,\"name\":\"temperature\",\"unit\":\"celsius\"},\"lender\":\"cy-key\",\"people\":[\"bo-key\"],\"resource\":\"printer\",\"v\":1,\"verb\":\"set_temperature\"}}",
@@ -151,7 +151,7 @@
       "expect": { "adopted": true, "approvals": [] }
     },
     {
-      "name": "put forward by a namesake of its lender with another key: withheld, nobody's word",
+      "name": "put forward by a namesake of its lender with another key: not an approval, nobody's word",
       "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
       "at": 2000,
       "entries": [
@@ -160,11 +160,10 @@
         { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
         { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
       ],
-      "expect": { "error": true },
-      "says": "an entry signed as cy isn’t by cy’s key"
+      "expect": { "adopted": true, "approvals": [] }
     },
     {
-      "name": "put forward with no key, as old svrngs wrote: withheld, nobody's word",
+      "name": "put forward with no key, as old svrngs wrote: unsure, never approved",
       "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
       "at": 2000,
       "entries": [
@@ -173,11 +172,10 @@
         { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
         { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
       ],
-      "expect": { "error": true },
-      "says": "an entry signed as cy isn’t by cy’s key"
+      "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "unsure" }] }
     },
     {
-      "name": "put forward by another on its lender's behalf: withheld, nobody's word",
+      "name": "put forward by another on its lender's behalf: not an approval, nobody's word",
       "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
       "at": 2000,
       "entries": [
@@ -186,11 +184,10 @@
         { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
         { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
       ],
-      "expect": { "error": true },
-      "says": "cy’s entry was written on dee’s computer, not their own"
+      "expect": { "adopted": true, "approvals": [] }
     },
     {
-      "name": "the decisive yes written by Dee on Ada's behalf: withheld, never everyone's agreement",
+      "name": "the decisive yes written by Dee on Ada's behalf: unsure, never everyone's agreement",
       "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
       "at": 2000,
       "entries": [
@@ -199,11 +196,10 @@
         { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
         { "person": "dee", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" }, "on_behalf_of": "ada" }
       ],
-      "expect": { "error": true },
-      "says": "ada’s entry was written on dee’s computer, not their own"
+      "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "unsure" }] }
     },
     {
-      "name": "one name with two keys in the house: withheld, nobody's word",
+      "name": "one name with two keys in the house: each key its own person, so one yes short",
       "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
       "at": 2000,
       "spans": [{ "person": "cy", "joined": null, "left": null, "person_key": "cy-key" }, { "person": "cy", "joined": null, "left": null, "person_key": "cy2-key" }, { "person": "dee", "joined": null, "left": null, "person_key": "dee-key" }, { "person": "ada", "joined": null, "left": null, "person_key": "ada-key" }],
@@ -213,8 +209,7 @@
         { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
         { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
       ],
-      "expect": { "error": true },
-      "says": "two of its people are both called cy, and it counts by name"
+      "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "waiting" }] }
     },
     {
       "name": "its lender left and joined again with the same key: approved",
@@ -230,7 +225,7 @@
       "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "approved" }] }
     },
     {
-      "name": "a yes on another's behalf to a rule the room doesn't rest on: withheld all the same",
+      "name": "a yes on another's behalf to a rule the room doesn't rest on: the room still approves",
       "from": "the house decides by most of it, and adopts everyone's agreement for its commands room",
       "at": 2000,
       "entries": [
@@ -241,8 +236,7 @@
         { "person": "dee", "ts_unix": 1006, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } },
         { "person": "ada", "ts_unix": 1007, "act": { "op": "position", "about": "@grant", "pull": "toward", "because": "" } }
       ],
-      "expect": { "error": true },
-      "says": "ada’s entry was written on dee’s computer, not their own"
+      "expect": { "adopted": true, "approvals": [{ "id": "@grant", "status": "approved" }] }
     },
     {
       "name": "the same yes written for another app: not the house's, so the room still approves",

@@ -125,6 +125,13 @@ impl Counts {
         let n = u32::try_from(viewers.len()).unwrap_or(u32::MAX);
         (n, open, viewers.iter().map(ago).min())
     }
+
+    /// Each person or computer one count counts at `now`, by key: for the door alone, to count each group's own.
+    pub fn who(&self, of: &Of, now: Instant) -> Vec<String> {
+        let kept = |(_, v): &(&String, &Viewer)| of.1.is_some() || v.counted(now, WINDOW);
+        let viewers = self.0.get(of).into_iter().flatten().filter(kept);
+        viewers.map(|(k, _)| k.clone()).collect()
+    }
 }
 
 /// Reads an app may make of one lend as one person at once and per minute; set well clear of any page, to stop read

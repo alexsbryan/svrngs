@@ -21,6 +21,8 @@ canon-core = { path = "../../../target/canon/src/crates/canon-core" }
 # reads; canon-readers is what canon-cli's replay.rs reads draws, pools and reviews with.
 canon-readers = { path = "../../../target/canon/src/crates/canon-readers", optional = true }
 house-rules-reader = { path = "../reader" }
+# The group fold the door asks, through octavia at the reader's rev: the page reads what is in force from the same build.
+octavia = { git = "https://github.com/alexsbryan/octavia", rev = "41b0d1242fe4f0cdd3fc2d692a968814d50137a0" }
 # As canon-cli takes them (canon's Cargo.toml [workspace.dependencies]): its
 # replay.rs is compiled here unchanged and reads both with std.
 serde = { version = "1", features = ["derive"] }
@@ -40,7 +42,7 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
-# The reader names canon by its repository at the same commit as PIN; here that is the tree build.sh unpacked, so
+# octavia names canon by its repository at the same commit as PIN; here that is the tree build.sh unpacked, so
 # one canon-core is built, not two.
 [patch."https://github.com/alexsbryan/canon"]
 canon-core = { path = "../../../target/canon/src/crates/canon-core" }

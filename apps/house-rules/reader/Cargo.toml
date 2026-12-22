@@ -1,7 +1,5 @@
-# House rules' reader of a house's command approvals: which of its entries count, as the page counts them
-# (../house.js), canon 0.8.0's institution reader for the room the house adopted, and the typed approval text. The
-# node links it for a governed lend that requires a house (crates/svrngs-node/src/door/governed/house.rs), as it links
-# Give's fold; the app keeps its format.
+# House rules' reader: a house's record as svrngs hands it to octavia, which reads it with canon for Eudoxia's door, for the door
+# (crates/svrngs-node/src/door/governed/house.rs) and the page's build (../build) alike; the app keeps its format.
 #
 # Pure: JSON in, values out, no clock, no I/O, no svrngs type.
 [package]
@@ -12,7 +10,6 @@ license = "AGPL-3.0-or-later"
 publish = false
 
 [dependencies]
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-canon-core = { git = "https://github.com/alexsbryan/canon", rev = "d980fa59339dd4898e3f972bdf5401da46ba5fc3" }
-canon-institution = { git = "https://github.com/alexsbryan/canon", rev = "d980fa59339dd4898e3f972bdf5401da46ba5fc3" }
+# A group's record read by canon, Eudoxia's group door and an approval's one form, through octavia alone.
+octavia = { git = "https://github.com/alexsbryan/octavia", rev = "41b0d1242fe4f0cdd3fc2d692a968814d50137a0" }

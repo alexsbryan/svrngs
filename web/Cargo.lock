@@ -607,7 +607,7 @@ dependencies = [
 [[package]]
 name = "eudoxia"
 version = "0.1.0"
-source = "git+https://github.com/alexsbryan/eudoxia?rev=be02c5ff0cca4b6218557a8072a75bdf6cbdc2f3#be02c5ff0cca4b6218557a8072a75bdf6cbdc2f3"
+source = "git+https://github.com/alexsbryan/eudoxia?branch=main#c0e917e3b27cedf67c7adf112f8f0a7c93955824"
 dependencies = [
  "ed25519-dalek",
  "serde",
@@ -618,10 +618,12 @@ dependencies = [
 [[package]]
 name = "eudoxia-community"
 version = "0.1.0"
-source = "git+https://github.com/alexsbryan/eudoxia?rev=be02c5ff0cca4b6218557a8072a75bdf6cbdc2f3#be02c5ff0cca4b6218557a8072a75bdf6cbdc2f3"
+source = "git+https://github.com/alexsbryan/eudoxia?branch=main#c0e917e3b27cedf67c7adf112f8f0a7c93955824"
 dependencies = [
  "eudoxia",
  "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

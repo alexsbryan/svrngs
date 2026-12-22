@@ -480,7 +480,7 @@ dependencies = [
 [[package]]
 name = "canon-core"
 version = "0.8.0"
-source = "git+https://github.com/alexsbryan/canon?rev=d980fa59339dd4898e3f972bdf5401da46ba5fc3#d980fa59339dd4898e3f972bdf5401da46ba5fc3"
+source = "git+https://github.com/alexsbryan/canon?rev=78ded060714dea982860fcfb13d7efcc3db2c6d0#78ded060714dea982860fcfb13d7efcc3db2c6d0"
 dependencies = [
  "ed25519-compact",
  "serde",
@@ -491,7 +491,7 @@ dependencies = [
 [[package]]
 name = "canon-institution"
 version = "0.8.0"
-source = "git+https://github.com/alexsbryan/canon?rev=d980fa59339dd4898e3f972bdf5401da46ba5fc3#d980fa59339dd4898e3f972bdf5401da46ba5fc3"
+source = "git+https://github.com/alexsbryan/canon?rev=78ded060714dea982860fcfb13d7efcc3db2c6d0#78ded060714dea982860fcfb13d7efcc3db2c6d0"
 dependencies = [
  "canon-core",
  "serde",
@@ -1246,7 +1246,7 @@ dependencies = [
 [[package]]
 name = "eudoxia"
 version = "0.1.0"
-source = "git+https://github.com/alexsbryan/eudoxia?rev=be02c5ff0cca4b6218557a8072a75bdf6cbdc2f3#be02c5ff0cca4b6218557a8072a75bdf6cbdc2f3"
+source = "git+https://github.com/alexsbryan/eudoxia?branch=main#c0e917e3b27cedf67c7adf112f8f0a7c93955824"
 dependencies = [
  "ed25519-dalek",
  "serde",
@@ -1257,10 +1257,12 @@ dependencies = [
 [[package]]
 name = "eudoxia-community"
 version = "0.1.0"
-source = "git+https://github.com/alexsbryan/eudoxia?rev=be02c5ff0cca4b6218557a8072a75bdf6cbdc2f3#be02c5ff0cca4b6218557a8072a75bdf6cbdc2f3"
+source = "git+https://github.com/alexsbryan/eudoxia?branch=main#c0e917e3b27cedf67c7adf112f8f0a7c93955824"
 dependencies = [
  "eudoxia",
  "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -1737,9 +1739,7 @@ dependencies = [
 name = "house-rules-reader"
 version = "0.1.0"
 dependencies = [
- "canon-core",
- "canon-institution",
- "serde",
+ "octavia",
  "serde_json",
 ]
 
@@ -3362,6 +3362,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "octavia"
+version = "0.1.0"
+source = "git+https://github.com/alexsbryan/octavia?rev=41b0d1242fe4f0cdd3fc2d692a968814d50137a0#41b0d1242fe4f0cdd3fc2d692a968814d50137a0"
+dependencies = [
+ "canon-core",
+ "canon-institution",
+ "eudoxia",
+ "eudoxia-community",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "oid-registry"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4942,11 +4956,9 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "blake3",
- "canon-core",
  "cap-std",
  "chrono",
  "ed25519-dalek",
- "eudoxia",
  "eudoxia-community",
  "form_urlencoded",
  "getrandom 0.3.4",
@@ -4972,6 +4984,7 @@ dependencies = [
  "noq-proto",
  "noq-udp",
  "notify",
+ "octavia",
  "open",
  "postcard",
  "qrcodegen",

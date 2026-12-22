@@ -1,6 +1,6 @@
-// Made by `cargo xtask contract` from contract/svrngs.yaml 1.3: edit that, never this.
+// Made by `cargo xtask contract` from contract/svrngs.yaml 1.4: edit that, never this.
 
-export const CONTRACT = '1.3';
+export const CONTRACT = '1.4';
 
 export const HEADER = Object.freeze({
   PREFIX: 'x-svrngs-',
@@ -14,6 +14,7 @@ export const HEADER = Object.freeze({
   PAGES: 'x-svrngs-pages',
   TERMS: 'x-svrngs-terms',
   DECLARED_SHARE_BPS: 'x-svrngs-declared-share-bps',
+  APPROVAL: 'x-svrngs-approval',
   VOUCHED: 'x-svrngs-vouched',
   ASK: 'x-svrngs-ask',
   REFUSED: 'x-svrngs-refused',

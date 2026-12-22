@@ -12,8 +12,9 @@ description = "A group's record: signed acts, admission into one total order, me
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 blake3 = { workspace = true }
 ed25519-dalek = { workspace = true }
-eudoxia = { git = "https://github.com/alexsbryan/eudoxia", rev = "be02c5ff0cca4b6218557a8072a75bdf6cbdc2f3", default-features = false }
-eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "be02c5ff0cca4b6218557a8072a75bdf6cbdc2f3" }
+# Eudoxia as octavia (crates/svrngs-node) names it, by branch, so one Eudoxia is built; Cargo.lock pins c0e917e.
+eudoxia = { git = "https://github.com/alexsbryan/eudoxia", branch = "main", default-features = false }
+eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", branch = "main" }
 # A borrow link's names are form-encoded (borrow.rs), as the node read them; `alloc` alone, as the core is no_std.
 form_urlencoded = { version = "1", default-features = false, features = ["alloc"] }
 hex = { workspace = true }

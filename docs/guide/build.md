@@ -438,6 +438,7 @@ they can't be forged through svrngs.
 | `x-svrngs-declared-share-bps` | their share of the upload you declared with `--upload`, in bits a second, unless they seem to be at your home | size what you send them |
 | `x-svrngs-terms` | where it counts or reads something (it says so itself, below, or was lent with `--counts` or `--readings`), the allowances and conditions its lender set, as JSON, read at this request | hold each person to them yourself: svrngs counts none of your units |
 | `x-svrngs-vouched`, `x-svrngs-ask` | on an ask a library's key vouched for, in place of who's asking: that key, and a mark of the ask when its client sent an `Idempotency-Key` | serve a library's borrowers; answer an ask sent again once |
+| `x-svrngs-approval` | on a command a group must also agree to, each of that group's approvals it was let in on, as `<group>=<approval>` apart by spaces; each is checked again just before the command reaches you | note which approval each command ran on |
 | `x-svrngs-contract` | the version of svrngs's app contract the lending computer follows, such as `0.1` | check it's a version you know |
 | `x-forwarded-host`, `x-forwarded-proto` | the browser's address and scheme, only if your lend signs people in with svrngs or was lent `--tells-origin` | write a full link to your app |
 

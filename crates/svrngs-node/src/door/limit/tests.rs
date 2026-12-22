@@ -295,3 +295,19 @@ fn room_for_one_more_is_eudoxia_s_and_as_before() {
         }
     }
 }
+
+/// Who a count counts is said by key, for the door to count each group's own; one past the window is no one. Planted:
+/// every key ever let in.
+#[test]
+fn a_count_says_who_it_counts_by_key() {
+    let lend = shelf(None);
+    let (of, t0) = ((lend.name.clone(), None), Instant::now());
+    let mut counts = Counts::default();
+    assert!(counts.who(&of, t0).is_empty(), "none before any");
+    for person in ["ada", "bo"] {
+        counts.ask((&lend, None), person, AWAY, t0);
+    }
+    counts.end(&of, "ada", t0);
+    assert_eq!(counts.who(&of, t0), ["ada", "bo"]);
+    assert_eq!(counts.who(&of, t0 + WINDOW), ["bo"], "ada past the window");
+}

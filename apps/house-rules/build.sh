@@ -26,13 +26,13 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
 
-# canon release 0.8.0 and 35 commits after its tag v0.8.0: the commit the door's
-# reader of a house's approvals pins (apps/house-rules/reader/Cargo.toml), so the page
-# and the door read one canon (the operator, 2026-12-17: "no reason to stay
-# fixed on an old canon version"). It counts a rule as a share of whoever
-# holds a scope when each proposal is written, and files no proposal first
-# placed in two rooms at once.
-PIN=d980fa59339dd4898e3f972bdf5401da46ba5fc3
+# canon release 0.8.0 and 47 commits after its tag v0.8.0: the commit octavia
+# pins, which the door's reader of a house's approvals names
+# (apps/house-rules/reader/Cargo.toml), so the page and the door read one canon
+# (the operator, 2026-12-17: "no reason to stay fixed on an old canon
+# version"). It counts a rule as a share of whoever holds a scope when each
+# proposal is written, each person once, by their latest word.
+PIN=78ded060714dea982860fcfb13d7efcc3db2c6d0
 BINARYEN=133
 CANON="${CANON:-$HOME/dev/canon}"
 REPO=https://github.com/alexsbryan/canon.git
@@ -119,7 +119,7 @@ echo "canon-cli at the same commit, canon's own governance bar there, and canon-
 
 echo "the proof: every fixture replayed by canon-cli, the wasm and the JavaScript…"
 node apps/house-rules/build/prove.mjs "$OUT/cli/release/canon" "$OUT/src" "$WASM" "$OUT/canon.js"
-echo "and the door's reader: every case in apps/house-rules/reader/cases.json, answered by the wasm and the JavaScript as the reader answers it…"
+echo "and the door's reading: every case in apps/house-rules/reader/cases.json, answered by the wasm and the JavaScript as the door's build answers it…"
 cargo test --quiet --locked -p house-rules-reader --test cases
 node apps/house-rules/room.test.mjs --wasm "$WASM" --js "$OUT/canon.js"
 
