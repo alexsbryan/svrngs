@@ -6,6 +6,7 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::Path;
 
+use ed25519_dalek::{Signature, Signer, SigningKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -51,6 +52,36 @@ fn own(meta: &std::fs::Metadata, path: &Path) -> Result<(), String> {
 #[cfg(not(unix))]
 fn own(_: &std::fs::Metadata, _: &Path) -> Result<(), String> {
     Ok(())
+}
+
+/// The 32 bytes kept in hex as `name` in `state`, drawn from `fresh` and made 0600 on first start; one there is held to
+/// [`own`] first.
+pub fn kept(state: &Path, name: &str, fresh: fn() -> [u8; 32]) -> Result<String, String> {
+    let path = state.join(name);
+    let said = |e: std::io::Error| format!("{}: {e}", path.display());
+    match File::open(&path) {
+        Ok(file) => {
+            own(&file.metadata().map_err(said)?, &path)?;
+            Ok(std::fs::read_to_string(&path).map_err(said)?.trim().to_string())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let bytes = fresh();
+            let mut making = OpenOptions::new();
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut making, 0o600);
+            let mut file = making.write(true).create_new(true).open(&path).map_err(said)?;
+            (writeln!(file, "{}", hex(bytes)).and_then(|()| file.sync_all())).map_err(said)?;
+            Ok(hex(bytes))
+        }
+        Err(e) => Err(said(e)),
+    }
+}
+
+fn unhex(text: &str) -> Option<Vec<u8>> {
+    let byte = |i: usize| u8::from_str_radix(text.get(i..i + 2)?, 16).ok();
+    text.len()
+        .is_multiple_of(2)
+        .then(|| (0..text.len()).step_by(2).map(byte).collect())?
 }
 
 fn hex(digest: impl AsRef<[u8]>) -> String {
@@ -157,10 +188,12 @@ pub enum Ran {
 /// P's registered steps and its funds, as its journal says: its sole owner, holding the journal's lock while open.
 pub struct Steps {
     journal: File,
+    /// The controller's own key, kept in its folder: every journal line is signed by it, so no other writer adds one.
+    key: SigningKey,
     /// The journal's head and its length in bytes, as this owner read and wrote it.
     head: String,
     len: u64,
-    /// Why a write failed or the journal changed under it: nothing more is written until it is reopened.
+    /// Why a write failed or the journal changed under it: nothing more is claimed or released until a person looks.
     broken: Option<String>,
     book: Book,
 }
@@ -176,13 +209,15 @@ struct Book {
 }
 
 impl Steps {
-    /// The journal in `state`, the controller's own folder, made 0700 if new: locked, then read whole; a bad line stops it.
-    pub fn open(state: &Path) -> Result<Steps, String> {
+    /// The journal in `state`, made 0700 with a key from `fresh` if new: locked, then read whole; a bad line stops it here.
+    pub fn open(state: &Path, fresh: fn() -> [u8; 32]) -> Result<Steps, String> {
         let mut folder = std::fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut folder, 0o700);
         (folder.recursive(true).create(state)).map_err(|e| format!("{}: {e}", state.display()))?;
         own(&std::fs::symlink_metadata(state).map_err(|e| e.to_string())?, state)?;
+        let key = unhex(&kept(state, "key", fresh)?).and_then(|k| <[u8; 32]>::try_from(k).ok());
+        let key = SigningKey::from_bytes(&key.ok_or("its key is not 32 bytes in hex")?);
         let path = state.join("journal.jsonl");
         let mut opening = OpenOptions::new();
         #[cfg(unix)]
@@ -194,6 +229,7 @@ impl Steps {
         let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
         let mut steps = Steps {
             journal,
+            key,
             head: String::new(),
             len: text.len() as u64,
             broken: None,
@@ -201,11 +237,27 @@ impl Steps {
         };
         for (n, said) in text.lines().enumerate() {
             let at = |e: String| format!("journal line {}: {e}", n + 1);
-            let line = serde_json::from_str(said).map_err(|e| at(e.to_string()))?;
+            let line = steps.verified(said).map_err(at)?;
+            let line = serde_json::from_str(line).map_err(|e| at(e.to_string()))?;
             steps.admit(&line).and_then(|()| steps.book.apply(line)).map_err(at)?;
             steps.head = chained(&steps.head, said);
         }
         Ok(steps)
+    }
+
+    /// `said`'s line, if this controller's key signed it at the journal's head: else another writer's, never taken.
+    fn verified<'a>(&self, said: &'a str) -> Result<&'a str, String> {
+        let foreign = "not written by this controller: its signature is not this controller's at that place. It takes no \
+                       work until a person looks; every hold stands as written";
+        let (signature, line) = said.split_once(' ').ok_or(foreign)?;
+        let signature = unhex(signature)
+            .and_then(|s| <[u8; 64]>::try_from(s).ok())
+            .ok_or(foreign)?;
+        let signed = format!("{}\n{line}", self.head);
+        (self.key.verifying_key())
+            .verify_strict(signed.as_bytes(), &Signature::from_bytes(&signature))
+            .map_err(|_| foreign)?;
+        Ok(line)
     }
 
     /// Whether `line` may follow the journal as it stands: a cancel or claim judged at this head, a claim's use unchanged.
@@ -231,17 +283,21 @@ impl Steps {
     /// `line` judged on a copy first, so one the journal can't take is never written; appended only to the journal it read.
     fn write(&mut self, line: Line) -> Result<(), String> {
         if let Some(why) = &self.broken {
-            return Err(format!("nothing is written after {why}: reopen the journal to recover"));
+            return Err(format!(
+                "nothing is written after {why}: a person looks, then restarts it"
+            ));
         }
         self.admit(&line)?;
         let mut next = self.book.clone();
         next.apply(line.clone())?;
-        let text = serde_json::to_string(&line).map_err(|e| e.to_string())?;
+        let line_text = serde_json::to_string(&line).map_err(|e| e.to_string())?;
+        let signature = self.key.sign(format!("{}\n{line_text}", self.head).as_bytes());
+        let text = format!("{} {line_text}", hex(signature.to_bytes()));
         let wrote = match self.journal.metadata() {
             Ok(m) if m.len() == self.len => (writeln!(self.journal, "{text}"))
                 .and_then(|()| self.journal.sync_data())
                 .map_err(|e| e.to_string()),
-            Ok(_) => Err("the journal changed under its owner".into()),
+            Ok(_) => Err("the journal changed under its owner: something other than this controller wrote it".into()),
             Err(e) => Err(e.to_string()),
         };
         // Not known to be durable, or not this owner's journal: no claim or release is granted on it again.

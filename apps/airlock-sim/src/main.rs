@@ -63,6 +63,14 @@ enum Ask {
     Ledger(oneshot::Sender<(StatusCode, Value)>),
 }
 
+/// 32 bytes from the system's randomness, for the controller's key: none to be had, it doesn't start.
+#[expect(clippy::disallowed_methods, reason = "main is the adapter that draws randomness")]
+fn random() -> [u8; 32] {
+    let mut bytes = [0; 32];
+    getrandom::fill(&mut bytes).expect("the system's randomness");
+    bytes
+}
+
 #[expect(clippy::disallowed_methods, reason = "main is the adapter that reads the clock")]
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
@@ -297,7 +305,7 @@ async fn main() {
     // P's step controller, when given its own folder and P's: a journal it can't read or call its own stops it here.
     let given = |name: &str| args.iter().position(|a| a == name).map(|_| arg(&args, name));
     let steps = given("--state").map(|state| {
-        let steps = step::Steps::open(state.as_ref()).unwrap_or_else(|e| panic!("its journal: {e}"));
+        let steps = step::Steps::open(state.as_ref(), random).unwrap_or_else(|e| panic!("its journal: {e}"));
         let device = device::Device::open(arg(&args, "--device").as_ref()).expect("P's directory");
         (steps, device)
     });
@@ -396,7 +404,7 @@ mod tests {
         let dir = printer.sensor.with_file_name("");
         let _ = std::fs::remove_dir_all(dir.join("p"));
         let _ = std::fs::remove_dir_all(dir.join("state"));
-        let steps = step::Steps::open(&dir.join("state")).unwrap();
+        let steps = step::Steps::open(&dir.join("state"), || [1; 32]).unwrap();
         let p = device::Device::open(&dir.join("p")).unwrap();
         printer.steps = Some((steps, p));
         let issue = |p: &mut Printer, op: &str, body: Value| assert_eq!(p.issue(op, body).0, StatusCode::OK, "{op}");
@@ -459,7 +467,7 @@ mod tests {
             let dir = printer.sensor.with_file_name("");
             let _ = std::fs::remove_dir_all(dir.join("p"));
             let _ = std::fs::remove_dir_all(dir.join("state"));
-            let steps = step::Steps::open(&dir.join("state")).unwrap();
+            let steps = step::Steps::open(&dir.join("state"), || [1; 32]).unwrap();
             printer.steps = Some((steps, device::Device::open(&dir.join("p")).unwrap()));
             let j = json!({ "step": 17, "order": "J", "revision": 1, "celsius": 240 });
             for (op, body) in [

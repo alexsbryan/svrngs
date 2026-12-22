@@ -12,6 +12,9 @@ publish = false
 
 [dependencies]
 bytes = "1"
+# Every journal line signed by the controller's own key, so a line another writer adds is refused (src/step.rs).
+ed25519-dalek = { workspace = true }
+getrandom = "0.3"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }

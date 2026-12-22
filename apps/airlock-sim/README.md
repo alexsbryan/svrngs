@@ -58,11 +58,37 @@ from P's own log, or kept uncertain with its hold, and never run again.
 A cancel and a claim go into the same journal, and whichever is written
 first wins.
 
-One controller owns a journal at a time: it takes the journal's
-exclusive lock before reading it, and a second copy is refused. Each
-claim and cancel names the journal's head it was judged at, and is
-taken only while that is still the head, when written and when read
-back. A claim also records the funds it holds and a digest of its use,
-so a use changed afterwards is refused when the journal is read.
-Every line is judged against the journal before it is written, so a
-line the journal could not take back is never written.
+## What holds the journal
+
+Only this controller adds to its journal, and the printer stops taking
+work the moment anything else does.
+
+- **Its own key.** On first start the controller makes an ed25519 key,
+  `key` in its state folder (`0600`). Every journal line is signed by it
+  at its place in the journal (the line and the hash of every line
+  before), and every line is checked when the journal is read. A line
+  anything else wrote, or one changed afterwards, fails that check.
+- **Its own folder.** The state folder and everything in it are open to
+  the user the controller runs as and no one else; on a folder or file
+  that is looser or someone else's, it won't start.
+- **One copy at a time.** The controller takes the journal's exclusive
+  lock before reading it, so a second copy is refused. The lock keeps
+  copies of this program apart; the key keeps everything else out.
+- **Caught, never carried on.** If the journal grows under a running
+  controller, it claims and releases nothing more, keeps every hold,
+  and says why on each request. Started again, it refuses a journal
+  with a line it didn't sign, naming the line, and changes nothing in
+  it. A person looks, takes the line out, and starts it again.
+
+What this doesn't cover: anyone who can read the key, which is you and
+an administrator of the computer, can sign lines as the controller. Run
+one controller per printer, as its own user if the computer has others
+you don't trust with the printer. On Windows the folder check is not
+made: keep the state folder in your own user folder, where Windows
+gives others no access, and the key and the lock hold as above.
+
+Each claim and cancel also names the journal's head it was judged at,
+and is taken only while that is still the head, so of a cancel and a
+claim the first written wins. Every line is judged against the journal
+before it is written, so a line the journal could not take back is
+never written.

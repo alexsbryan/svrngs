@@ -2,6 +2,9 @@
 //! One approved step at P's controller: J/17 and K/18, both 240 °C; P's own log of what it ran is the observation.
 use super::*;
 
+/// The controller's key in every trial: each has a folder of its own.
+const KEY: fn() -> [u8; 32] = || [1; 32];
+
 /// A fresh safe reading.
 const SAFE: Option<f64> = Some(200.0);
 
@@ -29,7 +32,7 @@ impl Trial {
 
     /// The controller as its journal says, read again as after a restart.
     fn steps(&self) -> Steps {
-        Steps::open(&self.state()).unwrap()
+        Steps::open(&self.state(), KEY).unwrap()
     }
 
     fn device(&self) -> Device {
@@ -167,7 +170,7 @@ fn j_never_runs_while_ps_queue_holds_k() {
     assert_eq!(ledger(&steps), (0, serde_json::json!({ "17": 80 }), 20));
 }
 
-/// Step 17 given again with other bytes is refused; its registered bytes changed in the journal, it never runs.
+/// Step 17 given again is refused; its bytes edited, the journal is refused at reopen; undone, J's 80 held and J runs.
 #[test]
 fn a_registered_step_is_never_changed_or_given_again() {
     let trial = Trial::new("bytes");
@@ -184,13 +187,25 @@ fn a_registered_step_is_never_changed_or_given_again() {
         "after a restart, 18 still taken"
     );
     drop(steps);
-    let path = trial.path();
-    let changed = trial.journal().replacen(r#""celsius":240"#, r#""celsius":250"#, 1);
-    std::fs::write(&path, changed).unwrap();
+    let (path, was) = (trial.path(), trial.journal());
+    let changed = was.replacen(r#""celsius":240"#, r#""celsius":250"#, 1);
+    std::fs::write(&path, &changed).unwrap();
+    let opened = Steps::open(&trial.state(), KEY);
+    assert!(
+        matches!(&opened, Err(e) if e.contains("line 2: not written by this controller")),
+        "{:?}",
+        opened.err()
+    );
+    assert_eq!(trial.journal(), changed, "left for a person to look at");
+    std::fs::write(&path, was).unwrap();
     let (mut steps, mut p) = (trial.steps(), trial.device());
-    let ran = steps.run(17, &asked("r1"), SAFE, &mut p);
-    assert!(refused(&ran), "{ran:?}");
-    assert!(p.ran().is_empty());
+    assert_eq!(
+        ledger(&steps),
+        (0, serde_json::json!({ "17": 80 }), 20),
+        "its hold kept"
+    );
+    assert!(matches!(steps.run(17, &asked("r1"), SAFE, &mut p), Ran::Effect { .. }));
+    assert_eq!(p.ran(), vec![work(17, "J", 240)]);
 }
 
 /// A 275 °C definition under the approved number 17: the owner's ceiling stops it, nothing claimed or spent.
@@ -365,7 +380,8 @@ fn a_lost_claim_outcome_keeps_its_80_held() {
     assert_eq!(ledger(&steps), (0, serde_json::json!({ "17": 80 }), 20));
 }
 
-/// A claim's use altered in the journal after it was written: refused at reopen. Planted: its digest unchecked.
+/// A claim's use altered in the journal after it was written: refused at reopen, its signature no longer the
+/// controller's.
 #[test]
 fn a_claim_whose_use_was_altered_is_refused_at_reopen() {
     let trial = Trial::new("altered");
@@ -374,9 +390,9 @@ fn a_claim_whose_use_was_altered_is_refused_at_reopen() {
     drop(steps);
     let path = trial.path();
     std::fs::write(&path, trial.journal().replace("makerspace=can-j", "makerspace=pat")).unwrap();
-    let opened = Steps::open(&trial.state());
+    let opened = Steps::open(&trial.state(), KEY);
     assert!(
-        matches!(&opened, Err(e) if e.contains("use changed")),
+        matches!(&opened, Err(e) if e.contains("not written by this controller")),
         "{:?}",
         opened.err()
     );
@@ -406,7 +422,7 @@ fn a_claim_judged_before_a_cancel_appended_first_is_refused() {
 fn a_second_open_is_refused_and_80_is_released_once() {
     let trial = Trial::new("two-opens");
     let mut steps = trial.control(240);
-    let second = Steps::open(&trial.state());
+    let second = Steps::open(&trial.state(), KEY);
     assert!(
         matches!(&second, Err(e) if e.contains("another owner")),
         "{:?}",
@@ -418,33 +434,87 @@ fn a_second_open_is_refused_and_80_is_released_once() {
     assert_eq!(trial.journal().matches(r#""released":80"#).count(), 1);
 }
 
-/// Another writer appends past the lock: its owner claims and releases nothing until a reopen. Planted: its length
-/// unchecked.
+/// `line` as another writer would add it at the journal's head: well formed, its chain right, signed by a key of its
+/// own.
+fn forged(steps: &Steps, line: &Line) -> String {
+    let text = serde_json::to_string(line).unwrap();
+    let other = SigningKey::from_bytes(&[7; 32]);
+    let signature = other.sign(format!("{}\n{text}", steps.head).as_bytes());
+    format!("{} {text}", hex(signature.to_bytes()))
+}
+
+/// A cancel another key signed at the right head: refused at reopen, the file left. Planted: the signature unchecked.
 #[test]
-fn a_journal_changed_under_its_owner_grants_nothing_more() {
-    let trial = Trial::new("under");
-    let (mut steps, mut p) = (trial.control(240), trial.device());
-    let path = trial.path();
+fn a_line_not_signed_by_the_controller_is_refused_at_reopen() {
+    let trial = Trial::new("forged");
+    let steps = trial.control(240);
     let cancel = Line::Cancel {
         step: 17,
         released: 80,
         parent: steps.head.clone(),
     };
-    let mut other = OpenOptions::new().append(true).open(&path).unwrap();
-    writeln!(other, "{}", serde_json::to_string(&cancel).unwrap()).unwrap();
-    assert!(
-        refused(&steps.run(17, &asked("first"), SAFE, &mut p)),
-        "nothing claimed"
-    );
-    assert!(steps.cancel(17).is_err(), "nor released again");
-    assert!(p.ran().is_empty());
+    let line = forged(&steps, &cancel);
     drop(steps);
-    assert_eq!(
-        trial.steps().cancel(17),
-        Ok(0),
-        "reopened: the other's cancel, judged at replay"
+    let was = trial.journal();
+    std::fs::write(trial.path(), format!("{was}{line}\n")).unwrap();
+    let opened = Steps::open(&trial.state(), KEY);
+    assert!(
+        matches!(&opened, Err(e) if e.contains("line 5: not written by this controller")),
+        "{:?}",
+        opened.err()
     );
-    assert_eq!(trial.journal().matches(r#""released":80"#).count(), 1);
+    assert!(
+        trial.journal().ends_with(&format!("{line}\n")),
+        "left for a person to look at"
+    );
+    std::fs::write(trial.path(), was).unwrap();
+    assert_eq!(
+        ledger(&trial.steps()),
+        (0, serde_json::json!({ "17": 80 }), 20),
+        "a valid journal reopens"
+    );
+}
+
+/// A line appended under the running controller: nothing more claimed or released, holds kept, reopen refused. Planted:
+/// its length unchecked.
+#[test]
+fn a_journal_changed_under_its_owner_grants_nothing_more() {
+    let trial = Trial::new("under");
+    let (mut steps, mut p) = (trial.control(240), trial.device());
+    let cancel = Line::Cancel {
+        step: 17,
+        released: 80,
+        parent: steps.head.clone(),
+    };
+    let (was, line) = (trial.journal(), forged(&steps, &cancel));
+    let mut other = OpenOptions::new().append(true).open(trial.path()).unwrap();
+    writeln!(other, "{line}").unwrap();
+    let ran = steps.run(17, &asked("first"), SAFE, &mut p);
+    assert!(
+        matches!(&ran, Ran::Refused(why) if why.contains("something other than this controller")),
+        "{ran:?}"
+    );
+    assert!(steps.cancel(17).is_err(), "nor released");
+    assert!(steps.reserve(18, 20).is_err(), "nor held");
+    assert!(p.ran().is_empty());
+    assert_eq!(
+        ledger(&steps),
+        (0, serde_json::json!({ "17": 80 }), 20),
+        "every hold kept"
+    );
+    drop(steps);
+    let opened = Steps::open(&trial.state(), KEY);
+    assert!(
+        matches!(&opened, Err(e) if e.contains("not written by this controller")),
+        "{:?}",
+        opened.err()
+    );
+    std::fs::write(trial.path(), was).unwrap();
+    assert_eq!(
+        ledger(&trial.steps()),
+        (0, serde_json::json!({ "17": 80 }), 20),
+        "taken out: its hold stands"
+    );
 }
 
 /// A claim for 50 of J's 80: refused before it is written, the journal unchanged, and it reopens. Planted: judged after.
@@ -464,11 +534,11 @@ fn a_line_the_journal_cannot_take_is_never_written() {
     assert_eq!(ledger(&trial.steps()), (80, serde_json::json!({}), 20), "it reopens");
 }
 
-/// The controller's folder or journal open to others: refused before anything is read, so only it writes there.
+/// The controller's folder, journal or key open to others: refused before anything is read, so only it writes there.
 /// Planted: the check removed.
 #[cfg(unix)]
 #[test]
-fn a_folder_or_journal_open_to_others_is_refused() {
+fn a_folder_journal_or_key_open_to_others_is_refused() {
     use std::os::unix::fs::PermissionsExt;
     let mode = |path: &std::path::Path, mode| std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
     let trial = Trial::new("private");
@@ -479,9 +549,15 @@ fn a_folder_or_journal_open_to_others_is_refused() {
         (0o700, 0o600),
         "made private"
     );
-    for (what, path, loose) in [("folder", trial.state(), 0o755), ("journal", trial.path(), 0o644)] {
+    let key = trial.state().join("key");
+    assert_eq!(made(&key), 0o600, "its key made private");
+    for (what, path, loose) in [
+        ("folder", trial.state(), 0o755),
+        ("journal", trial.path(), 0o644),
+        ("key", key, 0o644),
+    ] {
         mode(&path, loose).unwrap();
-        let opened = Steps::open(&trial.state());
+        let opened = Steps::open(&trial.state(), KEY);
         assert!(
             matches!(&opened, Err(e) if e.contains("not this controller's alone")),
             "{what}: {:?}",
@@ -489,5 +565,5 @@ fn a_folder_or_journal_open_to_others_is_refused() {
         );
         mode(&path, if what == "folder" { 0o700 } else { 0o600 }).unwrap();
     }
-    assert!(Steps::open(&trial.state()).is_ok(), "its own again");
+    assert!(Steps::open(&trial.state(), KEY).is_ok(), "its own again");
 }

@@ -86,6 +86,8 @@ name = "airlock-sim"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "ed25519-dalek",
+ "getrandom 0.3.4",
  "http-body-util",
  "hyper",
  "hyper-util",
