@@ -141,6 +141,12 @@ pub struct Steps {
     len: u64,
     /// Why a write failed or the journal changed under it: nothing more is written until it is reopened.
     broken: Option<String>,
+    book: Book,
+}
+
+/// What the journal's lines add up to: the funds, what is spent, and where each registered step stands.
+#[derive(Debug, Clone, Default)]
+struct Book {
     fund: Option<u64>,
     spent: u64,
     highest: u32,
@@ -160,16 +166,12 @@ impl Steps {
             head: String::new(),
             len: text.len() as u64,
             broken: None,
-            fund: None,
-            spent: 0,
-            highest: 0,
-            effects: 0,
-            steps: BTreeMap::new(),
+            book: Book::default(),
         };
         for (n, said) in text.lines().enumerate() {
             let at = |e: String| format!("journal line {}: {e}", n + 1);
             let line = serde_json::from_str(said).map_err(|e| at(e.to_string()))?;
-            steps.admit(&line).and_then(|()| steps.apply(line)).map_err(at)?;
+            steps.admit(&line).and_then(|()| steps.book.apply(line)).map_err(at)?;
             steps.head = chained(&steps.head, said);
         }
         Ok(steps)
@@ -195,6 +197,207 @@ impl Steps {
         }
     }
 
+    /// `line` admitted, written only while the journal on disk is the one this owner read, synced, then applied.
+    fn write(&mut self, line: Line) -> Result<(), String> {
+        if let Some(why) = &self.broken {
+            return Err(format!("nothing is written after {why}: reopen the journal to recover"));
+        }
+        self.admit(&line)?;
+        let text = serde_json::to_string(&line).map_err(|e| e.to_string())?;
+        let wrote = match self.journal.metadata() {
+            Ok(m) if m.len() == self.len => (writeln!(self.journal, "{text}"))
+                .and_then(|()| self.journal.sync_data())
+                .map_err(|e| e.to_string()),
+            Ok(_) => Err("the journal changed under its owner".into()),
+            Err(e) => Err(e.to_string()),
+        };
+        // Not known to be durable, or not this owner's journal: no claim or release is granted on it again.
+        if let Err(why) = wrote {
+            self.broken = Some(why.clone());
+            return Err(why);
+        }
+        self.len += text.len() as u64 + 1;
+        self.head = chained(&self.head, &text);
+        self.book.apply(line)
+    }
+
+    /// The claim of `step`'s hold of `units` for `asked`, judged at the journal's head.
+    fn claim(&self, step: u32, units: u64, asked: &Asked) -> Line {
+        let (parent, request, approval) = (self.head.clone(), asked.request.clone(), asked.approval.clone());
+        let digest = used(&parent, step, units, &request, &approval);
+        Line::Claim {
+            step,
+            units,
+            request,
+            approval,
+            parent,
+            digest,
+        }
+    }
+
+    /// The funds P's steps draw on, set once.
+    pub fn fund(&mut self, units: u64) -> Result<(), String> {
+        match self.book.fund {
+            Some(had) => Err(format!("P's funds were set once, at {had}")),
+            None => self.write(Line::Fund { units }),
+        }
+    }
+
+    /// `work` registered under its number, which must be past every number given before: never reused, after a
+    /// restart too.
+    pub fn register(&mut self, work: Work) -> Result<(), String> {
+        if work.step <= self.book.highest {
+            return Err(format!(
+                "step {} is past: numbers are never given again (highest {})",
+                work.step, self.book.highest
+            ));
+        }
+        let digest = work.digest();
+        self.write(Line::Register { work, digest })
+    }
+
+    /// What is free to hold: the funds less what is spent and what each held or claimed step holds.
+    fn available(&self) -> u64 {
+        let held: u64 = self.book.steps.values().map(|(_, h)| h.units()).sum();
+        self.book
+            .fund
+            .unwrap_or(0)
+            .saturating_sub(self.book.spent)
+            .saturating_sub(held)
+    }
+
+    /// `units` held for `step`, if that many are free while every other hold stands.
+    pub fn reserve(&mut self, step: u32, units: u64) -> Result<(), String> {
+        match self.book.steps.get(&step).map(|s| &s.1) {
+            Some(Held::Registered) => {}
+            Some(held) => return Err(format!("step {step} can't be held now: {}", held.said())),
+            None => return Err(format!("step {step} is not registered")),
+        }
+        let free = self.available();
+        if units > free {
+            return Err(format!("{units} can't be held for step {step}: {free} are free"));
+        }
+        self.write(Line::Reserve { step, units })
+    }
+
+    /// Pat's cancel of `step`, appended to the journal its claim is: before a claim, no run, its hold released once. Claimed
+    /// or run, it stands.
+    pub fn cancel(&mut self, step: u32) -> Result<u64, String> {
+        let released = match self.book.steps.get(&step).map(|s| &s.1) {
+            Some(Held::Registered) => 0,
+            Some(Held::Reserved(units)) => *units,
+            Some(Held::Cancelled) => return Ok(0),
+            Some(held) => return Err(format!("step {step} can't be cancelled now: {}", held.said())),
+            None => return Err(format!("step {step} is not registered")),
+        };
+        let parent = self.head.clone();
+        self.write(Line::Cancel { step, released, parent })?;
+        Ok(released)
+    }
+
+    /// The funds: set, spent, held for each step, and free.
+    pub fn ledger(&self) -> serde_json::Value {
+        let held: BTreeMap<String, u64> = (self.book.steps.iter())
+            .filter(|(_, (_, h))| h.units() > 0)
+            .map(|(n, (_, h))| (n.to_string(), h.units()))
+            .collect();
+        serde_json::json!({ "fund": self.book.fund, "spent": self.book.spent, "held": held, "available": self.available() })
+    }
+
+    /// Step `step` run on `device` for `asked`, with P's reading `measured` (fresh, or none): once, as registered; only a
+    /// new claim tells P.
+    pub fn run(&mut self, step: u32, asked: &Asked, measured: Option<f64>, device: &mut Device) -> Ran {
+        let Some((work, held)) = self.book.steps.get(&step).cloned() else {
+            return Ran::Refused(format!("step {step} is not registered"));
+        };
+        let units = match held {
+            Held::Reserved(units) => units,
+            Held::Done { effect, ran } => {
+                return Ran::Effect {
+                    effect,
+                    ran,
+                    again: true,
+                };
+            }
+            Held::Claimed(units) => return self.reconcile(step, units, device),
+            held => return Ran::Refused(format!("step {step} can't run: {}", held.said())),
+        };
+        if work.celsius > CEILING {
+            return Ran::Refused(format!(
+                "step {step} heats P to {} °C, past its owner's {CEILING} °C",
+                work.celsius
+            ));
+        }
+        // P's one queue: a step runs only from it, and only while it holds that step's work or nothing.
+        match device.queued() {
+            Some(other) if other != work => {
+                return Ran::Refused(format!(
+                    "P's queue holds step {} of {}, not step {step}",
+                    other.step, other.order
+                ));
+            }
+            Some(_) => {}
+            None => {
+                if let Err(e) = device.load(&work) {
+                    return Ran::Refused(format!("P's queue can't be loaded: {e}"));
+                }
+            }
+        }
+        if let Some(why) = crate::stopped(measured) {
+            return Ran::Stopped(why);
+        }
+        if let Err(e) = self.write(self.claim(step, units, asked)) {
+            return Ran::Refused(format!("step {step} can't be claimed, nothing run, its hold kept: {e}"));
+        }
+        match device.take(&told(&work)) {
+            Ok(ran) => self.done(step, units, ran, asked.approval.clone()),
+            Err(why) => match self.write(Line::Unclaim { step, why: why.clone() }) {
+                Ok(()) => Ran::Refused(why),
+                Err(e) => Ran::Uncertain(format!(
+                    "step {step}: P ran nothing ({why}), and that can't be written: {e}"
+                )),
+            },
+        }
+    }
+
+    /// The outcome of a claimed step written beside the work P ran, its hold spent: one effect, one debit.
+    fn done(&mut self, step: u32, units: u64, ran: Work, approval: Option<String>) -> Ran {
+        let effect = self.book.effects + 1;
+        match self.write(Line::Done {
+            step,
+            effect,
+            ran: ran.clone(),
+            spent: units,
+            approval,
+        }) {
+            Ok(()) => Ran::Effect {
+                effect,
+                ran,
+                again: false,
+            },
+            Err(e) => Ran::Uncertain(format!("step {step} ran, and its outcome can't be written: {e}")),
+        }
+    }
+
+    /// A step claimed with no outcome written: done, if P's own log says it ran; else uncertain, never run again.
+    fn reconcile(&mut self, step: u32, units: u64, device: &Device) -> Ran {
+        match device.ran().into_iter().find(|w| w.step == step) {
+            Some(ran) => match self.done(step, units, ran, None) {
+                Ran::Effect { effect, ran, .. } => Ran::Effect {
+                    effect,
+                    ran,
+                    again: true,
+                },
+                other => other,
+            },
+            None => Ran::Uncertain(format!(
+                "step {step} was claimed and P has no record of running it: its hold is kept until that is known"
+            )),
+        }
+    }
+}
+
+impl Book {
     /// `line` applied to what is held: the one place each line's meaning lives, for a write and a read-back alike.
     fn apply(&mut self, line: Line) -> Result<(), String> {
         // A step's next standing; a changed step stays changed whatever a later line says, never runnable again.
@@ -253,201 +456,6 @@ impl Steps {
             }
         }
         Ok(())
-    }
-
-    /// `line` admitted, written only while the journal on disk is the one this owner read, synced, then applied.
-    fn write(&mut self, line: Line) -> Result<(), String> {
-        if let Some(why) = &self.broken {
-            return Err(format!("nothing is written after {why}: reopen the journal to recover"));
-        }
-        self.admit(&line)?;
-        let text = serde_json::to_string(&line).map_err(|e| e.to_string())?;
-        let wrote = match self.journal.metadata() {
-            Ok(m) if m.len() == self.len => (writeln!(self.journal, "{text}"))
-                .and_then(|()| self.journal.sync_data())
-                .map_err(|e| e.to_string()),
-            Ok(_) => Err("the journal changed under its owner".into()),
-            Err(e) => Err(e.to_string()),
-        };
-        // Not known to be durable, or not this owner's journal: no claim or release is granted on it again.
-        if let Err(why) = wrote {
-            self.broken = Some(why.clone());
-            return Err(why);
-        }
-        self.len += text.len() as u64 + 1;
-        self.head = chained(&self.head, &text);
-        self.apply(line)
-    }
-
-    /// The claim of `step`'s hold of `units` for `asked`, judged at the journal's head.
-    fn claim(&self, step: u32, units: u64, asked: &Asked) -> Line {
-        let (parent, request, approval) = (self.head.clone(), asked.request.clone(), asked.approval.clone());
-        let digest = used(&parent, step, units, &request, &approval);
-        Line::Claim {
-            step,
-            units,
-            request,
-            approval,
-            parent,
-            digest,
-        }
-    }
-
-    /// The funds P's steps draw on, set once.
-    pub fn fund(&mut self, units: u64) -> Result<(), String> {
-        match self.fund {
-            Some(had) => Err(format!("P's funds were set once, at {had}")),
-            None => self.write(Line::Fund { units }),
-        }
-    }
-
-    /// `work` registered under its number, which must be past every number given before: never reused, after a
-    /// restart too.
-    pub fn register(&mut self, work: Work) -> Result<(), String> {
-        if work.step <= self.highest {
-            return Err(format!(
-                "step {} is past: numbers are never given again (highest {})",
-                work.step, self.highest
-            ));
-        }
-        let digest = work.digest();
-        self.write(Line::Register { work, digest })
-    }
-
-    /// What is free to hold: the funds less what is spent and what each held or claimed step holds.
-    fn available(&self) -> u64 {
-        let held: u64 = self.steps.values().map(|(_, h)| h.units()).sum();
-        self.fund.unwrap_or(0).saturating_sub(self.spent).saturating_sub(held)
-    }
-
-    /// `units` held for `step`, if that many are free while every other hold stands.
-    pub fn reserve(&mut self, step: u32, units: u64) -> Result<(), String> {
-        match self.steps.get(&step).map(|s| &s.1) {
-            Some(Held::Registered) => {}
-            Some(held) => return Err(format!("step {step} can't be held now: {}", held.said())),
-            None => return Err(format!("step {step} is not registered")),
-        }
-        let free = self.available();
-        if units > free {
-            return Err(format!("{units} can't be held for step {step}: {free} are free"));
-        }
-        self.write(Line::Reserve { step, units })
-    }
-
-    /// Pat's cancel of `step`, appended to the journal its claim is: before a claim, no run, its hold released once. Claimed
-    /// or run, it stands.
-    pub fn cancel(&mut self, step: u32) -> Result<u64, String> {
-        let released = match self.steps.get(&step).map(|s| &s.1) {
-            Some(Held::Registered) => 0,
-            Some(Held::Reserved(units)) => *units,
-            Some(Held::Cancelled) => return Ok(0),
-            Some(held) => return Err(format!("step {step} can't be cancelled now: {}", held.said())),
-            None => return Err(format!("step {step} is not registered")),
-        };
-        let parent = self.head.clone();
-        self.write(Line::Cancel { step, released, parent })?;
-        Ok(released)
-    }
-
-    /// The funds: set, spent, held for each step, and free.
-    pub fn ledger(&self) -> serde_json::Value {
-        let held: BTreeMap<String, u64> = (self.steps.iter())
-            .filter(|(_, (_, h))| h.units() > 0)
-            .map(|(n, (_, h))| (n.to_string(), h.units()))
-            .collect();
-        serde_json::json!({ "fund": self.fund, "spent": self.spent, "held": held, "available": self.available() })
-    }
-
-    /// Step `step` run on `device` for `asked`, with P's reading `measured` (fresh, or none): once, as registered; only a
-    /// new claim tells P.
-    pub fn run(&mut self, step: u32, asked: &Asked, measured: Option<f64>, device: &mut Device) -> Ran {
-        let Some((work, held)) = self.steps.get(&step).cloned() else {
-            return Ran::Refused(format!("step {step} is not registered"));
-        };
-        let units = match held {
-            Held::Reserved(units) => units,
-            Held::Done { effect, ran } => {
-                return Ran::Effect {
-                    effect,
-                    ran,
-                    again: true,
-                };
-            }
-            Held::Claimed(units) => return self.reconcile(step, units, device),
-            held => return Ran::Refused(format!("step {step} can't run: {}", held.said())),
-        };
-        if work.celsius > CEILING {
-            return Ran::Refused(format!(
-                "step {step} heats P to {} °C, past its owner's {CEILING} °C",
-                work.celsius
-            ));
-        }
-        // P's one queue: a step runs only from it, and only while it holds that step's work or nothing.
-        match device.queued() {
-            Some(other) if other != work => {
-                return Ran::Refused(format!(
-                    "P's queue holds step {} of {}, not step {step}",
-                    other.step, other.order
-                ));
-            }
-            Some(_) => {}
-            None => {
-                if let Err(e) = device.load(&work) {
-                    return Ran::Refused(format!("P's queue can't be loaded: {e}"));
-                }
-            }
-        }
-        if let Some(why) = crate::stopped(measured) {
-            return Ran::Stopped(why);
-        }
-        if let Err(e) = self.write(self.claim(step, units, asked)) {
-            return Ran::Refused(format!("step {step} can't be claimed, nothing run, its hold kept: {e}"));
-        }
-        match device.take(&told(&work)) {
-            Ok(ran) => self.done(step, units, ran, asked.approval.clone()),
-            Err(why) => match self.write(Line::Unclaim { step, why: why.clone() }) {
-                Ok(()) => Ran::Refused(why),
-                Err(e) => Ran::Uncertain(format!(
-                    "step {step}: P ran nothing ({why}), and that can't be written: {e}"
-                )),
-            },
-        }
-    }
-
-    /// The outcome of a claimed step written beside the work P ran, its hold spent: one effect, one debit.
-    fn done(&mut self, step: u32, units: u64, ran: Work, approval: Option<String>) -> Ran {
-        let effect = self.effects + 1;
-        match self.write(Line::Done {
-            step,
-            effect,
-            ran: ran.clone(),
-            spent: units,
-            approval,
-        }) {
-            Ok(()) => Ran::Effect {
-                effect,
-                ran,
-                again: false,
-            },
-            Err(e) => Ran::Uncertain(format!("step {step} ran, and its outcome can't be written: {e}")),
-        }
-    }
-
-    /// A step claimed with no outcome written: done, if P's own log says it ran; else uncertain, never run again.
-    fn reconcile(&mut self, step: u32, units: u64, device: &Device) -> Ran {
-        match device.ran().into_iter().find(|w| w.step == step) {
-            Some(ran) => match self.done(step, units, ran, None) {
-                Ran::Effect { effect, ran, .. } => Ran::Effect {
-                    effect,
-                    ran,
-                    again: true,
-                },
-                other => other,
-            },
-            None => Ran::Uncertain(format!(
-                "step {step} was claimed and P has no record of running it: its hold is kept until that is known"
-            )),
-        }
     }
 }
 
