@@ -73,11 +73,8 @@ pub(crate) fn unbound(
         using: BTreeMap::new(),
     };
     // Asked of this group alone: another group's record, unread here, would hide what this one has in force.
-    let requires = governed.requires.iter().filter(|g| g.as_str() == group);
-    let alone = Governed {
-        requires: requires.cloned().collect(),
-        ..governed.clone()
-    };
+    let mut alone = governed.clone();
+    alone.requires.retain(|g| g.as_str() == group);
     let (state, _) = group::fold(&record, now, &Learned::default(), Caution::Light);
     let asked = (command, command.key.as_ref().map(|k| k.min));
     let records = [(group.to_string(), record)].into();
