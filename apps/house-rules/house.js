@@ -142,12 +142,11 @@ const NOT_COUNTED = {
 const STATUS = { proposed: 'proposed', agreed: 'active', unfollowable: 'active', unsure: 'unsure' };
 
 /** Everything the page shows, read from what `svrngs/acts` answered
- * (`read`) at `asked`, or at the newest entry when that is later: svrngs
- * times a new act after every act it holds (crates/svrngs-core/src/
- * command.rs:243-250), so one written in the second of another is ahead of
- * the browser's clock (#206). The commands room is read at `asked` itself,
- * as the door reads at its now, never at a newer entry's time: a yes dated
- * ahead must not read as approved before the door would. `{unsettled}` when
+ * (`read`) at the moment octavia judges it from `asked` (`group::judged_at`),
+ * as the door does (door/governed/house.rs `held_at`): svrngs times a new act
+ * after every act it holds (crates/svrngs-core/src/command.rs:272-277), so one
+ * written in the second of another is ahead of the browser's clock (#206); one
+ * timed more than 300 s ahead counts from then. `{unsettled}` when
  * svrngs cannot say who stood when (#124), its `spans` null, never an empty
  * house; an answer with no `spans` at all is said as unread (#209). Each
  * decision is handed to `trace`, `(what, fields)`, at debug (AGENTS.md 1;
@@ -157,11 +156,8 @@ export function fold(call, read, asked, trace = () => {}) {
   if (!Array.isArray(read.spans))
     throw new Error('this computer’s answer doesn’t say who is in your house');
   const ops = read.ops ?? [];
-  const now = Math.max(asked, ...ops.map((o) => o.ts_unix));
-  const at = (t) =>
-    call({ call: 'group', group: read.group, entries: ops, spans: read.spans, at: t });
-  const g = at(now);
-  trace('fold asked', { asked, at: now });
+  const g = call({ call: 'group', group: read.group, entries: ops, spans: read.spans, now: asked });
+  trace('fold asked', { asked, at: g.state.at });
   const name = (key) => read.spans.find((s) => s.person_key === key)?.person ?? null;
   const stand = (x) => ({ by: name(x.by), via: x.via ? name(x.via) : null });
   const said = (p) =>
@@ -221,7 +217,7 @@ export function fold(call, read, asked, trace = () => {}) {
   return {
     rule,
     rules,
-    room: room(asked === now ? g : at(asked), read, {
+    room: room(g, read, {
       id,
       entry,
       status,

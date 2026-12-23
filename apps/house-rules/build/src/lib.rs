@@ -108,13 +108,13 @@ enum Request {
         ts_unix: i64,
         actor: String,
     },
-    /// A house read at `at` by the door's build: the group fold of House rules' reader `record`, its commands room, and
-    /// each entry as read.
+    /// A house read at octavia's moment from the clock `now` (`state.at`), as the door reads it: its fold, commands room
+    /// and each entry as read.
     Group {
         group: String,
         entries: Vec<Value>,
         spans: Value,
-        at: i64,
+        now: i64,
     },
     /// `canon replay <dir> --json`: a scenario over a seed, step by step.
     #[cfg(feature = "replay")]
@@ -192,9 +192,10 @@ fn answer(r: Request) -> Result<Value, String> {
             group: name,
             entries,
             spans,
-            at,
+            now,
         } => {
             let record = house_rules_reader::record(&name, entries, spans)?;
+            let at = group::judged_at([&record], now);
             let (state, _) = group::fold(&record, at, &Learned::default(), Caution::Light);
             let room = match group::room(&state) {
                 Ok(room) => {

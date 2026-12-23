@@ -94,12 +94,12 @@ pub(crate) fn unbound(
     Ok(decided.walk.said.into_iter().map(said).collect())
 }
 
-/// When `records` are judged: the later of the clock and their newest entry's time, as the page asks (house.js `fold`),
-/// at most AHEAD_SECS on.
+// A writer times a line at most this far ahead and the judge counts that far; unequal, a writer's own lines wait.
+const _: () = assert!(svrngs_core::WRITER_AHEAD_SECS == group::AHEAD_SECS);
+
+/// When `records` are judged: octavia's one moment, which House rules' page asks too (build/src/lib.rs `Group`).
 pub(crate) fn held_at<'a>(records: impl IntoIterator<Item = &'a Record>, now: i64) -> i64 {
-    let reach = now.saturating_add(svrngs_core::AHEAD_SECS);
-    let times = (records.into_iter().flat_map(|r| &r.entries)).map(|e| e.ts_unix);
-    let at = times.filter(|&t| t <= reach).fold(now, i64::max);
+    let at = group::judged_at(records, now);
     tracing::debug!(target: "door", now, at, "door: a group's record judged at its newest entry's time up to AHEAD_SECS past the clock, else at the clock");
     at
 }

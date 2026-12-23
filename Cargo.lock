@@ -3369,7 +3369,7 @@ dependencies = [
 [[package]]
 name = "octavia"
 version = "0.1.0"
-source = "git+https://github.com/alexsbryan/octavia?rev=41b0d1242fe4f0cdd3fc2d692a968814d50137a0#41b0d1242fe4f0cdd3fc2d692a968814d50137a0"
+source = "git+https://github.com/alexsbryan/octavia?rev=8dc2c34d0fb3366933139e21ddf41d22ad26cb3e#8dc2c34d0fb3366933139e21ddf41d22ad26cb3e"
 dependencies = [
  "canon-core",
  "canon-institution",
