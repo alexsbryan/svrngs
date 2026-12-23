@@ -36,8 +36,8 @@ pub struct RelayConfig {
     /// Custom relay URLs. Empty means the posture's default: n0's public relays under `n0_services`, else no relay,
     /// direct addresses only.
     pub relay_urls: Vec<String>,
-    /// Use n0's public relays and DNS/pkarr lookup. `false` severs all n0 contact; setting `relay_urls` alone does not
-    /// stop the n0 DNS lookup.
+    /// n0's DNS/pkarr lookup, and n0's relays if `relay_urls` is empty. `false` drops both; n0's relays stay a node's
+    /// emergency tier behind ours.
     pub n0_services: bool,
     /// Listen on 127.0.0.1 alone, offering no other address, so test nodes sharing a computer aren't moved to an
     /// address guessed home (REVIEW_FINDINGS #33).
@@ -119,8 +119,8 @@ fn relayed_endpoint_builder(
                 iroh::address_lookup::DnsAddressLookup::n0_dns(),
             ))
     } else {
-        // Minimal = crypto only: no n0 relay, no n0 DNS. Nothing this
-        // endpoint does will contact n0 infrastructure.
+        // Minimal = crypto only: no n0 DNS, and n0's relays only where named,
+        // as a node's emergency tier names them (crate::tiers).
         EndpointBuilder::new(presets::Minimal)
     };
     let mut builder = preset_builder
@@ -133,7 +133,7 @@ fn relayed_endpoint_builder(
     // Glassbox the egress posture: which relays this node uses, from the log,
     // not by inference. (svrngs: upstream's proxy reading went, arch-peer.)
     tracing::info!(target: "transport", n0_services = cfg.n0_services, loopback_only = cfg.loopback_only, relays = ?cfg.relay_urls,
-        "iroh egress posture (no relay named is n0's with n0_services, none without it; n0_services=false severs all n0 contact)");
+        "iroh egress posture (no relay named is n0's with n0_services, none without it; n0_services=false: no n0 lookup, n0's relays only where named, as a node's emergency tier)");
     builder = builder.relay_mode(cfg.relay_mode());
     if cfg.loopback_only {
         builder = builder
