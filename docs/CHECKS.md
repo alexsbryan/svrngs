@@ -1384,6 +1384,10 @@ Movie Night's startup is B's own: a module held in flight.
    scene needed what only the real binary does (install, release paths,
    launchd), so none stays on it; `SCENES_BINARY` still pins the product
    for a rehearsal, and the xenia worlds run the product as built.
+   `SCENES_REMOTE=<name> <command>…` runs one person's svrngs by that
+   command, the program and its args after (people.rs `elsewhere`), as
+   a recorded run puts that person on another computer; unset, nothing
+   changes, and no gate sets it.
    The mixed scene's Bo runs v1.13.3 the same way, its own test binary as
    its `main` through as_main.rs `installed_from` (`Scene::runs`), made
    from the tag by scenes/last-release.sh into `target/last-release/`

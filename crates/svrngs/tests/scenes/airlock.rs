@@ -64,7 +64,7 @@ async fn agrees(browsers: &mut Browsers, who: &str, page: &str, n: usize) {
     }
 }
 
-/// Kim's command once refused (those sent while a withdrawal synced ran), then one more refused: the effects then.
+/// Kim's command refused, retried while a house's withdrawal syncs (those sent meanwhile ran), then once more refused: the effects then.
 async fn refused(kim: &Person, origin: &str, log: &std::path::Path, why: &str) -> usize {
     let (no, said) = command(kim, origin, 403, 240).await;
     let had = ran(log);
@@ -318,11 +318,13 @@ async fn airlock(engine: Engine) {
     // Sam's own yes withdrawn alone (House unticked on his lend's page): refused; restored, heard again.
     let page = format!("{}?view=computer&lend=printer", sam.home_page());
     let tick = format!("#lent.lend label:has-text(\"{HOUSE}\") input");
+    // Each save waits for the page to read the lend again (lend-change.js `again`), so no command of Kim's races it.
+    let paused = "paused, no group can open it";
     let who = |on: bool| match on {
-        true => json!([{ "goto": page }, { "check": tick }, { "click": "Save who can open this" }]),
-        false => {
-            json!([{ "goto": page }, { "uncheck": tick }, { "click": "Save who can open this" }])
-        }
+        true => json!([{ "goto": page }, { "check": tick },
+            { "click": "Save who can open this", "until": format!("^(?![\\s\\S]*{paused})") }]),
+        false => json!([{ "goto": page }, { "uncheck": tick },
+            { "click": "Save who can open this", "until": paused }]),
     };
     steps(&mut browsers, "sam", who(false)).await;
     let had = refused(&kim, &origin, &log, "the lender's yes withdrawn").await;

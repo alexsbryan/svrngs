@@ -574,7 +574,14 @@ fn svrngs(program: &Path, home: &Path, name: &str, args: &[&str], env: &Env) -> 
     if program == self::program().0 {
         fresh::free_choice(&home.join(".svrngs"));
     }
-    let mut c = Command::new(program);
+    let mut c = match elsewhere(name) {
+        Some((by, given)) => {
+            let mut c = Command::new(by);
+            c.args(given).arg(program);
+            c
+        }
+        None => Command::new(program),
+    };
     // In its home, as a terminal's there: a podman it starts in the checkout leaves `oom` there (scripts/check.sh `step`).
     c.args(args)
         .current_dir(home)
@@ -587,6 +594,16 @@ fn svrngs(program: &Path, home: &Path, name: &str, args: &[&str], env: &Env) -> 
         .envs(env.iter().cloned())
         .kill_on_drop(true);
     c
+}
+
+/// `SCENES_REMOTE=<name> <command> [<arg>…]`: `name`'s svrngs run by that command, the program and args after, as on
+/// another computer.
+fn elsewhere(name: &str) -> Option<(String, Vec<String>)> {
+    let set = std::env::var("SCENES_REMOTE").ok()?;
+    let mut words = set.split_whitespace().map(String::from);
+    let (who, by) = (words.next()?, words.next()?);
+    who.eq_ignore_ascii_case(name)
+        .then(|| (by, words.collect()))
 }
 
 /// Apps ask either build. The current CLI's Rust client checks the build
