@@ -387,6 +387,31 @@ test('one answer has one clock: an agreement timed ahead of the browser’s cloc
   );
 });
 
+test('a line timed more than 300 s ahead is judged as the door judges it: from then, never now', () => {
+  // The page and the door ask octavia one moment (group::judged_at; door/governed/house.rs `held_at`, its test
+  // a_record_is_judged_at_the_newest_time_it_holds_within_reach): the newest entry up to 300 s past the clock.
+  const spans = founders('ana', 'bo', 'cy');
+  const change = decide('everyone');
+  const c = idOf(2000, 'ana', change);
+  const by = (yes) => [
+    rec(1000, 'ana', decide('most')),
+    rec(2000, 'ana', change),
+    rec(yes, 'bo', agree(c)),
+  ];
+  const verdict = (yes) => {
+    const traced = [];
+    const view = fold(call, read(spans, by(yes)), 2000, (what, f) => traced.push([what, f]));
+    const at = traced.find(([what]) => what === 'fold asked')[1].at;
+    return [view.changes.find((x) => x.id === c)?.verdict.verdict, at];
+  };
+  assert.deepEqual(verdict(2300), ['active', 2300], 'bo’s yes 300 s ahead: held, so in force');
+  assert.deepEqual(
+    verdict(2301),
+    ['proposed', 2000],
+    'bo’s yes 301 s ahead: from then, as at the door',
+  );
+});
+
 test('an answer the page could not read is said as unread, never as a house whose people are unsettled', () => {
   // svrngs says a house whose people are unsettled as `spans: null`
   // (crates/svrngs-node/src/carried.rs `acts`); an answer with no `spans` at

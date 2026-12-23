@@ -10,7 +10,7 @@ policy, which grants no `'wasm-unsafe-eval'` (svrn-docs
 
 | | |
 |---|---|
-| octavia | `41b0d1242fe4f0cdd3fc2d692a968814d50137a0` (github.com/alexsbryan/octavia), as `apps/house-rules/reader/Cargo.toml` and `apps/house-rules/build/Cargo.toml` pin it; Eudoxia `c0e917e3b27cedf67c7adf112f8f0a7c93955824` through it (`apps/house-rules/build/Cargo.lock`) |
+| octavia | `8dc2c34d0fb3366933139e21ddf41d22ad26cb3e` (github.com/alexsbryan/octavia), as `apps/house-rules/reader/Cargo.toml` and `apps/house-rules/build/Cargo.toml` pin it; Eudoxia `c0e917e3b27cedf67c7adf112f8f0a7c93955824` through it (`apps/house-rules/build/Cargo.lock`) |
 | canon | `78ded060714dea982860fcfb13d7efcc3db2c6d0`, release 0.8.0 and 47 commits after tag `v0.8.0` (github.com/alexsbryan/canon), the commit octavia names (`apps/house-rules/build.sh` `PIN`) |
 | built by | `apps/house-rules/build.sh --vendor`, from `apps/house-rules/build/` |
 | with | rustc 1.95.0, `wasm32-unknown-unknown`; binaryen 133 (`wasm-opt`'s lowerings, then `wasm2js -O`) |
@@ -26,7 +26,7 @@ byte changed:
 
 | file | sha256 |
 |---|---|
-| `canon.js` | `e181d2fd3cf00c3dfd9c0bda20bb5fb1d33c231a07a2c8c7d8a53e087c6cc12e` |
+| `canon.js` | `ac825f13e1a08f9d5ef6dd803f369b0b5e94c8207fcc3549fb3d6ec97ed85216` |
 | `call.mjs` | `b869be78c4b4682151e640680c32ac8c95b1cab3ad46e2e72fb92c2a96cc7952` |
 | `LICENSE` | `0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0` |
 

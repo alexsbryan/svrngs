@@ -338,7 +338,7 @@ test('a house answers the question, proposes a rule, and two others agree to it'
   }
   await as('bo');
   assert.match(text(list('proposed')), words, 'Bo is told the grant is his');
-  // house-review: a yes dated ahead of the clock is not yet a yes, on the page as at the door (which asks at its now).
+  // house-review: a yes dated an hour ahead, past octavia's 300 s, is not yet a yes, on the page as at the door.
   record.ops.push({
     id: 'ahead',
     ...next('dee'),

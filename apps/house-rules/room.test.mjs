@@ -115,7 +115,7 @@ test('every case in reader/cases.json answered by the page’s build as by the d
           group: FILE.group,
           entries: c.entries,
           spans: c.spans,
-          at: c.at,
+          now: c.at,
         });
         // Each approval by the entry it was written in.
         const entry = (act) => state.entries.find((e) => e.act?.id === act)?.id ?? null;
