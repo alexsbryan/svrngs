@@ -5,10 +5,10 @@
 use std::collections::BTreeMap;
 
 use octavia::eudoxia;
-use octavia::group::door::{Answer, Comes, Lend, Part, Refused, Sent, Stated, Using};
+use octavia::group::door::{Answer, Comes, Lend, Part, Refused, Sent, Stated, Unbound, Using};
 use octavia::group::replay::{self, By, Decided};
 use octavia::group::{
-    self, Caution, Command, Declared, Learned, Reading, Reason, Record, Seated, Status,
+    self, Caution, Command, Declared, Learned, Limit, Reading, Reason, Record, Seated, Status,
 };
 use svrngs_runtime::RingRail;
 
@@ -20,7 +20,11 @@ const APP: &str = "House-rules";
 
 /// `me`'s first key in `group` and the group's record as Eudoxia reads it, as this computer holds it; none if `me`
 /// doesn't stand in it.
-fn record(rail: &RingRail, group: &str, me: &str) -> Result<Option<(String, Record)>, String> {
+pub(crate) fn record(
+    rail: &RingRail,
+    group: &str,
+    me: &str,
+) -> Result<Option<(String, Record)>, String> {
     let unread = |e: &dyn std::fmt::Display| format!("its record can’t be read here ({e})");
     let Some((_, lender)) = rail.standing_in(me, |g| g == group) else {
         return Ok(None);
@@ -47,6 +51,48 @@ pub(crate) fn held(
     let mine = |p: &group::Placed| p.status == Status::Approved && p.command.lender == lender;
     let placed = room.into_iter().flatten().filter(mine);
     Ok(placed.map(|p| p.command).collect())
+}
+
+/// Each setting `group`'s `record` has in force on `lender`'s `governed` that binds only on her yes, or never: said,
+/// with why, its members by `names`.
+pub(crate) fn unbound(
+    lender: &str,
+    governed: &Governed,
+    (group, record): (&str, Record),
+    names: &BTreeMap<String, String>,
+    now: i64,
+) -> Result<Vec<serde_json::Value>, String> {
+    let Some(command) = governed.commands.first() else {
+        return Ok(Vec::new());
+    };
+    // The lender's command as one of the group's own: what binds on one member's command binds on each of theirs.
+    let sender = Sender {
+        person: lender.into(),
+        comes: Comes::Member,
+        through: Some(group.into()),
+        using: BTreeMap::new(),
+    };
+    // Asked of this group alone: another group's record, unread here, would hide what this one has in force.
+    let requires = governed.requires.iter().filter(|g| g.as_str() == group);
+    let alone = Governed {
+        requires: requires.cloned().collect(),
+        ..governed.clone()
+    };
+    let (state, _) = group::fold(&record, now, &Learned::default(), Caution::Light);
+    let asked = (command, command.key.as_ref().map(|k| k.min));
+    let records = [(group.to_string(), record)].into();
+    let decided = decide(lender, (&alone, asked), &sender, &records, now)?;
+    let said = |u: Unbound| {
+        let held = (state.views.iter().flat_map(|v| &v.settings)).find(|h| h.act == u.act);
+        let limit = match held.and_then(|h| h.value.clone()) {
+            Some(group::Value::Limit(l)) => l,
+            _ => Limit::default(),
+        };
+        let members = (limit.members.iter().flatten()).filter_map(|k| names.get(k));
+        serde_json::json!({ "group": u.group, "part": u.part, "why": u.why, "at_once": limit.at_once,
+            "members": members.collect::<Vec<_>>() })
+    };
+    Ok(decided.walk.said.into_iter().map(said).collect())
 }
 
 /// Who sends a command: first key, how the door let them in, and the group they came through (none: the lender's own).

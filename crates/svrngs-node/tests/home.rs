@@ -2976,6 +2976,8 @@ async fn a_service_s_own_description_is_reviewed_and_its_terms_chosen_with_the_y
             "agreed": { svrngs_node::actor_of(&signing(2)): [] }, "unread": null }]),
         "{oven}"
     );
+    // No setting of the house's binds only on Alex's yes: none is said unenforced (house.rs `unbound`).
+    assert_eq!(oven["measured"]["unbound"], serde_json::json!([]), "{oven}");
     // An unreadable entry with no approval it could answer holds nothing back (cases.json "a rule with no words").
     let unreadable = svrngs_node::RailAct::from_json(serde_json::json!({ "op": "record",
         "payload": { "kind": "House-rules/act", "app": "canon", "act": { "op": "assert" } } }))

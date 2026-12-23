@@ -25,7 +25,8 @@
  * @typedef {{ at_least: number } | { more_than: number }} Bound
  * @typedef {{ can: { measure: Measure, unit: string, per: number }[], set: { measure: Measure, per_person: number }[],
  *   readings: { reading: string, says: string, unit: string, per: number }[], conditions: { reading: string, bound: Bound }[], requests?: { group: string, commands: unknown[], people: { key: string, name: string }[], agreed?: Record<string, string[]>, unread?: string | null }[],
- *   used?: { unit: string, per: number, limit: number, people: { person: string, used: number }[] } }} Measured
+ *   used?: { unit: string, per: number, limit: number, people: { person: string, used: number }[] }, unbound?: Unbound[] }} Measured
+ * @typedef {{ group: string, part: string, why: string, at_once: number | null, members: string[] }} Unbound
  */
 
 /**

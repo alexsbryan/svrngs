@@ -28,6 +28,7 @@ use crate::network::Whereabouts;
 use crate::register::Member;
 use crate::ring_routes::err;
 use crate::share::{dropped_of, ShareRefusal};
+use crate::source::served;
 use crate::surface::AppRoute;
 use crate::uid::Unread;
 use crate::{register::Visiting, Person, RingRail};
@@ -267,10 +268,7 @@ pub fn router(door: Door) -> axum::Router {
         .route("/lend/{*rest}", any(through::<false>))
         .route(LENDS_ROUTE, get(lends))
         .route(CHOICES, get(choices::choices_of).post(choices::choose))
-        .route(
-            crate::source::served::ROUTE,
-            get(crate::source::served::lender),
-        )
+        .route(served::ROUTE, get(served::lender))
         .layer(axum::middleware::from_fn(paged))
         .with_state(door)
 }
@@ -407,9 +405,7 @@ impl Using {
 
     /// Since when `lend`'s page has answered a person's `GET /` with 503, if under `approved`, its approval now.
     async fn unready(&self, lend: LendName, approved: Option<lend::Approved>) -> Option<i64> {
-        let (answer, told) = oneshot::channel();
-        self.0.send(Use::Unready(lend, answer)).ok()?;
-        let said = told.await.ok()?;
+        let said = self.answered(|answer| Use::Unready(lend, answer)).await?;
         tracing::debug!(target: "door", ?said, ?approved, "door: a lend's page as it last answered a person's GET /, said not ready only under the approval it has now");
         said.filter(|said| approved == Some(said.0.clone()))?.1
     }
@@ -427,47 +423,38 @@ impl Using {
         whereabouts: Whereabouts,
         app: Option<&Label>,
     ) -> Option<(Verdict, Option<InFlight>)> {
-        let (answer, told) = oneshot::channel();
         let mut lend = lend.clone();
         // A set counts a person once, under its main's name; a key's computers stay its own lend's.
         if by.is_none() {
             lend.name = lend.counted_as().clone();
         }
         let (lend, actor) = (Box::new((lend, by.cloned())), actor.to_string());
-        let asked = Use::Ask(lend, actor, whereabouts, app.cloned(), answer);
-        self.0.send(asked).ok()?;
-        told.await.ok()
+        let asked = |answer| Use::Ask(lend, actor, whereabouts, app.cloned(), answer);
+        self.answered(asked).await
     }
 
     /// Whether `app`'s rate on `lend` for `actor` allows a read into the lend store, counted as one more of its asks.
     pub(crate) async fn reads(&self, lend: &LendName, actor: &str, app: &Label) -> bool {
-        let (answer, told) = oneshot::channel();
-        let at = (lend.clone(), actor.to_string(), app.clone());
-        self.0.send(Use::Read(at, answer)).ok().is_some() && told.await.unwrap_or(false)
+        let asked = |answer| Use::Read((lend.clone(), actor.to_string(), app.clone()), answer);
+        self.answered(asked).await.unwrap_or(false)
     }
 
     /// Who the count `of` counts now, their open answers, and seconds since the last began or ended; `None` when the
     /// count's task is gone, not zero.
     pub async fn used(&self, of: limit::Of) -> Option<limit::Used> {
-        let (answer, counted) = oneshot::channel();
-        self.0.send(Use::Used(of, answer)).ok()?;
-        counted.await.ok()
+        self.answered(|answer| Use::Used(of, answer)).await
     }
 
     /// Each person the count `of` counts now, by key; `None` when the count's task is gone, not nobody.
     async fn who(&self, of: limit::Of) -> Option<Vec<String>> {
-        let (answer, counted) = oneshot::channel();
-        self.0.send(Use::Who(of, answer)).ok()?;
-        counted.await.ok()
+        self.answered(|answer| Use::Who(of, answer)).await
     }
 
     /// None if `actor` may read `lend`'s code now, else how long until; a wait too if the count's task is gone.
     pub(crate) async fn code_read(&self, lend: &LendName, actor: &str) -> Option<Duration> {
-        let (answer, told) = oneshot::channel();
-        let _ = self
-            .0
-            .send(Use::Code(lend.clone(), actor.to_string(), answer));
-        told.await.unwrap_or(Some(Duration::from_secs(1)))
+        let asked = |answer| Use::Code(lend.clone(), actor.to_string(), answer);
+        let wait = self.answered(asked).await;
+        wait.unwrap_or(Some(Duration::from_secs(1)))
     }
 
     /// `at`, a flow's own socket on `lend`, open until what this answers drops.
@@ -479,9 +466,15 @@ impl Using {
     /// The flows a check of `lend` names now: open, closed but still socket-connected, and opened within
     /// [`udp::AWAITED`]. None if the count's task is gone.
     pub(crate) async fn flows(&self, lend: &LendName, peers: Option<Open>) -> (Open, Open) {
+        let asked = |answer| Use::Flows(lend.clone(), peers, answer);
+        self.answered(asked).await.unwrap_or_default()
+    }
+
+    /// What the count's task answers the ask `asked` makes of its reply; none when the task is gone, never a default.
+    async fn answered<T>(&self, asked: impl FnOnce(oneshot::Sender<T>) -> Use) -> Option<T> {
         let (answer, told) = oneshot::channel();
-        let _ = self.0.send(Use::Flows(lend.clone(), peers, answer));
-        told.await.unwrap_or_default()
+        self.0.send(asked(answer)).ok()?;
+        told.await.ok()
     }
 }
 
@@ -570,6 +563,7 @@ fn request(door: &Door, lend: &Lend, mut measured: serde_json::Value) -> serde_j
     // Each with their name, for the lender alone to choose by: an approval names only the keys chosen.
     let people = people_of(door, groups);
     let me = hex::encode(door.key);
+    let now = unix_now().ok_or_else(|| "this computer’s clock can’t be read".to_string());
     let asks = (governed.requires.iter()).filter_map(|house| {
         let (_, lender) = door.rail.standing_in(&me, |g| g == house.as_str())?;
         let others = people.iter().filter(|(k, _)| **k != lender.person_key);
@@ -577,8 +571,7 @@ fn request(door: &Door, lend: &Lend, mut measured: serde_json::Value) -> serde_j
         let (resource, commands) = (&governed.resource, &governed.commands);
         // What the house holds now for each person, exactly as declared (house-review): words for its lender, never
         // a yes.
-        let held = unix_now().ok_or_else(|| "this computer’s clock can’t be read".to_string());
-        let held = held.and_then(|t| governed::house::held(&door.rail, house.as_str(), &me, t));
+        let held = now.clone().and_then(|t| governed::house::held(&door.rail, house.as_str(), &me, t));
         // Withheld is said, never shown as not yet agreed: asking again would change nothing.
         let (unread, held) = (held.as_ref().err().cloned(), held.unwrap_or_default());
         let exact = |c: &octavia::group::Command, d: &crate::lend::Command| {
@@ -594,7 +587,20 @@ fn request(door: &Door, lend: &Lend, mut measured: serde_json::Value) -> serde_j
         Some(serde_json::json!({ "v": 1, "group": house, "lender": lender.person_key, "resource": resource, "commands": commands, "people": people, "agreed": agreed, "unread": unread }))
     });
     measured["requests"] = asks.collect::<Vec<_>>().into();
-    tracing::debug!(target: "door", lend = %lend.name, requests = measured["requests"].as_array().map(Vec::len), "door: lends — what it asks each house it requires, for its lender to copy");
+    // Each setting a group on its path has in force that binds only on its lender's yes: said, never enforced.
+    let path =
+        (governed.requires.iter().map(|g| g.as_str())).chain(groups.iter().map(String::as_str));
+    let unbound = |group: &str| {
+        let Some((lender, record)) = governed::house::record(&door.rail, group, &me)? else {
+            return Ok(Vec::new());
+        };
+        governed::house::unbound(&lender, governed, (group, record), &people, now.clone()?)
+    };
+    let said = path.collect::<BTreeSet<_>>().into_iter().flat_map(|g| {
+        unbound(g).inspect_err(|why| tracing::debug!(target: "door", lend = %lend.name, group = g, why, "door: lends — what a group has in force that binds only on its lender's yes can't be read, so none is said")).unwrap_or_default()
+    });
+    measured["unbound"] = said.collect::<Vec<_>>().into();
+    tracing::debug!(target: "door", lend = %lend.name, requests = measured["requests"].as_array().map(Vec::len), unbound = %measured["unbound"], "door: lends — what it asks each house it requires, for its lender to copy, and what binds only on its yes");
     measured
 }
 
@@ -1029,7 +1035,7 @@ where
     B: hyper::body::Body<Data = axum::body::Bytes> + Send + Unpin + 'static,
     B::Error: Into<axum::BoxError> + Send,
 {
-    let (tx, rx) = mpsc::channel::<Result<hyper::body::Frame<_>, axum::BoxError>>(1);
+    let (tx, mut rx) = mpsc::channel::<Result<hyper::body::Frame<_>, axum::BoxError>>(1);
     tokio::spawn(async move {
         let pump = async {
             while let Some(frame) = body.frame().await {
@@ -1046,8 +1052,7 @@ where
         tracing::info!(target: "door", lend, words, "door: an answer cut — its asker is no longer let in");
         let _ = tx.send(Err(words.into())).await;
     });
-    let frames =
-        n0_future::stream::unfold(rx, |mut rx| async move { Some((rx.recv().await?, rx)) });
+    let frames = n0_future::stream::poll_fn(move |cx| rx.poll_recv(cx));
     Body::new(http_body_util::StreamBody::new(frames))
 }
 
@@ -1105,7 +1110,7 @@ where
     B: hyper::body::Body<Data = axum::body::Bytes> + Send + Unpin + 'static,
     B::Error: Into<axum::BoxError> + Send,
 {
-    let (tx, rx) = mpsc::channel::<Result<hyper::body::Frame<_>, axum::BoxError>>(1);
+    let (tx, mut rx) = mpsc::channel::<Result<hyper::body::Frame<_>, axum::BoxError>>(1);
     tokio::spawn(async move {
         while let Some(frame) = body.frame().await {
             let mut data = match frame.map(hyper::body::Frame::into_data) {
@@ -1117,11 +1122,9 @@ where
                 Err(e) => return drop(tx.send(Err(e.into())).await),
             };
             while !data.is_empty() {
-                left = if left == 0 {
-                    meter.next().await.unwrap_or(0)
-                } else {
-                    left
-                };
+                if left == 0 {
+                    left = meter.next().await.unwrap_or(0);
+                }
                 if left == 0 {
                     tracing::info!(target: "door", account = meter.2.0, "door: an answer ended at its person's last allowed byte, or its count unread");
                     // Hyper drops what it still buffers when an answer ends short: an empty frame makes it loop and flush.
@@ -1142,8 +1145,7 @@ where
             }
         }
     });
-    let frames =
-        n0_future::stream::unfold(rx, |mut rx| async move { Some((rx.recv().await?, rx)) });
+    let frames = n0_future::stream::poll_fn(move |cx| rx.poll_recv(cx));
     Body::new(http_body_util::StreamBody::new(frames))
 }
 
@@ -2135,8 +2137,7 @@ fn person_headers(rail: &RingRail, lend: &Lend, asker: &Asker) -> Result<Identit
     let pages =
         pages(rail, &asker.device, lend).map(|p| (HeaderName::from_static(PAGES_HEADER), p));
     // What its service holds itself, where its lender declared any: the allowances and conditions set, read now.
-    let declared =
-        !lend.terms.declares.measures.is_empty() || !lend.terms.declares.readings.is_empty();
+    let declared = !lend.terms.declares.is_empty();
     let terms = serde_json::json!({ "allowances": lend.terms.allowances, "conditions": lend.terms.conditions });
     let terms = HeaderValue::from_str(&terms.to_string())
         .ok()
@@ -2510,10 +2511,7 @@ async fn forward(
         return Err(share_spent(door, lend));
     }
     // Held before the service is asked; an allowance is a person's, so an ask with no person known is refused (APP_CONTRACT).
-    let (mut meter, by) = (
-        None,
-        lender_of(door).map_or("Its lender".into(), |p| p.to_string()),
-    );
+    let (mut meter, by) = (None, mine::lender(door));
     if let Some(allowance) = byte_allowance(lend).filter(|_| shared) {
         let (limit, (unit, per)) = (allowance.per_person.get(), allowance.measure.unit());
         let Some((_, _, person)) = &who else {
@@ -2558,8 +2556,7 @@ async fn forward(
     let (lender, name) = (lender_of(door), &lend.name);
     tracing::debug!(target: "door", actor, lender = ?lender.as_ref().map(|p| p.as_str()), "door: the lend's lender, by whom a refusal names it; none here names this computer, so \"Its lender\"");
     let named = lender.as_ref().map(|p| p.as_str());
-    let lender = named.unwrap_or("Its lender");
-    let away = format!("{lender}’s {name} is not answering now: try again later");
+    let away = format!("{by}’s {name} is not answering now: try again later");
     let label = lend.label(&door.key);
     let query = parts.uri.query();
     let target = query.map_or(path.clone(), |q| format!("{path}?{q}"));
@@ -2572,11 +2569,8 @@ async fn forward(
         tracing::info!(target: "door", actor, lend = %lend.name, displaced,
             "door: dropped headers the client typed in the door's or the secret's name before setting them");
     }
-    let terms = &lend.terms;
-    tell_origin(
-        &mut parts.headers,
-        terms.sign_in_with_svrngs.is_some() || terms.tells_origin,
-    );
+    let tells = lend.terms.sign_in_with_svrngs.is_some() || lend.terms.tells_origin;
+    tell_origin(&mut parts.headers, tells);
     parts.headers.insert(header::HOST, own_address(port));
     own_origin(&mut parts.headers, &label, (lend, port));
     if let Some(protocol) = upgrade.clone() {
@@ -2620,10 +2614,7 @@ async fn forward(
             false => cut.said(door, lend),
         })),
     };
-    let sent = match sent {
-        Ok(sent) => sent,
-        Err(no) => return Err(carriage.refused(no)),
-    };
+    let sent = sent.map_err(|no| carriage.refused(no))?;
     let mut answer = match (sent.map(|a| a.map(Body::new)), takes) {
         (Ok(answer), Some(takes)) => takes.answered((door, lend, actor), answer).await,
         (Ok(answer), None) => answer,

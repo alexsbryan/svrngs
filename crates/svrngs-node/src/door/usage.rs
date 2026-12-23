@@ -210,9 +210,8 @@ fn reserve(db: &mut Connection, (account, limit, want): &Account) -> rusqlite::R
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let sum = "SELECT coalesce(sum(coalesce(actual, maximum)), 0) FROM holds WHERE account=?1";
     let left = limit.saturating_sub(tx.query_row(sum, [account], |r| r.get(0))?);
-    let held = Some(left.min(*want.end()))
-        .filter(|h| h >= want.start())
-        .unwrap_or(0);
+    let held = left.min(*want.end());
+    let held = if held >= *want.start() { held } else { 0 };
     let insert = "INSERT INTO holds (account, maximum) SELECT ?1, ?2 WHERE ?2 > 0";
     tx.execute(insert, params![account, held])?;
     let hold = tx.last_insert_rowid();

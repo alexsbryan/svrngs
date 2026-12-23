@@ -33,7 +33,15 @@ import { html, useMachine } from '../ui/view.js?v=__VERSION__';
 import { Act, displayed, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { CHANGE } from './lend-change.js?v=__VERSION__';
 import { GroupChoice, called } from './group-choice.js?v=__VERSION__';
-import { UNTIL, clock, many, nextAt, notReady, notRunning } from '../question.js?v=__VERSION__';
+import {
+  UNTIL,
+  clock,
+  list,
+  many,
+  nextAt,
+  notReady,
+  notRunning,
+} from '../question.js?v=__VERSION__';
 import { answered } from './running-look.js?v=__VERSION__';
 import { KeepRunning, approving } from './keep-running.js?v=__VERSION__';
 import { Borrowing } from './lent-borrow.js?v=__VERSION__';
@@ -139,6 +147,42 @@ const HouseAsks = ({ ask, groups }) => {
     return html`${agreed}${asking}`;
   });
 };
+
+// What a group agreed, by the part of its setting its record names, said after "agreed".
+/** @type {Record<string, (said: import('../question.js?v=__VERSION__').Unbound) => string>} */
+const AGREED = {
+  at_once: (said) => `that at most ${said.at_once} of its people may use it at once`,
+  members: ({ members }) =>
+    `that only ${members.length > 0 ? list(members) : 'some of its people'} may use it`,
+  job: () => 'what someone in a role may do with it',
+  seat: () => 'who of its people holds a role for it',
+  together: () => 'that some things with it are done only together',
+  sanction: () => 'to pause or lower what someone may ask of it',
+  delegates: () => 'to hand questions about it to one of its rooms',
+};
+
+// Why it isn't enforced, by the reason its record gives, said of the group.
+/** @type {Record<string, (group: string) => string>} */
+const UNENFORCED = {
+  not_given: (group) =>
+    `that’s your choice, not ${group}’s. Say yes to it where ${group} agrees its rules, and it holds`,
+  outside_house: (group) => `it was put where nobody in ${group} decides`,
+  no_ladder: (group) => `${group} hasn’t agreed its steps for pausing someone`,
+  not_member: (group) => `it gives a role to someone who wasn’t one of ${group}’s people`,
+  other_room: (group) => `${group} gave this question to another of its rooms`,
+};
+
+/**
+ * Each setting a group has in force on this lend that binds only on its lender's yes (door.rs `request`): what it
+ * agreed, and why it isn't enforced.
+ * @param {{ lend: Lend, groups: Choice[] }} props
+ */
+const Unbound = ({ lend, groups }) =>
+  (lend.measured?.unbound ?? []).map((said) => {
+    const group = nameOf(said.group, groups);
+    const agreed = AGREED[said.part]?.(said) ?? 'a rule on it';
+    return html`<p>${group} agreed ${agreed}. It isn’t enforced on ${lend.name}: ${UNENFORCED[said.why]?.(group) ?? 'svrngs can’t say why'}.</p>`;
+  });
 
 /**
  * @typedef {{ name: string, account: AppsAccount, state: State, doing: { state: string }, send: (message: Message) => void }} AppsProps
@@ -479,11 +523,6 @@ function Asking({ state: { asking }, doing, send }) {
     <${Act} words="Cancel" doing=${doing} on=${{ type: 'changed', why: 'not paused' }} send=${send} />`;
 }
 
-// Whether the lend waits on its lender: an account or key for apps to make,
-// or what answers on its port to approve.
-const undone = (/** @type {AppsAccount | undefined} */ account, /** @type {Lend} */ lend) =>
-  (account !== undefined && !account.kept) || Boolean(lend.held);
-
 const activityDetail = (/** @type {LentProps['l']['activity']} */ activity) => {
   if (activity === null) return html`<p class="activity">Shared HTTP activity cannot be read.</p>`;
   if (!activity) return null;
@@ -507,7 +546,9 @@ export function Lent({ l: lend, account, groups, home, run, runs, going = [] }) 
   const { state, send, doing } = useChange(lend, home);
   // Not running: svrngs's Start of it here, where svrngs runs it.
   const start = run?.presses.find(([press]) => press === 'start');
-  const words = undone(account, lend) ? 'Needs you' : 'Configure';
+  // Needs you where the lend waits on its lender: an account or key for apps to make, or what answers on its port to approve.
+  const undone = (account !== undefined && !account.kept) || Boolean(lend.held);
+  const words = undone ? 'Needs you' : 'Configure';
   return html`
     <li>
       ${line(lend, groups)}
@@ -589,6 +630,7 @@ export function LendPage(props) {
           ${usedBy(lend).each !== '' && html`<p>${usedBy(lend).each}</p>`}
           <${Conditions} lend=${lend} ...${edit} />
           ${(lend.measured?.requests ?? []).map((ask) => html`<${HouseAsks} ask=${ask} groups=${groups} />`)}
+          <${Unbound} lend=${lend} groups=${groups} />
         </div>`
       }
       <${Borrowing} lend=${lend} groups=${groups} ...${edit} />

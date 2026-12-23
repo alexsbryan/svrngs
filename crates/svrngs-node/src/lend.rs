@@ -282,7 +282,7 @@ impl SaysItself {
 }
 
 impl Declares {
-    fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.measures.is_empty() && self.readings.is_empty()
     }
 }
@@ -725,13 +725,8 @@ impl Lend {
     /// What can be counted of each person here: answer bytes on an HTTP port, and what its service declares it counts.
     pub fn counts(&self) -> Vec<Measure> {
         let door = matches!(self.source, Source::Port(_)).then_some(Measure::HttpBodyOut);
-        let service = self
-            .terms
-            .declares
-            .measures
-            .iter()
-            .cloned()
-            .map(Measure::Service);
+        let declared = self.terms.declares.measures.iter();
+        let service = declared.cloned().map(Measure::Service);
         door.into_iter().chain(service).collect()
     }
 
@@ -1482,11 +1477,10 @@ pub fn mutate(
 #[track_caller]
 pub(crate) fn publish(
     dir: &Path,
-    lend: Lend,
+    mut lend: Lend,
     if_rev: u64,
     (secret, pauses): (Credentials<'_>, bool),
 ) -> Result<u64, LendError> {
-    let mut lend = lend;
     changed(dir, &lend.name.clone(), Some(if_rev), secret, |had, _| {
         let had_limit = had.as_ref().map(|h| h.terms.limit);
         let turns = |l| mine::turns(dir, &lend.name, l, lend.terms.limit);

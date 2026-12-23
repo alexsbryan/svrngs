@@ -60,11 +60,6 @@ export const SAID = {
 // (lend-found.js LEND): pressed, it reviews it, the button then Yes, lend
 // it beside who can use it and when, and the paths under Details. Lent, the
 // row is one line that says to whom, which takes focus beside a link to configure it. Refused, it says why.
-/** @type {[field: 'name' | 'kind', words: string][]} */
-const FIELDS = [
-  ['name', 'Its name: '],
-  ['kind', 'Which program: '],
-];
 // A TCP port's choice, which a connect can't make: a page, or a port as it is (GIVE §6.1).
 /** @type {[string, string][]} */
 const AS = [
@@ -223,20 +218,19 @@ export function Found({ r: shown, groups, home, open, to, page, children }) {
   const done = useRef(/** @type {HTMLParagraphElement | null} */ (null));
   useEffect(() => done.current?.focus(), [state.at.lend]);
   if (state.at.lend === 'lent') return html`<${Lit} state=${state} names=${names} done=${done} />`;
-  const fields = () =>
-    !shown.kind &&
-    FIELDS.map(
-      ([name, words]) =>
-        html`<${Field} name=${name} words=${words} value=${state[name]} attrs=${{ disabled: state.at.lend === 'lending' }} send=${send} />`,
-    );
   const busy = state.at.lend === 'lending' ? 'busy' : 'idle';
+  // A kind svrngs doesn't know is named and said here first.
+  const fields =
+    !shown.kind &&
+    html`<${Field} name="name" words="Its name: " value=${state.name} attrs=${{ disabled: busy === 'busy' }} send=${send} />
+      <${Field} name="kind" words="Which program: " value=${state.kind} attrs=${{ disabled: busy === 'busy' }} send=${send} />`;
   const kind = shown.kind ?? 'it';
   const review = `Review${names && ` → ${names}`}`;
   return html`
     <li>
       <details open=${open}>
         ${children}
-        <${PageOrPort} page=${page} shown=${shown} raw=${state.raw} send=${send} /> ${fields()}
+        <${PageOrPort} page=${page} shown=${shown} raw=${state.raw} send=${send} /> ${fields}
         <p>${needs(shown)} Who can open ${kind}?</p>
         <${GroupChoice} groups=${groups} ticked=${state.groups} waiting=${busy === 'busy'} send=${send} />
         <${Bounds} state=${state} send=${send} />

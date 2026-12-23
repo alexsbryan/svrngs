@@ -10,29 +10,19 @@ import { FIRST, MAKE } from './make.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { PlaceProps } from './home-reading.js?v=__VERSION__' */
 
-// Each field's name is a field of MAKE's `State`, by which `state[name]`
-// reads what was typed in it. Each label says the name is for good, as
-// nothing renames a group or a person in it (the operator, 2026-12-04;
-// join-form.js says it too), inside the label, read with its field.
-/** @satisfies {['name' | 'person', string][]} */
-const FIELDS = [
-  ['name', 'Group name (can’t be changed later): '],
-  ['person', 'Your name in it (can’t be changed later): '],
-];
-
+// Each label says the name is for good, as nothing renames a group or a
+// person in it (the operator, 2026-12-04; join-form.js says it too), inside
+// the label, read with its field.
 /** @param {PlaceProps} props */
 function MakeForm({ home }) {
   const [state, send] = useMachine('MAKE', MAKE(home), FIRST);
-  const fields = FIELDS.map(
-    ([name, words]) =>
-      html`<${Field} name=${name} words=${words} value=${state[name]} send=${send} />`,
-  );
   const doing = { state: state.at.make === 'making' ? 'busy' : 'idle', said: state.said };
   return html`
     <section id="make">
       <h2>Make a group</h2>
       <p>
-        ${fields}
+        <${Field} name="name" words="Group name (can’t be changed later): " value=${state.name} send=${send} />
+        <${Field} name="person" words="Your name in it (can’t be changed later): " value=${state.person} send=${send} />
         <${Act} words="Make a group" doing=${doing} on=${{ type: 'make' }} send=${send} />
       </p>
       <p>${state.before}</p>
