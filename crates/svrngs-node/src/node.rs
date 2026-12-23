@@ -9,7 +9,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::Notify;
-use tracing::Instrument;
 
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -318,8 +317,13 @@ impl Node {
         // moves it to the build's at once if none does (crate::tiers).
         let asked: std::collections::BTreeSet<Url> = asked.iter().cloned().collect();
         let groups = rail.namespaces().unwrap_or_default();
-        let behind = crate::tiers::behind();
-        let meeting = crate::tiers::everywhere(&rail, &groups, &relay.build(), &behind, &asked);
+        let meeting = crate::tiers::everywhere(
+            &rail,
+            &groups,
+            &relay.build(),
+            &crate::tiers::behind(),
+            &asked,
+        );
         let (held, relays) = crate::tiers::Held::built(meeting, asked);
         let at = RelayConfig {
             relay_urls: relays.iter().map(ToString::to_string).collect(),
@@ -336,8 +340,6 @@ impl Node {
             Some(wire),
             Some(crate::webrtc::quick_paths(None)),
         )
-        // The posture line carries the emergency tier this endpoint was given, so the log names every relay it may take.
-        .instrument(tracing::info_span!("node", emergency = ?behind.iter().map(Url::as_str).collect::<Vec<_>>()))
         .await
         .map_err(NodeError::Endpoint)?;
         let (port, dir) = (api.addr.port(), data_dir.clone());
