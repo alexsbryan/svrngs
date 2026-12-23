@@ -1074,3 +1074,16 @@ fn a_record_that_reads_two_ways_says_what_and_whose_word_clears_it_up() {
         "let in on J"
     );
 }
+
+/// A record is judged at its newest time up to AHEAD_SECS past the clock, else the clock; no further. Planted: every
+/// time counted.
+#[test]
+fn a_record_is_judged_at_the_newest_time_it_holds_within_reach() {
+    let mut rules = Rules::new();
+    let at = |rules: &Rules, now| super::house::held_at([&rules.record("g")], now);
+    assert_eq!(at(&rules, 5_000), 5_000, "every line before the clock");
+    assert_eq!(at(&rules, 1_001), 1_002, "a line past the clock, counted");
+    rules.at = 1_002 + svrngs_core::AHEAD_SECS + 1;
+    rules.yes("bo", "can-0");
+    assert_eq!(at(&rules, 1_002), 1_002, "a line past reach, not followed");
+}

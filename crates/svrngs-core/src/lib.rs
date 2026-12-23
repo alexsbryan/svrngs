@@ -53,7 +53,7 @@ pub use admit::{admit, body_json, Admission, AdmittedOp, GapClass, RailGap};
 pub use authority::{approve_in_open, ApprovalFault};
 pub use command::{
     authored, commit, Author, Authored, Command, Held, Kept, Recorded, Refused, Store, Tip,
-    Uncounted, LINE_MOST,
+    Uncounted, AHEAD_SECS, LINE_MOST,
 };
 pub use membership::*;
 pub use pace::{Bounds, Recent, DATA_AN_HOUR};

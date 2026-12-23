@@ -1230,7 +1230,12 @@ decides, svrngs states and performs: for each command the door hands
 Eudoxia's group door, through octavia (`group::replay`, the one crate that
 knows both canon and Eudoxia), the lend, the command, and the House rules
 entries of each group on its path with who stood when, as House rules' reader
-(`apps/house-rules/reader`, pure, linked as Give's fold is) shapes them. The
+(`apps/house-rules/reader`, pure, linked as Give's fold is) shapes them. It
+asks at the later of its clock and the newest entry's time, as the page does
+(`house.js` `fold`), an entry more than `AHEAD_SECS` past its clock moving it
+no further (`house.rs` `held_at`): a computer signs past the newest act it
+holds, so a decision written in a busy second is timed ahead, and it binds
+the next command once held. The
 path is the groups the lend requires, and the group a member or guest came
 through, which narrows it by what it decided: its door (no guests, how many
 at once) and its turns (the most one asking may ask) always, a setting that

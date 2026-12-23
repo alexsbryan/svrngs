@@ -46,6 +46,7 @@ pub(crate) fn held(
     let Some((lender, record)) = record(rail, group, me)? else {
         return Ok(Vec::new());
     };
+    let now = held_at([&record], now);
     let (state, _) = group::fold(&record, now, &Learned::default(), Caution::Light);
     let room = group::room(&state).map_err(house_rules_reader::why)?;
     let mine = |p: &group::Placed| p.status == Status::Approved && p.command.lender == lender;
@@ -65,6 +66,7 @@ pub(crate) fn unbound(
     let Some(command) = governed.commands.first() else {
         return Ok(Vec::new());
     };
+    let now = held_at([&record], now);
     // The lender's command as one of the group's own: what binds on one member's command binds on each of theirs.
     let sender = Sender {
         person: lender.into(),
@@ -73,11 +75,8 @@ pub(crate) fn unbound(
         using: BTreeMap::new(),
     };
     // Asked of this group alone: another group's record, unread here, would hide what this one has in force.
-    let requires = governed.requires.iter().filter(|g| g.as_str() == group);
-    let alone = Governed {
-        requires: requires.cloned().collect(),
-        ..governed.clone()
-    };
+    let mut alone = governed.clone();
+    alone.requires.retain(|g| g.as_str() == group);
     let (state, _) = group::fold(&record, now, &Learned::default(), Caution::Light);
     let asked = (command, command.key.as_ref().map(|k| k.min));
     let records = [(group.to_string(), record)].into();
@@ -93,6 +92,16 @@ pub(crate) fn unbound(
             "members": members.collect::<Vec<_>>() })
     };
     Ok(decided.walk.said.into_iter().map(said).collect())
+}
+
+/// When `records` are judged: the later of the clock and their newest entry's time, as the page asks (house.js `fold`),
+/// at most AHEAD_SECS on.
+pub(crate) fn held_at<'a>(records: impl IntoIterator<Item = &'a Record>, now: i64) -> i64 {
+    let reach = now.saturating_add(svrngs_core::AHEAD_SECS);
+    let times = (records.into_iter().flat_map(|r| &r.entries)).map(|e| e.ts_unix);
+    let at = times.filter(|&t| t <= reach).fold(now, i64::max);
+    tracing::debug!(target: "door", now, at, "door: a group's record judged at its newest entry's time up to AHEAD_SECS past the clock, else at the clock");
+    at
 }
 
 /// Who sends a command: first key, how the door let them in, and the group they came through (none: the lender's own).
@@ -186,6 +195,7 @@ pub(crate) fn judged(
             .map_err(|e| format!("{group} can’t approve commands right now: {e}"));
         records.extend(read?.map(|(_, r)| (group.to_string(), r)));
     }
+    let now = held_at(records.values(), now);
     let decided = decide(&lender.person_key, (governed, asked), sender, &records, now)?;
     let (verdict, answers) = (decided.kept.decision.decision, &decided.kept.answers);
     tracing::debug!(target: "door", person = sender.person, verb = asked.0.verb.as_str(), ?verdict, ?answers, unbound = ?decided.walk.said, "door: eudoxia's group door decided this exact command, each group's answer as it read it");

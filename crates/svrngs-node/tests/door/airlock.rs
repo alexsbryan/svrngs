@@ -1076,4 +1076,97 @@ async fn a_command_withdrawn_after_its_handoff_is_said_to_have_been_sent() {
     );
 }
 
+/// A house's withdrawal timed past the door's clock (#188), held through the ring's ingest: the next command is refused.
+/// Planted: the clock alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_withdrawal_timed_past_the_clock_refuses_the_next_command_once_held() {
+    timed_past(false).await;
+}
+
+/// The same for an approval: timed past the door's clock and held, the next command is let in, never refused.
+/// Planted: the clock alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_approval_timed_past_the_clock_lets_the_next_command_in_once_held() {
+    timed_past(true).await;
+}
+
+/// An approval, its withdrawal, the approval again, each asked of at once; from `first` on, each timed 200 s past the
+/// clock.
+async fn timed_past(first: bool) {
+    let names = Names {
+        resource: "oven",
+        ..FAMILIAR
+    };
+    let world = World::new(|dir| {
+        let rail = svrngs_runtime::RingRail::new(dir, std::sync::Arc::new(super::signing(1)));
+        let people = [("ada", 1), ("cy", 3), ("dee", 4)].map(|(p, k)| {
+            (
+                svrngs_node::Person::parse(p).unwrap(),
+                vec![svrngs_node::actor_of(&super::signing(k))],
+            )
+        });
+        rail.set_seed(
+            MAKER,
+            &svrngs_node::Roster::new(people.into_iter().collect()),
+        )
+        .unwrap();
+    })
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let (port, log) = recorder(dir.path(), names.read).await;
+    let res = names.resource;
+    let mut lend = declared(&names, res, port, &[NS]);
+    lend["governed"]["requires"] = serde_json::json!([MAKER]);
+    world.lend(res, lend);
+    let bo: SocketAddr = world.as_key(2, Alpn::Member).await;
+    let mut sock = tokio::net::TcpStream::connect(bo).await.unwrap();
+    let (set, ok) = (names.set_on(res), names.at(240));
+    // The next command's answer is `want`, and the app has `ran` effects in all.
+    let sends = async |sock: &mut tokio::net::TcpStream, want: u16, ran: usize, why: &str| {
+        let (status, said) = on(sock, "POST", &set, JSON, &ok).await;
+        assert_eq!((status, effects(&log).len()), (want, ran), "{why}: {said}");
+    };
+    let mut rec = Record::new();
+    let room = canon_core::ActKind::Ratification {
+        text: "Everyone agrees.".into(),
+        rule: canon_core::Ratify::Unanimous,
+        scope: Some(house()),
+        governs: Some(canon_core::Governs::All),
+        personal: None,
+    };
+    let room = rec.write(&world, CY, room);
+    rec.write(&world, DEE, yes(&room));
+    rec.write(&world, ADA, yes(&room));
+    let adopt = |rec: &mut Record| {
+        let grant = rec.write(&world, ADA, approval(&names, res, true, &[2]));
+        rec.write(&world, ADA, placed(&grant));
+        rec.write(&world, DEE, yes(&grant));
+        rec.write(&world, CY, yes(&grant));
+        grant
+    };
+    let ahead = |rec: &mut Record| rec.at = rec.at.max(now() as i64 + 200);
+    if first {
+        ahead(&mut rec);
+    }
+    let grant = adopt(&mut rec);
+    sends(&mut sock, 200, 1, "approved and held: let in").await;
+    ahead(&mut rec);
+    let out = canon_core::ActKind::Retract {
+        target: grant,
+        rationale: "out".into(),
+    };
+    let out = rec.write(&world, CY, out);
+    rec.write(&world, DEE, yes(&out));
+    rec.write(&world, ADA, yes(&out));
+    sends(
+        &mut sock,
+        403,
+        1,
+        "withdrawn and held: refused, nothing sent",
+    )
+    .await;
+    adopt(&mut rec);
+    sends(&mut sock, 200, 2, "approved again and held: let in").await;
+}
+
 mod steps;
