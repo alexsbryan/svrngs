@@ -576,6 +576,66 @@ fn a_groups_door_and_turns_bind_and_a_shrink_binds_only_on_the_lenders_yes() {
     );
 }
 
+/// A members-only or at-once setting without the lender's yes: listed with why, and let through; with her yes it binds, unlisted.
+#[test]
+fn a_setting_the_lender_hasnt_agreed_is_listed_with_why_and_not_enforced() {
+    // Planted: the list left empty.
+    use group::door::Comes;
+    let (ana, bo) = (keyed("ana-key"), keyed("bo-key"));
+    let films = || group::Limit {
+        thing: Some(group::ThingId("films".into())),
+        ..Default::default()
+    };
+    let only_bo = group::Limit {
+        members: Some([bo.clone()].into()),
+        ..films()
+    };
+    let at_once = group::Limit {
+        at_once: std::num::NonZeroU16::new(1),
+        ..films()
+    };
+    let people = [(bo, "bo".to_string())].into();
+    let listed = [
+        serde_json::json!({ "group": "g", "part": "members", "why": "not_given", "at_once": null, "members": ["bo"] }),
+        serde_json::json!({ "group": "g", "part": "at_once", "why": "not_given", "at_once": 1, "members": [] }),
+    ];
+    let governed = lent("films", ("use", None), &[]);
+    let mut unlike = Vec::new();
+    for (limit, listed) in [only_bo, at_once].into_iter().zip(listed) {
+        for agreed in [false, true] {
+            let mut rules = Rules::new();
+            let id = rules.limit("bo", limit.clone());
+            rules.yes("cy", &id);
+            if agreed {
+                rules.yes("ana", &id);
+            }
+            let record = rules.record("g");
+            let said =
+                super::house::unbound(&ana, &governed, ("g", record.clone()), &people, 9_000);
+            // Cy asks through g while one more of its people uses it: past at most 1 at once, and not Bo.
+            let sender = super::house::Sender {
+                using: [("g".into(), 2)].into(),
+                ..through("cy", Comes::Member, "g")
+            };
+            let records = [("g".to_string(), record)].into();
+            let asked = (&governed.commands[0], None);
+            let decided =
+                super::house::decide(&ana, (&governed, asked), &sender, &records, 9_000).unwrap();
+            let permitted = decided.kept.decision.decision == eudoxia::Decision::Permitted;
+            let want = match agreed {
+                false => (vec![listed.clone()], true),
+                true => (Vec::new(), false),
+            };
+            if (said.clone().unwrap(), permitted) != want {
+                unlike.push(format!(
+                    "{listed} agreed {agreed}: said {said:?}, permitted {permitted}"
+                ));
+            }
+        }
+    }
+    assert!(unlike.is_empty(), "{}", unlike.join("\n"));
+}
+
 /// P6: an operation and unit no code here knows (`glow_level` in glimmers, on `lux`), approved by the required group,
 /// narrowed by its turns.
 #[test]

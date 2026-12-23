@@ -563,6 +563,7 @@ fn request(door: &Door, lend: &Lend, mut measured: serde_json::Value) -> serde_j
     // Each with their name, for the lender alone to choose by: an approval names only the keys chosen.
     let people = people_of(door, groups);
     let me = hex::encode(door.key);
+    let now = unix_now().ok_or_else(|| "this computer’s clock can’t be read".to_string());
     let asks = (governed.requires.iter()).filter_map(|house| {
         let (_, lender) = door.rail.standing_in(&me, |g| g == house.as_str())?;
         let others = people.iter().filter(|(k, _)| **k != lender.person_key);
@@ -570,8 +571,7 @@ fn request(door: &Door, lend: &Lend, mut measured: serde_json::Value) -> serde_j
         let (resource, commands) = (&governed.resource, &governed.commands);
         // What the house holds now for each person, exactly as declared (house-review): words for its lender, never
         // a yes.
-        let held = unix_now().ok_or_else(|| "this computer’s clock can’t be read".to_string());
-        let held = held.and_then(|t| governed::house::held(&door.rail, house.as_str(), &me, t));
+        let held = now.clone().and_then(|t| governed::house::held(&door.rail, house.as_str(), &me, t));
         // Withheld is said, never shown as not yet agreed: asking again would change nothing.
         let (unread, held) = (held.as_ref().err().cloned(), held.unwrap_or_default());
         let exact = |c: &octavia::group::Command, d: &crate::lend::Command| {
@@ -587,7 +587,20 @@ fn request(door: &Door, lend: &Lend, mut measured: serde_json::Value) -> serde_j
         Some(serde_json::json!({ "v": 1, "group": house, "lender": lender.person_key, "resource": resource, "commands": commands, "people": people, "agreed": agreed, "unread": unread }))
     });
     measured["requests"] = asks.collect::<Vec<_>>().into();
-    tracing::debug!(target: "door", lend = %lend.name, requests = measured["requests"].as_array().map(Vec::len), "door: lends — what it asks each house it requires, for its lender to copy");
+    // Each setting a group on its path has in force that binds only on its lender's yes: said, never enforced.
+    let path =
+        (governed.requires.iter().map(|g| g.as_str())).chain(groups.iter().map(String::as_str));
+    let unbound = |group: &str| {
+        let Some((lender, record)) = governed::house::record(&door.rail, group, &me)? else {
+            return Ok(Vec::new());
+        };
+        governed::house::unbound(&lender, governed, (group, record), &people, now.clone()?)
+    };
+    let said = path.collect::<BTreeSet<_>>().into_iter().flat_map(|g| {
+        unbound(g).inspect_err(|why| tracing::debug!(target: "door", lend = %lend.name, group = g, why, "door: lends — what a group has in force that binds only on its lender's yes can't be read, so none is said")).unwrap_or_default()
+    });
+    measured["unbound"] = said.collect::<Vec<_>>().into();
+    tracing::debug!(target: "door", lend = %lend.name, requests = measured["requests"].as_array().map(Vec::len), unbound = %measured["unbound"], "door: lends — what it asks each house it requires, for its lender to copy, and what binds only on its yes");
     measured
 }
 

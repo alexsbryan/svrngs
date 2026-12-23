@@ -1235,7 +1235,9 @@ path is the groups the lend requires, and the group a member or guest came
 through, which narrows it by what it decided: its door (no guests, how many
 at once) and its turns (the most one asking may ask) always, a setting that
 shrinks the lender's offer for its own people only on the lender's yes in
-the record. svrngs hands no group more: the rest is said, never enforced.
+the record. svrngs hands no group more: the rest is said, never enforced,
+on the lend's page, each with what the group agreed and why it doesn't bind
+(`house.rs` `unbound`, `lent-row.js` `Unbound`).
 For how many at once, the door counts each group's own people using the
 lend with the command, those standing in it and its visits' guests, from
 its own count (`limit.rs` `Counts::who`); a count it can't read is left

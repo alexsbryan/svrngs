@@ -342,6 +342,38 @@ test('a house that can’t approve commands now is said on the lend’s page, wi
   assert.doesNotMatch(withheld, /copy this request|Show the request/);
 });
 
+// A setting a group has in force that binds only on its lender's yes (door.rs `request`, house.rs `unbound`): the
+// lend's page says what the group agreed, that it isn't enforced, and why. That it is listed only while the lender
+// hasn't said yes, and isn't enforced: door/governed/tests.rs a_setting_the_lender_hasnt_agreed_is_listed_….
+test('a lend’s page says each group setting it doesn’t enforce, and why', async () => {
+  const unbound = [
+    { group: 'house', part: 'at_once', why: 'not_given', at_once: 2, members: [] },
+    { group: 'house', part: 'members', why: 'not_given', at_once: null, members: ['bo', 'cy'] },
+    { group: 'house', part: 'job', why: 'other_room', at_once: null, members: [] },
+    { group: 'house', part: 'outside_house', why: 'outside_house', at_once: null, members: [] },
+  ];
+  const measured = { can: [], set: [], readings: [], conditions: [], requests: [], unbound };
+  const lent = lend('printer', { kind: 'airlock', limit: null, measured });
+  const kept = { lent: [lent], signing: [], readers: {}, headers: {} };
+  const page = await open(
+    `${AT}/?view=computer&lend=printer`,
+    ada({ lent: [lent], 'GET /lent': () => kept }),
+  );
+  const text = page.text('#lent').join('\n');
+  const said = [
+    / agreed that at most 2 of its people may use it at once\. /,
+    / agreed that only bo and cy may use it\. /,
+    / agreed what someone in a role may do with it\. It isn’t enforced on printer: .+ gave this question to another of its rooms\./,
+    / agreed a rule on it\. It isn’t enforced on printer: it was put where nobody in .+ decides\./,
+  ];
+  for (const words of said) assert.match(text, words);
+  // Each of the two that are the lender's own choice says where to agree it.
+  const yours = text.match(
+    /It isn’t enforced on printer: that’s your choice, not .+?’s\. Say yes to it where .+? agrees its rules, and it holds\./g,
+  );
+  assert.equal(yours?.length, 2, text);
+});
+
 // A lend's page takes headers the door adds to each request: it says none
 // is kept, with llama-server's --api-key as the example; Authorization by
 // default, the value typed and added, it names the header kept, never what
